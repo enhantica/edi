@@ -3638,6 +3638,53 @@
      "verdict": "public"
     }
    },
+   "MagneticCandidateGraph": {
+    "cell": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "nodes": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "parent": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "parent_cells": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "sites": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    }
+   },
    "MagneticFormFactor": {
     "approximation": {
      "need": {
@@ -5147,6 +5194,15 @@
      "reason": "C",
      "verdict": "public"
     },
+    "fit_sequence": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
     "fit_sequential": {
      "need": {
       "by": "deviation",
@@ -5804,7 +5860,7 @@
     "parallel_fits": {
      "need": {
       "by": "deviation",
-      "ref": "D102",
+      "ref": "D103",
       "verdict": "keep"
      },
      "reason": "C",
@@ -7430,6 +7486,16 @@
     "reason": "C",
     "verdict": "public"
    },
+   "MagneticCandidateGraph": {
+    "edi_name": "MagneticCandidateGraph",
+    "need": {
+     "by": "deviation",
+     "ref": "D104",
+     "verdict": "keep"
+    },
+    "reason": "C",
+    "verdict": "public"
+   },
    "MagneticFormFactor": {
     "edi_name": "MagneticFormFactor",
     "need": {
@@ -7846,6 +7912,15 @@
     "reason": "C",
     "verdict": "public"
    },
+   "add_magnetic_candidates": {
+    "need": {
+     "by": "deviation",
+     "ref": "D104",
+     "verdict": "keep"
+    },
+    "reason": "C",
+    "verdict": "public"
+   },
    "check_import_roundtrip": {
     "need": {
      "by": "deviation",
@@ -7940,6 +8015,51 @@
     "need": {
      "by": "deviation",
      "ref": "D40",
+     "verdict": "keep"
+    },
+    "reason": "C",
+    "verdict": "public"
+   },
+   "magnetic_candidate_graph": {
+    "need": {
+     "by": "deviation",
+     "ref": "D104",
+     "verdict": "keep"
+    },
+    "reason": "C",
+    "verdict": "public"
+   },
+   "magnetic_candidate_moments": {
+    "need": {
+     "by": "deviation",
+     "ref": "D104",
+     "verdict": "keep"
+    },
+    "reason": "C",
+    "verdict": "public"
+   },
+   "magnetic_k_search": {
+    "need": {
+     "by": "deviation",
+     "ref": "D104",
+     "verdict": "keep"
+    },
+    "reason": "C",
+    "verdict": "public"
+   },
+   "magnetic_mark_candidates": {
+    "need": {
+     "by": "deviation",
+     "ref": "D104",
+     "verdict": "keep"
+    },
+    "reason": "C",
+    "verdict": "public"
+   },
+   "magnetic_unexplained_peaks": {
+    "need": {
+     "by": "deviation",
+     "ref": "D104",
      "verdict": "keep"
     },
     "reason": "C",
@@ -8698,6 +8818,16 @@
     "values"
    ]
   },
+  "MagneticCandidateGraph": {
+   "kind": "class",
+   "members": [
+    "cell",
+    "nodes",
+    "parent",
+    "parent_cells",
+    "sites"
+   ]
+  },
   "MagneticFormFactor": {
    "kind": "class",
    "members": [
@@ -8946,6 +9076,7 @@
     "fit_independent",
     "fit_joint",
     "fit_joint_scan",
+    "fit_sequence",
     "fit_sequential",
     "fitting_mode",
     "free_parameters",
@@ -9289,6 +9420,9 @@
     "value"
    ]
   },
+  "add_magnetic_candidates": {
+   "kind": "function"
+  },
   "check_import_roundtrip": {
    "kind": "function"
   },
@@ -9320,6 +9454,21 @@
    "kind": "function"
   },
   "machine_report": {
+   "kind": "function"
+  },
+  "magnetic_candidate_graph": {
+   "kind": "function"
+  },
+  "magnetic_candidate_moments": {
+   "kind": "function"
+  },
+  "magnetic_k_search": {
+   "kind": "function"
+  },
+  "magnetic_mark_candidates": {
+   "kind": "function"
+  },
+  "magnetic_unexplained_peaks": {
    "kind": "function"
   },
   "parameter_table": {

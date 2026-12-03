@@ -19,7 +19,7 @@ from pathlib import Path, PurePosixPath
 from assistants import DISTRIBUTION_SETTINGS, TESTING_WITHHELD_ASSISTANTS, distributed_assistants
 from legacy_feed import write_feeds
 from plan import installer_stem, markdown_notes, validate_history, version_key
-from versions import is_version
+from versions import TEST_BUILDS, is_version
 
 PLATFORMS = {'Linux': 'linux-x86_64', 'macOS': 'macos-arm64', 'Windows': 'windows-x86_64'}
 ROOT = Path(__file__).resolve().parents[2]
@@ -388,6 +388,12 @@ def require_archive_size(path: Path, limit: int | None = None) -> None:
         raise ValueError(f'{path.name} is {size:,} bytes, over the {limit:,}-byte limit')
 
 
+def repository_path(channel: str, platform: str) -> str:
+    """Where a channel's repository for `platform` sits on the download site."""
+    policy = json.loads((ROOT / 'data/distribution.json').read_text(encoding='utf-8'))
+    return policy['repository_paths'][channel].format(platform=platform).rstrip('/')
+
+
 def component_asset(platform: str, component: str, version: str, archive: str) -> str:
     """The release asset name of one component archive."""
     if (
@@ -472,12 +478,12 @@ IDENTITY = re.compile(r'[0-9a-f]{64}')
 Fetch = Callable[[str, str, Path], None]
 
 
-def component_identities(metadata: dict, platform: str) -> dict[str, str]:
+def component_identities(metadata: dict, platform: str, channel: str = 'stable') -> dict[str, str]:
     """The input identity installer.json names for each component of the platform."""
     identities = metadata.get('component_identities')
     if (
         not isinstance(identities, dict)
-        or set(identities) != component_names(platform)
+        or set(identities) != component_names(platform, channel)
         or not all(isinstance(v, str) and IDENTITY.fullmatch(v) for v in identities.values())
     ):
         raise ValueError(f"{platform}: the installer does not name each component's identity")
@@ -532,6 +538,69 @@ def release_asset(repo: str) -> Fetch:
             raise ValueError(f'{tag} has no asset {name}')
 
     return fetch
+
+
+def release_asset_from(repos: tuple[str, ...]) -> Fetch:
+    """Download one asset of the release tagged `tag` in whichever of `repos` holds it.
+
+    A test build reuses archives of stable releases and of earlier test builds (edi ADR-0071),
+    and the shared version counter gives each tag to one repository only.
+    """
+
+    def fetch(tag: str, name: str, folder: Path) -> None:
+        for repo in repos:
+            done = subprocess.run(
+                ['gh', 'release', 'download', tag, '--repo', repo, '--pattern', name],
+                cwd=folder,
+                check=False,
+                capture_output=True,
+            )
+            if done.returncode == 0 and (folder / name).is_file():
+                return
+        raise ValueError(f'{tag} has no asset {name} in {" or ".join(repos)}')
+
+    return fetch
+
+
+def latest_test_build_record(version: str, fetch: Fetch) -> dict | None:
+    """The record of the newest published test build before `version`; None without one.
+
+    A test build published without its record or a platform's index is not trusted: its
+    components are then compared with the latest release alone, and rebuilt ones uploaded.
+    """
+    builds = [
+        item
+        for item in listed_releases(TEST_BUILDS)
+        if not item.get('draft')
+        and item.get('prerelease')
+        and is_version(item['tag_name'].removeprefix('v'))
+        and version_key(item['tag_name'].removeprefix('v')) < version_key(version)
+    ]
+    if not builds:
+        return None
+    latest = max(builds, key=lambda item: version_key(item['tag_name'].removeprefix('v')))
+    names = {asset['name'] for asset in latest['assets']}
+    indexes = {f'repoindex-testing-{platform}.tar.gz' for platform in INSTALLER_PLATFORMS}
+    if RECORD not in names or not indexes <= names:
+        return None
+    with tempfile.TemporaryDirectory() as scratch:
+        fetch(latest['tag_name'], RECORD, Path(scratch))
+        return read_record(Path(scratch) / RECORD, latest['tag_name'].removeprefix('v'))
+
+
+def previous_testing_record(repo: str, version: str, fetch: Fetch) -> tuple[dict | None, str]:
+    """The record a test build compares its components with, and the channel of its index.
+
+    That is the newer of the latest release and the latest test build: an unchanged component
+    keeps the files of whichever published it last.
+    """
+    stable = previous_record(repo, version, fetch)
+    testing = latest_test_build_record(version, fetch)
+    if testing and (
+        not stable or version_key(testing['version']) > version_key(stable['version'])
+    ):
+        return testing, 'testing'
+    return stable, 'stable'
 
 
 def listed_releases(repo: str) -> list[dict]:
@@ -630,6 +699,7 @@ def reuse_unchanged(
     identities: dict[str, str],
     previous: dict | None,
     fetch: Fetch,
+    index_channel: str = 'stable',
 ) -> dict[str, dict]:
     """Give each unchanged component the files of the release that last changed it.
 
@@ -637,7 +707,9 @@ def reuse_unchanged(
     A component whose identity equals the one the latest release's record (`previous`) holds takes
     that release's Updates.xml entry, meta.7z and .sha1 files from its repository index, and its
     archives from the release its version names. The Maintenance Tool then sees the version and
-    content checksum already installed and does not offer it. Returns this platform's record.
+    content checksum already installed and does not offer it. `index_channel` names the channel
+    of the index `previous` came with: a test build's is ``repoindex-testing-<platform>``.
+    Returns this platform's record.
     """
     earlier = previous['platforms'].get(platform, {}) if previous else {}
     tag = f'v{previous["version"]}' if previous else ''
@@ -648,10 +720,11 @@ def reuse_unchanged(
         # rebuilt ones included: a record that drifted from its index is not trusted for any.
         olds = {}
         if earlier:
-            fetch(tag, f'repoindex-stable-{platform}.tar.gz', Path(scratch))
-            with tarfile.open(Path(scratch) / f'repoindex-stable-{platform}.tar.gz') as opened:
+            name = f'repoindex-{index_channel}-{platform}.tar.gz'
+            fetch(tag, name, Path(scratch))
+            with tarfile.open(Path(scratch) / name) as opened:
                 opened.extractall(Path(scratch) / 'index', filter='data')
-            index = Path(scratch) / 'index/repository' / platform
+            index = Path(scratch) / 'index' / repository_path(index_channel, platform)
             listed = ET.fromstring((index / 'Updates.xml').read_bytes())  # noqa: S314
             # A component the index lists but the record leaves out would be rebuilt and
             # uploaded again although it did not change.
@@ -696,22 +769,30 @@ def reuse_unchanged(
     return record
 
 
-def publish_components(
+def publish_components(  # noqa: PLR0913 - a test build names its channel and index
     repository: Path,
     platform: str,
     version: str,
     metadata: dict,
     previous: dict | None,
     fetch: Fetch,
+    *,
+    channel: str = 'stable',
+    index_channel: str = 'stable',
 ) -> dict[str, dict]:
     """Turn a qualified repository into the one the release publishes; return its record.
 
-    `metadata` is the platform's installer.json, `previous` the latest release's record.
+    `metadata` is the platform's installer.json, `previous` the record the components are
+    compared with: the latest release's, or for a test build (`channel` testing) the newer of that
+    and the latest test build's, whose index is of `index_channel` (previous_testing_record).
     """
-    identities = component_identities(metadata, platform)
-    entries = reuse_unchanged(repository, platform, version, identities, previous, fetch)
+    identities = component_identities(metadata, platform, channel)
+    entries = reuse_unchanged(
+        repository, platform, version, identities, previous, fetch, index_channel
+    )
     reused = {name: e['version'] for name, e in entries.items() if e['version'] != version}
-    validate_repository(repository, version, expected=component_names(platform), reused=reused)
+    expected = component_names(platform, channel)
+    validate_repository(repository, version, expected=expected, reused=reused)
     return entries
 
 

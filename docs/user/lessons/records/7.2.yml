@@ -1,0 +1,263 @@
+id: '7.2'
+section: 7
+title: Fit a project by asking
+summary: Ask the assistant to fit a project and check what it did
+level: Intermediate
+purpose:
+- refinement
+tags:
+  fittingMode:
+  - single
+  sampleForm:
+  - powder
+  probe:
+  - neutron
+  beamMode:
+  - constant wavelength
+  interface:
+  - assistant
+minutes: 20
+prerequisites:
+- '7.1'
+- '3.3'
+- '3.4'
+before: 'Know how to connect an account and check a manual fit (7.1, 3.3–3.4). Use the desktop App with a connected account.
+  Download [tutorial-lbco.cif](https://raw.githubusercontent.com/enhantica/edi-data/main/structures/tutorial-lbco.cif)
+  (under 1 kB) and [pd-neut-cwl_lbco-hrpt-hrpt.xye](https://raw.githubusercontent.com/enhantica/edi-data/main/data/pd-neut-cwl_lbco-hrpt-hrpt.xye)
+  (about 45 kB).'
+interfaces:
+- app
+requires_assistant: true
+interfaces_note: App desktop only. Python, CLI and web App are unsupported.
+learn:
+- Attach data and ask for a fit.
+- Answer questions.
+- Check the actions and undo.
+start:
+  note: Supply the LBCO structure and HRPT data. Start in a clean session with both attachments available. Provider access
+    is required.
+  cases:
+  - case: pd-neut-cwl_lbco-hrpt
+    files:
+    - analysis/analysis.edi
+    - experiments/hrpt.edi
+    - project.edi
+    - structures/lbco.edi
+steps:
+- id: step-01
+  action: Open the assistant on a saved copy.
+  interfaces:
+  - app
+  note: Desktop App. Python, CLI and web App unsupported.
+  page: project
+  app:
+  - platform:light
+  - theme:light
+  - home.start
+  - sideBar.tab.basic
+  - reveal:group.examples
+  - expand:group.examples
+  - reveal:examples.search
+  - fill:examples.search=HRPT PSI
+  - reveal:examples.open.pd-neut-cwl_lbco-hrpt
+  - examples.open.pd-neut-cwl_lbco-hrpt
+  callouts:
+  - title: Begin on the Project page
+    text: Click **Start** to begin on the Project page. This lesson builds on lessons 7.1, 3.3 and 3.4. It needs the desktop
+      App, a connected account and two small files, which step 2 names.
+    page: home
+    target: home.start
+    check: page:project
+  - title: Search the examples
+    text: In **Examples** on the Project page, type `HRPT PSI` in the search box.
+    page: project
+    target: examples.search
+    check: examples-search:HRPT PSI
+  - title: Open the LBCO example
+    text: 'Click **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI** to open it: the example with its structures and measured data already
+      set up.'
+    page: project
+    target: examples.open.pd-neut-cwl_lbco-hrpt
+    check: example:pd-neut-cwl_lbco-hrpt
+  - title: Open the Save project as menu
+    text: 'Save a copy first, so the assistant''s work has a folder of its own. Click **Save project as**: the button opens
+      a menu.'
+    page: project
+    target: project.saveAs
+    check: menu:project.saveAs.folder
+    tab: basic
+  - title: Save as a project folder
+    text: Choose **As project folder…**.
+    page: project
+    target: project.saveAs.folder
+    check: menu-closed:project.saveAs.folder
+    tab: basic
+  - title: Save the copy as lbco_assistant
+    text: In the file dialog that opens, save the project as a new folder named `lbco_assistant`. If that folder is there
+      from an earlier run, go to another folder first and save it there, still named `lbco_assistant`.
+    page: project
+    check: saved-as:lbco_assistant
+    tab: basic
+  - title: Check the location
+    text: '**Location** now ends in `lbco_assistant`: the open project is that folder on disk.'
+    page: project
+    target: project.location
+    tab: basic
+  - title: Open the Analysis page
+    text: Open **Analysis**, which starts on **Pattern**. Keep the pattern visible for the fit.
+    page: project
+    target: appBar.tab.analysis
+    check: page:analysis
+  - title: Open the assistant
+    text: Click the robot button at the top right. The AI assistant opens in place of the sidebar.
+    page: analysis
+    target: assistant.toggle
+    check: shown:assistant.connection
+  - title: Open the account table
+    text: Click **Connect** at the top right of the assistant. If you are already connected, the button shows your provider.
+    page: analysis
+    target: assistant.connection
+    check: shown:assistant.addAccount
+  - title: Choose or add an account
+    text: Select a saved account, or click **Add account** to use a new one.
+    page: analysis
+    target: assistant.addAccount
+  - title: Choose a provider
+    text: For a new account, choose ChatGPT, Claude or GitHub Copilot in the provider selector.
+    page: analysis
+    target: assistant.connection.provider
+  - title: Connect the account
+    text: Click **Connect** in the provider dialog and complete the sign-in in your browser.
+    page: analysis
+    target: assistant.connection.accept
+  - title: Continue without an account
+    text: If you have no account, click **Close** in the account table or **Cancel** in the provider dialog. Follow
+      the remaining cards as a worked example without sending a request.
+    page: analysis
+    target: assistant.closeAccounts
+    via: assistant.connection.cancel
+    check: menu-closed:assistant.closeAccounts
+  - title: Check the connected provider
+    text: 'After you sign in, the button shows your provider and the message box appears. Without an account the button
+      still reads **Connect**. You can compare the saved fit in lesson 3.4.'
+    page: analysis
+    target: assistant.connection
+- id: step-02
+  action: Attach the supplied structure.
+  interfaces:
+  - app
+  note: Desktop App. Python, CLI and web App unsupported.
+  callouts:
+  - title: Download the two files
+    text: 'Download [tutorial-lbco.cif](https://raw.githubusercontent.com/enhantica/edi-data/main/structures/tutorial-lbco.cif)
+      and [pd-neut-cwl_lbco-hrpt-hrpt.xye](https://raw.githubusercontent.com/enhantica/edi-data/main/data/pd-neut-cwl_lbco-hrpt-hrpt.xye)
+      from [enhantica/edi-data](https://github.com/enhantica/edi-data).'
+    page: analysis
+  - title: Attach the structure file
+    text: Press **+** beside the message box and attach
+      [tutorial-lbco.cif](https://raw.githubusercontent.com/enhantica/edi-data/main/structures/tutorial-lbco.cif).
+    page: analysis
+    target: assistant.files.add
+- id: step-03
+  action: Attach the supplied data.
+  interfaces:
+  - app
+  note: Desktop App. Python, CLI and web App unsupported.
+  callouts:
+  - title: Attach the data file
+    text: Press **+** again and attach
+      [pd-neut-cwl_lbco-hrpt-hrpt.xye](https://raw.githubusercontent.com/enhantica/edi-data/main/data/pd-neut-cwl_lbco-hrpt-hrpt.xye).
+    page: analysis
+    target: assistant.files.add
+- id: step-04
+  action: Send the fit request.
+  interfaces:
+  - app
+  note: Desktop App. Python, CLI and web App unsupported.
+  callouts:
+  - title: Send the fit request
+    text: 'Keep `lbco_assistant` open. Type `Fit the open project once with its current model, free flags and constraints.
+      Use the attached files as reference. Do not add them again, change the settings or save the project.` Press **Send**.
+      If **Approve project information** opens, read what the app will share, then click **Share project information**.'
+    page: analysis
+    target: assistant.send
+- id: step-05
+  action: Answer the question card.
+  interfaces:
+  - app
+  note: Desktop App. Python, CLI and web App unsupported.
+  callouts:
+  - title: Answer the question card
+    text: 'When the assistant needs a choice, a question card with options appears in the conversation. Choose the option
+      that keeps the model of lessons 3.3 and 3.4: the same free parameters, and B iso of Ba tied to that of La. If no option
+      matches, choose the one that changes the model least, then check the result at the next step.'
+    page: analysis
+- id: step-06
+  action: Inspect the fit result.
+  interfaces:
+  - app
+  note: Desktop App. Python, CLI and web App unsupported.
+  callouts:
+  - title: Check the fit result
+    text: Read the result the assistant reports. In **Analysis** on **Pattern**, compare the fit to the manual result from
+      lessons 3.3 and 3.4.
+    page: analysis
+- id: step-07
+  action: Save the result.
+  interfaces:
+  - app
+  note: Desktop App. Python, CLI and web App unsupported.
+  callouts:
+  - title: Save the result
+    text: '**Save** writes the project with the assistant''s changes to `lbco_assistant`, the folder **Location** shows. The
+      folder keeps this state: an **Undo** afterwards changes only the open project, until you save again.'
+    page: analysis
+    target: appBar.button.save
+- id: step-08
+  action: Undo the assistant's last change.
+  interfaces:
+  - app
+  note: Desktop App. Python, CLI and web App unsupported.
+  callouts:
+  - title: Undo the assistant's fit
+    text: '**Undo** takes back the assistant’s last change to the project, as it does your own: here its fit.'
+    page: analysis
+    target: appBar.button.undo
+- id: step-09
+  action: Check the restored state.
+  interfaces:
+  - app
+  note: Desktop App. Python, CLI and web App unsupported.
+  callouts:
+  - title: Show the sidebar again
+    text: Click the columns button at the top right to return to the sidebar. The **Parameters** table becomes visible.
+    page: analysis
+    target: assistant.toggle
+    check: hidden:assistant.panel
+  - title: Check the cell length
+    text: In **Parameters**, check **a** of **lbco**. Undo should restore 3.88 Å; the fitted value was about 3.8908 Å.
+    page: analysis
+    target: parameters.value@structure.cell.length_a
+    tab: basic
+  - title: Check the constraint
+    text: Under **Constraints**, check that **Expression** reads `biso_Ba = biso_La`. This restores the tie between the Ba
+      and La displacements.
+    page: analysis
+    target: constraint.expression.0
+    tab: extras
+  - title: Check the parameter counts
+    text: 'The status bar should read 21 parameters, with 15 free and 6 fixed. Check the cell value and the constraint as
+      well. If the fit is still present, go back to **Undo**. Next: lesson 7.3, Use your own assistant.'
+    page: analysis
+    target: statusBar.parameters
+  explain: 'With no connected assistant, the tutorial shows the starting model: cell length a is 3.88 Å and the constraint
+    is `biso_Ba = biso_La`. These are the checkpoints to recover after Undo.'
+results:
+- Compare the fit with the manual fit. After Undo, recover cell length a = 3.88 Å and the constraint `biso_Ba = biso_La`.
+- '`_fit_result.reduced_chi_square 1.29685` from saved `lbco-post-tie/analysis/analysis.edi:45`.'
+- '`_fit_result.prof_wr_factor 0.0722914` from saved `lbco-post-tie/analysis/analysis.edi:55`.'
+data:
+- Catalogue project `pd-neut-cwl_lbco-hrpt` → `projects/pd-neut-cwl_lbco-hrpt.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+- Catalogue input `tutorial-lbco` → `structures/tutorial-lbco.cif`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+- Catalogue input `pd-neut-cwl_lbco-hrpt-hrpt-data` → `data/pd-neut-cwl_lbco-hrpt-hrpt.xye`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+next: '7.3'

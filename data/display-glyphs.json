@@ -5,7 +5,10 @@
    "code": "U+00A0",
    "font": "PT Sans",
    "sites": [
+    "app/qml/Components/EvolutionChart.qml",
     "app/qml/Pages/Report/ReportPreview.qml",
+    "app/tutorials/lessons/1.2.json",
+    "app/tutorials/lessons/2.1.json",
     "core/src/report_html.cpp"
    ],
    "drawn_by": "PT Sans",
@@ -28,8 +31,23 @@
    "sites": [
     "crysta:data/dictionary/parameters.yaml",
     "app/qml/Components/DerivedCell.qml",
+    "app/qml/Components/KVectorPopup.qml",
     "app/qml/Pages/Structure/AtomSiteMomentGroup.qml",
-    "app/src/session.cpp"
+    "app/src/session.cpp",
+    "app/tutorials/lessons/1.2.json",
+    "app/tutorials/lessons/2.1.json",
+    "app/tutorials/lessons/2.2.json",
+    "app/tutorials/lessons/3.1.json",
+    "app/tutorials/lessons/3.10.json",
+    "app/tutorials/lessons/3.11.json",
+    "app/tutorials/lessons/3.2.json",
+    "app/tutorials/lessons/3.6.json",
+    "app/tutorials/lessons/3.7.json",
+    "app/tutorials/lessons/5.1.json",
+    "app/tutorials/lessons/5.2.json",
+    "app/tutorials/lessons/5.3.json",
+    "app/tutorials/lessons/5.4.json",
+    "app/tutorials/lessons/6.1.json"
    ],
    "drawn_by": "PT Sans",
    "weight": 400
@@ -40,7 +58,10 @@
    "font": "PT Sans",
    "sites": [
     "crysta:data/dictionary/parameters.yaml",
+    "app/data/labels.tsv",
     "app/src/assistant_native_tools.cpp",
+    "app/tutorials/lessons/3.10.json",
+    "app/tutorials/lessons/3.3.json",
     "core/src/display.cpp"
    ],
    "drawn_by": "PT Sans",
@@ -62,11 +83,13 @@
    "font": "PT Sans",
    "sites": [
     "crysta:data/dictionary/parameters.yaml",
+    "app/data/labels.tsv",
     "app/qml/Components/ParameterGrid.qml",
     "app/qml/Components/PatternChart.qml",
     "app/qml/Components/SingleCrystalChart.qml",
     "app/qml/Components/SingleCrystalTable.qml",
     "app/qml/Components/StatusBar.qml",
+    "app/qml/Components/TutorialPanel.qml",
     "app/qml/Pages/Experiment/ExperimentsGroup.qml",
     "app/qml/Pages/Experiment/PeakGroup.qml",
     "app/qml/Pages/Experiment/ReflectionsGroup.qml",
@@ -77,7 +100,39 @@
     "app/src/experiment_models.cpp",
     "app/src/pattern_chart_controller.cpp",
     "app/src/project_view_model.cpp",
+    "app/tutorials/lessons/2.1.json",
+    "app/tutorials/lessons/2.3.json",
+    "app/tutorials/lessons/2.4.json",
+    "app/tutorials/lessons/2.5.json",
+    "app/tutorials/lessons/3.10.json",
+    "app/tutorials/lessons/3.11.json",
+    "app/tutorials/lessons/3.3.json",
+    "app/tutorials/lessons/3.4.json",
+    "app/tutorials/lessons/3.5.json",
+    "app/tutorials/lessons/3.6.json",
+    "app/tutorials/lessons/3.7.json",
+    "app/tutorials/lessons/3.8.json",
+    "app/tutorials/lessons/3.9.json",
+    "app/tutorials/lessons/4.1.json",
+    "app/tutorials/lessons/4.2.json",
+    "app/tutorials/lessons/4.3.json",
+    "app/tutorials/lessons/5.1.json",
+    "app/tutorials/lessons/5.4.json",
+    "app/tutorials/lessons/5.5.json",
+    "app/tutorials/lessons/5.6.json",
+    "app/tutorials/lessons/6.1.json",
+    "app/tutorials/lessons/6.2.json",
+    "app/tutorials/lessons/6.3.json",
+    "app/tutorials/lessons/6.4.json",
+    "app/tutorials/lessons/6.5.json",
+    "app/tutorials/lessons/6.6.json",
+    "app/tutorials/lessons/6.7.json",
+    "app/tutorials/lessons/7.3.json",
+    "app/tutorials/tour-sidebar.json",
+    "app/tutorials/tour-texts.json",
+    "app/tutorials/tour.json",
     "core/src/display.cpp",
+    "core/src/fit_sequence.cpp",
     "core/src/report_html.cpp",
     "core/src/report_model.cpp",
     "core/src/safe_names.cpp"
@@ -93,6 +148,13 @@
     "app/src/app_info.cpp",
     "app/src/demo_driver.cpp",
     "app/src/pattern_chart_controller.cpp",
+    "app/tutorials/lessons/1.2.json",
+    "app/tutorials/lessons/2.1.json",
+    "app/tutorials/lessons/2.2.json",
+    "app/tutorials/lessons/3.1.json",
+    "app/tutorials/lessons/3.8.json",
+    "app/tutorials/lessons/4.3.json",
+    "app/tutorials/lessons/6.4.json",
     "core/src/report_html.cpp",
     "core/src/safe_names.cpp"
    ],
@@ -105,6 +167,9 @@
    "font": "PT Sans",
    "sites": [
     "crysta:data/dictionary/parameters.yaml",
+    "app/tutorials/lessons/3.7.json",
+    "app/tutorials/lessons/3.8.json",
+    "app/tutorials/lessons/3.9.json",
     "core/src/assistant.cpp"
    ],
    "drawn_by": "PT Sans",
@@ -127,16 +192,20 @@
    "font": "PT Sans",
    "sites": [
     "crysta:data/dictionary/parameters.yaml",
+    "app/examples/metadata.json",
+    "app/qml/Base/Gui/Components/ListViewParameter.qml",
     "app/qml/Base/Gui/Components/ProjectDescriptionDialog.qml",
     "app/qml/Components/AppPreferencesDialog.qml",
     "app/qml/Components/AssistantAccountList.qml",
     "app/qml/Components/AssistantComposer.qml",
     "app/qml/Components/AssistantConnectionDialog.qml",
     "app/qml/Components/AssistantMessage.qml",
+    "app/qml/Components/AssistantPanel.qml",
     "app/qml/Components/AssistantSkillsDialog.qml",
     "app/qml/Components/AssistantTrial.qml",
     "app/qml/Components/BlockSelector.qml",
     "app/qml/Components/FeedbackDialog.qml",
+    "app/qml/Components/MagneticAddedDialog.qml",
     "app/qml/Components/PerformanceGroup.qml",
     "app/qml/Components/ScanViewChart.qml",
     "app/qml/Components/SelectorField.qml",
@@ -149,6 +218,8 @@
     "app/qml/Pages/Analysis/SharedHeaderMenu.qml",
     "app/qml/Pages/Experiment/ExperimentsGroup.qml",
     "app/qml/Pages/Project/ExamplesGroup.qml",
+    "app/qml/Pages/Structure/MagneticPopup.qml",
+    "app/qml/Pages/Structure/MagneticSubgroupGraph.qml",
     "app/qml/Pages/Structure/StructuresGroup.qml",
     "app/src/analysis_view_model.cpp",
     "app/src/app_info.cpp",
@@ -158,6 +229,39 @@
     "app/src/example_list_model.cpp",
     "app/src/fit_view_model.cpp",
     "app/src/project_view_model.cpp",
+    "app/tutorials/lessons/1.1.json",
+    "app/tutorials/lessons/1.2.json",
+    "app/tutorials/lessons/1.3.json",
+    "app/tutorials/lessons/2.1.json",
+    "app/tutorials/lessons/2.2.json",
+    "app/tutorials/lessons/2.3.json",
+    "app/tutorials/lessons/2.4.json",
+    "app/tutorials/lessons/2.5.json",
+    "app/tutorials/lessons/3.1.json",
+    "app/tutorials/lessons/3.10.json",
+    "app/tutorials/lessons/3.11.json",
+    "app/tutorials/lessons/3.3.json",
+    "app/tutorials/lessons/3.6.json",
+    "app/tutorials/lessons/3.7.json",
+    "app/tutorials/lessons/3.8.json",
+    "app/tutorials/lessons/3.9.json",
+    "app/tutorials/lessons/4.1.json",
+    "app/tutorials/lessons/4.2.json",
+    "app/tutorials/lessons/4.3.json",
+    "app/tutorials/lessons/5.1.json",
+    "app/tutorials/lessons/5.3.json",
+    "app/tutorials/lessons/5.4.json",
+    "app/tutorials/lessons/5.5.json",
+    "app/tutorials/lessons/5.6.json",
+    "app/tutorials/lessons/6.1.json",
+    "app/tutorials/lessons/6.2.json",
+    "app/tutorials/lessons/6.3.json",
+    "app/tutorials/lessons/6.4.json",
+    "app/tutorials/lessons/6.5.json",
+    "app/tutorials/lessons/6.7.json",
+    "app/tutorials/lessons/7.1.json",
+    "app/tutorials/lessons/7.2.json",
+    "core/src/adapter.cpp",
     "core/src/report_json.cpp",
     "core/src/report_model.cpp"
    ],
@@ -173,6 +277,9 @@
     "app/src/app_info.cpp",
     "app/src/demo_driver.cpp",
     "app/src/pattern_chart_controller.cpp",
+    "app/tutorials/lessons/4.1.json",
+    "app/tutorials/lessons/4.2.json",
+    "app/tutorials/lessons/5.6.json",
     "core/src/report_html.cpp",
     "core/src/safe_names.cpp"
    ],
@@ -200,6 +307,16 @@
    "weight": 400
   },
   {
+   "char": "½",
+   "code": "U+00BD",
+   "font": "PT Sans",
+   "sites": [
+    "app/examples/metadata.json"
+   ],
+   "drawn_by": "PT Sans",
+   "weight": 400
+  },
+  {
    "char": "¾",
    "code": "U+00BE",
    "font": "Noto Sans",
@@ -218,8 +335,28 @@
     "app/qml/Pages/Structure/AppearanceGroup.qml",
     "app/qml/Pages/Structure/PolyhedraGroup.qml",
     "app/src/app_info.cpp",
-    "core/src/presentation.cpp",
-    "core/include/edi/parameter_spec.hpp"
+    "app/tutorials/lbco-simulation-by-hand.json",
+    "app/tutorials/lessons/2.1.json",
+    "app/tutorials/lessons/2.4.json",
+    "app/tutorials/lessons/3.1.json",
+    "app/tutorials/lessons/3.10.json",
+    "app/tutorials/lessons/3.2.json",
+    "app/tutorials/lessons/3.4.json",
+    "app/tutorials/lessons/3.5.json",
+    "app/tutorials/lessons/3.8.json",
+    "app/tutorials/lessons/3.9.json",
+    "app/tutorials/lessons/4.1.json",
+    "app/tutorials/lessons/4.2.json",
+    "app/tutorials/lessons/4.3.json",
+    "app/tutorials/lessons/5.2.json",
+    "app/tutorials/lessons/5.5.json",
+    "app/tutorials/lessons/5.6.json",
+    "app/tutorials/lessons/6.1.json",
+    "app/tutorials/lessons/6.3.json",
+    "app/tutorials/lessons/7.2.json",
+    "app/tutorials/lessons/7.3.json",
+    "core/include/edi/parameter_spec.hpp",
+    "core/src/presentation.cpp"
    ],
    "drawn_by": "PT Sans",
    "weight": 400
@@ -229,10 +366,23 @@
    "code": "U+00D7",
    "font": "PT Sans",
    "sites": [
+    "app/examples/metadata.json",
+    "app/qml/Components/NumberLabel.qml",
+    "app/qml/Components/ParameterCell.qml",
+    "app/qml/Components/TextCell.qml",
     "app/src/app_info.cpp",
     "app/src/demo_driver.cpp",
     "app/src/pattern_chart_controller.cpp",
     "app/src/structure_view_controller.cpp",
+    "app/tutorials/lessons/1.2.json",
+    "app/tutorials/lessons/2.1.json",
+    "app/tutorials/lessons/2.2.json",
+    "app/tutorials/lessons/2.4.json",
+    "app/tutorials/lessons/3.1.json",
+    "app/tutorials/lessons/3.8.json",
+    "app/tutorials/lessons/4.3.json",
+    "app/tutorials/lessons/6.4.json",
+    "app/tutorials/lessons/6.5.json",
     "core/src/report_html.cpp"
    ],
    "drawn_by": "PT Sans",
@@ -244,9 +394,22 @@
    "font": "PT Sans",
    "sites": [
     "crysta:data/dictionary/parameters.yaml",
+    "app/data/labels.tsv",
+    "app/examples/metadata.json",
     "app/qml/Pages/Structure/MagneticFormFactorsGroup.qml",
+    "app/tutorials/lessons/3.6.json",
     "core/src/cryspy_export.cpp",
     "core/src/fullprof_import.cpp"
+   ],
+   "drawn_by": "PT Sans",
+   "weight": 400
+  },
+  {
+   "char": "÷",
+   "code": "U+00F7",
+   "font": "PT Sans",
+   "sites": [
+    "app/tutorials/lessons/3.8.json"
    ],
    "drawn_by": "PT Sans",
    "weight": 400
@@ -272,6 +435,18 @@
    "weight": 400
   },
   {
+   "char": "Γ",
+   "code": "U+0393",
+   "font": "PT Sans",
+   "sites": [
+    "app/src/project_view_model.cpp",
+    "app/tutorials/lessons/5.2.json",
+    "app/tutorials/lessons/5.3.json"
+   ],
+   "drawn_by": "Noto Sans",
+   "weight": 400
+  },
+  {
    "char": "Δ",
    "code": "U+0394",
    "font": "PT Sans",
@@ -287,7 +462,11 @@
    "font": "PT Sans",
    "sites": [
     "crysta:data/dictionary/parameters.yaml",
-    "app/qml/Pages/Structure/CellGroup.qml"
+    "app/data/labels.tsv",
+    "app/examples/metadata.json",
+    "app/qml/Pages/Structure/CellGroup.qml",
+    "app/tutorials/lessons/3.10.json",
+    "app/tutorials/manifest.json"
    ],
    "drawn_by": "Noto Sans",
    "weight": 400
@@ -298,8 +477,11 @@
    "font": "PT Sans",
    "sites": [
     "crysta:data/dictionary/parameters.yaml",
+    "app/data/labels.tsv",
+    "app/examples/metadata.json",
     "app/qml/Pages/Structure/CellGroup.qml",
-    "app/src/parameter_item.cpp"
+    "app/src/parameter_item.cpp",
+    "app/tutorials/lessons/2.4.json"
    ],
    "drawn_by": "Noto Sans",
    "weight": 400
@@ -310,6 +492,7 @@
    "font": "PT Sans",
    "sites": [
     "crysta:data/dictionary/parameters.yaml",
+    "app/data/labels.tsv",
     "app/qml/Pages/Structure/CellGroup.qml"
    ],
    "drawn_by": "Noto Sans",
@@ -321,11 +504,28 @@
    "font": "PT Sans",
    "sites": [
     "crysta:data/dictionary/parameters.yaml",
+    "app/data/labels.tsv",
     "app/qml/Components/PatternChart.qml",
     "app/qml/Components/ScanViewChart.qml",
     "app/qml/Pages/Structure/AtomSiteMomentGroup.qml",
     "app/src/demo_driver.cpp",
-    "app/src/session.cpp"
+    "app/src/session.cpp",
+    "app/tutorials/lessons/1.2.json",
+    "app/tutorials/lessons/2.1.json",
+    "app/tutorials/lessons/2.2.json",
+    "app/tutorials/lessons/3.1.json",
+    "app/tutorials/lessons/3.10.json",
+    "app/tutorials/lessons/3.2.json",
+    "app/tutorials/lessons/3.3.json",
+    "app/tutorials/lessons/3.6.json",
+    "app/tutorials/lessons/4.1.json",
+    "app/tutorials/lessons/4.2.json",
+    "app/tutorials/lessons/4.3.json",
+    "app/tutorials/lessons/5.1.json",
+    "app/tutorials/lessons/5.2.json",
+    "app/tutorials/lessons/5.3.json",
+    "app/tutorials/lessons/5.6.json",
+    "app/tutorials/lessons/7.3.json"
    ],
    "drawn_by": "Noto Sans",
    "weight": 400
@@ -336,9 +536,14 @@
    "font": "PT Sans",
    "sites": [
     "crysta:data/dictionary/parameters.yaml",
+    "app/data/labels.tsv",
     "app/qml/Components/PatternChart.qml",
     "app/qml/Components/ScanViewChart.qml",
-    "app/src/demo_driver.cpp"
+    "app/src/demo_driver.cpp",
+    "app/tutorials/lessons/4.1.json",
+    "app/tutorials/lessons/4.2.json",
+    "app/tutorials/lessons/4.3.json",
+    "app/tutorials/lessons/5.6.json"
    ],
    "drawn_by": "Noto Sans",
    "weight": 400
@@ -349,8 +554,27 @@
    "font": "PT Sans",
    "sites": [
     "crysta:data/dictionary/parameters.yaml",
+    "app/data/labels.tsv",
     "app/qml/Pages/Structure/AppearanceGroup.qml",
-    "app/src/app_info.cpp"
+    "app/qml/Pages/Structure/MagneticPopup.qml",
+    "app/src/app_info.cpp",
+    "app/tutorials/lessons/5.1.json",
+    "app/tutorials/lessons/5.4.json",
+    "app/tutorials/lessons/5.5.json",
+    "app/tutorials/lessons/5.6.json",
+    "app/tutorials/lessons/6.1.json",
+    "app/tutorials/lessons/6.3.json",
+    "app/tutorials/lessons/6.7.json"
+   ],
+   "drawn_by": "PT Sans",
+   "weight": 400
+  },
+  {
+   "char": "π",
+   "code": "U+03C0",
+   "font": "PT Sans",
+   "sites": [
+    "app/tutorials/lessons/2.4.json"
    ],
    "drawn_by": "PT Sans",
    "weight": 400
@@ -361,6 +585,7 @@
    "font": "PT Sans",
    "sites": [
     "crysta:data/dictionary/parameters.yaml",
+    "app/data/labels.tsv",
     "app/src/project_view_model.cpp"
    ],
    "drawn_by": "Noto Sans",
@@ -372,6 +597,7 @@
    "font": "PT Sans",
    "sites": [
     "crysta:data/dictionary/parameters.yaml",
+    "app/data/labels.tsv",
     "app/qml/Pages/Structure/AtomSiteMomentGroup.qml",
     "app/src/demo_driver.cpp"
    ],
@@ -394,10 +620,41 @@
    "font": "PT Sans",
    "sites": [
     "crysta:data/dictionary/parameters.yaml",
+    "app/data/labels.tsv",
     "app/qml/Components/StatusBar.qml",
+    "app/qml/Components/TutorialPanel.qml",
     "app/src/analysis_view_model.cpp",
     "app/src/demo_driver.cpp",
     "app/src/project_view_model.cpp",
+    "app/tutorials/lessons/2.3.json",
+    "app/tutorials/lessons/2.4.json",
+    "app/tutorials/lessons/2.5.json",
+    "app/tutorials/lessons/3.10.json",
+    "app/tutorials/lessons/3.11.json",
+    "app/tutorials/lessons/3.3.json",
+    "app/tutorials/lessons/3.4.json",
+    "app/tutorials/lessons/3.5.json",
+    "app/tutorials/lessons/3.6.json",
+    "app/tutorials/lessons/3.7.json",
+    "app/tutorials/lessons/3.8.json",
+    "app/tutorials/lessons/3.9.json",
+    "app/tutorials/lessons/4.2.json",
+    "app/tutorials/lessons/4.3.json",
+    "app/tutorials/lessons/5.1.json",
+    "app/tutorials/lessons/5.4.json",
+    "app/tutorials/lessons/5.5.json",
+    "app/tutorials/lessons/5.6.json",
+    "app/tutorials/lessons/6.1.json",
+    "app/tutorials/lessons/6.2.json",
+    "app/tutorials/lessons/6.3.json",
+    "app/tutorials/lessons/6.4.json",
+    "app/tutorials/lessons/6.5.json",
+    "app/tutorials/lessons/6.6.json",
+    "app/tutorials/lessons/6.7.json",
+    "app/tutorials/lessons/7.3.json",
+    "app/tutorials/tour-sidebar.json",
+    "app/tutorials/tour-texts.json",
+    "app/tutorials/tour.json",
     "core/src/display.cpp",
     "core/src/report_model.cpp"
    ],
@@ -429,6 +686,7 @@
    "code": "U+2013",
    "font": "PT Sans",
    "sites": [
+    "app/examples/metadata.json",
     "app/qml/Components/AppPreferencesDialog.qml",
     "app/qml/Components/SurveyBar.qml",
     "app/qml/Pages/Home/HomePage.qml",
@@ -436,6 +694,12 @@
     "app/src/assistant_native_create.cpp",
     "app/src/assistant_native_tools.cpp",
     "app/src/fit_view_model.cpp",
+    "app/tutorials/lessons/3.6.json",
+    "app/tutorials/lessons/5.1.json",
+    "app/tutorials/lessons/5.3.json",
+    "app/tutorials/lessons/5.5.json",
+    "app/tutorials/tour-texts.json",
+    "app/tutorials/tour.json",
     "core/src/cryspy_export.cpp",
     "core/src/fullprof_export.cpp",
     "core/src/fullprof_import.cpp"
@@ -458,16 +722,19 @@
    "code": "U+2014",
    "font": "PT Sans",
    "sites": [
+    "app/docs/y2o3-spodi.js",
     "app/qml/Components/DerivedCell.qml",
+    "app/qml/Components/KVectorPopup.qml",
     "app/qml/Pages/Experiment/LinkedStructureGroup.qml",
     "app/qml/Pages/Structure/AtomSiteMomentGroup.qml",
     "app/qml/Pages/Structure/MagneticFormFactorsGroup.qml",
     "app/src/app_info.cpp",
     "app/src/fit_view_model.cpp",
-    "core/src/adapter.cpp",
-    "core/src/io.cpp",
     "core/include/edi/model.hpp",
-    "core/include/edi/selectors.hpp"
+    "core/include/edi/selectors.hpp",
+    "core/src/adapter.cpp",
+    "core/src/fit_sequence.cpp",
+    "core/src/io.cpp"
    ],
    "drawn_by": "PT Sans",
    "weight": 400
@@ -487,6 +754,9 @@
    "code": "U+2019",
    "font": "PT Sans",
    "sites": [
+    "app/tutorials/lessons/5.5.json",
+    "app/tutorials/lessons/7.2.json",
+    "app/tutorials/tour-texts.json",
     "core/src/report_html.cpp"
    ],
    "drawn_by": "PT Sans",
@@ -518,6 +788,7 @@
    "font": "PT Sans",
    "sites": [
     "crysta:data/dictionary/parameters.yaml",
+    "app/data/labels.tsv",
     "app/qml/Components/AppPreferencesDialog.qml",
     "app/qml/Components/AssistantComposer.qml",
     "app/qml/Components/AssistantConnectionDialog.qml",
@@ -525,6 +796,7 @@
     "app/qml/Components/AssistantQuestion.qml",
     "app/qml/Components/BlockSelector.qml",
     "app/qml/Components/ChartLegend.qml",
+    "app/qml/Components/KVectorPopup.qml",
     "app/qml/Components/OnlineLoadDialog.qml",
     "app/qml/Components/PatternChart.qml",
     "app/qml/Components/StatusBar.qml",
@@ -535,6 +807,8 @@
     "app/qml/Pages/Experiment/ExperimentsGroup.qml",
     "app/qml/Pages/Project/BlockNames.qml",
     "app/qml/Pages/Project/GetStartedGroup.qml",
+    "app/qml/Pages/Structure/MagneticAnalysisGroup.qml",
+    "app/qml/Pages/Structure/MagneticPopup.qml",
     "app/qml/Pages/Structure/StructuresGroup.qml",
     "app/src/app_info.cpp",
     "app/src/assistant_view_model.cpp",
@@ -542,7 +816,58 @@
     "app/src/desktop_updates.cpp",
     "app/src/online_search.cpp",
     "app/src/project_view_model.cpp",
-    "app/src/session.cpp"
+    "app/src/session.cpp",
+    "app/tutorials/lessons/1.1.json",
+    "app/tutorials/lessons/1.2.json",
+    "app/tutorials/lessons/2.1.json",
+    "app/tutorials/lessons/2.2.json",
+    "app/tutorials/lessons/3.1.json",
+    "app/tutorials/lessons/3.2.json",
+    "app/tutorials/lessons/3.3.json",
+    "app/tutorials/lessons/3.4.json",
+    "app/tutorials/lessons/3.5.json",
+    "app/tutorials/lessons/3.9.json",
+    "app/tutorials/lessons/4.1.json",
+    "app/tutorials/lessons/5.2.json",
+    "app/tutorials/lessons/5.3.json",
+    "app/tutorials/lessons/5.4.json",
+    "app/tutorials/lessons/5.5.json",
+    "app/tutorials/lessons/6.5.json",
+    "app/tutorials/lessons/6.6.json",
+    "app/tutorials/lessons/7.2.json",
+    "app/tutorials/lessons/7.3.json",
+    "app/tutorials/tour-sidebar.json",
+    "app/tutorials/tour-texts.json"
+   ],
+   "drawn_by": "PT Sans",
+   "weight": 400
+  },
+  {
+   "char": "›",
+   "code": "U+203A",
+   "font": "PT Sans",
+   "sites": [
+    "app/tutorials/lessons/1.1.json",
+    "app/tutorials/lessons/1.2.json",
+    "app/tutorials/lessons/1.3.json",
+    "app/tutorials/lessons/2.1.json",
+    "app/tutorials/lessons/2.2.json",
+    "app/tutorials/lessons/2.3.json",
+    "app/tutorials/lessons/2.5.json",
+    "app/tutorials/lessons/3.1.json",
+    "app/tutorials/lessons/3.10.json",
+    "app/tutorials/lessons/3.11.json",
+    "app/tutorials/lessons/3.2.json",
+    "app/tutorials/lessons/3.3.json",
+    "app/tutorials/lessons/3.4.json",
+    "app/tutorials/lessons/3.5.json",
+    "app/tutorials/lessons/3.6.json",
+    "app/tutorials/lessons/3.7.json",
+    "app/tutorials/lessons/3.8.json",
+    "app/tutorials/lessons/3.9.json",
+    "app/tutorials/tour-preferences.json",
+    "app/tutorials/tour-sidebar.json",
+    "app/tutorials/tour.json"
    ],
    "drawn_by": "PT Sans",
    "weight": 400
@@ -577,7 +902,10 @@
     "crysta:data/dictionary/parameters.yaml",
     "app/src/app_info.cpp",
     "app/src/demo_driver.cpp",
-    "app/src/pattern_chart_controller.cpp"
+    "app/src/pattern_chart_controller.cpp",
+    "app/tutorials/lessons/2.4.json",
+    "app/tutorials/lessons/3.8.json",
+    "app/tutorials/lessons/6.5.json"
    ],
    "drawn_by": "Noto Sans",
    "weight": 400
@@ -589,7 +917,8 @@
    "sites": [
     "app/src/app_info.cpp",
     "app/src/demo_driver.cpp",
-    "app/src/pattern_chart_controller.cpp"
+    "app/src/pattern_chart_controller.cpp",
+    "app/tutorials/lessons/2.4.json"
    ],
    "drawn_by": "Noto Sans",
    "weight": 400
@@ -625,7 +954,8 @@
    "sites": [
     "app/src/app_info.cpp",
     "app/src/demo_driver.cpp",
-    "app/src/pattern_chart_controller.cpp"
+    "app/src/pattern_chart_controller.cpp",
+    "app/tutorials/lessons/6.5.json"
    ],
    "drawn_by": "Noto Sans",
    "weight": 400
@@ -651,6 +981,11 @@
     "app/src/app_info.cpp",
     "app/src/demo_driver.cpp",
     "app/src/pattern_chart_controller.cpp",
+    "app/tutorials/lessons/2.4.json",
+    "app/tutorials/lessons/4.1.json",
+    "app/tutorials/lessons/4.2.json",
+    "app/tutorials/lessons/5.6.json",
+    "app/tutorials/lessons/6.5.json",
     "core/src/report_html.cpp"
    ],
    "drawn_by": "Noto Sans",
@@ -662,7 +997,22 @@
    "font": "PT Sans",
    "sites": [
     "crysta:data/dictionary/parameters.yaml",
-    "app/qml/Components/MeasCalcChart.qml"
+    "app/data/labels.tsv",
+    "app/examples/metadata.json",
+    "app/qml/Components/MeasCalcChart.qml",
+    "app/tutorials/lessons/1.1.json",
+    "app/tutorials/lessons/1.2.json",
+    "app/tutorials/lessons/1.3.json",
+    "app/tutorials/lessons/2.2.json",
+    "app/tutorials/lessons/3.1.json",
+    "app/tutorials/lessons/3.11.json",
+    "app/tutorials/lessons/3.2.json",
+    "app/tutorials/lessons/3.3.json",
+    "app/tutorials/lessons/3.6.json",
+    "app/tutorials/lessons/7.1.json",
+    "app/tutorials/lessons/7.2.json",
+    "app/tutorials/tour-texts.json",
+    "app/tutorials/tour.json"
    ],
    "drawn_by": "Noto Sans",
    "weight": 400
@@ -673,7 +1023,17 @@
    "font": "PT Sans",
    "sites": [
     "crysta:data/dictionary/parameters.yaml",
-    "app/qml/Components/MeasCalcChart.qml"
+    "app/data/labels.tsv",
+    "app/examples/metadata.json",
+    "app/qml/Components/MeasCalcChart.qml",
+    "app/qml/Pages/Structure/MagneticPopup.qml",
+    "app/tutorials/lessons/3.10.json",
+    "app/tutorials/lessons/3.6.json",
+    "app/tutorials/lessons/4.3.json",
+    "app/tutorials/lessons/6.3.json",
+    "app/tutorials/lessons/6.4.json",
+    "app/tutorials/lessons/6.5.json",
+    "app/tutorials/lessons/6.6.json"
    ],
    "drawn_by": "PT Sans",
    "weight": 400
@@ -684,7 +1044,28 @@
    "font": "PT Sans",
    "sites": [
     "crysta:data/dictionary/parameters.yaml",
-    "app/qml/Pages/Structure/MagneticFormFactorsGroup.qml"
+    "app/data/labels.tsv",
+    "app/examples/metadata.json",
+    "app/qml/Pages/Structure/MagneticFormFactorsGroup.qml",
+    "app/qml/Pages/Structure/MagneticPopup.qml",
+    "app/tutorials/lessons/2.3.json",
+    "app/tutorials/lessons/2.4.json",
+    "app/tutorials/lessons/2.5.json",
+    "app/tutorials/lessons/3.10.json",
+    "app/tutorials/lessons/3.6.json",
+    "app/tutorials/lessons/3.7.json",
+    "app/tutorials/lessons/3.9.json",
+    "app/tutorials/lessons/4.1.json",
+    "app/tutorials/lessons/4.2.json",
+    "app/tutorials/lessons/5.1.json",
+    "app/tutorials/lessons/5.2.json",
+    "app/tutorials/lessons/5.3.json",
+    "app/tutorials/lessons/5.4.json",
+    "app/tutorials/lessons/5.6.json",
+    "app/tutorials/lessons/6.1.json",
+    "app/tutorials/lessons/6.3.json",
+    "app/tutorials/lessons/6.6.json",
+    "app/tutorials/lessons/6.7.json"
    ],
    "drawn_by": "PT Sans",
    "weight": 400
@@ -694,7 +1075,30 @@
    "code": "U+2083",
    "font": "PT Sans",
    "sites": [
-    "crysta:data/dictionary/parameters.yaml"
+    "crysta:data/dictionary/parameters.yaml",
+    "app/data/labels.tsv",
+    "app/examples/metadata.json",
+    "app/qml/Pages/Structure/MagneticPopup.qml",
+    "app/tutorials/lessons/1.1.json",
+    "app/tutorials/lessons/1.2.json",
+    "app/tutorials/lessons/1.3.json",
+    "app/tutorials/lessons/2.2.json",
+    "app/tutorials/lessons/2.4.json",
+    "app/tutorials/lessons/2.5.json",
+    "app/tutorials/lessons/3.1.json",
+    "app/tutorials/lessons/3.11.json",
+    "app/tutorials/lessons/3.2.json",
+    "app/tutorials/lessons/3.3.json",
+    "app/tutorials/lessons/3.6.json",
+    "app/tutorials/lessons/3.7.json",
+    "app/tutorials/lessons/6.1.json",
+    "app/tutorials/lessons/6.3.json",
+    "app/tutorials/lessons/6.5.json",
+    "app/tutorials/lessons/6.6.json",
+    "app/tutorials/lessons/7.1.json",
+    "app/tutorials/lessons/7.2.json",
+    "app/tutorials/tour-texts.json",
+    "app/tutorials/tour.json"
    ],
    "drawn_by": "PT Sans",
    "weight": 400
@@ -704,9 +1108,46 @@
    "code": "U+2084",
    "font": "PT Sans",
    "sites": [
-    "crysta:data/dictionary/parameters.yaml"
+    "crysta:data/dictionary/parameters.yaml",
+    "app/data/labels.tsv",
+    "app/examples/metadata.json",
+    "app/tutorials/lessons/2.3.json",
+    "app/tutorials/lessons/3.10.json",
+    "app/tutorials/lessons/3.11.json",
+    "app/tutorials/lessons/5.1.json",
+    "app/tutorials/lessons/5.2.json",
+    "app/tutorials/lessons/5.3.json",
+    "app/tutorials/lessons/5.4.json",
+    "app/tutorials/lessons/5.6.json",
+    "app/tutorials/lessons/6.2.json",
+    "app/tutorials/lessons/6.3.json",
+    "app/tutorials/lessons/6.5.json",
+    "app/tutorials/lessons/6.6.json",
+    "app/tutorials/lessons/6.7.json"
    ],
    "drawn_by": "PT Sans",
+   "weight": 400
+  },
+  {
+   "char": "₅",
+   "code": "U+2085",
+   "font": "PT Sans",
+   "sites": [
+    "app/examples/metadata.json",
+    "app/tutorials/lessons/1.1.json",
+    "app/tutorials/lessons/1.2.json",
+    "app/tutorials/lessons/1.3.json",
+    "app/tutorials/lessons/2.2.json",
+    "app/tutorials/lessons/3.1.json",
+    "app/tutorials/lessons/3.11.json",
+    "app/tutorials/lessons/3.2.json",
+    "app/tutorials/lessons/3.3.json",
+    "app/tutorials/lessons/7.1.json",
+    "app/tutorials/lessons/7.2.json",
+    "app/tutorials/tour-texts.json",
+    "app/tutorials/tour.json"
+   ],
+   "drawn_by": "Noto Sans",
    "weight": 400
   },
   {
@@ -714,7 +1155,23 @@
    "code": "U+2086",
    "font": "PT Sans",
    "sites": [
-    "crysta:data/dictionary/parameters.yaml"
+    "crysta:data/dictionary/parameters.yaml",
+    "app/data/labels.tsv",
+    "app/examples/metadata.json",
+    "app/tutorials/lessons/3.6.json",
+    "app/tutorials/lessons/3.7.json"
+   ],
+   "drawn_by": "Noto Sans",
+   "weight": 400
+  },
+  {
+   "char": "₇",
+   "code": "U+2087",
+   "font": "PT Sans",
+   "sites": [
+    "app/examples/metadata.json",
+    "app/tutorials/lessons/4.1.json",
+    "app/tutorials/lessons/4.2.json"
    ],
    "drawn_by": "Noto Sans",
    "weight": 400
@@ -827,6 +1284,17 @@
    "weight": 400
   },
   {
+   "char": "→",
+   "code": "U+2192",
+   "font": "PT Sans",
+   "sites": [
+    "core/src/fit_sequence.cpp",
+    "data/changelog.md"
+   ],
+   "drawn_by": "Noto Sans Mono",
+   "weight": 400
+  },
+  {
    "char": "↓",
    "code": "U+2193",
    "font": "PT Sans",
@@ -854,6 +1322,18 @@
     "app/qml/Pages/Structure/MagneticFormFactorsGroup.qml",
     "app/src/app_info.cpp",
     "app/src/demo_driver.cpp",
+    "app/tutorials/lessons/2.4.json",
+    "app/tutorials/lessons/3.10.json",
+    "app/tutorials/lessons/3.5.json",
+    "app/tutorials/lessons/3.6.json",
+    "app/tutorials/lessons/3.7.json",
+    "app/tutorials/lessons/3.8.json",
+    "app/tutorials/lessons/5.4.json",
+    "app/tutorials/lessons/5.5.json",
+    "app/tutorials/lessons/6.1.json",
+    "app/tutorials/tour-texts.json",
+    "app/tutorials/tour.json",
+    "core/src/fit_sequence.cpp",
     "core/src/presentation.cpp",
     "core/src/report_html.cpp",
     "core/src/report_model.cpp"
@@ -888,7 +1368,9 @@
    "font": "PT Sans",
    "sites": [
     "crysta:data/dictionary/parameters.yaml",
-    "app/qml/Pages/Experiment/ReflectionsGroup.qml"
+    "app/data/labels.tsv",
+    "app/qml/Pages/Experiment/ReflectionsGroup.qml",
+    "app/tutorials/lessons/5.1.json"
    ],
    "drawn_by": "Noto Sans Mono",
    "weight": 400
@@ -908,7 +1390,8 @@
    "code": "U+27E8",
    "font": "PT Sans",
    "sites": [
-    "crysta:data/dictionary/parameters.yaml"
+    "crysta:data/dictionary/parameters.yaml",
+    "app/data/labels.tsv"
    ],
    "drawn_by": "Noto Sans Mono",
    "weight": 400
@@ -918,7 +1401,8 @@
    "code": "U+27E9",
    "font": "PT Sans",
    "sites": [
-    "crysta:data/dictionary/parameters.yaml"
+    "crysta:data/dictionary/parameters.yaml",
+    "app/data/labels.tsv"
    ],
    "drawn_by": "Noto Sans Mono",
    "weight": 400
@@ -934,12 +1418,102 @@
    "weight": 900
   },
   {
+   "char": "",
+   "code": "U+F074",
+   "font": "Font Awesome",
+   "sites": [
+    "app/examples/tags.json"
+   ],
+   "drawn_by": "Font Awesome",
+   "weight": 900
+  },
+  {
+   "char": "",
+   "code": "U+F076",
+   "font": "Font Awesome",
+   "sites": [
+    "app/examples/tags.json"
+   ],
+   "drawn_by": "Font Awesome",
+   "weight": 900
+  },
+  {
+   "char": "",
+   "code": "U+F0C1",
+   "font": "Font Awesome",
+   "sites": [
+    "app/examples/tags.json"
+   ],
+   "drawn_by": "Font Awesome",
+   "weight": 900
+  },
+  {
    "char": "",
    "code": "U+F0D7",
    "font": "Font Awesome",
    "sites": [
     "app/qml/Base/Gui/Elements/ComboBox.qml",
     "app/qml/Pages/Analysis/ParametersGroup.qml"
+   ],
+   "drawn_by": "Font Awesome",
+   "weight": 900
+  },
+  {
+   "char": "",
+   "code": "U+F101",
+   "font": "Font Awesome",
+   "sites": [
+    "app/examples/tags.json"
+   ],
+   "drawn_by": "Font Awesome",
+   "weight": 900
+  },
+  {
+   "char": "",
+   "code": "U+F140",
+   "font": "Font Awesome",
+   "sites": [
+    "app/examples/tags.json"
+   ],
+   "drawn_by": "Font Awesome",
+   "weight": 900
+  },
+  {
+   "char": "",
+   "code": "U+F192",
+   "font": "Font Awesome",
+   "sites": [
+    "app/examples/tags.json"
+   ],
+   "drawn_by": "Font Awesome",
+   "weight": 900
+  },
+  {
+   "char": "",
+   "code": "U+F544",
+   "font": "Font Awesome",
+   "sites": [
+    "app/examples/tags.json"
+   ],
+   "drawn_by": "Font Awesome",
+   "weight": 900
+  },
+  {
+   "char": "",
+   "code": "U+F5FD",
+   "font": "Font Awesome",
+   "sites": [
+    "app/examples/tags.json"
+   ],
+   "drawn_by": "Font Awesome",
+   "weight": 900
+  },
+  {
+   "char": "",
+   "code": "U+F83E",
+   "font": "Font Awesome",
+   "sites": [
+    "app/examples/tags.json"
    ],
    "drawn_by": "Font Awesome",
    "weight": 900

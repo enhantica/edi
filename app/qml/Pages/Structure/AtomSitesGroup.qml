@@ -187,8 +187,11 @@ Column {
                 item: row.fractZ
             }
             // The Wyckoff position, chosen among the space group's: its multiplicity, letter and coordinates
-            // (the owner, 2026-10-08). A letter the group does not know is shown as it is.
+            // (the owner, 2026-10-08). A letter the group does not know is shown as it is. A group with no list of
+            // positions (a type IV magnetic group) shows the letter as read-only text, not an empty list.
             ComboCell {
+                id: wyckoffCell
+                readonly property bool listed: group.sites !== null && group.sites.wyckoffLabels.length > 0
                 // The column is as wide as the position name shown; the list's longer coordinates open in a popup.
                 // The box is as wide as its value and arrow, the arrow right after the value, as every table's combo box
                 // (the owner, 2026-11-22).
@@ -197,6 +200,7 @@ Column {
 
                     horizontalAlignment: Text.AlignLeft
                     objectName: `atomSite.wyckoffLetter.${row.index}`
+                    visible: wyckoffCell.listed
                     inTable: true
                     anchors.verticalCenter: parent.verticalCenter
                     model: group.sites ? group.sites.wyckoffLabels : []
@@ -207,6 +211,15 @@ Column {
                     onActivated: index => ApplicationInfo.scientificSelectorChanged(index, 1, () => {
                             currentIndex = Qt.binding(() => letterIndex);
                         })
+                }
+                EaComponents.ListViewLabel {
+                    // The cell places its children by their fitted width, as it does the combo box.
+                    readonly property real fittedWidth: implicitWidth
+                    objectName: `atomSite.wyckoffText.${row.index}`
+                    visible: !wyckoffCell.listed
+                    anchors.verticalCenter: parent.verticalCenter
+                    horizontalAlignment: Text.AlignLeft
+                    text: row.wyckoffLetter
                 }
             }
             ParameterCell {

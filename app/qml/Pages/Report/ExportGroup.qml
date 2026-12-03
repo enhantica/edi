@@ -80,7 +80,10 @@ SideBarGroup {
     objectName: "group.reportExport"
     title: qsTr("Export")
     icon: "download"
-    collapsed: false
+    // Folded or open as every group outside a Main tab's first (edi ADR-0017 §3); its pin keeps its name.
+    readonly property string openKey: "Tools:report_export"
+    collapsed: !SideBarGroups.isOpen(openKey, group)
+    onCollapsedChanged: SideBarGroups.setOpen(openKey, !collapsed, group)
     last: SideBarGroups.isLast(group)
 
     Column {

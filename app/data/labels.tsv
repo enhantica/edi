@@ -28,6 +28,7 @@ assistant.addAccount	Add account		plus-circle
 assistant.clear	New session		plus
 assistant.closeAccounts	Close		times
 assistant.composer.questionNote	Answer the question above		
+assistant.connection.hostHint	For GitHub Enterprise Cloud, enter your host, such as name.ghe.com. Leave empty for github.com.		
 assistant.connection.hostMessage	Enter github.com or a GitHub Enterprise host such as name.ghe.com.		
 assistant.desktopOnly	AI assistant		
 assistant.desktopOnly.download	Open the desktop download page		external-link-alt
@@ -213,6 +214,12 @@ cell.length_a	a		ruler
 cell.length_b	b		ruler
 cell.length_c	c		ruler
 change.error	The change was not made		
+chart.findK.addedDialog	Magnetic structures added		
+chart.findK.addedDialog.close	Close		times
+chart.findK.openStructure	Open in Structure page		layer-group
+chart.kVectorPopup	Possible propagation vectors		
+chart.kVectorPopup.analyse	Analyse		magnet
+chart.kVectorPopup.cancel	Cancel		times
 citation.copy.bibtex	Copy as BibTeX		copy
 citation.copy.text	Copy as text		copy
 citation.doi	DOI		external-link-alt
@@ -336,10 +343,10 @@ experiments.create	Create experiment	Create	plus-circle
 experiments.downloadData	Download		
 experiments.duplicate	Duplicate experiment	Duplicate	clone
 experiments.load	Load		upload
-experiments.load.dataFile	File…		file
+experiments.load.dataFile	From file…		file
 experiments.load.dataFolder	Folder as a series…		folder-open
 experiments.load.dataSeries	Several files as a series…		clone
-experiments.load.dataWeb	From the web…		globe
+experiments.load.dataWeb	From web…		globe
 experiments.load.experimentFile	From file…		file
 experiments.load.experimentWeb	From web…		globe
 experiments.locateFile	Locate file…		
@@ -375,7 +382,7 @@ feedback.copyReport	Copy report		copy
 feedback.files.add	Attach files		paperclip
 feedback.files.workReport	Attach AI work report		file
 feedback.form	Help and feedback		
-feedback.include	Include app version, system and log		
+feedback.include	Include system details and log		
 feedback.intro	We'd love to hear from you to make EasyDiffraction better.		
 feedback.send	Send		paper-plane
 feedback.unavailable	Sending is off: the feedback address in Preferences is empty.		
@@ -462,6 +469,7 @@ geom_bond.site_symmetry_1	Symmetry 1	Sym 1
 geom_bond.site_symmetry_2	Symmetry 2	Sym 2	
 group.examples	Examples		database
 group.getStarted	Get started		rocket
+group.magnetic_analysis	Magnetic symmetry analysis		magnet
 group.patternUpdates	Pattern updates during a scan		chart-line
 group.performance	Performance		tachometer-alt
 group.polyhedra	Polyhedra		dice-d20
@@ -470,6 +478,7 @@ group.reportContents	Contents		list
 group.reportExport	Export		download
 group.save_data	Data on save		database
 group.shownParameters	Parameters shown		filter
+header.bns	BNS		
 header.change	Change		
 header.component	Component		
 header.data_file	Data file		
@@ -478,23 +487,31 @@ header.dataset	Dataset
 header.experiment	Experiment		
 header.fit	Fit		
 header.formula	Formula		
+header.group	Group		
 header.h_k_l	h k l		
 header.id	ID		
+header.indexed	Indexed		
 header.last_modified	Last modified		
+header.level	Level		
 header.licence	Licence		
+header.magnetic_cell	Magnetic cell		
 header.max	Max		
 header.min	Min		
 header.name	Name		
 header.name_description	Name / description		
-header.resid	Resid		
+header.net_moment	Net moment		
+header.residual	Residual		
+header.role	Role		
 header.s_u	s.u.		
 header.session	Session		
 header.source	Source		
+header.special_point	Special point		
 header.start	Start		
 header.structure	Structure		
 header.type	Type		
 header.value	Value		
 header.version	Version		
+header.worst_misfit	Worst misfit		
 header.θ	θ		
 header.φ	φ		
 home.changes	What's new		bullhorn
@@ -526,18 +543,22 @@ instrument.setup_wavelength_2	Wavelength 2		radiation
 instrument.setup_wavelength_2_to_1_ratio	Intensity ratio 2/1		radiation
 joint_fit	Joint-fit weights		link
 joint_fit.weight	Weight		
-likes.never	Don't ask again		
+kSearch.findK	Find k		search
 likes.no	Not really		thumbs-down
 likes.unsure	Not sure		question
 likes.yes	Yes		thumbs-up
 linkedStructure.append	Add linked structure		plus-circle
 linkedStructure.estimate	Estimate		magic
-linkedStructure.phaseRatiosShared	Phase ratios shared		
+linkedStructure.phaseRatiosShared	Share phase ratios		
 linked_structure	Linked structures		layer-group
 linked_structure.enabled	Enabled		
 linked_structure.scale	Scale		weight
 linked_structure.structure_id	Structure		
 linked_structure.weight_fraction	Weight fraction		
+magnetic.cancel	Cancel		times
+magnetic.clear	Clear		eraser
+magnetic.parentHeader	Parent grey group		
+magnetic.selectAll	Select all		check-double
 magneticSpaceGroup.nameBns	Name BNS		
 magneticSpaceGroup.numberBns	Number BNS		
 magneticSpaceGroup.setting	Setting		
@@ -551,15 +572,15 @@ magnetic_form_factor.j2_coefficient	C₂
 magnetic_form_factor.j4_coefficient	C₄		
 magnetic_form_factor.j6_coefficient	C₆		
 magnetic_form_factor.type_symbol	Type		
-mainArea.project.tab.description	Project		
-mainArea.report.tab.report	Report		
-mainArea.tab.correlations	Correlations		
-mainArea.tab.evolution	Evolution		
-mainArea.tab.map	Map		
-mainArea.tab.measCalc	Meas vs calc		
-mainArea.tab.pattern	Pattern		
-mainArea.tab.stacked	Stacked		
-mainArea.tab.structure	Structure		
+mainArea.project.tab.description	Project		archive
+mainArea.report.tab.report	Report		clipboard-list
+mainArea.tab.correlations	Correlations		th
+mainArea.tab.evolution	Evolution		chart-line
+mainArea.tab.map	Map		th-large
+mainArea.tab.measCalc	Meas vs calc		braille
+mainArea.tab.pattern	Pattern		chart-area
+mainArea.tab.stacked	Stacked		grip-lines
+mainArea.tab.structure	Structure		cube
 metadata	Project		archive
 metadata.authors	Authors		
 metadata.created	Created		
@@ -661,6 +682,7 @@ preferences.ai.sources.add	Add skill source		plus-circle
 preferences.ai.sources.folder	Choose a skill folder or collection		
 preferences.ai.sources.webDialog	Add skills from web		
 preferences.diagnostics	Show diagnostics		info-circle
+preferences.includeTestBuilds	Include test builds		
 preferences.online.sources.add	Add online source		plus-circle
 preferences.openMaintenanceTool	Open Maintenance Tool		cogs
 preferences.openSettingsFolder	Open folder		folder-open
@@ -689,6 +711,8 @@ project.load	Load project	Load	upload
 project.load.folder	Open project folder…		folder-open
 project.load.url	Open project from URL…		link
 project.load.zip	Open project zip…		archive
+project.openFolderChooser	Open an edi project folder		
+project.openZipChooser	Open an edi project archive		
 project.saveAs	Save project as		file-export
 project.saveAs.copy	Save a copy		
 project.saveAs.folder	As project folder…		folder-open
@@ -789,16 +813,19 @@ sequential_fit_extract.required	Required
 sequential_fit_extract.target	Target		
 sideBar.note.invite	Nothing here yet. What would you like this tab to hold? <a href="idea">Share your idea</a>		
 sideBar.note.waiting	Nothing to show yet: start in the Main tab		
-sideBar.tab.basic	Main		
-sideBar.tab.extras	Extra		
-sideBar.tab.settings	Settings		
-sideBar.tab.text	Text		
+sideBar.tab.basic	Main		sliders-h
+sideBar.tab.extras	Extra		plus-square
+sideBar.tab.info	Info		info-circle
+sideBar.tab.settings	Settings		cog
+sideBar.tab.text	Text		file-alt
+sideBar.tab.tools	Tools		wrench
 sideBar.width.auto	Auto		
 sideBar.width.bounds	No change		
 sideBar.width.compact	Compact		
 sideBar.width.full	Full		
 sideBar.width.manual	Manual		
 sideBar.width.values	Fit values		
+spaceGroup.magneticAnalysis	Magnetic symmetry analysis…		magnet
 space_group	Space group		satellite
 space_group.coord_system_code	Code		
 space_group.it_number	Number		
@@ -881,6 +908,7 @@ structures.duplicate	Duplicate structure	Duplicate	clone
 structures.load	Load		upload
 structures.load.file	From file…		file
 structures.load.web	From web…		globe
+structures.magneticPopup	Magnetic symmetry analysis		
 structures.toCrystal	Make the structure a crystal		
 su_format	Standard uncertainties		balance-scale
 su_format.rule	Rule		
@@ -889,6 +917,8 @@ su_format.rule=iucr_99	Always 2 digits, 10 to 99
 survey.later	Not now		
 survey.never	Don't ask again		
 survey.take	Take the survey		external-link-alt
+table.copyRow	Copy row		
+table.copyValue	Copy value		
 text.discard	Discard changes?		
 tutorials	Tutorials		
 warnings	Messages		

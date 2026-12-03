@@ -42,6 +42,7 @@
 #include <numeric>
 #include <memory>
 #include <cctype>
+#include <sstream>
 #include <cmath>
 #include <map>
 #include <set>
@@ -409,6 +410,11 @@ ProjectViewModel::ProjectViewModel(edi::Project project, QObject* parent, const 
     // early), as is a fit start state the loaded project already holds; its undo is one level, so a
     // second fit in a row is the same entry.
     const auto note_fit = [this] {
+        if (auto before = fit_->takeSequenceStart()) {
+            undo_history_.emplace_back(AppliedText{std::move(before), {}});
+            syncUndo();
+            return;
+        }
         if (fit_->canUndo() &&
             (undo_history_.empty() || !std::holds_alternative<std::monostate>(undo_history_.back()))) {
             undo_history_.emplace_back(std::monostate{});
@@ -1711,11 +1717,10 @@ QString carried_link_text(const QString& link, const QString& root) {
     return within ? text : QString::fromStdString(reached.string());
 }
 
-// The content of a project record text a save keeps (its own fields aside), hashed.
+// The writer's carried project record, hashed for comparison between planning and publishing.
 QString carried_text_sha256(const std::string& text) {
-    const std::string kept = edi::carried_project_record(text);
-    return QString::fromLatin1(
-        QCryptographicHash::hash(QByteArray::fromStdString(kept), QCryptographicHash::Sha256).toHex());
+    const auto kept = QByteArray::fromStdString(edi::carried_project_record(text));
+    return QString::fromLatin1(QCryptographicHash::hash(kept, QCryptographicHash::Sha256).toHex());
 }
 
 // The same for a record file; empty when it cannot be read.
@@ -5026,23 +5031,23 @@ QThreadPool* magneticPool() {
 }
 }  // namespace
 
-QVariantList ProjectViewModel::magneticPresets(int index) const {
-    QVariantList out;
+bool ProjectViewModel::magneticSearchRunning() const { return magneticPool()->activeThreadCount() > 0; }
+
+QList<MagneticPreset> ProjectViewModel::magneticPresets(int index) const {
+    QList<MagneticPreset> out;
     if (index < 0 || index >= static_cast<int>(project_->structures.size())) return out;
     try {
         for (const edi::MagneticPreset& p : edi::magnetic_presets(*project_->structures[static_cast<std::size_t>(index)])) {
-            out.push_back(QVariantMap{{QStringLiteral("k"), QString::fromStdString(p.k)},
-                                      {QStringLiteral("label"), QString::fromStdString(p.label)},
-                                      {QStringLiteral("cell"), QString::fromStdString(p.cell)}});
+            out.push_back({QString::fromStdString(p.k), QString::fromStdString(p.label), QString::fromStdString(p.cell)});
         }
     } catch (const std::exception&) {
-        out.push_back(QVariantMap{{QStringLiteral("k"), QStringLiteral("0,0,0")}, {QStringLiteral("label"), QStringLiteral("Γ")}});
+        out.push_back({QStringLiteral("0,0,0"), QStringLiteral("Γ"), QString()});
     }
     return out;
 }
 
-QVariantList ProjectViewModel::magneticSites(int index) const {
-    QVariantList out;
+QList<MagneticSite> ProjectViewModel::magneticSites(int index) const {
+    QList<MagneticSite> out;
     if (index < 0 || index >= static_cast<int>(project_->structures.size())) return out;
     const edi::Structure& parent = *project_->structures[static_cast<std::size_t>(index)];
     std::vector<std::string> ticked;
@@ -5052,9 +5057,8 @@ QVariantList ProjectViewModel::magneticSites(int index) const {
     }
     for (const auto& site : parent.atom_sites) {
         const std::string id = site->id.value();
-        out.push_back(QVariantMap{{QStringLiteral("id"), QString::fromStdString(id)},
-                                  {QStringLiteral("type"), QString::fromStdString(site->type_symbol.value())},
-                                  {QStringLiteral("magnetic"), std::find(ticked.begin(), ticked.end(), id) != ticked.end()}});
+        out.push_back({QString::fromStdString(id), QString::fromStdString(site->type_symbol.value()),
+                       std::find(ticked.begin(), ticked.end(), id) != ticked.end()});
     }
     return out;
 }
@@ -5113,31 +5117,30 @@ int ProjectViewModel::findMagneticGroups(int index, const QString& k, const QStr
         magnetic_graph_id_ = static_cast<int>(search);
         magnetic_graph_snapshot_ = snapshot;
         magnetic_graph_row_ = row;
-        QVariantList nodes;
+        MagneticGraph graph;
+        graph.graphId = static_cast<int>(search);
+        graph.snapshot = snapshot;
+        graph.row = row;
+        graph.cell = QString::fromStdString(magnetic_graph_->cell);
+        graph.parentCells = static_cast<int>(magnetic_graph_->parent_cells);
+        graph.parent = {QString::fromStdString(magnetic_graph_->parent.bns), QString::fromStdString(magnetic_graph_->parent.name),
+                        magnetic_graph_->parent.type};
         for (const edi::MagneticCandidateNode& n : magnetic_graph_->nodes) {
-            QVariantList subgroups;
-            for (const std::size_t s : n.subgroups) subgroups.push_back(static_cast<int>(s));
-            nodes.push_back(QVariantMap{{QStringLiteral("bns"), QString::fromStdString(n.bns)},
-                                        {QStringLiteral("name"), QString::fromStdString(n.name)},
-                                        {QStringLiteral("type"), n.type},
-                                        {QStringLiteral("row"), n.row},
-                                        {QStringLiteral("embedding"), static_cast<int>(n.embedding)},
-                                        {QStringLiteral("domains"), static_cast<int>(n.domains)},
-                                        {QStringLiteral("netMoment"), n.net_moment},
-                                        {QStringLiteral("momentAllowed"), n.moment_allowed},
-                                        {QStringLiteral("transform"), QString::fromStdString(n.transform_to_bns)},
-                                        {QStringLiteral("moments"), QString::fromStdString(n.moments)},
-                                        {QStringLiteral("subgroups"), subgroups}});
+            MagneticNode node;
+            node.bns = QString::fromStdString(n.bns);
+            node.name = QString::fromStdString(n.name);
+            node.type = n.type;
+            node.row = n.row;
+            node.embedding = static_cast<int>(n.embedding);
+            node.domains = static_cast<int>(n.domains);
+            node.netMoment = n.net_moment;
+            node.momentAllowed = n.moment_allowed;
+            node.transform = QString::fromStdString(n.transform_to_bns);
+            node.moments = QString::fromStdString(n.moments);
+            for (const std::size_t s : n.subgroups) node.subgroups.push_back(static_cast<int>(s));
+            graph.nodes.push_back(std::move(node));
         }
-        emit magneticGroupsFound(QVariantMap{{QStringLiteral("graphId"), static_cast<int>(search)},
-                                             {QStringLiteral("snapshot"), snapshot},
-                                             {QStringLiteral("row"), row},
-                                             {QStringLiteral("cell"), QString::fromStdString(magnetic_graph_->cell)},
-                                             {QStringLiteral("parentCells"), static_cast<int>(magnetic_graph_->parent_cells)},
-                                             {QStringLiteral("parent"), QVariantMap{{QStringLiteral("bns"), QString::fromStdString(magnetic_graph_->parent.bns)},
-                                                                                    {QStringLiteral("name"), QString::fromStdString(magnetic_graph_->parent.name)},
-                                                                                    {QStringLiteral("type"), magnetic_graph_->parent.type}}},
-                                             {QStringLiteral("nodes"), nodes}});
+        emit magneticGroupsFound(graph);
     });
     watcher->setFuture(QtConcurrent::run(magneticPool(), [parent, k = searched.toStdString(), ticked, withZeroMomentGroups]() -> Result {
         try {
@@ -5146,7 +5149,7 @@ int ProjectViewModel::findMagneticGroups(int index, const QString& k, const QStr
             return QString::fromUtf8(refusal.what());
         }
     }));
-    return static_cast<int>(search);
+    return static_cast<int>(search);  // NOLINT(clang-analyzer-cplusplus.NewDeleteLeaks) the watcher is parented to this and deleteLater on finished
 }
 
 QString ProjectViewModel::magneticGroupMoments(int node) {
@@ -5192,8 +5195,7 @@ bool ProjectViewModel::addMagneticCandidates(int graph, const QList<int>& nodes,
         last_magnetic_note_ = quiet.join(QStringLiteral(" · "));
         last_magnetic_added_list_.clear();
         for (std::size_t i = 0; i < prepared->size(); ++i) {
-            const QString name = QString::fromStdString(prepared->name(i));
-            last_magnetic_added_list_.push_back(QVariantMap{{QStringLiteral("name"), name}});
+            last_magnetic_added_list_.push_back(QString::fromStdString(prepared->name(i)));
         }
     } catch (const std::exception& refusal) {
         error = QString::fromUtf8(refusal.what());
@@ -5258,8 +5260,8 @@ int ProjectViewModel::magneticParentOf(int experiment) const {
     return found;
 }
 
-QVariantList ProjectViewModel::magneticDataChoices(int index) const {
-    QVariantList out;
+QList<MagneticDataChoice> ProjectViewModel::magneticDataChoices(int index) const {
+    QList<MagneticDataChoice> out;
     if (index < 0 || index >= static_cast<int>(project_->structures.size())) return out;
     const std::string parent = project_->structures[static_cast<std::size_t>(index)]->name.value();
     for (std::size_t i = 0; i < project_->experiments.size(); ++i) {
@@ -5281,10 +5283,7 @@ QVariantList ProjectViewModel::magneticDataChoices(int index) const {
                 reason = QString::fromUtf8(refusal.what());
             }
         }
-        out.push_back(QVariantMap{{QStringLiteral("index"), static_cast<int>(i)},
-                                  {QStringLiteral("name"), QString::fromStdString(experiment->name)},
-                                  {QStringLiteral("eligible"), reason.isEmpty()},
-                                  {QStringLiteral("reason"), reason}});
+        out.push_back({static_cast<int>(i), QString::fromStdString(experiment->name), reason.isEmpty(), reason});
     }
     return out;
 }
@@ -5303,49 +5302,37 @@ void ProjectViewModel::takeKSnapshot(int index, int experiment, std::vector<edi:
 }
 
 namespace {
-QVariantMap peak_map(const edi::MagneticPeak& p) {
-    return {{QStringLiteral("x"), p.x},
-            {QStringLiteral("d"), p.d},
-            {QStringLiteral("tolerance"), p.tolerance},
-            {QStringLiteral("significance"), p.significance},
-            {QStringLiteral("halfWidth"), p.half_width},
-            {QStringLiteral("onAllowed"), p.on_allowed_reflection},
-            {QStringLiteral("suggested"), p.suggested},
-            // the older name the k dialog reads: a peak on an allowed line
-            {QStringLiteral("suggestion"), p.on_allowed_reflection}};
+MagneticPeak peak_value(const edi::MagneticPeak& p) {
+    return {p.x, p.d, p.tolerance, p.significance, p.half_width, p.on_allowed_reflection, p.suggested};
 }
 }  // namespace
 
-QVariantList ProjectViewModel::magneticMarkCandidates(int index, int experiment) {
-    QVariantList out;
+QList<MagneticPeak> ProjectViewModel::magneticMarkCandidates(int index, int experiment) {
+    QList<MagneticPeak> out;
     try {
         if (index < 0 || index >= static_cast<int>(project_->structures.size()))
             throw std::invalid_argument("the project has no such structure");
         for (const edi::MagneticPeak& p : edi::magnetic_mark_candidates(*project_, static_cast<std::size_t>(experiment),
                                                                          static_cast<std::size_t>(index)))
-            out.push_back(peak_map(p));
+            out.push_back(peak_value(p));
     } catch (const std::exception& refusal) {
         setLastError(QString::fromUtf8(refusal.what()));
     }
     return out;
 }
 
-QVariantMap ProjectViewModel::kSearch() const {
-    QVariantList candidates;
-    for (const edi::MagneticPeak& p : k_marks_.candidates) candidates.push_back(peak_map(p));
-    QVariantList marks;
-    for (const int m : k_marks_.marks) marks.push_back(m);
-    QVariantMap roles;
-    for (std::size_t i = 0; i < k_marks_.marks.size() && i < static_cast<std::size_t>(k_marks_.roles.size()); ++i)
-        roles.insert(QString::number(k_marks_.marks[i]), k_marks_.roles[static_cast<qsizetype>(i)]);
-    return {{QStringLiteral("active"), k_marks_.active},
-            {QStringLiteral("session"), static_cast<double>(k_session_)},
-            {QStringLiteral("experiment"), k_marks_.experiment},
-            {QStringLiteral("parent"), k_marks_.parent},
-            {QStringLiteral("note"), k_marks_.note},
-            {QStringLiteral("candidates"), candidates},
-            {QStringLiteral("marks"), marks},
-            {QStringLiteral("roles"), roles}};
+KSearchState ProjectViewModel::kSearch() const {
+    KSearchState state;
+    state.active = k_marks_.active;
+    state.session = static_cast<int>(k_session_);
+    state.experiment = k_marks_.experiment;
+    state.parent = k_marks_.parent;
+    state.note = k_marks_.note;
+    for (const edi::MagneticPeak& p : k_marks_.candidates) state.candidates.push_back(peak_value(p));
+    for (const int m : k_marks_.marks) state.marks.push_back(m);
+    // A role per mark, from a search on exactly these marks; none before one.
+    state.roles = k_marks_.roles.mid(0, static_cast<qsizetype>(k_marks_.marks.size()));
+    return state;
 }
 
 void ProjectViewModel::setKNote(const QString& note) {
@@ -5643,7 +5630,7 @@ bool ProjectViewModel::kMarkingCurrent() const {
            project_->structures[static_cast<std::size_t>(k_marks_.parent)]->name.value() == k_marks_.parent_name;
 }
 
-QVariantMap ProjectViewModel::kSnapshot() {
+KSearchSnapshotHandle ProjectViewModel::kSnapshot() {
     if (k_marks_.marks.empty()) {
         setLastError(tr("mark at least one peak"));
         return {};
@@ -5676,10 +5663,10 @@ QVariantMap ProjectViewModel::kSnapshot() {
         setLastError(QString::fromUtf8(refusal.what()));
         return {};
     }
-    QVariantList marks;
+    KSearchSnapshotHandle handle;
     for (const int m : k_marks_.marks) {
         snapshot->marks.push_back(k_marks_.candidates[static_cast<std::size_t>(m)]);
-        marks.push_back(peak_map(snapshot->marks.back()));
+        handle.marks.push_back(peak_value(snapshot->marks.back()));
     }
     snapshot->id = ++k_next_snapshot_;
     // A newer Find k retires every older snapshot and the rows ranked for it.
@@ -5688,10 +5675,10 @@ QVariantMap ProjectViewModel::kSnapshot() {
     k_row_roles_.clear();
     k_marks_.roles.clear();
     k_snapshots_[snapshot->id] = snapshot;
-    return {{QStringLiteral("id"), snapshot->id},
-            {QStringLiteral("parent"), snapshot->parent},
-            {QStringLiteral("experiment"), snapshot->experiment},
-            {QStringLiteral("marks"), marks}};
+    handle.id = snapshot->id;
+    handle.parent = snapshot->parent;
+    handle.experiment = snapshot->experiment;
+    return handle;
 }
 
 bool ProjectViewModel::kSnapshotCurrent(qint64 id) const {
@@ -5716,16 +5703,14 @@ bool ProjectViewModel::kSnapshotCurrent(qint64 id) const {
     }
 }
 
-QVariantList ProjectViewModel::magneticPeaks(int index, int experiment) {
-    QVariantList out;
+QList<MagneticPeak> ProjectViewModel::magneticPeaks(int index, int experiment) {
+    QList<MagneticPeak> out;
     k_snapshot_.reset();
     try {
         bool eligible = false;
-        for (const QVariant& choice : magneticDataChoices(index)) {
-            const QVariantMap c = choice.toMap();
-            if (c.value(QStringLiteral("index")).toInt() == experiment) {
-                if (!c.value(QStringLiteral("eligible")).toBool())
-                    throw std::invalid_argument(c.value(QStringLiteral("reason")).toString().toStdString());
+        for (const MagneticDataChoice& choice : magneticDataChoices(index)) {
+            if (choice.index == experiment) {
+                if (!choice.eligible) throw std::invalid_argument(choice.reason.toStdString());
                 eligible = true;
             }
         }
@@ -5737,13 +5722,7 @@ QVariantList ProjectViewModel::magneticPeaks(int index, int experiment) {
         setLastError(QString::fromUtf8(refusal.what()));
         return out;
     }
-    for (const edi::MagneticPeak& p : k_snapshot_->peaks) {
-        out.push_back(QVariantMap{{QStringLiteral("x"), p.x},
-                                  {QStringLiteral("d"), p.d},
-                                  {QStringLiteral("tolerance"), p.tolerance},
-                                  {QStringLiteral("significance"), p.significance},
-                                  {QStringLiteral("halfWidth"), p.half_width}});
-    }
+    for (const edi::MagneticPeak& p : k_snapshot_->peaks) out.push_back(peak_value(p));
     return out;
 }
 
@@ -5755,7 +5734,6 @@ void ProjectViewModel::findPropagationVectors(qint64 id) {
         return;
     }
     const std::shared_ptr<const KSearchSnapshot> snapshot = k_snapshots_.at(id);
-    const std::vector<edi::MagneticPeak> peaks = snapshot->marks;
     const int index = snapshot->parent;
     const int experiment = snapshot->experiment;
     auto project = std::make_shared<const edi::Project>(*project_);
@@ -5773,48 +5751,43 @@ void ProjectViewModel::findPropagationVectors(qint64 id) {
             emit propagationVectorsRefused(*refusal, id);
             return;
         }
-        QVariantList rows;
+        QList<KVectorRow> rows;
         const auto& found = std::get<std::vector<edi::MagneticKRow>>(result);
-        for (const edi::MagneticKRow& r : found) {
-            rows.push_back(QVariantMap{{QStringLiteral("rank"), static_cast<int>(rows.size())},
-                                       {QStringLiteral("k"), QString::fromStdString(r.k)},
-                                       {QStringLiteral("label"), QString::fromStdString(r.label)},
-                                       {QStringLiteral("stage"), r.stage},
-                                       {QStringLiteral("explained"), static_cast<int>(r.explained)},
-                                       {QStringLiteral("misfit"), r.worst_misfit},
-                                       {QStringLiteral("equallyGood"), r.equally_good},
-                                       {QStringLiteral("verdict"), QString::fromStdString(r.verdict)},
-                                       {QStringLiteral("parentCells"), static_cast<int>(r.parent_cells)},
-                                       {QStringLiteral("undetermined"), static_cast<int>(r.undetermined)},
-                                       {QStringLiteral("estimate"), QString::fromStdString(r.estimate)},
-                                       {QStringLiteral("roles"), [&r] {
-                                            QStringList roles;
-                                            for (const std::string& role : r.roles) roles.append(QString::fromStdString(role));
-                                            return roles;
-                                        }()}});
-        }
         std::vector<std::string>& ranked = k_rows_[id];
         std::vector<QStringList>& ranked_roles = k_row_roles_[id];
         ranked.clear();
         ranked_roles.clear();
         for (const edi::MagneticKRow& r : found) {
+            KVectorRow row;
+            row.rank = static_cast<int>(rows.size());
+            row.k = QString::fromStdString(r.k);
+            row.label = QString::fromStdString(r.label);
+            row.stage = r.stage;
+            row.explained = static_cast<int>(r.explained);
+            row.misfit = r.worst_misfit;
+            row.equallyGood = r.equally_good;
+            row.verdict = QString::fromStdString(r.verdict);
+            row.parentCells = static_cast<int>(r.parent_cells);
+            row.undetermined = static_cast<int>(r.undetermined);
+            row.estimate = QString::fromStdString(r.estimate);
+            for (const std::string& role : r.roles) row.roles.append(QString::fromStdString(role));
             ranked.push_back(r.k);
-            QStringList roles;
-            for (const std::string& role : r.roles) roles.append(QString::fromStdString(role));
-            ranked_roles.push_back(roles);
+            ranked_roles.push_back(row.roles);
+            rows.push_back(std::move(row));
         }
         // No role is shown until the k dialog selects a row (showKRoles).
         emit propagationVectorsFound(rows, id);
     });
-    watcher->setFuture(QtConcurrent::run(magneticPool(), [project, experiment, index, peaks]() -> Result {
+    // The task reads the marks through the shared snapshot: copying the vector into it could throw.
+    watcher->setFuture(QtConcurrent::run(magneticPool(), [project, experiment, index, snapshot]() -> Result {
         try {
             return edi::magnetic_k_search(*project, static_cast<std::size_t>(experiment), static_cast<std::size_t>(index),
-                                          peaks);
+                                          snapshot->marks);
         } catch (const std::exception& refusal) {
             return QString::fromUtf8(refusal.what());
         }
     }));
-}
+}  // NOLINT(clang-analyzer-cplusplus.NewDeleteLeaks) the watcher is parented to this and deleteLater on finished
 
 void ProjectViewModel::loadScan() {
     evolution_ = new EvolutionViewModel(this);
@@ -5889,7 +5862,8 @@ void ProjectViewModel::loadScan() {
                 return label + QStringLiteral(" · ") + column;
             }
         }
-        if (edi::scan_derived_column(column.toStdString())) {
+        const std::string name = column.toStdString();
+        if (edi::scan_derived_column(name)) {
             // The row it belongs to (a moment's atom, a linked structure) and its symbol, as its table's header has it.
             const QStringList parts = column.split(QLatin1Char('.'));
             const qsizetype last = parts.size() - 1;
@@ -5900,7 +5874,9 @@ void ProjectViewModel::loadScan() {
                 const QString symbol = edi::has_item(uid) ? label_case(QString::fromStdString(edi::shown_label(uid)))
                                        : forms != nullptr ? forms->long_text
                                                           : parts[last];
-                return parts[last - 1] + QLatin1Char(' ') + symbol + QStringLiteral(" · ") + column;
+                const std::string_view units = edi::scan_derived_column_units(name);
+                const QString dimension = units.empty() ? QString() : QStringLiteral(" (%1)").arg(QString::fromUtf8(units));
+                return parts[last - 1] + QLatin1Char(' ') + symbol + dimension + QStringLiteral(" · ") + column;
             }
         }
         const ParameterItem* item = find_column(column, bank);
@@ -6615,7 +6591,7 @@ std::vector<edi::Edit::ScanValue> ProjectViewModel::datasetValues(const std::vec
     return values;
 }
 
-void ProjectViewModel::viewDataset(int index, bool refresh) {
+bool ProjectViewModel::viewDataset(int index, bool refresh) {
     // A view of another dataset replaces what a followed file waits to have drawn: its receipt is released
     // uncounted. The same dataset shown again (its row changed, the run settled) leaves it waiting.
     if (!follow_issuing_ && index != follow_index_) {
@@ -6623,10 +6599,10 @@ void ProjectViewModel::viewDataset(int index, bool refresh) {
     }
     // A scan writes nothing to the model, so its datasets can be shown while it runs; a single or joint fit's
     // model is not touched.
-    if (!scan_ || index < 0 || index >= static_cast<int>(scan_session_->datasets().files.size()) ||
+    if (retired_ || !scan_ || !scan_session_ || index < 0 || index >= static_cast<int>(scan_session_->datasets().files.size()) ||
         (index == current_dataset_ && !refresh && projected_dataset_ == index) || experiment_models_.isEmpty() ||
         (fit_ != nullptr && fit_->running() && !fit_->scanning())) {
-        return;
+        return false;
     }
     if (!scan_template_) {
         copyModelToTemplate();
@@ -6636,8 +6612,17 @@ void ProjectViewModel::viewDataset(int index, bool refresh) {
     // A running parametric fit's iterate is drawn by a read, which calculates the pattern at its values (ADR-0116).
     const bool live = live_iterate_.has_value() && fit_ != nullptr && fit_->running();
     if (!live && index == current_dataset_ && view_applied_ == view_request_ && projected_dataset_ == index) {
+        if (editing_) {
+            // A declaration can refresh this view during publication. Apply its values once the editor is free.
+            const auto request = view_request_;
+            QMetaObject::invokeMethod(this, [this, index, request] {
+                if (!retired_ && !editing_ && view_request_ == request && current_dataset_ == index)
+                    viewDataset(index, true);
+            }, Qt::QueuedConnection);
+            return false;
+        }
         viewDatasetNow(index, false);
-        return;
+        return true;
     }
     // One read at a time, and only the newest selection waits behind it: holding the selector or a fast Follow
     // leaves no queue of reads nobody will see.
@@ -6657,6 +6642,7 @@ void ProjectViewModel::viewDataset(int index, bool refresh) {
     if (!view_reading_) {
         startViewRead();
     }
+    return true;
 }
 
 QString ProjectViewModel::pendingRefusal() const { return editReadinessRefusal(false); }
@@ -6722,11 +6708,7 @@ void ProjectViewModel::viewDatasetNow(int index, bool reread) {
             view.data = *held;
         }
     } catch (const std::exception& refusal) {
-        view_applied_ = request;
-        const QString error = QString::fromUtf8(refusal.what());
-        setLastError(error);
-        announceRefused(error);
-        publishCalculating();
+        refuseDatasetView(request, index, QString::fromUtf8(refusal.what()));
         return;
     }
     if (index != current_dataset_) {
@@ -6780,11 +6762,7 @@ void ProjectViewModel::startViewRead() {
             }
         }
     } catch (const std::exception& refusal) {
-        view_applied_ = request;
-        const QString error = QString::fromUtf8(refusal.what());
-        setLastError(error);
-        announceRefused(error);
-        publishCalculating();
+        refuseDatasetView(request, index, QString::fromUtf8(refusal.what()));
         return;
     }
     // While a scan runs the worker is its own: a dataset shown gets its pattern calculated beside it, on a copy of
@@ -6793,7 +6771,7 @@ void ProjectViewModel::startViewRead() {
     // The template is shared with the worker, which makes its own copy: a run's template does not change, so one
     // snapshot serves every point (no copy of the whole project on the GUI thread per point).
     std::shared_ptr<const edi::Project> shown_from;
-    if (fit_ != nullptr && fit_->scanning() && !(follow_frame_ && follow_frame_->first == index)) {
+    if (fit_ != nullptr && fit_->scanning() && !fit_->scan_ending_ && !(follow_frame_ && follow_frame_->first == index)) {
         shown_from = templateSnapshot();
     }
     const std::vector<edi::BeamModeEnum> modes = beamModes();
@@ -6805,7 +6783,7 @@ void ProjectViewModel::startViewRead() {
     // A file a followed scan has just fitted, its pattern sent with it, is read here, about a millisecond: the file is
     // applied in this event, with the current dataset it moves, so one frame draws both (edi ADR-0029). The browser
     // reads its files off the page's thread (edi ADR-0030).
-    if (follow_frame_ && follow_frame_->first == index && !shown_from) {
+    if (!editing_ && follow_frame_ && follow_frame_->first == index && !shown_from) {
         const edi::ScanDatasets& datasets = scan_session_->datasets();
         DatasetView view;
         view.values = std::move(values);
@@ -6946,10 +6924,26 @@ void ProjectViewModel::startViewRead() {
     });
 }
 
+void ProjectViewModel::refuseDatasetView(std::uint64_t request, int index, const QString& refusal) {
+    const PublicationScope publication(*this);
+    if (retired_ || request != view_request_) return;
+    view_applied_ = request;
+    setLastError(refusal);
+    publishCalculating();
+    if (!retired_ && (fit_ == nullptr || !fit_->finishScanProjection(request, index, false, refusal))) {
+        announceRefused(refusal);
+    }
+}
+
 void ProjectViewModel::applyDatasetView(std::uint64_t request, int index, DatasetView view) {
     if (request != view_request_) {
         return;
     }
+    const PublicationScope publication(*this);
+    bool applied = false;
+    const auto finish_scan = qScopeGuard([this, request, index, &applied] {
+        if (fit_ != nullptr) fit_->finishScanProjection(request, index, applied);
+    });
     view_applied_ = request;
     // The fit's pattern of a followed file goes with that file's view, and only while the scan runs or its patterns
     // are drawn after it.
@@ -6961,12 +6955,11 @@ void ProjectViewModel::applyDatasetView(std::uint64_t request, int index, Datase
     // A followed file is counted and the next one asked for once the chart is drawn with it, or released undrawn
     // when this read ends without it; any other view lets a followed scan move to its newest finished file.
     const bool followed = index == follow_index_ && !follow_file_.empty();
-    if (followed && fit_ != nullptr && fit_->running() && fit_->scanning() && !patternShown()) {
+    if (followed && fit_ != nullptr && fit_->running() && fit_->scanning() && !fit_->scan_ending_ && !patternShown()) {
         // No pattern chart is shown: the file is not applied, and the next one is asked for when a chart is.
         followRendered(false);
         return;
     }
-    bool applied = false;
     const auto shown = qScopeGuard([this, followed, &applied] {
         if (followed) {
             if (applied) {
@@ -6983,9 +6976,7 @@ void ProjectViewModel::applyDatasetView(std::uint64_t request, int index, Datase
         return;
     }
     if (!view.data && view.series.empty()) {
-        setLastError(view.error);
-        announceRefused(view.error);
-        publishCalculating();
+        refuseDatasetView(request, index, view.error.isEmpty() ? tr("The chosen dataset could not be shown") : view.error);
         return;
     }
     edi::Project& project = *project_;
@@ -7002,8 +6993,7 @@ void ProjectViewModel::applyDatasetView(std::uint64_t request, int index, Datase
     applying_view_ = false;
     setModified(modified);
     if (!error.isEmpty()) {
-        announceRefused(error);
-        publishCalculating();
+        refuseDatasetView(request, index, error);
         return;
     }
     // A followed scan may have marked newer files while this one was read: the current dataset stays the newest
@@ -7735,9 +7725,10 @@ void ProjectViewModel::settleScan() {
     }
 }
 
-void ProjectViewModel::scanEnded(edi::FitStatus status, double seconds) {
+bool ProjectViewModel::scanEnded(edi::FitStatus status, double seconds, const QString& projection_refusal) {
     if (scan_session_ == nullptr) {
-        return;
+        if (!projection_refusal.isEmpty()) fit_->showScanRefused(projection_refusal, {}, seconds);
+        return false;
     }
     // What the engine warned of during the scan (parameters it leaves undetermined, among others), once each, as a
     // single fit's are at its end: a scan ends here and never through FitViewModel::finished.
@@ -7765,10 +7756,15 @@ void ProjectViewModel::scanEnded(edi::FitStatus status, double seconds) {
         // The results did not read whole: the datasets, the evolution and the counts stay as last accepted, and the
         // refusal is the state shown until a full read succeeds.
         fit_->showScanRefused(QString::fromStdString(scan_session_->index().error), final_outcome, provenance.seconds);
-        return;
+        return false;
+    }
+    if (!projection_refusal.isEmpty()) {
+        fit_->showScanRefused(projection_refusal, {}, provenance.seconds);
+        if (!retired_) syncOutOfDate();
+        return false;
     }
     showScanResults();
-    // The final dataset is refreshed after FitViewModel releases its publication fence.
+    return true;
 }
 
 void ProjectViewModel::setAdjusting(bool adjusting) {

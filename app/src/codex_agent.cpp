@@ -386,6 +386,12 @@ QString CodexAgent::executable() {
         metadata.value("target") != QString::fromUtf8(EDI_CODEX_RUNTIME_TARGET) ||
         metadata.value("variant") != "codex-app-server" || metadata.value("entrypoint") != QString::fromUtf8(EDI_CODEX_RUNTIME_ENTRYPOINT) ||
         metadata.value("resourcesDir") != "codex-resources" || metadata.value("pathDir") != "codex-path") return {};
+    const auto execServer = QString::fromUtf8(EDI_CODEX_RUNTIME_EXEC_SERVER);
+    if (!execServer.isEmpty()) {
+        const QFileInfo helper(QDir(root).filePath(execServer));
+        if (metadata.value("execServer") != execServer || helper.isSymLink() ||
+            !helper.isFile() || !helper.isExecutable()) return {};
+    }
     if (!policyPatch().isEmpty() &&
         (metadata.value("ediPolicySchema")!="edi.runtime-policy/1" || metadata.value("ediFlavour")!="edi-app-server/1" ||
          metadata.value("upstreamCommit")!="092d3acd6bec3e3a14bdc7e7a2810ab628ab759d" ||
@@ -822,7 +828,7 @@ void CodexAgent::retire() {
     connect(process.data(), qOverload<int, QProcess::ExitStatus>(&QProcess::finished), process.data(), &QObject::deleteLater);
     if (process->state() == QProcess::NotRunning) process->deleteLater();
 }
-void codex_sign_out(QObject* context, const QString& home, std::function<void(bool, const QString&)> done) {
+void codex_sign_out(QObject* context, const QString& home, const std::function<void(bool, const QString&)>& done) {
     constexpr quint64 sign_out_ms = 30000;
     auto* agent = new CodexAgent(context);
     // The runtime needs a folder to start in; it reads nothing there.

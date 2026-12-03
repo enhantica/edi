@@ -1,0 +1,490 @@
+id: '5.5'
+section: 5
+title: Type IV
+summary: Read the anti-translation of a type IV group and reload the model
+level: Advanced
+purpose:
+- refinement
+tags:
+  fittingMode:
+  - single
+  sampleForm:
+  - powder
+  probe:
+  - neutron
+  beamMode:
+  - constant wavelength
+  structure:
+  - magnetic
+minutes: 25
+prerequisites:
+- '5.3'
+- '5.4'
+before: Read subgroup relations and fit candidates (5.3–5.4).
+interfaces:
+- app
+- python
+- cli
+interfaces_note: All three interfaces open the same catalogue project. The app shows the centring vectors on the Structure
+  page's Info tab; Python and the command line read them from the structure.
+learn:
+- Read an anti-translation, a translation that also reverses the moments, and the magnetic cell setting.
+- Check symmetry-tied positions and moments.
+- Reload a Type IV model.
+start:
+  note: The catalogue case is NiO in the Type IV group C_c2/c with a simulated D20 pattern. Its scale, Ni moment and Gaussian
+    width W start away from the values the pattern was calculated from, and only those four values are free.
+  cases:
+  - case: pd-neut-cwl_nio-d20_synthetic
+    files:
+    - analysis/analysis.edi
+    - experiments/d20.edi
+    - project.edi
+    - structures/nio.edi
+steps:
+- id: step-01
+  action: Open the supplied Type IV start.
+  interfaces:
+  - app
+  - python
+  - cli
+  page: project
+  app:
+  - platform:light
+  - theme:light
+  - home.start
+  - sideBar.tab.basic
+  - reveal:group.examples
+  - expand:group.examples
+  - reveal:examples.search
+  - fill:examples.search=pd-neut-cwl_nio-d20_synthetic
+  - reveal:examples.open.pd-neut-cwl_nio-d20_synthetic
+  - examples.open.pd-neut-cwl_nio-d20_synthetic
+  python: 'path = edi.download_data(''pd-neut-cwl_nio-d20_synthetic'', destination=''data'')
+
+    project = edi.Project.load(path)
+
+    structure = project.structures[''nio'']
+
+    experiment = project.experiments[''d20'']
+
+    group = structure.space_group_magn
+
+    print(''Magnetic group:'', group[''name_bns''], group[''number_bns''])'
+  cli: '# In a new empty folder, as in lesson 1.1.
+
+    python -m edi download-data pd-neut-cwl_nio-d20_synthetic -d downloads && mv downloads/*/pd-neut-cwl_nio-d20_synthetic
+    nio
+
+    grep _metadata.title nio/project.edi
+
+    grep -E ''_space_group_magn.(number|name)_BNS'' nio/structures/nio.edi
+
+    '
+  callouts:
+  - title: Begin on the Project page
+    text: This lesson follows lessons 5.3 and 5.4. Click **Start** to begin on the Project page.
+    page: home
+    target: home.start
+    check: page:project
+  - title: Search the examples
+    text: In **Examples** on the Project page, replace any text in the search with **pd-neut-cwl_nio-d20_synthetic**.
+    page: project
+    target: examples.search
+    check: examples-search:pd-neut-cwl_nio-d20_synthetic
+  - title: Open the NiO example
+    text: 'Click **NiO [C_c2/c] · D20 @ ILL, simulated** to open it: NiO with its magnetic model and a pattern calculated
+      for D20. Its magnetic group is of type IV: some of its translations also reverse the moments.'
+    page: project
+    target: examples.open.pd-neut-cwl_nio-d20_synthetic
+    check: example:pd-neut-cwl_nio-d20_synthetic
+  - title: Open the Structure page
+    text: Open the **Structure** page.
+    page: project
+    target: appBar.tab.structure
+    check: page:structure
+  - title: Read the magnetic group
+    text: '**Name BNS** reads **C_c 2/c** and **Number BNS** reads **15.90**: the magnetic space group of NiO, the symmetry
+      of the atoms together with their moments, in the BNS (Belov–Neronova–Smirnova) notation.'
+    page: structure
+    target: magneticSpaceGroup.nameBns
+    tab: basic
+  explain: The magnetic group is C_c2/c, BNS number 15.90.
+- id: step-02
+  action: Inspect the parent-to-magnetic cell transform.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: 'parent = structure.parent_space_group
+
+    print(''Parent group:'', parent[''name_h_m_alt''], parent[''it_number''])
+
+    print(''Parent to magnetic cell:'', parent[''child_transform_pp_abc''])
+
+    print(''Propagation vector:'', structure.parent_propagation_vector[''k1''].kxkykz)
+
+    print(''Magnetic cell a:'', structure.cell.length_a.value, ''Å'')'
+  cli: 'grep -E ''_parent_space_group.(name_H-M_alt|IT_number|child_transform_Pp_abc)'' nio/structures/nio.edi
+
+    grep -A 1 _parent_propagation_vector.kxkykz nio/structures/nio.edi
+
+    grep _cell.length nio/structures/nio.edi
+
+    '
+  callouts:
+  - title: Read the propagation vector
+    text: 'The **Propagation vectors** table gives k = `1/2,1/2,1/2` of the parent cell, the cubic cell of NiO. k says how
+      the magnetic order repeats from cell to cell: here neighbouring Ni planes along the cube diagonal have opposite moments.'
+    page: structure
+    target: propagationVector.vector.0
+    tab: basic
+  - title: Read the cubic-axis supercell
+    text: '**a**, **b** and **c** are 8.35 Å, double the parent cubic cell along each axis. This file uses a cubic-axis supercell
+      for the magnetic model. The conventional setting of C_c2/c is monoclinic.'
+    page: structure
+    target: cell.length_a
+    tab: basic
+  - title: Read the parent space group
+    text: 'The parent space group, on the **Extra** tab, is the symmetry of the crystal without its magnetic order: **F m
+      -3m**, number **225**, the cubic group of NiO above its ordering temperature.'
+    page: structure
+    target: parentSpaceGroup.name
+    tab: extras
+  - title: Read the cell transform
+    text: On the **Text** tab, find `_parent_space_group.child_transform_Pp_abc 2a,2b,2c;0,0,0`. It gives the change from
+      the parent cell to this file’s cubic-axis supercell.
+    page: structure
+    target: text.view
+    tab: text
+  explain: The parent group Fm-3m (number 225) describes NiO above its ordering temperature. The transform `2a,2b,2c;0,0,0`
+    gives the supplied 8.35 Å cubic-axis supercell from the 4.175 Å parent cell. The conventional setting of the magnetic
+    group C_c2/c is monoclinic. With k = 1/2,1/2,1/2, neighboring Ni planes along the cube diagonal have opposite moments.
+- id: step-03
+  action: Locate the time-reversing translation.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: '# A time-reversing translation is a centring vector ending in -1.
+
+    centerings = structure.space_group_symop_magn_centering
+
+    anti_translations = [xyz for _, xyz in centerings if xyz.endswith('',-1'')]
+
+    print(len(centerings), ''centring vectors,'', len(anti_translations), ''with time reversal'')
+
+    print(''For example:'', anti_translations[0])'
+  cli: "# Centring vectors: the last entry, +1 or -1, says whether time reverses\nawk '/^_space_group_symop_magn_centering.xyz/\
+    \ {on = 1; next} on && NF == 2 {n++; if ($2 ~ /,-1$/) {anti++; if (!first) first = $2}}\n  END {print n, \"centring vectors,\"\
+    , anti, \"with time reversal, for example\", first}' nio/structures/nio.edi\n"
+  callouts:
+  - title: Open the centring vectors
+    text: 'On the **Info** tab, open **Magnetic centring vectors**: 32 translations that move the magnetic structure onto
+      itself.'
+    page: structure
+    target: group.space_group_symop_magn_centering
+    tab: info
+    check: open:group.space_group_symop_magn_centering
+  - title: Find the anti-translations
+    text: 'The last entry of each vector says whether it also reverses the moments: `+1` keeps them, `-1` reverses them. Scroll
+      the table down: rows 17 to 32 end in `-1`, such as `x+3/4,y+3/4,z,-1`. These anti-translations make the group type IV.'
+    page: structure
+    target: generated.space_group_symop_magn_centering.list
+    tab: info
+  explain: A magnetic centring vector is a translation that moves the magnetic structure onto itself. A centring vector ending
+    in -1 combines a translation with time reversal, so it reverses the moment of the atom it moves. 16 of the 32 centring
+    vectors do this, for example x+3/4,y+3/4,z,-1. These anti-translations make the group Type IV.
+- id: step-04
+  action: Inspect the Wyckoff position of Ni.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: 'site = structure.atom_sites[''Ni'']
+
+    position = site.fract_x.value, site.fract_y.value, site.fract_z.value
+
+    print(site.id, ''on Wyckoff position'', site.wyckoff_letter, ''at'', position)'
+  cli: '# Site, element, x, y, z, Wyckoff letter
+
+    grep ''^Ni Ni '' nio/structures/nio.edi | cut -d '' '' -f 1-6
+
+    '
+  callouts:
+  - title: Read the Wyckoff position
+    text: 'In **Atom sites**, Ni sits at (0, 0, 0) on Wyckoff position **c** of the magnetic group: the letter names a set
+      of points with the same symmetry. This one fixes all three coordinates, so none of them can be fitted.'
+    page: structure
+    target: atomSite.wyckoffText.0
+    tab: basic
+  explain: A Wyckoff position is a set of points with the same site symmetry, named by a letter. Ni sits at (0, 0, 0) on Wyckoff
+    position c. The site fixes all three coordinates, so none of them is fitted.
+- id: step-05
+  action: Inspect its tied moment components.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: "moment = structure.atom_site_moment['Ni']\nprint(moment.symmform)\nfor value in (moment.crystalaxis_x, moment.crystalaxis_y,\
+    \ moment.crystalaxis_z):\n    print(value, 'tied by symmetry' if value.symmetry_constrained else 'free to fit')"
+  cli: '# Moment: site, Mx, My, Mz in μB, then the symmetry form; My and Mz carry brackets, so they are free
+
+    echo ''Site Mx (μB) My (μB) Mz (μB) Symmetry''
+
+    awk ''/^_atom_site_moment.spherical_azimuthal/ {getline; print $1, $2, $3, $4, $5; exit}'' nio/structures/nio.edi
+
+    '
+  callouts:
+  - title: Read the tied moment
+    text: 'The **Symmetry** column of the Ni moment reads **My,My,Mz**: Mx always equals My, so only My and Mz are independent.
+      The moment starts at (0.5, 0.5, −1.0) μB, along (1, 1, −2).'
+    page: structure
+    target: atomSiteMoments.list
+    tab: basic
+  explain: The symmetry form My,My,Mz means Mx always equals My, so only My and Mz are fitted. The moment starts at (0.5,
+    0.5, −1.0) μB.
+- id: step-06
+  action: Run the prepared fit.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: 'project.analysis.fit()
+
+    print(''Scale:'', experiment.linked_structures[''nio''].scale)
+
+    print(''W:'', experiment.peak.broad_gauss_w, ''degrees squared'')
+
+    print(''Moment (μB):'', moment.crystalaxis_x, moment.crystalaxis_y, moment.crystalaxis_z)
+
+
+    project.display.fit.results()'
+  cli: 'python -m edi fit nio
+
+
+    # The NiO scale and the Gaussian width term W (degrees squared)
+
+    awk ''/^_linked_structure\.scale$/ {in_scale=1; next}
+    in_scale && $1 == "nio" {print "Scale:", $2; found=1; exit}
+    END {if (!found) exit 1}''
+    nio/experiments/d20.edi
+
+    grep ''^_peak.broad_gauss_w '' nio/experiments/d20.edi
+
+    # Fitted moment: Mx, My, Mz, symmetry form, then its size in μB
+
+    echo ''Site Mx (μB) My (μB) Mz (μB) Symmetry |M| (μB)''
+
+    awk ''/^_atom_site_moment.spherical_azimuthal/ {getline; print $1, $2, $3, $4, $5, $6; exit}'' nio/structures/nio.edi
+
+    '
+  callouts:
+  - title: Open the Analysis page
+    text: Open the **Analysis** page.
+    page: structure
+    target: appBar.tab.analysis
+    check: page:analysis
+  - title: Run the fit
+    text: 'Press **Fit** in the status bar. The project frees four values: the scale, W, and the Ni moment''s My and Mz.'
+    page: analysis
+    target: statusBar.fit.button
+    check: fit-done
+  - title: Read the fit results
+    text: The fit results open. Find **Success** in **Overall status** and the reduced χ², about 1.05. Then close the results
+      with **OK** in the dialog.
+    page: analysis
+    target: fit.results.list
+    check: results-closed
+  - title: Show the Linked structures parameters
+    text: Choose **Linked structures** as the category filter above **Parameters**.
+    page: analysis
+    target: parameters.category
+    check: pick:parameters.category=Linked structures
+    tab: basic
+  - title: Read the fitted scale
+    text: The NiO **Scale** is 0.0999(3). The simulated pattern used 0.1000.
+    page: analysis
+    target: parameters.value@experiment.linked_structures.nio.scale
+    tab: basic
+  - title: Show the Peak profile parameters
+    text: Choose **Peak profile** as the category filter above **Parameters**.
+    page: analysis
+    target: parameters.category
+    check: pick:parameters.category=Peak profile
+    tab: basic
+  - title: Read the fitted width term
+    text: The fitted **W** is 0.4093(7) degrees squared. The simulated pattern used 0.4100 degrees squared.
+    page: analysis
+    target: parameters.value@experiment.peak.broad_gauss_w
+    tab: basic
+  - title: Show the Magnetic moments parameters
+    text: Choose **Magnetic moments** as the category filter above the **Parameters** table.
+    page: analysis
+    target: parameters.category
+    check: pick:parameters.category=Magnetic moments
+    tab: basic
+  - title: Read the fitted moment
+    text: '**My** of Ni is about 0.72 μB with an s.u. of about 0.12 μB, and **Mz** about −1.60 μB with an s.u. of about 0.06
+      μB. Mx is not fitted: it follows My.'
+    page: analysis
+    target: parameters.value@structure.atom_site_moment.Ni.crystalaxis_y
+    tab: basic
+  - title: Open the Structure page
+    text: Open the **Structure** page.
+    page: analysis
+    target: appBar.tab.structure
+    check: page:structure
+  - title: Compare with the true moment
+    text: 'The fitted moment is about (0.72, 0.72, −1.60) μB, 1.90 μB in size. The pattern was calculated with (0.78, 0.78,
+      −1.56) μB: the differences, 0.06 and 0.04 μB, are each within the s.u. you just read.'
+    page: structure
+    target: atomSiteMoments.list
+    tab: basic
+  explain: The fit converges after 4 iterations at reduced χ² 1.05 and Rwp 5.04 %. Compare the fitted scale 0.0999(3) and
+    W 0.4093(7) degrees squared with the simulation’s 0.1000 and 0.4100. The fitted moment is (0.72(12), 0.72(12), −1.60(6))
+    μB, compared with (0.78, 0.78, −1.56) μB in the simulation. Mx follows My. Parentheses give the standard uncertainty in
+    the last digits.
+- id: step-07
+  action: Save the result.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: project.save_as('nio_type_iv')
+  cli: '# Save the fitted project as a new folder
+
+    cp -r nio nio_type_iv
+
+    ls nio_type_iv
+
+    '
+  callouts:
+  - title: Open the Project page
+    text: Open the **Project** page.
+    page: structure
+    target: appBar.tab.project
+    check: page:project
+  - title: Open the Save project as menu
+    text: 'Click **Save project as**: the button opens a menu.'
+    page: project
+    target: project.saveAs
+    check: menu:project.saveAs.folder
+    tab: basic
+  - title: Save as a project folder
+    text: Choose **As project folder…**. In the file dialog that opens, save the project as a new folder named `nio_type_iv`.
+    page: project
+    target: project.saveAs.folder
+    check: menu-closed:project.saveAs.folder;saved-as:nio_type_iv
+    tab: basic
+  - title: Check the location
+    text: '**Location** now ends in `nio_type_iv`: the fitted project is saved there.'
+    page: project
+    target: project.location
+    tab: basic
+  explain: Saving prints a warning that symmetry sets Mx from 0.721436 to 0.72. The file holds My rounded to its s.u., 0.72(12),
+    and Mx unrounded; on reading, the tie Mx = My sets Mx to the rounded My. On the command line the warning appears after
+    the fit in step 6, which saves the project.
+- id: step-08
+  action: Reopen the result.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: 'reopened = edi.Project.load(''nio_type_iv'')
+
+    saved = reopened.structures[''nio'']'
+  cli: '# Read the saved project back: a calculation loads every file of it
+
+    python -m edi calc nio_type_iv --dry --report human
+
+    '
+  callouts:
+  - title: Open the Load project menu
+    text: 'Click **Load project**: the button opens a menu.'
+    page: project
+    target: project.load
+    check: menu:project.load.folder
+    tab: basic
+  - title: Open the saved folder
+    text: Choose **Open project folder…**. In the file dialog that opens, pick the `nio_type_iv` folder you saved and open
+      it.
+    page: project
+    target: project.load.folder
+    check: menu-closed:project.load.folder;opened:nio_type_iv
+    tab: basic
+  - title: Check the location
+    text: '**Location** ends in `nio_type_iv`: the project you saw is the saved one, read back from disk.'
+    page: project
+    target: project.location
+    tab: basic
+  explain: On the command line, a calculation that writes nothing reads every file of the saved project; it takes about 8
+    s here.
+- id: step-09
+  action: Verify that the group, the cell setting and the tied moment survive.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: |-
+    print('space_group_magn',
+          'kept' if saved.space_group_magn == structure.space_group_magn else 'changed')
+    print('parent_space_group',
+          'kept' if saved.parent_space_group == structure.parent_space_group else 'changed')
+    print('space_group_symop_magn_centering',
+          'kept' if saved.space_group_symop_magn_centering == structure.space_group_symop_magn_centering else 'changed')
+    print('length_a', structure.cell.length_a, saved.cell.length_a)
+    print('length_b', structure.cell.length_b, saved.cell.length_b)
+    print('length_c', structure.cell.length_c, saved.cell.length_c)
+    moment = saved.atom_site_moment['Ni']
+    print(moment.symmform, moment.crystalaxis_x, moment.crystalaxis_y, moment.crystalaxis_z)
+    print('Mx equals My:', moment.crystalaxis_x.value == moment.crystalaxis_y.value)
+  cli: "grep -E '_space_group_magn.(number|name)_BNS|_parent_space_group.(name_H-M_alt|child_transform_Pp_abc)|_cell.length'\
+    \ nio_type_iv/structures/nio.edi\nawk '/^_space_group_symop_magn_centering.xyz/ {on = 1; next} on && NF == 2 {n++; if\
+    \ ($2 ~ /,-1$/) anti++}\n  END {print n, \"centring vectors,\", anti, \"with time reversal\"}' nio_type_iv/structures/nio.edi\n\
+    # The saved Ni moment: Mx, My, Mz in μB and the symmetry form; Mx equals My\nawk '/^_atom_site_moment.spherical_azimuthal/\
+    \ {print \"site Mx My Mz symmetry\"; getline; print $1, $2, $3, $4, $5; exit}' nio_type_iv/structures/nio.edi\n"
+  callouts:
+  - title: Open the Structure page
+    text: Open the **Structure** page.
+    page: project
+    target: appBar.tab.structure
+    check: page:structure
+  - title: Check the group again
+    text: '**Name BNS** still reads **C_c 2/c** and **Number BNS** **15.90**.'
+    page: structure
+    target: magneticSpaceGroup.nameBns
+    tab: basic
+  - title: Check the cell again
+    text: '**a**, **b** and **c** are still 8.35 Å, the doubled cell.'
+    page: structure
+    target: cell.length_a
+    tab: basic
+  - title: Open the centring vectors again
+    text: 'On the **Info** tab, open **Magnetic centring vectors** again: it still lists 32 translations.'
+    page: structure
+    target: group.space_group_symop_magn_centering
+    tab: info
+    check: open:group.space_group_symop_magn_centering
+  - title: Check the anti-translations
+    text: Scroll the table down. Rows 17 to 32 still end in `-1`, with time reversal. Next is lesson 5.6, Fit a magnetic single
+      crystal.
+    page: structure
+    target: generated.space_group_symop_magn_centering.list
+    tab: info
+  explain: 'The reopened project keeps C_c2/c, BNS 15.90, the transform 2a,2b,2c;0,0,0, the 32 centring vectors and the 8.35
+    Å cell. Its Ni moment still reads My,My,Mz, with Mx equal to My: 0.72 μB.'
+results:
+- 'The fit ends with reduced χ² 1.05 and Rwp 5.04 % after 4 iterations, with 4 free parameters: scale 0.0999(3), W 0.4093(7),
+  Ni moment (0.72(12), 0.72(12), −1.60(6)) μB, about 1.9 μB in size.'
+- 'The pattern was calculated with scale 0.1, W 0.41 and the moment (0.78, 0.78, −1.56) μB, 1.91 μB in size: every fitted
+  value is within one standard uncertainty of it.'
+- After the reopen, the magnetic group C_c2/c (BNS 15.90), the parent group Fm-3m, the transform 2a,2b,2c;0,0,0, the 32 centring
+  vectors, the 8.35 Å cell and the tie Mx = My are unchanged.
+- Whole numbers, such as numbers of parameters, points and rows, match exactly. Fitted values and fit statistics match within
+  1 in the last digit shown.
+data:
+- Catalogue project `pd-neut-cwl_nio-d20_synthetic` → `projects/pd-neut-cwl_nio-d20_synthetic.zip`. [Published collection
+  index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+- 'The pattern is simulated; how it was made, with the generating values: [`PROVENANCE.md`](docs/user/cli/pd-neut-cwl_nio-d20_synthetic/PROVENANCE.md).'
+next: '5.6'

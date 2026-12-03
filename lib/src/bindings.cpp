@@ -31,6 +31,7 @@
 #include <limits>
 #include <numeric>
 #include <optional>
+#include <set>
 #include <unordered_map>
 #include <variant>
 #include <vector>
@@ -46,7 +47,9 @@
 #include "edi/edit.hpp"
 #include "edi/edits.hpp"
 #include "edi/fittability.hpp"
+#include "edi/fit_sequence.hpp"
 #include "edi/io.hpp"
+#include "edi/magnetic_cell.hpp"
 #include "edi/model.hpp"
 #include "edi/parameter_spec.hpp"
 #include "edi/parameter_walk.hpp"
@@ -1403,6 +1406,8 @@ void after_change(const ConstraintsView& view) { relations_changed(*view.owner);
 void after_change(const AtomSitesView& view) { sync_atom_site_aniso(*view.owner); }
 
 void after_change(const AtomSiteAnisoView& view) { sync_atom_site_aniso(*view.owner); }
+// A moment added or replaced takes its symmetry form and tied components as a loaded one does.
+void after_change(const AtomSiteMomentView& view) { complete_atom_site_moments(*view.owner); }
 }  // namespace edi::views
 
 // The text either side of a constraint's first '=' (diffraction-lib Constraint._split_expression).
@@ -1430,6 +1435,22 @@ static std::pair<std::string, std::string> split_constraint(const std::string& t
 // immutable keys per read, so mutating it never reaches storage; mutation verbs return None.
 // Lifetime: every borrowed object keeps its immediate lender's wrapper alive via keep_alive<0,1>;
 // items ride shared_ptr.
+
+// Moment membership can change whether crysta admits the complete structure. Prove the edit
+// on copied rows first, then use the original mutation to keep its live collection and handles.
+template <typename View, typename Change>
+static void change_collection_membership(View& view, const Change& change) {
+    if constexpr (std::is_same_v<View, edi::views::AtomSiteMomentView>) {
+        if (!view.owner->magnetic->operations.empty()) {
+            edi::Structure trial = *view.owner;
+            View candidate{&trial, view.member, view.key};
+            change(candidate, std::true_type{});
+            after_change(candidate);
+        }
+    }
+    change(view, std::false_type{});
+    after_change(view);
+}
 
 template <typename View, typename Iter, typename ItemT>
 static void def_keyed_collection(nb::class_<View>& view_cls, nb::class_<Iter>& iter_cls) {
@@ -1498,15 +1519,21 @@ static void def_keyed_collection(nb::class_<View>& view_cls, nb::class_<Iter>& i
                  if (at < 0) {
                      throw nb::key_error(name.c_str());
                  }
-                 self.vec().erase_at(static_cast<std::size_t>(at));
-                 after_change(self);
+                 change_collection_membership(self, [at](View& target, auto) {
+                     target.vec().erase_at(static_cast<std::size_t>(at));
+                 });
              })
         .def(
             "add",
             [](View& self, std::shared_ptr<ItemT> item) {
                 const std::string name = self.key_of(*item);
-                self.set_item(name, std::move(item));
-                after_change(self);
+                change_collection_membership(self, [&](View& target, auto trial) {
+                    if constexpr (decltype(trial)::value) {
+                        target.set_item(name, std::make_shared<ItemT>(*item));
+                    } else {
+                        target.set_item(name, std::move(item));
+                    }
+                });
             },
             "item"_a,
             "Insert or replace a pre-built item under its identity key (R15: replace acts on the "
@@ -1530,8 +1557,9 @@ static void def_keyed_collection(nb::class_<View>& view_cls, nb::class_<Iter>& i
                         }
                     }
                 }
-                self.vec().erase_at(static_cast<std::size_t>(at));
-                after_change(self);
+                change_collection_membership(self, [at](View& target, auto) {
+                    target.vec().erase_at(static_cast<std::size_t>(at));
+                });
             },
             "name"_a,
             "Remove an item by its key (R15: KeyError when absent; a held item survives, "
@@ -1539,8 +1567,9 @@ static void def_keyed_collection(nb::class_<View>& view_cls, nb::class_<Iter>& i
         .def(
             "clear",
             [](View& self) {
-                self.vec().clear();
-                after_change(self);
+                change_collection_membership(self, [](View& target, auto) {
+                    target.vec().clear();
+                });
             },
             "Remove every item (R15; held items survive, detached).")
         // ADR-0016: the "these are the items" bulk path (StructureFactory.from_dict): the whole list
@@ -1555,8 +1584,18 @@ static void def_keyed_collection(nb::class_<View>& view_cls, nb::class_<Iter>& i
                     }
                     validate_insert(self, *item);
                 }
-                self.vec().assign(std::move(items));
-                after_change(self);
+                change_collection_membership(self, [&](View& target, auto trial) {
+                    if constexpr (decltype(trial)::value) {
+                        std::vector<std::shared_ptr<ItemT>> copies;
+                        copies.reserve(items.size());
+                        for (const auto& item : items) {
+                            copies.push_back(std::make_shared<ItemT>(*item));
+                        }
+                        target.vec().assign(std::move(copies));
+                    } else {
+                        target.vec().assign(std::move(items));
+                    }
+                });
             },
             "items"_a)
         .def(
@@ -2326,6 +2365,202 @@ struct ExtractedIntensityRow {
     double f_squared = 0.0;
     std::optional<double> f_squared_su;
 };
+
+std::size_t magnetic_parent_index(const edi::Project& project, const std::string& name) {
+    for (std::size_t i = 0; i < project.structures.size(); ++i) {
+        if (project.structures[i]->name.value() == name) return i;
+    }
+    throw std::invalid_argument("the project has no structure '" + name + "'");
+}
+
+std::size_t magnetic_experiment_index(const edi::Project& project, const std::string& name, std::size_t parent) {
+    for (std::size_t i = 0; i < project.experiments.size(); ++i) {
+        const auto& experiment = *project.experiments[i];
+        if (experiment.name != name) continue;
+        if (experiment.experiment_type.effective_sample_form() != edi::SampleFormEnum::POWDER) {
+            throw std::invalid_argument("finding k requires a powder experiment");
+        }
+        const auto& structure = *project.structures[parent];
+        if (structure.atom_sites.empty() || !structure.magnetic->operations.empty()) {
+            throw std::invalid_argument("finding k requires an atom-based crystal structure without a magnetic model");
+        }
+        for (const auto& link : experiment.linked_structures) {
+            const auto& id = link->structure_id.value();
+            if (link->enabled.get() && (id == structure.name.value() || (id.empty() && project.structures.size() == 1))) {
+                return i;
+            }
+        }
+        throw std::invalid_argument("experiment '" + name + "' does not enable structure '" + structure.name.value() + "'");
+    }
+    throw std::invalid_argument("the project has no experiment '" + name + "'");
+}
+
+nb::list magnetic_peak_rows(const std::vector<edi::MagneticPeak>& peaks) {
+    nb::list rows;
+    for (std::size_t i = 0; i < peaks.size(); ++i) {
+        const auto& peak = peaks[i];
+        nb::dict row;
+        row["index"] = i;
+        row["x"] = peak.x;
+        row["d"] = peak.d;
+        row["tolerance"] = peak.tolerance;
+        row["half_width"] = peak.half_width;
+        row["significance"] = peak.significance;
+        row["on_allowed_reflection"] = peak.on_allowed_reflection;
+        row["suggested"] = peak.suggested;
+        row["observed"] = peak.observed;
+        rows.append(row);
+    }
+    return rows;
+}
+
+nb::dict magnetic_node_row(const edi::MagneticCandidateNode& node) {
+    nb::dict row;
+    row["bns"] = node.bns;
+    row["name"] = node.name;
+    row["type"] = node.type;
+    row["level"] = node.row;
+    row["embedding"] = node.embedding;
+    row["domains"] = node.domains;
+    row["net_moment"] = node.net_moment;
+    row["moment_allowed"] = node.moment_allowed;
+    row["subgroups"] = node.subgroups;
+    row["transform_to_bns"] = node.transform_to_bns;
+    return row;
+}
+
+void def_magnetic_analysis(nb::module_& m) {
+    nb::class_<edi::MagneticCandidateGraph>(m, "MagneticCandidateGraph")
+        .def_ro("cell", &edi::MagneticCandidateGraph::cell)
+        .def_ro("parent_cells", &edi::MagneticCandidateGraph::parent_cells)
+        .def_ro("sites", &edi::MagneticCandidateGraph::sites)
+        .def_prop_ro("parent", [](const edi::MagneticCandidateGraph& graph) { return magnetic_node_row(graph.parent); })
+        .def_prop_ro("nodes", [](const edi::MagneticCandidateGraph& graph) {
+            nb::list rows;
+            for (const auto& node : graph.nodes) rows.append(magnetic_node_row(node));
+            return rows;
+        });
+    m.def(
+        "_prepare_magnetic_bank",
+        [](edi::Project& project, const std::string& experiment, const std::string& parent, bool require_residual) {
+            const auto s = magnetic_parent_index(project, parent);
+            const auto e = magnetic_experiment_index(project, experiment, s);
+            edi::prepare_magnetic_bank(project, e, require_residual);
+        },
+        "project"_a, "experiment"_a, "parent"_a, "require_residual"_a);
+    m.def(
+        "magnetic_mark_candidates",
+        [](const edi::Project& project, const std::string& experiment, const std::string& parent) {
+            const auto s = magnetic_parent_index(project, parent);
+            const auto e = magnetic_experiment_index(project, experiment, s);
+            return magnetic_peak_rows(edi::magnetic_mark_candidates(project, e, s));
+        },
+        "project"_a, "experiment"_a, "parent"_a,
+        "List measured peak candidates in pattern order. Suggested rows are the app's initial marks. "
+        "The x and half_width values use the experiment's axis, and d and tolerance are in angstroms.");
+    m.def(
+        "magnetic_unexplained_peaks",
+        [](const edi::Project& project, const std::string& experiment, const std::string& parent) {
+            const auto s = magnetic_parent_index(project, parent);
+            const auto e = magnetic_experiment_index(project, experiment, s);
+            if (!project.experiments[e]->computed_current()) {
+                throw std::invalid_argument("calculate the current pattern before finding unexplained peaks");
+            }
+            return magnetic_peak_rows(edi::magnetic_unexplained_peaks(project, e, s));
+        },
+        "project"_a, "experiment"_a, "parent"_a,
+        "List peaks unexplained by the current calculated pattern, strongest first.");
+    m.def(
+        "magnetic_k_search",
+        [](const edi::Project& project, const std::string& experiment, const std::string& parent,
+           const std::optional<std::vector<std::size_t>>& indices) {
+            const auto s = magnetic_parent_index(project, parent);
+            const auto e = magnetic_experiment_index(project, experiment, s);
+            auto peaks = edi::magnetic_mark_candidates(project, e, s);
+            const auto selected = indices ? std::set<std::size_t>(indices->begin(), indices->end()) : std::set<std::size_t>{};
+            if (indices && (selected.size() != indices->size() || (!selected.empty() && *selected.rbegin() >= peaks.size()))) {
+                throw std::invalid_argument("peak indices must be distinct rows of the current peak list");
+            }
+            std::vector<edi::MagneticPeak> marks;
+            for (std::size_t i = 0; i < peaks.size(); ++i) {
+                if (indices ? selected.contains(i) : peaks[i].suggested) marks.push_back(peaks[i]);
+            }
+            if (marks.empty()) throw std::invalid_argument("mark at least one peak");
+            nb::list rows;
+            for (const auto& result : edi::magnetic_k_search(project, e, s, marks)) {
+                nb::dict row;
+                row["k"] = result.k;
+                row["label"] = result.label;
+                row["stage"] = result.stage;
+                row["explained"] = result.explained;
+                row["worst_misfit"] = result.worst_misfit;
+                row["equally_good"] = result.equally_good;
+                row["verdict"] = result.verdict;
+                row["parent_cells"] = result.parent_cells;
+                row["undetermined"] = result.undetermined;
+                row["estimate"] = result.estimate;
+                row["roles"] = result.roles;
+                rows.append(row);
+            }
+            return rows;
+        },
+        "project"_a, "experiment"_a, "parent"_a, "indices"_a = nb::none(),
+        "Rank propagation vectors for the suggested marks, or for zero-based indices from the current peak list. "
+        "Each result's roles follow pattern order.");
+    m.def(
+        "magnetic_candidate_graph",
+        [](const edi::Project& project, const std::string& parent, const std::string& k,
+           const std::optional<std::vector<std::string>>& sites, bool with_zero_moment_groups) {
+            const auto& structure = *project.structures[magnetic_parent_index(project, parent)];
+            if (structure.atom_sites.empty() || !structure.magnetic->operations.empty()) {
+                throw std::invalid_argument("magnetic symmetry analysis needs an atom-based crystal structure");
+            }
+            const auto selected = sites ? *sites : edi::magnetic_default_sites(structure);
+            std::set<std::string> seen;
+            for (const auto& id : selected) {
+                if (!seen.insert(id).second) throw std::invalid_argument("repeated site '" + id + "'");
+                if (std::none_of(structure.atom_sites.begin(), structure.atom_sites.end(),
+                                 [&id](const auto& site) { return site->id.value() == id; })) {
+                    throw std::invalid_argument("the parent structure has no site '" + id + "'");
+                }
+            }
+            return edi::magnetic_candidate_graph(structure, k, selected, with_zero_moment_groups);
+        },
+        "project"_a, "parent"_a, "k"_a, "sites"_a = nb::none(), "with_zero_moment_groups"_a = false,
+        "Find the magnetic subgroups for k and the selected sites. Omit sites to use the app's default sites. "
+        "Nodes and their subgroup edges use zero-based indices. Level 1 contains the maximal candidates.");
+    m.def("magnetic_candidate_moments", &edi::magnetic_candidate_moments, "graph"_a, "node"_a,
+          "Read the moment components the graph node allows at each selected site.");
+    m.def(
+        "add_magnetic_candidates",
+        [](edi::Project& project, const std::string& parent, const edi::MagneticCandidateGraph& graph,
+           const std::vector<std::size_t>& nodes, bool start_moments) {
+            if (std::set<std::size_t>(nodes.begin(), nodes.end()).size() != nodes.size()) {
+                throw std::invalid_argument("select each magnetic candidate only once");
+            }
+            for (const auto node : nodes) {
+                if (node >= graph.nodes.size()) throw std::invalid_argument("no such magnetic group");
+                if (!graph.nodes[node].moment_allowed || graph.nodes[node].bns.empty()) {
+                    throw std::invalid_argument("the selected group cannot be added as a magnetic candidate");
+                }
+            }
+            const auto index = magnetic_parent_index(project, parent);
+            auto prepared = edi::prepare_magnetic_candidates(project, index, graph, nodes, start_moments);
+            std::vector<std::string> names;
+            names.reserve(prepared->size());
+            for (std::size_t i = 0; i < prepared->size(); ++i) names.push_back(prepared->name(i));
+            auto quiet = start_moments ? edi::magnetic_candidates_without_intensity(project, *prepared)
+                                       : std::vector<std::string>{};
+            nb::dict result;
+            result["added"] = names;
+            result["without_intensity"] = quiet;
+            edi::Edit::add_magnetic_candidates(project, std::move(prepared))();
+            return result;
+        },
+        "project"_a, "parent"_a, "graph"_a, "nodes"_a, "start_moments"_a = true,
+        "Add the selected graph nodes as magnetic structures in one edit. The first is enabled in the parent "
+        "structure's powder experiments. Raises ValueError if the parent changed since the graph was built.");
+}
 
 }  // namespace
 
@@ -3472,12 +3707,15 @@ NB_MODULE(_edi, m) {
                 edi::effective_peak_type(*self.experiment);
             const nb::object print = nb::module_::import_("builtins").attr("print");
             print("Supported peak types");
+            // Only the profiles of this experiment's beam mode: the type refuses the others.
+            const edi::BeamModeEnum mode = self.experiment->effective_beam_mode();
             for (nb::handle tag : active_tags(*g_peak_registry)) {
                 const std::string token = nb::cast<std::string>(nb::str(tag));
+                if (edi::peak_type_beam_mode(token).value_or(mode) != mode) continue;
                 print((token == current ? "* " : "  ") + token);
             }
         },
-        "Print supported peak types, marking the active one (diffraction-lib "
+        "Print the peak types this experiment's beam mode supports, marking the active one (diffraction-lib "
         "SwitchableCategoryBase.show_supported — ruling absorb-ten-26).");
     peak.def_prop_rw(
             "type",
@@ -5081,6 +5319,7 @@ NB_MODULE(_edi, m) {
         "Save an imported project into directory, open it again and compare every parameter; raises edi.IoError at "
         "the first difference.");
     nb::class_<edi::Project> project(m, "Project");
+    def_magnetic_analysis(m);
     def_parameter_walks(project);
     def_free_parameters(project);
     // ADR-0087: experiment sets and their two switches, which write ordinary alias and constraint rows.
@@ -5805,6 +6044,40 @@ NB_MODULE(_edi, m) {
             "hand-assembled experiment (impossible for a fit-ready load). `should_cancel` is polled between iterations; true, or a "
             "KeyboardInterrupt raised in any callback, stops the fit cleanly with a CANCELLED "
             "result.")
+        .def(
+            "fit_sequence",
+            [](edi::Project& self, const std::optional<nb::dict>& scope, const std::optional<nb::dict>& givens,
+               const std::optional<nb::callable>& on_iteration, const std::optional<nb::callable>& should_cancel) {
+                const auto json = nb::module_::import_("json");
+                const auto text = [&](const std::optional<nb::dict>& value) {
+                    return value ? nb::cast<std::string>(json.attr("dumps")(*value)) : std::string();
+                };
+                const auto options = edi::fit_sequence_options(text(scope), text(givens));
+                std::shared_ptr<nb::callable> it_anchor = make_callback_anchor(on_iteration);
+                std::shared_ptr<nb::callable> cn_anchor = make_callback_anchor(should_cancel);
+                auto cancel = std::make_shared<CancelState>();
+                edi::FitSequenceCallbacks callbacks;
+                callbacks.on_iteration = iteration_trampoline(it_anchor, cancel);
+                callbacks.should_cancel = cancel_trampoline(cn_anchor, cancel);
+                edi::FitSequenceReport report;
+                {
+                    nb::gil_scoped_release release;
+                    report = edi::run_fit_sequence(self, options, callbacks);
+                }
+                nb::object result = json.attr("loads")(edi::fit_sequence_report_json(report));
+                result["table"] = edi::fit_sequence_report_text(report);
+                return result;
+            },
+            "scope"_a = nb::none(), "givens"_a = nb::none(), "on_iteration"_a = nb::none(),
+            "should_cancel"_a = nb::none(),
+            "Runs edi's standard fitting sequence (ADR-0124), the one the assistant runs: fixed stages for the "
+            "project's experiment type, each adding a group of parameters; an absolute correlation above 0.99 undoes the stage "
+            "and refits a smaller set once; physical checks; a hand-back when it cannot go on. `scope` is "
+            "{'experiments': [...]}; `givens` is {'fixed': [...], 'subset': [...], 'anchors': [...], "
+            "'keep_distinct_adp': bool}, parameter paths as fit results name them. Returns the report as a dict, "
+            "with its plain-text table under 'table'. A completed sequence or a hand-back leaves the last accepted "
+            "state on the project; a cancellation or a refusal leaves it unchanged. Raises ValueError for an unknown "
+            "scope member or given.")
         .def(
             "fit_sequential",
             [](edi::Project& self, const std::optional<nb::callable>& on_iteration,

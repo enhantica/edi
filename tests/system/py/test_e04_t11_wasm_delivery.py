@@ -32,18 +32,30 @@ FIXTURE = ROOT / 'tests/fixtures/e04_t11_wasm'
 VENDOR = json.loads((ROOT / 'tests/fixtures/report_transport/vendor.json').read_text())
 
 
-def test_public_webapp_packer_excludes_native_build_outputs(tmp_path):
-    root = tmp_path / 'source'
+def _stage_webapp_packer_inputs(root: Path) -> dict[str, bytes]:
     scripts = root / 'tools/ci'
     scripts.mkdir(parents=True)
     for name in ('wasm-pack.sh', 'wasm-env.sh', 'wasm_import_check.mjs'):
         shutil.copy2(ROOT / 'tools/ci' / name, scripts / name)
     shutil.copytree(ROOT / 'app/web', root / 'app/web')
+    components = Path('app/qml/Components')
+    (root / components).mkdir(parents=True)
+    shared_intro = ('HomeSeasons.js', 'DecemberIntro.js')
+    for name in shared_intro:
+        shutil.copy2(ROOT / components / name, root / components / name)
+    intro_assets = {name: (ROOT / components / name).read_bytes() for name in shared_intro}
+    intro_assets['DecemberHatSvg.js'] = (ROOT / 'app/web/DecemberHatSvg.js').read_bytes()
     for name in VENDOR:
         (root / name).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(ROOT / name, root / name)
     for name in ('DEPENDENCIES.md', 'LICENSE', 'COPYING', 'THIRD-PARTY-NOTICES'):
         shutil.copy2(ROOT / name, root / name)
+    return intro_assets
+
+
+def test_public_webapp_packer_excludes_native_build_outputs(tmp_path):
+    root = tmp_path / 'source'
+    intro_assets = _stage_webapp_packer_inputs(root)
     toolchain = tmp_path / 'toolchain'
     node = toolchain / 'emsdk-4.0.7/node/transport/bin/node'
     node.parent.mkdir(parents=True)
@@ -64,7 +76,7 @@ def test_public_webapp_packer_excludes_native_build_outputs(tmp_path):
     env = {**os.environ, 'EDI_WASM_TOOLCHAIN': str(toolchain)}
     env['PATH'] = str(Path(sys.executable).parent) + os.pathsep + env['PATH']
     run = subprocess.run(
-        [environment_bash(), str(scripts / 'wasm-pack.sh')],
+        [environment_bash(), str(root / 'tools/ci/wasm-pack.sh')],
         cwd=root,
         env=env,
         capture_output=True,
@@ -92,6 +104,9 @@ def test_public_webapp_packer_excludes_native_build_outputs(tmp_path):
         } == {'report/vendor/' + Path(name).name: (ROOT / name).read_bytes() for name in VENDOR}, (
             'The transport carries exactly the three declared report vendor files byte for byte'
         )
+        assert {
+            name: archive.read(name) for name in names if name in intro_assets
+        } == intro_assets, 'The ZIP serves each seasonal Home script byte for byte at its root'
         assert sum(Path(name).name == 'edi_app.wasm' for name in names) == 1, (
             'excluding native objects retains exactly the sole multithread WebAssembly output'
         )
@@ -260,27 +275,23 @@ def test_toolchain_tasks_declare_reproducible_pins():
 
 
 def test_webassembly_ci_builds_uploads_and_runs_the_browser_gate():
-    jobs = [
-        (path, job)
-        for path in (ROOT / '.github/workflows').glob('*.y*ml')
-        for job in (yaml.safe_load(path.read_text()).get('jobs') or {}).values()
-        if job.get('name') == 'app · WebAssembly'
-    ]
-    assert jobs, 'must have a dedicated WebAssembly CI job'
-    programs = '\n'.join(
-        str(step.get('run', '')) for _, job in jobs for step in job.get('steps', [])
+    workflow = yaml.safe_load((ROOT / '.github/workflows/ci.yml').read_text())
+    jobs = workflow['jobs']
+    build = jobs.get('build-webassembly')
+    tests = jobs.get('test-webassembly')
+    assert build and tests, 'CI must declare dedicated WebAssembly build and browser test jobs'
+    assert 'build-webassembly' in tests.get('needs', []), (
+        'The browser tests must depend on their WebAssembly build'
     )
-    assert 'wasm-build' in programs, 'CI must build through the same reproducible wasm pixi task'
-    assert 'e04_t11' in programs and 'wasm-check' in programs, (
-        'dedicated CI must execute the task browser checks; disabled '
-        'desktop tests are insufficient'
+    build_steps = build.get('steps', [])
+    assert any('wasm-build' in step.get('run', '') for step in build_steps), (
+        'CI must build through the same reproducible wasm pixi task'
     )
-    uploads = [
-        step
-        for _, job in jobs
-        for step in job.get('steps', [])
-        if artifact_options(step).get('name') == 'edi-webapp'
-    ]
+    assert any(
+        'e04_t11' in step.get('run', '') and 'wasm-check' in step.get('run', '')
+        for step in tests.get('steps', [])
+    ), 'dedicated CI must execute the task browser checks; disabled desktop tests are insufficient'
+    uploads = [step for step in build_steps if artifact_options(step).get('name') == 'edi-webapp']
     assert (
         len(uploads) == 1
         and uploads[0].get('uses') == STORE_ACTION
@@ -295,12 +306,10 @@ def test_webassembly_ci_builds_uploads_and_runs_the_browser_gate():
             'python -m pytest',
         )
     ), 'dedicated wasm-check must supply the real zip and execute the delivery gates'
-    for path, _ in jobs:
-        workflow = yaml.safe_load(path.read_text())
-        triggers = workflow.get('on', workflow.get(True, {}))
-        assert 'workflow_dispatch' in triggers and 'pull_request' in triggers, (
-            'the wasm workflow must support both dispatch and PR execution'
-        )
+    triggers = workflow.get('on', workflow.get(True, {}))
+    assert 'workflow_dispatch' in triggers and 'pull_request' in triggers, (
+        'the wasm workflow must support both dispatch and PR execution'
+    )
 
 
 def test_web_build_adr_explains_prior_host_threading_and_gpl():

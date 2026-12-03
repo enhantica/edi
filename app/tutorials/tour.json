@@ -5,48 +5,22 @@
       "steps": [
         {
           "title": "Workflow tabs",
-          "text": "Interface tour. The tabs at the top lead through the work, left to right, from the project to the report. This tour uses the LBCO example, so every page is filled in.",
+          "text": "The tabs at the top lead through the work, left to right, from the project to the report. This tour uses the LBCO example: La₀.₅Ba₀.₅CoO₃, a cubic perovskite measured with neutrons on HRPT at PSI. With it open, every page is filled in.",
+          "page": "home",
           "target": "appBar.workflow"
-        },
-        {
-          "title": "Save",
-          "text": "Save writes the project to its folder.",
-          "target": "appBar.button.save"
-        },
-        {
-          "title": "Undo and Redo",
-          "text": "Undo takes back the last change, and Redo makes it again.",
-          "target": "appBar.button.undo"
-        },
-        {
-          "title": "Clear",
-          "text": "Clear closes the project and starts again with nothing loaded.",
-          "target": "appBar.button.reset"
-        },
-        {
-          "title": "AI assistant",
-          "text": "The AI assistant answers questions and can work in the app for you.",
-          "target": "assistant.toggle"
-        },
-        {
-          "title": "Tooltips",
-          "text": "This switch turns help tooltips on or off; right-click it for their level and delay.",
-          "target": "appBar.button.toolTips"
-        },
-        {
-          "title": "Preferences",
-          "text": "Preferences hold the choices for the whole app, such as tooltips, colours and the logging level.",
-          "target": "appBar.button.preferences"
         },
         {
           "title": "Home",
           "text": "Home: the start page, with the tutorials, the documentation and how to get in touch.",
+          "page": "home",
           "target": "appBar.tab.home"
         },
         {
-          "title": "Start",
-          "text": "Start opens the Project page.",
-          "target": "home.start"
+          "title": "Open the Project page",
+          "text": "Click **Start**, or press Next, to open the Project page, with the example this tour uses already open.",
+          "page": "home",
+          "target": "home.start",
+          "check": "page:project"
         }
       ]
     },
@@ -54,60 +28,43 @@
       "page": "project",
       "steps": [
         {
-          "title": "Open Project",
-          "text": "Project: what the project is, where it is saved, and the examples and recent projects. Open the Project page with its tab, or press Next.",
-          "target": "appBar.tab.project",
-          "page": "home",
-          "check": "page:project"
-        },
-        {
           "title": "Description",
-          "text": "The main view shows the project's title, description and authors, as the report will show them.",
+          "text": "The main view shows the example's title, description and authors, as the report shows them.",
+          "page": "project",
           "target": "mainArea.project.tab.description",
           "open": true
         },
         {
+          "title": "Save",
+          "text": "Save writes the project back to its **Location**: a folder or, for this example, a .zip file. It stays grey until the project has a change to save.",
+          "page": "project",
+          "target": "appBar.button.save"
+        },
+        {
+          "title": "Undo and Redo",
+          "text": "Undo takes back the last change, and Redo makes it again. Both are grey now, as nothing has changed yet: Undo turns active after your first change, Redo after an Undo.",
+          "page": "project",
+          "target": "appBar.button.undo"
+        },
+        {
+          "title": "Clear",
+          "text": "Clear closes the project and starts again with nothing loaded. Do not press it now: it would close the tour's example.",
+          "page": "project",
+          "target": "appBar.button.reset"
+        },
+        {
           "title": "Main tab",
-          "text": "Main holds the controls used most often on each page.",
+          "text": "Main holds Get started, Examples and Recent projects.",
+          "page": "project",
           "target": "sideBar.tab.basic",
           "open": true
         },
         {
-          "title": "Get started",
-          "text": "Create a new project, or open one from a folder or a .zip file.",
-          "target": "group.getStarted"
-        },
-        {
-          "title": "Examples",
-          "text": "Open a built-in example. It stays unsaved until you save it.",
-          "target": "group.examples"
-        },
-        {
-          "title": "Recent projects",
-          "text": "The projects you opened lately, newest first.",
-          "target": "group.recentProjects"
-        },
-        {
           "title": "Extra tab",
-          "text": "Extra: the format of numbers with a standard uncertainty.",
+          "text": "Extra holds Uncertainties.",
+          "page": "project",
           "target": "sideBar.tab.extras",
           "open": true
-        },
-        {
-          "title": "Uncertainties",
-          "text": "How numbers with a standard uncertainty are written in the project and its report.",
-          "target": "group.su_format"
-        },
-        {
-          "title": "Text tab",
-          "text": "Text: This page's part of the project as it is saved, ready to edit as text.",
-          "target": "sideBar.tab.text",
-          "open": true
-        },
-        {
-          "title": "Apply the text",
-          "text": "After editing the text, click the check mark to apply it to the project. The box beside it chooses what the tab shows: Editable, the parts you can edit, or Everything, with the measured data and results read-only.",
-          "target": "text.apply"
         }
       ]
     },
@@ -117,77 +74,42 @@
         {
           "title": "Open Structure",
           "text": "Structure: the crystal structures, with their symmetry, cell and atoms. Open the Structure page with its tab, or press Next.",
-          "target": "appBar.tab.structure",
           "page": "project",
+          "target": "appBar.tab.structure",
           "check": "page:structure"
         },
         {
           "title": "Structure view",
-          "text": "The structure view draws the cell and its atoms. Drag to turn it.",
-          "target": "mainArea.tab.structure",
-          "open": true
+          "text": "The structure view draws the cell and its atoms. Drag to turn it, use the wheel to zoom, and drag with the right mouse button to pan. The toolbar above it switches labels, bonds, polyhedra, the cell and the axes, views along a, b or c, and the atom view. The atom view can draw displacement ellipsoids: how far each atom vibrates around its position, from its atomic displacement parameters (ADP).",
+          "page": "structure",
+          "target": "structure.view.plot"
+        },
+        {
+          "title": "Open Pattern",
+          "text": "Click **Pattern** in the main view.",
+          "page": "structure",
+          "target": "mainArea.tab.pattern",
+          "check": "open:mainArea.tab.pattern"
+        },
+        {
+          "title": "Pattern",
+          "text": "The pattern this structure gives in the current experiment, calculated from the model.",
+          "page": "structure",
+          "target": "chart.view.main"
         },
         {
           "title": "Main tab",
-          "text": "Main: what defines the structure.",
+          "text": "Main holds Structures, Space group, Cell, Atom sites and Atomic displacements. **Load** in **Structures** adds a structure from a CIF, magnetic CIF (.mcif) or .edi file, or from the web: the Crystallography Open Database or EasyDiffraction's collection (lessons 2.2 and 5.2).",
+          "page": "structure",
           "target": "sideBar.tab.basic",
           "open": true
         },
         {
-          "title": "Structures",
-          "text": "The structures in the project. Add, copy or remove one here.",
-          "target": "group.structures"
-        },
-        {
-          "title": "Space group",
-          "text": "The space group, by its symbol or its number.",
-          "target": "group.space_group"
-        },
-        {
-          "title": "Cell",
-          "text": "The cell lengths and angles. Values the symmetry fixes are shown, not typed.",
-          "target": "group.cell"
-        },
-        {
-          "title": "Atom sites",
-          "text": "The atom sites: element, position, occupancy and displacement.",
-          "target": "group.atom_site"
-        },
-        {
-          "title": "Atomic displacements",
-          "text": "Each site’s displacement: isotropic (B iso) for most sites, or the six anisotropic components for a site given an anisotropic type.",
-          "target": "group.atom_site_aniso"
-        },
-        {
           "title": "Extra tab",
-          "text": "Extra: scattering lengths, the symmetry operators, the atoms in the cell, bonds and how the view looks.",
+          "text": "Extra holds Scattering lengths and Bond settings.",
+          "page": "structure",
           "target": "sideBar.tab.extras",
           "open": true
-        },
-        {
-          "title": "Scattering lengths",
-          "text": "The scattering lengths of the elements, for the neutron patterns.",
-          "target": "group.scattering_length"
-        },
-        {
-          "title": "Symmetry operators",
-          "text": "The symmetry operators of the space group.",
-          "target": "group.space_group_symop"
-        },
-        {
-          "title": "Cell atoms",
-          "text": "Every atom in the cell, as the symmetry places them.",
-          "target": "group.expanded_atom_site"
-        },
-        {
-          "title": "Bonds",
-          "text": "The bond lengths between neighbouring atoms.",
-          "target": "geom.bonds"
-        },
-        {
-          "title": "Appearance",
-          "text": "How the structure view draws atoms, bonds and the cell.",
-          "target": "group.appearance"
         }
       ]
     },
@@ -197,93 +119,42 @@
         {
           "title": "Open Experiment",
           "text": "Experiment: the measurements, with their instrument, peak profile and background. Open the Experiment page with its tab, or press Next.",
-          "target": "appBar.tab.experiment",
           "page": "structure",
+          "target": "appBar.tab.experiment",
           "check": "page:experiment"
         },
         {
           "title": "Pattern",
-          "text": "Pattern shows the measured pattern and the one the model calculates.",
-          "target": "mainArea.tab.pattern",
-          "open": true
+          "text": "The measured pattern and the one the model calculates, before the fit.",
+          "page": "experiment",
+          "target": "chart.view.main"
+        },
+        {
+          "title": "Open Meas vs calc",
+          "text": "Click **Meas vs calc** in the main view.",
+          "page": "experiment",
+          "target": "mainArea.tab.measCalc",
+          "check": "open:mainArea.tab.measCalc"
+        },
+        {
+          "title": "Meas vs calc",
+          "text": "Meas vs calc plots each measured intensity against the calculated one. For a powder, the **Pattern** chart is the usual view and this plot is a quick overall check; for a single crystal, whose data are separate reflections, it is the main view. Before the fit the points spread away from the diagonal; look at this plot again on the Analysis page after the fit.",
+          "page": "experiment",
+          "target": "measCalc.points"
         },
         {
           "title": "Main tab",
-          "text": "Main: what defines the experiment.",
+          "text": "Main holds Experiments, Instrument, Excluded regions, Background, Linked structures and Peak profile. **Load** in **Experiments** adds an experiment, or its measured data, from a file, a folder or the web (lesson 3.1). **Profile** in **Peak profile** sets the peak shape: Gaussian, pseudo-Voigt or Thompson-Cox-Hastings for constant wavelength, Jorgensen, Jorgensen-Von Dreele or pseudo-Voigt for time of flight (lessons 3.6 and 3.8).",
+          "page": "experiment",
           "target": "sideBar.tab.basic",
           "open": true
         },
         {
-          "title": "Experiments",
-          "text": "The experiments in the project. Add one from a measured data file.",
-          "target": "group.experiments"
-        },
-        {
-          "title": "Background",
-          "text": "The background under the peaks.",
-          "target": "group.background"
-        },
-        {
-          "title": "Instrument",
-          "text": "The instrument, such as the wavelength and the zero shift.",
-          "target": "group.instrument"
-        },
-        {
-          "title": "Peak profile",
-          "text": "The peak profile: how the shape and width of the peaks change across the pattern.",
-          "target": "group.peak"
-        },
-        {
-          "title": "Excluded regions",
-          "text": "Parts of the pattern left out of the fit.",
-          "target": "group.excluded_region"
-        },
-        {
-          "title": "Linked structures",
-          "text": "The structures that contribute to this pattern, each with its scale.",
-          "target": "group.linked_structure"
-        },
-        {
           "title": "Extra tab",
-          "text": "Extra: background estimation, the peak cutoff, absorption, preferred orientation, the radiation, the measured data and the reflections.",
+          "text": "Extra holds Peak cutoff, Absorption, Preferred orientation and Scattering source. **Absorption** corrects for the X-rays or neutrons the sample absorbs in a cylindrical holder, with the Hewat or Lobanov model. **Preferred orientations** corrects for crystallites that line up in one direction instead of lying at random, with the March–Dollase model, for each linked structure.",
+          "page": "experiment",
           "target": "sideBar.tab.extras",
           "open": true
-        },
-        {
-          "title": "Background estimate",
-          "text": "How the background is estimated from the measured pattern.",
-          "target": "group.background_estimate"
-        },
-        {
-          "title": "Peak cutoff",
-          "text": "The peak cutoff: how far from its centre each peak is calculated, in peak widths.",
-          "target": "group.peak",
-          "tab": "extras"
-        },
-        {
-          "title": "Absorption",
-          "text": "Absorption by the sample.",
-          "target": "group.absorption"
-        },
-        {
-          "title": "Preferred orientation",
-          "text": "Preferred orientation of the crystallites.",
-          "target": "group.preferred_orientation"
-        },
-        {
-          "title": "Scattering source",
-          "text": "The radiation’s own settings: for neutrons, the table of scattering lengths the calculation uses.",
-          "target": "group.scattering_source"
-        },
-        {
-          "title": "Measured data",
-          "text": "The measured points: position, intensity and uncertainty.",
-          "target": "group.data"
-        },
-        {
-          "title": "Reflections",
-          "text": "The reflections the structure gives in this pattern.",
-          "target": "group.refln"
         }
       ]
     },
@@ -293,112 +164,110 @@
         {
           "title": "Open Analysis",
           "text": "Analysis: choose what the fit may change, run the fit and look at the result. Open the Analysis page with its tab, or press Next.",
-          "target": "appBar.tab.analysis",
           "page": "experiment",
+          "target": "appBar.tab.analysis",
           "check": "page:analysis"
         },
         {
-          "title": "Main tab",
-          "text": "Main: the parameters.",
-          "target": "sideBar.tab.basic",
-          "open": true
+          "title": "Status bar",
+          "text": "The status bar along the bottom sums up the project, left to right: warnings, the project, its structures and experiments, the calculation engine, the minimizer and the parameters in the fit, free and fixed. **Fit**, at its right end, starts a fit.",
+          "page": "analysis",
+          "target": "statusBar.project",
+          "reads": [
+            "statusBar.warnings",
+            "statusBar.structures",
+            "statusBar.experiments",
+            "statusBar.calculator",
+            "statusBar.minimizer",
+            "statusBar.parameters",
+            "statusBar.fit.button"
+          ]
         },
         {
-          "title": "Parameters",
-          "text": "Every parameter, with its value and uncertainty. Tick free for the ones the fit may change.",
-          "target": "group.parameters"
-        },
-        {
-          "title": "Datablock filter",
-          "text": "Show the parameters of all blocks, or only of one structure or experiment.",
-          "target": "parameters.datablock"
-        },
-        {
-          "title": "Category filter",
-          "text": "Show the parameters of one category, such as the cell or the atom sites.",
-          "target": "parameters.category"
-        },
-        {
-          "title": "Free filter",
-          "text": "Show all parameters, only the free ones, only the fixed ones, or those that cannot be fitted.",
-          "target": "parameters.variability"
-        },
-        {
-          "title": "Name filter",
-          "text": "Type part of a name to list only the parameters whose names contain it.",
-          "target": "parameters.nameFilter"
-        },
-        {
-          "title": "Clear filters",
-          "text": "Clear all filters, to list every parameter again.",
-          "target": "parameters.clearFilters"
-        },
-        {
-          "title": "Fit",
-          "text": "Start the fit: click Fit, or press Next. The status bar follows it while it runs.",
+          "title": "Run the fit",
+          "text": "Start the fit: click **Fit**, or press Next. The status bar follows it while it runs.",
+          "page": "analysis",
           "target": "statusBar.fit.button",
           "check": "fit-done"
         },
         {
-          "title": "Fit results",
-          "text": "The fit's results: its status, the reduced chi-squared and the R values of each dataset. Close them with OK.",
+          "title": "Read and close the results",
+          "text": "The fit's results: find the status, Success, and the reduced χ², close to 1 for a good fit. Then close them with **OK** in the dialog.",
+          "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
         },
         {
-          "title": "Correlations",
-          "text": "Correlations, filled by the fit: how strongly the fitted parameters depend on each other.",
-          "target": "mainArea.tab.correlations",
-          "open": true
+          "title": "Open Structure",
+          "text": "Click **Structure** in the main view.",
+          "page": "analysis",
+          "target": "mainArea.tab.structure",
+          "check": "open:mainArea.tab.structure"
         },
         {
-          "title": "Stacked and Map",
-          "text": "Stacked and Map draw the fits of several patterns together, one above another and as a colour map. They become available with a scan or a joint fit of several experiments.",
-          "target": "mainArea.tab.stacked",
-          "via": "mainArea.tab.correlations"
+          "title": "Structure chart",
+          "text": "The fitted structure: the cell and its atoms as the fit left them. Drag to turn it.",
+          "page": "analysis",
+          "target": "structure.view.plot"
+        },
+        {
+          "title": "Open Pattern",
+          "text": "Click **Pattern** in the main view.",
+          "page": "analysis",
+          "target": "mainArea.tab.pattern",
+          "check": "open:mainArea.tab.pattern"
+        },
+        {
+          "title": "Pattern chart",
+          "text": "The measured and calculated patterns, with the background, the residual below, and the Bragg ticks: a short mark at each reflection position, one row per phase. For powder data this is the chart to judge a fit by.",
+          "page": "analysis",
+          "target": "chart.view.main"
+        },
+        {
+          "title": "Open Meas vs calc",
+          "text": "Click **Meas vs calc** in the main view.",
+          "page": "analysis",
+          "target": "mainArea.tab.measCalc",
+          "check": "open:mainArea.tab.measCalc"
+        },
+        {
+          "title": "Meas vs calc chart",
+          "text": "The same plot after the fit: compare it with the spread you saw on the Experiment page. The points now lie close to the diagonal, as measured and calculated intensities agree.",
+          "page": "analysis",
+          "target": "measCalc.points"
+        },
+        {
+          "title": "Open Correlations",
+          "text": "Click **Correlations** in the main view.",
+          "page": "analysis",
+          "target": "mainArea.tab.correlations",
+          "check": "open:mainArea.tab.correlations"
+        },
+        {
+          "title": "Correlations chart",
+          "text": "How strongly the fitted parameters depend on each other. Each cell pairs two parameters: blue is a positive correlation, red a negative one, and the stronger the colour the stronger the link, as the −0.91 cell shows.",
+          "page": "analysis",
+          "target": "correlations.grid"
+        },
+        {
+          "title": "Scan charts",
+          "text": "With several powder datasets in a scan or joint fit, **Stacked** draws the measured patterns one above another and **Map** uses colour for their intensities. **Evolution** plots a fitted parameter across a scan. Try these controls in [Inspect scan views](https://easydiffraction.org/application/analysis/#inspect-scan-views).",
+          "page": "analysis",
+          "target": ""
+        },
+        {
+          "title": "Main tab",
+          "text": "Main holds Parameters.",
+          "page": "analysis",
+          "target": "sideBar.tab.basic",
+          "open": true
         },
         {
           "title": "Extra tab",
-          "text": "Extra: the minimizer, the fitting mode, aliases and constraints.",
+          "text": "Extra holds Minimizer, Fitting mode, Aliases and Constraints. **Mode**, in **Fitting mode**, fits one experiment, several jointly, or a scan sequentially, each pattern from the previous, or independently, each from the same start (lessons 6.2 and 6.5).",
+          "page": "analysis",
           "target": "sideBar.tab.extras",
           "open": true
-        },
-        {
-          "title": "Minimizer",
-          "text": "The minimizer that runs the fit, and its settings.",
-          "target": "group.minimizer"
-        },
-        {
-          "title": "Fitting mode",
-          "text": "Fit one experiment, several together, or a scan.",
-          "target": "group.fitting_mode"
-        },
-        {
-          "title": "Aliases",
-          "text": "Short names for parameters, for constraints to use.",
-          "target": "group.alias"
-        },
-        {
-          "title": "Constraints",
-          "text": "Constraints that tie a parameter to others.",
-          "target": "group.constraint"
-        },
-        {
-          "title": "Settings tab",
-          "text": "Settings: which parameters the table lists, and how often a scan redraws the pattern.",
-          "target": "sideBar.tab.settings",
-          "open": true
-        },
-        {
-          "title": "Shown parameters",
-          "text": "Which parameters the table lists.",
-          "target": "group.shownParameters"
-        },
-        {
-          "title": "Pattern updates",
-          "text": "How often a scan redraws the pattern.",
-          "target": "group.patternUpdates",
-          "via": "sideBar.tab.settings"
         }
       ]
     },
@@ -408,37 +277,36 @@
         {
           "title": "Open Report",
           "text": "Report: a summary of the fitted model. Open the Report page with its tab, or press Next.",
-          "target": "appBar.tab.report",
           "page": "analysis",
+          "target": "appBar.tab.report",
           "check": "page:report"
         },
         {
           "title": "Report",
           "text": "The report as it will be saved.",
+          "page": "report",
           "target": "mainArea.report.tab.report",
           "open": true
         },
         {
           "title": "Main tab",
-          "text": "Main: what goes into the report, and how it is saved.",
+          "text": "Main holds Contents.",
+          "page": "report",
           "target": "sideBar.tab.basic",
           "open": true
         },
         {
-          "title": "Export",
-          "text": "Save the report as HTML, PDF or CIF.",
-          "target": "group.reportExport"
+          "title": "Save the report",
+          "text": "On the **Tools** tab, **Save report** saves the report as HTML, PDF or CIF (lesson 3.4). A saved file's name turns red when the project has changed since or the file is gone; save again to bring it up to date.",
+          "page": "report",
+          "target": "report.save",
+          "tab": "tools"
         },
         {
-          "title": "Contents",
-          "text": "Choose the parts the report shows.",
-          "target": "group.reportContents"
-        },
-        {
-          "title": "Text tab",
-          "text": "Text: the report's saved settings, as text.",
-          "target": "sideBar.tab.text",
-          "open": true
+          "title": "End of the tour",
+          "text": "Next, the tour **Sidebar in depth** in **Home › Tutorials** shows the Info, Text, Tools and Settings tabs of every page.",
+          "page": "report",
+          "target": "appBar.tab.home"
         }
       ]
     }

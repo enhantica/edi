@@ -46,6 +46,11 @@ class OptionListModel : public QAbstractListModel {
     // The short form of `token`'s label, empty where it has none or the token is not an option. The selector reads it
     // here, so a token that is not one dictionary option (the stop rules' pair) never reaches the dictionary.
     Q_INVOKABLE QString shortForm(const QString& token) const { return short_forms_.value(indexOf(token)); }
+    // What the selector shows for `token`, the token itself where it is not an option (a read-only value as text).
+    Q_INVOKABLE QString labelOf(const QString& token) const {
+        const int row = indexOf(token);
+        return row >= 0 && row < labels_.size() && !labels_.at(row).isEmpty() ? labels_.at(row) : token;
+    }
 
     int rowCount(const QModelIndex& parent = QModelIndex()) const override;
     QVariant data(const QModelIndex& index, int role) const override;

@@ -46,6 +46,16 @@ AppDialog {
     property string refusal: ""
 
     title: qsTr("Possible propagation vectors")
+    // Give the arrow access to a full-width result row without changing padding for other targets.
+    leftPadding: EaStyle.Sizes.fontPixelSize * (AppState.tutorialRunning ? 1.5 : 2)
+    rightPadding: tutorialTrailingContentAtEdge ? EaStyle.Sizes.fontPixelSize / 2 : leftPadding
+
+    function makeTutorialSpace(target: Item, space: real): bool {
+        if (popup.tutorialTrailingContentAtEdge || !(target instanceof TableRow))
+            return false;
+        popup.tutorialTrailingContentAtEdge = true;
+        return true;
+    }
     // As tall as its rows, up to the height that keeps the navigation bar and the status bar clear, centred on the
     // window as the app's other dialogs are.
     readonly property real maximumHeight: parent ? parent.height - 2 * (EaStyle.Sizes.appBarHeight + EaStyle.Sizes.fontPixelSize) : AppSizes.unit * 34
@@ -117,9 +127,9 @@ AppDialog {
                     horizontalAlignment: Text.AlignLeft
                     text: qsTr("Special point")
                 }
-                EaComponents.ListViewLabel {
+                HeaderLabel {
+                    uid: "parent_propagation_vector.kxkykz"
                     horizontalAlignment: Text.AlignLeft
-                    text: qsTr("k")
                 }
                 EaComponents.ListViewLabel {
                     horizontalAlignment: Text.AlignHCenter
@@ -252,7 +262,7 @@ AppDialog {
             const role = r.roles[i] ?? "";
             return {
                 "indexed": role !== "",
-                "text": `${markedPeaks[i].x.toFixed(2)}° ${names[role] ?? role}`
+                "text": `${Session.display("data_range.two_theta", markedPeaks[i].x)}° ${names[role] ?? role}`
             };
         });
     }

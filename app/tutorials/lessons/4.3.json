@@ -1,0 +1,138 @@
+{
+  "pages": [
+    {
+      "page": "project",
+      "steps": [
+        {
+          "title": "Begin on the Project page",
+          "text": "This lesson follows lessons 4.1 and 4.2. Click **Start** to begin on the Project page.",
+          "page": "home",
+          "target": "home.start",
+          "check": "page:project"
+        },
+        {
+          "title": "Search the examples",
+          "text": "In **Examples** on the Project page, replace any text in the search with **sc-neut-tof_taurine-senju**.",
+          "page": "project",
+          "target": "examples.search",
+          "check": "examples-search:sc-neut-tof_taurine-senju"
+        },
+        {
+          "title": "Open the SENJU example",
+          "text": "Click **Taurine [P2₁/c] · SENJU @ J-PARC** to open it: the taurine structure with the reflections of six detector banks.",
+          "page": "project",
+          "target": "examples.open.sc-neut-tof_taurine-senju",
+          "check": "example:sc-neut-tof_taurine-senju"
+        },
+        {
+          "title": "Open the Experiment page",
+          "text": "Open the **Experiment** page.",
+          "page": "project",
+          "target": "appBar.tab.experiment",
+          "check": "page:experiment"
+        },
+        {
+          "title": "Check that bank 1 is current",
+          "text": "Bank 1, **senju_1**, is already the current experiment: its row is marked in the **Experiments** table. To look at another bank, click its row.",
+          "page": "experiment",
+          "target": "experiments.name.0",
+          "tab": "basic"
+        },
+        {
+          "title": "Read the wavelength column",
+          "text": "In time of flight each reflection is measured at its own wavelength. The **Reflections** table gives it in the **λ** column, after the intensities: the first row is at about 1.10 Å.",
+          "page": "experiment",
+          "target": "singleCrystal.reflections.sort.wavelength",
+          "tab": "extras"
+        },
+        {
+          "title": "Read the wavelength band",
+          "text": "**Wavelength band** gives the range of wavelengths the bank measures: 0.9930 to 4.1760 Å. Every **λ** in the table, such as the 1.10 Å of the first row, lies inside it.",
+          "page": "experiment",
+          "target": "instrument.wavelengthBand",
+          "tab": "basic"
+        },
+        {
+          "title": "Read the extinction model",
+          "text": "The extinction **Type** is **Anisotropic Larson (empirical)**. Its coefficients **x11** to **x23** let extinction differ with direction in the crystal; this example fits **x11**, **x22** and **x33**.",
+          "page": "experiment",
+          "target": "extinction.type",
+          "tab": "basic"
+        },
+        {
+          "title": "Read why λ matters",
+          "text": "The Larson correction grows with the cube of the wavelength, λ³. So at the same F² and angle, a reflection at 4 Å loses far more intensity than one at 1.1 Å: this is why each reflection needs its own **λ**.",
+          "page": "experiment",
+          "target": "extinction.type",
+          "tab": "basic"
+        },
+        {
+          "title": "Open the Analysis page",
+          "text": "Open the **Analysis** page.",
+          "page": "experiment",
+          "target": "appBar.tab.analysis",
+          "check": "page:analysis"
+        },
+        {
+          "title": "Run the fit",
+          "text": "Press **Fit** in the status bar.",
+          "page": "analysis",
+          "target": "statusBar.fit.button",
+          "check": "fit-done"
+        },
+        {
+          "title": "Read the fit results",
+          "text": "Find reduced χ² of **30.27** (was 6.57×10³). Check **Success** for the six-bank fit. Close with **OK**.",
+          "page": "analysis",
+          "target": "fit.results.value.3",
+          "reads": [
+            "fit.results.value.0"
+          ],
+          "check": "results-closed"
+        },
+        {
+          "title": "Read the Pattern chart",
+          "text": "The **Pattern** chart shows bank 1's reflections against Q or sin θ/λ, as named by the x selector. The y selector chooses F or F² for the measured and calculated traces. The lower trace shows their difference.",
+          "page": "analysis",
+          "target": "chart.view.main"
+        },
+        {
+          "title": "Open the Meas vs calc view",
+          "text": "Open the **Meas vs calc** view: it shows the agreement of all of bank 1's reflections at once.",
+          "page": "analysis",
+          "target": "mainArea.tab.measCalc",
+          "check": "open:mainArea.tab.measCalc"
+        },
+        {
+          "title": "Read the overall agreement",
+          "text": "Each point compares measured and calculated F or F², as named on the axes. Points near the diagonal line agree; points far from it are the reflections to look at on **Pattern**.",
+          "page": "analysis",
+          "target": "singleCrystal.points"
+        },
+        {
+          "title": "Show the parameters of senju_1",
+          "text": "Choose **senju_1** in the experiment filter, the first box above the **Parameters** table. The fit refined all six banks together; the filter only changes which bank's parameters the table shows.",
+          "page": "analysis",
+          "target": "parameters.datablock",
+          "check": "pick:parameters.datablock=senju_1",
+          "tab": "basic"
+        },
+        {
+          "title": "Show the Extinction parameters",
+          "text": "Choose **Extinction** as the category filter above the **Parameters** table.",
+          "page": "analysis",
+          "target": "parameters.category",
+          "check": "pick:parameters.category=Extinction",
+          "tab": "basic"
+        },
+        {
+          "title": "Read the fitted x11",
+          "text": "The fitted **x11** of bank 1 is about 0.058, with an s.u. of about 0.004; it started at 0. **x22** and **x33** are about 0.014 and 0.008. The values are in the open project; **Save project as** on the Project page keeps them on disk. Next: lesson 5.1, Fit a known structure, starts the magnetic lessons.",
+          "page": "analysis",
+          "target": "parameters.value@experiments.senju_1.extinction.coefficient_11",
+          "tab": "basic"
+        }
+      ]
+    }
+  ]
+}

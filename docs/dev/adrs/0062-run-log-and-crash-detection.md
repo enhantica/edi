@@ -80,7 +80,7 @@ they are not reported as crashes.
 **Errors end in a popup, never a silent close.** Every error the app catches is shown in one popup
 (`ErrorDialog.qml`, built on the app's `AppDialog` and buttons) with a clear message, **Send to developers** and
 **OK**; there is no copy button, which only confused (owner, 2026-11-17). Send opens Help and feedback (ADR-0063) as a
-problem with the message in its text, "Include app version, system and log" ticked and the saved name, e-mail and
+problem with the message in its text, "Include system details and log" ticked and the saved name, e-mail and
 affiliation kept, so one more click sends it. A refused open, a refused change, a fit that did not run and a file the browser could not use all
 take this popup. An exception that would leave an event handler is caught by the application's `notify()`, logged as
 Critical and shown in the same popup instead of closing the app. A file edi could not read (a structure, experiment

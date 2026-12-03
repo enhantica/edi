@@ -3,7 +3,11 @@
 import ast
 import json
 import math
+import os
 import re
+import subprocess
+import sys
+import tempfile
 from pathlib import Path
 
 import yaml
@@ -59,8 +63,51 @@ def active(node, event, ref=None, outputs=None, states=None, **context):
     return bool(expression_value(value, event, ref, outputs, states, **context))
 
 
+def download_attempts(steps):
+    downloads = [step for step in steps if step.get('uses') == 'actions/download-artifact@v4']
+    assert len(downloads) == 3, 'One artifact has one initial download and two retries'
+    first, second, final = downloads
+    first_failed = "steps.first.outcome == 'failure'"
+    second_failed = first_failed + " && steps.second.outcome == 'failure'"
+    assert (first.get('id'), second.get('id')) == ('first', 'second'), (
+        'Retry conditions refer to the actual attempted downloads'
+    )
+    for attempt, condition in zip(downloads, (None, first_failed, second_failed), strict=True):
+        assert (unwrap_expression(attempt['if']) if 'if' in attempt else None) == condition, (
+            'Each retry runs only after all earlier downloads failed'
+        )
+        assert bool(attempt.get('continue-on-error')) == (attempt is not final), (
+            'Earlier failures permit a retry and final download failure fails the action'
+        )
+    for preceding, following, delay, condition in (
+        (first, second, 20, first_failed),
+        (second, final, 60, second_failed),
+    ):
+        pause = steps[steps.index(preceding) + 1 : steps.index(following)]
+        assert len(pause) == 1 and pause[0].get('run') == f'sleep {delay}', (
+            'Retries allow the just-published artifact to become downloadable'
+        )
+        assert unwrap_expression(pause[0].get('if')) == condition, (
+            'Retry delays are skipped once the download succeeds'
+        )
+    return downloads
+
+
 def unwrap_expression(value):
     return str(value).strip().removeprefix('${{').removesuffix('}}').strip()
+
+
+def sdk_archive_outputs(steps, *, hit, reuse):
+    outputs = {('cache', 'cache-hit'): hit, ('reuse', 'outcome'): reuse}
+    have = next(step for step in steps if step.get('id') == 'have')
+    assert have['run'] == 'echo "sdk=$HIT" >> "$GITHUB_OUTPUT"', (
+        'The SDK availability step must publish its observed inputs'
+    )
+    available = expression_value(have['env']['HIT'], 'pull_request', outputs=outputs)
+    assert available == (hit == 'true' or reuse == 'success'), (
+        'An SDK is available after a cache hit or a successful earlier artifact restore'
+    )
+    return {**outputs, ('have', 'sdk'): str(available).lower()}
 
 
 def expression_value(  # noqa: PLR0913 - each keyword is one workflow context input
@@ -100,6 +147,7 @@ def expression_value(  # noqa: PLR0913 - each keyword is one workflow context in
         'github.event.pull_request.head.ref': head_ref,
         'github.event.release.prerelease': prerelease,
         'inputs.core_only': core_only,
+        'inputs.release': False,
         'inputs.component': component,
         'needs.changes.outputs.wasm_build': str(wasm_build).lower(),
         'github.repository': repository,
@@ -238,7 +286,7 @@ def workflow_env(job, step, base, resolve):
     return env
 
 
-def resolve_runner_matrix(job, producer, *, event='push', bindings=None):
+def resolve_runner_matrix(job, producer, *, resolver=None, event='push', bindings=None):
     """Resolve runner rows from the bounded workflow inputs and checked planner."""
     matrix = job.get('strategy', {}).get('matrix', {})
     include = matrix.get('include')
@@ -252,8 +300,57 @@ def resolve_runner_matrix(job, producer, *, event='push', bindings=None):
         rows = json.loads(expression_value(expression[1], event, bindings=bindings))
         assert isinstance(rows, list) and rows, 'A CI matrix must emit concrete runner rows'
         return {**job, 'strategy': {**job['strategy'], 'matrix': {**matrix, 'include': rows}}}
+    if include == '${{ fromJSON(needs.resolve.outputs.build) }}':
+        assert resolver and resolver['outputs']['build'] == '${{ steps.build.outputs.build }}', (
+            'SDK runner rows must come from the cache resolver'
+        )
+        step = next(step for step in resolver['steps'] if step.get('id') == 'build')
+        script = re.fullmatch(r"python3 - <<'PYTHON'\n(.*)\nPYTHON\s*", step['run'], re.DOTALL)
+        assert script, 'SDK matrix resolution runs the bounded local Python planner'
+        inputs = {
+            'LINUX_ONLY': '${{ inputs.linux-only }}',
+            'ONLY': '${{ inputs.only }}',
+            'HIT_linux_64': '${{ steps.linux-64.outputs.cache-hit }}',
+            'HIT_osx_arm64': '${{ steps.osx-arm64.outputs.cache-hit }}',
+            'HIT_win_64': '${{ steps.win-64.outputs.cache-hit }}',
+        }
+        assert step['env'] == inputs, 'SDK resolver binds its platform choices and each cache hit'
+        values = bindings or {}
+        env = {
+            key: str(item).lower() if isinstance(item, bool) else str(item)
+            for key, expression in inputs.items()
+            if (item := values.get(unwrap_expression(expression))) is not None
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / 'outputs'
+            subprocess.run(
+                [sys.executable, '-c', script[1]],
+                cwd=directory,
+                env={
+                    **os.environ,
+                    **dict.fromkeys(inputs, ''),
+                    **env,
+                    'GITHUB_OUTPUT': str(output),
+                },
+                check=True,
+                capture_output=True,
+                timeout=5,
+            )
+            key, _, content = output.read_text().strip().partition('=')
+        assert key == 'build', 'The SDK planner publishes the matrix consumed by the build'
+        rows = json.loads(content)
+        return {**job, 'strategy': {**job['strategy'], 'matrix': {**matrix, 'include': rows}}}
+    if include == '${{ fromJSON(needs.plan.outputs.python_full) }}':
+        assert (
+            producer
+            and producer['outputs']['python_full'] == '${{ steps.plan.outputs.python_full }}'
+        ), 'Full Python shards must come from the workflow planner'
+        assert '${{ matrix.' not in str(job['runs-on']), (
+            'The full Python matrix selects shards and uses one fixed runner'
+        )
+        return job
     assert include == '${{ fromJSON(needs.plan.outputs.performance) }}', (
-        'A generated runner matrix must use the reviewed performance plan'
+        'A generated runner matrix must use a reviewed workflow producer'
     )
     assert producer and producer['outputs']['performance'] == (
         '${{ steps.plan.outputs.performance }}'
@@ -341,7 +438,7 @@ def expanded_jobs(document, root, stack=()):
     return result
 
 
-def require_reporting_step(node, producer=None, *, event='push', outputs=None):
+def require_reporting_step(node, producer=None, *, event='push', outputs=None, bindings=None):
     """Independent checks report after unrelated reds, requiring only their real input."""
     assert not node.get('continue-on-error'), 'A reporting check must retain its red conclusion'
     for earlier in ('success', 'failure', 'skipped'):
@@ -358,6 +455,7 @@ def require_reporting_step(node, producer=None, *, event='push', outputs=None):
                         outputs=selected,
                         states={'earlier': earlier},
                         cancelled=cancelled,
+                        bindings=bindings,
                     )
                     == expected
                 ), (

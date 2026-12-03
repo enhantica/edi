@@ -1245,9 +1245,9 @@ print(markers[0].parent)`, saved, reopened, reopenControl || 'normal'], { encodi
     await click(/^Experiment$/); await waitAX(/Experiments \(0\)/);
     await click(/^Create experiment$/, 'button', 'experiments.create');
     await waitAX(/Experiments \(1\)/);
-    await beginExperimentDataPicker(/^File…$/, 'experiments.load.dataFile');
+    await beginExperimentDataPicker(/^From file…$/, 'experiments.load.dataFile');
     assert.equal(await evaluate('window.__e04FileInput.multiple'),true,
-      'Measured data File must open a real multiple-file browser chooser for the selected experiment');
+      'Measured-data From file must open a real multiple-file browser chooser for the selected experiment');
     await evaluate("window.__e04FileInput.dispatchEvent(new Event('cancel')); true"); await frame();
     await waitAX(/Experiments \(1\)/);
     }
@@ -1288,7 +1288,7 @@ print(markers[0].parent)`, saved, reopened, reopenControl || 'normal'], { encodi
         return true;
       })()`);
       for (const {label, action, path, message} of [
-        {label: /^File…$/, action: 'experiments.load.dataFile', path: selected, message: 'This file is'},
+        {label: /^From file…$/, action: 'experiments.load.dataFile', path: selected, message: 'This file is'},
         {label: /^Folder as a series(?:…|\.\.\.)?$/, action: 'experiments.load.dataFolder', path: over,
          message: 'over-limit.xye in the chosen folder is'},
       ]) {
@@ -1299,18 +1299,27 @@ print(markers[0].parent)`, saved, reopened, reopenControl || 'normal'], { encodi
           }, {capture: true, once: true});
         }`});
         await send('DOM.setFileInputFiles', {...picker, files: [path]});
+        // Chrome can acknowledge folder selection before dispatching change. The refusal follows that event.
+        const refusal = await waitControlGeometry(evaluate, frame, 'webFiles.error.message');
         const selection = await send('Runtime.callFunctionOn', {...picker, returnByValue: true,
           functionDeclaration: 'function() { return this.__ediBoundSelection; }'});
         assert.deepEqual(selection.result.value, [{name: 'over-limit.xye', size: bytes}],
           `${action} must deliver the oversized file to the app's browser input`);
         const explain = `${message} 50 MB. The web app opens data files up to 50 MB; open it in the desktop app.`;
-        const refusal = await waitControlGeometry(evaluate, frame, 'webFiles.error.message');
         assert.equal(refusal.text, explain,
           `${action} must show the desktop alternative for this selected file`);
         assert.equal(await evaluate('window.__ediBoundReads'), 0,
           `${action} must check the selected size before the browser reads any bytes`);
-        await send('Input.dispatchKeyEvent', {type:'keyDown', key:'Escape', code:'Escape', windowsVirtualKeyCode:27});
-        await send('Input.dispatchKeyEvent', {type:'keyUp', key:'Escape', code:'Escape', windowsVirtualKeyCode:27});
+        // The size-limit dialog closes on an outside press. Use the already-selected tab.
+        await click(/^Experiment$/, 'tab', 'appBar.tab.experiment');
+        await waitBrowser(`(() => {
+          try {
+            return window.ediControlGeometry('webFiles.error.message').visible !== true;
+          } catch (error) {
+            if (/no visible item is named|no item is named/.test(error.message)) return true;
+            throw error;
+          }
+        })()`, 'The file-size dialog must close before the next picker can open');
         await waitAX(/Experiments \(1\)/);
       }
     }

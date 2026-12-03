@@ -171,7 +171,9 @@ AliasListModel::AliasListModel(edi::Project& project, ProjectEditor& editor, QOb
 void AliasListModel::sync() {
     QList<Row> rows;
     const edi::ActiveView view(project_);  // the one view of what a disabled link hides (reviews 31 and 32)
-    for (const edi::ParameterAlias* alias : view.aliases()) {
+    for (const auto& owned : project_.aliases) {
+        const edi::ParameterAlias* alias = owned.get();
+        if (!view.shown(*alias)) continue;
         rows.append({alias,
                      {QString::fromStdString(alias->id.value()),
                       QString::fromStdString(alias->parameter_unique_name.value())}});
@@ -254,7 +256,10 @@ ConstraintListModel::ConstraintListModel(edi::Project& project, ProjectEditor& e
 
 void ConstraintListModel::sync() {
     QList<Row> rows;
-    for (const edi::ParameterConstraint* constraint : edi::ActiveView(project_).constraints()) {
+    const edi::ActiveView view(project_);
+    for (const auto& owned : project_.constraints) {
+        const edi::ParameterConstraint* constraint = owned.get();
+        if (!view.shown(*constraint)) continue;
         rows.append({constraint,
                      {QString::fromStdString(constraint->id.value()),
                       QString::fromStdString(constraint->expression.value()), constraint->enabled.get()}});
@@ -301,7 +306,8 @@ void ConstraintListModel::append() {
     // sets yet: one already set would be refused, and Append would then add nothing. With none free it starts
     // empty, as it does with fewer than two aliases. Appending applies it at once, so it must change no value:
     // the dependent equal to the first alias when they already agree, else equal to its own value, which the
-    // user then edits.
+    // user then edits. Nor may it fix a free parameter: making it a dependent clears its free flag, and
+    // editing the expression to another dependent afterwards does not set the flag again.
     std::set<std::string> dependents;
     for (const auto& existing : project.constraints) {
         const std::string& text = existing->expression.value();
@@ -313,12 +319,19 @@ void ConstraintListModel::append() {
         dependents.insert(left);
     }
     std::map<std::string, double> values;
-    for (const edi::NamedParameter& named : edi::named_parameters(project)) values[named.unique_name] = named.parameter->value.get();
+    std::set<std::string> free;
+    for (const edi::NamedParameter& named : edi::named_parameters(project)) {
+        values[named.unique_name] = named.parameter->value.get();
+        if (named.parameter->free.get()) free.insert(named.unique_name);
+    }
     // Only the aliases the table shows: a disabled phase's stay out of a new expression too.
-    const std::vector<const edi::ParameterAlias*> shown = edi::ActiveView(project).aliases();
+    const edi::ActiveView view(project);
+    std::vector<const edi::ParameterAlias*> shown;
+    for (const auto& owned : project.aliases)
+        if (view.shown(*owned)) shown.push_back(owned.get());
     for (std::size_t dependent = 1; dependent < shown.size() && constraint.expression.value().empty(); ++dependent) {
         const std::string& name = shown[dependent]->id.value();
-        if (dependents.contains(name)) continue;
+        if (dependents.contains(name) || free.contains(shown[dependent]->parameter_unique_name.value())) continue;
         const auto own = values.find(shown[dependent]->parameter_unique_name.value());
         const auto first = values.find(shown[0]->parameter_unique_name.value());
         if (own == values.end() || first == values.end() || own->second == first->second) {

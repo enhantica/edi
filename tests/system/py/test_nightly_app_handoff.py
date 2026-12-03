@@ -28,7 +28,7 @@ def eligible(step, context):
     return (qualified or context['success()']) and value(condition, context)
 
 
-@pytest.mark.parametrize(('job', 'platform'), [('app', 'Linux'), ('app-macos', 'macOS')])
+@pytest.mark.parametrize(('job', 'platform'), [('build-linux', 'Linux'), ('build-macos', 'macOS')])
 def test_failed_observer_does_not_starve_the_nightly_system_shards(job, platform):
     workflow = yaml.safe_load((ROOT / '.github/workflows/ci.yml').read_text(encoding='utf-8'))
     app_steps = workflow['jobs'][job]['steps']
@@ -59,7 +59,10 @@ def test_failed_observer_does_not_starve_the_nightly_system_shards(job, platform
     assert not eligible(save, {**context, 'cancelled()': True}), (
         'A cancelled app job must not publish its nightly system-test inputs'
     )
-    system = workflow['jobs']['system']
+    system = workflow['jobs']['system' if platform == 'Linux' else 'system-macos']
+    assert set(system['needs']) == {'changes', job}, (
+        'Each system job waits on its own app producer'
+    )
     restore = next(
         step
         for step in system['steps']
@@ -77,8 +80,9 @@ def test_failed_observer_does_not_starve_the_nightly_system_shards(job, platform
         {
             **context,
             'needs.changes.result': 'success',
-            'needs.app.result': 'failure',
-            'needs.app-macos.result': 'failure',
+            'inputs.release': False,
+            'needs.build-linux.result': 'failure',
+            'needs.build-macos.result': 'failure',
             'github.event.pull_request.head.repo.fork': False,
         },
     ), 'A failed app job is reported without preventing the nightly system shards from starting'
@@ -117,7 +121,7 @@ def test_qt_diagnostic_capture_preserves_the_child_status_and_valid_receipt(
     )
 
 
-@pytest.mark.parametrize('job', ['app', 'app-macos'])
+@pytest.mark.parametrize('job', ['build-linux', 'build-macos'])
 def test_optional_tutorial_observer_has_a_separate_handoff_from_the_required_app(job):
     workflow = yaml.safe_load((ROOT / '.github/workflows/ci.yml').read_text(encoding='utf-8'))
     app_steps = workflow['jobs'][job]['steps']
@@ -139,7 +143,7 @@ def test_optional_tutorial_observer_has_a_separate_handoff_from_the_required_app
     )
     restored = [
         step['with']
-        for step in workflow['jobs']['system']['steps']
+        for step in workflow['jobs']['system' if job == 'build-linux' else 'system-macos']['steps']
         if step.get('uses', '').startswith('actions/cache/restore@')
         and set(step['with']['path'].split()) >= observer_paths
     ]

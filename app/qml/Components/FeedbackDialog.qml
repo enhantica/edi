@@ -71,7 +71,7 @@ AppDialog {
     readonly property string reportText: Payload.reportText(payload)
 
     // The app's lines as a plain object, in the order the form shows them: where the message comes from always, the
-    // system's lines only with "Include app version, system and log" (`full`).
+    // system's lines only with "Include system details and log" (`full`).
     function appDetails(full) {
         return Payload.appLines(RunLog.reportInfo(), Qt.platform.os, full !== false);
     }
@@ -186,6 +186,7 @@ AppDialog {
     // binding loop on a window resize.
     implicitWidth: contentWidth + leftPadding + rightPadding
     contentHeight: column.implicitHeight
+    tutorialLeadingContent: actions
     // The window never grows past the app's: what is left once the title, the status, the buttons and a margin around
     // the window are taken.
     readonly property real bodyRoom: Math.max(EaStyle.Sizes.fontPixelSize * 8, (parent ? parent.height : 600) - actions.height - EaStyle.Sizes.fontPixelSize * 12)
@@ -350,7 +351,7 @@ AppDialog {
                             anchors.verticalCenter: parent.verticalCenter
                             leftPadding: 0
                             checked: true
-                            text: qsTr("Include app version, system and log")
+                            text: qsTr("Include system details and log")
                         }
                         IconLink {
                             id: attachLink
@@ -503,7 +504,7 @@ AppDialog {
         Row {
             id: actions
 
-            anchors.right: parent.right
+            x: dialog.tutorialLeadingContentAtEdge ? 0 : parent.width - width
             spacing: EaStyle.Sizes.fontPixelSize
 
             EaElements.Button {

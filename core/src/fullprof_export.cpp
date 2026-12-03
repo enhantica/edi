@@ -757,6 +757,7 @@ void write_reflection_list(const fs::path& path, const Structure& structure, con
                     bank.model->name.value());
     }
     std::vector<std::pair<double, std::array<int, 3>>> ordered;
+    ordered.reserve(d_of.size());
     for (const auto& [hkl, d] : d_of) {
         ordered.emplace_back(d, hkl);
     }
@@ -764,6 +765,7 @@ void write_reflection_list(const fs::path& path, const Structure& structure, con
         return a.first != b.first ? a.first > b.first : a.second < b.second;
     });
     std::vector<std::array<int, 3>> hkls;
+    hkls.reserve(ordered.size());
     for (const auto& [d, hkl] : ordered) {
         hkls.push_back(hkl);
     }

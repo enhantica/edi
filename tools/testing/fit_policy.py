@@ -91,6 +91,7 @@ _EXPECTED_ENTRY_POINTS = (
     'fit_independent',
     'fit_joint',
     'fit_joint_scan',
+    'fit_sequence',
     'fit_sequential',
 )
 if _ENTRY_POINTS != _EXPECTED_ENTRY_POINTS:
@@ -202,7 +203,8 @@ def _declared_catalogue_origin(node_file: str, origin: str | None) -> bool:
 
     This is a second named corpus authority, restricted to an exact registered gate file.
     A gate may name exact executing CLI examples in place of the user-facing catalogue.
-    Copies must match the whole canonical starting tree, including the analysis recipe.
+    Copies must match the whole canonical starting tree, with an exact registered analysis
+    replacement allowed for the named example and gate.
     Unit-tier refusal and resolution of the linked engine corpus remain preconditions.
     """
     if origin is None:
@@ -234,8 +236,17 @@ def _catalogue_origin_matches(repo: Path, node_file: str, staged: Path) -> bool:
         )
         if admitted:
             source = repo / 'docs/user/cli' / row['id'] / 'project'
-            if actual == _catalogue_tree_bytes(source):
+            canonical = _catalogue_tree_bytes(source)
+            if actual == canonical:
                 return True
+            variant = matches[0].get('analysis_variants', {}).get(row['id'])
+            if variant and 'analysis/analysis.edi' in canonical:
+                fixtures = repo / 'tests/fixtures'
+                analysis = (fixtures / variant).resolve()
+                if analysis.is_relative_to(fixtures.resolve()):
+                    canonical['analysis/analysis.edi'] = analysis.read_bytes()
+                    if actual == canonical:
+                        return True
     return False
 
 

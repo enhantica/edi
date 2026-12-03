@@ -41,6 +41,8 @@ REPOSITORY = 'enhantica/crysta'
 COLLECTION = 'enhantica/edi-data'
 SITE_PINS = 'crysta-commits.json'
 PIN = re.compile(rb'^CRYSTA_COMMIT *= *"([0-9a-f]{40})"', re.MULTILINE)
+CATEGORY_CENSUS = 'data/category-census.json'
+CENSUS_IDENTIFIER = re.compile(rb'"[A-Za-z_][A-Za-z_0-9]*",?')
 
 
 class RefusedError(Exception):
@@ -161,12 +163,12 @@ def contents(where: Path, ids: set[str]) -> Iterator[bytes]:
             at += int(head[2]) + 1
 
 
-def bare(data: bytes) -> set[bytes]:
-    """The bare lines of a text file, and the values of its settings."""
+def bare(data: bytes, *, settings: bool = False) -> set[bytes]:
+    """The bare lines of a text file, and of a settings file the values of its settings too."""
     if not source_lists.is_text(data):
         return set()
     lines = {line.strip() for line in data.splitlines()}
-    return lines.union(*map(source_lists.values, lines))
+    return lines.union(*map(source_lists.values, lines)) if settings else lines
 
 
 def opened(files: Iterable[bytes]) -> Iterator[bytes]:
@@ -211,20 +213,35 @@ def members(home: Path, sha: str, files: dict[str, str]) -> set[str]:
 
 def lists(home: Path, pins: set[str], public: list[tuple[Path, str]]) -> Lists:
     """The source of these commits without what edi publishes, and that one's blob ids."""
-    blobs, written, carried = set(), set(), set()
+    blobs, written, configs, censuses, carried = set(), set(), set(), set(), set()
     for sha in pins:
         files = tree(home, sha)
         blobs |= set(files.values())
-        written |= {blob for path, blob in files.items() if source_lists.written(path)}
+        if census := files.get(CATEGORY_CENSUS):
+            censuses.add(census)
+        written |= {
+            blob
+            for path, blob in files.items()
+            if path != CATEGORY_CENSUS and source_lists.written(path)
+        }
+        configs |= {
+            blob
+            for path, blob in files.items()
+            if source_lists.written(path) and source_lists.settings(path)
+        }
         carried |= members(home, sha, files)
-    lines = set().union(*map(bare, contents(home, written)))
+    lines = set().union(*map(bare, contents(home, written - configs)))
+    lines |= set().union(*(bare(data, settings=True) for data in contents(home, configs)))
+    # Qt moc also emits public dictionary names as standalone quoted identifiers.
+    for data in contents(home, censuses):
+        lines.update(line for line in bare(data) if not CENSUS_IDENTIFIER.fullmatch(line))
     known: set[str] = set()
     for where, commit in public:
         shown = set(tree(where, commit).values())
         known |= shown
         for data in opened(contents(where, shown)):
             known.add(source_lists.blob_id(data))
-            lines -= bare(data)
+            lines -= bare(data, settings=True)
     listed = {entry: line for line in lines if (entry := source_lists.line_id(line))}
     if not blobs - known or not listed:
         raise RefusedError('the source lists are empty')

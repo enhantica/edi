@@ -86,7 +86,19 @@ def test_scan_stop_continue_and_follow_have_model_state(tmp_path):
         'Follow wiring: a changed valid manual dataset selection disables Follow '
         'and keeps the chosen dataset selected'
     )
-    assert observed[3:] == ['0:0', '1:0', '0:1'], (
+    assert observed[3:-3] == [
+        '2:0:marking=0@1:publish=0@2',
+        '-1:0:marking=0@1:publish=0@-1',
+        '1:1',
+        '1:1',
+        '1:1',
+        '2:0:publish=0@2',
+    ], (
+        'Experiment selection stops active peak marking on the old bank before publishing '
+        'a changed bank or no selection, and leaves marking alone for unchanged or invalid '
+        'indices and when it is already stopped'
+    )
+    assert observed[-3:] == ['0:0', '1:0', '0:1'], (
         'Scan state wiring: the consumed getters distinguish idle, '
         'running scan and stopped continuation'
     )
@@ -842,34 +854,63 @@ std::printf("%d\\n",std::find(modes.begin(),modes.end(),"joint")!=modes.end());}
 def selection_follow(text, tmp_path, *, program_only=False):
     selection = block(text, 'void ProjectViewModel::setCurrentExperimentIndex(')
     program = """#include <iostream>
-#include <vector>
-#define emit
-struct Fit{bool following=true;
-bool scanning(){return true;} bool catchingUp(){return false;
-}void setFollowing(bool value){following=value;
+#include <sstream>
+#include <utility>
 
 
-}};
-struct ProjectViewModel {int current_experiment_=1;std::vector<int>
-experiment_models_{0,1,2};Fit model;Fit* fit_=&model;
-bool scan_=true;
-int current_dataset_=1;
-struct Datasets{std::vector<int> files{0,1,2};
-} scan_datasets_;
+struct Fit {
+    bool following = true;
+    bool scanning() { return true; }
+    bool catchingUp() { return false; }
+    void setFollowing(bool value) { following = value; }
+};
 
-void viewDataset(int index){if(index>=0&&index<3)current_dataset_=index;}
-void syncDatasets(){}void currentExperimentIndexChanged(){}
-void publishCurrent(){}void setCurrentExperimentIndex(int index);};
+struct ProjectViewModel {
+    int current_experiment_ = 1;
+    // QList uses a signed size, so -1 is the valid no-selection index.
+    struct ExperimentModels { int size() const { return 3; } } experiment_models_;
+    Fit model;
+    Fit* fit_ = &model;
+    bool scan_ = true;
+    int current_dataset_ = 1;
+    struct { bool active = false; } k_marks_;
+    std::ostringstream events;
 
+    void viewDataset(int index) {
+        if (index >= 0 && index < 3) current_dataset_ = index;
+    }
+    void setKSearchActive(bool on) {
+        events << ":marking=" << on << '@' << current_experiment_;
+        k_marks_.active = on;
+    }
+    void publishCurrent() {
+        events << ":publish=" << k_marks_.active << '@' << current_experiment_;
+    }
+    void setCurrentExperimentIndex(int index);
+};
 
 BODY
-int main(){for(int index:{2,1,17}){ProjectViewModel model;model.setCurrentExperimentIndex(index);
 
-std::cout<<model.model.following<<":"
-<<(model.scan_ ? model.current_dataset_ : model.current_experiment_)<<"\\n";
+int main() {
+    for (int index : {2, 1, 17}) {
+        ProjectViewModel model;
+        model.setCurrentExperimentIndex(index);
+        std::cout << model.model.following << ':' << model.current_dataset_ << "\\n";
+    }
 
-
-}}""".replace('BODY', selection)
+    const std::pair<int, bool> cases[] = {
+        {2, true}, {-1, true}, {1, true}, {-2, true}, {17, true}, {2, false},
+    };
+    for (auto [index, marking] : cases) {
+        ProjectViewModel model;
+        model.scan_ = false;
+        model.k_marks_.active = marking;
+        model.setCurrentExperimentIndex(index);
+        std::cout << model.current_experiment_ << ':' << model.k_marks_.active
+                  << model.events.str() << "\\n";
+    }
+}
+""".replace('BODY', selection)
     return program if program_only else cpp_probe(program, tmp_path)
 
 

@@ -36,6 +36,7 @@ if(EDI_APP_ASSISTANT)
         qml/Components/AssistantPlan.qml
         qml/Components/AssistantQuestion.qml
         qml/Components/AssistantTrial.qml
+        qml/Components/AssistantFitReport.qml
         qml/Components/AssistantSkillsDialog.qml
         qml/Components/AssistantConnectionDialog.qml
         qml/Components/AssistantAccountList.qml)
@@ -106,6 +107,9 @@ configure_file(src/app_build_info.hpp.in ${CMAKE_CURRENT_BINARY_DIR}/app_build_i
 set_source_files_properties(qml/Globals/AppState.qml qml/Globals/DialogFolders.qml qml/Globals/FactorText.qml qml/Globals/FieldTitles.qml qml/Globals/FitOutcomes.qml qml/Globals/NumberText.qml qml/Globals/ParameterNames.qml
                             qml/Globals/Preferences.qml qml/Globals/RecentProjects.qml qml/Globals/SideBarGroups.qml qml/Globals/TypedInput.qml
                             qml/Style/AppColors.qml qml/Style/AppSizes.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+# Keep the browser scripts as QML resources imported explicitly by path.
+set_source_files_properties(qml/Components/HomeSeasons.js qml/Components/DecemberIntro.js
+                            PROPERTIES QT_QML_SKIP_QMLDIR_ENTRY TRUE)
 qt_add_library(edi_app_module STATIC)
 qt_add_qml_module(edi_app_module
     URI edi.app
@@ -120,6 +124,7 @@ qt_add_qml_module(edi_app_module
         src/assistant_message_presentation.hpp
         src/assistant_step_folds.hpp
         src/assistant_values.hpp
+        src/magnetic_values.hpp
         src/assistant_panel_presentation.hpp
         src/assistant_data.hpp
         src/assistant_data_summary.hpp
@@ -127,7 +132,7 @@ qt_add_qml_module(edi_app_module
         ${EDI_APP_VOICE_SOURCES}
         src/example_list_model.hpp src/example_list_model.cpp
         src/engine_setup.hpp src/engine_setup.cpp
-        src/demo_driver.hpp src/demo_driver.cpp src/demo_documentation.cpp
+        src/demo_driver.hpp src/demo_driver.cpp src/demo_documentation.cpp src/demo_replay.cpp
         src/run_log.hpp src/run_log.cpp
         src/stall_probe.hpp src/stall_probe.cpp
         src/ui_probe.hpp src/ui_probe.cpp
@@ -198,6 +203,7 @@ qt_add_qml_module(edi_app_module
         qml/Components/AppDialog.qml
         qml/Components/ErrorDialog.qml
         qml/Components/LikesBar.qml
+        qml/Components/AttentionEntrance.qml
         qml/Components/SurveyBar.qml
         qml/Components/BarButton.qml
         qml/Components/AppPreferencesDialog.qml
@@ -267,6 +273,10 @@ qt_add_qml_module(edi_app_module
         qml/Components/ExampleCell.qml
         qml/Components/ExampleFilters.qml
         qml/Components/HomeIntro.qml
+        qml/Components/HomeSeasons.js
+        qml/Components/DecemberIntro.js
+        qml/Components/DecemberHat.qml
+        qml/Components/DecemberIdleHat.qml
         qml/Components/IconLink.qml
         qml/Components/AssistantDownloadLink.qml
         qml/Components/MissingComponentDialog.qml
@@ -334,6 +344,7 @@ qt_add_qml_module(edi_app_module
         qml/Pages/Experiment/ExperimentsGroup.qml
         qml/Pages/Experiment/InstrumentGroup.qml
         qml/Pages/Experiment/LinkedStructureGroup.qml
+        qml/Pages/Experiment/PhaseRatiosGroup.qml
         qml/Pages/Experiment/DataStatusRows.qml
         qml/Pages/Experiment/MeasuredRangeGroup.qml
         qml/Pages/Experiment/PeakExtrasGroup.qml
@@ -345,6 +356,7 @@ qt_add_qml_module(edi_app_module
         qml/Pages/Home/AboutDialog.qml
         qml/Pages/Home/CitationDialog.qml
         qml/Pages/Home/HomePage.qml
+        qml/Pages/Home/HomeSnow.qml
         qml/Pages/Home/TutorialsDialog.qml
         qml/Pages/Project/BlockNames.qml
         qml/Pages/Project/DescriptionRow.qml
@@ -376,6 +388,7 @@ qt_add_qml_module(edi_app_module
         qml/Pages/Structure/AtomSitesGroup.qml
         qml/Pages/Structure/CellGroup.qml
         qml/Pages/Structure/GeomGroup.qml
+        qml/Pages/Structure/BondsGroup.qml
         qml/Pages/Structure/ScatteringLengthsGroup.qml
         qml/Pages/Structure/SpaceGroupGroup.qml
         qml/Pages/Structure/StructurePage.qml
@@ -480,11 +493,29 @@ foreach(id IN LISTS EDI_APP_EXAMPLE_IDS)
         message(FATAL_ERROR "Example '${id}' has purpose '${_purpose}', not refinement or simulation")
     endif()
 endforeach()
-# The example projects themselves are not bundled: the app downloads them from the data collections (ADR-0068);
-# only the catalogue (metadata, tags, the id list) is.
+# Keep small lesson starts that require the current app's version of the project (ADR-0068).
+set(_lesson_starts pd-neut-cwl_nio-d20_synthetic sc-neut-tof_taurine-senju pd-neut-tof_ferrite-austenite-beer)
+set(_lesson_archives)
+foreach(id IN LISTS _lesson_starts)
+    set(_lesson_project "${_cli}/${id}/project")
+    set(_lesson_archive "${CMAKE_CURRENT_BINARY_DIR}/examples/${id}.zip")
+    file(GLOB_RECURSE _lesson_files RELATIVE "${_lesson_project}" CONFIGURE_DEPENDS "${_lesson_project}/*.edi")
+    list(TRANSFORM _lesson_files PREPEND "${_lesson_project}/" OUTPUT_VARIABLE _lesson_inputs)
+    add_custom_command(OUTPUT "${_lesson_archive}"
+        COMMAND "${CMAKE_COMMAND}" -E tar cf "${_lesson_archive}" --format=zip -- ${_lesson_files}
+        WORKING_DIRECTORY "${_lesson_project}"
+        DEPENDS ${_lesson_inputs}
+        VERBATIM)
+    list(APPEND _lesson_archives "${_lesson_archive}")
+endforeach()
+qt_add_resources(edi_app_module "edi_lesson_start" PREFIX "/edi/examples/projects"
+    BASE "${CMAKE_CURRENT_BINARY_DIR}/examples" FILES ${_lesson_archives})
+# Every lesson that runs in the app has its steps file, written from its record (tools/docs/lesson_pages.py).
+file(GLOB EDI_LESSON_STEPS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} CONFIGURE_DEPENDS tutorials/lessons/*.json)
 qt_add_resources(edi_app_module "edi_tutorials" PREFIX "/edi/tutorials"
                  BASE ${CMAKE_CURRENT_SOURCE_DIR}/tutorials
-                 FILES tutorials/manifest.json tutorials/tour.json tutorials/introduction.json)
+                 FILES tutorials/manifest.json tutorials/tour.json tutorials/tour-sidebar.json tutorials/tour-preferences.json
+                       tutorials/introduction.json ${EDI_LESSON_STEPS})
 # The tutorials' two input files (tutorials/files) are not bundled either: the session fetches them from the
 # collection, which `build_collection.py populate` writes them into.
 qt_add_resources(edi_app_module "edi_documentation_script" PREFIX "/edi/docs"
@@ -531,6 +562,8 @@ endif()
 
 qt_add_executable(edi_app main.cpp)
 if(APPLE)
+    target_sources(edi_app_module PRIVATE mac_motion.mm)
+    target_link_libraries(edi_app_module PRIVATE "-framework AppKit")
     target_sources(edi_app PRIVATE mac_titlebar.mm)
     target_link_libraries(edi_app PRIVATE "-framework AppKit")
 endif()
@@ -801,6 +834,7 @@ if(NOT EMSCRIPTEN)
         src/assistant_runtime_session.hpp src/claude_session.hpp src/claude_session.cpp
         src/assistant_tool_server.hpp src/assistant_tool_server.cpp
         src/assistant_native_tools.hpp src/assistant_native_tools.cpp
+        src/research_transport.hpp src/research_transport.cpp
         src/assistant_native_create.hpp src/assistant_native_create.cpp)
     target_sources(edi_app_module PRIVATE src/copilot_session.hpp src/copilot_session.cpp)
     file(GLOB_RECURSE EDI_RUNTIME_SKILL_FILES CONFIGURE_DEPENDS
@@ -888,6 +922,12 @@ if(TARGET edi_assistant_native AND EDI_APP_ASSISTANT AND NOT EMSCRIPTEN)
                                                          edi_assistant_native Qt6::Svg)
     add_dependencies(edi_app_assistant_demo edi_app_build_commit)
     set_target_properties(edi_app_assistant_demo PROPERTIES WIN32_EXECUTABLE FALSE MACOSX_BUNDLE FALSE)
+    # One run of the assistant example matrix with a real, signed-in provider (tools/assistant_matrix.py).
+    qt_add_executable(edi_app_assistant_matrix EXCLUDE_FROM_ALL tools/assistant_matrix.cpp "${EDI_APP_BUILD_COMMIT_CPP}")
+    target_link_libraries(edi_app_assistant_matrix PRIVATE edi_app_module edi_app_moduleplugin ${EDI_GUI_BASE_TARGETS}
+                                                           edi_assistant_native Qt6::Svg)
+    add_dependencies(edi_app_assistant_matrix edi_app_build_commit)
+    set_target_properties(edi_app_assistant_matrix PROPERTIES WIN32_EXECUTABLE FALSE MACOSX_BUNDLE FALSE)
 endif()
 
 if(NOT EMSCRIPTEN)

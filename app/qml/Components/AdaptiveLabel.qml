@@ -42,20 +42,29 @@ EaComponents.ListViewLabel {
     function choose() {
         form = width > 0 ? formFor(width) : "long";
     }
-    onWidthChanged: {
-        Qt.callLater(choose);
-        Qt.callLater(relayout);
+    // A timer of the label's own, not Qt.callLater: a label destroyed in between (a table rebuilt after a fit) takes its
+    // pending choice with it.
+    Timer {
+        id: chooser
+        interval: 0
+        onTriggered: label.choose()
     }
     // Qt keeps an unelided text where it was laid out while its padding was wider than the label: a table pads its last
     // column's header before widening the column, which left the header far from its values. Laid out again a turn later.
-    function relayout() {
-        forceLayout();
+    Timer {
+        id: relayout
+        interval: 0
+        onTriggered: label.forceLayout()
     }
-    onLeftPaddingChanged: Qt.callLater(relayout)
-    onRightPaddingChanged: Qt.callLater(relayout)
-    onLongWidthChanged: Qt.callLater(choose)
-    onShortWidthChanged: Qt.callLater(choose)
-    onIconWidthChanged: Qt.callLater(choose)
+    onWidthChanged: {
+        chooser.restart();
+        relayout.restart();
+    }
+    onLeftPaddingChanged: relayout.restart()
+    onRightPaddingChanged: relayout.restart()
+    onLongWidthChanged: chooser.restart()
+    onShortWidthChanged: chooser.restart()
+    onIconWidthChanged: chooser.restart()
     Component.onCompleted: choose()
 
     text: form === "long" ? longText : form === "short" ? shortText : ""

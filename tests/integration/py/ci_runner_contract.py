@@ -31,9 +31,13 @@ def self_hosted_runners(job):
     if 'uses' in job:
         resolved = expanded_jobs({'jobs': {'reusable': job}}, Path(__file__).resolve().parents[3])
         producer = next((child for name, child in resolved if name == 'reusable/plan'), None)
-        inputs = {'inputs.linux-only': job.get('with', {}).get('linux-only', False)}
+        resolver = next((child for name, child in resolved if name == 'reusable/resolve'), None)
+        inputs = {
+            'inputs.linux-only': job.get('with', {}).get('linux-only', False),
+            'inputs.only': job.get('with', {}).get('only', ''),
+        }
         resolved = [
-            (name, resolve_runner_matrix(child, producer, bindings=inputs))
+            (name, resolve_runner_matrix(child, producer, resolver=resolver, bindings=inputs))
             for name, child in resolved
         ]
         return [
@@ -75,7 +79,7 @@ def platform_job(jobs, area, platform):
     candidates = [
         job
         for key, job in jobs.items()
-        if key in {area, area + '-macos'}
+        if key in {area, area + '-macos', area + '-windows'}
         if any(
             runner[1] == {'osx-arm64': 'macOS', 'linux-64': 'Linux', 'win-64': 'Windows'}[platform]
             for runner in self_hosted_runners(job)

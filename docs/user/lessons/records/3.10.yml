@@ -1,0 +1,307 @@
+id: '3.10'
+section: 3
+title: X-ray data
+summary: Read an X-ray source, its Kα doublet and its polarization
+level: Intermediate
+purpose:
+- refinement
+tags:
+  fittingMode:
+  - single
+  sampleForm:
+  - powder
+  probe:
+  - xray
+  beamMode:
+  - constant wavelength
+minutes: 20
+prerequisites:
+- '3.1'
+- '3.6'
+before: Read a powder profile and a data source (3.1, 3.6).
+interfaces:
+- app
+- python
+- cli
+interfaces_note: App, Python and CLI. Use the Python package for `python -m edi` commands. Read saved tables or text for graphical
+  views in CLI.
+learn:
+- Read an X-ray source and its Kα doublet.
+- Trace polarization settings and their provenance.
+start:
+  note: The laboratory X-ray example of PbSO₄. The LiF case listed below is a second example of the polarization settings;
+    the steps do not need it.
+  cases:
+  - case: pd-xray-cwl_pbso4-lab
+    files:
+    - analysis/analysis.edi
+    - experiments/lab.edi
+    - project.edi
+    - structures/pbso4.edi
+  - case: pd-xray-cwl_lif_single
+    files:
+    - analysis/analysis.edi
+    - experiments/cu_ka.edi
+    - project.edi
+    - structures/lif.edi
+steps:
+- id: step-01
+  action: Open the laboratory X-ray example.
+  interfaces:
+  - app
+  - python
+  - cli
+  page: project
+  app:
+  - platform:light
+  - theme:light
+  - home.start
+  - sideBar.tab.basic
+  - reveal:group.examples
+  - expand:group.examples
+  - reveal:examples.search
+  - fill:examples.search=pd-xray-cwl_pbso4-lab
+  - reveal:examples.open.pd-xray-cwl_pbso4-lab
+  - examples.open.pd-xray-cwl_pbso4-lab
+  python: 'path = edi.download_data(''pd-xray-cwl_pbso4-lab'', destination=''data'')
+
+    project = edi.Project.load(path)
+
+    experiment = project.experiments[''lab'']'
+  cli: '# Run the commands in bash, in a new empty folder, with the python that has edi installed (lesson 1.1).
+
+    python -m edi download-data pd-xray-cwl_pbso4-lab -d downloads
+
+    mv downloads/*/pd-xray-cwl_pbso4-lab lab'
+  callouts:
+  - title: Start on the Project page
+    text: 'Before this: lessons 3.1 and 3.6. This lesson opens the PbSO₄ X-ray example, so it needs nothing saved from them.
+      Click **Start** to begin on the Project page.'
+    page: home
+    target: home.start
+    check: page:project
+  - title: Search the examples
+    text: In **Examples** on the Project page, replace any text in the search with **pd-xray-cwl_pbso4-lab**.
+    page: project
+    target: examples.search
+    check: examples-search:pd-xray-cwl_pbso4-lab
+  - title: Open the PbSO₄ X-ray example
+    text: 'Click **PbSO₄ [Pnma] · Laboratory X-ray** to open it: the example with its structure and measured data already
+      set up.'
+    page: project
+    target: examples.open.pd-xray-cwl_pbso4-lab
+    check: example:pd-xray-cwl_pbso4-lab
+- id: step-02
+  action: Inspect the probe and source.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: 'print(experiment.experiment_type.radiation_probe)
+
+    print(experiment.experiment_type.beam_mode)
+
+    print(experiment.xray_form_factor, experiment.xray_dispersion)'
+  cli: '# The form factor table (it1992: International Tables C, 1992), the dispersion source, the probe and the beam
+
+    grep -E ''^_scattering_source|^_experiment_type.(radiation_probe|beam_mode)'' lab/experiments/lab.edi'
+  callouts:
+  - title: Open the Experiment page
+    text: Open the **Experiment** page.
+    page: project
+    target: appBar.tab.experiment
+    check: page:experiment
+  - title: Read the probe
+    text: 'At the top of the **Main** tab, **Probe** reads **X-ray**: the pattern was measured with X-rays.'
+    page: experiment
+    target: experimentType.radiationProbe
+    tab: basic
+  - title: Read the form-factor table
+    text: 'On the **Extra** tab, under **Scattering source**, **X-ray form factors** reads **International Tables C (1992)**:
+      the table of atomic form factors, how strongly each atom scatters X-rays at each angle.'
+    page: experiment
+    target: scatteringSource.xray_form_factor
+    tab: extras
+  - title: Read the dispersion table
+    text: 'Beside it, **X-ray dispersion** reads **Sasaki (1989)**: the source of the anomalous dispersion corrections, small
+      changes to that scattering near the absorption edges of the atoms.'
+    page: experiment
+    target: scatteringSource.xray_dispersion
+    tab: extras
+  explain: '`it1992` is the table of atomic form factors from International Tables for Crystallography, Volume C (1992). `sasaki1989`
+    is the table of anomalous dispersion corrections by Sasaki (1989).'
+- id: step-03
+  action: Inspect the two wavelengths.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: 'instrument = experiment.instrument
+
+    print(instrument.setup_wavelength)
+
+    print(instrument.setup_wavelength_2)'
+  cli: '# Kα1 and Kα2 of the copper tube, in Å
+
+    grep -E ''^_instrument.setup_wavelength(_2)? '' lab/experiments/lab.edi'
+  callouts:
+  - title: Read wavelength 1
+    text: On the **Main** tab, in the **Instrument** group, **Wavelength 1**, 1.54056 Å, is the Kα₁ line of the copper tube.
+    page: experiment
+    target: instrument.setup_wavelength
+    tab: basic
+  - title: Read wavelength 2
+    text: '**Wavelength 2**, 1.5444 Å, is the Kα₂ line, a little longer. Each peak is a doublet of the two.'
+    page: experiment
+    target: instrument.setup_wavelength_2
+    tab: basic
+  explain: Wavelength 1, 1.54056 Å, is the Cu Kα₁ line of the copper tube. Wavelength 2, 1.5444 Å, is the Cu Kα₂ line. Each
+    peak in the pattern is a pair of these two lines.
+- id: step-04
+  action: Inspect their intensity ratio.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: print(instrument.setup_wavelength_2_to_1_ratio)
+  cli: grep '^_instrument.setup_wavelength_2_to_1_ratio' lab/experiments/lab.edi
+  callouts:
+  - title: Read the intensity ratio
+    text: '**Intensity ratio 2/1** is 0.5: the calculation gives each Kα₂ line half the intensity of its Kα₁ line.'
+    page: experiment
+    target: instrument.setup_wavelength_2_to_1_ratio
+    tab: basic
+  explain: The ratio 0.5 gives each Kα₂ line half the intensity of its Kα₁ line in the calculation. The two lines overlap,
+    so the calculated pattern is their sum, and its peak heights do not show this ratio directly.
+- id: step-05
+  action: Inspect the polarization settings.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: 'print(instrument.setup_polarization_coefficient)
+
+    print(instrument.setup_monochromator_twotheta)'
+  cli: '# The polarization coefficient K and the monochromator angle 2θ_m, in degrees
+
+    grep -E ''^_instrument.setup_(polarization_coefficient|monochromator_twotheta)'' lab/experiments/lab.edi'
+  callouts:
+  - title: Read the polarization coefficient
+    text: '**Polarization coefficient**, 0.5, is the K of the polarization factor 1 − K + K cos²(2θ_m) cos²(2θ), which multiplies
+      the intensity of each reflection. K = 0.5 describes the unpolarized beam of an X-ray tube.'
+    page: experiment
+    target: instrument.setup_polarization_coefficient
+    tab: basic
+  - title: Read the monochromator angle
+    text: '**Monochromator 2θ**, 26.5651°, is the 2θ_m of that factor: the angle of the monochromator crystal, which also
+      polarizes the beam. Both values match the FullProf reference fit of this pattern, which gives cos²(2θ_m) = 0.8. A graphite
+      monochromator for Cu Kα sits near 26.6°.'
+    page: experiment
+    target: instrument.setup_monochromator_twotheta
+    tab: basic
+  explain: 'The intensity of each reflection is multiplied by the polarization factor 1 − K + K cos²(2θ_m) cos²(2θ). K is
+    the polarization coefficient: 0.5 here, the value for the unpolarized beam of an X-ray tube. 2θ_m is the monochromator
+    angle, 26.5651° in 2θ. Both match the FullProf reference fit of this pattern, which gives the monochromator as cos²(2θ_m)
+    = 0.8, so 2θ_m = 26.5651°, close to the 26.6° of a graphite monochromator for Cu Kα. This 0.5 is independent of the Kα₂
+    ratio of step 4.'
+- id: step-06
+  action: Fit the prepared project.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: 'import numpy as np
+
+
+    # The residual before the fit, measured minus calculated; excluded points have no calculation
+
+    project.calculate()
+
+    residual = np.asarray(experiment.data.intensity_meas) - np.asarray(experiment.data.intensity_calc)
+
+    print(f''residual from {np.nanmin(residual):.0f} to {np.nanmax(residual):.0f}'')
+
+    result = project.analysis.fit()'
+  cli: "# The residual before the fit: calculate, then subtract the calculated loop from the measured one\npython -m edi calc\
+    \ lab > /dev/null\nawk '/^_data.intensity_meas_su/ { m = 1; next } m && NF == 3 { meas[++n] = $2; next } m { m = 0 }\n\
+    \  /^_data_calc.intensity_calc/ { c = 1; next }\n  c && NF == 3 && $3 != \"nan\" { r = meas[$1] - $3; if (r < lo) lo =\
+    \ r; if (r > hi) hi = r }\n  END { print \"residual from\", lo, \"to\", hi }' lab/experiments/lab.edi\npython -m edi fit\
+    \ lab"
+  callouts:
+  - title: Open the Analysis page
+    text: Open the **Analysis** page to see the fitted pattern.
+    page: experiment
+    target: appBar.tab.analysis
+    check: page:analysis
+  - title: Run the fit
+    text: Press **Fit** in the status bar.
+    page: analysis
+    target: statusBar.fit.button
+    check: fit-done
+  explain: Before the fit, the residual (measured minus calculated) on the fitted points runs from about −17,700 to +13,300
+    counts. Excluded points have no calculated value.
+- id: step-07
+  action: Read the result.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: "project.display.fit.results()\nresidual = np.asarray(experiment.data.intensity_meas) - np.asarray(experiment.data.intensity_calc)\n\
+    print(f'residual from {np.nanmin(residual):.0f} to {np.nanmax(residual):.0f}')\n# Near 101°: the Kα1 peak at 100.7° and\
+    \ its Kα2 partner about 0.35° higher\nprint('2θ measured calculated background')\ndata = experiment.data\nfor x, m, c,\
+    \ b in zip(data.two_theta, data.intensity_meas, data.intensity_calc, data.intensity_bkg):\n    if 100.6 <= x <= 101.2:\n\
+    \        print(x, f'{m:.0f} {c:.0f} {b:.0f}')\nproject.display.pattern('lab')\n# Zoom in on the doublet near 101°\nproject.display.pattern('lab',\
+    \ x_min=100.4, x_max=101.4)"
+  cli: 'grep -E ''_fit_result.(success|reduced_chi_square) '' lab/analysis/analysis.edi
+
+    # The residual, measured minus calculated, over the fitted points
+
+    awk ''$NF == "incl" { r = $4 - $6; if (r < lo) lo = r; if (r > hi) hi = r } END { print "residual from", lo, "to", hi
+    }'' lab/experiments/lab.edi
+
+    # Near 101°: the Kα1 peak at 100.7° and its Kα2 partner about 0.35° higher
+
+    echo ''2θ measured calculated background''
+
+    awk ''$NF == "incl" && $1 >= 100.6 && $1 <= 101.2 { printf "%s %s %.0f %.0f\n", $1, $4, $6, $7 }'' lab/experiments/lab.edi
+
+    # lab-report.html shows the whole pattern with the residual below it
+
+    python -m edi report lab --offline --output lab-report.html'
+  callouts:
+  - title: Read the fit result
+    text: In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.98.
+    page: analysis
+    target: fit.results.list
+  - title: Close the fit results
+    text: Close the results with **OK** in the dialog.
+    page: analysis
+    target: fit.results.ok
+    check: results-closed
+  - title: Compare the fitted pattern
+    text: 'The calculated pattern now follows the measured one, each peak drawn as its Kα₁ and Kα₂ pair. The residual below
+      shrinks from about −17,700 to +13,300 counts before the fit to about ±1,000 after it, and the line above the chart reads
+      reduced χ² 2.98. The pair is resolved only at high angle: the Kα₁ peak at 100.7° has a lower Kα₂ partner about 0.35°
+      higher. The tutorial cannot zoom the chart for you; zoom in there with the mouse wheel to see it. Next: lesson 3.11,
+      **3.11. Le Bail and Pawley fitting**, in **Home › Tutorials**.'
+    page: analysis
+    target: chart.view.main
+  explain: 'After the fit the residual runs from about −970 to +1,010 counts and reduced χ² is 2.98. The Kα doublet is resolved
+    only at high angle. In the rows from 100.6° to 101.2°, the calculated intensity has a maximum of 453 counts near 100.74°,
+    from Kα₁, and a second, lower maximum of 322 counts near 101.07°, from Kα₂. The background there is about 135 counts.
+    Each calculated value is the sum of both lines and the background, so the two maxima do not give the 0.5 ratio. In Python
+    the charts are HTML: open the notebook in JupyterLab or another front end that shows HTML output.'
+results:
+- The fit ends with **Success**, reduced χ² 2.98 and Rwp 8.40 %. The residual on the fitted points runs from about −970 to
+  +1,010 counts, against about −17,700 to +13,300 before the fit.
+- Check the saved wavelengths in Å, intensity ratio and polarization coefficient.
+- '`_instrument.setup_wavelength 1.54056` from saved `pd-xray-cwl_pbso4-lab/experiments/lab.edi:27`.'
+- '`_instrument.setup_polarization_coefficient 0.5` from saved `pd-xray-cwl_pbso4-lab/experiments/lab.edi:29`.'
+- '`_instrument.setup_wavelength_2 1.5444` from saved `pd-xray-cwl_pbso4-lab/experiments/lab.edi:31`.'
+- '`_instrument.setup_wavelength_2_to_1_ratio 0.5` from saved `pd-xray-cwl_pbso4-lab/experiments/lab.edi:32`.'
+- A rerun on another computer can differ by 1 in the last digit shown. Numbers of parameters, points and rows match exactly.
+data:
+- Catalogue project `pd-xray-cwl_pbso4-lab` → `projects/pd-xray-cwl_pbso4-lab.zip`, 43 kB. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+- Dev fixture `pd-xray-cwl_lif_single`. Published project entry unverified. [`docs/user/cli/projects.yml`](docs/user/cli/projects.yml)
+  · [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+next: '3.11'

@@ -12,7 +12,20 @@ import yaml
 from tests.fixtures.e09_t75_workflow import expanded_jobs, load_workflow, local_action_steps
 
 ROOT = Path(__file__).resolve().parents[3]
-CONSUMERS = {'audit', 'core', 'notebooks', 'cli-python', 'cli-native', 'docs', 'app'}
+CONSUMERS = {
+    'audit',
+    'notebooks',
+    'cli-native',
+    'docs',
+    'build-linux',
+    'build-macos',
+    'build-windows',
+    'test-linux',
+    'test-macos',
+    'test-windows',
+    'static-linux',
+    'static-macos',
+}
 
 
 def source_edges(document):
@@ -33,7 +46,7 @@ def source_edges(document):
             for owner, key in edges
             if owner in jobs
             and key in jobs[owner].get('outputs', {})
-            and 'crysta' in yaml.safe_dump(jobs[owner]).lower()
+            and jobs[owner]['outputs'][key] == '${{ steps.crysta-source.outputs.sha }}'
         }
         assert source, f' unit 8: CI dependency consumer {name} needs the shared crysta resolution'
         needs = job.get('needs', [])

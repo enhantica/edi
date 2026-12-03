@@ -45,21 +45,21 @@ ASSISTANT_RUNTIME = Path('libexec/edi/codex')
 ASSISTANT_COMPONENTS = {
     ASSISTANT_COMPONENT: {
         'runtime': ASSISTANT_RUNTIME,
-        'name': 'ChatGPT',
+        'name': 'AI assistant: ChatGPT',
         'description': 'Optional runtime for the ChatGPT assistant in EasyDiffraction.',
         'manifest': 'assistant-payload-manifest.json',
         'priority': '100',
     },
     CLAUDE_COMPONENT: {
         'runtime': Path('libexec/edi/claude'),
-        'name': 'Claude',
+        'name': 'AI assistant: Claude',
         'description': 'Optional runtime for the Claude assistant in EasyDiffraction.',
         'manifest': 'claude-payload-manifest.json',
         'priority': '90',
     },
     COPILOT_COMPONENT: {
         'runtime': Path('libexec/edi/copilot'),
-        'name': 'GitHub Copilot',
+        'name': 'AI assistant: GitHub Copilot',
         'description': 'Optional runtime for the GitHub Copilot assistant in EasyDiffraction.',
         'manifest': 'copilot-payload-manifest.json',
         'priority': '80',
@@ -376,7 +376,13 @@ def write_resources(config: Path, configuration: ET.ElementTree) -> Path:
     return work / 'resources.qrc'
 
 
-def write_controller(config: Path, tool_bytes: int = 0) -> None:
+def with_update_channel_settings(script: str) -> str:
+    """Give the controller and app component the same installation-scoped preference."""
+    helper = ROOT / 'tools/installer/update_channel.qs'
+    return script.replace('// @UPDATE_CHANNEL_SETTINGS@', helper.read_text(encoding='utf-8'))
+
+
+def write_controller(config: Path, tool_bytes: int = 0, *, testing_default: bool = False) -> None:
     """Write the window's stylesheet and the controller, holding both wordmarks and page themes.
 
     `tool_bytes` is the size of the Framework's binary, which the installation writes as the tool
@@ -391,16 +397,29 @@ def write_controller(config: Path, tool_bytes: int = 0) -> None:
     (config / 'Installer.qss').write_text(
         installer_stylesheet('light', 'InstallerChrome.qss'), encoding='utf-8'
     )
-    controller = (style / 'Installer.qs').read_text(encoding='utf-8')
+    controller = with_update_channel_settings((style / 'Installer.qs').read_text(encoding='utf-8'))
     for theme in ('light', 'dark'):
         controller = controller.replace(
             f'"@{theme.upper()}_STYLESHEET@"', json.dumps(installer_stylesheet(theme))
         )
     controller = controller.replace('"@TOOL_BYTES@"', str(tool_bytes))
+    # The testing repositories the tool adds for an installation taking test builds (ADR-0071).
+    controller = controller.replace(
+        '"@TESTING_REPOSITORIES@"', json.dumps(list(repository_urls('testing')))
+    )
+    controller = controller.replace(
+        '"@STABLE_REPOSITORIES@"', json.dumps(list(repository_urls('stable')))
+    )
+    controller = controller.replace('"@TESTING_DEFAULT@"', json.dumps(testing_default))
+    colours = {
+        theme: [values['FOREGROUND'], values['FOREGROUND_DISABLED']]
+        for theme, values in INSTALLER_THEMES.items()
+    }
+    controller = controller.replace('"@TEXT_COLOURS@"', json.dumps(colours))
     (config / 'Installer.qs').write_text(controller, encoding='utf-8')
 
 
-def write_metadata(
+def write_metadata(  # noqa: PLR0913 - installer transport and its initial channel
     config: Path,
     meta: Path,
     version: str,
@@ -409,6 +428,7 @@ def write_metadata(
     *,
     enable_mirrors: bool = False,
     tool_bytes: int = 0,
+    channel: str = 'stable',
 ) -> None:
     """Write the installer configuration and component metadata for either transport."""
     shutil.copy2(ROOT / 'LICENSE', meta / 'LICENSE')
@@ -433,15 +453,17 @@ def write_metadata(
             # (InstallerChrome.qss), the logo heading each page's content (Installer.qs).
             'WizardStyle': 'Modern',
             'WizardDefaultWidth': '640',
-            # The tallest page is the install page with an installation already in the folder: the
-            # two-line warning and all four component rows. At 14 px text: the logo 44 and its 32
-            # px step, the warning's two lines and 24, "Install to", 8, the folder 39, 8, the space
-            # line, 24, four check box rows with 8 between, 24, the licence and shortcut rows. Qt's
-            # margins and its buttons add about 100. Windows (Segoe UI, 19 px lines and rows):
-            # 425 + 101 = 526. Linux (DejaVu Sans, 17 px): 405 + 100 = 505, measured. macOS draws
-            # check box rows 24 high, has no shortcut row and larger margins: 419 + 118 = 537,
-            # measured. A few pixels spare on each.
-            'WizardDefaultHeight': {'macos': '540', 'windows': '530'}.get(SYSTEM, '510'),
+            # The tallest page is the install page with an installation already in the folder:
+            # the two-line warning and all six component rows (EasyDiffraction, the Maintenance
+            # Tool, the three assistants and voice input). At 14 px text: the logo 44 and its
+            # 32 px step, the warning's two lines and 24, "Install to", 8, the folder 39, 8, the
+            # space line, 24, six check box rows with 8 between, 24, the licence and shortcut
+            # rows. Qt's margins and its buttons add about 100. Four rows measured 526 on
+            # Windows (Segoe UI, 19 px rows), 505 on Linux (DejaVu Sans, 17 px) and 537 on macOS
+            # (24 px rows, no shortcut row, larger margins); each of the two rows added since
+            # takes its height and a gap. A few pixels spare on each, so the warning never
+            # pushes the space line over the folder.
+            'WizardDefaultHeight': {'macos': '604', 'windows': '584'}.get(SYSTEM, '560'),
             # One centred column, no step list (the owner's three-page design, edi ADR-0071).
             'WizardShowPageList': 'false',
             'ControlScript': 'Installer.qs',
@@ -449,7 +471,9 @@ def write_metadata(
         },
     )
     style = ROOT / 'tools/installer'
-    write_controller(config, tool_bytes)
+    write_controller(
+        config, tool_bytes, testing_default=repository_url in repository_urls('testing')
+    )
     write_resources(config, configuration)
     # The installer's own icon, the app logo coming out of a box, distinct from the app's.
     if SYSTEM in {'macos', 'windows'}:
@@ -504,7 +528,7 @@ def write_metadata(
             **({'Dependencies': MAINTENANCE_COMPONENT} if SYSTEM == 'linux' else {}),
         },
     )
-    (meta / 'installscript.qs').write_text(app_script(), encoding='utf-8')
+    (meta / 'installscript.qs').write_text(app_script(channel), encoding='utf-8')
     # No <Licenses>: the GPL needs no acceptance page, so the install page has a ticked box and a
     # link to read it (Installer.qs); the licence text ships with the app.
     ET.indent(root)
@@ -550,7 +574,7 @@ def write_voice_metadata(meta: Path, version: str) -> None:
         meta / 'package.xml',
         'Package',
         {
-            'DisplayName': 'Voice input for AI assistant',
+            'DisplayName': 'Voice input for AI assistants',
             # The row's tooltip, as every row's; the row itself shows only the name and size.
             'Description': 'Speech recognition on this computer for the AI assistant.',
             'Version': version,
@@ -712,13 +736,14 @@ def maintenance_script() -> str:
     return with_shell_scripts('maintenancescript.qs', tuple(SHELL_SCRIPTS))
 
 
-def app_script() -> str:
+def app_script(channel: str = 'stable') -> str:
     """The app component's script with the swap and its undo.
 
     They keep the Linux tool's runtime through the first update off a release whose app component
     carried it.
     """
-    return with_shell_scripts('installscript.qs', ('EDI_SWAP_SCRIPT', 'EDI_RESTORE_SCRIPT'))
+    script = with_shell_scripts('installscript.qs', ('EDI_SWAP_SCRIPT', 'EDI_RESTORE_SCRIPT'))
+    return with_update_channel_settings(script).replace('"@FRESH_CHANNEL@"', json.dumps(channel))
 
 
 def maintenance_tool_name() -> str:
@@ -1645,7 +1670,6 @@ def prepare_installer_source(
         template_args = ['-t', template]
     elif SYSTEM == 'macos':
         template_args = ['-t', macos_installer_template(tools, output)]
-    (data / 'update-channel.txt').write_text(channel + '\n', encoding='utf-8')
     (data / 'payload-manifest.json').write_text(
         json.dumps(payload_manifest(data), indent=2) + '\n'
     )
@@ -1660,6 +1684,7 @@ def prepare_installer_source(
         mirrors,
         enable_mirrors=channel == 'stable',
         tool_bytes=installerbase_bytes(tools),
+        channel=channel,
     )
     return source, template_args, tool_environment, runtime
 
@@ -1812,7 +1837,7 @@ def required_environment(*names: str) -> list[str]:
 
 
 def macos_signing() -> bool:
-    """Signing is on for this macOS run (set by the installers workflow on main only)."""
+    """Whether the installer workflow selected signing for this macOS run."""
     return SYSTEM == 'macos' and os.environ.get('EDI_CODESIGN') == '1'
 
 
@@ -1853,16 +1878,21 @@ def notarise_macos(installer: Path) -> None:
         'codesign', '--force', '--deep', '--options', 'runtime', '--timestamp',
         '--sign', identity, installer,
     ])  # fmt: skip
-    run(['codesign', '--verify', '--deep', '--strict', '--verbose=2', installer])
-    upload = installer.with_name(installer.stem + '-notarise.zip')
-    run(['ditto', '-c', '-k', '--sequesterRsrc', '--keepParent', installer, upload])
+    notarise_signed_macos_app(installer)
+
+
+def notarise_signed_macos_app(bundle: Path) -> None:
+    """Submit, staple and assess a signed bundle without changing its entitlements."""
+    run(['codesign', '--verify', '--deep', '--strict', '--verbose=2', bundle])
+    upload = bundle.with_name(bundle.stem + '-notarise.zip')
+    run(['ditto', '-c', '-k', '--sequesterRsrc', '--keepParent', bundle, upload])
     try:
         submit_for_notarisation(upload)
     finally:
         upload.unlink()
-    run(['xcrun', 'stapler', 'staple', installer])
-    run(['xcrun', 'stapler', 'validate', installer])
-    run(['spctl', '--assess', '--type', 'execute', '--verbose=4', installer])
+    run(['xcrun', 'stapler', 'staple', bundle])
+    run(['xcrun', 'stapler', 'validate', bundle])
+    run(['spctl', '--assess', '--type', 'execute', '--verbose=4', bundle])
 
 
 def signtool() -> Path:
@@ -1882,7 +1912,7 @@ def verify_windows_signature(path: Path) -> None:
 
 
 def windows_signing() -> bool:
-    """Signing is on for this Windows run (set by the installers workflow on main only)."""
+    """Whether the installer workflow selected signing for this Windows run."""
     return SYSTEM == 'windows' and os.environ.get('EDI_CODESIGN') == '1'
 
 
@@ -2207,9 +2237,10 @@ SMOKE_TRIES = 2
 
 
 def smoke_installed_app(app: Path, output: Path, env: dict, home: Path) -> None:
+    app_log = output / 'app.log'
     for attempt in range(1, SMOKE_TRIES + 1):
         shutil.rmtree(output / 'smoke', ignore_errors=True)
-        with (output / 'app.log').open('w' if attempt == 1 else 'a') as log:
+        with app_log.open('w' if attempt == 1 else 'a') as log:
             log.write(f'--- smoke run {attempt} of {SMOKE_TRIES}\n')
             log.flush()
             try:
@@ -2226,7 +2257,11 @@ def smoke_installed_app(app: Path, output: Path, env: dict, home: Path) -> None:
                     raise
                 print(f'smoke run timed out after {SMOKE_TIMEOUT} s; trying once more', flush=True)
             else:
-                return
+                break
+    if SYSTEM == 'macos':
+        startup = app_log.read_text(encoding='utf-8', errors='replace')
+        if 'QFontEngineFT: Failed to create FreeType font engine' in startup:
+            raise RuntimeError(f'The macOS app reported a FreeType warning. See {app_log}')
 
 
 def relocate_linux(stage: Path, patchelf: Path, qt_prefix: Path) -> None:

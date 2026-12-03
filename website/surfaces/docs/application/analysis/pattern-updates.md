@@ -15,7 +15,7 @@ Shown: with measured data.
 
 On **Analysis → Settings**, expand **Pattern updates during a scan**. Use **Adaptive** for responsive updates, or choose a fixed update policy: about once a second, every pattern with fitting waiting for the display, every pattern with the display catching up, or only at the end.
 
-Waiting for every redraw can slow a scan. This is a display preference and does not change the fitting mode. See [Work with a scan](../tutorials/cases/pd-neut-cwl_cosio-d20_scan-213f.md).
+Waiting for every redraw can slow a scan. This is a display preference and does not change the fitting mode. See lesson [6.5. Sequential fits](../tutorials/lessons/6.5.md).
 
 <!-- gui-guide:choose-updates-during-a-scan -->
 <div class="gui-viewer" markdown="1">

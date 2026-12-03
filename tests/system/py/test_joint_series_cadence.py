@@ -159,18 +159,18 @@ def test_slow_ci_steps_are_schedule_or_manual_only():
         for step in job.get('steps', []):
             if 'slow-seeded-series' in step.get('run', ''):
                 actual[name] = (step['run'], step.get('if'))
-    expected = {
-        'system': (
+    expected = dict.fromkeys(
+        ('system', 'system-macos'),
+        (
             'pixi run slow-seeded-series',
             (
-                '${{ !cancelled() && matrix.part == 1 && ('
-                "github.event_name == 'schedule' || ("
-                "github.event_name == 'workflow_dispatch' && inputs.core_only != true)) }}"
+                '${{ !cancelled() && matrix.part == 1 && '
+                "(github.event_name == 'schedule' || inputs.release == true) }}"
             ),
-        )
-    }
+        ),
+    )
     assert actual == expected, (
-        'Slow seeded fits must execute only in the declared schedule/manual CI steps'
+        'Slow seeded fits must execute only in the declared nightly and release CI steps'
     )
     bad = copy.deepcopy(actual)
     key = next(iter(bad))

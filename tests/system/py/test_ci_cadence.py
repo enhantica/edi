@@ -35,6 +35,7 @@ from tests.system.py.ci_shipped_cadence import (
     catalogue_task_extension,
     linux_closure_errors,
     linux_gate_errors,
+    linux_gate_fingerprints,
     suite_steps,
 )
 
@@ -297,12 +298,20 @@ def test_regular_macos_keeps_native_build_and_sdk_qualification():
             for step in job.get('steps', []):
                 if not str(step.get('name', '')).startswith(witnesses):
                     continue
-                assert name in live, (
+                platform_job = (
+                    'macOS'
+                    if name
+                    in {'native · macOS', 'core · macOS', 'app · macOS', 'cli-python · macOS'}
+                    else name
+                )
+                assert platform_job in live, (
                     'CI policy: macOS build and qualification retain their platform job'
                 )
-                actual, current_ctx = live[name]
+                actual, current_ctx = live[platform_job]
                 observed = [
-                    p for n, _, _, p in contexts(gate_workflow(current), event) if n == name
+                    p
+                    for n, _, _, p in contexts(gate_workflow(current), event)
+                    if n == platform_job
                 ]
                 assert observed == ['osx-arm64'], (
                     'CI policy: retained macOS build and qualification jobs use arm64 runners'
@@ -310,7 +319,12 @@ def test_regular_macos_keeps_native_build_and_sdk_qualification():
                 assert not actual.get('continue-on-error'), (
                     'CI policy: macOS build and qualification jobs remain required'
                 )
-                matches = [s for s in actual['steps'] if s.get('name') == step['name']]
+                title = step['name']
+                if platform_job == 'macOS' and title == 'Build the native code':
+                    title = (
+                        'Build the native code once (core-build, then edi_tests in the same tree)'
+                    )
+                matches = [s for s in actual['steps'] if s.get('name') == title]
                 assert len(matches) == 1, (
                     'CI policy: each macOS qualification witness remains present once'
                 )
@@ -675,48 +689,49 @@ def test_shipped_suite_paths_execute_their_cohort_and_propagate_failures(
     tmp_path, event, platform
 ):
     workflow = document(ROOT / '.github/workflows/ci.yml')
-    baseline = yaml.safe_load(SHIPPED['files']['.github/workflows/ci.yml'])
-    if BASE['repo'] == 'edi':
-        for key, _, step, _ in suite_steps(baseline, event, platform, 'edi'):
-            if key[2] == 'Tests (declared group, C++ unit, unit and integration)':
-                step.setdefault('env', {})['EDI_RUN_NIGHTLY_ONLY'] = (
-                    "${{ github.event_name == 'schedule' || "
-                    "(github.event_name == 'workflow_dispatch' && inputs.core_only != true) }}"
-                )
-        system_steps = [
-            (job, step, ctx)
-            for key, job, step, ctx in suite_steps(workflow, event, platform, 'edi')
-            if key[2] == 'Tests (declared group, system part)'
-        ]
-        assert bool(system_steps) == (event in {'schedule', 'workflow_dispatch'}), (
-            'CI policy: system parts execute on the nightly and manual runs only'
-        )
-        if event == 'push':
-            baseline['jobs']['system']['if'] = False
-        for job, step, ctx in system_steps:
-            for core_only in (False, True):
-                env = run_settings(workflow, job, step, ctx | {'inputs.core_only': core_only})[1]
-                expected = event == 'schedule' or (event == 'workflow_dispatch' and not core_only)
-                assert env.get('EDI_RUN_NIGHTLY_ONLY') == ('true' if expected else 'false'), (
-                    'CI policy: nightly runs on the schedule and full manual runs, '
-                    'never on PR, push or a core-only manual run'
-                )
-        if event == 'workflow_dispatch':
-            # Full manual runs qualify the nightly cohort before merge.
-            for key, _, step, _ in suite_steps(baseline, event, platform, 'edi'):
+    for release in (False, True) if event == 'workflow_dispatch' else (False,):
+        baseline = yaml.safe_load(SHIPPED['files']['.github/workflows/ci.yml'])
+        if BASE['repo'] == 'edi':
+            nightly = event == 'schedule' or release
+            if not nightly:
+                baseline['jobs']['system']['if'] = False
+            for key, _, step, _ in suite_steps(baseline, event, platform, 'edi', release=release):
+                if key[2] == 'Tests (declared group, C++ unit, unit and integration)':
+                    step.setdefault('env', {})['EDI_RUN_NIGHTLY_ONLY'] = str(nightly).lower()
                 if key[2] == 'Tests (declared group, system part)':
                     step['env']['EDI_RUN_NIGHTLY_ONLY'] = 'true'
-    assert not cadence_errors(
-        tmp_path,
-        baseline,
-        workflow,
-        event,
-        platform,
-        BASE['repo'],
-    ), (
-        'the shipped platform/event suite paths retain their actual task calls, '
-        'nightly selection environment and nonzero process outcomes'
-    )
+                if key[2] == "The app group's Python tests (tests/integration/app)" and (
+                    event == 'workflow_dispatch' and not release
+                ):
+                    step['if'] = False
+            system_steps = [
+                (job, step, ctx)
+                for key, job, step, ctx in suite_steps(
+                    workflow, event, platform, 'edi', release=release
+                )
+                if key[2] == 'Tests (declared group, system part)'
+            ]
+            expected = 3 * (len(workflow[True]['schedule']) if event == 'schedule' else 1)
+            assert len(system_steps) == (expected if nightly else 0), (
+                'Each platform runs all three system shards only at night and for release'
+            )
+            for job, step, ctx in system_steps:
+                for core_only in (False, True):
+                    env = run_settings(workflow, job, step, ctx | {'inputs.core_only': core_only})[
+                        1
+                    ]
+                    assert env.get('EDI_RUN_NIGHTLY_ONLY') == 'true', (
+                        'Every selected system shard retains its nightly cohort'
+                    )
+        assert not cadence_errors(
+            tmp_path,
+            baseline,
+            workflow,
+            event,
+            platform,
+            BASE['repo'],
+            release=release,
+        ), 'Shipped suite paths retain actual task calls, nightly selection and failure outcomes'
 
 
 @pytest.mark.parametrize(
@@ -782,19 +797,58 @@ def test_shipped_nightly_has_clock_and_manual_triggers_separate_from_pr_requests
 
 @pytest.mark.parametrize('event', ['pull_request', 'push', 'schedule', 'workflow_dispatch'])
 def test_linux_keeps_frozen_groups_and_gate_commands(event):
-    baseline = yaml.safe_load(SHIPPED['files']['.github/workflows/ci.yml'])
-    if BASE['repo'] == 'edi' and event in {'pull_request', 'push'}:
-        if event == 'push':
-            baseline['jobs']['system']['if'] = False
-        # The job names remain required. Their executable work is checked on the full events.
-        for name in ('notebooks', 'docs'):
-            baseline['jobs'][name]['steps'] = []
-    assert not linux_gate_errors(
-        baseline, document(ROOT / '.github/workflows/ci.yml'), event, BASE['repo']
-    ), (
-        'every accepted Linux job and required non-suite command remains '
-        'executable in its declared event cohort'
-    )
+    workflow = document(ROOT / '.github/workflows/ci.yml')
+    reference = json.loads((ROOT / 'tests/fixtures/ci_cadence/edi-cutover-linux.json').read_text())
+    for release in (False, True) if event == 'workflow_dispatch' else (False,):
+        route = 'release' if release else event
+        accepted = reference['routes'][route]
+        actual = linux_gate_fingerprints(workflow, event, release=release)
+        relocated = {
+            key
+            for key in accepted
+            if key.split()[0]
+            in {
+                'app',
+                'cli-python',
+                'core',
+                'native',
+                'static-linux',
+                'static-linux-join',
+                'static-macos-join',
+            }
+        }
+        kept = accepted.keys() - relocated
+        assert kept <= actual.keys(), 'Each unaffected accepted Linux job remains required'
+        for name in kept:
+            missing = accepted[name].items() - actual[name].items()
+            assert not missing, (
+                f'Linux job {name} lost accepted commands or execution settings: '
+                f'{sorted(title for title, _ in missing)}'
+            )
+        required_titles = {title for name in relocated for title in accepted[name]}
+        native_build = 'Build the native code once (core-build, then edi_tests in the same tree)'
+        app_build = 'Build the app host, the test runner and the image comparator'
+        for retired, retained in {
+            'Build the native code': native_build,
+            "Configure the app's build tree": app_build,
+            "Restore this run's native build": native_build,
+        }.items():
+            required_titles.remove(retired)
+            required_titles.add(retained)
+        pinned = reference['platform_routes'][route]
+        assert required_titles <= pinned.keys(), (
+            'Every former platform operation has a named successor in the retained Linux cohort'
+        )
+        platform = {
+            title
+            for name, commands in actual.items()
+            if name.split()[0] in {'build-linux', 'test-linux', 'static-linux', 'report-linux'}
+            for title in commands
+        }
+        assert required_titles <= platform, (
+            f'The Linux build and parallel checks retain every required operation on {route}: '
+            f'{sorted(required_titles - platform)}'
+        )
 
 
 @pytest.mark.parametrize('event', ['pull_request', 'push', 'schedule', 'workflow_dispatch'])
@@ -1094,24 +1148,32 @@ def test_linux_source_guard_refuses_current_producer_handoff_damage(damage):
 
 MOVED_GATES = [
     ('system', 'linux-64', None),
-    ('system', 'osx-arm64', None),
-    ('app-wasm', 'linux-64', None),
-    ('core', 'linux-64', 'The two-thread witness (ThreadSanitizer)'),
-    ('app', 'linux-64', "The app group's Python tests (tests/integration/app)"),
-    ('app', 'osx-arm64', "The app group's Python tests (tests/integration/app)"),
+    ('system-macos', 'osx-arm64', None),
+    ('app-wasm', 'linux-64', 'Check the parallel engine in the browser'),
+    ('test-linux', 'linux-64', 'The two-thread witness (ThreadSanitizer)'),
+    ('test-linux', 'linux-64', "The app group's Python tests (tests/integration/app)"),
+    ('test-macos', 'osx-arm64', "The app group's Python tests (tests/integration/app)"),
 ]
 
 
-def moved_gate_required(workflow, event, target):
+def moved_gate_required(workflow, event, target, *, release=False):
     key, platform, title = target
     cases = [
         (job, ctx)
-        for name, job, ctx, actual in contexts(workflow, event, names=False)
+        for name, job, ctx, actual in contexts(workflow, event, names=False, release=release)
         if name == key and actual == platform
     ]
     if not cases:
         return False
-    for job, ctx in cases:
+    reached = {}
+    for job, context in cases:
+        ctx = {
+            **context,
+            **{
+                f'env.{key}': rendered(setting, context)
+                for key, setting in job.get('env', {}).items()
+            },
+        }
         if (
             not expression(job.get('if'), ctx)
             or not prerequisites_ready(workflow, job, ctx)
@@ -1123,14 +1185,27 @@ def moved_gate_required(workflow, event, target):
             if len(steps) != 1:
                 return False
             step = steps[0]
-            task = 'tsan-worker' if key == 'core' else 'group-app'
-            if (
-                not expression(step.get('if'), ctx)
-                or expression(step.get('continue-on-error', False), ctx)
-                or step.get('run', '').strip() != 'pixi run --skip-deps ' + task
+            command = {
+                'The two-thread witness (ThreadSanitizer)': 'pixi run --skip-deps tsan-worker',
+                "The app group's Python tests (tests/integration/app)": (
+                    'pixi run --skip-deps group-app'
+                ),
+                'Check the parallel engine in the browser': (
+                    'pixi run --skip-deps wasm-parallel-check '
+                    '"$RUNNER_TEMP/edi-webapp-checks/parallel"'
+                ),
+            }[title]
+            if not expression(step.get('if'), ctx):
+                continue
+            if expression(step.get('continue-on-error', False), ctx) or (
+                step.get('run', '').strip() != command
             ):
                 return False
-    return True
+        schedule = ctx['github.event.schedule']
+        reached[schedule] = reached.get(schedule, 0) + 1
+    if title:
+        return reached == {ctx['github.event.schedule']: 1 for _, ctx in cases}
+    return sum(reached.values()) == len(cases)
 
 
 @pytest.mark.parametrize('event', ['pull_request', 'push', 'schedule', 'workflow_dispatch'])
@@ -1141,34 +1216,40 @@ def moved_gate_required(workflow, event, target):
 )
 def test_moved_gates_keep_every_required_full_run_and_reject_each_escape(event, target):
     workflow = document(ROOT / '.github/workflows/ci.yml')
-    expected = event != 'pull_request'
-    assert moved_gate_required(workflow, event, target) == expected, (
-        'Owner event policy: heavy gates leave PRs and stay required '
-        'on push, nightly and full manual'
-    )
-    if not expected:
-        return
-    for damage in ('missing', 'skipped', 'advisory', 'wrong-command'):
-        broken = copy.deepcopy(workflow)
-        job = broken['jobs'][target[0]]
-        title = target[2]
-        node = next(step for step in job['steps'] if step.get('name') == title) if title else job
-        if damage == 'missing':
-            if title:
-                job['steps'].remove(node)
-            else:
-                del broken['jobs'][target[0]]
-        elif damage == 'skipped':
-            node['if'] = 'false'
-        elif damage == 'advisory':
-            node['continue-on-error'] = True
-        elif title:
-            node['run'] = 'true'
-        else:
-            job['needs'] = ['absent-required-predecessor']
-        assert not moved_gate_required(broken, event, target), (
-            'Owner event policy: missing, skipped, advisory and empty full-run gates must refuse'
+    for release in (False, True) if event == 'workflow_dispatch' else (False,):
+        expected = (
+            event == 'schedule'
+            or release
+            or (event == 'push' and target[0] not in {'system', 'system-macos'})
         )
+        assert moved_gate_required(workflow, event, target, release=release) == expected, (
+            'Heavy checks are required on their nightly, release or push route'
+        )
+        if not expected:
+            continue
+        for damage in ('missing', 'skipped', 'advisory', 'wrong-command'):
+            broken = copy.deepcopy(workflow)
+            job = broken['jobs'][target[0]]
+            title = target[2]
+            node = (
+                next(step for step in job['steps'] if step.get('name') == title) if title else job
+            )
+            if damage == 'missing':
+                if title:
+                    job['steps'].remove(node)
+                else:
+                    del broken['jobs'][target[0]]
+            elif damage == 'skipped':
+                node['if'] = 'false'
+            elif damage == 'advisory':
+                node['continue-on-error'] = True
+            elif title:
+                node['run'] = 'true'
+            else:
+                job['needs'] = ['absent-required-predecessor']
+            assert not moved_gate_required(broken, event, target, release=release), (
+                'Missing, skipped, advisory and empty full-run gates must refuse'
+            )
 
 
 def without_retired_app_aliases(path, source):

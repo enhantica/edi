@@ -302,6 +302,107 @@ function fixWindowHeight() {
     gui.maximumHeight = windowHeight;
 }
 
+// Test builds (edi ADR-0071): the app and tool share one choice in the installation.
+var testingRepositories = "@TESTING_REPOSITORIES@";
+var stableRepositories = "@STABLE_REPOSITORIES@";
+var testingIsDefault = "@TESTING_DEFAULT@";
+// Each theme's text colour and disabled text colour (Installer.qss's FOREGROUND and FOREGROUND_DISABLED).
+var textColours = "@TEXT_COLOURS@";
+var testBuilds = false;
+
+// @UPDATE_CHANNEL_SETTINGS@
+
+function testBuildsStored() {
+    return (savedUpdateChannel() || legacyUpdateChannel()) === "testing";
+}
+
+function useTestingRepositories(on) {
+    // Command-line runs use the repositories set by the Framework's options.
+    if (installer.isCommandLineInstance())
+        return;
+    var testing = on ? testingRepositories : [];
+    // A testing installer bootstraps from testing. Its GUI Maintenance Tool applies the choice
+    // over that saved repository so turning off testing really leaves only stable.
+    var replace = testingIsDefault === true;
+    installer.setTemporaryRepositories(replace ? stableRepositories.concat(testing) : testing, replace);
+}
+
+function includeTestBuilds(on) {
+    testBuilds = on;
+    useTestingRepositories(on);
+}
+
+var skippedOlderUpdates = false;
+
+function keepInstalledVersions(updates) {
+    // IFW can offer a lower version when the content checksum changes (ADR-0106).
+    var releaseVersion = /^[1-9]\d\.[1-9]\d*(?:\.[1-9]\d*)?$/;
+    skippedOlderUpdates = false;
+    for (var i = 0; i < updates.length; ++i) {
+        var update = updates[i];
+        var installed = update.value("InstalledVersion");
+        var candidate = update.value("Version");
+        if (releaseVersion.test(installed) && releaseVersion.test(candidate)
+            && installer.versionMatches(candidate, "<" + installed)) {
+            update.setUpdateAvailable(false);
+            skippedOlderUpdates = true;
+        }
+    }
+}
+
+// Store the choice; an installation made as administrator asks for those rights first. False when it could not.
+function storeTestBuilds(on) {
+    var channel = on ? "testing" : "stable";
+    if (writeUpdateChannel(channel))
+        return true;
+    if (installer.hasAdminRights() || !installer.gainAdminRights())
+        return false;
+    try {
+        return writeUpdateChannel(channel);
+    } finally {
+        installer.dropAdminRights();
+    }
+}
+
+// The Include test builds box under the choices. The Framework makes no check box a script can add to this page (a
+// controller creates no widgets, and no component form loads before Next), so it is drawn in the information label
+// under the choices as the summary draws its boxes, and its link toggles it: a click, or Tab to it and Enter. It
+// applies to Update only, so it is drawn disabled while another choice is selected. While the Framework asks the
+// repository it writes its own text in that label; the box is drawn again once the choices are enabled.
+var testBuildsHooked = false;
+
+function drawTestBuilds(page) {
+    var label = gui.findChild(page, "InformationLabel");
+    var update = maintenanceChoices(page).update;
+    if (!label || !update || installer.isInstaller() || testingRepositories.length === 0)
+        return;
+    var usable = update.checked && update.enabled;
+    var image = (testBuilds ? "checked" : "unchecked") + (usable ? "" : "-disabled") + (darkTheme() ? "-dark" : "");
+    var colour = textColours[darkTheme() ? "dark" : "light"][usable ? 0 : 1];
+    var text = '<p style="margin: ' + rowGap + 'px 0 0 0"><a href="test-builds" style="color: ' + colour
+        + '; text-decoration: none"><img style="vertical-align: middle" src=":/metadata/edi/' + image
+        + '.png" width="16" height="16">&nbsp; Include test builds</a></p>';
+    label.textFormat = 1;  // Qt.RichText
+    label.textInteractionFlags = usable ? 4 | 8 : 0;  // links by mouse and keyboard, or none
+    label.visible = true;
+    if (String(label.text) !== text)
+        label.text = text;
+    if (!testBuildsHooked) {
+        testBuildsHooked = true;
+        label.linkActivated.connect(function () {
+            var choice = maintenanceChoices(page).update;
+            if (!choice || !choice.checked || !choice.enabled)
+                return;
+            var on = !testBuildsStored();
+            if (storeTestBuilds(on))
+                includeTestBuilds(on);
+            else
+                includeTestBuilds(testBuildsStored());
+            drawTestBuilds(page);
+        });
+    }
+}
+
 function Controller() {
     // No component tree: macOS accessibility clients crash the Framework's Qt on it (edi #150); the choice it
     // offered, the assistants, is a row of checkboxes (assistantscript.qs).
@@ -322,6 +423,10 @@ function Controller() {
     installer.setMessageBoxAutomaticAnswer("TargetDirectoryInUse", QMessageBox.Ok);
     // No Settings button: the system proxy is used by default, and nobody needs to edit repositories here.
     gui.showSettingsButton(false);
+    if (!installer.isInstaller()) {
+        installer.finishUpdaterComponentsReset.connect(keepInstalledVersions);
+        includeTestBuilds(testBuildsStored());
+    }
     // The licence was accepted when installing; the maintenance tool does not ask again.
     if (!installer.isInstaller())
         installer.setDefaultPageVisible(QInstaller.LicenseCheck, false);
@@ -528,6 +633,10 @@ function setChosenMode(page) {
         installer.setUpdater();
     else if (choices.add && choices.add.checked)
         installer.setPackageManager();
+    // Test builds come only through Update: changing components reads the stable repository alone.
+    testBuilds = testBuildsStored();
+    useTestingRepositories(testBuilds && Boolean(choices.update && choices.update.checked));
+    drawTestBuilds(page);
 }
 
 function orderChoices(page) {
@@ -604,9 +713,12 @@ function watchChoices(page) {
         if (remove && !remove.enabled) {
             busy = true;
             sayWhyStayed(page, "");
-        } else if (busy) {
-            busy = false;
-            sayWhyStayed(page, stayReason(page));
+        } else {
+            if (busy) {
+                busy = false;
+                sayWhyStayed(page, stayReason(page));
+            }
+            drawTestBuilds(page);
         }
         later(250, look);
     }
@@ -1038,6 +1150,8 @@ function writeSummary(page) {
     var adding = summaryRows(false, neededBytes, installer.isUpdater() || changing, first);
     var dropping = removing ? summaryRows(true, 0, false, first)
         : (changing ? summaryRows(true, 0, true, adding === "" ? first : 0, true) : "");
+    if (installer.isUpdater() && skippedOlderUpdates && adding === "" && neededBytes === 0)
+        text = logo() + PARA + "No updates available.</p>";
     if (changing && adding + dropping !== "")
         text += summaryTable(adding + dropping);
     else {
@@ -1482,6 +1596,13 @@ function showRemoval(page, bar, label) {
     }
 }
 
+// Shows the first of the page's forms by that name and hides any other: a restart in the same window adds them again.
+function onlyFirst(page, name) {
+    var forms = gui.findChildren(page, name) || [];
+    for (var i = 1; i < forms.length; ++i)
+        forms[i].visible = false;
+}
+
 // The done page's box one group gap under its sentence (what was done, then what to do next): on macOS a box's frame
 // sits below where its row starts, so the page's spacing (that page's only gap) takes up the difference once shown.
 function settleDone(page) {
@@ -1823,9 +1944,15 @@ function headerWordmark() {
             // Removing loads no component, so there is no form of ours to show.
             if (bar && label && !ours)
                 showRemoval(page, bar, label);
-            if (bar && label && ours && status && !progressHooked) {
+            // "Make more changes" restarts the tool in the same window and its component script runs again: one form
+            // shows (the first, which is the one fed), and the Framework's bar stays hidden however often the page
+            // opens.
+            onlyFirst(page, "ProgressForm");
+            if (bar && label && ours) {
                 bar.visible = false;
                 label.visible = false;
+            }
+            if (bar && label && ours && status && !progressHooked) {
                 if (mark) {
                     mark.textFormat = 1;  // Qt.RichText
                     mark.text = headerWordmark();
@@ -1845,6 +1972,7 @@ function headerWordmark() {
             // The Maintenance Tool's last page offers to start it again for another change (the Framework's Restart).
             if (!installer.isInstaller())
                 gui.setWizardPageButtonText(QInstaller.InstallationFinished, buttons.CommitButton, "Make more changes");
+            onlyFirst(page, "DoneForm");
             var done = gui.findChild(page, "MessageLabel");
             // Where it really is: the shortcuts made, and the folder when it is not the usual one.
             var shortcut = installer.value("EdiDesktopShortcut") !== "false";

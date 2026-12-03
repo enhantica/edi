@@ -23,6 +23,7 @@ Column {
 
     objectName: "background.rows"
     property ExperimentViewModel experiment: null
+    readonly property string positionAxis: experiment !== null && experiment.beamMode === ExperimentViewModel.TimeOfFlight ? "data.time_of_flight" : "data.two_theta"
     readonly property BackgroundListModel points: experiment ? experiment.background : null
     readonly property BackgroundTermListModel terms: experiment ? experiment.backgroundTerms : null
     // In auto estimation mode the estimate owns the points or terms: the table stays scrollable but reads only,
@@ -166,7 +167,7 @@ Column {
                 sourceModel: group.points
 
                 // Its columns by kind (the shared column model, DataTable.columnKinds; ADR-0103 decision 4).
-                columnKinds: ["index", "name", "number", "value", "control"]
+                columnKinds: ["index", "name", "number", "value", 1, "control"]
                 columnTexts: ["",
                     {
                         "role": "id",
@@ -186,12 +187,17 @@ Column {
                     }
                     HeaderLabel {
                         horizontalAlignment: Text.AlignRight
-                        uid: "background.position"
+                        uid: group.positionAxis
+                        withUnits: true
                     }
+                    // Its title in words: the registry's icon for intensity says less than the word (the owner, 2026-11-30).
                     HeaderLabel {
                         horizontalAlignment: Text.AlignRight
                         uid: "background.intensity"
+                        icon: ""
                     }
+                    // The spare width, so the value column stays as wide as its header and values.
+                    EaComponents.ListViewLabel {}
                     EaComponents.ListViewLabel {
                         elide: Text.ElideRight
                         horizontalAlignment: Text.AlignHCenter
@@ -232,6 +238,9 @@ Column {
                         columnAlignment: Text.AlignRight
                         objectName: `background.intensity.${row.index}`
                         item: row.intensity
+                    }
+                    Item {
+                        height: parent.height
                     }
                     EaComponents.ListViewButton {
                         enabled: !group.automatic
@@ -293,7 +302,7 @@ Column {
                 sourceModel: group.terms
 
                 // Its columns by kind (the shared column model, DataTable.columnKinds; ADR-0103 decision 4).
-                columnKinds: ["index", "name", "number", "value", "control"]
+                columnKinds: ["index", "name", "number", "value", 1, "control"]
                 columnTexts: ["",
                     {
                         "role": "id",
@@ -319,6 +328,8 @@ Column {
                         horizontalAlignment: Text.AlignHCenter
                         uid: "background.coef"
                     }
+                    // The spare width, so the value column stays as wide as its header and values.
+                    EaComponents.ListViewLabel {}
                     EaComponents.ListViewLabel {
                         elide: Text.ElideRight
                         horizontalAlignment: Text.AlignHCenter
@@ -358,6 +369,9 @@ Column {
                         columnAlignment: Text.AlignHCenter
                         objectName: `background.coef.${termRow.index}`
                         item: termRow.coef
+                    }
+                    Item {
+                        height: parent.height
                     }
                     EaComponents.ListViewButton {
                         enabled: !group.automatic

@@ -279,6 +279,8 @@ class ExperimentViewModel : public QObject {
     QStringList reflectionStatuses() const { return reflection_statuses_; }
     // A single crystal's reflection left out of the fit by its indices, or put back (one undo step).
     Q_INVOKABLE void toggleExcludedReflection(int h, int k, int l);
+    // Whether exactly these indices are stored as left out (a tutorial's check).
+    Q_INVOKABLE bool reflectionExcluded(int h, int k, int l) const;
     QString backgroundType() const { return background_type_; }
     void setBackgroundType(const QString& token);
     double backgroundOrigin() const { return background_origin_; }

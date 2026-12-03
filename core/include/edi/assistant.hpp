@@ -4,8 +4,10 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "edi/assistant_limits.hpp"
 #include "edi/assistant_files.hpp"
@@ -102,5 +104,18 @@ class OpenAiStream {
     struct State;
     std::unique_ptr<State> state_;
 };
+
+/// The instructions every assistant provider receives, from data/assistant/instructions.md with this build's commit
+/// filled in (ADR-0124).
+std::string instructions();
+
+/// The model a provider's composer opens on when no choice is saved: its id, the names a catalogue may list it under,
+/// and an effort, from data/assistant/model-defaults.json (ADR-0124). Empty for a provider without one.
+struct ModelDefault {
+    std::string model;
+    std::vector<std::string> names;
+    std::string effort;
+};
+std::optional<ModelDefault> default_model(std::string_view provider);
 
 }  // namespace edi::assistant

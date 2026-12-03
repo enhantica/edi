@@ -1,0 +1,126 @@
+{
+  "pages": [
+    {
+      "page": "project",
+      "steps": [
+        {
+          "title": "Start on the Project page",
+          "text": "Before this: lessons 3.1 and 3.6. This lesson opens the PbSO₄ X-ray example, so it needs nothing saved from them. Click **Start** to begin on the Project page.",
+          "page": "home",
+          "target": "home.start",
+          "check": "page:project"
+        },
+        {
+          "title": "Search the examples",
+          "text": "In **Examples** on the Project page, replace any text in the search with **pd-xray-cwl_pbso4-lab**.",
+          "page": "project",
+          "target": "examples.search",
+          "check": "examples-search:pd-xray-cwl_pbso4-lab"
+        },
+        {
+          "title": "Open the PbSO₄ X-ray example",
+          "text": "Click **PbSO₄ [Pnma] · Laboratory X-ray** to open it: the example with its structure and measured data already set up.",
+          "page": "project",
+          "target": "examples.open.pd-xray-cwl_pbso4-lab",
+          "check": "example:pd-xray-cwl_pbso4-lab"
+        },
+        {
+          "title": "Open the Experiment page",
+          "text": "Open the **Experiment** page.",
+          "page": "project",
+          "target": "appBar.tab.experiment",
+          "check": "page:experiment"
+        },
+        {
+          "title": "Read the probe",
+          "text": "At the top of the **Main** tab, **Probe** reads **X-ray**: the pattern was measured with X-rays.",
+          "page": "experiment",
+          "target": "experimentType.radiationProbe",
+          "tab": "basic"
+        },
+        {
+          "title": "Read the form-factor table",
+          "text": "On the **Extra** tab, under **Scattering source**, **X-ray form factors** reads **International Tables C (1992)**: the table of atomic form factors, how strongly each atom scatters X-rays at each angle.",
+          "page": "experiment",
+          "target": "scatteringSource.xray_form_factor",
+          "tab": "extras"
+        },
+        {
+          "title": "Read the dispersion table",
+          "text": "Beside it, **X-ray dispersion** reads **Sasaki (1989)**: the source of the anomalous dispersion corrections, small changes to that scattering near the absorption edges of the atoms.",
+          "page": "experiment",
+          "target": "scatteringSource.xray_dispersion",
+          "tab": "extras"
+        },
+        {
+          "title": "Read wavelength 1",
+          "text": "On the **Main** tab, in the **Instrument** group, **Wavelength 1**, 1.54056 Å, is the Kα₁ line of the copper tube.",
+          "page": "experiment",
+          "target": "instrument.setup_wavelength",
+          "tab": "basic"
+        },
+        {
+          "title": "Read wavelength 2",
+          "text": "**Wavelength 2**, 1.5444 Å, is the Kα₂ line, a little longer. Each peak is a doublet of the two.",
+          "page": "experiment",
+          "target": "instrument.setup_wavelength_2",
+          "tab": "basic"
+        },
+        {
+          "title": "Read the intensity ratio",
+          "text": "**Intensity ratio 2/1** is 0.5: the calculation gives each Kα₂ line half the intensity of its Kα₁ line.",
+          "page": "experiment",
+          "target": "instrument.setup_wavelength_2_to_1_ratio",
+          "tab": "basic"
+        },
+        {
+          "title": "Read the polarization coefficient",
+          "text": "**Polarization coefficient**, 0.5, is the K of the polarization factor 1 − K + K cos²(2θ_m) cos²(2θ), which multiplies the intensity of each reflection. K = 0.5 describes the unpolarized beam of an X-ray tube.",
+          "page": "experiment",
+          "target": "instrument.setup_polarization_coefficient",
+          "tab": "basic"
+        },
+        {
+          "title": "Read the monochromator angle",
+          "text": "**Monochromator 2θ**, 26.5651°, is the 2θ_m of that factor: the angle of the monochromator crystal, which also polarizes the beam. Both values match the FullProf reference fit of this pattern, which gives cos²(2θ_m) = 0.8. A graphite monochromator for Cu Kα sits near 26.6°.",
+          "page": "experiment",
+          "target": "instrument.setup_monochromator_twotheta",
+          "tab": "basic"
+        },
+        {
+          "title": "Open the Analysis page",
+          "text": "Open the **Analysis** page to see the fitted pattern.",
+          "page": "experiment",
+          "target": "appBar.tab.analysis",
+          "check": "page:analysis"
+        },
+        {
+          "title": "Run the fit",
+          "text": "Press **Fit** in the status bar.",
+          "page": "analysis",
+          "target": "statusBar.fit.button",
+          "check": "fit-done"
+        },
+        {
+          "title": "Read the fit result",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.98.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the fit results",
+          "text": "Close the results with **OK** in the dialog.",
+          "page": "analysis",
+          "target": "fit.results.ok",
+          "check": "results-closed"
+        },
+        {
+          "title": "Compare the fitted pattern",
+          "text": "The calculated pattern now follows the measured one, each peak drawn as its Kα₁ and Kα₂ pair. The residual below shrinks from about −17,700 to +13,300 counts before the fit to about ±1,000 after it, and the line above the chart reads reduced χ² 2.98. The pair is resolved only at high angle: the Kα₁ peak at 100.7° has a lower Kα₂ partner about 0.35° higher. The tutorial cannot zoom the chart for you; zoom in there with the mouse wheel to see it. Next: lesson 3.11, **3.11. Le Bail and Pawley fitting**, in **Home › Tutorials**.",
+          "page": "analysis",
+          "target": "chart.view.main"
+        }
+      ]
+    }
+  ]
+}

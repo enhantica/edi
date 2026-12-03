@@ -19,7 +19,7 @@ AppDialog {
     readonly property var providerAccounts: assistant.accounts.filter(entry => entry.provider === assistant.activeProvider.provider)
     // An added account is active but not recorded until its sign-in succeeds.
     readonly property bool addingAccount: !providerAccounts.some(entry => entry.active)
-    readonly property bool choiceShown: !assistant.connected && !accountFixed && (installedProviders.length > 1 || providerAccounts.length > 0)
+    readonly property bool choiceShown: !assistant.connected && (installedProviders.length > 1 || providerAccounts.length > 0)
     readonly property bool hostShown: !assistant.connected && assistant.activeProvider.provider === "copilot" && addingAccount
     // The host the added Copilot account was started with: empty for github.com, else <name>.ghe.com.
     property string appliedHost: ""
@@ -33,16 +33,8 @@ AppDialog {
     }
     // Opened from the Account dialog's Add account: a provider chosen here gets a new account, not a saved one.
     property bool addMode: false
-    // Opened for a row of the Account dialog: the consent is for that account, so neither provider nor account
-    // changes here.
-    property bool accountFixed: false
-    onClosed: {
-        addMode = false;
-        accountFixed = false;
-    }
+    onClosed: addMode = false
     function chooseProvider(index) {
-        if (accountFixed)
-            return;
         const provider = installedProviders[index]?.provider;
         if (!provider || provider === assistant.activeProvider.provider)
             return;
@@ -54,8 +46,6 @@ AppDialog {
         refreshOffer();
     }
     function chooseAccount(index) {
-        if (accountFixed)
-            return;
         if (index < providerAccounts.length)
             assistant.switchAccount(assistant.activeProvider.provider, providerAccounts[index].id);
         else if (!addingAccount)
@@ -65,7 +55,7 @@ AppDialog {
     // The provider of the account last added here, so opening the dialog again does not add another one.
     property string addedProvider: ""
     function addAccount(provider) {
-        const host = provider === "copilot" ? (typedHost ?? "") : "";
+        const host = provider === "copilot" ? (copilotHost(hostField.text) ?? "") : "";
         appliedHost = host;
         addedProvider = provider;
         assistant.addAccount(provider, host);
@@ -73,15 +63,18 @@ AppDialog {
     // Opening the dialog makes the active provider one that is installed and has an account to sign in with: with a
     // single installed provider that is the one, and a provider other than ChatGPT gets its account added here.
     function prepareProvider() {
-        if (assistant.connected || assistant.state === "connecting" || accountFixed)
+        if (assistant.connected || assistant.state === "connecting")
             return;
         if (installedProviders.length === 1 && assistant.activeProvider.provider !== installedProviders[0].provider)
             chooseProvider(0);
         else if (assistant.activeProvider.provider !== "chatgpt" && providerAccounts.length === 0 && addedProvider !== assistant.activeProvider.provider)
             addAccount(assistant.activeProvider.provider);
     }
+    // Read from the field itself: textEdited comes before textChanged, so typedHost still holds the text before
+    // this edit.
     function applyHost() {
-        if (!hostShown || typedHost === null || typedHost === appliedHost)
+        const host = copilotHost(hostField.text);
+        if (!hostShown || host === null || host === appliedHost)
             return;
         addAccount("copilot");
         refreshOffer();
@@ -208,6 +201,11 @@ AppDialog {
     function updateAcceptButton() {
         ApplicationInfo.connectionUpdateAcceptButton();
         const accept = standardButton(Dialog.Ok);
+        const cancel = standardButton(Dialog.Cancel);
+        if (accept)
+            accept.objectName = "assistant.connection.accept";
+        if (cancel)
+            cancel.objectName = "assistant.connection.cancel";
         if (accept && hostBlocked)
             accept.enabled = false;
     }
@@ -270,8 +268,7 @@ AppDialog {
                 objectName: "assistant.connection.provider"
                 width: parent.width
                 visible: !dialog.assistant.connected && dialog.installedProviders.length > 0
-                // Shown but fixed while the consent is for one row's account.
-                enabled: dialog.assistant.state !== "connecting" && dialog.installedProviders.length > 1 && !dialog.accountFixed
+                enabled: dialog.assistant.state !== "connecting" && dialog.installedProviders.length > 1
                 model: dialog.installedProviders.map(entry => entry.name)
                 currentIndex: dialog.installedProviders.findIndex(entry => entry.provider === dialog.assistant.activeProvider.provider)
                 onActivated: index => dialog.chooseProvider(index)
@@ -281,8 +278,8 @@ AppDialog {
                 id: accountBox
                 objectName: "assistant.connection.account"
                 width: parent.width
-                visible: (dialog.choiceShown || dialog.hostShown || (dialog.accountFixed && !dialog.assistant.connected)) && dialog.providerAccounts.length > 0
-                enabled: dialog.assistant.state !== "connecting" && !dialog.accountFixed
+                visible: (dialog.choiceShown || dialog.hostShown) && dialog.providerAccounts.length > 0
+                enabled: dialog.assistant.state !== "connecting"
                 // As the Account dialog names an account, then a new one of the provider.
                 model: dialog.providerAccounts.map(entry => dialog.entryLabel(entry)).concat([qsTr("New %1 account…").arg(dialog.assistant.activeProvider.name)])
                 currentIndex: dialog.addingAccount ? dialog.providerAccounts.length : dialog.providerAccounts.findIndex(entry => entry.active)
@@ -310,6 +307,16 @@ AppDialog {
                 placeholderText: "github.com"
                 onTextEdited: dialog.applyHost()
                 Accessible.name: qsTr("Host")
+            }
+            // Under the host, what it takes; an invalid host replaces that with what to enter instead.
+            EaElements.Label {
+                objectName: "assistant.connection.hostHint"
+                width: parent.width
+                wrapMode: Text.WordWrap
+                textFormat: Text.PlainText
+                visible: dialog.hostShown && dialog.typedHost !== null
+                color: EaStyle.Colors.themeForegroundMinor
+                text: qsTr("For GitHub Enterprise Cloud, enter your host, such as name.ghe.com. Leave empty for github.com.")
             }
             EaElements.Label {
                 objectName: "assistant.connection.hostMessage"

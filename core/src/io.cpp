@@ -7,7 +7,6 @@
 // entity-path rule are crysta's, reached through the adapter — one decision for both products rather
 // than a parity to prove.
 
-#include "crysta/expression.hpp"
 #include "edi/io.hpp"
 #include "edi/data_load.hpp"
 
@@ -961,7 +960,7 @@ void read_magnetic(const Block& block, Structure& structure, const std::string& 
                        text("_parent_space_group.transform_Pp_abc"),
                        text("_parent_space_group.child_transform_Pp_abc"),
                        text("_parent_space_group.reference_setting"),
-                       text("_parent_space_group.derived")};
+                       {}};
     // The retired flag is not kept, but a supplied one is still read whole, as the CIF readers read it: anything but
     // true or false refuses, a quoted empty value included (only a bare ? or . gives no flag).
     if (const std::string* derived = block.find("_parent_space_group.derived");
@@ -5175,7 +5174,9 @@ static Project load_project_folder(const std::string& directory, const WarningSi
                     const std::string name = item.tag.substr(std::string_view("_structure_view.").size());
                     const std::string value = lexical_value(item.value, 0, item.tag);
                     if (const std::string why = detail::structure_view_refusal(name, value); !why.empty()) {
-                        throw IoError("project.edi: " + why + ": " + record_where);
+                        std::string message = "project.edi: ";
+                        message.append(why).append(": ").append(record_where);
+                        throw IoError(message);
                     }
                     std::map<std::string, std::string> view = project.structure_view.get();
                     view[name] = value;
@@ -5633,10 +5634,7 @@ const Parameter* ActiveView::resolve(const std::string& name) const {
 namespace {
 std::vector<std::string> constraint_aliases(const std::string& expression) {
     try {
-        const crysta::ConstraintStatement statement = crysta::parse_constraint(expression);
-        std::vector<std::string> out{statement.lhs};
-        out.insert(out.end(), statement.rhs.references().begin(), statement.rhs.references().end());
-        return out;
+        return detail::constraint_names(expression);
     } catch (const std::invalid_argument&) {
         // A rule crysta cannot parse, inactive or kept for repair: every identifier it spells, read with crysta's
         // number grammar so `1.e-3` stays a number. A disabled phase's alias in it still hides it.

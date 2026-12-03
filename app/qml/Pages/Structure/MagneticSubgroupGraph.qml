@@ -93,48 +93,67 @@ Flickable {
     readonly property real capHeight: -nameMetrics.tightBoundingRect("P").y
     readonly property int capTop: Math.round(cardMargin + nameMetrics.ascent + nameMetrics.tightBoundingRect("P").y)
     // Each glyph measured at a reference size, then at the whole pixel size whose ink is the P's height.
+    // Each glyph is measured in the font of an item drawing it, never in a font built from the family alone, which
+    // can resolve another face of it (tools/checks/display_glyphs.py): these hidden labels draw the two glyphs, once at
+    // the reference size and once at the card size, and every measure and every card copies their fonts.
     readonly property int iconReference: EaStyle.Sizes.fontPixelSize * 4
+    EaElements.Label {
+        id: pinReferenceGlyph
+        visible: false
+        font.family: EaStyle.Fonts.iconsFamily
+        font.pixelSize: graph.iconReference
+        text: "thumbtack"
+    }
+    EaElements.Label {
+        id: eyeReferenceGlyph
+        visible: false
+        font.family: EaStyle.Fonts.iconsFamily
+        font.pixelSize: graph.iconReference
+        text: "eye"
+    }
     TextMetrics {
         id: pinReference
-        font: Qt.font({
-            family: EaStyle.Fonts.iconsFamily,
-            pixelSize: graph.iconReference
-        })
-        text: "thumbtack"
+        font: pinReferenceGlyph.font
+        text: pinReferenceGlyph.text
     }
     TextMetrics {
         id: eyeReference
-        font: Qt.font({
-            family: EaStyle.Fonts.iconsFamily,
-            pixelSize: graph.iconReference
-        })
+        font: eyeReferenceGlyph.font
+        text: eyeReferenceGlyph.text
+    }
+    EaElements.Label {
+        id: pinGlyph
+        visible: false
+        font.family: EaStyle.Fonts.iconsFamily
+        font.pixelSize: Math.max(1, Math.round(graph.iconReference * graph.capHeight / Math.max(1, pinReference.tightBoundingRect.height)))
+        text: "thumbtack"
+    }
+    EaElements.Label {
+        id: eyeGlyph
+        visible: false
+        font.family: EaStyle.Fonts.iconsFamily
+        font.pixelSize: Math.max(1, Math.round(graph.iconReference * graph.capHeight / Math.max(1, eyeReference.tightBoundingRect.height)))
         text: "eye"
     }
-    readonly property font pinFont: Qt.font({
-        family: EaStyle.Fonts.iconsFamily,
-        pixelSize: Math.max(1, Math.round(iconReference * capHeight / Math.max(1, pinReference.tightBoundingRect.height)))
-    })
-    readonly property font eyeFont: Qt.font({
-        family: EaStyle.Fonts.iconsFamily,
-        pixelSize: Math.max(1, Math.round(iconReference * capHeight / Math.max(1, eyeReference.tightBoundingRect.height)))
-    })
+    readonly property font pinFont: pinGlyph.font
+    readonly property font eyeFont: eyeGlyph.font
     TextMetrics {
         id: pinInk
-        font: graph.pinFont
-        text: "thumbtack"
+        font: pinGlyph.font
+        text: pinGlyph.text
     }
     TextMetrics {
         id: eyeInk
-        font: graph.eyeFont
-        text: "eye"
+        font: eyeGlyph.font
+        text: eyeGlyph.text
     }
     FontMetrics {
         id: pinLine
-        font: graph.pinFont
+        font: pinGlyph.font
     }
     FontMetrics {
         id: eyeLine
-        font: graph.eyeFont
+        font: eyeGlyph.font
     }
 
     // A card's details (its BNS, type, transforms, domains and each magnetic site's allowed moment components) in the
@@ -204,10 +223,15 @@ Flickable {
     readonly property real cardPadding: cardMargin + capRoom
     // The width of a highlighted card's border and of the lines between cards (owner, 2026-11-27).
     readonly property real lineWidth: 1.5
+    // The room the eye and the pin take at the right of the name's line, from the text's right edge (the card's
+    // padding is also the icons' gap from the edge): the name stays clear of them (the owner, 2026-11-30).
+    readonly property real iconsRoom: Math.ceil(pinInk.tightBoundingRect.width) + Math.ceil(eyeInk.tightBoundingRect.width) + Math.round(cardPadding)
+    // One width for every card at every dialog width: a narrower dialog fits fewer cards on a line (perLine), never
+    // narrower cards. The widest name with the icons' room, or the widest second line.
     readonly property int nodeWidth: {
         let widest = 0;
         for (const n of nodes)
-            widest = Math.max(widest, nameMetrics.advanceWidth(graph.nameOf(n)), lineMetrics.advanceWidth(graph.lineOf(n)));
+            widest = Math.max(widest, nameMetrics.advanceWidth(graph.nameOf(n)) + iconsRoom, lineMetrics.advanceWidth(graph.lineOf(n)));
         return Math.ceil(Math.max(EaStyle.Sizes.fontPixelSize * 6, widest) + 2 * cardPadding + 2);
     }
     // As tall as its two lines with the left padding above the capitals and below the lowest descender, so all four
@@ -415,6 +439,7 @@ Flickable {
     }
     Rectangle {
         objectName: "magnetic.parentGroup"
+        readonly property bool tutorialKeepClear: true
         visible: graph.rootShown
         x: graph.rootPosition.x
         y: graph.rootPosition.y
@@ -480,6 +505,7 @@ Flickable {
             readonly property bool near: graph.shownNode >= 0 && graph.shownNode !== index && graph.related(graph.shownNode, index)
             readonly property point at: graph.positionOf(index)
             objectName: `magnetic.node.${index}`
+            readonly property bool tutorialKeepClear: true
             visible: graph.shown(index)
             // While a lineage is shown, a card outside it is faded as the app's charts fade the datasets not selected
             // (Preferences.chartFadedOpacity), a selected one still in its selected colours; nothing fades otherwise
@@ -558,14 +584,20 @@ Flickable {
             MouseArea {
                 id: cardArea
                 objectName: `magnetic.node.${node.index}.card`
+                readonly property Item tutorialFrame: node
+                // Whether this group is chosen, and the click itself, for a tutorial step that asks for it.
+                readonly property bool checked: node.chosen
+                function click() {
+                    if (graph.selectable(node.index))
+                        graph.toggled(node.index);
+                }
                 anchors.fill: parent
                 hoverEnabled: true
                 enabled: true
                 onEntered: graph.hovered = node.index
                 onExited: if (graph.hovered === node.index)
                     graph.hovered = -1
-                onClicked: if (graph.selectable(node.index))
-                    graph.toggled(node.index)
+                onClicked: click()
 
                 // The card's two icons in its top-right corner, about the font's size, the same gap from the top and
                 // the right edge, fading in and out with the app's animation: the eye, which opens the card's details,
@@ -662,7 +694,7 @@ Flickable {
             spacing: graph.cardSpacing
             // Plain text in the Label's font: a Label animates its own colour.
             Text {
-                width: parent.width
+                width: parent.width - graph.iconsRoom
                 height: Math.ceil(implicitHeight)  // whole pixels, so the second line sits on one too
                 font.family: EaStyle.Fonts.fontFamily
                 font.pixelSize: EaStyle.Sizes.fontPixelSize

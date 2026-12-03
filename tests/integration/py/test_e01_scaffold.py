@@ -197,8 +197,9 @@ def test_ci_routes_surfaces_and_uses_strict_self_hosted_jobs() -> None:
                 assert active(jobs[name], event, core_only=True) == (name in {'native', 'core'}), (
                     f'only explicit core-only repair skips downstream {name}'
                 )
-    assert 'pixi run core-build' in job_body('native'), (
-        'E01/ the native matrix produces the core once'
+    native = 'build-linux' if public else 'native'
+    assert 'pixi run core-build' in job_body(native), (
+        'E01/ the native jobs produce the core once per platform'
     )
     if not public:
         assert 'native' in jobs['core']['needs'], (
@@ -207,24 +208,34 @@ def test_ci_routes_surfaces_and_uses_strict_self_hosted_jobs() -> None:
     assert 'pixi run crysta-pin-check' not in workflow, (
         'E01/ the retired source-pin policing remains absent'
     )
-    assert 'pixi run crysta-consumer' in job_body('core'), (
+    core = 'test-linux' if public else 'core'
+    assert 'pixi run crysta-consumer' in job_body(core), (
         'E01/ the installed crysta consumer proof remains required'
     )
 
-    app_wasm = job_body('app-wasm')
+    browser_build = 'build-webassembly' if 'build-webassembly' in jobs else 'app-wasm'
     assert all(
         active(
-            jobs['app-wasm'],
+            jobs[browser_build],
             event,
             states={'changes': 'success', 'core': 'success'},
             **ci_route(jobs, event, base),
         )
         == (not public or event != 'pull_request')
         for event, base in CI_ROUTES
-    ), 'WebAssembly runs on push, nightly and full manual; public PRs keep fast checks'
-    assert 'wasm-build' in app_wasm and 'wasm-check' in app_wasm, (
-        'the WebAssembly job builds and checks the real site'
-    )
+    ), 'WebAssembly runs on push, nightly and dispatch; unchanged public PRs skip'
+    if public:
+        assert active(
+            jobs[browser_build],
+            'pull_request',
+            wasm_build=True,
+            states={'changes': 'success'},
+            **ci_route(jobs, 'pull_request', 'dev'),
+        ), 'Changed browser inputs still run on a trusted task PR'
+
+    assert 'wasm-build' in job_body(browser_build) and 'wasm-check' in job_body(
+        'test-webassembly' if browser_build == 'build-webassembly' else browser_build
+    ), 'the WebAssembly workflow builds and checks the real site'
     assert 'agent-os-drift' not in workflow
     assert 'tools/agent-os/' not in json.dumps(jobs), (
         'E01/ executable passenger jobs must not run re\x6cay-owned machinery'

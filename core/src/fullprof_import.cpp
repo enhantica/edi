@@ -1811,6 +1811,8 @@ void classic_combined_magnetic_symmetry(const PCR& pcr, Structure& structure, st
     }
     magnetic.parent.name_h_m_alt = setting->name_h_m;
     magnetic.parent.it_number = std::to_string(setting->it_number);
+    if (!setting->coord_system_code.empty())
+        magnetic.parent.reference_setting = std::to_string(setting->it_number) + ":" + setting->coord_system_code;
     assign_space_group_setting(structure.space_group, *setting, true);
     structure.magnetic = std::move(magnetic);
 }
@@ -1866,6 +1868,9 @@ void combined_magnetic_symmetry(const PCR& pcr, Structure& structure, std::size_
         }
         assign_space_group_setting(structure.space_group, *setting, true);
         magnetic.group = fullprof_magnetic_group(bns);
+        // A .pcr gives the BNS number only: its names come from the table (edi ADR-0118).
+        magnetic.derived.set_names(magnetic.group);
+        magnetic.derived.number_bns.clear();
     }
     magnetic.transforms.push_back({"1", {bns_transform, "BNS"}});
     magnetic.parent = std::move(parent);
@@ -2020,6 +2025,7 @@ void check_reflection_lists(const PCR& pcr, const Project& project,
             }
         }
         std::vector<std::array<int, 3>> hkls;
+        hkls.reserve(list.rows.size());
         for (const auto& row : list.rows) {
             hkls.push_back({row[0], row[1], row[2]});
         }

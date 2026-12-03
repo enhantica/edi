@@ -23,6 +23,12 @@ vocabulary for its parameter reference, and its experiment tags should look like
   the bundled examples. The docs build from these, never from a copied list.
 - Experiment tag labels, glyphs and colours live in `app/examples/tags.json`, read by the Examples table and by the
   docs. Colour supplements the label and never replaces it.
+- **The parameter popup follows the sidebar** (owner, 2026-11-30). The popup a field or a table cell opens has no
+  Full name column. Its top line names the parameter: the short name in colour with its icons, as the Analysis table
+  draws it, then the full name, then an external-link icon with the text "docs" that opens the reference above. Under
+  it are the inputs, each with its title above as in the sidebar's groups, the titles on one baseline and the
+  sidebar's spacing: the value, its s.u. and its range read-only, then Free in a field-high cell with the inputs'
+  frame, its box centred, and, in a joint fit, Shared beside it in the same kind of cell.
 
 ## Consequences
 

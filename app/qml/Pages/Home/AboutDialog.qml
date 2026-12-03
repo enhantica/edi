@@ -164,7 +164,8 @@ AppDialog {
             // the window and stays centred in it; the rest scroll.
             maxRowCountShow: Math.max(3, Math.floor(((thirdPartyPopup.parent ? thirdPartyPopup.parent.height : 0) - EaStyle.Sizes.fontPixelSize * 14) / tableRowHeight) - 1)
             defaultInfoText: ""
-            selectable: false
+            // Its rows are read, not chosen: a click marks the row, as every dialog table's (edi ADR-0017 §11).
+            clickMarksRow: true
             sourceModel: componentRows
 
             columns: naturalWidths

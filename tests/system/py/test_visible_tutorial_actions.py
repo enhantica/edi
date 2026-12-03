@@ -5,9 +5,17 @@ from operator import itemgetter
 from pathlib import Path
 
 import pytest
-import yaml
 
 ROOT = Path(__file__).resolve().parents[3]
+WEB_IMPORTS = {
+    'lesson-2.1': ('experiment',),
+    'lesson-2.2': ('experiment',),
+    'lesson-3.1': ('data',),
+    'lesson-3.2': ('structure', 'data'),
+    'lesson-4.1': ('data',),
+    'lesson-5.2': ('structure', 'experiment'),
+    'lesson-5.3': ('structure', 'experiment'),
+}
 
 
 def scripts():
@@ -19,7 +27,7 @@ def scripts():
     return entries
 
 
-def visible_action_errors(steps):
+def visible_action_errors(steps):  # noqa: PLR0912, PLR0914 - independently classified card commands
     # These operations require multiple separately editable GUI controls under the
     # visible-step rule; their aggregated payload is not one group-header action.
     composite = {
@@ -54,6 +62,32 @@ def visible_action_errors(steps):
         'changed',
         'background-estimated',
         'example',
+        'examples-search',
+        'pick',
+        'field',
+        'token',
+        'checked',
+        'shown',
+        'hidden',
+        'undo',
+        'menu',
+        'menu-closed',
+        'opened',
+        'opened-local',
+        'saved-as',
+        'structure-file',
+        'rows',
+        'rows-at-most',
+        'free-menu',
+        'free-choice',
+        'tick',
+        'untick',
+        'share',
+        'unshare',
+        'reflection-excluded',
+        'web-dialog',
+        'web-search',
+        'web-row',
         'experiment',
         'structures',
         'structure',
@@ -63,24 +97,91 @@ def visible_action_errors(steps):
         'scale',
         'files-saved',
         'fit-done',
+        'fit-running',
+        'fit-stopped',
+        'results-open',
         'results-closed',
         'descent',
         'chi-tolerance',
     }
     errors = []
+    estimate_settings = {}
     for index, step in enumerate(steps):
         check = step.get('check', '')
-        verb = check.split(':', 1)[0]
+        target = step['target']
+        closing, separator, receipt = check.partition(';')
+        # A folder picker closes its menu and produces one saved/opened-folder
+        # receipt. No second user action is required by that conjunction.
+        folder_receipt = (
+            closing == 'menu-closed:' + target
+            and (
+                (target == 'project.saveAs.folder' and receipt.startswith('saved-as:'))
+                or (target == 'project.load.folder' and receipt.startswith('opened:'))
+            )
+            and ';' not in receipt
+            and bool(receipt.partition(':')[2].strip())
+        )
+        verb, _, argument = check.partition(':')
         if verb not in primitive | composite:
             errors.append((
                 index,
                 'unclassified operation requires a visible-control contract',
                 check,
             ))
-        if ';' in check or verb in composite:
+        if (separator and not folder_receipt) or verb in composite:
             errors.append((index, 'composite action', check))
+        if verb == 'examples-search' and (
+            step['target'] != 'examples.search' or not argument.strip()
+        ):
+            errors.append((index, 'example search must name one query on the search field', check))
+        if verb == 'pick':
+            control, _, option = argument.partition('=')
+            if not control or control != step['target'] or not option.strip():
+                errors.append((index, 'choice must name one option on the named control', check))
+        if verb in {'tick', 'untick', 'share', 'unshare'}:
+            column = 'free' if verb in {'tick', 'untick'} else 'shared'
+            if not argument or ',' in argument or target != f'parameters.{column}@{argument}':
+                errors.append((index, 'one action must name exactly one parameter cell', check))
+        if verb in {'field', 'token', 'checked', 'rows'}:
+            control, _, value = argument.partition('=')
+            title_edit = control == 'project.title' and target in {
+                'text.apply',
+                'appBar.button.undo',
+            }
+            if not value or (target != control and not title_edit):
+                errors.append((
+                    index,
+                    'the checked value must belong to the taught control',
+                    check,
+                ))
+            if verb in {'field', 'token'} and target == control:
+                estimate_settings[control] = value
+        if verb == 'web-search' and target != 'onlineLoad.search':
+            errors.append((
+                index,
+                'the web Search action must use the visible Search button',
+                check,
+            ))
+        if verb == 'web-row' and not target.startswith('onlineLoad.row.'):
+            errors.append((index, 'a web result must be selected through a visible row', check))
+        if verb in {'fit-running', 'fit-stopped'} and (
+            step['target'] != 'statusBar.fit.button' or check != verb
+        ):
+            errors.append((index, 'fit start or stop must use the visible fit button', check))
         if verb == 'background-estimated' and '=' in check:
-            errors.append((index, 'estimate settings and Apply share a step', check))
+            expected = ','.join(
+                f'{name}={estimate_settings.get(control, "")}'
+                for name, control in (
+                    ('points', 'background_estimate.n_points'),
+                    ('model', 'background_estimate.use_model'),
+                )
+            )
+            if (
+                target != 'background.estimate'
+                or argument != expected
+                or any(not word.partition('=')[2] for word in expected.split(','))
+            ):
+                errors.append((index, 'estimate settings and Apply share a step', check))
         if verb == 'structures' and int(check.split(':', 1)[1]) > 1:
             errors.append((index, 'multiple Create actions', check))
         if verb == 'download':
@@ -100,37 +201,33 @@ def visible_action_errors(steps):
 
 
 def declared_web_kinds(entry):
-    source = ROOT / 'docs/user/tutorials' / (entry['id'] + '.py')
-    if not source.exists():
-        return []  # The older Interface tour and small teaching lessons have no case plan.
-    text = source.read_text()
-    if '## Perform the analysis' not in text or "fitting_mode = 'sequential'" in text:
-        return []  # These independently declared sources open a complete example.
-    records = yaml.safe_load((ROOT / 'docs/user/cli/projects.yml').read_text())['projects']
-    record = next(row for row in records if row['id'] == entry['id'])
-    project = ROOT / 'docs/user/cli' / entry['id'] / 'project'
-    structures = (
-        [] if record.get('structure-by-hand') else sorted((project / 'structures').glob('*.edi'))
-    )
-    experiments = sorted((project / 'experiments').glob('*.edi'))
-    return ['structure'] * len(structures) + ['experiment'] * len(experiments)
+    # The numbered lessons' authored procedures distinguish importing an empty
+    # experiment setup from loading observed data into an existing experiment.
+    return WEB_IMPORTS.get(entry['id'], ())
 
 
 def web_workflow_errors(steps, kinds):
     targets = [row['target'] for row in steps]
-    menus = {
-        'structures.load.web': 'structures.load',
-        'experiments.load.experimentWeb': 'experiments.load',
-        'experiments.load.dataWeb': 'experiments.load',
+    kinds_by_menu = {
+        'structures.load.web': 'structure',
+        'experiments.load.experimentWeb': 'experiment',
+        'experiments.load.dataWeb': 'data',
     }
-    starts = [i for i, target in enumerate(targets) if target in menus]
+    starts = [i for i, target in enumerate(targets) if target in kinds_by_menu]
     observed, errors = [], []
     previous = -1
     for index, start in enumerate(starts):
         end = starts[index + 1] if index + 1 < len(starts) else len(steps)
-        menu = menus[targets[start]]
-        observed.append('structure' if menu == 'structures.load' else 'experiment')
-        if menu not in targets[previous + 1 : start]:
+        kind = kinds_by_menu[targets[start]]
+        observed.append(kind)
+        prior = targets[previous + 1 : start]
+        if kind == 'structure':
+            opened = 'structures.load' in prior
+        elif kind == 'data':
+            opened = any(target.startswith('experiments.loadData.') for target in prior)
+        else:
+            opened = 'experiments.load' in prior
+        if not opened:
             errors.append('missing visible Load menu')
         remaining = targets[start + 1 : end]
         if 'onlineLoad.search' not in remaining or 'onlineLoad.row.0' not in remaining:
@@ -138,15 +235,16 @@ def web_workflow_errors(steps, kinds):
         elif remaining.index('onlineLoad.search') > remaining.index('onlineLoad.row.0'):
             errors.append('row click precedes Search')
         previous = start
-    if observed != kinds:
-        errors.append('web-load inventory differs from independent case inputs')
+    if tuple(observed) != tuple(kinds):
+        errors.append('web-load inventory differs from the independent numbered lesson procedure')
     return errors
 
 
 @pytest.mark.parametrize('entry', scripts(), ids=itemgetter('id'))
 def test_every_authored_step_is_one_visible_operation(entry):
     assert not web_workflow_errors(entry['steps'], declared_web_kinds(entry)), (
-        'Every case input has ordered visible Load, From web, Search and row steps: ' + entry['id']
+        'Each declared import has ordered visible Load, From web, Search and row steps: '
+        + entry['id']
     )
     assert not visible_action_errors(entry['steps']), (
         'Every built-in operation is visibly taught, with Load, From web, Search and row click '
@@ -173,6 +271,25 @@ def test_hidden_multi_control_action_is_detected_even_when_its_target_exists(che
     assert visible_action_errors([{'target': 'structures.load', 'check': check}]), (
         'A rendered target cannot make an aggregated action a visible single-control lesson'
     )
+
+
+def test_search_choices_and_fit_actions_stay_on_their_own_controls():
+    cards = [
+        {'target': 'examples.search', 'check': 'examples-search:LBCO'},
+        {'target': 'parameters.category', 'check': 'pick:parameters.category=Magnetic moments'},
+        {'target': 'statusBar.fit.button', 'check': 'fit-running'},
+        {'target': 'statusBar.fit.button', 'check': 'fit-stopped'},
+    ]
+    assert not visible_action_errors(cards), (
+        'Search, one choice, fit start and fit stop are each a separate visible action'
+    )
+    for card in cards:
+        assert visible_action_errors([{**card, 'target': 'project.title'}]), (
+            'An action on the wrong visible control cannot satisfy the lesson contract'
+        )
+        assert visible_action_errors([{**card, 'check': card['check'] + ';fit-done'}]), (
+            'Each of the new action forms still rejects a second operation on the same card'
+        )
 
 
 @pytest.mark.parametrize('missing', range(4))

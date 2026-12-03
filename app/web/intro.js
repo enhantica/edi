@@ -26,6 +26,18 @@
   let skip = null;
   const animations = [];
   const outExpo = "cubic-bezier(0.16, 1, 0.3, 1)";
+  const data = window.ediIntroWords;
+  const season = typeof homeSeasons === "undefined" ? null : homeSeasons.forDay(homeSeasons.browserDay());
+  const haveHat = typeof decemberIntro !== "undefined" && typeof decemberHatSvg !== "undefined";
+
+  if (season?.idle === "cuff-flex" && haveHat && data) {
+    const hat = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    hat.setAttribute("viewBox", `0 0 ${data.width} ${data.frame}`);
+    hat.setAttribute("aria-hidden", "true");
+    hat.classList.add("splash-hat");
+    hat.innerHTML = decemberHatSvg.resting(decemberIntro, "splash-hat", 0, 0, data.frame);
+    splash.appendChild(hat);
+  }
 
   function stored() {
     try {
@@ -43,15 +55,79 @@
     }
   }
 
+  // Where Home's wordmark lies, once the app has laid it out (app_info.cpp reports it).
+  let home = null;
+  let homeHeard = null;
+  let handoff = 0;
+  let glide = [];
+  let fade = null;
+  const restingTransforms = new Map();
+  window.addEventListener("resize", () => {
+    home = null;
+    if (leaving && loading.style.display !== "none") alignAndFade();
+  });
+
+  // Keep the frame already shown when a resize invalidates the target or interrupts the fade.
+  function stopHandoff() {
+    homeHeard?.();
+    for (const [element, animation] of glide) {
+      element.style.transform = getComputedStyle(element).transform;
+      animation.cancel();
+    }
+    glide = [];
+    if (fade !== null) {
+      loading.style.opacity = getComputedStyle(loading).opacity;
+      fade.cancel();
+      fade = null;
+    }
+  }
+
+  async function alignAndFade() {
+    const turn = ++handoff;
+    stopHandoff();
+    if (home === null) {
+      await new Promise((resolve) => {
+        const timer = setTimeout(finish, 1000);
+        function finish() {
+          clearTimeout(timer);
+          homeHeard = null;
+          resolve();
+        }
+        homeHeard = finish;
+      });
+    }
+    if (turn !== handoff) return;
+    if (home !== null) {
+      const dx = home.x - (end.left - (page.left + page.width / 2));
+      const dy = home.y - (end.top - (page.top + page.height / 2));
+      const moving = layer !== null ? [layer] : [splash, status];
+      for (const element of moving) {
+        const from = getComputedStyle(element).transform;
+        if (!restingTransforms.has(element)) restingTransforms.set(element, from);
+        const rest = restingTransforms.get(element);
+        const to = Math.hypot(dx, dy) < 0.5 ? rest : `translate(${dx}px, ${dy}px) ${rest === "none" ? "" : rest}`;
+        if (from === to) continue;
+        glide.push([element, element.animate(
+          [{ transform: from }, { transform: to }],
+          { duration: 600, easing: outExpo, fill: "forwards" },
+        )]);
+      }
+      await Promise.allSettled(glide.map(([, animation]) => animation.finished));
+    }
+    if (turn !== handoff) return;
+    fade = loading.animate([{ opacity: getComputedStyle(loading).opacity }, { opacity: 0 }],
+      { duration: 1000, easing: outExpo, fill: "forwards" });
+    fade.onfinish = () => {
+      if (turn === handoff) loading.style.display = "none";
+    };
+  }
+
   // The app is shown under the page, which fades out over a second.
   function reveal() {
     if (leaving) return;
     leaving = true;
     loading.style.pointerEvents = "none";
-    const fade = loading.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 1000, easing: outExpo, fill: "forwards" });
-    fade.onfinish = () => {
-      loading.style.display = "none";
-    };
+    alignAndFade();
   }
 
   // Back to the splash as it was before the intro: the turning mark and the status line.
@@ -61,12 +137,22 @@
     layer = null;
     splash.style.visibility = "";
     status.style.visibility = "";
+    // The splash stays where the logo landed, its status line under it.
+    if (ended) {
+      const shift = `translate(${end.left - box.left}px, ${end.top - box.top}px)`;
+      splash.style.transform = shift;
+      status.style.transform = shift;
+    }
     const mark = splash.querySelector(".mark");
     mark.style.animation = "none";
     void mark.offsetWidth;  // restart the turn from the angle the intro's mark ended at
     mark.style.animation = "";
   }
 
+  const box = splash.getBoundingClientRect();
+  const page = loading.getBoundingClientRect();
+  const scale = data ? box.width / data.width : 1;  // px per logo unit
+  const markSize = data ? data.frame * scale : 0;
   const wanted =
     stored() && !navigator.webdriver && new URLSearchParams(location.search).get("intro") !== "0" &&
     !matchMedia("(prefers-reduced-motion: reduce)").matches && window.ediIntroWords !== undefined;
@@ -76,15 +162,31 @@
     appLoaded(show) {
       loaded = true;
       show();
-      if (!wanted || layer === null) {
+      // Without the intro, or after Disable, the splash just goes; after the intro it glides to Home and fades.
+      if (!wanted || (layer === null && !ended)) {
         loading.style.display = "none";
         return;
       }
       if (skip !== null) skip.disabled = false;
       if (ended) reveal();
     },
+    // Home's wordmark, its offset from the window's centre and its mark's size (HomePage.qml, app_info.cpp).
+    homeWordmark(x, y, mark) {
+      if (!wanted || !Number.isFinite(x) || !Number.isFinite(y) || !(mark > 0)) return;
+      const k = markSize / mark;
+      const next = { x: x * k, y: y * k };
+      const moved = home?.x !== next.x || home?.y !== next.y;
+      home = next;
+      if (homeHeard !== null) homeHeard();
+      else if (moved && leaving && loading.style.display !== "none") alignAndFade();
+    },
     // The page shows a message instead of the app: no intro over it.
     abort() {
+      handoff++;
+      stopHandoff();
+      leaving = false;
+      loading.style.opacity = "";
+      loading.style.pointerEvents = "";
       if (layer !== null) toSplash();
     },
     // Settles once the intro's animations are running and a frame has been drawn (at once without the intro), so
@@ -93,16 +195,34 @@
   };
   if (!wanted) return;
 
-  const data = window.ediIntroWords;
-  const box = splash.getBoundingClientRect();
-  const page = loading.getBoundingClientRect();
-  const scale = box.width / data.width;  // px per logo unit
+  // Where the logo lands: Home's wordmark, as the app last laid it out in this browser (HomePage.qml keeps its offset
+  // from the window's centre), scaled to this size of mark, so the page fades out over the same logo as on the
+  // desktop. Before the app has run here once, the splash's own place, and the logo glides to Home once the app says
+  // where it is (alignAndFade).
+  const end = (() => {
+    try {
+      const kept = JSON.parse(localStorage.getItem("edi.homeWordmark"));
+      if (Number.isFinite(kept?.x) && Number.isFinite(kept?.y) && kept.mark > 0) {
+        const k = markSize / kept.mark;
+        return { left: page.left + page.width / 2 + kept.x * k, top: page.top + page.height / 2 + kept.y * k };
+      }
+    } catch (e) {
+      // no storage or nothing kept: the splash's place
+    }
+    return { left: box.left, top: box.top };
+  })();
   layer = document.createElement("div");
   layer.className = "intro";
   loading.appendChild(layer);
   loading.classList.add("introducing");
   splash.style.visibility = "hidden";
   status.style.visibility = "hidden";
+
+  // The splash stays centred as the viewport changes. Keep the intro on the same origin.
+  function position(element, x, y) {
+    element.style.left = `calc(50% + ${x - (page.left + page.width / 2)}px)`;
+    element.style.top = `calc(50% + ${y - (page.top + page.height / 2)}px)`;
+  }
 
   // A word as an outline, its baseline at (x, y) in the page.
   function word(key, x, y) {
@@ -112,8 +232,7 @@
     svg.setAttribute("viewBox", `0 ${-data.ascent} ${shape.advance} ${height}`);
     svg.setAttribute("width", shape.advance * scale);
     svg.setAttribute("height", height * scale);
-    svg.style.left = `${x}px`;
-    svg.style.top = `${y - data.ascent * scale}px`;
+    position(svg, x, y - data.ascent * scale);
     svg.style.opacity = "0";
     const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
     path.setAttribute("d", shape.d);
@@ -127,6 +246,45 @@
     const animation = element.animate(keyframes, { delay: start, duration, easing, fill });
     animations.push(animation);
     return animation;
+  }
+
+  // The atlas lets the compositor change the cloth shape while Wasm starts on the main thread.
+  function seasonalHat(seasonal, frames, markSize, start) {
+    const tileWidth = 112;
+    const tileHeight = 64;
+    const originX = 82 - seasonal.hatDiameter / 2;
+    const originY = 32;
+    const columns = 8;
+    const rows = Math.ceil(frames.length / columns);
+    const unit = markSize / seasonal.hatDiameter;
+    const viewport = document.createElement("div");
+    viewport.style.position = "absolute";
+    viewport.style.overflow = "hidden";
+    viewport.style.pointerEvents = "none";
+    position(viewport, end.left - originX * unit, end.top - originY * unit);
+    viewport.style.width = `${tileWidth * unit}px`;
+    viewport.style.height = `${tileHeight * unit}px`;
+    viewport.setAttribute("aria-hidden", "true");
+    const atlas = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    atlas.setAttribute("viewBox", `0 0 ${tileWidth * columns} ${tileHeight * rows}`);
+    atlas.setAttribute("width", tileWidth * unit * columns);
+    atlas.setAttribute("height", tileHeight * unit * rows);
+    atlas.innerHTML = `${decemberHatSvg.defs(seasonal, "intro-hat")}
+      ${frames.map(({ elapsed }, index) => {
+        const pose = seasonal.hatPose(elapsed);
+        const x = index % columns * tileWidth + originX + pose.x;
+        const y = Math.floor(index / columns) * tileHeight + originY + pose.y;
+        return `<g transform="translate(${x} ${y}) rotate(${pose.tilt})">${decemberHatSvg.cloth(pose, "intro-hat")}</g>`;
+      }).join("")}`;
+    viewport.appendChild(atlas);
+    layer.appendChild(viewport);
+    play(viewport, frames.map(({ offset, pose }) => ({
+      offset, transform: `translate(${pose.x}px, ${pose.top}px)`,
+    })), start, seasonal.duration);
+    play(atlas, frames.map(({ offset }, index) => ({
+      offset, easing: "steps(1, end)",
+      transform: `translate(${-index % columns * tileWidth * unit}px, ${-Math.floor(index / columns) * tileHeight * unit}px)`,
+    })), start, seasonal.duration);
   }
 
   // The tagline, centred on the page, "easy" laid out in SemiBold.
@@ -154,8 +312,8 @@
     { transform: "translate(0, 0)" },
     { transform: `translate(${toX - fromX}px, ${toY - baseline}px)` },
   ];
-  const easyEnd = [box.left + data.nameX * scale, box.top + data.baselines.easy * scale];
-  const diffractionEnd = [box.left + data.nameX * scale, box.top + data.baselines.diffraction * scale];
+  const easyEnd = [end.left + data.nameX * scale, end.top + data.baselines.easy * scale];
+  const diffractionEnd = [end.left + data.nameX * scale, end.top + data.baselines.diffraction * scale];
   play(diffraction, moveTo(diffractionX, ...diffractionEnd), 7000, 1000, outExpo);
   play(easyBold, moveTo(easyX, ...easyEnd), 7000, 1000, outExpo);
   play(easy, moveTo(easyX, ...easyEnd), 7000, 1000, outExpo);
@@ -169,27 +327,49 @@
 
   // The mark rolls without slipping, quartic ease-out: its turn is the distance over its radius. Before the roll it
   // waits beyond the left edge, where the roll's first frame holds it.
-  const markSize = data.frame * scale;
   const mark = document.createElement("div");
   mark.className = "intro-mark";
   mark.style.width = `${markSize}px`;
   mark.style.height = `${markSize}px`;
-  mark.style.left = `${box.left}px`;
-  mark.style.top = `${box.top}px`;
+  position(mark, end.left, end.top);
   const markImage = document.createElement("img");
   markImage.src = splash.querySelector(".mark").src;
   markImage.alt = "";
   mark.appendChild(markImage);
   layer.appendChild(mark);
-  const distance = box.left + markSize * 1.2;
+  const seasonalEffects = {
+    "snowy-cuff-long": haveHat ? { motion: decemberIntro, overlay: seasonalHat } : null,
+  };
+  const effect = season && seasonalEffects[season.intro];
+  const seasonal = effect && effect.motion;
+  const rollDuration = seasonal ? seasonal.duration : 1200;
   const roll = [];
-  for (let i = 0; i <= 60; ++i) {
-    const left = Math.pow(1 - i / 60, 4) * distance;  // still to go
-    roll.push({ offset: i / 60, transform: `translate(${-left}px, 0) rotate(${(-left / (markSize / 2)) * (180 / Math.PI)}deg)` });
+  if (seasonal) {
+    const distance = seasonal.rollDistance(end.left, markSize);
+    const gap = (data.nameX - data.frame) * scale;
+    const count = Math.ceil(rollDuration / 1000 * 36);
+    const frames = Array.from({ length: count + 1 }, (_, index) => {
+      const offset = index / count;
+      const elapsed = offset * rollDuration;
+      return { offset, elapsed, pose: seasonal.wheelPose(elapsed, markSize, distance, gap) };
+    });
+    for (const { offset, pose } of frames) {
+      roll.push({
+        offset,
+        transform: `translate(${pose.x}px, ${pose.y}px) scale(${pose.scaleX}, ${pose.scaleY}) rotate(${pose.turn}deg)`,
+      });
+    }
+    effect.overlay(seasonal, frames, markSize, 7000);
+  } else {
+    const distance = end.left + markSize * 1.2;
+    for (let i = 0; i <= 60; ++i) {
+      const left = Math.pow(1 - i / 60, 4) * distance;
+      roll.push({ offset: i / 60, transform: `translate(${-left}px, 0) rotate(${(-left / (markSize / 2)) * (180 / Math.PI)}deg)` });
+    }
   }
   // The intro ends when the roll has finished on the animations' own clock, which starts with the first frame drawn
   // and so can lag a timer started now.
-  play(mark, roll, 7000, 1200).finished.then(() => {
+  play(mark, roll, 7000, rollDuration).finished.then(() => {
     ended = true;
     if (loaded) reveal();
     else toSplash();

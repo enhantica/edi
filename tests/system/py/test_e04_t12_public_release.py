@@ -517,9 +517,6 @@ def workflows():
 
 
 def nonfork(condition):
-    # Before: every OR and non-status negation refused, including qualification
-    # alternatives dominated by a trusted dispatch guard. After: every admitted
-    # route must carry a positive trusted guard; an unguarded OR arm still refuses.
     condition = str(condition).strip().removeprefix('${{').removesuffix('}}').strip()
     condition = condition.replace('&&', ' and ').replace('||', ' or ')
     condition = re.sub(r'!(?!=)', ' not ', condition)
@@ -530,11 +527,20 @@ def nonfork(condition):
     except SyntaxError:
         return False
 
+    pull_request_route = (
+        "github.event_name != 'pull_request' or "
+        '(github.event.pull_request.head.repo.full_name == github.repository and '
+        'github.event.pull_request.head.repo.fork == False)'
+    )
+
     def guarded(node):
+        expression = ast.unparse(node)
+        if expression == pull_request_route:
+            return True
         if isinstance(node, ast.BoolOp):
             combine = any if isinstance(node.op, ast.And) else all
             return combine(guarded(child) for child in node.values)
-        return ast.unparse(node) in {
+        return expression in {
             'github.event.pull_request.head.repo.fork == False',
             'github.event.pull_request.head.repo.full_name == github.repository',
             "github.event_name == 'push'",
@@ -566,6 +572,18 @@ def runner_values(job):
 
 
 def test_public_ci_uses_hosted_runners_and_guards_private_tokens():
+    non_pr = "github.event_name != 'pull_request'"
+    same_repo = 'github.event.pull_request.head.repo.full_name == github.repository'
+    non_fork = 'github.event.pull_request.head.repo.fork == false'
+    assert nonfork(f'!cancelled() && ({non_pr} || ({same_repo} && {non_fork}))'), (
+        'The authenticated PR alternative still admits non-PR builds'
+    )
+    assert not nonfork(f'!cancelled() && {non_pr}'), (
+        'A non-PR arm alone cannot qualify a credential site'
+    )
+    assert not nonfork(f'{non_pr} || ({same_repo} || {non_fork})'), (
+        'A credential site with a non-PR arm requires both PR qualification checks'
+    )
     findings = public_token_findings(workflows())
     assert not findings, (
         'public CI must use hosted runners; private credentials need a non-fork guard and '
@@ -616,6 +634,7 @@ def public_token_findings(documents):
                 resolve_runner_matrix(
                     job,
                     doc['jobs'].get('plan'),
+                    resolver=doc['jobs'].get('resolve'),
                     bindings={**outputs, 'inputs.linux-only': False},
                 )
             )
@@ -1394,12 +1413,15 @@ def pages_route_boundary(doc, route, tmp_path):
         ref = ('refs/tags/' if selected.startswith('v') else 'refs/heads/') + selected
 
     build, publish = jobs[component], jobs['publish-' + component]
-    assert build.get('needs') in ('crysta-sdk', ['crysta-sdk']) and active(
-        jobs['crysta-sdk'], event, ref
-    ), 'Each real publication route reaches and waits for its pinned SDK producer'
-    assert active(build, event, ref, states={'crysta-sdk': 'success'}, component=component), (
-        'The real stable-tag or configured-preview event reaches its component producer'
-    )
+    assert set(build.get('needs', ())) == {'pin', 'crysta-sdk'} and active(
+        jobs['crysta-sdk'], event, ref, states={'pin': 'success'}
+    ), 'Each real publication route waits for resolution and its pinned SDK producer'
+    assert active(
+        build, event, ref, states={'pin': 'success', 'crysta-sdk': 'success'}, component=component
+    ), 'The real stable-tag or configured-preview event reaches its component producer'
+    assert not active(
+        build, event, ref, states={'pin': 'success', 'crysta-sdk': 'failure'}, component=component
+    ), 'The publishing route cannot build a component after SDK production fails'
     assert publish['needs'] in (component, [component]) and active(
         publish, event, ref, states={component: 'success'}, component=component
     ), 'The real publication route waits for and reaches its own successful component artifact'
@@ -1409,24 +1431,32 @@ def pages_route_boundary(doc, route, tmp_path):
     assert environment == 'public-site', (
         'Stable-tag and configured-preview routes reach the reviewed public-site environment'
     )
-    for toolchain_hit in ('false', 'true') if component == 'wasm' else ('false',):
+    for toolchain_hit, native_run in (
+        (('false', ''), ('true', '')) if component == 'wasm' else (('false', ''), ('false', '412'))
+    ):
         results = {}
         for step in [*build['steps'], *publish['steps']]:
             is_toolchain_save = (
                 step.get('uses') == 'actions/cache/save@v4'
                 and step.get('with', {}).get('key') == '${{ steps.wasm-cache.outputs.toolchain }}'
             )
+            is_native_restore = step.get('uses') == './.github/actions/edi-native'
             enabled = active(
                 step,
                 event,
                 ref,
                 outputs=results,
                 component=component,
-                bindings={'steps.wasm-cache.outputs.toolchain-hit': toolchain_hit},
+                bindings={
+                    'steps.wasm-cache.outputs.toolchain-hit': toolchain_hit,
+                    'steps.native.outputs.run-id': native_run,
+                },
             )
-            expected = not is_toolchain_save or toolchain_hit == 'false'
+            expected = (not is_toolchain_save or toolchain_hit == 'false') and (
+                not is_native_restore or bool(native_run)
+            )
             assert enabled == expected and not step.get('continue-on-error'), (
-                'All publication steps execute on the actual ref; only a warm toolchain save skips'
+                'Publication requires all steps except the toolchain save and native restore'
             )
             if 'id' in step:
                 results[step['id'], 'outcome'] = 'success'

@@ -22,7 +22,7 @@ message: `POST /feedback` with `kind` (`feedback`, `question`, `problem` or `ide
   and Suggest an idea (values `feedback`, `question`, `problem`, `idea`), the crash popup opening on Report a problem;
   three optional fields on one row, Name, E-mail and Affiliation, kept in the settings for the next message; an optional
   subject, its hint following the kind; the message, five lines tall and scrolling beyond, its hint following the kind;
-  "Include app version, system and log", ticked by default, its box in line with the fields; a short note on what is
+  "Include system details and log", ticked by default, its box in line with the fields; a short note on what is
   sent, the contact fields included; "Show what will be sent", which shows the message in the same field style, six
   lines in a monospaced font; Cancel and Send. The window never grows past the app's, and it shows at most one scroll
   bar, the app's: normally only the preview scrolls; when the app window is too short for the form, the form scrolls and
@@ -36,8 +36,8 @@ message: `POST /feedback` with `kind` (`feedback`, `question`, `problem` or `ide
   since the user typed it to be sent.
 - `app/feedback/Payload.js` builds the message (`buildPayload`) and sends it (`submit`). The form shows exactly the
   object it sends. `app` is always sent and says where the message comes from: `source` (desktop app or web app),
-  `version` and `platform` (owner, 2026-11-30, so an app's message is told from the website's). With "Include app
-  version, system and log" ticked it also holds the commit, crysta build, Qt, OS and graphics backend from the run log's
+  `version` and `platform` (owner, 2026-11-30, so an app's message is told from the website's). With "Include
+  system details and log" ticked it also holds the commit, crysta build, Qt, OS and graphics backend from the run log's
   header (`appLines` in `Payload.js`, which the likes prompt sends whole); `log` is this run's log, or the crashed run's when the crash popup opened the form, cut to its header and its last
   40,000 characters.
 - Before anything is shown or sent, the user's home folder and user name become `~` in the text, the app's details and
@@ -88,8 +88,8 @@ message: `POST /feedback` with `kind` (`feedback`, `question`, `problem` or `ide
   is refused, text files go into the body and only those held whole count as attached. Tests never call GitHub. Its
   201 answer names the files it `attached` and says `logAttached: false` when the whole log did not arrive; the form
   names what did not arrive, never a plain success.
-- **Attach AI work report** (owner, 2026-11-19; a check box since 2026-11-29), directly below "Include app version,
-  system and log" in the same style when the app has the assistant, sends the assistant's work report as
+- **Attach AI work report** (owner, 2026-11-19; a check box since 2026-11-29), directly below "Include system
+  details and log" in the same style when the app has the assistant, sends the assistant's work report as
   `work-report.json`. It is checked and enabled when this run has a report and unchecked and disabled when it has none;
   the report is taken as the form opens, follows the same limits, is named in the note under the form and in Show what
   will be sent, and has no attached-file line of its own. Attach files stays. The form is 48 units wide (was 40).
@@ -111,8 +111,12 @@ message: `POST /feedback` with `kind` (`feedback`, `question`, `problem` or `ide
   "Enjoying EasyDiffraction?" after a fit ends with its result, only once the app has started at least 3 times over
   at least 7 days, at most every 3 months (the same day three months later), and never during a fit or a tutorial;
   `Likes.eligible(state, now)` takes the clock as an argument, so tests pass their own. Yes, Not really and Not sure
-  are neutral buttons with icons tinted green, red and amber; Don't ask again and a close cross sit a little apart on
-  the right. Every answer is sent at once as `{"kind": "likes", "answer": "yes" | "no" | "unsure"}`, which the service
+  are neutral buttons with icons tinted green, red and amber; a close cross sits a little apart on the right and hides
+  the bar until its next turn (owner, 2026-12-02: no Don't ask again; Preferences turns it off). The bar comes in once
+  with a short slide up, a small spring and a fade. With reduced motion enabled it only appears. Read that
+  preference when the animation starts, using the system accessibility setting on macOS and Windows,
+  the browser media query on the web, and the GNOME animation preference on Linux. Every answer is sent
+  at once as `{"kind": "likes", "answer": "yes" | "no" | "unsure"}`, which the service
   labels `likes`, then opens this form: Yes as Share feedback, Not really as a problem, Not sure as a question; closing
   the form keeps the answer sent (owner, 2026-11-17). Controls are 32 px high with one 14 px text size. The counts live
   in the settings file's `Likes` group.

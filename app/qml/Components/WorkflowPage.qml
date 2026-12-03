@@ -47,6 +47,10 @@ EaComponents.ContentPage {
     // The page and its Main sidebar tab are both current: what that tab's groups show is on screen.
     readonly property bool basicShown: current && basicLoader.SwipeView.isCurrentItem
     property Component extrasItem: null
+    // Info (edi ADR-0118): the read-only output groups, what the program writes and the user only reads, between
+    // Extra and Text.
+    property Component infoItem: null
+    property bool infoEnabled: extrasEnabled
     property Component textItem: null
     // Tools (owner, 2026-11-28, sidebar tabs by role): groups that act on the project but edit no `.edi` category, such
     // as the k-vector search or the magnetic symmetry analysis. Main and Extra hold only category groups, Settings only
@@ -57,7 +61,7 @@ EaComponents.ContentPage {
     property Component settingsItem: null
     property bool extrasEnabled: false
     property bool textEnabled: false
-    // Every page shows all five tabs (the owner, 2026-11-10; Tools 2026-11-28). A tab whose content waits for the page's first block
+    // Every page shows all six tabs (the owner, 2026-11-10; Tools 2026-11-28; Info 2026-11-30). A tab whose content waits for the page's first block
     // says so; a tab the page has no groups for yet asks for ideas, with a link to the feedback form (TabNote below).
     property alias continueText: sideBar.continueButton.text
     property bool continueVisible: true
@@ -261,7 +265,7 @@ EaComponents.ContentPage {
         target: textTabButton.TabBar.tabBar
         function onCurrentIndexChanged() {
             if (page.current)
-                RunLog.note(`${page.pageName} sidebar tab: ${["basic", "extras", "text", "settings"][textTabButton.TabBar.tabBar.currentIndex] ?? textTabButton.TabBar.tabBar.currentIndex}`);
+                RunLog.note(`${page.pageName} sidebar tab: ${["basic", "extras", "info", "text", "tools", "settings"][textTabButton.TabBar.tabBar.currentIndex] ?? textTabButton.TabBar.tabBar.currentIndex}`);
         }
     }
     Connections {
@@ -285,6 +289,7 @@ EaComponents.ContentPage {
             id: blockSelector
             visible: page.blockSelectorShown && page.blocks !== null && page.blocks.count > 0
             areaWidth: mainContent.width
+            tabBarHeight: EaStyle.Sizes.tabBarHeight + (page.current && !page.pageView ? AppState.tutorialSpaceFor("mainTabs") : 0)
             rightInset: page.blockSelectorRightInset
             current: page.current
             blocks: page.blocks
@@ -303,13 +308,14 @@ EaComponents.ContentPage {
         Binding {
             target: mainContent.children.length > 1 ? mainContent.children[1].anchors : null
             property: "topMargin"
-            value: blockSelector.reservedHeight
+            value: blockSelector.reservedHeight + (page.current && !page.pageView ? AppState.tutorialSpaceFor("mainTabs") : 0)
         }
     }
 
     // The sidebar's width choice at the right end of its tab bar, its right edge where the groups' pins end (the owner,
     // 2026-11-22), and in Manual the sidebar's left edge to drag.
     SideBarWidthButton {
+        id: sideBarWidthButton
         parent: sideBar
         z: 2
         visible: !EaStyle.Sizes.sideBarBelow
@@ -338,6 +344,21 @@ EaComponents.ContentPage {
         }
     }
 
+    Binding {
+        target: basicLoader.SwipeView.view?.anchors ?? null
+        property: "topMargin"
+        value: page.current ? AppState.tutorialSpaceFor("sidebarTabs") : 0
+    }
+
+    // The sidebar's tabs show their icons alone, their names as tooltips, once the six with their names no longer fit
+    // beside the width button (ADR-0118).
+    readonly property bool sideBarIconsOnly: {
+        let needed = 0;
+        for (let index = 0; index < sideBar.tabs.length; ++index)
+            needed += sideBar.tabs[index].fullWidth ?? 0;
+        return needed > sideBar.width - sideBarWidthButton.width - 2 * EaStyle.Sizes.sideBarPadding;
+    }
+
     sideBar: EaComponents.SideBar {
         id: sideBar
         objectName: "workflow." + page.pageName + ".manualSidebar"
@@ -348,25 +369,41 @@ EaComponents.ContentPage {
         // local input shield and actual strip focus guard own covered input.
 
         tabs: [
-            EaElements.TabButton {
+            IconTabButton {
                 objectName: "sideBar.tab.basic"
+                fontIcon: "sliders-h"
+                iconOnly: page.sideBarIconsOnly
                 text: qsTr("Main")
             },
-            EaElements.TabButton {
+            IconTabButton {
                 objectName: "sideBar.tab.extras"
+                fontIcon: "plus-square"
+                iconOnly: page.sideBarIconsOnly
                 text: qsTr("Extra")
             },
-            EaElements.TabButton {
+            IconTabButton {
+                objectName: "sideBar.tab.info"
+                fontIcon: "info-circle"
+                iconOnly: page.sideBarIconsOnly
+                text: qsTr("Info")
+            },
+            IconTabButton {
                 id: textTabButton
                 objectName: "sideBar.tab.text"
+                fontIcon: "file-alt"
+                iconOnly: page.sideBarIconsOnly
                 text: qsTr("Text")
             },
-            EaElements.TabButton {
+            IconTabButton {
                 objectName: "sideBar.tab.tools"
+                fontIcon: "wrench"
+                iconOnly: page.sideBarIconsOnly
                 text: qsTr("Tools")
             },
-            EaElements.TabButton {
+            IconTabButton {
                 objectName: "sideBar.tab.settings"
+                fontIcon: "cog"
+                iconOnly: page.sideBarIconsOnly
                 text: qsTr("Settings")
             }
         ]
@@ -376,12 +413,21 @@ EaComponents.ContentPage {
         items: [
             Loader {
                 id: basicLoader
+                // Found by SideBarGroups.defaultOpen: only the Main tab's first group starts unfolded.
+                objectName: "sideBar.content.basic"
                 opacity: SwipeView.isCurrentItem ? 1 : 0
             },
             Loader {
                 id: extrasLoader
                 opacity: SwipeView.isCurrentItem ? 1 : 0
                 sourceComponent: page.extrasItem === null ? inviteNote : page.extrasEnabled ? page.extrasItem : waitingNote
+            },
+            Loader {
+                id: infoLoader
+                // Found by ValueField: a read-only value on Info shows as plain, selectable text (edi ADR-0118).
+                objectName: "sideBar.content.info"
+                opacity: SwipeView.isCurrentItem ? 1 : 0
+                sourceComponent: page.infoItem === null ? inviteNote : page.infoEnabled ? page.infoItem : waitingNote
             },
             // Text is loaded only while its tab is shown, a block's text can be the whole data loop, or while it
             // holds an edit not yet applied, until the user discards it.

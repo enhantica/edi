@@ -11,6 +11,7 @@
 #include <tuple>
 #include <vector>
 
+#include "edi/fit_sequence.hpp"
 #include "edi/model.hpp"
 #include "edi/presentation.hpp"
 #include "edi/worker.hpp"
@@ -44,6 +45,9 @@ struct FitReport {
     // so an edit made while it ran is kept.
     std::vector<std::uint64_t> used_starts;  // the pending edits the fit used, by their own numbers
     FitFailureReason reason = FitFailureReason::None;
+    // A standard fitting sequence (start_sequence): its report, however it ended. A completed sequence or a hand-back
+    // is adopted as one fit (status DONE); a cancelled or refused one writes nothing (status ERROR).
+    std::shared_ptr<const FitSequenceReport> sequence;
     bool adopted() const noexcept {
         return status == FitStatus::DONE || status == FitStatus::MAX_ITER || status == FitStatus::NO_STEP ||
                status == FitStatus::CANCELLED;
@@ -100,6 +104,10 @@ class FitJob {
     // from the rows results.csv holds (crysta's driver); the caller clears them for a fresh run.
     // `scan_template`, for a scan: the template to fit from when the live project shows one of its datasets.
     bool start(const Project* scan_template = nullptr);
+    // Runs the standard fitting sequence (edi ADR-0124) on a snapshot of the live project and adopts its last accepted
+    // state once, as a single fit. `stage` is called on the owner thread as each stage ends. False, and nothing starts,
+    // while a fit is running or for a scan.
+    bool start_sequence(FitSequenceOptions options, std::function<void(const FitSequenceStageOutcome&)> stage = {});
     // Asks a running fit to stop at crysta's next check; it still ends with `finished`.
     void cancel();
     // The owner has shown the last frame: the job may calculate the next.
