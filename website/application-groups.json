@@ -436,7 +436,7 @@
         "page": "application/experiment/linked-structures.md",
         "title": "Linked structures",
         "tab": "Main",
-        "icon": "ed:link-or-open-a-url",
+        "icon": "ed:structure",
         "category": "linked_structure",
         "components": [
           "LinkedStructureGroup",

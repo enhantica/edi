@@ -23,22 +23,10 @@ expect(/readonly property real paneGap: em\b/.test(qml), "the app's pane gap is 
 // dataset per chart, so the app's dataset highlight has no counterpart there; nor has Find k, which marks peaks for an
 // analysis the report does not run.
 const APP_ONLY = new Set(['ed:curve-highlight-on', 'ed:mark-peaks-off']);
-const reportIcon = new Map([
-  ['ed:legend-shown', 'align-left'],
-  ['ed:hover-details-shown', 'comment-alt'],
-  ['ed:structure', 'layer-group'],
-  ['ed:eraser', 'eraser'],
-  ['ed:background-subtracted', 'chart-area'],
-  ['ed:pan-chart', 'arrows-alt'],
-  ['ed:expand-or-zoom', 'expand'],
-  ['ed:home', 'home'],
-  ['ed:save-an-image', 'camera'],
-]);
 const toolbarQml = readFileSync(new URL('app/qml/Components/ChartToolbar.qml', root), 'utf8');
-const iconReference = expression => expression.match(/"([a-z:-]+)"/)?.[1];
+const iconReferences = expression => [...expression.matchAll(/"([a-z:-]+)"/g)].map(([, icon]) => icon);
 const appButtons = [...toolbarQml.matchAll(/fontIcon: ([^\n]+)\s*\n\s*toolTip: [^\n]*?qsTr\("([^"]+)"\)/g)].map(
-  ([, icon, tip]) => [iconReference(icon), tip]).filter(([icon]) => !APP_ONLY.has(icon))
-  .map(([icon, tip]) => [reportIcon.get(icon) ?? icon, tip]);
+  ([, icon, tip]) => [iconReferences(icon), tip]).filter(([[icon]]) => !APP_ONLY.has(icon));
 expect(appButtons.length === 8, `the app's toolbar has ${appButtons.length} buttons, not the 8 this check knows`);
 // Save image, from its own component: in the app it sits in the main view's corner, shared by every chart (the owner,
 // 2026-11-16); the report, with no main view, keeps it as its toolbar's last button.
@@ -46,14 +34,14 @@ const saveQml = readFileSync(new URL('app/qml/Components/SaveImageButton.qml', r
 const mainViewQml = readFileSync(new URL('app/qml/Components/MainView.qml', root), 'utf8');
 const save = saveQml.match(/fontIcon: ([^\n]+)\s*\n\s*toolTip: [^\n]*?qsTr\("([^"]+)"\)/);
 expect(save && mainViewQml.includes('SaveImageButton {'), "the app's main view has no Save image button");
-if (save) appButtons.push([reportIcon.get(iconReference(save[1])) ?? iconReference(save[1]), save[2]]);
+if (save) appButtons.push([iconReferences(save[1]), save[2]]);
 
 const EM = 16;
 let drawn = null;
 let config = null;
 const element = () => ({ children: [], dataset: {}, style: {}, classList: { add() {} }, attributes: {},
   setAttribute(name, value) { this.attributes[name] = value; }, appendChild(child) { this.children.push(child); },
-  addEventListener() {} });
+  addEventListener(type, handler) { this[type] = handler; } });
 const context = {
   document: { getElementById: () => ({ textContent: '{}' }), querySelectorAll: () => [], readyState: 'complete',
     addEventListener() {}, documentElement: {}, createElement: element },
@@ -88,10 +76,22 @@ expect(config?.displayModeBar === false, "plotly's own toolbar is shown");
 const toolbar = figure.children.find(child => child.className === 'viewer-toolbar');
 expect(toolbar, 'the pattern chart has no toolbar');
 if (toolbar) {
-  const shown = toolbar.children.filter(child => child.className === 'viewer-button')
-    .map(child => [child.dataset.icon, child.title]);
-  expect(JSON.stringify(shown) === JSON.stringify(appButtons),
-    `the toolbar's buttons ${JSON.stringify(shown)} are not the app's ${JSON.stringify(appButtons)}`);
+  const shown = toolbar.children.filter(child => child.className === 'viewer-button');
+  expect(shown.length === appButtons.length, 'the report toolbar has a different button count');
+  for (const [index, [[active, inactive], tip]] of appButtons.entries()) {
+    const button = shown[index];
+    if (!button) continue;
+    const icon = button.attributes['aria-pressed'] === 'false' ? inactive ?? active : active;
+    expect(button.title === tip && button.dataset.icon === icon,
+      `button ${index} uses ${button.dataset.icon} and "${button.title}", expected ${icon} and "${tip}"`);
+    expect(button.innerHTML?.includes('<path '), `button ${index} renders no glyph`);
+    if (inactive) {
+      button.click();
+      expect(button.dataset.icon === (icon === active ? inactive : active),
+        `button ${index} does not switch glyphs when toggled`);
+      button.click();
+    }
+  }
 }
 expect(drawn !== null, 'report.js drew no pattern chart');
 if (drawn) {

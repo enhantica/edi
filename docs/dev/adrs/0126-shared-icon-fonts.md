@@ -25,8 +25,10 @@ builder gives the axes the same height and stroke weight.
 
 The public site renders navigation and text icons through the same glyph map.
 Zensical supplies the SVG container for layout, and its text uses a WOFF2
-font. A drawing change and font rebuild do not require changes to the site
-markup, stylesheet or QML references. The final review’s choices are materialized in the SVG catalogue.
+font. Exported HTML reports draw inline SVG paths generated from the same Solid
+font so their charts can render offline. Rebuilding the icon assets updates
+those paths without editing the report markup, site stylesheet or QML
+references. The final review’s choices are materialized in the SVG catalogue.
 
 The Start rocket sets the height of the visible outline in all three families.
 The font builder centers each drawing and preserves its proportions within
@@ -36,7 +38,8 @@ the 24 drawing units. This follows the sizing principle in the
 The Qt app uses three icon sizes, all defined in `Gui/Style/Sizes.qml`.
 The application bar's workflow tabs use Large, matching the height of the
 former Font Awesome tabs. Standard controls, group headings, status items
-and view tabs use Medium. Disclosure arrows, selector indicators, sidebar
+and view tabs use Medium. Table cells and chart legends use the same Medium
+icons as sidebar headings. Disclosure arrows, selector indicators, sidebar
 pins and dense inline indicators use Small. The fold triangle and group pin
 use normalized Edi glyphs at that size. The feedback strip also uses Edi
 glyphs so all of its choices share a visible height. Each renderer takes the size for

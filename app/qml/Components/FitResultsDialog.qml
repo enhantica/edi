@@ -413,7 +413,6 @@ AppDialog {
                                 IconCell {
                                     width: dialog.structureIconWidth
                                     icon: "ed:structure"
-                                    mediumIcons: true
                                     iconColor: factorHeader.modelData.place >= 0 ? AppColors.structure(factorHeader.modelData.place) : ""
                                 }
                                 EaComponents.ListViewLabel {
@@ -444,7 +443,6 @@ AppDialog {
                     IconCell {
                         horizontalAlignment: Text.AlignHCenter
                         icon: datasetRow.place >= 0 ? "ed:experiment" : ""
-                        mediumIcons: true
                         iconColor: datasetRow.place >= 0 ? AppColors.experiment(datasetRow.place) : ""
                     }
                     EaComponents.ListViewLabel {

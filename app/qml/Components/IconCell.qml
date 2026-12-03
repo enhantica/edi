@@ -14,7 +14,6 @@ Item {
     id: cell
 
     property string icon: ""
-    property alias mediumIcons: iconLine.mediumIcons
     property string iconColor: ""
     property string toolTip: ""
     // What a copy of the cell gives: the word its tooltip names (DataTable.cellText).

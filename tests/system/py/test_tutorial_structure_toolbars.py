@@ -17,6 +17,7 @@ from tests.system.py.test_tutorial_delivered_views import (
 from tests.system.py.test_tutorial_delivered_views import (
     test_every_delivered_view_places_save_image_rightmost_in_its_own_group as check_save_group,
 )
+from tests.system.py.test_tutorial_pattern_toolbar import control_icons, expected_control_icon
 
 
 @pytest.fixture(scope='module')
@@ -49,15 +50,22 @@ def structure_buttons(magnetic):
     for match in re.finditer(r'ChartToolButton\s*\{(.*?)\n\s*\}', source, re.DOTALL):
         body = match[1]
         identity = re.search(r'objectName:\s*"structure.toolbar.([^"]+)"', body)
-        icon = re.search(r'fontIcon:\s*"([^"]+)"', body)
+        icons = control_icons(body)
         tips = re.findall(r'qsTr\("([^"]+)"\)', body)
-        if not identity or not icon or not tips or identity[1] in {'save', 'saveImage'}:
+        if (
+            not identity
+            or not icons
+            or not tips
+            or identity[1] in {'polyhedra', 'save', 'saveImage'}
+        ):
             continue
         if identity[1] == 'moments' and not magnetic:
             continue
         if identity[1] == 'reset':
             result.extend({'icon': None, 'tips': ['View along ' + axis]} for axis in 'abc')
-        result.append({'icon': icon[1], 'tips': tips})
+        if identity[1] == 'projection':
+            icons.reverse()
+        result.append({'icons': icons, 'tips': tips})
     assert result, 'Gate 9: the structure toolbar is read from the independent app QML'
     return result
 
@@ -96,13 +104,13 @@ def test_structure_controls_order_icons_and_magnetic_controls_match_qml(surface,
         assert actual['title'] in expected['tips'], (
             'Gate 9: structure tooltips and control order match the app QML'
         )
-        if expected['icon'] is None:
+        if expected.get('icon', '') is None:
             assert actual['text'].strip() == expected['tips'][0][-1], (
                 'Gate 9: the app axis controls draw their a, b and c letters'
             )
         else:
             icons = svg_documents(BeautifulSoup(actual['html'], 'html.parser'))
-            reference = references[expected['icon']]
+            reference = references[expected_control_icon(actual, expected)]
             assert len(icons) == 1 and svg_identity(icons[0]) == (
                 reference['path_sha256'],
                 reference['viewBox'],

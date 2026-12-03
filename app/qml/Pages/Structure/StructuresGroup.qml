@@ -114,7 +114,6 @@ SideBarGroup {
                     horizontalAlignment: Text.AlignHCenter
                     objectName: `structures.color.${row.index}`
                     icon: "ed:structure"
-                    mediumIcons: true
                     iconColor: AppColors.structure(row.index)
                     toolTip: qsTr("Calculated pattern color")
                 }

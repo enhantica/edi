@@ -235,7 +235,6 @@ SideBarGroup {
                         clip: true
                         IconLine {
                             id: datablockClosed
-                            mediumIcons: true
                             x: EaStyle.Sizes.fontPixelSize * 0.75
                             anchors.verticalCenter: parent.verticalCenter
                             maximumWidth: Math.max(1, parent.width - x - EaStyle.Sizes.fontPixelSize)  // a gap before the arrow
@@ -256,7 +255,6 @@ SideBarGroup {
                             implicitHeight: datablockLine.implicitHeight
                             IconLine {
                                 id: datablockLine
-                                mediumIcons: true
                                 anchors.verticalCenter: parent.verticalCenter
                                 maximumWidth: parent.width
                                 textColor: EaStyle.Colors.themeForeground
@@ -288,7 +286,6 @@ SideBarGroup {
                         clip: true
                         IconLine {
                             id: categoryClosed
-                            mediumIcons: true
                             x: EaStyle.Sizes.fontPixelSize * 0.75
                             anchors.verticalCenter: parent.verticalCenter
                             maximumWidth: Math.max(1, parent.width - x - EaStyle.Sizes.fontPixelSize)  // a gap before the arrow
@@ -308,7 +305,6 @@ SideBarGroup {
                             implicitHeight: categoryLine.implicitHeight
                             IconLine {
                                 id: categoryLine
-                                mediumIcons: true
                                 anchors.verticalCenter: parent.verticalCenter
                                 maximumWidth: parent.width
                                 textColor: EaStyle.Colors.themeForeground
@@ -880,7 +876,6 @@ SideBarGroup {
 
                     IconLine {
                         id: nameLine
-                        mediumIcons: true
                         x: AppSizes.tableCellMargin
                         anchors.verticalCenter: parent.verticalCenter
                         maximumWidth: Math.max(1, parent.width - 2 * AppSizes.tableCellMargin)

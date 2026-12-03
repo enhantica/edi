@@ -55,7 +55,7 @@ QtObject {
             "geom_bond": "ed:bonds",
             "instrument": "ed:instrument",
             "joint_fit": "ed:joint-fit-weights",
-            "linked_structure": "ed:link-or-open-a-url",
+            "linked_structure": "ed:structure",
             "magnetic_form_factor": "ed:magnetic-form-factors",
             "metadata": "ed:project",
             "minimizer": "ed:minimizer",

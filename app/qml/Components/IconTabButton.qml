@@ -40,7 +40,6 @@ EaElements.TabButton {
         IconLine {
             id: title
             anchors.centerIn: parent
-            mediumIcons: true
             spacing: tab.spacing
             textColor: tab.foregroundColor()
             segments: tab.iconOnly && tab.fontIcon !== "" ? tab.titleSegments().slice(0, 1) : tab.titleSegments()

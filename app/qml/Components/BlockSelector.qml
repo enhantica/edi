@@ -96,7 +96,7 @@ Row {
                 const piece = line[at];
                 const gap = EaStyle.Sizes.fontPixelSize * 0.5;
                 const advance = text => lineMetrics.advanceWidth(text);
-                const others = line.reduce((sum, each) => sum + (each === piece ? 0 : gap + (each.icon !== undefined ? EaStyle.Sizes.smallIconPixelSize * 1.25 : advance(each.text ?? ""))), 0);
+                const others = line.reduce((sum, each) => sum + (each === piece ? 0 : gap + (each.icon !== undefined ? EaStyle.Sizes.mediumIconPixelSize * 1.25 : advance(each.text ?? ""))), 0);
                 const file = parts[1].length > 12 ? Math.min(advance(parts[1]), advance(parts[1].slice(0, 6) + "…" + parts[1].slice(-6))) : advance(parts[1]);
                 const need = () => others + file + (parts.length - 1) * (2 * gap + advance("·")) + parts.reduce((sum, part, n) => sum + (n === 1 ? 0 : advance(part)), 0);
                 while (parts.length > 2 && need() > room)

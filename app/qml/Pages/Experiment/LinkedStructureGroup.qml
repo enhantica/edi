@@ -95,7 +95,6 @@ Column {
                 horizontalAlignment: Text.AlignHCenter
                 objectName: `linkedStructure.color.${row.index}`
                 icon: ParameterNames.categoryIcon("linked_structure", "")
-                mediumIcons: true
                 iconColor: AppColors.structure(row.colorIndex)
                 toolTip: qsTr("Calculated pattern color")
             }

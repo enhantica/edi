@@ -127,7 +127,6 @@ Column {
 
                         IconLine {
                             id: typeLine
-                            mediumIcons: true
                             objectName: `atomSite.icon.${row.index}`
                             anchors.verticalCenter: parent.verticalCenter
                             segments: [
@@ -156,7 +155,6 @@ Column {
                         hoverEnabled: typeBox.hoverEnabled
                         text: modelData
                         contentItem: IconLine {
-                            mediumIcons: true
                             segments: [
                                 {
                                     "icon": row.fractX ? ParameterNames.categoryIcon(row.fractX.category, row.fractX.categoryIcon) : "",

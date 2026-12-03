@@ -135,7 +135,7 @@ def test_bragg_structure_labels_have_the_app_structure_icon_and_colour(surface, 
     references = json.loads((ROOT / 'tests/fixtures/tutorial_cases/glyphs.json').read_text())[
         'toolbar'
     ]
-    reference = references['layer-group']
+    reference = references['ed:structure']
     expected_icon = (reference['path_sha256'], reference['viewBox'])
     colour = next(
         row['light'] for row in REFERENCE['styles'] if row['key'] == REFERENCE['tick']['style']
@@ -263,7 +263,7 @@ def test_every_delivered_view_places_save_image_rightmost_in_its_own_group(
         )
         reference = json.loads((ROOT / 'tests/fixtures/tutorial_cases/glyphs.json').read_text())[
             'toolbar'
-        ]['camera']
+        ]['ed:save-an-image']
         icons = svg_documents(BeautifulSoup(save['html'], 'html.parser'))
         assert len(icons) == 1 and svg_identity(icons[0]) == (
             reference['path_sha256'],

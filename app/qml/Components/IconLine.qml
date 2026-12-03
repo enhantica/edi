@@ -25,8 +25,7 @@ Item {
     // piece's text is styled text (coloured spans in one label, spaced as the text itself).
     property var segments: []
     property real pixelSize: EaStyle.Sizes.fontPixelSize
-    property bool mediumIcons: false
-    readonly property int iconPixelSize: mediumIcons ? EaStyle.Sizes.mediumIconPixelSize : EaStyle.Sizes.smallIconPixelSize
+    readonly property int iconPixelSize: EaStyle.Sizes.mediumIconPixelSize
     property color textColor: EaStyle.Colors.themeForeground
     property real spacing: pixelSize * 0.5
     // A width the line must not exceed (0: none): the piece marked `elides`, else the last, is then elided, by

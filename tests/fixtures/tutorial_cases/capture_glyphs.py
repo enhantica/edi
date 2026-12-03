@@ -16,11 +16,12 @@ ROOT = Path(__file__).resolve().parents[3]
 
 def main():
     path = ROOT / 'website/surfaces/docs/assets/gui-icons/fontawesome-5-solid.otf'
-    font = TTFont(path)
-    glyph_set = font.getGlyphSet()
+    edi_path = ROOT / 'app/resources/fonts/Icons/ed-solid.ttf'
+    stock, edi = TTFont(path), TTFont(edi_path)
     registry = json.loads((ROOT / 'app/examples/tags.json').read_text())['tags']
 
-    def reference(name):
+    def reference(font, name):
+        glyph_set = font.getGlyphSet()
         pen = SVGPathPen(glyph_set)
         glyph_set[name].draw(TransformPen(pen, (1, 0, 0, -1, 0, font['hhea'].ascent)))
         return {
@@ -29,30 +30,34 @@ def main():
         }
 
     glyphs = {}
+    edi_map, stock_map = edi.getBestCmap(), stock.getBestCmap()
     for values in registry.values():
         for tag in values.values():
             if not tag['glyph']:
                 continue
             codepoint = ord(tag['glyph'])
-            name = font.getBestCmap()[codepoint]
-            glyphs[str(codepoint)] = reference(name)
+            font, cmap = (edi, edi_map) if codepoint in edi_map else (stock, stock_map)
+            glyphs[str(codepoint)] = reference(font, cmap[codepoint])
     toolbar = '\n'.join(
         (ROOT / 'app/qml/Components' / name).read_text()
-        for name in ['ChartToolbar.qml', 'StructureToolbar.qml']
+        for name in ['ChartToolbar.qml', 'StructureToolbar.qml', 'SaveImageButton.qml']
     )
     toolbar_names = sorted(
-        set(re.findall(r'fontIcon:\s*"([^"]+)"', toolbar)) | {'camera', 'magnet'}
+        set(re.findall(r'"(ed:[a-z-]+)"', toolbar))
+        | {'ed:structure', 'ed:magnetic-form-factors', 'ed:atom-sites'}
     )
     Path(__file__).with_name('glyphs.json').write_text(
         json.dumps(
             {
                 'source': (
-                    'Font Awesome Free Solid 5.15.4, shared app/site font; '
+                    'EasyDiffraction Solid and Font Awesome Free Solid 5.15.4; '
                     'glyph outlines are the reference, not a regression capture'
                 ),
                 'font_sha256': hashlib.sha256(path.read_bytes()).hexdigest(),
                 'glyphs': glyphs,
-                'toolbar': {name: reference(name) for name in toolbar_names},
+                'toolbar': {
+                    name: reference(edi, name.replace(':', '.')) for name in toolbar_names
+                },
             },
             indent=2,
         )

@@ -485,7 +485,7 @@ def icon_size_findings() -> list[str]:
                 and size
                 and size[1] == 'isIcon ? line.iconPixelSize : line.pixelSize'
                 and (line_size := line_icon_size.search(text))
-                and shared_size.fullmatch(line_size[1])
+                and line_size[1] == 'EaStyle.Sizes.mediumIconPixelSize'
             ):
                 continue
             line = text.count('\n', 0, match.start()) + 1

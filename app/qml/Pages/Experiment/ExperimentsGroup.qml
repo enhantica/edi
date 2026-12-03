@@ -330,7 +330,6 @@ SideBarGroup {
                     objectName: `experiments.color.${row.index}`
                     // A scan's or a series' rows too, each in its colour as the selectors show it (the owner, 2026-11-17).
                     icon: "ed:experiment"
-                    mediumIcons: true
                     iconColor: AppColors.experiment(row.index)
                     toolTip: qsTr("Measured pattern color")
                 }

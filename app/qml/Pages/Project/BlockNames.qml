@@ -40,7 +40,6 @@ Column {
         model: names.shown
         delegate: IconLine {
             id: entry
-            mediumIcons: true
 
             required property int modelData
 

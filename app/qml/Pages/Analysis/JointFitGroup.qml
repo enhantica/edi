@@ -66,7 +66,6 @@ DataTable {
             horizontalAlignment: Text.AlignHCenter
             objectName: `jointFit.color.${row.index}`
             icon: "ed:experiment"
-            mediumIcons: true
             iconColor: AppColors.experiment(row.index)
             toolTip: qsTr("Measured pattern color")
         }
