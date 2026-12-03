@@ -60,7 +60,7 @@
         },
         {
           "title": "Open the saved fit results",
-          "text": "Click **Success** in the status bar to see the saved fit. If you see **Outdated** or the result is missing, have the assistant finish and save the fit, then open its output folder again.",
+          "text": "Click **Success** in the status bar to see the saved fit. If the result is missing, have the assistant finish and save the fit, then open its output folder again.",
           "page": "analysis",
           "target": "statusBar.fit.outcome",
           "check": "results-open"
