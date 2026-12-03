@@ -27,6 +27,8 @@ jobs:
         run: |
           pixi run --manifest-path tools/installer/pixi.toml python - <<'PY'
           import json
+          import os
+          import shutil
           from pathlib import Path
           import sys
 
@@ -34,7 +36,7 @@ jobs:
           import package
 
           root = Path("build/font-installer")
-          manifests = list(root.rglob("installer.json"))
+          manifests = list(root.rglob("offline-installer.json"))
           if len(manifests) != 1:
               raise SystemExit(f"Expected one installer manifest, found {len(manifests)}")
           metadata = json.loads(manifests[0].read_text())
@@ -44,6 +46,12 @@ jobs:
           installer = manifests[0].parent / download
           if not installer.is_file():
               raise SystemExit("The qualified installer download is absent")
+
+          qualification = Path("build/font-offline")
+          qualification.mkdir()
+          os.link(installer, qualification / download)
+          shutil.copyfile(manifests[0], qualification / "installer.json")
+          installer = qualification / download
 
           clean_environment = package.clean_environment
 
