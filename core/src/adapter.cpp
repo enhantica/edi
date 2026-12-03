@@ -8755,6 +8755,12 @@ CalculationResult calculate(WorkSnapshot& snapshot, const work::CancelToken& tok
         result.kept = true;
         return result;
     }
+    const auto& experiments = snapshot.project.experiments;
+    std::vector<std::pair<std::uint64_t, std::uint64_t>> previous_estimates;
+    previous_estimates.reserve(experiments.size());
+    for (const auto& bank : experiments) {
+        previous_estimates.emplace_back(bank->background_estimate_inputs, bank->background_estimate_points);
+    }
     std::string refusal;
     try {
         snapshot.project.calculate();
@@ -8770,7 +8776,15 @@ CalculationResult calculate(WorkSnapshot& snapshot, const work::CancelToken& tok
         result.cancelled = true;
         return result;
     }
-    return stage_computed(snapshot.project, std::move(result.stamps), std::move(refusal));
+    result = stage_computed(snapshot.project, std::move(result.stamps), std::move(refusal));
+    for (std::size_t index = 0; index < experiments.size(); ++index) {
+        const auto& bank = *experiments[index];
+        const auto [inputs, points] = previous_estimates[index];
+        if (bank.background_estimate_inputs != inputs || bank.background_estimate_points != points) {
+            result.backgrounds.push_back({index, inputs, points, capture_background(bank)});
+        }
+    }
+    return result;
 }
 
 namespace {
@@ -8940,6 +8954,19 @@ PublishOutcome publish(Project& live, CalculationResult&& result) {
             !live.experiments[index]->reflections.has_value()) {
             return PublishOutcome::Superseded;
         }
+    }
+    for (const auto& update : result.backgrounds) {
+        if (update.experiment >= banks) {
+            return PublishOutcome::Superseded;
+        }
+        const auto& bank = *live.experiments[update.experiment];
+        if (bank.background_estimate_inputs != update.previous_inputs ||
+            bank.background_estimate_points != update.previous_points) {
+            return PublishOutcome::Superseded;
+        }
+    }
+    for (const auto& update : result.backgrounds) {
+        restore_background(*live.experiments[update.experiment], update.estimate);
     }
     // --- the dependents the calculation completed (edi ADR-0024) --------------------------------
     // A relation edited before the snapshot leaves the live dependents behind the copy the arrays were

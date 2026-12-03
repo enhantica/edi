@@ -10,6 +10,7 @@
 #include <string>
 #include <vector>
 
+#include "edi/background_estimate.hpp"
 #include "edi/model.hpp"
 #include "edi/worker.hpp"
 
@@ -58,6 +59,13 @@ struct WorkSnapshot {
 
 // What one calculation produced, for `publish`.
 struct CalculationResult {
+    struct BackgroundUpdate {
+        std::size_t experiment;
+        std::uint64_t previous_inputs;
+        std::uint64_t previous_points;
+        BackgroundState estimate;
+    };
+
     WorkStamps stamps;
     // The job's token was set before or during the calculation: nothing was staged.
     bool cancelled = false;
@@ -75,6 +83,8 @@ struct CalculationResult {
     // Each dependent's value as the calculation completed it, by unique name (edi ADR-0024): publish
     // writes them with the arrays they were calculated from.
     std::vector<std::pair<std::string, double>> completed;
+    // Auto estimates made on the working copy before the pattern calculation.
+    std::vector<BackgroundUpdate> backgrounds;
 };
 
 enum class PublishOutcome : std::uint8_t {
