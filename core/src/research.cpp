@@ -374,7 +374,8 @@ std::vector<Hit> search(const Catalogue& catalogue, std::string_view query, std:
         if (snippet.size() > 240) {
             auto cut = std::size_t{237};
             while (cut > 0 && (static_cast<unsigned char>(snippet[cut]) & 0xc0) == 0x80) --cut;
-            snippet = snippet.substr(0, cut) + "...";
+            snippet.resize(cut);
+            snippet += "...";
         }
         hits.push_back({source.id, source.group, source.title, source.url, snippet, score});
     }
