@@ -561,9 +561,10 @@ successors:
         step: step-06
         action: Select the Co1 moment in Evolution.
       report:
-        lesson: '6.7'
-        step: step-07
-        action: Locate the loss of magnetic order.
+        # Lesson 3.4 teaches reporting with the LBCO fit.
+        lesson: '3.4'
+        step: step-05
+        action: Open the Report page or look at the report settings.
       inspect-the-scan-views:
         guide: application/analysis/#inspect-scan-views
     overview:
@@ -694,12 +695,13 @@ successors:
         action: Compare it with the earlier manual-tie fit.
       scales-every-site-isotropic:
         lesson: '6.4'
-        step: step-08
-        action: Compare it with the earlier manual-tie fit.
+        step: step-09
+        action: Check a Shared scale against a hand-written constraint.
       isotropic-displacements:
-        lesson: '6.4'
-        step: step-08
-        action: Compare it with the earlier manual-tie fit.
+        # The isotropic comparison uses Y₂O₃ and LBCO rather than the former SENJU fit.
+        lesson: '2.4'
+        step: step-05
+        action: Compare with an isotropic site in LBCO.
       positions:
         # The former SENJU position and displacement fits have no equivalent exercise on the same banks.
         lesson: '2.3'
