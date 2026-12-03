@@ -100,6 +100,13 @@ Once the tool was replaced, it still showed the old release's pages, which the f
    the Maintenance Tool and the app"); no legacy `testing.json` is written, since no 2026.11.x app takes test builds. The alias is only a name in the feed: the Maintenance Tool still updates by content checksum
    (point 4).
 
+   The installation's choice lives in `update-channel.ini` beside the Maintenance Tool. Its `channel` setting uses
+   atomic Qt writes. Both readers can read the legacy `update-channel.txt` until the app component imports it
+   before its old archive is removed. The previous archive owned the text file and its uninstall operation
+   could erase the choice during a component update. A new installation seeds the channel once.
+   The app watches the installation files and rereads the choice before a check and before applying a reply.
+   A changed choice discards the old offer and aborts a pending request before checking the selected feed.
+
 ## Consequences
 
 - Once edi-download writes both feeds, copies of 2026.11.x see the update in their own app: it finds 2026.11.32 in the

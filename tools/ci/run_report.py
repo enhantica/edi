@@ -8,11 +8,11 @@ Reads the run's jobs from GitHub (GITHUB_TOKEN, GITHUB_REPOSITORY, GITHUB_RUN_ID
 GITHUB_RUN_ATTEMPT by default), writes a Markdown table to the job summary and prints the failures.
 It exits 1 when any other job of the run failed, timed out or was cancelled, so the run's last job
 names every red at once. An advisory job's red is listed but fails nothing. The report job itself
-is still running and is left out by its name. With --platform, only that platform's build, test and
-static jobs are read: the platform's own report (ADR-0121). With --ran, it checks one test step
-instead: green in at least one of the platform's jobs and red in none, since a shard runs it only
-when ci_shard.py gave it that step. An --app step may be skipped everywhere when the build job says
-no app input changed.
+is still running and is left out by its name. The platform report reads its build, test and static
+jobs, including the combined WebAssembly build and browser checks (ADR-0121). With --ran the
+script checks one test step instead: green in at least one of the platform's jobs and red in none,
+since a shard runs it only when ci_shard.py gave it that step. An --app step may be skipped
+everywhere when the build job says no app input changed.
 """
 
 from __future__ import annotations
@@ -31,7 +31,9 @@ STAGES = ('build', 'test', 'static')
 
 
 def on_platform(name: str, platform: str) -> bool:
-    """Whether a job is the platform's build, test or static job, as `test · Linux · 1/4`."""
+    """Whether a job builds or checks the named platform."""
+    if platform == 'WebAssembly' and name == 'app · WebAssembly':
+        return True
     parts = name.split(' · ')
     return len(parts) >= 2 and parts[0] in STAGES and parts[1] == platform
 

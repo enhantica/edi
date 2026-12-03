@@ -785,27 +785,7 @@ jobs:
         with:
           pattern: installer-{Linux,macOS,Windows}-${{ github.run_attempt }}
           path: preview-delivery
-      - name: Require Gatekeeper acceptance of the recovered attempt
-        if: inputs.preview_run != ''
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PREVIEW_RUN: ${{ inputs.preview_run }}
-          PYTHONPATH: tools/release
-        shell: bash
-        run: |
-          python3 - <<'PYTHON'
-          import os
-          from preview import api, qualified_run
-
-          repo = os.environ['GITHUB_REPOSITORY']
-          run = int(os.environ['PREVIEW_RUN'])
-          _, _, attempt = qualified_run(repo, os.environ['GITHUB_REF_NAME'], run)
-          jobs = api(repo, f'actions/runs/{run}/attempts/{attempt}/jobs?per_page=100')['jobs']
-          proof = [job['conclusion'] for job in jobs if job['name'] == 'Assess the qualified macOS test build']
-          if proof != ['success']:
-              raise SystemExit('The recovered installer attempt has no successful Gatekeeper assessment')
-          PYTHON
-      - name: Recover qualified preview repositories and identities
+      - name: Recover repositories and identities from one Gatekeeper-qualified attempt
         if: inputs.preview_run != ''
         env:
           GH_TOKEN: ${{ github.token }}
@@ -813,23 +793,9 @@ jobs:
         shell: bash
         run: |
           python3 tools/release/preview.py --repo "$GITHUB_REPOSITORY" --branch "$GITHUB_REF_NAME" \
-            --run "$PREVIEW_RUN" --output preview
+            --run "$PREVIEW_RUN" --output preview --publication
           mv preview/components components
-          python3 tools/release/preview.py --repo "$GITHUB_REPOSITORY" --branch "$GITHUB_REF_NAME" \
-            --run "$PREVIEW_RUN" --output preview-delivery --deliveries
-      - name: Require the selected platforms from one successful attempt
-        shell: bash
-        run: |
-          python3 - <<'PYTHON'
-          from pathlib import Path
-          root = Path('components/testing')
-          expected = {'linux-x86_64', 'macos-arm64', 'windows-x86_64'}
-          if not root.is_dir() or {item.name for item in root.iterdir()} != expected:
-              raise RuntimeError('Publish requires all platforms from one complete successful attempt; rerun all jobs')
-          for platform in expected:
-              if not (root / platform / 'Updates.xml').is_file():
-                  raise RuntimeError('Platform repository metadata is missing')
-          PYTHON
+          mv preview/deliveries preview-delivery
       # Each archive this build changed, the indexes and the record; an unchanged component keeps the files of the
       # newer of the latest release and the latest test build (edi ADR-0111).
       - name: Stage the test build
@@ -841,7 +807,7 @@ jobs:
         run: |
           version=$(python3 tools/release/test_build.py --repo "$GITHUB_REPOSITORY" --components components \
             --deliveries preview-delivery --output test-build | python3 -c 'import json,sys; print(json.load(sys.stdin)["version"])')
-          # The shared counter gives each number to one repository: a release holding it is a fault.
+          # A test-build tag must not also name a published release in edi.
           if gh release view "v$version" --repo "$GITHUB_REPOSITORY" --json isDraft --jq 'select(.isDraft | not)' | grep -q .; then
             echo "::error::v$version is already an edi release"; exit 1
           fi
@@ -850,6 +816,17 @@ jobs:
             commit=$(cat preview-delivery/commit)
           fi
           printf 'version=%s\ncommit=%s\n' "$version" "$commit" >> "$GITHUB_OUTPUT"
+      - name: Verify an existing test-build pre-release before resuming
+        id: existing
+        env:
+          GH_TOKEN: ${{ secrets.GH_API_PERSONAL_ACCESS_TOKEN }}
+          VERSION: ${{ steps.stage.outputs.version }}
+          EDI_COMMIT: ${{ steps.stage.outputs.commit }}
+        shell: bash
+        run: |
+          python3 tools/release/test_build.py --check-published test-build/release \
+            --version "$VERSION" --commit "$EDI_COMMIT" | \
+            jq -r '"published=\(.published)\nnotes=\(.notes)"' >> "$GITHUB_OUTPUT"
       - name: The pinned crysta commit
         id: crysta
         shell: bash
@@ -872,20 +849,14 @@ jobs:
       - name: Check every file that is published
         run: python3 tools/ci/stored_source.py --receipt source-checks test-build/release
       - name: Publish the pre-release
+        if: steps.existing.outputs.published == 'false'
         env:
           GH_TOKEN: ${{ secrets.GH_API_PERSONAL_ACCESS_TOKEN }}
           VERSION: ${{ steps.stage.outputs.version }}
-          EDI_COMMIT: ${{ steps.stage.outputs.commit }}
+          NOTES: ${{ steps.existing.outputs.notes }}
         run: >-
           gh release create "v$VERSION" --repo enhantica/edi-test-builds --prerelease --latest=false
-          --title "Test build $VERSION" --notes "Test build of edi $EDI_COMMIT, offered to installations
-          that include test builds." test-build/release/*
-      # Kept: every test build the new index still names, and the newest two (edi ADR-0071).
-      - name: Prune old test builds
-        env:
-          GH_TOKEN: ${{ secrets.GH_API_PERSONAL_ACCESS_TOKEN }}
-          PYTHONPATH: tools/release
-        run: python3 tools/release/test_build.py --prune test-build/release/components.json
+          --title "Test build $VERSION" --notes "$NOTES" test-build/release/*
       # The download host serves the new test build's indexes and feed once edi-download rebuilds it.
       - name: Rebuild the download site
         continue-on-error: true
