@@ -52,15 +52,6 @@ AppDialog {
     }
     // The refusals of the typed values, each named by its field's title when there are several fields.
     readonly property string essentialsRefusal: essentials.filter(e => (essentialRefusals[e.item] ?? "") !== "").map(e => essentials.length > 1 ? `${Session.label(e.item)}: ${essentialRefusals[e.item]}` : essentialRefusals[e.item]).join("\n")
-    // The files the values are for, when the batch has others that know them.
-    readonly property var essentialFiles: {
-        const files = [];
-        for (const value of essentials)
-            for (const file of value.files ?? [])
-                if (!files.includes(file))
-                    files.push(file);
-        return files;
-    }
 
     // The detected regions, per file, added as found: the data is not shown here, so they are changed in the sidebar's
     // Excluded regions group (the owner, 2026-12-03).
@@ -160,13 +151,8 @@ AppDialog {
         spacing: EaStyle.Sizes.fontPixelSize * 0.5
 
         // The values the files cannot supply, first (ADR-0117 §1), for the experiments that lack them: one row of the
-        // sidebar's fields, title above and unit inside, sharing the row equally from the check boxes' left edge.
-        EaElements.Label {
-            visible: dialog.essentials.length > 0
-            width: column.width
-            wrapMode: Text.Wrap
-            text: dialog.essentialFiles.length > 0 && (dialog.question.files ?? []).length > 1 ? qsTr("Check the following essential parameters for %1:").arg(dialog.essentialFiles.join(", ")) : qsTr("Check the following essential parameters:")
-        }
+        // sidebar's fields, title above and unit inside, sharing the row equally from the check boxes' left edge, with no
+        // heading above it (the owner, 2026-12-03).
         Row {
             id: essentialRow
 
