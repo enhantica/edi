@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import QtQuick
+import QtQuick.Controls
 import QtQuick.Layouts
 import QtTest
 import EasyApplication.Gui.Style as EaStyle
@@ -21,6 +22,7 @@ TestCase {
             height: 474
             leftPadding: 14
             rightPadding: 14
+            standardButtons: Dialog.Ok
 
             Item {
                 objectName: "test.resultsList"
@@ -59,14 +61,26 @@ TestCase {
     }
 
     function cleanup() {
-        if (panel.opened) {
-            panel.stop();
-            tryVerify(() => !panel.opened);
-        }
+        closeTutorial();
         Session.closeProject();
         AppState.open(AppState.Page.Home);
         window.width = 1440;
         window.height = 900;
+    }
+
+    function closeTutorial() {
+        if (panel.opened)
+            panel.stop();
+        tryVerify(() => !panel.visible && panel.tutorial === null && !Session.hasProjectSetAside);
+    }
+
+    function openTiedProject() {
+        verify(Session.openProject(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_lbco-hrpt/project")), Session.lastError);
+        const constraints = Session.project.analysis.constraints;
+        compare(constraints.rowCount(), 1);
+        // Both Ba and La are visible in Parameters after the lesson removes the saved tie.
+        constraints.remove(0);
+        tryVerify(() => constraints.rowCount() === 0 && Session.project.readyForEdit());
     }
 
     function cleanupTestCase() {
@@ -225,6 +239,59 @@ TestCase {
         dialog.destroy();
     }
 
+    function test_standard_footer_button_has_room_for_a_fixed_arrow() {
+        window.width = 1024;
+        window.height = 700;
+        panel.begin({
+            id: "test-results-footer",
+            title: "Fit results",
+            steps: [
+                {
+                    title: "Read the fit results",
+                    text: "Find the fitted values in the results dialog.",
+                    target: "",
+                    page: "home",
+                    check: ""
+                }
+            ]
+        }, false);
+        tryVerify(() => panel.opened && !panel.settling);
+        const dialog = resultsDialog.createObject(window);
+        dialog.open();
+        tryVerify(() => dialog.opened);
+        const ok = dialog.standardButton(Dialog.Ok);
+        verify(ok);
+        const popup = panel.popupOf(ok);
+        verify(popup);
+        const originalPadding = dialog.footer.rightPadding;
+        const right = item => {
+            const rect = ItemLocator.visibleRect(item);
+            return rect.x + rect.width;
+        };
+        verify(right(popup) - right(ok) > panel.arrowReach + panel.arrowTipTolerance);
+        const clear = () => [
+                {
+                    rect: ItemLocator.visibleRect(popup),
+                    popup
+                }
+            ];
+        verify(panel.makeSpaceBesideDialog(popup, ItemLocator.visibleRect(ok), ItemLocator.visibleRect(popup), clear(), ok));
+        tryVerify(() => right(popup) - right(ok) < panel.arrowReach);
+        const place = () => panel.choosePlacement({
+                rect: ItemLocator.visibleRect(ok)
+            }, ["right"], clear(), [], [], 12 * panel.instructionSize, 120, false);
+        if (!place())
+            verify(panel.makeSpaceBesideDialog(popup, ItemLocator.visibleRect(ok), ItemLocator.visibleRect(popup), clear(), ok));
+        tryVerify(() => place() !== null);
+        const placement = place();
+        compare(placement.anchor, panel.edgeMidpoint(ItemLocator.visibleRect(ok), "right"));
+        verify(!panel.intersects(Qt.rect(placement.x, placement.y, 12 * panel.instructionSize, 120), ItemLocator.visibleRect(popup)));
+        panel.releaseDockedDialog();
+        tryCompare(dialog.footer, "rightPadding", originalPadding);
+        dialog.close();
+        dialog.destroy();
+    }
+
     function test_facing_edges_data() {
         return [
             {
@@ -282,7 +349,8 @@ TestCase {
     }
 
     function test_arrow_centre_and_clamp() {
-        const panel = findChild(window, "tutorialPanel");
+        tryCompare(panel.parent, "width", 1440);
+        tryCompare(panel.parent, "height", 900);
         const target = Qt.rect(350, 180, 40, 30);
         const clear = [
             {
@@ -320,13 +388,14 @@ TestCase {
     }
 
     function test_visible_frames_and_painted_arrow() {
-        verify(Session.openProject(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_lbco-hrpt/project")), Session.lastError);
+        openTiedProject();
         const panel = findChild(window, "tutorialPanel");
         const lesson = ApplicationInfo.tutorials().find(entry => entry.id === "lesson-3.5");
         verify(lesson);
         const ba = lesson.steps.find(step => step.target === "parameters.free@structure.atom_sites.Ba.adp_iso");
         const alias = lesson.steps.find(step => step.target === "alias.parameter.1");
-        verify(ba && alias);
+        const category = lesson.steps.find(step => step.check === "pick:parameters.category=Atomic displacement");
+        verify(ba && alias && category);
         const stepFor = (target, page, tab) => ({
                     title: "Inspect the control",
                     text: "Find the highlighted control.",
@@ -336,14 +405,19 @@ TestCase {
                     check: ""
                 });
 
-        function show(step) {
+        function show(step, setup = null) {
+            const inspect = stepFor(step.target, step.page, step.tab);
             panel.begin({
                 id: "test-visible-frame",
                 title: "Control outline",
                 completion: [],
-                steps: [stepFor(step.target, step.page, step.tab)]
+                steps: setup ? [setup, inspect] : [inspect]
             }, false);
-            tryVerify(() => panel.placedTarget && panel.outlineBox?.visible && panel.opacity === 1 && !panel.settling, 15000, step.target);
+            if (setup) {
+                tryVerify(() => panel.placedTarget?.objectName === setup.target && !panel.settling);
+                panel.forward();
+            }
+            tryVerify(() => panel.current.target === step.target && panel.placedTarget && panel.outlineBox?.visible && panel.opacity === 1 && !panel.settling, 15000, step.target);
             return panel.placedTarget;
         }
         function verifyOutline(frame) {
@@ -353,11 +427,6 @@ TestCase {
             compare(panel.outlineBox.radius, Math.min(frame.radius ?? 0, expected.width / 2, expected.height / 2));
             return expected;
         }
-        function finish() {
-            panel.stop();
-            tryVerify(() => !panel.opened);
-        }
-
         const button = show(stepFor("appBar.button.preferences", "analysis", ""));
         compare(button.objectName, "appBar.button.preferences");
         verifyOutline(button.background);
@@ -368,19 +437,19 @@ TestCase {
         verify(arrow?.tip);
         fuzzyCompare(Math.abs(arrow.tip.y - arrow.base0.y), 0.9 * EaStyle.Sizes.fontPixelSize, 0.01);
         fuzzyCompare(Math.abs(arrow.base1.x - arrow.base0.x), 1.2 * EaStyle.Sizes.fontPixelSize, 0.01);
-        finish();
+        closeTutorial();
 
-        const checkbox = show(ba);
+        const checkbox = show(ba, category);
         verify(checkbox.objectName.startsWith("parameters.free."));
         verify(checkbox.indicator !== checkbox);
         verifyOutline(checkbox.indicator);
-        finish();
+        closeTutorial();
 
         const switchBox = show(stepFor("structure.appearance.labels", "structure", "extras"));
         compare(switchBox.objectName, "structure.appearance.labels");
         verify(switchBox.width > switchBox.indicator.width);
         verifyOutline(switchBox.indicator);
-        finish();
+        closeTutorial();
 
         const combo = show(alias);
         compare(combo.objectName, "alias.parameter.1");
@@ -392,7 +461,8 @@ TestCase {
             const r = ItemLocator.visibleRect(part);
             const inner = ItemLocator.sceneRect(panel.outlineBox);
             verify(r.width > 0 && r.height > 0);
-            verify(r.x >= inner.x + 2 && r.x + r.width <= inner.x + inner.width - 2);
+            const border = panel.outlineBox.border.width;
+            verify(r.x >= inner.x + border && r.x + r.width <= inner.x + inner.width - border);
         }
     }
 
@@ -441,10 +511,11 @@ TestCase {
     function test_lesson_35_keeps_the_reading_controls_clear(data) {
         window.width = data.width;
         window.height = data.height;
-        verify(Session.openProject(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_lbco-hrpt/project")), Session.lastError);
+        openTiedProject();
         const lesson = ApplicationInfo.tutorials().find(entry => entry.id === "lesson-3.5");
-        const category = lesson.steps.find(card => card.title === "Show the Atomic displacement parameters");
-        const freeBa = lesson.steps.find(card => card.title === "Free Ba B iso");
+        const category = lesson.steps.find(step => step.check === "pick:parameters.category=Atomic displacement");
+        const freeBa = lesson.steps.find(step => step.target === "parameters.free@structure.atom_sites.Ba.adp_iso");
+        verify(category && freeBa);
         panel.begin({
             id: lesson.id,
             title: lesson.title,
@@ -455,14 +526,14 @@ TestCase {
         tryVerify(() => panel.shownStep === 1 && !panel.settling);
         const rows = ["Ba", "La"].map(atom => "parameters.row@structure.atom_sites." + atom + ".adp_iso");
         verifyReadingControls(rows);
-        panel.stop();
-        tryVerify(() => !panel.opened);
+        closeTutorial();
 
         const aliases = Session.project.analysis.aliases;
         for (let count = aliases.rowCount(); count < 2; ++count)
             aliases.append();
         verify(aliases.rowCount() >= 2);
-        const pickBa = lesson.steps.find(card => card.title === "Pick Ba B iso for alias 2");
+        const pickBa = lesson.steps.find(step => step.target === "alias.parameter.1");
+        verify(pickBa);
         panel.begin({
             id: lesson.id,
             title: lesson.title,
@@ -496,6 +567,8 @@ TestCase {
 
     function test_real_action_and_return_to_target_page_keep_card_visible() {
         const lesson = ApplicationInfo.tutorials().find(entry => entry.id === "lesson-2.4");
+        verify(lesson);
+        tryVerify(() => panel.tutorial === null && !Session.hasProjectSetAside);
         AppState.tutorialRequested(lesson);
         tryVerify(() => panel.opened && !panel.settling);
         panel.forward();

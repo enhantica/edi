@@ -1953,7 +1953,12 @@ Popup {
         case "web-row":
             {
                 const [sourceKind, id] = subject.split(":");
-                return panel.searchedFor(sourceKind, id) ? qsTr("Click the highlighted result row to load it.") : panel.waitReason("web-search:" + subject);
+                if (panel.searchedFor(sourceKind, id))
+                    return qsTr("Click the highlighted result row to load it.");
+                const dialog = panel.onlineDialog();
+                if (!dialog)
+                    return panel.waitReason("web-dialog:" + sourceKind);
+                return dialog.search.busy ? qsTr("Wait for the search to finish.") : qsTr("Search for the entry named in this step first.");
             }
         case "menu":
             {
@@ -2823,6 +2828,7 @@ Popup {
     function releaseDockedDialog() {
         if (dockedDialog) {
             dockedDialog.tutorialX = NaN;
+            dockedDialog.tutorialFooterAtEdge = false;
             dockedDialog.clearTutorialSpace?.();
         }
         dockedDialog = null;
@@ -2953,7 +2959,8 @@ Popup {
 
     function makeSpaceBesideDialog(popup, rect, dialogRect, controls, item = null) {
         const owner = panel.dialogOwner(popup) as AppDialog;
-        if (!owner || panel.dockedDialog === owner)
+        const alreadyDocked = panel.dockedDialog === owner;
+        if (!owner || (alreadyDocked && (!owner.tutorialFooterAtEdge || Number.isFinite(owner.tutorialX))))
             return false;
         const gap = panel.arrowReach - 0.5;
         const margin = 1;
@@ -2990,10 +2997,12 @@ Popup {
                 }
             }
         }
-        if (!Number.isFinite(bestX) && !owner.makeTutorialSpace?.(item, Math.ceil(panel.arrowReach + panel.heightAtWidth(26 * panel.instructionSize))))
+        if (!Number.isFinite(bestX) && !owner.makeTutorialSpace?.(item, Math.ceil(panel.arrowReach + panel.heightAtWidth(26 * panel.instructionSize))) && !owner.makeTutorialFooterSpace(item))
             return false;
-        panel.releaseDockedDialog();
-        panel.dockedDialog = owner;
+        if (!alreadyDocked) {
+            panel.releaseDockedDialog();
+            panel.dockedDialog = owner;
+        }
         owner.tutorialX = bestX;
         return true;
     }
@@ -3090,6 +3099,8 @@ Popup {
         const r = geometry.rect;
         panel.placedTargetRect = r;
         const popup = item ? panel.popupOf(item) : null;
+        if (panel.dockedDialog && panel.dialogOwner(popup) !== panel.dockedDialog)
+            panel.releaseDockedDialog();
         const dialogRect = popup ? ItemLocator.visibleRect(popup) : null;
         const gap = panel.arrowReach - 0.5;
         const leftRail = dialogRect ? Math.min(dialogRect.x, r.x - gap) : Infinity;
@@ -3896,7 +3907,7 @@ Popup {
         // The tutorial's own files, for a step that works with them.
         IconLink {
             objectName: "tutorial.saveFiles"
-            visible: panel.shown !== null && panel.shown.files
+            visible: Boolean(panel.shown?.files)
             fontIcon: "download"
             text: qsTr("Save tutorial files")
             onClicked: WebFiles.available ? panel.saveFiles("") : panel.openFilesPicker()
