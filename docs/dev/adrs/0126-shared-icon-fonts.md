@@ -49,6 +49,11 @@ The composer uses Small for the plain plus, Show actions eye, history
 chevrons and Send arrow. The standard dialog footer uses shared role icons.
 A button with an explicit action, such as Save, can use the icon for that action.
 
+Peak profile, Background and Absorption keep their group glyphs in parameter
+rows. Peak width coefficients use dimension arrows, Background Intensity uses
+a point above a height arrow, and absorption coefficients use a beam entering
+a sample with a minus to its right.
+
 The bundled Font Awesome Regular face has a separate internal family name.
 Inherited controls that request only the Solid family can then resolve their
 Font Awesome ligatures and glyphs on platforms that group faces by family.

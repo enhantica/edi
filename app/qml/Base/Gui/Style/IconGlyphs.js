@@ -4,6 +4,7 @@
 
 var edi = {
     "absorption": 57956,
+    "absorption-parameter": 58078,
     "account": 58069,
     "add-an-item": 58067,
     "advanced": 57887,
@@ -24,6 +25,7 @@ var edi = {
     "attach-files": 58025,
     "back": 58026,
     "background": 57955,
+    "background-intensity": 58077,
     "background-subtracted": 58001,
     "bank-angle": 58036,
     "bonds": 57948,
@@ -154,6 +156,7 @@ var edi = {
     "peak-decay": 58043,
     "peak-profile": 57954,
     "peak-rise": 58042,
+    "peak-width": 58076,
     "performance": 57885,
     "perspective-projection": 58014,
     "pin-pinned": 57932,
@@ -1350,6 +1353,7 @@ var faRegular = {
 };
 var faFromEdi = {
     "absorption": "tint",
+    "absorption-parameter": "minus",
     "account": "user",
     "add-an-item": "plus-circle",
     "advanced": "cogs",
@@ -1367,6 +1371,7 @@ var faFromEdi = {
     "attach-files": "paperclip",
     "back": "chevron-left",
     "background": "wave-square",
+    "background-intensity": "arrows-alt-v",
     "background-subtracted": "chart-area",
     "bank-angle": "hashtag",
     "bonds": "grip-lines",
@@ -1484,6 +1489,7 @@ var faFromEdi = {
     "peak-decay": "shapes",
     "peak-profile": "shapes",
     "peak-rise": "shapes",
+    "peak-width": "arrows-alt-h",
     "performance": "tachometer-alt",
     "perspective-projection": "cube",
     "pin-pinned": "thumbtack",

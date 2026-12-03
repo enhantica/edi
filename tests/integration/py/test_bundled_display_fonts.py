@@ -342,6 +342,32 @@ def test_structure_legend_uses_the_atom_table_icon_pipeline():
     )
 
 
+def test_profile_background_and_absorption_fields_have_distinct_icons():
+    names = (ROOT / 'app/qml/Globals/ParameterNames.qml').read_text()
+    categories = block(names, 'readonly property var categoryIcons:')
+    fields = block(names, 'readonly property var fieldIcons:')
+    native = (ROOT / 'app/src/app_info.cpp').read_text()
+    resolver = block(native, 'QJSValue ApplicationInfo::nameParameterIcon(')
+    widths = block(resolver, 'static constexpr std::pair<const char*, const char*> icons[]')
+    registry = json.loads((ROOT / 'icons/glyphs.json').read_text())['icons']
+
+    for category, group_icon, parameter_icon, parameters in (
+        ('peak', 'peak-profile', 'peak-width', ('broad_gauss_', 'broad_lorentz_')),
+        ('background', 'background', 'background-intensity', ('background.intensity',)),
+        (
+            'absorption',
+            'absorption',
+            'absorption-parameter',
+            ('absorption.mu_r', 'absorption.abscor1'),
+        ),
+    ):
+        for name in parameters:
+            table = widths if category == 'peak' else fields
+            assert re.search(rf'"{re.escape(name)}"[:,] "ed:{parameter_icon}"', table)
+        assert f'"{category}": "ed:{group_icon}"' in categories
+        assert registry[group_icon]['codepoint'] != registry[parameter_icon]['codepoint']
+
+
 @pytest.mark.parametrize('family', ['ed-solid', 'ed-light', 'ed-tech'])
 def test_chart_icons_use_the_pattern_axis_outline(family):
     svg = '{http://www.w3.org/2000/svg}'

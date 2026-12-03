@@ -92,13 +92,13 @@ QtObject {
     }
 
     readonly property var fieldIcons: ({
-            "absorption.abscor1": "ed:absorption",
-            "absorption.mu_r": "ed:absorption",
+            "absorption.abscor1": "ed:absorption-parameter",
+            "absorption.mu_r": "ed:absorption-parameter",
             "atom_site_moment.crystalaxis_x": "ed:magnetic-moments",
             "atom_site_moment.crystalaxis_y": "ed:magnetic-moments",
             "atom_site_moment.crystalaxis_z": "ed:magnetic-moments",
             "background.coef": "ed:extracted-intensities",
-            "background.intensity": "ed:background",
+            "background.intensity": "ed:background-intensity",
             "background.order": "ed:sequential-fit",
             "background.origin": "ed:origin",
             "background.position": "ed:position",

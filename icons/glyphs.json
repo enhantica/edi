@@ -1128,6 +1128,10 @@
       "codepoint": 57956,
       "fa": "tint"
     },
+    "absorption-parameter": {
+      "codepoint": 58078,
+      "fa": "minus"
+    },
     "account": {
       "codepoint": 58069,
       "fa": "user"
@@ -1208,6 +1212,10 @@
     "background": {
       "codepoint": 57955,
       "fa": "wave-square"
+    },
+    "background-intensity": {
+      "codepoint": 58077,
+      "fa": "arrows-alt-v"
     },
     "background-subtracted": {
       "codepoint": 58001,
@@ -1743,6 +1751,10 @@
     "peak-rise": {
       "codepoint": 58042,
       "fa": "shapes"
+    },
+    "peak-width": {
+      "codepoint": 58076,
+      "fa": "arrows-alt-h"
     },
     "performance": {
       "codepoint": 57885,

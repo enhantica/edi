@@ -34,6 +34,20 @@
       "treatment": "adapted"
     }
   },
+  "absorption-parameter": {
+    "ed-solid": {
+      "sources": [],
+      "treatment": "original"
+    },
+    "ed-light": {
+      "sources": [],
+      "treatment": "original"
+    },
+    "ed-tech": {
+      "sources": [],
+      "treatment": "original"
+    }
+  },
   "account": {
     "ed-solid": {
       "sources": [],
@@ -600,6 +614,20 @@
     },
     "ed-tech": {
       "same_as": "ed-light",
+      "treatment": "original"
+    }
+  },
+  "background-intensity": {
+    "ed-solid": {
+      "sources": [],
+      "treatment": "original"
+    },
+    "ed-light": {
+      "sources": [],
+      "treatment": "original"
+    },
+    "ed-tech": {
+      "sources": [],
       "treatment": "original"
     }
   },
@@ -4298,6 +4326,20 @@
     },
     "ed-tech": {
       "same_as": "ed-light",
+      "treatment": "original"
+    }
+  },
+  "peak-width": {
+    "ed-solid": {
+      "sources": [],
+      "treatment": "original"
+    },
+    "ed-light": {
+      "sources": [],
+      "treatment": "original"
+    },
+    "ed-tech": {
+      "sources": [],
       "treatment": "original"
     }
   },
