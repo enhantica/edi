@@ -74,7 +74,8 @@
           "title": "Read the fit results",
           "text": "Compare **Overall status**, **Goodness-of-fit (reduced χ²)** and **Rwp** with the reference fit. Expect **Success**, about 1.30 and about 7.2 %.",
           "page": "analysis",
-          "target": "fit.results.list"
+          "target": "fit.results.list",
+          "expectChi2": 1.3
         },
         {
           "title": "Close the fit results",

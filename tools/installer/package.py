@@ -2237,9 +2237,10 @@ SMOKE_TRIES = 2
 
 
 def smoke_installed_app(app: Path, output: Path, env: dict, home: Path) -> None:
+    app_log = output / 'app.log'
     for attempt in range(1, SMOKE_TRIES + 1):
         shutil.rmtree(output / 'smoke', ignore_errors=True)
-        with (output / 'app.log').open('w' if attempt == 1 else 'a') as log:
+        with app_log.open('w' if attempt == 1 else 'a') as log:
             log.write(f'--- smoke run {attempt} of {SMOKE_TRIES}\n')
             log.flush()
             try:
@@ -2256,7 +2257,11 @@ def smoke_installed_app(app: Path, output: Path, env: dict, home: Path) -> None:
                     raise
                 print(f'smoke run timed out after {SMOKE_TIMEOUT} s; trying once more', flush=True)
             else:
-                return
+                break
+    if SYSTEM == 'macos':
+        startup = app_log.read_text(encoding='utf-8', errors='replace')
+        if 'QFontEngineFT: Failed to create FreeType font engine' in startup:
+            raise RuntimeError(f'The macOS app reported a FreeType warning. See {app_log}')
 
 
 def relocate_linux(stage: Path, patchelf: Path, qt_prefix: Path) -> None:

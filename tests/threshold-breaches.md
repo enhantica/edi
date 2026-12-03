@@ -41,8 +41,8 @@ then meets the 5 s bound. The runtimes were measured serially by
 | `unit/py` | 117 | 0.1 s | **0** | 0.0% | — | 0 |
 | `unit/cpp` | 45 | 0.1 s | **0** | 0.0% | 0.096 s | 0 |
 | `integration` | 102 | 1.0 s | **0** | 0.0% | — | 0 |
-| `system` | 77 | 5.0 s | **4** | — | 110.450 s | 0 |
-| **total** | **341** | | **4** | | | **0** |
+| `system` | 77 | 5.0 s | **5** | — | 110.450 s | 0 |
+| **total** | **341** | | **5** | | | **0** |
 
 Measured-count columns retain the dated corpus above; listed breach counts include
 the exact-archive exception below.
@@ -61,7 +61,7 @@ the exact-archive exception below.
 
 - none
 
-### `system` — bound 5.0 s, 4 breach(es)
+### `system` — bound 5.0 s, 5 breach(es)
 
 - 72.180 s — `tests/system/py/test_c34_t24_cli_variants.py::test_every_executing_project_runs_every_pinned_variant_from_project_data[pd-neut-tof_ncaf-wish-5bank_start-5-0]`
   - cause:, crysta about 4x slower inside edi (fix: edi `b5f8352`, crysta
@@ -83,3 +83,9 @@ the exact-archive exception below.
     real-app actor using tmpfs). Keep its open/save/reopen and both exact-count
     assertions. Remove this entry after the native save is fixed and the same
     full actor is measured below the unchanged 5 s system bound.
+
+- 41.470 s — `tests/system/py/test_c34_t24_cli_variants.py::test_every_executing_project_runs_every_pinned_variant_from_project_data[pd-neut-cwl_nio-d20_synthetic-0]`
+  - Temporary exception `de7388f85`. The pinned CLI test runs the complete synthetic
+    Type IV NiO fit and verifies its result. Two serial measurements took 41.470 s
+    and 42.880 s with the pinned SDK. Remove this exception when the complete fit
+    meets the unchanged 5 s system bound or the test moves to the slow tier.

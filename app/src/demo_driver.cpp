@@ -5023,7 +5023,8 @@ void DemoDriver::tutorial_next_then(const std::function<void()>& next, int step,
     const int now = panel->property("step").toInt();
     // The introduction, step 0 of every tutorial, is not counted: the steps keep the numbers the documentation gives.
     const int first = panel->property("firstStep").toInt();
-    const bool introduction = panel->property("current").value<TutorialStep>().kind == QLatin1String("introduction");
+    const TutorialStep shown = panel->property("current").value<TutorialStep>();
+    const bool introduction = shown.kind == QLatin1String("introduction");
     const auto count = static_cast<int>(panel->property("steps").toList().size()) - first;
     const QVariant chosen = panel->property("tutorial");
     QString id = chosen.value<Tutorial>().id;
@@ -5120,7 +5121,6 @@ void DemoDriver::tutorial_next_then(const std::function<void()>& next, int step,
             QTimer::singleShot(kPollMs, this, [this, next, step, waited_ms, clicked_ms] { tutorial_next_then(next, step, waited_ms + kPollMs, clicked_ms); });
             return;
         }
-        const TutorialStep shown = panel->property("current").value<TutorialStep>();
         QDir folder(shots);
         folder.mkpath(id);
         folder.cd(id);
@@ -5131,6 +5131,47 @@ void DemoDriver::tutorial_next_then(const std::function<void()>& next, int step,
         shot_step_ = now;
     }
     if (!tutorial_fit_check(panel, now)) return;
+    const QString prepared = check_results ? qEnvironmentVariable("EDI_DEMO_PREPARED_PROJECT") : QString{};
+    if (!prepared.isEmpty() && shown.check.startsWith(QLatin1String("opened-local:"))) {
+        const QFileInfo folder(prepared);
+        const QString name = shown.check.mid(13);
+        if (shown.target != QLatin1String("project.load.folder") || !folder.isAbsolute() ||
+            folder.fileName() != name || !QFileInfo(QDir(prepared).filePath(QStringLiteral("project.edi"))).isFile()) {
+            fail(QStringLiteral("%1: the saved project for this folder choice is unavailable").arg(shown.title));
+            return;
+        }
+        if (waited_ms > 15000) {
+            fail(QStringLiteral("%1: the recorded folder choice did not advance the card").arg(shown.title));
+            return;
+        }
+        auto* chooser = window_.findChild<QObject*>(QStringLiteral("project.openFolderChooser"));
+        if (chooser != nullptr && chooser->property("visible").toBool()) {
+            auto* engine = qmlEngine(window_.contentItem());
+            auto* session = engine != nullptr ? engine->singletonInstance<Session*>("edi.app", "Session") : nullptr;
+            const QVariant run = panel->property("run");
+            const double generation = session != nullptr ? session->projectGeneration() : -1;
+            // The learner's click opens the real chooser. Supply its recorded selection through
+            // the same acceptance path and require a new project before claiming success.
+            if (session == nullptr || chooser->property("tutorialRun") != run ||
+                !QMetaObject::invokeMethod(chooser, "close") ||
+                !QMetaObject::invokeMethod(&window_, "openChosenProject",
+                                           Q_ARG(QVariant, QVariant(QUrl::fromLocalFile(prepared))),
+                                           Q_ARG(QVariant, run), Q_ARG(QVariant, QVariant(false))) ||
+                session->projectGeneration() <= generation) {
+                fail(QStringLiteral("%1: the chooser did not open the saved project").arg(shown.title));
+                return;
+            }
+            std::fprintf(stderr, "edi_app --demo: prepared project opened at step %d: %s\n",
+                         now + 1 - first, qPrintable(name));
+        } else if (clicked_ms < 0) {
+            if (!click(shown.target)) return;
+            clicked_ms = waited_ms;
+        }
+        QTimer::singleShot(kPollMs, this, [this, next, step, waited_ms, clicked_ms] {
+            tutorial_next_then(next, step, waited_ms + kPollMs, clicked_ms);
+        });
+        return;
+    }
     if (panel->property("atEnd").toBool()) {
         // Steps that were already done when the tutorial came to them: each asks for a click that changes nothing.
         // EDI_DEMO_NOOPS=<file> collects them as "<tutorial><tab><check>" for the generator to drop.

@@ -29,6 +29,7 @@ ROOT = Path(__file__).resolve().parents[1]
 DOCS = ROOT / 'website/surfaces/docs'
 sys.path.insert(0, str(ROOT / 'tools/docs'))
 import lesson_pages as lp  # noqa: E402 - tools/docs is put on the path above
+from app_builtin_tutorials import BUILT_INS  # noqa: E402 - same roster as the App catalogue
 
 # A record's interface and the site's folder for it.
 FOLDERS = {'app': 'application', 'python': 'python', 'cli': 'cli'}
@@ -210,6 +211,8 @@ def _python_page(record: dict, records: dict, notebooks: Path, *, require_output
 
 def _index(interface: str, sections: list[dict], records: dict) -> str:
     lines = ['# Learning path\n', INTRO]
+    if interface == 'app':
+        lines += _tour_list('tours/')
     for section in sections:
         lessons = [records[str(i)] for i in section['lessons']]
         lessons = [r for r in lessons if interface in r['interfaces']]
@@ -218,6 +221,34 @@ def _index(interface: str, sections: list[dict], records: dict) -> str:
             lines.extend(f'- [{lp.lesson_title(r)}]({r["id"]}.md)' for r in lessons)
             lines.append('')
     return '\n'.join(lines)
+
+
+def _tour_list(prefix: str) -> list[str]:
+    return [
+        '## App tours',
+        '',
+        *(f'- [{title}]({prefix}{key}.md)' for key, title, *_ in BUILT_INS),
+        '',
+    ]
+
+
+def _write_app_tours(target: Path) -> list[tuple[str, str, str]]:
+    tours = target / 'tours'
+    tours.mkdir()
+    entries = []
+    for key, title, description, _, uses_project in BUILT_INS:
+        lines = [
+            f'# {title}',
+            '',
+            f'{description}.',
+            '',
+            f'In the app, open **Home → Tutorials** and choose **{title}**.',
+        ]
+        if uses_project:
+            lines += ['', 'The tour opens a temporary example beside your project.']
+        (tours / f'{key}.md').write_text('\n'.join(lines) + '\n', encoding='utf-8')
+        entries.append(('App tours', title, f'application/tutorials/lessons/tours/{key}.md'))
+    return entries
 
 
 def _lesson_text(
@@ -262,6 +293,8 @@ def render_lessons(
         target.mkdir(parents=True)
         (target / 'index.md').write_text(_index(interface, sections, records), encoding='utf-8')
         entries = [('', 'Learning path', f'{folder}/tutorials/lessons/index.md')]
+        if interface == 'app':
+            entries.extend(_write_app_tours(target))
         for section in sections:
             name = f'{section["id"]}. {section["title"]}'
             for lesson in map(str, section['lessons']):
@@ -296,10 +329,14 @@ def _listed(record: dict, interface: str | None) -> str:
 
 
 def write_lesson_lists() -> None:
-    """List the lessons, section by section, on each Tutorials page (its `lesson-list` marker)."""
+    """List the App tours and the supported lessons on the Tutorials pages."""
     sections, records = lp.load()
     for folder, interface in LISTS.items():
         lines = []
+        if interface == 'app':
+            lines += _tour_list('lessons/tours/')
+        if interface is None:
+            lines += _tour_list('../../application/tutorials/lessons/tours/')
         for section in sections:
             lessons = [records[str(i)] for i in section['lessons']]
             lessons = [r for r in lessons if interface is None or interface in r['interfaces']]

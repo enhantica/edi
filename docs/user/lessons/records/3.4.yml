@@ -408,6 +408,29 @@ results:
 - The CIF report, `reports/pd-neut-cwl_lbco-hrpt.cif`, gives `_cell.length_a 3.89079(4)` and La `B_iso_or_equiv` 0.52(3),
   as the report's **Cell** and **Atom sites** tables.
 - A rerun on another computer can differ by 1 in the last digit shown. Numbers of parameters, points and rows match exactly.
+cli_verify: |
+  report=lbco/reports/pd-neut-cwl_lbco-hrpt
+  # Verify the exported CIF values before comparing them with the formatted HTML.
+  awk '
+    $1 == "_edi_fit_result.success" { success = ($2 == "true") }
+    $1 == "_edi_fit_result.n_free_parameters" { free = $2 }
+    $1 == "_edi_fit_result.reduced_chi_square" { chi2 = $2 }
+    $1 == "_edi_fit_result.prof_wr_factor" { rwp = $2 }
+    $1 == "_cell.length_a" { cell = $2 }
+    $1 == "La" && $2 == "La" && $9 == "Biso" { displacement = $8 }
+    END {
+      printf "CIF: %d free, reduced chi-square %.5f, Rwp %.4f%%, a %s, La B iso %s\n",
+        free, chi2, 100*rwp, cell, displacement
+      if (!success || free != 15 || chi2 < 1.29684 || chi2 > 1.29686 ||
+          rwp < 0.0722912 || rwp > 0.0722914 ||
+          cell !~ /^3\.890(78|79|80)\([345]\)$/ ||
+          displacement !~ /^0\.5[123]\([234]\)$/) exit 1
+    }
+  ' "$report.cif"
+  grep -Fq '"label":"Overall status","text":"Success"' "$report.html"
+  grep -Fq '"label":"Reduced χ²","text":"1.30"' "$report.html"
+  grep -Fq '"label":"Rwp","text":"7.23"' "$report.html"
+  grep -Fq '"title":"Rwp 7.23 % · reduced χ² 1.30"' "$report.html"
 data:
 - Catalogue project `pd-neut-cwl_lbco-hrpt` → `projects/pd-neut-cwl_lbco-hrpt.zip`, 16 kB. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
 next: '3.5'
