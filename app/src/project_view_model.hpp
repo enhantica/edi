@@ -1786,9 +1786,10 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     bool loadDatasetsNow(ExperimentViewModel* experiment, const QList<QUrl>& files, bool asScan, bool copy,
                          const QList<CollectionOrigin>& origins);
     std::optional<PendingLoad> pending_load_;
-    // A failed load's copied folder, held while its refusal is announced: an announced refusal removes it first, so a
-    // listener that retries or saves at the announcement never sees it (edi ADR-0117).
+    // A load's copied folder while it is staged and published (edi ADR-0117): the edit that applies the publication
+    // hands it to the project; only the attempt's own refusals remove it, before they are announced.
     ScanCopy settling_copy_;
+    bool publishing_load_ = false;
     int load_serial_ = 0;
     int started_load_ = 0;  // the load the latest route call started, 0 when it started none
     QTimer load_clock_;  // the reading text's seconds
