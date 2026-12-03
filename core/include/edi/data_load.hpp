@@ -22,18 +22,23 @@ namespace edi {
 inline constexpr double kStartWavelength = 1.0;
 inline constexpr double kStartDtofLinear = 7000.0;
 
-/// One value an experiment's type needs that a measured-data file cannot supply (ADR-0117 §1).
+/// One value an experiment's type needs that a measured-data file cannot supply (ADR-0117 §1). A type's values are a
+/// set read from one source (an X-ray tube's lines, a bank's d-to-TOF conversion): the first is the one a calculation
+/// cannot do without, and the others are asked with it, so they count as known when it is.
 struct EssentialValue {
-    std::string item;   ///< `category.name`: instrument.setup_wavelength or instrument.calib_d_to_tof_linear
+    std::string item;   ///< `category.name`, e.g. instrument.setup_wavelength or instrument.calib_d_to_tof_linear
     std::string label;  ///< in words, as the Main tab names it
     std::string unit;
     double value = 0.0;  ///< the experiment's current value, what the popup prefills
     bool known = false;  ///< somebody set it (the user, a file, a project): present, positive and not a placeholder
+    bool present = true;    ///< the experiment holds a value for it, so the popup has one to prefill
+    bool optional = false;  ///< may be left empty: an X-ray tube's second line, absent for a single line
 };
 
 /// The essential values of `experiment`'s type, each with whether it is known: the wavelength of constant-wavelength
-/// powder and single-crystal data, the linear d-to-TOF conversion of time-of-flight powder data. None for a type that
-/// needs nothing a file lacks (a time-of-flight single crystal).
+/// data (for X-ray powder data with the second line and its intensity ratio), the d-to-TOF conversion of
+/// time-of-flight powder data (offset, linear, quadratic). None for a type that needs nothing a file lacks (a
+/// time-of-flight single crystal).
 std::vector<EssentialValue> essential_values(const ExperimentBase& experiment);
 /// Those not known: what a load asks.
 std::vector<EssentialValue> missing_essential_values(const ExperimentBase& experiment);

@@ -4087,14 +4087,18 @@ NB_MODULE(_edi, m) {
                     row["unit"] = value.unit;
                     row["value"] = value.value;
                     row["known"] = value.known;
+                    row["present"] = value.present;
+                    row["optional"] = value.optional;
                     out.append(row);
                 }
                 return nb::tuple(out);
             },
             "The values this experiment's type needs that a measured-data file cannot supply (edi ADR-0117): the "
-            "wavelength of constant-wavelength data, the linear d-to-TOF conversion (DIFC) of time-of-flight powder "
-            "data; each a dict of item, label, unit, value and known (set by the user, a file or a project, so not "
-            "the start value a new experiment is built with). The app's load popup asks the ones not known.")
+            "wavelength of constant-wavelength data (with the second line and its ratio for X-ray powder data), the "
+            "d-to-TOF conversion of time-of-flight powder data (offset, linear DIFC, quadratic DIFA); each a dict of "
+            "item, label, unit, value, known (set by the user, a file or a project, so not the start value a new "
+            "experiment is built with; a value asked with another is known with it), present (the experiment holds "
+            "a value) and optional (may stay empty). The app's load popup asks the ones not known.")
         // A single crystal's reflections left out of the fit by their indices, as (h, k, l) rows; under a
         // merge mode the indices name their equivalents too. Assigning a list of rows replaces them all.
         .def_prop_rw(

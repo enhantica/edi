@@ -24,7 +24,11 @@ bool known_value(const Parameter& parameter) {
 }
 
 constexpr const char* kWavelengthItem = "instrument.setup_wavelength";
+constexpr const char* kWavelength2Item = "instrument.setup_wavelength_2";
+constexpr const char* kWavelengthRatioItem = "instrument.setup_wavelength_2_to_1_ratio";
+constexpr const char* kDtofOffsetItem = "instrument.calib_d_to_tof_offset";
 constexpr const char* kDtofLinearItem = "instrument.calib_d_to_tof_linear";
+constexpr const char* kDtofQuadraticItem = "instrument.calib_d_to_tof_quadratic";
 
 bool carries_wavelength(const ExperimentBase& experiment) {
     return experiment.effective_beam_mode() == BeamModeEnum::CONSTANT_WAVELENGTH;
@@ -33,20 +37,39 @@ bool carries_dtof(const ExperimentBase& experiment) {
     return experiment.effective_beam_mode() == BeamModeEnum::TIME_OF_FLIGHT &&
            experiment.experiment_type.effective_sample_form() == SampleFormEnum::POWDER;
 }
+// An X-ray powder pattern's tube lines: the second line and its intensity ratio, which a single crystal's calculation
+// does not use.
+bool carries_doublet(const ExperimentBase& experiment) {
+    return carries_wavelength(experiment) &&
+           experiment.experiment_type.effective_radiation_probe() == RadiationProbeEnum::XRAY &&
+           experiment.experiment_type.effective_sample_form() == SampleFormEnum::POWDER;
+}
+
+// An optional parameter engaged when absent, from its spec, marked a placeholder until written.
+Parameter* engaged(OptionalParameter& parameter, double start, const ParameterSpec& spec) {
+    if (!parameter) {
+        Parameter fresh(start);
+        fresh.spec = &spec;
+        fresh.placeholder = true;
+        parameter = fresh;
+    }
+    return &*parameter;
+}
 
 // The parameter an item names, engaged when absent (a file that declared no wavelength): for the apply only.
 Parameter* essential_parameter(ExperimentBase& experiment, const std::string& item) {
-    if (item == kWavelengthItem && carries_wavelength(experiment)) {
-        OptionalParameter& wavelength = experiment.instrument.setup_wavelength;
-        if (!wavelength) {
-            Parameter fresh(kStartWavelength);
-            fresh.spec = &spec::instrument_wavelength;
-            fresh.placeholder = true;
-            wavelength = fresh;
-        }
-        return &*wavelength;
+    InstrumentBase& instrument = experiment.instrument;
+    if (item == kWavelengthItem && carries_wavelength(experiment))
+        return engaged(instrument.setup_wavelength, kStartWavelength, spec::instrument_wavelength);
+    if (item == kWavelength2Item && carries_doublet(experiment))
+        return engaged(instrument.setup_wavelength_2, kStartWavelength, spec::instrument_wavelength_2);
+    if (item == kWavelengthRatioItem && carries_doublet(experiment))
+        return engaged(instrument.setup_wavelength_2_to_1_ratio, 0.0, spec::instrument_wavelength_2_to_1_ratio);
+    if (carries_dtof(experiment)) {
+        if (item == kDtofOffsetItem) return &instrument.calib_d_to_tof_offset;
+        if (item == kDtofLinearItem) return &instrument.calib_d_to_tof_linear;
+        if (item == kDtofQuadraticItem) return &instrument.calib_d_to_tof_quadratic;
     }
-    if (item == kDtofLinearItem && carries_dtof(experiment)) return &experiment.instrument.calib_d_to_tof_linear;
     return nullptr;
 }
 
@@ -78,17 +101,32 @@ void check_regions(const DataLoadOptions& options) {
 
 std::vector<EssentialValue> essential_values(const ExperimentBase& experiment) {
     std::vector<EssentialValue> values;
+    const InstrumentBase& instrument = experiment.instrument;
     if (carries_wavelength(experiment)) {
-        // A powder's and a single crystal's alike; the X-ray second wavelength is optional and stays on the Main tab.
-        const OptionalParameter& wavelength = experiment.instrument.setup_wavelength;
-        values.push_back({kWavelengthItem, "Wavelength", "Å", wavelength ? wavelength->value.get() : 0.0,
-                          wavelength && known_value(*wavelength)});
+        // A powder's and a single crystal's alike. X-ray powder data adds the tube's second line and its intensity
+        // ratio, asked with the wavelength and left empty for a single line.
+        const OptionalParameter& wavelength = instrument.setup_wavelength;
+        const bool known = wavelength && known_value(*wavelength);
+        values.push_back({kWavelengthItem, "Wavelength", "Å", wavelength ? wavelength->value.get() : 0.0, known,
+                          wavelength.has_value()});
+        if (carries_doublet(experiment)) {
+            const OptionalParameter& second = instrument.setup_wavelength_2;
+            const OptionalParameter& ratio = instrument.setup_wavelength_2_to_1_ratio;
+            values.push_back({kWavelength2Item, "Second wavelength", "Å", second ? second->value.get() : 0.0, known,
+                              second.has_value(), true});
+            values.push_back({kWavelengthRatioItem, "Second to first intensity ratio", "", ratio ? ratio->value.get() : 0.0,
+                              known, ratio.has_value(), true});
+        }
     } else if (carries_dtof(experiment)) {
-        // Time of flight: the linear d-to-TOF conversion (DIFC); the offset and quadratic terms are 0 for many banks,
-        // so they are not asked. A time-of-flight single crystal has no instrument category (its wavelength band is
-        // read from its reflections).
-        const Parameter& linear = experiment.instrument.calib_d_to_tof_linear;
-        values.push_back({kDtofLinearItem, "d to TOF, linear (DIFC)", "µs/Å", linear.value.get(), known_value(linear)});
+        // Time of flight: the d-to-TOF conversion an instrument file states (offset, linear DIFC, quadratic DIFA); the
+        // linear term is the one no calculation can do without. A time-of-flight single crystal has no instrument
+        // category (its wavelength band is read from its reflections).
+        const Parameter& linear = instrument.calib_d_to_tof_linear;
+        const bool known = known_value(linear);
+        values.push_back({kDtofOffsetItem, "d to TOF, offset", "µs", instrument.calib_d_to_tof_offset.value.get(), known});
+        values.push_back({kDtofLinearItem, "d to TOF, linear (DIFC)", "µs/Å", linear.value.get(), known});
+        values.push_back({kDtofQuadraticItem, "d to TOF, quadratic (DIFA)", "µs/Å²",
+                          instrument.calib_d_to_tof_quadratic.value.get(), known});
     }
     return values;
 }
@@ -101,11 +139,27 @@ std::vector<EssentialValue> missing_essential_values(const ExperimentBase& exper
 }
 
 const Parameter* essential_item(const ExperimentBase& experiment, const std::string& item) {
-    if (item == kWavelengthItem && carries_wavelength(experiment))
-        return experiment.instrument.setup_wavelength ? &*experiment.instrument.setup_wavelength : nullptr;
-    if (item == kDtofLinearItem && carries_dtof(experiment)) return &experiment.instrument.calib_d_to_tof_linear;
+    const InstrumentBase& instrument = experiment.instrument;
+    const auto held = [](const OptionalParameter& parameter) { return parameter ? &*parameter : nullptr; };
+    if (item == kWavelengthItem && carries_wavelength(experiment)) return held(instrument.setup_wavelength);
+    if (item == kWavelength2Item && carries_doublet(experiment)) return held(instrument.setup_wavelength_2);
+    if (item == kWavelengthRatioItem && carries_doublet(experiment)) return held(instrument.setup_wavelength_2_to_1_ratio);
+    if (carries_dtof(experiment)) {
+        if (item == kDtofOffsetItem) return &instrument.calib_d_to_tof_offset;
+        if (item == kDtofLinearItem) return &instrument.calib_d_to_tof_linear;
+        if (item == kDtofQuadraticItem) return &instrument.calib_d_to_tof_quadratic;
+    }
     return nullptr;
 }
+
+namespace {
+// Whether `experiment` knows an essential item, as essential_values says: a value asked with another is known with it.
+bool item_known(const ExperimentBase& experiment, const std::string& item) {
+    for (const EssentialValue& value : essential_values(experiment))
+        if (value.item == item) return value.known;
+    return false;
+}
+}  // namespace
 
 std::optional<DetectedRegion> detect_direct_beam(const ExperimentBase& experiment) {
     if (experiment.reflections || !experiment.data || experiment.calculation_only) return std::nullopt;
@@ -137,8 +191,7 @@ void check_load_options(const Project& project, std::size_t index, const DataLoa
     Project copy(project);
     ExperimentBase& experiment = *copy.experiments[index];
     for (const auto& [item, value] : options.essentials) {
-        const Parameter* held = essential_item(experiment, item);
-        if (held != nullptr && known_value(*held)) continue;  // the experiment knows it: the answer is not for it
+        if (item_known(experiment, item)) continue;  // the experiment knows it: the answer is not for it
         check_essential(copy, experiment, item, value);
     }
 }
@@ -151,8 +204,7 @@ DataLoadOutcome apply_load_options(Project& project, std::size_t index, const Da
     // The essential values, each checked before any is written, only where the experiment does not know its own.
     std::vector<std::pair<std::string, double>> writes;
     for (const auto& [item, value] : options.essentials) {
-        const Parameter* held = essential_item(experiment, item);
-        if (held != nullptr && known_value(*held)) continue;
+        if (item_known(experiment, item)) continue;
         check_essential(project, experiment, item, value);
         writes.emplace_back(item, value);
     }
