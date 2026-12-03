@@ -7,15 +7,7 @@ permissions:
   actions: read
 
 jobs:
-  sdk:
-    uses: ./.github/workflows/crysta-sdk.yml
-    secrets: inherit
-    with:
-      crysta-sha: 98b5fbb02807779dd66526fc24649302cdb4dc8e
-      only: osx-arm64
-
   startup:
-    needs: sdk
     name: ${{ matrix.label }}
     strategy:
       fail-fast: false
@@ -23,13 +15,20 @@ jobs:
         include:
           - label: Before the completion glyphs
             revision: 25c23fb3080d3d271dd9cf471e6903b5b9279984
+            sdk_run: 46646797002
+            pin: 98b5fbb02807779dd66526fc24649302cdb4dc8e
           - label: With the completion glyphs
             revision: 5b8ea728e9bfe983b4ae9797968df4ae20d94b12
+            sdk_run: 46646797002
+            pin: 98b5fbb02807779dd66526fc24649302cdb4dc8e
+          - label: With the replacement text
+            revision: 682ba069ec77c451382529377cc3a99029cb5af4
+            sdk_run: 46999702508
+            pin: 529a7f3c82dffac07bfd57a11b08dc0cadff924f
     runs-on: macos-15
     timeout-minutes: 50
-    environment: crysta-sdk
     env:
-      CRYSTA_SOURCE_SHA: 98b5fbb02807779dd66526fc24649302cdb4dc8e
+      CRYSTA_SOURCE_SHA: ${{ matrix.pin }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -38,19 +37,18 @@ jobs:
       - uses: ./.github/actions/ccache
         with:
           max-size: 1G
-      - uses: ./.github/actions/crysta-sdk
+      - uses: actions/download-artifact@v4
         with:
-          platform: osx-arm64
-      - uses: ./.github/actions/crysta-source
-        with:
-          sha: ${{ env.CRYSTA_SOURCE_SHA }}
-          app-id: ${{ vars.ENHANTICA_APP_ID }}
-          private-key: ${{ secrets.CRYSTA_READ_KEY }}
+          name: edi-crysta-sdk-osx-arm64
+          run-id: ${{ matrix.sdk_run }}
+          github-token: ${{ github.token }}
+          path: crysta-sdk-archives
       - name: Build the selected revision
         env:
           EDI_APP_TARGETS: edi_app
         run: |
           test "$(bash tools/ci/crysta-source.sh)" = "$CRYSTA_SOURCE_SHA"
+          export CRYSTA_SDK_ARCHIVES="$PWD/crysta-sdk-archives"
           git rev-parse HEAD
           pixi run -e app app-build
       - name: Open a normal Cocoa window with font tracing
