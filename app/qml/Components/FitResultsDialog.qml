@@ -87,7 +87,7 @@ AppDialog {
         });
     }
     // A phase factor's structure header: its icon and the gap before the name.
-    readonly property real structureIconWidth: EaStyle.Sizes.fontPixelSize * 1.2
+    readonly property real structureIconWidth: EaStyle.Sizes.mediumIconPixelSize
     readonly property real structureIconSpacing: EaStyle.Sizes.fontPixelSize * 0.25
     function columnWidth(index) {
         return index >= 0 && index < columnWidths.length ? columnWidths[index] : 0;
@@ -412,7 +412,8 @@ AppDialog {
 
                                 IconCell {
                                     width: dialog.structureIconWidth
-                                    icon: "layer-group"
+                                    icon: "ed:structure"
+                                    mediumIcons: true
                                     iconColor: factorHeader.modelData.place >= 0 ? AppColors.structure(factorHeader.modelData.place) : ""
                                 }
                                 EaComponents.ListViewLabel {
@@ -442,7 +443,8 @@ AppDialog {
                     // The global row keeps an empty icon cell, so its cells stay in the dataset rows' columns.
                     IconCell {
                         horizontalAlignment: Text.AlignHCenter
-                        icon: datasetRow.place >= 0 ? "microscope" : ""
+                        icon: datasetRow.place >= 0 ? "ed:experiment" : ""
+                        mediumIcons: true
                         iconColor: datasetRow.place >= 0 ? AppColors.experiment(datasetRow.place) : ""
                     }
                     EaComponents.ListViewLabel {

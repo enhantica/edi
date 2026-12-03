@@ -222,7 +222,7 @@ AppDialog {
                                     IconCell {
                                         width: Math.round(EaStyle.Sizes.fontPixelSize * 1.2)
                                         height: roleText.height
-                                        icon: roleRow.modelData.indexed ? "check-circle" : "times-circle"
+                                        icon: roleRow.modelData.indexed ? "ed:fit-converged" : "ed:fit-failed-or-was-refused"
                                         iconColor: String(roleRow.modelData.indexed ? EaStyle.Colors.green : EaStyle.Colors.red)
                                     }
                                     EaElements.Label {

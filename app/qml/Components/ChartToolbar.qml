@@ -74,7 +74,7 @@ Item {
     ChartToolButton {
         objectName: "chart.toolbar.includedRange"
         visible: toolbar.includedRangeAvailable
-        fontIcon: toolbar.includedOnly ? "ed:eraser" : "ed:full-range"
+        fontIcon: toolbar.includedOnly ? "ed:included-range" : "ed:full-range"
         toolTip: qsTr("Show only the included range")
         checked: toolbar.includedOnly
         onClicked: toolbar.includedOnlyToggled()

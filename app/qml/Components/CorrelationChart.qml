@@ -126,7 +126,7 @@ Item {
 
         NumberBox {
             objectName: "correlations.toolbar.level"
-            icon: "filter"
+            icon: "ed:observed-reflections"
             label: qsTr("Correlation level:")
             toolTip: qsTr("Shows the parameters with a correlation of at least this size, 0 to 1, and every pair among them")
             widestText: "0.00"
@@ -142,7 +142,7 @@ Item {
         }
         NumberBox {
             objectName: "correlations.toolbar.parameters"
-            icon: "list-ol"
+            icon: "ed:parameters-in-this-fit"
             label: qsTr("Parameters:")
             toolTip: qsTr("The most parameters shown: those most correlated with another")
             widestText: "999"

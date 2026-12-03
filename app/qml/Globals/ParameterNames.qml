@@ -29,7 +29,7 @@ QtObject {
             "atom_site_moment": "ed:magnetic-moments",
             "atom_type_scat": "ed:magnetic-form-factors",
             "background": "ed:background",
-            "background_estimate": "ed:estimate-automatically",
+            "background_estimate": "ed:background",
             "calculator": "ed:calculate",
             "cell": "ed:cell",
             "constraint": "ed:constraints",
@@ -51,15 +51,15 @@ QtObject {
             "fit_result_bank": "ed:fit-converged",
             "fit_result_phase": "ed:fit-converged",
             "fitting_mode": "ed:fitting-mode",
-            "geom": "ed:scattering-lengths",
+            "geom": "ed:bonds",
             "geom_bond": "ed:bonds",
             "instrument": "ed:instrument",
             "joint_fit": "ed:joint-fit-weights",
-            "linked_structure": "ed:bonds",
+            "linked_structure": "ed:link-or-open-a-url",
             "magnetic_form_factor": "ed:magnetic-form-factors",
             "metadata": "ed:project",
             "minimizer": "ed:minimizer",
-            "parametric_fit_shared": "ed:bonds",
+            "parametric_fit_shared": "ed:link-or-open-a-url",
             "parent_propagation_vector": "ed:propagation-vectors",
             "parent_space_group": "ed:space-group",
             "pd_calc": "ed:structure-contributions",
@@ -87,7 +87,8 @@ QtObject {
         })
 
     function categoryIcon(category: string, fallback: string): string {
-        return categoryIcons[category] ?? fallback;
+        const source = category === "@atoms" ? "atom_site" : category === "@displacement" ? "atom_site_aniso" : category;
+        return categoryIcons[source] ?? fallback;
     }
 
     readonly property var fieldIcons: ({

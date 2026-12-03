@@ -1128,6 +1128,14 @@
       "codepoint": 57956,
       "fa": "tint"
     },
+    "account": {
+      "codepoint": 58069,
+      "fa": "user"
+    },
+    "add-an-item": {
+      "codepoint": 58067,
+      "fa": "plus-circle"
+    },
     "advanced": {
       "codepoint": 57887,
       "fa": "cogs"
@@ -1154,7 +1162,8 @@
     },
     "assistant-activity-hidden": {
       "codepoint": 57903,
-      "fa": "eye"
+      "fa": "eye",
+      "slash_of": "assistant-activity-shown"
     },
     "assistant-activity-shown": {
       "codepoint": 57904,
@@ -1202,7 +1211,8 @@
     },
     "background-subtracted": {
       "codepoint": 58001,
-      "fa": "chart-area"
+      "fa": "chart-area",
+      "slash_of": "background"
     },
     "bank-angle": {
       "codepoint": 58036,
@@ -1222,7 +1232,8 @@
     },
     "charts": {
       "codepoint": 57889,
-      "fa": "chart-area"
+      "fa": "chart-area",
+      "same_as": "pattern"
     },
     "close": {
       "codepoint": 57909,
@@ -1252,6 +1263,14 @@
       "codepoint": 58058,
       "fa": null
     },
+    "confirm": {
+      "codepoint": 58074,
+      "fa": "check"
+    },
+    "connect-assistant": {
+      "codepoint": 58068,
+      "fa": "plug"
+    },
     "constraints": {
       "codepoint": 57969,
       "fa": "equals"
@@ -1262,7 +1281,8 @@
     },
     "coordinate-axes-hidden": {
       "codepoint": 58012,
-      "fa": "location-arrow"
+      "fa": "location-arrow",
+      "slash_of": "coordinate-axes-shown"
     },
     "coordinate-axes-shown": {
       "codepoint": 58011,
@@ -1300,7 +1320,8 @@
     },
     "curve-highlight-off": {
       "codepoint": 58003,
-      "fa": "highlighter"
+      "fa": "highlighter",
+      "slash_of": "curve-highlight-on"
     },
     "curve-highlight-on": {
       "codepoint": 58002,
@@ -1317,6 +1338,10 @@
     "disable-an-item": {
       "codepoint": 57979,
       "fa": "toggle-off"
+    },
+    "discard": {
+      "codepoint": 58075,
+      "fa": "trash"
     },
     "disclosure": {
       "codepoint": 58065,
@@ -1353,7 +1378,8 @@
     },
     "error-bars-hidden": {
       "codepoint": 58021,
-      "fa": "arrows-alt-v"
+      "fa": "arrows-alt-v",
+      "slash_of": "uncertainty"
     },
     "estimate-automatically": {
       "codepoint": 57960,
@@ -1401,7 +1427,8 @@
     },
     "extra": {
       "codepoint": 57878,
-      "fa": "plus-square"
+      "fa": "plus-square",
+      "optical_scale": 0.9
     },
     "extracted-intensities": {
       "codepoint": 57964,
@@ -1469,7 +1496,8 @@
     },
     "follow-active-dataset-off": {
       "codepoint": 57914,
-      "fa": "crosshairs"
+      "fa": "crosshairs",
+      "slash_of": "follow-active-dataset-on"
     },
     "follow-active-dataset-on": {
       "codepoint": 57915,
@@ -1477,7 +1505,7 @@
     },
     "full-range": {
       "codepoint": 58000,
-      "fa": "eraser"
+      "fa": "arrows-alt-h"
     },
     "general": {
       "codepoint": 57888,
@@ -1497,7 +1525,8 @@
     },
     "hover-details-hidden": {
       "codepoint": 57998,
-      "fa": "comment-alt"
+      "fa": "comment-alt",
+      "slash_of": "hover-details-shown"
     },
     "hover-details-shown": {
       "codepoint": 57997,
@@ -1506,6 +1535,10 @@
     "how-to-cite": {
       "codepoint": 57929,
       "fa": "quote-right"
+    },
+    "included-range": {
+      "codepoint": 58066,
+      "fa": "arrows-alt-h"
     },
     "info": {
       "codepoint": 57879,
@@ -1537,7 +1570,8 @@
     },
     "legend-hidden": {
       "codepoint": 57996,
-      "fa": "align-left"
+      "fa": "align-left",
+      "slash_of": "legend-shown"
     },
     "legend-shown": {
       "codepoint": 57995,
@@ -1577,7 +1611,8 @@
     },
     "magnetic-moments-hidden": {
       "codepoint": 58010,
-      "fa": "long-arrow-alt-up"
+      "fa": "long-arrow-alt-up",
+      "slash_of": "magnetic-moments"
     },
     "main": {
       "codepoint": 57877,
@@ -1597,7 +1632,8 @@
     },
     "mark-peaks-off": {
       "codepoint": 57983,
-      "fa": "magnet"
+      "fa": "flag",
+      "slash_of": "fit-start-values"
     },
     "meas-vs-calc": {
       "codepoint": 57872,
@@ -1638,6 +1674,10 @@
     "next-experiment": {
       "codepoint": 57994,
       "fa": "arrow-circle-down"
+    },
+    "next-message": {
+      "codepoint": 58073,
+      "fa": "chevron-down"
     },
     "not-fitted": {
       "codepoint": 57922,
@@ -1730,7 +1770,8 @@
     },
     "polyhedra-hidden": {
       "codepoint": 58008,
-      "fa": "dice-d20"
+      "fa": "dice-d20",
+      "slash_of": "polyhedra"
     },
     "position": {
       "codepoint": 58051,
@@ -1747,6 +1788,10 @@
     "previous-experiment": {
       "codepoint": 57993,
       "fa": "arrow-circle-up"
+    },
+    "previous-message": {
+      "codepoint": 58072,
+      "fa": "chevron-up"
     },
     "project": {
       "codepoint": 57866,
@@ -1829,6 +1874,14 @@
       "codepoint": 57861,
       "fa": "columns"
     },
+    "sign-in": {
+      "codepoint": 58070,
+      "fa": "sign-in-alt"
+    },
+    "sign-out": {
+      "codepoint": 58071,
+      "fa": "sign-out-alt"
+    },
     "site-position": {
       "codepoint": 58031,
       "fa": "map-marker-alt"
@@ -1855,11 +1908,12 @@
     },
     "structure": {
       "codepoint": 57867,
-      "fa": "layer-group"
+      "fa": "gem"
     },
     "structure-bonds-hidden": {
       "codepoint": 58007,
-      "fa": "link"
+      "fa": "link",
+      "slash_of": "bonds"
     },
     "structure-contributions": {
       "codepoint": 57962,
@@ -1867,11 +1921,13 @@
     },
     "structure-curves-hidden": {
       "codepoint": 57999,
-      "fa": "layer-group"
+      "fa": "gem",
+      "slash_of": "structure"
     },
     "structure-labels-hidden": {
       "codepoint": 58006,
-      "fa": "tag"
+      "fa": "tag",
+      "slash_of": "aliases"
     },
     "support-and-history": {
       "codepoint": 57897,
@@ -1912,7 +1968,8 @@
     },
     "tooltips-off": {
       "codepoint": 57863,
-      "fa": "comment-slash"
+      "fa": "comment-slash",
+      "slash_of": "tooltips-on"
     },
     "tooltips-on": {
       "codepoint": 57862,
@@ -1936,7 +1993,8 @@
     },
     "unit-cell-hidden": {
       "codepoint": 58009,
-      "fa": "vector-square"
+      "fa": "vector-square",
+      "slash_of": "cell"
     },
     "updates": {
       "codepoint": 57886,

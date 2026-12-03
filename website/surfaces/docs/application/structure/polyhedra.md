@@ -11,7 +11,7 @@ template: gui.html
 
 ## Define the polyhedra
 
-The **Polyhedra** button in the structure view's toolbar shows or hides the coordination polyhedra. On **Structure → Extra**, expand **Polyhedra** to say how they are built:
+The **Polyhedra** button in the structure view's toolbar shows or hides the coordination polyhedra. On **Structure → Settings**, expand **Polyhedra** to say how they are built:
 
 - **Centre atoms** and **Corner atoms** take element symbols, such as `Co, Si` and `O`. Left empty, the cations are the centres and the anions (N, O, F, S, Cl, Se, Br, Te, I) the corners.
 - **Max distance** is the longest centre-to-corner distance in Å. At 0, a corner belongs to a centre when the [bond settings](bonds.md) bond it to that centre.

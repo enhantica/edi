@@ -1007,13 +1007,13 @@ messages after importing data or when an operation is refused.
     gallery += figure(by_id['01-home'], view='workflow', description='Home overview')
     for name in ['project', 'structure', 'experiment', 'analysis', 'report']:
         icon = {
-            'project': 'archive',
-            'structure': 'layer-group',
-            'experiment': 'microscope',
-            'analysis': 'calculator',
-            'report': 'clipboard-list',
+            'project': 'fa5-archive',
+            'structure': 'ed-structure',
+            'experiment': 'fa5-microscope',
+            'analysis': 'fa5-calculator',
+            'report': 'fa5-clipboard-list',
         }[name]
-        gallery += f'\n### :fa5-{icon}: {name.title()}\n'
+        gallery += f'\n### :{icon}: {name.title()}\n'
         modes = [scene for scene in scenes if scene['page'] == name and scene['sidebar']]
         gallery += viewer(_page_panes(name, modes, by_id, manifest))
     (DOCS / 'application/workspace.md').write_text(

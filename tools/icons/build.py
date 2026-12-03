@@ -38,12 +38,14 @@ UNITS = 1024
 ASCENT = 896
 ROCKET_HEIGHT = 812  # Visible height of the approved Start glyph, in font units.
 MAX_GLYPH_WIDTH = UNITS * 23 / 24
+SLASH_WIDTH = 70  # Legacy labels and bonds slash at the rocket's height.
+SLASH_CLEARANCE = 128
 DESCENT = ASCENT - UNITS
 SVG_TAG = '{http://www.w3.org/2000/svg}'
 TOKEN = re.compile(r'[a-z0-9]+(?:-[a-z0-9]+)*')
 
 
-def outline(file: Path) -> Glyph:
+def outline(file: Path, *, crossed: bool = False, optical_scale: float = 1.0) -> Glyph:
     """Expand a monochrome SVG into a TrueType outline, including stroke and clip geometry."""
     root = ElementTree.fromstring(file.read_text(encoding='utf-8'))
     for child in list(root):
@@ -73,22 +75,48 @@ def outline(file: Path) -> Glyph:
         combined = path if combined is None else pathops.op(combined, path, pathops.PathOp.UNION)
     if combined is None or not len(combined):
         raise ValueError(f'{file}: the font has no visible outline')
+    transform = centered_transform(combined.bounds, file, optical_scale)
+    if crossed:
+        combined = crossed_outline(combined.transform(*transform))
     pen = TTGlyphPen(None)
     quadratic = Cu2QuPen(pen, 0.75, reverse_direction=True)
-    combined.draw(TransformPen(quadratic, centered_transform(combined.bounds, file)))
+    combined.draw(quadratic if crossed else TransformPen(quadratic, transform))
     return pen.glyph()
 
 
-def centered_transform(bounds: tuple[float, float, float, float], file: Path) -> tuple[float, ...]:
+def centered_transform(
+    bounds: tuple[float, float, float, float], file: Path, optical_scale: float
+) -> tuple[float, ...]:
     """Place the visible outline in the same optical space as the Start rocket."""
     left, top, right, bottom = bounds
     width, height = right - left, bottom - top
     if min(width, height) <= 0:
         raise ValueError(f'{file}: the font has a degenerate outline')
-    scale = min(ROCKET_HEIGHT / height, MAX_GLYPH_WIDTH / width)
+    scale = min(ROCKET_HEIGHT / height, MAX_GLYPH_WIDTH / width) * optical_scale
     dx = (UNITS - (left + right) * scale) / 2
     dy = ASCENT - (UNITS - (top + bottom) * scale) / 2
     return scale, 0, 0, -scale, dx, dy
+
+
+def crossed_outline(base: pathops.Path) -> pathops.Path:
+    """Keep the original scale and cut a narrow channel for the shared diagonal."""
+    x = UNITS / 2
+    y = ASCENT - UNITS / 2
+    # Extend the cut through the entire glyph even if the body reaches past a slash cap.
+    cut = pathops.Path()
+    cut.moveTo(x - UNITS, y + UNITS)
+    cut.lineTo(x + UNITS, y - UNITS)
+    cut.stroke(SLASH_CLEARANCE, pathops.LineCap.BUTT_CAP, pathops.LineJoin.ROUND_JOIN, 4)
+    crossed = pathops.op(base, cut, pathops.PathOp.DIFFERENCE)
+
+    radius = (ROCKET_HEIGHT - SLASH_WIDTH) / 2
+    slash = pathops.Path()
+    slash.moveTo(x - radius, y + radius)
+    slash.lineTo(x + radius, y - radius)
+    slash.stroke(SLASH_WIDTH, pathops.LineCap.ROUND_CAP, pathops.LineJoin.ROUND_JOIN, 4)
+    slash.convertConicsToQuads(0.1)
+    crossed.addPath(slash)
+    return crossed
 
 
 def read_mapping() -> dict:
@@ -101,17 +129,28 @@ def read_mapping() -> dict:
     occupied = {entry['codepoint'] for entry in names.values()}
     if len(occupied) != len(names) or not all(0xE000 <= code <= 0xF8FF for code in occupied):
         raise ValueError('Each custom icon must have a unique private-use codepoint')
+    plain = {name for name, entry in names.items() if not {'same_as', 'slash_of'} & entry.keys()}
     for name, entry in names.items():
         target = entry.get('same_as')
         if target is not None and (target not in names or names[target].get('same_as')):
             raise ValueError(f'{name}: shared artwork must point directly to a source icon')
+        optical_scale = entry.get('optical_scale', 1.0)
+        if not isinstance(optical_scale, int | float) or not 0 < optical_scale <= 1:
+            raise ValueError(f'{name}: optical scale must be greater than zero and at most one')
+        source = entry.get('slash_of')
+        if 'slash_of' in entry and (target is not None or source not in plain):
+            raise ValueError(f'{name}: a crossed icon must point directly to plain SVG artwork')
     return data
 
 
 def build_font(key: str, family: str, data: dict) -> TTFont:
     """Build the same glyph repertoire in each style, with matching layout metrics."""
     icons = data['icons']
-    expected = {f'{name}.svg' for name, entry in icons.items() if 'same_as' not in entry}
+    expected = {
+        f'{name}.svg'
+        for name, entry in icons.items()
+        if not {'same_as', 'slash_of'} & entry.keys()
+    }
     actual = {file.name for file in (ARTWORK / key).glob('*.svg')}
     if actual != expected:
         raise ValueError(f'{key}: SVG names and glyph map differ: {sorted(actual ^ expected)}')
@@ -122,7 +161,12 @@ def build_font(key: str, family: str, data: dict) -> TTFont:
         target = entry.get('same_as', name)
         glyph = f'ed.{target}'
         if target == name:
-            glyphs[glyph] = outline(ARTWORK / key / f'{name}.svg')
+            source = entry.get('slash_of', name)
+            glyphs[glyph] = outline(
+                ARTWORK / key / f'{source}.svg',
+                crossed='slash_of' in entry,
+                optical_scale=icons[source].get('optical_scale', 1.0),
+            )
         cmap[entry['codepoint']] = glyph
     builder = FontBuilder(UNITS, isTTF=True)
     builder.setupGlyphOrder(list(glyphs))

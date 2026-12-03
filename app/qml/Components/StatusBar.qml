@@ -238,7 +238,7 @@ EaElements.StatusBar {
             anchors.right: visibleStop.left
             anchors.rightMargin: assistantGroup.gap
             anchors.verticalCenter: parent.verticalCenter
-            fontIcon: "ed:assistant-activity-shown"
+            fontIcon: checked ? "ed:assistant-activity-shown" : "ed:assistant-activity-hidden"
             background: Rectangle {
                 implicitWidth: assistantGroup.buttonExtent
                 implicitHeight: implicitWidth

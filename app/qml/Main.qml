@@ -965,11 +965,15 @@ EaComponents.ApplicationWindow {
         property bool restoring: false
         onAboutToShow: {
             ownerGeneration = Session.projectGeneration();
-            const yes = standardButton(Dialog.Yes);
+            const yes = standardButton(Dialog.Yes) as EaElements.Button;
             if (yes !== null) {
                 yes.text = qsTr("Close project");
                 yes.objectName = "unsavedChanges.close";
+                yes.fontIcon = "ed:close";
             }
+            const save = standardButton(Dialog.Save) as EaElements.Button;
+            if (save !== null)
+                save.fontIcon = "ed:save";
         }
         // Name the existing visible controls, as Save as names its real native OK button.
         Binding {
@@ -1033,10 +1037,12 @@ EaComponents.ApplicationWindow {
 
             EaElements.Label {
                 anchors.verticalCenter: parent.verticalCenter
-                font.family: EaStyle.Fonts.iconsFamily
+                readonly property var resolvedIcon: EaStyle.Fonts.icon("ed:messages")
+                font.family: resolvedIcon.family
+                font.styleName: resolvedIcon.style
                 font.pixelSize: EaStyle.Sizes.mediumIconPixelSize
                 color: EaStyle.Colors.orange
-                text: "exclamation-triangle"
+                text: resolvedIcon.text
             }
             EaElements.Label {
                 id: unsavedText
@@ -1332,10 +1338,12 @@ EaComponents.ApplicationWindow {
             EaElements.Label {
                 objectName: "webStorageWarning.icon"
                 anchors.verticalCenter: parent.verticalCenter
-                font.family: EaStyle.Fonts.iconsFamily
+                readonly property var resolvedIcon: EaStyle.Fonts.icon("ed:messages")
+                font.family: resolvedIcon.family
+                font.styleName: resolvedIcon.style
                 font.pixelSize: EaStyle.Sizes.mediumIconPixelSize
                 color: EaStyle.Colors.orange
-                text: "exclamation-triangle"
+                text: resolvedIcon.text
             }
             EaElements.Label {
                 objectName: "webStorageWarning.text"

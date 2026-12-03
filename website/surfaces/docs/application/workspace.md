@@ -153,7 +153,7 @@ Start an analysis, learn the interface through built-in tutorials, read about Ea
 
 </div>
 
-### :fa5-layer-group: Structure
+### :ed-structure: Structure
 <div class="gui-viewer" markdown="1">
 
 

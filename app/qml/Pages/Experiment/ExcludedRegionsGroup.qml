@@ -138,7 +138,7 @@ Column {
     EaElements.SideBarButton {
         objectName: "excludedRegions.append"
         wide: true  // the row to itself, as the original's append actions fill theirs
-        fontIcon: "ed:extra"
+        fontIcon: "ed:add-an-item"
         text: qsTr("Append new region")
         onClicked: group.regions.append()
     }

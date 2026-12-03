@@ -113,7 +113,7 @@ AppDialog {
                 IconCell {
                     horizontalAlignment: Text.AlignHCenter
                     objectName: `warnings.kind.${row.index}`
-                    icon: row.isError ? "times-circle" : row.isInformation ? "info-circle" : "exclamation-triangle"
+                    icon: row.isError ? "ed:fit-failed-or-was-refused" : row.isInformation ? "ed:info" : "ed:messages"
                     iconColor: String(row.isError ? EaStyle.Colors.red : row.isInformation ? EaStyle.Colors.themeForegroundMinor : EaStyle.Colors.orange)
                     toolTip: row.isError ? qsTr("Error") : row.isInformation ? qsTr("Information") : qsTr("Warning")
                 }

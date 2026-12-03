@@ -146,7 +146,8 @@ SideBarGroup {
             return segments ?? [];
         const advance = text => Math.ceil(filterMetrics.advanceWidth(text));
         const whole = String(last.text);
-        if (advance(whole) + (segments.length - 1) * EaStyle.Sizes.fontPixelSize * 1.75 <= room)
+        const iconSpace = EaStyle.Sizes.mediumIconPixelSize + EaStyle.Sizes.fontPixelSize * 0.5;
+        if (advance(whole) + (segments.length - 1) * iconSpace <= room)
             return segments;
         const match = whole.match(/^(.*) (\(\d+\))$/);
         const title = match ? match[1] : whole;
@@ -234,6 +235,7 @@ SideBarGroup {
                         clip: true
                         IconLine {
                             id: datablockClosed
+                            mediumIcons: true
                             x: EaStyle.Sizes.fontPixelSize * 0.75
                             anchors.verticalCenter: parent.verticalCenter
                             maximumWidth: Math.max(1, parent.width - x - EaStyle.Sizes.fontPixelSize)  // a gap before the arrow
@@ -254,6 +256,7 @@ SideBarGroup {
                             implicitHeight: datablockLine.implicitHeight
                             IconLine {
                                 id: datablockLine
+                                mediumIcons: true
                                 anchors.verticalCenter: parent.verticalCenter
                                 maximumWidth: parent.width
                                 textColor: EaStyle.Colors.themeForeground
@@ -285,6 +288,7 @@ SideBarGroup {
                         clip: true
                         IconLine {
                             id: categoryClosed
+                            mediumIcons: true
                             x: EaStyle.Sizes.fontPixelSize * 0.75
                             anchors.verticalCenter: parent.verticalCenter
                             maximumWidth: Math.max(1, parent.width - x - EaStyle.Sizes.fontPixelSize)  // a gap before the arrow
@@ -304,6 +308,7 @@ SideBarGroup {
                             implicitHeight: categoryLine.implicitHeight
                             IconLine {
                                 id: categoryLine
+                                mediumIcons: true
                                 anchors.verticalCenter: parent.verticalCenter
                                 maximumWidth: parent.width
                                 textColor: EaStyle.Colors.themeForeground
@@ -875,6 +880,7 @@ SideBarGroup {
 
                     IconLine {
                         id: nameLine
+                        mediumIcons: true
                         x: AppSizes.tableCellMargin
                         anchors.verticalCenter: parent.verticalCenter
                         maximumWidth: Math.max(1, parent.width - 2 * AppSizes.tableCellMargin)

@@ -624,7 +624,7 @@ Item {
         ChartToolButton {
             objectName: "chart.toolbar.thinBars"
             visible: chart.singleCrystal && controller.measuredStyle === "bars" && !chart.report
-            fontIcon: "ed:thin-reflection-lines"
+            fontIcon: checked ? "ed:thin-reflection-lines" : "ed:wide-reflection-bars"
             toolTip: Preferences.singleCrystalThinBars ? qsTr("Draw the reflections as bars") : qsTr("Draw the reflections as thin lines")
             checked: Preferences.singleCrystalThinBars
             onClicked: Preferences.singleCrystalThinBars = !Preferences.singleCrystalThinBars
@@ -1091,7 +1091,7 @@ Item {
             segments: [
                 {
                     // A magnetic structure's magnetic row: the magnet, as its group's icon (the owner, 2026-11-03).
-                    "icon": modelData.magnetic ? "magnet" : "layer-group",
+                    "icon": modelData.magnetic ? "ed:magnetic-form-factors" : "ed:structure",
                     "color": ink
                 },
                 {

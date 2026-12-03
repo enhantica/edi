@@ -443,7 +443,7 @@ AppDialog {
                         property bool shown: false
 
                         objectName: "feedback.preview"
-                        fontIcon: shown ? "ed:assistant-activity-hidden" : "eye"
+                        fontIcon: shown ? "ed:assistant-activity-hidden" : "ed:assistant-activity-shown"
                         text: shown ? qsTr("Hide what will be sent") : qsTr("Show what will be sent")
                         onClicked: shown = !shown
                     }

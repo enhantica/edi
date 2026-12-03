@@ -1028,8 +1028,8 @@ QList<edi_app::TagChip> ApplicationInfo::sourceKindTags(const QStringList& kinds
         const char* tone;
     };
     // The icons of the app bar's Project, Structure and Experiment pages and of the Measured data group.
-    const Kind known[] = {{"structure", tr("Structures"), QStringLiteral("layer-group"), "structure"},
-                          {"experiment", tr("Experiments"), QStringLiteral("microscope"), "technique"},
+    const Kind known[] = {{"structure", tr("Structures"), QStringLiteral("ed:structure"), "structure"},
+                          {"experiment", tr("Experiments"), QStringLiteral("ed:experiment"), "technique"},
                           {"data", tr("Measured data"), QString::fromStdString(edi::category_icon("data")), "neutral"},
                           {"project", tr("Projects"), QStringLiteral("archive"), "mode"}};
     QList<edi_app::TagChip> tags;
@@ -4747,10 +4747,14 @@ QJSValue ApplicationInfo::parameterSegments(const QJSValue& entry, bool category
     if (category) panelUsageWrite(f, title.value, "bold", panelUsageRead(f, entry, "datablock"));
     panelUsageWrite(f, title.value, "elides", QJSValue(true));
     const auto text = panelUsageComplete(f, title);
-    const auto icon = panelUsageRead(f, entry, "icon");
+    const auto fallbackIcon = panelUsageRead(f, entry, "icon");
+    const auto icon = category
+        ? panelUsageMemberCall(f, panelUsageContextRead(f, "ParameterNames"), "categoryIcon",
+                              {panelUsageRead(f, entry, "key"), fallbackIcon})
+        : fallbackIcon;
     if (icon.strictlyEquals(QJSValue(QString{}))) return assistantGeometryArray(f, {text});
     const auto segment = panelUsageLiteral(f);
-    panelUsageWrite(f, segment.value, "icon", panelUsageRead(f, entry, "icon"));
+    panelUsageWrite(f, segment.value, "icon", icon);
     QJSValue color;
     if (category) {
         const auto colors = assistantContextField(f, "EaStyle", "Colors");
@@ -9827,7 +9831,7 @@ QJSValue ApplicationInfo::legendRichLabel(const QJSValue& pieces) const {
 QJSValue ApplicationInfo::legendMarkPiece(const QJSValue& mark, const QJSValue& width, const QJSValue& color) const {
     const auto f = panelUsageEngine(this);
     if (mark.strictlyEquals(QJSValue(QStringLiteral("atom")))) {
-        auto record = panelUsageLiteral(f); panelUsageWrite(f, record.value, "icon", QJSValue(QStringLiteral("atom")));
+        auto record = panelUsageLiteral(f); panelUsageWrite(f, record.value, "icon", QJSValue(QStringLiteral("ed:atom-sites")));
         const auto colors = panelUsageContextRead(f, "AppColors");
         const auto background = panelUsageRead(f, assistantContextField(f, "legend", "colors"), "mainContentBackgroundHalfTransparent");
         panelUsageWrite(f, record.value, "color", panelUsageMemberCall(f, colors, "readable", {color, assistantGeometryArray(f, {background})}));
@@ -9846,7 +9850,7 @@ QJSValue ApplicationInfo::legendSegments() const {
         const auto text = chartRecord(f, {{"text", title}}); auto icon = panelUsageLiteral(f);
         // A magnetic structure's magnetic reflections: the magnet, as on its tick row.
         const bool magnetic = panelUsageTruth(assistantContextField(f, "entry", "magnetic"));
-        panelUsageWrite(f, icon.value, "icon", QJSValue(magnetic ? QStringLiteral("magnet") : QStringLiteral("layer-group")));
+        panelUsageWrite(f, icon.value, "icon", QJSValue(magnetic ? QStringLiteral("ed:magnetic-form-factors") : QStringLiteral("ed:structure")));
         panelUsageWrite(f, icon.value, "color", projectCall(f, ink, {assistantContextField(f, "entry", "color")}));
         const auto last = chartRecord(f, {{"text", assistantContextField(f, "entry", "label")}});
         return assistantGeometryArray(f, {mark, text, panelUsageComplete(f, icon), last});

@@ -6,6 +6,7 @@ import re
 from pathlib import Path
 
 import pytest
+from defusedxml import ElementTree
 
 from tests.integration.py.test_e04_t1_app_contract import GUI_ARCHIVE_SHA256
 from tests.integration.py.test_scan_app_contract import block
@@ -330,7 +331,8 @@ def test_structure_legend_uses_the_atom_table_icon_pipeline():
     assert (
         'return ApplicationInfo.legendMarkPiece(mark, width, color);' in legend
         and 'mark.strictlyEquals(QJSValue(QStringLiteral("atom")))' in mark
-        and 'panelUsageWrite(f, record.value, "icon", QJSValue(QStringLiteral("atom")))' in mark
+        and 'panelUsageWrite(f, record.value, "icon", QJSValue(QStringLiteral("ed:atom-sites")))'
+        in mark
     ), 'The actual atom branch must produce the same icon segment consumed by the atom table'
     assert 'row.fractX.categoryIcon' in table and 'AppColors.element(row.typeSymbol)' in table, (
         'The parity witness must remain connected to the actual table element icon and colour'
@@ -338,6 +340,22 @@ def test_structure_legend_uses_the_atom_table_icon_pipeline():
     assert 'structureViewOptions.colorScheme' in colors, (
         'The table element colour must follow the selected structure-view scheme'
     )
+
+
+@pytest.mark.parametrize('family', ['ed-solid', 'ed-light', 'ed-tech'])
+def test_chart_icons_use_the_pattern_axis_outline(family):
+    svg = '{http://www.w3.org/2000/svg}'
+    folder = ROOT / 'icons' / family
+
+    def axes(name):
+        drawing = ElementTree.parse(folder / f'{name}.svg').getroot()
+        return drawing.find(f'{svg}path[@id="chart-axes"]')
+
+    pattern = axes('pattern')
+    assert pattern is not None
+    for chart in ('measured-data', 'meas-vs-calc', 'evolution', 'full-range', 'included-range'):
+        frame = axes(chart)
+        assert frame is not None and frame.attrib == pattern.attrib, chart
 
 
 def test_cpp_adjacent_tokens_do_not_extend_hex_escapes_or_redecode_backslashes():

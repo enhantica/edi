@@ -468,7 +468,7 @@ Item {
                         textColor: hoverTip.dataset >= 0 && layer.coloursRevision >= 0 ? layer.colourOf(hoverTip.dataset) : chart.colors.themeForeground
                         segments: [
                             {
-                                "icon": "microscope"
+                                "icon": "ed:experiment"
                             },
                             {
                                 "text": hoverTip.dataset >= 0 && chart.scan !== null && chart.scan.rowTextsRevision >= 0 ? chart.scan.rowText(hoverTip.dataset) : ""
@@ -557,7 +557,7 @@ Item {
             textColor: chart.mode === "stacked" ? stackedColour : marked ? EaStyle.Colors.themeAccent : colour
             segments: [
                 {
-                    "icon": "microscope"
+                    "icon": "ed:experiment"
                 },
                 {
                     "text": rowText,
@@ -613,7 +613,7 @@ Item {
         textColor: EaStyle.Colors.themeAccent
         segments: [
             {
-                "icon": "microscope"
+                "icon": "ed:experiment"
             },
             {
                 "text": dataset >= 0 && chart.scan !== null && chart.scan.rowTextsRevision >= 0 ? chart.scan.rowText(dataset) : "",
@@ -886,7 +886,7 @@ Item {
             // switch together (the owner, 2026-10-22).
             ChartToolButton {
                 objectName: "scanView." + chart.mode + ".toolbar.includedRange"
-                fontIcon: checked ? "ed:eraser" : "ed:full-range"
+                fontIcon: checked ? "ed:included-range" : "ed:full-range"
                 toolTip: qsTr("Show only the included range")
                 checked: Preferences.chartIncludedOnly
                 onClicked: ApplicationInfo.scanToggle(4)

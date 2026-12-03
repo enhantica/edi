@@ -47,7 +47,7 @@ SideBarGroup {
         EaElements.SideBarButton {
             objectName: "project.create"
             width: buttons.buttonWidth
-            fontIcon: "ed:extra"
+            fontIcon: "ed:add-an-item"
             text: buttons.wholeLabels ? qsTr("Create a new project") : qsTr("Create")
             ToolTip.text: qsTr("Start a new, empty project")
             onClicked: ApplicationInfo.createProjectClicked()
@@ -117,7 +117,7 @@ SideBarGroup {
                     labelWidth: loadMenu.labelWidth
                     hintRight: true
                     rightPadding: leftPadding
-                    fontIcon: "ed:project"
+                    fontIcon: "ed:manage-an-archive"
                     text: qsTr("Open project zip…")
                     hint: ".zip"
                     toolTip: qsTr("Open an EasyDiffraction project from a .zip of its folder")
@@ -239,7 +239,7 @@ SideBarGroup {
                     labelWidth: saveMenu.labelWidth
                     hintRight: true
                     rightPadding: leftPadding
-                    fontIcon: "ed:project"
+                    fontIcon: "ed:manage-an-archive"
                     text: qsTr("As project zip…")
                     hint: ".zip"
                     toolTip: qsTr("Save the project as a .zip of its folder")

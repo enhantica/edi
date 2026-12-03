@@ -126,6 +126,7 @@ Column {
                         clip: true
 
                         IconLine {
+                            mediumIcons: true
                             id: typeLine
                             objectName: `atomSite.icon.${row.index}`
                             anchors.verticalCenter: parent.verticalCenter
@@ -155,6 +156,7 @@ Column {
                         hoverEnabled: typeBox.hoverEnabled
                         text: modelData
                         contentItem: IconLine {
+                            mediumIcons: true
                             segments: [
                                 {
                                     "icon": row.fractX ? ParameterNames.categoryIcon(row.fractX.category, row.fractX.categoryIcon) : "",
@@ -255,7 +257,7 @@ Column {
         EaElements.SideBarButton {
             id: appendButton
             objectName: "atomSites.append"
-            fontIcon: "ed:extra"
+            fontIcon: "ed:add-an-item"
             text: buttons.wholeLabels ? qsTr("Append new atom site") : qsTr("Append")
             onClicked: group.sites.append()
         }

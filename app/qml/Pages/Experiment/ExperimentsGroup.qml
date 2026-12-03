@@ -330,6 +330,7 @@ SideBarGroup {
                     objectName: `experiments.color.${row.index}`
                     // A scan's or a series' rows too, each in its colour as the selectors show it (the owner, 2026-11-17).
                     icon: "ed:experiment"
+                    mediumIcons: true
                     iconColor: AppColors.experiment(row.index)
                     toolTip: qsTr("Measured pattern color")
                 }
@@ -528,7 +529,7 @@ SideBarGroup {
                 objectName: "experiments.create"
                 width: buttons.buttonWidth
                 enabled: group.project !== null && group.project.canCreateExperiment
-                fontIcon: "ed:extra"
+                fontIcon: "ed:add-an-item"
                 text: buttons.wholeLabels ? qsTr("Create experiment") : qsTr("Create")
                 ToolTip.text: enabled ? qsTr("Add an experiment without data, to calculate its pattern or load data into") : qsTr("A scan project fits its one template experiment")
                 onClicked: group.project.createExperiment()
@@ -570,7 +571,7 @@ SideBarGroup {
                     }
                     LoadMenuItem {
                         objectName: "experiments.load.experimentFile"
-                        fontIcon: "file"
+                        fontIcon: "ed:settings-file"
                         text: qsTr("From file…")
                         hint: ".edi .cif"
                         toolTip: qsTr("Load experiments from .edi or CIF files, each with its type, data and parameters")
@@ -639,7 +640,7 @@ SideBarGroup {
         LoadMenuItem {
             objectName: "experiments.load.dataFile"
             labelWidth: dataMenu.labelWidth
-            fontIcon: "file"
+            fontIcon: "ed:settings-file"
             text: qsTr("From file…")
             hint: ".xye .xy .dat .txt .csv · .int .hkl"
             toolTip: qsTr("One file, or several: several ask whether they are separate experiments, a scan or a series")

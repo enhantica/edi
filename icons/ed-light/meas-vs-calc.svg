@@ -1,13 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
   <title>Meas vs calc</title>
-  <g transform="translate(0.66 0.66) scale(0.945)"><g transform="translate(0 0) scale(1)">
-  <g fill="none" stroke-width="2" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
-  <circle cx="7.5" cy="7.5" r=".5" fill="currentColor" />
-  <circle cx="18.5" cy="5.5" r=".5" fill="currentColor" />
-  <circle cx="11.5" cy="11.5" r=".5" fill="currentColor" />
-  <circle cx="7.5" cy="16.5" r=".5" fill="currentColor" />
-  <circle cx="17.5" cy="14.5" r=".5" fill="currentColor" />
-  <path d="M3 3v16a2 2 0 0 0 2 2h16" />
-  </g>
-  </g></g>
+  <path id="chart-axes" d="M3.5 3.3v17.2h17.8" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M5.95 18.05 20.2 3.8" fill="none" stroke="currentColor" stroke-width="0.95" stroke-linecap="round"/>
+  <circle cx="7.1" cy="17.1" r="1.4"/>
+  <circle cx="11" cy="12.4" r="1.4"/>
+  <circle cx="14.8" cy="10.8" r="1.4"/>
+  <circle cx="18.8" cy="5.9" r="1.4"/>
 </svg>

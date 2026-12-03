@@ -1,5 +1,4 @@
-@font-face {font-family:EDReferenceIcons;src:url("gui-icons/fontawesome-5-solid.otf") format("opentype");font-display:block}
-.ed-reference-icon {display:inline-block;font-family:EDReferenceIcons!important;font-style:normal;font-weight:normal;line-height:1;vertical-align:-.05em;margin-inline-end:.18em}
+.ed-reference-icon {display:inline-block;font-family:"ED Icons Solid","FA5 Legacy Icons"!important;font-style:normal;font-weight:normal;line-height:1;vertical-align:-.05em;margin-inline-end:.18em}
 .md-typeset table code {overflow-wrap:anywhere;white-space:normal}
 
 .md-typeset :is(h1,h2,h3) .ed-reference-icon,

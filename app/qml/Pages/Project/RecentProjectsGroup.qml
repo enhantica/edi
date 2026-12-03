@@ -125,7 +125,7 @@ SideBarGroup {
                 IconCell {
                     horizontalAlignment: Text.AlignHCenter
                     objectName: `recentProjects.status.${row.index}`
-                    icon: row.available ? FitOutcomes.icon("success") : "exclamation-triangle"
+                    icon: row.available ? FitOutcomes.icon("success") : "ed:messages"
                     iconColor: String(row.available ? EaStyle.Colors.green : EaStyle.Colors.red)
                     toolTip: row.available ? qsTr("Found") : qsTr("Missing")
                 }

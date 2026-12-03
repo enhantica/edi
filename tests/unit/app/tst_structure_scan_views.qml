@@ -160,7 +160,7 @@ Item {
                 toggle = structureToggle(page);
                 return toggle !== undefined && toggle.visible && toggle.enabled;
             }, 2000, "A calculated Analysis pattern exposes the structure-curve toggle in its toolbar");
-            compare(toggle.fontIcon, "layer-group", "The curve toggle uses the existing structure icon");
+            compare(toggle.fontIcon, "ed:structure", "The curve toggle uses the existing structure icon");
             const legend = findChild(toggle.parent, "chart.toolbar.legend");
             const hover = findChild(toggle.parent, "chart.toolbar.hover");
             verify(legend && hover && toggle.parent === legend.parent && toggle.parent === hover.parent, "The structure toggle shares the legend and coordinates-tooltip toolbar group");

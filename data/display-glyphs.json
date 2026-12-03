@@ -1489,8 +1489,8 @@
    "weight": 900
   },
   {
-   "char": "",
-   "code": "U+F544",
+   "char": "",
+   "code": "U+F3A5",
    "font": "Font Awesome",
    "sites": [
     "app/examples/tags.json"
@@ -1499,8 +1499,8 @@
    "weight": 900
   },
   {
-   "char": "",
-   "code": "U+F5FD",
+   "char": "",
+   "code": "U+F544",
    "font": "Font Awesome",
    "sites": [
     "app/examples/tags.json"

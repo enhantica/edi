@@ -62,7 +62,7 @@
         "page": "application/structure/structures.md",
         "title": "Structures",
         "tab": "Main",
-        "icon": "layer-group",
+        "icon": "ed:structure",
         "components": [
           "StructuresGroup"
         ],
@@ -72,7 +72,7 @@
         "page": "application/structure/magnetic-analysis.md",
         "title": "Magnetic symmetry analysis",
         "tab": "Tools",
-        "icon": "magnet",
+        "icon": "ed:magnetic-form-factors",
         "components": [
           "MagneticAnalysisGroup"
         ],
@@ -102,7 +102,7 @@
         "page": "application/structure/atom-sites.md",
         "title": "Atom sites",
         "tab": "Main",
-        "icon": "atom",
+        "icon": "ed:atom-sites",
         "category": "atom_site",
         "components": [
           "AtomSitesGroup"
@@ -122,7 +122,7 @@
         "page": "application/structure/magnetic-space-group.md",
         "title": "Magnetic space group",
         "tab": "Main",
-        "icon": "magnet",
+        "icon": "ed:magnetic-form-factors",
         "category": "space_group_magn",
         "components": [
           "MagneticSpaceGroupGroup"
@@ -194,7 +194,7 @@
         "page": "application/structure/magnetic-form-factors.md",
         "title": "Magnetic form factors",
         "tab": "Extra",
-        "icon": "atom",
+        "icon": "ed:magnetic-form-factors",
         "category": "magnetic_form_factor",
         "components": [
           "MagneticFormFactorsGroup"
@@ -227,7 +227,7 @@
         "page": "application/structure/bonds.md",
         "title": "Bonds",
         "tab": "Extra",
-        "icon": "grip-lines",
+        "icon": "ed:bonds",
         "category": "geom",
         "components": [
           "GeomGroup",
@@ -237,8 +237,8 @@
       {
         "page": "application/structure/magnetic-group-symbols.md",
         "title": "Magnetic group symbols",
-        "tab": "Extra",
-        "icon": "hashtag",
+        "tab": "Info",
+        "icon": "ed:magnetic-group-symbols",
         "category": "space_group_magn_symbols",
         "components": [
           "MagneticSymbolsGroup"
@@ -307,7 +307,7 @@
       {
         "page": "application/structure/appearance.md",
         "title": "Appearance",
-        "tab": "Extra",
+        "tab": "Settings",
         "icon": "palette",
         "category": "structure_view",
         "components": [
@@ -318,7 +318,7 @@
       {
         "page": "application/structure/polyhedra.md",
         "title": "Polyhedra",
-        "tab": "Extra",
+        "tab": "Settings",
         "icon": "dice-d20",
         "components": [
           "PolyhedraGroup"
@@ -360,7 +360,7 @@
         "page": "application/experiment/background.md",
         "title": "Background",
         "tab": "Main",
-        "icon": "wave-square",
+        "icon": "ed:background",
         "category": "background",
         "components": [
           "BackgroundGroup"
@@ -436,7 +436,7 @@
         "page": "application/experiment/linked-structures.md",
         "title": "Linked structures",
         "tab": "Main",
-        "icon": "layer-group",
+        "icon": "ed:link-or-open-a-url",
         "category": "linked_structure",
         "components": [
           "LinkedStructureGroup",
@@ -447,7 +447,7 @@
         "page": "application/experiment/background-estimation.md",
         "title": "Background estimation",
         "tab": "Tools",
-        "icon": "magic",
+        "icon": "ed:background",
         "category": "background_estimate",
         "components": [
           "BackgroundExtrasGroup"
@@ -528,7 +528,7 @@
         "page": "application/experiment/k-vector-search.md",
         "title": "k-vector search",
         "tab": "Tools",
-        "icon": "magnet",
+        "icon": "ed:k-vector-search",
         "components": [
           "KSearchGroup"
         ],
@@ -587,7 +587,7 @@
         "page": "application/experiment/performance.md",
         "title": "Performance",
         "tab": "Settings",
-        "icon": "tachometer-alt",
+        "icon": "ed:performance",
         "components": [
           "PerformanceGroup"
         ],
@@ -794,7 +794,7 @@
         "page": "application/analysis/parameters-shown.md",
         "title": "Parameters shown",
         "tab": "Settings",
-        "icon": "filter",
+        "icon": "ed:observed-reflections",
         "components": [
           "ShownParametersGroup"
         ],
@@ -830,7 +830,7 @@
         "page": "application/analysis/performance.md",
         "title": "Performance",
         "tab": "Settings",
-        "icon": "tachometer-alt",
+        "icon": "ed:performance",
         "components": [
           "PerformanceGroup"
         ],
@@ -862,7 +862,7 @@
         "page": "application/report/contents.md",
         "title": "Contents",
         "tab": "Main",
-        "icon": "list",
+        "icon": "ed:parameters-in-this-fit",
         "components": [
           "ContentsGroup"
         ],

@@ -265,7 +265,7 @@ Column {
                 EaElements.SideBarButton {
                     objectName: "background.append"
                     width: pointButtons.buttonWidth
-                    fontIcon: "ed:extra"
+                    fontIcon: "ed:add-an-item"
                     text: qsTr("Add point")
                     ToolTip.text: qsTr("Append new point")
                     enabled: !group.automatic
@@ -397,7 +397,7 @@ Column {
                 EaElements.SideBarButton {
                     objectName: "background.appendTerm"
                     width: termButtons.buttonWidth
-                    fontIcon: "ed:extra"
+                    fontIcon: "ed:add-an-item"
                     text: qsTr("Add term")
                     ToolTip.text: qsTr("Append new term")
                     enabled: !group.automatic

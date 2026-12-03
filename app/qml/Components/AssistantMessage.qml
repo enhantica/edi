@@ -95,7 +95,7 @@ Rectangle {
         visible: row.kind === "user" && row.status === "completed" && row.width >= row.historyCopyGutter
         opacity: userHistoryHover.overHistory || activeFocus ? 1 : 0
         focusPolicy: Qt.TabFocus
-        fontIcon: row.technicalCopied ? "check" : "ed:copy-to-clipboard"
+        fontIcon: row.technicalCopied ? "ed:files-whose-fit-converged" : "ed:copy-to-clipboard"
         showBackground: false
         contentItem: EaElements.Label {
             readonly property var resolvedIcon: EaStyle.Fonts.icon(userCopy.fontIcon)
@@ -266,7 +266,7 @@ Rectangle {
                 implicitHeight: commandDisclosure.implicitHeight
                 opacity: activityHeaderHover.hovered || activeFocus ? 1 : 0
                 focusPolicy: Qt.TabFocus
-                fontIcon: row.technicalCopied ? "check" : "ed:copy-to-clipboard"
+                fontIcon: row.technicalCopied ? "ed:files-whose-fit-converged" : "ed:copy-to-clipboard"
                 showBackground: false
                 contentItem: EaElements.Label {
                     readonly property var resolvedIcon: EaStyle.Fonts.icon(activityCopy.fontIcon)

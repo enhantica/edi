@@ -16,6 +16,12 @@ and explicitly named Font Awesome icons can still use the separate stock
 faces. The Edi fonts contain only Edi names and codepoints. Roles that use the
 same artwork point to one source glyph. Each toggle state that communicates a
 different action or view resolves its own icon reference.
+Crossed states derive from the normal state's outline at the same scale.
+The builder cuts a narrow gap and adds a shared thin diagonal in font units.
+The structure legend and the Atom sites table use the same atom glyph.
+Pattern, Measured data, Meas vs calc, Evolution and Full range draw the same axis outline.
+Their curves and marks fit inside the axes' visible bounds so the font
+builder gives the axes the same height and stroke weight.
 
 The public site renders navigation and text icons through the same glyph map.
 Zensical supplies the SVG container for layout, and its text uses a WOFF2
@@ -34,7 +40,10 @@ and view tabs use Medium. Disclosure arrows, selector indicators, sidebar
 pins and dense inline indicators use Small. The fold triangle and group pin
 use normalized Edi glyphs at that size. The feedback strip also uses Edi
 glyphs so all of its choices share a visible height. Each renderer takes the size for
-its role while text and control hit areas have their own dimensions.
+its role while text and control hit areas have their own dimensions. Assistant
+toolbar actions and dialog buttons use Medium, including when a custom label
+renders the glyph. The standard dialog footer uses shared role icons. A button
+with an explicit action, such as Save, can use the icon for that action.
 
 The bundled Font Awesome Regular face has a separate internal family name.
 Inherited controls that request only the Solid family can then resolve their

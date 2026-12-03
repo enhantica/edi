@@ -40,7 +40,7 @@ AppDialog {
 
             EaElements.Button {
                 objectName: "crash.dismiss"
-                fontIcon: "check"
+                fontIcon: "ed:files-whose-fit-converged"
                 text: qsTr("OK")
                 onClicked: {
                     RunLog.dismissCrash();

@@ -394,11 +394,13 @@ AppDialog {
                     // Measure and draw each entry's icon with the same font.
                     QtObject {
                         id: structureIconStyle
+                        readonly property var icon: EaStyle.Fonts.icon("ed:structure")
                         readonly property font font: Qt.font({
-                            family: EaStyle.Fonts.iconsFamily,
-                            pixelSize: structureChoice.font.pixelSize
+                            family: structureIconStyle.icon.family,
+                            styleName: structureIconStyle.icon.style,
+                            pixelSize: EaStyle.Sizes.smallIconPixelSize
                         })
-                        readonly property string glyph: "layer-group"
+                        readonly property string glyph: structureIconStyle.icon.text
                     }
                     FontMetrics {
                         id: structureIcons
@@ -828,7 +830,7 @@ AppDialog {
             }
             EaElements.Button {
                 objectName: "magnetic.add"
-                fontIcon: "ed:extra"
+                fontIcon: "ed:add-an-item"
                 text: popup.selected.length > 1 ? qsTr("Add %1 structures").arg(popup.selected.length) : qsTr("Add")
                 enabled: popup.selected.length > 0 && !popup.busy
                 onClicked: {

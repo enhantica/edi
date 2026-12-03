@@ -262,7 +262,7 @@ AppDialog {
         EaElements.AppBarTabButton {
             width: bar.width / bar.count
             objectName: "preferences.tab.interface"
-            fontIcon: "ed:main"
+            fontIcon: "ed:interface"
             text: qsTr("Interface")
         }
         EaElements.AppBarTabButton {
@@ -590,7 +590,7 @@ AppDialog {
             width: dialog.contentRowWidth
 
             GroupTitle {
-                icon: "ed:project"
+                icon: "ed:new-projects"
                 text: qsTr("New projects")
             }
             TabRow {
@@ -765,7 +765,7 @@ AppDialog {
             FieldButton {
                 objectName: "preferences.online.sources.add"
                 text: qsTr("Add online source")
-                fontIcon: "ed:extra"
+                fontIcon: "ed:add-an-item"
                 ToolTip.text: qsTr("Add a collection to search: a URL holding an index.json and the files it names")
                 onClicked: Session.onlineSources.add()
             }
@@ -1003,7 +1003,7 @@ AppDialog {
                     FieldButton {
                         objectName: "preferences.ai.sources.add"
                         text: qsTr("Add skill source")
-                        fontIcon: "ed:extra"
+                        fontIcon: "ed:add-an-item"
                         enabled: ApplicationInfo.assistantAvailable && !(aiPage.original ? aiPage.original.canCancel : false) && !(aiPage.original ? aiPage.original.skillSourceImporting : false)
                         onClicked: ApplicationInfo.preferenceBeginSourceSelection(false)
                     }

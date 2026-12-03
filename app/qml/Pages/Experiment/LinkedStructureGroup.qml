@@ -94,7 +94,8 @@ Column {
             IconCell {
                 horizontalAlignment: Text.AlignHCenter
                 objectName: `linkedStructure.color.${row.index}`
-                icon: "ed:structure"
+                icon: ParameterNames.categoryIcon("linked_structure", "")
+                mediumIcons: true
                 iconColor: AppColors.structure(row.colorIndex)
                 toolTip: qsTr("Calculated pattern color")
             }
@@ -233,7 +234,7 @@ Column {
             objectName: "linkedStructure.append"
             width: linkButtons.buttonWidth
             enabled: group.rows !== null && group.rows.canAppend
-            fontIcon: "ed:extra"
+            fontIcon: "ed:add-an-item"
             text: qsTr("Add linked structure")
             ToolTip.text: enabled ? "" : qsTr("Every structure of the project is linked already: create or load another on the Structure page")
             onClicked: group.rows.append()

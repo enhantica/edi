@@ -52,7 +52,7 @@ The calculated intensity depends on more than atom positions. EasyDiffraction se
 
 | Part | Describes | Examples |
 | --- | --- | --- |
-| [<span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true">:fa5-layer-group:</span><span class="ed-icon-text">Structure</span></span>](analysis-workflow/structure.md) | The crystalline sample | Unit cell, symmetry, atom sites, occupancies, displacement parameters |
+| [<span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true">:ed-structure:</span><span class="ed-icon-text">Structure</span></span>](analysis-workflow/structure.md) | The crystalline sample | Unit cell, symmetry, atom sites, occupancies, displacement parameters |
 | [<span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true">:fa5-microscope:</span><span class="ed-icon-text">Experiment</span></span>](analysis-workflow/experiment.md) | How it is observed | Wavelength or time-of-flight calibration, peak profile, background, scale and excluded regions |
 
 A disagreement between measured and calculated patterns can therefore have several causes. A peak-position error may come from the cell or calibration; a broad mismatch underneath peaks may come from the background; an intensity mismatch can involve the structure as well as experiment settings.
@@ -60,7 +60,7 @@ A disagreement between measured and calculated patterns can therefore have sever
 ## Calculation and fitting
 
 <ol class="ed-workflow-diagram ed-concept-flow" style="--ed-flow-columns:3" markdown="1" aria-label="Model calculation and comparison">
-<li markdown="1">[:fa5-layer-group: Structure + experiment](#a-model-of-the-sample-and-the-experiment)</li>
+<li markdown="1">[:ed-structure: Structure + experiment](#a-model-of-the-sample-and-the-experiment)</li>
 <li markdown="1">[:fa5-chart-line: Calculated pattern](../physics/rietveld.md#eq-rietveld-pattern)</li>
 <li markdown="1">[:fa5-exchange-alt: Compare with observations](#calculation-and-fitting)</li>
 </ol>

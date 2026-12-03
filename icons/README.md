@@ -27,10 +27,14 @@ Add a new icon by adding its SVG to all three families and appending an unused
 codepoint to `glyphs.json`. Keep published codepoints when changing drawings.
 For a role that shares an icon, set its `same_as` to the canonical name in
 `glyphs.json`. Both codepoints will then use the same SVG in every family.
+For a crossed state, set `slash_of` to the canonical uncrossed artwork name.
+The builder adds the same thin slash after sizing the original outline.
 Use a 24 px viewBox and a single foreground colour. The build expands strokes
 and clip paths into monochrome contours. The builder centers the visible
 outline and scales it to the Start rocket’s height within a fixed-width cell.
 Wide drawings can use up to 23 of the 24 drawing units. The assistant spinner font keeps its arc. The app's animated SVG remains available for its working indicator.
+Use `optical_scale` in the glyph map when a dense shape needs slightly less
+visible area within its standard icon cell.
 
 ## Use
 

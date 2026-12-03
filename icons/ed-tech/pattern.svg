@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
   <title>Pattern</title>
-  <g transform="translate(0.042857 0.525) scale(0.96429)"><path d="M3.5 3.3v17.2h17.8" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M6.1 16.8 10.1 8.6l3.3 4.3 3.1-2.25 4.6 6.15H6.1Z" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/></g>
+  <path id="chart-axes" d="M3.5 3.3v17.2h17.8" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M6.1 16.8 10.1 2.475l3.3 10.425 3.1-2.25 4.6 6.15H6.1Z"/>
 </svg>

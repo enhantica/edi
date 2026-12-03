@@ -197,7 +197,7 @@ A structure is read from the one block that gives a cell, and an experiment from
 
 ### Structure files {#structure-edi}
 
-A saved structure — `.edi` or CIF — adds one crystal structure to the current project. It imports the structure model only; it does not open a complete project. The [:fa5-layer-group: Structure](analysis-workflow/structure.md) stage shows the file contents.
+A saved structure — `.edi` or CIF — adds one crystal structure to the current project. It imports the structure model only; it does not open a complete project. The [:ed-structure: Structure](analysis-workflow/structure.md) stage shows the file contents.
 
 ### Experiment files {#experiment-edi}
 

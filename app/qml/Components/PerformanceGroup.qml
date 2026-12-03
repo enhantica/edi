@@ -26,7 +26,7 @@ SideBarGroup {
     onCollapsedChanged: SideBarGroups.setOpen(openKey, !collapsed, group)
     last: SideBarGroups.isLast(group)
     title: qsTr("Performance")
-    icon: "tachometer-alt"
+    icon: "ed:performance"
 
     // The value on the left and, at the right end, a light link with the Preferences icon that opens that tab (the
     // owner, 2026-11-10: better than a link inside the sentence).

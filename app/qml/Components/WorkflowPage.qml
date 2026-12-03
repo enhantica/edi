@@ -428,6 +428,13 @@ EaComponents.ContentPage {
                 objectName: "sideBar.content.info"
                 opacity: SwipeView.isCurrentItem ? 1 : 0
                 sourceComponent: page.infoItem === null ? inviteNote : page.infoEnabled ? page.infoItem : waitingNote
+                readonly property Flickable groups: item as Flickable
+
+                Loader {
+                    anchors.fill: parent
+                    active: infoLoader.groups !== null && infoLoader.groups.contentHeight === 0
+                    sourceComponent: inviteNote
+                }
             },
             // Text is loaded only while its tab is shown, a block's text can be the whole data loop, or while it
             // holds an edit not yet applied, until the user discards it.

@@ -141,6 +141,7 @@ BoundedToolbarComboBox {
                         height: parent.height
                         implicitWidth: typeLine.implicitWidth
                         IconLine {
+                            mediumIcons: true
                             id: typeLine
                             anchors.verticalCenter: parent.verticalCenter
                             segments: [

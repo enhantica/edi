@@ -111,7 +111,7 @@ Column {
     EaElements.SideBarButton {
         objectName: "propagationVectors.append"
         wide: true
-        fontIcon: "ed:extra"
+        fontIcon: "ed:add-an-item"
         text: qsTr("Add vector")
         onClicked: group.vectors.append()
     }

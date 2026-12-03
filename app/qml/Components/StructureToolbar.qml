@@ -101,14 +101,6 @@ Item {
         onClicked: toolbar.options.polyhedra = !toolbar.options.polyhedra
     }
     ChartToolButton {
-        objectName: "structure.toolbar.cell"
-        visible: toolbar.features
-        fontIcon: checked ? "ed:cell" : "ed:unit-cell-hidden"
-        toolTip: qsTr("Cell")
-        checked: toolbar.options !== null && toolbar.options.cell
-        onClicked: toolbar.options.cell = !toolbar.options.cell
-    }
-    ChartToolButton {
         objectName: "structure.toolbar.moments"
         visible: toolbar.features && toolbar.controller !== null && toolbar.controller.hasMoments
         fontIcon: checked ? "ed:magnetic-moments" : "ed:magnetic-moments-hidden"

@@ -161,15 +161,15 @@
         "meaning": "Crystal structure",
         "tone": "structure",
         "anchor": "crystal-structure",
-        "icon": "layer-group",
-        "glyph": ""
+        "icon": "ed:structure",
+        "glyph": ""
       },
       "magnetic": {
         "label": "Magnetic structure",
         "meaning": "Magnetic structure",
         "tone": "magnetic",
         "anchor": "magnetic-structure",
-        "icon": "magnet",
+        "icon": "ed:magnetic-form-factors",
         "glyph": ""
       }
     },

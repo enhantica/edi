@@ -13,6 +13,7 @@ EaElements.MenuItem {
     id: item
 
     property string hint: ""
+    property bool selectionIcon: false
     // The labels' column, one width for every item of a menu (its widest label, at least 7.5 em): a menu as wide as
     // its items' implicitWidth then shows every label and hint whole.
     property real labelWidth: EaStyle.Sizes.fontPixelSize * 7.5
@@ -51,7 +52,7 @@ EaElements.MenuItem {
             readonly property var resolvedIcon: EaStyle.Fonts.icon(item.fontIcon)
             font.family: resolvedIcon.family
             font.styleName: resolvedIcon.style
-            font.pixelSize: EaStyle.Sizes.mediumIconPixelSize
+            font.pixelSize: item.selectionIcon ? EaStyle.Sizes.smallIconPixelSize : EaStyle.Sizes.mediumIconPixelSize
             color: item.foreground
             Behavior on color {
                 EaAnimations.ThemeChange {}

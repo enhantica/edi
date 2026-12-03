@@ -114,6 +114,7 @@ SideBarGroup {
                     horizontalAlignment: Text.AlignHCenter
                     objectName: `structures.color.${row.index}`
                     icon: "ed:structure"
+                    mediumIcons: true
                     iconColor: AppColors.structure(row.index)
                     toolTip: qsTr("Calculated pattern color")
                 }
@@ -261,7 +262,7 @@ SideBarGroup {
                 objectName: "structures.create"
                 width: buttons.buttonWidth
                 enabled: group.project !== null
-                fontIcon: "ed:extra"
+                fontIcon: "ed:add-an-item"
                 text: buttons.wholeLabels ? qsTr("Create structure") : qsTr("Create")
                 ToolTip.text: qsTr("Add a structure with one atom site, to edit into the one you need")
                 onClicked: group.project.createStructure()
@@ -303,7 +304,7 @@ SideBarGroup {
                     }
                     LoadMenuItem {
                         objectName: "structures.load.file"
-                        fontIcon: "file"
+                        fontIcon: "ed:settings-file"
                         text: qsTr("From file…")
                         hint: ".cif .mcif .edi"
                         toolTip: qsTr("Load a structure from a CIF, magnetic CIF or .edi file")

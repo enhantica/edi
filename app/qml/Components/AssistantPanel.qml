@@ -290,7 +290,7 @@ Popup {
                                 readonly property var resolvedIcon: EaStyle.Fonts.icon(sessionsButton.fontIcon)
                                 font.family: resolvedIcon.family
                                 font.styleName: resolvedIcon.style
-                                font.pixelSize: EaStyle.Sizes.smallIconPixelSize
+                                font.pixelSize: EaStyle.Sizes.mediumIconPixelSize
                                 text: resolvedIcon.text
                                 color: sessionsButton.foregroundColor()
                                 Accessible.ignored: true
@@ -313,7 +313,7 @@ Popup {
                     EaElements.Button {
                         id: clearButton
                         objectName: "assistant.clear"
-                        fontIcon: "plus"
+                        fontIcon: "ed:add-an-item"
                         visible: panel.assistant.connected
                         text: qsTr("New session")
                         leftPadding: AppSizes.unit * 0.75
@@ -326,7 +326,7 @@ Popup {
                                 font.family: resolvedIcon.family
                                 font.styleName: resolvedIcon.style
                                 text: resolvedIcon.text
-                                font.pixelSize: EaStyle.Sizes.smallIconPixelSize
+                                font.pixelSize: EaStyle.Sizes.mediumIconPixelSize
                                 color: clearButton.foregroundColor()
                                 Accessible.ignored: true
                             }
@@ -370,7 +370,7 @@ Popup {
                                 readonly property var resolvedIcon: EaStyle.Fonts.icon(usageButton.fontIcon)
                                 font.family: resolvedIcon.family
                                 font.styleName: resolvedIcon.style
-                                font.pixelSize: EaStyle.Sizes.smallIconPixelSize
+                                font.pixelSize: EaStyle.Sizes.mediumIconPixelSize
                                 text: resolvedIcon.text
                                 color: usageLabel.color
                                 Accessible.ignored: true
@@ -394,7 +394,7 @@ Popup {
                     EaElements.Button {
                         id: connectionButton
                         objectName: "assistant.connection"
-                        fontIcon: accountView ? "user" : pendingConnection ? "ed:close" : "ed:tooltips"
+                        fontIcon: accountView ? "ed:account" : pendingConnection ? "ed:close" : "ed:connect-assistant"
                         readonly property bool pendingConnection: panel.assistant.state === "connecting"
                         readonly property bool accountView: !pendingConnection && panel.assistant.connected
                         // Not connected: Connect opens the account table, to pick an account or add one (Add account
@@ -732,7 +732,7 @@ Popup {
                                     readonly property var resolvedIcon: EaStyle.Fonts.icon(authCancel.fontIcon)
                                     font.family: resolvedIcon.family
                                     font.styleName: resolvedIcon.style
-                                    font.pixelSize: EaStyle.Sizes.smallIconPixelSize
+                                    font.pixelSize: EaStyle.Sizes.mediumIconPixelSize
                                     text: resolvedIcon.text
                                     color: authCancelText.color
                                     Accessible.ignored: true
@@ -804,7 +804,7 @@ Popup {
                                 }
                                 SignInButton {
                                     objectName: "assistant.signInAnswerYes"
-                                    fontIcon: "check"
+                                    fontIcon: "ed:files-whose-fit-converged"
                                     text: qsTr("Yes")
                                     onClicked: panel.assistant.answerSignIn("yes")
                                 }
@@ -827,7 +827,7 @@ Popup {
                                     id: signInSubmit
                                     objectName: "assistant.signInSubmitCode"
                                     anchors.verticalCenter: parent.verticalCenter
-                                    fontIcon: "sign-in-alt"
+                                    fontIcon: "ed:sign-in"
                                     text: qsTr("Submit")
                                     enabled: signInCodeField.text.trim().length > 0
                                     onClicked: {
@@ -862,7 +862,7 @@ Popup {
                                 readonly property var account: panel.assistant.accounts.find(entry => entry.active) ?? null
                                 visible: account !== null
                                 padding: EaStyle.Sizes.fontPixelSize * 0.5
-                                fontIcon: "sign-out-alt"
+                                fontIcon: "ed:sign-out"
                                 // As the Account dialog's rows: a login shared with another tool is removed from edi.
                                 text: account && (account.existingLogin || account.provider === "copilot") ? qsTr("Remove from edi") : qsTr("Sign out")
                                 Accessible.name: text
@@ -1039,7 +1039,7 @@ Popup {
                     y: 2
                     highlighted: true
                     padding: EaStyle.Sizes.fontPixelSize * 0.5
-                    fontIcon: "ed:extra"
+                    fontIcon: "ed:add-an-item"
                     text: qsTr("Add account")
                     Accessible.name: text
                     // A new account of the active provider, then the Connect dialog, where the provider can change.
@@ -1062,7 +1062,7 @@ Popup {
                     y: 2
                     highlighted: true
                     padding: EaStyle.Sizes.fontPixelSize * 0.5
-                    fontIcon: disconnects ? "ed:disconnect-assistant" : "ed:tooltips"
+                    fontIcon: disconnects ? "ed:disconnect-assistant" : "ed:connect-assistant"
                     text: disconnects ? qsTr("Disconnect") : qsTr("Connect")
                     enabled: panel.assistant.state !== "connecting" && (disconnects || (accountDialog.selectedAccount !== null && accountDialog.selectedAccount.installed))
                     Accessible.name: text
@@ -1125,7 +1125,7 @@ Popup {
                         objectName: "assistant.acknowledgeManagedSettings"
                         visible: panel.assistant.managedSettingsNotice.length > 0
                         padding: EaStyle.Sizes.fontPixelSize * 0.5
-                        fontIcon: "check"
+                        fontIcon: "ed:files-whose-fit-converged"
                         text: qsTr("I understand")
                         Accessible.name: text
                         onClicked: panel.assistant.acknowledgeManagedSettings()

@@ -168,7 +168,7 @@ SideBarGroup {
             spacing: EaStyle.Sizes.fontPixelSize
             EaElements.SideBarButton {
                 objectName: "kSearch.mark"
-                fontIcon: "ed:magnetic-form-factors"
+                fontIcon: group.marking ? "ed:fit-start-values" : "ed:mark-peaks-off"
                 text: group.marking ? qsTr("Stop marking") : qsTr("Mark peaks")
                 checkable: true
                 checked: group.marking
