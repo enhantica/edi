@@ -83,15 +83,15 @@ struct FitSequenceStageOutcome {
 
 struct FitSequenceParameter {
     std::string path;
-    std::string name;   ///< the .edi name
-    std::string label;  ///< the label edi's machine report gives it (cell_length_a, H1.fract_x, senju_1.scale)
-    std::string unit;   ///< its unit as the machine report writes it, empty for a pure number such as a scale
+    std::string name;  ///< the .edi name
     std::string stage;
     double start = 0.0;
     double value = 0.0;
     std::optional<double> su;
     std::string su_reason;  ///< not_estimated when su is absent
-    std::string scope;      ///< experiment or structure block
+    std::string label{};    ///< the machine report's label (cell_length_a, H1.fract_x, senju_1.scale)
+    std::string unit{};     ///< the machine report's unit, empty for a pure number
+    std::string scope{};    ///< experiment or structure block
 };
 
 struct FitSequenceRelation {

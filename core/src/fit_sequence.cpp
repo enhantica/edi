@@ -1033,16 +1033,15 @@ FitSequenceReport run_fit_sequence(Project& project, const FitSequenceOptions& o
             if (accepted_result && !accepted_result->values.empty() && !accepted_result->values.count(entry.path) &&
                 !accepted_result->values.count(edi_name_of(entry)))
                 continue;
-            FitSequenceParameter row{entry.path,
-                                     edi_name_of(entry),
-                                     label_of(edi_name_of(entry)),
-                                     unit_of(*entry.parameter),
-                                     released_in[entry.path],
-                                     0.0,
-                                     entry.parameter->value,
-                                     std::nullopt,
-                                     {},
-                                     entry.block_name};
+            FitSequenceParameter row{.path = entry.path,
+                                     .name = edi_name_of(entry),
+                                     .stage = released_in[entry.path],
+                                     .value = entry.parameter->value,
+                                     .su = std::nullopt,
+                                     .su_reason = {},
+                                     .unit = unit_of(*entry.parameter),
+                                     .scope = entry.block_name};
+            row.label = label_of(row.name);
             if (const auto start = starts.find(entry.path); start != starts.end()) row.start = start->second;
             const std::optional<double>& su = entry.parameter->uncertainty;
             if (su && std::isfinite(*su) && *su > 0.0) row.su = su;
