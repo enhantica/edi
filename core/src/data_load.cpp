@@ -287,6 +287,7 @@ DataLoadOutcome apply_load_options(Project& project, std::size_t index, const Da
     // or none (the owner, 2026-11-30: the regions belong to the data).
     if (options.excluded_regions && powder) {
         outcome.regions_replaced = experiment.excluded_regions.size();
+        outcome.noisy_ends = !carries_wavelength(experiment);
         experiment.excluded_regions.assign(std::vector<ItemVec<ExcludedRegion>::Ptr>{});
         for (const auto& [start, end] : options.regions) {
             experiment.excluded_regions.push_back(ExcludedRegion(start, end));

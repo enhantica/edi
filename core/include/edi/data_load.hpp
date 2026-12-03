@@ -88,6 +88,7 @@ struct DataLoadOutcome {
     std::vector<EssentialValue> essentials;        ///< the values written, as written
     std::vector<std::pair<double, double>> regions;  ///< the excluded regions added
     std::size_t regions_replaced = 0;                ///< the excluded regions they replaced
+    bool noisy_ends = false;  ///< the regions are a time-of-flight pattern's noisy ends, not a direct beam
     bool background_estimated = false;
     bool background_kept = false;  ///< the step was off on an experiment estimating its background: the points stay
     std::string background_note;   ///< why the calculated peaks were used or not, or why no estimate was made

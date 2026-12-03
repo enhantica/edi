@@ -1100,13 +1100,19 @@ void ProjectViewModel::noteLoaded(const QString& name, const edi::DataLoadOutcom
     for (const edi::EssentialValue& value : outcome.essentials)
         emit information(tr("%1 of %2 set to %3 %4").arg(QString::fromStdString(value.label), name,
                                                         QString::number(value.value, 'g', 10), QString::fromStdString(value.unit)));
-    for (const auto& [start, end] : outcome.regions)
-        emit information(outcome.regions_replaced == 0
-                             ? tr("Excluded region %1 to %2 added to %3 for the direct beam")
-                                   .arg(QString::number(start, 'g', 6), QString::number(end, 'g', 6), name)
-                             : tr("Excluded region %1 to %2 for the direct beam replaced the %n excluded region(s) of %3", nullptr,
-                                  static_cast<int>(outcome.regions_replaced))
-                                   .arg(QString::number(start, 'g', 6), QString::number(end, 'g', 6), name));
+    // A constant-wavelength pattern's region is its direct beam; a time-of-flight pattern's are its noisy ends.
+    for (const auto& [start, end] : outcome.regions) {
+        const QString from = QString::number(start, 'g', 6), to = QString::number(end, 'g', 6);
+        const int replaced = static_cast<int>(outcome.regions_replaced);
+        if (outcome.noisy_ends)
+            emit information(replaced == 0 ? tr("Excluded region %1 to %2 added to %3 for a noisy end").arg(from, to, name)
+                                           : tr("Excluded region %1 to %2 for a noisy end replaced the %n excluded region(s) of %3",
+                                                nullptr, replaced).arg(from, to, name));
+        else
+            emit information(replaced == 0 ? tr("Excluded region %1 to %2 added to %3 for the direct beam").arg(from, to, name)
+                                           : tr("Excluded region %1 to %2 for the direct beam replaced the %n excluded region(s) of %3",
+                                                nullptr, replaced).arg(from, to, name));
+    }
     if (outcome.background_estimated)
         emit information(outcome.background_note.empty()
                              ? tr("Background of %1 estimated automatically").arg(name)
