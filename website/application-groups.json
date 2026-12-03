@@ -446,7 +446,7 @@
       {
         "page": "application/experiment/background-estimation.md",
         "title": "Background estimation",
-        "tab": "Extra",
+        "tab": "Tools",
         "icon": "magic",
         "category": "background_estimate",
         "components": [
@@ -527,7 +527,7 @@
       {
         "page": "application/experiment/k-vector-search.md",
         "title": "k-vector search",
-        "tab": "Extra",
+        "tab": "Tools",
         "icon": "magnet",
         "components": [
           "KSearchGroup"
@@ -566,7 +566,7 @@
       {
         "page": "application/experiment/measured-data.md",
         "title": "Measured data",
-        "tab": "Extra",
+        "tab": "Info",
         "icon": "arrows-alt-h",
         "category": "data",
         "when": "With measured data",
@@ -579,7 +579,7 @@
       {
         "page": "application/experiment/reflections.md",
         "title": "Reflections",
-        "tab": "Extra",
+        "tab": "Extra for single crystals, Info for powders",
         "icon": "list",
         "category": "refln"
       },
@@ -738,7 +738,7 @@
       {
         "page": "application/analysis/fit-start-values.md",
         "title": "Fit start values",
-        "tab": "Extra",
+        "tab": "Info",
         "icon": "history",
         "category": "fit_parameter",
         "components": [
@@ -754,7 +754,7 @@
       {
         "page": "application/analysis/fit-result.md",
         "title": "Fit result",
-        "tab": "Extra",
+        "tab": "Info",
         "icon": "check-circle",
         "category": "fit_result",
         "when": "Recorded fit",
@@ -767,7 +767,7 @@
       {
         "page": "application/analysis/experiment-fit-result.md",
         "title": "Experiment fit result",
-        "tab": "Extra",
+        "tab": "Info",
         "icon": "check",
         "category": "fit_result_bank",
         "when": "Recorded fit",
@@ -780,7 +780,7 @@
       {
         "page": "application/analysis/structure-fit-result.md",
         "title": "Structure fit result",
-        "tab": "Extra",
+        "tab": "Info",
         "icon": "check",
         "category": "fit_result_phase",
         "when": "Recorded fit",
@@ -851,7 +851,7 @@
       {
         "page": "application/report/export.md",
         "title": "Export",
-        "tab": "Main",
+        "tab": "Tools",
         "icon": "download",
         "components": [
           "ExportGroup"
@@ -871,7 +871,7 @@
       {
         "page": "application/report/saved-reports.md",
         "title": "Saved reports",
-        "tab": "Main",
+        "tab": "Info",
         "icon": "file",
         "category": "report_file",
         "when": "After saving a report"

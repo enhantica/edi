@@ -423,11 +423,19 @@ steps:
   - app
   - python
   - cli
-  python: "for name in ('space_group_magn', 'parent_space_group', 'space_group_symop_magn_centering'):\n    print(name, 'kept'\
-    \ if getattr(saved, name) == getattr(structure, name) else 'changed')\nfor length in ('length_a', 'length_b', 'length_c'):\n\
-    \    print(length, getattr(structure.cell, length), getattr(saved.cell, length))\nmoment = saved.atom_site_moment['Ni']\n\
-    print(moment.symmform, moment.crystalaxis_x, moment.crystalaxis_y, moment.crystalaxis_z)\nprint('Mx equals My:', moment.crystalaxis_x.value\
-    \ == moment.crystalaxis_y.value)"
+  python: |-
+    print('space_group_magn',
+          'kept' if saved.space_group_magn == structure.space_group_magn else 'changed')
+    print('parent_space_group',
+          'kept' if saved.parent_space_group == structure.parent_space_group else 'changed')
+    print('space_group_symop_magn_centering',
+          'kept' if saved.space_group_symop_magn_centering == structure.space_group_symop_magn_centering else 'changed')
+    print('length_a', structure.cell.length_a, saved.cell.length_a)
+    print('length_b', structure.cell.length_b, saved.cell.length_b)
+    print('length_c', structure.cell.length_c, saved.cell.length_c)
+    moment = saved.atom_site_moment['Ni']
+    print(moment.symmform, moment.crystalaxis_x, moment.crystalaxis_y, moment.crystalaxis_z)
+    print('Mx equals My:', moment.crystalaxis_x.value == moment.crystalaxis_y.value)
   cli: "grep -E '_space_group_magn.(number|name)_BNS|_parent_space_group.(name_H-M_alt|child_transform_Pp_abc)|_cell.length'\
     \ nio_type_iv/structures/nio.edi\nawk '/^_space_group_symop_magn_centering.xyz/ {on = 1; next} on && NF == 2 {n++; if\
     \ ($2 ~ /,-1$/) anti++}\n  END {print n, \"centring vectors,\", anti, \"with time reversal\"}' nio_type_iv/structures/nio.edi\n\

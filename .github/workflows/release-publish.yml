@@ -45,6 +45,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           INSTALLER_RUN: ${{ inputs.installer_run }}
+      - name: Run the lesson notebooks on the qualified candidate wheel
+        shell: bash
+        run: python website/notebook_wheel.py --staged publication
       # An app reading the legacy stable.json sees later YY.N releases only as 2026.11.x aliases, which it ranks
       # below its own version, so a YY.N release must be built from a commit whose app reads stable-v2.json.
       - name: Check that the release's app reads the newer feed
@@ -122,6 +125,13 @@ jobs:
           private-key: ${{ secrets.CRYSTA_READ_KEY }}
           history: 'true'
           receipts: source-checks
+      - name: Keep the installed lesson notebook receipt
+        uses: ./.github/actions/store
+        with:
+          artifact: lesson-notebook-wheel-proof
+          receipt: source-checks
+          path: build/lessons/wheel-run.json
+          if-no-files-found: error
       - name: Check every file that is published
         run: python3 tools/ci/stored_source.py --receipt source-checks publication copies
       - name: Keep the off-GitHub copy for download.easydiffraction.org

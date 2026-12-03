@@ -222,6 +222,7 @@ QString maintenance_path() {
 #endif
 #endif
 }
+#ifndef __EMSCRIPTEN__
 // The installation's one stored choice of test builds, which the Maintenance Tool reads and writes too (ADR-0071).
 QString channel_path() {
     const QDir installation(QFileInfo(maintenance_path()).absoluteDir());
@@ -231,6 +232,7 @@ QString channel_path() {
     return installation.absoluteFilePath(QStringLiteral("update-channel.txt"));
 #endif
 }
+#endif
 QString channel_settings(const QString& legacy) {
     return QFileInfo(legacy).absoluteDir().filePath(QStringLiteral("update-channel.ini"));
 }
@@ -243,7 +245,6 @@ bool channel_is_testing(const QString& legacy) {
     QFile marker(legacy);
     return marker.open(QIODevice::ReadOnly) && marker.read(32).trimmed() == "testing";
 }
-bool testing_channel() { return channel_is_testing(channel_path()); }
 QList<QUrl> stable_feed_urls() {
     QFile policy(QStringLiteral(":/edi/distribution.json"));
     if (!policy.open(QIODevice::ReadOnly)) return {};
@@ -333,7 +334,7 @@ bool desktop_testing_channel() {
 #ifdef __EMSCRIPTEN__
     return false;
 #else
-    return testing_channel();
+    return channel_is_testing(channel_path());
 #endif
 }
 DesktopUpdates::DesktopUpdates(QObject* parent)

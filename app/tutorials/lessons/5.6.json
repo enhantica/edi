@@ -110,6 +110,7 @@
         },
         {
           "title": "Check the overall result",
+          "expectChi2": 0.62,
           "text": "Check **Overall status** for **Success**. The pooled reduced χ² is about 0.62 across the three fits.",
           "page": "analysis",
           "target": "fit.results.list"

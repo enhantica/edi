@@ -132,6 +132,7 @@ class DemoDriver : public QObject {
     // against the step's expectFree and expectChi2 when the manifest gives them. False after a mismatch (failed).
     bool tutorial_fit_check(QObject* panel, int step);
     int fit_free_reported_ = -1, fit_result_reported_ = -1, sites_reported_ = -1, step_checked_ = -1, shot_step_ = -1;
+    int pattern_reported_ = -1;
     // The tutorial and step whose card the replay has checked for covering what it names ("<id>/<step>").
     QString coverage_checked_;
     bool fit_seen_running_ = false;

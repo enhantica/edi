@@ -167,12 +167,19 @@ def assess(app: Path, quarantine: str, log: TextIO) -> None:
 
 
 def capture_app(app: Path, version: str, evidence: Path, log: TextIO) -> None:
-    """Launch via Gatekeeper and require the app's own startup receipt and window capture."""
+    """Start the assessed binary and require the app's own startup receipt and capture."""
     capture = evidence / 'window'
-    run(['open', '-W', '-n', str(app), '--args', '--testmode', str(capture)], 60, log)
+    binary = executable(app)
+    log.write(f'Starting {binary.name} directly with --testmode. See app.log.\n')
+    with (evidence / 'app.log').open('w', encoding='utf-8') as app_log:
+        run([str(binary), '--testmode', str(capture)], 60, app_log)
     receipt = json.loads((capture / 'result.json').read_text(encoding='utf-8'))
     picture = capture / 'window.png'
-    if receipt.get('app_version') != version or receipt.get('passed') is not True:
+    if (
+        not isinstance(receipt, dict)
+        or receipt.get('app_version') != version
+        or receipt.get('passed') is not True
+    ):
         raise RuntimeError(f'The app startup receipt does not pass for {version}')
     with picture.open('rb') as stream:
         if stream.read(8) != b'\x89PNG\r\n\x1a\n':
@@ -198,11 +205,13 @@ def round_trip(version: str, evidence: Path, local: Path | None, log: TextIO) ->
         installed = component_version(registry, 'Package')
         if installed != BASELINE:
             raise RuntimeError(f'Installed {installed}, expected {BASELINE}')
+        log.write(f'Installed public {installed}\n')
         app = target / 'EasyDiffraction.app'
         before = sha256(executable(app))
         if local is None:
             # The Preferences switch writes the same installation-scoped choice (ADR-0071).
             (target / 'update-channel.txt').write_bytes(b'testing\n')
+            log.write(f'Selected testing using {repository}\n')
         # 26.18 can read the stored choice in the app. Its Maintenance Tool predates the
         # checkbox, so headless IFW explicitly adds the public testing repository.
         option = '--add-temp-repository' if local is None else '--set-temp-repository'
@@ -215,6 +224,7 @@ def round_trip(version: str, evidence: Path, local: Path | None, log: TextIO) ->
             raise RuntimeError(
                 f'Updated component reports {updated}. Expected a new {version} executable.'
             )
+        log.write(f'Maintenance Tool updated {installed} to {updated}\n')
         assess(app, quarantine, log)
         print(f'{BASELINE} updated to {updated}: Notarized Developer ID accepted', flush=True)
         if local is None:

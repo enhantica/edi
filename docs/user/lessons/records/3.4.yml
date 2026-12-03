@@ -29,8 +29,10 @@ learn:
 - Save the report as HTML and CIF in every interface, and as PDF in the app.
 - Match the CIF report's fitted values and s.u. with the report.
 start:
-  note: The LBCO example measured on HRPT, with its La/Ba displacement tie. Step 1 fits it, and the rest of the lesson reads
-    that fit and its report.
+  note: 'Use `lbco_hrpt_fitted`, the folder you saved in lesson 3.3. If you have no copy here, download
+    [the saved 3.3 project](https://easydiffraction.org/assets/lessons/lbco_hrpt_fitted.zip) and extract its folder. For Python or the command line, put
+    the folder beside this notebook or in a new working directory for this lesson. The project already contains the fit and the La/Ba displacement tie.'
+  prepared: lbco_hrpt_fitted
   cases:
   - case: pd-neut-cwl_lbco-hrpt
     files:
@@ -40,7 +42,7 @@ start:
     - structures/lbco.edi
 steps:
 - id: step-01
-  action: Open the LBCO HRPT example and fit it.
+  action: Open the fitted LBCO project from lesson 3.3.
   interfaces:
   - app
   - python
@@ -50,60 +52,66 @@ steps:
   - platform:light
   - theme:light
   - home.start
-  - sideBar.tab.basic
-  - reveal:group.examples
-  - expand:group.examples
-  - reveal:examples.search
-  - fill:examples.search=pd-neut-cwl_lbco-hrpt
-  - reveal:examples.open.pd-neut-cwl_lbco-hrpt
-  - examples.open.pd-neut-cwl_lbco-hrpt
-  python: 'path = edi.download_data(''pd-neut-cwl_lbco-hrpt'', destination=''data'')
+  - open-project:lbco_hrpt_fitted
+  - appBar.tab.analysis
+  python: |
+    from pathlib import Path
 
-    project = edi.Project.load(path)
-
-    # Work in a copy, so the downloaded example stays as it came for later lessons
-
-    project.save_as(''lbco_report'')
-
-    result = project.analysis.fit()'
-  cli: '# Run the commands in bash, in a new empty folder, with the python that has edi installed (lesson 1.1).
-
-    python -m edi download-data pd-neut-cwl_lbco-hrpt -d downloads
-
-    mv downloads/*/pd-neut-cwl_lbco-hrpt lbco
-
-    python -m edi fit lbco'
+    project = edi.Project.load('lbco_hrpt_fitted')
+    project.save_as('lbco_report')
+    analysis = Path('lbco_report/analysis/analysis.edi').read_text(encoding='utf-8')
+    fit = dict(line.split(maxsplit=1) for line in analysis.splitlines() if line.startswith('_fit_result.'))
+    assert fit['_fit_result.success'] == 'true'
+    assert int(fit['_fit_result.n_free_parameters']) == 15
+    assert abs(float(fit['_fit_result.reduced_chi_square']) - 1.30) < 0.02
+  cli: |-
+    # Work in a copy of the folder you saved in lesson 3.3.
+    test ! -e lbco
+    cp -R lbco_hrpt_fitted lbco
+    grep -Ex '_fit_result.success[[:space:]]+true' lbco/analysis/analysis.edi
+    grep -Ex '_fit_result.n_free_parameters[[:space:]]+15' lbco/analysis/analysis.edi
   callouts:
   - title: Start on the Project page
-    text: 'Before this: lesson 3.3. This lesson opens the HRPT fitting example and fits it again, so it needs nothing saved
-      from lesson 3.3. Click **Start** to begin on the Project page.'
+    text: Click **Start** to return to the Project page. Have the `lbco_hrpt_fitted` folder from lesson 3.3 ready.
     page: home
     target: home.start
     check: page:project
-  - title: Search the examples
-    text: In **Examples** on the Project page, replace any text in the search with **pd-neut-cwl_lbco-hrpt**.
+  - title: Open the Load project menu
+    text: Click **Load project** to see how to open the saved project.
     page: project
-    target: examples.search
-    check: examples-search:pd-neut-cwl_lbco-hrpt
-  - title: Open the LBCO fitting example
-    text: 'Click the **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI** row tagged **Fitting** to open it: the example with its structure
-      and measured data already set up.'
+    target: project.load
+    check: menu:project.load.folder
+    tab: basic
+  - title: Open the fitted project
+    text: Choose **Open project folder…** and select `lbco_hrpt_fitted`, the folder that contains `project.edi`.
     page: project
-    target: examples.open.pd-neut-cwl_lbco-hrpt
-    check: example:pd-neut-cwl_lbco-hrpt
+    target: project.load.folder
+    check: opened-local:lbco_hrpt_fitted
+    tab: basic
+  - title: Open the Save project as menu
+    text: Click **Save project as** to make a working copy.
+    page: project
+    target: project.saveAs
+    check: menu:project.saveAs.folder
+    tab: basic
+  - title: Save a working copy
+    text: Choose **As project folder…** and save a new folder named `lbco_report`. Keep `lbco_hrpt_fitted` for the other lesson.
+    page: project
+    target: project.saveAs.folder
+    check: menu-closed:project.saveAs.folder;saved-as:lbco_report
+    tab: basic
   - title: Open the Analysis page
-    text: Open the **Analysis** page.
+    text: Open the **Analysis** page to see the fitted pattern.
     page: project
     target: appBar.tab.analysis
     check: page:analysis
-  - title: Run the fit
-    text: The example comes with its parameters free but not yet fitted. Press **Fit** in the status bar to fit them.
+  - title: Open the saved fit result
+    text: Click **Success** in the status bar to open the fit statistics saved in lesson 3.3.
     page: analysis
-    target: statusBar.fit.button
-    check: fit-done
-  explain: The example comes with its parameters free but not fitted, and with Ba B iso tied to La B iso. The fit uses 15
-    free parameters and ends at reduced χ² 1.30. In Python, the project is saved first as a copy in `lbco_report`, so the
-    fit and the report go there and the download in `data` stays unchanged for lessons that open it again.
+    target: statusBar.fit.outcome
+    check: results-open
+  explain: The saved fit used 15 free parameters and ended at reduced χ² 1.30. Work in a copy to keep the original
+    fitted folder and its reports available for lesson 3.5.
 - id: step-02
   action: Inspect reduced χ².
   interfaces:
@@ -112,7 +120,7 @@ steps:
   - cli
   python: 'project.display.fit.results()
 
-    print(f''Reduced χ²: {result.reduced_chi_square:.2f}'')'
+    print(f''Reduced χ²: {float(fit["_fit_result.reduced_chi_square"]):.2f}'')'
   cli: '# The fit result is saved in the analysis file
 
     grep -E ''_fit_result.(success|reduced_chi_square) '' lbco/analysis/analysis.edi'
@@ -136,7 +144,7 @@ steps:
   - app
   - python
   - cli
-  python: 'print(f''Rwp: {result.rwp:.2%}'')'
+  python: 'print(f''Rwp: {float(fit["_fit_result.prof_wr_factor"]):.2%}'')'
   cli: '# Rwp as a fraction: 0.0723 is 7.23 %
 
     grep ''_fit_result.prof_wr_factor '' lbco/analysis/analysis.edi'

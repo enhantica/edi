@@ -65,7 +65,7 @@ steps:
   - reveal:examples.open.pd-neut-cwl_cosio-d20_2k
   - examples.open.pd-neut-cwl_cosio-d20_2k
   python: |-
-    if not all(hasattr(edi, name) for name in ("magnetic_mark_candidates", "magnetic_k_search")):
+    if not (hasattr(edi, 'magnetic_mark_candidates') and hasattr(edi, 'magnetic_k_search')):
         raise RuntimeError('Use an EasyDiffraction build with the magnetic k search. See the setup instructions above.')
 
     # The Co2SiO4 crystal structure, with no magnetic model, and the pattern measured at 2.3 K.

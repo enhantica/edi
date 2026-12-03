@@ -1696,21 +1696,10 @@ QString carried_link_text(const QString& link, const QString& root) {
     return within ? text : QString::fromStdString(reached.string());
 }
 
-// The content of a project record text a save keeps (its own fields aside), hashed. The structure view's items
-// are the save's own too: it writes them from the project (crysta's merge_structure_view), so a save that adds
-// one, a magnetic structure's show_moments, is not a change. Until crysta counts them as its own, they are left
-// out here.
+// The writer's carried project record, hashed for comparison between planning and publishing.
 QString carried_text_sha256(const std::string& text) {
-    std::string kept;
-    std::istringstream lines(edi::carried_project_record(text));
-    for (std::string line; std::getline(lines, line);) {
-        std::string lowered = line.substr(0, 16);
-        std::transform(lowered.begin(), lowered.end(), lowered.begin(), [](unsigned char c) { return std::tolower(c); });
-        if (lowered.starts_with("_structure_view.")) continue;
-        kept += line + '\n';
-    }
-    return QString::fromLatin1(
-        QCryptographicHash::hash(QByteArray::fromStdString(kept), QCryptographicHash::Sha256).toHex());
+    const auto kept = QByteArray::fromStdString(edi::carried_project_record(text));
+    return QString::fromLatin1(QCryptographicHash::hash(kept, QCryptographicHash::Sha256).toHex());
 }
 
 // The same for a record file; empty when it cannot be read.

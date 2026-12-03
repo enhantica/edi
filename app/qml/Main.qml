@@ -889,12 +889,20 @@ EaComponents.ApplicationWindow {
         // Once unsaved changes are dealt with (saved, discarded or none), the chooser: here, since a discard closes the
         // project and the page that asked is rebuilt. In the browser, its own chooser.
         function onOpenProjectRequested(zip) {
-            AppState.afterChanges(() => {
-                if (WebFiles.available)
+            const tutorialRun = tutorialPanel.ownsProjectChooser(zip) ? tutorialPanel.run : -1;
+            const choose = () => {
+                if (WebFiles.available) {
                     Session.openWebProject(zip ? "file" : "folder");
-                else
-                    Qt.callLater(() => (zip ? openZipDialog : openFolderDialog).open());
-            });
+                } else {
+                    const dialog = zip ? openZipDialog : openFolderDialog;
+                    dialog.tutorialRun = tutorialRun;
+                    Qt.callLater(() => dialog.open());
+                }
+            };
+            if (tutorialRun >= 0)
+                choose();
+            else
+                AppState.afterChanges(choose);
         }
         function onImportProjectRequested(importer) {
             AppState.afterChanges(() => {
@@ -1148,24 +1156,33 @@ EaComponents.ApplicationWindow {
 
     // Open project's and Import's choosers (Get started's Load menu), both opening where one was last chosen. The
     // project read replaces the current one on the next turn.
+    function openChosenProject(location, tutorialRun, zip) {
+        if (tutorialRun < 0 || (tutorialPanel.run === tutorialRun && tutorialPanel.ownsProjectChooser(zip)))
+            Session.openProject(location);
+    }
+
     FolderDialog {
         id: openFolderDialog
+        objectName: "project.openFolderChooser"
+        property int tutorialRun: -1
         title: qsTr("Open an edi project folder")
         acceptLabel: qsTr("Open")
         currentFolder: DialogFolders.folder("openProject", "")
         onAccepted: {
             DialogFolders.remember("openProject", selectedFolder);
-            Qt.callLater(Session.openProject, selectedFolder);
+            Qt.callLater(window.openChosenProject, selectedFolder, tutorialRun, false);
         }
     }
     FileDialog {
         id: openZipDialog
+        objectName: "project.openZipChooser"
+        property int tutorialRun: -1
         title: qsTr("Open an edi project archive")
         nameFilters: [qsTr("edi project archives (*.zip)")]
         currentFolder: DialogFolders.folder("openProject", "")
         onAccepted: {
             DialogFolders.remember("openProject", selectedFile);
-            Qt.callLater(Session.openProject, selectedFile);
+            Qt.callLater(window.openChosenProject, selectedFile, tutorialRun, true);
         }
     }
     // An import opens as a new, unsaved project, as Open does.
