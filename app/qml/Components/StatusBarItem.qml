@@ -58,13 +58,15 @@ Control {
             id: iconLabel
             height: font.pixelSize
             verticalAlignment: Text.AlignVCenter
-            font.family: EaStyle.Fonts.iconsFamily
+            readonly property var resolvedIcon: EaStyle.Fonts.icon(control.keyIcon)
+            font.family: resolvedIcon.family
+            font.styleName: resolvedIcon.style
             font.pixelSize: control.font.pixelSize
             color: EaStyle.Colors.statusBarIconForeground
             Behavior on color {
                 EaAnimations.ThemeChange {}
             }
-            text: control.keyIcon
+            text: resolvedIcon.text
         }
         EaElements.Label {
             id: keyLabel

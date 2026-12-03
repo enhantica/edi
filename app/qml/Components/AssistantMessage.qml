@@ -95,11 +95,13 @@ Rectangle {
         visible: row.kind === "user" && row.status === "completed" && row.width >= row.historyCopyGutter
         opacity: userHistoryHover.overHistory || activeFocus ? 1 : 0
         focusPolicy: Qt.TabFocus
-        fontIcon: row.technicalCopied ? "check" : "copy"
+        fontIcon: row.technicalCopied ? "check" : "ed:copy-to-clipboard"
         showBackground: false
         contentItem: EaElements.Label {
-            text: userCopy.fontIcon
-            font.family: EaStyle.Fonts.iconsFamily
+            readonly property var resolvedIcon: EaStyle.Fonts.icon(userCopy.fontIcon)
+            font.family: resolvedIcon.family
+            font.styleName: resolvedIcon.style
+            text: resolvedIcon.text
             font.pixelSize: EaStyle.Sizes.fontPixelSize * 0.75
             color: !userCopy.enabled ? EaStyle.Colors.themeForegroundDisabled : userCopy.hovered || userCopy.down ? EaStyle.Colors.themeForegroundHovered : EaStyle.Colors.themeForegroundMinor
             horizontalAlignment: Text.AlignHCenter
@@ -262,11 +264,13 @@ Rectangle {
                 implicitHeight: commandDisclosure.implicitHeight
                 opacity: activityHeaderHover.hovered || activeFocus ? 1 : 0
                 focusPolicy: Qt.TabFocus
-                fontIcon: row.technicalCopied ? "check" : "copy"
+                fontIcon: row.technicalCopied ? "check" : "ed:copy-to-clipboard"
                 showBackground: false
                 contentItem: EaElements.Label {
-                    text: activityCopy.fontIcon
-                    font.family: EaStyle.Fonts.iconsFamily
+                    readonly property var resolvedIcon: EaStyle.Fonts.icon(activityCopy.fontIcon)
+                    font.family: resolvedIcon.family
+                    font.styleName: resolvedIcon.style
+                    text: resolvedIcon.text
                     font.pixelSize: EaStyle.Sizes.fontPixelSize * 0.75
                     color: !activityCopy.enabled ? EaStyle.Colors.themeForegroundDisabled : activityCopy.hovered || activityCopy.down ? EaStyle.Colors.themeForegroundHovered : EaStyle.Colors.themeForegroundMinor
                     horizontalAlignment: Text.AlignHCenter

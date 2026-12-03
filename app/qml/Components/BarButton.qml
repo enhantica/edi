@@ -21,10 +21,12 @@ EaElements.Button {
         EaElements.Label {
             anchors.verticalCenter: parent.verticalCenter
             visible: choice.fontIcon !== ""
-            font.family: EaStyle.Fonts.iconsFamily
+            readonly property var resolvedIcon: EaStyle.Fonts.icon(choice.fontIcon)
+            font.family: resolvedIcon.family
+            font.styleName: resolvedIcon.style
             font.pixelSize: 14
             color: choice.iconColor
-            text: choice.fontIcon
+            text: resolvedIcon.text
         }
         EaElements.Label {
             anchors.verticalCenter: parent.verticalCenter

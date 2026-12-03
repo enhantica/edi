@@ -624,7 +624,7 @@ Item {
         ChartToolButton {
             objectName: "chart.toolbar.thinBars"
             visible: chart.singleCrystal && controller.measuredStyle === "bars" && !chart.report
-            fontIcon: "grip-lines-vertical"
+            fontIcon: "ed:thin-reflection-lines"
             toolTip: Preferences.singleCrystalThinBars ? qsTr("Draw the reflections as bars") : qsTr("Draw the reflections as thin lines")
             checked: Preferences.singleCrystalThinBars
             onClicked: Preferences.singleCrystalThinBars = !Preferences.singleCrystalThinBars

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
+  <title>Preferred orientations</title>
+  <g transform="translate(0.06 0.06) scale(0.995)"><circle cx="12" cy="12" r="9.1" fill="none" stroke="currentColor" stroke-width="1.65"/>
+  <path d="m16.55 7.45-2.85 6.25-6.25 2.85 2.85-6.25z" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="12" cy="12" r="0.85" fill="currentColor"/></g>
+</svg>

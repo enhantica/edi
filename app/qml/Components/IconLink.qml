@@ -15,10 +15,12 @@ EaElements.Button {
 
         EaElements.Label {
             anchors.verticalCenter: parent.verticalCenter
-            font.family: EaStyle.Fonts.iconsFamily
+            readonly property var resolvedIcon: EaStyle.Fonts.icon(link.fontIcon)
+            font.family: resolvedIcon.family
+            font.styleName: resolvedIcon.style
             font.pixelSize: link.font.pixelSize
             color: link.foregroundColor()
-            text: link.fontIcon
+            text: resolvedIcon.text
         }
         EaElements.Label {
             anchors.verticalCenter: parent.verticalCenter

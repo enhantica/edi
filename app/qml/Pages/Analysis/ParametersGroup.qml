@@ -366,7 +366,7 @@ SideBarGroup {
                     visible: filters.below
                     width: filters.resetWidth
                     height: datablockPicker.height
-                    fontIcon: "eraser"
+                    fontIcon: "ed:eraser"
                     text: ""
                     ToolTip.text: qsTr("Clear all filters")
                     onClicked: parameterFilter.clearFilters()
@@ -396,7 +396,7 @@ SideBarGroup {
                     width: height
                     height: nameField.height
                     property string toolTip: qsTr("Clear all filters")
-                    fontIcon: "eraser"
+                    fontIcon: "ed:eraser"
                     text: ""
                     ToolTip.text: toolTip
                     onClicked: parameterFilter.clearFilters()

@@ -94,7 +94,7 @@ EaElements.StatusBar {
         objectName: "statusBar.warnings"
         showKey: bar.keysFit
         room: !bar.onHome && bar.items.indexOf(warningsItem) < bar.roomFor
-        keyIcon: "exclamation-triangle"
+        keyIcon: "ed:messages"
         keyText: qsTr("Messages")
         // Every message the dialog lists, so the two always agree (owner record 2026-11-29); the alert still marks
         // ones not yet viewed.
@@ -109,7 +109,7 @@ EaElements.StatusBar {
         objectName: "statusBar.project"
         showKey: bar.keysFit
         room: !bar.onHome && bar.items.indexOf(projectItem) < bar.roomFor
-        keyIcon: "archive"
+        keyIcon: "ed:project"
         keyText: Session.categoryTitle("metadata")
         valueText: bar.project && !Session.untitled ? bar.project.name : qsTr("Undefined")
         ToolTip.text: qsTr("Current project")
@@ -120,7 +120,7 @@ EaElements.StatusBar {
         showKey: bar.keysFit
         room: !bar.onHome && bar.items.indexOf(structuresItem) < bar.roomFor
         shown: bar.project !== null && valueText !== ""
-        keyIcon: "layer-group"
+        keyIcon: "ed:structure"
         keyText: qsTr("Structures")
         valueText: bar.project ? bar.project.structures.count : ""
         ToolTip.text: qsTr("Number of structures")
@@ -131,7 +131,7 @@ EaElements.StatusBar {
         showKey: bar.keysFit
         room: !bar.onHome && bar.items.indexOf(experimentsItem) < bar.roomFor
         shown: bar.project !== null && valueText !== ""
-        keyIcon: "microscope"
+        keyIcon: "ed:experiment"
         keyText: qsTr("Experiments")
         valueText: bar.project ? bar.project.experiments.count : ""
         ToolTip.text: bar.project && bar.project.scan ? qsTr("1 template experiment, %1 datasets").arg(bar.project.experiments.count) : qsTr("Number of experiments")
@@ -141,7 +141,7 @@ EaElements.StatusBar {
         objectName: "statusBar.calculator"
         showKey: bar.keysFit
         room: !bar.onHome && bar.items.indexOf(calculatorItem) < bar.roomFor
-        keyIcon: "calculator"
+        keyIcon: "ed:calculate"
         keyText: Session.categoryTitle("calculator")
         valueText: Session.optionLabel("calculator.type", "crysta")
         ToolTip.text: qsTr("Calculation engine")
@@ -152,7 +152,7 @@ EaElements.StatusBar {
         showKey: bar.keysFit
         room: !bar.onHome && bar.items.indexOf(minimizerItem) < bar.roomFor
         shown: bar.project !== null && valueText !== ""
-        keyIcon: "level-down-alt"
+        keyIcon: "ed:minimizer"
         keyText: Session.categoryTitle("minimizer")
         valueText: bar.project ? Session.optionLabel("minimizer.type", bar.project.analysis.minimizerType) : ""
         ToolTip.text: qsTr("Minimization engine")
@@ -163,7 +163,7 @@ EaElements.StatusBar {
         showKey: bar.keysFit
         room: !bar.onHome && bar.items.indexOf(parametersItem) < bar.roomFor
         shown: bar.project !== null && valueText !== ""
-        keyIcon: "th-list"
+        keyIcon: "ed:parameters-in-this-fit"
         keyText: qsTr("Parameters")
         // What a fit can vary: the free and the fixed; the rows no fit can vary are not counted (edi ADR-0053), so it says
         // "in this fit" beside the parameter table's own count of every row (the owner's sweep, 2026-11-22).
@@ -248,8 +248,10 @@ EaElements.StatusBar {
                 border.color: AppColors.statusButtonBorder
             }
             contentItem: EaElements.Label {
-                text: visibleMode.fontIcon
-                font.family: EaStyle.Fonts.iconsFamily
+                readonly property var resolvedIcon: EaStyle.Fonts.icon(visibleMode.fontIcon)
+                font.family: resolvedIcon.family
+                font.styleName: resolvedIcon.style
+                text: resolvedIcon.text
                 font.pixelSize: AppSizes.assistantControlIconSize
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
@@ -271,7 +273,7 @@ EaElements.StatusBar {
             implicitHeight: implicitWidth
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
-            fontIcon: "stop"
+            fontIcon: "ed:stop-assistant-work"
             background: Rectangle {
                 implicitWidth: assistantGroup.buttonExtent
                 implicitHeight: implicitWidth
@@ -283,8 +285,10 @@ EaElements.StatusBar {
                 border.width: 0
             }
             contentItem: EaElements.Label {
-                text: visibleStop.fontIcon
-                font.family: EaStyle.Fonts.iconsFamily
+                readonly property var resolvedIcon: EaStyle.Fonts.icon(visibleStop.fontIcon)
+                font.family: resolvedIcon.family
+                font.styleName: resolvedIcon.style
+                text: resolvedIcon.text
                 font.pixelSize: AppSizes.assistantStopIconSize
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter

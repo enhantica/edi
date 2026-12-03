@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
+  <title>Analysis</title>
+  <g transform="translate(0.57692 0.57692) scale(0.95192)">
+  <path d="M5.3 2.4h13.399999999999999q1.4 0 1.4 1.4v16.4q0 1.4-1.4 1.4H5.3q-1.4 0-1.4-1.4V3.8q0-1.4 1.4-1.4ZM6.4 5.2h11.3v3.55H6.4Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="6.6" y="11.4" width="2.05" height="2.05" rx="0.25" fill="currentColor"/>
+  <rect x="10.75" y="11.4" width="2.05" height="2.05" rx="0.25" fill="currentColor"/>
+  <rect x="6.6" y="15.95" width="2.05" height="2.05" rx="0.25" fill="currentColor"/>
+  <rect x="10.75" y="15.95" width="2.05" height="2.05" rx="0.25" fill="currentColor"/>
+  <rect x="15.05" y="11.4" width="2.05" height="6.6" rx="0.25" fill="currentColor"/>
+  </g>
+</svg>

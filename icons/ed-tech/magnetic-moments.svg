@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
+  <title>Magnetic moments</title>
+  <g transform="translate(-0.75789 -1.2895) scale(1.0632)"><g transform="translate(24 0) scale(-1 1)">
+  <g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M12 16V4M7 9L12 4L17 9" />
+  <circle cx="12" cy="19" r="3" fill="currentColor" stroke="none" />
+  </g>
+  </g></g>
+</svg>

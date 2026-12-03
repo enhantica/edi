@@ -55,9 +55,10 @@ Playwright, which the pixi environment does not install. They write their report
 
 ## Icons
 
-The site's symbols are Font Awesome 5.15.4, the same set as the application, as `:fa5-name:` in text and `fa5/name` in
-front matter and `mkdocs.yml`. Add a new one with `render_fa5_icons.py`; the build refuses other sets. See
-[ADR-0014](adrs/0014-font-awesome-icons.md).
+Workflow symbols use the same EasyDiffraction font as the app. Use `:ed-project:` in Markdown or
+`ed/project` in navigation. The `ed-solid`, `ed-light` and `ed-tech` prefixes select a specific
+family. Other Font Awesome glyphs use `:fa5-name:` and `fa5/name`.
+See [ADR-0014](adrs/0014-font-awesome-icons.md) and [the SVG source guide](../icons/README.md).
 
 ### Tutorial notebook generation
 

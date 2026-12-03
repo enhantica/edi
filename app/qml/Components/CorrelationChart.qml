@@ -162,7 +162,7 @@ Item {
         ChartToolButton {
             objectName: "correlations.toolbar.names"
             enabled: chart.showsAny
-            fontIcon: "font"
+            fontIcon: "ed:correlation-labels-shown"
             toolTip: !enabled ? chart.offReason : chart.namesShown ? qsTr("Hide the parameter names along the axes") : qsTr("Show the parameter names along the axes")
             checked: chart.namesShown
             onClicked: ApplicationInfo.correlationToggle(false)
@@ -170,7 +170,7 @@ Item {
         ChartToolButton {
             objectName: "correlations.toolbar.fullMatrix"
             enabled: chart.showsAny
-            fontIcon: "th"
+            fontIcon: "ed:correlations-lower"
             toolTip: !enabled ? chart.offReason : chart.fullMatrix ? qsTr("Show the lower triangle only") : qsTr("Show the full matrix")
             checked: chart.fullMatrix
             onClicked: ApplicationInfo.correlationToggle(true)

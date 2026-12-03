@@ -128,7 +128,7 @@ Column {
             EaComponents.ListViewButton {
                 horizontalAlignment: Text.AlignHCenter
                 objectName: `excludedRegion.remove.${row.index}`
-                fontIcon: "minus-circle"
+                fontIcon: "ed:fit-skipped-or-superseded"
                 ToolTip.text: qsTr("Remove this region")
                 onClicked: group.regions.remove(row.index)
             }
@@ -138,7 +138,7 @@ Column {
     EaElements.SideBarButton {
         objectName: "excludedRegions.append"
         wide: true  // the row to itself, as the original's append actions fill theirs
-        fontIcon: "plus-circle"
+        fontIcon: "ed:extra"
         text: qsTr("Append new region")
         onClicked: group.regions.append()
     }

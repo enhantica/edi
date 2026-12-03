@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
+  <title>Meas vs calc</title>
+  <g transform="translate(0.88235 0.88235) scale(0.92647)"><path d="M3 3v16a2 2 0 0 0 2 2h16" fill="none" stroke="currentColor" stroke-width="2.55" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="7.5" cy="7.5" r="1.7" fill="currentColor"/>
+  <circle cx="18.5" cy="5.5" r="1.7" fill="currentColor"/>
+  <circle cx="11.5" cy="11.5" r="1.7" fill="currentColor"/>
+  <circle cx="7.5" cy="16.5" r="1.7" fill="currentColor"/>
+  <circle cx="17.5" cy="14.5" r="1.7" fill="currentColor"/></g>
+</svg>

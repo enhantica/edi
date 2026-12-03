@@ -233,7 +233,7 @@ Item {
 
             ChartToolButton {
                 objectName: "evolution.toolbar.errorBars"
-                fontIcon: "arrows-alt-v"
+                fontIcon: "ed:uncertainty"
                 toolTip: qsTr("Show error bars")
                 enabled: chart.project !== null
                 checked: chart.project !== null && chart.project.evolutionErrorBars
@@ -241,7 +241,7 @@ Item {
             }
             ChartToolButton {
                 objectName: "evolution.toolbar.range"
-                fontIcon: "expand"
+                fontIcon: "ed:expand-or-zoom"
                 toolTip: qsTr("Fit the range to the error bars too")
                 enabled: chart.project !== null
                 checked: chart.project !== null && chart.project.evolutionRangeWithSu

@@ -78,7 +78,7 @@ Item {
     ChartToolButton {
         objectName: "structure.toolbar.labels"
         visible: toolbar.features && toolbar.controller !== null && toolbar.controller.hasSites
-        fontIcon: "tag"
+        fontIcon: "ed:aliases"
         toolTip: qsTr("Labels")
         checked: toolbar.options !== null && toolbar.options.showLabels
         onClicked: toolbar.options.showLabels = !toolbar.options.showLabels
@@ -86,7 +86,7 @@ Item {
     ChartToolButton {
         objectName: "structure.toolbar.bonds"
         visible: toolbar.features && toolbar.controller !== null && toolbar.controller.hasSites && toolbar.controller.hasBonds
-        fontIcon: "link"
+        fontIcon: "ed:link-or-open-a-url"
         toolTip: qsTr("Bonds")
         checked: toolbar.options !== null && toolbar.options.bonds
         onClicked: toolbar.options.bonds = !toolbar.options.bonds
@@ -119,7 +119,7 @@ Item {
     ChartToolButton {
         objectName: "structure.toolbar.axes"
         visible: toolbar.features
-        fontIcon: "location-arrow"
+        fontIcon: "ed:magnetic-moments"
         toolTip: qsTr("Axes")
         checked: toolbar.options !== null && toolbar.options.axes
         onClicked: toolbar.options.axes = !toolbar.options.axes
@@ -130,7 +130,7 @@ Item {
     }
     ChartToolButton {
         objectName: "structure.toolbar.projection"
-        fontIcon: "cube"
+        fontIcon: "ed:cell"
         toolTip: toolbar.controller && toolbar.controller.projection === "perspective" ? qsTr("Perspective view") : qsTr("Parallel (orthographic) view")
         onClicked: toolbar.controller.toggleProjection()
     }
@@ -146,7 +146,7 @@ Item {
     }
     ChartToolButton {
         objectName: "structure.toolbar.reset"
-        fontIcon: "home"
+        fontIcon: "ed:home"
         toolTip: qsTr("Reset view")
         onClicked: toolbar.controller.resetView()
     }

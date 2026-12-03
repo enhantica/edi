@@ -11194,11 +11194,11 @@ QJSValue ApplicationInfo::nameBlockIcon(const QJSValue& kind) const {
     // A series' runs and banks are experiments' datasets: the experiment's icon (the owner, 2026-11-17).
     const bool experiment = kind.strictlyEquals(QJSValue(QStringLiteral("experiment"))) || kind.strictlyEquals(QJSValue(QStringLiteral("run")))
                             || kind.strictlyEquals(QJSValue(QStringLiteral("bank")));
-    return QJSValue(kind.strictlyEquals(QJSValue(QStringLiteral("structure"))) ? QStringLiteral("layer-group") : experiment ? QStringLiteral("microscope") : kind.strictlyEquals(QJSValue(QStringLiteral("parameter"))) ? QStringLiteral("chart-line") : QString());
+    return QJSValue(kind.strictlyEquals(QJSValue(QStringLiteral("structure"))) ? QStringLiteral("ed:structure") : experiment ? QStringLiteral("ed:experiment") : kind.strictlyEquals(QJSValue(QStringLiteral("parameter"))) ? QStringLiteral("ed:evolution") : QString());
 }
 QJSValue ApplicationInfo::nameParameterIcon(const QJSValue& name) const {
     const auto f = panelUsageEngine(this);
-    static constexpr std::pair<const char*, const char*> icons[] = {{"length_", "ruler"}, {"angle_", "ruler"}, {"fract_", "map-marker-alt"}, {"occupancy", "fill"}, {"adp_", "arrows-alt"}, {"scale", "weight"}, {"setup_wavelength", "radiation"}, {"setup_twotheta_bank", "hashtag"}, {"calib_d_to_tof_offset", "arrows-alt-h"}, {"calib_d_to_tof_", "radiation"}, {"calib_", "arrows-alt-h"}, {"broad_", "shapes"}, {"rise_", "shapes"}, {"decay_", "shapes"}, {"asym_", "balance-scale-left"}, {"intensity", "mountain"}};
+    static constexpr std::pair<const char*, const char*> icons[] = {{"length_", "ed:scattering-lengths"}, {"angle_", "ed:angle"}, {"fract_", "ed:site-position"}, {"occupancy", "ed:occupancy"}, {"adp_", "ed:atomic-displacement"}, {"scale", "weight"}, {"setup_wavelength_2_to_1_ratio", "ed:intensity-ratio-2-1"}, {"setup_wavelength", "ed:wavelength-1"}, {"setup_twotheta_bank", "ed:bank-angle"}, {"calib_d_to_tof_offset", "ed:horizontal-resize"}, {"calib_d_to_tof_linear", "ed:tof-linear"}, {"calib_d_to_tof_", "radiation"}, {"calib_", "ed:horizontal-resize"}, {"broad_", "ed:peak-profile"}, {"rise_", "ed:peak-rise"}, {"decay_", "ed:peak-decay"}, {"asym_", "ed:asymmetric-peak"}, {"intensity", "mountain"}};
     for (const auto& icon : icons) if (panelUsageTruth(panelUsageDeferredMemberCall(f, name, "startsWith", [&] { return QJSValueList({QJSValue(QString::fromLatin1(icon.first))}); }))) return QJSValue(QString::fromLatin1(icon.second));
     return QJSValue(QStringLiteral(""));
 }

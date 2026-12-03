@@ -77,7 +77,7 @@ the Co₂SiO₄ structures at 2.3 K, and the Crystallography Open Database has n
 | [Created by hand](analysis-workflow/project.md) <span class="ed-tag ed-tag--neutral" data-ed-tag="all" title="Applies to every experiment type">All types</span> | <span role="img" aria-label="Available: Create" title="Available: Create">:status-available:</span> | <span role="img" aria-label="Available: experiments.create" title="Available: experiments.create">:status-available:</span> | <span role="img" aria-label="Runs a saved project only" title="Runs a saved project only">:fa5-times-circle:</span> |
 | [From a saved project](data-formats.md) <span class="ed-tag ed-tag--neutral" data-ed-tag="all" title="Applies to every experiment type">All types</span> | <span role="img" aria-label="Available" title="Available">:status-available:</span> | <span role="img" aria-label="Available: Project.load" title="Available: Project.load">:status-available:</span> | <span role="img" aria-label="Available: fit or calc the project" title="Available: fit or calc the project">:status-available:</span> |
 
-## :fa5-layer-group: Structure model {#structure-model}
+## :ed-structure: Structure model {#structure-model}
 
 ### Symmetry and cell {#symmetry-and-cell}
 
@@ -140,7 +140,7 @@ peaks a fit leaves unexplained. The other kinds are planned.
 | [Multiple phases and phase scales](../physics/diffraction.md#phase-fractions) <a class="ed-tag ed-tag--technique" data-ed-tag="sampleForm" data-ed-token="powder" href="../user-guide/glossary/#powder-diffraction" title="Powder diffraction">pd</a> | <span role="img" aria-label="Available: configure and run" title="Available: configure and run">:status-available:</span> | <span role="img" aria-label="Available: configure and run" title="Available: configure and run">:status-available:</span> | <span role="img" aria-label="Available: from a saved project" title="Available: from a saved project">:status-available:</span> |
 | [Derived mass fractions](../physics/diffraction.md#phase-fractions) <a class="ed-tag ed-tag--technique" data-ed-tag="sampleForm" data-ed-token="powder" href="../user-guide/glossary/#powder-diffraction" title="Powder diffraction">pd</a> | <span role="img" aria-label="Available" title="Available">:status-available:</span> | <span role="img" aria-label="Available" title="Available">:status-available:</span> | <span role="img" aria-label="Available: from a saved project" title="Available: from a saved project">:status-available:</span> |
 
-## :fa5-microscope: Experiment model {#experiment-model}
+## :ed-experiment: Experiment model {#experiment-model}
 
 ### Diffraction modes
 
@@ -305,7 +305,7 @@ peaks a fit leaves unexplained. The other kinds are planned.
 | [Single-crystal factors and reflection subsets](../physics/reliability.md#single-crystal-factors) <a class="ed-tag ed-tag--neutral" data-ed-tag="sampleForm" data-ed-token="single crystal" href="../user-guide/glossary/#single-crystal-diffraction" title="Single-crystal diffraction">sc</a> | <span role="img" aria-label="Available" title="Available">:status-available:</span> | <span role="img" aria-label="Available" title="Available">:status-available:</span> | <span role="img" aria-label="Available" title="Available">:status-available:</span> |
 
 
-## :fa5-archive: Projects and results {#projects-and-results}
+## :ed-project: Projects and results {#projects-and-results}
 
 <span id="project-files-and-measured-input"></span>
 

@@ -371,38 +371,38 @@ EaComponents.ContentPage {
         tabs: [
             IconTabButton {
                 objectName: "sideBar.tab.basic"
-                fontIcon: "sliders-h"
+                fontIcon: "ed:main"
                 iconOnly: page.sideBarIconsOnly
                 text: qsTr("Main")
             },
             IconTabButton {
                 objectName: "sideBar.tab.extras"
-                fontIcon: "plus-square"
+                fontIcon: "ed:extra"
                 iconOnly: page.sideBarIconsOnly
                 text: qsTr("Extra")
             },
             IconTabButton {
                 objectName: "sideBar.tab.info"
-                fontIcon: "info-circle"
+                fontIcon: "ed:info"
                 iconOnly: page.sideBarIconsOnly
                 text: qsTr("Info")
             },
             IconTabButton {
                 id: textTabButton
                 objectName: "sideBar.tab.text"
-                fontIcon: "file-alt"
+                fontIcon: "ed:text"
                 iconOnly: page.sideBarIconsOnly
                 text: qsTr("Text")
             },
             IconTabButton {
                 objectName: "sideBar.tab.tools"
-                fontIcon: "wrench"
+                fontIcon: "ed:tools"
                 iconOnly: page.sideBarIconsOnly
                 text: qsTr("Tools")
             },
             IconTabButton {
                 objectName: "sideBar.tab.settings"
-                fontIcon: "cog"
+                fontIcon: "ed:preferences"
                 iconOnly: page.sideBarIconsOnly
                 text: qsTr("Settings")
             }
@@ -451,6 +451,7 @@ EaComponents.ContentPage {
         ]
 
         continueButton.objectName: "sideBar.continue"
+        continueButton.fontIcon: "ed:continue"
         continueButton.visible: page.continueShown
         continueButton.onClicked: page.continueClicked()
         // Continue as a pill (the owner, 2026-09-29; edi ADR-0017 §7): the base button's own background and

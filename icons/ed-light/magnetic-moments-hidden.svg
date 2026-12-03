@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
+  <title>Magnetic moments hidden</title>
+  <g transform="translate(0.66 0.66) scale(0.945)"><clipPath id="off-gap" clipPathUnits="userSpaceOnUse">
+  <path d="M0 3.8 20.2 24H0ZM3.8 0H24V20.2Z"/>
+  </clipPath>
+  <g clip-path="url(#off-gap)">
+  <g transform="translate(24 0) scale(-1 1)">
+  <g transform="translate(-1.898729 -1.901553) scale(0.09637647)">
+  <g fill="currentColor">
+  <path d="M237.33,106.21,61.41,41l-.16-.05A16,16,0,0,0,40.9,61.25a1,1,0,0,0,.05.16l65.26,175.92A15.77,15.77,0,0,0,121.28,248h.3a15.77,15.77,0,0,0,15-11.29l.06-.2,21.84-78,78-21.84.2-.06a16,16,0,0,0,.62-30.38ZM149.84,144.3a8,8,0,0,0-5.54,5.54L121.3,232l-.06-.17L56,56l175.82,65.22.16.06Z" />
+  </g>
+  </g>
+  </g>
+  </g>
+  <path d="M3.3 3.3l17.4 17.4" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/></g>
+</svg>

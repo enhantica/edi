@@ -287,13 +287,13 @@ AppDialog {
         buttonLayout: DialogButtonBox.WinLayout
         EaElements.Button {
             objectName: "chart.kVectorPopup.cancel"
-            fontIcon: "times"
+            fontIcon: "ed:close"
             text: qsTr("Cancel")
             DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
         }
         EaElements.Button {
             objectName: "chart.kVectorPopup.analyse"
-            fontIcon: "magnet"
+            fontIcon: "ed:magnetic-form-factors"
             text: qsTr("Analyse")
             enabled: popup.current >= 0 && !popup.searching
             DialogButtonBox.buttonRole: DialogButtonBox.ApplyRole

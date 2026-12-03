@@ -150,6 +150,7 @@ in the same change — see `AGENTS.md` §ADRs.
 | [0123](0123-publish-documentation-from-the-release-tag.md) | Publish documentation from the release tag | Accepted | 🟡 | High | Build the public docs from each stable release tag and check that the artifact and the live site identify the same release and commit |
 | [0124](0124-assistant-fitting-sequence-research-and-instructions.md) | The assistant's fitting sequence, research and instructions | Accepted | 🟡 | High | one standard fitting sequence for the assistant and Python, with stages by experiment type, a 0.99 correlation limit with a subset refit, physical and per-dataset checks, and hand-backs. Covers the common report card, research, shared instructions, model choice, ChatGPT recordings and remaining live provider checks. Amends ADR-0108. |
 | [0125](0125-bundled-fonts-for-public-text.md) | Bundled fonts for public text | Accepted | ✅ | High | Use bundled glyphs in authored display text and the PT Sans separator in tutorial directions. Check the source text and font files in CI. |
+| [0126](0126-shared-icon-fonts.md) | Shared icon fonts for the app and website | Proposed | 🟡 | Medium | one SVG catalogue and glyph map for the three Edi families in Qt and Zensical |
 
 New cross-cutting decisions that should also bind crysta are authored as **(shared)** and, once the
 Copier agent-OS template exists (ADR-0004), live in its shared-ADR range so `copier update`

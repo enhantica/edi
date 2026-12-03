@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
+  <title>origin</title>
+  <g transform="translate(-1.9096 -0.10449) scale(1.0618)"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M7 4v13h14" />
+  <path d="M5 6l2-2 2 2m10 9 2 2-2 2" />
+  </g>
+  <g fill="currentColor">
+  <circle cx="7" cy="17" r="2" />
+  </g></g>
+</svg>

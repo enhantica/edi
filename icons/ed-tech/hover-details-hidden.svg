@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
+  <title>Hover details hidden</title>
+  <g transform="translate(0.42857 0.33214) scale(0.96429)"><clipPath id="off-gap" clipPathUnits="userSpaceOnUse">
+  <path d="M0 3.8 20.2 24H0ZM3.8 0H24V20.2Z"/>
+  </clipPath>
+  <g clip-path="url(#off-gap)">
+  <path d="M5 3.6h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-7.9L6.2 21v-3.4H5a2 2 0 0 1-2-2v-10a2 2 0 0 1 2-2Z" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="8" cy="10.7" r="1" fill="currentColor"/>
+  <circle cx="12" cy="10.7" r="1" fill="currentColor"/>
+  <circle cx="16" cy="10.7" r="1" fill="currentColor"/>
+  </g>
+  <path d="M3.3 3.3l17.4 17.4" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/></g>
+</svg>

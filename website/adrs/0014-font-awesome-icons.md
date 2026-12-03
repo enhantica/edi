@@ -41,3 +41,5 @@ Zensical also bundles Font Awesome 7.3.1 as SVG. It is not used: names mostly ma
 ## Validation
 
 `_check_icons` in `build.py` fails on a Material, Lucide, Octicons or non-brand Font Awesome icon in the site's pages, menu configuration or release-note labels (`data/release-interfaces.json`), and on an `fa5` name that has no SVG file.
+
+The workflow icons now use the shared EasyDiffraction font described in [ADR-0126](../../docs/dev/adrs/0126-shared-icon-fonts.md). Other Font Awesome glyphs retain their original font and names.

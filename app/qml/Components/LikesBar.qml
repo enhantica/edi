@@ -173,7 +173,7 @@ Rectangle {
         }
         BarButton {
             objectName: "likes.yes"
-            fontIcon: "thumbs-up"
+            fontIcon: "ed:fit-agreement-2"
             iconColor: EaStyle.Colors.green
             text: qsTr("Yes")
             onClicked: bar.answer("yes")
@@ -202,7 +202,7 @@ Rectangle {
 
         BarButton {
             objectName: "likes.close"
-            fontIcon: "times"
+            fontIcon: "ed:close"
             text: ""
             ToolTip.text: qsTr("Close")
             onClicked: bar.close()

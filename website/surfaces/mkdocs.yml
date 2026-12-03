@@ -37,6 +37,7 @@ extra_css:
   - assets/wordmark.css
   - assets/site-components.css
   - assets/experiment-tags.css
+  - assets/icon-fonts.css
   - assets/parameter-reference.css
   - assets/about/about.css
 extra_javascript:
@@ -62,7 +63,7 @@ extra:
     Jupyter notebooks: [simple/jupyter]
   # The tabs and pages that have no icon of their own elsewhere: a tab's own page, and pages the build writes.
   tab_icons:
-    Home: home
+    Home: ed/home
     User guide: book-open
     Physics: atom
     About: info-circle
@@ -80,11 +81,11 @@ extra:
     Experiment model: microscope
     Fitting: calculator
   workflow_icons:
-    Project: archive
-    Structure: layer-group
-    Experiment: microscope
-    Analysis: calculator
-    Report: clipboard-list
+    Project: ed/project
+    Structure: ed/structure
+    Experiment: ed/experiment
+    Analysis: ed/calculate
+    Report: ed/report
 nav:
 - Home: index.md
 - User guide:

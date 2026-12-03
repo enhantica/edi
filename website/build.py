@@ -32,6 +32,8 @@ from checks.gui_capture import validate_bundle
 from checks.gui_topics import validate_topics
 from contributors import load as load_contributors
 from contributors import with_contributors
+from icon_fonts import STYLES, write_icon_templates
+from icon_fonts import glyphs as edi_icon_glyphs
 from prepare_notebooks import PACKAGE_VERSION
 from render_downloads import render as render_downloads
 from render_experiments import render as render_experiments
@@ -578,6 +580,9 @@ def _check_icons(config_data: dict) -> None:
         *extra['tab_icons'].values(),
         *extra['page_icons'].values(),
     }
+    edi = edi_icon_glyphs()
+    explicit = {name for name in used if '/' in name}
+    used -= explicit
     for icons in extra['interface_icons'].values():
         for icon in icons:
             if not icon.startswith(('simple/', 'fontawesome/brands/')):
@@ -592,11 +597,25 @@ def _check_icons(config_data: dict) -> None:
             r':(?:material|lucide|octicons|fontawesome-(?:solid|regular))-[a-z0-9-]+:', text
         )
         declared = re.search(r'\A---\n(?:.*\n)*?icon: (.+)\n(?:.*\n)*?---\n', text)
-        if foreign or (declared and not declared[1].startswith('fa5/')):
-            raise SystemExit(f'{source}: use a Font Awesome 5 icon (fa5), see ADR-0014')
+        if foreign:
+            raise SystemExit(f'{source}: use an Edi or Font Awesome 5 icon')
         used.update(re.findall(r':fa5-([a-z0-9-]+):', text))
+        explicit.update(
+            f'{family}/{name}'
+            for family, name in re.findall(r':(ed-solid|ed-light|ed-tech|ed)-([a-z0-9-]+):', text)
+        )
         if declared:
-            used.add(declared[1].removeprefix('fa5/'))
+            if declared[1].startswith('fa5/'):
+                used.add(declared[1].removeprefix('fa5/'))
+            else:
+                explicit.add(declared[1])
+    invalid = {
+        ref
+        for ref in explicit
+        if ref.partition('/')[0] not in STYLES or ref.partition('/')[2] not in edi
+    }
+    if invalid:
+        raise SystemExit(f'Unknown Edi icons: {sorted(invalid)}')
     if used - available:
         raise SystemExit(
             f'Missing fa5 icons, add to render_fa5_icons.py: {sorted(used - available)}'
@@ -1328,6 +1347,7 @@ def main() -> None:  # noqa: PLR0915 - the build, step by step
     args = parser.parse_args()
     if args.require_outputs and args.no_notebooks:
         parser.error('--require-outputs and --no-notebooks exclude each other')
+    write_icon_templates()
     _render_sources()
     if args.base_url:
         args.base_url = _normalized_base_url(parser, args.base_url)

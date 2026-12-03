@@ -225,7 +225,7 @@ EaElements.TextInput {
                     // Content
                     EaElements.Button {
                         enabled: control.url !== ''
-                        fontIcon: "external-link-alt"  // opens the parameter's documentation
+                        fontIcon: "ed:external-link"  // opens the parameter's documentation
                         text: control.fullName !== '' ? control.fullName : `${control.category}.${control.name}`
                         checked: true
                         onClicked: Qt.openUrlExternally(control.url)

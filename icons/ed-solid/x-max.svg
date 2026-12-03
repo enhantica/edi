@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
+  <title>x max</title>
+  <g transform="translate(-0.65426 -0.44681) scale(1.0372)"><g fill="none" stroke="currentColor" stroke-width="2.59" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M20 6v12m-16-6h16m-13-3-3 3 3 3" />
+  </g>
+  <g fill="currentColor">
+  <circle cx="20" cy="12" r="1.65" />
+  </g></g>
+</svg>

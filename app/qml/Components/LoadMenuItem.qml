@@ -48,13 +48,15 @@ EaElements.MenuItem {
             anchors.verticalCenter: parent.verticalCenter
             width: EaStyle.Sizes.fontPixelSize * 1.25
             horizontalAlignment: Text.AlignHCenter
-            font.family: EaStyle.Fonts.iconsFamily
+            readonly property var resolvedIcon: EaStyle.Fonts.icon(item.fontIcon)
+            font.family: resolvedIcon.family
+            font.styleName: resolvedIcon.style
             font.pixelSize: item.font.pixelSize
             color: item.foreground
             Behavior on color {
                 EaAnimations.ThemeChange {}
             }
-            text: item.fontIcon
+            text: resolvedIcon.text
         }
         EaElements.Label {
             anchors.verticalCenter: parent.verticalCenter

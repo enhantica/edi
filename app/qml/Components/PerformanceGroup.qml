@@ -58,7 +58,7 @@ SideBarGroup {
             bottomInset: 0
             topPadding: 0
             bottomPadding: 0
-            fontIcon: "cog"
+            fontIcon: "ed:preferences"
             text: qsTr("Preferences")
             onClicked: Preferences.openPerformance()
             ToolTip.text: qsTr("Change it on the Performance tab of Preferences, for this computer")

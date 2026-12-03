@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
+  <title>Peak profile</title>
+  <g transform="translate(0.3 -0.1875) scale(0.975)"><path d="M4 15.1c4.0 0 5.2-10.0 8-10s4 10 8 10" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M4 15.1c4.0 0 5.2-10.0 8-10s4 10 8 10H4Z" fill="currentColor" fill-rule="evenodd"/>
+  <path d="M3 19.9h18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></g>
+</svg>

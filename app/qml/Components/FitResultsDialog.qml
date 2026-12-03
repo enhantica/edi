@@ -140,7 +140,7 @@ AppDialog {
         EaElements.Button {
             objectName: "fit.results.evolution"
             visible: dialog.scan
-            fontIcon: "chart-line"
+            fontIcon: "ed:evolution"
             text: qsTr("Show evolution")
             DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
             onClicked: ApplicationInfo.fitResultsShowEvolution()

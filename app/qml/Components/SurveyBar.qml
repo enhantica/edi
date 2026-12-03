@@ -141,7 +141,7 @@ Rectangle {
         }
         BarButton {
             objectName: "survey.take"
-            fontIcon: "external-link-alt"
+            fontIcon: "ed:external-link"
             text: qsTr("Take the survey")
             onClicked: {
                 Qt.openUrlExternally(bar.surveyUrl);
@@ -167,7 +167,7 @@ Rectangle {
         }
         BarButton {
             objectName: "survey.close"
-            fontIcon: "times"
+            fontIcon: "ed:close"
             text: ""
             ToolTip.text: qsTr("Close")
             onClicked: bar.close()

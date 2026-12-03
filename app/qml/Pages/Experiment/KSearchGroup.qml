@@ -38,7 +38,7 @@ SideBarGroup {
     onCollapsedChanged: SideBarGroups.setOpen(openKey, !collapsed, group)
     last: SideBarGroups.isLast(group)
     title: group.rows.length > 0 ? qsTr("k-vector search (%1)").arg(group.rows.length) : qsTr("k-vector search")
-    icon: "magnet"
+    icon: "ed:k-vector-search"
 
     Column {
         width: parent ? parent.width : 0
@@ -84,7 +84,7 @@ SideBarGroup {
                 EaComponents.ListViewButton {
                     horizontalAlignment: Text.AlignHCenter
                     objectName: "kSearch.clear"
-                    fontIcon: "minus-circle"
+                    fontIcon: "ed:fit-skipped-or-superseded"
                     enabled: group.rows.length > 0
                     ToolTip.text: qsTr("Remove all marked peaks")
                     onClicked: group.chart.axisProject.clearKMarks()
@@ -156,7 +156,7 @@ SideBarGroup {
                 EaComponents.ListViewButton {
                     horizontalAlignment: Text.AlignHCenter
                     objectName: `kSearch.remove.${row.index}`
-                    fontIcon: "minus-circle"
+                    fontIcon: "ed:fit-skipped-or-superseded"
                     ToolTip.text: qsTr("Drop this peak")
                     onClicked: group.chart.axisProject.removeKMark(row.modelData.index)
                 }
@@ -168,7 +168,7 @@ SideBarGroup {
             spacing: EaStyle.Sizes.fontPixelSize
             EaElements.SideBarButton {
                 objectName: "kSearch.mark"
-                fontIcon: "magnet"
+                fontIcon: "ed:magnetic-form-factors"
                 text: group.marking ? qsTr("Stop marking") : qsTr("Mark peaks")
                 checkable: true
                 checked: group.marking
@@ -177,7 +177,7 @@ SideBarGroup {
             }
             EaElements.SideBarButton {
                 objectName: "kSearch.findK"
-                fontIcon: "search"
+                fontIcon: "ed:search"
                 text: qsTr("Find k")
                 enabled: group.chart !== null && group.chart.peakMarks.length > 0
                 onClicked: group.chart.openKVectors()

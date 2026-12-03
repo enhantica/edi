@@ -22,18 +22,31 @@ expect(/readonly property real paneGap: em\b/.test(qml), "the app's pane gap is 
 // The app's toolbar: each button's icon and its first tooltip, in order. The report draws one
 // dataset per chart, so the app's dataset highlight has no counterpart there; nor has Find k, which marks peaks for an
 // analysis the report does not run.
-const APP_ONLY = new Set(['highlighter', 'magnet']);
+const APP_ONLY = new Set(['ed:curve-highlight-on', 'ed:mark-peaks-off']);
+const reportIcon = new Map([
+  ['ed:legend-shown', 'align-left'],
+  ['ed:hover-details-shown', 'comment-alt'],
+  ['ed:structure', 'layer-group'],
+  ['ed:eraser', 'eraser'],
+  ['ed:background-subtracted', 'chart-area'],
+  ['ed:pan-chart', 'arrows-alt'],
+  ['ed:expand-or-zoom', 'expand'],
+  ['ed:home', 'home'],
+  ['ed:save-an-image', 'camera'],
+]);
 const toolbarQml = readFileSync(new URL('app/qml/Components/ChartToolbar.qml', root), 'utf8');
-const appButtons = [...toolbarQml.matchAll(/fontIcon: "([a-z-]+)"\s*\n\s*toolTip: [^\n]*?qsTr\("([^"]+)"\)/g)].map(
-  ([, icon, tip]) => [icon, tip]).filter(([icon]) => !APP_ONLY.has(icon));
+const iconReference = expression => expression.match(/"([a-z:-]+)"/)?.[1];
+const appButtons = [...toolbarQml.matchAll(/fontIcon: ([^\n]+)\s*\n\s*toolTip: [^\n]*?qsTr\("([^"]+)"\)/g)].map(
+  ([, icon, tip]) => [iconReference(icon), tip]).filter(([icon]) => !APP_ONLY.has(icon))
+  .map(([icon, tip]) => [reportIcon.get(icon) ?? icon, tip]);
 expect(appButtons.length === 8, `the app's toolbar has ${appButtons.length} buttons, not the 8 this check knows`);
 // Save image, from its own component: in the app it sits in the main view's corner, shared by every chart (the owner,
 // 2026-11-16); the report, with no main view, keeps it as its toolbar's last button.
 const saveQml = readFileSync(new URL('app/qml/Components/SaveImageButton.qml', root), 'utf8');
 const mainViewQml = readFileSync(new URL('app/qml/Components/MainView.qml', root), 'utf8');
-const save = saveQml.match(/fontIcon: "([a-z-]+)"\s*\n\s*toolTip: [^\n]*?qsTr\("([^"]+)"\)/);
+const save = saveQml.match(/fontIcon: ([^\n]+)\s*\n\s*toolTip: [^\n]*?qsTr\("([^"]+)"\)/);
 expect(save && mainViewQml.includes('SaveImageButton {'), "the app's main view has no Save image button");
-if (save) appButtons.push([save[1], save[2]]);
+if (save) appButtons.push([reportIcon.get(iconReference(save[1])) ?? iconReference(save[1]), save[2]]);
 
 const EM = 16;
 let drawn = null;

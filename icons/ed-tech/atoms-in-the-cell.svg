@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
+  <title>Atoms in the cell</title>
+  <g transform="translate(-1.8293 -1.8293) scale(1.1524)"><path d="M5.2 5.2h13.6v13.6H5.2Z" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="5.2" cy="5.2" r="1.4" fill="currentColor"/>
+  <circle cx="18.8" cy="5.2" r="1.4" fill="currentColor"/>
+  <circle cx="5.2" cy="18.8" r="1.4" fill="currentColor"/>
+  <circle cx="18.8" cy="18.8" r="1.4" fill="currentColor"/>
+  <circle cx="12" cy="12" r="1.4" fill="currentColor"/></g>
+</svg>

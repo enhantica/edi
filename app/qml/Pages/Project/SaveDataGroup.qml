@@ -23,7 +23,7 @@ SideBarGroup {
     onCollapsedChanged: SideBarGroups.setOpen(openKey, !collapsed, group)
     last: SideBarGroups.isLast(group)
     title: qsTr("Data on save")
-    icon: "database"
+    icon: "ed:data-on-save"
 
     EaElements.ComboBox {
         id: modeBox

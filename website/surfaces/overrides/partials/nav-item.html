@@ -24,9 +24,10 @@
       {% endfor %}
     </span>
   {% elif level == 1 and ref.title in config.extra.tab_icons %}
-    {% include ".icons/fa5/" ~ config.extra.tab_icons[ref.title] ~ ".svg" %}
+    {% set icon = config.extra.tab_icons[ref.title] %}
+    {% include ".icons/" ~ (icon if "/" in icon else "fa5/" ~ icon) ~ ".svg" %}
   {% elif ref.title in workflow_icons %}
-    {% include ".icons/fa5/" ~ workflow_icons[ref.title] ~ ".svg" %}
+    {% include ".icons/" ~ workflow_icons[ref.title] ~ ".svg" %}
   {% elif ref.children and ref.title in config.extra.section_icons %}
     {% include ".icons/fa5/" ~ config.extra.section_icons[ref.title] ~ ".svg" %}
   {% elif nav_item.meta and nav_item.meta.category_glyph %}

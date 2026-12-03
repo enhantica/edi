@@ -546,14 +546,14 @@ AppDialog {
                 }
                 ChartToolButton {
                     objectName: "magnetic.graphView"
-                    fontIcon: "project-diagram"
+                    fontIcon: "ed:magnetic-graph"
                     toolTip: qsTr("Graph")
                     checked: !popup.listMode
                     onClicked: popup.listMode = false
                 }
                 ChartToolButton {
                     objectName: "magnetic.listView"
-                    fontIcon: "list"
+                    fontIcon: "ed:magnetic-list"
                     toolTip: qsTr("List")
                     checked: popup.listMode
                     onClicked: popup.listMode = true
@@ -801,14 +801,14 @@ AppDialog {
             spacing: EaStyle.Sizes.fontPixelSize
             EaElements.Button {
                 objectName: "magnetic.selectAll"
-                fontIcon: "check-double"
+                fontIcon: "ed:select-all"
                 text: qsTr("Select all")
                 enabled: popup.found !== null && !popup.busy
                 onClicked: popup.selectAll()
             }
             EaElements.Button {
                 objectName: "magnetic.clear"
-                fontIcon: "eraser"
+                fontIcon: "ed:eraser"
                 text: qsTr("Clear")
                 enabled: popup.selected.length > 0
                 onClicked: popup.selected = []
@@ -822,13 +822,13 @@ AppDialog {
             spacing: EaStyle.Sizes.fontPixelSize
             EaElements.Button {
                 objectName: "magnetic.cancel"
-                fontIcon: "times"
+                fontIcon: "ed:close"
                 text: qsTr("Cancel")
                 onClicked: popup.close()
             }
             EaElements.Button {
                 objectName: "magnetic.add"
-                fontIcon: "plus-circle"
+                fontIcon: "ed:extra"
                 text: popup.selected.length > 1 ? qsTr("Add %1 structures").arg(popup.selected.length) : qsTr("Add")
                 enabled: popup.selected.length > 0 && !popup.busy
                 onClicked: {

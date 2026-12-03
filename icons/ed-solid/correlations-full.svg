@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
+  <title>Full correlation matrix</title>
+  <g transform="translate(-0.63539 -0.74157) scale(1.0618)"><rect x="3.85" y="3.85" width="3.7" height="3.7" rx=".45" fill="none" stroke="currentColor" stroke-width="1.5"/>
+  <rect x="9.35" y="3.1" width="5.2" height="5.2" rx=".45"/>
+  <rect x="15.6" y="3.1" width="5.2" height="5.2" rx=".45"/>
+  <rect x="3.1" y="9.35" width="5.2" height="5.2" rx=".45"/>
+  <rect x="10.1" y="10.1" width="3.7" height="3.7" rx=".45" fill="none" stroke="currentColor" stroke-width="1.5"/>
+  <rect x="15.6" y="9.35" width="5.2" height="5.2" rx=".45"/>
+  <rect x="3.1" y="15.6" width="5.2" height="5.2" rx=".45"/>
+  <rect x="9.35" y="15.6" width="5.2" height="5.2" rx=".45"/>
+  <rect x="16.35" y="16.35" width="3.7" height="3.7" rx=".45" fill="none" stroke="currentColor" stroke-width="1.5"/></g>
+</svg>

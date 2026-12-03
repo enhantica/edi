@@ -294,7 +294,7 @@ Row {
         height: EaStyle.Sizes.comboBoxHeight
         spacing: 0
         enabled: row.blockIndex > 0
-        fontIcon: "arrow-circle-up"
+        fontIcon: "ed:previous-experiment"
         ToolTip.text: row.blockKind === "experiment" ? qsTr("Previous experiment") : row.blockKind === "parameter" ? qsTr("Previous parameter") : row.blockKind === "run" ? qsTr("Previous run") : row.blockKind === "bank" ? qsTr("Previous experiment") : qsTr("Previous structure")
         autoRepeat: true
         autoRepeatDelay: 300
@@ -310,7 +310,7 @@ Row {
         height: EaStyle.Sizes.comboBoxHeight
         spacing: 0
         enabled: row.blockIndex >= 0 && row.blockIndex < selector.count - 1
-        fontIcon: "arrow-circle-down"
+        fontIcon: "ed:next-experiment"
         ToolTip.text: row.blockKind === "experiment" ? qsTr("Next experiment") : row.blockKind === "parameter" ? qsTr("Next parameter") : row.blockKind === "run" ? qsTr("Next run") : row.blockKind === "bank" ? qsTr("Next experiment") : qsTr("Next structure")
         autoRepeat: true
         autoRepeatDelay: 300
