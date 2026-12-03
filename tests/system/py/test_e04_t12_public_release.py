@@ -572,6 +572,18 @@ def runner_values(job):
 
 
 def test_public_ci_uses_hosted_runners_and_guards_private_tokens():
+    non_pr = "github.event_name != 'pull_request'"
+    same_repo = 'github.event.pull_request.head.repo.full_name == github.repository'
+    non_fork = 'github.event.pull_request.head.repo.fork == false'
+    assert nonfork(f'!cancelled() && ({non_pr} || ({same_repo} && {non_fork}))'), (
+        'The authenticated PR alternative still admits non-PR builds'
+    )
+    assert not nonfork(f'!cancelled() && {non_pr}'), (
+        'A non-PR arm alone cannot qualify a credential site'
+    )
+    assert not nonfork(f'{non_pr} || ({same_repo} || {non_fork})'), (
+        'A credential site with a non-PR arm requires both PR qualification checks'
+    )
     findings = public_token_findings(workflows())
     assert not findings, (
         'public CI must use hosted runners; private credentials need a non-fork guard and '
@@ -1948,23 +1960,6 @@ def test_secret_scanner_rejects_a_credential_control(tmp_path):
         ("contains('github.event_name == \"push\"', 'push')", False),
         ('!(github.event.pull_request.head.repo.fork == false)', False),
         ('github.event.pull_request.head.repo.fork != false', False),
-        (
-            (
-                "!cancelled() && (github.event_name != 'pull_request' || "
-                '(github.event.pull_request.head.repo.full_name == github.repository && '
-                'github.event.pull_request.head.repo.fork == false))'
-            ),
-            True,
-        ),
-        ("!cancelled() && github.event_name != 'pull_request'", False),
-        (
-            (
-                "github.event_name != 'pull_request' || "
-                '(github.event.pull_request.head.repo.full_name == github.repository || '
-                'github.event.pull_request.head.repo.fork == false)'
-            ),
-            False,
-        ),
     ],
 )
 def test_fork_guard_cannot_admit_or_negate_the_attacker(condition, expected):
