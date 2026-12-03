@@ -3,7 +3,6 @@
 #define EDI_APP_PROJECT_VIEW_MODEL_HPP
 
 #include <QHash>
-#include <QVariantList>
 #include <QVariantMap>
 #include <QJsonObject>
 #include <QJsonArray>
@@ -20,6 +19,7 @@
 #include <QtQml/qqmllist.h>
 #include <QtQml/qqmlregistration.h>
 #include "collection_origin.hpp"
+#include "data_load_values.hpp"
 #include "magnetic_values.hpp"
 #include "edi/io.hpp"
 #include <atomic>
@@ -269,7 +269,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // The load options popup (edi ADR-0126): after a load's reads and before its data is applied, what the popup shows;
     // empty while no load asks. `askDataLoadOptions` is the Settings switch: off, a load that asks no essential value
     // applies the defaults silently.
-    Q_PROPERTY(QVariantMap dataLoadQuestion READ dataLoadQuestion NOTIFY dataLoadQuestionChanged)
+    Q_PROPERTY(edi_app::DataLoadQuestion dataLoadQuestion READ dataLoadQuestion NOTIFY dataLoadQuestionChanged)
     Q_PROPERTY(bool askDataLoadOptions READ askDataLoadOptions WRITE setAskDataLoadOptions NOTIFY askDataLoadOptionsChanged)
     Q_PROPERTY(QString pendingCollectionData READ pendingCollectionData NOTIFY pendingCollectionDataChanged)
     Q_PROPERTY(QStringList scanColumns READ scanColumns NOTIFY scanColumnsChanged)
@@ -695,22 +695,22 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     Q_INVOKABLE void cancelDataLoad();
     bool loadingData() const { return pending_load_.has_value(); }
     QString readingData() const;
-    // The popup's answer (edi ADR-0126): the load waiting for it is applied with these choices, in its one undo step.
-    // `choices` carries the question's keys with the user's values: `essentials` ({item, value} each), `excludedRegions`,
-    // `regions` ({file, start, end} each), `background` and `scale`. False when no load is asking or it was refused.
-    Q_INVOKABLE bool applyDataLoad(const QVariantMap& choices);
+    // Apply the popup's answers and selected steps in one undo step (ADR-0126).
+    Q_INVOKABLE bool applyDataLoad(const QList<edi_app::DataLoadAnswer>& essentials, bool excludedRegions,
+                                   bool background, bool scale);
+    Q_INVOKABLE edi_app::DataLoadAnswer dataLoadAnswer(const QString& item, double value) const {
+        return {item, value};
+    }
     // The question answered with its own defaults (every step on, the essential values as prefilled), as a walkthrough
     // or demo that needs the data does; false when no load is asking.
-    Q_INVOKABLE bool applyDataLoadDefaults();
-    // The question's defaults as applyDataLoad takes them, to answer with a change (a test declining one step).
-    Q_INVOKABLE QVariantMap dataLoadDefaults() const;
+    Q_INVOKABLE bool applyDataLoadDefaults(bool background = true);
     // Why `value` is refused for the essential `item` of the load that is asking (the Main tab's rule, a wavelength the
     // calculation cannot hold included); empty when it is admitted.
     Q_INVOKABLE QString essentialValueRefusal(const QString& item, double value) const;
     // The refusals of the popup's whole draft (a list of {item, value}, an empty field left out), by item: each answer
     // alone and the answers together (the X-ray pair), as the apply will check them; an item absent is admitted.
-    Q_INVOKABLE QVariantMap essentialDraftRefusals(const QVariantList& draft) const;
-    QVariantMap dataLoadQuestion() const { return data_load_question_; }
+    Q_INVOKABLE QList<edi_app::DataLoadRefusal> essentialDraftRefusals(const QList<edi_app::DataLoadAnswer>& draft) const;
+    DataLoadQuestion dataLoadQuestion() const { return data_load_question_; }
     bool askDataLoadOptions() const { return ask_data_load_options_; }
     void setAskDataLoadOptions(bool ask);
     // Load data for the experiment a chooser was opened for, wherever its row is now: refused when that experiment
@@ -1774,11 +1774,11 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     static void removeScanCopy(const std::optional<PreparedScan>& scan) noexcept;
     // The popup's question for the load as previewed (edi ADR-0126); empty when nothing is asked and the Settings
     // switch is off.
-    QVariantMap dataLoadQuestionFor(const std::vector<ReadPreview>& previews) const;
+    DataLoadQuestion dataLoadQuestionFor(const std::vector<ReadPreview>& previews) const;
     std::optional<LoadPlan> staged_plan_;
     void noteLoaded(const LoadNotes& notes);
     void noteLoaded(const QString& name, const edi::DataLoadOutcome& outcome);
-    QVariantMap data_load_question_;
+    DataLoadQuestion data_load_question_;
     bool ask_data_load_options_ = true;
     // Drops the running load and settles it as not loaded.
     void dropDataLoad();

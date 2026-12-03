@@ -67,10 +67,8 @@ inline bool wait_for_settled(ProjectViewModel& project, int load, int timeout_ms
 
 enum class LoadWait { refused, settled, asking };
 
-// A load answered as a user would with the popup's defaults, `overrides` changing any of its keys (a test that
-// declines one step passes {{"background", false}}): the data is in once this returns true. For callers that need
-// the data and would otherwise wait at the popup.
-inline bool wait_for_load_answered(ProjectViewModel& project, bool started, const QVariantMap& overrides = {},
+// Answer the popup with its defaults. The background step can be declined when the caller provides its own points.
+inline bool wait_for_load_answered(ProjectViewModel& project, bool started, bool background = true,
                                    int timeout_ms = 120000);
 inline LoadWait wait_for_load_question(ProjectViewModel& project, bool started, int timeout_ms = 120000) {
     const int load = project.startedDataLoad();
@@ -86,7 +84,7 @@ inline LoadWait wait_for_load_question(ProjectViewModel& project, bool started, 
         });
     const QMetaObject::Connection asked =
         QObject::connect(&project, &ProjectViewModel::dataLoadQuestionChanged, &loop, [&] {
-            if (project.dataLoadQuestion().isEmpty()) return;
+            if (!project.dataLoadQuestion().active) return;
             outcome = LoadWait::asking;
             loop.quit();
         });
@@ -102,13 +100,11 @@ inline LoadWait wait_for_load_question(ProjectViewModel& project, bool started, 
     return outcome;
 }
 
-inline bool wait_for_load_answered(ProjectViewModel& project, bool started, const QVariantMap& overrides, int timeout_ms) {
+inline bool wait_for_load_answered(ProjectViewModel& project, bool started, bool background, int timeout_ms) {
     const int load = project.startedDataLoad();
     const LoadWait waited = wait_for_load_question(project, started, timeout_ms);
     if (waited != LoadWait::asking) return waited == LoadWait::settled;
-    QVariantMap choices = project.dataLoadDefaults();
-    for (auto it = overrides.cbegin(); it != overrides.cend(); ++it) choices[it.key()] = it.value();
-    return project.applyDataLoad(choices) && wait_for_settled(project, load, timeout_ms);
+    return project.applyDataLoadDefaults(background) && wait_for_settled(project, load, timeout_ms);
 }
 
 }  // namespace edi_app

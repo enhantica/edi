@@ -17,6 +17,7 @@
 #include <QJsonObject>
 #include <QJsonDocument>
 #include <QHash>
+#include <QMap>
 #include <QMetaObject>
 #include <QPointer>
 #include <QGuiApplication>
@@ -2931,7 +2932,7 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
                 self->pending_load_.reset();
                 self->load_clock_.stop();
                 emit self->loadingDataChanged();
-                if (self && !self->retired_) emit self->readingDataChanged();
+                if (auto* live = self.data(); live && !live->retired_) emit live->readingDataChanged();
                 if (!self || self->retired_) {
                     if (error.isEmpty()) discardCopy();
                     return;
@@ -4281,12 +4282,12 @@ void ProjectViewModel::finishDataLoad(int id, std::map<std::string, ReadOutcome>
 void ProjectViewModel::askOrProceed(PendingLoad pending, std::map<std::string, ReadOutcome> outcomes) {
     // The load options popup (edi ADR-0126): asking, the load waits here with its reads and its target's removal
     // still watched; applyDataLoad or cancelDataLoad ends it.
-    const QVariantMap question = dataLoadQuestionFor(pending.previews);
-    if (!question.isEmpty()) {
+    DataLoadQuestion question = dataLoadQuestionFor(pending.previews);
+    if (question.active) {
         pending.asking = true;
         pending.outcomes = std::move(outcomes);
         pending_load_ = std::move(pending);
-        data_load_question_ = question;
+        data_load_question_ = std::move(question);
         emit readingDataChanged();
         emit dataLoadQuestionChanged();
         return;
@@ -4444,8 +4445,11 @@ void ProjectViewModel::publishLoadPlan(int id, LoadNotes notes, const QString& e
         settled = std::move(found->second);
         settling_loads_.erase(found);
     }
-    if (settled.applied) settled.copy.transfer();
-    else settled.copy.release();
+    if (settled.applied) {
+        settled.copy.transfer();
+    } else {
+        settled.copy.release();
+    }
     emit dataLoadSettled(id, settled.applied);
 }
 
@@ -4482,73 +4486,61 @@ bool ProjectViewModel::completePlanNow(LoadPlan plan) {
     return plan.publish && plan.publish(plan, notes);
 }
 
-bool ProjectViewModel::applyDataLoad(const QVariantMap& choices) {
+bool ProjectViewModel::applyDataLoad(const QList<DataLoadAnswer>& essentials, bool excludedRegions,
+                                     bool background, bool scale) {
     if (!pending_load_ || !pending_load_->asking) return false;
     PendingLoad pending = std::move(*pending_load_);
     pending_load_.reset();
     const QPointer<ProjectViewModel> self(this);
-    data_load_question_.clear();
+    data_load_question_ = {};
     emit dataLoadQuestionChanged();
     if (!self || retired_) return false;
     LoadChoices parsed;
-    for (const QVariant& entry : choices.value(QStringLiteral("essentials")).toList()) {
-        const QVariantMap value = entry.toMap();
-        parsed.essentials.emplace_back(value.value(QStringLiteral("item")).toString().toStdString(),
-                                       value.value(QStringLiteral("value")).toDouble());
+    parsed.essentials.reserve(static_cast<std::size_t>(essentials.size()));
+    for (const DataLoadAnswer& answer : essentials) {
+        parsed.essentials.emplace_back(answer.item.toStdString(), answer.value);
     }
-    parsed.excluded_regions = choices.value(QStringLiteral("excludedRegions"), true).toBool();
-    for (const QVariant& entry : choices.value(QStringLiteral("regions")).toList()) {
-        const QVariantMap region = entry.toMap();
-        parsed.regions[region.value(QStringLiteral("file")).toString().toStdString()].emplace_back(
-            region.value(QStringLiteral("start")).toDouble(), region.value(QStringLiteral("end")).toDouble());
+    parsed.excluded_regions = excludedRegions;
+    if (excludedRegions) {
+        for (const ReadPreview& preview : pending.previews) {
+            if (preview.regions.empty()) continue;
+            auto& regions = parsed.regions[preview.file];
+            regions.insert(regions.end(), preview.regions.begin(), preview.regions.end());
+        }
     }
-    parsed.background = choices.value(QStringLiteral("background"), true).toBool();
-    parsed.scale = choices.value(QStringLiteral("scale"), true).toBool();
+    parsed.background = background;
+    parsed.scale = scale;
     std::map<std::string, ReadOutcome> outcomes = std::move(pending.outcomes);
     proceedDataLoad(std::move(pending), std::move(outcomes), std::move(parsed));
     return true;
 }
 
-QVariantMap ProjectViewModel::dataLoadDefaults() const {
-    QVariantMap choices;
-    QVariantList essentials;
-    for (const QVariant& entry : data_load_question_.value(QStringLiteral("essentials")).toList()) {
-        const QVariantMap value = entry.toMap();
+bool ProjectViewModel::applyDataLoadDefaults(bool background) {
+    QList<DataLoadAnswer> essentials;
+    essentials.reserve(data_load_question_.essentials.size());
+    for (const DataLoadEssential& value : data_load_question_.essentials) {
         // An optional value the experiment does not hold stays empty, as the popup leaves it.
-        if (value.value(QStringLiteral("optional")).toBool() && !value.value(QStringLiteral("present")).toBool()) continue;
-        essentials.append(QVariantMap{{QStringLiteral("item"), value.value(QStringLiteral("item"))},
-                                      {QStringLiteral("value"), value.value(QStringLiteral("value"))}});
+        if (value.optional && !value.present) continue;
+        essentials.append(DataLoadAnswer{value.item, value.value});
     }
-    choices[QStringLiteral("essentials")] = essentials;
-    choices[QStringLiteral("regions")] = data_load_question_.value(QStringLiteral("regions"));
-    choices[QStringLiteral("excludedRegions")] = true;
-    choices[QStringLiteral("background")] = true;
-    choices[QStringLiteral("scale")] = true;
-    return choices;
-}
-
-bool ProjectViewModel::applyDataLoadDefaults() {
-    if (!pending_load_ || !pending_load_->asking) return false;
-    return applyDataLoad(dataLoadDefaults());
+    return applyDataLoad(essentials, true, background, true);
 }
 
 QString ProjectViewModel::essentialValueRefusal(const QString& item, double value) const {
-    return essentialDraftRefusals({QVariantMap{{QStringLiteral("item"), item}, {QStringLiteral("value"), value}}})
-        .value(item)
-        .toString();
+    for (const DataLoadRefusal& refusal : essentialDraftRefusals({DataLoadAnswer{item, value}})) {
+        if (refusal.item == item) return refusal.message;
+    }
+    return {};
 }
 
-QVariantMap ProjectViewModel::essentialDraftRefusals(const QVariantList& draft) const {
-    QVariantMap refused;
-    if (!pending_load_ || !pending_load_->asking) return refused;
+QList<DataLoadRefusal> ProjectViewModel::essentialDraftRefusals(const QList<DataLoadAnswer>& draft) const {
+    if (!pending_load_ || !pending_load_->asking) return {};
+    QMap<QString, QString> refused;
     // The whole draft, checked against every experiment of the load that lacks a value, each as the load would make it,
     // in a copy of the project: each answer alone (the Main tab's rule, a wavelength the calculation cannot hold
     // included), then the answers together (the X-ray pair), edi::load_option_refusals, the apply's own check.
     edi::DataLoadOptions answers;
-    for (const QVariant& entry : draft) {
-        const QVariantMap field = entry.toMap();
-        const double value = field.value(QStringLiteral("value")).toDouble();
-        const QString item = field.value(QStringLiteral("item")).toString();
+    for (const auto& [item, value] : draft) {
         if (!std::isfinite(value)) {
             refused.insert(item, tr("Enter a number"));
             continue;
@@ -4584,7 +4576,12 @@ QVariantMap ProjectViewModel::essentialDraftRefusals(const QVariantList& draft) 
             if (!refused.contains(name)) refused.insert(name, QString::fromUtf8(refusal.what()));
         }
     }
-    return refused;
+    QList<DataLoadRefusal> result;
+    result.reserve(refused.size());
+    for (auto it = refused.cbegin(); it != refused.cend(); ++it) {
+        result.append(DataLoadRefusal{it.key(), it.value()});
+    }
+    return result;
 }
 
 void ProjectViewModel::setAskDataLoadOptions(bool ask) {
@@ -4593,64 +4590,29 @@ void ProjectViewModel::setAskDataLoadOptions(bool ask) {
     emit askDataLoadOptionsChanged();
 }
 
-// The popup's question (edi ADR-0126): the essential values the experiments lack, each naming the files it is for
-// (asked whatever the Settings switch says), the three steps (every one on) and the regions the detector proposes,
-// per file.
-QVariantMap ProjectViewModel::dataLoadQuestionFor(const std::vector<ReadPreview>& previews) const {
+DataLoadQuestion ProjectViewModel::dataLoadQuestionFor(const std::vector<ReadPreview>& previews) const {
     if (previews.empty()) return {};
-    QVariantList essentials;
-    std::vector<std::string> seen;
+    DataLoadQuestion question;
+    question.timeOfFlight = true;
+    QSet<QString> seen;
     for (const ReadPreview& preview : previews) {
         for (const edi::EssentialValue& value : preview.missing) {
-            QStringList files;
-            for (const ReadPreview& other : previews)
-                if (std::any_of(other.missing.begin(), other.missing.end(),
-                                [&value](const edi::EssentialValue& missing) { return missing.item == value.item; }))
-                    files.append(QFileInfo(QString::fromStdString(other.file)).fileName());
-            if (std::find(seen.begin(), seen.end(), value.item) != seen.end()) continue;
-            seen.push_back(value.item);
-            essentials.append(QVariantMap{{QStringLiteral("item"), QString::fromStdString(value.item)},
-                                          {QStringLiteral("label"), QString::fromStdString(value.label)},
-                                          {QStringLiteral("unit"), QString::fromStdString(value.unit)},
-                                          {QStringLiteral("value"), value.value},
-                                          {QStringLiteral("present"), value.present},
-                                          {QStringLiteral("optional"), value.optional},
-                                          {QStringLiteral("files"), files}});
+            const QString item = QString::fromStdString(value.item);
+            if (seen.contains(item)) continue;
+            seen.insert(item);
+            question.essentials.append(DataLoadEssential{item, value.value, value.present, value.optional});
         }
-    }
-    if (essentials.isEmpty() && !ask_data_load_options_) return {};
-    QVariantList regions;
-    QVariantList experiments;
-    QStringList files;
-    bool detector = false;
-    for (const ReadPreview& preview : previews) {
         const edi::BraggPdExperiment& experiment = preview.experiment;
         const bool powder = experiment.experiment_type.effective_sample_form() == edi::SampleFormEnum::POWDER;
         const bool constant_wavelength = experiment.effective_beam_mode() == edi::BeamModeEnum::CONSTANT_WAVELENGTH;
-        detector = detector || (powder && !experiment.reflections);
-        const QString name = QString::fromStdString(experiment.name.value());
-        const QString file = QString::fromStdString(preview.file);
-        for (const auto& [start, end] : preview.regions)
-            regions.append(QVariantMap{{QStringLiteral("file"), file},
-                                       {QStringLiteral("experiment"), name},
-                                       {QStringLiteral("start"), start},
-                                       {QStringLiteral("end"), end}});
-        experiments.append(QVariantMap{{QStringLiteral("file"), file},
-                                       {QStringLiteral("name"), name},
-                                       {QStringLiteral("powder"), powder},
-                                       {QStringLiteral("constantWavelength"), constant_wavelength},
-                                       {QStringLiteral("backgroundAuto"), edi::background_estimate_mode(experiment) == "auto"}});
-        const QString shown = QFileInfo(file).fileName();
-        if (!files.contains(shown)) files.append(shown);
+        question.detector = question.detector || (powder && !experiment.reflections);
+        question.powder = question.powder || powder;
+        question.timeOfFlight = question.timeOfFlight && !constant_wavelength;
+        question.hasRegions = question.hasRegions || !preview.regions.empty();
     }
-    return QVariantMap{{QStringLiteral("files"), files},
-                       {QStringLiteral("experiments"), experiments},
-                       {QStringLiteral("essentials"), essentials},
-                       {QStringLiteral("regions"), regions},
-                       {QStringLiteral("detector"), detector},
-                       {QStringLiteral("excludedRegions"), true},
-                       {QStringLiteral("background"), true},
-                       {QStringLiteral("scale"), true}};
+    if (!ask_data_load_options_ && question.essentials.isEmpty()) return {};
+    question.active = true;
+    return question;
 }
 
 void ProjectViewModel::dropDataLoad() {
@@ -4664,7 +4626,7 @@ void ProjectViewModel::dropDataLoad() {
     load_clock_.stop();
     if (asking) {
         // Cancel in the popup: the load's reads are dropped and nothing changes.
-        data_load_question_.clear();
+        data_load_question_ = {};
         emit dataLoadQuestionChanged();
     }
     const QPointer<ProjectViewModel> self(this);
