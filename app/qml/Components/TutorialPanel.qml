@@ -2644,10 +2644,7 @@ Popup {
         // Only automatic parameter obstacles fully behind that pane disappear from placement.
         const assistant = ItemLocator.find(window, "assistant.panel");
         const assistantRect = assistant ? ItemLocator.visibleRect(assistant) : null;
-        const coveredByAssistant = rect => assistantRect && rect.width > 0 && rect.height > 0
-            && rect.x >= assistantRect.x && rect.y >= assistantRect.y
-            && rect.x + rect.width <= assistantRect.x + assistantRect.width
-            && rect.y + rect.height <= assistantRect.y + assistantRect.height;
+        const coveredByAssistant = rect => assistantRect && rect.width > 0 && rect.height > 0 && rect.x >= assistantRect.x && rect.y >= assistantRect.y && rect.x + rect.width <= assistantRect.x + assistantRect.width && rect.y + rect.height <= assistantRect.y + assistantRect.height;
         for (const name of ["chart.toolbar", "parameters.filters"]) {
             const group = ItemLocator.find(window, name);
             const parts = [];
@@ -3068,8 +3065,7 @@ Popup {
     function makeSpaceBesideDialog(popup, rect, dialogRect, controls, item = null) {
         const owner = panel.dialogOwner(popup) as AppDialog;
         const alreadyDocked = panel.dockedDialog === owner;
-        if (!owner || (alreadyDocked && (Number.isFinite(owner.tutorialX)
-                || !(owner.tutorialFooterAtEdge || owner.tutorialLeadingContentAtEdge || owner.tutorialTrailingContentAtEdge))))
+        if (!owner || (alreadyDocked && (Number.isFinite(owner.tutorialX) || !(owner.tutorialFooterAtEdge || owner.tutorialLeadingContentAtEdge || owner.tutorialTrailingContentAtEdge))))
             return false;
         const gap = panel.arrowReach - 0.5;
         const margin = 1;

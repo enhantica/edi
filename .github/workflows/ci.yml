@@ -615,11 +615,10 @@ jobs:
           path: build/test-durations-core-*.json
           retention-days: 7
           if-no-files-found: ignore
-      # It takes about 8 minutes, so it runs on main pushes, the nightly and manual runs, not on pull requests.
+      # A cold run compiles both instrumented libraries before running the witness.
       - name: The two-thread witness (ThreadSanitizer)
         if: ${{ steps.shard.outputs.tsan == 'true' && (!cancelled() && steps.build.outcome == 'success' && env.APP_PLATFORM == 'Linux' && (github.event_name == 'push' || github.event_name == 'schedule' || inputs.release == true)) }}
-        # A hang must fail the step instead of holding the run.
-        timeout-minutes: 20
+        timeout-minutes: 30
         run: pixi run --skip-deps tsan-worker
       - name: Execute the CLI projects through python -m edi fit
         if: ${{ steps.shard.outputs.cli_projects == 'true' && (!cancelled() && steps.build.outcome == 'success' && inputs.core_only != true) }}
