@@ -285,13 +285,13 @@ crysta::CellFreedom structure_freedom(const Structure& s, const crysta::SpaceGro
                : crysta::cell_freedom(space_group);
 }
 
-crysta::Structure to_crysta_structure(const Structure& s) {
+crysta::Structure to_crysta_structure(const Structure& s, bool type_mode_family = true) {
     crysta::SpaceGroup space_group = resolve_group(s);
     const crysta::CellFreedom freedom = structure_freedom(s, space_group);
     // Built in place: a crysta structure never moves.
     return crysta::Structure(to_completed_crysta_cell(s.cell, freedom), std::move(space_group),
                              detail::to_crysta_atom_sites(s.atom_sites),
-                             [&s](crysta::Structure& built) {
+                             [&s, type_mode_family](crysta::Structure& built) {
                                  // Crysta proves a texture row's key against this identity
                                  built.name = s.name;
                                  // A calculation of this structure (a fit's quality) reads the declared
@@ -331,10 +331,12 @@ crysta::Structure to_crysta_structure(const Structure& s) {
                                  }
                                  if (!stated.empty()) built.kept_sites = std::move(stated);
                                  crysta::keep_type_iv_symmetry(built);
-                                 // The mode family read as text is typed here, so the modes shown, an
-                                 // amplitude edit and a save all use the file's basis. A family crysta
-                                 // refuses stays text, as it was read.
-                                 (void)crysta::type_kept_symmetry_mode_family(built);
+                                 // The mode family accepted when the file was read is typed here, so the
+                                 // modes shown, an amplitude edit and a save all use the file's basis,
+                                 // whatever the moments are now. A refused family stays text.
+                                 if (type_mode_family && !s.magnetic->mode_family_refused) {
+                                     (void)crysta::type_kept_symmetry_mode_family(built, false);
+                                 }
                              });
 }
 
@@ -679,6 +681,14 @@ double coordinate_at_origin(const std::string& expression) {
 
 void check_magnetic_acceptance(const Structure& structure) {
     crysta::check_magnetic_acceptance(to_crysta_structure(structure));
+}
+
+std::optional<std::string> check_mode_family(Structure& structure) {
+    if (structure.magnetic->kept_iso.empty()) return std::nullopt;
+    crysta::Structure built = to_crysta_structure(structure, false);
+    std::optional<std::string> why = crysta::type_kept_symmetry_mode_family(built);
+    structure.magnetic.modify([&why](MagneticDescription& magnetic) { magnetic.mode_family_refused = why.has_value(); });
+    return why;
 }
 
 // The fields crysta's completion owns (coordinates, letters, moments and their forms, tensors), copied from a completed

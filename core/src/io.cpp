@@ -1421,6 +1421,8 @@ Structure structure_from_block(const Block& block, const std::string& where) {
             // Tied components as crysta's load sets them; a type IV site with a saved letter is restored
             // from it.
             complete_atom_site_moments(structure, true);
+            // The mode family, checked once against the moments the file gives.
+            (void)check_mode_family(structure);
         } catch (const std::invalid_argument& error) {
             fail_schema(where, "magnetic-refused", error.what());
         }
