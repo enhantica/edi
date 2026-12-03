@@ -907,6 +907,8 @@ SideBarGroup {
                     id: valueCell
                     columnAlignment: Text.AlignRight
                     objectName: `parameters.value.${row.index}`
+                    // The value and s.u. keep their formatter's notation at every column width.
+                    fitDigits: true
                     onRightPaddingChanged: table.valuePadding = rightPadding
                     Component.onCompleted: table.valuePadding = rightPadding
                     item: row.parameter
@@ -941,8 +943,8 @@ SideBarGroup {
                     objectName: `parameters.su.${row.index}`
                     visible: table.shows(5)
                     horizontalAlignment: Text.AlignRight
+                    fitDigits: row.parameter !== null && row.parameter.hasUncertainty && !row.parameter.suUndefined
                     number: !row.parameter ? "" : row.parameter.suUndefined ? qsTr("undefined") : row.parameter.fileValue !== "" ? row.parameter.fileSu : row.parameter.hasUncertainty ? NumberText.error(row.parameter.uncertainty, 0, row.parameter.value) : ""
-                    narrow: !row.parameter ? "" : row.parameter.suUndefined ? qsTr("undefined") : row.parameter.hasUncertainty ? NumberText.ownUncertainty(row.parameter.uncertainty, row.parameter.value) : ""
                     full: row.parameter && row.parameter.hasUncertainty && !row.parameter.suUndefined ? NumberText.plainFull(row.parameter.uncertainty) : ""
                     // Red after a fit for a poorly determined or strongly correlated parameter, its reasons on hover
                     // (edi ADR-0085); an undefined s.u. in the warning colour with its icon (owner record 2026-11-29).

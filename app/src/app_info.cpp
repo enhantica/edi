@@ -9042,15 +9042,14 @@ QJSValue ApplicationInfo::numberPresentation(NumberOperation operation, const QJ
                                                         : edi::su_text(su, su, std::string(edi::kDefaultSuRule)).su;
         return QString::fromStdString(edi::table_value_su(su, text, text, true).second);
     };
-    // An s.u. beside its value, or alone without a usable value.
-    const auto shownSu = [&](const QJSValue& su, const QJSValue& number) -> QJSValue {
+    // Paired displays keep the value's exponent. A separate fitting hint may use the s.u.'s own exponent.
+    const auto shownSu = [&](const QJSValue& su, const QJSValue& number, bool preferOwn) -> QJSValue {
         if (!finiteNumber(su) || su.toNumber() <= 0.0) return QJSValue(QString());
         if (finiteNumber(number)) {
-            // Beside a value in scientific notation the s.u. shares its exponent (0.000083×10⁴); written alone it
-            // is often shorter (0.83), and then it is written so.
             const QString shared = shownPair(number, su, QJSValue()).second;
+            if (!preferOwn || !shared.contains(QChar(0x00D7))) return QJSValue(shared);
             const QString own = ownSu(su.toNumber());
-            return QJSValue(shared.contains(QChar(0x00D7)) && own.size() < shared.size() ? own : shared);
+            return QJSValue(own.size() < shared.size() ? own : shared);
         }
         return QJSValue(ownSu(su.toNumber()));
     };
@@ -9080,8 +9079,8 @@ QJSValue ApplicationInfo::numberPresentation(NumberOperation operation, const QJ
     case NumberParameter:
     case NumberNarrowParameter: return QJSValue(shownPair(value, second, third).first);
     case NumberRounded: return QJSValue(shownPair(value, second, fourth).first);
-    case NumberError: return shownSu(value, third);
-    case NumberOwnUncertainty: return shownSu(value, second);
+    case NumberError: return shownSu(value, third, false);
+    case NumberOwnUncertainty: return shownSu(value, second, true);
     case NumberCompact:
     case NumberWrittenNarrow: return value.isString() ? QJSValue(shownNumberText(value.toString())) : value;
     case NumberFitted: {
