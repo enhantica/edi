@@ -127,7 +127,7 @@ def observe_fit_lesson(lesson, records):
         assert steps[-1]['id'] == 'step-10' and not re.search(
             r'\.(?:fit\b|fit_joint\b|fit_sequential\b|free\b|aliases\b|constraints\b)',
             steps[-1]['python'],
-        )
+        ), 'The closing single-crystal step reads reflections without editing or fitting'
         steps = steps[:-1]
     python = '\n'.join(step.get('python', '') for step in steps)
     expected = observe(python, {'project': population.project})['cycles']

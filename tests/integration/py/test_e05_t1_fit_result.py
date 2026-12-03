@@ -92,11 +92,17 @@ def projection(case):
 
 def test_cli_fixture_inventory():
     registry = yaml.safe_load((ROOT / 'docs/user/cli/projects.yml').read_text())['projects']
+    synthetic = 'pd-neut-cwl_nio-d20_synthetic'
+    [synthetic_row] = [row for row in registry if row['id'] == synthetic]
+    assert synthetic_row['title'] == 'NiO on D20, simulated pattern', (
+        'The Type IV witness uses a simulated pattern with counting noise'
+    )
     # Inventory admission follows declared inputs, independently of the loader under test.
     expected = {
         row['id']
         for row in registry
-        if scalars(
+        if row['id'] != synthetic
+        and scalars(
             (ROOT / 'docs/user/cli' / row['id'] / 'project/analysis/analysis.edi').read_text(),
             '_fitting_mode.',
         ).get('_fitting_mode.type', 'single')

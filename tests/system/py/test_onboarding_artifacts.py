@@ -111,12 +111,20 @@ def test_tutorial_scripts_declare_isolated_project_lifecycle():
             steps = [step for page in pages for step in page['steps']]
         assert steps, 'Every built-in tutorial contains written steps'
         for step in steps:
-            assert isinstance(step.get('text'), str) and step['text'].strip()
+            assert isinstance(step.get('text'), str) and step['text'].strip(), (
+                'Each built-in tutorial card has a visible written instruction'
+            )
             assert isinstance(step.get('target'), str), 'A card declares its GUI target field'
         if tutorial['id'] == 'tour-preferences':
-            assert tutorial['start'] == tutorial['project'] == 'none'
-            assert tutorial['completion'] == []
-            assert isinstance(tutorial['stop'], str) and not tutorial['stop']
+            assert tutorial['start'] == tutorial['project'] == 'none', (
+                'The Preferences tour never opens a project'
+            )
+            assert tutorial['completion'] == [], (
+                'The Preferences tour has no scientific project completion action'
+            )
+            assert isinstance(tutorial['stop'], str) and not tutorial['stop'], (
+                'The Preferences tour has no project restoration action when stopped'
+            )
             continue
         assert tutorial['project'] == 'temporary', 'Each scientific exercise uses its own project'
         assert tutorial['stop'] == 'restore-user-project', (

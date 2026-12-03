@@ -568,13 +568,17 @@ def number_label_text(cell):
     label = fitted_number_label()
     functions = source('qml/Globals/NumberText.qml')
     context = '\n'.join(
-        block(functions, 'function ' + name + '(') for name in ('compact', 'fitted')
+        block(functions, 'function ' + name + '(')
+        for name in ('compact', 'renderedWidth', 'fitted', 'fittedPixelSize')
     )
     return (
-        '(function(){' + context + ';const NumberText={compact,fitted};'
+        '(function(){'
+        + context
+        + ';const NumberText={compact,renderedWidth,fitted,fittedPixelSize};'
         'const number=(' + property_value(cell, 'number') + ');'
         'let shown=(' + property_value(label, 'shown') + ');'
         'let sized=(' + property_value(label, 'sized') + ');'
+        'let displayedPixelSize=EaStyle.Sizes.fontPixelSize;'
         'const narrow=(' + property_value(label, 'narrow') + ');'
         # Exercise the extract header's text wiring at a supplied width.
         'const width=512,implicitWidth=200,leftPadding=5,rightPadding=5;'

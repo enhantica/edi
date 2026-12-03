@@ -41,7 +41,7 @@ TOOL_PREFIX = {'claude': 'mcp__edi__', 'copilot': 'edi-'}
 CODEX_ONLY_TOOLS = {'request_user_input_async'}
 WEB_TOOLS = {
     'claude': {'webfetch', 'websearch'},
-    'copilot': {'web_fetch', 'web_search'},
+    'copilot': {'web_fetch'},
 }
 
 
@@ -245,7 +245,8 @@ def check_instructions(instructions, provider, tool_names):
     assert qualified <= {prefix + name for name in tool_names}, (
         'Every qualified tool reference in runtime instructions must resolve in its MCP catalogue'
     )
-    unavailable = sorted(tokens & (tool_names | CODEX_ONLY_TOOLS))
+    named_tools = {quoted or described for quoted, described in explicit_tools}
+    unavailable = sorted((named_tools & tool_names) | (tokens & CODEX_ONLY_TOOLS))
     assert not unavailable, (
         f'Runtime instructions must omit bare edi names and ChatGPT-only tools: {unavailable}'
     )
@@ -296,23 +297,18 @@ def test_copilot_shows_edi_tool_reply_after_account_readback(tmp_path):
         )
         allowed = {argv[index + 1] for index, arg in enumerate(argv[:-1]) if arg == '--allow-tool'}
         available = set(argv[argv.index('--available-tools') + 1].split(','))
-        search = {
-            name
-            for name in available
-            if name in {'web_search', 'github-mcp-server-web_search', 'github-web_search'}
-        }
-        assert len(search) == 1 and 'web_fetch' in available, (
-            'Copilot must offer both its web fetch and the GitHub web search'
+        assert 'web_fetch' in available, (
+            'ADR-0124 Copilot offers read-only web fetch pending qualification of GitHub search'
         )
-        assert '--disable-builtin-mcps' not in argv, (
-            'The GitHub MCP search must be reachable on the actual Copilot conversation route'
+        assert '--disable-builtin-mcps' in argv, (
+            'Unqualified built-in MCP servers stay disabled on the Copilot conversation route'
         )
-        assert {'skill', 'edi'} <= allowed <= {'skill', 'edi', 'web_fetch'} | search, (
-            'Copilot must pre-allow only edi, skills and any offered read-only web tools'
+        assert allowed == {'skill', 'edi', 'web_fetch'}, (
+            'Copilot pre-allows exactly edi, skills and the qualified read-only web fetch'
         )
         assert turn['gh_config_empty'], 'Copilot must not see an inherited gh login'
         assert any(
-            available == {'skill', 'web_fetch', *search, *(f'edi-{name}' for name in names)}
+            available == {'skill', 'web_fetch', *(f'edi-{name}' for name in names)}
             for names in catalogues
         ), 'Copilot must keep shell, file, agent and unrelated MCP tools out of the allowlist'
     capabilities = [row['capabilities'] for row in rows if row['event'] == 'acp-client']
