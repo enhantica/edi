@@ -10,9 +10,9 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-03T16:28:30Z
+# measured_utc = 2026-12-03T17:25:00Z
 #
-# Recorded from: s29 focused run (review-eight sharing witnesses) and origin/dev's rows (merge;
+# Recorded from: s31 focused run (review-nine sharing cases) and origin/dev's rows (merge;
 # its last: a serial local measurement of 3 tutorial navigation cases). All other rows retained.
 # The merge measured nothing: its rows are the two sides' rows.
 # Module-scoped fixture costs recorded: 228
@@ -30,12 +30,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 271824
+# inventory_python = 271828
 # inventory_cpp = 17
-# inventory_measured = 192776
+# inventory_measured = 192780
 # inventory_unmeasured = 79065
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 93036
+# inventory_pr_python = 93040
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -268508,9 +268508,13 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_xray_doublet_pages.py::test_p
 0.000	tests/test_c34_t1a_selector_arity.py::test_separated_rootdir_value_is_consumed_and_target_kept
 0.000	tests/test_c34_t1a_selector_arity.py::test_unknown_bare_option_refuses_fail_closed
 0.040	tests/test_calibration_writes.py::test_a_stored_group_is_dropped_when_its_activation_is_refused
+0.060	tests/test_calibration_writes.py::test_activation_keeps_the_accepted_group_and_drops_the_refused_one[order0]
+0.080	tests/test_calibration_writes.py::test_activation_keeps_the_accepted_group_and_drops_the_refused_one[order1]
 0.010	tests/test_calibration_writes.py::test_handle_of_an_experiment_outside_a_project_keeps_the_pair
+1.060	tests/test_calibration_writes.py::test_reopening_a_joint_project_drops_only_the_refused_group
 0.030	tests/test_calibration_writes.py::test_shared_second_wavelength_is_checked_in_every_experiment_it_reaches
 0.030	tests/test_calibration_writes.py::test_sharing_a_value_another_experiment_refuses_is_refused
+0.090	tests/test_calibration_writes.py::test_sharing_a_zero_first_wavelength_changes_nothing
 0.130	tests/test_content_check_release.py::test_a_pull_request_still_checks_each_commit
 0.060	tests/test_content_check_release.py::test_skipping_commits_needs_the_squash_message[extra0]
 0.050	tests/test_content_check_release.py::test_skipping_commits_needs_the_squash_message[extra1]
