@@ -3,6 +3,7 @@
 """Run each lesson's command-line version and write what every command printed (edi ADR-0119).
 
     python tools/docs/lesson_cli.py OUT [ID ...]   # OUT/lesson-<id>/: index.md, commands.sh, work/
+    python tools/docs/lesson_cli.py OUT --checked-results  # lessons with saved-result checks
 
 A lesson's CLI steps are its record's `cli` commands, the ones its Command line page shows. Each
 lesson runs in a fresh OUT/lesson-<id>/work folder, step by step, with this interpreter as
@@ -119,9 +120,22 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     parser.add_argument('out', type=Path)
     parser.add_argument('ids', nargs='*')
+    parser.add_argument(
+        '--checked-results', action='store_true', help='require an authored saved-result check'
+    )
     args = parser.parse_args(argv)
     _, records = lesson_pages.load()
-    ids = args.ids or [i for i, r in records.items() if 'cli' in r['interfaces']]
+    eligible = [
+        lesson
+        for lesson, record in records.items()
+        if 'cli' in record['interfaces'] and (not args.checked_results or record.get('cli_verify'))
+    ]
+    ids = args.ids or eligible
+    if not ids:
+        parser.error('no lessons with saved-result checks')
+    for lesson in ids:
+        if lesson not in eligible:
+            parser.error(f'{lesson} has no eligible Command line lesson')
     env = dict(os.environ)
     # `python` in the commands is this interpreter, the one with edi installed.
     env['PATH'] = f'{Path(sys.executable).parent}{os.pathsep}{env.get("PATH", "")}'
