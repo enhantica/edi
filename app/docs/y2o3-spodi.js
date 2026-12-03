@@ -76,8 +76,10 @@
     shot("09-background-settings", "experiment", "Choose enough background anchors for this measurement",
         ["sideBar.tab.tools", "reveal:group.background_estimate", "expand:group.background_estimate"].concat(
           setValue("background_estimate.n_points", capture.backgroundPoints)), ["background_estimate.n_points"]);
-    shot("09-background-estimate", "experiment", "Estimate a starting background from the measured pattern",
-        ["sideBar.tab.basic", "reveal:group.background", "expand:group.background", "reveal:background.estimate", "background.estimate"], ["background.rows", "background.estimate"]);
+    shot("09-background-estimate", "experiment", "Switch to Manual and estimate a starting background from the measured pattern",
+        ["sideBar.tab.basic", "reveal:group.background", "expand:group.background", "reveal:background_estimate.mode"].concat(
+          select("background_estimate.mode", "manual"), ["reveal:background.estimate", "background.estimate"]),
+        ["background.rows", "background.estimate"]);
     shot("10-experiment-loaded", "experiment", "Inspect the starting pattern before choosing free parameters", [],
         ["workflow.experiment.mainContent", "workflow.experiment.manualSidebar"]);
     tabs("11-experiment", "experiment", "Experiment and measured data");
