@@ -611,21 +611,18 @@ QString ExcludedRegionListModel::estimate() {
         return experiment.effective_beam_mode() == edi::BeamModeEnum::TIME_OF_FLIGHT
                    ? tr("No noisy ends found in the time-of-flight data")
                    : tr("No direct-beam region found at the lowest angles");
-    // Each detected region not already held, appended as the Append button does.
-    bool added = false;
+    // The detected regions not already held, appended together as one edit: one publication and one Undo step.
+    std::vector<std::pair<double, double>> fresh;
     for (const edi::DetectedRegion& region : found) {
         bool held = false;
         for (const auto& existing : experiment.excluded_regions)
             held = held || (existing->first.get() == region.start && existing->second.get() == region.end);
-        if (held) continue;
-        const QString refusal =
-            editor_.apply_creation_control(edi::Edit::append_excluded_region(experiment, region.start, region.end),
-                                           false, {ProjectEditor::CreationAction::Kind::ExclusionAppend, &experiment});
-        if (!refusal.isEmpty()) return refusal;
-        added = true;
+        if (!held) fresh.emplace_back(region.start, region.end);
     }
-    if (added) return {};
-    return found.size() > 1 ? tr("The detected regions are already excluded") : tr("The detected region is already excluded");
+    if (fresh.empty())
+        return found.size() > 1 ? tr("The detected regions are already excluded") : tr("The detected region is already excluded");
+    return editor_.apply_creation_control(edi::Edit::append_excluded_regions(experiment, std::move(fresh)), false,
+                                          {ProjectEditor::CreationAction::Kind::ExclusionAppend, &experiment});
 }
 
 bool ExcludedRegionListModel::setAxis(int row, const QString& axis) {

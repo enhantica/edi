@@ -1285,6 +1285,18 @@ class Edit {
     static Edit append_excluded_region(ExperimentBase& experiment, double start, double end) {
         return appending(experiment.excluded_regions, ExcludedRegion(start,end));
     }
+    // Several regions at once, one edit and so one Undo step (a time-of-flight pattern's two detected ends, edi ADR-0117).
+    static Edit append_excluded_regions(ExperimentBase& experiment, std::vector<std::pair<double, double>> regions) {
+        return Edit(ResultOperation{}, [&experiment, regions = std::move(regions)] {
+            ExcludedRegion* last = nullptr;
+            for (const auto& [start, end] : regions) {
+                auto inserted = std::make_shared<ExcludedRegion>(start, end);
+                experiment.excluded_regions.push_back(inserted);
+                last = inserted.get();
+            }
+            return AppliedResult{nullptr, nullptr, nullptr, last};
+        });
+    }
     static Edit erase_excluded_region(ExperimentBase& experiment, std::size_t row) {
         return Edit([&experiment, row] { require_region(experiment, row); experiment.excluded_regions.erase_at(row); });
     }
