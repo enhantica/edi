@@ -128,8 +128,11 @@ AppDialog {
     }
     onOpened: {
         const ok = dialog.standardButton(Dialog.Ok);
-        if (ok)
+        if (ok) {
+            // A lesson's card points at it.
+            ok.objectName = "dataLoad.options.ok";
             ok.enabled = dialog.acceptable;
+        }
     }
     onAccepted: {
         answered = true;

@@ -221,6 +221,12 @@ steps:
     text: Click the row named **La₀.₅Ba₀.₅CoO₃ [Pm-3m]** with instrument **HRPT** to load its data into `hrpt_measured`.
     page: experiment
     target: onlineLoad.row.0
+    check: shown:dataLoad.options.ok
+  - title: Load with the proposed options
+    text: The **Load measured data** window shows what the data need and the automatic steps for them, each
+      checked. Click **OK** to load the data into `hrpt_measured` with these options.
+    page: experiment
+    target: dataLoad.options.ok
     check: web-row:data:pd-neut-cwl_lbco-hrpt-hrpt-data=hrpt_measured
   explain: In Python this step creates `hrpt_measured`. The data have 3098 points, from 10° to 164.85° in 2θ.
 - id: step-07

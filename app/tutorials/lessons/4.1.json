@@ -72,6 +72,13 @@
           "text": "Click the row named **Tb₂Ti₂O₇ [Fd-3m]** with instrument **HEiDi** to load its reflections into `heidi`.",
           "page": "experiment",
           "target": "onlineLoad.row.0",
+          "check": "shown:dataLoad.options.ok"
+        },
+        {
+          "title": "Load with the proposed options",
+          "text": "The **Load measured data** window shows what the data need and the automatic steps for them, each checked. Click **OK** to load the data into `heidi` with these options.",
+          "page": "experiment",
+          "target": "dataLoad.options.ok",
           "check": "web-row:data:sc-neut-cwl_tb2ti2o7-heidi-heidi-data=heidi"
         },
         {
