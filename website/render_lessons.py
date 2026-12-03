@@ -31,6 +31,7 @@ import lesson_pages as lp  # noqa: E402 - tools/docs is put on the path above
 # A record's interface and the site's folder for it.
 FOLDERS = {'app': 'application', 'python': 'python', 'cli': 'cli'}
 HEREDOC = re.compile(r"^cat (>>|>) (\S+) <<'?(\w+)'?$")
+PYTHON_CLI = re.compile(r'^([ \t]*)python -m edi(?=[ \t]|$)')
 # The Tutorials pages that list the lessons, by site folder, with the interface each links to
 # (None: the user guide's page, which links every interface's page of a lesson).
 LISTS = {'user-guide': None, 'application': 'app', 'python': 'python', 'cli': 'cli'}
@@ -49,13 +50,46 @@ def _relinked(text: str) -> str:
     )
 
 
+def _bash(out: list[str], lines: list[str], indent: str, *, tabbed: bool = False) -> None:
+    prefix = '    ' if tabbed else ''
+    out.extend([
+        f'{indent}{prefix}```bash',
+        *(prefix + line for line in lines),
+        f'{indent}{prefix}```',
+        '',
+    ])
+
+
 def _flush(out: list[str], block: list[str], indent: str) -> None:
-    """A bash block's commands so far; comments alone read as the text before a file."""
+    """Keep shell context together and offer the standalone command where the block can run."""
     shown = [line for line in block if line.strip()]
+    commands = [line[match.end() :].strip() for line in block if (match := PYTHON_CLI.match(line))]
     if shown and all(line.strip().startswith('#') for line in shown):
         out.extend([indent + ' '.join(line.strip().lstrip('#').strip() for line in shown), ''])
+    elif commands:
+        unsupported = {
+            command.split()[0]
+            for command in commands
+            if command and command.split()[0] not in {'--help', '-h', 'fit'}
+        }
+        if any(command.startswith('fit ') for command in commands) and any(
+            re.search(r'(?<![\w-])--stream\b', line)
+            for line in block
+            if not line.lstrip().startswith('#')
+        ):
+            unsupported.add('fit --stream')
+        out.extend([f'{indent}=== "Standalone executable"', ''])
+        if unsupported:
+            names = ', '.join(f'`{name}`' for name in sorted(unsupported))
+            message = f'The standalone executable has no equivalent for {names}. '
+            message += 'Use the Python package.'
+            out.extend([f'{indent}    {message}', ''])
+        else:
+            _bash(out, [PYTHON_CLI.sub(r'\1edi', line) for line in block], indent, tabbed=True)
+        out.extend([f'{indent}=== "Python package"', ''])
+        _bash(out, block, indent, tabbed=True)
     elif shown:
-        out.extend([f'{indent}```bash', *block, f'{indent}```', ''])
+        _bash(out, block, indent)
     block.clear()
 
 
