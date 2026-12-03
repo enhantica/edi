@@ -205,6 +205,8 @@ Popup {
         // A request of an earlier run neither writes nor answers (Session.cancelTutorialFiles).
         Session.cancelTutorialFiles();
         panel.afterStaging = null;
+        panel.stagedFolder = "";
+        panel.clearWait();
         panel.savingRequest = 0;
         panel.temporary = temporary;
         panel.tutorial = chosen;
@@ -279,9 +281,8 @@ Popup {
             readyAgain.tries = 0;
             panel.perform(panel.current.check);
             if (!panel.holds(panel.current.check)) {
-                const hint = panel.waitReason(panel.current.check);
-                panel.waitText = panel.repeatsInstruction(panel.current.check, hint) ? "" : hint;
                 panel.waitStep = panel.step;
+                panel.updateWait();
                 panel.place();
                 RunLog.note(`tutorial ${panel.tutorial.id}: step ${panel.step + 1 - panel.firstStep} waits for ${panel.current.check} (fits ${panel.fitsDone - panel.fitsAtStep}, results shown ${AppState.fitResultsShown - panel.resultsAtStep}, results open ${AppState.fitResultsOpen}${panel.groupState()})`);
                 return;
@@ -432,8 +433,10 @@ Popup {
         if (!check)
             return;
         if (check.includes(";")) {
-            for (const part of check.split(";"))
-                panel.perform(part.trim());
+            for (const clause of panel.checkClauses(check)) {
+                if (!panel.holds(clause))
+                    panel.perform(clause);
+            }
             return;
         }
         const colon = check.indexOf(":");
@@ -441,6 +444,8 @@ Popup {
         const argument = colon < 0 ? "" : check.slice(colon + 1);
         // The files come from the collection: staged once, the action goes on when they have arrived.
         if (panel.needsFiles(name) && panel.stagedFolder === "") {
+            if (panel.afterStaging !== null)
+                return;
             const waiting = {
                 run: panel.run,
                 step: panel.step,
@@ -1718,8 +1723,29 @@ Popup {
         return check.startsWith("undo:") && /\b(?:click|press|choose)\s+undo\b/.test(text);
     }
 
+    function checkClauses(check) {
+        return String(check ?? "").split(";").map(clause => clause.trim()).filter(Boolean);
+    }
+
+    function clearWait() {
+        panel.waitStep = -1;
+        panel.waitText = "";
+    }
+
+    function updateWait() {
+        if (panel.waitStep !== panel.step || !panel.current)
+            return;
+        const clause = panel.checkClauses(panel.current.check).find(part => !panel.holds(part));
+        if (!clause) {
+            panel.clearWait();
+            return;
+        }
+        const hint = panel.waitReason(clause);
+        panel.waitText = panel.repeatsInstruction(clause, hint) ? "" : hint;
+    }
+
     function waitReason(check) {
-        const first = String(check ?? "").split(";")[0].trim();
+        const first = check;
         const colon = first.indexOf(":");
         const kind = colon < 0 ? first : first.slice(0, colon);
         const argument = colon < 0 ? "" : first.slice(colon + 1);
@@ -1747,14 +1773,16 @@ Popup {
         case "free-choice":
         case "group":
             {
-                const [state, title, datablock] = argument.split(":");
+                const [state, title, datablock, word] = argument.split(":");
                 const box = panel.locate("parameters.category") as T.ComboBox;
-                if (box !== null && !box.displayText.startsWith(title))
+                if (box !== null && !panel.parameterCategoryMatches(box.displayText, title))
                     return qsTr("Choose %1 as the category filter of the Parameters table first.").arg(title);
                 const shownFilter = panel.parameterFilter();
                 if (shownFilter !== null && shownFilter.datablockFilter !== panel.datablockKey(shownFilter, datablock ?? ""))
                     return datablock ? qsTr("Choose %1 as the datablock filter of the Parameters table first.").arg(datablock) : qsTr("Choose all datablocks in the datablock filter of the Parameters table first.");
-                const counts = panel.shownCounts(panel.parameterFilter());
+                if (shownFilter !== null && shownFilter.nameFilter !== (word ?? ""))
+                    return word ? qsTr("Enter %1 in the Parameters name filter first.").arg(word) : qsTr("Clear the Parameters name filter first.");
+                const counts = panel.shownCounts(shownFilter);
                 return state === "free" ? qsTr("Free all %1 parameters shown first: %2 of them are free.").arg(counts.fittable).arg(counts.fittableFree) : qsTr("Fix all parameters shown first: %1 of them are free.").arg(counts.free);
             }
         case "free-menu":
@@ -2984,6 +3012,8 @@ Popup {
     onWidthChanged: Qt.callLater(panel.place)
     onStepChanged: {
         panel.releaseDockedDialog();
+        panel.afterStaging = null;
+        panel.clearWait();
         // A retry belongs to the step that asked for it. Completion can advance while a retry is still queued.
         readyAgain.stop();
         readyAgain.tries = 0;
@@ -3013,6 +3043,8 @@ Popup {
         ++panel.run;
         Session.cancelTutorialFiles();
         panel.afterStaging = null;
+        panel.stagedFolder = "";
+        panel.clearWait();
         panel.savingRequest = 0;
         panel.hideOutline();
         panel.textShownFor = -1;
@@ -3065,12 +3097,12 @@ Popup {
                 RunLog.note("tutorial files arrived for an earlier request; nothing done with them");
                 return;
             }
-            panel.stagedFolder = folder.toString();
             panel.afterStaging = null;
             if (!panel.opened || panel.current === null || waiting.run !== panel.run || waiting.step !== panel.step || waiting.project !== Session.project) {
                 RunLog.note("tutorial files arrived after the tutorial moved on; nothing done with them");
                 return;
             }
+            panel.stagedFolder = folder.toString();
             panel.perform(waiting.check);
         }
         function onTutorialFilesSaved(request) {
@@ -3291,6 +3323,7 @@ Popup {
         running: panel.opened
         onTriggered: {
             panel.advanceWhenDone();
+            panel.updateWait();
             panel.place();
         }
     }
