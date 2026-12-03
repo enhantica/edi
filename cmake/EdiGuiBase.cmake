@@ -140,7 +140,8 @@ edi_gui_base_module(edi_gui_elements EasyApplication.Gui.Elements Gui/Elements
           MenuItem ParamComboBox Parameter ParamTextField RadioButton RemotePointer RunningLabel
           ScrollBar ScrollIndicator SideBarButton Slider SliderHandle SpinBox StatusBar
           StatusBarItem TabBar TabButton TextArea TextField TextInput ToolButton ToolTip ToolTipShadow
-    REPLACED AppBarTabButton Button CheckBox CheckIndicator ComboBox GroupBox ParamTextField Slider TabButton TextInput ToolTip)
+    REPLACED AppBarTabButton Button CheckBox CheckIndicator ComboBox GroupBox MenuItem ParamTextField SideBarButton
+             Slider TabButton TextInput ToolButton ToolTip)
 # Left out of Components: BasicReport (QtWebEngine), GuideWindow and GuideWindowContainer (they need a
 # host `Gui.Globals` module), JsonListModel (the dict/JSON model edi does not use).
 edi_gui_base_module(edi_gui_components EasyApplication.Gui.Components Gui/Components
