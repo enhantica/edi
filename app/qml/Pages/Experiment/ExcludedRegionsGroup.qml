@@ -41,7 +41,6 @@ Column {
         // The ID is short: every column minimal from the left, the spare width before the row's button (the owner,
         // 2026-11-22: a table without a name keeps its columns minimal).
 
-        // Numbers right-aligned under right-aligned headers, as the Background and Linked structures tables are.
         header: EaComponents.ListViewHeader {
             EaComponents.ListViewLabel {
                 elide: Text.ElideRight
@@ -52,11 +51,11 @@ Column {
                 uid: "excluded_region.id"
             }
             HeaderLabel {
-                horizontalAlignment: Text.AlignRight
+                horizontalAlignment: Text.AlignHCenter
                 uid: "excluded_region.start"
             }
             HeaderLabel {
-                horizontalAlignment: Text.AlignRight
+                horizontalAlignment: Text.AlignHCenter
                 uid: "excluded_region.end"
             }
             HeaderLabel {
@@ -94,7 +93,7 @@ Column {
                 onCommitted: text => group.regions.setId(row.index, text)
             }
             TextCell {
-                horizontalAlignment: Text.AlignRight
+                horizontalAlignment: Text.AlignHCenter
                 objectName: `excludedRegion.start.${row.index}`
                 uid: "excluded_region.start"
                 value: row.start
@@ -102,7 +101,7 @@ Column {
                 onCommitted: text => group.regions.setStart(row.index, Number(text))
             }
             TextCell {
-                horizontalAlignment: Text.AlignRight
+                horizontalAlignment: Text.AlignHCenter
                 objectName: `excludedRegion.end.${row.index}`
                 uid: "excluded_region.end"
                 value: row.end
