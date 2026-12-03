@@ -6,7 +6,8 @@ import edi.app
 
 // One Shared action over several parameters, as the Analysis page's Shared header gives it, is checked whole before it
 // changes anything (ADR-0126): a group whose value another experiment refuses leaves every other group of the action
-// unshared and every value as it was, in either order; an action every experiment accepts is one Undo step.
+// unshared and every value as it was, in either order; an action every experiment accepts is one Undo step, and a pair
+// two of its groups write is accepted in either order.
 TestCase {
     id: test
 
@@ -83,5 +84,21 @@ TestCase {
         compare(item(0, "calib_twotheta_offset").value, 0);
         compare(item(0, "setup_wavelength").value, 1.54056);
         compare(item(1, "setup_wavelength").value, 1.6, "the edit before the action stays");
+    }
+
+    // The first experiment's pair shared onto the single line: valid as the action leaves it, in either order.
+    function sharePair(names) {
+        openTwo();
+        verify(Session.project.setParametersShared(names.map(name => item(0, name)), true), Session.project.lastError);
+        tryVerify(() => item(1, "setup_wavelength_2").shared, 5000);
+        verify(item(1, "setup_wavelength_2_to_1_ratio").shared);
+        compare(item(1, "setup_wavelength_2").value, 1.5444);
+        compare(item(1, "setup_wavelength_2_to_1_ratio").value, 0.5);
+    }
+    function test_d_pair_second_wavelength_first() {
+        sharePair(["setup_wavelength_2", "setup_wavelength_2_to_1_ratio"]);
+    }
+    function test_e_pair_ratio_first() {
+        sharePair(["setup_wavelength_2_to_1_ratio", "setup_wavelength_2"]);
     }
 }

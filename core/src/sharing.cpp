@@ -625,17 +625,42 @@ struct NewGroup {
     std::vector<Parameter*> members;
 };
 
+// The writes of `groups` that take a value, without the one at `skip`: each group's source value to its other copies.
+Writes group_writes(const std::vector<NewGroup>& groups, std::size_t skip = static_cast<std::size_t>(-1)) {
+    Writes writes;
+    for (std::size_t i = 0; i < groups.size(); ++i)
+        if (i != skip && groups[i].source != nullptr) add_peer_writes(writes, groups[i].members, *groups[i].source);
+    return writes;
+}
+
+// Which group to give up when the writes of `groups` together are refused: the first, in order, whose removal leaves the
+// rest accepted; otherwise the first whose writes are refused alone; otherwise the first that writes. The groups are
+// decided together, so a calibration pair two groups write is accepted whatever their order (edi ADR-0126).
+std::size_t refused_group(const Project& project, const std::vector<NewGroup>& groups) {
+    for (std::size_t i = 0; i < groups.size(); ++i)
+        if (groups[i].source != nullptr && assignment_refusal(project, group_writes(groups, i)).empty()) return i;
+    for (std::size_t i = 0; i < groups.size(); ++i) {
+        if (groups[i].source == nullptr) continue;
+        Writes alone;
+        add_peer_writes(alone, groups[i].members, *groups[i].source);
+        if (!assignment_refusal(project, alone).empty()) return i;
+    }
+    for (std::size_t i = 0; i < groups.size(); ++i)
+        if (groups[i].source != nullptr) return i;
+    return 0;
+}
+
 std::invalid_argument share_refused(const Project& project, const Parameter& parameter, const std::string& reason) {
     const std::optional<std::string> any = any_name_of(project, parameter);
     return std::invalid_argument((any ? *any : std::string("parameter")) + " cannot be shared: " + reason);
 }
 
 // Everything one Shared action does, decided before anything changes: every parameter passes the entry rules, and the
-// values the new groups write to their copies are checked together, so a calibration pair two groups write is checked
-// as they leave it (edi ADR-0126). A refusal throws and nothing has changed.
+// values all the new groups write to their copies are checked together once every group is known, so a calibration
+// pair two groups write is checked as the whole action leaves it, in any order (edi ADR-0126). A refusal throws and
+// nothing has changed.
 std::vector<NewGroup> plan_sharing(Project& project, const std::vector<Parameter*>& parameters) {
     std::vector<NewGroup> plan;
-    Writes writes;
     for (Parameter* parameter : parameters) {
         if (const std::string refusal = share_refusal(project, *parameter); !refusal.empty())
             throw share_refused(project, *parameter, refusal);
@@ -649,14 +674,12 @@ std::vector<NewGroup> plan_sharing(Project& project, const std::vector<Parameter
         });
         if (planned) continue;
         // A new group is listed under the row Shared was ticked on, which then carries it.
-        NewGroup group{parameter, *name, group_members(project, *name)};
-        // One value for the group where sharing takes effect: the ticked copy's.
-        if (active(project)) {
-            add_peer_writes(writes, group.members, *parameter);
-            if (const std::string refusal = assignment_refusal(project, writes); !refusal.empty())
-                throw share_refused(project, *parameter, refusal);
-        }
-        plan.push_back(std::move(group));
+        plan.push_back({parameter, *name, group_members(project, *name)});
+    }
+    // One value for each group where sharing takes effect: the ticked copy's.
+    if (active(project)) {
+        if (const std::string refusal = assignment_refusal(project, group_writes(plan)); !refusal.empty())
+            throw share_refused(project, *plan[refused_group(project, plan)].source, refusal);
     }
     return plan;
 }
@@ -779,11 +802,10 @@ std::vector<std::string> settle_parametric_shared(Project& project) {
             keys.push_back(key);
         }
     }
-    // Every group's value writes are decided before any row or value changes, together with those of the groups
-    // admitted before it, so a calibration pair two groups write is checked as they leave it (edi ADR-0126). A group
-    // whose writes are refused is dropped, and no copy is changed.
+    // Every group's value writes are decided before any row or value changes, all of them together, so a calibration pair
+    // two groups write is checked as they leave it whatever the rows' order (edi ADR-0126). While they are refused, the
+    // group refused_group names is dropped, with its note, and no copy of it is changed.
     std::vector<NewGroup> admitted;
-    Writes writes;
     for (const std::string& key : keys) {
         const std::vector<Parameter*> members = group_members(project, key);
         // The listed parameter is the member whose name the group is kept under.
@@ -795,16 +817,17 @@ std::vector<std::string> settle_parametric_shared(Project& project) {
             }
         }
         const bool takes_value = active(project) && members.size() > 1 && listed != nullptr;
-        if (takes_value) {
-            Writes with = writes;
-            add_peer_writes(with, members, *listed);
-            if (const std::string refusal = assignment_refusal(project, with); !refusal.empty()) {
-                notes.push_back("shared parameter '" + key + "' dropped: " + refusal);
-                continue;
-            }
-            writes = std::move(with);
-        }
         admitted.push_back({takes_value ? listed : nullptr, key, members});
+    }
+    for (std::string refusal = assignment_refusal(project, group_writes(admitted)); !refusal.empty();
+         refusal = assignment_refusal(project, group_writes(admitted))) {
+        const std::size_t dropped = refused_group(project, admitted);
+        // The reason this group is refused, as far as it alone can say; the joint one otherwise.
+        Writes alone;
+        if (admitted[dropped].source != nullptr) add_peer_writes(alone, admitted[dropped].members, *admitted[dropped].source);
+        const std::string own = assignment_refusal(project, alone);
+        notes.push_back("shared parameter '" + admitted[dropped].key + "' dropped: " + (own.empty() ? refusal : own));
+        admitted.erase(admitted.begin() + static_cast<std::ptrdiff_t>(dropped));
     }
     while (!project.sequential_fit.shared.empty()) {
         project.sequential_fit.shared.erase_at(project.sequential_fit.shared.size() - 1);

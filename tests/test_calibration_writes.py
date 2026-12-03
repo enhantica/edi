@@ -185,3 +185,50 @@ def test_sharing_a_zero_first_wavelength_changes_nothing():
     assert not first.instrument.setup_wavelength.shared
     assert not second.instrument.setup_wavelength.shared
     assert second.instrument.setup_wavelength.value == pytest.approx(1.54056)
+
+
+_DOUBLET_ORDERS = [
+    ('setup_wavelength_2', 'setup_wavelength_2_to_1_ratio'),
+    ('setup_wavelength_2_to_1_ratio', 'setup_wavelength_2'),
+]
+
+
+def _stored_doublet(order: tuple[str, ...]):
+    """The X-ray pair of the first experiment stored as two groups while the fit is single, in
+    `order`; the second experiment is a single line (both fields 0). Together the two groups
+    give the second experiment a valid pair; the ratio alone would not."""
+    project = edi.Project.load(str(_PROJECT))
+    text = _LAB.read_text(encoding='utf-8')
+    single = re.sub(r'(?m)^data_lab$', 'data_single', text)
+    project.experiments.add_from_cif_str(_with_pair(single, 0.0, 0.0))
+    first = project.experiments['lab']
+    for name in order:
+        getattr(first.instrument, name).shared = True
+    return project
+
+
+def _assert_doublet_shared(project):
+    second = project.experiments['single']
+    assert second.instrument.setup_wavelength_2.shared
+    assert second.instrument.setup_wavelength_2_to_1_ratio.shared
+    assert second.instrument.setup_wavelength_2.value == pytest.approx(1.5444)
+    assert second.instrument.setup_wavelength_2_to_1_ratio.value == pytest.approx(0.5)
+
+
+@pytest.mark.parametrize('order', _DOUBLET_ORDERS)
+def test_activation_admits_a_valid_pair_in_either_order(order):
+    project = _stored_doublet(order)
+    project.fitting_mode = 'joint'
+    _assert_doublet_shared(project)
+
+
+@pytest.mark.parametrize('order', _DOUBLET_ORDERS)
+def test_reopening_admits_a_valid_pair_in_either_order(order, tmp_path):
+    project = _stored_doublet(order)
+    project.save_as(str(tmp_path / 'project'))
+    analysis = tmp_path / 'project' / 'analysis' / 'analysis.edi'
+    text = analysis.read_text(encoding='utf-8')
+    analysis.write_text(text.replace('_fitting_mode.type single', '_fitting_mode.type joint'))
+    reopened = edi.Project.load(str(tmp_path / 'project'))
+    assert reopened.fitting_mode == 'joint'
+    _assert_doublet_shared(reopened)
