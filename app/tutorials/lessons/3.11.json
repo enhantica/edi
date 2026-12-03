@@ -62,6 +62,7 @@
         },
         {
           "title": "Read the Le Bail result",
+          "expectChi2": 1.41,
           "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 1.41. **Extracted intensities** reads 30: Le Bail takes them from the data, not from the atoms.",
           "page": "analysis",
           "target": "fit.results.list"
@@ -153,6 +154,7 @@
         },
         {
           "title": "Read the Pawley result",
+          "expectChi2": 2.2,
           "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.20. **Extracted intensities** reads 397 (Pawley, fitted). 52 of them end at zero, the lowest value Pawley allows, and stay there; the other 345 are free parameters of this fit.",
           "page": "analysis",
           "target": "fit.results.list"
