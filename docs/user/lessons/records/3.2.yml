@@ -271,8 +271,7 @@ steps:
     target: onlineLoad.row.0
     check: shown:dataLoad.options.ok
   - title: Load with the proposed options
-    text: The **Load measured data** window shows what the data need and the automatic steps for them, each
-      checked. Click **OK** to load the data into `hrpt` with these options.
+    text: When **Load measured data** opens, keep the defaults and click **OK**.
     page: experiment
     target: dataLoad.options.ok
     check: web-row:data:pd-neut-cwl_lbco-hrpt-hrpt-data=hrpt
