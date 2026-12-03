@@ -50,6 +50,10 @@ on:
         description: The release run, with the full matrix of the night
         type: boolean
         default: false
+      lesson_receipt:
+        description: Full edi commit SHA of the lesson release receipt and its reports
+        type: string
+        required: false
 
 # The schedule is part of the key, so a nightly run and a main push never cancel each other.
 # A main push shares one group with the installers' release builds, so the two queue rather than compete for
@@ -919,6 +923,12 @@ jobs:
       - name: Build the public site
         if: ${{ env.NIGHTLY == 'true' && (!cancelled() && steps.tutorials.outcome == 'success') }}
         run: pixi run site-build --require-outputs
+      - name: Validate candidate lesson release receipts
+        if: inputs.release == true && github.ref == 'refs/heads/dev' && inputs.lesson_receipt != ''
+        run: pixi run python tools/docs/lesson_release.py "$LESSON_RECEIPT"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LESSON_RECEIPT: ${{ inputs.lesson_receipt }}
 
   # The desktop app, one job per platform with a static name, so a skipped or cancelled job still shows its
   # platform. Linux and macOS share one step list (the `app-steps` anchor); Windows builds with MSVC below.
