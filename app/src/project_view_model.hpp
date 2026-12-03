@@ -1664,6 +1664,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     };
     // One experiment a read makes, as the popup asks about it (edi ADR-0126): the regions the detector proposes
     // and the essential values it lacks. Made in the read's job.
+    // NOLINTNEXTLINE(bugprone-exception-escape): moving the experiment can throw during its checked copy.
     struct ReadPreview {
         std::string file;  // the reader key
         edi::BraggPdExperiment experiment;
@@ -1765,7 +1766,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // The options applied to the plan's detached project in a background job, then publishLoadPlan.
     void prepareLoadPlan(PendingLoad pending, LoadPlan plan, std::optional<LoadChoices> choices);
     // The one live edit, on the GUI thread, once the plan is prepared: refused when the project moved meanwhile.
-    void publishLoadPlan(int id, LoadNotes notes, const QString& error);
+    void publishLoadPlan(int id, const LoadNotes& notes, const QString& error);
     // A route's first phase hands its plan here: staged for the job when the route started in the background, else
     // (the assistant's admitted input, a non-local file) prepared and published in this call.
     bool stageLoadPlan(LoadPlan plan);

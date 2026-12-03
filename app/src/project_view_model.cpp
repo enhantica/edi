@@ -4392,14 +4392,14 @@ void ProjectViewModel::prepareLoadPlan(PendingLoad pending, LoadPlan plan, std::
         }
         QMetaObject::invokeMethod(
             QCoreApplication::instance(),
-            [self, id, notes = std::move(notes), error]() mutable {
-                if (self && !self->retired_) self->publishLoadPlan(id, std::move(notes), error);
+            [self, id, notes = std::move(notes), error] {
+                if (self && !self->retired_) self->publishLoadPlan(id, notes, error);
             },
             Qt::QueuedConnection);
     });
 }
 
-void ProjectViewModel::publishLoadPlan(int id, LoadNotes notes, const QString& error) {
+void ProjectViewModel::publishLoadPlan(int id, const LoadNotes& notes, const QString& error) {
     if (!pending_load_ || pending_load_->id != id || !pending_load_->plan) return;  // dropped meanwhile: cleaned up then
     PendingLoad pending = std::move(*pending_load_);
     pending_load_.reset();
