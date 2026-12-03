@@ -60,7 +60,8 @@
         {
           "title": "Read the connection state",
           "text": "Without a sign-in, the pane reads **No assistant connected**. After you sign in, a message box with **+** and **Send** appears at the bottom of the pane. Next: lesson 7.2, Fit a project by asking.",
-          "page": "project"
+          "page": "project",
+          "target": ""
         }
       ]
     }

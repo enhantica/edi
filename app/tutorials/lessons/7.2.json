@@ -104,7 +104,8 @@
         {
           "title": "Download the two files",
           "text": "Download [tutorial-lbco.cif](https://raw.githubusercontent.com/enhantica/edi-data/main/structures/tutorial-lbco.cif) and [pd-neut-cwl_lbco-hrpt-hrpt.xye](https://raw.githubusercontent.com/enhantica/edi-data/main/data/pd-neut-cwl_lbco-hrpt-hrpt.xye) from [enhantica/edi-data](https://github.com/enhantica/edi-data).",
-          "page": "project"
+          "page": "project",
+          "target": ""
         },
         {
           "title": "Attach the structure file",
@@ -127,12 +128,14 @@
         {
           "title": "Answer the question card",
           "text": "When the assistant needs a choice, a question card with options appears in the conversation. Choose the option that keeps the model of lessons 3.3 and 3.4: the same free parameters, and B iso of Ba tied to that of La. If no option matches, choose the one that changes the model least, then check the result at the next step.",
-          "page": "project"
+          "page": "project",
+          "target": ""
         },
         {
           "title": "Check the fit result",
           "text": "Read the result the assistant reports, then check it yourself on the **Analysis** page against the manual fit of lessons 3.3 and 3.4.",
-          "page": "project"
+          "page": "project",
+          "target": ""
         },
         {
           "title": "Save the result",

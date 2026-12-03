@@ -6,27 +6,32 @@
         {
           "title": "Give the published instructions",
           "text": "This lesson uses an outside assistant. Share [EasyDiffraction documentation](https://easydiffraction.org/) and the [index for assistants](https://easydiffraction.org/llms.txt). Use the app later to check the saved project.",
-          "page": "home"
+          "page": "home",
+          "target": ""
         },
         {
           "title": "Give the structure file",
           "text": "Share [tutorial-lbco.cif](https://raw.githubusercontent.com/enhantica/edi-data/main/structures/tutorial-lbco.cif) from [enhantica/edi-data](https://github.com/enhantica/edi-data).",
-          "page": "home"
+          "page": "home",
+          "target": ""
         },
         {
           "title": "Give the data file",
           "text": "Share [pd-neut-cwl_lbco-hrpt-hrpt.xye](https://raw.githubusercontent.com/enhantica/edi-data/main/data/pd-neut-cwl_lbco-hrpt-hrpt.xye) from [enhantica/edi-data](https://github.com/enhantica/edi-data).",
-          "page": "home"
+          "page": "home",
+          "target": ""
         },
         {
           "title": "Ask for a notebook or project",
           "text": "Ask for a notebook or a project in a fresh folder. Copy the prompt from the Python or command-line page. It gives the peak profile, cutoff, excluded intervals and all five background positions.",
-          "page": "home"
+          "page": "home",
+          "target": ""
         },
         {
           "title": "Run the analysis",
           "text": "Run the assistant's notebook or script, or have the assistant finish the fit and save it in `lbco_ai`. Find `project.edi` and `analysis/analysis.edi` inside that folder.",
-          "page": "home"
+          "page": "home",
+          "target": ""
         },
         {
           "title": "Start on the Project page",
