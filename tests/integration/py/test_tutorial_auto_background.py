@@ -1,43 +1,12 @@
 """Owner fd75d9139: automatic-background teaching spans CWL, TOF and all interfaces."""
 
-import ast
-import json
 import re
 
 import pytest
 
-from tests.fixtures.tutorial_cases.contract import ROOT, interfaces_for
-from tests.fixtures.tutorial_cases.install_cell import python_syntax
-from tests.fixtures.tutorial_cases.stages import observe
-from tests.integration.py.test_tutorial_fit_stages import FITTING, source
-
-
-def automatic_before_fit(code):
-    tree = ast.parse(python_syntax(code))
-    calls = [node for node in ast.walk(tree) if isinstance(node, ast.Call)]
-    estimates = [
-        node.lineno
-        for node in calls
-        if ast.unparse(node.func).endswith('.background.auto_estimate')
-    ]
-    fits = [node.lineno for node in calls if ast.unparse(node.func).endswith('.analysis.fit')]
-    patterns = [
-        node.lineno for node in calls if ast.unparse(node.func).endswith('.display.pattern')
-    ]
-    if not estimates or not fits or not any(estimates[0] < line < min(fits) for line in patterns):
-        return False
-    background_free = 'background' in observe(code)['cycles'][0]['active']
-    manual = [
-        node.lineno
-        for node in ast.walk(tree)
-        if isinstance(node, ast.Assign)
-        and isinstance(node.value, ast.Constant)
-        and node.value.value == 'manual'
-        and any(
-            ast.unparse(target).endswith('.background_estimate.mode') for target in node.targets
-        )
-    ]
-    return not background_free or any(estimates[0] < line < min(fits) for line in manual)
+from tests.integration.py.test_tutorial_docs_presentation import authored_lessons
+from tests.integration.py.test_tutorial_fit_stages import lesson_cards
+from tools.docs.lesson_pages import page
 
 
 def command_background_lesson(written):
@@ -62,45 +31,71 @@ def app_background_lesson(steps):
 
 
 def test_cwl_and_tof_cases_teach_the_same_auto_background_on_every_interface():
-    entries = json.loads((ROOT / 'app/tutorials/manifest.json').read_text())['tutorials']
-    admitted = []
-    for case in FITTING:
-        declared = interfaces_for(case)
-        if 'python' in declared and not all(
-            automatic_before_fit(source(case, surface)) for surface in ['script', 'notebook']
-        ):
-            continue
-        if 'cli' in declared:
-            page = ROOT / 'website/surfaces/docs/cli/tutorials/cases' / (case + '.md')
-            if not page.is_file():
-                continue
-            written = page.read_text()
-            if not command_background_lesson(written):
-                continue
-        if 'app' not in declared:
-            admitted.append(case)
-            continue
-        matches = [entry for entry in entries if entry['id'] == case]
-        if len(matches) != 1:
-            continue
-        entry = matches[0]
-        steps = entry.get('steps', [])
-        if 'tour' in entry:
-            steps = [
-                step
-                for block in json.loads((ROOT / 'app/tutorials' / entry['tour']).read_text())[
-                    'pages'
-                ]
-                for step in block['steps']
-            ]
-        if app_background_lesson(steps):
-            admitted.append(case)
-    assert any('-cwl_' in case for case in admitted) and any(
-        '-tof_' in case for case in admitted
-    ), (
-        'Gate 3/4/5: CWL and TOF cases estimate and show the background before fitting '
-        'on declared interfaces, converting to Manual before fitting background points'
+    records = {
+        record['id']: record for section in authored_lessons().values() for record in section
+    }
+    record = records['3.7']
+    assert record['interfaces'] == ['app', 'python', 'cli'], (
+        'The CWL and TOF background lesson reaches all three declared interfaces'
     )
+    assert [row['case'] for row in record['start']['cases']] == [
+        'pd-neut-cwl_hs-hrpt',
+        'pd-neut-tof_cecoal-polaris',
+    ], 'The lesson compares CWL background estimates, then fits the supplied TOF background'
+    observed = [
+        (card['target'], card.get('check'))
+        for card in lesson_cards('3.7')
+        if card.get('target')
+        in {'statusBar.fit.button', 'background.estimate', 'chart.view.residual'}
+    ]
+    assert observed == [
+        ('statusBar.fit.button', 'fit-done'),
+        ('background.estimate', 'background-estimated:points=5,model=ignore'),
+        ('background.estimate', 'background-estimated:points=5,model=subtract'),
+        ('statusBar.fit.button', 'fit-done'),
+        ('chart.view.residual', None),
+    ], 'The App uses one fitted CWL pattern and reads the residual after the TOF fit'
+
+    steps = record['steps']
+    python = '\n'.join(step['python'] for step in steps)
+    cli = page(record, 'cli', records)
+    for written, markers, fits in (
+        (
+            python,
+            (
+                'project.analysis.fit()',
+                'estimate.n_points = 5',
+                "estimate.use_model = 'ignore'",
+                'project.calculate()',
+                "estimate.use_model = 'subtract'",
+                'polaris.analysis.fit()',
+                "polaris.display.pattern('polaris')",
+            ),
+            r'\.analysis\.fit\(',
+        ),
+        (
+            cli,
+            (
+                'python -m edi fit hs',
+                '_background_estimate.n_points 5',
+                '_background_estimate.use_model ignore',
+                'python -m edi calc hs --report human',
+                'cp -r hs hs_subtract',
+                '_background_estimate.use_model subtract',
+                'python -m edi calc hs_subtract --report human',
+                'python -m edi fit polaris',
+                'residual %.0f',
+            ),
+            r'python -m edi fit (?:hs|hs_subtract|polaris)\b',
+        ),
+    ):
+        positions = [written.find(marker) for marker in markers]
+        assert positions == sorted(set(positions)) and positions[0] >= 0, (
+            'The rendered commands preserve the shared fitted pattern and study the TOF residual'
+        )
+        assert len(re.findall(fits, written)) == 2, (
+            'The comparison uses exactly one CWL fit and one TOF fit'
+        )
 
 
 @pytest.mark.parametrize(

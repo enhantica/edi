@@ -14,6 +14,21 @@
           "proof": null,
           "overloads": 1
         },
+        "openedProjectLocation": {
+          "domain": "read-only query",
+          "proof": null,
+          "overloads": 1
+        },
+        "openedWebProjectName": {
+          "domain": "read-only query",
+          "proof": null,
+          "overloads": 1
+        },
+        "openedWebProjectFingerprint": {
+          "domain": "read-only query",
+          "proof": null,
+          "overloads": 1
+        },
         "locationExists": {
           "domain": "read-only query",
           "proof": null,

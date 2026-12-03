@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 
 from tests.fixtures.native_process import fixture_shell
+from tests.fixtures.ui_responsiveness.content_contract import content_expectations
 from tests.fixtures.ui_responsiveness.tab_inventory import (
     ROOT,
     SCENARIO,
@@ -143,6 +144,15 @@ def test_declared_inventory_includes_every_owner_page_and_both_tab_areas():
         'analysis',
         'report',
     } <= INVENTORY.keys(), 'The owner requires all six workflow pages, including tabless Home'
+    expectations = content_expectations(INVENTORY)
+    for workflow in ('project', 'structure', 'experiment', 'analysis', 'report'):
+        assert expectations[workflow]['sidebar'].get('info') == {
+            'kind': 'SideBarColumn',
+            'mode': 'data',
+            'unit': 'controls',
+            'stage': 'model',
+            'binding': 'page',
+        }, 'The declared Info sidebar shows model-bound outputs for every prepared workflow page'
     assert scenario_steps()[SCENARIO] == STEPS, (
         'The runner must derive its tab steps from the same complete app declarations'
     )

@@ -564,7 +564,6 @@ jobs:
         run: |
           pixi run -e app --skip-deps bash tools/ci/build-crysta.sh
           pixi run -e app --skip-deps python tools/ci/app_test_artifact.py restore --attempt "$APP_ATTEMPT"
-          echo "EDI_CI_APP_TRANSFER=1" >> "$GITHUB_ENV"
       - name: Check assistant UI witnesses after app artifact transfer
         if: ${{ !cancelled() && steps.apphost.outcome == 'success' && steps.shard.outputs.assistant == 'true' }}
         continue-on-error: true
@@ -635,6 +634,8 @@ jobs:
       # earlier one failed (owner, 2026-11-15).
       - name: Check assistant edits, controls and runtime lifetime
         if: ${{ steps.shard.outputs.assistant == 'true' && (runner.os != 'Windows' && (!cancelled() && steps.apphost.outcome == 'success')) }}
+        env:
+          EDI_CI_APP_TRANSFER: '1'
         run: |
           status=0
           pixi run -e app --skip-deps app-test-trial-lock || status=1
@@ -655,6 +656,8 @@ jobs:
       # recorded clip in place of the microphone. Neither touches a real microphone.
       - name: Voice input recogniser, request owner and Unicode install path
         if: ${{ steps.shard.outputs.voice == 'true' && (runner.os != 'Windows' && (!cancelled() && steps.apphost.outcome == 'success')) }}
+        env:
+          EDI_CI_APP_TRANSFER: '1'
         run: |
           pixi run -e app --skip-deps app-test-audio-capture
           pixi run -e app --skip-deps app-test-voice
@@ -681,6 +684,8 @@ jobs:
           retention-days: 7
       - name: qmllint over edi's QML (zero warnings)
         if: ${{ steps.shard.outputs.qml == 'true' && (runner.os != 'Windows' && (!cancelled() && steps.inputs.outputs.run == 'true')) }}
+        env:
+          EDI_CI_APP_TRANSFER: ${{ steps.apphost.outcome == 'success' && '1' || '' }}
         run: pixi run -e app --skip-deps app-lint
       - name: Check that the bundled fonts cover the app's authored text
         if: ${{ steps.shard.outputs.qml == 'true' && runner.os != 'Windows' && !cancelled() && steps.apphost.outcome == 'success' }}
@@ -870,7 +875,16 @@ jobs:
       - name: Verify the generated moc files against the analyzer configuration
         id: moc
         if: steps.inputs.outputs.run == 'true'
-        run: python3 tools/ci/moc_artifact.py restore "${EDI_STATIC_APP_TREE:-build/app}" build/moc-artifact
+        timeout-minutes: 67
+        run: |
+          restore_status=0
+          python3 tools/ci/moc_artifact.py restore "${EDI_STATIC_APP_TREE:-build/app}" build/moc-artifact || restore_status=$?
+          if [ "$restore_status" -eq 3 ]; then
+            # Hosted runner images can change between the two jobs.
+            pixi run -e app --skip-deps app-moc
+          else
+            exit "$restore_status"
+          fi
       # Each check runs after the other failed too, so one round lists every finding.
       - name: clang-tidy with the Clang Static Analyzer (zero findings)
         timeout-minutes: 112

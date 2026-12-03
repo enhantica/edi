@@ -37,9 +37,9 @@ ReportViewModel::ReportViewModel(ProjectViewModel& project, QObject* parent)
     : QObject(parent), project_(project), colour_scheme_(project.colourScheme()) {
     connect(this, &ReportViewModel::modelChanged, this, &ReportViewModel::modelRevisionChanged);
     connect(this, &ReportViewModel::savedReportsChanged, this, &ReportViewModel::lastSavedFiguresChanged);
-    // The project marks the report stale before it announces the end of a calculation, so a save waiting for that
-    // end rebuilds from the outcome. A fit's end is announced by the project once the fit has published.
-    connect(&project_, &ProjectViewModel::calculatingChanged, this, &ReportViewModel::calculatingChanged);
+    // A slider release can mark the report stale after announcing the end of its calculation.
+    connect(&project_, &ProjectViewModel::calculatingChanged, this, &ReportViewModel::calculatingChanged,
+            Qt::QueuedConnection);
     // The structure figures take the structure view's element colours.
     if (StructureViewOptions* view = project_.structureViewOptions()) {
         connect(view, &StructureViewOptions::colorSchemeChanged, this, &ReportViewModel::refresh);

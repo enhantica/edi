@@ -110,6 +110,7 @@
 #include "edi/model.hpp"
 #include "edi/parameter_walk.hpp"
 #include "edi/selectors.hpp"
+#include "edi/data_load.hpp"
 #include "edi/structure_scene.hpp"
 #include "edi/symmetry.hpp"
 #include "edi/threading.hpp"
@@ -132,6 +133,20 @@
 
 namespace edi {
 namespace {
+
+// A start value nobody set (edi ADR-0126) crosses as the item crysta declares unknown and writes as `?`: the
+// wavelength of a constant-wavelength experiment, the d-to-TOF conversion of a time-of-flight powder.
+static_assert(kStartWavelength == crysta::kUnknownWavelength);
+static_assert(kStartDtofLinear == crysta::kUnknownDtofLinear);
+std::string unknown_items_of(const ExperimentBase& e) {
+    if (e.effective_beam_mode() == BeamModeEnum::CONSTANT_WAVELENGTH && e.instrument.setup_wavelength &&
+        e.instrument.setup_wavelength->placeholder)
+        return "_instrument.setup_wavelength";
+    if (e.effective_beam_mode() == BeamModeEnum::TIME_OF_FLIGHT &&
+        e.experiment_type.effective_sample_form() == SampleFormEnum::POWDER && e.instrument.calib_d_to_tof_linear.placeholder)
+        return "_instrument.calib_d_to_tof_linear";
+    return {};
+}
 
 crysta::Parameter param(const Parameter& p, const crysta::ParameterType& type, const char* name) {
     crysta::Parameter built(p.value, type, crysta::ParameterLabel(name), p.free, std::nullopt,
@@ -1869,11 +1884,12 @@ void identify_magnetic_group(Structure& s, const SpaceGroupSettingName& setting)
         s.magnetic.modify([&table](MagneticDescription& magnetic) {
             crysta::MagneticGroupName& name = magnetic.group;
             crysta::MagneticGroupName& derived = magnetic.derived;
-            for (auto [kept, from, filled] : {std::tuple{&name.name_bns, &table.name_bns, &derived.name_bns},
-                                              std::tuple{&name.name_uni, &table.name_uni, &derived.name_uni},
-                                              std::tuple{&name.number_og, &table.number_og, &derived.number_og},
-                                              std::tuple{&name.name_og, &table.name_og, &derived.name_og},
-                                              std::tuple{&name.point_group_name_uni, &table.point_group_name_uni, &derived.point_group_name_uni}}) {
+            for (const auto& [kept, from, filled] : {
+                     std::tuple{&name.name_bns, &table.name_bns, &derived.name_bns},
+                     std::tuple{&name.name_uni, &table.name_uni, &derived.name_uni},
+                     std::tuple{&name.number_og, &table.number_og, &derived.number_og},
+                     std::tuple{&name.name_og, &table.name_og, &derived.name_og},
+                     std::tuple{&name.point_group_name_uni, &table.point_group_name_uni, &derived.point_group_name_uni}}) {
                 if (kept->empty()) *kept = *filled = *from;
             }
         });
@@ -1896,13 +1912,13 @@ void identify_magnetic_group(Structure& s, const SpaceGroupSettingName& setting)
             // out are filled, and marked derived.
             crysta::MagneticGroupName& group = magnetic.group;
             crysta::MagneticGroupName& derived = magnetic.derived;
-            for (auto [kept, from, filled] : {std::tuple{&group.number_bns, &name.number_bns, &derived.number_bns},
-                                              std::tuple{&group.name_bns, &name.name_bns, &derived.name_bns},
-                                              std::tuple{&group.name_uni, &name.name_uni, &derived.name_uni},
-                                              std::tuple{&group.number_og, &name.number_og, &derived.number_og},
-                                              std::tuple{&group.name_og, &name.name_og, &derived.name_og},
-                                              std::tuple{&group.point_group_name_uni, &name.point_group_name_uni,
-                                                         &derived.point_group_name_uni}}) {
+            for (const auto& [kept, from, filled] : {
+                     std::tuple{&group.number_bns, &name.number_bns, &derived.number_bns},
+                     std::tuple{&group.name_bns, &name.name_bns, &derived.name_bns},
+                     std::tuple{&group.name_uni, &name.name_uni, &derived.name_uni},
+                     std::tuple{&group.number_og, &name.number_og, &derived.number_og},
+                     std::tuple{&group.name_og, &name.name_og, &derived.name_og},
+                     std::tuple{&group.point_group_name_uni, &name.point_group_name_uni, &derived.point_group_name_uni}}) {
                 if (kept->empty()) *kept = *filled = *from;
             }
             set_bns_transform(magnetic, transform);
@@ -3564,6 +3580,7 @@ PlainDataLoad experiment_with_read(const BraggPdExperiment& experiment, DataFile
         load.experiment.calculation_only = load.experiment.reflections->size() == 0;
         if (cw && file.file_wavelength > 0.0 && load.experiment.instrument.setup_wavelength) {
             load.experiment.instrument.setup_wavelength->value = file.file_wavelength;
+            load.experiment.instrument.setup_wavelength->placeholder = false;  // the file supplied it
         }
         load.experiment.data_file = load.file_name;
         if (take_file_name) {
@@ -6329,6 +6346,7 @@ void apply_post_build_fields(const ExperimentBase& e, crysta::ExperimentBase& bu
     // The declared neutron source, so crysta chooses the table.
     built.neutron_scattering_length = crossed(crysta::TokenField::NeutronScatteringLength, built,
                                               e.neutron_scattering_length.value_or(""));
+    built.unknown_items = unknown_items_of(e);
     // ADR-0054: the description crosses as declared, so a save writes it back.
     built.dimensionality =
         crossed(crysta::TokenField::Dimensionality, built, e.experiment_type.dimensionality);
@@ -6702,6 +6720,8 @@ crysta::BraggPdExperiment to_crysta_single_crystal(const ExperimentBase& e) {
         }
         built.instrument[0] = param(*e.instrument.setup_wavelength, crysta::INSTRUMENT, "setup_wavelength");
     }
+    // After the wavelength: crysta reads a value written after the declaration as supplied (ADR-0140).
+    built.unknown_items = unknown_items_of(e);
     built.extinction_type = crossed(crysta::TokenField::ExtinctionType, built, e.extinction.type.value_or("none"));
     built.extinction_model = crossed(crysta::TokenField::ExtinctionModel, built,
                                      e.extinction.mosaic_distribution.value_or("gaussian"));
@@ -8122,6 +8142,14 @@ std::array<int, 3> reflection_class(const Project& project, std::size_t experime
     return crysta::reflection_class(engine, experiment, hkl);
 }
 
+// The direct beam's region, or a time-of-flight pattern's unreliable ends, crysta's rule (edi ADR-0126
+// §4), on the pattern's arrays.
+std::vector<std::pair<double, double>> direct_beam_regions(bool constant_wavelength, const std::vector<double>& x,
+                                                           const std::vector<double>& y) {
+    return crysta::detect_direct_beam_regions(
+        constant_wavelength ? crysta::BeamModeEnum::ConstantWavelength : crysta::BeamModeEnum::TimeOfFlight, x, y);
+}
+
 namespace {
 // crysta's estimate on the project a calculation would build; none for a project it cannot take yet (no structure,
 // an incomplete instrument).
@@ -8146,7 +8174,7 @@ std::optional<double> common_scale_factor(const Project& project, std::size_t ex
     return estimate ? std::optional<double>(estimate->factor) : std::nullopt;
 }
 
-CommonScaleOutcome apply_common_scale(Project& project, std::size_t experiment) {
+CommonScaleOutcome apply_common_scale(Project& project, std::size_t experiment, bool start_background) {
     CommonScaleOutcome outcome;
     const auto estimate = common_scale_estimate_of(project, experiment);
     if (!estimate) {
@@ -8156,7 +8184,7 @@ CommonScaleOutcome apply_common_scale(Project& project, std::size_t experiment) 
     ExperimentBase& bank = *project.experiments[experiment];
     // A powder without background points starts with one at the measured baseline, so the calculation's floor sits
     // where the data's does; an existing background, or an automatic one, is left as it is.
-    if (estimate->baseline && bank.data && !bank.calculation_only && bank.background_type == "line-segment" &&
+    if (start_background && estimate->baseline && bank.data && !bank.calculation_only && bank.background_type == "line-segment" &&
         bank.background.empty() && bank.background_estimate_mode.value_or("manual") != "auto") {
         const std::vector<double>& axis = bank.data->axis();
         if (!axis.empty()) {
@@ -8751,6 +8779,21 @@ CalculationResult calculate(WorkSnapshot& snapshot, const work::CancelToken& tok
     return stage_computed(snapshot.project, std::move(result.stamps), std::move(refusal));
 }
 
+namespace {
+// What the user reads: the wavelength and the reflection it cannot reach, in plain words (the owner, 2026-12-03);
+// another reason keeps crysta's words.
+std::string plain_wavelength_refusal(double value, const std::string& reason) {
+    static const std::regex reflection(R"(reflection (-?\d+) (-?\d+) (-?\d+) is beyond the reach)");
+    std::smatch found;
+    if (!std::regex_search(reason, found, reflection))
+        return "the calculation cannot hold this wavelength: " + reason;
+    std::ostringstream text;
+    text << value << " Å is too long for this data: reflection (" << found[1] << " " << found[2] << " " << found[3]
+         << ") cannot be reached. Enter the wavelength the data was measured with.";
+    return text.str();
+}
+}  // namespace
+
 std::string wavelength_refusal(const Project& live, const Parameter& parameter, double value) {
     std::size_t holder = live.experiments.size();
     bool second = false;
@@ -8781,7 +8824,7 @@ std::string wavelength_refusal(const Project& live, const Parameter& parameter, 
         for (std::size_t index = 0; index < project.experiments.size(); ++index) {
             if (const std::optional<std::string> refusal =
                     crysta::reflection_list_refusal(engine, engine.experiments[index])) {
-                return *refusal;
+                return plain_wavelength_refusal(value, *refusal);
             }
         }
     } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch) — the calculation reports it
@@ -11677,6 +11720,17 @@ void record_fitted_background(ExperimentBase& experiment) {
     if (declares_auto(experiment) && experiment.background_estimate_points != kNoRecord) {
         experiment.background_estimate_points = points_digest(experiment);
     }
+}
+
+void retain_background_estimate(ExperimentBase& experiment) {
+    if (!declares_auto(experiment)) return;
+    experiment.background_estimate_inputs = inputs_digest(experiment, background_estimate_options(experiment));
+    experiment.background_estimate_points = points_digest(experiment);
+}
+
+void invalidate_background_estimate(ExperimentBase& experiment) {
+    if (!declares_auto(experiment)) return;
+    experiment.background_estimate_inputs = kStaleEstimate;
 }
 
 void require_background_edit(const ExperimentBase& experiment) {

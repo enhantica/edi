@@ -372,9 +372,15 @@ def test_save_asks_once_then_uses_the_existing_location():
     const saveAsChoice={zip:false,copy:false,diskWritable:true,linkedData:false,dataChoice:"copy"};
     const WebFiles={available:false};
     const window={assistantSaveIntent:''};
-    const Session={setNextSaveData(value){if(value!=="")throw Error('Unexpected linked data')},
-      downloadWebProject(){calls.push(['download'])},
-      saveWebProjectAs(...args){calls.push(['web',...args])},
+    let tutorial=false;
+    const guard=()=>true;
+    const tutorialPanel={browserSaveRequest(){
+      return tutorial?{ownsSave:guard,downloadName:'lesson.zip'}:null;
+    }};
+    const Session={untitled:false,
+      setNextSaveData(value){if(value!=="")throw Error('Unexpected linked data')},
+      downloadWebProject(owner,name){calls.push(['download',owner===guard,name])},
+      saveWebProjectAs(format,copy,owner){calls.push(['web',format,copy,owner===guard])},
       suggestedSaveTarget(zip){return zip?'/chosen/name.zip':'/chosen/name'}};
     const saveZip={openAt(path){calls.push(['zip',path])}};
     const saveFolder={openAt(path){calls.push(['folder',path])}};
@@ -383,6 +389,7 @@ def test_save_asks_once_then_uses_the_existing_location():
     for(const zip of [false,true])for(const copy of [false,true]){
       WebFiles.available=browser;Object.assign(saveAsChoice,{zip,copy});accept();}
     WebFiles.available=true;saveAsChoice.diskWritable=false;accept();
+    tutorial=true;accept();saveAsChoice.diskWritable=true;accept();
     process.stdout.write(JSON.stringify(calls));""".replace('BODY', accepted)
     outcome = run_javascript(script, timeout=3)
     assert outcome.returncode == 0, (
@@ -394,14 +401,16 @@ def test_save_asks_once_then_uses_the_existing_location():
         ['folder', '/chosen/name'],
         ['zip', '/chosen/name.zip'],
         ['zip', '/chosen/name.zip'],
-        ['web', 'folder', False],
-        ['web', 'folder', True],
-        ['web', 'zip', False],
-        ['web', 'zip', True],
-        ['download'],
+        ['web', 'folder', False, False],
+        ['web', 'folder', True, False],
+        ['web', 'zip', False, False],
+        ['web', 'zip', True, False],
+        ['download', False, ''],
+        ['download', True, 'lesson.zip'],
+        ['web', 'zip', True, True],
     ], (
-        'Save-as acceptance must preserve format and copy choices, suggested '
-        'targets and fallback download routing'
+        'The native Save chooser preserves destinations and flags, and carries tutorial '
+        'ownership across both browser routes'
     )
 
 

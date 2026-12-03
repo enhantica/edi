@@ -147,6 +147,27 @@
           "text": "Click the row named **La₀.₅Ba₀.₅CoO₃ [Pm-3m]** with instrument **HRPT** to load its data into `hrpt`.",
           "page": "experiment",
           "target": "onlineLoad.row.0",
+          "check": "load-options:data:pd-neut-cwl_lbco-hrpt-hrpt-data"
+        },
+        {
+          "title": "Leave the regions to this lesson",
+          "text": "**Load measured data** opens. This lesson excludes regions by hand, so clear **Excluded regions**.",
+          "page": "experiment",
+          "target": "dataLoad.excludedRegions",
+          "check": "checked:dataLoad.excludedRegions=false"
+        },
+        {
+          "title": "Leave the background to this lesson",
+          "text": "The background is placed by hand too, so clear **Automatic background**. Keep **Automatic scale**.",
+          "page": "experiment",
+          "target": "dataLoad.background",
+          "check": "checked:dataLoad.background=false"
+        },
+        {
+          "title": "Load the data",
+          "text": "Click **OK** to load the data into `hrpt`.",
+          "page": "experiment",
+          "target": "dataLoad.options.ok",
           "check": "web-row:data:pd-neut-cwl_lbco-hrpt-hrpt-data=hrpt"
         },
         {
@@ -173,11 +194,20 @@
           "tab": "basic"
         },
         {
-          "title": "Find the first background point",
-          "text": "The data came with one background point, at 10° in **2θ**, with an intensity of 158 counts. The angle is already 10.",
+          "title": "Add the first background point",
+          "text": "The background starts empty, as you cleared **Automatic background**. Click **Add point** under **Background**.",
+          "page": "experiment",
+          "target": "background.append",
+          "tab": "basic",
+          "check": "rows:background.append=1"
+        },
+        {
+          "title": "Place it at 10°",
+          "text": "Enter `10` under **2θ** for background point 1.",
           "page": "experiment",
           "target": "background.position.0",
-          "tab": "basic"
+          "tab": "basic",
+          "check": "field:background.position.0=10"
         },
         {
           "title": "Set the 10° point to 160",

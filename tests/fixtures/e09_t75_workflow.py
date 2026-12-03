@@ -60,6 +60,13 @@ def active(node, event, ref=None, outputs=None, states=None, **context):
     value = unwrap_expression(value)
     if not re.search(r'\b(?:success|failure|cancelled|always)\(\)', value):
         value = f'success() && ({value})'
+    # A job probe assumes its declared prerequisites succeeded unless the
+    # scenario explicitly supplies a different result. An undeclared needs
+    # reference still fails the bounded expression evaluator.
+    needs = node.get('needs', [])
+    if isinstance(needs, str):
+        needs = [needs]
+    states = dict.fromkeys(needs, 'success') | (states or {})
     return bool(expression_value(value, event, ref, outputs, states, **context))
 
 
@@ -157,6 +164,7 @@ def expression_value(  # noqa: PLR0913 - each keyword is one workflow context in
         if event == 'pull_request'
         else '',
         'github.ref': ref,
+        'github.ref_type': 'tag' if ref.startswith('refs/tags/') else 'branch',
         'github.event.schedule': '17 3 * * *' if event == 'schedule' else '',
         'needs.edi-verification.outputs.paired': 'true' if event == 'pull_request' else 'false',
     }

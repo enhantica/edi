@@ -12,6 +12,7 @@ import pytest
 from bs4 import BeautifulSoup
 from defusedxml import ElementTree
 
+from tests.fixtures.example_catalogue.current_selection import NIO_TYPE_IV
 from tests.fixtures.tutorial_cases.contract import CASES as ALL_CASES
 from tests.fixtures.tutorial_cases.contract import ROOT, cases_for, read_records
 from tests.fixtures.tutorial_cases.install_cell import INSTALL_CELL, python_syntax
@@ -50,7 +51,8 @@ def canonical(title):
 def test_notebook_source_inventory_covers_its_declared_python_cases():
     folder = ROOT / 'docs/user/tutorials'
     for suffix in ['.py', '.ipynb']:
-        assert set(CASES) <= {path.stem for path in folder.glob('*' + suffix)} <= set(ALL_CASES), (
+        actual = {path.stem for path in folder.glob('*' + suffix)}
+        assert {*CASES, NIO_TYPE_IV} <= actual <= {*ALL_CASES, NIO_TYPE_IV}, (
             'Gate 3: every case declaring Python has its source and notebook'
         )
 

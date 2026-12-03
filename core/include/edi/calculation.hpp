@@ -93,7 +93,8 @@ WorkStamps work_stamps(const Project& live, std::size_t construction_bytes);
 WorkSnapshot snapshot_for_work(const Project& live);
 
 // Owner thread. Whether writing `value` into `parameter`, a wavelength of `live`, would make the calculation
-// refuse a reflection list: crysta's reason, or empty. Asked of crysta (reflection_list_refusal) without
+// refuse a reflection list: the reason as the user reads it ("1 Å is too long for this data: reflection (9 7 7)
+// cannot be reached. …", or crysta's reason after "the calculation cannot hold this wavelength: "), or empty. Asked of crysta (reflection_list_refusal) without
 // calculating, on a copy made as the preview's snapshot is, with the value written and the relations applied,
 // for each experiment whose wavelength that changes. A copy that cannot be prepared answers empty: the
 // calculation then reports why.

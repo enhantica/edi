@@ -152,7 +152,7 @@ QtObject {
         return ApplicationInfo.numberPresentation(ApplicationInfo.NumberFitted, text, room, metrics, narrow);
     }
 
-    // The same text as error.
+    // An uncertainty's own exponent can provide a shorter fitting hint than its value's exponent.
     function ownUncertainty(value, parameterValue) {
         return ApplicationInfo.numberPresentation(ApplicationInfo.NumberOwnUncertainty, value, parameterValue, undefined, undefined);
     }

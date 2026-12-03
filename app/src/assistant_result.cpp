@@ -1076,8 +1076,11 @@ AssistantResultExport::AssistantResultExport(const ImmutableAssistantResult& sou
     const auto parent = folder->path();
     prepare(source, parent, leaf, std::move(folder),{},preparationLimit);
 }
+// The Unix export moves both capabilities into the export state.
+// NOLINTBEGIN(performance-unnecessary-value-param)
 AssistantResultExport::AssistantResultExport(const ImmutableAssistantResult& source, std::shared_ptr<const AssistantSaveSource> owned,
                                            std::shared_ptr<const AssistantWorkingFolder> folder,quint64 preparationLimit) {
+    // NOLINTEND(performance-unnecessary-value-param)
 #if defined(Q_OS_UNIX) && !defined(__EMSCRIPTEN__)
     if (!owned || !owned->current()) refuse();
     const auto& path=owned->path();
@@ -1091,8 +1094,10 @@ AssistantResultExport::AssistantResultExport(const ImmutableAssistantResult& sou
     Q_UNUSED(source);Q_UNUSED(owned);Q_UNUSED(folder);Q_UNUSED(preparationLimit);refuse();
 #endif
 }
+// NOLINTBEGIN(performance-unnecessary-value-param)
 void AssistantResultExport::prepare(const ImmutableAssistantResult& source, const QString& parent, const QString& leaf,
                                     std::shared_ptr<const AssistantWorkingFolder> folder, std::shared_ptr<const AssistantSaveSource> owned,quint64 preparationLimit,quint64 entranceBytes) {
+    // NOLINTEND(performance-unnecessary-value-param)
 #if defined(Q_OS_UNIX) && !defined(__EMSCRIPTEN__)
     ExportMetadata metadata(preparationLimit);
     metadata.add(entranceBytes);

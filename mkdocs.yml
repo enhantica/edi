@@ -161,6 +161,7 @@ nav:
           - "ADR-0123 Publish documentation from the release tag": dev/adrs/0123-publish-documentation-from-the-release-tag.md
           - "ADR-0124 The assistant's fitting sequence, research and instructions": dev/adrs/0124-assistant-fitting-sequence-research-and-instructions.md
           - "ADR-0125 Bundled fonts for public text": dev/adrs/0125-bundled-fonts-for-public-text.md
+          - "ADR-0126 Loading measured data": dev/adrs/0126-loading-measured-data-essential-values-and-automatic-options.md
           - dev/adrs/template.md
       - Design:
           - dev/design/api-types.md

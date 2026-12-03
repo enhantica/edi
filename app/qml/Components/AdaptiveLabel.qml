@@ -49,7 +49,19 @@ EaComponents.ListViewLabel {
         interval: 0
         onTriggered: label.choose()
     }
-    onWidthChanged: chooser.restart()
+    // Qt keeps an unelided text where it was laid out while its padding was wider than the label: a table pads its last
+    // column's header before widening the column, which left the header far from its values. Laid out again a turn later.
+    Timer {
+        id: relayout
+        interval: 0
+        onTriggered: label.forceLayout()
+    }
+    onWidthChanged: {
+        chooser.restart();
+        relayout.restart();
+    }
+    onLeftPaddingChanged: relayout.restart()
+    onRightPaddingChanged: relayout.restart()
     onLongWidthChanged: chooser.restart()
     onShortWidthChanged: chooser.restart()
     onIconWidthChanged: chooser.restart()
