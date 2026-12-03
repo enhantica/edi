@@ -761,7 +761,7 @@ SideBarGroup {
                     objectName: "experiments.kafka.topic"
                     width: parent.width
                     horizontalAlignment: TextInput.AlignLeft
-                    text: "edi-diffraction"
+                    text: "easydiffraction"
                 }
                 EaElements.Label {
                     width: parent.width

@@ -58,7 +58,7 @@ def _main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--broker', default='localhost:9092', help='Kafka bootstrap server')
     parser.add_argument(
-        '--topic', default='edi-diffraction', help='Existing single-partition topic'
+        '--topic', default='easydiffraction', help='Existing single-partition topic'
     )
     parser.add_argument('--directory', type=Path, default=SCAN, help='FullProf powder .dat folder')
     parser.add_argument('--interval', type=float, default=10, help='Seconds between patterns (10)')
