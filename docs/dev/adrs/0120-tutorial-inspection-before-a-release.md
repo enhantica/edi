@@ -53,6 +53,8 @@ same class kept coming back in lessons not yet looked at.
    The propagation-vector results and account table also narrow their side padding when the tutorial needs it.
    When the target is a standard dialog footer button, reduce the footer's side padding for that step so the
    fixed arrow reaches the full button from outside the dialog.
+   Each row in the **Free** column menu is clickable across the popup. The text keeps its side padding inside
+   the row so the fixed arrow can reach its edge from outside the popup.
    In magnetic symmetry analysis, blank space can hold the card. The group boxes and list rows stay clear.
    If a toolbar or footer control still has no clear facing edge, leave space beside its row until the step ends.
    A card pointing at a magnetic result row can use a gap beneath the list. Keep the pointed row in view.
