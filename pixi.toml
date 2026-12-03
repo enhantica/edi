@@ -346,16 +346,23 @@ bash = ">=5.2"
 cpp-tidy = { cmd = ["bash", "tools/ci/cpp-tidy.sh"] }
 cpp-cppcheck = { cmd = ["bash", "tools/ci/cpp-cppcheck.sh"] }
 
-[feature.kafka-replay.dependencies]
+[feature.kafka-client.dependencies]
 python = "3.14.*"
 python-confluent-kafka = ">=2,<3"
 
 [feature.kafka-replay.tasks]
 kafka-replay = { cmd = ["python", "-u", "tools/demo/kafka_replay.py"] }
 
+[feature.kafka-broker.target.unix.dependencies]
+edi-kafka-broker = { path = "tools/deps/kafka-broker" }
+
+[feature.kafka-broker.target.unix.tasks]
+kafka-broker = { cmd = ["python", "-u", "tools/demo/kafka_broker.py"] }
+
 [environments]
 app = ["app"]
-kafka = { features = ["kafka-replay"], no-default-feature = true }
+kafka = { features = ["kafka-client", "kafka-replay"], no-default-feature = true }
+kafka-broker = { features = ["kafka-client", "kafka-broker"], no-default-feature = true }
 cpp-lint = { features = ["cpp-lint"], no-default-feature = true }
 
 [pypi-dependencies]

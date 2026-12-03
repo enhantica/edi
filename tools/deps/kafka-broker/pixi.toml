@@ -1,0 +1,6 @@
+[package]
+name = "edi-kafka-broker"
+version = "4.1.1"
+
+[package.build]
+backend = { name = "pixi-build-rattler-build", version = "==0.4.5", channels = ["https://conda.anaconda.org/conda-forge"] }

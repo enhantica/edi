@@ -10,6 +10,8 @@ from pathlib import Path
 
 from confluent_kafka import KafkaException, Producer
 
+BROKER = 'localhost:9092'
+TOPIC = 'easydiffraction'
 SCAN = (
     Path(__file__).resolve().parents[2]
     / 'docs/user/cli/pd-neut-cwl_cosio-d20_scan-162f/project/experiments/d20_scan'
@@ -56,10 +58,8 @@ def _replay(broker: str, topic: str, files: list[Path], interval: float) -> None
 
 def _main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--broker', default='localhost:9092', help='Kafka bootstrap server')
-    parser.add_argument(
-        '--topic', default='easydiffraction', help='Existing single-partition topic'
-    )
+    parser.add_argument('--broker', default=BROKER, help='Kafka bootstrap server')
+    parser.add_argument('--topic', default=TOPIC, help='Existing single-partition topic')
     parser.add_argument('--directory', type=Path, default=SCAN, help='FullProf powder .dat folder')
     parser.add_argument('--interval', type=float, default=10, help='Seconds between patterns (10)')
     parser.add_argument('--count', type=int, help='Limit the number of patterns')

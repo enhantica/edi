@@ -18,6 +18,10 @@ single powder experiment. A message contains one complete FullProf powder `.dat`
 uses a single-partition topic. The Kafka offset gives the file its unique name and fitting order.
 The publisher replays the bundled D20 scan with ten seconds between messages by default.
 
+The `kafka-broker` Pixi environment packages the Apache Kafka binary and OpenJDK for the local
+demo. Its task starts a single broker on loopback, creates the demo topic, and keeps Kafka storage
+under the checkout's build directory. The receiver and publisher can also use an existing broker.
+
 Edi starts a new copied scan on the first valid measurement. Later measurements are added to its
 folder and fit through the existing sequential worker. Only one measurement is admitted at a time,
 so a busy fitter leaves the remaining messages with Kafka. The scan table and results are the same

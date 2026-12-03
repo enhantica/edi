@@ -1,0 +1,23 @@
+package:
+  name: edi-kafka-broker
+  version: "4.1.1"
+source:
+  url: https://archive.apache.org/dist/kafka/4.1.1/kafka_2.13-4.1.1.tgz
+  sha256: 791e8ee6996982d8055829367a80391f94c1bca7329b2fbb658bfc211a77472e
+build:
+  number: 0
+  noarch: generic
+  script:
+    - mkdir -p "$PREFIX/share/apache-kafka"
+    - cp -R bin config libs "$PREFIX/share/apache-kafka/"
+requirements:
+  run:
+    - openjdk 21.*
+about:
+  homepage: https://kafka.apache.org/
+  summary: Apache Kafka broker for the Edi live fitting demo
+  license: Apache-2.0
+  license_file:
+    - LICENSE
+    - NOTICE
+    - licenses

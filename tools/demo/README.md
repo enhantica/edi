@@ -5,8 +5,18 @@ The desktop app subscribes and fits the measurements sequentially.
 
 ## Start a local broker
 
-Use an existing broker with a single-partition topic named `easydiffraction`, or start a local one
-using Homebrew or Docker.
+On Apple Silicon Macs and Linux, start the broker from the Edi checkout.
+
+```sh
+pixi run kafka-broker
+```
+
+Pixi installs Kafka and Java in the dedicated broker environment. The task starts a local broker
+at `localhost:9092` and creates the single-partition `easydiffraction` topic. Wait for
+**Kafka is ready**, then leave the broker terminal open while you run Edi and the simulator.
+Press Control+C to stop the broker. Data persists in `build/kafka-broker`.
+
+Use the same topic and server settings if you already have a broker.
 
 ### macOS with Homebrew
 
@@ -34,7 +44,7 @@ When you're done, run `docker stop edi-kafka`.
 With either setup, if the topic command reports that Kafka is still starting, run it again once
 the broker is ready.
 
-## Terminal 1 · Edi
+## Edi
 
 ```sh
 pixi run -e app app-live-kafka
@@ -49,7 +59,7 @@ pixi run -e app app-live-kafka
    starts a new scan. Each new scan row shows its fit result, and the pattern view follows the
    latest fit. **Disconnect** stops reception and lets an active fit finish.
 
-## Terminal 2 · Simulator
+## Simulator
 
 ```sh
 pixi run -e kafka kafka-replay --count 3
