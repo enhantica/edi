@@ -4341,7 +4341,7 @@ NB_MODULE(_edi, m) {
             }
             return nb::tuple(ids);
         })
-        // The regions crysta detects in a measured powder pattern (edi ADR-0126 §4, crysta ADR-0139): a
+        // The regions crysta detects in a measured powder pattern (edi ADR-0126 §4): a
         // constant-wavelength pattern's direct beam, a time-of-flight pattern's unreliable ends, as (start, end)
         // rows; excluded_regions.auto_detect() writes them.
         .def("_detected_regions", [](const edi::ExperimentBase& self) {

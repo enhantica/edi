@@ -1059,7 +1059,7 @@ class _ExcludedRegions(tuple):  # noqa: SLOT001
     def auto_detect(self) -> tuple[tuple[float, float], ...]:
         """Detect the regions the measured pattern asks to exclude and make them the experiment's.
 
-        As the app's load popup proposes them (edi ADR-0126, crysta ADR-0139): the low-angle direct
+        As the app's load popup proposes them (edi ADR-0126): the low-angle direct
         beam of a constant-wavelength powder pattern (its crest among the first points and its tail
         down to the pattern's level, one ``(start, end)`` region, or none when the edge is not
         clearly present), the unreliable ends of a time-of-flight powder pattern (where the

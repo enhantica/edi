@@ -3,8 +3,8 @@
 - **Status:** Proposed
 - **Date:** 2026-11-30
 - **Implementation:** 🟡 Partially implemented — the popup on every load route, the essential values, the three steps,
-  their Settings switch and the Excluded regions group's Estimate are in the app; the direct-beam detector is crysta's
-  (crysta ADR-0139); the Python surface and the documentation follow
+  their Settings switch and the Excluded regions group's Estimate are in the app; the direct-beam detector is crysta's;
+  the Python surface and the documentation follow
 - **Priority:** High
 - **Forward constraint (binding on new features):** a new way to load measured data, or a new value a file can carry,
   goes through this ADR's one popup and one list of essential values: the popup is shown after the route's reads
@@ -22,8 +22,7 @@ common scale factor on load (ADR-0094), the engine's background estimate with it
 with their table and chart tint (ADR-0044), and the load routes reading off the GUI thread and settling once
 (ADR-0110). The owner asked for one popup on loading measured data that asks only what edi cannot know from the file
 and offers the automatic steps as check boxes (2026-11-30), and then that every step is offered on every load as a plain checked box, since the regions, the
-background and the scale belong to the loaded data, in the order regions, background, scale (relay records
-`ed358cdf1` and `c0a313266`).
+background and the scale belong to the loaded data, in the order regions, background, scale.
 
 ## Decision
 
@@ -37,7 +36,7 @@ background and the scale belong to the loaded data, in the order regions, backgr
    placeholder is written as `_instrument.setup_wavelength ?` and read back as the start value, still unsupplied, so
    Save and Open keep an untouched start unknown and a supplied 1 Å known; a file from elsewhere that declares a
    number has supplied it. The spelling belongs to the format, not to a second writer: the placeholder crosses to
-   crysta as the item it declares unknown (`unknown_items`, crysta ADR-0140), crysta's writer puts the `?` in the
+   crysta as the item it declares unknown (`unknown_items`), crysta's writer puts the `?` in the
    staged, validated document every save path shares (the project folder, the Text tab, an archive), and crysta's
    loader reads it as edi's parser does; nothing rewrites a published file. The popup, the editor, the file and the final apply read the same mark. The table, over
    every type crysta computes (`supported_experiment_types`):
@@ -83,8 +82,7 @@ background and the scale belong to the loaded data, in the order regions, backgr
      the excluded regions.
    - **Automatic scale**: the common phase-scale factor (ADR-0094), without the starting background point the
      standalone factor adds.
-   Every box is a plain check box, checked on every load (the owner, 2026-11-30, relay records `ed358cdf1` and
-   `c0a313266`): the three belong to the loaded data, so a checked step computes its result for the new data in
+   Every box is a plain check box, checked on every load (the owner, 2026-11-30): the three belong to the loaded data, so a checked step computes its result for the new data in
    place of whatever the experiment held for earlier data, and an unchecked step writes nothing. **Unchecked
    background on an experiment that already estimates its background:** its points or terms stay and are recorded
    as the estimate's for the new data and settings (`retain_background_estimate`, as fitted points are recorded
@@ -122,18 +120,18 @@ background and the scale belong to the loaded data, in the order regions, backgr
    due estimate rides along; neither has a second path here. The detector's defaults, the preview the popup asks
    about and the background and scale calculations all run in the two jobs, never on the GUI thread (ADR-0110).
 
-4. **The region detector.** crysta's `detect_direct_beam_regions` (crysta ADR-0139), reached through the adapter
+4. **The region detector.** crysta's `detect_direct_beam_regions`, reached through the adapter
    (`edi::direct_beam_regions`) and `edi::detect_excluded_regions`, which the popup, the sidebar's Estimate and
    Python's `excluded_regions.auto_detect()` share; the core decides when it applies (a powder with measured data,
    never single-crystal data). A time-of-flight pattern gives its unreliable ends (the owner, 2026-12-03): from either
-   end, the run of points whose point-to-point scatter exceeds a third of the local level (crysta ADR-0139 decision 3;
-   NaCaAlF on WISH, bank 1: 4858 to 6065 µs and 239 208 to 256 933 µs, where the example excludes 0 to 7000 and
+   end, the run of points whose point-to-point scatter exceeds a third of the local level
+   (NaCaAlF on WISH, bank 1: 4858 to 6065 µs and 239 208 to 256 933 µs, where the example excludes 0 to 7000 and
    240 000 to 300 000 by hand). Single-crystal data offer the scale step only: the popup shows neither the regions nor
    the background step and the load runs neither (the owner, 2026-12-03). For a constant-wavelength powder: The pattern must begin inside the beam (its first point far above
    its level and near the crest), its tail falls to a trough, and a broad shoulder rising right after the trough and
    levelling off belongs to the beam's halo, as the hand-excluded references cover it; a rise that falls back is a
    sample peak and ends the region at the trough, and a tail still falling when a fifth of the pattern is used up
-   gives nothing; every end is confirmed by the points after it (crysta ADR-0139's property). Co₂SiO₄ on D20 (the
+   gives nothing; every end is confirmed by the points after it. Co₂SiO₄ on D20 (the
    `pd-neut-cwl_cosio-d20_2k` project), replayed on its data: the first point 4086 counts at 0.10°, the crest 4283 at
    0.20°, the trough 236 at 3.30°, the shoulder's climb (counted by its height, not its steps) to its last maximum at
    5.30°, confirmed by the 20 points after 5.40° (level 325, counting noise 18), so the region 0 to 5.40° is proposed,
