@@ -15,7 +15,6 @@ files of the newer of the latest release and the latest test build (edi ADR-0111
 import argparse
 import json
 import shutil
-import subprocess
 import tempfile
 from pathlib import Path
 
@@ -24,13 +23,14 @@ from promote import (
     INSTALLER_PLATFORMS,
     RECORD,
     RECORD_SCHEMA,
+    digest,
     listed_releases,
     previous_testing_record,
     publish_components,
     release_asset_from,
     repository_path,
 )
-from versions import TEST_BUILDS, is_version, version_key
+from versions import TEST_BUILDS, is_version
 
 
 def test_build_versions() -> frozenset[str]:
@@ -44,6 +44,7 @@ def test_build_versions() -> frozenset[str]:
 
 def stage(repo: str, components: Path, deliveries: Path, output: Path) -> str:
     """Write the pre-release assets of the test build in `components`; return its version."""
+    require_platforms(components)
     metadata = {}
     for platform in INSTALLER_PLATFORMS:
         found = [
@@ -92,39 +93,45 @@ def stage(repo: str, components: Path, deliveries: Path, output: Path) -> str:
     return version
 
 
-def prunable(releases: list[dict], record: dict, newest: int = 2) -> list[str]:
-    """The test-build tags to delete once `record` (the new test build's) is served.
-
-    A test build stays while the testing index names one of its archives, or while it is one of
-    the `newest` test builds; the rest are deleted with their tags (edi ADR-0071).
-    """
-    named = {
-        entry['version']
-        for components in record['platforms'].values()
-        for entry in components.values()
-    }
-    builds = sorted(
-        (
-            item['tag_name']
-            for item in releases
-            if not item.get('draft') and is_version(item['tag_name'].removeprefix('v'))
-        ),
-        key=lambda tag: version_key(tag.removeprefix('v')),
-        reverse=True,
-    )
-    return [tag for tag in builds[newest:] if tag.removeprefix('v') not in named]
+def require_platforms(components: Path) -> None:
+    """Require the same component handoff from fresh and recovered qualification."""
+    root = components / 'testing'
+    if not root.is_dir() or {item.name for item in root.iterdir()} != set(INSTALLER_PLATFORMS):
+        raise ValueError('Publish requires all platforms from one complete successful attempt')
+    if any(not (root / platform / 'Updates.xml').is_file() for platform in INSTALLER_PLATFORMS):
+        raise ValueError('Platform repository metadata is missing')
 
 
-def prune(record_path: Path) -> list[str]:
-    """Delete the test builds `prunable` names, with their tags; return them."""
-    record = json.loads(record_path.read_text(encoding='utf-8'))
-    tags = prunable(listed_releases(TEST_BUILDS), record)
-    for tag in tags:
-        subprocess.run(
-            ['gh', 'release', 'delete', tag, '--repo', TEST_BUILDS, '--cleanup-tag', '--yes'],
-            check=True,
-        )
-    return tags
+def publication_notes(commit: str) -> str:
+    """Name the source of the qualified installer payloads in the public release."""
+    return f'Test build of edi {commit}, offered to installations that include test builds.'
+
+
+def published(version: str, commit: str, folder: Path) -> bool:
+    """Whether the tag already holds these exact qualified assets as a pre-release."""
+    matches = [item for item in listed_releases(TEST_BUILDS) if item['tag_name'] == f'v{version}']
+    if not matches:
+        return False
+    if len(matches) != 1:
+        raise ValueError('The test build tag has ambiguous release records')
+    (existing,) = matches
+    if (
+        existing['draft']
+        or not existing['prerelease']
+        or existing['name'] != f'Test build {version}'
+        or existing['body'] != publication_notes(commit)
+    ):
+        raise ValueError('The test build tag does not name this published pre-release')
+    assets = existing['assets']
+    if {item['name'] for item in assets} != {path.name for path in folder.iterdir()}:
+        raise ValueError('Published test build assets differ from the qualified files')
+    if len(assets) != len({item['name'] for item in assets}) or any(
+        item['state'] != 'uploaded'
+        or item.get('digest') != f'sha256:{digest(folder / item["name"])}'
+        for item in assets
+    ):
+        raise ValueError('Published test build asset digests differ from the qualified files')
+    return True
 
 
 def main() -> None:
@@ -134,11 +141,20 @@ def main() -> None:
     parser.add_argument('--deliveries', type=Path)
     parser.add_argument('--output', type=Path)
     parser.add_argument(
-        '--prune', type=Path, help="the published test build's components.json: delete the old"
+        '--check-published', type=Path, help='check the staged release asset folder'
     )
+    parser.add_argument('--version')
+    parser.add_argument('--commit')
     args = parser.parse_args()
-    if args.prune:
-        print(json.dumps({'deleted': prune(args.prune)}))
+    if args.check_published is not None:
+        if not (args.version and args.commit):
+            parser.error('--check-published requires --version and --commit')
+        print(
+            json.dumps({
+                'published': published(args.version, args.commit, args.check_published),
+                'notes': publication_notes(args.commit),
+            })
+        )
         return
     if not (args.repo and args.components and args.deliveries and args.output):
         parser.error('--repo, --components, --deliveries and --output stage a test build')

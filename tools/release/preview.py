@@ -26,7 +26,9 @@ from promote import (
 PUSHED_ARCHIVE_LIMIT = 95_000_000
 
 
-def qualified_run(repo: str, branch: str, run_id: int) -> tuple[dict, list[dict], int]:
+def qualified_run(
+    repo: str, branch: str, run_id: int, *, require_assessment: bool = False
+) -> tuple[dict, list[dict], int]:
     """A completed installer run on this branch, its artifacts and its complete attempt."""
     run = api(repo, f'actions/runs/{run_id}')
     if (
@@ -37,7 +39,10 @@ def qualified_run(repo: str, branch: str, run_id: int) -> tuple[dict, list[dict]
     ):
         raise ValueError('Preview requires a completed desktop installer run on this branch')
     artifacts = api(repo, f'actions/runs/{run_id}/artifacts?per_page=100')['artifacts']
-    return run, artifacts, qualified_attempt(repo, run_id, run['run_attempt'], artifacts)
+    attempt = qualified_attempt(
+        repo, run_id, run['run_attempt'], artifacts, require_assessment=require_assessment
+    )
+    return run, artifacts, attempt
 
 
 def deliveries(repo: str, branch: str, run_id: int, output: Path) -> None:
@@ -56,16 +61,18 @@ def deliveries(repo: str, branch: str, run_id: int, output: Path) -> None:
     print(f'Qualified installers from {run["head_sha"]}, attempt {attempt}')
 
 
-def stage(repo: str, branch: str, run_id: int, output: Path) -> None:
-    run, artifacts, attempt = qualified_run(repo, branch, run_id)
+def stage(repo: str, branch: str, run_id: int, output: Path, *, publication: bool = False) -> None:
+    """Recover the repositories and, for publication, all deliveries from the same attempt."""
+    run, artifacts, attempt = qualified_run(repo, branch, run_id, require_assessment=publication)
     history = None
     output.mkdir(parents=True)
+    if publication:
+        (output / 'deliveries').mkdir()
     with tempfile.TemporaryDirectory(prefix='edi-installer-preview-') as temporary:
         scratch = Path(temporary)
         for platform in PLATFORMS:
-            delivery = recover_artifact(
-                repo, artifacts, f'installer-{platform}-{attempt}', scratch
-            )
+            delivery_name = f'installer-{platform}-{attempt}'
+            delivery = recover_artifact(repo, artifacts, delivery_name, scratch)
             components = recover_artifact(
                 repo, artifacts, f'installer-components-{platform}-{attempt}', scratch
             )
@@ -82,13 +89,26 @@ def stage(repo: str, branch: str, run_id: int, output: Path) -> None:
                 raise ValueError('Preview history differs from the qualified source')
             version = release['version']
             copy_preview(
-                delivery, components, output, PLATFORMS[platform], version, run['head_sha']
+                delivery,
+                components,
+                output,
+                PLATFORMS[platform],
+                version,
+                run['head_sha'],
+                save_installer=not publication,
             )
-    (output / 'components/testing/feed.json').write_bytes(history)
+            if publication:
+                shutil.move(delivery, output / 'deliveries' / delivery_name)
+    if publication:
+        (output / 'deliveries/commit').write_text(run['head_sha'] + '\n', encoding='utf-8')
+    else:
+        (output / 'components/testing/feed.json').write_bytes(history)
     print(f'Qualified preview {version} from {run["head_sha"]}, attempt {attempt}')
 
 
-def qualified_attempt(repo: str, run_id: int, latest: int, artifacts: list[dict]) -> int:
+def qualified_attempt(
+    repo: str, run_id: int, latest: int, artifacts: list[dict], *, require_assessment: bool = False
+) -> int:
     """The newest attempt that built and kept every platform itself.
 
     A rerun of only the draft job makes a later attempt with no installers, so the last attempt
@@ -105,6 +125,13 @@ def qualified_attempt(repo: str, run_id: int, latest: int, artifacts: list[dict]
             for platform in PLATFORMS
         )
         if built:
+            proof = [
+                job['conclusion']
+                for job in jobs
+                if job['name'] == 'Assess the qualified macOS test build'
+            ]
+            if require_assessment and proof != ['success']:
+                raise ValueError(f'Installer attempt {attempt} did not pass Gatekeeper assessment')
             return attempt
     raise ValueError('No attempt of this run built and kept every platform')
 
@@ -127,7 +154,14 @@ def recover_artifact(repo: str, artifacts: list[dict], name: str, scratch: Path)
 
 
 def copy_preview(
-    delivery: Path, components: Path, output: Path, platform: str, version: str, commit: str
+    delivery: Path,
+    components: Path,
+    output: Path,
+    platform: str,
+    version: str,
+    commit: str,
+    *,
+    save_installer: bool = True,
 ) -> None:
     policy = json.loads((ROOT / 'data/distribution.json').read_text())
     name = installer_name(version, platform, 'online')
@@ -161,8 +195,9 @@ def copy_preview(
         raise ValueError(f'Unknown preview component set: {platform}')
     validate_repository(repository, version, expected=packages, limit=PUSHED_ARCHIVE_LIMIT)
     shutil.copytree(repository, output / 'components' / 'testing' / platform)
-    (output / 'assets').mkdir(exist_ok=True)
-    shutil.copy2(delivery / name, output / 'assets' / name)
+    if save_installer:
+        (output / 'assets').mkdir(exist_ok=True)
+        shutil.copy2(delivery / name, output / 'assets' / name)
 
 
 def main() -> None:
@@ -171,11 +206,16 @@ def main() -> None:
     parser.add_argument('--branch', required=True)
     parser.add_argument('--run', type=int, required=True)
     parser.add_argument('--output', type=Path, required=True)
-    parser.add_argument(
+    route = parser.add_mutually_exclusive_group()
+    route.add_argument(
         '--deliveries', action='store_true', help='recover only the installer deliveries'
     )
+    route.add_argument('--publication', action='store_true', help='recover an assessed test build')
     args = parser.parse_args()
-    (deliveries if args.deliveries else stage)(args.repo, args.branch, args.run, args.output)
+    if args.deliveries:
+        deliveries(args.repo, args.branch, args.run, args.output)
+    else:
+        stage(args.repo, args.branch, args.run, args.output, publication=args.publication)
 
 
 if __name__ == '__main__':

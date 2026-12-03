@@ -609,8 +609,11 @@ to `enhantica/edi` or `enhantica/edi-test-builds`) and is not uploaded again.
 `preview_run` to reuse a qualified run) on `dev`, all three platforms from one successful attempt, `channel =
 'testing'` in its delivery step and `repository_paths.testing`; no parallel path is added. It uploads the changed
 archives to the pre-release, then has the download site rebuilt with the testing index and feed. A test-build
-pre-release is deleted, with its tag, once no testing `Updates.xml` names one of its archives and two newer test
-builds exist; a release never deletes a stable release's assets.
+retry checks the existing pre-release's source and asset digests before resuming the site rebuild. Recovery
+requires the Gatekeeper result from the same attempt as the recovered installers. The workflow retains older
+pre-releases so the active indexes and the deployment rollback can still resolve their archives. Pruning requires
+proof that the live indexes and the rollback target no longer refer to the archives, and that two newer test
+builds exist.
 
 **Signing during qualification.** Test builds on macOS use the release Developer ID and are notarised while the update
 route is being qualified. Windows signing uses the release signer when sufficient capacity is confirmed. See
