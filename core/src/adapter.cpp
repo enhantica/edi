@@ -12376,6 +12376,38 @@ void require_experiment(const Project& project, std::size_t experiment, std::siz
 }
 }  // namespace
 
+void prepare_magnetic_bank(Project& model, std::size_t experiment, bool require_residual) {
+    if (experiment >= model.experiments.size()) {
+        throw std::invalid_argument("the project has no such experiment");
+    }
+    const auto bank = model.experiments[experiment];
+    if (!bank->data || bank->data->intensity_meas.get().empty()) {
+        throw std::invalid_argument("the experiment has no measured pattern");
+    }
+    if (!model.constraints.empty() || !model.experiment_sets.empty()) {
+        complete_relations(model);
+    }
+    std::vector<ItemVec<Structure>::Ptr> phases;
+    for (const auto& structure : model.structures) {
+        if (std::ranges::any_of(bank->linked_structures, [&](const auto& link) {
+                return names_structure(model, link->structure_id.value(), structure->name.value());
+            })) {
+            phases.push_back(structure);
+        }
+    }
+    model.experiments.assign({bank});
+    model.structures.assign(std::move(phases));
+    model.constraints.clear();
+    model.aliases.clear();
+    model.experiment_set_members.clear();
+    model.experiment_sets.clear();
+    if (require_residual) {
+        model.calculate();
+    } else {
+        model.refresh_calculated_pattern();
+    }
+}
+
 std::uint64_t magnetic_fit_inputs_hash(const Project& project, std::size_t experiment) {
     if (experiment >= project.experiments.size()) throw std::invalid_argument("the project has no such experiment");
     const KEngine k(project);

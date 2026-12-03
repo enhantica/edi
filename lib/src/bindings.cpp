@@ -2417,6 +2417,14 @@ void def_magnetic_analysis(nb::module_& m) {
             return rows;
         });
     m.def(
+        "_prepare_magnetic_bank",
+        [](edi::Project& project, const std::string& experiment, const std::string& parent, bool require_residual) {
+            const auto s = magnetic_parent_index(project, parent);
+            const auto e = magnetic_experiment_index(project, experiment, s);
+            edi::prepare_magnetic_bank(project, e, require_residual);
+        },
+        "project"_a, "experiment"_a, "parent"_a, "require_residual"_a);
+    m.def(
         "magnetic_mark_candidates",
         [](const edi::Project& project, const std::string& experiment, const std::string& parent) {
             const auto s = magnetic_parent_index(project, parent);
