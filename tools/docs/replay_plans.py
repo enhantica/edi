@@ -101,7 +101,9 @@ def result_receipt(
         raise ValueError(f'{tutorial}: the App walkthrough opened an unexpected prepared project')
 
 
-def replay_results(output: Path, selected: list[str] | None = None) -> bool:
+def replay_results(
+    output: Path, selected: list[str] | None = None, *, outside_project: Path | None = None
+) -> bool:
     """Run the App lesson inventory with one fresh profile per lesson."""
     sections, records = lesson_pages.load()
     manifest = json.loads((TUTORIALS / 'manifest.json').read_text(encoding='utf-8'))['tutorials']
@@ -126,7 +128,9 @@ def replay_results(output: Path, selected: list[str] | None = None) -> bool:
         raise ValueError('No ordinary App lessons to replay')
     jobs = []
     for lesson in chosen:
-        if lesson not in lessons or lesson in assistants:
+        if lesson not in lessons or (
+            lesson in assistants and (lesson != '7.3' or not outside_project)
+        ):
             raise ValueError(f'{lesson}: use an ordinary App lesson for this replay')
         record = records[lesson]
         cards = lesson_cards(record)
@@ -135,11 +139,20 @@ def replay_results(output: Path, selected: list[str] | None = None) -> bool:
             raise ValueError(f'{tutorial}: no complete built-in App lesson is available')
         jobs.append((tutorial, positions[tutorial], record, cards))
     with ThreadPoolExecutor(max_workers=4) as pool:
-        return all(list(pool.map(lambda job: replay_lesson_results(output, *job), jobs)))
+        results = pool.map(
+            lambda job: replay_lesson_results(output, *job, outside_project=outside_project), jobs
+        )
+        return all(list(results))
 
 
 def replay_lesson_results(
-    output: Path, tutorial: str, position: int, record: dict, cards: list[dict]
+    output: Path,
+    tutorial: str,
+    position: int,
+    record: dict,
+    cards: list[dict],
+    *,
+    outside_project: Path | None = None,
 ) -> bool:
     selector = f'tutorials-{position:02d}-'
     folder = output / f'{tutorial}-result-check'
@@ -170,7 +183,12 @@ def replay_lesson_results(
         env.pop('EDI_DEMO_STEP_SHOTS', None)
         env.pop('EDI_DEMO_TUTORIAL_SHOTS', None)
         env.pop('EDI_DEMO_PREPARED_PROJECT', None)
-        prepared = lesson_pages.prepare_start(record, profile / 'start')
+        start = profile / 'start'
+        if outside_project is None:
+            prepared = lesson_pages.prepare_start(record, start)
+        else:
+            prepared = start / outside_project.name
+            shutil.copytree(outside_project, prepared)
         if prepared is not None:
             env['EDI_DEMO_PREPARED_PROJECT'] = str(prepared)
         log = folder / 'replay.log'
@@ -229,7 +247,22 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument('output', type=Path)
     parser.add_argument('plans', nargs='*', type=Path)
     parser.add_argument('--checked-lessons', nargs='+', metavar='LESSON')
+    parser.add_argument(
+        '--outside-assistant-project',
+        type=Path,
+        metavar='LBCO_AI',
+        help='replay the App part of lesson 7.3 using the saved project from an outside assistant',
+    )
     args = parser.parse_args(argv)
+    if args.outside_assistant_project:
+        if args.plans or args.checked_lessons:
+            parser.error(
+                '--outside-assistant-project cannot be combined with lessons or PLAN files'
+            )
+        project = args.outside_assistant_project.resolve()
+        if project.name != 'lbco_ai' or not (project / 'project.edi').is_file():
+            parser.error('--outside-assistant-project requires the saved lbco_ai project folder')
+        return int(not replay_results(args.output, ['7.3'], outside_project=project))
     if args.checked_lessons:
         if args.plans:
             parser.error('--checked-lessons and PLAN files cannot be combined')

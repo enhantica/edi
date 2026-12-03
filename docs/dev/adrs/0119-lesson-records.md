@@ -48,6 +48,8 @@ and a lesson must be checkable: that its steps still run on the build, and how l
    The dev replay takes the App lesson list from the sections and requires every ordinary lesson to
    reach each of its generated cards in order. Lessons about the assistant require recorded exchanges
    and live release receipts.
+   The App replay can reopen an outside assistant's saved project with `--outside-assistant-project`
+   to check the folder selection and fit shown in lesson 7.3.
    The dev runner exercises these lessons through the built-in App cards and requires every card and every
    numerical checkpoint in the recorded order. Card geometry is checked in the separate inspection walk.
    A Command line lesson can add `cli_verify` to check its saved result after the ordered commands. The
