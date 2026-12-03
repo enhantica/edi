@@ -1,9 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
-  <title>Add an item</title>
-  <g transform="scale(0.09375)">
-  <g fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round">
-    <circle cx="128" cy="128" r="96"/>
-    <path d="M88 128h80m-40-40v80"/>
-  </g>
-  </g>
-</svg>

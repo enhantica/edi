@@ -1,5 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
-  <title>Preferences</title>
-  <g transform="translate(0.66 0.66) scale(0.945)"><path d="M9.65 3.05Q12 2.45 14.35 3.05V5.45Q15.8 5.98 16.95 6.95L19.05 5.74Q20.72 7.42 21.3 9.83L19.2 11Q19.4 12 19.2 13L21.3 14.17Q20.72 16.58 19.05 18.26L16.95 17.05Q15.8 18.02 14.35 18.55V20.95Q12 21.55 9.65 20.95V18.55Q8.2 18.02 7.05 17.05L4.95 18.26Q3.28 16.58 2.7 14.17L4.8 13Q4.6 12 4.8 11L2.7 9.83Q3.28 7.42 4.95 5.74L7.05 6.95Q8.2 5.98 9.65 5.45Z" fill="none" stroke="currentColor" stroke-width="1.38" stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="12" cy="12" r="3.22" fill="none" stroke="currentColor" stroke-width="1.38"/></g>
-</svg>

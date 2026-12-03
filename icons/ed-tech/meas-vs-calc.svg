@@ -1,9 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
-  <title>Meas vs calc</title>
-  <path id="chart-axes" d="M3.5 3.3v17.2h17.8" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M5.95 18.05 20.2 3.8" fill="none" stroke="currentColor" stroke-width="0.95" stroke-linecap="round"/>
-  <circle cx="7.1" cy="17.1" r="1.75"/>
-  <circle cx="11" cy="11.6" r="1.75"/>
-  <circle cx="14.8" cy="11.35" r="1.75"/>
-  <circle cx="18.8" cy="5.9" r="1.75"/>
-</svg>

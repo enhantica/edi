@@ -1,5 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
-  <title>Included range only</title>
-  <path id="chart-axes" d="M3.5 3.3v17.2h17.8" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M6.5 12.3h4.8m-2.8-2.8 2.8 2.8-2.8 2.8m11-2.8h-4.8m2.8-2.8-2.8 2.8 2.8 2.8" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/>
-</svg>

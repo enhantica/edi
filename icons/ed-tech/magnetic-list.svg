@@ -1,7 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
-  <title>List view</title>
-  <g transform="translate(-0.65426 -0.44681) scale(1.0372)"><path d="M7.1 5.5h13.8m-13.8 6.5h13.8m-13.8 6.5h13.8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="3.75" cy="5.5" r="0.92" fill="currentColor"/>
-  <circle cx="3.75" cy="12" r="0.92" fill="currentColor"/>
-  <circle cx="3.75" cy="18.5" r="0.92" fill="currentColor"/></g>
-</svg>

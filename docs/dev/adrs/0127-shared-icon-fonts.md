@@ -48,8 +48,10 @@ The application bar's workflow tabs use Large, matching the height of the
 former Font Awesome tabs. Standard controls, group headings, status items
 and view tabs use Medium. Table cells and chart legends use the same Medium
 icons as sidebar headings. Disclosure arrows, selector indicators, sidebar
-pins and dense inline indicators use Small. The fold triangle and group pin
-use normalized Edi glyphs at that size. The two pin outlines are slightly
+pins and dense inline indicators use Small. The fold chevron and group pin
+use normalized Edi glyphs at that size. The fold chevron is a thin open
+stroke, thinner in Solid than its other strokes, so the group's title icon
+keeps the attention. The two pin outlines are slightly
 larger within the Small glyph cell. The feedback strip also uses Edi glyphs so
 all of its choices share a visible height. Text and control hit areas have
 their own dimensions. Assistant header actions and dialog buttons use Medium.
@@ -66,3 +68,21 @@ The bundled Font Awesome Regular face has a separate internal family name.
 Inherited controls that request only the Solid family can then resolve their
 Font Awesome ligatures and glyphs on platforms that group faces by family.
 Stock selector arrows resolve the glyph codepoint directly.
+
+## Where the set lives
+
+The SVG catalogue, the glyph map, the builder and the built files live in
+[enhantica/motif](https://github.com/enhantica/motif). edi keeps only what it
+ships: the Qt fonts, the web fonts, the QML name map, the report's inline
+paths and `website/icons.json` (each name's codepoint and Solid outline, for
+the site and notebook builds).
+
+`tools/motif/pin.json` names one motif commit and the SHA-256 of every file
+taken from it. `pixi run motif-sync <commit>` fetches that commit, copies its
+build into place and rewrites the pin. `pixi run motif-check`, part of lint,
+fails when a copy differs from the pin or when icon sources appear in edi;
+`python tools/motif/sync.py --check --against-motif` also compares the pin
+with motif's build at that commit. An icon change is made in motif first and
+reaches edi by moving the pin in an ordinary pull request. Names and
+codepoints stay fixed, so references in QML, Markdown and the report do not
+change when a drawing does.

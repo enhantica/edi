@@ -58,7 +58,7 @@ Playwright, which the pixi environment does not install. They write their report
 Workflow symbols use the same EasyDiffraction font as the app. Use `:ed-project:` in Markdown or
 `ed/project` in navigation. The `ed-solid`, `ed-light` and `ed-tech` prefixes select a specific
 family. Other Font Awesome glyphs use `:fa5-name:` and `fa5/name`.
-See [ADR-0014](adrs/0014-font-awesome-icons.md) and [the SVG source guide](../icons/README.md).
+See [ADR-0014](adrs/0014-font-awesome-icons.md) and the icon sources in [enhantica/motif](https://github.com/enhantica/motif), synced by `pixi run motif-sync`.
 
 ### Tutorial notebook generation
 

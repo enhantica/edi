@@ -1,6 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
-  <title>Evolution</title>
-  <path id="chart-axes" d="M3.5 3.3v17.2h17.8" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M7 15l4.3-4.3 3.2 2.4L19.6 7.5" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M14.4 6.6h6.4V13Z"/>
-</svg>

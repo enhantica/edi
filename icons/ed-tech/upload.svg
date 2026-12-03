@@ -1,6 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
-  <title>Import or upload</title>
-  <g transform="translate(-0.32609 -0.22337) scale(1.0272)"><path d="M12 14.7V3.9m-4.1 4.1L12 3.9l4.1 4.1" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M3.5 15.15v4.65h17v-4.65" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="18" cy="17.8" r="0.65" fill="currentColor"/></g>
-</svg>

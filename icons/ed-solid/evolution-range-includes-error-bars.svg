@@ -1,7 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
-  <title>Evolution range includes error bars</title>
-  <g transform="translate(-0.18367 -0.18367) scale(1.0153)">
-  <path d="M3.15 8V3.4h4.6m8.5 0h4.6V8m0 8v4.6h-4.6m-8.5 0h-4.6V16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="12" cy="12" r="3.9" fill="currentColor"/>
-  </g>
-</svg>

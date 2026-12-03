@@ -7,7 +7,8 @@ import json
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-GLYPHS = ROOT.parent / 'icons/glyphs.json'
+# Built in enhantica/motif and synced by tools/motif/sync.py.
+ICONS = ROOT / 'icons.json'
 STYLES = {'ed': 'ed-solid', 'ed-solid': 'ed-solid', 'ed-light': 'ed-light', 'ed-tech': 'ed-tech'}
 
 
@@ -15,7 +16,7 @@ def glyphs() -> dict[str, int]:
     """Read the fixed codepoints shared with the app."""
     return {
         name: row['codepoint']
-        for name, row in json.loads(GLYPHS.read_text(encoding='utf-8'))['icons'].items()
+        for name, row in json.loads(ICONS.read_text(encoding='utf-8')).items()
     }
 
 
