@@ -13,11 +13,12 @@ jobs:
     env:
       CMAKE_BUILD_PARALLEL_LEVEL: '4'
       EDI_APP_TARGETS: edi_app
+      EDI_LOCAL_COLLECTION: 'off'
       QT_LOGGING_RULES: qt.text.font.*=true;qt.qpa.fonts=true
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: 3cf822c5df105305300245a545c4ba17733ea234
+          ref: 845bc1081d6b5f0e38c845d1121a8758c7dc953c
           fetch-depth: 0
           persist-credentials: false
           sparse-checkout-cone-mode: false
@@ -61,11 +62,32 @@ jobs:
           revisions = (
               ('before', '25c23fb3080d3d271dd9cf471e6903b5b9279984', old_pin, 'font-sdk-before'),
               ('after', '5b8ea728e9bfe983b4ae9797968df4ae20d94b12', old_pin, 'font-sdk-before'),
-              ('task', '3cf822c5df105305300245a545c4ba17733ea234', new_pin, 'font-sdk-current'),
+              ('task', '845bc1081d6b5f0e38c845d1121a8758c7dc953c', new_pin, 'font-sdk-current'),
           )
           needle = 'QFontEngineFT: Failed to create FreeType font engine'
           report = out / 'warnings.tsv'
           report.write_text('candidate\trevision\tmetal\tstartup\twarnings\n')
+          # The production build takes no test targets, but three unconditional test-only
+          # target declarations require unavailable sources at CMake configure time.
+          test_target = re.compile(
+              r'^(?:add_executable|target_link_libraries|target_include_directories)\('
+              r'(?:e02_adapter_probe|c09_t8_locale_probe|c09_t7_internal_probe)\b'
+          )
+          core_cmake = Path('core/CMakeLists.txt')
+
+          def build_app(env):
+              original = core_cmake.read_bytes()
+              lines = original.decode().splitlines(keepends=True)
+              app_config = [line for line in lines if not test_target.match(line)]
+              if len(lines) - len(app_config) != 9:
+                  raise ValueError('The expected three test-only targets changed')
+              try:
+                  core_cmake.write_text(''.join(app_config))
+                  subprocess.run(['pixi', 'run', '-e', 'app', 'app-build'],
+                                 check=True, timeout=680, env=env)
+              finally:
+                  core_cmake.write_bytes(original)
+
           findings = []
           for name, revision, pin, sdk in revisions:
               env = dict(os.environ, CRYSTA_SDK_ARCHIVES=str(temp / sdk), CCACHE_DIR=str(temp / 'font-ccache'))
@@ -79,7 +101,7 @@ jobs:
                   if not pin_on_disk or pin_on_disk[1] != pin:
                       raise ValueError(f'The archived SDK must match the candidate pin {pin}')
                   subprocess.run(['pixi', 'install', '--locked', '-e', 'app'], check=True, timeout=360, env=env)
-                  subprocess.run(['pixi', 'run', '-e', 'app', 'app-build'], check=True, timeout=680, env=env)
+                  build_app(env)
                   for key in ('XDG_CONFIG_HOME', 'XDG_CACHE_HOME', 'XDG_DATA_HOME'):
                       directory = temp / (name + '-' + key.lower())
                       directory.mkdir()
