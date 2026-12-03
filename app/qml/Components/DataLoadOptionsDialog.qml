@@ -22,17 +22,11 @@ AppDialog {
     objectName: "dataLoad.options"
 
     readonly property ProjectViewModel project: Session.project
-    // The question as the project asked it (ProjectViewModel::dataLoadQuestion): files, experiments, essentials
-    // (each naming the files it is for), regions and whether the detector applies to this data.
-    property var question: ({})
-    readonly property var experiments: question.experiments ?? []
-    readonly property var essentials: question.essentials ?? []
-    readonly property bool detector: question.detector === true
-    // Time-of-flight data: the detector finds the pattern's noisy ends, not a direct beam.
-    readonly property bool timeOfFlight: experiments.length > 0 && experiments.every(e => e.constantWavelength !== true)
-    // Single-crystal data offers the scale only: no regions and no background to set on load (the owner, 2026-12-03).
-    readonly property bool powder: experiments.length === 0 || experiments.some(e => e.powder === true)
-    readonly property bool backgroundAuto: experiments.length > 0 && experiments.every(e => e.backgroundAuto === true)
+    property dataLoadQuestion question
+    readonly property list<dataLoadEssential> essentials: question.essentials
+    readonly property bool detector: question.detector
+    readonly property bool timeOfFlight: question.timeOfFlight
+    readonly property bool powder: question.powder
     readonly property bool acceptable: essentialsOk
 
     // The essential values as typed, each checked by the project against every experiment that lacks it, as the Main
@@ -55,24 +49,17 @@ AppDialog {
                 continue;
             if (!isFinite(Number(typed)))
                 refusals[e.item] = qsTr("Enter a number");
-            else
-                draft.push({
-                    "item": e.item,
-                    "value": Number(typed)
-                });
+            else if (project !== null)
+                draft.push(project.dataLoadAnswer(e.item, Number(typed)));
         }
-        const checked = project !== null ? project.essentialDraftRefusals(draft) : ({});
-        for (const key in checked)
-            if (refusals[key] === "")
-                refusals[key] = checked[key];
+        const checked = project !== null ? project.essentialDraftRefusals(draft) : [];
+        for (const refusal of checked)
+            if (refusals[refusal.item] === "")
+                refusals[refusal.item] = refusal.message;
         essentialRefusals = refusals;
     }
     // The refusals of the typed values, each named by its field's title when there are several fields.
     readonly property string essentialsRefusal: essentials.filter(e => (essentialRefusals[e.item] ?? "") !== "").map(e => essentials.length > 1 ? `${Session.label(e.item)}: ${essentialRefusals[e.item]}` : essentialRefusals[e.item]).join("\n")
-
-    // The detected regions, per file, added as found: the data is not shown here, so they are changed in the sidebar's
-    // Excluded regions group (the owner, 2026-12-03).
-    readonly property var regions: question.regions ?? []
 
     function openFor(asked) {
         question = asked;
@@ -80,7 +67,7 @@ AppDialog {
         // confirm or replace; selected on focus so typing replaces it.
         const texts = {};
         const refusals = {};
-        for (const value of asked.essentials ?? []) {
+        for (const value of asked.essentials) {
             // The plain number, so the text the check reads is the number shown (not 7.00×10³).
             texts[value.item] = value.present === true ? String(Number(value.value)) : "";
             refusals[value.item] = "";
@@ -91,7 +78,7 @@ AppDialog {
         regionsBox.checked = true;
         backgroundBox.checked = true;
         scaleBox.checked = true;
-        for (const value of asked.essentials ?? [])
+        for (const value of asked.essentials)
             checkEssential(value.item, texts[value.item]);
         answered = false;
         open();
@@ -103,7 +90,7 @@ AppDialog {
         target: dialog.project
         function onDataLoadQuestionChanged() {
             const asked = dialog.project.dataLoadQuestion;
-            if (asked && asked.files !== undefined && asked.files.length > 0)
+            if (asked.active)
                 dialog.openFor(asked);
             else if (dialog.opened)
                 dialog.close();
@@ -137,26 +124,13 @@ AppDialog {
     }
     onAccepted: {
         answered = true;
+        if (project === null)
+            return;
         const chosen = [];
         for (const value of essentials)
             if (String(essentialTexts[value.item] ?? "").trim() !== "")
-                chosen.push({
-                    "item": value.item,
-                    "value": Number(essentialTexts[value.item])
-                });
-        const kept = regions.map(region => ({
-                    "file": region.file,
-                    "start": Number(region.start),
-                    "end": Number(region.end)
-                }));
-        if (project !== null)
-            project.applyDataLoad({
-                "essentials": chosen,
-                "excludedRegions": dialog.powder && regionsBox.checked,
-                "regions": kept,
-                "background": dialog.powder && backgroundBox.checked,
-                "scale": scaleBox.checked
-            });
+                chosen.push(project.dataLoadAnswer(value.item, Number(essentialTexts[value.item])));
+        project.applyDataLoad(chosen, dialog.powder && regionsBox.checked, dialog.powder && backgroundBox.checked, scaleBox.checked);
     }
     onRejected: {
         answered = true;
@@ -190,7 +164,7 @@ AppDialog {
                 model: dialog.essentials
                 delegate: EaElements.ParamTextField {
                     id: essentialField
-                    required property var modelData
+                    required property dataLoadEssential modelData
                     required property int index
                     readonly property string item: modelData.item
 
@@ -242,7 +216,7 @@ AppDialog {
             visible: dialog.powder
             box: regionsBox
             objectName: "dataLoad.excludedRegions.note"
-            text: !dialog.detector ? qsTr("Found for powder data only, so none is added. You can add regions in the sidebar's Excluded regions group.") : dialog.timeOfFlight ? (dialog.regions.length === 0 ? qsTr("No noisy ends found in the time-of-flight data, so none is added. You can add or estimate regions in the sidebar's Excluded regions group.") : qsTr("Excludes the noisy ends found in the time-of-flight data. You can remove, re-estimate or adjust them in the sidebar's Excluded regions group.")) : dialog.regions.length === 0 ? qsTr("No direct beam found at the lowest angles, so none is added. You can add or estimate regions in the sidebar's Excluded regions group.") : qsTr("Excludes the direct beam found at the lowest angles. You can remove, re-estimate or adjust it in the sidebar's Excluded regions group.")
+            text: !dialog.detector ? qsTr("Found for powder data only, so none is added. You can add regions in the sidebar's Excluded regions group.") : dialog.timeOfFlight ? (dialog.question.hasRegions ? qsTr("Excludes the noisy ends found in the time-of-flight data. You can remove, re-estimate or adjust them in the sidebar's Excluded regions group.") : qsTr("No noisy ends found in the time-of-flight data, so none is added. You can add or estimate regions in the sidebar's Excluded regions group.")) : dialog.question.hasRegions ? qsTr("Excludes the direct beam found at the lowest angles. You can remove, re-estimate or adjust it in the sidebar's Excluded regions group.") : qsTr("No direct beam found at the lowest angles, so none is added. You can add or estimate regions in the sidebar's Excluded regions group.")
         }
 
         EaElements.CheckBox {
