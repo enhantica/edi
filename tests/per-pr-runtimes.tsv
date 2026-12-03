@@ -10,9 +10,9 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-03T23:17:53Z
+# measured_utc = 2026-12-03T23:20:51Z
 #
-# Recorded from: committed inventory plus focused measurement of the icon gates
+# Recorded from: committed inventory plus focused measurement of the pinned icon font check
 # Collected tests: 271838; with a reported duration: 90673
 # Module-scoped fixture costs recorded: 241
 #

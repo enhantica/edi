@@ -110,14 +110,6 @@ def test_shipped_icon_fonts_equal_reference():
         'woff2': 'website/surfaces/docs/assets/gui-icons',
     }
     motif = os.environ.get('MOTIF_PATH')
-    motif_paths = (
-        subprocess
-        .check_output(['git', '-C', motif, 'ls-tree', '-r', '-z', '--name-only', commit])
-        .decode()
-        .split('\0')
-        if motif
-        else ()
-    )
     mismatches = []
     for extension, directory in font_dirs.items():
         for style in STYLES:
@@ -128,20 +120,20 @@ def test_shipped_icon_fonts_equal_reference():
                 mismatches.append(relative)
                 continue
             content = font.read_bytes()
+            upstream_path = f'dist/{filename}'
             expected = REFERENCE['sha256'][filename]
             if (
                 hashlib.sha256(content).hexdigest() != expected
-                or pin['files'].get(relative) != expected
+                or pin['files'].get(upstream_path) != expected
             ):
                 mismatches.append(relative)
             if motif:
-                (path,) = [path for path in motif_paths if Path(path).name == filename]
                 upstream = subprocess.check_output([
                     'git',
                     '-C',
                     motif,
                     'show',
-                    f'{commit}:{path}',
+                    f'{commit}:{upstream_path}',
                 ])
                 if content != upstream:
                     mismatches.append(relative)
