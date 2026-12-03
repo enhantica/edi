@@ -5943,8 +5943,9 @@ NB_MODULE(_edi, m) {
                 std::shared_ptr<nb::callable> it_anchor = make_callback_anchor(on_iteration);
                 std::shared_ptr<nb::callable> cn_anchor = make_callback_anchor(should_cancel);
                 auto cancel = std::make_shared<CancelState>();
-                edi::FitSequenceCallbacks callbacks{iteration_trampoline(it_anchor, cancel),
-                                                    cancel_trampoline(cn_anchor, cancel), {}};
+                edi::FitSequenceCallbacks callbacks;
+                callbacks.on_iteration = iteration_trampoline(it_anchor, cancel);
+                callbacks.should_cancel = cancel_trampoline(cn_anchor, cancel);
                 edi::FitSequenceReport report;
                 {
                     nb::gil_scoped_release release;
