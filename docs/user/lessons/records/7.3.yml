@@ -893,6 +893,7 @@ steps:
       about 1.30 and about 7.2 %.
     page: analysis
     target: fit.results.list
+    expectChi2: 1.30
   - title: Close the fit results
     text: Close the results with **OK** in the dialog.
     page: analysis
