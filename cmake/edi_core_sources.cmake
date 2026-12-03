@@ -4,7 +4,16 @@
 # directory's build tree. `root` is edi's source root; the list is returned in `out`.
 function(edi_core_sources root out)
     include(${root}/cmake/embed_text.cmake)
+    # Core consumers need the revision even when they link no application or Python module.
+    set(build_commit_cpp "${CMAKE_CURRENT_BINARY_DIR}/edi_core_build_commit.cpp")
+    add_custom_target(edi_core_build_commit
+        COMMAND "${CMAKE_COMMAND}" "-DSOURCE_DIR=${root}" "-DOUT=${build_commit_cpp}"
+                -P "${root}/cmake/build_commit.cmake"
+        BYPRODUCTS "${build_commit_cpp}"
+        COMMENT "Embedding the source commit in the core"
+        VERBATIM)
     set(sources
+        ${build_commit_cpp}
         ${root}/core/src/version.cpp
         ${root}/core/src/adapter.cpp
         ${root}/core/src/canonical_encoding.cpp
