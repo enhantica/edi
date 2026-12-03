@@ -327,9 +327,11 @@ steps:
   - app
   - python
   - cli
-  python: 'project.analysis.fit()
-
-    project.display.fit.results()'
+  python: |-
+    result = project.analysis.fit()
+    project.display.fit.results()
+    print(f"{len(result.values)} free parameters, reduced χ² {result.reduced_chi_square:.2f}, "
+          f"wR(F²) {result.rwp:.2%}")
   cli: 'python -m edi fit tb
 
     '

@@ -455,9 +455,11 @@ steps:
   - cli
   page: analysis
   app: *id001
-  python: 'project.analysis.fit()
-
-    project.display.fit.results()'
+  python: |-
+    result = project.analysis.fit()
+    project.display.fit.results()
+    print(f"{len(result.values)} free parameters, reduced χ² {result.reduced_chi_square:.2f}, "
+          f"Rwp {result.rwp:.2%}")
   cli: python -m edi fit lbco
   callouts:
   - title: Fit the displacement stage
