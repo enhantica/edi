@@ -10,10 +10,12 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-03T15:13:18Z
+# measured_utc = 2026-12-03T17:49:15Z
 #
-# Recorded from: serial local runtime-bank measurement of 3 tutorial navigation cases.
-# All other per-test rows were retained from the existing bank.
+# Recorded from: s34 focused run (review-ten sharing cases) and origin/dev's rows (merge;
+# its last: a serial local measurement of 3 tutorial navigation cases). All other rows retained.
+# The merge measured nothing: its rows are the two sides' rows.
+# Module-scoped fixture costs recorded: 228
 #
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
@@ -28,12 +30,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 271742
+# inventory_python = 271832
 # inventory_cpp = 17
-# inventory_measured = 192693
-# inventory_unmeasured = 79066
+# inventory_measured = 192784
+# inventory_unmeasured = 79065
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 92954
+# inventory_pr_python = 93044
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -544,6 +546,59 @@ UNMEASURED:failed-in-this-run	tests/integration/app/test_magnetic_preview.py::te
 UNMEASURED:failed-in-this-run	tests/integration/app/test_magnetic_preview.py::test_magnetic_preview_uses_rendered_production_controls[visibility_keeps_camera_and_independent_moments]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_magnetic_preview.py::test_magnetic_preview_uses_rendered_production_controls[zero_moment_modulus_uses_the_fitted_bound]
 0.000	tests/integration/app/test_magnetic_preview.py::test_zero_magnetic_start_notice_and_minimum_agree
+0.750	tests/integration/app/test_measured_data_options.py::test_batch_acceptance_applies_once
+0.260	tests/integration/app/test_measured_data_options.py::test_batch_wavelength_answer_applies_only_to_the_file_missing_it
+0.360	tests/integration/app/test_measured_data_options.py::test_cancel_after_read_leaves_project_and_undo_unchanged[batch]
+0.424	tests/integration/app/test_measured_data_options.py::test_cancel_after_read_leaves_project_and_undo_unchanged[file]
+0.500	tests/integration/app/test_measured_data_options.py::test_cancel_after_read_leaves_project_and_undo_unchanged[replace]
+0.310	tests/integration/app/test_measured_data_options.py::test_cancel_after_read_leaves_project_and_undo_unchanged[web]
+0.370	tests/integration/app/test_measured_data_options.py::test_checked_scale_keeps_the_declined_empty_manual_background
+0.410	tests/integration/app/test_measured_data_options.py::test_copied_series_publication_keeps_files_during_an_unrelated_refusal[missing-target]
+0.590	tests/integration/app/test_measured_data_options.py::test_copied_series_publication_keeps_files_during_an_unrelated_refusal[nonlocal-scan]
+0.500	tests/integration/app/test_measured_data_options.py::test_d20_options_apply_with_data_in_one_undo[background]
+0.620	tests/integration/app/test_measured_data_options.py::test_d20_options_apply_with_data_in_one_undo[defaults]
+0.460	tests/integration/app/test_measured_data_options.py::test_d20_options_apply_with_data_in_one_undo[excluded regions]
+0.580	tests/integration/app/test_measured_data_options.py::test_d20_options_apply_with_data_in_one_undo[scale]
+0.500	tests/integration/app/test_measured_data_options.py::test_declined_auto_background_stays_installed_on_the_new_pattern
+0.260	tests/integration/app/test_measured_data_options.py::test_fresh_load_defaults_to_all_three_automatic_steps
+0.650	tests/integration/app/test_measured_data_options.py::test_load_applies_regions_then_background_then_scale[regions-first]
+0.540	tests/integration/app/test_measured_data_options.py::test_load_applies_regions_then_background_then_scale[scale-first]
+0.460	tests/integration/app/test_measured_data_options.py::test_load_applies_regions_then_background_then_scale[unmasked]
+0.423	tests/integration/app/test_measured_data_options.py::test_main_tab_refuses_shared_wavelength_when_another_bank_needs_it
+0.220	tests/integration/app/test_measured_data_options.py::test_popup_refuses_xray_ratio_without_second_wavelength
+0.620	tests/integration/app/test_measured_data_options.py::test_popup_wavelength_refusal_names_the_unreachable_reflection
+0.330	tests/integration/app/test_measured_data_options.py::test_refused_options_preserve_measured_data_and_undo
+0.420	tests/integration/app/test_measured_data_options.py::test_region_suggestions_have_no_inputs_and_can_be_declined
+0.130	tests/integration/app/test_measured_data_options.py::test_registered_types_get_their_own_essential_fields[crystal-cwl]
+0.120	tests/integration/app/test_measured_data_options.py::test_registered_types_get_their_own_essential_fields[crystal-tof]
+0.170	tests/integration/app/test_measured_data_options.py::test_registered_types_get_their_own_essential_fields[powder-cwl]
+0.390	tests/integration/app/test_measured_data_options.py::test_registered_types_get_their_own_essential_fields[powder-tof]
+0.240	tests/integration/app/test_measured_data_options.py::test_registered_types_get_their_own_essential_fields[powder-xray]
+0.540	tests/integration/app/test_measured_data_options.py::test_reload_honors_each_automatic_checkbox_with_earlier_values[checked-background]
+0.630	tests/integration/app/test_measured_data_options.py::test_reload_honors_each_automatic_checkbox_with_earlier_values[checked-regions]
+0.530	tests/integration/app/test_measured_data_options.py::test_reload_honors_each_automatic_checkbox_with_earlier_values[checked-scale]
+0.460	tests/integration/app/test_measured_data_options.py::test_reload_honors_each_automatic_checkbox_with_earlier_values[unchecked-background]
+0.510	tests/integration/app/test_measured_data_options.py::test_reload_honors_each_automatic_checkbox_with_earlier_values[unchecked-regions]
+0.550	tests/integration/app/test_measured_data_options.py::test_reload_honors_each_automatic_checkbox_with_earlier_values[unchecked-scale]
+0.470	tests/integration/app/test_measured_data_options.py::test_settings_skip_uses_defaults_when_values_are_available[batch]
+0.600	tests/integration/app/test_measured_data_options.py::test_settings_skip_uses_defaults_when_values_are_available[file]
+0.560	tests/integration/app/test_measured_data_options.py::test_settings_skip_uses_defaults_when_values_are_available[replace]
+0.500	tests/integration/app/test_measured_data_options.py::test_settings_skip_uses_defaults_when_values_are_available[web]
+0.660	tests/integration/app/test_measured_data_options.py::test_sidebar_estimate_adds_detected_regions_in_one_undo
+0.940	tests/integration/app/test_measured_data_options.py::test_sidebar_tof_estimate_undo_removes_both_ends
+0.390	tests/integration/app/test_measured_data_options.py::test_tof_load_reports_why_each_excluded_region_was_added[added]
+0.870	tests/integration/app/test_measured_data_options.py::test_tof_load_reports_why_each_excluded_region_was_added[replaced]
+0.580	tests/integration/app/test_measured_data_options.py::test_unloaded_series_releases_copies_at_settlement[copy-cancel]
+0.520	tests/integration/app/test_measured_data_options.py::test_unloaded_series_releases_copies_at_settlement[copy-error]
+0.508	tests/integration/app/test_measured_data_options.py::test_unloaded_series_releases_copies_at_settlement[copy-refused]
+0.540	tests/integration/app/test_measured_data_options.py::test_unloaded_series_releases_copies_at_settlement[copy-retired]
+0.390	tests/integration/app/test_measured_data_options.py::test_unloaded_series_releases_copies_at_settlement[linked-cancel]
+0.210	tests/integration/app/test_measured_data_options.py::test_wavelength_is_only_requested_when_missing[experiment]
+0.170	tests/integration/app/test_measured_data_options.py::test_wavelength_is_only_requested_when_missing[file]
+0.120	tests/integration/app/test_measured_data_options.py::test_wavelength_is_only_requested_when_missing[missing]
+0.480	tests/integration/app/test_measured_data_options.py::test_wish_load_offers_measured_tof_ends
+0.270	tests/integration/app/test_measured_data_options.py::test_xray_load_revalidates_both_fields_and_checks_main_tab_writes[ratio-first]
+0.310	tests/integration/app/test_measured_data_options.py::test_xray_load_revalidates_both_fields_and_checks_main_tab_writes[wavelength-first]
 UNMEASURED:not-completed-in-this-run	tests/integration/app/test_onboarding_capture.py::test_native_capture_is_accepted_by_the_preview_consumer
 0.000	tests/integration/app/test_onboarding_capture.py::test_popup_commit_refuses_wrong_order_and_uncommitted_values[inline-open the popup]
 0.000	tests/integration/app/test_onboarding_capture.py::test_popup_commit_refuses_wrong_order_and_uncommitted_values[missing-open-open the popup]
@@ -183894,7 +183949,7 @@ UNMEASURED:not-completed-in-this-run	tests/integration/py/test_e04_t11_science_i
 0.010	tests/integration/py/test_e04_t1_app_contract.py::test_app_reachability_observer_rejects_missing_group_or_checker[empty-checker]
 0.010	tests/integration/py/test_e04_t1_app_contract.py::test_app_reachability_observer_rejects_missing_group_or_checker[missing-edge]
 0.770	tests/integration/py/test_e04_t1_app_contract.py::test_existing_projects_oracle_covers_the_registry_without_filters
-0.660	tests/integration/py/test_e04_t1_app_contract.py::test_frozen_oracle_inputs_are_the_committed_fixture_bytes
+0.620	tests/integration/py/test_e04_t1_app_contract.py::test_frozen_oracle_inputs_are_the_committed_fixture_bytes
 0.000	tests/integration/py/test_e04_t1_app_contract.py::test_gui_pin_rejects_identity_digest_and_declaration_escapes[archive]
 0.000	tests/integration/py/test_e04_t1_app_contract.py::test_gui_pin_rejects_identity_digest_and_declaration_escapes[comment]
 0.000	tests/integration/py/test_e04_t1_app_contract.py::test_gui_pin_rejects_identity_digest_and_declaration_escapes[commit]
@@ -186099,7 +186154,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_magnetic_commensurate.py
 UNMEASURED:failed-in-this-run	tests/integration/py/test_magnetic_commensurate.py::test_named_magnetic_cif_imports_preserve_moments_and_iso_loops[isodistort.mcif]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_magnetic_examples.py::test_extended_scan_retains_the_original_files_and_reverses_the_full_sequence
 UNMEASURED:failed-in-this-run	tests/integration/py/test_magnetic_examples.py::test_low_temperature_fit_record_has_independent_moment_sanity_bounds
-UNMEASURED:failed-in-this-run	tests/integration/py/test_magnetic_examples.py::test_magnetic_examples_have_records_and_documentation[pd-neut-cwl_cosio-d20_2k-executing]
+0.020	tests/integration/py/test_magnetic_examples.py::test_magnetic_examples_have_records_and_documentation[pd-neut-cwl_cosio-d20_2k-executing]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_magnetic_examples.py::test_magnetic_examples_have_records_and_documentation[pd-neut-cwl_cosio-d20_scan-213f-offline]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_magnetic_examples.py::test_magnetic_examples_share_cobalt_displacements_and_exclude_only_dead_cell[pd-neut-cwl_cosio-d20_2k]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_magnetic_examples.py::test_magnetic_examples_share_cobalt_displacements_and_exclude_only_dead_cell[pd-neut-cwl_cosio-d20_scan-213f]
@@ -186952,6 +187007,31 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_magnetic_token_readers.p
 0.090	tests/integration/py/test_magnetic_uncertainty_states.py::test_unrelated_undefined_seed_preserves_a_known_correlation_pair_on_second_save
 0.300	tests/integration/py/test_maintenance_update_rollback.py::test_failed_first_linux_update_preserves_the_released_tools_runtime
 0.230	tests/integration/py/test_maintenance_update_rollback.py::test_linux_tool_starts_with_its_original_runtime_after_the_app_update_is_undone
+0.370	tests/integration/py/test_measured_calibration.py::test_archive_keeps_a_confirmed_calibration_at_its_start[pd-neut-cwl_cosio-d20_2k-d20.edi-setup_wavelength-1.0]
+0.650	tests/integration/py/test_measured_calibration.py::test_archive_keeps_a_confirmed_calibration_at_its_start[pd-neut-tof_si-sepd_start-5-sepd.edi-calib_d_to_tof_linear-7000.0]
+0.040	tests/integration/py/test_measured_calibration.py::test_archive_keeps_a_confirmed_calibration_at_its_start[sc-neut-cwl_tb2ti2o7-heidi_basic-heidi.edi-setup_wavelength-1.0]
+0.000	tests/integration/py/test_measured_calibration.py::test_calibration_writers_mark_values_supplied[nested-constant wavelength-setup_wavelength-1.528]
+0.000	tests/integration/py/test_measured_calibration.py::test_calibration_writers_mark_values_supplied[nested-time-of-flight-calib_d_to_tof_linear-7511.25]
+0.000	tests/integration/py/test_measured_calibration.py::test_calibration_writers_mark_values_supplied[number-constant wavelength-setup_wavelength-1.528]
+0.000	tests/integration/py/test_measured_calibration.py::test_calibration_writers_mark_values_supplied[number-time-of-flight-calib_d_to_tof_linear-7511.25]
+0.000	tests/integration/py/test_measured_calibration.py::test_calibration_writers_mark_values_supplied[parameter-constant wavelength-setup_wavelength-1.528]
+0.000	tests/integration/py/test_measured_calibration.py::test_calibration_writers_mark_values_supplied[parameter-time-of-flight-calib_d_to_tof_linear-7511.25]
+0.000	tests/integration/py/test_measured_calibration.py::test_optional_second_wavelength_cannot_clear_an_active_line[none]
+0.000	tests/integration/py/test_measured_calibration.py::test_optional_second_wavelength_cannot_clear_an_active_line[number]
+0.000	tests/integration/py/test_measured_calibration.py::test_optional_second_wavelength_cannot_clear_an_active_line[parameter]
+0.000	tests/integration/py/test_measured_calibration.py::test_positive_ratio_needs_second_wavelength[nested-detached]
+0.000	tests/integration/py/test_measured_calibration.py::test_positive_ratio_needs_second_wavelength[nested-owned]
+0.000	tests/integration/py/test_measured_calibration.py::test_positive_ratio_needs_second_wavelength[number]
+0.000	tests/integration/py/test_measured_calibration.py::test_positive_ratio_needs_second_wavelength[parameter]
+0.010	tests/integration/py/test_measured_calibration.py::test_shared_ratio_checks_each_members_second_wavelength
+0.570	tests/integration/py/test_measured_calibration.py::test_shared_start_write_marks_the_other_calibration_supplied
+0.010	tests/integration/py/test_measured_data_exclusions.py::test_d20_excludes_the_beam_and_its_low_angle_shoulder
+0.000	tests/integration/py/test_measured_data_exclusions.py::test_single_crystal_load_does_not_exclude_reflections
+0.000	tests/integration/py/test_measured_data_exclusions.py::test_synthetic_scan_requires_a_completed_beam_at_its_start[near-start-peak]
+0.000	tests/integration/py/test_measured_data_exclusions.py::test_synthetic_scan_requires_a_completed_beam_at_its_start[scan-start-beam]
+0.000	tests/integration/py/test_measured_data_exclusions.py::test_synthetic_scan_requires_a_completed_beam_at_its_start[unfinished-tail]
+0.000	tests/integration/py/test_measured_data_exclusions.py::test_time_of_flight_excludes_only_unreliable_ends[clean]
+0.000	tests/integration/py/test_measured_data_exclusions.py::test_time_of_flight_excludes_only_unreliable_ends[noisy]
 0.000	tests/integration/py/test_metadata_transition_path_spelling.py::test_retained_seed_identity_and_byte_refusal_are_independent_of_host_paths[posix-cosio-d20-s1]
 0.000	tests/integration/py/test_metadata_transition_path_spelling.py::test_retained_seed_identity_and_byte_refusal_are_independent_of_host_paths[posix-cosio-d20-s4]
 0.000	tests/integration/py/test_metadata_transition_path_spelling.py::test_retained_seed_identity_and_byte_refusal_are_independent_of_host_paths[posix-cosio-d20-scan-3f]
@@ -268427,6 +268507,18 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_xray_doublet_pages.py::test_p
 0.000	tests/test_c34_t1a_selector_arity.py::test_separated_ignore_value_excludes_the_notebook_and_keeps_the_real_target
 0.000	tests/test_c34_t1a_selector_arity.py::test_separated_rootdir_value_is_consumed_and_target_kept
 0.000	tests/test_c34_t1a_selector_arity.py::test_unknown_bare_option_refuses_fail_closed
+0.040	tests/test_calibration_writes.py::test_a_stored_group_is_dropped_when_its_activation_is_refused
+0.030	tests/test_calibration_writes.py::test_activation_admits_a_valid_pair_in_either_order[order0]
+0.030	tests/test_calibration_writes.py::test_activation_admits_a_valid_pair_in_either_order[order1]
+0.060	tests/test_calibration_writes.py::test_activation_keeps_the_accepted_group_and_drops_the_refused_one[order0]
+0.080	tests/test_calibration_writes.py::test_activation_keeps_the_accepted_group_and_drops_the_refused_one[order1]
+0.010	tests/test_calibration_writes.py::test_handle_of_an_experiment_outside_a_project_keeps_the_pair
+1.060	tests/test_calibration_writes.py::test_reopening_a_joint_project_drops_only_the_refused_group
+0.710	tests/test_calibration_writes.py::test_reopening_admits_a_valid_pair_in_either_order[order0]
+0.400	tests/test_calibration_writes.py::test_reopening_admits_a_valid_pair_in_either_order[order1]
+0.030	tests/test_calibration_writes.py::test_shared_second_wavelength_is_checked_in_every_experiment_it_reaches
+0.030	tests/test_calibration_writes.py::test_sharing_a_value_another_experiment_refuses_is_refused
+0.090	tests/test_calibration_writes.py::test_sharing_a_zero_first_wavelength_changes_nothing
 0.130	tests/test_content_check_release.py::test_a_pull_request_still_checks_each_commit
 0.060	tests/test_content_check_release.py::test_skipping_commits_needs_the_squash_message[extra0]
 0.050	tests/test_content_check_release.py::test_skipping_commits_needs_the_squash_message[extra1]
@@ -271822,7 +271914,8 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 2.449	tests/integration/app/test_e04_t1_runtime_escapes.py
 # module-cost: 0.592	tests/integration/app/test_feedback_completion.py
 # module-cost: 10.317	tests/integration/app/test_legend_marks.py
-# module-cost: 19.123	tests/integration/app/test_magnetic_preview.py
+# module-cost: 9.753	tests/integration/app/test_magnetic_preview.py
+# module-cost: 2.087	tests/integration/app/test_measured_data_options.py
 # module-cost: 5.691	tests/integration/app/test_online_load.py
 # module-cost: 1.077	tests/integration/app/test_online_structure_loading.py
 # module-cost: 0.258	tests/integration/app/test_phase_scan_state.py

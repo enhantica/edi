@@ -312,6 +312,9 @@ class ExcludedRegionListModel : public RowTableModel {
     // A single crystal's region axis, `d_spacing` or `sin_theta_over_lambda`.
     Q_INVOKABLE bool setAxis(int row, const QString& axis);
     Q_INVOKABLE void append();
+    // Estimate: the regions the data's detectors find (edi ADR-0126: the low-angle direct beam of constant-wavelength
+    // powder data), each added unless an equal one is there, as one undo step. Empty when one was added, else why not.
+    Q_INVOKABLE QString estimate();
     Q_INVOKABLE void remove(int row);
 
    protected:

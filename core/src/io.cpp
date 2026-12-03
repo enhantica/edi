@@ -8,6 +8,7 @@
 // than a parity to prove.
 
 #include "edi/io.hpp"
+#include "edi/data_load.hpp"
 
 #include "edi/project_import.hpp"
 #include "utc_time.hpp"
@@ -672,19 +673,49 @@ void read_into(Parameter& field, const Parameter& parsed, const std::string& whe
 // so the spec table is the single source of the serialized spelling. A spec-less field fails
 // closed: its tag would be underivable, and plan I6 makes a Project-reachable spec-less
 // Parameter a defect anyway.
+std::optional<double> placeholder_start(const ParameterSpec& spec);
+
 void read_spec_into(const Block& block, Parameter& field, const std::string& where) {
     if (field.spec == nullptr) {
         throw IoError(where + ": internal: field carries no ParameterSpec to derive its tag from");
     }
-    read_into(field, parse_parameter(block.require(field.spec->edi_names[0], where), where), where);
+    const std::string& token = block.require(field.spec->edi_names[0], where);
+    if (token == "?") {
+        if (const std::optional<double> start = placeholder_start(*field.spec)) {
+            // A start value nobody set (edi ADR-0126): read back as the start, still unsupplied.
+            Parameter parameter(*start);
+            parameter.spec = field.spec;
+            read_into(field, parameter, where);
+            field.placeholder = true;
+            return;
+        }
+    }
+    read_into(field, parse_parameter(token, where), where);
 }
 
 // The two spec-driven reads for presence-CREATED parameters (the CW scalars and the optional
 // absorption pair), which have no pre-attached field to read into. Tag from the spec's canonical
 // first edi name; parsed value range-checked exactly as read_into does.
+// A start value nobody set (edi ADR-0126) is written as CIF's unknown `?` and read back as the start value, still
+// unsupplied; only the two items a new experiment is built with carry one.
+std::optional<double> placeholder_start(const ParameterSpec& spec) {
+    if (&spec == &spec::instrument_wavelength) return kStartWavelength;
+    if (&spec == &spec::instrument_d_to_tof_linear) return kStartDtofLinear;
+    return std::nullopt;
+}
+
 Parameter require_spec_parameter(const Block& block, const ParameterSpec& spec,
                                  const std::string& where) {
-    Parameter parameter = parse_parameter(block.require(spec.edi_names[0], where), where);
+    const std::string& token = block.require(spec.edi_names[0], where);
+    if (token == "?") {
+        if (const std::optional<double> start = placeholder_start(spec)) {
+            Parameter parameter(*start);
+            parameter.spec = &spec;
+            parameter.placeholder = true;
+            return parameter;
+        }
+    }
+    Parameter parameter = parse_parameter(token, where);
     parameter.spec = &spec;
     return parameter;
 }
@@ -2658,7 +2689,7 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
                             "_instrument.setup_wavelength_2 is " + shown(wavelength_2) +
                                 ", outside its domain [0, inf) angstroms");
             }
-            if (ratio != 0.0 && wavelength_2 == 0.0) {
+            if (!doublet_refusal(wavelength_2, ratio).empty()) {  // the writers' rule (edi ADR-0126)
                 fail_domain(where, "doublet-domain",
                             "_instrument.setup_wavelength_2_to_1_ratio is " + shown(ratio) +
                                 " but _instrument.setup_wavelength_2 is 0: a second component needs "
@@ -3706,6 +3737,18 @@ BraggPdExperiment experiment_from_edi_text(const std::string& text, const std::s
     return experiment_from_block(edi_text_block(text, where, true, on_warning), where);
 }
 
+namespace {
+// A starting value spelt for the text a new experiment is built from: whole numbers keep a trailing point.
+std::string start_value(double value) {
+    std::ostringstream out;
+    out.precision(17);
+    out << value;
+    std::string text = out.str();
+    if (text.find_first_of(".e") == std::string::npos) text += '.';
+    return text;
+}
+}  // namespace
+
 BraggPdExperiment simulation_experiment(const std::string& name, const ExperimentTypeTokens& type,
                                         const std::string& structure_id) {
     return simulation_experiment(name, type,
@@ -3727,7 +3770,7 @@ BraggPdExperiment simulation_experiment(const std::string& name, const Experimen
         text += "_experiment_type.radiation_probe \"neutron\"\n";
         text += "_experiment_type.scattering_type \"bragg\"\n\n";
         if (constant_wavelength) {
-            text += "_instrument.setup_wavelength 1.\n\n";
+            text += "_instrument.setup_wavelength " + start_value(kStartWavelength) + "\n\n";
             // A resolution limit, so the reflections are calculated before any are measured (edi ADR-0049 point 6):
             // d down to 1 Å, which wavelengths up to 2 Å still reach.
             text += std::string(detail::single_crystal_resolution_key()) + " 0.5\n\n";
@@ -3744,7 +3787,9 @@ BraggPdExperiment simulation_experiment(const std::string& name, const Experimen
                 text += structure_id + " 1.\n";
             }
         }
-        return experiment_from_edi_text(text);
+        BraggPdExperiment built = experiment_from_edi_text(text);
+        if (constant_wavelength && built.instrument.setup_wavelength) built.instrument.setup_wavelength->placeholder = true;
+        return built;
     }
     std::string text = "data_" + name + "\n\n_edi.schema_version 3\n\n";
     text += "_experiment_type.sample_form \"" + type.sample_form + "\"\n";
@@ -3756,7 +3801,7 @@ BraggPdExperiment simulation_experiment(const std::string& name, const Experimen
     // time-of-flight. The wavelength starts at 1 Å, a value no instrument supplies: every experiment has
     // its own and the user sets it, so an instrument's value is not carried over as a default.
     if (constant_wavelength) {
-        text += "_instrument.setup_wavelength 1.\n";
+        text += "_instrument.setup_wavelength " + start_value(kStartWavelength) + "\n";
         // The sample's displacement and transparency start at 0, declared so the instrument group lists them to
         // fit, as it lists the zero offset.
         text += "_instrument.calib_twotheta_offset 0.\n"
@@ -3768,7 +3813,7 @@ BraggPdExperiment simulation_experiment(const std::string& name, const Experimen
                 "_data_range.two_theta_step 0.05\n";
     } else {
         text += "_instrument.setup_twotheta_bank 90.\n"
-                "_instrument.calib_d_to_tof_offset 0.\n_instrument.calib_d_to_tof_linear 7000.\n"
+                "_instrument.calib_d_to_tof_offset 0.\n_instrument.calib_d_to_tof_linear " + start_value(kStartDtofLinear) + "\n"
                 "_instrument.calib_d_to_tof_quadratic 0.\n\n"
                 "_peak.type tof-jorgensen\n"
                 "_peak.rise_alpha_0 0.\n_peak.rise_alpha_1 0.25\n"
@@ -3784,7 +3829,14 @@ BraggPdExperiment simulation_experiment(const std::string& name, const Experimen
             text += structure_id + " 1.\n";
         }
     }
-    return experiment_from_edi_text(text);
+    // The wavelength or the d-to-TOF conversion is a placeholder until somebody sets it (edi ADR-0126).
+    BraggPdExperiment built = experiment_from_edi_text(text);
+    if (constant_wavelength) {
+        if (built.instrument.setup_wavelength) built.instrument.setup_wavelength->placeholder = true;
+    } else {
+        built.instrument.calib_d_to_tof_linear.placeholder = true;
+    }
+    return built;
 }
 
 // ----: structures and experiments from `.edi` block files ------------
