@@ -2640,15 +2640,26 @@ Popup {
                 rect: Qt.rect(rect.x, rect.y, usedWidth, rect.height)
             });
         }
+        // The assistant replaces the visible sidebar, but the workflow below it remains laid out.
+        // Only automatic parameter obstacles fully behind that pane disappear from placement.
+        const assistant = ItemLocator.find(window, "assistant.panel");
+        const assistantRect = assistant ? ItemLocator.visibleRect(assistant) : null;
+        const coveredByAssistant = rect => assistantRect && rect.width > 0 && rect.height > 0
+            && rect.x >= assistantRect.x && rect.y >= assistantRect.y
+            && rect.x + rect.width <= assistantRect.x + assistantRect.width
+            && rect.y + rect.height <= assistantRect.y + assistantRect.height;
         for (const name of ["chart.toolbar", "parameters.filters"]) {
             const group = ItemLocator.find(window, name);
             const parts = [];
             panel.placementItems(group, [], parts);
-            for (const rect of parts)
+            for (const rect of parts) {
+                if (name === "parameters.filters" && coveredByAssistant(rect))
+                    continue;
                 controls.push({
                     name,
                     rect
                 });
+            }
         }
         const header = ItemLocator.find(window, "parameters.header");
         if (header) {
@@ -2656,10 +2667,12 @@ Popup {
                 const label = child as T.Label;
                 if (!label || !label.text || !ItemLocator.shown(label))
                     continue;
-                controls.push({
-                    name: label.objectName || label.text,
-                    rect: panel.labelInkRect(label)
-                });
+                const rect = panel.labelInkRect(label);
+                if (!coveredByAssistant(rect))
+                    controls.push({
+                        name: label.objectName || label.text,
+                        rect
+                    });
             }
         }
         const next = panel.steps[panel.step + 1];

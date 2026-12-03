@@ -948,9 +948,16 @@ Popup {
             id: accountDialog
             objectName: "assistant.accountDialog"
             title: qsTr("Account")
-            // Keep the full-width account table within tutorial arrow reach from the dialog's side.
+            // Give the arrow access to the full-width list without changing padding for other targets.
             leftPadding: EaStyle.Sizes.fontPixelSize * (AppState.tutorialRunning ? 1.5 : 2)
-            rightPadding: leftPadding
+            rightPadding: tutorialTrailingContentAtEdge ? EaStyle.Sizes.fontPixelSize / 2 : leftPadding
+
+            function makeTutorialSpace(target: Item, space: real): bool {
+                if (accountDialog.tutorialTrailingContentAtEdge || target !== accountList)
+                    return false;
+                accountDialog.tutorialTrailingContentAtEdge = true;
+                return true;
+            }
             // Add account on the left, Close on the right, as the connection dialog's buttons sit (its box's padding
             // and its buttons' own), so Close ends at the content's right edge as Connect does there.
             footer: Item {

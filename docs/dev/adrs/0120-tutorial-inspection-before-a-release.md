@@ -50,10 +50,11 @@ same class kept coming back in lessons not yet looked at.
    window and the card stays clear of the controls the step names. A dialog can move its leading form or action row
    closer to the edge for a targeted step. This makes the Create project fields and the leading action in Help and
    feedback reachable with the fixed arrow. Restore the original alignment and padding when the step ends.
-   The propagation-vector results and account table also narrow their side padding when the tutorial needs it.
+   The propagation-vector results narrow their padding in a tutorial. The account list can narrow the
+   trailing padding when the arrow needs to reach it.
    When the target is a standard dialog footer button, reduce the footer's side padding for that step so the
    fixed arrow reaches the full button from outside the dialog.
-   Each row in the **Free** column menu is clickable across the popup. The text keeps its side padding inside
+   The **Free** and **Fixed** options are clickable across the popup. The text keeps its side padding inside
    the row so the fixed arrow can reach its edge from outside the popup.
    In magnetic symmetry analysis, blank space can hold the card. The group boxes and list rows stay clear.
    If a toolbar or footer control still has no clear facing edge, leave space beside its row until the step ends.
@@ -62,6 +63,7 @@ same class kept coming back in lessons not yet looked at.
    When the card targets a summary value and needs more room, reduce the dialog's trailing padding so the
    fixed arrow can reach the value cell from outside. Restore the padding when the step ends.
    The workflow can also reserve a gap beside a chart toolbar, Text viewport or assistant header.
+   Keep automatic parameter controls clear where they remain visible beside the assistant pane.
    The modeless online search can place the card in blank space inside its window or reserve a gap above the
    first filter row, below Search or between the results and the footer. Its title, controls, labels and populated
    results stay clear. Keep the pointed result row in view if the gap changes the table height.
