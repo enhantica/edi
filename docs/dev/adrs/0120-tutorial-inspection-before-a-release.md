@@ -50,8 +50,8 @@ same class kept coming back in lessons not yet looked at.
    window and the card stays clear of the controls the step names. A dialog can move its leading form or action row
    closer to the edge for a targeted step. This makes the Create project fields and the leading action in Help and
    feedback reachable with the fixed arrow. Restore the original alignment and padding when the step ends.
-   The propagation-vector results narrow their padding in a tutorial. The account list can narrow the
-   trailing padding when the arrow needs to reach it.
+   The account list and propagation-vector rows can narrow the trailing padding when the fixed arrow needs
+   to reach them. Restore the padding when the step ends.
    When the target is a standard dialog footer button, reduce the footer's side padding for that step so the
    fixed arrow reaches the full button from outside the dialog.
    The **Free** and **Fixed** options are clickable across the popup. The text keeps its side padding inside
