@@ -11,8 +11,10 @@ note, and the published site refuses one. Pages and downloads are build outputs 
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -151,17 +153,37 @@ def _cif_outputs_as_edi(text: str) -> str:
     return re.sub(r'(?m)^(`{3,})(text)?\n(.*?)^\1$', fence, text, flags=re.DOTALL)
 
 
+def _published_wheel(source: Path, notebook: dict) -> None:
+    """Reject source or candidate proof when the public site publishes the lesson."""
+    if os.environ.get('EDI_REQUIRE_RELEASED_LESSONS') != '1':
+        return
+    receipt = source.parent / 'wheel-run.json'
+    if not receipt.is_file():
+        raise SystemExit('Published lesson notebooks need the released-wheel run receipt')
+    run = json.loads(receipt.read_text(encoding='utf-8'))
+    lessons = run.pop('lessons', [])
+    head = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
+    if (
+        run.get('mode') != 'released-wheel'
+        or run.get('lesson_commit') != head
+        or source.stem not in lessons
+        or notebook['metadata'].get('edi_execution') != run
+    ):
+        raise SystemExit(f'{source}: no matching released-wheel result')
+
+
 def _python_page(record: dict, records: dict, notebooks: Path, *, require_outputs: bool) -> str:
     source = notebooks / f'lesson-{record["id"]}.ipynb'
     title = lp.lesson_title(record)
     if not source.is_file():
-        if require_outputs:
+        if require_outputs or os.environ.get('EDI_REQUIRE_RELEASED_LESSONS') == '1':
             raise SystemExit(f'{source} is missing: run `pixi run lessons-run` first')
         # No notebook written: the record's page, under the note a notebook not run gets.
         text = _relinked(lp.page(record, 'python', records))
         heading = text.split('\n', 1)[0] + '\n'
         return text.replace(heading, heading + '\n' + NOT_RUN, 1)
     notebook = json.loads(source.read_text(encoding='utf-8'))
+    _published_wheel(source, notebook)
     run = any(cell.get('outputs') for cell in notebook['cells'])
     if not run and require_outputs:
         raise SystemExit(f'{source} has no outputs: run `pixi run lessons-run` first')

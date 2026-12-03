@@ -115,14 +115,23 @@ jobs:
       - name: Run the tutorial notebooks
         run: pixi run --skip-deps notebooks-run
       # The learning path's lessons too (edi ADR-0119): the site shows each lesson's Python page from its run notebook.
-      - name: Run the lesson notebooks
+      - name: Read the public release inventory
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" > "$RUNNER_TEMP/edi-releases.json"
+      - name: Run the lesson notebooks on the published wheel
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 website/notebook_wheel.py --published "$RUNNER_TEMP/edi-releases.json"
+      - name: Run preview lesson notebooks
+        if: github.ref != 'refs/heads/main'
         run: pixi run --skip-deps lessons-run
       - name: Build the public site
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" > "$RUNNER_TEMP/edi-releases.json"
-          pixi run site-build --require-outputs --base-url https://easydiffraction.org/ --github-releases "$RUNNER_TEMP/edi-releases.json"
+          EDI_REQUIRE_RELEASED_LESSONS: ${{ github.ref == 'refs/heads/main' && '1' || '0' }}
+        run: pixi run site-build --require-outputs --base-url https://easydiffraction.org/ --github-releases "$RUNNER_TEMP/edi-releases.json"
       - name: Place the public site at the root
         run: |
           for path in dev webapp; do
