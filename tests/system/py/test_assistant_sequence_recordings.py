@@ -14,7 +14,8 @@ from tools.assistant_matrix import crysta_revision, runtime_pin
 
 CAPTURES = ROOT / 'tests/fixtures/assistant_sequence'
 PROVIDERS = ('chatgpt', 'claude', 'copilot')
-ADR = ROOT / 'docs/dev/adrs/0118-assistant-fitting-sequence-research-and-instructions.md'
+ADR = ROOT / 'docs/dev/adrs/0124-assistant-fitting-sequence-research-and-instructions.md'
+ADR_TITLE = "# 0124. The assistant's fitting sequence, research and instructions"
 INPUT_FIELDS = {'case', 'fixture_digest', 'scope', 'givens', 'anchors', 'sequence_version'}
 FIT_OUTPUTS = {'analysis/results.csv', 'analysis/results_experiments.csv'}
 # Measured from the verified Linux 0.172.0 package's bin/codex-app-server.
@@ -200,6 +201,9 @@ def test_capture_manifest_accounts_for_every_prep_case_and_provider():
 @pytest.mark.parametrize('provider', ['Claude', 'GitHub Copilot'])
 def test_adr_records_provider_as_not_yet_captured(provider):
     adr = ADR.read_text(encoding='utf-8')
+    assert adr.partition('\n')[0] == ADR_TITLE, (
+        f'The provider capture status must be checked in {ADR_TITLE.removeprefix("# ")}'
+    )
     comparison = adr.partition('### 5. Comparison across providers')[2].partition('\n### ')[0]
     comparison = comparison.replace('*', '').replace('`', '')
     display = 'Claude' if provider == 'Claude' else r'(?:GitHub )?Copilot'
@@ -209,7 +213,7 @@ def test_adr_records_provider_as_not_yet_captured(provider):
         r'\s*(?:are|is|:|—)\s*not yet captured\b'
     )
     assert re.search(rf'{table_row}|{prose}', comparison, re.IGNORECASE | re.MULTILINE), (
-        f'ADR-0118 must record {provider} as not yet captured in the provider comparison'
+        f'ADR-0124 must record {provider} as not yet captured in the provider comparison'
     )
 
 
