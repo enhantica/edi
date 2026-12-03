@@ -327,10 +327,10 @@ def main() -> None:
             light_satellite = set(glyph_contours(font, 'space-group'))
             if (
                 not solid_satellite < light_satellite
-                or len(light_satellite - solid_satellite) != 1
+                or len(light_satellite - solid_satellite) != 2
             ):
                 raise ValueError(
-                    'Light Space group must preserve the Solid contours and open the body'
+                    'Light Space group must preserve the Solid contours and open the body and dish'
                 )
         check_linework(font, key, shared_axes)
         outputs[APP / f'{key}.ttf'] = font_bytes(font, None)
