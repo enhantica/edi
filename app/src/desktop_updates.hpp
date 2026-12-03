@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #pragma once
 
+#ifndef __EMSCRIPTEN__
+#include <QFileSystemWatcher>
+#endif
 #include <QObject>
 #include <QNetworkAccessManager>
 #include <QString>
@@ -13,6 +16,7 @@
 
 #include "app_info.hpp"
 
+class QNetworkReply;
 class QTimer;
 
 namespace edi_app {
@@ -30,7 +34,7 @@ bool restore_kept_maintenance_tool(const QString& executable);
 /// Whether this is a managed installation: an installed, numbered release with its maintenance tool, as
 /// DesktopUpdates::managed decides, read without touching the tool's files.
 bool desktop_installation_managed();
-/// Whether the installation follows the testing channel (its update-channel.txt).
+/// Whether the installation follows the testing channel (its shared update setting).
 bool desktop_testing_channel();
 /// Remove what a finished update left behind (ADR-0109). macOS and Linux, only while the item is usable and the tool
 /// lock is free: `<item>.old` and its mark unless the tool named in the mark still runs, and the staging folder
@@ -73,13 +77,13 @@ public:
     /// The latest human-readable check or launch result.
     QList<ChangeDay> availableChanges() const { return available_changes_; }
     QString status() const { return status_; }
-    /// Whether the installation takes test builds: its update-channel.txt says testing (ADR-0071).
+    /// Whether the installation takes test builds (ADR-0071).
     bool testBuilds() const { return test_builds_; }
     /// Store the choice for the app and the Maintenance Tool alike, then check again on the matching feed.
     void setTestBuilds(bool on);
     /// Whether this user can change the stored choice; not in an installation made as administrator.
     bool testBuildsWritable() const { return test_builds_writable_; }
-    /// Read the stored choice from `path`; the default constructor uses the installation's file.
+    /// Watch the shared choice beside the legacy marker at `path` and read it immediately.
     void setChannelFile(const QString& path);
     /// Whether the Maintenance Tool this app started is still running: a second start would find its cache locked.
     bool toolOpen() const { return tool_pid_ != 0; }
@@ -108,10 +112,15 @@ signals:
     void checkFinished(bool manual);
 
 private:
+    bool refreshChannel();
     void fetchNext();
     bool startTool(const QStringList& arguments);
     void watchTool();
     QNetworkAccessManager network_;
+    QNetworkReply* pending_reply_ = nullptr;
+#ifndef __EMSCRIPTEN__
+    QFileSystemWatcher channel_watch_;
+#endif
     QString version_;
     QString maintenance_;
     QList<QUrl> feeds_;

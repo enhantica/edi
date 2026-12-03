@@ -575,19 +575,21 @@ choices, unticked by default and enabled only while **Update** is selected (the 
 2026-12-02). Qt Installer Framework 4.11 lets a controller script place no widget of its own on that page, so the
 box is drawn in the page's information label: the check box images the installer already uses, and a link that
 toggles it, reachable by mouse, Tab and Enter. Screen readers announce it as a link, not a check box.
-The app's Preferences, Updates, has the same switch with the same label. Both read and write one value, the existing
-`update-channel.txt` in the installation folder (beside the Maintenance Tool; at the `.app`'s parent on macOS):
-`testing` when ticked, `stable` otherwise. Opening either shows the stored value. A per-user installation can always
+The app's Preferences, Updates, has the same switch with the same label. Both read and write one value in
+`update-channel.ini` in the installation folder beside the Maintenance Tool. The value is `testing` when ticked
+and `stable` otherwise. The app component migrates `update-channel.txt` from earlier installs before Qt IFW
+replaces the payload (ADR-0106). Opening either control shows the stored value. A per-user installation can
 write the file. An installation made as administrator cannot be written by the app, so there the app's switch shows
 the stored value disabled, with a line saying the Maintenance Tool (which runs as administrator there) changes it;
 the value is never stored anywhere else.
 
 **What ticked means.** Ticked, the Maintenance Tool reads the testing repository as well as the stable one: its
 controller script adds `repository/testing/<platform>/` on the download host as a temporary repository at start
-(`installer.setTemporaryRepositories(..., false)`), so Qt Installer Framework's own repository settings never hold
-it and the stored value stays the only switch. The framework offers the highest component version across both. The
-app reads `releases/testing-v2.json` instead of `releases/stable-v2.json`; that feed holds the stable releases and the
-test builds together, so the newest of either is offered, and the update notice marks a test build as one.
+(`installer.setTemporaryRepositories(..., false)`). An installer that bootstraps from testing configures its
+Maintenance Tool to substitute the stable repository when the user turns testing off. The framework offers the
+highest component version among the selected repositories. With testing on, the app reads
+`releases/testing-v2.json`. That feed includes stable releases and test builds, so the app offers the newest
+of either and identifies test builds in the update notice.
 The Maintenance Tool switch applies to the graphical updater. Command-line runs use Qt Installer Framework's
 repository options, so the installer transport check can supply a local repository before the first publication.
 

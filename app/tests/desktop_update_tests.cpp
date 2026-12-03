@@ -2,6 +2,7 @@
 #include <QtTest/QtTest>
 #include <QFile>
 #include <QJsonArray>
+#include <QPointer>
 #include <QProcess>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -10,6 +11,7 @@
 #include <QQmlContext>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QSaveFile>
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QSignalSpy>
@@ -168,6 +170,74 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(!legacy.checking(), 3000);
         QVERIFY(!legacy.available());
         QVERIFY(legacy.status().contains("Unable"));
+    }
+    void changedChannelCancelsPendingTestingReply_data() {
+        QTest::addColumn<bool>("external");
+        QTest::newRow("preferences") << false;
+        QTest::newRow("maintenance-tool") << true;
+    }
+    void changedChannelCancelsPendingTestingReply() {
+        QFETCH(bool, external);
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const auto legacy = directory.filePath("update-channel.txt");
+        QFile marker(legacy);
+        QVERIFY(marker.open(QIODevice::WriteOnly));
+        QCOMPARE(marker.write("testing\n"), 8);
+        marker.close();
+
+        QTcpServer server;
+        QByteArrayList paths;
+        QPointer<QTcpSocket> pending;
+        const auto respond = [](QTcpSocket* socket, const QByteArray& body) {
+            socket->write("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: " +
+                          QByteArray::number(body.size()) + "\r\n\r\n" + body);
+            socket->disconnectFromHost();
+        };
+        connect(&server, &QTcpServer::newConnection, this, [&] {
+            auto* socket = server.nextPendingConnection();
+            connect(socket, &QTcpSocket::disconnected, socket, &QObject::deleteLater);
+            connect(socket, &QTcpSocket::readyRead, &server, [&, socket] {
+                if (!socket->canReadLine()) return;
+                const auto path = socket->readLine().split(' ').value(1);
+                socket->readAll();
+                paths.append(path);
+                if (path == "/releases/testing-v2.json") {
+                    pending = socket;
+                    return;
+                }
+                respond(socket, history({release("26.18")}));
+            });
+        });
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+        const QUrl feed(QStringLiteral("http://127.0.0.1:%1/releases/stable-v2.json").arg(server.serverPort()));
+        edi_app::DesktopUpdates updates("26.18", QCoreApplication::applicationFilePath(), {feed}, false);
+        updates.setChannelFile(legacy);
+        QVERIFY(updates.testBuilds());
+        updates.checkNow();
+        QTRY_VERIFY_WITH_TIMEOUT(pending, 3000);
+        QVERIFY(updates.checking());
+
+        if (external) {
+            QSaveFile choice(directory.filePath("update-channel.ini"));
+            QVERIFY(choice.open(QIODevice::WriteOnly));
+            QCOMPARE(choice.write("[General]\nchannel=stable\n"), 25);
+            QVERIFY(choice.commit());
+        } else {
+            updates.setTestBuilds(false);
+        }
+        QTRY_COMPARE_WITH_TIMEOUT(paths, QByteArrayList({"/releases/testing-v2.json", "/releases/stable-v2.json"}), 3000);
+        QTRY_VERIFY_WITH_TIMEOUT(!updates.checking(), 3000);
+        QTRY_VERIFY_WITH_TIMEOUT(!pending, 3000);
+        QVERIFY(!updates.testBuilds());
+        QVERIFY(!updates.available());
+        QVERIFY(!updates.availableTestBuild());
+        QCOMPARE(updates.status(), "You are using the latest release, 26.18.");
+
+        // Neither the old archive's marker nor an external switch starts the app on the old choice.
+        edi_app::DesktopUpdates reopened("26.18", QCoreApplication::applicationFilePath(), {feed}, false);
+        reopened.setChannelFile(legacy);
+        QVERIFY(!reopened.testBuilds());
     }
     void updaterLaunchFailureKeepsTheApplicationOpen() {
         QTemporaryDir temp;
