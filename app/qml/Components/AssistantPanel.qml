@@ -478,7 +478,7 @@ Popup {
                     Layout.fillWidth: true
                     noticeText: ""
                     readonly property AssistantViewModel noticeOwner: panel.assistant
-                    readonly property bool canPresent: panel.visible && chatBody.visible && noticeOwner.workAccountHost.length > 0
+                    readonly property bool canPresent: panel.shown && panel.visible && chatBody.visible && noticeOwner.workAccountHost.length > 0
                     function showPending() {
                         if (!canPresent || !noticeOwner.workAccountNotice.length)
                             return;
