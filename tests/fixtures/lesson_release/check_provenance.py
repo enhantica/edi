@@ -212,6 +212,13 @@ class ReceiptFixture:
             }
         else:
             entry['checkpoints'] = lesson_release.app_checkpoint_lines('7.3', ['step-07'])
+            entry['outputs'] = {
+                'step-07': (
+                    'same saved fit success\n'
+                    'same current Free and Shared flags\n'
+                    'same measured data'
+                )
+            }
 
     @staticmethod
     def _notebook_archive(wheel: dict) -> bytes:
@@ -432,6 +439,12 @@ class TestHostedResults(ReceiptFixture):
     def test_app_cannot_skip_a_typed_checkpoint(self) -> None:
         self._route(CONNECTED, 'lesson-7.3')['entries']['lesson-7.3']['checkpoints'] = {}
         with pytest.raises(lesson_release.ReceiptError, match='authored App Result checkpoints'):
+            self._validate()
+
+    def test_outside_app_checkpoint_cannot_replace_the_opened_project_verifier(self) -> None:
+        entry = self._route(CONNECTED, 'lesson-7.3')['entries']['lesson-7.3']
+        entry['outputs'] = {'step-07': 'same saved fit success'}
+        with pytest.raises(ValueError, match=r'7\.3 app step-07: Result did not match'):
             self._validate()
 
     def test_live_cannot_replace_the_manual_result_criterion(self) -> None:

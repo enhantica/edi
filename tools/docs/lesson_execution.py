@@ -162,6 +162,11 @@ def check_result(record: dict, route: str, requirement: dict) -> str | None:
                 {'expectChi2', 'expectPattern'} & card.keys() for card in step.get('callouts', [])
             )
         }
-        if requirement.get('checkpoints') and set(requirement['checkpoints']) <= cards:
+        checks = requirement.get('checkpoints', [])
+        if (
+            checks
+            and set(checks) <= cards
+            and ('result' not in requirement or valid_patterns(requirement['result'], set(checks)))
+        ):
             return None
     return f'{name}: {route} needs Result evidence on a supported step or a manual inspection note'

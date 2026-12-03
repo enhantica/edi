@@ -560,6 +560,11 @@
 '7.3':
   app:
     checkpoints: [step-07]
+    result:
+      step-07:
+        - '^same saved fit success$'
+        - '^same current Free and Shared flags$'
+        - '^same measured data$'
   python:
     result:
       step-07:
@@ -572,4 +577,5 @@
       step-07:
         - '^same saved pattern and statistics for the current model$'
         - '^same current Free settings as the control$'
+        - '^[ \t]*3098[ \t]*$'
         - '^same measured data$'

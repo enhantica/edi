@@ -146,6 +146,9 @@ result, record the verifier's exit status and its matching stdout in `saved_resu
 `saved_result_output`. For an App checkpoint, `checkpoints` maps the step ID to its reported native
 result lines. For a manual result, record the inventory's criterion and the observation in
 `manual_result`. A live witness names its tested interface in `result_interface`.
+For lesson 7.3 in the App, keep both the fit checkpoint and the output of the common verifier.
+During the manual inspection, use the full Location shown for the open project as the verifier's input
+and check that the verifier confirms the saved fit, the Free and Shared flags, and the measured data.
 
 For hosted CLI evidence, cite the successful Tests attempt and record the digest of the Linux shard's job
 log. The gate requires that shard's lesson step and each lesson's verified completion line. For hosted
