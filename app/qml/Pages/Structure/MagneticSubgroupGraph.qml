@@ -584,13 +584,56 @@ Flickable {
         delegate: EaElements.Label {
             id: header
             required property int index
-            // None while the Repeater still holds a header for a level just gone.
-            readonly property var members: graph.levels[index] ?? []
             objectName: `magnetic.level.${index}`
             x: graph.gap
             y: (graph.levelTops[index] ?? 0) + Math.round((graph.headerHeight - implicitHeight) / 2)
             font.bold: true
-            text: graph.levelTitle(index) + " · " + (members.length === 1 ? qsTr("1 group") : qsTr("%1 groups").arg(members.length))
+            text: graph.levelHeader(index)
+        }
+    }
+    // The title of the band scrolled past the top stays at the top, over the cards scrolling under it, until the next
+    // title pushes it up, so no title is ever cut by the toolbar's edge (owner, 2026-12-03, edi-feedback #155).
+    function levelHeader(l) {
+        const members = levels[l] ?? [];
+        return levelTitle(l) + " · " + (members.length === 1 ? qsTr("1 group") : qsTr("%1 groups").arg(members.length));
+    }
+    readonly property var headerBands: {
+        const out = rootShown ? [
+            {
+                top: gap,
+                text: qsTr("Parent grey group")
+            }
+        ] : [];
+        for (let l = 0; l < levels.length; ++l)
+            out.push({
+                top: levelTops[l] ?? 0,
+                text: levelHeader(l)
+            });
+        return out;
+    }
+    readonly property int stickyOffset: Math.round((headerHeight - stickyLabel.implicitHeight) / 2)
+    readonly property int stickyBand: {
+        let c = -1;
+        for (let i = 0; i < headerBands.length; ++i)
+            if (headerBands[i].top + stickyOffset < contentY)
+                c = i;
+        return c;
+    }
+    Rectangle {
+        objectName: "magnetic.stickyHeader"
+        readonly property real nextTop: graph.stickyBand + 1 < graph.headerBands.length ? graph.headerBands[graph.stickyBand + 1].top + graph.stickyOffset : Infinity
+        visible: graph.stickyBand >= 0
+        z: 1
+        x: 0
+        y: Math.min(graph.contentY, nextTop - height)
+        width: graph.width
+        height: stickyLabel.implicitHeight + graph.stickyOffset
+        color: EaStyle.Colors.dialogBackground
+        EaElements.Label {
+            id: stickyLabel
+            x: graph.gap
+            font.bold: true
+            text: graph.stickyBand >= 0 ? graph.headerBands[graph.stickyBand].text : ""
         }
     }
     // An empty level's reason, where its cards would be.
