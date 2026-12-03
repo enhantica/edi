@@ -462,6 +462,9 @@ QList<Tutorial> ApplicationInfo::tutorials() const {
     QList<Tutorial> tutorials;
     for (const QJsonValue entry : read(QStringLiteral("manifest.json")).object().value(QStringLiteral("tutorials")).toArray()) {
         const QJsonObject object = entry.toObject();
+        if (object.value(QStringLiteral("requiresAssistant")).toBool() && !assistantBuilt()) {
+            continue;
+        }
         Tutorial tutorial{text(object, "id"),      text(object, "title"), text(object, "description"),
                           text(object, "project"), text(object, "start"), {},
                           text(object, "stop"),    {}};

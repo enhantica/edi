@@ -96,6 +96,11 @@ def check_record(lesson: str, record: dict, sections: list[dict], records: dict)
         for other in named
         if str(other) not in records
     )
+    needs_assistant = record.get('requires_assistant', False)
+    if not isinstance(needs_assistant, bool):
+        problems.append(f'{where}: requires_assistant must be true or false')
+    elif needs_assistant and 'app' not in record['interfaces']:
+        problems.append(f'{where}: an assistant lesson needs the App interface')
     unknown = set(record['interfaces']) - set(INTERFACES)
     if unknown:
         problems.append(f'{where}: unknown interfaces {sorted(unknown)}')
@@ -407,6 +412,7 @@ def builtin_entries() -> list[dict]:
                 'stop': 'restore-user-project',
                 'tour': f'lessons/{lesson}.json',
                 'tags': lesson_tags(record),
+                **({'requiresAssistant': True} if record.get('requires_assistant') else {}),
             })
     return entries
 
