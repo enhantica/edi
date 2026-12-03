@@ -4599,6 +4599,8 @@ void DemoDriver::next_action() {
             return;
         }
         if (action == QLatin1String("tutorial-next-all")) {
+            fit_free_reported_ = fit_result_reported_ = sites_reported_ = step_checked_ = shot_step_ = -1;
+            fit_seen_running_ = false;
             tutorial_next_then([this] { settle_then([this] { next_action(); }); });
             return;
         }
@@ -4839,10 +4841,58 @@ bool DemoDriver::tutorial_fit_check(QObject* panel, int step) {
             std::fprintf(stderr, "edi_app --demo: MISMATCH %s\n", qPrintable(problem));
         }
     }
-    if (current.check != QLatin1String("fit-done")) return true;
     FitViewModel* fit = project != nullptr ? project->fit() : nullptr;
-    if (project == nullptr || fit == nullptr) return true;
     const QString title = current.title;
+    const auto result_problem = [&]() -> QString {
+        if (fit == nullptr || fit->running() || fit->outcome() != QLatin1String("success"))
+            return QStringLiteral("%1: the expected successful fit result is unavailable").arg(title);
+        const double pin = current.expectChi2;
+        bool ok = false;
+        // "35.86 → 9.88" or "1.19×10³ → 1.06×10³": the value the fit ended at is the last. A value shown with
+        // a power of ten carries three significant digits, so it matches within half its last digit.
+        static const QRegularExpression last(QStringLiteral(
+            "([0-9]+)(?:\\.([0-9]+))?(?:\u00D710([\u207B]?)([\u2070\u00B9\u00B2\u00B3\u2074-\u2079]+))?\\D*$"));
+        const auto match = last.match(fit->goodnessOfFit());
+        double chi2 = 0.0;
+        double tolerance = current.expectChi2Tolerance;
+        if (match.hasMatch()) {
+            const QString decimals = match.captured(2);
+            chi2 = (match.captured(1) + u'.' + (decimals.isEmpty() ? QStringLiteral("0") : decimals)).toDouble(&ok);
+            if (!match.captured(4).isEmpty()) {
+                static const QString digits = QStringLiteral("\u2070\u00B9\u00B2\u00B3\u2074\u2075\u2076\u2077\u2078\u2079");
+                int power = 0;
+                for (const QChar digit : match.captured(4)) power = power * 10 + static_cast<int>(digits.indexOf(digit));
+                if (!match.captured(3).isEmpty()) power = -power;
+                chi2 *= std::pow(10.0, power);
+                tolerance = std::max(tolerance, 0.5 * std::pow(10.0, power - static_cast<int>(decimals.size())));
+            }
+        }
+        // The values are read from two decimal strings, so 104.43 - 104.42 is a hair over 0.01.
+        if (!ok || std::abs(chi2 - pin) > tolerance * (1.0 + 1e-9))
+            return QStringLiteral("%1: reduced chi2 %2 differs from %3")
+                .arg(title, fit->goodnessOfFit()).arg(pin);
+        return {};
+    };
+    const auto report_result = [&] {
+        fit_result_reported_ = step;
+        const QString problem = result_problem();
+        if (problem.isEmpty()) {
+            std::fprintf(stderr, "edi_app --demo: fit result verified at step %d: %s\n",
+                         number, qPrintable(title));
+            return true;
+        }
+        if (!qEnvironmentVariableIsSet("EDI_DEMO_REPORT_ONLY")) {
+            fail(problem);
+            return false;
+        }
+        std::fprintf(stderr, "edi_app --demo: MISMATCH %s\n", qPrintable(problem));
+        return true;
+    };
+    // A card reading the result checks the completed fit even if a quick worker finished
+    // and advanced the action card between two timer ticks.
+    if (current.check != QLatin1String("fit-done"))
+        return current.expectChi2 < 0 || fit_result_reported_ == step || report_result();
+    if (fit == nullptr) return true;
     if (fit_free_reported_ != step && !fit->running()) {
         // Before Next presses Fit: the parameters the stage's steps left free.
         ParameterTableModel* table = project->parameters();
@@ -4905,38 +4955,7 @@ bool DemoDriver::tutorial_fit_check(QObject* panel, int step) {
                      qPrintable(fit->outcome()), qPrintable(fit->iterations()), qPrintable(fit->goodnessOfFit()),
                      qPrintable(fit->elapsed()));
         fit_result_reported_ = step;
-        if (current.expectChi2 >= 0) {
-            const double pin = current.expectChi2;
-            bool ok = false;
-            // "35.86 → 9.88" or "1.19×10³ → 1.06×10³": the value the fit ended at is the last. A value shown with
-            // a power of ten carries three significant digits, so it matches within half its last digit.
-            static const QRegularExpression last(QStringLiteral(
-                "([0-9]+)(?:\\.([0-9]+))?(?:\u00D710([\u207B]?)([\u2070\u00B9\u00B2\u00B3\u2074-\u2079]+))?\\D*$"));
-            const auto match = last.match(fit->goodnessOfFit());
-            double chi2 = 0.0;
-            double tolerance = current.expectChi2Tolerance;
-            if (match.hasMatch()) {
-                const QString decimals = match.captured(2);
-                chi2 = (match.captured(1) + u'.' + (decimals.isEmpty() ? QStringLiteral("0") : decimals)).toDouble(&ok);
-                if (!match.captured(4).isEmpty()) {
-                    static const QString digits = QStringLiteral("\u2070\u00B9\u00B2\u00B3\u2074\u2075\u2076\u2077\u2078\u2079");
-                    int power = 0;
-                    for (const QChar digit : match.captured(4)) power = power * 10 + static_cast<int>(digits.indexOf(digit));
-                    if (!match.captured(3).isEmpty()) power = -power;
-                    chi2 *= std::pow(10.0, power);
-                    tolerance = std::max(tolerance, 0.5 * std::pow(10.0, power - static_cast<int>(decimals.size())));
-                }
-            }
-            // The values are read from two decimal strings, so 104.43 - 104.42 is a hair over 0.01.
-            if (!ok || std::abs(chi2 - pin) > tolerance * (1.0 + 1e-9)) {
-                const QString problem = QStringLiteral("%1: reduced chi2 %2, not the pinned %3").arg(title, fit->goodnessOfFit()).arg(pin);
-                if (!qEnvironmentVariableIsSet("EDI_DEMO_REPORT_ONLY")) {
-                    fail(problem);
-                    return false;
-                }
-                std::fprintf(stderr, "edi_app --demo: MISMATCH %s\n", qPrintable(problem));
-            }
-        }
+        if (current.expectChi2 >= 0) return report_result();
     }
     return true;
 }
@@ -5051,6 +5070,7 @@ void DemoDriver::tutorial_next_then(const std::function<void()>& next, int step,
             list.write(QStringLiteral("%1\t%2\t%3\n").arg(now + 1 - first, 3, 10, QLatin1Char('0')).arg(shown.title, shown.text).toUtf8());
         shot_step_ = now;
     }
+    if (!tutorial_fit_check(panel, now)) return;
     if (panel->property("atEnd").toBool()) {
         // Steps that were already done when the tutorial came to them: each asks for a click that changes nothing.
         // EDI_DEMO_NOOPS=<file> collects them as "<tutorial><tab><check>" for the generator to drop.
@@ -5071,7 +5091,6 @@ void DemoDriver::tutorial_next_then(const std::function<void()>& next, int step,
         next();
         return;
     }
-    if (!tutorial_fit_check(panel, now)) return;
     // The introduction is passed by its own Start, as a user passes it (told by its kind, never its text); the status
     // bar's strip shows only from the first step.
     QQuickItem* button = find(introduction ? QStringLiteral("tutorial.start") : QStringLiteral("statusBar.tutorial.next"), false);

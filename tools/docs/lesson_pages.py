@@ -75,6 +75,12 @@ def check_steps(where: str, record: dict) -> list[str]:
         offered = 'python' in step.get('interfaces', record['interfaces'])
         if offered and not step.get('python'):
             problems.append(f'{where}: {step.get("id")} is offered in Python but has no code')
+        for card in step.get('callouts', []):
+            if 'expectChi2' in card:
+                result = card['expectChi2']
+                if type(result) not in {int, float} or not 0 <= result <= sys.float_info.max:
+                    pin = f'{where}: {step["id"]} {card["title"]}'
+                    problems.append(f'{pin}: expectChi2 must be a nonnegative finite number')
     return problems
 
 
