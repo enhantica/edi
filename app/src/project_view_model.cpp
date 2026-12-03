@@ -4444,8 +4444,11 @@ void ProjectViewModel::publishLoadPlan(int id, LoadNotes notes, const QString& e
         settled = std::move(found->second);
         settling_loads_.erase(found);
     }
-    if (settled.applied) settled.copy.transfer();
-    else settled.copy.release();
+    if (settled.applied) {
+        settled.copy.transfer();
+    } else {
+        settled.copy.release();
+    }
     emit dataLoadSettled(id, settled.applied);
 }
 
