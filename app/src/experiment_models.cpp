@@ -11,6 +11,7 @@
 #include <exception>
 #include <optional>
 
+#include "edi/data_load.hpp"
 #include "edi/display.hpp"
 #include "edi/edits.hpp"
 #include "edi/selectors.hpp"
@@ -601,6 +602,17 @@ void ExcludedRegionListModel::append() {
     editor_.apply_creation_control(experiment.reflections ? edi::Edit::append_excluded_region(experiment, at, at, "d_spacing")
                                                           : edi::Edit::append_excluded_region(experiment, at, at),
                                    false, {ProjectEditor::CreationAction::Kind::ExclusionAppend, &experiment});
+}
+
+QString ExcludedRegionListModel::estimate() {
+    edi::ExperimentBase& experiment = experiment_;
+    const std::optional<edi::DetectedRegion> found = edi::detect_direct_beam(experiment);
+    if (!found) return tr("No direct-beam region found at the lowest angles");
+    for (const auto& region : experiment.excluded_regions)
+        if (region->first.get() == found->start && region->second.get() == found->end)
+            return tr("The direct-beam region is already excluded");
+    return editor_.apply_creation_control(edi::Edit::append_excluded_region(experiment, found->start, found->end), false,
+                                          {ProjectEditor::CreationAction::Kind::ExclusionAppend, &experiment});
 }
 
 bool ExcludedRegionListModel::setAxis(int row, const QString& axis) {

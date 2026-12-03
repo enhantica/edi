@@ -136,11 +136,58 @@ Column {
         }
     }
 
-    EaElements.SideBarButton {
-        objectName: "excludedRegions.append"
-        wide: true  // the row to itself, as the original's append actions fill theirs
-        fontIcon: "plus-circle"
-        text: qsTr("Append new region")
-        onClicked: group.regions.append()
+    // Append new region, and Estimate: the regions the detector finds in the measured data added (edi ADR-0117), placed
+    // and styled as the Linked structures group's two. Two at equal widths.
+    Row {
+        id: regionButtons
+
+        readonly property real buttonWidth: (EaStyle.Sizes.sideBarContentWidth - spacing) / 2
+        readonly property bool measured: group.experiment !== null && !group.experiment.calculationOnly
+        // The detector reads a constant-wavelength powder pattern only.
+        readonly property bool detectable: group.experiment !== null && !group.singleCrystal && group.experiment.beamMode === ExperimentViewModel.ConstantWavelength
+
+        spacing: EaStyle.Sizes.fontPixelSize
+
+        EaElements.SideBarButton {
+            objectName: "excludedRegions.append"
+            width: regionButtons.buttonWidth
+            fontIcon: "plus-circle"
+            text: qsTr("Append new region")
+            onClicked: group.regions.append()
+        }
+        // A disabled button takes no hover, so its tooltip, which then says why, hangs on the item around it.
+        Item {
+            width: regionButtons.buttonWidth
+            implicitHeight: estimateRegions.implicitHeight
+
+            EaElements.SideBarButton {
+                id: estimateRegions
+
+                objectName: "excludedRegions.estimate"
+                width: parent.width
+                enabled: group.regions !== null && regionButtons.measured && regionButtons.detectable
+                fontIcon: "magic"
+                text: qsTr("Estimate")
+                ToolTip.text: !regionButtons.detectable ? qsTr("Estimate finds the direct beam of constant-wavelength powder data only") : regionButtons.measured ? qsTr("Exclude the direct beam found at the lowest angles of the measured data") : qsTr("Estimate needs measured data: load data into this experiment first")
+                onClicked: estimateNote.text = group.regions.estimate()
+            }
+        }
+    }
+    // Why Estimate added nothing, until the regions change.
+    EaElements.Label {
+        id: estimateNote
+
+        objectName: "excludedRegions.estimateNote"
+        visible: text !== ""
+        width: EaStyle.Sizes.sideBarContentWidth
+        wrapMode: Text.Wrap
+        color: EaStyle.Colors.themeForegroundMinor
+
+        Connections {
+            target: group.regions
+            function onCountChanged() {
+                estimateNote.text = "";
+            }
+        }
     }
 }
