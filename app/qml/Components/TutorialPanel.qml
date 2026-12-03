@@ -77,6 +77,7 @@ Popup {
     property var afterStaging: null
     // A new run on every start, Stop and close, so a late answer finds its owner gone.
     property int run: 0
+    property double projectAtStep: 0
     // The request number of the newest Save files, whose reply alone says the files were saved.
     property int savingRequest: 0
     // The fits and background estimates made before the step showed: a step asking for one waits for one more.
@@ -300,6 +301,19 @@ Popup {
             panel.show();
         }
     }
+    function ownsProjectChooser(zip) {
+        if (!panel.opened || !panel.temporary || !panel.current)
+            return false;
+        if (panel.current.target === (zip ? "project.load.zip" : "project.load.folder"))
+            return true;
+        return panel.checkClauses(panel.current.check).some(clause => clause.startsWith("opened:") && clause.endsWith(".zip") === zip);
+    }
+
+    function projectAtName(name) {
+        const location = Session.projectLocation.replace(/\/+$/, "");
+        return location.endsWith("/" + name) ? location : "";
+    }
+
     // The tutorial's files, fetched from the collection into a temporary folder of their own, for Next on a step that
     // saves or loads them: on the disk, or in the browser's memory where its file chooser puts the files it opens, so
     // Next loads them as a chosen file is loaded. The folder's URL, empty until Session.stageTutorialFiles has brought
@@ -443,7 +457,7 @@ Popup {
         const name = colon < 0 ? check : check.slice(0, colon);
         const argument = colon < 0 ? "" : check.slice(colon + 1);
         // The files come from the collection: staged once, the action goes on when they have arrived.
-        if (panel.needsFiles(name) && panel.stagedFolder === "") {
+        if (panel.needsFiles(name) && panel.stagedFolder === "" && !(name === "opened" && panel.projectAtName(argument))) {
             if (panel.afterStaging !== null)
                 return;
             const waiting = {
@@ -489,8 +503,8 @@ Popup {
                 return;
             }
         case "opened":
-            // "lbco.zip": the file saved earlier in the tutorial's folder, opened as Load project opens it.
-            Session.openProject(panel.tutorialFolder() + "/" + argument);
+            // Reopen the current saved location when the learner saved it through the chooser.
+            Session.openProject(panel.projectAtName(argument) || panel.tutorialFile(argument));
             return;
         case "files-saved":
             // No folder to choose: a temporary one, which the later steps load from.
@@ -1098,9 +1112,9 @@ Popup {
         case "files-saved":
             return panel.filesSaved;
         case "saved-as":
+            return panel.projectAtName(argument) !== "";
         case "opened":
-            // The project now lives at that name: saved there, or opened from there.
-            return Session.projectLocation.replace(/\/+$/, "").endsWith("/" + argument);
+            return Session.projectGeneration() > panel.projectAtStep && panel.projectAtName(argument) !== "";
         case "page":
             return EaGlobals.Vars.appBarCurrentIndex === panel.pages[argument];
         case "creating":
@@ -1577,6 +1591,10 @@ Popup {
         const changing = panel.current && panel.current.check && panel.current.check.startsWith("changed:") ? panel.parameterNamed(panel.current.check.slice(8).split("=")[0]) : null;
         panel.valueAtStep = changing !== null ? changing.value : null;
         panel.estimatesAtStep = panel.backgroundEstimates;
+        const previous = panel.steps[panel.step - 1];
+        const fromChooser = panel.arrivedForward && /^menu-closed:project\.load\.(folder|zip)$/.test(previous?.check ?? "") && panel.checkClauses(panel.current?.check).some(clause => clause.startsWith("opened:"));
+        if (!fromChooser)
+            panel.projectAtStep = Session.projectGeneration();
         // An action step goes on only for what is done after it shows, never because it already held on arrival
         // (Back to a done step stays there), unless it was done ahead: read now, before the fade gives the timer a
         // chance.
