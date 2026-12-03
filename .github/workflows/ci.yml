@@ -149,6 +149,14 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: python3 tools/ci/pr_platforms.py "$BASE" HEAD >> "$GITHUB_OUTPUT"
+      - name: Record this task PR's CI route
+        if: github.event_name == 'pull_request' && github.base_ref == 'dev'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          MACOS: ${{ steps.pr-platforms.outputs.macos != 'false' }}
+          CRYSTA: ${{ steps.crysta-inputs.outputs.run != 'false' }}
+        run: printf 'edi-task-route base=%s head=%s merge=%s macos=%s crysta=%s\n' "$BASE" "$HEAD" "$GITHUB_SHA" "$MACOS" "$CRYSTA"
       - name: The test shards and static parts of each platform
         id: shards
         run: |
@@ -947,6 +955,9 @@ jobs:
       - *crysta-source
       - *app-inputs
       - *static-configure-unix
+      - name: App inputs unchanged, so the static checks do not run
+        if: steps.inputs.outputs.run == 'false'
+        run: echo "This task PR did not change app inputs."
       - name: Generate the platform's moc files
         timeout-minutes: 67
         if: steps.inputs.outputs.run == 'true'
@@ -1189,6 +1200,9 @@ jobs:
       - *crysta-source
       - *app-inputs
       - *static-configure-unix
+      - name: App inputs unchanged, so the static checks do not run
+        if: steps.inputs.outputs.run == 'false'
+        run: echo "This task PR did not change app inputs."
       - name: Generate the platform's moc files
         timeout-minutes: 67
         if: steps.inputs.outputs.run == 'true'
@@ -2091,6 +2105,9 @@ jobs:
       - *crysta-source
       - *app-inputs
       - *static-configure-windows
+      - name: App inputs unchanged, so the static checks do not run
+        if: steps.inputs.outputs.run == 'false'
+        run: echo "This task PR did not change app inputs."
       - name: Generate the platform's moc files
         timeout-minutes: 67
         if: steps.inputs.outputs.run == 'true'

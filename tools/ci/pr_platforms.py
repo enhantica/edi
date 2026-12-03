@@ -28,6 +28,8 @@ MACOS = (
     'pixi.toml',
     'tools/ci/app-build.sh',
     'tools/ci/app-platform.sh',
+    'tools/ci/app_inputs.py',
+    'tools/ci/pr_platforms.py',
     'tools/ci/crysta*',
     'tools/installer/*',
 )

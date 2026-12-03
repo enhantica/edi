@@ -22,8 +22,12 @@ INERT = (
     'CITATION.cff',
     '.github/workflows/*',
 )
-# The app job's own workflow is an input, even though other workflow files are not.
-NOT_INERT = ('.github/workflows/ci.yml',)
+# Workflows that configure, build or package the app are inputs.
+NOT_INERT = (
+    '.github/workflows/ci.yml',
+    '.github/workflows/crysta-sdk.yml',
+    '.github/workflows/installers.yml',
+)
 
 
 def inert(path: str) -> bool:
