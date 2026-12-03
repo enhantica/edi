@@ -751,8 +751,9 @@ bool DesktopUpdates::startTool(bool updater) {
     if (toolOpen()) return false;
     restore_kept_maintenance_tool(maintenance_);
     const auto launch = launch_owned_tool(tool_run_path_, maintenance_, updater);
+    // A failed exec can still be releasing the child's lock. Report the launch error to this caller.
     if (launch == ToolLaunch::busy) setToolOpen(true);
-    else refreshTool();
+    else if (launch == ToolLaunch::started) refreshTool();
     return launch == ToolLaunch::started;
 #else
     Q_UNUSED(updater);
