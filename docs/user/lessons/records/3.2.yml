@@ -412,7 +412,7 @@ steps:
     EOF'
   callouts:
   - title: Find the first background point
-    text: The data came with one background point, at 10° in 2θ, with an intensity of 158 counts. Its **Position** is already
+    text: The data came with one background point, at 10° in **2θ**, with an intensity of 158 counts. The angle is already
       10.
     page: experiment
     target: background.position.0

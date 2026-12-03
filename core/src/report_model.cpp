@@ -775,7 +775,10 @@ ReportExperiment experiment_of(const BraggPdExperiment& experiment, const std::s
             next.rows.push_back(
                 {label("background.type"), option_label("background.type", experiment.background_type), ""});
             if (experiment.background_type == "line-segment") {
-                next.table.columns = {header("background.position"), header("background.intensity")};
+                const char* axis = experiment.effective_beam_mode() == BeamModeEnum::CONSTANT_WAVELENGTH
+                                       ? "data.two_theta"
+                                       : "data.time_of_flight";
+                next.table.columns = {header(axis), header("background.intensity")};
                 for (const auto& point : experiment.background) {
                     next.table.rows.push_back(
                         {formatted("background.position", point->position.get()), value_of(point->intensity, rule).text});

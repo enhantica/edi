@@ -117,6 +117,8 @@ are notebook calls, not report sections; the owner asked for all three in edi's 
    out until one is. In the browser Save report also downloads the files, one file as itself and several as
    `<name>-reports.zip`, and they stay in the in-browser `reports/` until a reload.
 
+The line-segment background table uses the experiment's native axis label and units, as the App table does.
+
 ## Consequences
 
 - The HTML report, the Report page, the PDF and a notebook show the same numbers, charts and order, and the CLI,
