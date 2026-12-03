@@ -11,6 +11,6 @@ template: gui.html
 
 ## Mark peaks and find k
 
-On **Experiment → Extra**, expand **k-vector search**. Press **Mark peaks**, then click the peaks on the pattern chart that the crystal structure leaves unexplained; the table lists each mark with its position and, after a search, its role. Press **Find k** to rank the propagation vectors that index the marked peaks, with the commensurate special points first; choosing one opens the [magnetic symmetry analysis](../structure/magnetic-analysis.md) for it, where the magnetic space groups it allows are added as magnetic structures.
+On **Experiment → Tools**, expand **k-vector search**. Press **Mark peaks**, then click the peaks on the pattern chart that the crystal structure leaves unexplained; the table lists each mark with its position and, after a search, its role. Press **Find k** to rank the propagation vectors that index the marked peaks, with the commensurate special points first; choosing one opens the [magnetic symmetry analysis](../structure/magnetic-analysis.md) for it, where the magnetic space groups it allows are added as magnetic structures.
 
 The marks belong to the experiment's k search and stay until **Clear**; a change of the data or of the linked structures retires a search, so mark the peaks again.
