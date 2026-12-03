@@ -58,6 +58,20 @@ unequal time, since a few files hold most of the run time.
   `Report` summarizes the whole run. The platform comparison uses hosted job start and end times
   from a qualifying run at this graph.
 
+The test and static shards have explicit runner limits. In GitHub's job timing records, the
+slowest Linux test in run `46933584266` took about 85 minutes, the slowest Linux static shard in
+`47047204808` took 69 minutes, and the slowest macOS static shard in `46933584266` took about 139
+minutes. Their limits are 105, 120 and 180 minutes. macOS tests have 120 minutes, and Windows
+tests have 90 minutes, which leaves time for setup and the 60-minute Windows app-case step.
+Windows static and WebAssembly tests have 150 minutes pending full-run measurements. WebAssembly
+source-only static checks have 10 minutes. System jobs have 240 minutes because the last macOS
+shard in the interrupted run `46619631684` had already run for 179 minutes when cancelled.
+
+On a dev push, `changes` compares crysta's declared inputs at the push's `before` commit and head.
+When all match, the separate crysta tests stay out and its SDK remains available to edi jobs.
+Missing or unprovable comparison data leaves the crysta tests enabled. The nightly dev dispatch
+still runs the full matrix.
+
 ## Consequences
 
 More, shorter jobs: a red names its shard, and the report lists all of them at once. A shard that grows past the

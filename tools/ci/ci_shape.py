@@ -52,6 +52,11 @@ def problems(workflow: dict, table: dict) -> list[str]:
     if set(table.get('static', [])) != set(table['shards']):
         found.append('every platform in the shard table needs a static cohort')
 
+    def bounded(key: str) -> None:
+        timeout = jobs.get(key, {}).get('timeout-minutes')
+        if not isinstance(timeout, int) or isinstance(timeout, bool) or not 0 < timeout < 360:
+            found.append(f'{key} needs an explicit timeout below the hosted runner limit')
+
     def job(key: str, name: str, after: set[str], shard: str | None = None) -> None:
         if key not in jobs:
             found.append(f'no job {key} ({name})')
@@ -79,16 +84,20 @@ def problems(workflow: dict, table: dict) -> list[str]:
         )
         job(build, f'build · {platform}', {'changes'})
         job(test, f'test · {platform}', {build}, shards)
+        bounded(test)
         if test in jobs:
             found += handoff(jobs[test], platform)
         keys = [build, test, static]
         job(static, f'static · {platform}', {'changes'}, shards)
+        bounded(static)
         if static in jobs and needs(jobs[static]) != {'changes'}:
             found.append(f'{static} must start beside the build and tests')
         job(report, f'report · {platform}', set(keys))
         platform_jobs += [*keys, report]
     report_all = needs(jobs.get('report') or {})
     found.extend(f'Report does not need {key}' for key in platform_jobs if key not in report_all)
+    for key in ('system', 'system-macos'):
+        bounded(key)
     web_static = jobs.get('static-webassembly', {}).get('steps', [])
     if not any('tools/ci/wasm_static.py' in step.get('run', '') for step in web_static):
         found.append('WebAssembly static checks must run the browser startup syntax check')
