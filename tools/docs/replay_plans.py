@@ -4,8 +4,10 @@
 
     pixi run -e app python tools/docs/replay_plans.py OUTPUT [PLAN.js ...]
 
-Without plans, the app's own walkthroughs in `app/docs`, then every lesson whose record gives App
-steps (edi ADR-0119), its plan written from the record. Each runs through
+Without plans, this runs the App's walkthroughs in `app/docs` and every ordinary built-in lesson
+from its first card to its last (edi ADR-0119). Prepared projects and numerical results are
+checked where the records declare them. Assistant lessons require their own recorded exchanges.
+Each explicit plan runs through
 `tools/docs/capture-gui.sh OUTPUT/<plan> --docs-script PLAN --docs-replay` (edi ADR-0060), its
 receipts in OUTPUT/<plan>/replay.json; the run fails on the first one that does not finish. The
 estimate is tools/docs/lesson_timing.py's; a lesson's includes reading its App page.
@@ -22,6 +24,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -47,31 +50,6 @@ def replay(plan: Path, folder: Path) -> bool:
     return result.returncode == 0
 
 
-def lesson_plans(output: Path) -> list[tuple[Path, int]]:
-    """Each lesson with App steps: its plan, written from its record, and its App page's words."""
-    sections, records = lesson_pages.load()
-    plans = []
-    for section in sections:
-        for lesson in map(str, section['lessons']):
-            record = records[lesson]
-            if has_result_checks(lesson_cards(record)) or record['start'].get('prepared'):
-                continue  # These checks must run in the actual App walkthrough.
-            if not any(step.get('app') for step in record['steps']):
-                continue
-            # The fast replay opens the lesson's start example; a lesson that starts from an empty
-            # project has none, and its built-in tutorial's walk replays it instead.
-            if not record['start'].get('cases'):
-                continue
-            plan = output / 'plans' / f'lesson-{lesson}.js'
-            plan.parent.mkdir(parents=True, exist_ok=True)
-            prepared = lesson_pages.prepare_start(
-                record, (plan.parent / f'inputs-{lesson}').resolve()
-            )
-            plan.write_text(lesson_pages.app_plan(record, prepared), encoding='utf-8')
-            plans.append((plan, lesson_pages.words(lesson_pages.page(record, 'app', records))))
-    return plans
-
-
 def lesson_cards(record: dict) -> list[dict]:
     """The authored App cards and their independent expected results."""
     return [card for step in record['steps'] for card in step.get('callouts', [])]
@@ -90,7 +68,7 @@ def result_receipt(
         rf'^edi_app --demo: tutorial {lesson} at step (\d+) of (\d+)$', log, re.MULTILINE
     )
     count = len(cards)
-    if [(int(num), int(total)) for num, total in visited] != [
+    if not count or [(int(num), int(total)) for num, total in visited] != [
         (num, count) for num in range(1, count + 1)
     ]:
         raise ValueError(f'{tutorial}: the App walkthrough did not visit every card in order')
@@ -106,7 +84,7 @@ def result_receipt(
     got = re.findall(
         r'^edi_app --demo: (pattern|fit) result verified at step (\d+): (.+)$', log, re.MULTILINE
     )
-    if got != expected or (not expected and prepared is None):
+    if got != expected:
         raise ValueError(f'{tutorial}: result receipts differ: expected {expected}, got {got}')
     selections = re.findall(
         r'^edi_app --demo: prepared project opened at step (\d+): (.+)$', log, re.MULTILINE
@@ -124,23 +102,40 @@ def result_receipt(
 
 
 def replay_results(output: Path, selected: list[str] | None = None) -> bool:
-    """Run lessons with numerical App checks or a saved starting project in a fresh profile."""
-    _, records = lesson_pages.load()
+    """Run the App lesson inventory with one fresh profile per lesson."""
+    sections, records = lesson_pages.load()
     manifest = json.loads((TUTORIALS / 'manifest.json').read_text(encoding='utf-8'))['tutorials']
     positions = {item['id']: index for index, item in enumerate(manifest, 1)}
     if len(positions) != len(manifest):
         raise ValueError('The App walkthrough manifest repeats an ID')
-    for lesson in selected or records:
+    lessons = [
+        lesson
+        for section in sections
+        for lesson in map(str, section['lessons'])
+        if 'app' in records[lesson]['interfaces']
+    ]
+    assistants = [
+        lesson
+        for lesson in lessons
+        if 'assistant' in records[lesson].get('tags', {}).get('interface', [])
+    ]
+    if selected is None and assistants:
+        print(f'replay_plans: recorded assistant exchanges needed for {", ".join(assistants)}')
+    chosen = selected if selected is not None else [x for x in lessons if x not in assistants]
+    if not chosen:
+        raise ValueError('No ordinary App lessons to replay')
+    jobs = []
+    for lesson in chosen:
+        if lesson not in lessons or lesson in assistants:
+            raise ValueError(f'{lesson}: use an ordinary App lesson for this replay')
         record = records[lesson]
         cards = lesson_cards(record)
-        if not has_result_checks(cards) and not record['start'].get('prepared'):
-            if selected:
-                raise ValueError(f'{lesson}: no App result check or saved project is recorded')
-            continue
         tutorial = f'lesson-{lesson}'
-        if not replay_lesson_results(output, tutorial, positions[tutorial], record, cards):
-            return False
-    return True
+        if tutorial not in positions or not cards:
+            raise ValueError(f'{tutorial}: no complete built-in App lesson is available')
+        jobs.append((tutorial, positions[tutorial], record, cards))
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        return all(list(pool.map(lambda job: replay_lesson_results(output, *job), jobs)))
 
 
 def replay_lesson_results(
@@ -220,8 +215,12 @@ def replay_lesson_results(
         except ValueError as exc:
             print(f'{exc}; see {log}', file=sys.stderr)
             return False
-    proof = 'results' if has_result_checks(cards) else 'saved project'
-    print(f'replay_plans: {tutorial} completed {len(cards)} cards and verified its {proof}')
+    message = f'replay_plans: {tutorial} completed {len(cards)} cards'
+    if has_result_checks(cards):
+        message += ' and verified its results'
+    elif prepared is not None:
+        message += ' and verified its saved project'
+    print(message, flush=True)
     return True
 
 
@@ -239,15 +238,12 @@ def main(argv: list[str] | None = None) -> int:
         if invalid or len(args.checked_lessons) != len(set(args.checked_lessons)):
             parser.error(f'Expected unique lesson IDs, unknown IDs: {sorted(invalid)}')
         return int(not replay_results(args.output, args.checked_lessons))
-    runs = [(plan, 0) for plan in args.plans] or [(plan, 0) for plan in PLANS]
-    if not args.plans:
-        runs += lesson_plans(args.output)
-    for plan, words in runs:
+    for plan in args.plans or PLANS:
         folder = args.output / plan.stem
         if not replay(plan, folder):
             return 1
         steps = lesson_timing.load_steps([folder / 'replay.json'], skip_setup=False)
-        estimate = lesson_timing.estimate(steps, words, 0.0)
+        estimate = lesson_timing.estimate(steps, 0, 0.0)
         print(
             f'replay_plans: {plan.name}: {len(steps)} steps, actions '
             f'{estimate["action_minutes"]:.1f} min, reading {estimate["reading_minutes"]:.1f} min'
