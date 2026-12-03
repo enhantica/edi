@@ -54,7 +54,7 @@ def lesson_plans(output: Path) -> list[tuple[Path, int]]:
     for section in sections:
         for lesson in map(str, section['lessons']):
             record = records[lesson]
-            if has_result_checks(lesson_cards(record)):
+            if has_result_checks(lesson_cards(record)) or record['start'].get('prepared'):
                 continue  # These checks must run in the actual App walkthrough.
             if not any(step.get('app') for step in record['steps']):
                 continue
@@ -81,8 +81,10 @@ def has_result_checks(cards: list[dict]) -> bool:
     return any(RESULT_CHECKS.keys() & card.keys() for card in cards)
 
 
-def result_receipt(log: str, tutorial: str, cards: list[dict]) -> None:
-    """Require every authored card in order and every numerical checkpoint once."""
+def result_receipt(
+    log: str, tutorial: str, cards: list[dict], prepared: str | None = None
+) -> None:
+    """Require the full card sequence and every authored result and folder choice once."""
     lesson = re.escape(tutorial)
     visited = re.findall(
         rf'^edi_app --demo: tutorial {lesson} at step (\d+) of (\d+)$', log, re.MULTILINE
@@ -104,90 +106,122 @@ def result_receipt(log: str, tutorial: str, cards: list[dict]) -> None:
     got = re.findall(
         r'^edi_app --demo: (pattern|fit) result verified at step (\d+): (.+)$', log, re.MULTILINE
     )
-    if not expected or got != expected:
+    if got != expected or (not expected and prepared is None):
         raise ValueError(f'{tutorial}: result receipts differ: expected {expected}, got {got}')
+    selections = re.findall(
+        r'^edi_app --demo: prepared project opened at step (\d+): (.+)$', log, re.MULTILINE
+    )
+    if prepared is not None:
+        expected_selections = [
+            (str(step), prepared)
+            for step, card in enumerate(cards, 1)
+            if card.get('check') == f'opened-local:{prepared}'
+        ]
+        if len(expected_selections) != 1 or selections != expected_selections:
+            raise ValueError(f'{tutorial}: the saved project was not opened at its authored card')
+    elif selections:
+        raise ValueError(f'{tutorial}: the App walkthrough opened an unexpected prepared project')
 
 
 def replay_results(output: Path, selected: list[str] | None = None) -> bool:
-    """Run each lesson that declares numerical App checks, with a fresh profile."""
+    """Run lessons with numerical App checks or a saved starting project in a fresh profile."""
     _, records = lesson_pages.load()
     manifest = json.loads((TUTORIALS / 'manifest.json').read_text(encoding='utf-8'))['tutorials']
     positions = {item['id']: index for index, item in enumerate(manifest, 1)}
     if len(positions) != len(manifest):
         raise ValueError('The App walkthrough manifest repeats an ID')
     for lesson in selected or records:
-        cards = lesson_cards(records[lesson])
-        if not has_result_checks(cards):
+        record = records[lesson]
+        cards = lesson_cards(record)
+        if not has_result_checks(cards) and not record['start'].get('prepared'):
             if selected:
-                raise ValueError(f'{lesson}: no numerical App checks are recorded')
+                raise ValueError(f'{lesson}: no App result check or saved project is recorded')
             continue
         tutorial = f'lesson-{lesson}'
-        selector = f'tutorials-{positions[tutorial]:02d}-'
-        folder = output / f'{tutorial}-result-check'
-        folder.mkdir(parents=True, exist_ok=True)
-        executable = os.environ.get('EDI_DOCS_APP') or str(ROOT / 'build/app/app/edi_app')
-        with tempfile.TemporaryDirectory(prefix='profile-', dir=folder) as temp:
-            profile = Path(temp).resolve()
-            runtime = profile / 'runtime'
-            runtime.mkdir(mode=0o700)
-            (profile / 'tmp').mkdir()
-            env = {
-                **os.environ,
-                'XDG_CONFIG_HOME': str(profile / 'config'),
-                'XDG_DATA_HOME': str(profile / 'data'),
-                'XDG_CACHE_HOME': str(profile / 'cache'),
-                'XDG_RUNTIME_DIR': str(runtime),
-                'EDI_DEMO_THEME': 'light',
-                'EDI_DEMO_TUTORIAL_SIZE': '1440x900',
-                'EDI_CAPTURE_WIDTH': '1440',
-                'EDI_CAPTURE_HEIGHT': '900',
-                'EDI_DEMO_CHECK_LESSON_RESULTS': '1',
-                'EDI_TUTORIALS_DIR': str(TUTORIALS),
-            }
-            # The display helper needs a short Unix socket path. Isolate the App's
-            # temporary files after it starts the display.
-            env.pop('TMPDIR', None)
-            env.pop('EDI_DEMO_REPORT_ONLY', None)
-            env.pop('EDI_DEMO_STEP_SHOTS', None)
-            env.pop('EDI_DEMO_TUTORIAL_SHOTS', None)
-            log = folder / 'replay.log'
-            with log.open('wb') as stream:
-                proc = subprocess.Popen(
-                    [
-                        'bash',
-                        '-c',
-                        (
-                            'source tools/ci/app-platform.sh; app_capture_platform docs-lessons '
-                            '|| exit; export TMPDIR="$4"; "$1" --demo "$2" --demo-only "$3"'
-                        ),
-                        '--',
-                        executable,
-                        str(profile / 'frames'),
-                        selector,
-                        str(profile / 'tmp'),
-                    ],
-                    cwd=ROOT,
-                    env=env,
-                    stdout=stream,
-                    stderr=subprocess.STDOUT,
-                    start_new_session=True,
-                )
-                try:
-                    code = proc.wait(timeout=240)
-                except subprocess.TimeoutExpired:
-                    os.killpg(proc.pid, signal.SIGKILL)
-                    proc.wait()
-                    print(f'{tutorial}: App walkthrough timed out; see {log}', file=sys.stderr)
-                    return False
-            if code:
-                print(f'{tutorial}: App walkthrough failed ({code}); see {log}', file=sys.stderr)
-                return False
+        if not replay_lesson_results(output, tutorial, positions[tutorial], record, cards):
+            return False
+    return True
+
+
+def replay_lesson_results(
+    output: Path, tutorial: str, position: int, record: dict, cards: list[dict]
+) -> bool:
+    selector = f'tutorials-{position:02d}-'
+    folder = output / f'{tutorial}-result-check'
+    folder.mkdir(parents=True, exist_ok=True)
+    executable = os.environ.get('EDI_DOCS_APP') or str(ROOT / 'build/app/app/edi_app')
+    with tempfile.TemporaryDirectory(prefix='profile-', dir=folder) as temp:
+        profile = Path(temp).resolve()
+        runtime = profile / 'runtime'
+        runtime.mkdir(mode=0o700)
+        (profile / 'tmp').mkdir()
+        env = {
+            **os.environ,
+            'XDG_CONFIG_HOME': str(profile / 'config'),
+            'XDG_DATA_HOME': str(profile / 'data'),
+            'XDG_CACHE_HOME': str(profile / 'cache'),
+            'XDG_RUNTIME_DIR': str(runtime),
+            'EDI_DEMO_THEME': 'light',
+            'EDI_DEMO_TUTORIAL_SIZE': '1440x900',
+            'EDI_CAPTURE_WIDTH': '1440',
+            'EDI_CAPTURE_HEIGHT': '900',
+            'EDI_DEMO_CHECK_LESSON_RESULTS': '1',
+            'EDI_TUTORIALS_DIR': str(TUTORIALS),
+        }
+        # The display helper needs a short Unix socket path. Isolate the App's
+        # temporary files after it starts the display.
+        env.pop('TMPDIR', None)
+        env.pop('EDI_DEMO_REPORT_ONLY', None)
+        env.pop('EDI_DEMO_STEP_SHOTS', None)
+        env.pop('EDI_DEMO_TUTORIAL_SHOTS', None)
+        env.pop('EDI_DEMO_PREPARED_PROJECT', None)
+        prepared = lesson_pages.prepare_start(record, profile / 'start')
+        if prepared is not None:
+            env['EDI_DEMO_PREPARED_PROJECT'] = str(prepared)
+        log = folder / 'replay.log'
+        with log.open('wb') as stream:
+            proc = subprocess.Popen(
+                [
+                    'bash',
+                    '-c',
+                    (
+                        'source tools/ci/app-platform.sh; app_capture_platform docs-lessons '
+                        '|| exit; export TMPDIR="$4"; "$1" --demo "$2" --demo-only "$3"'
+                    ),
+                    '--',
+                    executable,
+                    str(profile / 'frames'),
+                    selector,
+                    str(profile / 'tmp'),
+                ],
+                cwd=ROOT,
+                env=env,
+                stdout=stream,
+                stderr=subprocess.STDOUT,
+                start_new_session=True,
+            )
             try:
-                result_receipt(log.read_text(encoding='utf-8', errors='replace'), tutorial, cards)
-            except ValueError as exc:
-                print(f'{exc}; see {log}', file=sys.stderr)
+                code = proc.wait(timeout=240)
+            except subprocess.TimeoutExpired:
+                os.killpg(proc.pid, signal.SIGKILL)
+                proc.wait()
+                print(f'{tutorial}: App walkthrough timed out; see {log}', file=sys.stderr)
                 return False
-        print(f'replay_plans: {tutorial} completed {len(cards)} cards and verified its results')
+        if code:
+            print(f'{tutorial}: App walkthrough failed ({code}); see {log}', file=sys.stderr)
+            return False
+        try:
+            result_receipt(
+                log.read_text(encoding='utf-8', errors='replace'),
+                tutorial,
+                cards,
+                prepared.name if prepared is not None else None,
+            )
+        except ValueError as exc:
+            print(f'{exc}; see {log}', file=sys.stderr)
+            return False
+    proof = 'results' if has_result_checks(cards) else 'saved project'
+    print(f'replay_plans: {tutorial} completed {len(cards)} cards and verified its {proof}')
     return True
 
 
