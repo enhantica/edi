@@ -3231,23 +3231,25 @@ NB_MODULE(_edi, m) {
             nb::rv_policy::reference_internal)
         .def_prop_ro(
             "space_group_symop",
+            // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks): the view owns the shared snapshot.
             [](edi::Structure& self) { return SymopView{{&self, stored_geometry(self)}}; },
             nb::keep_alive<0, 1>())
         .def_prop_ro(
             "expanded_atom_sites",
             [](edi::Structure& self) {
                 return ExpandedAtomSitesView{{&self, stored_geometry(self)}};
-            },
+            },  // NOLINT(clang-analyzer-cplusplus.NewDeleteLeaks): the view owns the shared snapshot.
             nb::keep_alive<0, 1>())
         .def_prop_ro(
             "geom_bond",
+            // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks): the view owns the shared snapshot.
             [](edi::Structure& self) { return GeomBondView{{&self, stored_geometry(self)}}; },
             nb::keep_alive<0, 1>())
         .def_prop_ro(
             "expanded_atom_site_moment",
             [](edi::Structure& self) {
                 return ExpandedAtomSiteMomentsView{{&self, stored_geometry(self)}};
-            },
+            },  // NOLINT(clang-analyzer-cplusplus.NewDeleteLeaks): the view owns the shared snapshot.
             nb::keep_alive<0, 1>())
         // The magnetic description besides the moments (edi ADR-0078), read as written: the
         // group's names, the signed operations and centring vectors, the parent group, the
@@ -3366,7 +3368,7 @@ NB_MODULE(_edi, m) {
             "atom_sites_cartn_transform",
             [](edi::Structure& self) {
                 return CartnTransformView{{&self, stored_geometry(self)}};
-            },
+            },  // NOLINT(clang-analyzer-cplusplus.NewDeleteLeaks): the view owns the shared snapshot.
             nb::keep_alive<0, 1>())
         .def(
             "geometry",
