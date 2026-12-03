@@ -2919,6 +2919,7 @@ Popup {
         if (dockedDialog) {
             dockedDialog.tutorialX = NaN;
             dockedDialog.tutorialFooterAtEdge = false;
+            dockedDialog.tutorialLeadingContentAtEdge = false;
             dockedDialog.clearTutorialSpace?.();
         }
         dockedDialog = null;
@@ -3050,7 +3051,7 @@ Popup {
     function makeSpaceBesideDialog(popup, rect, dialogRect, controls, item = null) {
         const owner = panel.dialogOwner(popup) as AppDialog;
         const alreadyDocked = panel.dockedDialog === owner;
-        if (!owner || (alreadyDocked && (!owner.tutorialFooterAtEdge || Number.isFinite(owner.tutorialX))))
+        if (!owner || (alreadyDocked && (!(owner.tutorialFooterAtEdge || owner.tutorialLeadingContentAtEdge) || Number.isFinite(owner.tutorialX))))
             return false;
         const gap = panel.arrowReach - 0.5;
         const margin = 1;
@@ -3087,7 +3088,7 @@ Popup {
                 }
             }
         }
-        if (!Number.isFinite(bestX) && !owner.makeTutorialSpace?.(item, Math.ceil(panel.arrowReach + panel.heightAtWidth(26 * panel.instructionSize))) && !owner.makeTutorialFooterSpace(item))
+        if (!Number.isFinite(bestX) && !owner.makeTutorialSpace?.(item, Math.ceil(panel.arrowReach + panel.heightAtWidth(26 * panel.instructionSize))) && !owner.makeTutorialFooterSpace(item) && !owner.makeTutorialLeadingSpace(item))
             return false;
         if (!alreadyDocked) {
             panel.releaseDockedDialog();

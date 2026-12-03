@@ -3,6 +3,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import QtTest
+import EasyApplication.Gui.Components as EaComponents
 import EasyApplication.Gui.Style as EaStyle
 
 import edi.app
@@ -46,6 +47,34 @@ TestCase {
                     implicitHeight: 190
                 }
             }
+        }
+    }
+
+    Component {
+        id: projectForm
+
+        EaComponents.ProjectDescriptionDialog {
+            showsLocation: false
+        }
+    }
+
+    Component {
+        id: feedbackForm
+
+        FeedbackDialog {
+            roomWidth: window.width
+        }
+    }
+
+    Component {
+        id: footerBoundary
+
+        Item {
+            objectName: "statusBar"
+            z: 1
+            anchors.bottom: parent.bottom
+            width: parent.width
+            height: EaStyle.Sizes.statusBarHeight
         }
     }
 
@@ -290,6 +319,93 @@ TestCase {
         tryCompare(dialog.footer, "rightPadding", originalPadding);
         dialog.close();
         dialog.destroy();
+    }
+
+    function test_dialog_leading_control_has_room_for_a_fixed_arrow_data() {
+        const sizes = [
+            {
+                label: "wide",
+                width: 1440,
+                height: 900
+            },
+            {
+                label: "compact",
+                width: 1024,
+                height: 700
+            }
+        ];
+        const cases = [];
+        for (const size of sizes) {
+            cases.push({
+                tag: "project-" + size.label,
+                width: size.width,
+                height: size.height,
+                form: projectForm,
+                target: "createProject.name",
+                title: "Name the project",
+                text: "Name the project, for example `cosio_2k_no_moments`.",
+                next: "createProject.accept",
+                needsEdge: true
+            }, {
+                tag: "feedback-" + size.label,
+                width: size.width,
+                height: size.height,
+                form: feedbackForm,
+                target: "feedback.cancel",
+                title: "Close the feedback form",
+                text: "Click **Cancel** to close the form without sending a message.",
+                next: "home.documentation",
+                needsEdge: size.label === "compact"
+            });
+        }
+        return cases;
+    }
+
+    function test_dialog_leading_control_has_room_for_a_fixed_arrow(data) {
+        window.width = data.width;
+        window.height = data.height;
+        // The narrow dialog must also clear the status area during a source-loaded replay.
+        const footer = createTemporaryObject(footerBoundary, window.contentItem);
+        verify(footer);
+        const dialog = createTemporaryObject(data.form, window);
+        verify(dialog);
+        dialog.open();
+        tryVerify(() => dialog.opened);
+        const target = findChild(dialog, data.target);
+        verify(target);
+        const padding = dialog.leftPadding;
+        const alignment = dialog.tutorialLeadingContent.x;
+
+        panel.begin({
+            id: "test-leading-control",
+            title: data.title,
+            steps: [
+                {
+                    title: data.title,
+                    text: data.text,
+                    target: data.target,
+                    page: "home",
+                    check: ""
+                },
+                {
+                    title: "Continue the lesson",
+                    text: "Find the next control.",
+                    target: data.next,
+                    page: "home",
+                    check: ""
+                }
+            ]
+        }, false);
+        tryVerify(() => panel.placedTarget === target && panel.paintedArrow()?.tip && panel.coverageProblem() === "", 5000);
+        if (data.needsEdge)
+            verify(dialog.tutorialLeadingContentAtEdge);
+        if (dialog.modal)
+            verify(dialog.z > panel.z);
+        closeTutorial();
+        tryCompare(dialog, "leftPadding", padding);
+        tryCompare(dialog.tutorialLeadingContent, "x", alignment);
+        compare(dialog.tutorialLeadingContentAtEdge, false);
+        dialog.close();
     }
 
     function test_facing_edges_data() {
