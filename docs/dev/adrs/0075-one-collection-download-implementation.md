@@ -119,6 +119,6 @@ prefixed by `lesson-` and ordered by the lesson sections. The site validates the
 the source and notebook contents against each lesson record, and the size and SHA-256 of both files.
 A published notebook takes its setup cell from the verified wheel receipt for that lesson.
 
-The original `tutorials/index.json` serves the historical case IDs and listing order for previously
-installed binaries. The site no longer offers the combined case walkthrough ZIPs as part of the learning
-path. Lesson downloads still use the same example-data collection and the same core checks.
+The original `tutorials/index.json` lists the same lessons for previously installed binaries and
+points to the files in the lesson feed. Public case pages and their bookmarks lead to the relevant
+lesson or guide. The example-data collection continues to serve the case projects and data.

@@ -250,7 +250,8 @@ void AssistantRuntimeTranslator::clearState() {
     identity_ = {};
     skills_.clear();
     models_ = {};
-    models_known_ = false;
+    models_known_ = catalogue_complete_ = false;
+    models_answered_ = false;
     usage_ = {};
     usage_reported_ = false;
     usage_waiting_.clear();
@@ -538,7 +539,10 @@ bool AssistantRuntimeTranslator::answerable(const Waiting& waiting) const {
 
 void AssistantRuntimeTranslator::answerWaiting(const Waiting& waiting) {
     if (waiting.method == QLatin1StringView("account/read")) respond(waiting.id, waiting.method, accountResult());
-    else if (waiting.method == QLatin1StringView("model/list")) respond(waiting.id, waiting.method, modelResult());
+    else if (waiting.method == QLatin1StringView("model/list")) {
+        respond(waiting.id, waiting.method, modelResult());
+        models_answered_ = true;
+    }
     else if (waiting.method == QLatin1StringView("skills/list")) respond(waiting.id, waiting.method, skillResult(waiting.params));
     else openThread(waiting.id, waiting.method, waiting.params);
 }
@@ -609,7 +613,7 @@ QJsonObject AssistantRuntimeTranslator::modelResult() const {
                                 {"defaultReasoningEffort",
                                  defaultEffort.isEmpty() ? QJsonValue(QJsonValue::Null) : QJsonValue(defaultEffort)}});
     }
-    return {{"data", data}, {"nextCursor", QJsonValue::Null}};
+    return {{"data", data}, {"nextCursor", QJsonValue::Null}, {"catalogueComplete", catalogue_complete_}};
 }
 
 QJsonObject AssistantRuntimeTranslator::skillResult(const QJsonObject& params) const {
@@ -726,7 +730,7 @@ bool AssistantRuntimeTranslator::providerSkillsCurrent() const {
 }
 
 bool AssistantRuntimeTranslator::writeInstructions(const QString& text) const {
-    // Claude reads them through --append-system-prompt-file, Copilot from AGENTS.md (ADR-0108 §4, §5).
+    // Claude reads them through --system-prompt-file, which replaces its own prompt; Copilot from AGENTS.md (ADR-0124).
     const QDir workspace(launch_.workspace);
     const auto path = provider_ == AssistantProviderId::Claude
                           ? workspace.filePath(QStringLiteral(".edi/instructions.md"))
@@ -788,7 +792,10 @@ void AssistantRuntimeTranslator::openThread(const QString& id, const QString& me
         refuse(id, method, kRefused, tr("edi's skills changed after they were checked."));
         return;
     }
-    launch_.instructions = assistant_provider_instructions(provider_, string_field(params, "developerInstructions"));
+    // The base text, then the skill bodies, as one document with edi's tool names spelled as this provider calls them:
+    // the provider's own prompt is replaced where it allows (edi ADR-0124 §3).
+    launch_.instructions = assistant_provider_instructions(
+        provider_, string_field(params, "baseInstructions") + string_field(params, "developerInstructions"));
     if (!writeInstructions(launch_.instructions)) {
         refuse(id, method, kRefused, tr("The assistant instructions could not be written."));
         return;
@@ -894,7 +901,8 @@ void AssistantRuntimeTranslator::onSignInFinished(bool success, const QString& m
     identity_ = {};
     skills_.clear();
     models_ = {};
-    models_known_ = false;
+    models_known_ = catalogue_complete_ = false;
+    models_answered_ = false;
     const QPointer<AssistantRuntimeTranslator> self(this);
     const auto scope = generation_;
     bool restarted = false;
@@ -934,10 +942,15 @@ void AssistantRuntimeTranslator::onSignedOut() {
     if (!logout_rpc_.isEmpty()) respond(std::exchange(logout_rpc_, {}), QStringLiteral("account/logout"), {});
 }
 
-void AssistantRuntimeTranslator::onModelsListed(const QJsonArray& models) {
+void AssistantRuntimeTranslator::onModelsListed(const QJsonArray& models, bool catalogueComplete) {
     if (!live_ || failed_) return;
+    const bool changed = models_known_ && (models_ != models || catalogue_complete_ != catalogueComplete);
     models_ = models;
     models_known_ = true;
+    catalogue_complete_ = catalogueComplete;
+    // A provider may change its offered models after edi read them (Copilot's config_option_update): edi's own
+    // notification hands the view model the new list, which it reads as it reads model/list.
+    if (changed && models_answered_) notify(QStringLiteral("edi/models/updated"), modelResult());
     service();
 }
 

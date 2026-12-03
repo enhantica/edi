@@ -54,7 +54,7 @@ class RefusedError(Exception):
 
 def relative(root: str, text: str) -> str:
     """``text`` with the repository root's absolute path made relative."""
-    return text.replace(root, '.')
+    return text.replace(root, '.').replace(root.replace('/', '\\'), '.')
 
 
 def database_entries(root: str, database: str) -> dict[str, list[str]]:
@@ -71,7 +71,8 @@ def database_entries(root: str, database: str) -> dict[str, list[str]]:
         if not all(isinstance(value, str) for value in (command, folder, name)):
             raise RefusedError(f'{path}: an entry without a command, directory and file')
         digest = hashlib.sha256(relative(root, command).encode()).hexdigest()
-        found.setdefault(os.path.normpath(Path(folder, name)), []).append(digest)
+        file = Path(os.path.normpath(Path(folder, name))).as_posix()
+        found.setdefault(file, []).append(digest)
     return found
 
 
@@ -115,9 +116,9 @@ def units(root: str, tool: str, call: str, database: str, files: list[str]) -> l
     for name in files:
         if name not in entries:
             raise RefusedError(f'{name} is not a file of {database}/compile_commands.json')
-        if os.path.commonpath([root, name]) != root:
+        if Path(os.path.commonpath([root, name])).as_posix() != root:
             raise RefusedError(f'{name} is outside the repository')
-        file = os.path.relpath(name, root)
+        file = Path(os.path.relpath(name, root)).as_posix()
         lines += [f'{tool} {call} {database} {file} {digest}' for digest in entries[name]]
     return lines
 
@@ -139,7 +140,7 @@ def processed(
             name = match[1]
         else:
             continue
-        files.add(os.path.normpath(Path(root, name)))
+        files.add(Path(os.path.normpath(Path(root, name))).as_posix())
     if tool == 'cppcheck':
         arguments = {' '.join(given)}
     if len(arguments) > 1:
@@ -173,6 +174,7 @@ def run(args: list[str]) -> list[str]:
 
 def main() -> int:
     """Print one command's lines; exit 1 with the reason if they cannot be read."""
+    sys.stdout.reconfigure(newline='\n')
     try:
         lines = run(sys.argv[1:])
     except RefusedError as error:

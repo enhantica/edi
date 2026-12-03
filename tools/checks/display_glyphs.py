@@ -11,9 +11,10 @@ logs "Failed to create FreeType font engine". Legend marks are drawn shapes, not
 
 The census reads app and core string literals, the app's authored text resources, and display
 names from the linked crysta dictionary. --write regenerates data/display-glyphs.json from those
-sources and the font files. --check also checks the census against both sources and font files.
+sources and the font files. --check also checks the census against both sources and font files
+(edi ADR-0125).
 Each row records the character's source sites, font chain, and the face that has the glyph.
-An icon's TextMetrics or FontMetrics must copy the font from the item drawing the icon.
+An icon measure must use the font from the item drawing it, including an invisible Text measure.
 """
 
 from __future__ import annotations
@@ -40,6 +41,7 @@ SOURCES = [
     ('core/src', ('.cpp', '.hpp')),
     ('core/include', ('.hpp',)),
 ]
+REPORT_SCRIPT = 'data/report/report.js'
 JSON_RESOURCES = (
     'app/examples/metadata.json',
     'app/examples/tags.json',
@@ -122,7 +124,8 @@ CPP_ESCAPE = re.compile(
 )
 ENTITY = re.compile(r'&(?:#[xX][0-9a-fA-F]+|#[0-9]+|[a-zA-Z][a-zA-Z0-9]+);')
 QCHAR = re.compile(r'QChar\(\s*0x([0-9a-fA-F]+)\s*\)')
-METRICS = re.compile(r'\b(?:TextMetrics|FontMetrics)\s*\{')
+METRICS = re.compile(r'\b(?P<kind>TextMetrics|FontMetrics|Text)\s*\{')
+HIDDEN_TEXT = re.compile(r'^\s*(?:visible:\s*false|opacity:\s*0)\s*$', re.MULTILINE)
 COPIED_FONT = re.compile(r'^\s*font:\s*([\w.]+\.font)\s*$', re.MULTILINE)
 
 
@@ -248,24 +251,28 @@ def declarations() -> Iterator[tuple[str, str, str]]:
     """Yield the source sites with non-ASCII text and their drawing fonts."""
     for ch in dictionary_characters():
         yield DICTIONARY_SITE, ch, 'PT Sans'
-    for directory, suffixes in SOURCES:
-        for path in sorted((ROOT / directory).rglob('*')):
-            relative = path.relative_to(ROOT).as_posix()
-            if path.suffix not in suffixes or not path.is_file() or relative in NOT_SHOWN:
-                continue
-            cpp = path.suffix in {'.cpp', '.hpp'}
-            text = strip_comments(path.read_text(encoding='utf-8'), cpp=cpp)
-            strings = (
-                cpp_strings(text)
-                if cpp
-                else (decoded(match[0]) for match in LITERAL.finditer(text))
-            )
-            characters = {ch for string in strings for ch in string}
-            characters |= {chr(int(match[1], 16)) for match in QCHAR.finditer(text)}
-            for ch in characters:
-                if ord(ch) >= 128:
-                    for font in fonts_of(relative, ch):
-                        yield relative, ch, font
+    sources = [ROOT / REPORT_SCRIPT]
+    sources.extend(
+        path
+        for directory, suffixes in SOURCES
+        for path in sorted((ROOT / directory).rglob('*'))
+        if path.suffix in suffixes and path.is_file()
+    )
+    for path in sources:
+        relative = path.relative_to(ROOT).as_posix()
+        if relative in NOT_SHOWN:
+            continue
+        cpp = path.suffix in {'.cpp', '.hpp'}
+        text = strip_comments(path.read_text(encoding='utf-8'), cpp=cpp)
+        strings = (
+            cpp_strings(text) if cpp else (decoded(match[0]) for match in LITERAL.finditer(text))
+        )
+        characters = {ch for string in strings for ch in string}
+        characters |= {chr(int(match[1], 16)) for match in QCHAR.finditer(text)}
+        for ch in characters:
+            if ord(ch) >= 128:
+                for font in fonts_of(relative, ch):
+                    yield relative, ch, font
     resources = [ROOT / path for path in JSON_RESOURCES]
     resources.extend((ROOT / 'app/tutorials').rglob('*.json'))
     for path in resources:
@@ -430,7 +437,7 @@ def block(text: str, start: int) -> str:
 
 
 def icon_metrics() -> list[dict]:
-    """The QML TextMetrics and FontMetrics that measure an icon, and where their font comes from.
+    """The QML objects that measure an icon and the source of their font.
 
     An icon is measured in the font it is drawn in, copied from the drawn item (`font: x.font`); a
     font built from the family alone can resolve another face of it, one without the glyph, and the
@@ -442,6 +449,8 @@ def icon_metrics() -> list[dict]:
         text = strip_comments(path.read_text(encoding='utf-8'))
         for match in METRICS.finditer(text):
             body = block(text, match.start())
+            if match['kind'] == 'Text' and not HIDDEN_TEXT.search(body):
+                continue
             icon = 'iconsFamily' in body or any(
                 0xE000 <= ord(ch) <= 0xF8FF for m in LITERAL.finditer(body) for ch in decoded(m[0])
             )
@@ -473,6 +482,13 @@ def print_font_findings(rows: list[dict], metrics: list[dict]) -> int:
         for row in rows
         if row['drawn_by'] is None
     ]
+    findings.extend(
+        f'{site}: use the PT Sans separator \u203a or words in tutorial text'
+        for row in rows
+        if row['char'] == '→' and row['font'] == 'PT Sans' and row['drawn_by'] != 'PT Sans'
+        for site in row['sites']
+        if site == 'app/qml/Components/TutorialPanel.qml' or site.startswith('app/tutorials/')
+    )
     findings.extend(
         f'{row["site"]}: an icon is measured in a font not copied from the item drawing it'
         for row in metrics

@@ -46,6 +46,7 @@
 #include "edi/edit.hpp"
 #include "edi/edits.hpp"
 #include "edi/fittability.hpp"
+#include "edi/fit_sequence.hpp"
 #include "edi/io.hpp"
 #include "edi/magnetic_cell.hpp"
 #include "edi/model.hpp"
@@ -5973,6 +5974,40 @@ NB_MODULE(_edi, m) {
             "hand-assembled experiment (impossible for a fit-ready load). `should_cancel` is polled between iterations; true, or a "
             "KeyboardInterrupt raised in any callback, stops the fit cleanly with a CANCELLED "
             "result.")
+        .def(
+            "fit_sequence",
+            [](edi::Project& self, const std::optional<nb::dict>& scope, const std::optional<nb::dict>& givens,
+               const std::optional<nb::callable>& on_iteration, const std::optional<nb::callable>& should_cancel) {
+                const auto json = nb::module_::import_("json");
+                const auto text = [&](const std::optional<nb::dict>& value) {
+                    return value ? nb::cast<std::string>(json.attr("dumps")(*value)) : std::string();
+                };
+                const auto options = edi::fit_sequence_options(text(scope), text(givens));
+                std::shared_ptr<nb::callable> it_anchor = make_callback_anchor(on_iteration);
+                std::shared_ptr<nb::callable> cn_anchor = make_callback_anchor(should_cancel);
+                auto cancel = std::make_shared<CancelState>();
+                edi::FitSequenceCallbacks callbacks;
+                callbacks.on_iteration = iteration_trampoline(it_anchor, cancel);
+                callbacks.should_cancel = cancel_trampoline(cn_anchor, cancel);
+                edi::FitSequenceReport report;
+                {
+                    nb::gil_scoped_release release;
+                    report = edi::run_fit_sequence(self, options, callbacks);
+                }
+                nb::object result = json.attr("loads")(edi::fit_sequence_report_json(report));
+                result["table"] = edi::fit_sequence_report_text(report);
+                return result;
+            },
+            "scope"_a = nb::none(), "givens"_a = nb::none(), "on_iteration"_a = nb::none(),
+            "should_cancel"_a = nb::none(),
+            "Runs edi's standard fitting sequence (ADR-0124), the one the assistant runs: fixed stages for the "
+            "project's experiment type, each adding a group of parameters; an absolute correlation above 0.99 undoes the stage "
+            "and refits a smaller set once; physical checks; a hand-back when it cannot go on. `scope` is "
+            "{'experiments': [...]}; `givens` is {'fixed': [...], 'subset': [...], 'anchors': [...], "
+            "'keep_distinct_adp': bool}, parameter paths as fit results name them. Returns the report as a dict, "
+            "with its plain-text table under 'table'. A completed sequence or a hand-back leaves the last accepted "
+            "state on the project; a cancellation or a refusal leaves it unchanged. Raises ValueError for an unknown "
+            "scope member or given.")
         .def(
             "fit_sequential",
             [](edi::Project& self, const std::optional<nb::callable>& on_iteration,

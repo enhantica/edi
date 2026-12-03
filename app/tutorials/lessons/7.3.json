@@ -50,7 +50,7 @@
         },
         {
           "title": "Open the assistant's saved folder",
-          "text": "Choose **Open project folder…**. In the file dialog, select `lbco_ai`, the folder that contains `project.edi`.",
+          "text": "Choose **Open project folder…** and select `lbco_ai`, with `project.edi` directly inside. If your assistant gave you a ZIP, extract it on your computer first.",
           "page": "project",
           "target": "project.load.folder",
           "check": "opened-local:lbco_ai",
@@ -121,7 +121,7 @@
         },
         {
           "title": "Compare the measured data",
-          "text": "**Measured data** has 3098 points. Run the Python or command-line verifier in this step on `lbco_ai` to compare all 3098 rows with the reference, including each intensity and its uncertainty. The row count alone cannot show whether a measurement changed.",
+          "text": "**Measured data** has 3098 points. For the [Python check](https://easydiffraction.org/python/tutorials/lessons/7.3/#step-07), use the full path to `lbco_ai` on your computer. On the Web App, use the folder you selected with **Open project folder…**. On desktop, copy the path from **Location**. Check that the folder contains `project.edi`.",
           "page": "experiment",
           "target": "data.list",
           "tab": "info"

@@ -4802,6 +4802,9 @@ bool DemoDriver::tutorial_fit_check(QObject* panel, int step) {
                 QObject* popup = item->parent();
                 if (chooses || popup == nullptr || !popup->inherits("QQuickMenu") || !popup->property("opened").toBool()) continue;
                 const QQuickItem* target = current.target.isEmpty() ? nullptr : find(current.target, true);
+                if (const auto* shown = panel->property("placedTarget").value<QQuickItem*>();
+                    shown != nullptr && shown->objectName() == current.target + QStringLiteral(".overflow"))
+                    target = shown;
                 if (target != nullptr && item->isAncestorOf(target)) continue;
                 problems << QStringLiteral("a menu (%1) is still open")
                                 .arg(popup->objectName().isEmpty() ? QString::fromLatin1(popup->metaObject()->className()) : popup->objectName());
@@ -5101,6 +5104,10 @@ void DemoDriver::tutorial_next_then(const std::function<void()>& next, int step,
             const auto measured = panel->property("inspectedControls").toString();
             std::fprintf(stderr, "edi_app --demo: card-protected %s %d %s\n", qPrintable(id), now + 1 - first,
                          qPrintable(measured));
+            const auto clamp = panel->property("inspectedArrowClamp").toString();
+            if (!clamp.isEmpty())
+                std::fprintf(stderr, "edi_app --demo: card-arrow-clamped %s %d %s\n", qPrintable(id), now + 1 - first,
+                             qPrintable(clamp));
         }
         // Next-only replay measures geometry but cannot exercise real account or outside assistant actions.
         const bool needs_assistant = id.startsWith(QLatin1String("lesson-7."));
@@ -5138,7 +5145,7 @@ void DemoDriver::tutorial_next_then(const std::function<void()>& next, int step,
         shot_step_ = now;
     }
     if (!tutorial_fit_check(panel, now)) return;
-    const QString prepared = check_results ? qEnvironmentVariable("EDI_DEMO_PREPARED_PROJECT") : QString{};
+    const QString prepared = qEnvironmentVariable("EDI_DEMO_PREPARED_PROJECT");
     if (!prepared.isEmpty() && shown.check.startsWith(QLatin1String("opened-local:"))) {
         const QFileInfo folder(prepared);
         const QString name = shown.check.mid(13);
@@ -5157,15 +5164,18 @@ void DemoDriver::tutorial_next_then(const std::function<void()>& next, int step,
             auto* session = engine != nullptr ? engine->singletonInstance<Session*>("edi.app", "Session") : nullptr;
             const QVariant run = panel->property("run");
             const double generation = session != nullptr ? session->projectGeneration() : -1;
+            QVariant opened;
             // The learner's click opens the real chooser. Supply its recorded selection through
             // the same acceptance path and require a new project before claiming success.
             if (session == nullptr || chooser->property("tutorialRun") != run ||
                 !QMetaObject::invokeMethod(chooser, "close") ||
                 !QMetaObject::invokeMethod(&window_, "openChosenProject",
+                                           Q_RETURN_ARG(QVariant, opened),
                                            Q_ARG(QVariant, QVariant(QUrl::fromLocalFile(prepared))),
                                            Q_ARG(QVariant, run), Q_ARG(QVariant, QVariant(false))) ||
-                session->projectGeneration() <= generation) {
-                fail(QStringLiteral("%1: the chooser did not open the saved project").arg(shown.title));
+                !opened.toBool() || session->projectGeneration() <= generation ||
+                session->openedProjectLocation() != folder.canonicalFilePath()) {
+                fail(QStringLiteral("%1: the chooser did not open the project at %2").arg(shown.title, prepared));
                 return;
             }
             std::fprintf(stderr, "edi_app --demo: prepared project opened at step %d: %s\n",

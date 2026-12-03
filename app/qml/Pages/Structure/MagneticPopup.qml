@@ -406,23 +406,23 @@ AppDialog {
                     // Each entry: the number, the icon in the structure's colour, then the name and space group, which
                     // alone is cut in the middle when the list is at its width, and then shows whole on hover.
                     readonly property real entryGap: Math.round(EaStyle.Sizes.fontPixelSize * 0.5)
-                    widestEntryRoom: Math.max(0, ...popup.crystals.map(c => structureNumbers.advanceWidth(String(c.index + 1)) + entryGap + structureIcons.advanceWidth(structureIconGlyph.text) + entryGap + structureNumbers.advanceWidth(line(c))))
+                    widestEntryRoom: Math.max(0, ...popup.crystals.map(c => structureNumbers.advanceWidth(String(c.index + 1)) + entryGap + structureIcons.advanceWidth(structureIconStyle.glyph) + entryGap + structureNumbers.advanceWidth(line(c))))
                     FontMetrics {
                         id: structureNumbers
                         font: structureChoice.font
                     }
-                    // The entries' icon, drawn here once unseen so that the measure below and every entry share its
-                    // font (tools/checks/display_glyphs.py: an icon is measured in the font of an item drawing it).
-                    Text {
-                        id: structureIconGlyph
-                        visible: false
-                        font.family: EaStyle.Fonts.iconsFamily
-                        font.pixelSize: structureChoice.font.pixelSize
-                        text: "layer-group"
+                    // Measure and draw each entry's icon with the same font.
+                    QtObject {
+                        id: structureIconStyle
+                        readonly property font font: Qt.font({
+                            family: EaStyle.Fonts.iconsFamily,
+                            pixelSize: structureChoice.font.pixelSize
+                        })
+                        readonly property string glyph: "layer-group"
                     }
                     FontMetrics {
                         id: structureIcons
-                        font: structureIconGlyph.font
+                        font: structureIconStyle.font
                     }
                     delegate: EaElements.MenuItem {
                         id: structureEntry
@@ -446,9 +446,9 @@ AppDialog {
                                 id: structureIcon
                                 x: structureNumber.width + structureChoice.entryGap
                                 anchors.verticalCenter: parent.verticalCenter
-                                font: structureIconGlyph.font
+                                font: structureIconStyle.font
                                 color: structureEntry.crystal === undefined ? "transparent" : AppColors.structure(structureEntry.crystal.index)
-                                text: "layer-group"
+                                text: structureIconStyle.glyph
                             }
                             EaElements.Label {
                                 id: structureName

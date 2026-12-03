@@ -30,6 +30,10 @@ from tests.integration.py.test_e09_t75_native_workflow import (
 ROOT = Path(__file__).resolve().parents[3]
 
 
+def browser_build_key(jobs):
+    return 'build-webassembly' if 'build-webassembly' in jobs else 'app-wasm'
+
+
 def test_platform_cores_wait_only_for_their_own_native_build():
     jobs = ci_jobs(yaml.safe_load((ROOT / '.github/workflows/ci.yml').read_text())['jobs'])
     if public_profile(jobs):
@@ -58,17 +62,18 @@ def test_platform_cores_wait_only_for_their_own_native_build():
 def test_full_ci_consumers_run_on_every_event_and_only_skip_core_only_repairs(tmp_path):
     jobs = ci_jobs(yaml.safe_load((ROOT / '.github/workflows/ci.yml').read_text())['jobs'])
     public = public_profile(jobs)
+    browser_build = browser_build_key(jobs)
     for event, base in CI_ROUTES:
         for release in (False, True) if event == 'workflow_dispatch' else (False,):
             route = ci_route(jobs, event, base)
             route['bindings']['inputs.release'] = release
             states = {'changes': 'success'}
-            downstream = ['lint', 'audit', 'notebooks', 'docs', 'app-wasm']
+            downstream = ['lint', 'audit', 'notebooks', 'docs', browser_build]
             if not public:
                 downstream.extend(('cli-python', 'app'))
             for key in downstream:
                 assert active(jobs[key], event, **route, states=states) == (
-                    not public or key != 'app-wasm' or event != 'pull_request'
+                    not public or key != browser_build or event != 'pull_request'
                 ), 'Round consumers report on every event and unchanged PRs skip WebAssembly'
                 assert not active(jobs[key], event, **route, states=states, core_only=True), (
                     'Explicitly requested core-only repair skips downstream consumers'
@@ -112,7 +117,7 @@ def assert_combined_jobs_skip_app_in_core_only_repair(jobs, tmp_path):
         assert not active(
             build,
             'workflow_dispatch',
-            outputs={('inputs', 'run'): 'false'},
+            outputs={('inputs', 'run'): 'false', ('build', 'outcome'): 'success'},
             bindings={'runner.os': jobs[name]['env']['APP_PLATFORM']},
         ), 'The Unix platform cannot build the app during a core-only repair'
     windows = jobs['build-windows']['steps']
@@ -187,7 +192,7 @@ def test_pages_visibility_and_webapp_default_retention_follow_the_public_profile
         )
     uploads = [
         step
-        for step in jobs['app-wasm']['steps']
+        for step in jobs[browser_build_key(jobs)]['steps']
         if artifact_options(step).get('name') == 'edi-webapp'
     ]
     assert len(uploads) == 1 and 'retention-days' not in uploads[0]['with'], (
@@ -256,15 +261,24 @@ def assert_core_failure_reporting(core):
             'the red-run control must reach both real event-selected core test groups'
         )
         assert 'if' not in required[0], 'The core tier retains its full event-selected scope'
-    assert not any(step.get('continue-on-error') for step in core['steps']), (
-        'core commands must propagate failures rather than convert or skip a red result'
-    )
+    optional = [step for step in core['steps'] if step.get('continue-on-error')]
+    assert len(optional) <= 1 and all(
+        step.get('name') == 'Check assistant UI witnesses after app artifact transfer'
+        and './build/app/app/edi_assistant_ui_tests' in step.get('run', '')
+        for step in optional
+    ), 'core commands must propagate failures rather than convert or skip a red result'
+    if optional:
+        assert any(
+            'app-test-assistant-ui' in step.get('run', '') and not step.get('continue-on-error')
+            for step in core['steps']
+        ), 'The transfer witness leaves the required assistant UI suite in path'
 
 
 @pytest.mark.parametrize('event', ['pull_request', 'push', 'schedule', 'workflow_dispatch'])
 @pytest.mark.parametrize('upstream', ['success', 'failure', 'skipped'])
 def test_later_jobs_report_after_core_and_native_results(event, upstream):
     jobs = ci_jobs(yaml.safe_load((ROOT / '.github/workflows/ci.yml').read_text())['jobs'])
+    browser_build = browser_build_key(jobs)
     bases = ('dev', 'main') if event == 'pull_request' else ('',)
     for base in bases:
         desktop = set(APP_JOBS.values())
@@ -280,14 +294,14 @@ def test_later_jobs_report_after_core_and_native_results(event, upstream):
                 'audit',
                 'notebooks',
                 'docs',
-                'app-wasm',
+                browser_build,
                 *SYSTEM_JOBS.values(),
                 *APP_JOBS.values(),
             ):
                 expected = not (
                     (name in SYSTEM_JOBS.values() and event != 'schedule' and not release)
                     or (base == 'dev' and name in desktop - {'build-linux'})
-                    or (name == 'app-wasm' and event == 'pull_request')
+                    or (name == browser_build and event == 'pull_request')
                 )
                 assert active(jobs[name], event, states=states, **route) == expected, (
                     'Desktop jobs and later checks keep reporting after unrelated failures'
@@ -307,7 +321,7 @@ def test_reporting_keeps_source_cancellation_and_repair_boundaries(event, block)
     }
     if block.startswith('changes-'):
         states['changes'] = 'failure' if block == 'changes-failed' else 'skipped'
-    for name in ['audit', 'notebooks', 'docs', 'app-wasm']:
+    for name in ['audit', 'notebooks', 'docs', browser_build_key(jobs)]:
         assert not active(
             jobs[name],
             event,
@@ -335,30 +349,38 @@ def test_newer_heads_still_cancel_superseded_runs():
     tests = yaml.safe_load((workflows / 'ci.yml').read_text())['concurrency']
     installers = yaml.safe_load((workflows / 'installers.yml').read_text())['concurrency']
     shared = 'edi-main-push-and-release'
-    release = 'inputs.prepare_preview_release || inputs.release_plan_run'
-    assert tests == {
+    release = (
+        "inputs.verify_published_preview == '' && "
+        '(inputs.prepare_preview_release || inputs.release_plan_run)'
+    )
+    assert {key: ' '.join(value.split()) for key, value in tests.items()} == {
         'group': (
-            f"${{{{ github.event_name == 'push' && '{shared}' || "
+            "${{ github.event_name == 'push' && "
+            f"(github.ref == 'refs/heads/main' && '{shared}' || "
+            "format('edi-push-{0}', github.ref))"
+            ' || '
             "format('{0}-{1}-{2}', github.workflow, github.event.pull_request.number || "
             'github.ref, github.event.schedule) }}'
         ),
-        'cancel-in-progress': "${{ github.event_name != 'push' }}",
-        'queue': "${{ github.event_name == 'push' && 'max' || 'single' }}",
-    }, (
-        'Main-push Tests retain running and queued work; other Tests supersede only '
-        'within the same workflow, PR or ref, and schedule'
-    )
+        'cancel-in-progress': (
+            "${{ github.event_name != 'push' || github.ref == 'refs/heads/dev' }}"
+        ),
+        'queue': (
+            "${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && "
+            "'max' || 'single' }}"
+        ),
+    }, 'Main pushes retain the shared release queue and dev pushes supersede only within dev'
     assert installers == {
         'group': (
-            f"${{{{ ({release}) && '{shared}' || "
+            f"${{{{ {release} && '{shared}' || "
             "format('desktop-installers-{0}', github.event_name == 'push' && "
             'github.ref || github.run_id) }}'
         ),
         'cancel-in-progress': "${{ github.event_name == 'push' }}",
-        'queue': f"${{{{ ({release}) && 'max' || 'single' }}}}",
+        'queue': f"${{{{ {release} && 'max' || 'single' }}}}",
     }, (
-        'Both release entry points share the multi-run Tests queue; ordinary installer '
-        'pushes still supersede by ref and other installer runs keep their own group'
+        'Publication shares the main Tests queue, preview verification has its own group, '
+        'and ordinary installer pushes still supersede by ref'
     )
 
 
@@ -466,7 +488,8 @@ def test_condition_observer_distinguishes_implicit_success_and_reporting(state):
 
 @pytest.mark.parametrize('changed', [False, True])
 def test_browser_source_changes_are_qualified_on_trusted_pull_requests(changed):
-    job = yaml.safe_load((ROOT / '.github/workflows/ci.yml').read_text())['jobs']['app-wasm']
+    jobs = yaml.safe_load((ROOT / '.github/workflows/ci.yml').read_text())['jobs']
+    job = jobs[browser_build_key(jobs)]
     states = {'changes': 'success'}
     assert active(job, 'pull_request', states=states, wasm_build=changed) == changed, (
         'Browser source changes are qualified on trusted pull requests.'

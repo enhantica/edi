@@ -32,6 +32,7 @@ PACKAGE = load('tools/installer/package.py')
 
 
 def replay_install_choices(*flags):
+    template = (ROOT / 'tools/installer/Installer.qs').read_text(encoding='utf-8')
     return subprocess.run(
         [
             'node',
@@ -39,6 +40,7 @@ def replay_install_choices(*flags):
             str(ROOT / 'tools/installer'),
             *flags,
         ],
+        input=PACKAGE.with_update_channel_settings(template),
         check=False,
         capture_output=True,
         text=True,

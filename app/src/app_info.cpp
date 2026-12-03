@@ -42,7 +42,6 @@
 #ifndef Q_OS_WASM
 #include <QProcess>
 #endif
-#include <QSettings>
 #include "../../core/src/windows_sdk.hpp"
 #include <QImage>
 #include <QDir>
@@ -321,25 +320,31 @@ bool ApplicationInfo::eventFilter(QObject* watched, QEvent* event) {
 bool ApplicationInfo::assistantAvailable() const { return assistant_available_; }
 bool ApplicationInfo::assistantBuilt() const { return EDI_APP_ASSISTANT != 0; }
 
-bool ApplicationInfo::reducedMotion() const {
-    static const bool reduced = [] {
-#if defined(Q_OS_WASM)
-        return emscripten::val::global("window")
-            .call<emscripten::val>("matchMedia", std::string("(prefers-reduced-motion: reduce)"))["matches"]
-            .as<bool>();
-#elif defined(Q_OS_MACOS)
-        return QSettings(QStringLiteral("com.apple.universalaccess"), QSettings::NativeFormat).value(QStringLiteral("reduceMotion")).toBool();
-#elif defined(Q_OS_WIN)
-        BOOL animate = TRUE;
-        return SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &animate, 0) && !animate;
-#else
-        // GNOME's switch; elsewhere there is no common one.
-        QProcess gsettings;
-        gsettings.start(QStringLiteral("gsettings"), {QStringLiteral("get"), QStringLiteral("org.gnome.desktop.interface"), QStringLiteral("enable-animations")});
-        return gsettings.waitForFinished(500) && gsettings.exitCode() == 0 && gsettings.readAllStandardOutput().trimmed() == "false";
+#if defined(Q_OS_MACOS)
+bool macosReducedMotion();
 #endif
-    }();
-    return reduced;
+
+bool ApplicationInfo::reducedMotion() const {
+#if defined(Q_OS_WASM)
+    return emscripten::val::global("window")
+        .call<emscripten::val>("matchMedia", std::string("(prefers-reduced-motion: reduce)"))["matches"]
+        .as<bool>();
+#elif defined(Q_OS_MACOS)
+    return macosReducedMotion();
+#elif defined(Q_OS_WIN)
+    BOOL animate = TRUE;
+    return SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &animate, 0) && !animate;
+#else
+    // GNOME's switch; elsewhere there is no common one.
+    QProcess gsettings;
+    gsettings.start(QStringLiteral("gsettings"), {QStringLiteral("get"), QStringLiteral("org.gnome.desktop.interface"), QStringLiteral("enable-animations")});
+    if (!gsettings.waitForFinished(500)) {
+        gsettings.kill();
+        gsettings.waitForFinished();
+        return false;
+    }
+    return gsettings.exitCode() == 0 && gsettings.readAllStandardOutput().trimmed() == "false";
+#endif
 }
 
 QString ApplicationInfo::assistantUnavailableReason() const {
@@ -2888,7 +2893,33 @@ void ApplicationInfo::panelResumeConsentSend() const {
         if (consentFieldEquals(f, component, "consentSend", intent)) panelUsageMemberCall(f, component, "retireConsentSend");
         return;
     }
-    if (!panelUsageTruth(panelUsageRead(f, intent, "approved")) || !panelUsageReady(f)) return;
+    if (!panelUsageTruth(panelUsageRead(f, intent, "approved"))) {
+        const auto host = panelUsageRead(f, intent, "workHost");
+        if (!host.isString() || host.toString().isEmpty() || !panelUsageReady(f)) return;
+        if (!panelUsageTruth(panelUsageRead(f, original, "connected")) ||
+            !panelUsageTruth(panelUsageRead(f, original, "draftAdmissionReady")) ||
+            !consentFieldEquals(f, original, "state", QJSValue(QStringLiteral("idle"))) ||
+            panelUsageTruth(panelUsageRead(f, original, "canCancel")) || !panelUsageReady(f)) return;
+        if (!consentFieldEquals(f, original, "workAccountHost", host)) {
+            if (consentFieldEquals(f, component, "consentSend", intent)) panelUsageMemberCall(f, component, "retireConsentSend");
+            return;
+        }
+        if (!consentPanelOwner(f, component, draft, original) || !consentFieldEquals(f, component, "consentSend", intent)) return;
+        assistantMemberWrite(f, intent, "submitting", QJSValue(true));
+        const auto identity = panelUsageRead(f, intent, "context");
+        const auto result = panelUsageMemberCall(f, original, "acceptWorkAccountSend", {identity});
+        if (!consentPanelOwner(f, component, draft, original) || !consentFieldEquals(f, component, "consentSend", intent)) return;
+        assistantMemberWrite(f, intent, "submitting", QJSValue(false));
+        if (result.strictlyEquals(QJSValue(QStringLiteral("waiting")))) return;
+        if (!result.strictlyEquals(QJSValue(QStringLiteral("approved")))) {
+            panelUsageMemberCall(f, component, "retireConsentSend");
+            return;
+        }
+        const auto offer = panelUsageRead(f, intent, "offer");
+        panelContextApproved(offer);
+        return;
+    }
+    if (!panelUsageReady(f)) return;
     const auto required = panelUsageRead(f, original, "contextConsentRequired");
     if (!consentPanelOwner(f, component, draft, original)) return;
     const auto stillOwned = panelUsageMemberCall(f, component, "ownsConsentSend", {intent});
@@ -3121,6 +3152,8 @@ void ApplicationInfo::panelContextApprovalRequested(const QJSValue& text) const 
     panelUsageWrite(f, literal.value, "draft", captured);
     for (const char* field : {"context", "model", "effort"}) panelUsageWrite(f, literal.value, field, panelUsageRead(f, captured, field));
     panelUsageWrite(f, literal.value, "offer", offer);
+    const auto workHost = panelUsageRead(f, original, "workAccountHost");
+    panelUsageWrite(f, literal.value, "workHost", workHost);
     panelUsageWrite(f, literal.value, "approved", QJSValue(false));
     panelUsageWrite(f, literal.value, "submitting", QJSValue(false));
     const auto intent = panelUsageComplete(f, literal);
@@ -3131,7 +3164,8 @@ void ApplicationInfo::panelContextApprovalRequested(const QJSValue& text) const 
     const auto stillOwned = panelUsageMemberCall(f, component, "ownsConsentSend", {intent});
     if (!consentPanelOwner(f, component, draft, original) || !consentQtObject(f, dialog)
         || !consentFieldEquals(f, dialog, "approvalOwner", offer) || !panelUsageTruth(stillOwned)) return;
-    panelUsageMemberCall(f, dialog, "presentOffer", {offer});
+    if (workHost.isString() && !workHost.toString().isEmpty()) panelUsageMemberCall(f, component, "scheduleConsentSend");
+    else panelUsageMemberCall(f, dialog, "presentOffer", {offer});
 }
 void ApplicationInfo::connectionUpdateAcceptButton() const {
     const auto f = panelUsageEngine(this);
@@ -3750,7 +3784,7 @@ void ApplicationInfo::prepareProjectSaveChoice() const {
     disk = panelUsageContextRead(frame, "diskWritable");
     panelUsageContextWrite(frame, "copy", QJSValue(!panelUsageTruth(disk)));
 }
-void ApplicationInfo::acceptProjectSaveChoice() const {
+void ApplicationInfo::acceptProjectSaveChoice(const QJSValue& tutorialOwnsSave, const QString& tutorialDownloadName) const {
     const auto frame = panelUsageEngine(this);
     const auto intent = assistantContextField(frame, "window", "assistantSaveIntent");
     if (!intent.strictlyEquals(QJSValue(QString{})) && !panelUsageTruth(assistantContextField(frame, "WebFiles", "available"))) {
@@ -3763,7 +3797,10 @@ void ApplicationInfo::acceptProjectSaveChoice() const {
         projectInvoke(frame, "AppState", "saveAsFinished", {QJSValue(panelUsageTruth(saved))});
         return;
     }
-    if (!panelUsageTruth(panelUsageContextRead(frame, "diskWritable"))) { projectInvoke(frame, "Session", "downloadWebProject"); return; }
+    if (!panelUsageTruth(panelUsageContextRead(frame, "diskWritable"))) {
+        projectInvoke(frame, "Session", "downloadWebProject", {tutorialOwnsSave, QJSValue(tutorialDownloadName)});
+        return;
+    }
     if (panelUsageTruth(assistantContextField(frame, "WebFiles", "available"))) {
         const auto zip = panelUsageContextRead(frame, "zip");
         const auto copy = panelUsageContextRead(frame, "copy");
@@ -3772,7 +3809,8 @@ void ApplicationInfo::acceptProjectSaveChoice() const {
             projectInvoke(frame, "AppState", "requestUntitledSave");
             return;
         }
-        projectInvoke(frame, "Session", "saveWebProjectAs", {QJSValue(panelUsageTruth(zip) ? QStringLiteral("zip") : QStringLiteral("folder")), copy});
+        projectInvoke(frame, "Session", "saveWebProjectAs",
+                      {QJSValue(panelUsageTruth(zip) ? QStringLiteral("zip") : QStringLiteral("folder")), copy, tutorialOwnsSave});
         return;
     }
     const bool zip = panelUsageTruth(panelUsageContextRead(frame, "zip"));

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include <QtTest/QtTest>
+#include <QCryptographicHash>
 #include <QFile>
 #include <QJsonArray>
 #include <QPointer>
@@ -15,8 +16,11 @@
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QSignalSpy>
+#include <QStandardPaths>
 #include <QTemporaryDir>
+#include <QTimer>
 #include <QtQml/qqmlextensionplugin.h>
+#include <cstdlib>
 
 #include "desktop_updates.hpp"
 #include "engine_setup.hpp"
@@ -301,6 +305,67 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(!updates.toolOpen(), 5000);
     }
 #endif
+    void toolOwnershipSurvivesLauncherExit_data() {
+        QTest::addColumn<bool>("interrupt");
+        QTest::newRow("interrupted-before-receipt") << true;
+        QTest::newRow("receipt-path-unwritable") << false;
+    }
+    void toolOwnershipSurvivesLauncherExit() {
+        QFETCH(bool, interrupt);
+        QTemporaryDir temp;
+        QVERIFY(temp.isValid());
+#ifdef Q_OS_WIN
+        const auto executable = temp.filePath("MaintenanceToolFixture.exe");
+        QVERIFY(QFile::copy(QCoreApplication::applicationFilePath(), executable));
+#else
+        const auto executable = temp.filePath("MaintenanceToolFixture");
+        QFile script(executable);
+        QVERIFY(script.open(QIODevice::WriteOnly));
+        script.write("#!/bin/sh\necho started >> started.txt\n"
+                     "while [ -d \"$PWD\" ] && [ ! -e stop ]; do sleep 0.05; done\n");
+        script.close();
+        QVERIFY(script.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+#endif
+        auto key = QDir::cleanPath(QFileInfo(executable).absoluteFilePath());
+#ifdef Q_OS_WIN
+        key = key.toCaseFolded();
+#endif
+        const auto digest = QCryptographicHash::hash(key.toUtf8(), QCryptographicHash::Sha256).toHex();
+        const auto receipt = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) +
+                             QStringLiteral("/maintenance-runs/") + QString::fromLatin1(digest);
+        if (!interrupt) QVERIFY(QDir().mkpath(receipt));
+
+        QProcess launcher;
+        launcher.start(QCoreApplication::applicationFilePath(),
+                       {QStringLiteral("--launch-tool-fixture"), executable,
+                        interrupt ? QStringLiteral("interrupt") : QStringLiteral("normal")});
+        QVERIFY(launcher.waitForFinished(5000));
+        QCOMPARE(launcher.exitStatus(), QProcess::NormalExit);
+        QCOMPARE(launcher.exitCode(), interrupt ? 73 : 0);
+        QVERIFY(!QFileInfo(receipt).isFile());
+
+        const auto starts = [&temp] {
+            QFile file(temp.filePath("started.txt"));
+            return file.open(QIODevice::ReadOnly) ? file.readAll().count('\n') : 0;
+        };
+        edi_app::DesktopUpdates reopened("26.18", executable, {}, false);
+        QVERIFY(reopened.toolOpen());
+        QVERIFY(!reopened.startMaintenance());
+        QCOMPARE(reopened.status(), "The Maintenance Tool is already open.");
+        QTRY_COMPARE_WITH_TIMEOUT(starts(), 1, 3000);
+
+        const auto stop = temp.filePath("stop");
+        QVERIFY(QFile(stop).open(QIODevice::WriteOnly));
+        QTRY_VERIFY_WITH_TIMEOUT(!reopened.toolOpen(), 5000);
+        QVERIFY(QFile::remove(stop));
+        QVERIFY(reopened.startMaintenance());
+        QTRY_COMPARE_WITH_TIMEOUT(starts(), 2, 3000);
+        QVERIFY(QFile(stop).open(QIODevice::WriteOnly));
+        QTRY_VERIFY_WITH_TIMEOUT(!reopened.toolOpen(), 5000);
+        if (!interrupt) QVERIFY(QDir().rmdir(receipt));
+        QFile::remove(receipt + QStringLiteral(".launch"));
+        QFile::remove(receipt + QStringLiteral(".owner"));
+    }
     void windowsStagingIsLeftToTheUpdate() {
         // Windows keeps its staged tool in maintenancetool/, as on edi main (ADR-0109 decision 9), and an update may
         // need it from unpacking until the Framework writes the tool from it, whatever its bytes: the app touches none.
@@ -503,6 +568,30 @@ private slots:
 };
 
 int main(int argc, char** argv) {
+    if (argc == 4 && qstrcmp(argv[1], "--launch-tool-fixture") == 0) {
+        QCoreApplication app(argc, argv);
+        edi_app::DesktopUpdates updates("26.18", app.arguments().at(2), {}, false);
+        if (app.arguments().at(3) == "interrupt") {
+            // This signal used to run after detach and before the PID receipt was written.
+            QObject::connect(&updates, &edi_app::DesktopUpdates::toolOpenChanged, &updates, [] { std::_Exit(73); });
+        }
+        return updates.startMaintenance() ? 0 : 1;
+    }
+#ifdef Q_OS_WIN
+    if (QFileInfo(QString::fromLocal8Bit(argv[0])).baseName() == "MaintenanceToolFixture") {
+        QCoreApplication app(argc, argv);
+        QFile started("started.txt");
+        if (!started.open(QIODevice::Append) || started.write("started\n") != 8) return 1;
+        started.close();
+        QTimer stop;
+        QObject::connect(&stop, &QTimer::timeout, &app, [&app] {
+            if (QFileInfo::exists("stop")) app.quit();
+        });
+        stop.start(50);
+        QTimer::singleShot(10000, &app, &QCoreApplication::quit);
+        return app.exec();
+    }
+#endif
     QGuiApplication app(argc, argv);
     edi_app::use_fresh_settings();
     DesktopUpdateTests test;
