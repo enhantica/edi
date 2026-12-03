@@ -823,6 +823,11 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: python3 tools/ci/run_report.py --platform "$APP_PLATFORM" --ran 'Run all CLI lessons and their declared result checks'
+      - name: Fast replay of the documentation walkthroughs
+        if: ${{ !cancelled() && env.APP_PLATFORM == 'Linux' && inputs.core_only != true && steps.inputs.outputs.run == 'true' }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 tools/ci/run_report.py --platform "$APP_PLATFORM" --ran 'Fast replay of the documentation walkthroughs'
       - name: qmllint over edi's QML (zero warnings)
         if: ${{ !cancelled() && env.APP_PLATFORM != 'Windows' }}
         env:
