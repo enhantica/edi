@@ -36,7 +36,8 @@ FAMILIES = {
 }
 UNITS = 1024
 ASCENT = 896
-ROCKET_SPAN = 812  # Visible size of the approved Start glyph, in font units.
+ROCKET_HEIGHT = 812  # Visible height of the approved Start glyph, in font units.
+MAX_GLYPH_WIDTH = UNITS * 23 / 24
 DESCENT = ASCENT - UNITS
 SVG_TAG = '{http://www.w3.org/2000/svg}'
 TOKEN = re.compile(r'[a-z0-9]+(?:-[a-z0-9]+)*')
@@ -81,13 +82,10 @@ def outline(file: Path) -> Glyph:
 def centered_transform(bounds: tuple[float, float, float, float], file: Path) -> tuple[float, ...]:
     """Place the visible outline in the same optical space as the Start rocket."""
     left, top, right, bottom = bounds
-    long_side = max(right - left, bottom - top)
-    short_side = min(right - left, bottom - top)
-    if short_side <= 0:
+    width, height = right - left, bottom - top
+    if min(width, height) <= 0:
         raise ValueError(f'{file}: the font has a degenerate outline')
-    # Wide and tall icons can extend a little farther to balance their smaller footprint.
-    span = ROCKET_SPAN * (1 + 0.1 * (1 - short_side / long_side))
-    scale = span / long_side
+    scale = min(ROCKET_HEIGHT / height, MAX_GLYPH_WIDTH / width)
     dx = (UNITS - (left + right) * scale) / 2
     dy = ASCENT - (UNITS - (top + bottom) * scale) / 2
     return scale, 0, 0, -scale, dx, dy

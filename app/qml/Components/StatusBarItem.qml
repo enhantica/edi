@@ -56,6 +56,7 @@ Control {
 
         EaElements.Label {
             id: iconLabel
+            anchors.verticalCenter: parent.verticalCenter
             height: font.pixelSize
             verticalAlignment: Text.AlignVCenter
             readonly property var resolvedIcon: EaStyle.Fonts.icon(control.keyIcon)
@@ -71,6 +72,7 @@ Control {
         EaElements.Label {
             id: keyLabel
             visible: control.showKey
+            anchors.verticalCenter: parent.verticalCenter
             height: font.pixelSize
             verticalAlignment: Text.AlignVCenter
             font.family: control.font.family
@@ -84,6 +86,7 @@ Control {
         EaElements.Label {
             id: valueLabel
             objectName: "statusBar.value"
+            anchors.verticalCenter: parent.verticalCenter
             height: font.pixelSize
             verticalAlignment: Text.AlignVCenter
             font.family: control.font.family

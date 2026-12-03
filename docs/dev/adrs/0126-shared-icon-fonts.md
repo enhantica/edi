@@ -22,10 +22,15 @@ Zensical supplies the SVG container for layout, and its text uses a WOFF2
 font. A drawing change and font rebuild do not require changes to the site
 markup, stylesheet or QML references. The final review’s choices are materialized in the SVG catalogue.
 
-The Start rocket sets the size of the visible outline in all three families.
-The font builder centers the outline and gives wide or tall shapes a little
-extra room. Standard interface controls use the Start button’s icon size.
-Denser parameter markers and small indicators use their own layout sizes.
+The Start rocket sets the height of the visible outline in all three families.
+The font builder centers each drawing and preserves its proportions within
+one fixed-width cell. Wide shapes can use more horizontal room, up to 23 of
+the 24 drawing units. This follows the sizing principle in the
+[Font Awesome 5 design guidelines](https://docs-v5.fontawesome.com/web/use-kits/icon-design-guidelines).
+Standard interface controls use one icon size. The workflow tabs in the app
+bar have a larger icon size that matches the visible height of the former
+Font Awesome tabs. Denser parameter markers and small indicators use their
+own layout sizes.
 
 The bundled Font Awesome Regular face has a separate internal family name.
 Inherited controls that request only the Solid family can then resolve their

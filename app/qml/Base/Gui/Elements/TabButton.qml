@@ -49,6 +49,7 @@ T.TabButton {
 
             // Icon
             Label {
+                anchors.verticalCenter: row.verticalCenter
                 readonly property var resolvedIcon: EaStyle.Fonts.icon(control.fontIcon)
                 font.family: resolvedIcon.family
                 font.styleName: resolvedIcon.style
@@ -64,6 +65,7 @@ T.TabButton {
 
             // Text label
             Label {
+                anchors.verticalCenter: row.verticalCenter
                 font.family: control.font.family
                 font.pixelSize: control.font.pixelSize
                 font.bold: control.checked ? true : false

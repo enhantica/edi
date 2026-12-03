@@ -208,7 +208,7 @@ Control {
     TextMetrics {
         id: ink
         font: iconLabel.font
-        text: control.keyIcon
+        text: iconLabel.text
     }
     HoverHandler {
         id: hover

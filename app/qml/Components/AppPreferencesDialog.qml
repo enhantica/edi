@@ -348,7 +348,7 @@ AppDialog {
                         label: qsTr("Icon style")
                         FieldBox {
                             objectName: "preferences.iconStyle"
-                            model: [qsTr("EasyDiffraction Solid"), qsTr("EasyDiffraction Light"), qsTr("EasyDiffraction Technical")]
+                            model: [qsTr("Solid"), qsTr("Light"), qsTr("Technical")]
                             currentIndex: EaStyle.Fonts.iconStyles.indexOf(EaStyle.Fonts.iconStyle)
                             onActivated: index => Preferences.setIconStyle(EaStyle.Fonts.iconStyles[index])
                         }

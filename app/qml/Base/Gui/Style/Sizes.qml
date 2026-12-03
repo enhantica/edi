@@ -88,7 +88,8 @@ QtObject {
     }
     property int fontPointSize: _text.font.pointSize
     property int fontPixelSize: _text.font.pixelSize
-    readonly property int iconPixelSize: Math.round(fontPixelSize * 1.25)
+    readonly property int iconPixelSize: Math.round(fontPixelSize * 1.375)
+    readonly property int workflowTabIconPixelSize: Math.round(fontPixelSize * 1.8)
 
     // Border
     readonly property int borderThickness: 1

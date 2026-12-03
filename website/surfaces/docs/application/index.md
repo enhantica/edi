@@ -29,7 +29,7 @@ controls for the current step are in the sidebar, and the status bar is at the b
 [The application layout](workspace.md) explains each part.
 
 To switch icons, open :ed-preferences: **Preferences**, select :ed-appearance: **Appearance**, then choose
-**EasyDiffraction Solid**, **EasyDiffraction Light**, or **EasyDiffraction Technical** under **Icon style**.
+**Solid**, **Light**, or **Technical** under **Icon style**.
 
 ## Next steps
 

@@ -28,9 +28,9 @@ codepoint to `glyphs.json`. Keep published codepoints when changing drawings.
 For a role that shares an icon, set its `same_as` to the canonical name in
 `glyphs.json`. Both codepoints will then use the same SVG in every family.
 Use a 24 px viewBox and a single foreground colour. The build expands strokes
-and clip paths into monochrome contours. The builder centers and scales the
-visible outline to the Start rocket’s size, with a little more room for wide
-or tall shapes. The assistant spinner font keeps its arc. The app's animated SVG remains available for its working indicator.
+and clip paths into monochrome contours. The builder centers the visible
+outline and scales it to the Start rocket’s height within a fixed-width cell.
+Wide drawings can use up to 23 of the 24 drawing units. The assistant spinner font keeps its arc. The app's animated SVG remains available for its working indicator.
 
 ## Use
 

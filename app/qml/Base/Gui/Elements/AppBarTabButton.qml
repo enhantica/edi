@@ -7,6 +7,8 @@ import EasyApplication.Gui.Elements as EaElements
 EaElements.TabButton {
     id: control
 
+    property int iconPixelSize: EaStyle.Sizes.controlIconPixelSize(fontIcon, font.pixelSize * 1.5)
+
     implicitHeight: EaStyle.Sizes.appBarHeight
 
     // Icon with text label
@@ -25,7 +27,7 @@ EaElements.TabButton {
                 readonly property var resolvedIcon: EaStyle.Fonts.icon(control.fontIcon)
                 font.family: resolvedIcon.family
                 font.styleName: resolvedIcon.style
-                font.pixelSize: EaStyle.Sizes.controlIconPixelSize(control.fontIcon, control.font.pixelSize * 1.5)
+                font.pixelSize: control.iconPixelSize
 
                 text: resolvedIcon.text
 
