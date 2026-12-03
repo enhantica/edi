@@ -10,10 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-03T16:06:24Z
+# measured_utc = 2026-12-03T16:28:30Z
 #
-# Recorded from: s13-edi-bank.log (review-seven witnesses)
-# Collected tests: 268609; with a reported duration: 86766
+# Recorded from: s29 focused run (review-eight sharing witnesses)
+# Collected tests: 268611; with a reported duration: 86768
 # Module-scoped fixture costs recorded: 228
 #
 # Breaches are decided PER TIER against the table
@@ -29,12 +29,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 268596
+# inventory_python = 268598
 # inventory_cpp = 13
-# inventory_measured = 188235
+# inventory_measured = 188237
 # inventory_unmeasured = 80374
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 93168
+# inventory_pr_python = 93170
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -265298,8 +265298,10 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_xray_doublet_pages.py::test_p
 0.000	tests/test_c34_t1a_selector_arity.py::test_separated_ignore_value_excludes_the_notebook_and_keeps_the_real_target
 0.000	tests/test_c34_t1a_selector_arity.py::test_separated_rootdir_value_is_consumed_and_target_kept
 0.000	tests/test_c34_t1a_selector_arity.py::test_unknown_bare_option_refuses_fail_closed
+0.040	tests/test_calibration_writes.py::test_a_stored_group_is_dropped_when_its_activation_is_refused
 0.010	tests/test_calibration_writes.py::test_handle_of_an_experiment_outside_a_project_keeps_the_pair
 0.030	tests/test_calibration_writes.py::test_shared_second_wavelength_is_checked_in_every_experiment_it_reaches
+0.030	tests/test_calibration_writes.py::test_sharing_a_value_another_experiment_refuses_is_refused
 0.030	tests/unit/py/test_assistant_skill_targets.py::test_bundled_targets_exist
 0.020	tests/unit/py/test_assistant_skill_targets.py::test_file_cell_route_is_rejected
 0.040	tests/unit/py/test_assistant_skill_targets.py::test_removing_a_real_control_is_rejected
