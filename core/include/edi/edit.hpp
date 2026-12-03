@@ -832,6 +832,7 @@ class Edit {
                 return;
             }
             std::vector<double> shown;
+            shown.reserve(parameters.size());
             for (const Parameter* parameter : parameters) shown.push_back(parameter->value.get());
             // Every group is checked before the first changes (share_parameters), so a refused one leaves none.
             const std::vector<Parameter*> sources = share_parameters(project, parameters);
