@@ -60,14 +60,20 @@ def shown(out: str) -> list[str]:
 
 def run_lesson(record: dict, folder: Path, env: dict[str, str]) -> tuple[bool, int, int]:
     """Verify the lesson's commands and the saved result, with step counts."""
+    steps = record['steps']
+    with_cli = {
+        number
+        for number, step in enumerate(steps, start=1)
+        if 'cli' in step.get('interfaces', record['interfaces']) and step.get('cli', '').strip()
+    }
+    if not with_cli:
+        raise ValueError(f'{record["id"]}: no commands for the Command line lesson')
     if folder.exists():
         shutil.rmtree(folder)
     work = folder / 'work'
     work.mkdir(parents=True)
     lesson_pages.prepare_start(record, work)
     title = lesson_pages.lesson_title(record)
-    steps = record['steps']
-    with_cli = [s for s in steps if s.get('cli')]
     lines = [f'# {title}: command line', '']
     script = ['#!/bin/bash', f'# {title}', 'set -e -o pipefail', '']
     ok, ran = True, 0
@@ -76,7 +82,7 @@ def run_lesson(record: dict, folder: Path, env: dict[str, str]) -> tuple[bool, i
         if 'cli' not in step.get('interfaces', record['interfaces']):
             lines += ['*Not available in the Command line version.*', '']
             continue
-        if not step.get('cli'):
+        if number not in with_cli:
             lines += ['*No commands in the record.*', '']
             continue
         script += [f'# {number}. {step["action"]}', step['cli'].rstrip(), '']
@@ -141,7 +147,12 @@ def main(argv: list[str] | None = None) -> int:
     env['PATH'] = f'{Path(sys.executable).parent}{os.pathsep}{env.get("PATH", "")}'
     failed = []
     for lesson in ids:
-        ok, ran, total = run_lesson(records[lesson], args.out / f'lesson-{lesson}', env)
+        try:
+            ok, ran, total = run_lesson(records[lesson], args.out / f'lesson-{lesson}', env)
+        except ValueError as error:
+            print(f'lesson_cli: {error}', file=sys.stderr)
+            failed.append(lesson)
+            continue
         print(f'lesson_cli: {lesson} {"ok" if ok else "FAILED"} ({ran}/{total} steps)', flush=True)
         if not ok:
             failed.append(lesson)
