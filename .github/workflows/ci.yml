@@ -479,7 +479,12 @@ jobs:
         run: pixi run --skip-deps cli-projects
       - name: Run all CLI lessons and their declared result checks
         if: ${{ steps.shard.outputs.cli_projects == 'true' && !cancelled() && steps.build.outcome == 'success' && env.APP_PLATFORM == 'Linux' && inputs.core_only != true }}
-        run: pixi run python tools/docs/lesson_cli.py build/cli-lessons
+        run: |
+          collection=$(mktemp -d "$RUNNER_TEMP/lesson-collection.XXXXXX")
+          pixi run python tools/data/build_collection.py populate "$collection"
+          pixi run python tools/data/build_collection.py index "$collection"
+          pixi run python tools/data/build_collection.py check "$collection"
+          EDI_COLLECTION="$collection" pixi run python tools/docs/lesson_cli.py build/cli-lessons
       # The checks and test tiers below need the app build, not each other: each runs and reports even when an
       # earlier one failed (owner, 2026-11-15).
       - name: Check assistant edits, controls and runtime lifetime
