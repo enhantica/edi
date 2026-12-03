@@ -22,6 +22,8 @@ from fontTools.svgLib.path import parse_path
 from picosvg.svg import SVG
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
+
     from fontTools.ttLib import TTFont
     from fontTools.ttLib.tables._g_l_y_f import Glyph
 
@@ -209,15 +211,21 @@ def build_font(key: str, family: str, data: dict) -> TTFont:
     return font
 
 
-def bottom_contour(font: TTFont, name: str) -> tuple:
-    """Return the bottommost contour of a chart or peak glyph in font units."""
+def glyph_contours(font: TTFont, name: str) -> Iterator[tuple]:
+    """Yield the points and on-curve flags for each TrueType contour."""
     glyph = font['glyf'][f'ed.{name}']
     start = 0
     for end in glyph.endPtsOfContours:
-        points = tuple(glyph.coordinates[start : end + 1])
-        if min(y for _, y in points) == glyph.yMin:
-            return points, tuple(glyph.flags[start : end + 1])
+        yield tuple(glyph.coordinates[start : end + 1]), tuple(glyph.flags[start : end + 1])
         start = end + 1
+
+
+def bottom_contour(font: TTFont, name: str) -> tuple:
+    """Return the bottommost contour of a chart or peak glyph in font units."""
+    bottom = font['glyf'][f'ed.{name}'].yMin
+    for points, flags in glyph_contours(font, name):
+        if min(y for _, y in points) == bottom:
+            return points, flags
     raise ValueError(f'{name}: no baseline contour')
 
 
@@ -308,11 +316,22 @@ def main() -> None:
     data = read_mapping()
     outputs = {STYLE / 'IconGlyphs.js': resolver(data)}
     shared_axes = ()
+    solid_satellite = set()
     for key, name in FAMILIES.items():
         font = build_font(key, name, data)
         if key == 'ed-solid':
             shared_axes = bottom_contour(font, 'pattern')
+            solid_satellite = set(glyph_contours(font, 'space-group'))
             outputs[REPORT] = report_icons(font)
+        if key == 'ed-light':
+            light_satellite = set(glyph_contours(font, 'space-group'))
+            if (
+                not solid_satellite < light_satellite
+                or len(light_satellite - solid_satellite) != 1
+            ):
+                raise ValueError(
+                    'Light Space group must preserve the Solid contours and open the body'
+                )
         check_linework(font, key, shared_axes)
         outputs[APP / f'{key}.ttf'] = font_bytes(font, None)
         outputs[WEB / f'{key}.woff2'] = font_bytes(font, 'woff2')
