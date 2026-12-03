@@ -1,10 +1,8 @@
 import QtQuick
 import QtQuick.Templates as T
 import QtQuick.Controls
-import QtQuick.Controls.impl
 
 import EasyApplication.Gui.Style as EaStyle
-import EasyApplication.Gui.Globals as EaGlobals
 import EasyApplication.Gui.Animations as EaAnimations
 import EasyApplication.Gui.Elements as EaElements
 
@@ -53,11 +51,11 @@ T.Button {
                 readonly property var resolvedIcon: EaStyle.Fonts.icon(control.fontIcon)
                 font.family: resolvedIcon.family
                 font.styleName: resolvedIcon.style
-                font.pixelSize: smallIcon ? control.font.pixelSize * 1.0 : control.font.pixelSize * 1.25
+                font.pixelSize: control.smallIcon ? control.font.pixelSize * 1.0 : control.font.pixelSize * 1.25
 
                 text: resolvedIcon.text
 
-                color: foregroundColor()
+                color: control.foregroundColor()
                 Behavior on color {
                     EaAnimations.ThemeChange {}
                 }
@@ -73,7 +71,7 @@ T.Button {
 
                 text: control.text
 
-                color: foregroundColor()
+                color: control.foregroundColor()
                 Behavior on color {
                     EaAnimations.ThemeChange {}
                 }
@@ -85,19 +83,19 @@ T.Button {
 
     // Background
     background: Rectangle {
-        visible: showBackground
+        visible: control.showBackground
 
-        implicitWidth: wide ? EaStyle.Sizes.sideBarContentWidth : (EaStyle.Sizes.sideBarContentWidth - EaStyle.Sizes.fontPixelSize) / 2
+        implicitWidth: control.wide ? EaStyle.Sizes.sideBarContentWidth : (EaStyle.Sizes.sideBarContentWidth - EaStyle.Sizes.fontPixelSize) / 2
         implicitHeight: EaStyle.Sizes.sideBarButtonHeight
 
         radius: control.radius
 
-        color: backgroundColor()
+        color: control.backgroundColor()
         Behavior on color {
             EaAnimations.ThemeChange {}
         }
 
-        border.color: borderColor()//control.hovered ? EaStyle.Colors.themeBackground : EaStyle.Colors.appBarBorder
+        border.color: control.borderColor()//control.hovered ? EaStyle.Colors.themeBackground : EaStyle.Colors.appBarBorder
         Behavior on border.color {
             EaAnimations.ThemeChange {}
         }

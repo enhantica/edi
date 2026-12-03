@@ -5,7 +5,6 @@ import QtQuick.Templates as T
 
 import EasyApplication.Gui.Style as EaStyle
 import EasyApplication.Gui.Globals as EaGlobals
-import EasyApplication.Gui.Elements as EaElements
 import EasyApplication.Gui.Animations as EaAnimations
 
 T.GroupBox {
@@ -50,7 +49,6 @@ T.GroupBox {
     font.pixelSize: EaStyle.Sizes.fontPixelSize
 
     onCollapsedChanged: {
-        collapsed === !collapsed;
         if (collapsed || !EaGlobals.Vars.autoCollapseSideBarGroups) {
             return;
         }
@@ -69,10 +67,10 @@ T.GroupBox {
     label: Button {
         id: titleArea
 
-        visible: title !== ''
+        visible: control.title !== ''
         enabled: control.collapsible
 
-        height: title === '' ? 0 : EaStyle.Sizes.tabBarHeight
+        height: control.title === '' ? 0 : EaStyle.Sizes.tabBarHeight
         width: titleLayout.childrenRect.width + anchors.leftMargin + EaStyle.Sizes.fontPixelSize * 0.5
 
         anchors.left: control.left
@@ -199,7 +197,7 @@ T.GroupBox {
 
         // Horisontal border at the bottom
         Rectangle {
-            visible: !last
+            visible: !control.last
 
             anchors.bottom: parent.bottom
             anchors.bottomMargin: 6 + height // 6?

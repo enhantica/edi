@@ -1,12 +1,9 @@
 import QtQuick
 import QtQuick.Templates as T
 import QtQuick.Controls
-import QtQuick.Controls.impl
 import QtQuick.Controls.Material
-import QtQuick.Controls.Material.impl
 
 import EasyApplication.Gui.Style as EaStyle
-import EasyApplication.Gui.Globals as EaGlobals
 import EasyApplication.Gui.Animations as EaAnimations
 import EasyApplication.Gui.Elements as EaElements
 
@@ -59,7 +56,7 @@ T.TabButton {
 
                 text: resolvedIcon.text
 
-                color: iconColor ? iconColor : foregroundColor()
+                color: control.iconColor ? control.iconColor : control.foregroundColor()
                 Behavior on color {
                     EaAnimations.ThemeChange {}
                 }
@@ -73,7 +70,7 @@ T.TabButton {
 
                 text: control.text
 
-                color: foregroundColor()
+                color: control.foregroundColor()
                 Behavior on color {
                     EaAnimations.ThemeChange {}
                 }
@@ -85,12 +82,12 @@ T.TabButton {
     background: Rectangle {
         implicitHeight: EaStyle.Sizes.tabBarHeight
 
-        color: backgroundColor
+        color: control.backgroundColor
         Behavior on color {
             EaAnimations.ThemeChange {}
         }
 
-        border.color: borderColor
+        border.color: control.borderColor
         Behavior on border.color {
             EaAnimations.ThemeChange {}
         }

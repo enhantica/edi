@@ -19,8 +19,8 @@ EaElements.TabButton {
             anchors.centerIn: parent
 
             // Icon
-            Label {
-                anchors.horizontalCenter: parent.horizontalCenter
+            EaElements.Label {
+                anchors.horizontalCenter: row.horizontalCenter
 
                 readonly property var resolvedIcon: EaStyle.Fonts.icon(control.fontIcon)
                 font.family: resolvedIcon.family
@@ -29,17 +29,17 @@ EaElements.TabButton {
 
                 text: resolvedIcon.text
 
-                color: foregroundColor()
+                color: control.foregroundColor()
                 Behavior on color {
                     EaAnimations.ThemeChange {}
                 }
             }
 
             // Text label
-            Label {
+            EaElements.Label {
                 id: textLabel
 
-                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.horizontalCenter: row.horizontalCenter
 
                 font.family: control.font.family
                 font.pixelSize: control.font.pixelSize * 0.95
@@ -47,7 +47,7 @@ EaElements.TabButton {
 
                 text: control.text
 
-                color: foregroundColor()
+                color: control.foregroundColor()
                 Behavior on color {
                     EaAnimations.ThemeChange {}
                 }
@@ -60,7 +60,7 @@ EaElements.TabButton {
         implicitHeight: EaStyle.Sizes.tabBarHeight
         implicitWidth: textLabel.implicitWidth + control.font.pixelSize * 1.5
 
-        color: appBarBackgroundColor()
+        color: control.appBarBackgroundColor()
         Behavior on color {
             EaAnimations.ThemeChange {}
         }

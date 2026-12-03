@@ -4,7 +4,6 @@ import QtQuick.Controls
 import QtQuick.Controls.impl
 
 import EasyApplication.Gui.Style as EaStyle
-import EasyApplication.Gui.Globals as EaGlobals
 import EasyApplication.Gui.Animations as EaAnimations
 import EasyApplication.Gui.Elements as EaElements
 

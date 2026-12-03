@@ -4,7 +4,6 @@ import QtQuick.Controls
 import QtQuick.Controls.impl
 
 import EasyApplication.Gui.Style as EaStyle
-import EasyApplication.Gui.Globals as EaGlobals
 import EasyApplication.Gui.Animations as EaAnimations
 import EasyApplication.Gui.Elements as EaElements
 
@@ -45,7 +44,7 @@ T.ToolButton {
 
         text: resolvedIcon.text
 
-        color: foregroundColor()
+        color: control.foregroundColor()
         Behavior on color {
             EaAnimations.ThemeChange {}
         }
@@ -53,14 +52,14 @@ T.ToolButton {
 
     // Background
     background: Rectangle {
-        visible: showBackground
+        visible: control.showBackground
 
         implicitWidth: EaStyle.Sizes.toolButtonHeight
         implicitHeight: EaStyle.Sizes.toolButtonHeight
 
         radius: EaStyle.Sizes.toolButtonHeight * 0.5
 
-        color: backgroundColor()
+        color: control.backgroundColor()
         Behavior on color {
             EaAnimations.ThemeChange {}
         }
