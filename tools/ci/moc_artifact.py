@@ -11,6 +11,12 @@ import shutil
 import subprocess
 from pathlib import Path, PurePosixPath
 
+RUNNER_IMAGE_MISMATCH = 3
+
+
+class RunnerImageMismatchError(ValueError):
+    """The runner image changed between the producer and consumer jobs."""
+
 
 def digest(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
@@ -74,7 +80,13 @@ def pack(tree: Path, bundle: Path) -> None:
 def restore(tree: Path, bundle: Path) -> None:
     receipt = json.loads((bundle / 'receipt.json').read_text(encoding='utf-8'))
     files = receipt.pop('files')
-    if receipt != identity(tree):
+    expected = identity(tree)
+    if receipt != expected:
+        same_build = all(
+            receipt[key] == expected[key] for key in ('commit', 'run', 'platform', 'sdk')
+        )
+        if same_build and receipt['image'] != expected['image']:
+            raise RunnerImageMismatchError('producer and analyzer used different runner images')
         raise ValueError('moc producer and analyzer configurations differ')
     if not files:
         raise ValueError('the moc receipt contains no files')
@@ -95,6 +107,8 @@ def main() -> None:
     args = parser.parse_args()
     try:
         (pack if args.action == 'pack' else restore)(args.tree, args.bundle)
+    except RunnerImageMismatchError as error:
+        parser.exit(RUNNER_IMAGE_MISMATCH, f'moc: {error}\n')
     except (OSError, ValueError, KeyError) as error:
         parser.exit(1, f'moc: {error}\n')
 
