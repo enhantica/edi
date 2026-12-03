@@ -88,7 +88,7 @@ jobs:
     outputs:
       # 'false' only for a task's pull request into dev, which runs the Linux jobs alone
       full: ${{ github.event_name != 'pull_request' || github.base_ref != 'dev' }}
-      app_build: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || steps.filter.outputs.app_build == 'true' }}
+      app_build: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || steps.paths.outputs.app_build == 'true' }}
       crysta_sha: ${{ steps.crysta-source.outputs.sha }}
       crysta_checks: ${{ steps.dev-crysta-inputs.outputs.run != 'false' }}
       wasm_build: ${{ steps.filter.outputs.wasm_build == 'true' }}
@@ -135,12 +135,22 @@ jobs:
             echo "static_$platform=$(python3 tools/ci/ci_shard.py static "$platform")" >> "$GITHUB_OUTPUT"
           done
       - uses: dorny/paths-filter@v3
-        id: filter
+        id: paths
         with:
           filters: |
             app_build: ['tools/ci/app-build.sh']
             # Qualify app, browser transport and publication infrastructure changes.
             wasm_build: ['app/**', 'tools/ci/wasm*', '.github/workflows/ci.yml', '.github/workflows/pages.yml', '.github/actions/wasm-cache/**', 'tests/system/manual/*.mjs', 'tests/fixtures/e04_t11_wasm/**', 'tests/fixtures/survey/**', 'tests/system/py/test_survey_events.py', 'tests/integration/py/test_preferences_and_survey.py', 'website/surfaces/docs/assets/survey/**', 'website/surfaces/docs/about/survey.md', 'website/surfaces/mkdocs.yml', 'website/build.py', 'pixi.toml', 'pixi.lock', 'tools/ci/crysta*', 'tools/ci/compiler_cache.py']
+      # Release pull requests require WebAssembly even when browser inputs are unchanged (ADR-0115).
+      - name: Qualify the WebAssembly build
+        id: filter
+        env:
+          WASM_BUILD: >-
+            ${{ steps.paths.outputs.wasm_build == 'true' ||
+                (github.event_name == 'pull_request' && github.base_ref == 'main' && github.head_ref == 'dev' &&
+                 github.event.pull_request.head.repo.full_name == github.repository &&
+                 github.event.pull_request.head.repo.fork == false) }}
+        run: echo "wasm_build=$WASM_BUILD" >> "$GITHUB_OUTPUT"
 
   # The crysta SDK this run builds against, once per crysta commit (edi ADR-0083), of the pin `changes` read.
   crysta-sdk:
