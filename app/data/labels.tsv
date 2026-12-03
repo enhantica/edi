@@ -549,7 +549,7 @@ likes.unsure	Not sure		question
 likes.yes	Yes		thumbs-up
 linkedStructure.append	Add linked structure		plus-circle
 linkedStructure.estimate	Estimate		magic
-linkedStructure.phaseRatiosShared	Share these phase ratios with the set		
+linkedStructure.phaseRatiosShared	Share phase ratios		
 linked_structure	Linked structures		layer-group
 linked_structure.enabled	Enabled		
 linked_structure.scale	Scale		weight
