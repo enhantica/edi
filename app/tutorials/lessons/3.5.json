@@ -117,8 +117,15 @@
           "check": "open:mainArea.tab.correlations"
         },
         {
+          "title": "Show parameter names",
+          "text": "If the axes are numbered, turn on **Show the parameter names along the axes** (the letter icon in the chart toolbar).",
+          "page": "analysis",
+          "target": "correlations.toolbar.names",
+          "check": "checked:correlations.toolbar.names=true"
+        },
+        {
           "title": "Find the La/Ba correlation",
-          "text": "The row for La B iso and the column for Ba B iso meet at **−1.00** to the displayed precision. Raise one and lower the other and the calculated pattern changes too little for these data to separate the two.",
+          "text": "Find the cell whose axes name La B iso and Ba B iso. It reads **−1.00** to the displayed precision. Raise one and lower the other and the calculated pattern changes too little for these data to separate the two.",
           "page": "analysis",
           "target": "correlations.cell@La.adp_iso|Ba.adp_iso"
         },

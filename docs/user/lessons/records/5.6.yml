@@ -395,10 +395,10 @@ steps:
   - mainArea.tab.pattern
 - id: step-08
   action: Inspect the overall agreement of measured and calculated intensities.
-  explain: In Meas vs calc, each point gives measured F² against calculated F². Points near the diagonal agree. Read this
-    view for overall agreement and the Pattern reading from step 7 to locate individual misfits by Q. In the CLI, open `cosio-report.html`
-    and find the chart for `heidi_2k5`. In JupyterLab or VS Code, install Plotly with `python -m pip install plotly` if needed
-    before drawing the scatter plot below.
+  explain: In Meas vs calc, the horizontal axis is calculated and the vertical axis is measured. The App uses F or F²,
+    as named on the axes. The notebook and report below use F². Points near the diagonal agree. Use Pattern from step 7
+    to locate individual misfits by Q. In the CLI, open `cosio-report.html` and find the chart for `heidi_2k5`. In
+    JupyterLab or VS Code, install Plotly with `python -m pip install plotly` if needed before drawing the scatter plot below.
   python: |
     import plotly.graph_objects as go
 
@@ -407,9 +407,9 @@ steps:
     calculated = reflections.intensity_calc
     low = min(min(measured), min(calculated))
     high = max(max(measured), max(calculated))
-    figure = go.Figure(go.Scatter(x=measured, y=calculated, mode='markers', name='2.5 K reflections'))
+    figure = go.Figure(go.Scatter(x=calculated, y=measured, mode='markers', name='2.5 K reflections'))
     figure.add_scatter(x=[low, high], y=[low, high], mode='lines', name='Equal F²')
-    figure.update_layout(xaxis_title='Measured F²', yaxis_title='Calculated F²')
+    figure.update_layout(xaxis_title='Calculated F²', yaxis_title='Measured F²')
     figure.show()
   cli: python -m edi report cosio --offline --output cosio-report.html
   callouts:
@@ -419,8 +419,8 @@ steps:
     target: mainArea.tab.measCalc
     check: open:mainArea.tab.measCalc
   - title: Read the overall intensity agreement
-    text: In **Meas vs calc**, each point is one reflection. Read F or F² on the axes. Points off the diagonal show a
-      difference in that quantity. Use **Pattern** to see where the differences occur along Q.
+    text: In **Meas vs calc**, each point is one reflection. The x axis is calculated and the y axis is measured.
+      Read F or F² on the axes. Points off the diagonal show a difference. Use **Pattern** to locate it along Q.
     page: analysis
     target: singleCrystal.points
   page: analysis
