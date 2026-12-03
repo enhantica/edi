@@ -77,6 +77,8 @@ def check_steps(where: str, record: dict) -> list[str]:
             problems.append(f'{where}: {step.get("id")} is offered in Python but has no code')
         for card in step.get('callouts', []):
             pin = f'{where}: {step["id"]} {card["title"]}'
+            if not isinstance(card.get('target', ''), str):
+                problems.append(f'{pin}: target must be an object name or an empty string')
             if 'expectChi2' in card:
                 result = card['expectChi2']
                 if type(result) not in {int, float} or not 0 <= result <= sys.float_info.max:
@@ -317,7 +319,12 @@ def notebook(record: dict, records: dict[str, dict] | None = None) -> str:
 
 def builtin_steps(record: dict) -> str:
     """A lesson's built-in tutorial steps: its callouts in order, as the tour's file holds them."""
-    steps = [callout for step in record['steps'] for callout in step.get('callouts', [])]
+    steps = []
+    for step in record['steps']:
+        for card in step.get('callouts', []):
+            exported = dict(card)
+            exported.setdefault('target', '')
+            steps.append(exported)
     return (
         json.dumps({'pages': [{'page': 'project', 'steps': steps}]}, indent=2, ensure_ascii=False)
         + '\n'

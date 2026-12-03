@@ -507,7 +507,10 @@ Popup {
             return;
         case "opened":
             // Reopen the current saved location when the learner saved it through the chooser.
-            Session.openProject(panel.projectAtName(argument) || panel.tutorialFile(argument));
+            {
+                const saved = panel.projectAtName(argument);
+                Session.openProject(saved ? Session.projectDirectoryUrl(saved) : panel.tutorialFile(argument));
+            }
             return;
         case "files-saved":
             // No folder to choose: a temporary one, which the later steps load from.

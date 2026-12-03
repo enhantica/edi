@@ -43,7 +43,8 @@
           "text": "Click **Save tutorial files** below and choose a folder: **lbco.cif** is saved there.",
           "page": "structure",
           "files": true,
-          "check": "files-saved"
+          "check": "files-saved",
+          "target": ""
         },
         {
           "title": "Open the Load menu",

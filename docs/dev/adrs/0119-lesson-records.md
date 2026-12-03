@@ -36,6 +36,8 @@ and a lesson must be checkable: that its steps still run on the build, and how l
    prerequisites and next lessons that exist, a section that lists the lesson) and writes the App, Python and CLI
    pages of a lesson with the same headings and the same step anchors, a step one interface lacks marked as such. It
    writes the App plan of a lesson's replayable steps and counts the words of its App page for the timing model.
+   Every generated App card includes a string `target`. It is empty when the card uses no App control, so the
+   card has no arrow or outline.
    Mark lessons that teach the built-in assistant with `requires_assistant: true`. The App catalogue offers
    those lessons on builds with the assistant.
    A card that reads a completed fit can declare `expectChi2`. Replay checks Success and the displayed

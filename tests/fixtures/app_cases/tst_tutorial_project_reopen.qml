@@ -22,6 +22,15 @@ TestCase {
         window?.destroy();
     }
 
+    function cleanup() {
+        const panel = findChild(window, "tutorialPanel");
+        if (panel?.opened) {
+            panel.stop();
+            tryVerify(() => !panel.opened);
+        }
+        Session.closeProject();
+    }
+
     function test_reopen_data() {
         return [
             {
@@ -31,6 +40,16 @@ TestCase {
             {
                 tag: "zip",
                 zip: true
+            },
+            {
+                tag: "folder-next",
+                zip: false,
+                fromNext: true
+            },
+            {
+                tag: "zip-next",
+                zip: true,
+                fromNext: true
             },
             {
                 tag: "outside-folder",
@@ -89,23 +108,28 @@ TestCase {
             verify(!panel.holds(open));
         }
 
-        AppState.openProjectRequested(data.zip);
-        const chooser = findChild(window, data.zip ? "project.openZipChooser" : "project.openFolderChooser");
-        verify(chooser);
-        tryVerify(() => chooser.visible);
-        compare(chooser.tutorialRun, run);
-        compare(panel.run, run);
-        verify(Session.projectSetAsideModified);
-        chooser.close();
-        window.openChosenProject(savePath, run, data.zip);
-        verify(Session.projectGeneration() > generation, Session.lastError);
-        verify(panel.holds(open));
+        if (data.fromNext) {
+            panel.next();
+        } else {
+            AppState.openProjectRequested(data.zip);
+            const chooser = findChild(window, data.zip ? "project.openZipChooser" : "project.openFolderChooser");
+            verify(chooser);
+            tryVerify(() => chooser.visible);
+            compare(chooser.tutorialRun, run);
+            compare(panel.run, run);
+            verify(Session.projectSetAsideModified);
+            chooser.close();
+            window.openChosenProject(savePath, run, data.zip);
+        }
+        tryVerify(() => Session.projectGeneration() > generation);
+        if (!data.fromNext)
+            verify(panel.holds(open));
         tryCompare(panel, "step", 1);
+        compare(panel.projectAtName(name), Session.projectLocation);
         panel.stop();
         tryVerify(() => !panel.opened);
         compare(Session.project, original);
         compare(original.title, "Unsaved workspace");
         verify(original.modified);
-        Session.closeProject();
     }
 }
