@@ -49,6 +49,7 @@ datablock, choose a fitting mode, fix a group, or set an ADP type, all of which 
 3. **The Interface tour stays hand-written** (it explains the window, not a fit) and follows the current GUI.
 4. **The replay check drives the same steps.** It walks each tutorial with the panel's own navigation to its last step
    and requires every target to be a rendered control, so a renamed or removed control fails it.
+   Focused runtime measurements keep the collection order so each native tutorial row receives its own Qt input.
 5. **One visible action per step** (owner, 2026-11-10). The generator translates the plan's actions one to one:
    a field typed, an option chosen, a selector's token, a row added, the Free header's menu opened and its choice
    made, each its own step on that control (`field`, `pick`, `token`, `rows`, `free-menu`, `free-choice`); a web

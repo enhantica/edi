@@ -42,6 +42,9 @@ and a lesson must be checkable: that its steps still run on the build, and how l
    those lessons on builds with the assistant.
    A card that reads a completed fit can declare `expectChi2`. Replay checks Success and the displayed
    reduced chi-square when the result card appears, including on the final card.
+   When a lesson starts from a published saved project, replay clicks the same Open project folder menu
+   entry as the learner and supplies the isolated copy to the chooser's acceptance path. The App must
+   open a fresh project at that card before replay can report completion.
    The dev runner exercises these lessons through the built-in App cards and requires every card and every
    numerical checkpoint in the recorded order. Card geometry is checked in the separate inspection walk.
    A Command line lesson can add `cli_verify` to check its saved result after the ordered commands. The
