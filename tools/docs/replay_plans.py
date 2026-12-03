@@ -129,7 +129,6 @@ def replay_results(output: Path, selected: list[str] | None = None) -> bool:
                 'XDG_DATA_HOME': str(profile / 'data'),
                 'XDG_CACHE_HOME': str(profile / 'cache'),
                 'XDG_RUNTIME_DIR': str(runtime),
-                'TMPDIR': str(profile / 'tmp'),
                 'EDI_DEMO_THEME': 'light',
                 'EDI_DEMO_TUTORIAL_SIZE': '1440x900',
                 'EDI_CAPTURE_WIDTH': '1440',
@@ -137,6 +136,9 @@ def replay_results(output: Path, selected: list[str] | None = None) -> bool:
                 'EDI_DEMO_CHECK_LESSON_RESULTS': '1',
                 'EDI_TUTORIALS_DIR': str(TUTORIALS),
             }
+            # The display helper needs a short Unix socket path. Isolate the App's
+            # temporary files after it starts the display.
+            env.pop('TMPDIR', None)
             env.pop('EDI_DEMO_REPORT_ONLY', None)
             env.pop('EDI_DEMO_STEP_SHOTS', None)
             env.pop('EDI_DEMO_TUTORIAL_SHOTS', None)
@@ -148,12 +150,13 @@ def replay_results(output: Path, selected: list[str] | None = None) -> bool:
                         '-c',
                         (
                             'source tools/ci/app-platform.sh; app_capture_platform docs-lessons '
-                            '|| exit; "$1" --demo "$2" --demo-only "$3"'
+                            '|| exit; export TMPDIR="$4"; "$1" --demo "$2" --demo-only "$3"'
                         ),
                         '--',
                         executable,
                         str(profile / 'frames'),
                         selector,
+                        str(profile / 'tmp'),
                     ],
                     cwd=ROOT,
                     env=env,
