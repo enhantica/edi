@@ -62,14 +62,25 @@ tidy() {
             if [ -n "${EDI_STATIC_BASE:-}" ]; then
                 selected="$(python3 tools/ci/static_scope.py <<<"$selected")" || return 1
             fi
-            patterns_text="$(static_checks part "$mode" "$taken" <<<"$selected" | static_checks regexes)" || return 1
+            patterns_text="$(static_checks part "$mode" "$taken" <<<"$selected" | static_checks regexes | tr -d '\r')" || return 1
             taken=$((taken + $(grep -c . <<<"$selected" || true)))
             [ -n "$patterns_text" ] || return 0
             mapfile -t patterns <<<"$patterns_text"
             ;;
     esac
+    local tidy_runner=(run-clang-tidy)
+    local header_filter="$own" exclude_filter="$skip"
+    if [ "${RUNNER_OS:-}" = Windows ]; then
+        # Pass a native script path to Pixi's Python, avoiding the MSYS shebang launcher.
+        tidy_runner=(python "${CONDA_PREFIX:?run this in the cpp-lint pixi environment}/Library/bin/run-clang-tidy")
+        # run-clang-tidy matches against native absolute paths.
+        patterns=("${patterns[@]//\//[/\\\\]}")
+        header_filter="${header_filter//\//[/\\\\]}"
+        exclude_filter="${exclude_filter//\//[/\\\\]}"
+    fi
     log="$out/clang-tidy-$call.log"
-    run-clang-tidy -quiet -p "$tree" -j "${EDI_TIDY_JOBS:-4}" -header-filter="$own" -exclude-header-filter="$skip" \
+    "${tidy_runner[@]}" -quiet -p "$tree" -j "${EDI_TIDY_JOBS:-4}" \
+        -header-filter="$header_filter" -exclude-header-filter="$exclude_filter" \
         -warnings-as-errors='*' -extra-arg=-Wno-unknown-warning-option "${patterns[@]}" 2>&1 | tee "$log" || s=$?
     static_checks processed "$root" clang-tidy "$call" "$tree" "$log" >>"$report" || return 1
     return "$s"
