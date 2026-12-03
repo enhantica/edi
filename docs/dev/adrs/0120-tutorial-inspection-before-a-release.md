@@ -59,6 +59,8 @@ same class kept coming back in lessons not yet looked at.
    If a toolbar or footer control still has no clear facing edge, leave space beside its row until the step ends.
    A card pointing at a magnetic result row can use a gap beneath the list. Keep the pointed row in view.
    Fit results keep the entire summary visible and let the agreement table scroll horizontally if the card needs the space.
+   When the card targets a summary value and needs more room, reduce the dialog's trailing padding so the
+   fixed arrow can reach the value cell from outside. Restore the padding when the step ends.
    The workflow can also reserve a gap beside a chart toolbar, Text viewport or assistant header.
    The modeless online search can place the card in blank space inside its window or reserve a gap above the
    first filter row, below Search or between the results and the footer. Its title, controls, labels and populated

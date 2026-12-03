@@ -2923,6 +2923,7 @@ Popup {
             dockedDialog.tutorialX = NaN;
             dockedDialog.tutorialFooterAtEdge = false;
             dockedDialog.tutorialLeadingContentAtEdge = false;
+            dockedDialog.tutorialTrailingContentAtEdge = false;
             dockedDialog.clearTutorialSpace?.();
         }
         dockedDialog = null;
@@ -3054,7 +3055,8 @@ Popup {
     function makeSpaceBesideDialog(popup, rect, dialogRect, controls, item = null) {
         const owner = panel.dialogOwner(popup) as AppDialog;
         const alreadyDocked = panel.dockedDialog === owner;
-        if (!owner || (alreadyDocked && (!(owner.tutorialFooterAtEdge || owner.tutorialLeadingContentAtEdge) || Number.isFinite(owner.tutorialX))))
+        if (!owner || (alreadyDocked && (Number.isFinite(owner.tutorialX)
+                || !(owner.tutorialFooterAtEdge || owner.tutorialLeadingContentAtEdge || owner.tutorialTrailingContentAtEdge))))
             return false;
         const gap = panel.arrowReach - 0.5;
         const margin = 1;
