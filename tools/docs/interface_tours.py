@@ -31,6 +31,7 @@ ROOT = Path(__file__).resolve().parents[2]
 TUTORIALS = ROOT / 'app/tutorials'
 LAYOUT = ROOT / 'tools/docs/tour-layout.json'
 TEXTS = TUTORIALS / 'tour-texts.json'
+TUTORIALS_MENU = '**Home \u203a Tutorials**'
 TOURS = {
     'getting-around': TUTORIALS / 'tour.json',
     'sidebar': TUTORIALS / 'tour-sidebar.json',
@@ -153,7 +154,7 @@ def tab_text(label: str, text: str) -> str:
 
 
 def ending(page: str, text: str, target: str = 'appBar.tab.home') -> dict:
-    # The next tour is in Home → Tutorials, so the last card points at Home.
+    # The next tour is in Tutorials on Home, so the last card points at Home.
     return {'title': 'End of the tour', 'text': text, 'page': page, 'target': target}
 
 
@@ -220,7 +221,7 @@ def getting_around(layout: dict, words: Words) -> list[dict]:
     pages[-1]['steps'].append(
         ending(
             pages[-1]['page'],
-            'Next, the tour **Sidebar in depth** in **Home → Tutorials** shows the Info, Text, '
+            f'Next, the tour **Sidebar in depth** in {TUTORIALS_MENU} shows the Info, Text, '
             'Tools and Settings tabs of every page.',
         )
     )
@@ -259,7 +260,7 @@ def sidebar(layout: dict, words: Words) -> list[dict]:
     pages[-1]['steps'].append(
         ending(
             pages[-1]['page'],
-            'Next, the tour **Preferences and the assistant** in **Home → Tutorials** shows the '
+            f'Next, the tour **Preferences and the assistant** in {TUTORIALS_MENU} shows the '
             "app's preferences, the AI assistant and where to get help.",
         )
     )
@@ -293,7 +294,7 @@ def preferences(words: Words) -> list[dict]:
                 'Close **Preferences** with **OK**; the cog opens it again. On **Home**, '
                 '**Help and feedback** asks for help or reports a problem, and **Documentation** '
                 'opens the user guide. That was the last tour: the lessons in '
-                '**Home → Tutorials** start the learning path with **1.1. Open, save and find '
+                f'{TUTORIALS_MENU} start the learning path with **1.1. Open, save and find '
                 'your way**.',
             ),
             # The card asks for OK, so its title says so (edi ADR-0120: a title names the action).

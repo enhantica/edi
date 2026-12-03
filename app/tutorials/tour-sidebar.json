@@ -270,7 +270,7 @@
         },
         {
           "title": "End of the tour",
-          "text": "Next, the tour **Preferences and the assistant** in **Home → Tutorials** shows the app's preferences, the AI assistant and where to get help.",
+          "text": "Next, the tour **Preferences and the assistant** in **Home › Tutorials** shows the app's preferences, the AI assistant and where to get help.",
           "page": "report",
           "target": "appBar.tab.home"
         }

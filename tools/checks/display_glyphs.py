@@ -11,7 +11,8 @@ logs "Failed to create FreeType font engine". Legend marks are drawn shapes, not
 
 The census reads app and core string literals, the app's authored text resources, and display
 names from the linked crysta dictionary. --write regenerates data/display-glyphs.json from those
-sources and the font files. --check also checks the census against both sources and font files.
+sources and the font files. --check also checks the census against both sources and font files
+(edi ADR-0124).
 Each row records the character's source sites, font chain, and the face that has the glyph.
 An icon's TextMetrics or FontMetrics must copy the font from the item drawing the icon.
 """
@@ -40,6 +41,7 @@ SOURCES = [
     ('core/src', ('.cpp', '.hpp')),
     ('core/include', ('.hpp',)),
 ]
+REPORT_SCRIPT = 'data/report/report.js'
 JSON_RESOURCES = (
     'app/examples/metadata.json',
     'app/examples/tags.json',
@@ -248,24 +250,28 @@ def declarations() -> Iterator[tuple[str, str, str]]:
     """Yield the source sites with non-ASCII text and their drawing fonts."""
     for ch in dictionary_characters():
         yield DICTIONARY_SITE, ch, 'PT Sans'
-    for directory, suffixes in SOURCES:
-        for path in sorted((ROOT / directory).rglob('*')):
-            relative = path.relative_to(ROOT).as_posix()
-            if path.suffix not in suffixes or not path.is_file() or relative in NOT_SHOWN:
-                continue
-            cpp = path.suffix in {'.cpp', '.hpp'}
-            text = strip_comments(path.read_text(encoding='utf-8'), cpp=cpp)
-            strings = (
-                cpp_strings(text)
-                if cpp
-                else (decoded(match[0]) for match in LITERAL.finditer(text))
-            )
-            characters = {ch for string in strings for ch in string}
-            characters |= {chr(int(match[1], 16)) for match in QCHAR.finditer(text)}
-            for ch in characters:
-                if ord(ch) >= 128:
-                    for font in fonts_of(relative, ch):
-                        yield relative, ch, font
+    sources = [ROOT / REPORT_SCRIPT]
+    sources.extend(
+        path
+        for directory, suffixes in SOURCES
+        for path in sorted((ROOT / directory).rglob('*'))
+        if path.suffix in suffixes and path.is_file()
+    )
+    for path in sources:
+        relative = path.relative_to(ROOT).as_posix()
+        if relative in NOT_SHOWN:
+            continue
+        cpp = path.suffix in {'.cpp', '.hpp'}
+        text = strip_comments(path.read_text(encoding='utf-8'), cpp=cpp)
+        strings = (
+            cpp_strings(text) if cpp else (decoded(match[0]) for match in LITERAL.finditer(text))
+        )
+        characters = {ch for string in strings for ch in string}
+        characters |= {chr(int(match[1], 16)) for match in QCHAR.finditer(text)}
+        for ch in characters:
+            if ord(ch) >= 128:
+                for font in fonts_of(relative, ch):
+                    yield relative, ch, font
     resources = [ROOT / path for path in JSON_RESOURCES]
     resources.extend((ROOT / 'app/tutorials').rglob('*.json'))
     for path in resources:
@@ -473,6 +479,13 @@ def print_font_findings(rows: list[dict], metrics: list[dict]) -> int:
         for row in rows
         if row['drawn_by'] is None
     ]
+    findings.extend(
+        f'{site}: use the PT Sans separator \u203a or words in tutorial text'
+        for row in rows
+        if row['char'] == '→' and row['font'] == 'PT Sans' and row['drawn_by'] != 'PT Sans'
+        for site in row['sites']
+        if site == 'app/qml/Components/TutorialPanel.qml' or site.startswith('app/tutorials/')
+    )
     findings.extend(
         f'{row["site"]}: an icon is measured in a font not copied from the item drawing it'
         for row in metrics

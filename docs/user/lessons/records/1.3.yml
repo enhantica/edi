@@ -333,7 +333,7 @@ steps:
   callouts:
   - title: Check the restored title
     text: 'The **Title** reads **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI** again, and **Show** reads **Editable**. If **Show**
-      read **Everything** before the lesson, choose it again. Next: lesson **2.1. Build a structure by hand** in **Home →
+      read **Everything** before the lesson, choose it again. Next: lesson **2.1. Build a structure by hand** in **Home ›
       Tutorials**.'
     page: project
     target: project.title

@@ -833,6 +833,36 @@
    "weight": 400
   },
   {
+   "char": "›",
+   "code": "U+203A",
+   "font": "PT Sans",
+   "sites": [
+    "app/tutorials/lessons/1.1.json",
+    "app/tutorials/lessons/1.2.json",
+    "app/tutorials/lessons/1.3.json",
+    "app/tutorials/lessons/2.1.json",
+    "app/tutorials/lessons/2.2.json",
+    "app/tutorials/lessons/2.3.json",
+    "app/tutorials/lessons/2.5.json",
+    "app/tutorials/lessons/3.1.json",
+    "app/tutorials/lessons/3.10.json",
+    "app/tutorials/lessons/3.11.json",
+    "app/tutorials/lessons/3.2.json",
+    "app/tutorials/lessons/3.3.json",
+    "app/tutorials/lessons/3.4.json",
+    "app/tutorials/lessons/3.5.json",
+    "app/tutorials/lessons/3.6.json",
+    "app/tutorials/lessons/3.7.json",
+    "app/tutorials/lessons/3.8.json",
+    "app/tutorials/lessons/3.9.json",
+    "app/tutorials/tour-preferences.json",
+    "app/tutorials/tour-sidebar.json",
+    "app/tutorials/tour.json"
+   ],
+   "drawn_by": "PT Sans",
+   "weight": 400
+  },
+  {
    "char": "⁠",
    "code": "U+2060",
    "font": "PT Sans",
@@ -1248,29 +1278,6 @@
    "code": "U+2192",
    "font": "PT Sans",
    "sites": [
-    "app/tutorials/lessons/1.1.json",
-    "app/tutorials/lessons/1.2.json",
-    "app/tutorials/lessons/1.3.json",
-    "app/tutorials/lessons/2.1.json",
-    "app/tutorials/lessons/2.2.json",
-    "app/tutorials/lessons/2.3.json",
-    "app/tutorials/lessons/2.5.json",
-    "app/tutorials/lessons/3.1.json",
-    "app/tutorials/lessons/3.10.json",
-    "app/tutorials/lessons/3.11.json",
-    "app/tutorials/lessons/3.2.json",
-    "app/tutorials/lessons/3.3.json",
-    "app/tutorials/lessons/3.4.json",
-    "app/tutorials/lessons/3.5.json",
-    "app/tutorials/lessons/3.6.json",
-    "app/tutorials/lessons/3.7.json",
-    "app/tutorials/lessons/3.8.json",
-    "app/tutorials/lessons/3.9.json",
-    "app/tutorials/lessons/6.5.json",
-    "app/tutorials/lessons/6.6.json",
-    "app/tutorials/tour-preferences.json",
-    "app/tutorials/tour-sidebar.json",
-    "app/tutorials/tour.json",
     "data/changelog.md"
    ],
    "drawn_by": "Noto Sans Mono",
@@ -1361,9 +1368,7 @@
    "code": "U+25BE",
    "font": "PT Sans",
    "sites": [
-    "app/qml/Components/TutorialPanel.qml",
-    "app/tutorials/lessons/6.5.json",
-    "app/tutorials/lessons/6.6.json"
+    "app/qml/Components/TutorialPanel.qml"
    ],
    "drawn_by": "Noto Sans Mono",
    "weight": 400

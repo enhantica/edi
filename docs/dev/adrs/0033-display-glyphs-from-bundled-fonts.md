@@ -8,9 +8,8 @@ crysta's dictionary gives the pages (titles, labels, units, option names), since
 **Amended 2026-11-09:** Noto Sans Mono follows Noto Sans behind PT Sans, for the symbols only it has (⊥ and the angle
 brackets of ⟨j0⟩ in the dictionary's magnetic names).
 
-**Amended 2026-12-02:** app verification checks the bundled font files against authored text, including tutorial and
-example JSON, label and release resources, and QML, JavaScript and C++ literals. Tutorial instructions name the
-controls in words, so they can be understood without seeing their icons.
+**Amended 2026-12-03:** [ADR-0124](0124-bundled-fonts-for-public-text.md) adds the public text rule and
+extends the glyph check to tutorial prose and authored report scripts.
 
 ## Context
 

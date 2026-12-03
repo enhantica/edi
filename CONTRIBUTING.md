@@ -30,6 +30,13 @@ git config core.hooksPath .githooks   # run the lint checks before every push
   updates its ADR in the same pull request.
 - Commit subjects are short (at most 72 characters) and say what the change does.
 
+## Public text
+
+Use characters supported by the fonts bundled with the app, including in tutorial cards, labels,
+tooltips and messages assembled at run time. In tutorial directions, use **Home › Tutorials**.
+Name the control in words when a symbol could be unclear. See [ADR-0124](docs/dev/adrs/0124-bundled-fonts-for-public-text.md)
+for the fonts and the source check.
+
 ## Licence
 
 By contributing you agree that your work is released under the project's licences: the source code under

@@ -125,7 +125,7 @@ steps:
     check: page:analysis
   - title: Find the scan selector
     text: 'The example comes with its scan loaded: the selector above the chart picks one of its 73 files. For your own scan,
-      use **Load ▾** → **Folder as a series…** in **Experiments** on the Experiment page.'
+      open **Load** and choose **Folder as a series…** in **Experiments** on the Experiment page.'
     page: analysis
     target: mainArea.blocks.box
 - id: step-03
