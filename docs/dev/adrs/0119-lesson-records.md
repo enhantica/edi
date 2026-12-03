@@ -50,3 +50,10 @@ and a lesson must be checkable: that its steps still run on the build, and how l
 - The App plans a built-in tutorial runs come from the records (ADR-0082).
 - The fast replay (ADR-0060) runs every lesson's App steps; the timing model sizes each lesson from its replay and its
   page's words.
+
+- The checked timing table covers the App cards of every lesson and tour, including the learner's Next clicks, result
+  reading and ungated chart gestures. Pointing between observed targets uses their measured window rectangles. Other
+  pointer moves use the planning estimate. Only a matching executed notebook fit cell contributes an estimated wait.
+  The table reports how much of the geometry is measured and how many fits have no wait measurement.
+- Until a human run calibrates the model, the time stays in the measurement table. The timing check regenerates
+  the table from the current records, rejects stale rows and requires a reason for every lesson outside 10–25 minutes.
