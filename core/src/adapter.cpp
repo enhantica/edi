@@ -316,6 +316,10 @@ crysta::Structure to_crysta_structure(const Structure& s) {
                                  }
                                  if (!stated.empty()) built.kept_sites = std::move(stated);
                                  crysta::keep_type_iv_symmetry(built);
+                                 // The mode family read as text is typed here, so the modes shown, an
+                                 // amplitude edit and a save all use the file's basis. A family crysta
+                                 // refuses stays text, as it was read.
+                                 (void)crysta::type_kept_symmetry_mode_family(built);
                              });
 }
 
