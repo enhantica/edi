@@ -209,6 +209,46 @@ def build_font(key: str, family: str, data: dict) -> TTFont:
     return font
 
 
+def bottom_contour(font: TTFont, name: str) -> tuple:
+    """Return the bottommost contour of a chart or peak glyph in font units."""
+    glyph = font['glyf'][f'ed.{name}']
+    start = 0
+    for end in glyph.endPtsOfContours:
+        points = tuple(glyph.coordinates[start : end + 1])
+        if min(y for _, y in points) == glyph.yMin:
+            return points, tuple(glyph.flags[start : end + 1])
+        start = end + 1
+    raise ValueError(f'{name}: no baseline contour')
+
+
+def check_linework(font: TTFont, family: str, shared_axes: tuple) -> None:
+    """Check glyphs after automatic sizing, which can change SVG stroke widths."""
+    for name in (
+        'pattern',
+        'measured-data',
+        'meas-vs-calc',
+        'evolution',
+        'full-range',
+        'included-range',
+    ):
+        if bottom_contour(font, name) != shared_axes:
+            raise ValueError(f'{family}/{name}: the chart axes must match Pattern in Solid')
+
+    def baseline_width(name: str) -> int:
+        points, _ = bottom_contour(font, name)
+        heights = [y for _, y in points]
+        return max(heights) - min(heights)
+
+    reference = baseline_width('peak-profile')
+    for name in ('lorentzian-peak', 'asymmetric-peak', 'mixed-peak', 'peak-rise', 'peak-decay'):
+        width = baseline_width(name)
+        # The curves have different bounds. Allow two font units for scaling and rounding.
+        if abs(width - reference) > 2:
+            raise ValueError(
+                f'{family}/{name}: baseline is {width} font units, expected {reference}'
+            )
+
+
 def font_bytes(font: TTFont, flavor: str | None) -> bytes:
     """Serialize a desktop or web font without changing its glyphs."""
     font.flavor = flavor
@@ -267,10 +307,13 @@ def main() -> None:
     args = command.parse_args()
     data = read_mapping()
     outputs = {STYLE / 'IconGlyphs.js': resolver(data)}
+    shared_axes = ()
     for key, name in FAMILIES.items():
         font = build_font(key, name, data)
         if key == 'ed-solid':
+            shared_axes = bottom_contour(font, 'pattern')
             outputs[REPORT] = report_icons(font)
+        check_linework(font, key, shared_axes)
         outputs[APP / f'{key}.ttf'] = font_bytes(font, None)
         outputs[WEB / f'{key}.woff2'] = font_bytes(font, 'woff2')
     stale = []

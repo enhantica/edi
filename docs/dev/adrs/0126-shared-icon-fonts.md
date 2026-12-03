@@ -19,9 +19,11 @@ different action or view resolves its own icon reference.
 Crossed states derive from the normal state's outline at the same scale.
 The builder cuts a narrow gap and adds a shared thin diagonal in font units.
 The structure legend and the Atom sites table use the same atom glyph.
-Pattern, Measured data, Meas vs calc, Evolution and Full range draw the same axis outline.
+Pattern, Measured data, Meas vs calc, Evolution, Full range and Included range draw the same axis outline.
 Their curves and marks fit inside the axes' visible bounds so the font
-builder gives the axes the same height and stroke weight.
+builder gives the axes the same height and stroke weight. The builder checks
+the resulting axis contours across styles and the baseline weights of related
+peak glyphs within each style.
 
 The public site renders navigation and text icons through the same glyph map.
 Zensical supplies the SVG container for layout, and its text uses a WOFF2

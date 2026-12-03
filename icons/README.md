@@ -4,6 +4,8 @@ The three SVG directories are the sources for the app and public site. The same
 name and private-use codepoint identify an icon in every Edi family. The artwork
 can change without renaming the icon or moving its codepoint.
 
+The [branch handoff](HANDOFF.md) records the design decisions and verification.
+
 ## Rebuild
 
 From the repository root:
