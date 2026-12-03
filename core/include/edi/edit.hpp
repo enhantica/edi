@@ -1124,6 +1124,7 @@ class Edit {
     // A scan's extraction rules: a row added, removed or changed, its target and pattern checked first
     // (check_extract_target, check_extract_pattern). A required rule is a plain `assign`.
     static Edit append_extract_rule(Project& project, const SequentialExtractRule& row) {
+        // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks): the std::function owns the capture.
         return Edit([&project, row = std::make_shared<SequentialExtractRule>(row)] {
             check_extract_target(project, nullptr, row->target);
             check_extract_pattern(row->pattern);
@@ -1842,6 +1843,7 @@ class Edit {
     // The structures, links and texture rows put back as `before` holds them (an undo of Create or Remove
     // structure): each experiment is found by identity first, so one removed since refuses with nothing written.
     static Edit restore_structures(Project& project, StructuresUndo before) {
+        // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks): the std::function owns the capture.
         return Edit([&project, before = std::make_shared<StructuresUndo>(std::move(before))] {
             if (before->related.has_value() != before->fit_result.has_value())
                 throw std::invalid_argument("undo: the structure scientific history is incomplete");
@@ -2288,6 +2290,7 @@ class Edit {
     // FIRST ordinary relation edits: complete the prospective declaration inside
     // serialized execution, after Input observers and BEFORE the live assignment.
     static Edit constraint_append(Project& project, const ParameterConstraint& complete) {
+        // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks): the std::function owns the capture.
         return Edit(ResultOperation{}, [&project, complete = std::make_shared<ParameterConstraint>(complete)] {
             {
                 Project candidate = project;
@@ -2431,6 +2434,7 @@ class Edit {
     // class names them.
     template <typename Row>
     static Edit appending(ItemVec<Row>& rows, const Row& row) {
+        // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks): the std::function owns the capture.
         return Edit(ResultOperation{}, [&rows, row = std::make_shared<Row>(row)] {
             auto inserted=std::make_shared<Row>(*row);
             rows.push_back(inserted);
