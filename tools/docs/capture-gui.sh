@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 if [ "$#" -lt 1 ]; then
-    echo "Usage: $0 OUTPUT [--docs-script FILE]" >&2
+    echo "Usage: $0 OUTPUT [--docs-script FILE] [--docs-replay]" >&2
     exit 2
 fi
 docs_app=${EDI_DOCS_APP:-$PWD/build/app/app/edi_app}

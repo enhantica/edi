@@ -36,7 +36,7 @@ Visually, in a browser or on your desktop
 </td>
 <td markdown="1">
 
-[Follow an example](../application/tutorials/cases/pd-neut-cwl_y2o3-spodi.md)
+[Follow your first fit](../application/tutorials/lessons/3.3.md)
 
 </td>
 </tr>
@@ -113,7 +113,7 @@ an assessed result and a report.
 
 ## Start from a reproducible example
 
-An [example project](tutorials/index.md) includes structures, experiments and starting conditions together. Use an example that matches your intended measurement, and read its provenance and reference comparison before treating it as a template for new work.
+An example project includes structures, experiments and starting conditions together, and the [lessons](tutorials/index.md) start from them. Use an example that matches your intended measurement, and read its provenance and reference comparison before treating it as a template for new work.
 
 For your own analysis, keep the source of the structure and data, the experimental conditions, the fitting choices and
 the software version. A report tells others about the result; the saved project is what you reopen to continue.

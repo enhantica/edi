@@ -2,8 +2,8 @@
 
 - **Status:** Accepted
 - **Date:** 2026-11-30
-- **Implementation:** 🟡 Partially implemented — task pull requests into `dev` run the Linux jobs, the full CI is requested
-  once per `dev` head; until the release proof and command (points 5–7, drafted, not finished) and the release App with
+- **Implementation:** 🟡 Partially implemented — task pull requests into `dev` run the Linux jobs, the nightly dispatch
+  retries the full CI until it passes at the `dev` head; until the release proof and command (points 5–7, drafted, not finished) and the release App with
   its `main` protection are done, a release is the owner-approved hand release of point 6, and the release planner
   reading `dev` is pending
 - **Priority:** High
@@ -46,6 +46,8 @@ and no backmerges of hotfixes; the labels and the release plan still read pull r
    changes reach `dev` the same way, as further merges of the task branch.
 3. **`dev` may be red, and each task fixes its own reds.** A full CI run on `dev` is requested at its head when tasks
    have merged into it. Every red goes to the task that owns it, which fixes it on its branch and merges again.
+   Pushes to `dev` share a branch-specific group, where each push cancels the running test and replaces the waiting
+   run for an older head. Pushes to `main` keep their queue with installer release qualification.
 4. **The review is unchanged.** Each task still needs its own review accept, given on its code and its green Linux jobs
    at the accepted head. A task merged into `dev` and not yet accepted holds the next release, nothing else.
 5. **What `dev` may contain.** Following first parents from `dev`'s head back to the last promoted `dev` head exactly

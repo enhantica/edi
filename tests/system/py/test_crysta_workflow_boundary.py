@@ -4,6 +4,8 @@ from pathlib import Path
 
 import yaml
 
+from tests.fixtures.e09_t75_workflow import active, resolve_runner_matrix
+
 ROOT = Path(__file__).resolve().parents[3]
 WORKFLOWS = ROOT / '.github/workflows'
 SDK_CALL = './.github/workflows/crysta-sdk.yml'
@@ -61,11 +63,16 @@ def test_crysta_job_group_receives_subject_and_reports_it_in_each_job():
     assert subject.get('required') == 'true' and subject.get('type') == 'string', (
         'The reusable crysta gate cannot choose a different implicit pin'
     )
+    jobs = workflow['jobs']
     tests = [
         job
-        for job in workflow['jobs'].values()
-        if 'runs-on' in job and not job.get('name', '').startswith('crysta SDK')
+        for key, job in jobs.items()
+        if key != 'plan' and 'runs-on' in job and not job.get('name', '').startswith('crysta SDK')
     ]
+    planner = next(step for step in jobs['plan']['steps'] if step.get('id') == 'plan')
+    assert planner['env'].get('SHA') == '${{ inputs.crysta-sha }}', (
+        'The planner validates the same explicit crysta commit that its jobs receive'
+    )
     assert tests, 'The reusable workflow must execute the migrated crysta gates'
     for job in tests:
         steps = job.get('steps', [])
@@ -74,6 +81,67 @@ def test_crysta_job_group_receives_subject_and_reports_it_in_each_job():
         gates = [n for n, step in enumerate(steps) if 'pixi run' in step.get('run', '')]
         assert not gates or named[0] < min(gates), (
             f'{job.get("name")} emits the subject before executing a pixi gate'
+        )
+
+    for platform, runner in (('Linux', 'ubuntu-'), ('macOS', 'macos-')):
+        qualifiers = [
+            job
+            for job in tests
+            if any(step.get('name') == 'warnings-as-errors build' for step in job['steps'])
+        ]
+        assert len(qualifiers) == 1, (
+            f'Crysta requires exactly one warnings-as-errors producer for {platform}'
+        )
+        qualification = resolve_runner_matrix(
+            qualifiers[0], jobs['plan'], bindings={'inputs.linux-only': False}
+        )
+        legs = qualification['strategy']['matrix']['include']
+        assert [row['platform'] for row in legs if row['runner'].startswith(runner)] == [
+            platform
+        ], f'Crysta qualifies each {platform} build once'
+        assert qualification.get('continue-on-error') in {
+            None,
+            'false',
+        }, f'The crysta {platform} qualification retains red conclusions'
+        assert qualification['strategy']['fail-fast'] == 'false', (
+            'Crysta build failures leave the other platform available to report'
+        )
+        titles = {'warnings-as-errors build'}
+        if platform == 'Linux':
+            titles.add('Runtime-manifest equality audit')
+        for title in titles:
+            steps = [step for step in qualification['steps'] if step.get('name') == title]
+            assert len(steps) == 1 and steps[0].get('continue-on-error') in {None, 'false'}, (
+                f'Crysta {platform} retains one required {title} operation'
+            )
+            assert not any(
+                other is not qualifiers[0]
+                and any(step.get('name') == title for step in other['steps'])
+                and (
+                    title != 'warnings-as-errors build' or str(other['runs-on']).startswith(runner)
+                )
+                for other in tests
+            ), f'Crysta {platform} owns each ordinary {title} operation in its platform job'
+
+    for key, title in (
+        ('tidy', 'clang-tidy'),
+        ('python', 'Hidden numerical suite (Python tiers)'),
+    ):
+        owners = [
+            ident
+            for ident, job in jobs.items()
+            if any(
+                step.get('name') == title
+                and active(
+                    step,
+                    'push',
+                    bindings={'needs.plan.outputs.skip': 'false', 'matrix.platform': 'Linux'},
+                )
+                for step in job.get('steps', [])
+            )
+        ]
+        assert owners == [key] and jobs[key].get('continue-on-error') in {None, 'false'}, (
+            f'Crysta runs {title} as a separate gating Linux job'
         )
 
 
@@ -104,6 +172,19 @@ def test_diagnostic_dispatch_is_a_distinct_non_pin_workflow():
         for spec in workflow['jobs'].values()
         if spec.get('uses') in {SDK_CALL, './.github/workflows/crysta.yml'}
     ]
+    subject = workflow['jobs']['subject']
+    assert subject['outputs']['sha'] == '${{ steps.subject.outputs.sha }}', (
+        'The diagnostic subject publishes the commit it verified'
+    )
+    checked = next(step for step in subject['steps'] if step.get('id') == 'subject')
+    assert checked.get('env', {}).get('SHA') == '${{ inputs.crysta-sha }}', (
+        'The diagnostic subject receives the manually supplied commit'
+    )
+    assert 'git/commits/$SHA' in checked.get('run', '') and 'sha=$SHA' in checked['run'], (
+        'The diagnostic subject checks and forwards the same commit'
+    )
     assert calls and all(
-        'inputs.crysta-sha' in spec.get('with', {}).get('crysta-sha', '') for spec in calls
-    ), 'Each diagnostic workflow call forwards the manually supplied commit'
+        spec.get('with', {}).get('crysta-sha') == '${{ needs.subject.outputs.sha }}'
+        and (spec.get('needs') == 'subject' or 'subject' in spec.get('needs', []))
+        for spec in calls
+    ), 'Each diagnostic workflow call waits for and forwards the manually supplied commit'

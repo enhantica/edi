@@ -103,7 +103,7 @@ endif()
 configure_file(src/app_build_info.hpp.in ${CMAKE_CURRENT_BINARY_DIR}/app_build_info.hpp @ONLY)
 
 # Singletons are marked before the module is declared: qt_add_qml_module reads the property then.
-set_source_files_properties(qml/Globals/AppState.qml qml/Globals/DialogFolders.qml qml/Globals/FactorText.qml qml/Globals/FieldTitles.qml qml/Globals/FitOutcomes.qml qml/Globals/NumberText.qml qml/Globals/ParameterNames.qml
+set_source_files_properties(qml/Globals/AppState.qml qml/Globals/DialogFolders.qml qml/Globals/FactorText.qml qml/Globals/FieldTitles.qml qml/Globals/FitOutcomes.qml qml/Globals/IrrepLabels.qml qml/Globals/NumberText.qml qml/Globals/ParameterNames.qml
                             qml/Globals/Preferences.qml qml/Globals/RecentProjects.qml qml/Globals/SideBarGroups.qml qml/Globals/TypedInput.qml
                             qml/Style/AppColors.qml qml/Style/AppSizes.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 # Keep the browser scripts as QML resources imported explicitly by path.
@@ -131,7 +131,7 @@ qt_add_qml_module(edi_app_module
         ${EDI_APP_VOICE_SOURCES}
         src/example_list_model.hpp src/example_list_model.cpp
         src/engine_setup.hpp src/engine_setup.cpp
-        src/demo_driver.hpp src/demo_driver.cpp src/demo_documentation.cpp
+        src/demo_driver.hpp src/demo_driver.cpp src/demo_documentation.cpp src/demo_replay.cpp
         src/run_log.hpp src/run_log.cpp
         src/stall_probe.hpp src/stall_probe.cpp
         src/ui_probe.hpp src/ui_probe.cpp
@@ -202,6 +202,7 @@ qt_add_qml_module(edi_app_module
         qml/Components/AppDialog.qml
         qml/Components/ErrorDialog.qml
         qml/Components/LikesBar.qml
+        qml/Components/AttentionEntrance.qml
         qml/Components/SurveyBar.qml
         qml/Components/BarButton.qml
         qml/Components/AppPreferencesDialog.qml
@@ -306,6 +307,7 @@ qt_add_qml_module(edi_app_module
         qml/Globals/FactorText.qml
         qml/Globals/FieldTitles.qml
         qml/Globals/FitOutcomes.qml
+        qml/Globals/IrrepLabels.qml
         qml/Globals/DialogFolders.qml
         qml/Globals/NumberText.qml
         qml/Globals/ParameterNames.qml
@@ -341,6 +343,7 @@ qt_add_qml_module(edi_app_module
         qml/Pages/Experiment/ExperimentsGroup.qml
         qml/Pages/Experiment/InstrumentGroup.qml
         qml/Pages/Experiment/LinkedStructureGroup.qml
+        qml/Pages/Experiment/PhaseRatiosGroup.qml
         qml/Pages/Experiment/DataStatusRows.qml
         qml/Pages/Experiment/MeasuredRangeGroup.qml
         qml/Pages/Experiment/PeakExtrasGroup.qml
@@ -381,9 +384,11 @@ qt_add_qml_module(edi_app_module
         qml/Pages/Structure/ParentSpaceGroupGroup.qml
         qml/Pages/Structure/PolyhedraGroup.qml
         qml/Pages/Structure/PropagationVectorsGroup.qml
+        qml/Pages/Structure/SymmetryModesGroup.qml
         qml/Pages/Structure/AtomSitesGroup.qml
         qml/Pages/Structure/CellGroup.qml
         qml/Pages/Structure/GeomGroup.qml
+        qml/Pages/Structure/BondsGroup.qml
         qml/Pages/Structure/ScatteringLengthsGroup.qml
         qml/Pages/Structure/SpaceGroupGroup.qml
         qml/Pages/Structure/StructurePage.qml
@@ -488,11 +493,29 @@ foreach(id IN LISTS EDI_APP_EXAMPLE_IDS)
         message(FATAL_ERROR "Example '${id}' has purpose '${_purpose}', not refinement or simulation")
     endif()
 endforeach()
-# The example projects themselves are not bundled: the app downloads them from the data collections (ADR-0068);
-# only the catalogue (metadata, tags, the id list) is.
+# Keep small lesson starts that require the current app's version of the project (ADR-0068).
+set(_lesson_starts pd-neut-cwl_nio-d20_synthetic sc-neut-tof_taurine-senju pd-neut-tof_ferrite-austenite-beer)
+set(_lesson_archives)
+foreach(id IN LISTS _lesson_starts)
+    set(_lesson_project "${_cli}/${id}/project")
+    set(_lesson_archive "${CMAKE_CURRENT_BINARY_DIR}/examples/${id}.zip")
+    file(GLOB_RECURSE _lesson_files RELATIVE "${_lesson_project}" CONFIGURE_DEPENDS "${_lesson_project}/*.edi")
+    list(TRANSFORM _lesson_files PREPEND "${_lesson_project}/" OUTPUT_VARIABLE _lesson_inputs)
+    add_custom_command(OUTPUT "${_lesson_archive}"
+        COMMAND "${CMAKE_COMMAND}" -E tar cf "${_lesson_archive}" --format=zip -- ${_lesson_files}
+        WORKING_DIRECTORY "${_lesson_project}"
+        DEPENDS ${_lesson_inputs}
+        VERBATIM)
+    list(APPEND _lesson_archives "${_lesson_archive}")
+endforeach()
+qt_add_resources(edi_app_module "edi_lesson_start" PREFIX "/edi/examples/projects"
+    BASE "${CMAKE_CURRENT_BINARY_DIR}/examples" FILES ${_lesson_archives})
+# Every lesson that runs in the app has its steps file, written from its record (tools/docs/lesson_pages.py).
+file(GLOB EDI_LESSON_STEPS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} CONFIGURE_DEPENDS tutorials/lessons/*.json)
 qt_add_resources(edi_app_module "edi_tutorials" PREFIX "/edi/tutorials"
                  BASE ${CMAKE_CURRENT_SOURCE_DIR}/tutorials
-                 FILES tutorials/manifest.json tutorials/tour.json tutorials/introduction.json)
+                 FILES tutorials/manifest.json tutorials/tour.json tutorials/tour-sidebar.json tutorials/tour-preferences.json
+                       tutorials/introduction.json ${EDI_LESSON_STEPS})
 # The tutorials' two input files (tutorials/files) are not bundled either: the session fetches them from the
 # collection, which `build_collection.py populate` writes them into.
 qt_add_resources(edi_app_module "edi_documentation_script" PREFIX "/edi/docs"

@@ -23,6 +23,12 @@ QtObject {
     readonly property color statusButtonBorder: EaStyle.Colors.isDarkPalette ? "#3c3c3c" : EaStyle.Colors.appBarBorder
     readonly property color fitButtonBackground: EaStyle.Colors.isDarkPalette ? "#ffffff" : "#000000"
     readonly property color fitButtonForeground: EaStyle.Colors.isDarkPalette ? "#000000" : "#ffffff"
+    // The tutorial callout, a soft amber in both themes, never the blue accent: its fill; its border, pointer and the
+    // outline round the step's control; its muted header row (section and step).
+    readonly property color calloutBackground: EaStyle.Colors.isDarkPalette ? "#5E4522" : "#FFF2DC"
+    readonly property color calloutBorder: EaStyle.Colors.isDarkPalette ? "#E9A23B" : "#F0A030"
+    readonly property color calloutHeader: EaStyle.Colors.isDarkPalette ? "#C9A46A" : "#9A6A20"
+    readonly property color calloutButtonHover: EaStyle.Colors.isDarkPalette ? "#785830" : "#F6DEB8"
 
     // The Text tab's `.edi` colours, as easydiffraction's coloured CIF (the owner, 2026-10-25): datablock names
     // orange, item names blue, a loop's column names green and `loop_` grey, each at least 4.5:1 on the text view's

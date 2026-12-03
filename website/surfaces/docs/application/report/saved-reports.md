@@ -13,7 +13,7 @@ Shown: after saving a report.
 
 ## Keep saved reports current
 
-Saved reports are listed with their saved time. A report is marked **out of date** when the document the project would produce now differs from it, for example after a fit or a change to Contents. **Missing** means the saved file is no longer present.
+On **Report → Info**, open **Saved reports** to see each report and when it was saved. A report is marked **out of date** when the document the project would produce now differs from it, for example after a fit or a change to Contents. **Missing** means the saved file is no longer present.
 
 Use **Save report** again to bring the selected formats up to date. The status survives reopening the project.
 

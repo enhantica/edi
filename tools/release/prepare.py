@@ -16,6 +16,7 @@ from operator import itemgetter
 from pathlib import Path
 
 from plan import (
+    NEXT_NOTES,
     PATTERN,
     is_version,
     markdown_notes,
@@ -27,6 +28,7 @@ from plan import (
     validate_history,
     version_key,
 )
+from versions import TEST_BUILDS, is_preview, next_preview_version
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -69,12 +71,16 @@ def merged_requests(repo: str) -> list[dict]:
         '--paginate',
         f'repos/{repo}/pulls?state=closed&per_page=100',
         '--jq',
-        '.[] | {number,title,merged_at,merge_commit_sha,labels:[.labels[].name]}',
+        (
+            '.[] | {number,title,merged_at,merge_commit_sha,head:{ref:.head.ref},'
+            'labels:[.labels[].name]}'
+        ),
     ])
     return [json.loads(line) for line in content.splitlines()]
 
 
-def calendar_tags(repo: str) -> list[str]:
+def calendar_tags(repo: str, *, prerelease: bool = False) -> list[str]:
+    """Versions held by a tag or draft in the selected channel."""
     content = subprocess.check_output([
         'gh',
         'api',
@@ -85,33 +91,42 @@ def calendar_tags(repo: str) -> list[str]:
     tags = [
         item['ref'].removeprefix('refs/tags/v') for page in json.loads(content) for item in page
     ]
-    releases = subprocess.check_output([
-        'gh',
-        'api',
-        '--paginate',
-        '--slurp',
-        f'repos/{repo}/releases?per_page=100',
-    ])
     tags.extend(
         item['tag_name'].removeprefix('v')
-        for page in json.loads(releases)
-        for item in page
-        if item['draft'] and item['tag_name'].startswith('v')
+        for item in list_releases(repo)
+        if item['draft'] and item['prerelease'] == prerelease and item['tag_name'].startswith('v')
     )
-    return [tag for tag in tags if is_version(tag)]
+    return [tag for tag in tags if is_version(tag) and is_preview(tag) == prerelease]
 
 
-# A release tag in either form, old YYYY.MM.N or YY.N (versions.py).
+def allocate_preview(repo: str) -> str:
+    """Advance the preview sequence of the latest published stable release."""
+    latest = json.loads(subprocess.check_output(['gh', 'api', f'repos/{repo}/releases/latest']))
+    tag = latest['tag_name']
+    if latest['draft'] or latest['prerelease'] or not tag.startswith('v'):
+        raise ValueError('Preview numbering requires the latest published stable release')
+    return next_preview_version(
+        tag[1:],
+        [
+            *calendar_tags(repo, prerelease=True),
+            *calendar_tags(TEST_BUILDS, prerelease=True),
+        ],
+    )
+
+
+# A release or preview tag (versions.py).
 CALENDAR_TAG = re.compile('v' + PATTERN)
 
 
 def list_releases(repo: str) -> list[dict]:
-    """Every release the token can see, drafts included."""
+    """Read every page, revalidating the list after draft writes."""
     content = subprocess.check_output([
         'gh',
         'api',
         '--paginate',
         '--slurp',
+        '-H',
+        'Cache-Control: no-cache',
         f'repos/{repo}/releases?per_page=100',
     ])
     return [item for page in json.loads(content) for item in page]
@@ -157,7 +172,7 @@ def reserve_identity(
     *,
     prerelease: bool,
     attempts: int = 5,
-    listings: int = 10,
+    listings: int = 90,
     wait: Callable[[float], None] = time.sleep,
 ) -> tuple[str, datetime.date]:
     """The calendar version and date of this source in its channel, held by a draft.
@@ -168,15 +183,17 @@ def reserve_identity(
     be the first release with its tag; otherwise it is withdrawn and the next number tried, which
     also settles a creation whose response was lost. A source already published in this channel
     is refused: a published release is never rebuilt under a new number. GitHub's release list can
-    lag a moment behind a draft just created, so it is read again until the draft is in it.
+    lag behind a draft just created, so read it again with up to three minutes of retry pauses.
     """
     for _ in range(attempts):
+        releases = list_releases(repo)
         own = [
             item
-            for item in list_releases(repo)
+            for item in releases
             if item['target_commitish'] == commit
             and item['prerelease'] == prerelease
             and CALENDAR_TAG.fullmatch(item['tag_name'])
+            and is_preview(item['tag_name'][1:]) == prerelease
         ]
         published = [item['tag_name'] for item in own if not item['draft']]
         if published:
@@ -189,7 +206,17 @@ def reserve_identity(
                 raise ValueError('The draft for this source records no release date')
             date = datetime.date.fromisoformat(recorded)
         else:
-            date, version = today, next_calendar_version(calendar_tags(repo), today)
+            date = today
+            version = (
+                allocate_preview(repo)
+                if prerelease
+                else next_calendar_version(calendar_tags(repo), today)
+            )
+            if not prerelease and any(
+                item['draft'] and item['prerelease'] and item['tag_name'] == 'v' + version
+                for item in releases
+            ):
+                raise ValueError(f'Legacy preview draft v{version} holds the next stable tag')
             payload = {
                 'tag_name': 'v' + version,
                 'target_commitish': commit,
@@ -206,17 +233,18 @@ def reserve_identity(
                 )
             )
         rivals: list[int] = []
-        for _listing in range(listings):
+        for listing in range(listings):
             rivals = [
                 item['id'] for item in list_releases(repo) if item['tag_name'] == draft['tag_name']
             ]
             if draft['id'] in rivals:
                 break
-            wait(2.0)
+            if listing + 1 < listings:
+                wait(2.0)
         else:
             raise RuntimeError(
-                f'The draft {draft["tag_name"]} is not in the release list yet; '
-                'run again and it is reused'
+                f'The draft {draft["tag_name"]} (release {draft["id"]}) was not visible '
+                f'after {listings} reads of the release list'
             )
         if min(rivals) == draft['id']:
             return draft['tag_name'][1:], date
@@ -256,6 +284,19 @@ def withdraw_drafts(
     return deleted
 
 
+def next_notes(commit: str) -> str | None:
+    """The release notes file at the release commit, or None when that commit has none."""
+    shown = subprocess.run(
+        ['git', 'show', f'{commit}:{NEXT_NOTES}'], cwd=ROOT, capture_output=True, check=False
+    )
+    if shown.returncode:
+        listed = git('ls-tree', '--name-only', commit, NEXT_NOTES)
+        if listed:
+            raise RuntimeError(f'{NEXT_NOTES} at {commit} could not be read')
+        return None
+    return shown.stdout.decode('utf-8')
+
+
 def prepare(repo: str, source: str, output: Path, today: datetime.date) -> dict:
     """Choose one identity from published history and the exact included source commits."""
     if not re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+', repo):
@@ -281,6 +322,7 @@ def prepare(repo: str, source: str, output: Path, today: datetime.date) -> dict:
         included,
         today,
         identity=None if published else reserve_identity(repo, commit, today, prerelease=False),
+        next_notes=next_notes(commit),
     )
     reused = any(item['version'] == release['version'] for item in releases)
     if not reused:

@@ -8,6 +8,7 @@ import "../../Components/HomeSeasons.js" as Holidays
 
 import EasyApplication.Gui.Globals as EaGlobals
 import EasyApplication.Gui.Elements as EaElements
+import EasyApplication.Gui.Style as EaStyle
 
 import edi.app
 
@@ -20,6 +21,9 @@ Item {
     // The wordmark the intro lands in (HomeIntro), and whether the intro is playing.
     readonly property Wordmark wordmark: wordmarkBlock.wordmark
     property bool introRunning: false
+    // Whether the status bar shows on Home. The page keeps the bar's room below it either way, so without the bar
+    // the visible page runs that much lower and the block moves down by half of it to stay centred.
+    property bool statusBarShown: false
     // Shown: a visible window without focus still counts, a minimized one does not (ADR-0117).
     readonly property bool onHome: visible && EaGlobals.Vars.appBarCurrentIndex === 0 && Window.visibility !== Window.Minimized && Window.visibility !== Window.Hidden
     readonly property bool watchSeason: ApplicationInfo.homeIntroAllowed && onHome
@@ -47,6 +51,31 @@ Item {
             refreshSeason();
         else
             seasonClock.stop();
+    }
+
+    // In the browser the start page's intro lands the logo where this wordmark lies (app/web/intro.js), so the page
+    // fades out over the same logo instead of one that jumps; kept after Home is shown and after each resize.
+    readonly property bool reportWordmark: Qt.platform.os === "wasm" && onHome && !introRunning
+    onReportWordmarkChanged: {
+        if (reportWordmark)
+            wordmarkPlace.restart();
+        else
+            wordmarkPlace.stop();
+    }
+    Component.onCompleted: if (reportWordmark)
+        wordmarkPlace.restart()
+    onWidthChanged: if (reportWordmark)
+        wordmarkPlace.restart()
+    onHeightChanged: if (reportWordmark)
+        wordmarkPlace.restart()
+    Timer {
+        id: wordmarkPlace
+
+        interval: 500
+        onTriggered: {
+            const at = home.wordmark.mapToItem(null, 0, 0);
+            ApplicationInfo.storeHomeWordmark(at.x - home.Window.width / 2, at.y - home.Window.height / 2, home.wordmark.markDiameter);
+        }
     }
 
     Timer {
@@ -102,21 +131,14 @@ Item {
         id: homeColumn
 
         anchors.centerIn: parent
+        anchors.verticalCenterOffset: home.statusBarShown ? 0 : EaStyle.Sizes.statusBarHeight / 2
 
         WordmarkWithVersion {
             id: wordmarkBlock
             anchors.horizontalCenter: parent.horizontalCenter
             versionObjectName: "home.version"
-            idleDecoration: home.watchSeason ? home.idleDecoration : null
-        }
-        // A newer release, said here because Home has no status bar (owner, 2026-11-17).
-        IconLink {
-            objectName: "home.update"
-            anchors.horizontalCenter: parent.horizontalCenter
-            visible: DesktopUpdates.available
-            fontIcon: "arrow-circle-up"
-            text: qsTr("Update available")
-            onClicked: AppState.updateDialogRequested()
+            // A decoration is part of the wordmark even as the page slides out of view.
+            idleDecoration: home.idleDecoration
         }
 
         Item {

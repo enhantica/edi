@@ -241,7 +241,7 @@ TestCase {
         const a = named(chart, "chart.toolbar.legend"), b = named(chart, "chart.toolbar.hover");
         const expected = b.x - a.x - a.width;
         verify(expected >= 0, "The real chart buttons expose their within-group gap");
-        const cases = [["project", "basic", "examples", ["examples.search", "examples.property", "examples.value"]], ["experiment", "extras", "data", ["range.minimum", "range.maximum", "range.step", "range.points"]], ["analysis", "basic", "parameters", ["parameters.datablock", "parameters.category", "parameters.variability"]], ["analysis", "basic", "parameters", ["parameters.nameFilter", "parameters.clearFilters"]]];
+        const cases = [["project", "basic", "examples", ["examples.search", "examples.property", "examples.value"]], ["experiment", "info", "data", ["range.minimum", "range.maximum", "range.step", "range.points"]], ["analysis", "basic", "parameters", ["parameters.datablock", "parameters.category", "parameters.variability"]], ["analysis", "basic", "parameters", ["parameters.nameFilter", "parameters.clearFilters"]]];
         for (const data of cases) {
             pane(data[0], data[1]);
             const group = data[2] === "parameters" ? named(Ui.page(appWindow), "group.parameters") : expand(data[2]);

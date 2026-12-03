@@ -59,8 +59,27 @@ DataTable {
         return ApplicationInfo.reflectionShown(undefined, value, true);
     }
 
+    function fitCell(indices, reveal) {
+        if (!sourceModel)
+            return null;
+        for (let row = 0; row < count; ++row) {
+            const hkl = ["h", "k", "l"].map(role => sourceModel.text(row, role)).join(" ");
+            if (hkl !== indices)
+                continue;
+            const name = `singleCrystal.reflections.fitUse.${row}`;
+            let cell = ItemLocator.findUnder(table, name);
+            if (reveal && !ItemLocator.shown(cell) && table.revealRow(row))
+                cell = ItemLocator.findUnder(table, name);
+            return cell;
+        }
+        return null;
+    }
+
     objectName: "singleCrystal.reflections"
     readOnly: true
+    // Its columns keep their titles whole; past the panel's width it scrolls sideways, its row numbers kept in view
+    // (edi ADR-0103, as Measured data).
+    scrollsInSidebar: true
     defaultInfoText: qsTr("No reflections yet")
     sourceModel: experiment ? experiment.singleCrystalReflections : null
 

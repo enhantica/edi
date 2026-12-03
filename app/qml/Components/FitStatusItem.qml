@@ -32,7 +32,9 @@ Control {
     property color frameColor: AppColors.statusButtonBackground
     property color frameHoverColor: frameColor
     property color frameBorderColor: AppColors.statusButtonBorder
+    property color focusBorderColor: EaStyle.Colors.themeAccent
     property bool tintsOnHover: true
+    property bool emphasizePressAndFocus: false
     property bool outlined: true
     readonly property bool hoverTinted: framed && tintsOnHover && clickable && hover.hovered
     // A framed item's word, which one that `dropsWord` gives up while the bar is short of room (`showWord` false),
@@ -180,6 +182,7 @@ Control {
     // progress bar.
     background: Item {
         Rectangle {
+            id: frame
             readonly property int outline: control.framed && control.outlined ? 1 : 0
 
             anchors.verticalCenter: parent.verticalCenter
@@ -188,15 +191,17 @@ Control {
             height: control.frameHeight + 2 * outline
             radius: control.framed ? height / 2 : 2
             visible: control.framed || (control.clickable && hover.hovered)
-            color: !control.framed ? AppColors.hoverHighlight : control.clickable && hover.hovered ? control.frameHoverColor : control.frameColor
+            readonly property bool emphasized: control.clickable && (hover.hovered || control.emphasizePressAndFocus && (tap.pressed || control.visualFocus))
+            color: !control.framed ? AppColors.hoverHighlight : emphasized ? control.frameHoverColor : control.frameColor
             Behavior on color {
                 EaAnimations.ThemeChange {}
             }
             // The keyboard focus: an accent border, inside a frame that has none of its own.
             border.width: control.visualFocus && control.clickable ? Math.max(outline, 1) : outline
-            border.color: control.visualFocus && control.clickable ? EaStyle.Colors.themeAccent : control.frameBorderColor
+            border.color: control.visualFocus && control.clickable ? control.focusBorderColor : control.frameBorderColor
         }
     }
+    readonly property Item tutorialFrame: framed ? frame : null
 
     TextMetrics {
         id: ink
@@ -208,6 +213,7 @@ Control {
         cursorShape: control.clickable ? Qt.PointingHandCursor : Qt.ArrowCursor
     }
     TapHandler {
+        id: tap
         enabled: control.clickable
         onTapped: control.clicked()
     }

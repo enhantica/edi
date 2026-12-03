@@ -1,0 +1,497 @@
+id: '6.7'
+section: 6
+title: Magnetic order over a temperature scan
+summary: Fit a scan and find where the magnetic moments vanish
+level: Advanced
+purpose:
+- refinement
+tags:
+  fittingMode:
+  - sequential
+  sampleForm:
+  - powder
+  probe:
+  - neutron
+  beamMode:
+  - constant wavelength
+  structure:
+  - magnetic
+minutes: 20
+prerequisites:
+- '5.1'
+- '6.5'
+before: Fit a known magnetic structure and run a sequential fit (5.1, 6.5).
+interfaces:
+- app
+- python
+- cli
+interfaces_note: App, Python and CLI. Use the Python package for `python -m edi` commands. Read saved tables or text for graphical
+  views in CLI.
+learn:
+- Fit the template of a scan at its lowest temperature, magnetic moments included.
+- Run a sequential fit up in temperature, stop it and resume it.
+- Read the cobalt moments against temperature and locate the loss of magnetic order.
+start:
+  note: 'Use the D20 catalogue case `pd-neut-cwl_cosio-d20_scan-213f`: Co₂SiO₄ measured on cooling from 497.4 K to 2.3 K,
+    213 patterns, with its magnetic model. The whole scan is fitted: it takes about one minute on the computer used for the
+    numbers below.'
+  cases:
+  - case: pd-neut-cwl_cosio-d20_scan-213f
+    files:
+    - analysis/analysis.edi
+    - experiments/d20.edi
+    - experiments/d20_scan/01_{001..213}_*.dat (213 files, in cooling order)
+    - project.edi
+    - structures/cosio.edi
+steps:
+- id: step-01
+  action: Open the supplied Co₂SiO₄ scan.
+  python: |-
+    import csv
+    from pathlib import Path
+
+    path = edi.download_data('pd-neut-cwl_cosio-d20_scan-213f', destination='data')
+    project = edi.Project.load(path)
+    print(project.metadata.title)
+    print(project.structures.names, project.experiments.names)
+  cli: |-
+    # Run the commands in bash, in a new empty folder, with the python that has edi installed (lesson 1.1).
+    # To repeat the lesson, start again in another new empty folder.
+    python -m edi download-data pd-neut-cwl_cosio-d20_scan-213f -d downloads
+    mv downloads/*/pd-neut-cwl_cosio-d20_scan-213f cosio
+    grep '_metadata.title' cosio/project.edi
+    ls cosio/structures cosio/experiments
+  interfaces:
+  - app
+  - python
+  - cli
+  callouts:
+  - title: Begin on the Project page
+    text: Click **Start** to begin on the Project page. This lesson builds on lessons 5.1 and 6.5.
+    page: home
+    target: home.start
+    check: page:project
+  - title: Search the examples
+    text: In **Examples** on the Project page, replace any text in the search with **pd-neut-cwl_cosio-d20_scan-213f**.
+    page: project
+    target: examples.search
+    check: examples-search:pd-neut-cwl_cosio-d20_scan-213f
+  - title: Open the Co₂SiO₄ scan example
+    text: 'Click **Co₂SiO₄ [Pnma.1] · D20 @ ILL** to open it: Co₂SiO₄ with its magnetic model and 213 patterns measured on
+      cooling from 497.4 K to 2.3 K.'
+    page: project
+    target: examples.open.pd-neut-cwl_cosio-d20_scan-213f
+    check: example:pd-neut-cwl_cosio-d20_scan-213f
+  page: project
+  app:
+  - platform:light
+  - theme:light
+  - home.start
+  - sideBar.tab.basic
+  - reveal:group.examples
+  - expand:group.examples
+  - reveal:examples.search
+  - fill:examples.search=pd-neut-cwl_cosio-d20_scan-213f
+  - reveal:examples.open.pd-neut-cwl_cosio-d20_scan-213f
+  - examples.open.pd-neut-cwl_cosio-d20_scan-213f
+- id: step-02
+  action: Inspect the scan and its direction.
+  explain: 'The scan was measured on cooling, so its file names run from 497.4 K down to 2.3 K. Reverse fits them from the
+    last name up: from 2.3 K, where the magnetic peaks are strongest, towards high temperature. Each file gives its temperature
+    on its `TEMP` line, which the scan reads into its results.'
+  python: |-
+    scan = project.analysis.sequential_fit
+    files = sorted(Path(project.location, scan.data_dir).glob(scan.file_pattern))
+    print(scan.data_dir, len(files), 'files, reverse', scan.reverse)
+    # Reverse: the last file by name, at 2.3 K, is fitted first
+    print('first fitted', files[-1].name, 'last fitted', files[0].name)
+  cli: |-
+    # 213 files, named in cooling order
+    ls cosio/experiments/d20_scan | wc -l
+    ls cosio/experiments/d20_scan | sed -n '1p;$p'
+    # reverse true: the last file by name, at 2.3 K, is fitted first; the temperature comes from each TEMP line
+    grep '^_sequential_fit' cosio/analysis/analysis.edi
+    grep -A 1 '^_sequential_fit_extract.required' cosio/analysis/analysis.edi | tail -1
+  interfaces:
+  - app
+  - python
+  - cli
+  callouts:
+  - title: Open the Analysis page
+    text: Open the **Analysis** page.
+    page: project
+    target: appBar.tab.analysis
+    check: page:analysis
+  - title: Find the template
+    text: 'The selector above the chart picks one of the 213 files. The first, **01_213_002p3440.dat**, measured at 2.3 K,
+      carries the **Start** mark: it is the template, and the scan runs from it up in temperature.'
+    page: analysis
+    target: mainArea.blocks.box
+- id: step-03
+  action: Fit the template at 2.3 K.
+  explain: Fit the first pattern on its own to give the scan a starting model. The template varies 44 parameters, including
+    the cobalt moments. Co1 can point in any direction. Symmetry restricts the Co2 moment to the b axis. Lesson 5.1 runs a
+    prepared fit of this pattern. The scan starts from the 44-parameter model here.
+  python: |-
+    project.analysis.fitting_mode = 'single'
+    template = project.analysis.fit()
+    if not (template.success and len(template.values) == 44
+            and abs(template.reduced_chi_square - 6.24) <= 0.02 and abs(template.rwp - 0.0469) <= 0.0002):
+        raise ValueError('Expected a converged 44-parameter template with reduced χ² about 6.24 and Rwp about 4.69%.')
+    print('reduced χ²', round(template.reduced_chi_square, 2), 'Rwp', round(template.rwp * 100, 2), '%')
+    # The fitted moments in μB along a, b and c
+    for moment in project.structures['cosio'].atom_site_moment:
+        components = (moment.crystalaxis_x, moment.crystalaxis_y, moment.crystalaxis_z)
+        print(moment.id, [component.value for component in components])
+    # Save the fitted template: the scan starts from it
+    project.save_as('cosio')
+  cli: |-
+    # fit the template alone: set the mode to single
+    perl -pi -e 's/^_fitting_mode\.type sequential$/_fitting_mode.type single/' cosio/analysis/analysis.edi
+    python -m edi fit cosio
+    python - <<'PY'
+    from pathlib import Path
+
+    lines = Path('cosio/analysis/analysis.edi').read_text(encoding='utf-8').splitlines()
+    fit = dict(line.split(maxsplit=1) for line in lines if line.startswith('_fit_result.'))
+    if (fit['_fit_result.success'] != 'true' or int(fit['_fit_result.n_free_parameters']) != 44
+            or int(fit['_fit_result.n_data_points']) != 1438
+            or not abs(float(fit['_fit_result.reduced_chi_square']) - 6.24) <= 0.02
+            or not abs(float(fit['_fit_result.prof_wr_factor']) - 0.0469) <= 0.0002):
+        raise ValueError('Unexpected template fit result.')
+    PY
+    # the fitted moments: site, Mx, My and Mz in μB along a, b and c, then the symmetry form
+    awk '/^_atom_site_moment.spherical_azimuthal/ {print "site Mx My Mz symmetry"; on = 1; next} on && NF {print $1, $2, $3, $4, $5; next} on {exit}' cosio/structures/cosio.edi
+  interfaces:
+  - app
+  - python
+  - cli
+  callouts:
+  - title: Choose the single-experiment mode
+    text: 'In **Fitting mode** on the **Extra** tab, choose **Single experiment** as the **Mode**: the template alone is fitted.'
+    page: analysis
+    target: fittingMode.type
+    check: fitting-mode:single
+    tab: extras
+  - title: Fit the template
+    text: Press **Fit** in the status bar.
+    page: analysis
+    target: statusBar.fit.button
+    check: fit-done
+  - title: Read the template fit
+    text: The fit results open. **Overall status** reads **Success**, and the reduced χ² falls from about 65.8 to about 6.24.
+    page: analysis
+    target: fit.results.list
+  - title: Close the fit results
+    text: Close the results with **OK** at the bottom of the dialog.
+    page: analysis
+    target: fit.results.ok
+    check: results-closed
+  - title: Show the Magnetic moments parameters
+    text: Choose **Magnetic moments** as the category filter above the **Parameters** table.
+    page: analysis
+    target: parameters.category
+    check: pick:parameters.category=Magnetic moments
+    tab: basic
+  - title: Read the Co2 moment at 2.3 K
+    text: '**Co2 My**, the moment of Co2 along b, is about 2.60 μB at 2.3 K.'
+    page: analysis
+    target: parameters.value@structure.atom_site_moment.Co2.crystalaxis_y
+    tab: basic
+- id: step-04
+  action: Stop the sequential fit partway through.
+  explain: Stopping a scan keeps the rows of the files it finished in `analysis/results.csv`. In the App press **Stop** while
+    the fit runs. The notebook stops after 5 files. In a terminal press Ctrl+C after several files finish. The script below
+    sends the same interrupt once the file contains at least 5 results and checks that the scan is still incomplete.
+  python: |-
+    project.analysis.fitting_mode = 'sequential'
+    results_path = Path(project.location, 'analysis/results.csv')
+    finished = []
+    result = project.fit_sequential(
+        on_file_complete=lambda *args: finished.append(args),
+        should_cancel=lambda: len(finished) >= 5,
+    )
+    with results_path.open(encoding='utf-8') as stream:
+        partial = list(csv.DictReader(stream))
+    print(result.status.name.lower(), 'after', len(partial), 'saved rows')
+    if not 0 < len(partial) < len(files):
+        raise RuntimeError('Expected a partial scan after stopping.')
+  cli: |-
+    # Set the mode back to sequential.
+    analysis=cosio/analysis/analysis.edi
+    sed 's/^_fitting_mode\.type single$/_fitting_mode.type sequential/' "$analysis" > "$analysis.tmp"
+    mv "$analysis.tmp" "$analysis"
+    grep '^_fitting_mode\.type sequential$' "$analysis"
+
+    # Send the same interrupt as Ctrl+C once the scan has saved some results.
+    python - <<'PYTHON'
+    import csv
+    from pathlib import Path
+    import shutil
+    import signal
+    import subprocess
+    import sys
+    import time
+
+    results = Path('cosio/analysis/results.csv')
+    if results.exists():
+        raise FileExistsError('Start this step without prior scan results.')
+
+    def row_count():
+        if not results.exists():
+            return 0
+        with results.open(encoding='utf-8', newline='') as stream:
+            return sum(1 for _ in csv.DictReader(stream))
+
+    with subprocess.Popen([sys.executable, '-m', 'edi', 'fit', 'cosio', '--verbosity', 'off']) as fit:
+        try:
+            deadline = time.monotonic() + 120
+            while fit.poll() is None and row_count() < 5 and time.monotonic() < deadline:
+                time.sleep(0.05)
+            if fit.poll() is not None or not 5 <= row_count() < 213:
+                raise RuntimeError('Expected a running scan with at least 5 saved rows.')
+            fit.send_signal(signal.SIGINT)
+            if fit.wait(timeout=30) != 130:
+                raise RuntimeError('Expected the fit to stop on Ctrl+C.')
+        finally:
+            if fit.poll() is None:
+                fit.kill()
+
+    count = row_count()
+    if not 5 <= count < 213:
+        raise RuntimeError('Expected a partial scan after stopping.')
+    shutil.copyfile(results, 'cosio-partial.csv')
+    print(f'Stopped after {count} saved rows.')
+    PYTHON
+  interfaces:
+  - app
+  - python
+  - cli
+  callouts:
+  - title: Choose the sequential mode
+    text: 'Choose **Sequential: each from the previous** as the **Mode**: each file starts from the fit of the file before
+      it, from 2.3 K up.'
+    page: analysis
+    target: fittingMode.type
+    check: fitting-mode:sequential
+    tab: extras
+  - title: Start the scan
+    text: Press **Fit** in the status bar.
+    page: analysis
+    target: statusBar.fit.button
+    check: fit-running
+  - title: Stop the scan
+    text: Press **Stop** as soon as the scan has fitted a few files.
+    page: analysis
+    target: statusBar.fit.button
+    check: fit-stopped
+  - title: Read the stopped results
+    text: The results of the stopped scan open. **Files fitted** counts the files done out of 213. Their rows stay saved.
+    page: analysis
+    target: fit.results.list
+  - title: Close the results
+    text: Close the results with **OK** at the bottom of the dialog.
+    page: analysis
+    target: fit.results.ok
+    check: results-closed
+- id: step-05
+  action: Resume the scan.
+  explain: Start the same fit again. It starts at the first unfinished file, using the last saved fit. Compare the first and
+    last temperatures to confirm the direction.
+  python: |-
+    result = project.fit_sequential()
+    with results_path.open(encoding='utf-8') as stream:
+        rows = list(csv.DictReader(stream))
+    chi2 = [float(row['fit_result.reduced_chi_square']) for row in rows]
+    print(len(rows), 'rows,', sum(row['fit_result.success'] == 'True' for row in rows), 'converged')
+    print('Reduced χ² range:', min(chi2), 'to', max(chi2))
+    print('First and last temperatures (K):',
+          rows[0]['diffrn.ambient_temperature'], rows[-1]['diffrn.ambient_temperature'])
+    if rows[:len(partial)] != partial:
+        raise RuntimeError('Resuming changed the rows that were already saved.')
+    fitted = [Path(row['file_path']).name for row in rows]
+    if len(rows) != 213 or sorted(fitted) != [file.name for file in files]:
+        raise ValueError('Expected one result for every one of the 213 input files.')
+    if any(row['fit_result.success'] != 'True' for row in rows):
+        raise ValueError('Expected all 213 fits to converge.')
+    if fitted[0] != files[-1].name or fitted[-1] != files[0].name:
+        raise ValueError('Expected the scan to run from the coldest file to the hottest.')
+  cli: |-
+    # The same command continues from the first unfinished file.
+    python -m edi fit cosio --verbosity off
+    python - <<'PYTHON'
+    import csv
+    from pathlib import Path
+
+    def read_rows(path):
+        with Path(path).open(encoding='utf-8') as stream:
+            return list(csv.DictReader(stream))
+
+    partial = read_rows('cosio-partial.csv')
+    rows = read_rows('cosio/analysis/results.csv')
+    chi2 = [float(row['fit_result.reduced_chi_square']) for row in rows]
+    print(len(rows), 'rows,', sum(row['fit_result.success'] == 'True' for row in rows), 'converged')
+    print('Reduced χ² range:', min(chi2), 'to', max(chi2))
+    print('First and last temperatures (K):',
+          rows[0]['diffrn.ambient_temperature'], rows[-1]['diffrn.ambient_temperature'])
+    if rows[:len(partial)] != partial:
+        raise RuntimeError('Resuming changed the rows that were already saved.')
+    files = sorted(Path('cosio/experiments/d20_scan').glob('01_*.dat'))
+    fitted = [Path(row['file_path']).name for row in rows]
+    if len(rows) != 213 or sorted(fitted) != [file.name for file in files]:
+        raise ValueError('Expected one result for every one of the 213 input files.')
+    if any(row['fit_result.success'] != 'True' for row in rows):
+        raise ValueError('Expected all 213 fits to converge.')
+    if fitted[0] != files[-1].name or fitted[-1] != files[0].name:
+        raise ValueError('Expected the scan to run from the coldest file to the hottest.')
+    PYTHON
+  interfaces:
+  - app
+  - python
+  - cli
+  callouts:
+  - title: Resume the scan
+    text: Press **Fit** in the status bar again.
+    page: analysis
+    target: statusBar.fit.button
+    check: fit-done
+  - title: Read the scan results
+    text: The scan results open. **Files fitted** reads 213/213, **Converged** 213 and **Failed** 0. The reduced χ² range
+      is about 4.3 to 6.3.
+    page: analysis
+    target: fit.results.list
+  - title: Close the scan results
+    text: Close the results with **OK** at the bottom of the dialog.
+    page: analysis
+    target: fit.results.ok
+    check: results-closed
+- id: step-06
+  action: Select the Co1 moment in Evolution.
+  explain: Choose the size of the Co1 magnetic moment, |M|, calculated from its three components. The unit μB is the Bohr
+    magneton. The saved table has one row per temperature, with the moment and its standard uncertainty (s.u.).
+  python: |-
+    # Temperature (K), Co1 moment size (μB), and its s.u. (μB).
+    for row in rows[:1] + rows[-1:]:
+        print(row['diffrn.ambient_temperature'], row['cosio.atom_site_moment.Co1.spherical_modulus'], row['cosio.atom_site_moment.Co1.spherical_modulus.uncertainty'])
+  cli: |-
+    python - <<'PYTHON'
+    import csv
+
+    with open('cosio/analysis/results.csv', encoding='utf-8') as stream:
+        rows = list(csv.DictReader(stream))
+    # Temperature (K), Co1 moment size (μB), and its s.u. (μB).
+    for row in rows[:1] + rows[-1:]:
+        print(row['diffrn.ambient_temperature'], row['cosio.atom_site_moment.Co1.spherical_modulus'], row['cosio.atom_site_moment.Co1.spherical_modulus.uncertainty'])
+    PYTHON
+  interfaces:
+  - app
+  - python
+  - cli
+  callouts:
+  - title: Show the Evolution view
+    text: Open **Evolution** if it is closed.
+    page: analysis
+    target: mainArea.tab.evolution
+    check: open:mainArea.tab.evolution
+  - title: Choose the Co1 moment
+    text: In the parameter selector above the chart, select the row ending in `cosio.atom_site_moment.Co1.spherical_modulus`.
+    page: analysis
+    target: evolution.parameters.box
+    check: pick:evolution.parameters.box=cosio.atom_site_moment.Co1.spherical_modulus
+  - title: Read the Co1 moment
+    text: Read the size of the Co1 moment against temperature. It is about 3.18 μB at 2.344 K and falls steeply above 45 K.
+    page: analysis
+    target: evolution.view
+- id: step-07
+  action: Locate the loss of magnetic order.
+  explain: Co₂SiO₄ orders antiferromagnetically. Its cobalt moments form opposing arrangements. The Néel temperature is where
+    that long-range order disappears on warming. Here both fitted moments fall sharply near 52 K. By about 54 K the remaining
+    fitted values are close to zero compared with their uncertainties. The scan locates the transition only approximately.
+  python: |-
+    temperature = 'diffrn.ambient_temperature'
+    moment_keys = ('cosio.atom_site_moment.Co1.spherical_modulus', 'cosio.atom_site_moment.Co2.crystalaxis_y')
+    references = (
+        (2.344, (3.18, 2.60), (0.03, 0.04)),
+        (50.414, (1.86, 1.49), (0.03, 0.04)),
+        (51.848, (0.78, 0.53), (0.09, 0.09)),
+        (54.073, (0.30, 0.22), (0.14, 0.21)),
+    )
+    if not (abs(float(rows[0][temperature]) - 2.344) <= 0.0005
+            and abs(float(rows[-1][temperature]) - 497.379) <= 0.0005):
+        raise ValueError('Unexpected starting or ending temperature.')
+    print('Temperature (K), Co1 |M| and Co2 My (μB) with standard uncertainties')
+    for target, values, uncertainties in references:
+        matches = [row for row in rows if abs(float(row[temperature]) - target) <= 0.0005]
+        if len(matches) != 1:
+            raise ValueError(f'Expected exactly one fitted row at {target} K.')
+        row = matches[0]
+        fitted = tuple(float(row[key]) for key in moment_keys)
+        su = tuple(float(row[f'{key}.uncertainty']) for key in moment_keys)
+        if not all(abs(v - ref) <= 0.05 for v, ref in zip(fitted + su, values + uncertainties, strict=True)):
+            raise ValueError(f'{target} K: moments or standard uncertainties differ by more than 0.05 μB.')
+        print(f'{target:.3f} K, Co1 {fitted[0]:.2f} ± {su[0]:.2f}, Co2 {fitted[1]:.2f} ± {su[1]:.2f}')
+  cli: |-
+    python - <<'PY'
+    import csv
+
+    with open('cosio/analysis/results.csv', encoding='utf-8') as stream:
+        rows = list(csv.DictReader(stream))
+    temperature = 'diffrn.ambient_temperature'
+    moment_keys = ('cosio.atom_site_moment.Co1.spherical_modulus', 'cosio.atom_site_moment.Co2.crystalaxis_y')
+    references = (
+        (2.344, (3.18, 2.60), (0.03, 0.04)),
+        (50.414, (1.86, 1.49), (0.03, 0.04)),
+        (51.848, (0.78, 0.53), (0.09, 0.09)),
+        (54.073, (0.30, 0.22), (0.14, 0.21)),
+    )
+    if not (abs(float(rows[0][temperature]) - 2.344) <= 0.0005
+            and abs(float(rows[-1][temperature]) - 497.379) <= 0.0005):
+        raise ValueError('Unexpected starting or ending temperature.')
+    print('Temperature (K), Co1 |M| and Co2 My (μB) with standard uncertainties')
+    for target, values, uncertainties in references:
+        matches = [row for row in rows if abs(float(row[temperature]) - target) <= 0.0005]
+        if len(matches) != 1:
+            raise ValueError(f'Expected exactly one fitted row at {target} K.')
+        row = matches[0]
+        fitted = tuple(float(row[key]) for key in moment_keys)
+        su = tuple(float(row[f'{key}.uncertainty']) for key in moment_keys)
+        if not all(abs(v - ref) <= 0.05 for v, ref in zip(fitted + su, values + uncertainties, strict=True)):
+            raise ValueError(f'{target} K: moments or standard uncertainties differ by more than 0.05 μB.')
+        print(f'{target:.3f} K, Co1 {fitted[0]:.2f} ± {su[0]:.2f}, Co2 {fitted[1]:.2f} ± {su[1]:.2f}')
+    PY
+  interfaces:
+  - app
+  - python
+  - cli
+  callouts:
+  - title: Read the fall in the Co1 moment
+    text: Near 52 K, the Co1 moment is about 0.8 μB. It was about 1.9 μB at 50.4 K.
+    page: analysis
+    target: evolution.view
+  - title: Choose the Co2 moment
+    text: Select the row ending in `cosio.atom_site_moment.Co2.crystalaxis_y` to show the Co2 moment along b.
+    page: analysis
+    target: evolution.parameters.box
+    check: pick:evolution.parameters.box=cosio.atom_site_moment.Co2.crystalaxis_y
+  - title: Find the ordering temperature
+    text: 'Compare the Co2 curve with Co1. Both moments drop steeply near 52 K and are close to zero by about 54 K. Next:
+      lesson 7.1, Connect the built-in assistant.'
+    page: analysis
+    target: evolution.view
+results:
+- The template fits 1438 of 1506 loaded points with 44 free parameters. Its reduced χ² drops from about 65.8 to 6.24 and Rwp
+  reaches about 4.69 %.
+- Check the coverage of the scan, then read the moments against temperature.
+- The saved `analysis/results.csv` (in `cosio` on the command line and in Python) has 213 result rows, all converged. Line
+  2 records `experiments/d20_scan/01_213_002p3440.dat`, at 2.344 K, and line 214 `experiments/d20_scan/01_001_497p3790.dat`,
+  at 497.379 K.
+- In `analysis/results.csv`, read Co1 |M| and Co2 My in μB. At 2.344 K they are about 3.18(3) and 2.60(4). At 50.414 K they
+  are about 1.86(3) and 1.49(4), and at 51.848 K they are about 0.78(9) and 0.53(9). By 54.073 K they are about 0.30(14) and
+  0.22(21). Compare these rounded values within 0.05 μB.
+- Next, on the command line or in Python, go to lesson 7.3. Lessons 7.1 and 7.2 use the built-in assistant, which only the
+  App has.
+data:
+- Catalogue project `pd-neut-cwl_cosio-d20_scan-213f` → `projects/pd-neut-cwl_cosio-d20_scan-213f.zip`. [Published collection
+  index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+- The D20 case provenance identifies the original measured files and their checksums.
+next: '7.1'

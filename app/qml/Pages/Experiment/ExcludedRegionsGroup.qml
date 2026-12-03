@@ -28,15 +28,15 @@ Column {
         sourceModel: group.regions
 
         // Its columns by kind (the shared column model, DataTable.columnKinds; ADR-0103 decision 4).
-        // The axis column is always there, empty and without width for a powder (a hidden middle column left the header a
-        // cell short of its rows).
+        // The axis column is always there, empty for a powder, where it holds the spare width so End stays as wide as its
+        // header and values (a hidden middle column left the header a cell short of its rows).
         columnTexts: ["",
             {
                 "role": "id",
                 "edited": true
             }
         ]
-        columnKinds: ["index", "name", "number", "number", group.singleCrystal ? "short" : 0.001, "control"]
+        columnKinds: ["index", "name", "number", "number", group.singleCrystal ? "short" : 1, "control"]
         // Widths from column types, not rows (ADR-0103 rule 4): an id or label, then values.
         // The ID is short: every column minimal from the left, the spare width before the row's button (the owner,
         // 2026-11-22: a table without a name keeps its columns minimal).
@@ -59,9 +59,8 @@ Column {
                 uid: "excluded_region.end"
             }
             HeaderLabel {
-                visible: group.singleCrystal
                 horizontalAlignment: Text.AlignLeft
-                uid: "excluded_region.axis"
+                uid: group.singleCrystal ? "excluded_region.axis" : ""
             }
             EaComponents.ListViewLabel {
                 elide: Text.ElideRight
@@ -109,8 +108,8 @@ Column {
                 onCommitted: text => group.regions.setEnd(row.index, Number(text))
             }
             ComboCell {
-                visible: group.singleCrystal
                 SearchableComboBox {
+                    visible: group.singleCrystal
                     horizontalAlignment: Text.AlignLeft
                     objectName: `excludedRegion.axis.${row.index}`
                     inTable: true

@@ -21,6 +21,12 @@ import edi.app
 Item {
     id: chart
 
+    // Whether the chart's plotted data are drawn under `rect` (window coordinates): a tutorial callout over the chart
+    // sits only where they are not.
+    function tutorialPlotted(rect: rect): bool {
+        return ApplicationInfo.plottedUnder(chart, rect);
+    }
+
     // Find k on the chart (owner, 2026-11-27): the peaks the parent's kept fit leaves unexplained, the strongest marked
     // to start with; a click marks or drops the one nearest it, and Find k ranks the propagation vectors the marked
     // ones allow.
@@ -84,6 +90,8 @@ Item {
     // project; the k dialog, the analysis and Add receive its identity and Add refuses it once anything in it
     // changed.
     function openKVectors() {
+        if (ItemLocator.find(chart.Window.window, "chart.kVectors"))
+            return;
         const snapshot = chart.axisProject.kSnapshot();
         if (!snapshot.id)  // refused: nothing marked, or the parent no longer the experiment's one crystal
             return;
@@ -208,7 +216,7 @@ Item {
     readonly property real titleGutter: Math.round(em * 1.6)
     // The toolbar ends at the plot areas' right border, one em above the main one. A report figure has no toolbar; its
     // plot starts no closer to the frame's top than to its sides (the owner, 2026-10-13).
-    readonly property real topHeight: chart.report && !chart.reportToolbar ? Math.max(sideMargin, rightMargin) + (chart.reliability !== "" ? Math.round(em * 1.5) : 0) : topMargin + toolbarLines.height + belowToolbar + (chart.reliability !== "" ? Math.round(em * 1.5) : 0)
+    readonly property real topHeight: chart.report && !chart.reportToolbar ? Math.max(sideMargin, rightMargin) + (chart.reliability !== "" ? Math.round(em * 1.5) : 0) : topMargin + toolbarLines.height + belowToolbar + (chart.reliability !== "" ? Math.round(em * 1.5) : 0) + (chart.interactive && !chart.report ? AppState.tutorialSpaceFor("chartToolbar") : 0)
     // A report figure's reliability text (edi::reliability_text), above its main plot at the left; the app's own
     // charts show it in the page's selector line.
     readonly property string reliability: chart.report && chart.report.modelRevision >= 0 ? chart.report.reliability(chart.reportExperiment) : ""
@@ -639,10 +647,19 @@ Item {
         }
     }
 
+    // The full pattern below the toolbar, including its shared horizontal axis.
+    Item {
+        id: patternFrame
+        y: chart.topHeight
+        width: chart.width
+        height: chart.height - y - chart.bottomMargin
+    }
+
     ChartView {
         id: mainView
 
         objectName: "chart.view.main"
+        readonly property Item tutorialFrame: patternFrame
         y: chart.topHeight
         width: parent.width
         height: chart.mainHeight + (chart.bottomView === mainView ? chart.xLabelsHeight : chart.mainAxisHeight)

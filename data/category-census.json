@@ -3894,8 +3894,18 @@
       "part": "the row's identity as a calculation input"
     },
     {
+      "member": "MagneticNameProvenance::parent_inferred",
+      "type": "bool",
+      "not_storage": "which names of a magnetic description the program filled in, held with it, never saved"
+    },
+    {
       "member": "MagneticDescription::group",
       "type": "crysta::MagneticGroupName",
+      "not_storage": "a structure's magnetic description held as written, one value crysta reads and writes"
+    },
+    {
+      "member": "MagneticDescription::derived",
+      "type": "MagneticNameProvenance",
       "not_storage": "a structure's magnetic description held as written, one value crysta reads and writes"
     },
     {

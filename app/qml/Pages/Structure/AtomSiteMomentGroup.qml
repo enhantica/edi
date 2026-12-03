@@ -5,7 +5,6 @@ import QtQuick
 import QtQuick.Controls
 
 import EasyApplication.Gui.Style as EaStyle
-import EasyApplication.Gui.Elements as EaElements
 import EasyApplication.Gui.Components as EaComponents
 
 import edi.app
@@ -27,6 +26,9 @@ Column {
     readonly property AtomSiteMomentListModel moments: structure ? structure.atomSiteMoments : null
     readonly property string form: options ? options.momentForm : "crystal_axes"
     readonly property bool crystalAxes: form === "crystal_axes"
+    // With symmetry modes, the amplitudes are edited and the moments follow through the basis (the owner,
+    // 2026-11-30): the table shows them derived, read-only.
+    readonly property bool derivedFromModes: structure !== null && structure.symmetryModes !== null && structure.symmetryModes.modeCount > 0
     // The decimals a value shows as its cell writes it (up to six significant digits).
     function decimalsOf(value) {
         if (typeof value !== "number" || !isFinite(value))
@@ -236,7 +238,7 @@ Column {
                 columnAlignment: Text.AlignHCenter
                 significantDigits: 5
                 objectName: `atomSiteMoment.mx.${row.index}`
-                enabled: row.magnetic && !!row.mx && refinable
+                enabled: row.magnetic && !!row.mx && refinable && !group.derivedFromModes
                 item: row.mx ? row.mx : null
                 text: item !== null ? value : ""
                 ToolTip.text: item !== null ? qsTr("%1, %2 (%3)").arg(item.shortName).arg(item.displayUnits).arg("_atom_site_moment.crystalaxis_x") : ""
@@ -246,7 +248,7 @@ Column {
                 columnAlignment: Text.AlignHCenter
                 significantDigits: 5
                 objectName: `atomSiteMoment.my.${row.index}`
-                enabled: row.magnetic && !!row.my && refinable
+                enabled: row.magnetic && !!row.my && refinable && !group.derivedFromModes
                 item: row.my ? row.my : null
                 text: item !== null ? value : ""
                 ToolTip.text: item !== null ? qsTr("%1, %2 (%3)").arg(item.shortName).arg(item.displayUnits).arg("_atom_site_moment.crystalaxis_y") : ""
@@ -256,7 +258,7 @@ Column {
                 columnAlignment: Text.AlignHCenter
                 significantDigits: 5
                 objectName: `atomSiteMoment.mz.${row.index}`
-                enabled: row.magnetic && !!row.mz && refinable
+                enabled: row.magnetic && !!row.mz && refinable && !group.derivedFromModes
                 item: row.mz ? row.mz : null
                 text: item !== null ? value : ""
                 ToolTip.text: item !== null ? qsTr("%1, %2 (%3)").arg(item.shortName).arg(item.displayUnits).arg("_atom_site_moment.crystalaxis_z") : ""
@@ -440,7 +442,7 @@ Column {
                 uid: formRow.uid(0)
                 derivedName: formRow.name(0)
                 derivedUnits: formRow.unit(0)
-                editable: formRow.magnetic
+                editable: formRow.magnetic && !group.derivedFromModes
                 editText: group.editText(formRow.parts, 0)
                 ToolTip.text: formRow.tip(0)
                 onCommitted: number => group.moments.setComponent(formRow.index, group.form, 0, number)
@@ -453,7 +455,7 @@ Column {
                 uid: formRow.uid(1)
                 derivedName: formRow.name(1)
                 derivedUnits: formRow.unit(1)
-                editable: formRow.magnetic
+                editable: formRow.magnetic && !group.derivedFromModes
                 editText: group.editText(formRow.parts, 1)
                 ToolTip.text: formRow.tip(1)
                 onCommitted: number => group.moments.setComponent(formRow.index, group.form, 1, number)
@@ -466,7 +468,7 @@ Column {
                 uid: formRow.uid(2)
                 derivedName: formRow.name(2)
                 derivedUnits: formRow.unit(2)
-                editable: formRow.magnetic
+                editable: formRow.magnetic && !group.derivedFromModes
                 editText: group.editText(formRow.parts, 2)
                 ToolTip.text: formRow.tip(2)
                 onCommitted: number => group.moments.setComponent(formRow.index, group.form, 2, number)
