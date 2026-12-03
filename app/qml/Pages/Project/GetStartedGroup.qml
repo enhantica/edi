@@ -65,10 +65,12 @@ SideBarGroup {
                 anchors.right: parent.right
                 anchors.rightMargin: EaStyle.Sizes.fontPixelSize * 0.75
                 anchors.verticalCenter: parent.verticalCenter
-                font.family: EaStyle.Fonts.iconsFamily
+                readonly property var resolvedIcon: EaStyle.Fonts.icon("fa-solid:caret-down")
+                font.family: resolvedIcon.family
+                font.styleName: resolvedIcon.style
                 font.pixelSize: EaStyle.Sizes.fontPixelSize * 0.9
                 color: loadButton.enabled ? EaStyle.Colors.themeForeground : EaStyle.Colors.themeForegroundDisabled
-                text: "caret-down"
+                text: resolvedIcon.text
             }
             ToolTip.text: qsTr("Open an EasyDiffraction project or import one from another program")
             onClicked: loadMenu.open()
@@ -186,10 +188,12 @@ SideBarGroup {
                 anchors.right: parent.right
                 anchors.rightMargin: EaStyle.Sizes.fontPixelSize * 0.75
                 anchors.verticalCenter: parent.verticalCenter
-                font.family: EaStyle.Fonts.iconsFamily
+                readonly property var resolvedIcon: EaStyle.Fonts.icon("fa-solid:caret-down")
+                font.family: resolvedIcon.family
+                font.styleName: resolvedIcon.style
                 font.pixelSize: EaStyle.Sizes.fontPixelSize * 0.9
                 color: saveButton.enabled ? EaStyle.Colors.themeForeground : EaStyle.Colors.themeForegroundDisabled
-                text: "caret-down"
+                text: resolvedIcon.text
             }
             ToolTip.text: qsTr("Save the project as an EasyDiffraction folder or .zip, or export a copy for another program")
             onClicked: saveMenu.open()

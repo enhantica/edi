@@ -18,7 +18,7 @@ EaElements.Button {
             readonly property var resolvedIcon: EaStyle.Fonts.icon(link.fontIcon)
             font.family: resolvedIcon.family
             font.styleName: resolvedIcon.style
-            font.pixelSize: link.font.pixelSize
+            font.pixelSize: EaStyle.Sizes.controlIconPixelSize(link.fontIcon, link.font.pixelSize)
             color: link.foregroundColor()
             text: resolvedIcon.text
         }

@@ -25,7 +25,7 @@ EaElements.TabButton {
                 readonly property var resolvedIcon: EaStyle.Fonts.icon(control.fontIcon)
                 font.family: resolvedIcon.family
                 font.styleName: resolvedIcon.style
-                font.pixelSize: control.font.pixelSize * 1.5
+                font.pixelSize: EaStyle.Sizes.controlIconPixelSize(control.fontIcon, control.font.pixelSize * 1.5)
 
                 text: resolvedIcon.text
 

@@ -51,7 +51,7 @@ EaElements.MenuItem {
             readonly property var resolvedIcon: EaStyle.Fonts.icon(item.fontIcon)
             font.family: resolvedIcon.family
             font.styleName: resolvedIcon.style
-            font.pixelSize: item.font.pixelSize
+            font.pixelSize: EaStyle.Sizes.controlIconPixelSize(item.fontIcon, item.font.pixelSize)
             color: item.foreground
             Behavior on color {
                 EaAnimations.ThemeChange {}

@@ -6183,21 +6183,21 @@
     "ed-light": {
       "sources": [
         {
-          "icon": "chat-circle-slash",
-          "library": "Phosphor",
-          "license": "MIT",
-          "url": "https://github.com/phosphor-icons/core/blob/v2.1.1/assets/regular/chat-circle-slash.svg"
+          "icon": "comment",
+          "library": "Font Awesome Free 6.7.2",
+          "license": "CC-BY-4.0",
+          "url": "https://github.com/FortAwesome/Font-Awesome/blob/6.7.2/svgs/regular/comment.svg"
         }
       ],
-      "treatment": "upstream"
+      "treatment": "adapted"
     },
     "ed-solid": {
       "sources": [
         {
-          "icon": "chat-circle-slash",
-          "library": "Phosphor",
-          "license": "MIT",
-          "url": "https://cdn.jsdelivr.net/npm/@phosphor-icons/core@2.1.1/assets/fill/chat-circle-slash-fill.svg"
+          "icon": "comment-slash",
+          "library": "Font Awesome Free 5.15.4",
+          "license": "CC-BY-4.0",
+          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/comment-slash.svg"
         }
       ],
       "treatment": "upstream"
@@ -6206,23 +6206,23 @@
       "same_as": "ed-light",
       "sources": [
         {
-          "icon": "chat-circle-slash",
-          "library": "Phosphor",
-          "license": "MIT",
-          "url": "https://github.com/phosphor-icons/core/blob/v2.1.1/assets/regular/chat-circle-slash.svg"
+          "icon": "comment",
+          "library": "Font Awesome Free 6.7.2",
+          "license": "CC-BY-4.0",
+          "url": "https://github.com/FortAwesome/Font-Awesome/blob/6.7.2/svgs/regular/comment.svg"
         }
       ],
-      "treatment": "upstream"
+      "treatment": "adapted"
     }
   },
   "tooltips-on": {
     "ed-light": {
       "sources": [
         {
-          "icon": "chat-circle",
-          "library": "Phosphor",
-          "license": "MIT",
-          "url": "https://github.com/phosphor-icons/core/blob/v2.1.1/assets/regular/chat-circle.svg"
+          "icon": "comment",
+          "library": "Font Awesome Free 6.7.2",
+          "license": "CC-BY-4.0",
+          "url": "https://github.com/FortAwesome/Font-Awesome/blob/6.7.2/svgs/regular/comment.svg"
         }
       ],
       "treatment": "upstream"
@@ -6230,10 +6230,10 @@
     "ed-solid": {
       "sources": [
         {
-          "icon": "chat-circle",
-          "library": "Phosphor",
-          "license": "MIT",
-          "url": "https://cdn.jsdelivr.net/npm/@phosphor-icons/core@2.1.1/assets/fill/chat-circle-fill.svg"
+          "icon": "comment",
+          "library": "Font Awesome Free 5.15.4",
+          "license": "CC-BY-4.0",
+          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/comment.svg"
         }
       ],
       "treatment": "upstream"
@@ -6242,10 +6242,10 @@
       "same_as": "ed-light",
       "sources": [
         {
-          "icon": "chat-circle",
-          "library": "Phosphor",
-          "license": "MIT",
-          "url": "https://github.com/phosphor-icons/core/blob/v2.1.1/assets/regular/chat-circle.svg"
+          "icon": "comment",
+          "library": "Font Awesome Free 6.7.2",
+          "license": "CC-BY-4.0",
+          "url": "https://github.com/FortAwesome/Font-Awesome/blob/6.7.2/svgs/regular/comment.svg"
         }
       ],
       "treatment": "upstream"

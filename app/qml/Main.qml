@@ -295,7 +295,7 @@ EaComponents.ApplicationWindow {
                     readonly property var resolvedIcon: EaStyle.Fonts.icon("ed:assistant")
                     font.family: resolvedIcon.family
                     font.styleName: resolvedIcon.style
-                    font.pixelSize: assistantToggle.font.pixelSize * 1.25
+                    font.pixelSize: EaStyle.Sizes.iconPixelSize
                     color: assistantToggle.foregroundColor()
                     Accessible.ignored: true
                 }
@@ -307,7 +307,7 @@ EaComponents.ApplicationWindow {
                     readonly property var resolvedIcon: EaStyle.Fonts.icon("ed:sidebar-right")
                     font.family: resolvedIcon.family
                     font.styleName: resolvedIcon.style
-                    font.pixelSize: assistantToggle.font.pixelSize * 1.25
+                    font.pixelSize: EaStyle.Sizes.iconPixelSize
                     color: assistantToggle.foregroundColor()
                     Accessible.ignored: true
                 }

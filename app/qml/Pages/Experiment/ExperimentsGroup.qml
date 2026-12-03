@@ -445,10 +445,12 @@ SideBarGroup {
                             anchors.right: parent.right
                             anchors.rightMargin: EaStyle.Sizes.fontPixelSize * 0.75
                             anchors.verticalCenter: parent.verticalCenter
-                            font.family: EaStyle.Fonts.iconsFamily
+                            readonly property var resolvedIcon: EaStyle.Fonts.icon("fa-solid:caret-down")
+                            font.family: resolvedIcon.family
+                            font.styleName: resolvedIcon.style
                             font.pixelSize: EaStyle.Sizes.fontPixelSize * 0.9
                             color: loadDataButton.enabled ? EaStyle.Colors.themeForeground : EaStyle.Colors.themeForegroundDisabled
-                            text: "caret-down"
+                            text: resolvedIcon.text
                         }
                         ToolTip.text: qsTr("Load measured data into %1 from a file, a folder of a series or the web").arg(row.name)
                         onClicked: group.openDataMenu(row.experiment, loadDataButton, false)
@@ -544,10 +546,12 @@ SideBarGroup {
                     anchors.right: parent.right
                     anchors.rightMargin: EaStyle.Sizes.fontPixelSize * 0.75
                     anchors.verticalCenter: parent.verticalCenter
-                    font.family: EaStyle.Fonts.iconsFamily
+                    readonly property var resolvedIcon: EaStyle.Fonts.icon("fa-solid:caret-down")
+                    font.family: resolvedIcon.family
+                    font.styleName: resolvedIcon.style
                     font.pixelSize: EaStyle.Sizes.fontPixelSize * 0.9
                     color: loadButton.enabled ? EaStyle.Colors.themeForeground : EaStyle.Colors.themeForegroundDisabled
-                    text: "caret-down"
+                    text: resolvedIcon.text
                 }
                 ToolTip.text: qsTr("Load a full experiment, with its type, data and parameters, from a file or from the web")
                 onClicked: loadMenu.open()

@@ -121,7 +121,7 @@ EaElements.GroupBox {
         font.family: resolvedIcon.family
         font.styleName: resolvedIcon.style
         // In the text colour at a title icon's size: faded, it read as disabled (the owner, 2026-11-23).
-        font.pixelSize: EaStyle.Sizes.fontPixelSize
+        font.pixelSize: EaStyle.Sizes.iconPixelSize
         color: group.pinned ? EaStyle.Colors.themeAccent : pinHover.hovered ? EaStyle.Colors.themeForegroundHovered : EaStyle.Colors.themeForeground
         text: resolvedIcon.text
 

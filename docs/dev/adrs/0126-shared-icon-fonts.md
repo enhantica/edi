@@ -21,3 +21,13 @@ The public site renders navigation and text icons through the same glyph map.
 Zensical supplies the SVG container for layout, and its text uses a WOFF2
 font. A drawing change and font rebuild do not require changes to the site
 markup, stylesheet or QML references. The final review’s choices are materialized in the SVG catalogue.
+
+The Start rocket sets the size of the visible outline in all three families.
+The font builder centers the outline and gives wide or tall shapes a little
+extra room. Standard interface controls use the Start button’s icon size.
+Denser parameter markers and small indicators use their own layout sizes.
+
+The bundled Font Awesome Regular face has a separate internal family name.
+Inherited controls that request only the Solid family can then resolve their
+Font Awesome ligatures and glyphs on platforms that group faces by family.
+App-owned disclosure arrows resolve the glyph codepoint directly.

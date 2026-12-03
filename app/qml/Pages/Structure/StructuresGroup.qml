@@ -279,10 +279,12 @@ SideBarGroup {
                     anchors.right: parent.right
                     anchors.rightMargin: EaStyle.Sizes.fontPixelSize * 0.75
                     anchors.verticalCenter: parent.verticalCenter
-                    font.family: EaStyle.Fonts.iconsFamily
+                    readonly property var resolvedIcon: EaStyle.Fonts.icon("fa-solid:caret-down")
+                    font.family: resolvedIcon.family
+                    font.styleName: resolvedIcon.style
                     font.pixelSize: EaStyle.Sizes.fontPixelSize * 0.9
                     color: loadButton.enabled ? EaStyle.Colors.themeForeground : EaStyle.Colors.themeForegroundDisabled
-                    text: "caret-down"
+                    text: resolvedIcon.text
                 }
                 ToolTip.text: qsTr("Load a structure from a file or from the web")
                 onClicked: loadMenu.open()

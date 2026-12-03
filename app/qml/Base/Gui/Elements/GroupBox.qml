@@ -94,9 +94,11 @@ T.GroupBox {
 
                 anchors.verticalCenter: parent.verticalCenter
 
-                text: control.collapsible ? "play" : "circle"
+                readonly property var resolvedIcon: EaStyle.Fonts.icon(control.collapsible ? "fa-solid:play" : "fa-solid:circle")
+                text: resolvedIcon.text
 
-                font.family: EaStyle.Fonts.iconsFamily
+                font.family: resolvedIcon.family
+                font.styleName: resolvedIcon.style
                 font.pixelSize: control.font.pixelSize * 0.7
 
                 color: control.foregroundColor()
@@ -123,7 +125,7 @@ T.GroupBox {
             Label {
                 visible: control.icon !== ""
 
-                width: control.font.pixelSize
+                width: font.pixelSize
                 horizontalAlignment: Text.AlignHCenter
                 anchors.verticalCenter: parent.verticalCenter
 
@@ -132,7 +134,7 @@ T.GroupBox {
                 readonly property var resolvedIcon: EaStyle.Fonts.icon(control.icon)
                 font.family: resolvedIcon.family
                 font.styleName: resolvedIcon.style
-                font.pixelSize: control.font.pixelSize
+                font.pixelSize: EaStyle.Sizes.controlIconPixelSize(control.icon, control.font.pixelSize)
 
                 color: control.foregroundColor()
                 Behavior on color {

@@ -38,7 +38,7 @@ Rectangle {
         readonly property var resolvedIcon: EaStyle.Fonts.icon(button.fontIcon)
         font.family: resolvedIcon.family
         font.styleName: resolvedIcon.style
-        font.pixelSize: EaStyle.Sizes.fontPixelSize * 1.15
+        font.pixelSize: EaStyle.Sizes.controlIconPixelSize(button.fontIcon, EaStyle.Sizes.fontPixelSize * 1.15)
         color: !button.active ? EaStyle.Colors.themeForegroundDisabled : button.alert ? "white" : hover.hovered || button.checked ? EaStyle.Colors.themeAccent : EaStyle.Colors.themeForeground
         text: resolvedIcon.text
     }

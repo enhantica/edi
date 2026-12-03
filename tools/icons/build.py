@@ -36,6 +36,7 @@ FAMILIES = {
 }
 UNITS = 1024
 ASCENT = 896
+ROCKET_SPAN = 812  # Visible size of the approved Start glyph, in font units.
 DESCENT = ASCENT - UNITS
 SVG_TAG = '{http://www.w3.org/2000/svg}'
 TOKEN = re.compile(r'[a-z0-9]+(?:-[a-z0-9]+)*')
@@ -57,9 +58,6 @@ def outline(file: Path) -> Glyph:
     view = pico.view_box()
     if view is None or min(view.w, view.h) <= 0:
         raise ValueError(f'{file}: expected a positive SVG viewBox')
-    scale = UNITS / max(view.w, view.h)
-    dx = (UNITS - view.w * scale) / 2 - view.x * scale
-    dy = ASCENT - (UNITS - view.h * scale) / 2 + view.y * scale
     combined = None
     for shape in pico.shapes():
         # A monochrome font keeps the spinner's foreground arc and drops its faint track.
@@ -76,8 +74,23 @@ def outline(file: Path) -> Glyph:
         raise ValueError(f'{file}: the font has no visible outline')
     pen = TTGlyphPen(None)
     quadratic = Cu2QuPen(pen, 0.75, reverse_direction=True)
-    combined.draw(TransformPen(quadratic, (scale, 0, 0, -scale, dx, dy)))
+    combined.draw(TransformPen(quadratic, centered_transform(combined.bounds, file)))
     return pen.glyph()
+
+
+def centered_transform(bounds: tuple[float, float, float, float], file: Path) -> tuple[float, ...]:
+    """Place the visible outline in the same optical space as the Start rocket."""
+    left, top, right, bottom = bounds
+    long_side = max(right - left, bottom - top)
+    short_side = min(right - left, bottom - top)
+    if short_side <= 0:
+        raise ValueError(f'{file}: the font has a degenerate outline')
+    # Wide and tall icons can extend a little farther to balance their smaller footprint.
+    span = ROCKET_SPAN * (1 + 0.1 * (1 - short_side / long_side))
+    scale = span / long_side
+    dx = (UNITS - (left + right) * scale) / 2
+    dy = ASCENT - (UNITS - (top + bottom) * scale) / 2
+    return scale, 0, 0, -scale, dx, dy
 
 
 def read_mapping() -> dict:
