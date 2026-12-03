@@ -42,9 +42,7 @@ BoundedToolbarComboBox {
     // window: a wider table scrolls sideways, so every column stays reachable (DataTable).
     // The loaded table by its own type, so its measured width and height are known to the lint.
     readonly property DataTable table: tableLoader.item as DataTable
-    popup.width: Math.min(Math.max(box.table && box.table.naturalWidth > 0 ? box.table.naturalWidth : EaStyle.Sizes.fontPixelSize * 44, box.width),
-                          Math.floor(box.allocatedWidth),
-                          box.Window.window ? box.Window.window.width - 2 * EaStyle.Sizes.fontPixelSize : Number.MAX_VALUE)
+    popup.width: Math.min(Math.max(box.table && box.table.naturalWidth > 0 ? box.table.naturalWidth : EaStyle.Sizes.fontPixelSize * 44, box.width), Math.floor(box.allocatedWidth), box.Window.window ? box.Window.window.width - 2 * EaStyle.Sizes.fontPixelSize : Number.MAX_VALUE)
     popup.height: Math.min(box.table ? box.table.contentHeight : EaStyle.Sizes.tableRowHeight, EaStyle.Sizes.tableRowHeight * 12)
     popup.padding: 0
     // The table is made when the list is opened: built with the dialog, it fitted its columns again on every change

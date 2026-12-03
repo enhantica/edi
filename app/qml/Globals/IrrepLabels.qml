@@ -9,8 +9,7 @@ import QtQuick
 // the mapping lives: the magnetic dialog's cards and the Symmetry modes group both read it.
 QtObject {
     function display(s) {
-        return String(s).replace(/GM/g, "Γ").replace(/DT/g, "Δ").replace(/LD/g, "Λ").replace(/SM/g, "Σ").replace(/OM/g, "Ω")
-            .replace(/(\d)\+(?![\d\/,])/g, "$1⁺").replace(/(\d)-(?![\d\/,])/g, "$1⁻");
+        return String(s).replace(/GM/g, "Γ").replace(/DT/g, "Δ").replace(/LD/g, "Λ").replace(/SM/g, "Σ").replace(/OM/g, "Ω").replace(/(\d)\+(?![\d\/,])/g, "$1⁺").replace(/(\d)-(?![\d\/,])/g, "$1⁻");
     }
 
     // A mode's short name: what follows the site in ISODISTORT's grammar

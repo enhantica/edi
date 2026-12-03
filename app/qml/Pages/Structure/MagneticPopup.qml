@@ -134,8 +134,7 @@ AppDialog {
 
     function selectable(i) {
         const n = nodes[i];
-        return n !== undefined && n.bns !== "" && n.momentAllowed && (!maximalOnly || Math.max(1, n.row) === 1) && netShown(n)
-               && isotropyShown(n);
+        return n !== undefined && n.bns !== "" && n.momentAllowed && (!maximalOnly || Math.max(1, n.row) === 1) && netShown(n) && isotropyShown(n);
     }
     // The irreps a group is the isotropy subgroup of; none for every group when crysta could not compute them.
     function isotropyOf(n) {
@@ -151,8 +150,7 @@ AppDialog {
         const refused = found ? (found.isotropyRefusal ?? "") : "";
         if (refused !== "")
             return qsTr("The irreps were not computed: %1").arg(refused);
-        return qsTr("Any: every magnetic group. Only: the groups that are the isotropy subgroup of one irrep on the arm \u00b1k, named on their cards; a group that needs two irreps or another arm of k says so in grey.") + "\n"
-            + qsTr("A one-dimensional irrep has one direction, (a), and its isotropy subgroup is maximal. Lower levels hold isotropy subgroups only of irreps of two or more dimensions, along their lower-symmetry directions such as (a,b). Where every irrep at k is one-dimensional, as at \u0393 in an orthorhombic group, Only shows the maximal level alone.");
+        return qsTr("Any: every magnetic group. Only: the groups that are the isotropy subgroup of one irrep on the arm \u00b1k, named on their cards; a group that needs two irreps or another arm of k says so in grey.") + "\n" + qsTr("A one-dimensional irrep has one direction, (a), and its isotropy subgroup is maximal. Lower levels hold isotropy subgroups only of irreps of two or more dimensions, along their lower-symmetry directions such as (a,b). Where every irrep at k is one-dimensional, as at \u0393 in an orthorhombic group, Only shows the maximal level alone.");
     }
     // The net-moment filter: ferromagnetic groups (FM on the cards), or the others.
     function netShown(n) {

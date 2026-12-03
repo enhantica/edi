@@ -48,9 +48,7 @@ Flickable {
     property int irrepDimension: 0
     // Why a level holds no isotropy subgroup. A one-dimensional irrep has one direction, (a), whose isotropy subgroup
     // is maximal; a group below maximal is one irrep's only along a special direction of a larger irrep.
-    readonly property string emptyLevelNote: irrepDimension === 1
-        ? qsTr("No isotropy subgroups below maximal at %1: every irrep is one-dimensional, so its isotropy subgroup is maximal").arg(displayLabel(irrepPoint))
-        : qsTr("No isotropy subgroups here: each of these groups needs two irreps or another arm of k")
+    readonly property string emptyLevelNote: irrepDimension === 1 ? qsTr("No isotropy subgroups below maximal at %1: every irrep is one-dimensional, so its isotropy subgroup is maximal").arg(displayLabel(irrepPoint)) : qsTr("No isotropy subgroups here: each of these groups needs two irreps or another arm of k")
     function isotropyOf(n) {
         return isotropyRefusal === "" && n !== undefined && n.isotropy !== undefined ? n.isotropy : [];
     }
@@ -307,8 +305,7 @@ Flickable {
     }
     // As tall as its two lines with the left padding above the capitals and below the lowest descender, so all four
     // inner paddings read the same (owner, 2026-11-28).
-    readonly property int nodeHeight: Math.ceil(cardMargin + nameMetrics.height + cardSpacing + lineMetrics.height
-                                                + cardSpacing + lineMetrics.height + cardPadding)
+    readonly property int nodeHeight: Math.ceil(cardMargin + nameMetrics.height + cardSpacing + lineMetrics.height + cardSpacing + lineMetrics.height + cardPadding)
     // About twice the earlier spacing between cards, in the font's units as the app's other spacings.
     readonly property int gap: Math.round(EaStyle.Sizes.fontPixelSize * 1.4)
     readonly property int headerHeight: Math.round(EaStyle.Sizes.fontPixelSize * 2)
@@ -772,8 +769,7 @@ Flickable {
                 // The card's irrep line explained on hover: its labels whole, or why the group is greyed (the owner,
                 // 2026-11-30), and what a `~` means.
                 Loader {
-                    active: cardArea.containsMouse && !eyeArea.containsMouse && !pinArea.containsMouse
-                            && graph.irrepLineOf(node.data_) !== ""
+                    active: cardArea.containsMouse && !eyeArea.containsMouse && !pinArea.containsMouse && graph.irrepLineOf(node.data_) !== ""
                     sourceComponent: EaElements.ToolTip {
                         parent: node
                         text: graph.irrepToolTipOf(node.data_)
