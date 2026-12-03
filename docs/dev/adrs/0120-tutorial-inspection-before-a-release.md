@@ -94,7 +94,8 @@ same class kept coming back in lessons not yet looked at.
    - **Names and quantities (N).** Match each named chart axis, table column and value to the label shown in the App,
      notebook or command-line output. Check the axis direction, units and the selected quantity, such as F or F².
    - **Behaviour (B).** Before every App fit in a lesson or tour, open **Analysis** and select **Pattern** so the learner
-     sees the fitted pattern and fit statistics. Check this in the capture as well as in the authored route (N).
+     sees the fitted pattern and fit statistics. This includes fits requested in the assistant panel. Check this in
+     the capture as well as in the authored route (N).
    - **Steps.** No step contradicts another, repeats one or leaves out an action the next one needs. A card never asks
      for something the tutorial already did.
    - **Interfaces.** The App, Python and CLI versions do the same steps in the same order and reach the same numbers;

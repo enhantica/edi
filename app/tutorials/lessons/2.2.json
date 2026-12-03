@@ -66,9 +66,9 @@
           "title": "Open lbco.cif",
           "text": "In the file dialog that opens, pick **lbco.cif** in the folder where you saved the tutorial files, and open it.",
           "page": "structure",
-          "target": "structures.load",
           "tab": "basic",
-          "check": "structure:lbco"
+          "check": "structure-file:lbco",
+          "target": ""
         },
         {
           "title": "Check the imported structure",
