@@ -3182,13 +3182,10 @@ void ApplicationInfo::connectionUpdateAcceptButton() const {
             : QCoreApplication::translate("AssistantConnectionDialog", "Connect"));
         assistantMemberWrite(f, accept, "text", text);
         connected = assistantContextField(f, "assistant", "connected");
-        assistantMemberWrite(f, accept, "fontIcon", QJSValue(panelUsageTruth(connected) ? QStringLiteral("check") : QStringLiteral("comment-dots")));
+        assistantMemberWrite(f, accept, "fontIcon", QJSValue(panelUsageTruth(connected) ? QStringLiteral("ed:confirm") : QStringLiteral("ed:connect-assistant")));
         const auto blocked = assistantContextField(f, "assistant", "contextApprovalBlocked");
         assistantMemberWrite(f, accept, "enabled", QJSValue(!panelUsageTruth(blocked)));
     }
-    const auto cancel = assistantContextField(f, "Dialog", "Cancel");
-    const auto button = panelUsageGlobalCall(f, "standardButton", {cancel});
-    if (panelUsageReady(f) && panelUsageTruth(button)) assistantMemberWrite(f, button, "fontIcon", QJSValue(QStringLiteral("times")));
 }
 void ApplicationInfo::connectionResetOffer(bool refresh, bool retired) const {
     const auto f = panelUsageEngine(this);

@@ -1245,7 +1245,8 @@
     },
     "close": {
       "codepoint": 57909,
-      "fa": "times"
+      "fa": "times",
+      "optical_scale": 0.88
     },
     "coefficient-matrix": {
       "codepoint": 58050,
