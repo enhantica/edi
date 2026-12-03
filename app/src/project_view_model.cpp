@@ -2905,7 +2905,7 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
                         const QString failed = self->apply(edi::Edit::replace_project(*self->project_, edi::Project(*done.next)), true);
                         if (!self || self->retired_) return false;
                         if (!failed.isEmpty()) {
-                            self->settling_copy_.release();  // refused, nothing applied: the copy goes first
+                            self->releaseLoadCopy(self->publishing_load_);  // refused, nothing applied: this load's copy goes first
                             self->setLastError(failed);
                             if (self && !self->retired_) self->announceRefused(failed);
                             return false;
@@ -2948,10 +2948,12 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
     LoadAttempt attempt(this);  // a refusal while it lasts attaches only this load's failed file (takeRefusedFile)
     const PublicationScope publication(*this);
     const QPointer<ProjectViewModel> self(this);
+    // The staged attempt this call is the second phase of, 0 for a first phase; a load started while it runs gets 0.
+    const int own = std::exchange(staging_load_, 0);
     if (retired_) return false;
-    const auto refuse = [this, self](const QString& message) {
+    const auto refuse = [this, self, own](const QString& message) {
         if (!self || retired_) return false;
-        settling_copy_.release();  // this load's own refusal: a copy it still holds goes first
+        releaseLoadCopy(own);  // this load's own refusal: a copy it still holds goes first
         setLastError(message);
         if (self && !retired_) announceRefused(message);
         return false;
@@ -4307,18 +4309,23 @@ void ProjectViewModel::proceedDataLoad(PendingLoad pending, std::map<std::string
             second_phase_ = false;
         });
         bool staged = false;
-        settling_copy_ = std::move(pending.copy);  // this load's own refusals while staging remove it first
+        settling_loads_[id].copy = std::move(pending.copy);  // this load's own refusals while staging remove it first
+        staging_load_ = id;
         try {
             staged = pending.second && pending.second();
         } catch (const std::exception& refusal) {
-            settling_copy_.release();
+            releaseLoadCopy(id);
             if (self && !retired_) {
                 setLastError(QString::fromUtf8(refusal.what()));
                 announceRefused(last_error_);
             }
         }
         if (!self) return;
-        pending.copy = std::move(settling_copy_);
+        staging_load_ = 0;
+        if (const auto found = settling_loads_.find(id); found != settling_loads_.end()) {
+            pending.copy = std::move(found->second.copy);
+            settling_loads_.erase(found);
+        }
         plan = std::move(staged_plan_);
         staged_plan_.reset();
         if (!staged || !plan) {
@@ -4399,8 +4406,7 @@ void ProjectViewModel::publishLoadPlan(int id, LoadNotes notes, const QString& e
     if (!self || retired_) return;
     // Held here while the publication runs: the edit that applies it hands it to the project, and this attempt's own
     // refusals remove it before they are announced.
-    settling_copy_ = std::move(pending.copy);
-    bool loaded = false;
+    settling_loads_[id].copy = std::move(pending.copy);
     QString refusal = error;
     if (refusal.isEmpty() && revision_ != pending.plan->revision)
         refusal = tr("The project changed while the data was prepared, so nothing was loaded. Load it again.");
@@ -4410,16 +4416,16 @@ void ProjectViewModel::publishLoadPlan(int id, LoadNotes notes, const QString& e
         refusal = tr("The project was saved to another folder while the data was prepared, so nothing was loaded. "
                      "Load it again.");
     if (!refusal.isEmpty()) {
-        settling_copy_.release();
+        releaseLoadCopy(id);
         setLastError(refusal);
         announceRefused(refusal);
     } else {
         try {
-            publishing_load_ = true;
-            const auto done = qScopeGuard([self] { if (self) self->publishing_load_ = false; });
-            loaded = pending.plan->publish && pending.plan->publish(*pending.plan, notes);
+            const int outer = std::exchange(publishing_load_, id);
+            const auto done = qScopeGuard([self, outer] { if (self) self->publishing_load_ = outer; });
+            if (pending.plan->publish) (void)pending.plan->publish(*pending.plan, notes);
         } catch (const std::exception& problem) {
-            settling_copy_.release();  // nothing if the publication had applied: the project holds it then
+            releaseLoadCopy(id);  // nothing if the publication had applied: the project holds it then
             if (self && !retired_) {
                 setLastError(QString::fromUtf8(problem.what()));
                 announceRefused(last_error_);
@@ -4427,9 +4433,15 @@ void ProjectViewModel::publishLoadPlan(int id, LoadNotes notes, const QString& e
         }
     }
     if (!self) return;
-    if (loaded) settling_copy_.transfer();
-    else settling_copy_.release();  // nothing if an edit applied it
-    emit dataLoadSettled(id, loaded);
+    // Settled by its own receipt: loaded exactly when an edit of this publication applied, whatever came after it.
+    SettlingLoad settled;
+    if (auto found = settling_loads_.find(id); found != settling_loads_.end()) {
+        settled = std::move(found->second);
+        settling_loads_.erase(found);
+    }
+    if (settled.applied) settled.copy.transfer();
+    else settled.copy.release();
+    emit dataLoadSettled(id, settled.applied);
 }
 
 bool ProjectViewModel::stageLoadPlan(LoadPlan plan) {
@@ -8208,12 +8220,15 @@ ProjectViewModel::EditOutcome ProjectViewModel::applyEdit(const edi::Edit& chang
         : relation_input && relation_input->consumed ? &relation_input->outcome.applied
         : background_input && background_input->consumed ? &background_input->outcome.applied
         : parameter_input && parameter_input->consumed ? &parameter_input->outcome.applied : estimate_receipt_ ? &estimate_receipt_->applied : &result.applied;
+    // The load whose publication this edit is, taken before the edit runs: a load its notifications start publishes
+    // under its own id and never under this one.
+    const int load = publishing_load_;
     try {
         preview_->apply(change, applied, applied_result);
         result.applied = *applied;
         // A load's publication applied: its copied folder is the project's from here, whatever is announced next
         // (edi ADR-0117, the copy's states).
-        if (result.applied && publishing_load_) settling_copy_.transfer();
+        if (result.applied && load != 0) settleApplied(load);
         if (result.applied && fit_) fit_->invalidateFitUndo();
         if (!self || retired_) { result.message = applied_warning; return result; }
     // ADR-0040: an experiment in auto background mode re-estimates its points once an edit changed its data or
@@ -8326,7 +8341,7 @@ ProjectViewModel::EditOutcome ProjectViewModel::applyEdit(const edi::Edit& chang
         result.applied = *applied;
         // A load's publication applied: its copied folder is the project's from here, whatever is announced next
         // (edi ADR-0117, the copy's states).
-        if (result.applied && publishing_load_) settling_copy_.transfer();
+        if (result.applied && load != 0) settleApplied(load);
         if (result.applied && fit_) fit_->invalidateFitUndo();
         if (!self || retired_) {
             result.message = result.applied ? applied_warning : result.message;

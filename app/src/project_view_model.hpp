@@ -1789,10 +1789,26 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     bool loadDatasetsNow(ExperimentViewModel* experiment, const QList<QUrl>& files, bool asScan, bool copy,
                          const QList<CollectionOrigin>& origins);
     std::optional<PendingLoad> pending_load_;
-    // A load's copied folder while it is staged and published (edi ADR-0117): the edit that applies the publication
-    // hands it to the project; only the attempt's own refusals remove it, before they are announced.
-    ScanCopy settling_copy_;
-    bool publishing_load_ = false;
+    // A load attempt while it is staged and published, by its load id (edi ADR-0117, the copy's states): its copied
+    // folder, and whether an edit of its own publication applied. The edit that applies the publication hands the
+    // folder to the project; only this attempt's own refusals remove it, before they are announced, so another load
+    // refused meanwhile (one a notification of this publication started) never touches it.
+    struct SettlingLoad {
+        ScanCopy copy;
+        bool applied = false;
+    };
+    std::map<int, SettlingLoad> settling_loads_;
+    int publishing_load_ = 0;  // the attempt whose publication is running, 0 for none
+    int staging_load_ = 0;     // the attempt whose second phase enters the route next; the route takes it once
+    // An edit of `load`'s publication applied: its folder is the project's from here, whatever is announced next.
+    void settleApplied(int load) {
+        SettlingLoad& settling = settling_loads_[load];
+        settling.applied = true;
+        settling.copy.transfer();
+    }
+    void releaseLoadCopy(int load) {
+        if (const auto found = settling_loads_.find(load); found != settling_loads_.end()) found->second.copy.release();
+    }
     int load_serial_ = 0;
     int started_load_ = 0;  // the load the latest route call started, 0 when it started none
     QTimer load_clock_;  // the reading text's seconds
