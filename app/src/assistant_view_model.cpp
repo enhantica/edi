@@ -10729,7 +10729,7 @@ struct AssistantViewModel::State {
         if(!receiver || !publication.input_current() || !native_call || native_call->receipt!=callReceipt)return;
         const auto originalCall=*native_call;
         auto request=args;request.remove("purpose");
-        const auto text=QJsonDocument(request).toJson(QJsonDocument::Compact).toStdString();
+        auto text=QJsonDocument(request).toJson(QJsonDocument::Compact).toStdString();
         auto* watcher=new QFutureWatcher<std::pair<bool,std::string>>(&owner);
         QObject::connect(watcher,&QFutureWatcherBase::finished,&owner,[this,watcher,receiver,publication,callReceipt,originalCall] {
             watcher->deleteLater();
@@ -10739,7 +10739,7 @@ struct AssistantViewModel::State {
             if(!ok){native_finish(false,{{"status","refused"},{"code","invalid_arguments"},{"message",QString::fromStdString(reply)}});return;}
             native_finish(true,QJsonDocument::fromJson(QByteArray::fromStdString(reply)).object());
         });
-        watcher->setFuture(QtConcurrent::run([text]() -> std::pair<bool,std::string> {
+        watcher->setFuture(QtConcurrent::run([text=std::move(text)]() -> std::pair<bool,std::string> {
             try { return {true,edi::research::run(text,research_get)}; }
             catch(const std::invalid_argument& error) { return {false,error.what()}; }
             catch(...) { return {false,"The research tool could not answer"}; }
