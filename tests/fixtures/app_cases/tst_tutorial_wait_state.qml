@@ -136,14 +136,65 @@ TestCase {
         verify(!abandoned(), "a direct jump does not carry the chooser");
         panel.step = 0;
         panel.show();
+        panel.savedProjects = {
+            "project.zip": {
+                name: "project.zip",
+                fingerprint: "saved-project"
+            }
+        };
         const owns = panel.browserChooserGuard(true);
         panel.forward();
         compare(panel.step, 1);
         verify(owns(), "the paired chooser card accepts the pending ZIP");
+        verify(!owns("project.zip", "different-project"), "a same-name project with different content cannot replace it");
+        verify(!owns("other.zip", "saved-project"), "a different name cannot satisfy the authored route");
+        verify(owns("project.zip", "saved-project"), "the actual saved project can replace it");
         panel.step = 2;
         verify(!owns(), "a later eligible card rejects the previous choice");
         panel.step = 0;
         verify(!owns(), "returning to the original card does not revive its choice");
+    }
+
+    function test_browser_save_receipt_belongs_to_the_requesting_card() {
+        panel.begin({
+            id: "fixture-browser-save",
+            title: "Test save ownership",
+            completion: [],
+            steps: [
+                {
+                    page: "home",
+                    target: "project.saveAs.zip",
+                    check: "menu-closed:project.saveAs.zip"
+                },
+                {
+                    page: "home",
+                    target: "",
+                    check: "saved-as:project.zip"
+                },
+                {
+                    page: "home",
+                    target: "",
+                    check: "saved-as:project.zip"
+                }
+            ]
+        }, true);
+        tryVerify(() => panel.opened);
+        const request = panel.browserSaveRequest();
+        compare(request.downloadName, "project.zip");
+        const abandoned = request.ownsSave;
+        verify(abandoned());
+        panel.step = 1;
+        panel.show();
+        verify(!abandoned(), "a direct jump does not carry the Save As receipt");
+        panel.step = 0;
+        panel.show();
+        const owns = panel.browserSaveRequest().ownsSave;
+        panel.forward();
+        compare(panel.step, 1);
+        verify(owns(), "the paired naming card accepts its Save As receipt");
+        panel.step = 2;
+        panel.show();
+        verify(!owns(), "a later card in the same project cannot consume the old result");
     }
 
     function test_resolves_the_visible_toolbar_copy() {

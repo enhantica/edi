@@ -347,10 +347,10 @@ class Session : public QObject {
     Q_INVOKABLE void openStoredProject(const QString& key, bool recovery);
     // Save as onto the disk, where the browser can write it: a "folder" or a "zip" the user picks becomes the
     // project's place, or with `copy` only receives a copy.
-    Q_INVOKABLE void saveWebProjectAs(const QString& kind, bool copy);
+    Q_INVOKABLE void saveWebProjectAs(const QString& kind, bool copy, const QJSValue& tutorialOwnsSave = {});
     // Save as where the browser cannot write the disk: a copy of the project, as saved, handed to the browser as a
     // .zip; the project and the browser's storage are left as they are.
-    Q_INVOKABLE void downloadWebProject();
+    Q_INVOKABLE void downloadWebProject(const QJSValue& tutorialOwnsSave = {}, const QString& tutorialDownloadName = {});
     // The unsaved state kept for the open project is no longer wanted (its changes were discarded).
     Q_INVOKABLE void discardKeptChanges();
     /// Whether a saved project directory is present on disk.
@@ -449,7 +449,8 @@ class Session : public QObject {
     /// archive is, so it is not taken for a project of the user's own (no recent entry, Save asks where).
     bool openProjectAt(const QUrl& directory, const QString& example = QString());
     bool openExampleNamed(const QString& exampleId);
-    bool open(const QString& directory,const QString& example,const std::function<bool()>& afterOpen = {});
+    bool open(const QString& directory,const QString& example,const std::function<bool()>& afterOpen = {},
+              const std::function<bool(const QString&)>& beforeAdoption = {});
     // Opens `source` (a read-only folder) from a writable copy at `target`: the project and its results are copied, and
     // a scan's data files linked, not duplicated.
     bool openCopy(const QString& source,const QString& target,const QString& example,const std::function<bool()>& afterOpen = {});
@@ -624,8 +625,10 @@ class Session : public QObject {
     // the project to the operation.
     bool saveProjectAsFreshWith(const SaveOperation& operation, const QUrl& target, bool zip, bool copy, bool notify,
                                 const std::shared_ptr<UntitledOperation>& untitled = nullptr);
-    void saveWebProjectAsWith(const SaveOperation& operation, const QString& kind, bool copy);
-    void downloadWebProjectWith(const SaveOperation& operation);
+    void saveWebProjectAsWith(const SaveOperation& operation, const QString& kind, bool copy, const QJSValue& tutorialOwnsSave);
+    void downloadWebProjectWith(const SaveOperation& operation, const QJSValue& tutorialOwnsSave,
+                                const QString& tutorialDownloadName);
+    void noteWebProjectSaved(const QString& name, const QString& fingerprint, quint64 generation, const QJSValue& tutorialOwnsSave);
     // The read-only folder a temporary working copy was made from.
     QString read_only_source_;
     // The temporary folder the project works in (an unpacked archive), removed when it is no longer the project's.
@@ -671,7 +674,8 @@ class Session : public QObject {
     WebStorage::Answer webOpenAnswer(const QString& root, bool fromFile = true, bool recovery = false,
                                      const QJSValue& tutorialOwnsChooser = {});
     // Opens the project folder or archive the browser copied into memory at `path`, from the place `place`.
-    bool openWebCopy(const QString& path, const WebPlace& place, QString& openedFolder);
+    bool openWebCopy(const QString& path, const WebPlace& place,
+                     const std::function<bool(const QString&)>& beforeAdoption);
     // Writes `folder` into `place`; `done` hears whether it was written.
     void writeWebPlace(const WebPlace& place, const QString& folder, const std::function<void(bool)>& done);
     // A browser Save, Save as or copy is being written to a place: another waits until it is, whatever project is open

@@ -1076,7 +1076,8 @@ EaComponents.ApplicationWindow {
         }
         onAccepted: {
             Session.setNextSaveData(linkedData ? dataChoice : "");
-            ApplicationInfo.acceptProjectSaveChoice();
+            const request = WebFiles.available ? tutorialPanel.browserSaveRequest() : null;
+            ApplicationInfo.acceptProjectSaveChoice(request?.ownsSave, request?.downloadName ?? "");
         }
         // The format and copy chosen from Get started's Save menu: the same save as this dialog's OK, without asking
         // again. Linked measured data follows Data on save's preset.

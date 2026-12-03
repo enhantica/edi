@@ -3755,7 +3755,7 @@ void ApplicationInfo::prepareProjectSaveChoice() const {
     disk = panelUsageContextRead(frame, "diskWritable");
     panelUsageContextWrite(frame, "copy", QJSValue(!panelUsageTruth(disk)));
 }
-void ApplicationInfo::acceptProjectSaveChoice() const {
+void ApplicationInfo::acceptProjectSaveChoice(const QJSValue& tutorialOwnsSave, const QString& tutorialDownloadName) const {
     const auto frame = panelUsageEngine(this);
     const auto intent = assistantContextField(frame, "window", "assistantSaveIntent");
     if (!intent.strictlyEquals(QJSValue(QString{})) && !panelUsageTruth(assistantContextField(frame, "WebFiles", "available"))) {
@@ -3768,7 +3768,10 @@ void ApplicationInfo::acceptProjectSaveChoice() const {
         projectInvoke(frame, "AppState", "saveAsFinished", {QJSValue(panelUsageTruth(saved))});
         return;
     }
-    if (!panelUsageTruth(panelUsageContextRead(frame, "diskWritable"))) { projectInvoke(frame, "Session", "downloadWebProject"); return; }
+    if (!panelUsageTruth(panelUsageContextRead(frame, "diskWritable"))) {
+        projectInvoke(frame, "Session", "downloadWebProject", {tutorialOwnsSave, QJSValue(tutorialDownloadName)});
+        return;
+    }
     if (panelUsageTruth(assistantContextField(frame, "WebFiles", "available"))) {
         const auto zip = panelUsageContextRead(frame, "zip");
         const auto copy = panelUsageContextRead(frame, "copy");
@@ -3777,7 +3780,8 @@ void ApplicationInfo::acceptProjectSaveChoice() const {
             projectInvoke(frame, "AppState", "requestUntitledSave");
             return;
         }
-        projectInvoke(frame, "Session", "saveWebProjectAs", {QJSValue(panelUsageTruth(zip) ? QStringLiteral("zip") : QStringLiteral("folder")), copy});
+        projectInvoke(frame, "Session", "saveWebProjectAs",
+                      {QJSValue(panelUsageTruth(zip) ? QStringLiteral("zip") : QStringLiteral("folder")), copy, tutorialOwnsSave});
         return;
     }
     const bool zip = panelUsageTruth(panelUsageContextRead(frame, "zip"));

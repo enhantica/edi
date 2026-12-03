@@ -321,6 +321,7 @@ Popup {
     // its paired menu-to-chooser card may accept the result.
     property int projectChooserVisit: 0
     property int projectChooserContinuation: -1
+    property int projectSaveContinuation: -1
     function browserChooserGuard(zip) {
         if (!panel.ownsProjectChooser(zip))
             return null;
@@ -329,7 +330,37 @@ Popup {
         const visit = panel.projectChooserVisit;
         const kind = zip ? "zip" : "folder";
         const paired = panel.current.check === "menu-closed:project.load." + kind && panel.checkClauses(panel.steps[step + 1]?.check).some(clause => clause.startsWith("opened:"));
-        return () => panel.run === run && panel.ownsProjectChooser(zip) && (panel.projectChooserVisit === visit || (paired && panel.projectChooserContinuation === visit + 1 && panel.projectChooserVisit === visit + 1 && panel.step === step + 1));
+        const checks = panel.checkClauses(paired ? panel.steps[step + 1]?.check : panel.current.check);
+        const reopened = checks.find(clause => clause.startsWith("opened:"))?.slice("opened:".length);
+        const local = checks.find(clause => clause.startsWith("opened-local:"))?.slice("opened-local:".length);
+        const saved = panel.savedProjects[reopened];
+        return (name, fingerprint) => {
+            const current = panel.run === run && panel.ownsProjectChooser(zip) && (panel.projectChooserVisit === visit || (paired && panel.projectChooserContinuation === visit + 1 && panel.projectChooserVisit === visit + 1 && panel.step === step + 1));
+            if (!current || name === undefined)
+                return current;
+            if (!fingerprint)
+                return false;
+            if (reopened !== undefined)
+                return name === saved?.name && fingerprint === saved?.fingerprint;
+            return local !== undefined && (name === local || (!local.endsWith(".zip") && name === local + ".zip"));
+        };
+    }
+
+    function browserSaveRequest() {
+        if (!panel.opened || !panel.temporary || !panel.current)
+            return null;
+        const run = panel.run;
+        const step = panel.step;
+        const visit = panel.projectChooserVisit;
+        const paired = /^menu-closed:project\.saveAs\.(folder|zip)$/.test(panel.current.check ?? "") && panel.checkClauses(panel.steps[step + 1]?.check).some(clause => clause.startsWith("saved-as:"));
+        const checks = panel.checkClauses(paired ? panel.steps[step + 1]?.check : panel.current.check);
+        const name = checks.find(clause => clause.startsWith("saved-as:"))?.slice("saved-as:".length);
+        if (!name)
+            return null;
+        return {
+            downloadName: name.endsWith(".zip") ? name : name + ".zip",
+            ownsSave: () => panel.opened && panel.run === run && (panel.projectChooserVisit === visit || (paired && panel.projectSaveContinuation === visit + 1 && panel.projectChooserVisit === visit + 1 && panel.step === step + 1))
+        };
     }
 
     // The tutorial's files, fetched from the collection into a temporary folder of their own, for Next on a step that
@@ -1646,6 +1677,8 @@ Popup {
         const previous = panel.steps[panel.step - 1];
         const fromChooser = panel.arrivedForward && /^menu-closed:project\.load\.(folder|zip)$/.test(previous?.check ?? "") && panel.checkClauses(panel.current?.check).some(clause => clause.startsWith("opened:"));
         panel.projectChooserContinuation = fromChooser ? panel.projectChooserVisit : -1;
+        const fromSave = panel.arrivedForward && /^menu-closed:project\.saveAs\.(folder|zip)$/.test(previous?.check ?? "") && panel.checkClauses(panel.current?.check).some(clause => clause.startsWith("saved-as:"));
+        panel.projectSaveContinuation = fromSave ? panel.projectChooserVisit : -1;
         if (!fromChooser)
             panel.projectAtStep = Session.projectGeneration();
         // An action step goes on only for what is done after it shows, never because it already held on arrival

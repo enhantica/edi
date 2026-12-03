@@ -423,7 +423,7 @@ class ApplicationInfo : public QObject {
     Q_INVOKABLE void projectUntitledSettled(const QJSValue& id, const QJSValue& state) const;
     Q_INVOKABLE void discardUnsavedProject() const;
     Q_INVOKABLE void prepareProjectSaveChoice() const;
-    Q_INVOKABLE void acceptProjectSaveChoice() const;
+    Q_INVOKABLE void acceptProjectSaveChoice(const QJSValue& tutorialOwnsSave, const QString& tutorialDownloadName) const;
     Q_INVOKABLE void openProjectSavePicker(const QJSValue& target) const;
     Q_INVOKABLE void acceptProjectSavePicker(bool zip) const;
     // A Save As picker's answer: true while the project it was opened over is still published, and once only.
