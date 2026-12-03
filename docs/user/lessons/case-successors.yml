@@ -6,6 +6,24 @@ successors:
   pd-neut-cwl_lbco-hrpt:
     lesson: '3.3'
     covered: by 3.3 and 3.4, on the same data
+    fragments:
+      create-a-project: {lesson: '1.1', step: step-01}
+      define-the-project: {lesson: '1.1', step: step-01}
+      build-the-structure: {lesson: '2.1', step: step-04}
+      define-the-structure: {lesson: '2.1', step: step-04}
+      create-the-experiment: {lesson: '3.1', step: step-02}
+      define-the-experiment: {lesson: '3.1', step: step-02}
+      perform-the-analysis: {lesson: '3.3', step: step-02}
+      start-with-nothing-free: {lesson: '3.3', step: step-02}
+      set-the-minimizer: {lesson: '3.3', step: step-02}
+      scale-2-zero-and-cell: {lesson: '3.3', step: step-02}
+      background: {lesson: '3.3', step: step-06}
+      peak-widths: {lesson: '3.3', step: step-02}
+      displacements: {lesson: '3.3', step: step-02}
+      constrain-la-and-ba: {lesson: '3.5', step: step-02}
+      correlations: {lesson: '3.5', step: step-02}
+      report: {lesson: '3.4', step: step-05}
+      save-the-project: {lesson: '3.4', step: step-05}
   pd-neut-cwl_lbco_simulation:
     lesson: '1.2'
     covered: by 1.2, on the same data
@@ -63,6 +81,8 @@ successors:
   pd-neut-cwl_cosio-d20_scan-213f:
     lesson: '6.7'
     covered: by 6.7 (sequential fitting and magnetic moments against temperature), on the same data
+    fragments:
+      inspect-the-scan-views: {guide: 'application/analysis/#inspect-scan-views'}
   pd-xray-cwl_latp-bm01_scan:
     lesson: '6.5'
     covered: by 6.5, on the same data

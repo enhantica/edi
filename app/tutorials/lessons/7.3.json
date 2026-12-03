@@ -6,65 +6,73 @@
         {
           "title": "Give the published instructions",
           "text": "This lesson uses an outside assistant. Share [EasyDiffraction documentation](https://easydiffraction.org/) and the [index for assistants](https://easydiffraction.org/llms.txt). Use the app later to check the saved project.",
-          "page": "home"
+          "page": "home",
+          "target": ""
         },
         {
           "title": "Give the structure file",
           "text": "Share [tutorial-lbco.cif](https://raw.githubusercontent.com/enhantica/edi-data/main/structures/tutorial-lbco.cif) from [enhantica/edi-data](https://github.com/enhantica/edi-data).",
-          "page": "home"
+          "page": "home",
+          "target": ""
         },
         {
           "title": "Give the data file",
           "text": "Share [pd-neut-cwl_lbco-hrpt-hrpt.xye](https://raw.githubusercontent.com/enhantica/edi-data/main/data/pd-neut-cwl_lbco-hrpt-hrpt.xye) from [enhantica/edi-data](https://github.com/enhantica/edi-data).",
-          "page": "home"
+          "page": "home",
+          "target": ""
         },
         {
           "title": "Ask for a notebook or project",
           "text": "Ask for a notebook or a project in a fresh folder. Copy the prompt from the Python or command-line page. It gives the peak profile, cutoff, excluded intervals and all five background positions.",
-          "page": "home"
+          "page": "home",
+          "target": ""
         },
         {
           "title": "Run the analysis",
-          "text": "If the assistant gave you a notebook or script, run it to create `lbco_ai`. If it gave you an unfitted project folder, open it in the next step and fit it in step 7.",
-          "page": "home"
+          "text": "Run the assistant's notebook or script, or have the assistant finish the fit and save it in `lbco_ai`. Find `project.edi` and `analysis/analysis.edi` inside that folder.",
+          "page": "home",
+          "target": ""
         },
         {
-          "title": "Open your assistant's project",
-          "text": "The **Load project** menu lets you open `lbco_ai`, the folder with your assistant’s `project.edi`. In this walkthrough use the catalogue example as the stand-in.",
-          "page": "project",
-          "target": "project.load"
+          "title": "Start on the Project page",
+          "text": "Click **Start** to return to the Project page with the assistant's saved folder ready to open.",
+          "page": "home",
+          "target": "home.start",
+          "check": "page:project"
         },
         {
-          "title": "Search the examples",
-          "text": "In **Examples** on the Project page, type `HRPT PSI` in the search box.",
+          "title": "Open the Load project menu",
+          "text": "Click **Load project** to see how to open a project saved on your computer.",
           "page": "project",
-          "target": "examples.search",
-          "check": "examples-search:HRPT PSI"
+          "target": "project.load",
+          "check": "menu:project.load.folder",
+          "tab": "basic"
         },
         {
-          "title": "Open the stand-in example",
-          "text": "Click **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI** to open it: it stands in for the project your own assistant produced. With your own project, use **Load project** in its place.",
+          "title": "Open the assistant's saved folder",
+          "text": "Choose **Open project folder…**. In the file dialog, select `lbco_ai`, the folder that contains `project.edi`.",
           "page": "project",
-          "target": "examples.open.pd-neut-cwl_lbco-hrpt",
-          "check": "example:pd-neut-cwl_lbco-hrpt"
+          "target": "project.load.folder",
+          "check": "opened-local:lbco_ai",
+          "tab": "basic"
         },
         {
           "title": "Open the Analysis page",
-          "text": "Open the **Analysis** page. A fitted project from your assistant already shows its fitted values there.",
+          "text": "Open the **Analysis** page to see the assistant's fitted pattern.",
           "page": "project",
           "target": "appBar.tab.analysis",
           "check": "page:analysis"
         },
         {
-          "title": "Run the fit",
-          "text": "Press **Fit** for this example or an unfitted `lbco_ai`. Save a new fit to `lbco_ai` before verifying it. If your assistant already fitted the project, compare its saved result directly.",
+          "title": "Open the saved fit results",
+          "text": "Click **Success** in the status bar to see the saved fit. If the result is missing, have the assistant finish and save the fit, then open its output folder again.",
           "page": "analysis",
-          "target": "statusBar.fit.button",
-          "check": "fit-done"
+          "target": "statusBar.fit.outcome",
+          "check": "results-open"
         },
         {
           "title": "Read the fit results",
-          "text": "The fit results open. Find **Success** in **Overall status**, the reduced χ², about 1.30, and Rwp, the weighted misfit, about 7.2 %: the reference fit's values.",
+          "text": "Compare **Overall status**, **Goodness-of-fit (reduced χ²)** and **Rwp** with the reference fit. Expect **Success**, about 1.30 and about 7.2 %.",
           "page": "analysis",
           "target": "fit.results.list"
         },

@@ -264,6 +264,7 @@ steps:
     text: In the file dialog that opens, pick **lbco_simulation.zip** and open it. **Location** reads the same file as before.
     page: project
     target: project.location
+    check: opened:lbco_simulation.zip
   - title: Open the Experiment page
     text: Open the **Experiment** page.
     page: project

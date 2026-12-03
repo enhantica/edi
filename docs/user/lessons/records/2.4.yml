@@ -121,8 +121,14 @@ steps:
   - app
   - python
   - cli
-  python: "tensor = structure.atom_site_aniso['Y2']\nfor name in ('adp_11', 'adp_22', 'adp_33', 'adp_12', 'adp_13', 'adp_23'):\n\
-    \    print(getattr(tensor, name))"
+  python: |-
+    tensor = structure.atom_site_aniso['Y2']
+    print(tensor.adp_11)
+    print(tensor.adp_22)
+    print(tensor.adp_33)
+    print(tensor.adp_12)
+    print(tensor.adp_13)
+    print(tensor.adp_23)
   cli: '# The tensors: columns 11, 22, 33, 12, 13, 23 after the site id.
 
     sed -n ''/^_atom_site_aniso.id/,$p'' y2o3/structures/y2o3.edi'
@@ -141,8 +147,16 @@ steps:
   - app
   - python
   - cli
-  python: "for name in ('adp_11', 'adp_22', 'adp_33', 'adp_12', 'adp_13', 'adp_23'):\n    component = getattr(tensor, name)\n\
-    \    print(name, 'free:', component.free,\n          'held by symmetry:', component.symmetry_constrained)"
+  python: |-
+    def show_constraint(name, component):
+        print(name, 'free:', component.free, 'held by symmetry:', component.symmetry_constrained)
+
+    show_constraint('adp_11', tensor.adp_11)
+    show_constraint('adp_22', tensor.adp_22)
+    show_constraint('adp_33', tensor.adp_33)
+    show_constraint('adp_12', tensor.adp_12)
+    show_constraint('adp_13', tensor.adp_13)
+    show_constraint('adp_23', tensor.adp_23)
   cli: '# In the Y2 row only 11 and 12 carry brackets. Mark 22 and 13 free in a scratch copy:
 
     # edi says the symmetry sets them. 22 and 33 follow 11, 13 and 23 follow 12,
@@ -266,9 +280,17 @@ steps:
   - app
   - python
   - cli
-  python: "for name in ('adp_11', 'adp_22', 'adp_33', 'adp_12', 'adp_13', 'adp_23'):\n    component = getattr(tensor, name)\n\
-    \    kind = 'held by symmetry' if component.symmetry_constrained else 'fitted'\n    print(name, component, f'{component.value:.12f}',\
-    \ kind)"
+  python: |-
+    def show_result(name, component):
+        kind = 'held by symmetry' if component.symmetry_constrained else 'fitted'
+        print(name, component, f'{component.value:.12f}', kind)
+
+    show_result('adp_11', tensor.adp_11)
+    show_result('adp_22', tensor.adp_22)
+    show_result('adp_33', tensor.adp_33)
+    show_result('adp_12', tensor.adp_12)
+    show_result('adp_13', tensor.adp_13)
+    show_result('adp_23', tensor.adp_23)
   cli: |
     # Print the six fitted tensor components for Y2 in column order.
     awk '$1 == "_atom_site_aniso.id" { tensor = 1 }

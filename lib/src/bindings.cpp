@@ -1413,6 +1413,22 @@ static std::pair<std::string, std::string> split_constraint(const std::string& t
 // Lifetime: every borrowed object keeps its immediate lender's wrapper alive via keep_alive<0,1>;
 // items ride shared_ptr.
 
+// Moment membership can change whether crysta admits the complete structure. Prove the edit
+// on copied rows first, then use the original mutation to keep its live collection and handles.
+template <typename View, typename Change>
+static void change_collection_membership(View& view, const Change& change) {
+    if constexpr (std::is_same_v<View, edi::views::AtomSiteMomentView>) {
+        if (!view.owner->magnetic->operations.empty()) {
+            edi::Structure trial = *view.owner;
+            View candidate{&trial, view.member, view.key};
+            change(candidate, std::true_type{});
+            after_change(candidate);
+        }
+    }
+    change(view, std::false_type{});
+    after_change(view);
+}
+
 template <typename View, typename Iter, typename ItemT>
 static void def_keyed_collection(nb::class_<View>& view_cls, nb::class_<Iter>& iter_cls) {
     iter_cls
@@ -1480,15 +1496,21 @@ static void def_keyed_collection(nb::class_<View>& view_cls, nb::class_<Iter>& i
                  if (at < 0) {
                      throw nb::key_error(name.c_str());
                  }
-                 self.vec().erase_at(static_cast<std::size_t>(at));
-                 after_change(self);
+                 change_collection_membership(self, [at](View& target, auto) {
+                     target.vec().erase_at(static_cast<std::size_t>(at));
+                 });
              })
         .def(
             "add",
             [](View& self, std::shared_ptr<ItemT> item) {
                 const std::string name = self.key_of(*item);
-                self.set_item(name, std::move(item));
-                after_change(self);
+                change_collection_membership(self, [&](View& target, auto trial) {
+                    if constexpr (decltype(trial)::value) {
+                        target.set_item(name, std::make_shared<ItemT>(*item));
+                    } else {
+                        target.set_item(name, std::move(item));
+                    }
+                });
             },
             "item"_a,
             "Insert or replace a pre-built item under its identity key (R15: replace acts on the "
@@ -1512,8 +1534,9 @@ static void def_keyed_collection(nb::class_<View>& view_cls, nb::class_<Iter>& i
                         }
                     }
                 }
-                self.vec().erase_at(static_cast<std::size_t>(at));
-                after_change(self);
+                change_collection_membership(self, [at](View& target, auto) {
+                    target.vec().erase_at(static_cast<std::size_t>(at));
+                });
             },
             "name"_a,
             "Remove an item by its key (R15: KeyError when absent; a held item survives, "
@@ -1521,8 +1544,9 @@ static void def_keyed_collection(nb::class_<View>& view_cls, nb::class_<Iter>& i
         .def(
             "clear",
             [](View& self) {
-                self.vec().clear();
-                after_change(self);
+                change_collection_membership(self, [](View& target, auto) {
+                    target.vec().clear();
+                });
             },
             "Remove every item (R15; held items survive, detached).")
         // ADR-0016: the "these are the items" bulk path (StructureFactory.from_dict): the whole list
@@ -1537,8 +1561,18 @@ static void def_keyed_collection(nb::class_<View>& view_cls, nb::class_<Iter>& i
                     }
                     validate_insert(self, *item);
                 }
-                self.vec().assign(std::move(items));
-                after_change(self);
+                change_collection_membership(self, [&](View& target, auto trial) {
+                    if constexpr (decltype(trial)::value) {
+                        std::vector<std::shared_ptr<ItemT>> copies;
+                        copies.reserve(items.size());
+                        for (const auto& item : items) {
+                            copies.push_back(std::make_shared<ItemT>(*item));
+                        }
+                        target.vec().assign(std::move(copies));
+                    } else {
+                        target.vec().assign(std::move(items));
+                    }
+                });
             },
             "items"_a)
         .def(
@@ -2383,6 +2417,14 @@ void def_magnetic_analysis(nb::module_& m) {
             for (const auto& node : graph.nodes) rows.append(magnetic_node_row(node));
             return rows;
         });
+    m.def(
+        "_prepare_magnetic_bank",
+        [](edi::Project& project, const std::string& experiment, const std::string& parent, bool require_residual) {
+            const auto s = magnetic_parent_index(project, parent);
+            const auto e = magnetic_experiment_index(project, experiment, s);
+            edi::prepare_magnetic_bank(project, e, require_residual);
+        },
+        "project"_a, "experiment"_a, "parent"_a, "require_residual"_a);
     m.def(
         "magnetic_mark_candidates",
         [](const edi::Project& project, const std::string& experiment, const std::string& parent) {

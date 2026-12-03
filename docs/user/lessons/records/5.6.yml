@@ -237,6 +237,8 @@ steps:
     result = project.analysis.fit()
     if not result.success:
         raise RuntimeError(result.status)
+    if not (abs(result.reduced_chi_square - 0.619) <= 0.001 and abs(result.rwp - 0.0418) <= 0.0001):
+        raise ValueError('The pooled fit is outside the expected agreement.')
     print(f'Pooled reduced χ² {result.reduced_chi_square:.3f}')
     print(f'Pooled wR(F²) {result.rwp:.2%}')
   cli: |
@@ -249,6 +251,7 @@ steps:
     target: statusBar.fit.button
     check: fit-done
   - title: Check the overall result
+    expectChi2: 0.62
     text: Check **Overall status** for **Success**. The pooled reduced χ² is about 0.62 across the three fits.
     page: analysis
     target: fit.results.list
@@ -265,18 +268,72 @@ steps:
     limitation.
   python: |
     bank_by_name = {bank.name: bank for bank in result.banks}
+    references = (
+        (2.5, 'heidi_2k5', 1424, 50, 0.61, 0.0377),
+        (55, 'heidi_55k', 1465, 46, 0.76, 0.0379),
+        (300, 'heidi_300k', 1624, 46, 0.50, 0.0615),
+    )
+    assigned = set()
     print('Temperature (K)  Reflections  Free  Reduced χ²  wR(F²)')
-    for temperature, name, free in ((2.5, 'heidi_2k5', 50), (55, 'heidi_55k', 46),
-                                    (300, 'heidi_300k', 46)):
+    for temperature, name, points, expected_free, chi_ref, wr_ref in references:
         bank = bank_by_name[name]
+        # An independent fit varies parameters of this experiment and its linked structure.
+        links = project.experiments[name].linked_structures
+        prefixes = (f'experiments[{name}].', *(f'structures[{link.structure_id}].' for link in links))
+        fitted = {path for path in result.values if path.startswith(prefixes)}
+        free = len(fitted)
+        if bank.n_points != points or free != expected_free or fitted & assigned:
+            raise ValueError(f'{name}: expected {points} reflections and {expected_free} distinct free parameters.')
+        assigned.update(fitted)
         reduced_chi_square = bank.chi_square / (bank.n_points - free)
+        if not (abs(reduced_chi_square - chi_ref) <= 0.01 and abs(bank.rwp - wr_ref) <= 0.0001):
+            raise ValueError(f'{name}: fit agreement outside the expected range.')
         print(f'{temperature:15g} {bank.n_points:12d} {free:5d} {reduced_chi_square:11.2f} {bank.rwp:7.2%}')
+    if assigned != set(result.values) or len(bank_by_name) != len(references):
+        raise ValueError('Expected every fitted parameter to belong to one of the three datasets.')
   cli: |
-    # The per-temperature reduced χ² values and bank statistics, in dataset order.
-    grep '^_fit_result.message ' cosio/analysis/analysis.edi
-    awk '/^_fit_result_bank.prof_cwr_factor/ {on=1; next} on && NF {
-        printf "%s: %s reflections, wR(F²) %.2f%%\n", $1, $2, 100 * $3
-    } on && !NF {exit}' cosio/analysis/analysis.edi
+    python - <<'PY'
+    from pathlib import Path
+
+    lines = Path('cosio/analysis/analysis.edi').read_text(encoding='utf-8').splitlines()
+
+    def loop_rows(first_tag):
+        start = lines.index(first_tag)
+        end = next(i for i in range(start, len(lines)) if not lines[i].startswith('_'))
+        headers = [tag.split('.', 1)[1] for tag in lines[start:end]]
+        for line in lines[end:]:
+            if not line or line == 'loop_' or line.startswith('_'):
+                break
+            yield dict(zip(headers, line.split(), strict=True))
+
+    references = (
+        ('heidi_2k5', 'cosio_2k5', 1424, 50, 0.61, 0.0377),
+        ('heidi_55k', 'cosio_55k', 1465, 46, 0.76, 0.0379),
+        ('heidi_300k', 'cosio_300k', 1624, 46, 0.50, 0.0615),
+    )
+    # The saved fit lists every varied parameter with its original value.
+    fitted_ids = [row['id'] for row in loop_rows('_fit_parameter.id')]
+    banks = {row['experiment_id']: row for row in loop_rows('_fit_result_bank.experiment_id')}
+    for name, structure, points, expected_free, chi_ref, wr_ref in references:
+        row = banks[name]
+        fit_points = int(row['n_data_points'])
+        free = sum(path.startswith((f'{name}.', f'structure.{structure}.')) for path in fitted_ids)
+        if (fit_points, free) != (points, expected_free):
+            raise ValueError(f'{name}: expected {points} reflections and {expected_free} free parameters.')
+        chi = float(row['chi_square']) / (fit_points - free)
+        wr = float(row['prof_cwr_factor'])
+        if not (abs(chi - chi_ref) <= 0.01 and abs(wr - wr_ref) <= 0.0001):
+            raise ValueError(f'{name}: fit agreement outside the expected range.')
+        print(f'{name}: {fit_points} reflections, {free} free, reduced χ² {chi:.2f}, wR(F²) {wr:.2%}')
+
+    fields = dict(line.split(maxsplit=1) for line in lines if line.startswith('_fit_result.'))
+    if (fields['_fit_result.success'] != 'true' or len(fitted_ids) != 142 or len(set(fitted_ids)) != 142
+            or int(fields['_fit_result.n_free_parameters']) != 142
+            or int(fields['_fit_result.n_data_points']) != 4513 or len(banks) != 3
+            or not abs(float(fields['_fit_result.reduced_chi_square']) - 0.619) <= 0.001
+            or not abs(float(fields['_fit_result.prof_cwr_factor']) - 0.0418) <= 0.0001):
+        raise ValueError('Unexpected pooled fit result.')
+    PY
   callouts:
   - title: Compare the dataset results
     text: In the **Dataset** table, compare **wR(F²)** for `heidi_2k5`, `heidi_55k` and `heidi_300k`. Expect about 3.77%,
@@ -299,6 +356,12 @@ steps:
     leaves individual misfits.
   python: |
     print_reflections(experiment)
+    reflections = experiment.refln
+    indices = zip(reflections.index_h, reflections.index_k, reflections.index_l, strict=True)
+    row = next(i for i, hkl in enumerate(indices) if hkl == (1, 0, 0))
+    if not (abs(reflections.intensity_meas[row] - 130.81) <= 0.01
+            and abs(reflections.intensity_calc[row] - 134.2) <= 0.1):
+        raise ValueError('Reflection 1 0 0 is outside the expected F² range.')
   cli: |
     # Calculate F² from the fitted parameters and print the 1 0 0 and 0 0 1 rows.
     python - <<'PY'
@@ -309,13 +372,16 @@ steps:
     project.analysis.calculate()
     reflections = project.experiments['heidi_2k5'].refln
     print('h k l  Q (Å⁻¹)  F² measured  F² calculated  Δ / s.u.')
-    for row in (0, 3):
+    indices = list(zip(reflections.index_h, reflections.index_k, reflections.index_l, strict=True))
+    for hkl in ((1, 0, 0), (0, 0, 1)):
+        row = indices.index(hkl)
         q = 2 * tau * reflections.sin_theta_over_lambda[row]
         measured = reflections.intensity_meas[row]
         calculated = reflections.intensity_calc[row]
+        if hkl == (1, 0, 0) and not (abs(measured - 130.81) <= 0.01 and abs(calculated - 134.2) <= 0.1):
+            raise ValueError('Reflection 1 0 0 is outside the expected F² range.')
         misfit = (measured - calculated) / reflections.intensity_meas_su[row]
-        print(reflections.index_h[row], reflections.index_k[row], reflections.index_l[row],
-              f'{q:8.3f} {measured:12.2f} {calculated:14.2f} {misfit:8.2f}')
+        print(*hkl, f'{q:8.3f} {measured:12.2f} {calculated:14.2f} {misfit:8.2f}')
     PY
   callouts:
   - title: Read the fitted Pattern
@@ -331,9 +397,20 @@ steps:
   action: Inspect the overall agreement of measured and calculated intensities.
   explain: In Meas vs calc, each point gives measured F² against calculated F². Points near the diagonal agree. Read this
     view for overall agreement and the Pattern reading from step 7 to locate individual misfits by Q. In the CLI, open `cosio-report.html`
-    and find the chart for `heidi_2k5`. In a notebook, render the chart in JupyterLab or VS Code with an internet connection
-    for its chart library.
-  python: project.display.pattern('heidi_2k5')
+    and find the chart for `heidi_2k5`. In JupyterLab or VS Code, install Plotly with `python -m pip install plotly` if needed
+    before drawing the scatter plot below.
+  python: |
+    import plotly.graph_objects as go
+
+    reflections = experiment.refln
+    measured = reflections.intensity_meas
+    calculated = reflections.intensity_calc
+    low = min(min(measured), min(calculated))
+    high = max(max(measured), max(calculated))
+    figure = go.Figure(go.Scatter(x=measured, y=calculated, mode='markers', name='2.5 K reflections'))
+    figure.add_scatter(x=[low, high], y=[low, high], mode='lines', name='Equal F²')
+    figure.update_layout(xaxis_title='Measured F²', yaxis_title='Calculated F²')
+    figure.show()
   cli: python -m edi report cosio --offline --output cosio-report.html
   callouts:
   - title: Open the measured versus calculated view
@@ -357,13 +434,35 @@ steps:
     fits use data from the same crystal, so the results can be correlated. [Sazonov et al., Acta Cryst. B 65 (2009), Table
     4](https://doi.org/10.1107/S0108768109042499).
   python: |
-    for moment in low_temperature.atom_site_moment:
-        print(moment.id, moment.crystalaxis_x, moment.crystalaxis_y, moment.crystalaxis_z)
+    from math import isclose
+
+    expected = {'Co1': (1.198, 3.553, 0.75), 'Co2': (0, 3.313, 0)}
+    limits = {'Co1': (0.001, 0.001, 0.01), 'Co2': (0, 0.001, 0)}
+    for site, values in expected.items():
+        moment = low_temperature.atom_site_moment[site]
+        fitted = (moment.crystalaxis_x.value, moment.crystalaxis_y.value, moment.crystalaxis_z.value)
+        if not all(isclose(v, ref, rel_tol=0, abs_tol=tol)
+                   for v, ref, tol in zip(fitted, values, limits[site], strict=True)):
+            raise ValueError(f'{site}: the fitted moment is outside the expected range.')
+        print(site, moment.crystalaxis_x, moment.crystalaxis_y, moment.crystalaxis_z)
   cli: |
-    echo 'Site Mx (μB) My (μB) Mz (μB)'
-    awk '/^_atom_site_moment.spherical_azimuthal/ {on=1; next} on && NF {
-        print $1, $2, $3, $4
-    } on && !NF {exit}' cosio/structures/cosio_2k5.edi
+    python - <<'PY'
+    from math import isclose
+    import easydiffraction as edi
+
+    project = edi.Project.load('cosio')
+    moments = project.structures['cosio_2k5'].atom_site_moment
+    expected = {'Co1': (1.198, 3.553, 0.75), 'Co2': (0, 3.313, 0)}
+    limits = {'Co1': (0.001, 0.001, 0.01), 'Co2': (0, 0.001, 0)}
+    print('Site Mx (μB) My (μB) Mz (μB)')
+    for site, values in expected.items():
+        row = moments[site]
+        fitted = (row.crystalaxis_x.value, row.crystalaxis_y.value, row.crystalaxis_z.value)
+        if not all(isclose(v, ref, rel_tol=0, abs_tol=tol)
+                   for v, ref, tol in zip(fitted, values, limits[site], strict=True)):
+            raise ValueError(f'{site}: the fitted moment is outside the expected range.')
+        print(site, row.crystalaxis_x, row.crystalaxis_y, row.crystalaxis_z)
+    PY
   callouts:
   - title: Return to the Structure page
     text: Open **Structure**. The 2.5 K structure contains the fitted magnetic moments.

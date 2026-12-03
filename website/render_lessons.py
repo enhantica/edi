@@ -11,8 +11,10 @@ note, and the published site refuses one. Pages and downloads are build outputs 
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -31,6 +33,7 @@ import lesson_pages as lp  # noqa: E402 - tools/docs is put on the path above
 # A record's interface and the site's folder for it.
 FOLDERS = {'app': 'application', 'python': 'python', 'cli': 'cli'}
 HEREDOC = re.compile(r"^cat (>>|>) (\S+) <<'?(\w+)'?$")
+PYTHON_CLI = re.compile(r'^([ \t]*)python -m edi(?=[ \t]|$)')
 # The Tutorials pages that list the lessons, by site folder, with the interface each links to
 # (None: the user guide's page, which links every interface's page of a lesson).
 LISTS = {'user-guide': None, 'application': 'app', 'python': 'python', 'cli': 'cli'}
@@ -49,13 +52,46 @@ def _relinked(text: str) -> str:
     )
 
 
+def _bash(out: list[str], lines: list[str], indent: str, *, tabbed: bool = False) -> None:
+    prefix = '    ' if tabbed else ''
+    out.extend([
+        f'{indent}{prefix}```bash',
+        *(prefix + line for line in lines),
+        f'{indent}{prefix}```',
+        '',
+    ])
+
+
 def _flush(out: list[str], block: list[str], indent: str) -> None:
-    """A bash block's commands so far; comments alone read as the text before a file."""
+    """Keep shell context together and offer the standalone command where the block can run."""
     shown = [line for line in block if line.strip()]
+    commands = [line[match.end() :].strip() for line in block if (match := PYTHON_CLI.match(line))]
     if shown and all(line.strip().startswith('#') for line in shown):
         out.extend([indent + ' '.join(line.strip().lstrip('#').strip() for line in shown), ''])
+    elif commands:
+        unsupported = {
+            command.split()[0]
+            for command in commands
+            if command and command.split()[0] not in {'--help', '-h', 'fit'}
+        }
+        if any(command.startswith('fit ') for command in commands) and any(
+            re.search(r'(?<![\w-])--stream\b', line)
+            for line in block
+            if not line.lstrip().startswith('#')
+        ):
+            unsupported.add('fit --stream')
+        out.extend([f'{indent}=== "Standalone executable"', ''])
+        if unsupported:
+            names = ', '.join(f'`{name}`' for name in sorted(unsupported))
+            message = f'The standalone executable has no equivalent for {names}. '
+            message += 'Use the Python package.'
+            out.extend([f'{indent}    {message}', ''])
+        else:
+            _bash(out, [PYTHON_CLI.sub(r'\1edi', line) for line in block], indent, tabbed=True)
+        out.extend([f'{indent}=== "Python package"', ''])
+        _bash(out, block, indent, tabbed=True)
     elif shown:
-        out.extend([f'{indent}```bash', *block, f'{indent}```', ''])
+        _bash(out, block, indent)
     block.clear()
 
 
@@ -117,17 +153,37 @@ def _cif_outputs_as_edi(text: str) -> str:
     return re.sub(r'(?m)^(`{3,})(text)?\n(.*?)^\1$', fence, text, flags=re.DOTALL)
 
 
+def _published_wheel(source: Path, notebook: dict) -> None:
+    """Reject source or candidate proof when the public site publishes the lesson."""
+    if os.environ.get('EDI_REQUIRE_RELEASED_LESSONS') != '1':
+        return
+    receipt = source.parent / 'wheel-run.json'
+    if not receipt.is_file():
+        raise SystemExit('Published lesson notebooks need the released-wheel run receipt')
+    run = json.loads(receipt.read_text(encoding='utf-8'))
+    lessons = run.pop('lessons', [])
+    head = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
+    if (
+        run.get('mode') != 'released-wheel'
+        or run.get('lesson_commit') != head
+        or source.stem not in lessons
+        or notebook['metadata'].get('edi_execution') != run
+    ):
+        raise SystemExit(f'{source}: no matching released-wheel result')
+
+
 def _python_page(record: dict, records: dict, notebooks: Path, *, require_outputs: bool) -> str:
     source = notebooks / f'lesson-{record["id"]}.ipynb'
     title = lp.lesson_title(record)
     if not source.is_file():
-        if require_outputs:
+        if require_outputs or os.environ.get('EDI_REQUIRE_RELEASED_LESSONS') == '1':
             raise SystemExit(f'{source} is missing: run `pixi run lessons-run` first')
         # No notebook written: the record's page, under the note a notebook not run gets.
         text = _relinked(lp.page(record, 'python', records))
         heading = text.split('\n', 1)[0] + '\n'
         return text.replace(heading, heading + '\n' + NOT_RUN, 1)
     notebook = json.loads(source.read_text(encoding='utf-8'))
+    _published_wheel(source, notebook)
     run = any(cell.get('outputs') for cell in notebook['cells'])
     if not run and require_outputs:
         raise SystemExit(f'{source} has no outputs: run `pixi run lessons-run` first')
@@ -144,6 +200,7 @@ def _python_page(record: dict, records: dict, notebooks: Path, *, require_output
             f'../../../assets/tutorials/views/{case["id"]}/',
         ),
         docs_ref(),
+        offer_colab_upload=True,
     )
     if not run:
         heading = f'# {title}\n'
@@ -172,6 +229,24 @@ def _lesson_text(
         return _python_page(record, records, notebooks, require_outputs=options['require_outputs'])
     text = _relinked(lp.page(record, interface, records))
     return _heredocs_as_files(text) if interface == 'cli' else text
+
+
+def check_lesson_steps(built: Path, *, skip_notebooks: bool = False) -> None:
+    """Compare rendered step IDs and order with the records for every advertised interface."""
+    _, records = lp.load()
+    findings = []
+    for lesson, record in records.items():
+        expected = [step['id'] for step in record['steps']]
+        for interface in record['interfaces']:
+            if skip_notebooks and interface == 'python':
+                continue
+            page = built / FOLDERS[interface] / 'tutorials' / 'lessons' / lesson / 'index.html'
+            text = page.read_text(encoding='utf-8') if page.is_file() else ''
+            found = re.findall(r'\bid="(step-[0-9]+)"', text)
+            if found != expected:
+                findings.append(f'{interface} {lesson}: expected {expected}, found {found}')
+    if findings:
+        raise SystemExit('Published lesson step IDs disagree: ' + '; '.join(findings[:5]))
 
 
 def render_lessons(
@@ -209,15 +284,15 @@ def render_lessons(
 
 
 def _listed(record: dict, interface: str | None) -> str:
-    """One lesson in a Tutorials page's list: its title, linked, and its level and length."""
-    about = f'{record["level"]}, about {record["minutes"]} minutes'
+    """One lesson in a Tutorials page's list: its title, linked, and its level."""
+    level = record['level']
     if interface:
-        return f'- [{lp.lesson_title(record)}](lessons/{record["id"]}.md): {about}'
+        return f'- [{lp.lesson_title(record)}](lessons/{record["id"]}.md): {level}'
     links = ' · '.join(
         f'[{lp.INTERFACES[name]}](../../{FOLDERS[name]}/tutorials/lessons/{record["id"]}.md)'
         for name in record['interfaces']
     )
-    return f'- {lp.lesson_title(record)} ({about}): {links}'
+    return f'- {lp.lesson_title(record)} ({level}): {links}'
 
 
 def write_lesson_lists() -> None:

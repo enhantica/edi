@@ -787,7 +787,8 @@
       "tags": [
         "tutorial:Lesson",
         "interface:assistant"
-      ]
+      ],
+      "requiresAssistant": true
     },
     {
       "id": "lesson-7.2",
@@ -809,7 +810,8 @@
         "probe:neutron",
         "beamMode:constant wavelength",
         "interface:assistant"
-      ]
+      ],
+      "requiresAssistant": true
     },
     {
       "id": "lesson-7.3",

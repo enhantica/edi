@@ -102,24 +102,31 @@ jobs:
         run: pixi run notebook-prepare
       - name: Restore the validated native code or build when absent
         run: pixi run core-build
-      # The tagged Python extension supplies notebook results.
       - name: Check contributor docs
         run: pixi run docs-build
-      - name: Run notebooks used by the public docs
+      - name: Read the public release inventory
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" > "$RUNNER_TEMP/edi-releases.json"
+      - name: Run the tutorial notebooks
         env:
           EDI_SOURCE_BUILD: '1'
-        run: |
-          if [ -f website/render_lessons.py ]; then
-            pixi run --skip-deps lessons-run
-          else
-            pixi run --skip-deps notebooks-run
-          fi
+        run: pixi run --skip-deps notebooks-run
+      - name: Run the lesson notebooks on the published wheel
+        if: env.EDI_DOCS_TAG != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 website/notebook_wheel.py --published "$RUNNER_TEMP/edi-releases.json"
+      - name: Run preview lesson notebooks
+        if: env.EDI_DOCS_TAG == ''
+        env:
+          EDI_SOURCE_BUILD: '1'
+        run: pixi run --skip-deps lessons-run
       - name: Build the public site
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" > "$RUNNER_TEMP/edi-releases.json"
-          pixi run site-build --require-outputs --base-url https://easydiffraction.org/ --github-releases "$RUNNER_TEMP/edi-releases.json"
+          EDI_REQUIRE_RELEASED_LESSONS: ${{ env.EDI_DOCS_TAG != '' && '1' || '0' }}
+        run: pixi run site-build --require-outputs --base-url https://easydiffraction.org/ --github-releases "$RUNNER_TEMP/edi-releases.json"
       - name: Check and stamp the public site
         run: |
           for path in dev webapp; do

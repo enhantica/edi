@@ -6,11 +6,8 @@ import EasyApplication.Gui.Elements as EaElements
 
 import edi.app
 
-// Linked structures' part on Extra: whether the experiment set shares this experiment's phase ratios (edi ADR-0087).
-// The other experiments of the set keep their own overall scale and follow this one's ratios between the phases,
-// through alias and constraint rows. A set-wide setting changed rarely, so it sits on Extra, not beside the scales
-// on Main. Shown with several experiments and several linked structures; a refusal (every scale zero, members
-// linking other structures) says why.
+// Phase ratios on Extra (edi ADR-0087). The sharing scope uses its template experiment as the source,
+// or the first experiment in the project when the selected experiment has no set.
 Column {
     id: group
 
@@ -27,9 +24,9 @@ Column {
         readonly property int index: group.project ? group.project.currentExperimentIndex : -1
 
         objectName: "linkedStructure.phaseRatiosShared"
-        text: qsTr("Share these phase ratios with the set")
+        text: qsTr("Share phase ratios")
         checked: relations >= 0 && index >= 0 && group.project.phaseRatiosShared(index)
-        ToolTip.text: qsTr("The other experiments of the set keep their own overall scale and take this experiment's ratios between the phases")
+        ToolTip.text: qsTr("Experiments in the set use the template experiment's phase ratios. If the selected experiment has no set, all experiments use the first experiment's ratios. Each experiment keeps its own overall scale.")
         onToggled: {
             const wanted = checked;
             group.project.setPhaseRatiosShared(index, wanted);
