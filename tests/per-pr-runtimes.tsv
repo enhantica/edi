@@ -10,7 +10,7 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-03T11:16:28Z
+# measured_utc = 2026-12-03T11:30:54Z
 #
 # Recorded from: symmetry_mode_fitting/bank.py: focused run
 # Collected tests: 279126; with a reported duration: 94650
@@ -3474,8 +3474,8 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_catalogue_fullprof.py::t
 0.000	tests/integration/py/test_chart_axis_labels.py::test_data_table_declares_named_component_columns
 UNMEASURED:failed-in-this-run	tests/integration/py/test_chart_axis_labels.py::test_tooltip_and_legend_names_follow_the_axis_vocabulary
 0.190	tests/integration/py/test_ci_platform_shards.py::test_crysta_linux_python_fanout_follows_the_shared_table
-0.600	tests/integration/py/test_ci_platform_shards.py::test_crysta_shard_collection_balances_measured_nodes[a-longest]
-0.620	tests/integration/py/test_ci_platform_shards.py::test_crysta_shard_collection_balances_measured_nodes[b-longest]
+0.840	tests/integration/py/test_ci_platform_shards.py::test_crysta_shard_collection_balances_measured_nodes[a-longest]
+0.760	tests/integration/py/test_ci_platform_shards.py::test_crysta_shard_collection_balances_measured_nodes[b-longest]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_ci_platform_shards.py::test_edi_every_platform_has_its_own_report
 UNMEASURED:failed-in-this-run	tests/integration/py/test_ci_platform_shards.py::test_edi_platforms_have_the_same_build_test_static_report_graph[Linux]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_ci_platform_shards.py::test_edi_platforms_have_the_same_build_test_static_report_graph[WebAssembly]
