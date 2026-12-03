@@ -33,6 +33,7 @@ HOSTED_STEPS = {
     'notebook': ('docs', 'Run the lessons with the installed candidate wheel'),
 }
 LOG_TIME = re.compile(r'^\d{4}-\d{2}-\d{2}T[^ ]+Z ')
+LOG_CONTROL = re.compile(r'\x1b\[[0-?]*[ -/]*[@-~]')
 WHEEL_SUMMARY_LIMIT = 128 * 1024
 
 
@@ -416,7 +417,7 @@ def hosted_result(
                 f'{route}/{name}: hosted wheel summary differs from executed lessons'
             )
         return
-    lines = [LOG_TIME.sub('', line) for line in result.splitlines()]
+    lines = [LOG_CONTROL.sub('', LOG_TIME.sub('', line)) for line in result.splitlines()]
     if route == 'cli':
         marker = f'lesson_cli: {name.removeprefix("lesson-")} ok ({commands}/{commands} steps)'
         if lines.count(marker) != 1:
@@ -641,7 +642,10 @@ def check_commit(revision: str, wheel: dict) -> dict:
     def source_api(endpoint: str) -> dict | bytes:
         command = ['gh', 'api', f'repos/{slug}/{endpoint}']
         if endpoint.endswith(('/logs', '/zip')):
-            return subprocess.check_output(command, cwd=lesson_pages.ROOT, timeout=30)
+            # Keep raw bytes inside the parser so the digest covers the retained artifact or log.
+            return subprocess.check_output(
+                [*command, '--allow-escape-sequences'], cwd=lesson_pages.ROOT, timeout=30
+            )
         return json.loads(capture(command))
 
     counts = validate(read, head, tree, inventory(), wheel=wheel, source_api=source_api)

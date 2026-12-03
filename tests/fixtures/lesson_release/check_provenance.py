@@ -324,6 +324,11 @@ class TestReceiptShape(ReceiptFixture):
 
 
 class TestHostedResults(ReceiptFixture):
+    def test_cli_reads_a_color_framed_success_line(self) -> None:
+        self.cli_log = b'2026-12-03T04:05:06.100Z \x1b[32mlesson_cli: 1.1 ok (6/6 steps)\x1b[0m\n'
+        self._route('cli')['source']['sha256'] = hashlib.sha256(self.cli_log).hexdigest()
+        assert self._validate()['cli'] == 1
+
     def test_cli_rejects_plausible_evidence_link_to_missing_run(self) -> None:
         self._route('cli')['source'] |= {'attempt': 3, 'location': HOSTED[:-1] + '3'}
         with pytest.raises(
