@@ -343,9 +343,7 @@ Popup {
     function needsFiles(name) {
         if (name === "files-saved")
             return !WebFiles.available;
-        if (name === "structure")
-            return panel.current.target === "structures.load";
-        return name === "data" || name === "saved-as";
+        return name === "structure-file" || name === "data" || name === "saved-as";
     }
     // A parameter path with its keys as dotted parts, as a step names it: atom_sites[La].adp_iso is atom_sites.La.adp_iso.
     function dotted(path) {
