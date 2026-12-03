@@ -159,6 +159,8 @@ nav:
           - "ADR-0121 CI builds once per platform, then runs balanced test shards": dev/adrs/0121-ci-builds-once-then-balanced-shards.md
           - "ADR-0122 Magnetic analysis from the command line": dev/adrs/0122-magnetic-analysis-from-the-command-line.md
           - "ADR-0123 Publish documentation from the release tag": dev/adrs/0123-publish-documentation-from-the-release-tag.md
+          - "ADR-0124 The assistant's fitting sequence, research and instructions": dev/adrs/0124-assistant-fitting-sequence-research-and-instructions.md
+          - "ADR-0125 Bundled fonts for public text": dev/adrs/0125-bundled-fonts-for-public-text.md
           - dev/adrs/template.md
       - Design:
           - dev/design/api-types.md
@@ -243,7 +245,9 @@ nav:
           - "Fit quality": user/guides/fit-quality.md
           - user/guides/which-values-a-fit-can-free.md
           - "Rietveld, Le Bail, Pawley": user/guides/rietveld-le-bail-and-pawley.md
-          - "Assistant desktop": user/guides/the-assistant.md
+          - "Assistant desktop":
+              - Overview: user/guides/the-assistant.md
+              - "The assistant during a fit": user/guides/the-assistant-during-a-fit.md
           - user/guides/test-builds.md
       - Lessons: user/lessons/index.md
       - Tutorials:

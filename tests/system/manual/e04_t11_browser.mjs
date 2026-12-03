@@ -1245,9 +1245,9 @@ print(markers[0].parent)`, saved, reopened, reopenControl || 'normal'], { encodi
     await click(/^Experiment$/); await waitAX(/Experiments \(0\)/);
     await click(/^Create experiment$/, 'button', 'experiments.create');
     await waitAX(/Experiments \(1\)/);
-    await beginExperimentDataPicker(/^File…$/, 'experiments.load.dataFile');
+    await beginExperimentDataPicker(/^From file…$/, 'experiments.load.dataFile');
     assert.equal(await evaluate('window.__e04FileInput.multiple'),true,
-      'Measured data File must open a real multiple-file browser chooser for the selected experiment');
+      'Measured-data From file must open a real multiple-file browser chooser for the selected experiment');
     await evaluate("window.__e04FileInput.dispatchEvent(new Event('cancel')); true"); await frame();
     await waitAX(/Experiments \(1\)/);
     }
@@ -1288,7 +1288,7 @@ print(markers[0].parent)`, saved, reopened, reopenControl || 'normal'], { encodi
         return true;
       })()`);
       for (const {label, action, path, message} of [
-        {label: /^File…$/, action: 'experiments.load.dataFile', path: selected, message: 'This file is'},
+        {label: /^From file…$/, action: 'experiments.load.dataFile', path: selected, message: 'This file is'},
         {label: /^Folder as a series(?:…|\.\.\.)?$/, action: 'experiments.load.dataFolder', path: over,
          message: 'over-limit.xye in the chosen folder is'},
       ]) {

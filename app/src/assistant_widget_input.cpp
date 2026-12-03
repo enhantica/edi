@@ -648,7 +648,10 @@ bool AssistantWidgetInput::revealSearchEditor() {
     header->ensurePolished();if(!owned() || !header || list->property("headerItem").value<QQuickItem*>()!=header)return false;
     const QPointer<QQuickItem> editor(uniqueSearchEditor(*header));
     if(!editor)return false;
-    editor->ensurePolished();if(!owned() || !header || !editor)return false;
+    editor->ensurePolished();
+    // Polishing can run callbacks that destroy the editor.
+    // cppcheck-suppress identicalConditionAfterEarlyExit
+    if(!owned() || !header || !editor)return false;
     search_header_=header;search_editor_=editor;
     return searchEditorOwned() && visibleCenter(*editor,center_);
 }

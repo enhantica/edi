@@ -125,9 +125,9 @@ steps:
     check: page:analysis
   - title: Find the scan selector
     text: 'The example comes with its scan loaded: the selector above the chart picks one of its 73 files. For your own scan,
-      use **Load ▾** → **Folder as a series…** in **Experiments** on the Experiment page.'
+      open **Load** and choose **Folder as a series…** in **Experiments** on the Experiment page.'
     page: analysis
-    target: mainArea.blocks
+    target: mainArea.blocks.box
 - id: step-03
   action: Select the template dataset.
   explain: The template is `latp_312.dat`, the last file by name. The scan runs in reverse, from `latp_312.dat` down to `latp_240.dat`.
@@ -454,7 +454,6 @@ steps:
       folder is there from an earlier run, go to another folder first and save it there, still named `latp_scan`, so the earlier
       results stay as they are.
     page: project
-    target: project.saveAs
     tab: basic
     check: saved-as:latp_scan
   - title: Check the location

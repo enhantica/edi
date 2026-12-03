@@ -130,7 +130,7 @@
         },
         {
           "title": "Read the fitted Pattern",
-          "text": "In **Pattern**, check the differences along Q, the scattering-vector magnitude in Å⁻¹. The 2.5 K reflection 1 0 0 lies near 0.611 Å⁻¹. The calculated value has risen from 0 to about 11.6 with **y: F**, or about 134 with **y: F²**.",
+          "text": "In **Pattern**, find the 2.5 K reflection 1 0 0 near 0.611 Å⁻¹ with **x: Q**, or 0.0486 Å⁻¹ with **x: sin θ/λ**. The calculated value has risen from 0 to about 11.6 with **y: F**, or about 134 with **y: F²**.",
           "page": "analysis",
           "target": "chart.view.main"
         },
@@ -143,7 +143,7 @@
         },
         {
           "title": "Read the overall intensity agreement",
-          "text": "In **Meas vs calc**, each point is one reflection. Read F or F² on the axes. Points off the diagonal show a difference in that quantity. Use **Pattern** to see where the differences occur along Q.",
+          "text": "In **Meas vs calc**, each point is one reflection. The x axis is calculated and the y axis is measured. Read F or F² on the axes. Points off the diagonal show a difference. Use **Pattern** to locate it along Q.",
           "page": "analysis",
           "target": "singleCrystal.points"
         },
@@ -167,7 +167,7 @@
         },
         {
           "title": "Compare the Co2 moment",
-          "text": "Read **My** for Co2. The fit gives 3.31(5) μB and the published value is 3.35(2) μB. Next is lesson 6.1, Two phases in one pattern.",
+          "text": "Read **My** for Co2. The fit gives 3.31(5) μB and the published value is 3.35(2) μB. At 2.5 K, the standard uncertainties of the measured intensities are estimated from higher-temperature data. The standard uncertainties of the fitted moments depend on those estimates. Next is lesson 6.1, Two phases in one pattern.",
           "page": "structure",
           "target": "atomSiteMoment.my.1",
           "tab": "basic"

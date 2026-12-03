@@ -113,7 +113,10 @@ message: `POST /feedback` with `kind` (`feedback`, `question`, `problem` or `ide
   `Likes.eligible(state, now)` takes the clock as an argument, so tests pass their own. Yes, Not really and Not sure
   are neutral buttons with icons tinted green, red and amber; a close cross sits a little apart on the right and hides
   the bar until its next turn (owner, 2026-12-02: no Don't ask again; Preferences turns it off). The bar comes in once
-  with a short slide up and a small spring, and a fade; with the system's reduced motion it only appears. Every answer is sent at once as `{"kind": "likes", "answer": "yes" | "no" | "unsure"}`, which the service
+  with a short slide up, a small spring and a fade. With reduced motion enabled it only appears. Read that
+  preference when the animation starts, using the system accessibility setting on macOS and Windows,
+  the browser media query on the web, and the GNOME animation preference on Linux. Every answer is sent
+  at once as `{"kind": "likes", "answer": "yes" | "no" | "unsure"}`, which the service
   labels `likes`, then opens this form: Yes as Share feedback, Not really as a problem, Not sure as a question; closing
   the form keeps the answer sent (owner, 2026-11-17). Controls are 32 px high with one 14 px text size. The counts live
   in the settings file's `Likes` group.

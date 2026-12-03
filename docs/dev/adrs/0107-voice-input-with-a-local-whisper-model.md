@@ -39,7 +39,7 @@ assistant runtime, and shows its choices as rows on the folder page instead of a
    (885 098 bytes, SHA-256 `2aa269b785eeb53a82983a20501ddf7c1d9c48e33ab63a41391ac6c9f7fb6987`, from the Hugging Face
    repository `ggml-org/whisper-vad` at a fixed commit), pinned and fetched the same way and used by the app and the
    tests alike (§8).
-3. **Optional component.** The installer component `org.easydiffraction.app.voice`, "Voice input for AI assistant",
+3. **Optional component.** The installer component `org.easydiffraction.app.voice`, "Voice input for AI assistants" (the name since edi-feedback 164),
    holds the model, the detector and a small manifest (`voice-model.json`: file name, size and SHA-256 of each, the
    detector's under `vad`) under `share/edi/voice/`; on
    macOS this is beside the signed application bundle, like the assistant runtime. It is unticked by default and

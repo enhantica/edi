@@ -877,6 +877,21 @@ const std::set<std::string>& known_covered_tags() {
     return tags;
 }
 
+constexpr const char* kFormFactorType = "_magnetic_form_factor.type_symbol";
+
+void refuse_empty_form_factor_values(const Loop& loop, const std::string& where) {
+    constexpr std::array<std::string_view, 5> typed{
+        "_magnetic_form_factor.ion", "_magnetic_form_factor.approximation", "_magnetic_form_factor.j2_coefficient",
+        "_magnetic_form_factor.j4_coefficient", "_magnetic_form_factor.j6_coefficient"};
+    for (std::size_t column = 0; column < loop.tags.size(); ++column) {
+        const std::string& tag = loop.tags[column];
+        if (std::ranges::find(typed, detail::current_edi_name(tag, true)) != typed.end() &&
+            std::ranges::any_of(loop.rows, [column](const auto& row) { return row[column].empty(); })) {
+            fail_domain(where, "empty-form-factor-value", tag + " '': empty text is not a valid value");
+        }
+    }
+}
+
 // The magnetic description of a structure block, each category as written; crysta checks it
 // when the structure reaches it (edi ADR-0078).
 void read_magnetic(const Block& block, Structure& structure, const std::string& where) {
@@ -929,7 +944,7 @@ void read_magnetic(const Block& block, Structure& structure, const std::string& 
                        text("_parent_space_group.transform_Pp_abc"),
                        text("_parent_space_group.child_transform_Pp_abc"),
                        text("_parent_space_group.reference_setting"),
-                       text("_parent_space_group.derived")};
+                       {}};
     // The retired flag is not kept, but a supplied one is still read whole, as the CIF readers read it: anything but
     // true or false refuses, a quoted empty value included (only a bare ? or . gives no flag).
     if (const std::string* derived = block.find("_parent_space_group.derived");
@@ -1035,14 +1050,15 @@ void read_magnetic(const Block& block, Structure& structure, const std::string& 
     }
     // An absent ion is the type's own, an absent coefficient 0, and an absent approximation `dipole`
     // when the row gives C2 and `j0` otherwise (crysta's reading).
-    if (const Loop* loop = block.loop_with("_magnetic_form_factor.type_symbol")) {
+    if (const Loop* loop = block.loop_with(kFormFactorType)) {
+        refuse_empty_form_factor_values(*loop, where);
         const ParameterSpec* const specs[3] = {&spec::magnetic_form_factor_j2_coefficient,
                                                &spec::magnetic_form_factor_j4_coefficient,
                                                &spec::magnetic_form_factor_j6_coefficient};
         for (const auto& row : loop->rows) {
             const auto cell = [&](const char* tag) { return given(*loop, row, tag); };
             MagneticFormFactor form_factor;
-            form_factor.id = key(*loop, row, "_magnetic_form_factor.type_symbol");
+            form_factor.id = key(*loop, row, kFormFactorType);
             form_factor.ion = cell("_magnetic_form_factor.ion");
             const std::vector<Parameter*> coefficients = form_factor.parameters();
             for (std::size_t n = 0; n < 3; ++n) {
@@ -3641,12 +3657,27 @@ static void report_notes(const std::vector<std::string>& notes, const WarningSin
 static Block edi_text_block(const std::string& text, const std::string& where, bool experiment,
                             const WarningSink& on_warning) {
     std::vector<std::string> tags;
+    bool has_empty_text = false;
     for (const Token& token : tokenize(text, where)) {
         if (is_tag(token)) {
             tags.push_back(token.text);
         }
+        has_empty_text |= token.quoted && token.text.empty();
     }
     if (detail::is_cif_names(tags)) {
+        // Check before CIF conversion can turn supplied empty text into a form-factor default.
+        if (!experiment && has_empty_text && std::ranges::any_of(tags, [](const std::string& tag) {
+                return detail::current_edi_name(tag, true) == kFormFactorType;
+            })) {
+            const Block original = parse_block(text, where, true, false);
+            for (const Loop& loop : original.loops) {
+                if (std::ranges::any_of(loop.tags, [](const std::string& tag) {
+                        return detail::current_edi_name(tag, true) == kFormFactorType;
+                    })) {
+                    refuse_empty_form_factor_values(loop, where);
+                }
+            }
+        }
         std::vector<std::string> notes;
         std::string written;
         try {

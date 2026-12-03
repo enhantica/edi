@@ -298,7 +298,7 @@
         },
         {
           "title": "Check the new location",
-          "text": "**Location** now ends in `lbco_hrpt_fitted`. Keep that folder. Lesson 3.4 opens it to read the fitted result, and lesson 3.5 uses it to compare fits with and without the La/Ba tie. Next: **3.4. Fit quality and the report** in **Home → Tutorials**.",
+          "text": "**Location** now ends in `lbco_hrpt_fitted`. Keep that folder. Lesson 3.4 opens it to read the fitted result, and lesson 3.5 uses it to compare fits with and without the La/Ba tie. Next: **3.4. Fit quality and the report** in **Home › Tutorials**.",
           "page": "project",
           "target": "project.location"
         }

@@ -343,10 +343,10 @@ experiments.create	Create experiment	Create	plus-circle
 experiments.downloadData	Download		
 experiments.duplicate	Duplicate experiment	Duplicate	clone
 experiments.load	Load		upload
-experiments.load.dataFile	File…		file
+experiments.load.dataFile	From file…		file
 experiments.load.dataFolder	Folder as a series…		folder-open
 experiments.load.dataSeries	Several files as a series…		clone
-experiments.load.dataWeb	From the web…		globe
+experiments.load.dataWeb	From web…		globe
 experiments.load.experimentFile	From file…		file
 experiments.load.experimentWeb	From web…		globe
 experiments.locateFile	Locate file…		
@@ -682,6 +682,7 @@ preferences.ai.sources.add	Add skill source		plus-circle
 preferences.ai.sources.folder	Choose a skill folder or collection		
 preferences.ai.sources.webDialog	Add skills from web		
 preferences.diagnostics	Show diagnostics		info-circle
+preferences.includeTestBuilds	Include test builds		
 preferences.online.sources.add	Add online source		plus-circle
 preferences.openMaintenanceTool	Open Maintenance Tool		cogs
 preferences.openSettingsFolder	Open folder		folder-open

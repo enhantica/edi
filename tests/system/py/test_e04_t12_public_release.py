@@ -517,9 +517,6 @@ def workflows():
 
 
 def nonfork(condition):
-    # Before: every OR and non-status negation refused, including qualification
-    # alternatives dominated by a trusted dispatch guard. After: every admitted
-    # route must carry a positive trusted guard; an unguarded OR arm still refuses.
     condition = str(condition).strip().removeprefix('${{').removesuffix('}}').strip()
     condition = condition.replace('&&', ' and ').replace('||', ' or ')
     condition = re.sub(r'!(?!=)', ' not ', condition)
@@ -530,11 +527,20 @@ def nonfork(condition):
     except SyntaxError:
         return False
 
+    pull_request_route = (
+        "github.event_name != 'pull_request' or "
+        '(github.event.pull_request.head.repo.full_name == github.repository and '
+        'github.event.pull_request.head.repo.fork == False)'
+    )
+
     def guarded(node):
+        expression = ast.unparse(node)
+        if expression == pull_request_route:
+            return True
         if isinstance(node, ast.BoolOp):
             combine = any if isinstance(node.op, ast.And) else all
             return combine(guarded(child) for child in node.values)
-        return ast.unparse(node) in {
+        return expression in {
             'github.event.pull_request.head.repo.fork == False',
             'github.event.pull_request.head.repo.full_name == github.repository',
             "github.event_name == 'push'",
@@ -566,6 +572,18 @@ def runner_values(job):
 
 
 def test_public_ci_uses_hosted_runners_and_guards_private_tokens():
+    non_pr = "github.event_name != 'pull_request'"
+    same_repo = 'github.event.pull_request.head.repo.full_name == github.repository'
+    non_fork = 'github.event.pull_request.head.repo.fork == false'
+    assert nonfork(f'!cancelled() && ({non_pr} || ({same_repo} && {non_fork}))'), (
+        'The authenticated PR alternative still admits non-PR builds'
+    )
+    assert not nonfork(f'!cancelled() && {non_pr}'), (
+        'A non-PR arm alone cannot qualify a credential site'
+    )
+    assert not nonfork(f'{non_pr} || ({same_repo} || {non_fork})'), (
+        'A credential site with a non-PR arm requires both PR qualification checks'
+    )
     findings = public_token_findings(workflows())
     assert not findings, (
         'public CI must use hosted runners; private credentials need a non-fork guard and '
@@ -1032,26 +1050,34 @@ def pages_component_boundary(doc, component, producer, artifact, incoming):
     assert active(upload, 'push') and not upload.get('continue-on-error'), (
         'The artifact step runs on the required route and preserves upload failure'
     )
-    assert upload['with']['artifact'] == artifact, (
+    expected_upload = artifact
+    expected_download = artifact
+    if component == 'docs':
+        expected_upload += '-${{ github.run_attempt }}'
+        assert build.get('outputs', {}).get('artifact') == expected_upload, (
+            'The documentation producer exports the exact artifact of this attempt'
+        )
+        expected_download = '${{ needs.docs.outputs.artifact }}'
+    assert upload['with']['artifact'] == expected_upload, (
         'Each public component uploads its exact addressed artifact'
     )
-    assert upload['with']['path'] == ('site' if component == 'docs' else 'build/wasm/site'), (
-        'The component upload contains the real source-built publication output'
-    )
+    assert upload['with']['path'] == (
+        'website/_build' if component == 'docs' else 'build/wasm/site'
+    ), 'The component upload contains the real source-built publication output'
     publish = doc['jobs']['publish-' + component]
     assert publish['needs'] in (producer, [producer]), (
         'Each publication waits for its own completed build'
     )
     steps = publish['steps']
     download_index, download = pages_operation(steps, 'actions/download-artifact@')
-    assert download['with']['name'] == artifact and download['with']['path'] == incoming, (
-        'The publisher downloads the exact artifact produced by its own component builder'
-    )
+    assert (
+        download['with']['name'] == expected_download and download['with']['path'] == incoming
+    ), 'The publisher downloads the exact artifact produced by its own component builder'
     assert download['with'].get(
         'run-id', '${{ github.run_id }}'
-    ) == '${{ github.run_id }}' and not download['with'].get('pattern'), (
-        'Component publication cannot substitute a foreign run or merged artifact selection'
-    )
+    ) == '${{ github.run_id }}' and not (
+        download['with'].get('pattern') or download.get('continue-on-error')
+    ), 'Component publication cannot substitute a foreign run or merged artifact selection'
     public_site_boundary(publish, component, incoming, download_index)
 
 

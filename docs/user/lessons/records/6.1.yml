@@ -282,7 +282,7 @@ steps:
     print('First Al2O3 reflection at 2θ', round(experiment.refln.two_theta[first], 2))\n# Near 25.7°: 2θ in degrees, then\
     \ intensities: measured, total calculated, background,\n# then each phase's own curve, in the structure order printed\
     \ first\ndata = experiment.data\nprint('own curves in the order', data.component_presentation_order)\nprint('2θ (°), measured,\
-    \ total calculated, background, [own curves]')\nfor i, x in enumerate(data.two_theta):\n    if 25.55 <= x <= 25.85:\n\
+    \ total calculated, background, [own curves] (all intensities in counts)')\nfor i, x in enumerate(data.two_theta):\n    if 25.55 <= x <= 25.85:\n\
     \        own = [round(float(v), 1) for v in data.component_intensities_net[i]]\n        print(x, data.intensity_meas[i],\
     \ round(data.intensity_calc[i], 1), round(data.intensity_bkg[i], 1), own)\n# The fit leaves B iso of Al in Al2O3 below\
     \ 0\nprint(project.structures['Al2O3'].atom_sites['Al1'].adp_iso)\n# The chart shades each phase's curve. It is HTML:\

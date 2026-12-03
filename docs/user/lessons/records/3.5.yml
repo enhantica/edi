@@ -172,6 +172,9 @@ steps:
     target: parameters.free@structure.atom_sites.Ba.adp_iso
     check: tick:structure.atom_sites.Ba.adp_iso
     tab: basic
+    reads:
+    - parameters.row@structure.atom_sites.Ba.adp_iso
+    - parameters.row@structure.atom_sites.La.adp_iso
   - title: Fit without the tie
     text: Press **Fit** in the status bar.
     page: analysis
@@ -206,8 +209,14 @@ steps:
     page: analysis
     target: mainArea.tab.correlations
     check: open:mainArea.tab.correlations
+  - title: Show parameter names
+    text: If the axes are numbered, turn on **Show the parameter names along the axes** (the letter icon in the chart toolbar
+      or in **More chart options**).
+    page: analysis
+    target: correlations.toolbar.names
+    check: checked:correlations.toolbar.names=true
   - title: Find the La/Ba correlation
-    text: The row for La B iso and the column for Ba B iso meet at **−1.00** to the displayed precision. Raise one and lower
+    text: Find the cell whose axes name La B iso and Ba B iso. It reads **−1.00** to the displayed precision. Raise one and lower
       the other and the calculated pattern changes too little for these data to separate the two.
     page: analysis
     target: correlations.cell@La.adp_iso|Ba.adp_iso
@@ -354,6 +363,8 @@ steps:
     target: alias.parameter.1
     check: pick:alias.parameter.1=lbco.atom_site.Ba.adp_iso
     tab: extras
+    reads:
+    - alias.parameter.0
   - title: Append a constraint
     text: Click **Append new constraint** under **Constraints**.
     page: analysis
@@ -396,7 +407,7 @@ steps:
     target: statusBar.fit.button
     check: fit-done
   - title: Read the tied fit result
-    text: '**Overall status** reads **Success**. The status bar shows reduced χ² 1.30 → 1.30. The tied fit reaches the same
+    text: '**Overall status** reads **Success**. The status bar shows reduced χ² 1.30 before and after the fit. The tied fit reaches the same
       agreement with one fewer free parameter.'
     page: analysis
     target: fit.results.list
@@ -465,7 +476,7 @@ steps:
   - title: Compare the La uncertainty
     text: 'The **s.u.** of La B iso is now 0.028 Å², on a value of 0.515 Å², against more than 10 Å² before the tie. Ba B iso has left
       this table: it follows La and is no longer a free parameter. Next: lesson 3.6, **3.6. Peak profile and asymmetry**,
-      in **Home → Tutorials**.'
+      in **Home › Tutorials**.'
     page: analysis
     target: parameters.su@structure.atom_sites.La.adp_iso
     tab: basic
@@ -475,8 +486,8 @@ results:
 - 'Before the tie: 16 free parameters, reduced χ² 1.30, La/Ba correlation rounding to −1.00 and both B iso uncertainties
   above 10 Å². Read the unrounded values in the fit before inspecting the rounded project file.'
 - 'After the tie: 15 free parameters, reduced χ² 1.30, no La/Ba correlation, La B iso 0.515 ± 0.028 Å². The saved files give
-  `La La 0 0 0 a 1 0.5 0.515(28) Biso`, the same for Ba, `_fit_result.reduced_chi_square 1.29685` and `_fit_result.n_free_parameters
-  15`.'
+  `La La 0 0 0 a 1 0.5 0.515(28) Biso`, `Ba Ba 0 0 0 a 1 0.5 0.515 Biso`, `_fit_result.reduced_chi_square 1.29685`
+  and `_fit_result.n_free_parameters 15`. Ba follows La and inherits its s.u. when the project is reopened.'
 - A rerun on another computer can differ by 1 in the last digit shown. Numbers of parameters, points and rows match exactly.
 cli_verify: |
   # Check that the saved fit has one fewer free parameter and agrees with the untied fit.
@@ -495,8 +506,9 @@ cli_verify: |
     ($1 == "La" || $1 == "Ba") && $NF == "Biso" { displacement[$1] = $(NF-1) }
     END {
       print "La B iso", displacement["La"], "and Ba B iso", displacement["Ba"]
+      split(displacement["La"], parent, /[(]/)
       if (displacement["La"] !~ /^0\.51[456]\(2[789]\)$/ ||
-          displacement["La"] != displacement["Ba"]) exit 1
+          ("value:" parent[1]) != ("value:" displacement["Ba"])) exit 1
     }
   ' lbco/structures/lbco.edi
 data:

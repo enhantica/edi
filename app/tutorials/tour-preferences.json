@@ -51,10 +51,36 @@
         },
         {
           "title": "Close Preferences",
-          "text": "Close **Preferences** with **OK**; the cog opens it again. On **Home**, **Help and feedback** asks for help or reports a problem, and **Documentation** opens the user guide. That was the last tour: the lessons in **Home → Tutorials** start the learning path with **1.1. Open, save and find your way**.",
+          "text": "Click **OK** to close **Preferences** and return to **Home**.",
           "page": "home",
           "target": "preferences.ok",
           "check": "menu-closed:preferences.ok"
+        },
+        {
+          "title": "Open Help and feedback",
+          "text": "Click **Help and feedback** to open the form for questions, suggestions and problem reports.",
+          "page": "home",
+          "target": "home.feedback",
+          "check": "shown:feedback.cancel"
+        },
+        {
+          "title": "Close the feedback form",
+          "text": "Click **Cancel** to close the form without sending a message.",
+          "page": "home",
+          "target": "feedback.cancel",
+          "check": "menu-closed:feedback.cancel"
+        },
+        {
+          "title": "Open the user guide",
+          "text": "Click **Documentation** to open the user guide in your browser. Return to edi to finish the tour.",
+          "page": "home",
+          "target": "home.documentation"
+        },
+        {
+          "title": "End of the tour",
+          "text": "The cog reopens **Preferences**. For the learning path, open **Home › Tutorials** and choose **1.1. Open, save and find your way**.",
+          "page": "home",
+          "target": "home.tutorials"
         }
       ]
     }

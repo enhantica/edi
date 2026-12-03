@@ -12,7 +12,7 @@ Current slice: parameter inspection, diagnostics, explicit plan approval, typed 
 
 
 The app environment declares two genuine local Pixi source dependencies. The runtime recipe
-wraps the exact official 0.162.1 standalone app-server archive, its executable/resource closure and
+wraps the exact official 0.172.0 standalone app-server archive, with the exec-server and platform helpers, and
 original notices. The math source recipe installs only the pinned Common/MathText/XITS closure;
 the original app compiler and Qt kit still compile those subtargets. Pixi installs/reuses packages
 before tasks execute. No assistant provision task or task dependency hook remains. Recipe SHA256
@@ -33,6 +33,18 @@ and the generated adjacent lock. This dependency-only workspace reuses the same 
 it does not add Windows to the current application/toolchain platforms. Recipe commands use
 native Windows environment-variable syntax there and POSIX syntax on the existing platforms.
 Backend channels are declared under package.build.backend, not the deprecated top-level field.
+
+## Fitting, research and model lists
+
+`run_fit_sequence` runs edi's standard fitting sequence (ADR-0124) as a native tool for every provider: the view model
+starts it through the same FitJob as a fit from the Fit page and adopts it once, with one Undo entry. Its reply carries
+the structured `report` and the verbatim `report_table`; each native row carries edi's own tool name (`ediTool`,
+stripped from provider input), which the panel's fit card and the display projection key on, whatever a provider calls
+the tool. `research` answers from edi's catalogue (`data/assistant/research/catalog.json`) before any web page.
+
+Claude and GitHub Copilot run behind edi's runtime translator. When a provider changes the models it offers after edi
+read them (Copilot's `config_option_update`), the translator sends `edi/models/updated` with the new list; the view
+model reads it with the `model/list` rules and keeps the user's selection.
 
 ## Assistant test model
 

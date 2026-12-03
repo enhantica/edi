@@ -174,7 +174,7 @@
         },
         {
           "title": "Find the first background point",
-          "text": "The data came with one background point, at 10° in 2θ, with an intensity of 158 counts. Its **Position** is already 10.",
+          "text": "The data came with one background point, at 10° in **2θ**, with an intensity of 158 counts. The angle is already 10.",
           "page": "experiment",
           "target": "background.position.0",
           "tab": "basic"
@@ -197,7 +197,7 @@
         },
         {
           "title": "Place it at 30°",
-          "text": "Enter `30` as the **Position** of background point 2, in degrees 2θ. A new point takes the intensity of the one before, so it is already 160.",
+          "text": "Enter `30` under **2θ** for background point 2. A new point takes the intensity of the one before, so it is already 160.",
           "page": "experiment",
           "target": "background.position.1",
           "check": "field:background.position.1=30",
@@ -213,7 +213,7 @@
         },
         {
           "title": "Place it at 50°",
-          "text": "Enter `50` as the **Position** of background point 3, in degrees 2θ. Its intensity is 160, as before.",
+          "text": "Enter `50` under **2θ** for background point 3. Its intensity is 160 counts, as before.",
           "page": "experiment",
           "target": "background.position.2",
           "check": "field:background.position.2=50",
@@ -229,7 +229,7 @@
         },
         {
           "title": "Place it at 110°",
-          "text": "Enter `110` as the **Position** of background point 4, in degrees 2θ. Its intensity is 160, as before.",
+          "text": "Enter `110` under **2θ** for background point 4. Its intensity is 160 counts, as before.",
           "page": "experiment",
           "target": "background.position.3",
           "check": "field:background.position.3=110",
@@ -245,7 +245,7 @@
         },
         {
           "title": "Place it at 165°",
-          "text": "Enter `165` as the **Position** of background point 5, in degrees 2θ. Its intensity is 160 counts, as before.",
+          "text": "Enter `165` under **2θ** for background point 5. Its intensity is 160 counts, as before.",
           "page": "experiment",
           "target": "background.position.4",
           "check": "field:background.position.4=165",
@@ -306,7 +306,7 @@
         },
         {
           "title": "Count the excluded points",
-          "text": "The **Excluded regions** table holds 0° to 12° and 165° to 180°. The first leaves out the 41 measured points from 10° to 12°, the grey band at the left edge of the chart: the fit does not use them. The second lies above the last measured point, at 164.85°, and holds none. Next: lesson 3.3, **3.3. Your first fit**, in **Home → Tutorials**.",
+          "text": "The **Excluded regions** table holds 0° to 12° and 165° to 180°. The first leaves out the 41 measured points from 10° to 12°, the grey band at the left edge of the chart: the fit does not use them. The second lies above the last measured point, at 164.85°, and holds none. Next: lesson 3.3, **3.3. Your first fit**, in **Home › Tutorials**.",
           "page": "experiment",
           "tab": "basic",
           "target": "excludedRegions.list"

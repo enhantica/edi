@@ -18,6 +18,7 @@ MAIN = {
 SIDEBAR = {
     'basic': 'basicItem',
     'extras': 'extrasItem',
+    'info': 'infoItem',
     'text': 'textItem',
     'tools': 'toolsItem',
     'settings': 'settingsItem',

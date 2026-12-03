@@ -21,8 +21,8 @@ version they install.
    resolves to the checked-out commit.
 2. Build the public site strictly from the tagged checkout. Generate the Application, Python and
    Command line lesson pages from the records in that checkout
-   ([ADR-0119](0119-lesson-records.md)). Execute the Python notebooks against the checkout's
-   Python build and require their outputs. The notebook setup cells, installation instructions and
+   ([ADR-0119](0119-lesson-records.md)). Execute the lesson notebooks with the published wheel
+   qualified for that commit and require their outputs. The notebook setup cells, installation instructions and
    download links use the published version. What's new uses GitHub's published release notes
    ([ADR-0072](0072-calendar-releases-and-application-updates.md)).
 3. Check contributor documentation with strict MkDocs. Upload only the public Zensical output and
@@ -34,7 +34,8 @@ version they install.
 4. After the branch push, read `https://easydiffraction.org/docs-version.json` until the host serves
    the matching version, tag and commit or the readback deadline expires. A mismatch or an
    unavailable stamp after that deadline fails the publication job. A retry builds the current
-   stable tag again.
+   stable tag again. The release readiness check can compare the live stamp with the latest stable
+   GitHub release independently of the publication run.
 
 ## Consequences
 

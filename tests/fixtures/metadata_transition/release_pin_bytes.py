@@ -14,6 +14,8 @@ ROOT = HERE.resolve().parents[2]
 REVISION = 'ec587609746b50823c048463f353b1767cbfa5f9'
 LATER_INPUT_CASE = 'docs/user/cli/pd-neut-cwl_cosio-d20_2k/expected.json'
 ITERATION_CASE = 'docs/user/cli/pd-neut-tof_ncaf-wish-3bank_start-5/expected.json'
+BEER_CASE = 'docs/user/cli/pd-neut-tof_ferrite-austenite-beer_joint/expected.json'
+BEER_REVISION = 'f1f8cd3e86a96e718cfe795c10f4daaf64d05b09'
 
 
 def references(value, trail=()):
@@ -59,11 +61,41 @@ def validate(before, after, name):
     assert old == new, 'The release source projection must retain every physical reference'
 
 
+def validate_beer_retake(before, after):
+    original = b'      "value": 6.925333048,\n'
+    updated = b'      "value": 6.926577942,\n'
+    assert json.loads(before)['quantities']['reduced_chi_square']['kind'] == 'regression-pin', (
+        'The matched BEER mask retake cannot change an independent reference'
+    )
+    assert before.count(original) == 1 and before.replace(original, updated, 1) == after, (
+        'The matched BEER mask retake changes only its reduced chi-square regression pin'
+    )
+
+
 @functools.cache
 def rows():
     manifest = json.loads((HERE / 'release-pins.json').read_text())
     assert manifest['source_commit'] == REVISION
     return manifest['files']
+
+
+def before_beer_retake(name, data):
+    if repository_key(name) != BEER_CASE:
+        return data
+    row = rows()[BEER_CASE]
+    retake = row['later_retake']
+    if hashlib.sha256(data).hexdigest() != retake['after_sha256']:
+        return data
+    assert retake['source_commit'] == BEER_REVISION, (
+        'Only the committed BEER mask retake can extend this source archive'
+    )
+    with zipfile.ZipFile(HERE / 'release-pins.zip') as archive:
+        prior = archive.read(row['after_sha256'])
+    assert hashlib.sha256(prior).hexdigest() == row['after_sha256'], (
+        'The BEER mask retake must lead back to the exact archived release pin'
+    )
+    validate_beer_retake(prior, data)
+    return prior
 
 
 def previous_bytes(name, data):
@@ -72,6 +104,7 @@ def previous_bytes(name, data):
     row = rows().get(name)
     if row is None:
         return data
+    data = before_beer_retake(name, data)
     digest = hashlib.sha256(data).hexdigest()
     if digest == row['before_sha256']:
         return data
@@ -113,6 +146,19 @@ def generate():
         manifest[name] = {'before_sha256': left, 'after_sha256': right}
         content[left] = before
         content[right] = after
+
+    beer_before, beer_after = (
+        subprocess.check_output(['git', 'show', revision + ':' + BEER_CASE], cwd=ROOT)
+        for revision in (BEER_REVISION + '^1', BEER_REVISION)
+    )
+    beer_row = manifest[BEER_CASE]
+    assert beer_before == content[beer_row['after_sha256']], (
+        'The BEER mask retake starts at the complete archived release document'
+    )
+    validate_beer_retake(beer_before, beer_after)
+    beer_digest = hashlib.sha256(beer_after).hexdigest()
+    beer_row['later_retake'] = {'source_commit': BEER_REVISION, 'after_sha256': beer_digest}
+
     with zipfile.ZipFile(HERE / 'release-pins.zip', 'w', zipfile.ZIP_DEFLATED) as archive:
         for digest, data in sorted(content.items()):
             info = zipfile.ZipInfo(digest, (2026, 11, 11, 0, 0, 0))

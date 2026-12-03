@@ -17,9 +17,8 @@ The check reads the sources only, without running the app:
 And it finds raw names, an item's `snake_case` name shown where words belong:
 
 - no long or short form is one;
-- every value a scan's results hold without a parameter of its own (the derived columns of
-  `scan_derived_column`, core/src/adapter.cpp: a moment's spherical form, a weight fraction) has a
-  row, so the Evolution selector names it in words;
+- every derived scan column from `scan_derived_column_uid` (core/src/adapter.cpp) has a row,
+  so the Evolution selector names the moment's spherical form and the weight fraction in words;
 - every place in the app that takes the last part of a dotted name looks it up in the registry
   within a few lines, unless the part it shows is no item name (listed below with the reason).
 
@@ -140,18 +139,20 @@ def raw_names(rows: list[list[str]]) -> list[str]:
         for key, long, short, _ in rows
         for match in RAW_NAME.finditer(f'{long} {short}')
     ]
-    items = {key.split('=')[0].split('@')[0].rpartition('.')[2] for key, *_ in rows}
+    items = {key for key, *_ in rows}
     text = DERIVED.read_text(encoding='utf-8')
-    body = text[text.index('bool scan_derived_column') :]
-    suffixes = re.findall(r'"\.([a-z0-9_]+)"', body[: body.index('return false')])
-    if not suffixes:
+    body = re.search(
+        r'(?ms)^static std::string_view scan_derived_column_uid\([^\n]*\) \{\n(.*?)^\}', text
+    )
+    derived_items = re.findall(r'return "([a-z0-9_]+\.[a-z0-9_]+)";', body[1]) if body else []
+    if not derived_items:
         findings.append(
-            f'{DERIVED.relative_to(ROOT)}: no derived columns found in scan_derived_column'
+            f'{DERIVED.relative_to(ROOT)}: no derived columns found in scan_derived_column_uid'
         )
     findings += [
-        f'{DERIVED.relative_to(ROOT)}: the derived column {suffix!r} has no row in labels.tsv'
-        for suffix in suffixes
-        if suffix not in items
+        f'{DERIVED.relative_to(ROOT)}: the derived item {uid!r} has no row in labels.tsv'
+        for uid in derived_items
+        if uid not in items
     ]
     for folder, suffix in SOURCES:
         for path in sorted((ROOT / folder).rglob(f'*{suffix}')):
