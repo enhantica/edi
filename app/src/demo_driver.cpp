@@ -4786,15 +4786,18 @@ bool DemoDriver::tutorial_fit_check(QObject* panel, int step) {
         if (QQuickItem* title = find(QStringLiteral("tutorial.title"), false);
             !qEnvironmentVariableIsSet("EDI_DEMO_CHECK_LESSON_RESULTS") && title != nullptr && title->property("truncated").toBool())
             problems << QStringLiteral("the title \"%1\" is cut short").arg(current.title);
-        // No menu a step opened is left open when the next step starts, unless that step chooses in it.
+        // A menu left open must contain the next card's target or belong to its menu action.
         static const QStringList choosing{QStringLiteral("free-choice"), QStringLiteral("web-dialog"), QStringLiteral("menu-closed")};
         const bool chooses = std::any_of(choosing.cbegin(), choosing.cend(), [&current](const QString& kind) { return current.check.startsWith(kind); });
         for (QQuickItem* layer : window_.contentItem()->childItems()) {
             if (qstrcmp(layer->metaObject()->className(), "QQuickOverlay") != 0) continue;
             for (QQuickItem* item : layer->childItems()) {
                 QObject* popup = item->parent();
-                if (!chooses && popup != nullptr && popup->inherits("QQuickMenu") && popup->property("opened").toBool())
-                    problems << QStringLiteral("a menu (%1) is still open").arg(popup->objectName().isEmpty() ? QString::fromLatin1(popup->metaObject()->className()) : popup->objectName());
+                if (chooses || popup == nullptr || !popup->inherits("QQuickMenu") || !popup->property("opened").toBool()) continue;
+                const QQuickItem* target = current.target.isEmpty() ? nullptr : find(current.target, true);
+                if (target != nullptr && item->isAncestorOf(target)) continue;
+                problems << QStringLiteral("a menu (%1) is still open")
+                                .arg(popup->objectName().isEmpty() ? QString::fromLatin1(popup->metaObject()->className()) : popup->objectName());
             }
         }
         // A Free or Shared tick asks for a click that changes the box, and names the row as the table does.
