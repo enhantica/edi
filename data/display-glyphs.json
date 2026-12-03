@@ -440,7 +440,6 @@
    "font": "PT Sans",
    "sites": [
     "app/qml/Globals/IrrepLabels.qml",
-    "app/qml/Pages/Structure/MagneticPopup.qml",
     "app/src/project_view_model.cpp",
     "app/tutorials/lessons/5.2.json",
     "app/tutorials/lessons/5.3.json"
