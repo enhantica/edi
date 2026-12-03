@@ -39,7 +39,7 @@ TestCase {
         tryVerify(() => !panel.opened);
     }
 
-    function beginLesson(check) {
+    function beginLesson(check, target = "", text = "Record the present state.") {
         panel.begin({
             id: "fixture-wait-state",
             title: "Test save and reopen",
@@ -52,9 +52,9 @@ TestCase {
                 },
                 {
                     page: "home",
-                    target: "",
+                    target: target,
                     files: false,
-                    text: "Record the present state.",
+                    text: text,
                     check: check
                 },
                 {
@@ -130,5 +130,83 @@ TestCase {
         compare(panel.waitText, "");
         verify(!panel.waiting);
         marker.destroy();
+    }
+
+    function test_hint_names_the_action_on_the_card_data() {
+        return [
+            {
+                tag: "apply-text",
+                target: "text.apply",
+                check: "field:project.title=My project",
+                hint: "Click the check mark above the Text editor to apply your edit."
+            },
+            {
+                tag: "undo-title",
+                target: "appBar.button.undo",
+                check: "field:project.title=Original",
+                hint: "Click Undo in the app bar first."
+            },
+            {
+                tag: "graph-box",
+                target: "magnetic.node.15.card",
+                check: "checked:magnetic.node.15.card=true",
+                hint: "Click the highlighted magnetic group in the graph first."
+            },
+            {
+                tag: "list-toggle",
+                target: "magnetic.listView",
+                check: "checked:magnetic.listView=true",
+                hint: "Click the list button in the magnetic symmetry dialog first."
+            },
+            {
+                tag: "shared-checkbox",
+                target: "parameters.shared@experiments.senju_1.extinction.coefficient_11",
+                check: "share:experiments.senju_1.extinction.coefficient_11",
+                hint: "Tick the highlighted Shared box first."
+            },
+            {
+                tag: "preference-tab",
+                target: "appBar.button.toolTips",
+                check: "open:preferences.tab.updates",
+                hint: "Open the Updates tab in Preferences first."
+            },
+            {
+                tag: "source-id",
+                target: "onlineLoad.field.id",
+                check: "field:onlineLoad.field.id=cosio",
+                hint: "Enter cosio in the ID field first."
+            },
+            {
+                tag: "load-data-source",
+                target: "experiments.load.dataWeb",
+                check: "web-dialog:data",
+                hint: "Choose From the web… in the Load data menu first."
+            }
+        ];
+    }
+
+    function test_hint_names_the_action_on_the_card(data) {
+        beginLesson(data.check, data.target);
+        compare(panel.waitReason(data.check), data.hint);
+    }
+
+    function test_blocked_next_places_the_grown_card_and_keeps_it_opaque() {
+        beginLesson("opened-local:lbco_ai");
+        tryVerify(() => !panel.settling && panel.shownStep === 1);
+        const height = panel.height;
+        compare(panel.waitText, "");
+        panel.forward();
+        tryCompare(panel, "waitText", "Open lbco_ai in the file dialog first.");
+        tryVerify(() => panel.height > height);
+        const rect = ItemLocator.sceneRect(panel.background);
+        compare(panel.opacity, 1);
+        compare(panel.step, 1);
+        verify(rect.x >= 0 && rect.x + rect.width <= window.width);
+        verify(rect.y >= 0 && rect.y + rect.height <= window.height);
+    }
+
+    function test_result_close_does_not_repeat_the_card() {
+        beginLesson("results-closed", "fit.results.ok", "Close the fit results with **OK**.");
+        verify(panel.repeatsInstruction("results-closed", panel.waitReason("results-closed")));
     }
 }

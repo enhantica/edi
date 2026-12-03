@@ -37,13 +37,18 @@ EaComponents.ApplicationWindow {
     // macOS: the red traffic light's left edge, set from C++ (mac_titlebar.mm); the first app bar button lines up
     // with it. The bar keeps its height.
     property real trafficLightsLeft: -1
-    function setUpMergedTitleBar() {
-        if (!mergedTitleBar)
-            return;
-        // Our left and right buttons sit 4 px lower, clear of the system buttons; the page tabs stay.
-        appBar.children[0].anchors.verticalCenterOffset = 4;
-        appBar.children[2].anchors.verticalCenterOffset = 4;
-        if (Qt.platform.os !== "osx")
+    function setUpAppBar() {
+        for (const row of [appBar.children[0], appBar.children[2]]) {
+            row.anchors.verticalCenterOffset = Qt.binding(() => {
+                // In the merged title bar the buttons sit clear of the system buttons.
+                const normal = window.mergedTitleBar ? 4 : 0;
+                if (!tutorialPanel.opened || !tutorialPanel.isWithin(tutorialPanel.placedTarget, row))
+                    return normal;
+                // Bring the button within reach of the arrow while leaving the card below the bar.
+                return Math.max(normal, (appBar.height - row.height) / 2 - tutorialPanel.arrowReach + 1);
+            });
+        }
+        if (!mergedTitleBar || Qt.platform.os !== "osx")
             return;
         const left = appBar.children[0];
         const base = left.anchors.leftMargin;
@@ -1559,7 +1564,7 @@ EaComponents.ApplicationWindow {
     // (Preferences.apply).
     Component.onCompleted: {
         restoreSideBarSteps();
-        setUpMergedTitleBar();
+        setUpAppBar();
         ApplicationInfo.applyColorScheme(EaStyle.Colors.theme);
         ApplicationInfo.windowCompleted();
     }

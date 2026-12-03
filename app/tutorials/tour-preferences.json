@@ -51,7 +51,7 @@
         },
         {
           "title": "Close Preferences",
-          "text": "Close **Preferences** with **OK**; the cog opens it again. On **Home**, **Help and feedback** asks for help or reports a problem, and **Documentation** opens the user guide. That was the last tour: the lessons in **Home → Tutorials** start the learning path with **1.1. Open, save and find your way**.",
+          "text": "Close **Preferences** with **OK**; the cog opens it again. On **Home**, **Help and feedback** asks for help or reports a problem, and **Documentation** opens the user guide. That was the last tour: the lessons in **Home › Tutorials** start the learning path with **1.1. Open, save and find your way**.",
           "page": "home",
           "target": "preferences.ok",
           "check": "menu-closed:preferences.ok"

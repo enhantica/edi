@@ -295,7 +295,7 @@ steps:
   - title: Compare the oxygen occupancies
     text: 'The **Occ** of O1, O2 and O3 now reads 0.916, 0.959 and 0.954, each a little below the starting 1. The **y** of
       O1 and O2 still reads 0.25: the symmetry holds it during the fit. Next: lesson **2.4. Displacement parameters** in **Home
-      → Tutorials**.'
+      › Tutorials**.'
     page: structure
     target: atomSite.occupancy.3
     tab: basic

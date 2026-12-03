@@ -224,9 +224,9 @@ steps:
     target: singleCrystal.reflections
     tab: extras
   - title: Read the Pattern chart
-    text: 'Read the y selector in **Pattern**. With **y: F** the points and bars show measured and calculated F.
-      With **y: F²** they show their squares. The lower trace gives the difference. Q (Å⁻¹) is the magnitude of the
-      scattering vector. Lesson 4.2 shows the agreement without the Q axis.'
+    text: 'Read the axes in **Pattern**. The traces show measured and calculated F or F² as named by the y selector,
+      with their difference below. The x selector shows Q, the magnitude of the scattering vector, or sin θ/λ.
+      Both x quantities use Å⁻¹. Lesson 4.2 compares the values without this axis.'
     page: experiment
     target: chart.view.main
   explain: There are 220 reflections. The first rows are 1 1 1, 2 2 0 and 3 1 1.

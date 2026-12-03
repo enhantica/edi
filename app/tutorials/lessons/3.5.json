@@ -87,7 +87,11 @@
           "page": "analysis",
           "target": "parameters.free@structure.atom_sites.Ba.adp_iso",
           "check": "tick:structure.atom_sites.Ba.adp_iso",
-          "tab": "basic"
+          "tab": "basic",
+          "reads": [
+            "parameters.row@structure.atom_sites.Ba.adp_iso",
+            "parameters.row@structure.atom_sites.La.adp_iso"
+          ]
         },
         {
           "title": "Fit without the tie",
@@ -117,8 +121,15 @@
           "check": "open:mainArea.tab.correlations"
         },
         {
+          "title": "Show parameter names",
+          "text": "If the axes are numbered, turn on **Show the parameter names along the axes** (the letter icon in the chart toolbar).",
+          "page": "analysis",
+          "target": "correlations.toolbar.names",
+          "check": "checked:correlations.toolbar.names=true"
+        },
+        {
           "title": "Find the La/Ba correlation",
-          "text": "The row for La B iso and the column for Ba B iso meet at **−1.00** to the displayed precision. Raise one and lower the other and the calculated pattern changes too little for these data to separate the two.",
+          "text": "Find the cell whose axes name La B iso and Ba B iso. It reads **−1.00** to the displayed precision. Raise one and lower the other and the calculated pattern changes too little for these data to separate the two.",
           "page": "analysis",
           "target": "correlations.cell@La.adp_iso|Ba.adp_iso"
         },
@@ -190,7 +201,10 @@
           "page": "analysis",
           "target": "alias.parameter.1",
           "check": "pick:alias.parameter.1=lbco.atom_site.Ba.adp_iso",
-          "tab": "extras"
+          "tab": "extras",
+          "reads": [
+            "alias.parameter.0"
+          ]
         },
         {
           "title": "Append a constraint",
@@ -232,7 +246,7 @@
         },
         {
           "title": "Read the tied fit result",
-          "text": "**Overall status** reads **Success**. The status bar shows reduced χ² 1.30 → 1.30. The tied fit reaches the same agreement with one fewer free parameter.",
+          "text": "**Overall status** reads **Success**. The status bar shows reduced χ² 1.30 before and after the fit. The tied fit reaches the same agreement with one fewer free parameter.",
           "page": "analysis",
           "target": "fit.results.list",
           "reads": [
@@ -261,7 +275,7 @@
         },
         {
           "title": "Compare the La uncertainty",
-          "text": "The **s.u.** of La B iso is now 0.028 Å², on a value of 0.515 Å², against more than 10 Å² before the tie. Ba B iso has left this table: it follows La and is no longer a free parameter. Next: lesson 3.6, **3.6. Peak profile and asymmetry**, in **Home → Tutorials**.",
+          "text": "The **s.u.** of La B iso is now 0.028 Å², on a value of 0.515 Å², against more than 10 Å² before the tie. Ba B iso has left this table: it follows La and is no longer a free parameter. Next: lesson 3.6, **3.6. Peak profile and asymmetry**, in **Home › Tutorials**.",
           "page": "analysis",
           "target": "parameters.su@structure.atom_sites.La.adp_iso",
           "tab": "basic"

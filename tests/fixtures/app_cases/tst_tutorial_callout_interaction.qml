@@ -2,6 +2,7 @@
 import QtQuick
 import QtQuick.Layouts
 import QtTest
+import EasyApplication.Gui.Style as EaStyle
 
 import edi.app
 
@@ -10,6 +11,7 @@ TestCase {
     when: windowShown
 
     property var window: null
+    property var panel: null
 
     Component {
         id: resultsDialog
@@ -52,10 +54,34 @@ TestCase {
         window.width = 1440;
         window.height = 900;
         window.visible = true;
+        panel = findChild(window, "tutorialPanel");
+        verify(panel);
+    }
+
+    function cleanup() {
+        if (panel.opened) {
+            panel.stop();
+            tryVerify(() => !panel.opened);
+        }
+        Session.closeProject();
+        AppState.open(AppState.Page.Home);
+        window.width = 1440;
+        window.height = 900;
     }
 
     function cleanupTestCase() {
         window?.destroy();
+    }
+
+    function cleanup() {
+        const panel = findChild(window, "tutorialPanel");
+        if (panel?.opened) {
+            panel.stop();
+            tryVerify(() => !panel.opened);
+        }
+        Session.closeProject();
+        window.width = 1440;
+        window.height = 900;
     }
 
     function test_dialog_owner_preserves_implicit_content_size() {
@@ -85,7 +111,7 @@ TestCase {
 
         const em = panel.instructionSize;
         verify(panel.heightAtWidth(12 * em) > panel.heightAtWidth(32 * em));
-        const toolbarButton = Qt.rect(13, 21, 35, 35);
+        const toolbarButton = Qt.rect(13, 30, 35, 35);
         const projectTitle = Qt.rect(183, 223, 555, 20);
         const clear = [
             {
@@ -208,5 +234,308 @@ TestCase {
         tryCompare(dialog, "x", centred);
         dialog.close();
         dialog.destroy();
+    }
+
+    function test_facing_edges_data() {
+        return [
+            {
+                tag: "app-bar",
+                side: "below",
+                target: Qt.rect(330, 40, 40, 37),
+                tip: Qt.point(350, 77)
+            },
+            {
+                tag: "status-bar",
+                side: "above",
+                target: Qt.rect(630, 658, 40, 30),
+                tip: Qt.point(650, 658)
+            },
+            {
+                tag: "sidebar",
+                side: "left",
+                target: Qt.rect(700, 330, 140, 40),
+                tip: Qt.point(700, 350)
+            },
+            {
+                tag: "chart",
+                side: "right",
+                target: Qt.rect(35, 200, 320, 300),
+                tip: Qt.point(355, 350)
+            }
+        ];
+    }
+
+    function test_facing_edges(data) {
+        const panel = findChild(window, "tutorialPanel");
+        const bars = [
+            {
+                name: "appBar",
+                rect: Qt.rect(0, 0, window.width, 77)
+            },
+            {
+                name: "statusBar",
+                rect: Qt.rect(0, 658, window.width, 42)
+            },
+            {
+                rect: data.target
+            }
+        ];
+        const width = 270, height = 125;
+        const placement = panel.choosePlacement({
+            rect: data.target
+        }, [data.side], bars, [], [], width, height, false);
+        verify(placement);
+        compare(placement.side, data.side);
+        compare(placement.anchor, data.tip);
+        compare(placement.offset, 0);
+        const outer = Qt.rect(placement.x, placement.y, width, height);
+        verify(bars.every(entry => !panel.intersects(outer, entry.rect)));
+    }
+
+    function test_arrow_centre_and_clamp() {
+        const panel = findChild(window, "tutorialPanel");
+        const target = Qt.rect(350, 180, 40, 30);
+        const clear = [
+            {
+                rect: target
+            }
+        ];
+        const geometry = {
+            rect: target
+        };
+        const centre = panel.choosePlacement(geometry, ["below"], clear, [], [], 240, 120, false);
+        compare(centre.x, 250);
+        compare(centre.offset, 0);
+
+        const nearby = Qt.rect(488, 222, 22, 75);
+        const moved = panel.choosePlacement(geometry, ["below"], [...clear,
+            {
+                rect: nearby
+            }
+        ], [], [], 240, 120, false);
+        compare(moved.x, 247);
+        compare(moved.offset, 3);
+        compare(moved.anchor, Qt.point(370, 210));
+
+        const edge = Qt.rect(5, 180, 40, 30);
+        const clamped = panel.choosePlacement({
+            rect: edge
+        }, ["below"], [
+            {
+                rect: edge
+            }
+        ], [], [], 240, 120, false);
+        compare(clamped.x, 1);
+        compare(clamped.offset, -96);
+        compare(clamped.anchor, Qt.point(25, 210));
+    }
+
+    function test_visible_frames_and_painted_arrow() {
+        verify(Session.openProject(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_lbco-hrpt/project")), Session.lastError);
+        const panel = findChild(window, "tutorialPanel");
+        const lesson = ApplicationInfo.tutorials().find(entry => entry.id === "lesson-3.5");
+        verify(lesson);
+        const ba = lesson.steps.find(step => step.target === "parameters.free@structure.atom_sites.Ba.adp_iso");
+        const alias = lesson.steps.find(step => step.target === "alias.parameter.1");
+        verify(ba && alias);
+        const stepFor = (target, page, tab) => ({
+                    title: "Inspect the control",
+                    text: "Find the highlighted control.",
+                    target,
+                    page,
+                    tab,
+                    check: ""
+                });
+
+        function show(step) {
+            panel.begin({
+                id: "test-visible-frame",
+                title: "Control outline",
+                completion: [],
+                steps: [stepFor(step.target, step.page, step.tab)]
+            }, false);
+            tryVerify(() => panel.placedTarget && panel.outlineBox?.visible && panel.opacity === 1 && !panel.settling, 15000, step.target);
+            return panel.placedTarget;
+        }
+        function verifyOutline(frame) {
+            const rect = ItemLocator.visibleRect(frame);
+            const expected = Qt.rect(rect.x + 2, rect.y + 2, rect.width - 4, rect.height - 4);
+            compare(ItemLocator.sceneRect(panel.outlineBox), expected);
+            compare(panel.outlineBox.radius, Math.min(frame.radius ?? 0, expected.width / 2, expected.height / 2));
+            return expected;
+        }
+        function finish() {
+            panel.stop();
+            tryVerify(() => !panel.opened);
+        }
+
+        const button = show(stepFor("appBar.button.preferences", "analysis", ""));
+        compare(button.objectName, "appBar.button.preferences");
+        verifyOutline(button.background);
+        compare(panel.side, "below");
+        compare(panel.coverageProblem(), "");
+        verify(panel.inspectedArrowClamp.startsWith("appBar.button.preferences below "));
+        const arrow = panel.paintedArrow();
+        verify(arrow?.tip);
+        fuzzyCompare(Math.abs(arrow.tip.y - arrow.base0.y), 0.9 * EaStyle.Sizes.fontPixelSize, 0.01);
+        fuzzyCompare(Math.abs(arrow.base1.x - arrow.base0.x), 1.2 * EaStyle.Sizes.fontPixelSize, 0.01);
+        finish();
+
+        const checkbox = show(ba);
+        verify(checkbox.objectName.startsWith("parameters.free."));
+        verify(checkbox.indicator !== checkbox);
+        verifyOutline(checkbox.indicator);
+        finish();
+
+        const switchBox = show(stepFor("structure.appearance.labels", "structure", "extras"));
+        compare(switchBox.objectName, "structure.appearance.labels");
+        verify(switchBox.width > switchBox.indicator.width);
+        verifyOutline(switchBox.indicator);
+        finish();
+
+        const combo = show(alias);
+        compare(combo.objectName, "alias.parameter.1");
+        verify(combo.displayText.endsWith("Ba.adp_iso"));
+        verifyOutline(combo);
+        const ink = combo.tutorialContents[0];
+        verify(ink.segments.some(segment => segment.icon));
+        for (const part of [ink, combo.indicator]) {
+            const r = ItemLocator.visibleRect(part);
+            const inner = ItemLocator.sceneRect(panel.outlineBox);
+            verify(r.width > 0 && r.height > 0);
+            verify(r.x >= inner.x + 2 && r.x + r.width <= inner.x + inner.width - 2);
+        }
+    }
+
+    function test_facing_edge_finds_empty_space_between_controls() {
+        const target = Qt.rect(450, 260, 100, 34);
+        const occupied = [Qt.rect(550, 170, 140, 80), Qt.rect(550, 320, 140, 160)];
+        const placement = panel.choosePlacement({
+            rect: target
+        }, ["right"], [], [], occupied, 100, 60, false);
+        verify(placement);
+        compare(placement.side, "right");
+        const card = Qt.rect(placement.x, placement.y, 100, 60);
+        verify(occupied.every(rect => !panel.intersects(rect, card)));
+    }
+
+    function test_fallback_keeps_the_target_clear_in_a_crowded_window() {
+        window.width = 1024;
+        window.height = 700;
+        const target = Qt.rect(0, 60, 800, 640);
+        const named = [Qt.rect(810, 60, 210, 640), Qt.rect(810, 60, 210, 630)];
+        const placement = panel.choosePlacement({
+            rect: target
+        }, ["above"], named.map(rect => ({
+                    rect
+                })), [], [], 160, 160);
+        verify(placement);
+        compare(placement.side, "");
+        verify(!panel.intersects(Qt.rect(placement.x, placement.y, 160, 160), target));
+    }
+
+    function test_lesson_35_keeps_the_reading_controls_clear_data() {
+        return [
+            {
+                tag: "wide",
+                width: 1440,
+                height: 900
+            },
+            {
+                tag: "compact",
+                width: 1024,
+                height: 700
+            }
+        ];
+    }
+
+    function test_lesson_35_keeps_the_reading_controls_clear(data) {
+        window.width = data.width;
+        window.height = data.height;
+        verify(Session.openProject(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_lbco-hrpt/project")), Session.lastError);
+        const lesson = ApplicationInfo.tutorials().find(entry => entry.id === "lesson-3.5");
+        const category = lesson.steps.find(card => card.title === "Show the Atomic displacement parameters");
+        const freeBa = lesson.steps.find(card => card.title === "Free Ba B iso");
+        panel.begin({
+            id: lesson.id,
+            title: lesson.title,
+            steps: [category, freeBa]
+        }, false);
+        tryVerify(() => !panel.settling && panel.placedTarget?.objectName === "parameters.category");
+        panel.forward();
+        tryVerify(() => panel.shownStep === 1 && !panel.settling);
+        const rows = ["Ba", "La"].map(atom => "parameters.row@structure.atom_sites." + atom + ".adp_iso");
+        verifyReadingControls(rows);
+        panel.stop();
+        tryVerify(() => !panel.opened);
+
+        const aliases = Session.project.analysis.aliases;
+        for (let count = aliases.rowCount(); count < 2; ++count)
+            aliases.append();
+        verify(aliases.rowCount() >= 2);
+        const pickBa = lesson.steps.find(card => card.title === "Pick Ba B iso for alias 2");
+        panel.begin({
+            id: lesson.id,
+            title: lesson.title,
+            steps: [pickBa]
+        }, false);
+        tryVerify(() => !panel.settling && panel.placedTarget?.objectName === "alias.parameter.1");
+        verifyReadingControls(["alias.parameter.0"]);
+        panel.placedTarget.popup.open();
+        tryVerify(() => panel.placedTarget.popup.opened);
+        tryVerify(() => panel.protectedControls(window, panel.placedTarget).some(entry => entry.name === "the open list"));
+        verifyReadingControls(["alias.parameter.0", "the open list"]);
+        panel.placedTarget.popup.close();
+    }
+
+    function verifyReadingControls(names) {
+        tryVerify(() => {
+            const card = ItemLocator.sceneRect(panel.background);
+            const protectedRects = panel.protectedControls(window, panel.placedTarget);
+            return panel.opacity === 1 && !panel.intersects(card, panel.placedTargetRect) && names.every(name => {
+                const entry = protectedRects.find(control => control.name === name);
+                return entry && entry.rect.width > 0 && entry.rect.height > 0 && !panel.intersects(card, entry.rect);
+            });
+        });
+        for (const name of names.filter(name => name.startsWith("parameters.row@"))) {
+            const row = panel.locate(name, false);
+            const protectedRect = panel.protectedControls(window, panel.placedTarget).find(entry => entry.name === name).rect;
+            compare(protectedRect, ItemLocator.visibleRect(row));
+            compare(protectedRect.height, ItemLocator.sceneRect(row).height);
+        }
+    }
+
+    function test_real_action_and_return_to_target_page_keep_card_visible() {
+        const lesson = ApplicationInfo.tutorials().find(entry => entry.id === "lesson-2.4");
+        AppState.tutorialRequested(lesson);
+        tryVerify(() => panel.opened && !panel.settling);
+        panel.forward();
+        tryVerify(() => panel.placedTarget?.objectName === "home.start" && panel.opacity === 1);
+        const start = panel.placedTarget;
+        const step = panel.step;
+        const opacity = signalSpy.createObject(window, {
+            target: panel,
+            signalName: "opacityChanged"
+        });
+        mouseClick(start);
+        tryVerify(() => panel.shownStep === step + 1 && panel.placedTarget?.objectName === "examples.search");
+        compare(opacity.count, 0);
+
+        mouseClick(ItemLocator.find(window, "appBar.tab.home"));
+        tryCompare(panel, "targetHelp", "Open the Project page to find this control.");
+        compare(panel.opacity, 1);
+        verify(!panel.outlineBox.visible);
+
+        mouseClick(ItemLocator.find(window, "appBar.tab.project"));
+        tryVerify(() => panel.placedTarget?.objectName === "examples.search" && panel.outlineBox.visible);
+        compare(panel.targetHelp, "");
+        compare(opacity.count, 0);
+        opacity.destroy();
+    }
+
+    Component {
+        id: signalSpy
+
+        SignalSpy {}
     }
 }

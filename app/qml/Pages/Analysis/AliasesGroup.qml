@@ -91,6 +91,8 @@ Column {
                     readonly property var searchNames: parameterBox.names.map(name => parameterBox.itemOf(name)?.fullName ?? name)
 
                     inTable: true
+                    padding: Math.max(4, Math.ceil(EaStyle.Sizes.fontPixelSize / 4))
+                    readonly property list<Item> tutorialContents: [closedLine, indicator]
                     horizontalAlignment: Text.AlignLeft
                     objectName: `alias.parameter.${row.index}`
                     anchors.verticalCenter: parent.verticalCenter

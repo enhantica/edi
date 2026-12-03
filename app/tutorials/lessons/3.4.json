@@ -162,13 +162,13 @@
         },
         {
           "title": "Find the La displacement in the report",
-          "text": "Scroll up in the report preview to **Structures → lbco → Atom sites** until the heading and the La row show. Compare La with the CIF. Its B iso is 0.52(3) Å² in both.",
+          "text": "Scroll up in the report preview to **Structures › lbco › Atom sites** until the heading and the La row show. Compare La with the CIF. Its B iso is 0.52(3) Å² in both.",
           "page": "report",
           "target": "report.preview"
         },
         {
           "title": "Find the cell length in the report",
-          "text": "Continue scrolling up to **Cell** in the same **lbco** section. The length a is 3.89079(4) Å, matching `_cell.length_a` in the CIF. Next, open **3.5. Correlations and ties** in **Home → Tutorials**.",
+          "text": "Continue scrolling up to **Cell** in the same **lbco** section. The length a is 3.89079(4) Å, matching `_cell.length_a` in the CIF. Next, open **3.5. Correlations and ties** in **Home › Tutorials**.",
           "page": "report",
           "target": "report.preview"
         }

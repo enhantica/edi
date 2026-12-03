@@ -373,8 +373,9 @@ steps:
     \ tb --offline --output tb-report.html\n"
   callouts:
   - title: Read the Pattern chart
-    text: Read the differences in the lower part of **Pattern** against Q (Å⁻¹), the magnitude of the scattering vector. The
-      largest difference relative to its standard uncertainty is 2 2 0 at Q about 1.75 Å⁻¹.
+    text: 'The lower part of **Pattern** shows measured minus calculated F or F², as named by the y selector.
+      Find 2 2 0 near 1.75 Å⁻¹ with **x: Q**, or 0.139 Å⁻¹ with **x: sin θ/λ**. The notebook and command line
+      show that it has the largest difference when expressed in standard uncertainties.'
     page: analysis
     target: chart.view.main
   - title: Open the Meas vs calc view
@@ -392,8 +393,9 @@ steps:
     the diagonal at once. The app shows both charts. The notebook and the command line give the Pattern reading as a list
     instead: the misfit of each reflection, (F² meas − F² calc) divided by its s.u., at its Q. The largest is 2 2 0 at Q 1.75
     1/Å, about 8.6 s.u. above the calculated F²; the next four lie between 3 and 4.3 s.u. The **Meas vs calc** chart plots
-    the measured value against the calculated value in the quantity named on its axes, F or F². Points on the diagonal agree; after the four stages
-    they lie close to it. R(F²) is 2.42 % and wR(F²) 2.88 %. The command line prints them as fractions, 0.0242 and 0.0288,
+    calculated values horizontally and measured values vertically. Read F or F² in the App, and F² in the notebook and
+    command-line report. Points on the diagonal agree; after the four stages they lie close to it.
+    R(F²) is 2.42 % and wR(F²) 2.88 %. The command line prints them as fractions, 0.0242 and 0.0288,
     and the report it writes holds the Meas vs calc chart.'
 results:
 - 'After the four stages: 12 free parameters, reduced χ² 1.33, R(F²) 2.42 % and wR(F²) 2.88 %.'
