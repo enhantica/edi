@@ -35,14 +35,15 @@ def inert(path: str) -> bool:
     return any(fnmatch.fnmatch(path, pattern) for pattern in INERT)
 
 
-def changed(base: str, head: str) -> list[str]:
+def changed(base: str, head: str, *, no_renames: bool = False) -> list[str]:
+    flags = ['--no-renames'] if no_renames else []
     result = subprocess.run(
-        ['git', 'diff', '--name-only', f'{base}...{head}'],
+        ['git', 'diff', '--name-only', '-z', *flags, f'{base}...{head}', '--'],
         check=True,
         capture_output=True,
         text=True,
     )
-    return [line for line in result.stdout.splitlines() if line]
+    return [line for line in result.stdout.split('\0') if line]
 
 
 def main() -> int:

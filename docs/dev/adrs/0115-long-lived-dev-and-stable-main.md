@@ -117,6 +117,13 @@ and no backmerges of hotfixes; the labels and the release plan still read pull r
    released interval, read by the release planner (`tools/release/`); that change belongs to the release process, and
    the first release waits for it.
 
+### Platform selection for task pull requests
+
+A task PR includes Linux and adds the macOS SDK, build, test and static jobs when a macOS path
+or a shared source containing macOS-specific code changes. Lockfiles, shared CMake and the
+desktop packaging configuration also request macOS. An unobservable comparison requests macOS.
+Windows still runs on the full cadence. The browser has its own affected-input filter.
+
 ## Consequences
 
 - Conflicts surface when a task merges into `dev`, one small merge at a time, not all at the end.

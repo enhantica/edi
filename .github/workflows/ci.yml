@@ -7,10 +7,9 @@
 # while it waited, and the hosted macOS runners are few: jobs waiting in all of them once kept the macOS SDK build they
 # waited for from ever starting.
 #
-# A pull request into `dev` is a task's round and runs the Linux jobs only; a pull request into
-# `main` (the release from `dev`), a push to `main` or `dev` and a dispatch run every platform (ADR-0115), and
-# dev-nightly.yml dispatches the night's full matrix on `dev`. A push to `dev` runs crysta's own
-# tests only when their inputs change. The platform SDKs still serve the edi jobs.
+# Task PRs into dev run Linux, with macOS for its build and packaging paths. Other cadences keep
+# the desktop matrix (ADR-0115). Ordinary PRs and dev pushes run crysta checks only on input changes.
+# Platform SDKs still serve the edi jobs.
 #
 # A job that builds against crysta needs a read token for crysta's prebuilt SDK, so it runs only for
 # events from this repository (never a fork's pull request) and in the reviewed `crysta-sdk`
@@ -68,10 +67,12 @@ concurrency:
   group: >-
     ${{ github.event_name == 'push' &&
         (github.ref == 'refs/heads/main' && 'edi-main-push-and-release' || format('edi-push-{0}', github.ref)) ||
-        format('{0}-{1}-{2}', github.workflow, github.event.pull_request.number || github.ref, github.event.schedule) }}
-  cancel-in-progress: ${{ github.event_name != 'push' || github.ref == 'refs/heads/dev' }}
-  # Keep every waiting main push. A new dev push supersedes older runs in its branch group.
-  queue: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'max' || 'single' }}
+        (github.event_name == 'workflow_dispatch' && inputs.release == true && inputs.core_only != true &&
+          format('edi-qualification-{0}-{1}', github.ref, github.sha) ||
+          format('{0}-{1}-{2}', github.workflow, github.event.pull_request.number || github.ref, github.event.schedule)) }}
+  cancel-in-progress: ${{ (github.event_name != 'push' || github.ref == 'refs/heads/dev') && !(github.event_name == 'workflow_dispatch' && inputs.release == true && inputs.core_only != true) }}
+  # Keep main pushes and exact qualification runs. New dev pushes supersede older dev runs.
+  queue: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' && inputs.release == true && inputs.core_only != true) && 'max' || 'single' }}
 
 permissions:
   contents: read
@@ -87,8 +88,8 @@ jobs:
     env:
       MACOS_RUNNER: &macos macos-15
     outputs:
-      # 'false' only for a task's pull request into dev, which runs the Linux jobs alone
       full: ${{ github.event_name != 'pull_request' || github.base_ref != 'dev' }}
+      macos: ${{ github.event_name != 'pull_request' || github.base_ref != 'dev' || steps.pr-platforms.outputs.macos != 'false' }}
       app_build: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || steps.filter.outputs.app_build == 'true' }}
       crysta_sha: ${{ steps.crysta-source.outputs.sha }}
       crysta_checks: ${{ steps.dev-crysta-inputs.outputs.run != 'false' }}
@@ -112,7 +113,7 @@ jobs:
         run: echo "edi-pr number=$NUMBER base=$BASE head=$HEAD"
       - uses: actions/checkout@v5
         with:
-          fetch-depth: ${{ github.event_name == 'push' && github.ref == 'refs/heads/dev' && '0' || '1' }}
+          fetch-depth: ${{ (github.event_name == 'pull_request' || github.event_name == 'push' && github.ref == 'refs/heads/dev') && '0' || '1' }}
       - uses: ./.github/actions/setup-pixi
       - name: Read the crysta pin
         id: crysta-source
@@ -128,6 +129,12 @@ jobs:
         env:
           BEFORE: ${{ steps.dev-crysta-inputs.outputs.compare }}
         run: printf 'crysta ci unchanged before=%s\n' "$BEFORE"
+      - name: Decide whether this task PR also needs macOS
+        id: pr-platforms
+        if: github.event_name == 'pull_request' && github.base_ref == 'dev'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: python3 tools/ci/pr_platforms.py "$BASE" HEAD >> "$GITHUB_OUTPUT"
       - name: The test shards and static parts of each platform
         id: shards
         run: |
@@ -141,7 +148,7 @@ jobs:
           filters: |
             app_build: ['tools/ci/app-build.sh']
             # Qualify app, browser transport and publication infrastructure changes.
-            wasm_build: ['app/**', 'tools/ci/wasm*', '.github/workflows/ci.yml', '.github/workflows/pages.yml', '.github/actions/wasm-cache/**', 'tests/system/manual/*.mjs', 'tests/fixtures/e04_t11_wasm/**', 'tests/fixtures/survey/**', 'tests/system/py/test_survey_events.py', 'tests/integration/py/test_preferences_and_survey.py', 'website/surfaces/docs/assets/survey/**', 'website/surfaces/docs/about/survey.md', 'website/surfaces/mkdocs.yml', 'website/build.py', 'pixi.toml', 'pixi.lock', 'tools/ci/crysta*', 'tools/ci/compiler_cache.py']
+            wasm_build: ['app/**', 'tools/ci/wasm*', '.github/workflows/ci.yml', 'tools/ci/pr_platforms.py', '.github/workflows/pages.yml', '.github/actions/wasm-cache/**', 'tests/system/manual/*.mjs', 'tests/fixtures/e04_t11_wasm/**', 'tests/fixtures/survey/**', 'tests/system/py/test_survey_events.py', 'tests/integration/py/test_preferences_and_survey.py', 'website/surfaces/docs/assets/survey/**', 'website/surfaces/docs/about/survey.md', 'website/surfaces/mkdocs.yml', 'website/build.py', 'pixi.toml', 'pixi.lock', 'tools/ci/crysta*', 'tools/ci/compiler_cache.py']
 
   # The crysta SDK this run builds against, once per crysta commit (edi ADR-0083), of the pin `changes` read.
   crysta-sdk:
@@ -151,7 +158,8 @@ jobs:
     secrets: inherit
     with:
       crysta-sha: ${{ needs.changes.outputs.crysta_sha }}
-      linux-only: ${{ needs.changes.outputs.full != 'true' }}
+      linux-only: ${{ needs.changes.outputs.macos != 'true' }}
+      include-windows: ${{ needs.changes.outputs.full == 'true' }}
 
   # crysta's own checks and tests, on the crysta commit this run pins (crysta.yml).
   crysta:
@@ -189,7 +197,7 @@ jobs:
   sdk-macos:
     timeout-minutes: 228
     name: crysta SDK ready · macOS
-    if: github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && needs.changes.outputs.full == 'true'
+    if: github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && needs.changes.outputs.macos == 'true'
     needs: changes
     runs-on: *linux
     env:
@@ -1070,7 +1078,7 @@ jobs:
   build-macos:
     timeout-minutes: 165
     name: build · macOS
-    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.sdk-macos.result == 'success' && needs.changes.outputs.full == 'true' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
+    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.sdk-macos.result == 'success' && needs.changes.outputs.macos == 'true' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
     environment: crysta-sdk
     needs: [changes, sdk-macos]
     outputs:
@@ -1115,7 +1123,7 @@ jobs:
   static-macos:
     timeout-minutes: 359
     name: static · macOS · ${{ matrix.shard }}
-    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.moc-macos.result == 'success' && needs.changes.outputs.full == 'true' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && inputs.core_only != true }}
+    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.moc-macos.result == 'success' && needs.changes.outputs.macos == 'true' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && inputs.core_only != true }}
     environment: crysta-sdk
     needs: [changes, moc-macos]
     env:
@@ -1139,7 +1147,7 @@ jobs:
 
   moc-macos:
     name: moc · macOS
-    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.sdk-macos.result == 'success' && needs.changes.outputs.full == 'true' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && inputs.core_only != true }}
+    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.sdk-macos.result == 'success' && needs.changes.outputs.macos == 'true' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && inputs.core_only != true }}
     timeout-minutes: 100
     environment: crysta-sdk
     needs: [changes, sdk-macos]
@@ -1189,7 +1197,7 @@ jobs:
   report-macos:
     timeout-minutes: 3
     name: report · macOS
-    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.full == 'true' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
+    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.macos == 'true' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
     needs: [changes, build-macos, test-macos, static-macos]
     runs-on: *linux
     env:

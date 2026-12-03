@@ -22,6 +22,10 @@ on:
         description: A task's pull request into dev, which builds the Linux SDK alone (ADR-0115)
         type: boolean
         default: false
+      include-windows:
+        description: Include the Windows SDK in the desktop matrix
+        type: boolean
+        default: true
       only:
         description: One platform alone (linux-64, osx-arm64 or win-64), such as a Windows-only installer diagnostic
         type: string
@@ -93,7 +97,7 @@ jobs:
           enableCrossOsArchive: true
       - id: win-64
         name: The cached win-64 SDK
-        if: ${{ !inputs.linux-only && (inputs.only == '' || inputs.only == 'win-64') }}
+        if: ${{ inputs.include-windows && !inputs.linux-only && (inputs.only == '' || inputs.only == 'win-64') }}
         uses: actions/cache/restore@v4
         with:
           path: crysta-sdk-archives
@@ -104,6 +108,7 @@ jobs:
         shell: bash
         env:
           LINUX_ONLY: ${{ inputs.linux-only }}
+          INCLUDE_WINDOWS: ${{ inputs.include-windows }}
           ONLY: ${{ inputs.only }}
           # Each under its own name: a miss leaves the restore's output empty.
           HIT_linux_64: ${{ steps.linux-64.outputs.cache-hit }}
@@ -114,6 +119,8 @@ jobs:
           import json, os
           rows = [('linux-64', 'ubuntu-24.04'), ('osx-arm64', 'macos-15'), ('win-64', 'windows-2022')]
           rows = rows[:1] if os.environ['LINUX_ONLY'] == 'true' else rows
+          if os.environ['INCLUDE_WINDOWS'] != 'true':
+              rows = [row for row in rows if row[0] != 'win-64']
           rows = [row for row in rows if os.environ['ONLY'] in ('', row[0])]
           hit = {p: os.environ.get('HIT_' + p.replace('-', '_')) == 'true' for p, _ in rows}
           build = [{'platform': p, 'runner': r} for p, r in rows if not hit[p]]
