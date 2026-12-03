@@ -166,9 +166,11 @@ AppDialog {
             EaElements.Label {
                 id: outdatedIcon
                 anchors.verticalCenter: parent.verticalCenter
-                font.family: EaStyle.Fonts.iconsFamily
+                readonly property var resolvedIcon: EaStyle.Fonts.icon("ed:outdated-fit-result")
+                font.family: resolvedIcon.family
+                font.styleName: resolvedIcon.style
                 color: EaStyle.Colors.orange
-                text: "history"
+                text: resolvedIcon.text
             }
             EaElements.Label {
                 id: outdatedText

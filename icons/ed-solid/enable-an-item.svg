@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
   <title>Enable an item</title>
-  <g transform="translate(-0.12 -0.12) scale(1.01)"><g transform="translate(2 3.1111111) scale(0.034722222)" >
-  <path d="M384 64H192C86 64 0 150 0 256s86 192 192 192h192c106 0 192-86 192-192S490 64 384 64zm0 320c-70.8 0-128-57.3-128-128 0-70.8 57.3-128 128-128 70.8 0 128 57.3 128 128 0 70.8-57.3 128-128 128z" />
-  </g></g>
+  <g transform="translate(-1.1739 -1.2837) scale(1.0978)">
+  <path d="M8.350000000000001 6.3h7.300000000000001q5.65 0 5.65 5.65v0.09999999999999964q0 5.65-5.65 5.65H8.350000000000001q-5.65 0-5.65-5.65V11.95q0-5.65 5.65-5.65ZM12.75 12a3.15 3.15 0 1 0 6.3 0a3.15 3.15 0 1 0 -6.3 0Z" fill="currentColor" fill-rule="evenodd"/>
+  </g>
 </svg>

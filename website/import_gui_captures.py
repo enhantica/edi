@@ -15,6 +15,8 @@ from itertools import starmap
 from pathlib import Path
 
 from checks.gui_capture import validate_bundle
+from icon_fonts import STYLES, icon_svg
+from icon_fonts import glyphs as edi_glyphs
 from render_interfaces import screenshot_radius
 
 ROOT = Path(__file__).resolve().parent
@@ -372,6 +374,9 @@ def gui_icon(item: dict) -> str:
     name = item.get('icon', '')
     if not name:
         return ''
+    prefix, _, slug = name.partition(':')
+    if prefix in STYLES:
+        return icon_svg(edi_glyphs()[slug], STYLES[prefix])
     glyphs = json.loads((DOCS / 'assets/gui-icons/glyphs.json').read_text())
     code = ord(name) if len(name) == 1 and 0xE000 <= ord(name) <= 0xF8FF else glyphs.get(name)
     if code is None:

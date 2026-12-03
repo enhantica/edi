@@ -1,6 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
   <title>Graphics</title>
-  <g transform="translate(0.3 0.3) scale(0.975)"><g transform="translate(2 3.1111111) scale(0.034722222)" >
-  <path d="M528 0H48C21.5 0 0 21.5 0 48v320c0 26.5 21.5 48 48 48h192l-16 48h-72c-13.3 0-24 10.7-24 24s10.7 24 24 24h272c13.3 0 24-10.7 24-24s-10.7-24-24-24h-72l-16-48h192c26.5 0 48-21.5 48-48V48c0-26.5-21.5-48-48-48zm-16 352H64V64h448v288z" />
-  </g></g>
+  <g transform="translate(0.66 0.66) scale(0.945)">
+  <g transform="translate(-0.3076923 -1.076923) scale(0.09615385)">
+  <g fill="currentColor">
+  <path d="M232,64V176a24,24,0,0,1-24,24H48a24,24,0,0,1-24-24V64A24,24,0,0,1,48,40H208A24,24,0,0,1,232,64ZM160,216H96a8,8,0,0,0,0,16h64a8,8,0,0,0,0-16Z" />
+  </g>
+  </g>
+  </g>
 </svg>

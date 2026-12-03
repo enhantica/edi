@@ -1,5 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
   <title>Space group</title>
-  <g transform="translate(-0.45155 -1.9825) scale(1.0206)"><path d="M10.8 11.1 16.9 4.95q.7-.7 1.4 0l2.2 2.2q.7.7 0 1.4l-6.05 6.05M12.15 9.7 8.3 5.85 4.5 9.6l3.85 3.85m8.03-1.0 3.8 3.8-3.77 3.83-3.8-3.86M3.55 12.85a7.55 7.55 0 0 1 10.22 10.02Zm4.4 4.2-2.1 2.25" fill="none" stroke="currentColor" stroke-width="1.22" stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="5.5" cy="19.65" r="0.85" fill="currentColor"/></g>
+  <g transform="translate(-0.2 -1.7) scale(1)">
+  <path d="M10.8 11.1 16.9 4.95q.7-.7 1.4 0l2.2 2.2q.7.7 0 1.4l-6.05 6.05M12.15 9.7 8.3 5.85 4.5 9.6l3.85 3.85m8.03-1.0 3.8 3.8-3.77 3.83-3.8-3.86M3.55 12.85a7.55 7.55 0 0 1 10.22 10.02Zm4.4 4.2-2.1 2.25" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="5.5" cy="19.65" r="0.85" fill="currentColor"/>
+  </g>
 </svg>

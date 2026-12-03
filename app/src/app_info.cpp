@@ -9888,11 +9888,11 @@ QJSValue ApplicationInfo::fitOutcomePresentation(FitOutcomeOperation operation, 
     if (operation == FitTextColor) return panelUsageGlobalCall(f, "color", {key, chartStyle(f, "themeForeground")});
     const auto is = [&](const char* text) { return key.strictlyEquals(QJSValue(QString::fromLatin1(text))); };
     if (operation == FitIcon) {
-        if (is("success")) return QJSValue(QStringLiteral("check-circle"));
-        if (is("maxIterations") || is("noStep") || is("bestState") || is("notConverged")) return QJSValue(QStringLiteral("exclamation-circle"));
-        if (is("stopped")) return QJSValue(QStringLiteral("stop-circle"));
-        if (is("superseded") || is("skipped")) return QJSValue(QStringLiteral("minus-circle"));
-        if (is("failed") || is("refused")) return QJSValue(QStringLiteral("times-circle"));
+        if (is("success")) return QJSValue(QStringLiteral("ed:fit-converged"));
+        if (is("maxIterations") || is("noStep") || is("bestState") || is("notConverged")) return QJSValue(QStringLiteral("ed:fit-reached-a-limit-or-did-not-converge"));
+        if (is("stopped")) return QJSValue(QStringLiteral("ed:fit-stopped"));
+        if (is("superseded") || is("skipped")) return QJSValue(QStringLiteral("ed:fit-skipped-or-superseded"));
+        if (is("failed") || is("refused")) return QJSValue(QStringLiteral("ed:fit-failed-or-was-refused"));
         return empty;
     }
     if (operation == FitColor) {
@@ -11198,8 +11198,41 @@ QJSValue ApplicationInfo::nameBlockIcon(const QJSValue& kind) const {
 }
 QJSValue ApplicationInfo::nameParameterIcon(const QJSValue& name) const {
     const auto f = panelUsageEngine(this);
-    static constexpr std::pair<const char*, const char*> icons[] = {{"length_", "ed:scattering-lengths"}, {"angle_", "ed:angle"}, {"fract_", "ed:site-position"}, {"occupancy", "ed:occupancy"}, {"adp_", "ed:atomic-displacement"}, {"scale", "weight"}, {"setup_wavelength_2_to_1_ratio", "ed:intensity-ratio-2-1"}, {"setup_wavelength", "ed:wavelength-1"}, {"setup_twotheta_bank", "ed:bank-angle"}, {"calib_d_to_tof_offset", "ed:horizontal-resize"}, {"calib_d_to_tof_linear", "ed:tof-linear"}, {"calib_d_to_tof_", "radiation"}, {"calib_", "ed:horizontal-resize"}, {"broad_", "ed:peak-profile"}, {"rise_", "ed:peak-rise"}, {"decay_", "ed:peak-decay"}, {"asym_", "ed:asymmetric-peak"}, {"intensity", "mountain"}};
-    for (const auto& icon : icons) if (panelUsageTruth(panelUsageDeferredMemberCall(f, name, "startsWith", [&] { return QJSValueList({QJSValue(QString::fromLatin1(icon.first))}); }))) return QJSValue(QString::fromLatin1(icon.second));
+    static constexpr std::pair<const char*, const char*> icons[] = {
+        {"length_", "ed:scattering-lengths"},
+        {"angle_", "ed:angle"},
+        {"fract_", "ed:site-position"},
+        {"occupancy", "ed:occupancy"},
+        {"adp_", "ed:atomic-displacement"},
+        {"setup_wavelength_2_to_1_ratio", "ed:intensity-ratio-2-1"},
+        {"setup_wavelength", "ed:wavelength-1"},
+        {"setup_twotheta_bank", "ed:bank-angle"},
+        {"setup_polarization_coefficient", "ed:polarization-coefficient"},
+        {"setup_monochromator_twotheta", "ed:angle"},
+        {"calib_d_to_tof_offset", "ed:horizontal-resize"},
+        {"calib_d_to_tof_", "ed:tof-linear"},
+        {"calib_", "ed:horizontal-resize"},
+        {"broad_gauss_size", "ed:crystal-size"},
+        {"broad_gauss_strain", "ed:lattice-strain"},
+        {"broad_lorentz_size", "ed:crystal-size"},
+        {"broad_lorentz_strain", "ed:lattice-strain"},
+        {"broad_lorentz_", "ed:lorentzian-peak"},
+        {"broad_gauss_", "ed:peak-profile"},
+        {"mixing_eta_", "ed:mixed-peak"},
+        {"rise_", "ed:peak-rise"},
+        {"decay_", "ed:peak-decay"},
+        {"asym_beba_limit", "ed:asylim"},
+        {"asym_", "ed:asymmetric-peak"},
+        {"cutoff_fwhm", "ed:peak-cutoff"},
+        {"scale", "weight"},
+        {"intensity", "mountain"},
+    };
+    for (const auto& [prefix, icon] : icons) {
+        const auto starts = panelUsageDeferredMemberCall(f, name, "startsWith", [&] {
+            return QJSValueList{QJSValue(QString::fromLatin1(prefix))};
+        });
+        if (panelUsageTruth(starts)) return QJSValue(QString::fromLatin1(icon));
+    }
     return QJSValue(QStringLiteral(""));
 }
 QJSValue ApplicationInfo::nameSegments(const QJSValue& item) const {
@@ -11215,12 +11248,13 @@ QJSValue ApplicationInfo::nameSegments(const QJSValue& item) const {
     const auto pieces = assistantGeometryArray(f, {panelUsageComplete(f, block)});
     // A moment component names its site as the site's own parameters do: the atom, its label in the element's colour,
     // then the moment.
-    const bool moment = panelUsageRead(f, item, "category").strictlyEquals(QJSValue(QStringLiteral("atom_site_moment")));
-    QJSValue siteIcon = panelUsageRead(f, item, "categoryIcon");
-    if (moment) {
-        const auto session = panelUsageContextRead(f, "Session");
-        siteIcon = panelUsageDeferredMemberCall(f, session, "categoryIcon", [&] { return QJSValueList({QJSValue(QStringLiteral("atom_site"))}); });
-    }
+    const auto category = panelUsageRead(f, item, "category");
+    const auto fallbackIcon = panelUsageRead(f, item, "categoryIcon");
+    const auto categoryIcon = panelUsageDeferredMemberCall(f, names, "categoryIcon", [&] {
+        return QJSValueList{category, fallbackIcon};
+    });
+    const bool moment = category.strictlyEquals(QJSValue(QStringLiteral("atom_site_moment")));
+    const auto siteIcon = moment ? QJSValue(QStringLiteral("ed:atom-sites")) : categoryIcon;
     if (!siteIcon.strictlyEquals(QJSValue(QStringLiteral("")))) {
         panelUsageDeferredMemberCall(f, pieces, "push", [&] { return QJSValueList({chartRecord(f, {{"icon", siteIcon}, {"color", categoryColor}})}); });
     }
@@ -11229,10 +11263,12 @@ QJSValue ApplicationInfo::nameSegments(const QJSValue& item) const {
         // fit, in its middle where the table asks, so the icons and the short name stay (the owner, 2026-11-22).
         panelUsageDeferredMemberCall(f, pieces, "push", [&] { return QJSValueList({chartRecord(f, {{"text", panelUsageRead(f, item, "rowLabel")}, {"color", categoryColor}, {"elides", true}})}); });
     }
-    if (moment && !panelUsageRead(f, item, "categoryIcon").strictlyEquals(QJSValue(QStringLiteral("")))) {
-        panelUsageDeferredMemberCall(f, pieces, "push", [&] { return QJSValueList({chartRecord(f, {{"icon", panelUsageRead(f, item, "categoryIcon")}, {"color", minor}})}); });
+    if (moment && !categoryIcon.strictlyEquals(QJSValue(QStringLiteral("")))) {
+        panelUsageDeferredMemberCall(f, pieces, "push", [&] { return QJSValueList({chartRecord(f, {{"icon", categoryIcon}, {"color", minor}})}); });
     }
-    const auto receiver = panelUsageContextRead(f, "names"), parameter = panelUsageDeferredMemberCall(f, receiver, "parameterIcon", [&] { return QJSValueList({panelUsageRead(f, item, "name")}); });
+    const auto parameter = panelUsageDeferredMemberCall(f, names, "parameterIcon", [&] {
+        return QJSValueList{panelUsageRead(f, item, "name"), category};
+    });
     if (!parameter.strictlyEquals(QJSValue(QStringLiteral("")))) panelUsageDeferredMemberCall(f, pieces, "push", [&] { return QJSValueList({chartRecord(f, {{"icon", parameter}, {"color", minor}})}); });
     panelUsageDeferredMemberCall(f, pieces, "push", [&] { return QJSValueList({chartRecord(f, {{"text", panelUsageRead(f, item, "shortName")}})}); }); return pieces;
 }

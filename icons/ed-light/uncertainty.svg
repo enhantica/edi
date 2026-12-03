@@ -1,5 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
   <title>Standard uncertainties</title>
-  <g transform="translate(-0.30928 -0.41186) scale(1.0258)"><path d="M8.2 3.05h7.6m-7.6 17.9h7.6M12 3.05v5.0m0 7.9v5.0" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="12" cy="12" r="2.9" fill="none" stroke="currentColor" stroke-width="1.4"/></g>
+  <g transform="translate(-0.4375 -0.4375) scale(1.0365)">
+  <path d="M8.8 3.1h6.4m-6.4 17.8h6.4M12 3.1V8.72m0 6.56V20.9" fill="none" stroke="currentColor" stroke-width="1.46" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="12" cy="12" r="3.28" fill="none" stroke="currentColor" stroke-width="1.46"/>
+  </g>
 </svg>

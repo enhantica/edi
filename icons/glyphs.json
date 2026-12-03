@@ -1274,11 +1274,13 @@
     },
     "correlation-labels-hidden": {
       "codepoint": 58018,
-      "fa": "font"
+      "fa": "font",
+      "same_as": "structure-labels-hidden"
     },
     "correlation-labels-shown": {
       "codepoint": 58017,
-      "fa": "font"
+      "fa": "font",
+      "same_as": "aliases"
     },
     "correlations-full": {
       "codepoint": 58019,
@@ -1670,7 +1672,8 @@
     },
     "parallel-projection": {
       "codepoint": 58013,
-      "fa": "cube"
+      "fa": "cube",
+      "same_as": "cell"
     },
     "parameters-in-this-fit": {
       "codepoint": 57902,
@@ -1782,7 +1785,8 @@
     },
     "scan-extraction-rules": {
       "codepoint": 57972,
-      "fa": "filter"
+      "fa": "filter",
+      "same_as": "observed-reflections"
     },
     "scattering-lengths": {
       "codepoint": 57941,

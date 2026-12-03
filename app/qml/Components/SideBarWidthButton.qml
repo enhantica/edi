@@ -33,10 +33,12 @@ Item {
         height: Math.round(EaStyle.Sizes.fontPixelSize * 2)
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
-        font.family: EaStyle.Fonts.iconsFamily
+        readonly property var resolvedIcon: EaStyle.Fonts.icon("ed:horizontal-resize")
+        font.family: resolvedIcon.family
+        font.styleName: resolvedIcon.style
         font.pixelSize: EaStyle.Sizes.fontPixelSize
         color: menu.opened ? EaStyle.Colors.themeAccent : buttonHover.hovered ? EaStyle.Colors.themeForegroundHovered : EaStyle.Colors.themeForeground
-        text: "arrows-alt-h"
+        text: resolvedIcon.text
 
         HoverHandler {
             id: buttonHover

@@ -131,7 +131,7 @@ Column {
                             anchors.verticalCenter: parent.verticalCenter
                             segments: [
                                 {
-                                    "icon": row.fractX ? row.fractX.categoryIcon : "",
+                                    "icon": row.fractX ? ParameterNames.categoryIcon(row.fractX.category, row.fractX.categoryIcon) : "",
                                     "color": AppColors.element(row.typeSymbol)
                                 },
                                 {
@@ -157,7 +157,7 @@ Column {
                         contentItem: IconLine {
                             segments: [
                                 {
-                                    "icon": row.fractX ? row.fractX.categoryIcon : "",
+                                    "icon": row.fractX ? ParameterNames.categoryIcon(row.fractX.category, row.fractX.categoryIcon) : "",
                                     "color": AppColors.element(typeEntry.modelData)
                                 },
                                 {

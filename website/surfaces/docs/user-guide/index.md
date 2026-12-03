@@ -31,7 +31,7 @@ Visually, in a browser or on your desktop
 </td>
 <td markdown="1">
 
-[<span class="ed-interface-icons" aria-hidden="true">:fa5-desktop:</span> <span class="ed-icon-text">Application</span>](../application/index.md){ .ed-interface-link .ed-icon-label }
+[<span class="ed-interface-icons" aria-hidden="true">:ed-graphics:</span> <span class="ed-icon-text">Application</span>](../application/index.md){ .ed-interface-link .ed-icon-label }
 
 </td>
 <td markdown="1">

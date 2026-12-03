@@ -134,10 +134,10 @@
     "ed-light": {
       "sources": [
         {
-          "icon": "paint-brush",
-          "library": "Font Awesome Free 5.15.4",
-          "license": "CC-BY-4.0",
-          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/paint-brush.svg"
+          "icon": "palette",
+          "library": "Phosphor",
+          "license": "MIT",
+          "url": "https://cdn.jsdelivr.net/npm/@phosphor-icons/core@2.1.1/assets/fill/palette-fill.svg"
         },
         {
           "icon": "palette",
@@ -151,10 +151,10 @@
     "ed-solid": {
       "sources": [
         {
-          "icon": "paint-brush",
-          "library": "Font Awesome Free 5.15.4",
-          "license": "CC-BY-4.0",
-          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/paint-brush.svg"
+          "icon": "palette",
+          "library": "Phosphor",
+          "license": "MIT",
+          "url": "https://cdn.jsdelivr.net/npm/@phosphor-icons/core@2.1.1/assets/fill/palette-fill.svg"
         },
         {
           "icon": "palette",
@@ -169,10 +169,10 @@
       "same_as": "ed-light",
       "sources": [
         {
-          "icon": "paint-brush",
-          "library": "Font Awesome Free 5.15.4",
-          "license": "CC-BY-4.0",
-          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/paint-brush.svg"
+          "icon": "palette",
+          "library": "Phosphor",
+          "license": "MIT",
+          "url": "https://cdn.jsdelivr.net/npm/@phosphor-icons/core@2.1.1/assets/fill/palette-fill.svg"
         },
         {
           "icon": "palette",
@@ -504,9 +504,15 @@
           "library": "Font Awesome Free 5.15.4",
           "license": "CC-BY-4.0",
           "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/paperclip.svg"
+        },
+        {
+          "icon": "paperclip-24",
+          "library": "Primer Octicons",
+          "license": "MIT",
+          "url": "https://cdn.jsdelivr.net/npm/@primer/octicons@19.19.0/build/svg/paperclip-24.svg"
         }
       ],
-      "treatment": "adapted"
+      "treatment": "upstream"
     },
     "ed-solid": {
       "sources": [
@@ -515,6 +521,12 @@
           "library": "Font Awesome Free 5.15.4",
           "license": "CC-BY-4.0",
           "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/paperclip.svg"
+        },
+        {
+          "icon": "paperclip-24",
+          "library": "Primer Octicons",
+          "license": "MIT",
+          "url": "https://cdn.jsdelivr.net/npm/@primer/octicons@19.19.0/build/svg/paperclip-24.svg"
         }
       ],
       "treatment": "upstream"
@@ -527,9 +539,15 @@
           "library": "Font Awesome Free 5.15.4",
           "license": "CC-BY-4.0",
           "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/paperclip.svg"
+        },
+        {
+          "icon": "paperclip-24",
+          "library": "Primer Octicons",
+          "license": "MIT",
+          "url": "https://cdn.jsdelivr.net/npm/@primer/octicons@19.19.0/build/svg/paperclip-24.svg"
         }
       ],
-      "treatment": "adapted"
+      "treatment": "upstream"
     }
   },
   "back": {
@@ -606,6 +624,7 @@
       "treatment": "original"
     },
     "ed-tech": {
+      "same_as": "ed-light",
       "treatment": "original"
     }
   },
@@ -988,73 +1007,32 @@
   },
   "correlation-labels-hidden": {
     "ed-light": {
-      "sources": [
-        {
-          "icon": "font",
-          "library": "Font Awesome Free 5.15.4",
-          "license": "CC-BY-4.0",
-          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/font.svg"
-        }
-      ],
-      "treatment": "adapted"
+      "shared_with": "structure-labels-hidden",
+      "treatment": "original"
     },
     "ed-solid": {
-      "sources": [
-        {
-          "icon": "font",
-          "library": "Font Awesome Free 5.15.4",
-          "license": "CC-BY-4.0",
-          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/font.svg"
-        }
-      ],
-      "treatment": "adapted"
+      "shared_with": "structure-labels-hidden",
+      "treatment": "original"
     },
     "ed-tech": {
-      "sources": [
-        {
-          "icon": "font",
-          "library": "Font Awesome Free 5.15.4",
-          "license": "CC-BY-4.0",
-          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/font.svg"
-        }
-      ],
-      "treatment": "adapted"
+      "same_as": "ed-light",
+      "shared_with": "structure-labels-hidden",
+      "treatment": "original"
     }
   },
   "correlation-labels-shown": {
     "ed-light": {
-      "sources": [
-        {
-          "icon": "font",
-          "library": "Font Awesome Free 5.15.4",
-          "license": "CC-BY-4.0",
-          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/font.svg"
-        }
-      ],
-      "treatment": "adapted"
+      "shared_with": "aliases",
+      "treatment": "original"
     },
     "ed-solid": {
-      "sources": [
-        {
-          "icon": "font",
-          "library": "Font Awesome Free 5.15.4",
-          "license": "CC-BY-4.0",
-          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/font.svg"
-        }
-      ],
-      "treatment": "upstream"
+      "shared_with": "aliases",
+      "treatment": "original"
     },
     "ed-tech": {
       "same_as": "ed-light",
-      "sources": [
-        {
-          "icon": "font",
-          "library": "Font Awesome Free 5.15.4",
-          "license": "CC-BY-4.0",
-          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/font.svg"
-        }
-      ],
-      "treatment": "adapted"
+      "shared_with": "aliases",
+      "treatment": "original"
     }
   },
   "correlations-full": {
@@ -1129,6 +1107,7 @@
       "treatment": "adapted"
     },
     "ed-tech": {
+      "same_as": "ed-light",
       "sources": [
         {
           "icon": "highlighter",
@@ -1250,38 +1229,14 @@
   },
   "disable-an-item": {
     "ed-light": {
-      "sources": [
-        {
-          "icon": "toggle-off",
-          "library": "Font Awesome Free 5.15.4",
-          "license": "CC-BY-4.0",
-          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/toggle-off.svg"
-        }
-      ],
-      "treatment": "adapted"
+      "treatment": "original"
     },
     "ed-solid": {
-      "sources": [
-        {
-          "icon": "toggle-off",
-          "library": "Font Awesome Free 5.15.4",
-          "license": "CC-BY-4.0",
-          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/toggle-off.svg"
-        }
-      ],
-      "treatment": "upstream"
+      "treatment": "original"
     },
     "ed-tech": {
       "same_as": "ed-light",
-      "sources": [
-        {
-          "icon": "toggle-off",
-          "library": "Font Awesome Free 5.15.4",
-          "license": "CC-BY-4.0",
-          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/toggle-off.svg"
-        }
-      ],
-      "treatment": "adapted"
+      "treatment": "original"
     }
   },
   "disconnect-assistant": {
@@ -1442,38 +1397,14 @@
   },
   "enable-an-item": {
     "ed-light": {
-      "sources": [
-        {
-          "icon": "toggle-on",
-          "library": "Font Awesome Free 5.15.4",
-          "license": "CC-BY-4.0",
-          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/toggle-on.svg"
-        }
-      ],
-      "treatment": "adapted"
+      "treatment": "original"
     },
     "ed-solid": {
-      "sources": [
-        {
-          "icon": "toggle-on",
-          "library": "Font Awesome Free 5.15.4",
-          "license": "CC-BY-4.0",
-          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/toggle-on.svg"
-        }
-      ],
-      "treatment": "upstream"
+      "treatment": "original"
     },
     "ed-tech": {
       "same_as": "ed-light",
-      "sources": [
-        {
-          "icon": "toggle-on",
-          "library": "Font Awesome Free 5.15.4",
-          "license": "CC-BY-4.0",
-          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/toggle-on.svg"
-        }
-      ],
-      "treatment": "adapted"
+      "treatment": "original"
     }
   },
   "enjoying-easydiffraction": {
@@ -1574,6 +1505,7 @@
       "treatment": "original"
     },
     "ed-tech": {
+      "same_as": "ed-light",
       "treatment": "original"
     }
   },
@@ -1581,10 +1513,10 @@
     "ed-light": {
       "sources": [
         {
-          "icon": "magic",
-          "library": "Font Awesome Free 5.15.4",
-          "license": "CC-BY-4.0",
-          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/magic.svg"
+          "icon": "magic-wand",
+          "library": "Phosphor",
+          "license": "MIT",
+          "url": "https://cdn.jsdelivr.net/npm/@phosphor-icons/core@2.1.1/assets/fill/magic-wand-fill.svg"
         },
         {
           "icon": "magic-wand",
@@ -1598,10 +1530,10 @@
     "ed-solid": {
       "sources": [
         {
-          "icon": "magic",
-          "library": "Font Awesome Free 5.15.4",
-          "license": "CC-BY-4.0",
-          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/magic.svg"
+          "icon": "magic-wand",
+          "library": "Phosphor",
+          "license": "MIT",
+          "url": "https://cdn.jsdelivr.net/npm/@phosphor-icons/core@2.1.1/assets/fill/magic-wand-fill.svg"
         },
         {
           "icon": "magic-wand",
@@ -1616,10 +1548,10 @@
       "same_as": "ed-light",
       "sources": [
         {
-          "icon": "magic",
-          "library": "Font Awesome Free 5.15.4",
-          "license": "CC-BY-4.0",
-          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/magic.svg"
+          "icon": "magic-wand",
+          "library": "Phosphor",
+          "license": "MIT",
+          "url": "https://cdn.jsdelivr.net/npm/@phosphor-icons/core@2.1.1/assets/fill/magic-wand-fill.svg"
         },
         {
           "icon": "magic-wand",
@@ -1802,21 +1734,33 @@
     "ed-light": {
       "sources": [
         {
-          "icon": "object-group",
+          "icon": "list-alt",
           "library": "Font Awesome Free 5.15.4",
           "license": "CC-BY-4.0",
-          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/object-group.svg"
+          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/list-alt.svg"
+        },
+        {
+          "icon": "list-alt",
+          "library": "Font Awesome Free 5.15.4",
+          "license": "CC-BY-4.0",
+          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/regular/list-alt.svg"
         }
       ],
-      "treatment": "adapted"
+      "treatment": "upstream"
     },
     "ed-solid": {
       "sources": [
         {
-          "icon": "object-group",
+          "icon": "list-alt",
           "library": "Font Awesome Free 5.15.4",
           "license": "CC-BY-4.0",
-          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/object-group.svg"
+          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/list-alt.svg"
+        },
+        {
+          "icon": "list-alt",
+          "library": "Font Awesome Free 5.15.4",
+          "license": "CC-BY-4.0",
+          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/regular/list-alt.svg"
         }
       ],
       "treatment": "upstream"
@@ -1825,13 +1769,19 @@
       "same_as": "ed-light",
       "sources": [
         {
-          "icon": "object-group",
+          "icon": "list-alt",
           "library": "Font Awesome Free 5.15.4",
           "license": "CC-BY-4.0",
-          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/object-group.svg"
+          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/list-alt.svg"
+        },
+        {
+          "icon": "list-alt",
+          "library": "Font Awesome Free 5.15.4",
+          "license": "CC-BY-4.0",
+          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/regular/list-alt.svg"
         }
       ],
-      "treatment": "adapted"
+      "treatment": "upstream"
     }
   },
   "experiment-sets": {
@@ -1968,6 +1918,7 @@
       "treatment": "original"
     },
     "ed-tech": {
+      "same_as": "ed-light",
       "treatment": "original"
     }
   },
@@ -2324,9 +2275,9 @@
         },
         {
           "icon": "check-circle",
-          "library": "Font Awesome Free 5.15.4",
-          "license": "CC-BY-4.0",
-          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/regular/check-circle.svg"
+          "library": "Phosphor",
+          "license": "MIT",
+          "url": "https://github.com/phosphor-icons/core/blob/v2.1.1/assets/regular/check-circle.svg"
         }
       ],
       "treatment": "upstream"
@@ -2341,9 +2292,9 @@
         },
         {
           "icon": "check-circle",
-          "library": "Font Awesome Free 5.15.4",
-          "license": "CC-BY-4.0",
-          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/regular/check-circle.svg"
+          "library": "Phosphor",
+          "license": "MIT",
+          "url": "https://github.com/phosphor-icons/core/blob/v2.1.1/assets/regular/check-circle.svg"
         }
       ],
       "treatment": "upstream"
@@ -2359,9 +2310,9 @@
         },
         {
           "icon": "check-circle",
-          "library": "Font Awesome Free 5.15.4",
-          "license": "CC-BY-4.0",
-          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/regular/check-circle.svg"
+          "library": "Phosphor",
+          "license": "MIT",
+          "url": "https://github.com/phosphor-icons/core/blob/v2.1.1/assets/regular/check-circle.svg"
         }
       ],
       "treatment": "upstream"
@@ -2377,10 +2328,10 @@
           "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/times-circle.svg"
         },
         {
-          "icon": "times-circle",
-          "library": "Font Awesome Free 5.15.4",
-          "license": "CC-BY-4.0",
-          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/regular/times-circle.svg"
+          "icon": "x-circle",
+          "library": "Phosphor",
+          "license": "MIT",
+          "url": "https://github.com/phosphor-icons/core/blob/v2.1.1/assets/regular/x-circle.svg"
         }
       ],
       "treatment": "upstream"
@@ -2394,10 +2345,10 @@
           "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/times-circle.svg"
         },
         {
-          "icon": "times-circle",
-          "library": "Font Awesome Free 5.15.4",
-          "license": "CC-BY-4.0",
-          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/regular/times-circle.svg"
+          "icon": "x-circle",
+          "library": "Phosphor",
+          "license": "MIT",
+          "url": "https://github.com/phosphor-icons/core/blob/v2.1.1/assets/regular/x-circle.svg"
         }
       ],
       "treatment": "upstream"
@@ -2412,10 +2363,10 @@
           "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/times-circle.svg"
         },
         {
-          "icon": "times-circle",
-          "library": "Font Awesome Free 5.15.4",
-          "license": "CC-BY-4.0",
-          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/regular/times-circle.svg"
+          "icon": "x-circle",
+          "library": "Phosphor",
+          "license": "MIT",
+          "url": "https://github.com/phosphor-icons/core/blob/v2.1.1/assets/regular/x-circle.svg"
         }
       ],
       "treatment": "upstream"
@@ -2594,9 +2545,9 @@
         },
         {
           "icon": "flag",
-          "library": "Phosphor",
-          "license": "MIT",
-          "url": "https://github.com/phosphor-icons/core/blob/v2.1.1/assets/regular/flag.svg"
+          "library": "Font Awesome Free 5.15.4",
+          "license": "CC-BY-4.0",
+          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/regular/flag.svg"
         }
       ],
       "treatment": "upstream"
@@ -2611,9 +2562,9 @@
         },
         {
           "icon": "flag",
-          "library": "Phosphor",
-          "license": "MIT",
-          "url": "https://github.com/phosphor-icons/core/blob/v2.1.1/assets/regular/flag.svg"
+          "library": "Font Awesome Free 5.15.4",
+          "license": "CC-BY-4.0",
+          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/regular/flag.svg"
         }
       ],
       "treatment": "upstream"
@@ -2629,9 +2580,9 @@
         },
         {
           "icon": "flag",
-          "library": "Phosphor",
-          "license": "MIT",
-          "url": "https://github.com/phosphor-icons/core/blob/v2.1.1/assets/regular/flag.svg"
+          "library": "Font Awesome Free 5.15.4",
+          "license": "CC-BY-4.0",
+          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/regular/flag.svg"
         }
       ],
       "treatment": "upstream"
@@ -2731,10 +2682,10 @@
     "ed-light": {
       "sources": [
         {
-          "icon": "cut",
-          "library": "Font Awesome Free 5.15.4",
-          "license": "CC-BY-4.0",
-          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/cut.svg"
+          "icon": "scissors",
+          "library": "Phosphor",
+          "license": "MIT",
+          "url": "https://cdn.jsdelivr.net/npm/@phosphor-icons/core@2.1.1/assets/fill/scissors-fill.svg"
         },
         {
           "icon": "scissors",
@@ -2748,10 +2699,10 @@
     "ed-solid": {
       "sources": [
         {
-          "icon": "cut",
-          "library": "Font Awesome Free 5.15.4",
-          "license": "CC-BY-4.0",
-          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/cut.svg"
+          "icon": "scissors",
+          "library": "Phosphor",
+          "license": "MIT",
+          "url": "https://cdn.jsdelivr.net/npm/@phosphor-icons/core@2.1.1/assets/fill/scissors-fill.svg"
         },
         {
           "icon": "scissors",
@@ -2766,10 +2717,10 @@
       "same_as": "ed-light",
       "sources": [
         {
-          "icon": "cut",
-          "library": "Font Awesome Free 5.15.4",
-          "license": "CC-BY-4.0",
-          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/cut.svg"
+          "icon": "scissors",
+          "library": "Phosphor",
+          "license": "MIT",
+          "url": "https://cdn.jsdelivr.net/npm/@phosphor-icons/core@2.1.1/assets/fill/scissors-fill.svg"
         },
         {
           "icon": "scissors",
@@ -2785,10 +2736,10 @@
     "ed-light": {
       "sources": [
         {
-          "icon": "sliders-h",
-          "library": "Font Awesome Free 5.15.4",
-          "license": "CC-BY-4.0",
-          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/sliders-h.svg"
+          "icon": "sliders",
+          "library": "Phosphor",
+          "license": "MIT",
+          "url": "https://cdn.jsdelivr.net/npm/@phosphor-icons/core@2.1.1/assets/fill/sliders-fill.svg"
         },
         {
           "icon": "sliders",
@@ -2802,10 +2753,10 @@
     "ed-solid": {
       "sources": [
         {
-          "icon": "sliders-h",
-          "library": "Font Awesome Free 5.15.4",
-          "license": "CC-BY-4.0",
-          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/sliders-h.svg"
+          "icon": "sliders",
+          "library": "Phosphor",
+          "license": "MIT",
+          "url": "https://cdn.jsdelivr.net/npm/@phosphor-icons/core@2.1.1/assets/fill/sliders-fill.svg"
         },
         {
           "icon": "sliders",
@@ -2820,10 +2771,10 @@
       "same_as": "ed-light",
       "sources": [
         {
-          "icon": "sliders-h",
-          "library": "Font Awesome Free 5.15.4",
-          "license": "CC-BY-4.0",
-          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/sliders-h.svg"
+          "icon": "sliders",
+          "library": "Phosphor",
+          "license": "MIT",
+          "url": "https://cdn.jsdelivr.net/npm/@phosphor-icons/core@2.1.1/assets/fill/sliders-fill.svg"
         },
         {
           "icon": "sliders",
@@ -2923,10 +2874,10 @@
     "ed-light": {
       "sources": [
         {
-          "icon": "adjust",
-          "library": "Font Awesome Free 5.15.4",
-          "license": "CC-BY-4.0",
-          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/adjust.svg"
+          "icon": "circle-half",
+          "library": "Phosphor",
+          "license": "MIT",
+          "url": "https://cdn.jsdelivr.net/npm/@phosphor-icons/core@2.1.1/assets/fill/circle-half-fill.svg"
         },
         {
           "icon": "circle-half",
@@ -2940,10 +2891,10 @@
     "ed-solid": {
       "sources": [
         {
-          "icon": "adjust",
-          "library": "Font Awesome Free 5.15.4",
-          "license": "CC-BY-4.0",
-          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/adjust.svg"
+          "icon": "circle-half",
+          "library": "Phosphor",
+          "license": "MIT",
+          "url": "https://cdn.jsdelivr.net/npm/@phosphor-icons/core@2.1.1/assets/fill/circle-half-fill.svg"
         },
         {
           "icon": "circle-half",
@@ -2958,10 +2909,10 @@
       "same_as": "ed-light",
       "sources": [
         {
-          "icon": "adjust",
-          "library": "Font Awesome Free 5.15.4",
-          "license": "CC-BY-4.0",
-          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/adjust.svg"
+          "icon": "circle-half",
+          "library": "Phosphor",
+          "license": "MIT",
+          "url": "https://cdn.jsdelivr.net/npm/@phosphor-icons/core@2.1.1/assets/fill/circle-half-fill.svg"
         },
         {
           "icon": "circle-half",
@@ -2977,10 +2928,10 @@
     "ed-light": {
       "sources": [
         {
-          "icon": "desktop",
-          "library": "Font Awesome Free 5.15.4",
-          "license": "CC-BY-4.0",
-          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/desktop.svg"
+          "icon": "monitor",
+          "library": "Phosphor",
+          "license": "MIT",
+          "url": "https://cdn.jsdelivr.net/npm/@phosphor-icons/core@2.1.1/assets/fill/monitor-fill.svg"
         },
         {
           "icon": "monitor",
@@ -2994,10 +2945,10 @@
     "ed-solid": {
       "sources": [
         {
-          "icon": "desktop",
-          "library": "Font Awesome Free 5.15.4",
-          "license": "CC-BY-4.0",
-          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/desktop.svg"
+          "icon": "monitor",
+          "library": "Phosphor",
+          "license": "MIT",
+          "url": "https://cdn.jsdelivr.net/npm/@phosphor-icons/core@2.1.1/assets/fill/monitor-fill.svg"
         },
         {
           "icon": "monitor",
@@ -3012,10 +2963,10 @@
       "same_as": "ed-light",
       "sources": [
         {
-          "icon": "desktop",
-          "library": "Font Awesome Free 5.15.4",
-          "license": "CC-BY-4.0",
-          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/desktop.svg"
+          "icon": "monitor",
+          "library": "Phosphor",
+          "license": "MIT",
+          "url": "https://cdn.jsdelivr.net/npm/@phosphor-icons/core@2.1.1/assets/fill/monitor-fill.svg"
         },
         {
           "icon": "monitor",
@@ -3041,14 +2992,38 @@
   },
   "horizontal-resize": {
     "ed-light": {
-      "treatment": "original"
+      "sources": [
+        {
+          "icon": "exchange-alt",
+          "library": "Font Awesome Free 5.15.4",
+          "license": "CC-BY-4.0",
+          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/exchange-alt.svg"
+        }
+      ],
+      "treatment": "adapted"
     },
     "ed-solid": {
-      "treatment": "original"
+      "sources": [
+        {
+          "icon": "exchange-alt",
+          "library": "Font Awesome Free 5.15.4",
+          "license": "CC-BY-4.0",
+          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/exchange-alt.svg"
+        }
+      ],
+      "treatment": "upstream"
     },
     "ed-tech": {
       "same_as": "ed-light",
-      "treatment": "original"
+      "sources": [
+        {
+          "icon": "exchange-alt",
+          "library": "Font Awesome Free 5.15.4",
+          "license": "CC-BY-4.0",
+          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/exchange-alt.svg"
+        }
+      ],
+      "treatment": "adapted"
     }
   },
   "hover-details-hidden": {
@@ -3079,10 +3054,10 @@
     "ed-light": {
       "sources": [
         {
-          "icon": "quote-right",
-          "library": "Font Awesome Free 5.15.4",
-          "license": "CC-BY-4.0",
-          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/quote-right.svg"
+          "icon": "quotes",
+          "library": "Phosphor",
+          "license": "MIT",
+          "url": "https://cdn.jsdelivr.net/npm/@phosphor-icons/core@2.1.1/assets/fill/quotes-fill.svg"
         },
         {
           "icon": "quotes",
@@ -3096,10 +3071,10 @@
     "ed-solid": {
       "sources": [
         {
-          "icon": "quote-right",
-          "library": "Font Awesome Free 5.15.4",
-          "license": "CC-BY-4.0",
-          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/quote-right.svg"
+          "icon": "quotes",
+          "library": "Phosphor",
+          "license": "MIT",
+          "url": "https://cdn.jsdelivr.net/npm/@phosphor-icons/core@2.1.1/assets/fill/quotes-fill.svg"
         },
         {
           "icon": "quotes",
@@ -3114,10 +3089,10 @@
       "same_as": "ed-light",
       "sources": [
         {
-          "icon": "quote-right",
-          "library": "Font Awesome Free 5.15.4",
-          "license": "CC-BY-4.0",
-          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/quote-right.svg"
+          "icon": "quotes",
+          "library": "Phosphor",
+          "license": "MIT",
+          "url": "https://cdn.jsdelivr.net/npm/@phosphor-icons/core@2.1.1/assets/fill/quotes-fill.svg"
         },
         {
           "icon": "quotes",
@@ -3188,9 +3163,9 @@
       "sources": [
         {
           "icon": "microscope",
-          "library": "Font Awesome Free 5.15.4",
-          "license": "CC-BY-4.0",
-          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/microscope.svg"
+          "library": "Phosphor",
+          "license": "MIT",
+          "url": "https://cdn.jsdelivr.net/npm/@phosphor-icons/core@2.1.1/assets/fill/microscope-fill.svg"
         },
         {
           "icon": "microscope",
@@ -3205,9 +3180,9 @@
       "sources": [
         {
           "icon": "microscope",
-          "library": "Font Awesome Free 5.15.4",
-          "license": "CC-BY-4.0",
-          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/microscope.svg"
+          "library": "Phosphor",
+          "license": "MIT",
+          "url": "https://cdn.jsdelivr.net/npm/@phosphor-icons/core@2.1.1/assets/fill/microscope-fill.svg"
         },
         {
           "icon": "microscope",
@@ -3223,9 +3198,9 @@
       "sources": [
         {
           "icon": "microscope",
-          "library": "Font Awesome Free 5.15.4",
-          "license": "CC-BY-4.0",
-          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/microscope.svg"
+          "library": "Phosphor",
+          "license": "MIT",
+          "url": "https://cdn.jsdelivr.net/npm/@phosphor-icons/core@2.1.1/assets/fill/microscope-fill.svg"
         },
         {
           "icon": "microscope",
@@ -3253,10 +3228,10 @@
     "ed-light": {
       "sources": [
         {
-          "icon": "sliders-h",
-          "library": "Font Awesome Free 5.15.4",
-          "license": "CC-BY-4.0",
-          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/sliders-h.svg"
+          "icon": "app-window",
+          "library": "Phosphor",
+          "license": "MIT",
+          "url": "https://cdn.jsdelivr.net/npm/@phosphor-icons/core@2.1.1/assets/fill/app-window-fill.svg"
         },
         {
           "icon": "app-window",
@@ -3270,10 +3245,10 @@
     "ed-solid": {
       "sources": [
         {
-          "icon": "sliders-h",
-          "library": "Font Awesome Free 5.15.4",
-          "license": "CC-BY-4.0",
-          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/sliders-h.svg"
+          "icon": "app-window",
+          "library": "Phosphor",
+          "license": "MIT",
+          "url": "https://cdn.jsdelivr.net/npm/@phosphor-icons/core@2.1.1/assets/fill/app-window-fill.svg"
         },
         {
           "icon": "app-window",
@@ -3288,10 +3263,10 @@
       "same_as": "ed-light",
       "sources": [
         {
-          "icon": "sliders-h",
-          "library": "Font Awesome Free 5.15.4",
-          "license": "CC-BY-4.0",
-          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/sliders-h.svg"
+          "icon": "app-window",
+          "library": "Phosphor",
+          "license": "MIT",
+          "url": "https://cdn.jsdelivr.net/npm/@phosphor-icons/core@2.1.1/assets/fill/app-window-fill.svg"
         },
         {
           "icon": "app-window",
@@ -3307,10 +3282,10 @@
     "ed-light": {
       "sources": [
         {
-          "icon": "balance-scale",
-          "library": "Font Awesome Free 5.15.4",
-          "license": "CC-BY-4.0",
-          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/balance-scale.svg"
+          "icon": "scales",
+          "library": "Phosphor",
+          "license": "MIT",
+          "url": "https://cdn.jsdelivr.net/npm/@phosphor-icons/core@2.1.1/assets/fill/scales-fill.svg"
         },
         {
           "icon": "scales",
@@ -3324,10 +3299,10 @@
     "ed-solid": {
       "sources": [
         {
-          "icon": "balance-scale",
-          "library": "Font Awesome Free 5.15.4",
-          "license": "CC-BY-4.0",
-          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/balance-scale.svg"
+          "icon": "scales",
+          "library": "Phosphor",
+          "license": "MIT",
+          "url": "https://cdn.jsdelivr.net/npm/@phosphor-icons/core@2.1.1/assets/fill/scales-fill.svg"
         },
         {
           "icon": "scales",
@@ -3342,10 +3317,10 @@
       "same_as": "ed-light",
       "sources": [
         {
-          "icon": "balance-scale",
-          "library": "Font Awesome Free 5.15.4",
-          "license": "CC-BY-4.0",
-          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/balance-scale.svg"
+          "icon": "scales",
+          "library": "Phosphor",
+          "license": "MIT",
+          "url": "https://cdn.jsdelivr.net/npm/@phosphor-icons/core@2.1.1/assets/fill/scales-fill.svg"
         },
         {
           "icon": "scales",
@@ -3547,10 +3522,10 @@
     "ed-light": {
       "sources": [
         {
-          "icon": "project-diagram",
-          "library": "Font Awesome Free 5.15.4",
-          "license": "CC-BY-4.0",
-          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/project-diagram.svg"
+          "icon": "tree-structure",
+          "library": "Phosphor",
+          "license": "MIT",
+          "url": "https://cdn.jsdelivr.net/npm/@phosphor-icons/core@2.1.1/assets/fill/tree-structure-fill.svg"
         },
         {
           "icon": "tree-structure",
@@ -3564,10 +3539,10 @@
     "ed-solid": {
       "sources": [
         {
-          "icon": "project-diagram",
-          "library": "Font Awesome Free 5.15.4",
-          "license": "CC-BY-4.0",
-          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/project-diagram.svg"
+          "icon": "tree-structure",
+          "library": "Phosphor",
+          "license": "MIT",
+          "url": "https://cdn.jsdelivr.net/npm/@phosphor-icons/core@2.1.1/assets/fill/tree-structure-fill.svg"
         },
         {
           "icon": "tree-structure",
@@ -3582,10 +3557,10 @@
       "same_as": "ed-light",
       "sources": [
         {
-          "icon": "project-diagram",
-          "library": "Font Awesome Free 5.15.4",
-          "license": "CC-BY-4.0",
-          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/project-diagram.svg"
+          "icon": "tree-structure",
+          "library": "Phosphor",
+          "license": "MIT",
+          "url": "https://cdn.jsdelivr.net/npm/@phosphor-icons/core@2.1.1/assets/fill/tree-structure-fill.svg"
         },
         {
           "icon": "tree-structure",
@@ -4156,7 +4131,7 @@
           "url": "https://github.com/phosphor-icons/core/blob/v2.1.1/assets/regular/funnel.svg"
         }
       ],
-      "treatment": "upstream"
+      "treatment": "adapted"
     },
     "ed-tech": {
       "same_as": "ed-light",
@@ -4329,14 +4304,38 @@
   },
   "outdated-fit-result": {
     "ed-light": {
-      "treatment": "original"
+      "sources": [
+        {
+          "icon": "history",
+          "library": "Font Awesome Free 5.15.4",
+          "license": "CC-BY-4.0",
+          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/history.svg"
+        }
+      ],
+      "treatment": "adapted"
     },
     "ed-solid": {
-      "treatment": "original"
+      "sources": [
+        {
+          "icon": "history",
+          "library": "Font Awesome Free 5.15.4",
+          "license": "CC-BY-4.0",
+          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/history.svg"
+        }
+      ],
+      "treatment": "upstream"
     },
     "ed-tech": {
       "same_as": "ed-light",
-      "treatment": "original"
+      "sources": [
+        {
+          "icon": "history",
+          "library": "Font Awesome Free 5.15.4",
+          "license": "CC-BY-4.0",
+          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/history.svg"
+        }
+      ],
+      "treatment": "adapted"
     }
   },
   "pan-chart": {
@@ -4377,13 +4376,16 @@
   },
   "parallel-projection": {
     "ed-light": {
+      "shared_with": "cell",
       "treatment": "original"
     },
     "ed-solid": {
+      "shared_with": "cell",
       "treatment": "original"
     },
     "ed-tech": {
       "same_as": "ed-light",
+      "shared_with": "cell",
       "treatment": "original"
     }
   },
@@ -4463,10 +4465,10 @@
     "ed-light": {
       "sources": [
         {
-          "icon": "tachometer-alt",
-          "library": "Font Awesome Free 5.15.4",
-          "license": "CC-BY-4.0",
-          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/tachometer-alt.svg"
+          "icon": "speedometer",
+          "library": "Phosphor",
+          "license": "MIT",
+          "url": "https://cdn.jsdelivr.net/npm/@phosphor-icons/core@2.1.1/assets/fill/speedometer-fill.svg"
         },
         {
           "icon": "speedometer",
@@ -4480,10 +4482,10 @@
     "ed-solid": {
       "sources": [
         {
-          "icon": "tachometer-alt",
-          "library": "Font Awesome Free 5.15.4",
-          "license": "CC-BY-4.0",
-          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/tachometer-alt.svg"
+          "icon": "speedometer",
+          "library": "Phosphor",
+          "license": "MIT",
+          "url": "https://cdn.jsdelivr.net/npm/@phosphor-icons/core@2.1.1/assets/fill/speedometer-fill.svg"
         },
         {
           "icon": "speedometer",
@@ -4498,10 +4500,10 @@
       "same_as": "ed-light",
       "sources": [
         {
-          "icon": "tachometer-alt",
-          "library": "Font Awesome Free 5.15.4",
-          "license": "CC-BY-4.0",
-          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/tachometer-alt.svg"
+          "icon": "speedometer",
+          "library": "Phosphor",
+          "license": "MIT",
+          "url": "https://cdn.jsdelivr.net/npm/@phosphor-icons/core@2.1.1/assets/fill/speedometer-fill.svg"
         },
         {
           "icon": "speedometer",
@@ -4629,6 +4631,7 @@
       "treatment": "original"
     },
     "ed-tech": {
+      "same_as": "ed-light",
       "treatment": "original"
     }
   },
@@ -4685,35 +4688,53 @@
       "sources": [
         {
           "icon": "compass",
-          "library": "Font Awesome Free",
+          "library": "Font Awesome Free 5.15.4",
           "license": "CC-BY-4.0",
           "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/compass.svg"
+        },
+        {
+          "icon": "compass",
+          "library": "Font Awesome Free 5.15.4",
+          "license": "CC-BY-4.0",
+          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/regular/compass.svg"
         }
       ],
-      "treatment": "adapted"
+      "treatment": "upstream"
     },
     "ed-solid": {
       "sources": [
         {
           "icon": "compass",
-          "library": "Font Awesome Free",
+          "library": "Font Awesome Free 5.15.4",
           "license": "CC-BY-4.0",
           "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/compass.svg"
+        },
+        {
+          "icon": "compass",
+          "library": "Font Awesome Free 5.15.4",
+          "license": "CC-BY-4.0",
+          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/regular/compass.svg"
         }
       ],
-      "treatment": "adapted"
+      "treatment": "upstream"
     },
     "ed-tech": {
       "same_as": "ed-light",
       "sources": [
         {
           "icon": "compass",
-          "library": "Font Awesome Free",
+          "library": "Font Awesome Free 5.15.4",
           "license": "CC-BY-4.0",
           "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/compass.svg"
+        },
+        {
+          "icon": "compass",
+          "library": "Font Awesome Free 5.15.4",
+          "license": "CC-BY-4.0",
+          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/regular/compass.svg"
         }
       ],
-      "treatment": "adapted"
+      "treatment": "upstream"
     }
   },
   "previous-experiment": {
@@ -4858,6 +4879,12 @@
     "ed-light": {
       "sources": [
         {
+          "icon": "folder-clock",
+          "library": "Material Design Icons",
+          "license": "Apache-2.0",
+          "url": "https://github.com/Templarian/MaterialDesign-SVG/blob/v7.4.47/svg/folder-clock.svg"
+        },
+        {
           "icon": "folder-clock-outline",
           "library": "Material Design Icons",
           "license": "Apache-2.0",
@@ -4868,6 +4895,12 @@
     },
     "ed-solid": {
       "sources": [
+        {
+          "icon": "folder-clock",
+          "library": "Material Design Icons",
+          "license": "Apache-2.0",
+          "url": "https://github.com/Templarian/MaterialDesign-SVG/blob/v7.4.47/svg/folder-clock.svg"
+        },
         {
           "icon": "folder-clock-outline",
           "library": "Material Design Icons",
@@ -4880,6 +4913,12 @@
     "ed-tech": {
       "same_as": "ed-light",
       "sources": [
+        {
+          "icon": "folder-clock",
+          "library": "Material Design Icons",
+          "license": "Apache-2.0",
+          "url": "https://github.com/Templarian/MaterialDesign-SVG/blob/v7.4.47/svg/folder-clock.svg"
+        },
         {
           "icon": "folder-clock-outline",
           "library": "Material Design Icons",
@@ -4952,15 +4991,9 @@
           "library": "Font Awesome Free 5.15.4",
           "license": "CC-BY-4.0",
           "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/clipboard-list.svg"
-        },
-        {
-          "icon": "clipboard-text",
-          "library": "Phosphor",
-          "license": "MIT",
-          "url": "https://github.com/phosphor-icons/core/blob/v2.1.1/assets/regular/clipboard-text.svg"
         }
       ],
-      "treatment": "upstream"
+      "treatment": "adapted"
     },
     "ed-solid": {
       "sources": [
@@ -4969,12 +5002,6 @@
           "library": "Font Awesome Free 5.15.4",
           "license": "CC-BY-4.0",
           "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/clipboard-list.svg"
-        },
-        {
-          "icon": "clipboard-text",
-          "library": "Phosphor",
-          "license": "MIT",
-          "url": "https://github.com/phosphor-icons/core/blob/v2.1.1/assets/regular/clipboard-text.svg"
         }
       ],
       "treatment": "upstream"
@@ -4987,36 +5014,30 @@
           "library": "Font Awesome Free 5.15.4",
           "license": "CC-BY-4.0",
           "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/clipboard-list.svg"
-        },
-        {
-          "icon": "clipboard-text",
-          "library": "Phosphor",
-          "license": "MIT",
-          "url": "https://github.com/phosphor-icons/core/blob/v2.1.1/assets/regular/clipboard-text.svg"
         }
       ],
-      "treatment": "upstream"
+      "treatment": "adapted"
     }
   },
   "retry": {
     "ed-light": {
       "sources": [
         {
-          "icon": "arrow-clockwise",
-          "library": "Phosphor",
-          "license": "MIT",
-          "url": "https://github.com/phosphor-icons/core/blob/v2.1.1/assets/regular/arrow-clockwise.svg"
+          "icon": "redo",
+          "library": "Font Awesome Free 5.15.4",
+          "license": "CC-BY-4.0",
+          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/redo.svg"
         }
       ],
-      "treatment": "upstream"
+      "treatment": "adapted"
     },
     "ed-solid": {
       "sources": [
         {
-          "icon": "arrow-clockwise",
-          "library": "Phosphor",
-          "license": "MIT",
-          "url": "https://cdn.jsdelivr.net/npm/@phosphor-icons/core@2.1.1/assets/fill/arrow-clockwise-fill.svg"
+          "icon": "redo",
+          "library": "Font Awesome Free 5.15.4",
+          "license": "CC-BY-4.0",
+          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/redo.svg"
         }
       ],
       "treatment": "upstream"
@@ -5025,13 +5046,13 @@
       "same_as": "ed-light",
       "sources": [
         {
-          "icon": "arrow-clockwise",
-          "library": "Phosphor",
-          "license": "MIT",
-          "url": "https://github.com/phosphor-icons/core/blob/v2.1.1/assets/regular/arrow-clockwise.svg"
+          "icon": "redo",
+          "library": "Font Awesome Free 5.15.4",
+          "license": "CC-BY-4.0",
+          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/redo.svg"
         }
       ],
-      "treatment": "upstream"
+      "treatment": "adapted"
     }
   },
   "save": {
@@ -5180,38 +5201,59 @@
   },
   "scan-extraction-rules": {
     "ed-light": {
+      "shared_with": "observed-reflections",
       "sources": [
         {
           "icon": "filter",
           "library": "Font Awesome Free 5.15.4",
           "license": "CC-BY-4.0",
           "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/filter.svg"
-        }
-      ],
-      "treatment": "adapted"
-    },
-    "ed-solid": {
-      "sources": [
+        },
         {
-          "icon": "filter",
-          "library": "Font Awesome Free 5.15.4",
-          "license": "CC-BY-4.0",
-          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/filter.svg"
+          "icon": "funnel",
+          "library": "Phosphor",
+          "license": "MIT",
+          "url": "https://github.com/phosphor-icons/core/blob/v2.1.1/assets/regular/funnel.svg"
         }
       ],
       "treatment": "upstream"
     },
-    "ed-tech": {
-      "same_as": "ed-light",
+    "ed-solid": {
+      "shared_with": "observed-reflections",
       "sources": [
         {
           "icon": "filter",
           "library": "Font Awesome Free 5.15.4",
           "license": "CC-BY-4.0",
           "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/filter.svg"
+        },
+        {
+          "icon": "funnel",
+          "library": "Phosphor",
+          "license": "MIT",
+          "url": "https://github.com/phosphor-icons/core/blob/v2.1.1/assets/regular/funnel.svg"
         }
       ],
       "treatment": "adapted"
+    },
+    "ed-tech": {
+      "same_as": "ed-light",
+      "shared_with": "observed-reflections",
+      "sources": [
+        {
+          "icon": "filter",
+          "library": "Font Awesome Free 5.15.4",
+          "license": "CC-BY-4.0",
+          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/filter.svg"
+        },
+        {
+          "icon": "funnel",
+          "library": "Phosphor",
+          "license": "MIT",
+          "url": "https://github.com/phosphor-icons/core/blob/v2.1.1/assets/regular/funnel.svg"
+        }
+      ],
+      "treatment": "upstream"
     }
   },
   "scattering-lengths": {
@@ -5637,16 +5679,10 @@
     "ed-light": {
       "sources": [
         {
-          "icon": "rocket",
-          "library": "Font Awesome Free 5.15.4",
-          "license": "CC-BY-4.0",
-          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/rocket.svg"
-        },
-        {
-          "icon": "rocket",
-          "library": "Phosphor",
+          "icon": "rocket-24",
+          "library": "Primer Octicons",
           "license": "MIT",
-          "url": "https://github.com/phosphor-icons/core/blob/v2.1.1/assets/regular/rocket.svg"
+          "url": "https://cdn.jsdelivr.net/npm/@primer/octicons@19.19.0/build/svg/rocket-24.svg"
         }
       ],
       "treatment": "upstream"
@@ -5654,34 +5690,22 @@
     "ed-solid": {
       "sources": [
         {
-          "icon": "rocket",
-          "library": "Font Awesome Free 5.15.4",
-          "license": "CC-BY-4.0",
-          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/rocket.svg"
-        },
-        {
-          "icon": "rocket",
-          "library": "Phosphor",
+          "icon": "rocket-24",
+          "library": "Primer Octicons",
           "license": "MIT",
-          "url": "https://github.com/phosphor-icons/core/blob/v2.1.1/assets/regular/rocket.svg"
+          "url": "https://cdn.jsdelivr.net/npm/@primer/octicons@19.19.0/build/svg/rocket-24.svg"
         }
       ],
-      "treatment": "upstream"
+      "treatment": "adapted"
     },
     "ed-tech": {
       "same_as": "ed-light",
       "sources": [
         {
-          "icon": "rocket",
-          "library": "Font Awesome Free 5.15.4",
-          "license": "CC-BY-4.0",
-          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/rocket.svg"
-        },
-        {
-          "icon": "rocket",
-          "library": "Phosphor",
+          "icon": "rocket-24",
+          "library": "Primer Octicons",
           "license": "MIT",
-          "url": "https://github.com/phosphor-icons/core/blob/v2.1.1/assets/regular/rocket.svg"
+          "url": "https://cdn.jsdelivr.net/npm/@primer/octicons@19.19.0/build/svg/rocket-24.svg"
         }
       ],
       "treatment": "upstream"
@@ -5899,15 +5923,9 @@
           "library": "Font Awesome Free 5.15.4",
           "license": "CC-BY-4.0",
           "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/life-ring.svg"
-        },
-        {
-          "icon": "life-ring",
-          "library": "Font Awesome Free 5.15.4",
-          "license": "CC-BY-4.0",
-          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/regular/life-ring.svg"
         }
       ],
-      "treatment": "upstream"
+      "treatment": "adapted"
     },
     "ed-solid": {
       "sources": [
@@ -5916,12 +5934,6 @@
           "library": "Font Awesome Free 5.15.4",
           "license": "CC-BY-4.0",
           "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/life-ring.svg"
-        },
-        {
-          "icon": "life-ring",
-          "library": "Font Awesome Free 5.15.4",
-          "license": "CC-BY-4.0",
-          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/regular/life-ring.svg"
         }
       ],
       "treatment": "upstream"
@@ -5934,31 +5946,19 @@
           "library": "Font Awesome Free 5.15.4",
           "license": "CC-BY-4.0",
           "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/life-ring.svg"
-        },
-        {
-          "icon": "life-ring",
-          "library": "Font Awesome Free 5.15.4",
-          "license": "CC-BY-4.0",
-          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/regular/life-ring.svg"
         }
       ],
-      "treatment": "upstream"
+      "treatment": "adapted"
     }
   },
   "text": {
     "ed-light": {
       "sources": [
         {
-          "icon": "file-alt",
-          "library": "Font Awesome Free 5.15.4",
-          "license": "CC-BY-4.0",
-          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/file-alt.svg"
-        },
-        {
-          "icon": "file-alt",
-          "library": "Font Awesome Free 5.15.4",
-          "license": "CC-BY-4.0",
-          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/regular/file-alt.svg"
+          "icon": "file-text",
+          "library": "Lucide",
+          "license": "ISC and MIT",
+          "url": "https://cdn.jsdelivr.net/npm/lucide-static@0.468.0/icons/file-text.svg"
         }
       ],
       "treatment": "upstream"
@@ -5966,34 +5966,22 @@
     "ed-solid": {
       "sources": [
         {
-          "icon": "file-alt",
-          "library": "Font Awesome Free 5.15.4",
-          "license": "CC-BY-4.0",
-          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/file-alt.svg"
-        },
-        {
-          "icon": "file-alt",
-          "library": "Font Awesome Free 5.15.4",
-          "license": "CC-BY-4.0",
-          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/regular/file-alt.svg"
+          "icon": "file-text",
+          "library": "Lucide",
+          "license": "ISC and MIT",
+          "url": "https://cdn.jsdelivr.net/npm/lucide-static@0.468.0/icons/file-text.svg"
         }
       ],
-      "treatment": "upstream"
+      "treatment": "adapted"
     },
     "ed-tech": {
       "same_as": "ed-light",
       "sources": [
         {
-          "icon": "file-alt",
-          "library": "Font Awesome Free 5.15.4",
-          "license": "CC-BY-4.0",
-          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/file-alt.svg"
-        },
-        {
-          "icon": "file-alt",
-          "library": "Font Awesome Free 5.15.4",
-          "license": "CC-BY-4.0",
-          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/regular/file-alt.svg"
+          "icon": "file-text",
+          "library": "Lucide",
+          "license": "ISC and MIT",
+          "url": "https://cdn.jsdelivr.net/npm/lucide-static@0.468.0/icons/file-text.svg"
         }
       ],
       "treatment": "upstream"
@@ -6307,15 +6295,9 @@
           "library": "Font Awesome Free 5.15.4",
           "license": "CC-BY-4.0",
           "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/graduation-cap.svg"
-        },
-        {
-          "icon": "graduation-cap",
-          "library": "Phosphor",
-          "license": "MIT",
-          "url": "https://github.com/phosphor-icons/core/blob/v2.1.1/assets/regular/graduation-cap.svg"
         }
       ],
-      "treatment": "upstream"
+      "treatment": "adapted"
     },
     "ed-solid": {
       "sources": [
@@ -6324,12 +6306,6 @@
           "library": "Font Awesome Free 5.15.4",
           "license": "CC-BY-4.0",
           "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/graduation-cap.svg"
-        },
-        {
-          "icon": "graduation-cap",
-          "library": "Phosphor",
-          "license": "MIT",
-          "url": "https://github.com/phosphor-icons/core/blob/v2.1.1/assets/regular/graduation-cap.svg"
         }
       ],
       "treatment": "upstream"
@@ -6342,15 +6318,9 @@
           "library": "Font Awesome Free 5.15.4",
           "license": "CC-BY-4.0",
           "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/graduation-cap.svg"
-        },
-        {
-          "icon": "graduation-cap",
-          "library": "Phosphor",
-          "license": "MIT",
-          "url": "https://github.com/phosphor-icons/core/blob/v2.1.1/assets/regular/graduation-cap.svg"
         }
       ],
-      "treatment": "upstream"
+      "treatment": "adapted"
     }
   },
   "uncertainty": {

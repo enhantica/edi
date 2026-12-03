@@ -1,4 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
   <title>Polyhedra</title>
-  <g transform="translate(-0.6 -0.705) scale(1.05)"><path d="M12 3 21 17l-9 4-9-4Zm-.75 2.9L5.35 16l5.9-2.65Zm1.5 9.15v3.9l5.45-2.1Zm-5.55 1.8 4.05 2.02v-3.85Z" fill="currentColor" fill-rule="evenodd"/></g>
+  <g transform="translate(-2.7273 -3.3409) scale(1.2273)">
+  <path d="M11.31 4.65V12.205L4.75 15.555ZM12.69 4.65 19.25 15.555 12.69 12.205ZM4.9 17.395 11.31 13.395V20.35ZM12.69 13.395 19.1 17.395 12.69 20.35Z" fill="currentColor" fill-rule="evenodd"/>
+  </g>
 </svg>

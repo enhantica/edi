@@ -585,7 +585,11 @@ def _check_icons(config_data: dict) -> None:
     used -= explicit
     for icons in extra['interface_icons'].values():
         for icon in icons:
-            if not icon.startswith(('simple/', 'fontawesome/brands/')):
+            if icon.startswith(('simple/', 'fontawesome/brands/')):
+                continue
+            if '/' in icon and not icon.startswith('fa5/'):
+                explicit.add(icon)
+            else:
                 used.add(icon.removeprefix('fa5/'))
     sources = [
         *(ROOT / 'surfaces/docs').rglob('*.md'),

@@ -57,7 +57,7 @@ SideBarGroup {
     }
     last: SideBarGroups.isLast(group)
     title: extrasPart && model.extrasTitle !== "" ? model.extrasTitle : model.isLoop ? `${model.title} (${model.itemCount})` : model.title
-    icon: model.icon
+    icon: ParameterNames.categoryIcon(categoryId, model.icon)
 
     // The title says what the group is, so its sentence shows at level All only (edi ADR-0076).
     EaElements.ToolTip {

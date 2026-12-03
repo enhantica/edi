@@ -511,9 +511,11 @@ Item {
     EaElements.Label {
         id: labelIcon
         visible: false
-        font.family: EaStyle.Fonts.iconsFamily
+        readonly property var resolvedIcon: EaStyle.Fonts.icon("ed:experiment")
+        font.family: resolvedIcon.family
+        font.styleName: resolvedIcon.style
         font.pixelSize: chart.em
-        text: "microscope"
+        text: resolvedIcon.text
     }
     FontMetrics {
         id: labelBold
@@ -855,7 +857,7 @@ Item {
             ChartToolButton {
                 objectName: "scanView.stacked.toolbar.legend"
                 visible: chart.mode === "stacked"
-                fontIcon: "ed:legend-shown"
+                fontIcon: checked ? "ed:legend-shown" : "ed:legend-hidden"
                 toolTip: Preferences.scanStackedLegendShown ? qsTr("Hide legend") : qsTr("Show legend")
                 checked: Preferences.scanStackedLegendShown
                 onClicked: ApplicationInfo.scanToggle(0)
@@ -867,7 +869,7 @@ Item {
                 // On Map in the More popup; band edges, the included range and the highlight in the row (the owner,
                 // 2026-11-17).
                 toolbarInMore: chart.mode === "map"
-                fontIcon: "ed:hover-details-shown"
+                fontIcon: checked ? "ed:hover-details-shown" : "ed:hover-details-hidden"
                 toolTip: qsTr("Show coordinates tooltip on hover")
                 checked: Preferences.patternHoverShown
                 onClicked: ApplicationInfo.scanToggle(1)
@@ -875,7 +877,7 @@ Item {
             ChartToolButton {
                 objectName: "scanView.map.toolbar.smooth"
                 visible: chart.mode === "map"
-                fontIcon: "water"
+                fontIcon: checked ? "ed:map" : "ed:map-unsmoothed"
                 toolTip: Preferences.scanMapSmooth ? qsTr("Bands blend into each other at their edges: click for hard edges") : qsTr("Hard edges between the bands: click to blend them at their edges")
                 checked: Preferences.scanMapSmooth
                 onClicked: ApplicationInfo.scanToggle(3)
@@ -884,7 +886,7 @@ Item {
             // switch together (the owner, 2026-10-22).
             ChartToolButton {
                 objectName: "scanView." + chart.mode + ".toolbar.includedRange"
-                fontIcon: "ed:eraser"
+                fontIcon: checked ? "ed:eraser" : "ed:full-range"
                 toolTip: qsTr("Show only the included range")
                 checked: Preferences.chartIncludedOnly
                 onClicked: ApplicationInfo.scanToggle(4)
@@ -894,7 +896,7 @@ Item {
             ChartToolButton {
                 objectName: "scanView." + chart.mode + ".toolbar.subtractBackground"
                 available: chart.scan !== null && chart.scan.backgroundAvailable
-                fontIcon: "ed:pattern"
+                fontIcon: checked ? "ed:background-subtracted" : "ed:background"
                 toolTip: available ? qsTr("Subtract each pattern's background") : qsTr("Subtract the background: no shown pattern has a background set")
                 checked: Preferences.chartSubtractBackground && available
                 onClicked: ApplicationInfo.scanToggle(5)
@@ -903,7 +905,7 @@ Item {
             // setting single-crystal Stacked uses too.
             ChartToolButton {
                 objectName: "scanView." + chart.mode + ".toolbar.highlight"
-                fontIcon: "ed:curve-highlight-on"
+                fontIcon: checked ? "ed:curve-highlight-on" : "ed:curve-highlight-off"
                 toolTip: qsTr("Highlight the selected dataset")
                 checked: Preferences.chartHighlightSelected
                 onClicked: ApplicationInfo.scanToggle(6)

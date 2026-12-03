@@ -78,7 +78,7 @@ Item {
     ChartToolButton {
         objectName: "structure.toolbar.labels"
         visible: toolbar.features && toolbar.controller !== null && toolbar.controller.hasSites
-        fontIcon: "ed:aliases"
+        fontIcon: checked ? "ed:aliases" : "ed:structure-labels-hidden"
         toolTip: qsTr("Labels")
         checked: toolbar.options !== null && toolbar.options.showLabels
         onClicked: toolbar.options.showLabels = !toolbar.options.showLabels
@@ -86,7 +86,7 @@ Item {
     ChartToolButton {
         objectName: "structure.toolbar.bonds"
         visible: toolbar.features && toolbar.controller !== null && toolbar.controller.hasSites && toolbar.controller.hasBonds
-        fontIcon: "ed:link-or-open-a-url"
+        fontIcon: checked ? "ed:bonds" : "ed:structure-bonds-hidden"
         toolTip: qsTr("Bonds")
         checked: toolbar.options !== null && toolbar.options.bonds
         onClicked: toolbar.options.bonds = !toolbar.options.bonds
@@ -95,7 +95,7 @@ Item {
     ChartToolButton {
         objectName: "structure.toolbar.polyhedra"
         visible: toolbar.features && toolbar.controller !== null && toolbar.controller.hasSites && toolbar.controller.hasBonds
-        fontIcon: "dice-d20"
+        fontIcon: checked ? "ed:polyhedra" : "ed:polyhedra-hidden"
         toolTip: qsTr("Polyhedra")
         checked: toolbar.options !== null && toolbar.options.polyhedra
         onClicked: toolbar.options.polyhedra = !toolbar.options.polyhedra
@@ -103,7 +103,7 @@ Item {
     ChartToolButton {
         objectName: "structure.toolbar.cell"
         visible: toolbar.features
-        fontIcon: "vector-square"
+        fontIcon: checked ? "ed:cell" : "ed:unit-cell-hidden"
         toolTip: qsTr("Cell")
         checked: toolbar.options !== null && toolbar.options.cell
         onClicked: toolbar.options.cell = !toolbar.options.cell
@@ -111,7 +111,7 @@ Item {
     ChartToolButton {
         objectName: "structure.toolbar.moments"
         visible: toolbar.features && toolbar.controller !== null && toolbar.controller.hasMoments
-        fontIcon: "long-arrow-alt-up"
+        fontIcon: checked ? "ed:magnetic-moments" : "ed:magnetic-moments-hidden"
         toolTip: Session.categoryTitle("atom_site_moment")
         checked: toolbar.options !== null && toolbar.options.showMoments
         onClicked: toolbar.options.showMoments = !toolbar.options.showMoments
@@ -119,7 +119,7 @@ Item {
     ChartToolButton {
         objectName: "structure.toolbar.axes"
         visible: toolbar.features
-        fontIcon: "ed:magnetic-moments"
+        fontIcon: checked ? "ed:coordinate-axes-shown" : "ed:coordinate-axes-hidden"
         toolTip: qsTr("Axes")
         checked: toolbar.options !== null && toolbar.options.axes
         onClicked: toolbar.options.axes = !toolbar.options.axes
@@ -130,7 +130,7 @@ Item {
     }
     ChartToolButton {
         objectName: "structure.toolbar.projection"
-        fontIcon: "ed:cell"
+        fontIcon: toolbar.controller && toolbar.controller.projection === "perspective" ? "ed:perspective-projection" : "ed:cell"
         toolTip: toolbar.controller && toolbar.controller.projection === "perspective" ? qsTr("Perspective view") : qsTr("Parallel (orthographic) view")
         onClicked: toolbar.controller.toggleProjection()
     }

@@ -662,7 +662,7 @@ AppDialog {
             EaElements.Button {
                 id: retry
                 objectName: "onlineLoad.retry"
-                fontIcon: "ed:redo"
+                fontIcon: "ed:retry"
                 visible: dialog.search.chunkError !== ""
                 text: qsTr("Retry")
                 onClicked: dialog.search.loadMore()

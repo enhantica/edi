@@ -1,5 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
   <title>Sidebar width</title>
-  <g transform="translate(-1.2955 -1.2955) scale(1.108)"><path d="M4.15 8.65h15.7M19.85 15.35H4.15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M16 5.3 20.2 8.65 16 12Zm-8 6.7-4.2 3.35L8 18.7Z" fill="currentColor" fill-rule="evenodd"/></g>
+  <g transform="translate(0.3 0.3) scale(0.975)">
+  <g transform="translate(2 2) scale(0.0390625)" >
+  <path d="M0 168v-16c0-13.255 10.745-24 24-24h360V80c0-21.367 25.899-32.042 40.971-16.971l80 80c9.372 9.373 9.372 24.569 0 33.941l-80 80C409.956 271.982 384 261.456 384 240v-48H24c-13.255 0-24-10.745-24-24zm488 152H128v-48c0-21.314-25.862-32.08-40.971-16.971l-80 80c-9.372 9.373-9.372 24.569 0 33.941l80 80C102.057 463.997 128 453.437 128 432v-48h360c13.255 0 24-10.745 24-24v-16c0-13.255-10.745-24-24-24z" />
+  </g>
+  </g>
 </svg>

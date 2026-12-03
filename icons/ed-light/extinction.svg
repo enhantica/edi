@@ -1,4 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
   <title>Extinction</title>
-  <g transform="translate(-0.71739 -1.4592) scale(1.0598)"><path d="M3.45 19.5h17.1M6.6 19.5V6.0m5.4 13.5v-8.2m5.6 8.2v-3.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></g>
+  <g transform="translate(0.061224 -0.038265) scale(0.9949)">
+  <g transform="translate(-0.71739 -1.4592) scale(1.0598)">
+  <path d="M3.45 19.5h17.1M6.6 19.5V6.0m5.4 13.5v-8.2m5.6 8.2v-3.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  </g>
 </svg>

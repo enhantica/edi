@@ -1,5 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
   <title>Send</title>
-  <g transform="translate(0.1875 0.1875) scale(0.98437)"><path d="M3.05 13.0 20.85 3.45 17.7 20.55 3.05 13Zm6.15 3.1v4.36l4.08-2.55" fill="none" stroke="currentColor" stroke-width="1.38" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M8.1 15.1 17.9 7.2 10.55 16.65Z" fill="currentColor" fill-rule="evenodd"/></g>
+  <g transform="translate(0.42857 0.42857) scale(0.96429)">
+  <path d="M3.05 13.0 20.85 3.45 17.7 20.55 3.05 13Zm6.15 3.1v4.36l4.08-2.55" fill="none" stroke="currentColor" stroke-width="1.78" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M8.1 15.1 17.9 7.2 10.55 16.65Z" fill="currentColor" fill-rule="evenodd"/>
+  </g>
 </svg>

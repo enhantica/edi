@@ -25,6 +25,8 @@ that lookup stays the same. Rebuild the app to embed the new fonts. Run
 
 Add a new icon by adding its SVG to all three families and appending an unused
 codepoint to `glyphs.json`. Keep published codepoints when changing drawings.
+For a role that shares an icon, set its `same_as` to the canonical name in
+`glyphs.json`. Both codepoints will then use the same SVG in every family.
 Use a 24 px viewBox and a single foreground colour. The build expands strokes
 and clip paths into monochrome contours. The assistant spinner font keeps its
 arc. The app's animated SVG remains available for its working indicator.

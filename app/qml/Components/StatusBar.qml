@@ -357,7 +357,7 @@ EaElements.StatusBar {
             shown: fitArea.summary && outcome !== ""
             // The state alone with its icon, never a "Status" key (the owner, 2026-11-16).
             showKey: false
-            keyIcon: outdated ? "history" : FitOutcomes.icon(outcome)
+            keyIcon: outdated ? "ed:outdated-fit-result" : FitOutcomes.icon(outcome)
             keyText: ""
             valueText: outdated ? qsTr("Outdated") : FitOutcomes.word(outcome)
             iconColor: outdated ? EaStyle.Colors.orange : FitOutcomes.color(outcome, EaStyle.Colors.statusBarIconForeground)
@@ -381,7 +381,7 @@ EaElements.StatusBar {
                 id: filesItem
                 shown: fitArea.scanSummary
                 showKey: bar.keysFit
-                keyIcon: "copy"
+                keyIcon: "ed:files-fitted"
                 keyText: qsTr("Files")
                 valueText: bar.fit ? bar.fit.scanFiles : ""
                 ToolTip.text: qsTr("Files fitted out of the scan's files")
@@ -390,7 +390,7 @@ EaElements.StatusBar {
                 id: okItem
                 shown: fitArea.scanning || fitArea.scanSummary
                 showKey: bar.keysFit
-                keyIcon: "check"
+                keyIcon: "ed:files-whose-fit-converged"
                 keyText: qsTr("OK")
                 valueText: bar.fit ? String(bar.fit.scanOk) : ""
                 iconColor: bar.fit && bar.fit.scanOk > 0 ? EaStyle.Colors.green : EaStyle.Colors.statusBarIconForeground
@@ -401,7 +401,7 @@ EaElements.StatusBar {
                 id: failedItem
                 shown: fitArea.scanning || fitArea.scanSummary
                 showKey: bar.keysFit
-                keyIcon: "times"
+                keyIcon: "ed:close"
                 keyText: qsTr("Failed")
                 valueText: bar.fit ? String(bar.fit.scanFailed) : ""
                 iconColor: bar.fit && bar.fit.scanFailed > 0 ? EaStyle.Colors.red : EaStyle.Colors.statusBarIconForeground
@@ -412,7 +412,7 @@ EaElements.StatusBar {
                 id: iterationsItem
                 shown: fitArea.summary && !fitArea.scanSummary && valueText !== ""
                 showKey: bar.keysFit
-                keyIcon: "sync-alt"
+                keyIcon: "ed:fit-iterations"
                 keyText: qsTr("Iterations")
                 valueText: bar.fit ? bar.fit.iterations : ""
                 ToolTip.text: qsTr("Iterations of the last fit")
@@ -421,7 +421,7 @@ EaElements.StatusBar {
                 id: timeItem
                 shown: bar.fit !== null && valueText !== ""
                 showKey: bar.keysFit
-                keyIcon: "stopwatch"
+                keyIcon: "ed:fit-time"
                 keyText: qsTr("Time")
                 valueText: bar.fit ? bar.fit.elapsed : ""
                 ToolTip.text: fitArea.running ? qsTr("Time since the fit started") : qsTr("Time the fit took")
@@ -430,7 +430,7 @@ EaElements.StatusBar {
                 id: etaItem
                 shown: fitArea.scanning && valueText !== ""
                 showKey: bar.keysFit
-                keyIcon: "hourglass-half"
+                keyIcon: "ed:time-remaining"
                 keyText: qsTr("ETA")
                 valueText: bar.fit ? bar.fit.eta : ""
                 ToolTip.text: qsTr("Time the scan's remaining files will take")
@@ -439,7 +439,7 @@ EaElements.StatusBar {
                 id: chiItem
                 shown: bar.fit !== null && valueText !== ""
                 showKey: bar.keysFit
-                keyIcon: "thumbs-up"
+                keyIcon: "ed:fit-agreement-2"
                 keyText: qsTr("χ²")
                 // The values before and after the fit with no spaces round the arrow (the owner, 2026-10-13).
                 valueText: bar.fit ? bar.fit.goodnessOfFit.replace(/\s*→\s*/g, "→") : ""
@@ -509,7 +509,7 @@ EaElements.StatusBar {
                 dropsWord: true
                 showWord: bar.keysFit
                 clickable: bar.fit !== null && bar.fit.canReset
-                keyIcon: "eraser"
+                keyIcon: "ed:eraser"
                 valueText: qsTr("Reset")
                 ToolTip.text: qsTr("Clear every dataset's fit result")
                 onClicked: bar.fit.reset()
@@ -525,7 +525,7 @@ EaElements.StatusBar {
                 checked: bar.fit !== null && bar.fit.scanning && bar.fit.following
                 Accessible.checkable: true
                 Accessible.checked: checked
-                keyIcon: "crosshairs"
+                keyIcon: checked ? "ed:follow-active-dataset-on" : "ed:follow-active-dataset-off"
                 valueText: qsTr("Follow")
                 ToolTip.text: qsTr("Show the dataset being fitted")
                 onClicked: bar.fit.following = !bar.fit.following

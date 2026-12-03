@@ -208,19 +208,31 @@ Open **Correlations** in the Analysis main view after fitting. Inspect strongly 
 Open **Analysis** with a powder scan or a joint fit of several powder experiments. The main view includes
 **Stacked** and **Map**.
 
-1. Click **Stacked** to compare the measured patterns. Each line shows one dataset. Choose **Separate** in the
+1. Click :ed-stacked: **Stacked** to compare the measured patterns. Each line shows one dataset. Choose **Separate** in the
    spacing selector to give each pattern its own band. Compare peak positions across the bands to see where
    peaks shift or split.
-2. Click **Map** to see those patterns as bands of colour. Read the diffraction coordinate across the chart
+2. Click :ed-map: **Map** to see those patterns as bands of colour. Read the diffraction coordinate across the chart
    and use the colour bar to read intensity. Scan rows can follow the extracted scan value, such as
    temperature, or dataset order. For a joint fit, match the row labels to the experiments.
 
-After fitting a scan, click **Evolution** and choose a fitted parameter in the selector above the chart. The
+After fitting a scan, click :ed-evolution: **Evolution** and choose a fitted parameter in the selector above the chart. The
 horizontal axis shows the scan value or dataset order. The vertical axis shows the fitted parameter. Use
 [lesson 6.7](../tutorials/lessons/6.7.md#step-06) to check where the cobalt moment falls on warming.
 
 With several single-crystal datasets, **Stacked** puts their measured-versus-calculated points on the same
 chart. **Map** is available for powder data.
+
+<!-- gui-guide:inspect-scan-views -->
+<div class="gui-viewer" markdown="1">
+
+<figure class="gui-figure" data-gui-figure>
+<p class="gui-view-description">Inspect the analysis view here. Its content changes with the active page and selection.</p>
+<a class="gui-image-link" href="../../assets/gui/scan/scan-analysis-stacked.webp?v=c0c4d4262a81" data-gui-dark="f02d477c72cd" data-gui-open aria-haspopup="dialog" aria-label="Enlarge screenshot: Main workspace"><svg class="gui-capture" data-gui-view="overview" viewBox="0 0 1480 800" width="1480" height="800" role="img" aria-label="Main workspace"><title>Main workspace</title><defs><clipPath id="gui-clip-scan-analysis-stacked-overview-index-inspect-scan-views-0-workflow-analysis-mainContent"><rect width="1480" height="800" rx="17.76" /></clipPath></defs><image href="../../assets/gui/scan/scan-analysis-stacked.webp?v=c0c4d4262a81" data-gui-dark="f02d477c72cd" width="1480" height="800" clip-path="url(#gui-clip-scan-analysis-stacked-overview-index-inspect-scan-views-0-workflow-analysis-mainContent)" /><rect class="gui-image-frame" width="1480" height="800" rx="17.76" /><path class="is-active" data-gui-region="scan-analysis-stacked-overview-index-inspect-scan-views-0-workflow-analysis-mainContent-1" data-gui-area="main" data-gui-parts="[[0,77,799,681]]" d="M1.000 82.000 Q1.000 78.000 5.000 78.000 L794.000 78.000 Q798.000 78.000 798.000 82.000 L798.000 753.000 Q798.000 757.000 794.000 757.000 L5.000 757.000 Q1.000 757.000 1.000 753.000 Z" /><path data-gui-navigation data-gui-area="navigation" data-gui-parts="[[812.359375,0,67.84375,77]]" d="M813.359 5.000 Q813.359 1.000 817.359 1.000 L875.203 1.000 Q879.203 1.000 879.203 5.000 L879.203 72.000 Q879.203 76.000 875.203 76.000 L817.359 76.000 Q813.359 76.000 813.359 72.000 Z" /></svg></a>
+
+</figure>
+
+</div>
+<!-- /gui-guide -->
 
 ## Read recorded fit statistics
 

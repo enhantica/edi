@@ -1,4 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
   <title>Perspective projection</title>
-  <g transform="translate(-0.80722 0.23402) scale(1.0412)"><path d="M3.4 5.35h9.1v9.1h-9.1ZM12.2 8.1h9.1v9.1h-9.1ZM3.4 5.35 12.2 8.1M12.5 5.35 21.299999999999997 8.1M3.4 14.45 12.2 17.2M12.5 14.45 21.299999999999997 17.2" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></g>
+  <g transform="translate(12 12) scale(0.978723) translate(-12 -12)">
+  <g transform="translate(0.66 0.66) scale(0.945)">
+  <path d="M12.000 2.775L2.914 5.581L5.145 14.699L12.000 21.225L18.855 14.699L21.086 5.581ZM12.000 10.987L2.914 5.581M12.000 10.987L21.086 5.581M12.000 10.987L12.000 21.225" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  </g>
 </svg>

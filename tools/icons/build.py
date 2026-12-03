@@ -90,13 +90,17 @@ def read_mapping() -> dict:
     occupied = {entry['codepoint'] for entry in names.values()}
     if len(occupied) != len(names) or not all(0xE000 <= code <= 0xF8FF for code in occupied):
         raise ValueError('Each custom icon must have a unique private-use codepoint')
+    for name, entry in names.items():
+        target = entry.get('same_as')
+        if target is not None and (target not in names or names[target].get('same_as')):
+            raise ValueError(f'{name}: shared artwork must point directly to a source icon')
     return data
 
 
 def build_font(key: str, family: str, data: dict) -> TTFont:
     """Build the same glyph repertoire in each style, with matching layout metrics."""
     icons = data['icons']
-    expected = {f'{name}.svg' for name in icons}
+    expected = {f'{name}.svg' for name, entry in icons.items() if 'same_as' not in entry}
     actual = {file.name for file in (ARTWORK / key).glob('*.svg')}
     if actual != expected:
         raise ValueError(f'{key}: SVG names and glyph map differ: {sorted(actual ^ expected)}')
@@ -104,8 +108,10 @@ def build_font(key: str, family: str, data: dict) -> TTFont:
     glyphs = {'.notdef': TTGlyphPen(None).glyph()}
     cmap = {}
     for name, entry in sorted(icons.items(), key=lambda item: item[1]['codepoint']):
-        glyph = f'ed.{name}'
-        glyphs[glyph] = outline(ARTWORK / key / f'{name}.svg')
+        target = entry.get('same_as', name)
+        glyph = f'ed.{target}'
+        if target == name:
+            glyphs[glyph] = outline(ARTWORK / key / f'{name}.svg')
         cmap[entry['codepoint']] = glyph
     builder = FontBuilder(UNITS, isTTF=True)
     builder.setupGlyphOrder(list(glyphs))

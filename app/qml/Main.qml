@@ -291,8 +291,10 @@ EaComponents.ApplicationWindow {
                     id: assistantRobot
                     anchors.centerIn: parent
                     visible: !assistantToggle.assistantSelected
-                    text: "robot"
-                    font.family: EaStyle.Fonts.iconsFamily
+                    text: resolvedIcon.text
+                    readonly property var resolvedIcon: EaStyle.Fonts.icon("ed:assistant")
+                    font.family: resolvedIcon.family
+                    font.styleName: resolvedIcon.style
                     font.pixelSize: assistantToggle.font.pixelSize * 1.25
                     color: assistantToggle.foregroundColor()
                     Accessible.ignored: true
@@ -301,8 +303,10 @@ EaComponents.ApplicationWindow {
                     id: assistantColumns
                     anchors.centerIn: parent
                     visible: assistantToggle.assistantSelected
-                    text: "columns"
-                    font.family: EaStyle.Fonts.iconsFamily
+                    text: resolvedIcon.text
+                    readonly property var resolvedIcon: EaStyle.Fonts.icon("ed:sidebar-right")
+                    font.family: resolvedIcon.family
+                    font.styleName: resolvedIcon.style
                     font.pixelSize: assistantToggle.font.pixelSize * 1.25
                     color: assistantToggle.foregroundColor()
                     Accessible.ignored: true

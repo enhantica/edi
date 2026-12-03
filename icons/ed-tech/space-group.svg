@@ -1,11 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
   <title>Space group</title>
-  <g transform="translate(-0.12245 -0.12245) scale(1.0102)"><g transform="translate(-2.1429 -2.1429) scale(1.1786)">
+  <g transform="translate(-0.12245 -0.12245) scale(1.0102)">
+  <g transform="translate(-2.1429 -2.1429) scale(1.1786)">
   <path d="M5 5h14v14H5Z" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/>
   <circle cx="5" cy="5" r="1.35" fill="currentColor"/>
   <circle cx="19" cy="5" r="1.35" fill="currentColor"/>
   <circle cx="5" cy="19" r="1.35" fill="currentColor"/>
   <circle cx="19" cy="19" r="1.35" fill="currentColor"/>
   <path d="M5 12h14M12 5v14" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/>
-  </g></g>
+  </g>
+  </g>
 </svg>

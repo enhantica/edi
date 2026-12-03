@@ -219,13 +219,15 @@ Rectangle {
                 contentItem: RowLayout {
                     spacing: AppSizes.unit * 0.5
                     EaElements.Label {
-                        text: row.compactPresentation.state === "in_progress" ? "hourglass-half" : FitOutcomes.icon(row.compactPresentation.outcomeKey)
+                        text: resolvedIcon.text
                         Layout.preferredWidth: AppSizes.unit
                         horizontalAlignment: Text.AlignHCenter
                         verticalAlignment: Text.AlignVCenter
                         // The size of the folded steps' icons (IconLine), so a step reads the same open or folded.
                         font.pixelSize: EaStyle.Sizes.fontPixelSize
-                        font.family: EaStyle.Fonts.iconsFamily
+                        readonly property var resolvedIcon: EaStyle.Fonts.icon(row.compactPresentation.state === "in_progress" ? "ed:time-remaining" : FitOutcomes.icon(row.compactPresentation.outcomeKey))
+                        font.family: resolvedIcon.family
+                        font.styleName: resolvedIcon.style
                         // A finished step is grey like its text; colour is kept for a step that needs attention.
                         color: row.compactPresentation.state === "in_progress" ? EaStyle.Colors.themeAccent : row.compactPresentation.outcomeKey === "success" ? EaStyle.Colors.themeForegroundMinor : FitOutcomes.color(row.compactPresentation.outcomeKey)
                         Accessible.ignored: true

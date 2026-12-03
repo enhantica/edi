@@ -28,7 +28,7 @@ A complete EasyDiffraction analysis connects the model of a sample with an exper
 
 | Interface | What its section provides |
 | --- | --- |
-| [<span class="ed-interface-icons" aria-hidden="true">:fa5-desktop:</span> <span class="ed-icon-text">Application</span>](../../application/index.md){ .ed-interface-link .ed-icon-label } | Workspace, imports, parameter controls, fit progress and visual inspection |
+| [<span class="ed-interface-icons" aria-hidden="true">:ed-graphics:</span> <span class="ed-icon-text">Application</span>](../../application/index.md){ .ed-interface-link .ed-icon-label } | Workspace, imports, parameter controls, fit progress and visual inspection |
 | [<span class="ed-interface-icons" aria-hidden="true">:simple-python:</span> <span class="ed-icon-text">Python</span>](../../python/index.md){ .ed-interface-link .ed-icon-label } | Project objects, parameter access, analysis calls and result objects |
 | [<span class="ed-interface-icons" aria-hidden="true">:fa5-terminal:</span> <span class="ed-icon-text">Command line</span>](../../cli/index.md){ .ed-interface-link .ed-icon-label } | Commands for saved projects, output options and automation |
 
