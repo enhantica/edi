@@ -106,6 +106,10 @@ def against_list(full: set[Unit], seen: dict[Call, set[str]], platform: str) -> 
     path = ROOT / 'tests' / 'fixtures' / 'static_checks' / f'{platform.lower()}.txt'
     name = path.relative_to(ROOT).as_posix()
     if not path.is_file():
+        # Windows had no unsplit analyzer job to preserve. Its first report still checks the
+        # exact inventory of the current native build against every part.
+        if platform == 'Windows':
+            return []
         return [f'{name} is not committed, so nothing shows that the parts kept every unit']
     fixture = read(path, header=False)
     since = git('log', '-1', '--format=%H', '--', name)
@@ -157,6 +161,11 @@ def join(platform: str, parts: int, folder: Path) -> list[str]:
             (full if header == 'full' else processed).update(got.units)
             for call, args in got.args.items():
                 seen.setdefault(call, set()).add(args)
+    problems.extend(
+        f'{tool}: the full build inventory is empty'
+        for tool in TOOLS
+        if not any(unit[0] == tool for unit in full)
+    )
     problems += [
         f'{show(u)}: in the full build, processed by no part' for u in sorted(full - processed)
     ]

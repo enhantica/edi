@@ -682,6 +682,7 @@ preferences.ai.sources.add	Add skill source		plus-circle
 preferences.ai.sources.folder	Choose a skill folder or collection		
 preferences.ai.sources.webDialog	Add skills from web		
 preferences.diagnostics	Show diagnostics		info-circle
+preferences.includeTestBuilds	Include test builds		
 preferences.online.sources.add	Add online source		plus-circle
 preferences.openMaintenanceTool	Open Maintenance Tool		cogs
 preferences.openSettingsFolder	Open folder		folder-open
@@ -710,6 +711,8 @@ project.load	Load project	Load	upload
 project.load.folder	Open project folder…		folder-open
 project.load.url	Open project from URL…		link
 project.load.zip	Open project zip…		archive
+project.openFolderChooser	Open an edi project folder		
+project.openZipChooser	Open an edi project archive		
 project.saveAs	Save project as		file-export
 project.saveAs.copy	Save a copy		
 project.saveAs.folder	As project folder…		folder-open

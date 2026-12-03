@@ -2524,6 +2524,7 @@ void def_magnetic_analysis(nb::module_& m) {
             const auto index = magnetic_parent_index(project, parent);
             auto prepared = edi::prepare_magnetic_candidates(project, index, graph, nodes, start_moments);
             std::vector<std::string> names;
+            names.reserve(prepared->size());
             for (std::size_t i = 0; i < prepared->size(); ++i) names.push_back(prepared->name(i));
             auto quiet = start_moments ? edi::magnetic_candidates_without_intensity(project, *prepared)
                                        : std::vector<std::string>{};

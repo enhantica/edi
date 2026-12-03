@@ -5388,7 +5388,8 @@ void ProjectViewModel::loadScan() {
                 return label + QStringLiteral(" · ") + column;
             }
         }
-        if (edi::scan_derived_column(column.toStdString())) {
+        const std::string name = column.toStdString();
+        if (edi::scan_derived_column(name)) {
             // The row it belongs to (a moment's atom, a linked structure) and its symbol, as its table's header has it.
             const QStringList parts = column.split(QLatin1Char('.'));
             const qsizetype last = parts.size() - 1;
@@ -5399,7 +5400,9 @@ void ProjectViewModel::loadScan() {
                 const QString symbol = edi::has_item(uid) ? label_case(QString::fromStdString(edi::shown_label(uid)))
                                        : forms != nullptr ? forms->long_text
                                                           : parts[last];
-                return parts[last - 1] + QLatin1Char(' ') + symbol + QStringLiteral(" · ") + column;
+                const std::string_view units = edi::scan_derived_column_units(name);
+                const QString dimension = units.empty() ? QString() : QStringLiteral(" (%1)").arg(QString::fromUtf8(units));
+                return parts[last - 1] + QLatin1Char(' ') + symbol + dimension + QStringLiteral(" · ") + column;
             }
         }
         const ParameterItem* item = find_column(column, bank);

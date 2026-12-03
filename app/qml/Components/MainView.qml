@@ -159,8 +159,9 @@ EaComponents.MainContent {
     onHeightChanged: Qt.callLater(showCurrentPage)
     function showCurrentPage() {
         const pages = view.pagesView;
-        if (pages && pages.contentItem && pages.contentItem.positionViewAtIndex !== undefined && view.tabIndex >= 0)
-            pages.contentItem.positionViewAtIndex(view.tabIndex, ListView.Beginning);
+        const list = pages ? pages.contentItem as ListView : null;
+        if (list && view.tabIndex >= 0)
+            list.positionViewAtIndex(view.tabIndex, ListView.Beginning);
     }
 
     Connections {

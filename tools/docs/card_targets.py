@@ -1,15 +1,13 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-3-Clause
-"""Check for overly broad card targets and download text without links.
+"""Check lesson card targets, download links and fit starts.
 
     python tools/docs/card_targets.py           # list the group-targeted cards with their text
-    python tools/docs/card_targets.py --check   # fail on a group target of a step that acts
+    python tools/docs/card_targets.py --check   # fail when a card violates a rule below
 
-A card points at exactly the control its text names (edi ADR-0120). A group is the target only
-when the step is about the group itself: it opens it (`open:`), or the card only shows it (no
-check). A card that asks the learner to click, tick, type or choose, with a group as its target,
-points at the wrong thing. Cards come from the lessons (app/tutorials/lessons/*.json), the tours
-(app/tutorials/tour*.json) and the case tutorials (app/tutorials/manifest.json).
+A card with a control-specific check points at that control (edi ADR-0120). Standalone file
+chooser cards have no App target. Files shared, downloaded or attached from a public source
+have links. A fit starts in Analysis with Pattern selected.
 """
 
 from __future__ import annotations
@@ -26,8 +24,27 @@ TUTORIALS = ROOT / 'app/tutorials'
 GROUP_CHECKS = ('open:', 'page:', 'shown:')
 FIT_CHECKS = {'fit-done', 'fitted', 'fit-started', 'fit-running'}
 MAIN_TAB_CHECK = 'open:mainArea.tab.'
-LINK = re.compile(r'\[[^\]]+\]\((?:https?://)?[^)]+\)')
+LINK = re.compile(r'\[([^\]]+)\]\(([^)]+)\)')
 BARE_DESTINATION = re.compile(r'https?://|\benhantica/edi-data\b')
+EXTERNAL_FILE_ACTION = re.compile(r'\b(?:attach|download|share)\b', re.IGNORECASE)
+STANDALONE_CHOOSER = re.compile(r'^In the (?:file|folder) dialog that opens\b', re.IGNORECASE)
+FILE_NAME = re.compile(
+    r'\b[\w.-]+\.(?:cif|edi|zip|xye?|dat|hkl|csv|tsv|pdf|html|ipynb|py|json|txt|npy|npz)\b',
+    re.IGNORECASE,
+)
+CONTROL_TARGETS = {
+    'checked': '',
+    'example': 'examples.open.',
+    'menu-closed': '',
+    'pick': '',
+    'rows': '',
+    'share': 'parameters.shared@',
+    'text': '',
+    'tick': 'parameters.free@',
+    'token': '',
+    'unshare': 'parameters.shared@',
+    'untick': 'parameters.free@',
+}
 
 
 def cards() -> list[tuple[str, int, dict]]:
@@ -53,16 +70,56 @@ def fit_checks(steps: list[tuple[str, int, dict]]) -> tuple[int, list[str]]:
         if previous_page != page:
             current_tab = 'pattern'
         previous_page = page
-        check = (card.get('check') or '').split(';')[0].strip()
-        if card.get('target') == 'statusBar.fit.button' and check in FIT_CHECKS:
+        checks = [clause.strip() for clause in (card.get('check') or '').split(';')]
+        manual_fit = bool(FIT_CHECKS.intersection(checks))
+        assisted_fit = card.get('target') == 'assistant.send' and re.search(
+            r'\bfit\b', card.get('text', ''), re.IGNORECASE
+        )
+        if manual_fit or assisted_fit:
             fits += 1
+            if manual_fit and card.get('target') != 'statusBar.fit.button':
+                problems.append(f'{tutorial} step {number}: point at the Fit button')
             if page[1] != 'analysis' or current_tab != 'pattern':
                 problems.append(
                     f'{tutorial} step {number}: open Analysis → Pattern before running the fit'
                 )
-        if check.startswith(MAIN_TAB_CHECK):
-            current_tab = check.removeprefix(MAIN_TAB_CHECK)
+        for check in checks:
+            if check.startswith(MAIN_TAB_CHECK):
+                current_tab = check.removeprefix(MAIN_TAB_CHECK)
     return fits, problems
+
+
+def card_problems(card: dict) -> list[str]:
+    """Check links in external file instructions and targets named by the card's action."""
+    problems = []
+    target = card.get('target', '')
+    text = card.get('text', '')
+    plain = LINK.sub('', text)
+    for label, url in LINK.findall(text):
+        if not url.lower().startswith(('https://', 'http://')):
+            problems.append(f'use a web URL for {label}')
+        if '`' in label and FILE_NAME.search(label):
+            problems.append('write the linked file name in the card font')
+    if BARE_DESTINATION.search(plain):
+        problems.append('use a clickable link for the page or download')
+    if EXTERNAL_FILE_ACTION.search(f'{card.get("title", "")} {plain}'):
+        names = sorted(set(FILE_NAME.findall(plain)))
+        if names:
+            problems.append(f'use a clickable link for {", ".join(names)}')
+    kind, _, argument = (card.get('check') or '').split(';')[0].strip().partition(':')
+    if kind in CONTROL_TARGETS:
+        expected = CONTROL_TARGETS[kind] + argument.partition('=')[0]
+        if target != expected:
+            problems.append(f'point at {expected}, the control used by {kind}')
+    if target and (
+        kind in {'saved-as', 'opened', 'structure-file'} or STANDALONE_CHOOSER.search(plain)
+    ):
+        problems.append('remove the App target from this file chooser card')
+    if target.startswith('workflow.') and card.get('coversTarget'):
+        problems.append(f'remove the placeholder target {target}')
+    if target == 'assistant.signInPrompt' and 'No assistant connected' not in text:
+        problems.append('the sign-in notice is unrelated to the instruction')
+    return problems
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -74,16 +131,9 @@ def main(argv: list[str] | None = None) -> int:
     fits, destinations = fit_checks(checked)
     for tutorial, number, card in checked:
         target = card.get('target', '')
-        text = card.get('text', '')
-        plain = LINK.sub('', text)
         location = f'{tutorial} step {number}'
         check = (card.get('check') or '').split(';')[0].strip()
-        if BARE_DESTINATION.search(plain):
-            destinations.append(f'{location}: use a clickable link for the page or download')
-        if target.startswith('workflow.') and card.get('coversTarget'):
-            destinations.append(f'{location}: remove the placeholder target {target}')
-        if target == 'assistant.signInPrompt' and 'No assistant connected' not in text:
-            destinations.append(f'{location}: the sign-in notice is unrelated to the instruction')
+        destinations.extend(f'{location}: {problem}' for problem in card_problems(card))
         if not target.startswith('group.'):
             continue
         text = card.get('text', '')[:120]

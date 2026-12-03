@@ -1644,8 +1644,7 @@ static void set_magnetic_space_group_checked(Structure& s, const std::string& nu
 }
 
 namespace {
-// The IT numbers a magnetic structure's family may have: the BNS number's family first (the group the operations
-// form), then a declared parent's.
+// Try the BNS family first, then the parent's. Without either, the identity family can still be checked.
 std::vector<int> family_numbers(const MagneticDescription& magnetic) {
     std::vector<int> numbers;
     const auto add = [&numbers](const std::string& text) {
@@ -1661,7 +1660,17 @@ std::vector<int> family_numbers(const MagneticDescription& magnetic) {
     };
     const std::string& bns = magnetic.group.number_bns;
     add(bns.substr(0, bns.find('.')));
-    add(magnetic.parent.it_number);
+    if (!magnetic.parent.it_number.empty()) {
+        add(magnetic.parent.it_number);
+    } else if (!magnetic.parent.name_h_m_alt.empty()) {
+        try {
+            const auto parent = crysta::space_group_from_file(magnetic.parent.name_h_m_alt, std::nullopt);
+            add(std::to_string(parent.it_number));
+        } catch (const std::invalid_argument&) {
+        }
+    } else if (bns.empty() && magnetic.parent.empty()) {
+        numbers.push_back(1);
+    }
     return numbers;
 }
 
@@ -3881,11 +3890,18 @@ ScanPlaces scan_places(const ScanDatasets& datasets) {
     return places;
 }
 
-bool scan_derived_column(const std::string& name) {
-    for (const char* suffix : {".spherical_modulus", ".spherical_polar", ".spherical_azimuthal", ".weight_fraction"}) {
-        if (name.ends_with(suffix)) return true;
+std::string_view scan_derived_column_units(std::string_view name) {
+    if (name.ends_with(".spherical_modulus")) {
+        return "μB";
     }
-    return false;
+    if (name.ends_with(".spherical_polar") || name.ends_with(".spherical_azimuthal")) {
+        return "deg";
+    }
+    return {};
+}
+
+bool scan_derived_column(const std::string& name) {
+    return !scan_derived_column_units(name).empty() || name.ends_with(".weight_fraction");
 }
 
 std::string scan_row_file(const ScanResultIndex& index, const std::vector<std::string>& cells) {

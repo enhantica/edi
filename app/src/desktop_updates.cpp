@@ -2,6 +2,7 @@
 #include "desktop_updates.hpp"
 
 #include <QCoreApplication>
+#include <QCryptographicHash>
 #include <QDate>
 #include <QDir>
 #include <QFile>
@@ -9,11 +10,13 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QLockFile>
 #include <QNetworkReply>
 #include <QRegularExpression>
 #include <QSaveFile>
 #include <QSettings>
 #include <QSet>
+#include <QStandardPaths>
 #include <QTimer>
 #ifndef __EMSCRIPTEN__
 #include <QProcess>
@@ -30,7 +33,12 @@
 #elif defined(Q_OS_WIN)
 #include "../../core/src/windows_sdk.hpp"
 #endif
+#ifdef Q_OS_MACOS
+#include <sys/proc.h>
+#include <sys/sysctl.h>
+#endif
 #include <algorithm>
+#include <limits>
 #include <array>
 #include <optional>
 #include <memory>
@@ -426,6 +434,17 @@ DesktopUpdates::DesktopUpdates(QString version, QString maintenance, QList<QUrl>
     }
     // While an update still runs, the tool may be aside: the launch actions put it back once that update has ended.
     managed_ = release && (QFileInfo(maintenance_).isExecutable() || kept_maintenance_tool(maintenance_));
+    const QString state_dir = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
+    if (managed_ && !state_dir.isEmpty()) {
+        // Keep the key stable while the updater is moving its app bundle aside.
+        QString key = QDir::cleanPath(QFileInfo(maintenance_).absoluteFilePath());
+#ifdef Q_OS_WIN
+        key = key.toCaseFolded();
+#endif
+        const auto digest = QCryptographicHash::hash(key.toUtf8(), QCryptographicHash::Sha256).toHex();
+        tool_run_path_ = state_dir + QStringLiteral("/maintenance-runs/") + QString::fromLatin1(digest);
+        refreshTool();
+    }
 #endif
     status_ = managed_ ? tr("Updates have not been checked yet.") : tr("Updates are available for installed desktop releases.");
 #ifndef __EMSCRIPTEN__
@@ -547,80 +566,136 @@ void DesktopUpdates::fetchNext() {
     });
 }
 namespace {
-// Whether the process `pid` is still running.
-bool process_running(qint64 pid) {
-#if defined(__EMSCRIPTEN__)
-    Q_UNUSED(pid);
-    return false;
-#elif defined(Q_OS_WIN)
-    HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, static_cast<DWORD>(pid));
-    if (!process) return false;
-    DWORD code = 0;
-    const bool running = GetExitCodeProcess(process, &code) && code == STILL_ACTIVE;
+#ifndef __EMSCRIPTEN__
+// No value means the process exited. An empty value means its birth is unavailable; a live receipt stays active.
+std::optional<QByteArray> process_birth(qint64 pid) {
+    if (pid <= 0 || pid > std::numeric_limits<qint32>::max()) return std::nullopt;
+#ifdef Q_OS_WIN
+    HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, FALSE, static_cast<DWORD>(pid));
+    if (!process) {
+        if (GetLastError() == ERROR_INVALID_PARAMETER) return std::nullopt;
+        return QByteArray();
+    }
+    const DWORD state = WaitForSingleObject(process, 0);
+    FILETIME birth{}, ended{}, kernel{}, user{};
+    const bool dated = state == WAIT_TIMEOUT && GetProcessTimes(process, &birth, &ended, &kernel, &user);
     CloseHandle(process);
-    return running;
+    if (state == WAIT_OBJECT_0) return std::nullopt;
+    if (!dated) return QByteArray();
+    return QByteArray::number((quint64(birth.dwHighDateTime) << 32) | birth.dwLowDateTime);
 #else
-    return ::kill(static_cast<pid_t>(pid), 0) == 0 || errno == EPERM;
+    if (::kill(static_cast<pid_t>(pid), 0) != 0 && errno == ESRCH) return std::nullopt;
+#ifdef Q_OS_MACOS
+    int request[] = {CTL_KERN, KERN_PROC, KERN_PROC_PID, static_cast<int>(pid)};
+    struct kinfo_proc process{};
+    size_t size = sizeof(process);
+    if (::sysctl(request, 4, &process, &size, nullptr, 0) != 0) return QByteArray();
+    if (!size || process.kp_proc.p_stat == SZOMB) return std::nullopt;
+    const auto birth = process.kp_proc.p_starttime;
+    return QByteArray::number(birth.tv_sec) + ':' + QByteArray::number(birth.tv_usec);
+#else
+    QFile file(QStringLiteral("/proc/%1/stat").arg(pid));
+    if (!file.open(QIODevice::ReadOnly)) return QByteArray();
+    // Field 2 is the command in parentheses and may contain spaces and closing parentheses.
+    const QByteArray stat = file.readAll();
+    const auto fields = stat.mid(stat.lastIndexOf(')') + 2).split(' ');
+    if (fields.size() < 20) return QByteArray();
+    if (fields[0] == "Z" || fields[0] == "X") return std::nullopt;
+    QFile boot(QStringLiteral("/proc/sys/kernel/random/boot_id"));
+    if (!boot.open(QIODevice::ReadOnly)) return QByteArray();
+    const auto boot_id = boot.readAll().trimmed();
+    if (boot_id.isEmpty()) return QByteArray();
+    return boot_id + ':' + fields[19];  // starttime, field 22, is relative to this boot.
+#endif
 #endif
 }
+
+bool matches_tool_run(qint64 pid, const QByteArray& birth) {
+    const auto current = process_birth(pid);
+    return current && (current->isEmpty() || birth.isEmpty() || *current == birth);
+}
+#endif
 }  // namespace
 
-// Starts the tool once: while the one this app started still runs, a second start is refused, because that tool
-// holds its cache lock and the new one would only fail with "another instance is already running".
+// Serialize launchers even when the original app has quit and a reopened app is already retrying.
 bool DesktopUpdates::startTool(const QStringList& arguments) {
 #ifndef __EMSCRIPTEN__
+    if (!managed_ || tool_run_path_.isEmpty() || !QDir().mkpath(QFileInfo(tool_run_path_).absolutePath())) return false;
+    QLockFile launch_lock(tool_run_path_ + QStringLiteral(".lock"));
+    launch_lock.setStaleLockTime(0);
+    if (!launch_lock.tryLock(0)) return false;
+    const QFileInfo previous(tool_run_path_);
+    if (previous.exists() && !previous.isReadable()) return false;
+    refreshTool();
     if (toolOpen()) return false;
-    // The tool may have been left aside since the app started (see restore_kept_maintenance_tool).
-    if (managed_) restore_kept_maintenance_tool(maintenance_);
+    const auto own_birth = process_birth(QCoreApplication::applicationPid());
+    if (!own_birth || own_birth->isEmpty()) return false;
+    // Check that the receipt can be written before allowing a detached tool to start.
+    QSaveFile run(tool_run_path_);
+    if (!run.open(QIODevice::WriteOnly)) return false;
+    restore_kept_maintenance_tool(maintenance_);
     qint64 pid = 0;
-    if (managed_ && QProcess::startDetached(maintenance_, arguments, QFileInfo(maintenance_).absolutePath(), &pid)) {
-        tool_pid_ = pid > 0 ? pid : -1;
-        watchTool();
-        emit toolOpenChanged();
-        emit changed();
-        return true;
-    }
+    if (!QProcess::startDetached(maintenance_, arguments, QFileInfo(maintenance_).absolutePath(), &pid)) return false;
+    const auto birth = process_birth(pid);
+    if (!birth && pid > 0) return true;  // A short-lived tool already exited.
+    setToolRun(pid > 0 ? pid : -1, birth.value_or(QByteArray()));
+    if (!birth || birth->isEmpty()) return false;
+    const QByteArray record = QByteArray::number(pid) + ' ' + *birth + '\n';
+    return run.write(record) == record.size() && run.commit();
 #else
     Q_UNUSED(arguments);
-#endif
     return false;
+#endif
 }
-void DesktopUpdates::watchTool() {
-    if (!tool_watch_) {
+
+void DesktopUpdates::refreshTool() {
+#ifndef __EMSCRIPTEN__
+    if (tool_pid_ < 0 || matches_tool_run(tool_pid_, tool_birth_)) return;
+    QFile saved(tool_run_path_);
+    if (saved.open(QIODevice::ReadOnly)) {
+        const auto fields = saved.read(256).trimmed().split(' ');
+        bool ok = false;
+        const qint64 pid = fields.front().toLongLong(&ok);
+        if (ok && fields.size() == 2 && !fields[1].isEmpty() && matches_tool_run(pid, fields[1])) {
+            setToolRun(pid, fields[1]);
+            return;
+        }
+    }
+    setToolRun(0, {});
+#endif
+}
+
+void DesktopUpdates::setToolRun(qint64 pid, const QByteArray& birth) {
+    const bool previous = toolOpen();
+    tool_pid_ = pid;
+    tool_birth_ = birth;
+    if (pid > 0 && !tool_watch_) {
         tool_watch_ = new QTimer(this);
         tool_watch_->setInterval(500);
-        connect(tool_watch_, &QTimer::timeout, this, [this] {
-            // Without a process number the tool is taken as open until the app restarts.
-            if (tool_pid_ < 0 || process_running(tool_pid_)) return;
-            tool_pid_ = 0;
-            tool_watch_->stop();
-            emit toolOpenChanged();
-            emit changed();
-        });
+        connect(tool_watch_, &QTimer::timeout, this, &DesktopUpdates::refreshTool);
     }
-    if (tool_pid_ > 0) tool_watch_->start();
+    if (tool_watch_) {
+        if (pid > 0) tool_watch_->start();
+        else tool_watch_->stop();
+    }
+    if (previous != toolOpen()) {
+        emit toolOpenChanged();
+        emit changed();
+    }
 }
 bool DesktopUpdates::startMaintenance() {
-    if (toolOpen()) {
-        status_ = tr("The Maintenance Tool is already open.");
-    } else if (startTool({})) {
-        return true;
-    } else {
-        status_ = tr("The Maintenance Tool could not be opened.");
-    }
+    refreshTool();
+    if (!toolOpen() && startTool({})) return true;
+    status_ = toolOpen() ? tr("The Maintenance Tool is already open.") : tr("The Maintenance Tool could not be opened.");
     emit statusChanged();
     emit changed();
     return false;
 }
 
 bool DesktopUpdates::startUpdate() {
-    if (toolOpen()) {
-        status_ = tr("The updater is already open.");
-    } else if (available() && startTool({QStringLiteral("--start-updater")})) {
-        return true;
-    } else {
-        status_ = tr("The updater could not be opened. Your project is still open.");
-    }
+    refreshTool();
+    if (!toolOpen() && available() && startTool({QStringLiteral("--start-updater")})) return true;
+    status_ = toolOpen() ? tr("The updater is already open.") : tr("The updater could not be opened. Your project is still open.");
     emit statusChanged();
     emit changed();
     return false;

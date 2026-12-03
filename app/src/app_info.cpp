@@ -42,7 +42,6 @@
 #ifndef Q_OS_WASM
 #include <QProcess>
 #endif
-#include <QSettings>
 #include "../../core/src/windows_sdk.hpp"
 #include <QImage>
 #include <QDir>
@@ -321,25 +320,31 @@ bool ApplicationInfo::eventFilter(QObject* watched, QEvent* event) {
 bool ApplicationInfo::assistantAvailable() const { return assistant_available_; }
 bool ApplicationInfo::assistantBuilt() const { return EDI_APP_ASSISTANT != 0; }
 
-bool ApplicationInfo::reducedMotion() const {
-    static const bool reduced = [] {
-#if defined(Q_OS_WASM)
-        return emscripten::val::global("window")
-            .call<emscripten::val>("matchMedia", std::string("(prefers-reduced-motion: reduce)"))["matches"]
-            .as<bool>();
-#elif defined(Q_OS_MACOS)
-        return QSettings(QStringLiteral("com.apple.universalaccess"), QSettings::NativeFormat).value(QStringLiteral("reduceMotion")).toBool();
-#elif defined(Q_OS_WIN)
-        BOOL animate = TRUE;
-        return SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &animate, 0) && !animate;
-#else
-        // GNOME's switch; elsewhere there is no common one.
-        QProcess gsettings;
-        gsettings.start(QStringLiteral("gsettings"), {QStringLiteral("get"), QStringLiteral("org.gnome.desktop.interface"), QStringLiteral("enable-animations")});
-        return gsettings.waitForFinished(500) && gsettings.exitCode() == 0 && gsettings.readAllStandardOutput().trimmed() == "false";
+#if defined(Q_OS_MACOS)
+bool macosReducedMotion();
 #endif
-    }();
-    return reduced;
+
+bool ApplicationInfo::reducedMotion() const {
+#if defined(Q_OS_WASM)
+    return emscripten::val::global("window")
+        .call<emscripten::val>("matchMedia", std::string("(prefers-reduced-motion: reduce)"))["matches"]
+        .as<bool>();
+#elif defined(Q_OS_MACOS)
+    return macosReducedMotion();
+#elif defined(Q_OS_WIN)
+    BOOL animate = TRUE;
+    return SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &animate, 0) && !animate;
+#else
+    // GNOME's switch; elsewhere there is no common one.
+    QProcess gsettings;
+    gsettings.start(QStringLiteral("gsettings"), {QStringLiteral("get"), QStringLiteral("org.gnome.desktop.interface"), QStringLiteral("enable-animations")});
+    if (!gsettings.waitForFinished(500)) {
+        gsettings.kill();
+        gsettings.waitForFinished();
+        return false;
+    }
+    return gsettings.exitCode() == 0 && gsettings.readAllStandardOutput().trimmed() == "false";
+#endif
 }
 
 QString ApplicationInfo::assistantUnavailableReason() const {
@@ -3779,7 +3784,7 @@ void ApplicationInfo::prepareProjectSaveChoice() const {
     disk = panelUsageContextRead(frame, "diskWritable");
     panelUsageContextWrite(frame, "copy", QJSValue(!panelUsageTruth(disk)));
 }
-void ApplicationInfo::acceptProjectSaveChoice() const {
+void ApplicationInfo::acceptProjectSaveChoice(const QJSValue& tutorialOwnsSave, const QString& tutorialDownloadName) const {
     const auto frame = panelUsageEngine(this);
     const auto intent = assistantContextField(frame, "window", "assistantSaveIntent");
     if (!intent.strictlyEquals(QJSValue(QString{})) && !panelUsageTruth(assistantContextField(frame, "WebFiles", "available"))) {
@@ -3792,7 +3797,10 @@ void ApplicationInfo::acceptProjectSaveChoice() const {
         projectInvoke(frame, "AppState", "saveAsFinished", {QJSValue(panelUsageTruth(saved))});
         return;
     }
-    if (!panelUsageTruth(panelUsageContextRead(frame, "diskWritable"))) { projectInvoke(frame, "Session", "downloadWebProject"); return; }
+    if (!panelUsageTruth(panelUsageContextRead(frame, "diskWritable"))) {
+        projectInvoke(frame, "Session", "downloadWebProject", {tutorialOwnsSave, QJSValue(tutorialDownloadName)});
+        return;
+    }
     if (panelUsageTruth(assistantContextField(frame, "WebFiles", "available"))) {
         const auto zip = panelUsageContextRead(frame, "zip");
         const auto copy = panelUsageContextRead(frame, "copy");
@@ -3801,7 +3809,8 @@ void ApplicationInfo::acceptProjectSaveChoice() const {
             projectInvoke(frame, "AppState", "requestUntitledSave");
             return;
         }
-        projectInvoke(frame, "Session", "saveWebProjectAs", {QJSValue(panelUsageTruth(zip) ? QStringLiteral("zip") : QStringLiteral("folder")), copy});
+        projectInvoke(frame, "Session", "saveWebProjectAs",
+                      {QJSValue(panelUsageTruth(zip) ? QStringLiteral("zip") : QStringLiteral("folder")), copy, tutorialOwnsSave});
         return;
     }
     const bool zip = panelUsageTruth(panelUsageContextRead(frame, "zip"));

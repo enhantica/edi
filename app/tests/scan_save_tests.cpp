@@ -36,6 +36,58 @@ Q_IMPORT_QML_PLUGIN(edi_appPlugin)
 class ScanSaveTests : public QObject {
     Q_OBJECT
 private slots:
+    void tiedCellLengthsKeepWrittenParentPrecision() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session);
+        const auto example = QUrl::fromLocalFile(
+            QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project"));
+        QVERIFY2(session->openProject(example), qPrintable(session->lastError()));
+        auto* project = session->project();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        auto* block = project->structureAt(0)->text();
+        const QString file = block->file();
+        QString input = block->inputText();
+        for (const auto* axis : {"a", "b", "c"}) {
+            const QString tag = QStringLiteral("_cell.length_") + QString::fromLatin1(axis);
+            const QRegularExpression line(QStringLiteral("(?m)^") +
+                                          QRegularExpression::escape(tag) + QStringLiteral(R"([ \t]+\S+)"));
+            QVERIFY(input.contains(line));
+            const QString value = tag.endsWith('a') ? QStringLiteral("10.604450(72)")
+                                                    : QStringLiteral("10.60445");
+            input.replace(line, tag + ' ' + value);
+        }
+        QCOMPARE(project->applyText(file, block->withOutputs(input)), QString());
+
+        const QRegularExpression lengths(QStringLiteral(R"((?m)^_cell\.length_([abc])[ \t]+(\S+))"));
+        const auto tokens = [&lengths](const QString& text) {
+            QStringList result;
+            auto matches = lengths.globalMatch(text);
+            while (matches.hasNext()) {
+                const auto match = matches.next();
+                result.append(match.captured(1) + '=' + match.captured(2));
+            }
+            return result;
+        };
+        const QStringList expected{QStringLiteral("a=10.604450(72)"), QStringLiteral("b=10.604450"),
+                                   QStringLiteral("c=10.604450")};
+        QCOMPARE(tokens(project->structureAt(0)->text()->text()), expected);
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        const auto saved = QUrl::fromLocalFile(root.filePath(QStringLiteral("saved")));
+        QVERIFY2(session->saveProjectAs(saved, false, false), qPrintable(session->lastError()));
+        QFile written(QDir(saved.toLocalFile()).filePath(file));
+        QVERIFY(written.open(QIODevice::ReadOnly));
+        QCOMPARE(tokens(QString::fromUtf8(written.readAll())), expected);
+        written.close();
+
+        session->closeProject();
+        QVERIFY2(session->openProject(saved), qPrintable(session->lastError()));
+        QCOMPARE(tokens(session->project()->structureAt(0)->text()->text()), expected);
+    }
+
     void fitProgressAndResultsUseSolverTime() {
         QQmlApplicationEngine engine;
         edi_app::configure_engine(engine);

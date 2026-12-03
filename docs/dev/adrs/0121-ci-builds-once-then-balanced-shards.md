@@ -2,10 +2,8 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-02
-- **Implementation:** 🟡 Partially implemented — crysta's Linux Python shards, edi's platform reports and the workflow graph
-  check (`tools/ci/ci_shape.py`, run by `pixi run lint`) are in. App artifact reuse across runs, Linux and macOS app
-  handoff to their test shards, Windows static checks,
-  separate WebAssembly build and browser jobs, committed core timings and the per-platform critical-path comparison are pending.
+- **Implementation:** Platform builds, artifact consumers, static shards and reports are declared in the workflow.
+  Hosted critical-path qualification is pending.
 - **Priority:** High
 
 ## Context
@@ -31,30 +29,53 @@ unequal time, since a few files hold most of the run time.
 
 ## How edi's jobs follow it
 
-- `build · <platform>` builds the native code (kept as `edi-native-<sdk>`) and the app, saves the compiler cache,
-  keeps the app for the system jobs and lists the files the static checks must take.
-- `test · <platform> · k/N` restores that native build. Every shard runs its slice of the core tests (pytest-split
-  over the committed `tools/ci/test-durations.json`, `EDI_TEST_SHARD`), and `tools/ci/ci_shard.py` gives it its
-  share of the other test steps, from the step times in `tools/ci/ci-shards.json`. The Windows case shard restores
-  its build job's checked executable set and verifies the embedded app runner commit when executing each case.
-  Linux and macOS app shards still build the test targets in `build/app` from the build job's compiler cache.
-- `static · <platform> · k/N` (Linux and macOS, which the table lists under `static`) configures the app's tree from
-  the native build, runs moc, then its part of clang-tidy and cppcheck on all the runner's cores. It starts with the
-  build job, not after it, and waits only for the native build that job hands on midway: clang-tidy is the platform's
-  longest path (one file, `app/src/app_info.cpp`, takes about 30 minutes on Linux).
-- `report · <platform>` checks that the static parts processed every unit of the build's list
-  (`tools/ci/static_join.py`) and lists every red job and step of the platform (`tools/ci/run_report.py --platform`).
+- `build · <platform>` builds and stores the native code as `edi-native-<sdk>`. Desktop app builds
+  produce the test executables and the prerequisites those executables read. The store action checks
+  the artifact for protected source before allowing an upload.
+- When a build of the exact checkout already exists, the producer looks it up through the repository's
+  Tests workflow across refs. It verifies the previous producer's run and attempt, checkout, SDK,
+  locked packages and executable bytes before using it. A missing or incompatible artifact takes the
+  fresh build route. The current producer binds the resulting artifact to its own attempt for its shards.
+  The Linux and macOS producers run QML lint with their generated modules. Reuse requires that lint
+  passed on the earlier producer. The test shards receive the GUI-base fonts used by the glyph check.
+- `test · <platform> · k/N` restores the native and eligible app artifacts. The app test targets,
+  standalone onboarding probes, qualified assistant runtimes and Linux desktop staging come from the
+  producer. The assistant looks for the runtimes at the content-addressed paths compiled into the app
+  executables. The transfer retains those paths and requires the runtime receipts and executable modes.
+  The stale-toolchain recovery witness still configures and builds the host in the producer when its
+  build driver changed.
+- The Linux and macOS system shards cache the app, test runner and assistant runtimes from the same
+  producer attempt. They check the runtime receipts and executable modes before the system tests.
+- Every desktop shard runs its pytest-split slice of the core suite. `tools/ci/core_durations.py`
+  projects measured Python seconds from the committed `tests/per-pr-runtimes.tsv` through the same
+  selectors the shard passes to pytest. It spreads module setup over that module's measured nodes.
+  `tools/ci/ci_shard.py` balances the remaining steps using the platform timings in `tools/ci/ci-shards.json`.
+- `static · <platform> · k/N` starts beside the build. Desktop parts wait for the native artifact
+  midway, configure the app and run moc for the analyzers. Windows uses the MSVC packaging configuration.
+  Its first report compares with the current producer's full inventory because there was no earlier
+  unsplit Windows run to preserve. The WebAssembly part checks browser startup JavaScript and the
+  build and packaging shell scripts straight from the checkout. The WebAssembly build still treats
+  C++ warnings as errors under Emscripten.
+- `build · WebAssembly` publishes the site and packages the same ZIP, browser CLI and crysta pin for
+  its test shard. `test · WebAssembly · 1/1` verifies that package and takes the Linux native artifact
+  midway through the Linux build. The browser checks run against those inputs.
+- `report · <platform>` checks the inventory and reports the job and step verdicts for the platform.
+  `Report` summarizes the whole run. The platform comparison uses hosted job start and end times
+  from a qualifying run at this graph.
 
-- `app · WebAssembly` currently builds the site and runs the browser checks in one shard. It builds the site first,
-  then takes the native build that `build · Linux` hands on midway, which its checks import.
-  `report · WebAssembly` records the build and every browser step before the run-wide report. Splitting the browser
-  checks requires keeping the site and browser CLI inputs together with their source identity.
+The test and static shards have explicit runner limits. In GitHub's job timing records, the
+slowest Linux test in run `46933584266` took about 85 minutes, the slowest Linux static shard in
+`47047204808` took 69 minutes, and the slowest macOS static shard in `46933584266` took about 139
+minutes. Their limits are 105, 120 and 180 minutes. macOS tests have 120 minutes, and Windows
+tests have 90 minutes, which leaves time for setup and the 60-minute Windows app-case step.
+Windows static and WebAssembly tests have 150 minutes pending full-run measurements. WebAssembly
+source-only static checks have 10 minutes. System jobs have 240 minutes because the last macOS
+shard in the interrupted run `46619631684` had already run for 179 minutes when cancelled.
 
-The Linux and macOS app test commands still invoke CMake targets in their own jobs. One build per platform requires moving those
-targets into the producer and validating the transferred files against the source commit, crysta pin and runner
-environment. Windows validates the source tree, producer attempt, qualified crysta SDK, and locked installer environment
-before restoring its same-run executable set. Populate `tools/ci/test-durations.json` from successful core shards and
-measure each platform's full critical path after the remaining graph changes.
+On a dev push, `changes` compares crysta's declared inputs at the push's `before` commit and head.
+When all match, the separate crysta tests stay out and its SDK remains available to edi jobs.
+Missing or unprovable comparison data leaves the crysta tests enabled. The nightly dev dispatch
+still runs the full matrix.
 
 ## Consequences
 

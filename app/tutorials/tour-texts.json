@@ -478,5 +478,21 @@
   "home|preferences.checkUpdateNow": {
     "title": "Updates",
     "text": "**Updates** looks for a new version with **Check now**. In an installed desktop release, **Open Maintenance Tool** shows here too: it adds the optional components, the AI assistants and voice input."
+  },
+  "home|preferences.ok": {
+    "title": "Close Preferences",
+    "text": "Click **OK** to close **Preferences** and return to **Home**."
+  },
+  "home|home.feedback": {
+    "title": "Open Help and feedback",
+    "text": "Click **Help and feedback** to open the form for questions, suggestions and problem reports."
+  },
+  "home|feedback.cancel": {
+    "title": "Close the feedback form",
+    "text": "Click **Cancel** to close the form without sending a message."
+  },
+  "home|home.documentation": {
+    "title": "Open the user guide",
+    "text": "Click **Documentation** to open the user guide in your browser. Return to edi to finish the tour."
   }
 }

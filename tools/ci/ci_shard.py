@@ -8,10 +8,9 @@
 
 tools/ci/ci-shards.json holds the shard count of each platform and the measured seconds of each
 test unit (one or more workflow steps). Every shard runs its slice of the core tests (pytest-split
-over tools/ci/test-durations.json), so each starts loaded with an equal share of their time. The
+over the committed runtime bank), so each starts loaded with an equal share of their time. The
 units then go longest first, each to the shard whose load after taking it is least, the lowest
-shard on a tie. A unit that needs the app also counts the app build on a shard that has no app
-unit yet, since that shard builds the app from the build job's compiler cache.
+shard on a tie. An app unit selects a shard that restores the producer's executable set.
 
 CADENCE is pr, push or night: a unit declared for push runs on push and night, one declared for
 night only at night, so the plan balances the units that actually run.
@@ -52,7 +51,6 @@ def plan(data: dict, platform: str, cadence: str) -> list[dict]:
         raise SystemExit(f'ci_shard: cadence {cadence!r} is not one of {", ".join(CADENCES)}')
     n = count(data, platform)
     core = float(data.get('core_tests', {}).get(platform, 0)) / n
-    app_cost = float(data.get('app_build', {}).get(platform, 0))
     shards = [{'units': [], 'app': False, 'seconds': core} for _ in range(n)]
     units = [
         (float(unit['seconds'][platform]), name, unit)
@@ -60,13 +58,8 @@ def plan(data: dict, platform: str, cadence: str) -> list[dict]:
         if platform in unit['seconds'] and runs(unit, cadence)
     ]
     for seconds, name, unit in sorted(units, key=lambda item: (-item[0], item[1])):
-
-        def after(shard: dict, seconds: float = seconds, unit: dict = unit) -> float:
-            extra = app_cost if unit.get('app') and not shard['app'] else 0.0
-            return shard['seconds'] + seconds + extra
-
-        best = min(range(n), key=lambda i: (after(shards[i]), i))
-        shards[best]['seconds'] = after(shards[best])
+        best = min(range(n), key=lambda i: (shards[i]['seconds'], i))
+        shards[best]['seconds'] += seconds
         shards[best]['app'] = shards[best]['app'] or bool(unit.get('app'))
         shards[best]['units'].append(name)
     return shards
