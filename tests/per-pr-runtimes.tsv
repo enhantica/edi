@@ -10,12 +10,11 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-03T17:49:15Z
+# measured_utc = 2026-12-03T23:17:53Z
 #
-# Recorded from: s34 focused run (review-ten sharing cases) and origin/dev's rows (merge;
-# its last: a serial local measurement of 3 tutorial navigation cases). All other rows retained.
-# The merge measured nothing: its rows are the two sides' rows.
-# Module-scoped fixture costs recorded: 228
+# Recorded from: committed inventory plus focused measurement of the icon gates
+# Collected tests: 271838; with a reported duration: 90673
+# Module-scoped fixture costs recorded: 241
 #
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
@@ -30,12 +29,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 271832
+# inventory_python = 271838
 # inventory_cpp = 17
-# inventory_measured = 192784
+# inventory_measured = 192790
 # inventory_unmeasured = 79065
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 93044
+# inventory_pr_python = 93050
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -185862,6 +185861,12 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_gui_watchdog.py::test_ch
 0.015	tests/integration/py/test_historical_correlation_rename.py::test_removed_rows_keep_both_historical_endpoints_on_block_rename[shared-structure-term-switch-public]
 0.020	tests/integration/py/test_historical_correlation_rename.py::test_removed_rows_keep_both_historical_endpoints_on_block_rename[shared-structure-texture-remove-compact]
 0.016	tests/integration/py/test_historical_correlation_rename.py::test_removed_rows_keep_both_historical_endpoints_on_block_rename[shared-structure-texture-remove-public]
+0.000	tests/integration/py/test_icon_set.py::test_motif_sources_are_absent
+0.080	tests/integration/py/test_icon_set.py::test_qml_icon_references
+0.170	tests/integration/py/test_icon_set.py::test_qml_resolver_maps_every_glyph_in_each_style
+0.000	tests/integration/py/test_icon_set.py::test_report_icon_references
+0.000	tests/integration/py/test_icon_set.py::test_shipped_icon_fonts_equal_reference
+0.210	tests/integration/py/test_icon_set.py::test_website_icon_references
 0.120	tests/integration/py/test_import_parameter_metadata.py::test_fullprof_parameters_keep_metadata_before_and_after_native_save[pd-neut-cwl_pbso4_basic-pbso4.pcr]
 0.180	tests/integration/py/test_import_parameter_metadata.py::test_fullprof_parameters_keep_metadata_before_and_after_native_save[pd-neut-tof_si-sepd-fixed.pcr]
 0.390	tests/integration/py/test_import_parameter_metadata.py::test_fullprof_parameters_keep_metadata_before_and_after_native_save[pd-xray-cwl_lif_single-lif_single_unpolarized.pcr]
