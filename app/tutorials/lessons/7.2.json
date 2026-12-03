@@ -56,41 +56,48 @@
           "tab": "basic"
         },
         {
+          "title": "Open the Analysis page",
+          "text": "Open **Analysis**, which starts on **Pattern**. Keep the pattern visible for the fit.",
+          "page": "project",
+          "target": "appBar.tab.analysis",
+          "check": "page:analysis"
+        },
+        {
           "title": "Open the assistant",
           "text": "Click the robot button at the top right. The AI assistant opens in place of the sidebar.",
-          "page": "project",
+          "page": "analysis",
           "target": "assistant.toggle",
           "check": "shown:assistant.connection"
         },
         {
           "title": "Open the account table",
           "text": "Click **Connect** at the top right of the assistant. If you are already connected, the button shows your provider.",
-          "page": "project",
+          "page": "analysis",
           "target": "assistant.connection",
           "check": "shown:assistant.addAccount"
         },
         {
           "title": "Choose or add an account",
           "text": "Select a saved account, or click **Add account** to use a new one.",
-          "page": "project",
+          "page": "analysis",
           "target": "assistant.addAccount"
         },
         {
           "title": "Choose a provider",
           "text": "For a new account, choose ChatGPT, Claude or GitHub Copilot in the provider selector.",
-          "page": "project",
+          "page": "analysis",
           "target": "assistant.connection.provider"
         },
         {
           "title": "Connect the account",
           "text": "Click **Connect** in the provider dialog and complete the sign-in in your browser.",
-          "page": "project",
+          "page": "analysis",
           "target": "assistant.connection.accept"
         },
         {
           "title": "Continue without an account",
           "text": "If you have no account, click **Close** in the account table or **Cancel** in the provider dialog. Follow the remaining cards as a worked example without sending a request.",
-          "page": "project",
+          "page": "analysis",
           "target": "assistant.closeAccounts",
           "via": "assistant.connection.cancel",
           "check": "menu-closed:assistant.closeAccounts"
@@ -98,63 +105,56 @@
         {
           "title": "Check the connected provider",
           "text": "After you sign in, the button shows your provider and the message box appears. Without an account the button still reads **Connect**. You can compare the saved fit in lesson 3.4.",
-          "page": "project",
+          "page": "analysis",
           "target": "assistant.connection"
         },
         {
           "title": "Download the two files",
           "text": "Download [tutorial-lbco.cif](https://raw.githubusercontent.com/enhantica/edi-data/main/structures/tutorial-lbco.cif) and [pd-neut-cwl_lbco-hrpt-hrpt.xye](https://raw.githubusercontent.com/enhantica/edi-data/main/data/pd-neut-cwl_lbco-hrpt-hrpt.xye) from [enhantica/edi-data](https://github.com/enhantica/edi-data).",
-          "page": "project",
+          "page": "analysis",
           "target": ""
         },
         {
           "title": "Attach the structure file",
           "text": "Press **+** beside the message box and attach [tutorial-lbco.cif](https://raw.githubusercontent.com/enhantica/edi-data/main/structures/tutorial-lbco.cif).",
-          "page": "project",
+          "page": "analysis",
           "target": "assistant.files.add"
         },
         {
           "title": "Attach the data file",
           "text": "Press **+** again and attach [pd-neut-cwl_lbco-hrpt-hrpt.xye](https://raw.githubusercontent.com/enhantica/edi-data/main/data/pd-neut-cwl_lbco-hrpt-hrpt.xye).",
-          "page": "project",
+          "page": "analysis",
           "target": "assistant.files.add"
         },
         {
           "title": "Send the fit request",
           "text": "Keep `lbco_assistant` open. Type `Fit the open project once with its current model, free flags and constraints. Use the attached files as reference. Do not add them again, change the settings or save the project.` Press **Send**. If **Approve project information** opens, read what the app will share, then click **Share project information**.",
-          "page": "project",
+          "page": "analysis",
           "target": "assistant.send"
         },
         {
           "title": "Answer the question card",
           "text": "When the assistant needs a choice, a question card with options appears in the conversation. Choose the option that keeps the model of lessons 3.3 and 3.4: the same free parameters, and B iso of Ba tied to that of La. If no option matches, choose the one that changes the model least, then check the result at the next step.",
-          "page": "project",
+          "page": "analysis",
           "target": ""
         },
         {
           "title": "Check the fit result",
-          "text": "Read the result the assistant reports, then check it yourself on the **Analysis** page against the manual fit of lessons 3.3 and 3.4.",
-          "page": "project",
+          "text": "Read the result the assistant reports. In **Analysis** on **Pattern**, compare the fit to the manual result from lessons 3.3 and 3.4.",
+          "page": "analysis",
           "target": ""
         },
         {
           "title": "Save the result",
           "text": "**Save** writes the project with the assistant's changes to `lbco_assistant`, the folder **Location** shows. The folder keeps this state: an **Undo** afterwards changes only the open project, until you save again.",
-          "page": "project",
+          "page": "analysis",
           "target": "appBar.button.save"
         },
         {
           "title": "Undo the assistant's fit",
           "text": "**Undo** takes back the assistant’s last change to the project, as it does your own: here its fit.",
-          "page": "project",
+          "page": "analysis",
           "target": "appBar.button.undo"
-        },
-        {
-          "title": "Open the Analysis page",
-          "text": "Open the **Analysis** page.",
-          "page": "project",
-          "target": "appBar.tab.analysis",
-          "check": "page:analysis"
         },
         {
           "title": "Show the sidebar again",

@@ -562,7 +562,8 @@
     "app/tutorials/lessons/5.6.json",
     "app/tutorials/lessons/6.1.json",
     "app/tutorials/lessons/6.3.json",
-    "app/tutorials/lessons/6.7.json"
+    "app/tutorials/lessons/6.7.json",
+    "core/src/adapter.cpp"
    ],
    "drawn_by": "PT Sans",
    "weight": 400

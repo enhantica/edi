@@ -374,9 +374,7 @@ Popup {
     function needsFiles(name) {
         if (name === "files-saved")
             return !WebFiles.available;
-        if (name === "structure")
-            return panel.current.target === "structures.load";
-        return name === "data" || name === "saved-as";
+        return name === "structure-file" || name === "data" || name === "saved-as";
     }
     // A parameter path with its keys as dotted parts, as a step names it: atom_sites[La].adp_iso is atom_sites.La.adp_iso.
     function dotted(path) {
@@ -571,14 +569,16 @@ Popup {
         case "structures":
             while (project !== null && project.structures.rowCount() < Number(argument) && project.createStructure()) {}
             return;
-        case "structure":
-            if (panel.current.target === "structures.load") {
+        case "structure-file":
+            {
                 const file = panel.tutorialFile(`${argument}.cif`);
                 if (project !== null && file !== "")
                     project.loadStructure(file);
-            } else if (structure !== null) {
-                structure.name = argument;
+                return;
             }
+        case "structure":
+            if (structure !== null)
+                structure.name = argument;
             return;
         case "space-group":
             if (structure !== null)
@@ -1203,6 +1203,7 @@ Popup {
             return project !== null && (argument === "" || project.name.toLowerCase() === argument);
         case "structures":
             return project !== null && project.structures.rowCount() >= Number(argument);
+        case "structure-file":
         case "structure":
             return structure !== null && structure.name.toLowerCase() === argument;
         case "space-group":
@@ -1991,8 +1992,10 @@ Popup {
             return qsTr("Remove the row this step names first.");
         case "structures":
             return qsTr("Add the structure this step names first.");
+        case "structure-file":
+            return qsTr("Open %1.cif in the file dialog first.").arg(argument);
         case "structure":
-            return target === "structures.load" ? qsTr("Open %1.cif in the file dialog first.").arg(argument) : qsTr("Enter %1 as the highlighted structure name first.").arg(argument);
+            return qsTr("Enter %1 as the highlighted structure name first.").arg(argument);
         case "experiment":
             return qsTr("Name the experiment as this step says first.");
         case "data":
@@ -3983,10 +3986,6 @@ Popup {
             // The steps are written in Markdown: bold controls, italics and code show as such.
             textFormat: Text.MarkdownText
             text: panel.shown ? panel.shown.text : ""
-            onLinkActivated: link => {
-                if (/^https?:\/\//i.test(link))
-                    Qt.openUrlExternally(link);
-            }
         }
         EaElements.Label {
             id: helpLabel

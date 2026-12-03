@@ -24,9 +24,10 @@ TUTORIALS = ROOT / 'app/tutorials'
 GROUP_CHECKS = ('open:', 'page:', 'shown:')
 FIT_CHECKS = {'fit-done', 'fitted', 'fit-started', 'fit-running'}
 MAIN_TAB_CHECK = 'open:mainArea.tab.'
-LINK = re.compile(r'\[[^\]]+\]\((?:https?://)?[^)]+\)')
+LINK = re.compile(r'\[([^\]]+)\]\(([^)]+)\)')
 BARE_DESTINATION = re.compile(r'https?://|\benhantica/edi-data\b')
 EXTERNAL_FILE_ACTION = re.compile(r'\b(?:attach|download|share)\b', re.IGNORECASE)
+STANDALONE_CHOOSER = re.compile(r'^In the (?:file|folder) dialog that opens\b', re.IGNORECASE)
 FILE_NAME = re.compile(
     r'\b[\w.-]+\.(?:cif|edi|zip|xye?|dat|hkl|csv|tsv|pdf|html|ipynb|py|json|txt|npy|npz)\b',
     re.IGNORECASE,
@@ -70,9 +71,13 @@ def fit_checks(steps: list[tuple[str, int, dict]]) -> tuple[int, list[str]]:
             current_tab = 'pattern'
         previous_page = page
         checks = [clause.strip() for clause in (card.get('check') or '').split(';')]
-        if FIT_CHECKS.intersection(checks):
+        manual_fit = bool(FIT_CHECKS.intersection(checks))
+        assisted_fit = card.get('target') == 'assistant.send' and re.search(
+            r'\bfit\b', card.get('text', ''), re.IGNORECASE
+        )
+        if manual_fit or assisted_fit:
             fits += 1
-            if card.get('target') != 'statusBar.fit.button':
+            if manual_fit and card.get('target') != 'statusBar.fit.button':
                 problems.append(f'{tutorial} step {number}: point at the Fit button')
             if page[1] != 'analysis' or current_tab != 'pattern':
                 problems.append(
@@ -90,6 +95,11 @@ def card_problems(card: dict) -> list[str]:
     target = card.get('target', '')
     text = card.get('text', '')
     plain = LINK.sub('', text)
+    for label, url in LINK.findall(text):
+        if not url.lower().startswith(('https://', 'http://')):
+            problems.append(f'use a web URL for {label}')
+        if '`' in label and FILE_NAME.search(label):
+            problems.append('write the linked file name in the card font')
     if BARE_DESTINATION.search(plain):
         problems.append('use a clickable link for the page or download')
     if EXTERNAL_FILE_ACTION.search(f'{card.get("title", "")} {plain}'):
@@ -101,7 +111,9 @@ def card_problems(card: dict) -> list[str]:
         expected = CONTROL_TARGETS[kind] + argument.partition('=')[0]
         if target != expected:
             problems.append(f'point at {expected}, the control used by {kind}')
-    if kind in {'saved-as', 'opened'} and target:
+    if target and (
+        kind in {'saved-as', 'opened', 'structure-file'} or STANDALONE_CHOOSER.search(plain)
+    ):
         problems.append('remove the App target from this file chooser card')
     if target.startswith('workflow.') and card.get('coversTarget'):
         problems.append(f'remove the placeholder target {target}')
