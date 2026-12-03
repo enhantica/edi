@@ -103,3 +103,66 @@ def test_legacy_project_calculates_and_round_trips(tmp_path):
     reopened = edi.Project.load(tmp_path / 'saved')
     reopened.calculate()
     assert [list(bank.refln.intensity_calc) for bank in reopened.experiments] == expected
+
+
+@pytest.mark.parametrize('change', ['add', 'assign', 'remove', 'delete', 'clear'])
+def test_refused_moment_membership_keeps_the_live_rows(change: str) -> None:
+    structure = edi.StructureFactory.from_cif_path(SOURCE)
+    moments = structure.atom_site_moment
+    first, second = moments
+    original_x = first.crystalaxis_x
+    original_value = original_x.value
+
+    if change in {'add', 'assign'}:
+        incoming = edi.AtomSiteMoment()
+        incoming.id = first.id
+        incoming.crystalaxis_y.value = float('nan')
+    elif change == 'clear':
+        structure.atom_sites[0].fract_x.value = float('nan')
+    else:
+        second.crystalaxis_y.value = float('nan')
+
+    def mutate() -> None:
+        if change == 'add':
+            moments.add(incoming)
+        elif change == 'assign':
+            moments._assign([incoming])
+        elif change == 'remove':
+            moments.remove(first.id)
+        elif change == 'delete':
+            del moments[first.id]
+        else:
+            moments.clear()
+
+    with pytest.raises(ValueError, match='value nan outside bounds'):
+        mutate()
+
+    assert moments.names == ['Co1', 'Co2']
+    assert moments[0] is first
+    assert moments[1] is second
+    assert first.crystalaxis_x is original_x
+    assert original_x.value == original_value
+    original_x.value = original_value + 0.125
+    assert moments[0].crystalaxis_x.value == original_value + 0.125
+
+
+def test_admitted_moment_membership_keeps_and_completes_shared_handles() -> None:
+    structure = edi.StructureFactory.from_cif_path(SOURCE)
+    moments = structure.atom_site_moment
+    first = moments['Co1']
+    incoming = edi.AtomSiteMoment()
+    incoming.id = 'Co2'
+    incoming.crystalaxis_x = 1.0
+    incoming.crystalaxis_y = 0.5
+
+    moments.add(incoming)
+    assert moments['Co1'] is first
+    assert moments['Co2'] is incoming
+    assert incoming.symmform == '0,My,0'
+    assert incoming.crystalaxis_x.value == 0.0
+    assert incoming.crystalaxis_y.value == 0.5
+
+    moments._assign([incoming, first])
+    assert moments.names == ['Co2', 'Co1']
+    assert moments[0] is incoming
+    assert moments[1] is first
