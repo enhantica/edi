@@ -187,9 +187,7 @@ def replay_results(output: Path, selected: list[str] | None = None) -> bool:
             except ValueError as exc:
                 print(f'{exc}; see {log}', file=sys.stderr)
                 return False
-        print(
-            f'replay_plans: {tutorial} completed {len(cards)} cards and verified its fit results'
-        )
+        print(f'replay_plans: {tutorial} completed {len(cards)} cards and verified its results')
     return True
 
 
