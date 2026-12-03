@@ -35,6 +35,12 @@ The font builder centers each drawing and preserves its proportions within
 one fixed-width cell. Wide shapes can use more horizontal room, up to 23 of
 the 24 drawing units. This follows the sizing principle in the
 [Font Awesome 5 design guidelines](https://docs-v5.fontawesome.com/web/use-kits/icon-design-guidelines).
+Before tuning optical size, compare neighboring icons in their actual control.
+Use the outline bounds and ink coverage to identify dense or sparse shapes.
+Use a proportional glyph adjustment for the shapes that need it. Keep the
+same font cell, alignment and control size. The workflow folder is denser,
+while the flask and clipboard benefit from more room in their cells.
+
 The Qt app uses three icon sizes, all defined in `Gui/Style/Sizes.qml`.
 The application bar's workflow tabs use Large, matching the height of the
 former Font Awesome tabs. Standard controls, group headings, status items

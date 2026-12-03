@@ -1411,7 +1411,8 @@
     },
     "experiment": {
       "codepoint": 57868,
-      "fa": "microscope"
+      "fa": "microscope",
+      "optical_scale": 1.06
     },
     "experiment-set-members": {
       "codepoint": 57975,
@@ -1809,7 +1810,8 @@
     },
     "project": {
       "codepoint": 57866,
-      "fa": "archive"
+      "fa": "archive",
+      "optical_scale": 0.9
     },
     "propagation-vectors": {
       "codepoint": 57945,
@@ -1833,7 +1835,8 @@
     },
     "report": {
       "codepoint": 57870,
-      "fa": "clipboard-list"
+      "fa": "clipboard-list",
+      "optical_scale": 1.08
     },
     "retry": {
       "codepoint": 58023,
