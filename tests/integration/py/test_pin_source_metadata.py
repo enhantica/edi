@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 import yaml
 
+from tests.fixtures.metadata_transition import d20_background
 from tests.fixtures.metadata_transition import pin_sources as source
 from tests.fixtures.stop_defaults import retention
 
@@ -20,13 +21,24 @@ ROOT = Path(__file__).resolve().parents[3]
 @pytest.mark.parametrize('name', sorted(source.rows()))
 def test_pin_annotation_retains_its_exact_committed_source_document(name, monkeypatch):
     row = source.rows()[name]
-    data = (ROOT / name).read_bytes()
+    live = (ROOT / name).read_bytes()
+    data = d20_background.previous_bytes(name, live)
     with zipfile.ZipFile(source.HERE / 'pin-sources.zip') as archive:
         before = archive.read(row['before_sha256'])
-    assert source.previous_bytes(name, data) == before, (
+    assert source.previous_bytes(name, live) == before, (
         'Pin annotation retains its exact committed source document.'
     )
     if name == retention.COSIO_D20_2K:
+        automatic = json.loads(live)
+        manual = json.loads(data)
+        assert automatic['variants'] == manual['variants'], (
+            'The rerun retains every independent FullProf variant value and bound'
+        )
+        assert {item['kind'] for item in automatic['quantities'].values()} == {'regression-pin'}, (
+            'The automatic-background quantities are declared fit rerun pins'
+        )
+        with pytest.raises(AssertionError, match='every committed source byte'):
+            source.previous_bytes(name, live + b'\n')
         assert hashlib.sha256(data).hexdigest() == retention.COSIO_REPIN_SHA256, (
             'The CoSiO D20 2 K regression pin retains the exact 69e1206b document'
         )

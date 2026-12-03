@@ -68,8 +68,10 @@ bool stdout_is_terminal() {
 std::size_t terminal_columns() {
 #ifdef _WIN32
     CONSOLE_SCREEN_BUFFER_INFO info{};
-    if (GetConsoleScreenBufferInfo(GetStdHandle(STD_OUTPUT_HANDLE), &info))
-        return static_cast<std::size_t>(info.srWindow.Right - info.srWindow.Left + 1);
+    if (GetConsoleScreenBufferInfo(GetStdHandle(STD_OUTPUT_HANDLE), &info)) {
+        const int width = info.srWindow.Right - info.srWindow.Left + 1;
+        return static_cast<std::size_t>(width);
+    }
 #else
     winsize size{};
     if (ioctl(STDOUT_FILENO, TIOCGWINSZ, &size) == 0 && size.ws_col > 0) return size.ws_col;

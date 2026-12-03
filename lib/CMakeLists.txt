@@ -13,19 +13,7 @@ execute_process(
 list(APPEND CMAKE_PREFIX_PATH "${NB_CMAKE_DIR}")
 find_package(nanobind CONFIG REQUIRED)
 
-# Embed the git HEAD the module was built from — regenerated on every build; the module carries
-# it as `__build_commit__` (crysta's pattern).
-set(EDI_BUILD_COMMIT_CPP "${CMAKE_BINARY_DIR}/edi_build_commit.cpp")
-execute_process(COMMAND "${CMAKE_COMMAND}" -DSOURCE_DIR=${CMAKE_SOURCE_DIR}
-                        -DOUT=${EDI_BUILD_COMMIT_CPP} -P "${CMAKE_SOURCE_DIR}/cmake/build_commit.cmake")
-add_custom_target(edi_build_commit
-    COMMAND "${CMAKE_COMMAND}" -DSOURCE_DIR=${CMAKE_SOURCE_DIR}
-            -DOUT=${EDI_BUILD_COMMIT_CPP} -P "${CMAKE_SOURCE_DIR}/cmake/build_commit.cmake"
-    BYPRODUCTS "${EDI_BUILD_COMMIT_CPP}"
-    COMMENT "Embedding the source commit")
-
-nanobind_add_module(_edi STABLE_ABI src/bindings.cpp "${EDI_BUILD_COMMIT_CPP}")
-add_dependencies(_edi edi_build_commit)
+nanobind_add_module(_edi STABLE_ABI src/bindings.cpp)
 target_link_libraries(_edi PRIVATE edi::core)
 # nanobind's and Python's headers come in as system headers, like Qt's and crysta's: the checks run on the
 # bindings' own code, not inside the libraries they include (ADR-0093).

@@ -805,7 +805,15 @@ Popup {
         case "download":
         case "web-row":
         case "web-search":
+        case "load-options":
             {
+                // Measured data wait in the load popup for the user's options: OK, with what it proposes, loads them.
+                if ((name === "web-row" || name === "download") && argument.startsWith("data:") && panel.loadOptionsShown()) {
+                    const ok = panel.loadOptionsOk();
+                    if (ok !== null && ok.enabled)
+                        panel.press(ok);
+                    return;
+                }
                 // `structure:<entry>=<name>`: the entry's first result loaded, as a click on its row loads it; a search
                 // step (`web-search`) searches the entry by its id and stops there. Whatever the earlier steps left
                 // undone (the Load menu, From web…) is done first.
@@ -918,9 +926,9 @@ Popup {
                     button.click();
                 return;
             }
+        case "magnetic-group":
         case "shown":
             {
-                // "chart.kVectorPopup": the card's own button pressed, which opens it.
                 const button = panel.locate(panel.current.target);
                 if (button !== null && button.enabled && !panel.holds(check))
                     panel.press(button);
@@ -1208,6 +1216,8 @@ Popup {
             return structure !== null && structure.name.toLowerCase() === argument;
         case "space-group":
             return structure !== null && structure.spaceGroup.itNumber === Number(argument);
+        case "magnetic-group":
+            return structure?.magneticGroup.number_bns === argument;
         case "cell-a":
             return structure !== null && near(structure.cell.lengthA, argument);
         case "cell-a-not":
@@ -1428,6 +1438,9 @@ Popup {
             }
         case "free-choice":
             return panel.holds("group:" + argument);
+        case "load-options":
+            // `data:<entry>`: its row clicked, and the popup asking how to load the data open, or the data already loaded.
+            return panel.loadOptionsShown() || (panel.loadedEntries.includes(argument) && project !== null && project.fit.measured);
         case "download":
         case "web-row":
             {
@@ -2037,8 +2050,11 @@ Popup {
                     return qsTr("Enter %1 in ID, then click Search.").arg(id);
                 return qsTr("Click Search and wait for the results.");
             }
+        case "load-options":
         case "web-row":
             {
+                if (kind === "web-row" && panel.loadOptionsShown())
+                    return qsTr("Click OK to load the data with these options.");
                 const [sourceKind, id] = subject.split(":");
                 if (panel.searchedFor(sourceKind, id))
                     return qsTr("Click the highlighted result row to load it.");
@@ -2072,6 +2088,7 @@ Popup {
                     return qsTr("Click %1 first.").arg(button.text);
                 return control?.collapsible ? qsTr("Expand the highlighted group first.") : qsTr("Click the highlighted control first.");
             }
+        case "magnetic-group":
         case "shown":
         case "hidden":
             {
@@ -2407,6 +2424,13 @@ Popup {
     }
     // Every item named `name` under `root`, in the order they are drawn.
     // The open From web… dialog, or null: found by its content, the dialog itself being no item.
+    // The OK of the popup that asks how measured data are loaded, while it is open and waiting; null otherwise.
+    function loadOptionsOk() {
+        return Overlay.overlay ? panel.named(Overlay.overlay, "dataLoad.options.ok").find(item => item.visible && ItemLocator.shown(item)) ?? null : null;
+    }
+    function loadOptionsShown() {
+        return panel.loadOptionsOk() !== null;
+    }
     function onlineDialog() {
         return Overlay.overlay ? panel.named(Overlay.overlay, "onlineLoad.content").find(item => item.visible)?.owner ?? null : null;
     }

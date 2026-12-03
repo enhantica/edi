@@ -1502,6 +1502,10 @@ EaComponents.ApplicationWindow {
     FitResultsDialog {
         id: fitResults
     }
+    // Loading measured data: the values the file cannot supply and the automatic starting steps (edi ADR-0126).
+    DataLoadOptionsDialog {
+        id: dataLoadOptions
+    }
     ErrorDialog {
         id: fitError
         objectName: "fit.error"

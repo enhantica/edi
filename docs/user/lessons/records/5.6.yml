@@ -429,7 +429,9 @@ steps:
 - id: step-09
   action: Compare the 2.5 K cobalt moments with the published values.
   explain: Co1 fits to (1.198(48), 3.553(43), 0.75(14)) μB and Co2 to (0, 3.313(45), 0) μB. The parentheses give the standard
-    uncertainty in the last digits. Table 4 gives (1.20(3), 3.64(2), 0.57(9)) μB and (0, 3.35(2), 0) μB. Dividing each difference
+    uncertainty in the last digits. At 2.5 K, the standard uncertainties of the measured intensities are estimated from
+    higher-temperature data. The standard uncertainties of the fitted moments depend on those estimates.
+    Table 4 gives (1.20(3), 3.64(2), 0.57(9)) μB and (0, 3.35(2), 0) μB. Dividing each difference
     by the two uncertainties added in quadrature gives a comparison of scale. The largest is about 1.84, for Co1 My. Both
     fits use data from the same crystal, so the results can be correlated. [Sazonov et al., Acta Cryst. B 65 (2009), Table
     4](https://doi.org/10.1107/S0108768109042499).
@@ -479,8 +481,9 @@ steps:
     - atomSiteMoment.mz.0
     tab: basic
   - title: Compare the Co2 moment
-    text: Read **My** for Co2. The fit gives 3.31(5) μB and the published value is 3.35(2) μB. Next is lesson 6.1, Two phases
-      in one pattern.
+    text: Read **My** for Co2. The fit gives 3.31(5) μB and the published value is 3.35(2) μB. At 2.5 K, the standard
+      uncertainties of the measured intensities are estimated from higher-temperature data. The standard uncertainties
+      of the fitted moments depend on those estimates. Next is lesson 6.1, Two phases in one pattern.
     page: structure
     target: atomSiteMoment.my.1
     tab: basic

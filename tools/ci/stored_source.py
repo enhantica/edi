@@ -299,7 +299,7 @@ class Check:
         if found := SDK.search(path.as_posix()):
             self.sdk(path.name, data, *found.groups())
         else:
-            self.file(path.as_posix(), data)
+            self.file(str(path), data)
 
 
 def sdk_pattern(member: str, kinds: dict[str, str]) -> str | None:

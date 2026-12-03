@@ -26,6 +26,8 @@ its files are one line, made relative the same way:
         the args line and the units of every file the analyzer's output names as processed:
         run-clang-tidy's line per file, which holds clang-tidy's arguments, or cppcheck's
         `Checking <file> ...`, whose arguments are given
+    static_checks.py tidy-warnings <root> <log>
+        refuse Windows clang-tidy warnings except known findings in dependency headers
 """
 
 from __future__ import annotations
@@ -46,6 +48,11 @@ TIDY_RAN = re.compile(r'\[\s*\d+/\d+\]\[\d+(?:\.\d+)?s\] (\S.*)')
 CPPCHECK_RAN = re.compile(r'Checking (\S+[^:\s]) \.\.\.')
 ANSI = re.compile(r'\x1b\[[0-9;]*m')
 PART = re.compile(r'([1-9][0-9]*)/([1-9][0-9]*)')
+TIDY_WARNING = re.compile(r'^(.+):\d+:\d+: warning: (.+) \[([^\]]+)\]$')
+MSVC_FILESYSTEM = re.compile(
+    r'[a-z]:/program files(?: \(x86\))?/microsoft visual studio/.+'
+    r'/vc/tools/msvc/[^/]+/include/xfilesystem_abi\.h'
+)
 
 
 class RefusedError(Exception):
@@ -123,16 +130,54 @@ def units(root: str, tool: str, call: str, database: str, files: list[str]) -> l
     return lines
 
 
-def processed(
-    root: str, tool: str, call: str, database: str, log: str, given: list[str]
-) -> list[str]:
-    """The args line and the units of the files the analyzer's own output names as processed."""
+def log_lines(log: str) -> list[str]:
+    """Read an analyzer log without terminal escape codes."""
     try:
         text = Path(log).read_text(encoding='utf-8', errors='replace')
     except OSError as error:
         raise RefusedError(f'{log}: {error}') from error
+    return ANSI.sub('', text).splitlines()
+
+
+def tidy_warnings(root: str, log: str) -> list[str]:
+    """Fail on Windows analyzer warnings outside the known dependency reports."""
+    root = root.replace('\\', '/').lower().rstrip('/') + '/'
+    # The analyzer loses track of Qt's atomic weak-reference count and picojson's moved string.
+    qt_headers = 'tools/installer/.pixi/envs/default/library/include/qt6'
+    picojson = 'third_party/jwt-cpp/include/picojson/picojson.h'
+    new_delete = {
+        f'{qt_headers}/qtcore/qbasicatomic.h': 'Use of memory after it is released',
+        picojson: 'Attempt to release already released memory',
+    }
+    for line in log_lines(log):
+        if not (line.startswith('warning:') or ': warning:' in line):
+            continue
+        match = TIDY_WARNING.fullmatch(line)
+        if match:
+            path, message, check = match.groups()
+            path = path.replace('\\', '/').lower()
+            # MSVC combines filesystem flags that the analyzer treats as enumerators.
+            if (
+                check == 'clang-analyzer-optin.core.EnumCastOutOfRange'
+                and MSVC_FILESYSTEM.fullmatch(path)
+            ):
+                continue
+            if (
+                check == 'clang-analyzer-cplusplus.NewDelete'
+                and path.startswith(root)
+                and new_delete.get(path.removeprefix(root)) == message
+            ):
+                continue
+        raise RefusedError(f'{log}: {line}')
+    return []
+
+
+def processed(
+    root: str, tool: str, call: str, database: str, log: str, given: list[str]
+) -> list[str]:
+    """The args line and the units of the files the analyzer's own output names as processed."""
     files, arguments = set(), set()
-    for line in ANSI.sub('', text).splitlines():
+    for line in log_lines(log):
         if tool == 'clang-tidy' and (match := TIDY_RAN.fullmatch(line)):
             *outer, name = match[1].split(' ')
             arguments.add(' '.join(outer))
@@ -169,6 +214,8 @@ def run(args: list[str]) -> list[str]:
             return units(root, tool, call, database, stdin_lines())
         case ['processed', root, tool, call, database, log, *given] if tool in TOOLS:
             return processed(root, tool, call, database, log, given)
+        case ['tidy-warnings', root, log]:
+            return tidy_warnings(root, log)
     raise RefusedError(f'usage: see {Path(__file__).name}; got {" ".join(args)!r}')
 
 

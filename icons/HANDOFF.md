@@ -1,6 +1,6 @@
 # EasyDiffraction icon work handoff
 
-The work is on `enhantica/edi`'s `motif-icon-fonts` branch, based on edi dev commit `32014577`. Its source of truth is the committed SVG catalogue. [ADR-0126](../docs/dev/adrs/0126-shared-icon-fonts.md) records the app and website design. [Website ADR-0014](../website/adrs/0014-font-awesome-icons.md) records the navigation convention.
+The work is on `enhantica/edi`'s `motif-icon-fonts` branch, based on edi dev commit `32014577`. Its source of truth is the committed SVG catalogue. [ADR-0127](../docs/dev/adrs/0127-shared-icon-fonts.md) records the app and website design. [Website ADR-0014](../website/adrs/0014-font-awesome-icons.md) records the navigation convention.
 
 ## What the branch delivers
 

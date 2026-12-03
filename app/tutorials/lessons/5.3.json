@@ -202,7 +202,7 @@
           "text": "Click **Add**. The app adds a magnetic structure in that group, with a start moment on every allowed component, and makes it the current structure.",
           "page": "structure",
           "target": "magnetic.add",
-          "check": "shown:group.space_group_magn",
+          "check": "magnetic-group:62.441",
           "tab": "basic"
         },
         {

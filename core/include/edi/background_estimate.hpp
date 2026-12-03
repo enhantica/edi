@@ -130,6 +130,14 @@ std::vector<const Parameter*> estimated_background_values(const ExperimentBase& 
 /// After a fit or its undo: an auto-mode experiment's points or terms as they now are become the ones it is compared
 /// with, so the next calculation neither refuses nor estimates again (ADR-0040).
 void record_fitted_background(ExperimentBase& experiment);
+/// A load whose background step is off, on an experiment that estimates its background (edi ADR-0126): its points or
+/// terms stay and become the estimate's record for the new data and settings, as fitted points do after a fit, so the
+/// next calculation neither refuses nor estimates again; the next change of data or settings estimates as before.
+/// Nothing outside auto mode.
+void retain_background_estimate(ExperimentBase& experiment);
+/// A load whose background step is on, on an experiment that estimates its background (edi ADR-0126): whatever its
+/// record says, the next refresh estimates for the data it now holds. Nothing outside auto mode.
+void invalidate_background_estimate(ExperimentBase& experiment);
 
 /// After a background type change replaced the rows: an auto-mode experiment compares later edits with the new rows
 /// and estimates at the next calculation (ADR-0040). Nothing for a manual one.

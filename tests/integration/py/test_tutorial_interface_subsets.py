@@ -1,5 +1,7 @@
 """Owner 4ba6d9b35: default coverage and subsets come from declarations, not missing files."""
 
+import re
+
 import pytest
 import yaml
 from bs4 import BeautifulSoup
@@ -96,30 +98,35 @@ def test_real_case_record_export_keeps_declared_interface_coverage():
 
 @pytest.mark.parametrize('selection', [['app'], ['python'], ['cli'], ['python', 'cli']])
 def test_real_table_renderer_obeys_a_declared_case_subset(selection, tmp_path, monkeypatch):
-    from tests.integration.py.test_tutorial_docs_presentation import site_module  # noqa: PLC0415
+    from tests.integration.py.test_tutorial_docs_presentation import (  # noqa: PLC0415
+        INTERFACES,
+        authored_lessons,
+        site_module,
+    )
 
-    renderer = site_module('render_experiments', monkeypatch)
-    for interface in ['user-guide', 'application', 'python', 'cli']:
-        relative = interface + '/tutorials/index.md'
+    renderer = site_module('render_lessons', monkeypatch)
+    for folder in ['user-guide', *INTERFACES]:
+        relative = f'{folder}/tutorials/index.md'
         target = tmp_path / relative
-        target.parent.mkdir(parents=True)
+        target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text((renderer.DOCS / relative).read_text())
-    record = dict(read_records()[2])
-    for interface in ['application', 'cli']:
-        relative = interface + '/tutorials/cases/' + record['id'] + '.md'
-        target = tmp_path / relative
-        target.parent.mkdir(parents=True)
-        target.write_text((renderer.DOCS / relative).read_text())
+    lesson = dict(
+        next(r for rows in authored_lessons().values() for r in rows if r['id'] == '3.3')
+    )
+    lesson['interfaces'] = selection
+    section = {'id': 3, 'title': 'Powder diffraction', 'lessons': ['3.3']}
     monkeypatch.setattr(renderer, 'DOCS', tmp_path)
-    record['interfaces'] = selection
-    renderer.write_tutorial_tables([record], {'python/tutorials/cases/' + record['id'] + '.md'})
-    soup = BeautifulSoup((tmp_path / 'user-guide/tutorials/index.md').read_text(), 'html.parser')
-    from tests.fixtures.tutorial_cases.interfaces import link_is_case  # noqa: PLC0415
-
-    rows = [
-        row
-        for row in soup.select('tr')
-        if any(link_is_case(link['href'], record['id']) for link in row.select('a[href]'))
+    monkeypatch.setattr(renderer.lp, 'load', lambda: ([section], {'3.3': lesson}))
+    renderer.write_lesson_lists()
+    document = (tmp_path / 'user-guide/tutorials/index.md').read_text()
+    rows = [line for line in document.splitlines() if line.startswith('- 3.3. ')]
+    assert len(rows) == 1, 'A declared subset retains one real generated overview row'
+    expected = [
+        f'../../{folder}/tutorials/lessons/3.3.md'
+        for name in selection
+        for folder, interface in INTERFACES.items()
+        if interface == name
     ]
-    assert len(rows) == 1, 'Gate 3/4: a declared subset remains one real generated catalog row'
-    assert_catalogue_coverage(rows[0], selection, case=record['id'])
+    assert re.findall(r'\]\(([^)]+)\)', rows[0]) == expected, (
+        'A numbered lesson lists exactly one link for each declared interface'
+    )

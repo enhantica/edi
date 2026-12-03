@@ -68,7 +68,7 @@
         },
         {
           "title": "Read the fit results",
-          "text": "The fit results open. Find **Success** in **Overall status** and the reduced χ², about 6.25 (it was 36.82 before this fit). Then close the results with **OK** in the dialog.",
+          "text": "The fit results open. Find **Success** in **Overall status** and the reduced χ², about 6.69 (it was 36.23 before this fit). Then close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.list",
           "check": "results-closed"
@@ -116,7 +116,7 @@
         },
         {
           "title": "Read a purely magnetic reflection",
-          "text": "A reflection with **F² calc** near zero and a large **|F_M⊥|² calc** is purely magnetic: the first row, 1 0 0 at 2θ about 10.8°, has F² calc 0.000 and |F_M⊥|² calc about 7.3. Next: lesson 5.2, Find k, looks for the propagation vector when no magnetic model is known.",
+          "text": "A reflection with **F² calc** near zero and a large **|F_M⊥|² calc** is purely magnetic: the first row, 1 0 0 at 2θ about 10.8°, has F² calc 0.000 and |F_M⊥|² calc about 7.0. Next: lesson 5.2, Find k, looks for the propagation vector when no magnetic model is known.",
           "page": "experiment",
           "target": "reflections.list",
           "tab": "info"

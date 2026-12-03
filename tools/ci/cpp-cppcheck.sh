@@ -46,6 +46,11 @@ case "$mode" in
         out=build/static/processed header="part $mode"
         ;;
 esac
+if [ "${RUNNER_OS:-}" = Windows ] && [[ "$mode" == all || "$mode" == capture || "$mode" == 1/* ]]; then
+    prefix="${CONDA_PREFIX:?run this in the cpp-lint pixi environment}"
+    # The Windows package's compiled-in cfg path points to its build machine.
+    cp -R "$prefix/share/Cppcheck/cfg" "$prefix/Library/bin/"
+fi
 report="$out/cppcheck.txt"
 mkdir -p "$out"
 rm -f "$out"/cppcheck-*.log

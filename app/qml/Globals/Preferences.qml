@@ -79,6 +79,9 @@ QtObject {
         ApplicationInfo.storeSettings();
     }
     property bool autoCollapse: true
+    // Whether loading measured data shows the popup of its options when it asks no essential value (edi ADR-0126); off,
+    // the defaults apply silently. A missing wavelength or TOF conversion is asked either way.
+    property bool askDataLoadOptions: true
     // The folder every Save image starts in, the last one an image was saved to; empty until then, when the
     // project's reports folder is the start (the owner, 2026-11-10).
     property string imageFolder: ""
@@ -187,6 +190,7 @@ QtObject {
         category: "Edi.Preferences"
         property alias toolTips: preferences.toolTips
         property alias autoCollapse: preferences.autoCollapse
+        property alias askDataLoadOptions: preferences.askDataLoadOptions
         property alias sideBarSide: preferences.sideBarSide
         property alias imageFolder: preferences.imageFolder
         property alias imageBackground: preferences.imageBackground

@@ -41,6 +41,7 @@ _linked_structure.scale
 cosio 1.817226()
 
 _background.type line-segment
+_background_estimate.mode auto
 
 loop_
 _background.id

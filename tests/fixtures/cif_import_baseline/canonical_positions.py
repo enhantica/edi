@@ -12,6 +12,7 @@ from decimal import Decimal
 import gemmi
 
 from tests.fixtures.metadata_transition import task_inputs
+from tests.fixtures.metadata_transition.generate_task_inputs import BEER_N2
 from tests.fixtures.project_categories.historical_bytes import native_edi_bytes
 
 SILICON = 'docs/user/cli/pd-neut-tof_lbco-si-mcstas/project'
@@ -49,6 +50,26 @@ def orbit_transition(case):
     return before, after
 
 
+def retain_beer_exclusion(path, expected):
+    if path != BEER_N2:
+        return
+    from tests.fixtures.cif_import_cases import columns  # noqa: PLC0415
+
+    row = task_inputs.rows()[BEER_N2]
+    before, after = (task_inputs.archived(row[key]) for key in ('before_sha256', 'after_sha256'))
+    current = (task_inputs.HERE.parents[2] / BEER_N2).read_bytes()
+    if current == before:
+        return
+    if current != after:
+        raise ValueError('The BEER reader transition must match the complete committed input')
+    old, new = (columns(data.decode()) for data in (before, after))
+    for key in ('_excluded_region_id', '_excluded_region_start', '_excluded_region_end'):
+        frozen_values = [Decimal(value) for value in expected[key]]
+        if [Decimal(value) for value in old[key]] != frozen_values or new[key][:-1] != old[key]:
+            raise ValueError('The BEER reader transition retains every frozen exclusion row')
+        expected[key].append(format(Decimal(new[key][-1]), '.16g'))
+
+
 def reader_values(path, expected, frozen):
     expected = {name: list(values) for name, values in expected.items()}
     retired = expected.pop('_absorption_abscor2', None)
@@ -56,6 +77,7 @@ def reader_values(path, expected, frozen):
         raise ValueError(
             'Only the retired fixed-zero absorption coefficient may leave a reader pin'
         )
+    retain_beer_exclusion(path, expected)
     transition = task_inputs.rows().get(path)
     if transition is not None and transition['source_commit'] == 'b9bdbf9a2':
         values = []

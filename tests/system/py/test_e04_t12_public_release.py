@@ -614,6 +614,12 @@ def public_token_findings(documents):
         },
         'crysta.yml': {'ci.yml', 'crysta-diagnostic.yml'},
     }
+    publisher_environments = {
+        ('pages.yml', 'publish-docs'): 'public-site',
+        ('pages.yml', 'publish-wasm'): 'public-site',
+        ('installers.yml', 'publish-installers'): 'crysta-sdk',  # ADR-0071 testing publication
+        ('release-publish.yml', 'publish-downloads'): 'public-site',
+    }
     findings = []
     for filename, doc in documents:
         for name, job in doc.get('jobs', {}).items():
@@ -656,17 +662,10 @@ def public_token_findings(documents):
                 environment = job.get('environment')
                 if isinstance(environment, dict):
                     environment = environment.get('name')
-                public_jobs = {
-                    'pages.yml': {'publish-docs', 'publish-wasm'},
-                    'installers.yml': {'publish-installers'},
-                    'release-publish.yml': {'publish-downloads'},
-                }
-                reviewed = (
-                    environment == 'public-site'
-                    if name in public_jobs.get(filename, set())
-                    else bool(environment)
-                )
-                if private and not reviewed:
+                required = publisher_environments.get((filename, name))
+                if private and (
+                    not environment or (required is not None and environment != required)
+                ):
                     findings.append(filename + ':' + name + ':token outside reviewed environment')
     return findings
 
@@ -1050,26 +1049,34 @@ def pages_component_boundary(doc, component, producer, artifact, incoming):
     assert active(upload, 'push') and not upload.get('continue-on-error'), (
         'The artifact step runs on the required route and preserves upload failure'
     )
-    assert upload['with']['artifact'] == artifact, (
+    expected_upload = artifact
+    expected_download = artifact
+    if component == 'docs':
+        expected_upload += '-${{ github.run_attempt }}'
+        assert build.get('outputs', {}).get('artifact') == expected_upload, (
+            'The documentation producer exports the exact artifact of this attempt'
+        )
+        expected_download = '${{ needs.docs.outputs.artifact }}'
+    assert upload['with']['artifact'] == expected_upload, (
         'Each public component uploads its exact addressed artifact'
     )
-    assert upload['with']['path'] == ('site' if component == 'docs' else 'build/wasm/site'), (
-        'The component upload contains the real source-built publication output'
-    )
+    assert upload['with']['path'] == (
+        'website/_build' if component == 'docs' else 'build/wasm/site'
+    ), 'The component upload contains the real source-built publication output'
     publish = doc['jobs']['publish-' + component]
     assert publish['needs'] in (producer, [producer]), (
         'Each publication waits for its own completed build'
     )
     steps = publish['steps']
     download_index, download = pages_operation(steps, 'actions/download-artifact@')
-    assert download['with']['name'] == artifact and download['with']['path'] == incoming, (
-        'The publisher downloads the exact artifact produced by its own component builder'
-    )
+    assert (
+        download['with']['name'] == expected_download and download['with']['path'] == incoming
+    ), 'The publisher downloads the exact artifact produced by its own component builder'
     assert download['with'].get(
         'run-id', '${{ github.run_id }}'
-    ) == '${{ github.run_id }}' and not download['with'].get('pattern'), (
-        'Component publication cannot substitute a foreign run or merged artifact selection'
-    )
+    ) == '${{ github.run_id }}' and not (
+        download['with'].get('pattern') or download.get('continue-on-error')
+    ), 'Component publication cannot substitute a foreign run or merged artifact selection'
     public_site_boundary(publish, component, incoming, download_index)
 
 
@@ -1660,6 +1667,10 @@ def test_public_site_tokens_require_the_reviewed_environment(workflow, job, defe
     if defect == 'missing':
         target.pop('environment')
     else:
+        target['environment'] = 'public-site' if workflow == 'installers.yml' else 'crysta-sdk'
+        assert f'{workflow}:{job}:token outside reviewed environment' in public_token_findings(
+            damaged
+        ), 'An environment reviewed for a different publisher cannot supply these credentials'
         target['environment'] = 'github-pages'
     assert f'{workflow}:{job}:token outside reviewed environment' in public_token_findings(
         damaged

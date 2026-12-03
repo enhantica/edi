@@ -66,15 +66,20 @@ unequal time, since a few files hold most of the run time.
   `Report` summarizes the whole run. The platform comparison uses hosted job start and end times
   from a qualifying run at this graph.
 
-Job and step limits use twice the longest observed elapsed time, rounded up to a minute.
+Set timeouts for jobs and their long-running steps. The limits use twice the longest observed elapsed time, rounded up to a minute.
 The macOS static and system jobs reach the hosted runner ceiling under that calculation. The
 macOS system step expires first to leave time to upload diagnostics. A missing or unrepresentative
 sample keeps the existing limit until a comparable run is recorded.
 
-On a dev push, `changes` compares crysta's declared inputs at the push's `before` commit and head.
-When all match, the separate crysta tests stay out and its SDK remains available to edi jobs.
-Missing or unprovable comparison data leaves the crysta tests enabled. The nightly dev dispatch
-still runs the full matrix.
+The static shards provide the regular analysis result. Task pull requests use the changed-file selection in ADR-0093.
+CI on `dev`, nightly CI and release CI use the full static inventory.
+
+In an integration run, the separate crysta checks run when the pin or another declared crysta input changes.
+On a `dev` push, `changes` compares the push's `before` commit with its head. If the comparison is missing or
+inconclusive, the checks run. edi jobs can use the SDK either way. Nightly and release CI use the full matrix.
+Open a pin pull request only for a pin that differs from `dev`'s current pin.
+
+The CI pruner cancels superseded runs and runs that are still stuck after their time limit.
 
 ## Consequences
 

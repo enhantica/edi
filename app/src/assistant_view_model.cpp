@@ -10729,7 +10729,7 @@ struct AssistantViewModel::State {
         if(!receiver || !publication.input_current() || !native_call || native_call->receipt!=callReceipt)return;
         const auto originalCall=*native_call;
         auto request=args;request.remove("purpose");
-        const auto text=QJsonDocument(request).toJson(QJsonDocument::Compact).toStdString();
+        auto text=QJsonDocument(request).toJson(QJsonDocument::Compact).toStdString();
         auto* watcher=new QFutureWatcher<std::pair<bool,std::string>>(&owner);
         QObject::connect(watcher,&QFutureWatcherBase::finished,&owner,[this,watcher,receiver,publication,callReceipt,originalCall] {
             watcher->deleteLater();
@@ -10739,7 +10739,7 @@ struct AssistantViewModel::State {
             if(!ok){native_finish(false,{{"status","refused"},{"code","invalid_arguments"},{"message",QString::fromStdString(reply)}});return;}
             native_finish(true,QJsonDocument::fromJson(QByteArray::fromStdString(reply)).object());
         });
-        watcher->setFuture(QtConcurrent::run([text]() -> std::pair<bool,std::string> {
+        watcher->setFuture(QtConcurrent::run([text=std::move(text)]() -> std::pair<bool,std::string> {
             try { return {true,edi::research::run(text,research_get)}; }
             catch(const std::invalid_argument& error) { return {false,error.what()}; }
             catch(...) { return {false,"The research tool could not answer"}; }
@@ -10775,7 +10775,6 @@ struct AssistantViewModel::State {
         const auto originalCall=*native_call;
         const auto owned=[&]{return receiver && receiver->state_.get()==this && native_call && native_call->record==originalCall.record &&
             native_call->receipt==callReceipt && native_call->rpc==originalCall.rpc;};
-        const auto current=[&]{return owned() && publication.input_current() && native_current(callReceipt);};
         bool adopted=false;
         try {
             if(!source->failure.isEmpty()){outcome["code"]=source->failure;native_finish(false,outcome);return;}
@@ -10793,6 +10792,7 @@ struct AssistantViewModel::State {
                 native_finish(false,outcome);return;
             }
 #if defined(Q_OS_UNIX)
+            const auto current=[&]{return owned() && publication.input_current() && native_current(callReceipt);};
             if(!source->current()){outcome["code"]="source_changed";native_finish(false,outcome);return;}
             // Existing source/cache payload limits are separate from concurrent
             // metadata, native result and transport ownership. Every field here
