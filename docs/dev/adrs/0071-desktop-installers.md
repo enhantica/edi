@@ -57,6 +57,7 @@ window, writes a screenshot and JSON receipt, and exits. It never logs in or sen
 The packaging check runs with development library paths removed, installs into an isolated path with
 spaces, launches the installed application, and uninstalls it. CI uploads zipped installers and the test
 receipts for Linux x86-64, Windows x86-64 and macOS arm64 independently.
+The installed macOS smoke check fails if startup logs a FreeType font-engine warning.
 
 ## Acceptance
 
