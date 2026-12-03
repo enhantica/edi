@@ -1777,29 +1777,35 @@ Popup {
     }
 
     function waitReason(check) {
-        const first = check;
-        const colon = first.indexOf(":");
-        const kind = colon < 0 ? first : first.slice(0, colon);
-        const argument = colon < 0 ? "" : first.slice(colon + 1);
+        const colon = check.indexOf(":");
+        const kind = colon < 0 ? check : check.slice(0, colon);
+        const argument = colon < 0 ? "" : check.slice(colon + 1);
         const equals = argument.indexOf("=");
+        const subject = equals < 0 ? argument : argument.slice(0, equals);
         const value = equals < 0 ? argument : argument.slice(equals + 1);
+        const target = panel.current.target;
         switch (kind) {
         case "page":
             {
-                // The page by the name its tab shows (the label registry's).
-                const tab = ItemLocator.find(Overlay.overlay.Window.window, "appBar.tab." + argument);
-                return qsTr("Open the %1 page first.").arg(tab ? tab.text : argument);
+                const label = panel.pageLabel(Overlay.overlay.Window.window, argument) || argument;
+                return target === "home.start" && ItemLocator.shown(panel.locate(target, false)) ? qsTr("Click Start to open the %1 page first.").arg(label) : qsTr("Open the %1 page first.").arg(label);
             }
         case "fit-done":
-            return AppState.fitResultsOpen ? qsTr("Close the fit results with OK first.") : qsTr("Press Fit in the status bar first and wait until it finishes.");
+        case "fitted":
+            if (Session.project?.fit.running)
+                return qsTr("Wait for the fit to finish.");
+            if (AppState.fitResultsOpen)
+                return qsTr("Close the fit results with OK first.");
+            return qsTr("Press Fit in the status bar and wait until it finishes.");
         case "fit-running":
             return qsTr("Press Fit in the status bar first.");
         case "fit-stopped":
-            return qsTr("Press Stop in the status bar first.");
-        case "fitted":
-            return qsTr("Run a fit first and wait until it finishes.");
+            return Session.project?.fit.running ? qsTr("Press Stop in the status bar first.") : qsTr("Press Fit in the status bar, then press Stop while it is running.");
         case "results-open":
-            return qsTr("Open the saved fit results from the status bar first.");
+            {
+                const result = panel.locate("statusBar.fit.outcome", false) as FitStatusItem;
+                return result?.clickable && !result.outdated ? qsTr("Click %1 in the status bar to open the saved fit results.").arg(result.valueText) : qsTr("Open the project with a saved fit, then click its fit status in the status bar.");
+            }
         case "results-closed":
             return qsTr("Close the fit results with OK first.");
         case "undo":
@@ -1816,8 +1822,7 @@ Popup {
                     return datablock ? qsTr("Choose %1 as the datablock filter of the Parameters table first.").arg(datablock) : qsTr("Choose all datablocks in the datablock filter of the Parameters table first.");
                 if (shownFilter !== null && shownFilter.nameFilter !== (word ?? ""))
                     return word ? qsTr("Enter %1 in the Parameters name filter first.").arg(word) : qsTr("Clear the Parameters name filter first.");
-                const counts = panel.shownCounts(shownFilter);
-                return state === "free" ? qsTr("Free all %1 parameters shown first: %2 of them are free.").arg(counts.fittable).arg(counts.fittableFree) : qsTr("Fix all parameters shown first: %1 of them are free.").arg(counts.free);
+                return state === "free" ? qsTr("Choose Free · all from the Free column header.") : qsTr("Choose Fixed · all from the Free column header.");
             }
         case "free-menu":
             return qsTr("Click the Free column header of the Parameters table first.");
@@ -1832,9 +1837,26 @@ Popup {
         case "unshare":
             return qsTr("Clear the highlighted Shared box first.");
         case "pick":
+            if (subject === "parameters.category")
+                return qsTr("Choose %1 in the category filter above Parameters.").arg(value);
+            if (subject === "parameters.datablock")
+                return qsTr("Choose %1 in the experiment filter above Parameters.").arg(value);
+            if (subject === "chart.toolbar.xaxis") {
+                const box = panel.locate(subject, false) as T.ComboBox;
+                const index = box ? panel.optionIndex(box, value) : -1;
+                return qsTr("Choose %1 in the x-axis box above the chart.").arg(index >= 0 ? box.textAt(index) : value);
+            }
+            return qsTr("Choose %1 in the highlighted list first.").arg(value);
         case "token":
-            return qsTr("Choose %1 first.").arg(value);
+            return qsTr("Choose %1 in the highlighted list first.").arg(panel.optionLabel(subject, value));
         case "field":
+            if (target === "text.apply")
+                return qsTr("Click the check mark above the Text editor to apply your edit.");
+            if (target === "appBar.button.undo")
+                return qsTr("Click Undo in the app bar first.");
+            if (subject === "onlineLoad.field.id")
+                return qsTr("Enter %1 in the ID field first.").arg(value);
+            return value === "" ? qsTr("Clear the highlighted field first.") : qsTr("Enter %1 in the highlighted field first.").arg(value);
         case "text":
         case "value":
         case "param":
@@ -1860,7 +1882,15 @@ Popup {
         case "background-named":
             return qsTr("Name the background points by their positions first.");
         case "background-estimated":
-            return qsTr("Press Estimate in Background estimation first.");
+            {
+                const experiment = Session.project?.currentExperiment;
+                const settings = Object.fromEntries(argument.split(",").filter(Boolean).map(entry => entry.split("=")));
+                if (experiment && settings.points && experiment.backgroundEstimatePoints !== Number(settings.points))
+                    return qsTr("Enter %1 in Anchor points on the Tools tab before pressing Estimate.").arg(settings.points);
+                if (experiment && settings.model && experiment.backgroundEstimateUseModel !== settings.model)
+                    return qsTr("Choose %1 for Calculated peaks on the Tools tab before pressing Estimate.").arg(panel.optionLabel("background_estimate.use_model", settings.model));
+                return qsTr("Press Estimate in the Background group first.");
+            }
         case "excluded":
             return qsTr("Add the excluded regions this step lists first.");
         case "reflection-excluded":
@@ -1870,13 +1900,16 @@ Popup {
         case "constraint":
             return qsTr("Add the constraint this step gives first.");
         case "rows":
-            return qsTr("Press the highlighted button to add a row first.");
+            {
+                const button = panel.locate(subject, false) as T.AbstractButton;
+                return button?.text ? qsTr("Click %1 to add the row first.").arg(button.text) : qsTr("Click the highlighted button to add the row first.");
+            }
         case "rows-at-most":
             return qsTr("Remove the row this step names first.");
         case "structures":
             return qsTr("Add the structure this step names first.");
         case "structure":
-            return qsTr("Load the structure this step names first.");
+            return target === "structures.load" ? qsTr("Open %1.cif in the file dialog first.").arg(argument) : qsTr("Enter %1 as the highlighted structure name first.").arg(argument);
         case "experiment":
             return qsTr("Name the experiment as this step says first.");
         case "data":
@@ -1892,6 +1925,8 @@ Popup {
         case "example":
             {
                 const title = Session.examples.titleOf(argument);
+                if (title !== "" && argument.endsWith("_simulation"))
+                    return qsTr("Open %1, the row tagged Simulation in Examples.").arg(title);
                 return title !== "" ? qsTr("Open %1 from Examples first.").arg(title) : qsTr("Open the highlighted example from Examples first.");
             }
         case "examples-search":
@@ -1901,37 +1936,78 @@ Popup {
         case "project":
             return qsTr("Create the project with OK first.");
         case "web-dialog":
-            return qsTr("Open From the web… first.");
+            return argument === "data" ? qsTr("Choose From the web… in the Load data menu first.") : qsTr("Choose From web… in the Load menu first.");
         case "web-search":
-            return qsTr("Search for %1 in the dialog first.").arg(argument.slice(argument.indexOf(":") + 1));
+            {
+                const id = argument.slice(argument.indexOf(":") + 1);
+                const dialog = panel.onlineDialog();
+                if (!dialog)
+                    return panel.waitReason("web-dialog:" + argument.split(":")[0]);
+                if (dialog.search.busy)
+                    return qsTr("Wait for the search to finish.");
+                if (dialog.search.sourceId !== "easydiffraction")
+                    return qsTr("Choose EasyDiffraction Database in Source first.");
+                if (dialog.search.field("id") !== id)
+                    return qsTr("Enter %1 in ID, then click Search.").arg(id);
+                return qsTr("Click Search and wait for the results.");
+            }
         case "web-row":
-            return qsTr("Click the row of %1 to load it first.").arg(argument.slice(argument.indexOf(":") + 1).split("=")[0]);
+            {
+                const [sourceKind, id] = subject.split(":");
+                return panel.searchedFor(sourceKind, id) ? qsTr("Click the highlighted result row to load it.") : panel.waitReason("web-search:" + subject);
+            }
         case "menu":
-            return qsTr("Open the highlighted menu first.");
+            {
+                const button = panel.locate(target, false) as T.AbstractButton;
+                return button?.text ? qsTr("Click %1 to open its menu.").arg(button.text) : qsTr("Click the highlighted button to open its menu.");
+            }
         case "menu-closed":
-            return panel.locate(argument)?.menu ? qsTr("Choose an entry in the open menu first.") : qsTr("Close the highlighted dialog first.");
+            {
+                const entry = panel.locate(argument, false);
+                const button = entry as T.AbstractButton;
+                if (entry?.menu)
+                    return button?.text ? qsTr("Choose %1 from the open menu first.").arg(button.text) : qsTr("Choose the highlighted entry in the open menu first.");
+                return button?.text ? qsTr("Click %1 to close the dialog first.").arg(button.text) : qsTr("Click the highlighted button to close the dialog first.");
+            }
         case "open":
-            return qsTr("Open the highlighted group or tab first.");
+            {
+                const control = panel.locate(argument, false);
+                if (argument === "preferences.tab.interface")
+                    return qsTr("Open the Interface tab in Preferences first.");
+                if (argument === "preferences.tab.updates")
+                    return qsTr("Open the Updates tab in Preferences first.");
+                const button = control as T.AbstractButton;
+                if (button?.text)
+                    return qsTr("Click %1 first.").arg(button.text);
+                return control?.collapsible ? qsTr("Expand the highlighted group first.") : qsTr("Click the highlighted control first.");
+            }
         case "shown":
         case "hidden":
             {
-                const control = panel.locate(panel.current.target);
+                const control = panel.locate(target, false);
                 if (control instanceof T.CheckBox)
                     return control.checked ? qsTr("Clear the highlighted box first.") : qsTr("Tick the highlighted box first.");
-                if (control instanceof T.AbstractButton)
-                    return qsTr("Press the highlighted button first.");
-                return qsTr("Use the highlighted control as this step describes.");
+                if (target === "assistant.toggle")
+                    return kind === "shown" ? qsTr("Click the robot button in the app bar first.") : qsTr("Click the columns button in the app bar first.");
+                const button = control as T.AbstractButton;
+                return button?.text ? qsTr("Click %1 first.").arg(button.text) : qsTr("Click the highlighted button first.");
             }
         case "current":
             return qsTr("Click the highlighted row first.");
         case "checked":
-            if (panel.current.target.startsWith("parameters.shared"))
+            if (subject.startsWith("parameters.shared"))
                 return value === "true" ? qsTr("Tick the highlighted Shared box first.") : qsTr("Clear the highlighted Shared box first.");
+            if (subject.startsWith("magnetic.node."))
+                return qsTr("Click the highlighted magnetic group in the graph first.");
+            if (subject === "magnetic.listView")
+                return qsTr("Click the list button in the magnetic symmetry dialog first.");
+            if (subject === "magnetic.graphView")
+                return qsTr("Click the graph button in the magnetic symmetry dialog first.");
             return value === "true" ? qsTr("Tick the highlighted box first.") : qsTr("Clear the highlighted box first.");
         case "selected":
             return qsTr("Click the parameter's row in the Parameters table first.");
         case "filters-clear":
-            return qsTr("Clear the Parameters table's filters first.");
+            return qsTr("Click the eraser above the Parameters table to clear its filters.");
         case "name-filter":
             return qsTr("Type %1 in the Parameters table's name filter first.").arg(argument);
         case "datablock":
@@ -1939,7 +2015,7 @@ Popup {
         case "category":
             return qsTr("Choose %1 as the category filter first.").arg(argument);
         case "fitting-mode":
-            return qsTr("Choose the %1 fitting mode first.").arg(argument);
+            return qsTr("Choose %1 in the Mode list under Fitting mode.").arg(panel.optionLabel("fittingMode.type", argument));
         case "max-iterations":
             return qsTr("Enter %1 as the iteration limit first.").arg(argument);
         case "stop-rule":
@@ -1950,6 +2026,15 @@ Popup {
         default:
             return qsTr("Do what this step asks first.");
         }
+    }
+
+    function optionLabel(name, value) {
+        const selector = panel.locate(name, false) as SelectorField;
+        const index = selector ? selector.indexOfValue(value) : -1;
+        if (index >= 0)
+            return selector.textAt(index);
+        const uid = selector?.uid || (name === "fittingMode.type" ? "fitting_mode.type" : name);
+        return Session.optionLabel(uid, value) || value;
     }
     // What a group step's check reads, for the run log when the step stays put.
     function groupState() {
