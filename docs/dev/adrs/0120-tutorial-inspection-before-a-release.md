@@ -29,7 +29,9 @@ same class kept coming back in lessons not yet looked at.
 2. **The replay checks the visible geometry.** On the first settled frame after Next, the card is fully opaque.
    The arrow is a small triangle of fixed height and width. The card moves and the arrow slides along its straight
    edge so the tip touches the midpoint of the facing target edge. The walk checks the arrow size and a tip within
-   2 px of that midpoint. The outline follows the full target border 2 px in, including on dialog buttons and text
+   2 px of that midpoint from the SVG path given to the renderer. Every control named for reading in the current
+   card must resolve to a visible element. The outline follows the full target border 2 px in, including on dialog
+   buttons and text
    viewports. It follows rows and dialogs as they move during layout and leaves content readable. The walk also checks that the
    card leaves the target and the controls used by this and the next step visible. The project heading, chart toolbar
    controls, parameter filters and table labels keep their visible space. Layout gaps can hold the card. The app first tries empty

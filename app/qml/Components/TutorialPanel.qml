@@ -2680,6 +2680,28 @@ Popup {
         return vertical ? Qt.point(along, tip) : Qt.point(tip, along);
     }
 
+    // Read the three triangle vertices from the path given to the renderer. The guide item is used
+    // for placement measurements and can stay the right size even when the displayed path changes.
+    function drawnArrow(path, width, height) {
+        const coordinate = "(-?[0-9]+(?:[.][0-9]+)?(?:e[+-]?[0-9]+)?)";
+        const line = new RegExp("L " + coordinate + " " + coordinate, "gi");
+        const points = [];
+        let match;
+        while ((match = line.exec(path)) !== null)
+            points.push(Qt.point(Number(match[1]), Number(match[2])));
+        const outside = point => point.x < 0.49 || point.x > width - 0.49 || point.y < 0.49 || point.y > height - 0.49;
+        const tip = points.findIndex(outside);
+        if (tip === -1)
+            return null;
+        if (tip === 0 || tip === points.length - 1 || points.filter(outside).length !== 1)
+            return {};
+        return {
+            tip: points[tip],
+            base0: points[tip - 1],
+            base1: points[tip + 1]
+        };
+    }
+
     // Inspect the painted outline and the path's tip in the same scene as the resolved control.
     function coverageProblem() {
         panel.inspectedControls = "";
@@ -2689,6 +2711,12 @@ Popup {
         const window = Overlay.overlay.Window.window;
         const protectedRects = panel.introducing ? [] : panel.protectedControls(window, panel.placedTarget);
         const covered = protectedRects.filter(entry => panel.intersects(entry.rect, outer)).map(entry => `the card covers ${entry.name}`);
+        for (const name of panel.current.reads ?? []) {
+            const control = panel.locate(name, false);
+            const rect = control && panel.onCurrentTabs(control) && ItemLocator.shown(control) ? ItemLocator.visibleRect(panel.visualTarget(control)) : null;
+            if (!rect || rect.width <= 0 || rect.height <= 0)
+                covered.push(`cannot see the named control ${name}`);
+        }
         panel.inspectedControls = JSON.stringify(protectedRects.map(entry => [entry.name, entry.rect.x, entry.rect.y, entry.rect.width, entry.rect.height]));
         const previous = panel.steps[panel.step - 1];
         const view = AppState.mainView as MainView;
@@ -2699,8 +2727,9 @@ Popup {
             else if (view.currentKey !== view.defaultKey || view.displayedKey !== view.defaultKey)
                 covered.push(`${view.pageKey} opened on ${view.displayedKey || view.currentKey}, expected ${view.defaultKey}`);
         }
+        const arrow = cardShape.visible ? panel.drawnArrow(cardSvg.path, cardShape.width, cardShape.height) : null;
         if (!panel.stepTarget()) {
-            if (pointer.visible || (panel.outlineBox && panel.outlineBox.visible))
+            if (arrow || (panel.outlineBox && panel.outlineBox.visible))
                 covered.push("an untargeted card has an outline or arrow");
             return [...new Set(covered)].join("; ");
         }
@@ -2724,15 +2753,21 @@ Popup {
         }
         if (panel.placedTarget.objectName !== panel.current.target && panel.placedTarget.collapsible !== undefined)
             problems.push(`the card points at the group ${panel.placedTarget.objectName}, not at its control ${panel.current.target}`);
-        const tip = pointerTip.mapToItem(Overlay.overlay, 0, 0);
-        const horizontal = panel.side === "above" || panel.side === "below";
-        const expected = panel.edgeMidpoint(r, panel.side);
-        if (!pointer.visible)
-            problems.push(`no room for a centred arrow to ${panel.current.target}`);
-        else if (Math.hypot(tip.x - expected.x, tip.y - expected.y) > 2)
-            problems.push(`the arrow misses the edge midpoint of ${panel.current.target}`);
-        if (pointer.visible && (past(horizontal ? pointer.height : pointer.width, panel.arrowReach) || past(horizontal ? pointer.width : pointer.height, panel.arrowHalfBase * 2)))
-            problems.push("the arrow is the wrong size");
+        if (!arrow?.tip) {
+            problems.push(`no centred arrow is drawn to ${panel.current.target}`);
+        } else {
+            const inScene = point => cardShape.mapToItem(Overlay.overlay, point);
+            const tip = inScene(arrow.tip);
+            const expected = panel.edgeMidpoint(r, panel.side);
+            if (Math.hypot(tip.x - expected.x, tip.y - expected.y) > 2)
+                problems.push(`the arrow misses the edge midpoint of ${panel.current.target}`);
+            const horizontal = panel.side === "above" || panel.side === "below";
+            const a = inScene(arrow.base0), b = inScene(arrow.base1);
+            const reach = horizontal ? tip.y - a.y : tip.x - a.x;
+            const base = horizontal ? b.x - a.x : b.y - a.y;
+            if (past(Math.abs(reach), panel.arrowReach) || past(Math.abs(base), panel.arrowHalfBase * 2) || past(horizontal ? a.y : a.x, horizontal ? b.y : b.x))
+                problems.push("the arrow is the wrong size");
+        }
         if (panel.intersects(r, outer))
             problems.push(`the card covers ${panel.current.target}`);
         return [...new Set(problems)].join("; ");
@@ -3466,6 +3501,8 @@ Popup {
     // the pointer meets the box and smooth edges at any scale (the owner, 2026-11-02).
     background: Item {
         Shape {
+            id: cardShape
+
             anchors.fill: parent
             // Drawn only while the callout shows: the curve renderer re-tessellates the outline on every change it
             // sees, which cost a closed tutorial a large share of every slider step.
@@ -3478,6 +3515,8 @@ Popup {
                 strokeWidth: 1
 
                 PathSvg {
+                    id: cardSvg
+
                     path: panel.opened ? panel.outline(pointer.parent.width, pointer.parent.height) : ""
                 }
             }
@@ -3495,11 +3534,6 @@ Popup {
             y: vertical ? Math.min(edgeY, tip.y) : tip.y - panel.arrowHalfBase
             width: vertical ? 2 * panel.arrowHalfBase : Math.abs(edgeX - tip.x)
             height: vertical ? Math.abs(edgeY - tip.y) : 2 * panel.arrowHalfBase
-            Item {
-                id: pointerTip
-                x: pointer.tip.x - pointer.x
-                y: pointer.tip.y - pointer.y
-            }
         }
     }
 
