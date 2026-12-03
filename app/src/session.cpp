@@ -12,6 +12,7 @@
 #include <QScopeGuard>
 
 #include <QCoreApplication>
+#include <QCryptographicHash>
 #include <QDir>
 #include <QDirIterator>
 #include <QFile>
@@ -107,6 +108,28 @@ QString folderNameFor(const QString& name) {
 }
 
 QString newWebKey() { return QUuid::createUuid().toString(QUuid::WithoutBraces); }
+
+// A browser may give each chooser result a new place key, and a ZIP can be packed more than once.
+// Compare the saved member names and bytes independently of either storage key or ZIP metadata.
+QString webProjectFingerprint(const QString& folder) {
+    try {
+        QCryptographicHash snapshot(QCryptographicHash::Sha256);
+        const QDir root(folder);
+        for (const auto& member : edi::project_archive_members(folder.toStdString())) {
+            const auto name = QByteArray::fromStdString(member);
+            QFile file(root.filePath(QString::fromUtf8(name)));
+            QCryptographicHash contents(QCryptographicHash::Sha256);
+            if (!file.open(QIODevice::ReadOnly) || !contents.addData(&file)) return {};
+            snapshot.addData(QByteArray::number(name.size()));
+            snapshot.addData(QByteArrayView(":"));
+            snapshot.addData(name);
+            snapshot.addData(contents.result());
+        }
+        return QString::fromLatin1(snapshot.result().toHex());
+    } catch (const std::exception&) {
+        return {}; // No receipt if the members could not be enumerated or read.
+    }
+}
 
 // For scope guards: they run while the stack unwinds, where a throw would end the app. A folder left behind stays
 // recorded and is removed when the app quits.
@@ -470,6 +493,14 @@ bool Session::openProject(const QUrl& location) {
 
 QString Session::openedProjectLocation() const {
     return project_ != nullptr && project_generation_ == opened_location_generation_ ? opened_project_location_ : QString{};
+}
+
+QString Session::openedWebProjectName() const {
+    return project_ != nullptr && project_generation_ == opened_web_generation_ ? opened_web_name_ : QString{};
+}
+
+QString Session::openedWebProjectFingerprint() const {
+    return project_ != nullptr && project_generation_ == opened_web_generation_ ? opened_web_fingerprint_ : QString{};
 }
 
 bool Session::openExample(const QString& exampleId) {
@@ -3023,7 +3054,7 @@ void Session::setWebPlace(const WebPlace& place) {
     emit projectLocationChanged();
 }
 
-bool Session::openWebCopy(const QString& path, const WebPlace& place) {
+bool Session::openWebCopy(const QString& path, const WebPlace& place, QString& openedFolder) {
     const PendingOpenSource pending(*this,path);
     const QPointer<Session> receiver(this);const QPointer<ProjectViewModel> before(project_);
     const auto initial=replacement_generation_;const auto initialPath=path_generation_;
@@ -3040,7 +3071,9 @@ bool Session::openWebCopy(const QString& path, const WebPlace& place) {
         if(!current())return false;
         temporary_folder_=unpacked;
         setWebPlace({place.key.isEmpty()?newWebKey():place.key,place.kind,place.name});
-        return current();
+        if(!current())return false;
+        openedFolder=unpacked;
+        return true;
     }
     QString error;
     const QString folder=WebFiles::projectIn(path,error);
@@ -3052,10 +3085,13 @@ bool Session::openWebCopy(const QString& path, const WebPlace& place) {
     if(!open(folder,{}))return false;
     const QPointer<ProjectViewModel> target(project_);const auto binding=replacement_generation_;const auto pathBinding=path_generation_;
     setWebPlace({place.key.isEmpty()?newWebKey():place.key,place.kind,place.name});
-    return receiver && target && project_==target && replacement_generation_==binding && pathBinding!=UINT64_MAX && path_generation_==pathBinding;
+    if(!receiver || !target || project_!=target || replacement_generation_!=binding || pathBinding==UINT64_MAX || path_generation_!=pathBinding)
+        return false;
+    openedFolder=folder;
+    return true;
 }
 
-void Session::openWebProject(const QString& kind) {
+void Session::openWebProject(const QString& kind, const QJSValue& tutorialOwnsChooser) {
     const QPointer<Session> receiver(this);const QPointer<ProjectViewModel> before(project_);
     const auto binding=replacement_generation_;
     const auto current=[&]{return receiver && project_==before && replacement_generation_==binding;};
@@ -3068,7 +3104,7 @@ void Session::openWebProject(const QString& kind) {
         if(current())emit loadFailed(last_error_, report(nullptr));
         return;
     }
-    WebStorage::instance()->pickOpen(kind, root, webOpenAnswer(root));
+    WebStorage::instance()->pickOpen(kind, root, webOpenAnswer(root, true, false, tutorialOwnsChooser));
 }
 
 std::function<bool(const WebStorageAnswer&)> Session::openRequest(const QString& root) {
@@ -3102,15 +3138,27 @@ std::function<bool(const WebStorageAnswer&)> Session::openRequest(const QString&
     };
 }
 
-WebStorage::Answer Session::webOpenAnswer(const QString& root, bool fromFile, bool recovery) {
+WebStorage::Answer Session::webOpenAnswer(const QString& root, bool fromFile, bool recovery,
+                                           const QJSValue& tutorialOwnsChooser) {
     const QPointer<Session> receiver(this);
-    return [this,receiver,root,fromFile,recovery,current=openRequest(root)](const WebStorageAnswer& answer) {
-        if(!receiver || !current(answer))return;
+    return [this, receiver, root, fromFile, recovery, tutorialOwnsChooser,
+            current=openRequest(root)](const WebStorageAnswer& answer) {
+        if(!receiver)return;
+        if (tutorialOwnsChooser.isCallable()) {
+            const auto owned = tutorialOwnsChooser.call();
+            if (!receiver) return;
+            if (!owned.isBool() || !owned.toBool()) {
+                releaseTemporaryRoots({root});
+                return;
+            }
+        }
+        if(!current(answer))return;
         const PendingOpenSource pending(*this,answer.path);
         const QPointer<ProjectViewModel> before(project_);const auto beforeBinding=replacement_generation_;
         const WebPlace place{answer.key,answer.kind,answer.name};
         LoadAttempt attempt(this);
-        if(!openWebCopy(answer.path,place)) {
+        QString openedFolder;
+        if(!openWebCopy(answer.path,place,openedFolder)) {
             if(!receiver || project_!=before || replacement_generation_!=beforeBinding)return;
             // A failed parse owns no replacement. A false publication after
             // adoption retains its original staging, never rolls back live data.
@@ -3122,6 +3170,11 @@ WebStorage::Answer Session::webOpenAnswer(const QString& root, bool fromFile, bo
         }
         const QPointer<ProjectViewModel> target(project_);const auto binding=replacement_generation_;const auto pathBinding=path_generation_;
         const auto owned=[&]{return receiver && target && project_==target && replacement_generation_==binding && pathBinding!=UINT64_MAX && path_generation_==pathBinding;};
+        if (tutorialOwnsChooser.isCallable()) {
+            opened_web_generation_ = project_generation_;
+            opened_web_name_ = QFileInfo(answer.name).fileName();
+            opened_web_fingerprint_ = webProjectFingerprint(openedFolder);
+        }
         web_copy_=root;web_from_file_=fromFile;web_source_path_=answer.path;
         if(recovery) {
             target->markUnsaved();
@@ -3268,10 +3321,18 @@ void Session::saveWebProjectAsWith(const SaveOperation& operation, const QString
         }
         const QPointer<ProjectViewModel> saving = project_;
         const quint64 revision = project_->revision();
+        const quint64 generation = project_generation_;
+        const QString fingerprint = hasProjectSetAside() ? webProjectFingerprint(staged.folder) : QString{};
+        const QPointer<Session> receiver(this);
         web_writing_ = true;
-        writeWebPlace(place, staged.folder, [this, saving, revision, staged, place, copy, held = resumed.hold](bool written) {
+        writeWebPlace(place, staged.folder, [this, receiver, saving, revision, generation, fingerprint, staged,
+                                              place, copy, held = resumed.hold](bool written) {
+            if (!receiver) return;
+            const auto current = [&] {
+                return receiver && saving && saving == project_ && project_generation_ == generation;
+            };
             web_writing_ = false;
-            if (saving.isNull() || saving != project_) {
+            if (!current()) {
                 QDir(staged.root).removeRecursively();
                 return;
             }
@@ -3288,6 +3349,8 @@ void Session::saveWebProjectAsWith(const SaveOperation& operation, const QString
                             tr("The project was written to its place, but it stays unsaved here: %1").arg(refusal));
                     } else {
                         emit webSaved(place.kind);
+                        if (current() && !fingerprint.isEmpty())
+                            emit webProjectSaved(place.name, fingerprint, static_cast<double>(generation));
                     }
                 }
                 if (!copy) {
@@ -3296,9 +3359,13 @@ void Session::saveWebProjectAsWith(const SaveOperation& operation, const QString
                 return;
             }
             leaveTemporaryOrigin();
+            if (!current()) return;
             setWebPlace(place);
+            if (!current()) return;
             emit webSaved(place.kind);
-            emit webSaveFinished(true);
+            if (current() && !fingerprint.isEmpty())
+                emit webProjectSaved(place.name, fingerprint, static_cast<double>(generation));
+            if (current()) emit webSaveFinished(true);
         });
     });
 }
@@ -3330,6 +3397,7 @@ void Session::downloadWebProjectWith(const SaveOperation& operation) {
         return;
     }
     const std::string folder = staged.root.toStdString();
+    const QString fingerprint = hasProjectSetAside() ? webProjectFingerprint(staged.folder) : QString{};
     QByteArray archive;
     try {
         const std::string bytes = edi::project_archive_bytes(staged.folder.toStdString());
@@ -3345,7 +3413,11 @@ void Session::downloadWebProjectWith(const SaveOperation& operation) {
         emit webSaveFailed(tr("The browser could not download %1").arg(name));
         return;
     }
+    const QPointer<Session> receiver(this);
+    const auto generation = project_generation_;
     emit webDownloaded(name, web_from_file_);
+    if (receiver && project_generation_ == generation && !fingerprint.isEmpty())
+        emit webProjectSaved(name, fingerprint, static_cast<double>(generation));
 }
 
 void Session::discardKeptChanges() {

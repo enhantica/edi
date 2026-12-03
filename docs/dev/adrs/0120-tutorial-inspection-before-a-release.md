@@ -49,6 +49,8 @@ same class kept coming back in lessons not yet looked at.
    If a control near the dialog's edge lacks room for the card, shift the dialog sideways when both fit in the
    window and the card stays clear of the controls the step names. Narrower side padding during a tutorial keeps
    full-width project fields, propagation-vector results and the account table within arrow reach from outside.
+   When the target is a standard dialog footer button, reduce the footer's side padding for that step so the
+   fixed arrow reaches the full button from outside the dialog.
    In magnetic symmetry analysis, blank space can hold the card. The group boxes and list rows stay clear.
    If a toolbar or footer control still has no clear facing edge, leave space beside its row until the step ends.
    A card pointing at a magnetic result row can use a gap beneath the list. Keep the pointed row in view.

@@ -5135,7 +5135,7 @@ void DemoDriver::tutorial_next_then(const std::function<void()>& next, int step,
         shot_step_ = now;
     }
     if (!tutorial_fit_check(panel, now)) return;
-    const QString prepared = check_results ? qEnvironmentVariable("EDI_DEMO_PREPARED_PROJECT") : QString{};
+    const QString prepared = qEnvironmentVariable("EDI_DEMO_PREPARED_PROJECT");
     if (!prepared.isEmpty() && shown.check.startsWith(QLatin1String("opened-local:"))) {
         const QFileInfo folder(prepared);
         const QString name = shown.check.mid(13);

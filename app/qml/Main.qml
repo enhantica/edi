@@ -897,7 +897,11 @@ EaComponents.ApplicationWindow {
             const tutorialRun = tutorialPanel.ownsProjectChooser(zip) ? tutorialPanel.run : -1;
             const choose = () => {
                 if (WebFiles.available) {
-                    Session.openWebProject(zip ? "file" : "folder");
+                    const kind = zip ? "file" : "folder";
+                    if (tutorialRun >= 0)
+                        Session.openWebProject(kind, () => tutorialPanel.run === tutorialRun && tutorialPanel.ownsProjectChooser(zip));
+                    else
+                        Session.openWebProject(kind);
                 } else {
                     const dialog = zip ? openZipDialog : openFolderDialog;
                     dialog.tutorialRun = tutorialRun;

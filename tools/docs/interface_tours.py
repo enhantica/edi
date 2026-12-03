@@ -271,8 +271,7 @@ def preferences(words: Words) -> list[dict]:
     # The tour opens Preferences as its first card shows, so a setting is in view from the start,
     # and shows a setting on each tab it names; the app bar's tooltip switch and assistant stay
     # in view beside the dialog. A card over the dialog's dense tab bar would cover it at the
-    # usual window size, so the card before a tab opens it on Next. Next cannot close the dialog
-    # (its OK has no name to press), so the ending asks for OK and names the help on Home.
+    # usual window size, so the card before a tab opens it on Next.
     steps = [
         card(words, 'home', 'appBar.button.preferences', open=True),
         card(words, 'home', 'preferences.colours', check='open:preferences.tab.interface'),
@@ -283,24 +282,25 @@ def preferences(words: Words) -> list[dict]:
             check='open:preferences.tab.updates',
             reads=['preferences.toolTipLevel', 'preferences.toolTipDelay'],
         ),
-        card(words, 'home', 'preferences.checkUpdateNow', reads=['preferences.updateStatus']),
+        card(
+            words,
+            'home',
+            'preferences.checkUpdateNow',
+            reads=['preferences.updateStatus'],
+        ),
         card(words, 'home', 'preferences.tab.aiAssistance'),
         card(words, 'home', 'assistant.toggle'),
+        card(words, 'home', 'preferences.ok', check='menu-closed:preferences.ok'),
+        card(words, 'home', 'home.feedback', check='shown:feedback.cancel'),
+        card(words, 'home', 'feedback.cancel', check='menu-closed:feedback.cancel'),
+        card(words, 'home', 'home.documentation'),
     ]
     steps.append(
-        dict(
-            ending(
-                'home',
-                'Close **Preferences** with **OK**; the cog opens it again. On **Home**, '
-                '**Help and feedback** asks for help or reports a problem, and **Documentation** '
-                'opens the user guide. That was the last tour: the lessons in '
-                f'{TUTORIALS_MENU} start the learning path with **1.1. Open, save and find '
-                'your way**.',
-            ),
-            # The card asks for OK, so its title says so (edi ADR-0120: a title names the action).
-            title='Close Preferences',
-            target='preferences.ok',
-            check='menu-closed:preferences.ok',
+        ending(
+            'home',
+            'The cog reopens **Preferences**. For the learning path, open '
+            f'{TUTORIALS_MENU} and choose **1.1. Open, save and find your way**.',
+            target='home.tutorials',
         )
     )
     return [{'page': 'home', 'steps': steps}]

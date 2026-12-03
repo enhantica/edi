@@ -163,7 +163,7 @@
 
 '3.4':
   app:
-    manual: Inspect the saved parameters or fit and report values in the App.
+    manual: Use Save report in step 9 and verify all three written files (HTML, PDF and CIF), the fit statistics and the fitted values the lesson names.
   python:
     result:
       step-02:

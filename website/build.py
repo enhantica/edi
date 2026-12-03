@@ -207,6 +207,16 @@ def _case_bookmarks(
     return targets
 
 
+def _check_teaching_targets(old: str, targets: dict[str, str], expected_targets: dict) -> None:
+    for bookmark, expected in expected_targets.items():
+        target = targets.get(bookmark, '')
+        subject = target.partition('/tutorials/lessons/')[2] or target
+        if subject != expected:
+            raise SystemExit(
+                f'Tutorial bookmark {old}#{bookmark} needs {expected}, found {target}'
+            )
+
+
 def _case_redirects(
     fragments: dict[str, dict[str, str]] | None = None, *, skip_notebooks: bool = False
 ) -> dict[str, str]:
@@ -235,6 +245,7 @@ def _case_redirects(
             targets = _case_bookmarks(
                 old, interface, routes, records, skip_notebooks=skip_notebooks
             )
+            _check_teaching_targets(old, targets, inventory['teaching_targets'].get(case, {}))
             if fragments is not None:
                 fragments[old] = dict.fromkeys(headings, base) | targets
         if case in inventory['deep_links']:

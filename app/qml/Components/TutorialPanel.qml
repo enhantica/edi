@@ -306,7 +306,15 @@ Popup {
             return false;
         if (panel.current.target === (zip ? "project.load.zip" : "project.load.folder"))
             return true;
-        return panel.checkClauses(panel.current.check).some(clause => clause.startsWith("opened:") && clause.endsWith(".zip") === zip);
+        return panel.checkClauses(panel.current.check).some(clause => {
+            if (WebFiles.available && clause.startsWith("opened-local:"))
+                return true;
+            if (!clause.startsWith("opened:"))
+                return false;
+            const name = clause.slice("opened:".length);
+            const browserName = WebFiles.available ? panel.savedProjects[name]?.name : null;
+            return (browserName ?? name).endsWith(".zip") === zip;
+        });
     }
 
     // The tutorial's files, fetched from the collection into a temporary folder of their own, for Next on a step that
@@ -1122,9 +1130,23 @@ Popup {
         case "saved-as":
             return panel.savedProjects[argument]?.generation === Session.projectGeneration();
         case "opened":
-            return Session.projectGeneration() > panel.projectAtStep && Session.openedProjectLocation() === panel.savedProjects[argument]?.path;
+            {
+                if (Session.projectGeneration() <= panel.projectAtStep)
+                    return false;
+                const saved = panel.savedProjects[argument];
+                if (!WebFiles.available)
+                    return Session.openedProjectLocation() === saved?.path;
+                return !!saved?.fingerprint && Session.openedWebProjectName() === saved.name && Session.openedWebProjectFingerprint() === saved.fingerprint;
+            }
         case "opened-local":
-            return Session.projectGeneration() > panel.projectAtStep && Session.openedProjectLocation().endsWith("/" + argument);
+            {
+                if (Session.projectGeneration() <= panel.projectAtStep)
+                    return false;
+                if (!WebFiles.available)
+                    return Session.openedProjectLocation().endsWith("/" + argument);
+                const name = Session.openedWebProjectName();
+                return !!Session.openedWebProjectFingerprint() && (name === argument || name === argument + ".zip");
+            }
         case "page":
             return EaGlobals.Vars.appBarCurrentIndex === panel.pages[argument];
         case "creating":
@@ -1953,7 +1975,12 @@ Popup {
         case "web-row":
             {
                 const [sourceKind, id] = subject.split(":");
-                return panel.searchedFor(sourceKind, id) ? qsTr("Click the highlighted result row to load it.") : panel.waitReason("web-search:" + subject);
+                if (panel.searchedFor(sourceKind, id))
+                    return qsTr("Click the highlighted result row to load it.");
+                const dialog = panel.onlineDialog();
+                if (!dialog)
+                    return panel.waitReason("web-dialog:" + sourceKind);
+                return dialog.search.busy ? qsTr("Wait for the search to finish.") : qsTr("Search for the entry named in this step first.");
             }
         case "menu":
             {
@@ -2823,6 +2850,7 @@ Popup {
     function releaseDockedDialog() {
         if (dockedDialog) {
             dockedDialog.tutorialX = NaN;
+            dockedDialog.tutorialFooterAtEdge = false;
             dockedDialog.clearTutorialSpace?.();
         }
         dockedDialog = null;
@@ -2953,7 +2981,8 @@ Popup {
 
     function makeSpaceBesideDialog(popup, rect, dialogRect, controls, item = null) {
         const owner = panel.dialogOwner(popup) as AppDialog;
-        if (!owner || panel.dockedDialog === owner)
+        const alreadyDocked = panel.dockedDialog === owner;
+        if (!owner || (alreadyDocked && (!owner.tutorialFooterAtEdge || Number.isFinite(owner.tutorialX))))
             return false;
         const gap = panel.arrowReach - 0.5;
         const margin = 1;
@@ -2990,10 +3019,12 @@ Popup {
                 }
             }
         }
-        if (!Number.isFinite(bestX) && !owner.makeTutorialSpace?.(item, Math.ceil(panel.arrowReach + panel.heightAtWidth(26 * panel.instructionSize))))
+        if (!Number.isFinite(bestX) && !owner.makeTutorialSpace?.(item, Math.ceil(panel.arrowReach + panel.heightAtWidth(26 * panel.instructionSize))) && !owner.makeTutorialFooterSpace(item))
             return false;
-        panel.releaseDockedDialog();
-        panel.dockedDialog = owner;
+        if (!alreadyDocked) {
+            panel.releaseDockedDialog();
+            panel.dockedDialog = owner;
+        }
         owner.tutorialX = bestX;
         return true;
     }
@@ -3090,6 +3121,8 @@ Popup {
         const r = geometry.rect;
         panel.placedTargetRect = r;
         const popup = item ? panel.popupOf(item) : null;
+        if (panel.dockedDialog && panel.dialogOwner(popup) !== panel.dockedDialog)
+            panel.releaseDockedDialog();
         const dialogRect = popup ? ItemLocator.visibleRect(popup) : null;
         const gap = panel.arrowReach - 0.5;
         const leftRail = dialogRect ? Math.min(dialogRect.x, r.x - gap) : Infinity;
@@ -3342,6 +3375,22 @@ Popup {
                     [name]: {
                         path: path,
                         generation: Session.projectGeneration()
+                    }
+                });
+            }
+        }
+        function onWebProjectSaved(name, fingerprint, generation) {
+            if (!panel.opened || !panel.current || !fingerprint || Session.projectGeneration() !== generation)
+                return;
+            const checks = panel.checkClauses(panel.current.check).concat(panel.checkClauses(panel.steps[panel.step + 1]?.check));
+            const candidates = name.endsWith(".zip") ? [name, name.slice(0, -4)] : [name];
+            const chosen = candidates.find(candidate => checks.includes("saved-as:" + candidate));
+            if (chosen) {
+                panel.savedProjects = Object.assign({}, panel.savedProjects, {
+                    [chosen]: {
+                        name: name,
+                        fingerprint: fingerprint,
+                        generation: generation
                     }
                 });
             }
@@ -3896,7 +3945,7 @@ Popup {
         // The tutorial's own files, for a step that works with them.
         IconLink {
             objectName: "tutorial.saveFiles"
-            visible: panel.shown !== null && panel.shown.files
+            visible: Boolean(panel.shown?.files)
             fontIcon: "download"
             text: qsTr("Save tutorial files")
             onClicked: WebFiles.available ? panel.saveFiles("") : panel.openFilesPicker()
