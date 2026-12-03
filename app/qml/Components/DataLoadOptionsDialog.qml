@@ -160,8 +160,7 @@ AppDialog {
         spacing: EaStyle.Sizes.fontPixelSize * 0.5
 
         // The values the files cannot supply, first (ADR-0117 §1), for the experiments that lack them: one row of the
-        // sidebar's fields, title above and unit inside, sharing the row equally, the row starting where the steps'
-        // notes start (the owner, 2026-12-03).
+        // sidebar's fields, title above and unit inside, sharing the row equally from the check boxes' left edge.
         EaElements.Label {
             visible: dialog.essentials.length > 0
             width: column.width
@@ -174,7 +173,8 @@ AppDialog {
             readonly property int boxes: Math.max(1, dialog.essentials.length)
             readonly property real boxWidth: (width - (boxes - 1) * spacing) / boxes
 
-            x: regionsNote.indent
+            // Lined up with the check boxes themselves (the owner, 2026-12-03); the scale box shows for every load.
+            x: scaleBox.leftPadding
             width: column.width - x
             visible: dialog.essentials.length > 0
             spacing: AppSizes.inputSpacing
