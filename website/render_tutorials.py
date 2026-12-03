@@ -1,101 +1,32 @@
 # SPDX-License-Identifier: BSD-3-Clause
-"""Publish the lesson downloads and the historical tutorial feed for installed clients."""
+"""Publish the learning path notebooks, source scripts and download indexes."""
 
 import argparse
 import hashlib
 import json
 import re
 import sys
-import zipfile
 from pathlib import Path
 
-import yaml
-from prepare_notebooks import notebook_from_source, setup_source
+from prepare_notebooks import setup_source
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools/docs'))
 import lesson_pages as lp  # noqa: E402 - tools/docs is put on the path above
 
-LEGACY_CASES = ROOT / 'docs/user/lessons/case-successors.yml'
 STEP_ANCHOR = re.compile(r'id="(step-\d+)"')
-DATA_CALL = re.compile(r"edi\.download_data\('([\w.-]+)'")
 
 
-def tutorial_bundle(
-    notebook: Path, output: Path | None, published: Path | None = None
-) -> tuple[str, str]:
-    """Bundle a notebook and its exact starting project for local execution."""
-    document = notebook_from_source(notebook)
-    notebook_name = notebook.with_suffix('.ipynb').name
-    title = ''
-    cases = set()
-    cells = []
-    for cell in document['cells'][1:]:
-        text = ''.join(cell['source'])
-        if cell['cell_type'] == 'markdown':
-            if not title and text.startswith('# '):
-                title = text.splitlines()[0][2:]
-            if text.startswith('> This tutorial is not run'):
-                continue
-        else:
-            cases.update(DATA_CALL.findall(text))
-            cell['execution_count'] = None
-            cell['outputs'] = []
-        cell['source'] = text.splitlines(keepends=True)
-        cells.append(cell)
-    description = next(
-        (
-            ''.join(cell['source']).strip().split('\n\n')[1]
-            for cell in document['cells']
-            if cell['cell_type'] == 'markdown'
-            and ''.join(cell['source']).startswith('# ')
-            and '\n\n' in ''.join(cell['source']).strip()
-        ),
-        '',
-    )
-    # A tutorial downloads its own case's entries only: its project, or its structure and data
-    # (whose ids begin with the case id, edi ADR-0080).
-    if not title or not cases or any(not case.startswith(notebook.stem) for case in cases):
-        raise ValueError(f"Tutorial must download its own case's data: {notebook.name}")
-    document['cells'] = [
-        {
-            **document['cells'][0],
-            'source': setup_source(notebook.stem).splitlines(keepends=True),
-        },
-        *cells,
-    ]
-    for index, cell in enumerate(document['cells']):
-        cell['id'] = str(index)
-    folder = published
-    if folder is None:
-        if output is None:
-            raise ValueError('Specify a publication folder or a ZIP path')
-        folder = output.parent
-    folder.mkdir(parents=True, exist_ok=True)
-    text = json.dumps(document, ensure_ascii=False, indent=1) + '\n'
-    (folder / notebook_name).write_text(text, encoding='utf-8')
-    import jupytext  # noqa: PLC0415 - only the site build needs it
-
-    source_text = jupytext.writes(jupytext.reads(text, fmt='ipynb'), fmt='py:percent')
-    (folder / notebook.with_suffix('.py').name).write_text(source_text, encoding='utf-8')
-    if output is not None:
-        case = ROOT / 'docs/user/cli' / notebook.stem
-        with zipfile.ZipFile(output, 'w', zipfile.ZIP_DEFLATED) as archive:
-            archive.writestr(notebook_name, json.dumps(document, ensure_ascii=False, indent=1))
-            archive.write(case / 'PROVENANCE.md', 'PROVENANCE.md')
-            for path in sorted((case / 'project').rglob('*')):
-                if path.is_file():
-                    archive.write(path, path.relative_to(case).as_posix())
-    return title, ' '.join(description.split())
-
-
-def tutorial_entry(folder: Path, stem: str, title: str, description: str, order: int) -> dict:
+def tutorial_entry(
+    folder: Path, stem: str, title: str, description: str, order: int, *, prefix: str = ''
+) -> dict:
     """One tutorial in the collection format (ADR-0075): its notebook and Python source."""
     files = []
     for suffix, file_format in (('.ipynb', 'ipynb'), ('.py', 'py')):
-        data = (folder / (stem + suffix)).read_bytes()
+        path = prefix + stem + suffix
+        data = (folder / path).read_bytes()
         files.append({
-            'path': stem + suffix,
+            'path': path,
             'format': file_format,
             'sha256': hashlib.sha256(data).hexdigest(),
             'bytes': len(data),
@@ -117,36 +48,18 @@ def _index(folder: Path, entries: list[dict]) -> None:
     )
 
 
-def check_tutorial_index(folder: Path, expected: list[str]) -> None:
+def check_tutorial_index(folder: Path, expected: list[str], *, prefix: str = '') -> None:
     """Check the ordered roster and both published files for each entry."""
     document = json.loads((folder / 'index.json').read_text(encoding='utf-8'))
     entries = document['entries']
     if document['schema'] != 'edi-data-index/1' or [entry['id'] for entry in entries] != expected:
         raise ValueError(f'Tutorial index has an incorrect roster: {folder}')
     for order, entry in enumerate(entries, start=1):
-        wanted = tutorial_entry(folder, entry['id'], entry['name'], entry['description'], order)
+        wanted = tutorial_entry(
+            folder, entry['id'], entry['name'], entry['description'], order, prefix=prefix
+        )
         if entry != wanted:
             raise ValueError(f'Tutorial index does not match the published files: {entry["id"]}')
-
-
-def render_tutorials(output: Path | None, published: Path) -> None:
-    """Publish legacy case IDs in their original order for older installed clients.
-
-    The explicit renderer can still write historical case ZIPs for offline use.
-    The public site's compatibility feed needs only the notebooks, scripts and index.
-    """
-    if output is not None:
-        output.mkdir(parents=True, exist_ok=True)
-    records = yaml.safe_load(LEGACY_CASES.read_text(encoding='utf-8'))['successors']
-    ids = sorted(records)
-    entries = []
-    for order, case in enumerate(ids, start=1):
-        notebook = ROOT / 'docs/user/tutorials' / f'{case}.py'
-        archive = None if output is None else output / f'{case}.zip'
-        title, description = tutorial_bundle(notebook, archive, published)
-        entries.append(tutorial_entry(published, case, title, description, order))
-    _index(published, entries)
-    check_tutorial_index(published, ids)
 
 
 def _lesson_setup(stem: str, notebooks: Path | None, *, require_receipts: bool) -> str:
@@ -237,17 +150,34 @@ def render_lesson_tutorials(
     check_tutorial_index(published, [f'lesson-{name}' for name in ids])
 
 
+def publish_tutorials(
+    folder: Path, notebooks: Path | None = None, *, require_receipts: bool = False
+) -> None:
+    """Expose the current lesson collection at both client endpoints."""
+    lessons = folder / 'lessons'
+    render_lesson_tutorials(lessons, notebooks, require_receipts=require_receipts)
+    entries = json.loads((lessons / 'index.json').read_text(encoding='utf-8'))['entries']
+    for entry in entries:
+        for file in entry['files']:
+            file['path'] = 'lessons/' + file['path']
+    _index(folder, entries)
+    check_tutorial_index(folder, [entry['id'] for entry in entries], prefix='lessons/')
+
+    # A surfaces-only rebuild reuses its output directory.
+    for pattern in ('*.py', '*.ipynb', '*.zip'):
+        for old in folder.glob(pattern):
+            old.unlink()
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--output', type=Path, required=True, help='folder for the example ZIPs')
+    parser.add_argument('--output', type=Path, required=True, help='tutorial download directory')
+    parser.add_argument('--notebooks', type=Path, help='directory of executed lesson notebooks')
     parser.add_argument(
-        '--published',
-        type=Path,
-        default=ROOT / 'website/.tutorials',
-        help='folder for the notebooks, their Python sources and index.json',
+        '--require-receipts', action='store_true', help='require release wheel receipts'
     )
     args = parser.parse_args()
-    render_tutorials(args.output, args.published)
+    publish_tutorials(args.output, args.notebooks, require_receipts=args.require_receipts)
 
 
 if __name__ == '__main__':

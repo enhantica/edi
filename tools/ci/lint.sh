@@ -35,6 +35,10 @@ if [ "${1:-all}" != style ]; then
         status=1
         failed+=(built-in-tutorials)
     fi
+    if ! "${with[@]}" tools/docs/card_targets.py --check; then
+        status=1
+        failed+=(card-targets)
+    fi
     if ! "${with[@]}" tools/docs/lesson_estimates.py --check; then
         status=1
         failed+=(lesson-timing)

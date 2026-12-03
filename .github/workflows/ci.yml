@@ -58,6 +58,10 @@ on:
         description: Full edi commit SHA of the lesson release receipt and its reports
         type: string
         required: false
+      lesson_installer_run:
+        description: Run ID of the versioned installer build for this exact lesson release candidate
+        type: string
+        required: false
 
 # Only main pushes queue with installer release builds. Pushes to dev queue separately from releases and dispatches.
 concurrency:
@@ -952,6 +956,11 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: python3 tools/ci/run_report.py --platform "$APP_PLATFORM" --ran 'Run all CLI lessons and their declared result checks'
+      - name: Fast replay of the documentation walkthroughs
+        if: ${{ !cancelled() && env.APP_PLATFORM == 'Linux' && inputs.core_only != true && steps.inputs.outputs.run == 'true' }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 tools/ci/run_report.py --platform "$APP_PLATFORM" --ran 'Fast replay of the documentation walkthroughs'
       - name: qmllint over edi's QML (zero warnings)
         if: ${{ !cancelled() && env.APP_PLATFORM != 'Windows' }}
         env:
@@ -1511,9 +1520,23 @@ jobs:
       - name: Build the public site
         if: ${{ env.NIGHTLY == 'true' && (!cancelled() && steps.tutorials.outcome == 'success') }}
         run: pixi run site-build --require-outputs
+      - name: Run the lessons with the installed candidate wheel
+        id: lesson-wheel
+        if: inputs.release == true && github.ref == 'refs/heads/dev' && inputs.lesson_installer_run != ''
+        run: pixi run python website/notebook_wheel.py --installer-run "$LESSON_INSTALLER_RUN"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LESSON_INSTALLER_RUN: ${{ inputs.lesson_installer_run }}
+      - name: Keep the candidate lesson wheel result
+        if: steps.lesson-wheel.outcome == 'success'
+        uses: ./.github/actions/store
+        with:
+          artifact: lesson-candidate-wheel-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/lessons/wheel-run.json
+          if-no-files-found: error
       - name: Validate candidate lesson release receipts
         if: inputs.release == true && github.ref == 'refs/heads/dev' && inputs.lesson_receipt != ''
-        run: pixi run python tools/docs/lesson_release.py "$LESSON_RECEIPT"
+        run: pixi run python tools/docs/lesson_release.py "$LESSON_RECEIPT" --wheel-run build/lessons/wheel-run.json
         env:
           GH_TOKEN: ${{ github.token }}
           LESSON_RECEIPT: ${{ inputs.lesson_receipt }}

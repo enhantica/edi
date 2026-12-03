@@ -3881,11 +3881,18 @@ ScanPlaces scan_places(const ScanDatasets& datasets) {
     return places;
 }
 
-bool scan_derived_column(const std::string& name) {
-    for (const char* suffix : {".spherical_modulus", ".spherical_polar", ".spherical_azimuthal", ".weight_fraction"}) {
-        if (name.ends_with(suffix)) return true;
+std::string_view scan_derived_column_units(std::string_view name) {
+    if (name.ends_with(".spherical_modulus")) {
+        return "μB";
     }
-    return false;
+    if (name.ends_with(".spherical_polar") || name.ends_with(".spherical_azimuthal")) {
+        return "deg";
+    }
+    return {};
+}
+
+bool scan_derived_column(const std::string& name) {
+    return !scan_derived_column_units(name).empty() || name.ends_with(".weight_fraction");
 }
 
 std::string scan_row_file(const ScanResultIndex& index, const std::vector<std::string>& cells) {

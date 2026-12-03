@@ -128,6 +128,15 @@ not the project being read (measured with the app's software renderer, as on the
    those changes, until a Save or a discard drops them. The page writes the browser's storage from a worker with
    synchronous file handles, which Firefox and Safari have where they lack writable streams.
 
+   A tutorial records the browser-selected name and a SHA-256 fingerprint of the ordered project member names and
+   contents after a successful Save As. The receipt belongs to the writing project generation and the card visit that
+   requested the save. The authored menu card may hand the receipt to its following naming card. A download uses the
+   lesson's offered ZIP name. The browser manages the final file name and location.
+   The tutorial's Open chooser checks ownership for the requesting visit or the paired file-chooser card. Before
+   replacing the working project it compares the chosen name and fingerprint with the saved snapshot. A learner-supplied
+   starting project has no prior snapshot, so the chooser checks its name and that it can read its project members.
+   A folder and its ZIP use the same member fingerprint. The desktop uses its canonical saved location.
+
    Amended 2026-11-27: one tab at a time runs the app (owner, 2026-11-25). Before the page loads the app it asks for
    the browser's Web Lock `edi-owner` without waiting. The tab that gets it keeps it until the tab is closed, crashes
    or is discarded, and runs the app. Another tab of the same site loads nothing of the app, so it reads and writes

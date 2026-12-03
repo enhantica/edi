@@ -116,6 +116,13 @@ first runs the existing project/text/tutorial save-or-discard guard. Cancellatio
 a maintenance-tool launch failure also leaves it open with an explanation. Only a successful launch
 allows the existing application shutdown and assistant lifetime guard to finish.
 
+The app records the launched tool's process ID and operating-system creation identity in its local
+application data, keyed by installation. A short lock serializes launch attempts and the app saves
+the record atomically before accepting shutdown. Reopening the app or using the other launch action
+while that process is alive keeps the existing tool open. An exited process, including a reused ID
+with a different creation identity, permits another launch. The app preserves a recorded run when it
+cannot inspect a process that may still be alive.
+
 Release preparation supplies the bundled version history through `EDI_RELEASE_HISTORY`. The existing
 What's new viewer uses a numeric release cursor for that history, retains its dated cursor for legacy
 builds, and includes skipped releases through the running version. The first numbered upgrade from a
