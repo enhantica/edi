@@ -3338,7 +3338,18 @@ std::string linked_data_file(const std::string& project_root, const std::string&
 
 bool save_regenerates(const std::string& relative) { return crysta::save_regenerates(relative); }
 
-std::string carried_project_record(const std::string& text) { return crysta::carried_project_record(text); }
+std::string carried_project_record(const std::string& text) {
+    // The writer replaces the structure view category. Remove its items before the writer inserts category
+    // separators, so moving that category or omitting its defaults leaves the same carried text.
+    std::string carried;
+    for (const auto& item : crysta::project_record_items(text)) {
+        std::string tag = item.tag;
+        std::transform(tag.begin(), tag.end(), tag.begin(), [](unsigned char ch) { return std::tolower(ch); });
+        if (tag.starts_with("_structure_view.")) continue;
+        for (const auto& line : item.lines) carried += line + '\n';
+    }
+    return crysta::carried_project_record(carried);
+}
 
 std::vector<ProjectRecordItem> project_record_items(const std::string& text) {
     std::vector<ProjectRecordItem> items;
