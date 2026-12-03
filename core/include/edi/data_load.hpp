@@ -58,7 +58,15 @@ std::vector<std::pair<std::string, std::string>> calibration_refusals(const Expe
 // The calibration item `field` is in `experiment` (an OptionalParameter, a Parameter or the one an optional holds), or
 // empty for any other field.
 std::string calibration_item(const ExperimentBase& experiment, const void* field);
-// calibration_refusals for one write of `parameter`, wherever in `project` it is; empty when valid or not calibration.
+// Value writes by parameter: a number, or nullopt to clear an optional item.
+using ValueWrites = std::vector<std::pair<const Parameter*, std::optional<double>>>;
+// The check every value write passes before its first write, whoever writes (edi ADR-0117): each written calibration
+// item against the experiment that holds it, with that experiment's other writes of the same call (calibration_refusals).
+// The experiment is the one in `project` holding the parameter, else the one the parameter's handle reached (an
+// experiment outside any project, as a Python factory returns it). A parameter that is no calibration item passes.
+// The first refusal; empty when every write is valid.
+std::string value_write_refusal(const Project* project, const ValueWrites& writes);
+// value_write_refusal for one write.
 std::string calibration_refusal(const Project& project, const Parameter& parameter, std::optional<double> value);
 /// The parameter an essential item names, when the experiment's type carries it and it is engaged; null otherwise.
 /// Reads only.

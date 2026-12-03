@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "edi/categories.hpp"
+#include "edi/data_load.hpp"
 #include "edi/io.hpp"
 
 namespace edi {
@@ -661,9 +662,17 @@ bool set_group_free(Project& project, Parameter& parameter, bool free) {
 }
 
 void set_group_value(Project& project, Parameter& parameter, double value) {
-    for (Parameter* member : shared_group(project, parameter)) {
-        assign_value(*member, value);
-    }
+    std::vector<std::pair<Parameter*, double>> writes;
+    for (Parameter* member : shared_group(project, parameter)) writes.emplace_back(member, value);
+    write_values(project, writes);
+}
+
+void write_values(Project& project, const std::vector<std::pair<Parameter*, double>>& writes) {
+    ValueWrites checked;
+    for (const auto& [parameter, value] : writes) checked.emplace_back(parameter, value);
+    if (const std::string refusal = value_write_refusal(&project, checked); !refusal.empty())
+        throw std::invalid_argument(refusal);
+    for (const auto& [parameter, value] : writes) assign_value(*parameter, value);
 }
 
 std::vector<std::string> settle_parametric_shared(Project& project) {

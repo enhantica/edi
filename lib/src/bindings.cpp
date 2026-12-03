@@ -2611,14 +2611,17 @@ NB_MODULE(_edi, m) {
                 refuse_estimated(p.category.get());
                 check_range(p.spec, value, p.spec ? p.spec->name : "value");
                 // The calibration items' one check (edi ADR-0117), for this parameter and every member of its shared
-                // group that the value is forwarded to, before anything is written.
-                if (edi::Project* owner = project_of(p); owner != nullptr) {
-                    if (const std::string refusal = edi::calibration_refusal(*owner, p, value); !refusal.empty())
-                        throw std::invalid_argument(refusal);
-                    for (const edi::Parameter* member : edi::shared_group(*owner, p))
-                        if (const std::string refusal = edi::calibration_refusal(*owner, *member, value); !refusal.empty())
-                            throw std::invalid_argument(refusal);
+                // group that the value is forwarded to, before anything is written; outside a project, against the
+                // experiment the handle came from.
+                edi::Project* owner = project_of(p);
+                edi::ValueWrites writes;
+                if (owner != nullptr) {
+                    for (const edi::Parameter* member : edi::shared_group(*owner, p)) writes.emplace_back(member, value);
+                } else {
+                    writes.emplace_back(&p, value);
                 }
+                if (const std::string refusal = edi::value_write_refusal(owner, writes); !refusal.empty())
+                    throw std::invalid_argument(refusal);
                 const double before = p.value.get();
                 p.value = value;
                 p.placeholder = false;
@@ -2630,9 +2633,11 @@ NB_MODULE(_edi, m) {
                 }
                 complete_tensors_of(p.category.get());
                 // ADR-0116: a shared group has one value.
-                if (edi::Project* owner = project_of(p); owner != nullptr) {
+                if (owner != nullptr) {
                     for (edi::Parameter* member : edi::shared_group(*owner, p)) {
-                        if (member != &p) member->value = value;
+                        if (member == &p) continue;
+                        member->value = value;
+                        member->placeholder = false;  // supplied, as the addressed one
                     }
                 }
             })

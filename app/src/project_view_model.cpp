@@ -8022,7 +8022,6 @@ void ProjectViewModel::dropUsedStarts(const std::vector<std::uint64_t>& used) {
 }
 
 edi::Edit ProjectViewModel::valueEdit(edi::Parameter& parameter, double value) {
-    const bool group = edi::shared_group(*project_, parameter).size() > 1;
     if (const std::optional<ShownPoint> point = shownPoint()) {
         const std::vector<edi::NamedParameter> named = edi::named_parameters(*project_);
         // A shared parameter's start is the series' one start, under its group's listed name.
@@ -8033,15 +8032,17 @@ edi::Edit ProjectViewModel::valueEdit(edi::Parameter& parameter, double value) {
             return edi::Edit::point_start(*project_, parameter, point->point, each.unique_name, value, shared);
         }
     }
-    // No results: the value is the template's.
-    if (group) return edi::Edit::group_value(*project_, parameter, value);
-    return edi::Edit::value(parameter, value);
+    // No results: the value is the template's, through write_values (a group of one when not shared).
+    return edi::Edit::group_value(*project_, parameter, value);
 }
 
 QString ProjectViewModel::assign_parameter_value(edi::Parameter& parameter, double value) {
     if (const auto refusal = value_refusal(parameter); !refusal.isEmpty()) return refusal;
-    // The X-ray pair as this value leaves it, refused as loading the saved file would refuse it (edi ADR-0117).
-    if (const std::string pair = edi::calibration_refusal(*project_, parameter, value); !pair.empty()) {
+    // The X-ray pair as this value leaves it in every experiment it reaches (a shared group), refused as loading the
+    // saved file would refuse it (edi ADR-0117). The edit's own write_values checks the same writes again.
+    edi::ValueWrites writes;
+    for (const edi::Parameter* member : edi::shared_group(*project_, parameter)) writes.emplace_back(member, value);
+    if (const std::string pair = edi::value_write_refusal(project_.get(), writes); !pair.empty()) {
         const QString refusal = QString::fromStdString(pair);
         if (!retired_) setLastError(refusal);
         return refusal;

@@ -201,14 +201,39 @@ std::vector<std::pair<std::string, std::string>> calibration_refusals(const Expe
     return refusals;
 }
 
-std::string calibration_refusal(const Project& project, const Parameter& parameter, std::optional<double> value) {
-    for (const auto& experiment : project.experiments) {
-        const std::string item = calibration_item(*experiment, &parameter);
-        if (item.empty()) continue;
-        const auto refusals = calibration_refusals(*experiment, {{item, value}});
-        return refusals.empty() ? std::string() : refusals.front().second;
+std::string value_write_refusal(const Project* project, const ValueWrites& writes) {
+    std::vector<std::pair<const ExperimentBase*, CalibrationWrites>> held;
+    for (const auto& [parameter, value] : writes) {
+        if (parameter == nullptr) continue;
+        const ExperimentBase* holder = nullptr;
+        std::string item;
+        if (project != nullptr) {
+            for (const auto& experiment : project->experiments) {
+                item = calibration_item(*experiment, parameter);
+                if (!item.empty()) {
+                    holder = &*experiment;
+                    break;
+                }
+            }
+        }
+        // A copy of a parameter starts without the experiment its handle reached, so this one holds it.
+        if (holder == nullptr && parameter->category.experiment() != nullptr) {
+            item = calibration_item(*parameter->category.experiment(), parameter);
+            if (!item.empty()) holder = parameter->category.experiment();
+        }
+        if (holder == nullptr) continue;
+        auto found = std::find_if(held.begin(), held.end(), [holder](const auto& each) { return each.first == holder; });
+        if (found == held.end()) found = held.insert(held.end(), {holder, {}});
+        found->second.emplace_back(item, value);
     }
+    for (const auto& [experiment, items] : held)
+        if (const auto refusals = calibration_refusals(*experiment, items); !refusals.empty())
+            return refusals.front().second;
     return {};
+}
+
+std::string calibration_refusal(const Project& project, const Parameter& parameter, std::optional<double> value) {
+    return value_write_refusal(&project, {{&parameter, value}});
 }
 
 std::vector<EssentialValue> missing_essential_values(const ExperimentBase& experiment) {

@@ -61,8 +61,12 @@ const Parameter* shared_leader(const Project& project, const Parameter& paramete
 /// ADR-0116: one free flag per shared group: sets it on every member. Returns false when a member is a dependent.
 bool set_group_free(Project& project, Parameter& parameter, bool free);
 
-/// ADR-0116: one value per shared group: writes it to every member, each under its range.
+/// ADR-0116: one value per shared group: writes it to every member through write_values.
 void set_group_value(Project& project, Parameter& parameter, double value);
+
+/// The app's value writer (edi ADR-0117): checks every write together (value_write_refusal), then assigns each under
+/// its range (assign_value, which marks it supplied). A refusal throws before the first write.
+void write_values(Project& project, const std::vector<std::pair<Parameter*, double>>& writes);
 
 /// ADR-0089 point 1: the experiment parameters an enabled equality constraint ties across experiments (`<member alias> =
 /// <leader alias>`, both aliases naming the same path, as "Same for all experiments" writes them), each once: its path

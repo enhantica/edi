@@ -656,7 +656,7 @@ class Edit {
                 assign_value(copy, value);
                 targets.emplace_back(found->second, value);
             }
-            for (const auto& [parameter, value] : targets) parameter->value = value;
+            write_values(project, targets);
         });
     }
     /// Adopt an isolated fit's parameter/result state without replacing the live model's identity-bearing rows.
@@ -792,9 +792,9 @@ class Edit {
         return Edit([&project, &parameter, point = std::move(point), unique_name = std::move(unique_name), value,
                      shared] {
             if (shared) {
-                for (Parameter* member : shared_group(project, parameter)) assign_value(*member, value);
+                set_group_value(project, parameter, value);
             } else {
-                assign_value(parameter, value);
+                write_values(project, {{&parameter, value}});
             }
             auto& starts = project.sequential_fit.starts;
             for (std::size_t i = starts.size(); i-- > 0;) {
