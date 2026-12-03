@@ -194,11 +194,20 @@
           "tab": "basic"
         },
         {
-          "title": "Find the first background point",
-          "text": "The data came with one background point, at 10° in **2θ**, with an intensity of 158 counts. The angle is already 10.",
+          "title": "Add the first background point",
+          "text": "The background starts empty, as you cleared **Automatic background**. Click **Add point** under **Background**.",
+          "page": "experiment",
+          "target": "background.append",
+          "tab": "basic",
+          "check": "rows:background.append=1"
+        },
+        {
+          "title": "Place it at 10°",
+          "text": "Enter `10` under **2θ** for background point 1.",
           "page": "experiment",
           "target": "background.position.0",
-          "tab": "basic"
+          "tab": "basic",
+          "check": "field:background.position.0=10"
         },
         {
           "title": "Set the 10° point to 160",

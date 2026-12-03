@@ -407,7 +407,7 @@ steps:
     target: background.type
     tab: basic
 - id: step-08
-  action: Set the background point at 10° to 160 counts.
+  action: Add a background point at 10° with 160 counts.
   interfaces:
   - app
   - python
@@ -430,20 +430,26 @@ steps:
 
     EOF'
   callouts:
-  - title: Find the first background point
-    text: The data came with one background point, at 10° in **2θ**, with an intensity of 158 counts. The angle is already
-      10.
+  - title: Add the first background point
+    text: The background starts empty, as you cleared **Automatic background**. Click **Add point** under **Background**.
+    page: experiment
+    target: background.append
+    tab: basic
+    check: rows:background.append=1
+  - title: Place it at 10°
+    text: Enter `10` under **2θ** for background point 1.
     page: experiment
     target: background.position.0
     tab: basic
+    check: field:background.position.0=10
   - title: Set the 10° point to 160
     text: Enter `160` as the **Intensity** of background point 1, in counts.
     page: experiment
     target: background.intensity.0
     tab: basic
     check: field:background.intensity.0=160
-  explain: In the app the loaded data come with one background point at 10°, with an intensity of 158 counts, and you change
-    its intensity. In Python and on the command line the experiment has no background point, so you create this one.
+  explain: The experiment has no background point yet, so you create this one, in the app, in Python and on the command
+    line alike.
 - id: step-09
   action: Add a background point at 30° with 160 counts.
   interfaces:
