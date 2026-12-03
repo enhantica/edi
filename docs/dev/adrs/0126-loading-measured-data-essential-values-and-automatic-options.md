@@ -167,8 +167,8 @@ background and the scale belong to the loaded data, in the order regions, backgr
 | Alternative | Verdict |
 |---|---|
 | Ask the essential values on the Main tab after the load, as before | Rejected: the first calculation then runs with the 1 Å start value, and the user has to know to look. |
-| Checkboxes checked only when the experiment holds nothing yet (the packet's first defaults) | Rejected by the owner (2026-11-30, `ed358cdf1`): on a fresh load nothing exists yet, and the regions, background and scale belong to the data being loaded, so every load offers all three. |
-| A box that names what it replaces ("Replace the 2 excluded regions with the detected ones") | Rejected by the owner (2026-11-30, `c0a313266`): the regions, background and scale belong to the loaded data, so a checked step simply computes them for the new data; the explanation line says that. |
+| Checkboxes checked only when the experiment holds nothing yet | Rejected by the owner (2026-11-30): on a fresh load nothing exists yet, and the regions, background and scale belong to the data being loaded, so every load offers all three. |
+| A box that names what it replaces ("Replace the 2 excluded regions with the detected ones") | Rejected by the owner (2026-11-30): the regions, background and scale belong to the loaded data, so a checked step simply computes them for the new data; the explanation line says that. |
 | A "do not show again" box in the popup | Deferred: the Settings switch covers it; a box in the popup could hide the essential values it still has to ask. |
 | Detect the direct beam from the instrument name | Rejected: a plain file names no instrument, and the edge is in the data. |
 | Apply the steps after the load as separate edits | Rejected: three more undo steps, and a Cancel after the load would leave the data in. |

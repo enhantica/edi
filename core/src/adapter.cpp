@@ -132,8 +132,8 @@
 namespace edi {
 namespace {
 
-// A start value nobody set (edi ADR-0126) crosses as the item crysta declares unknown and writes as `?` (crysta
-// ADR-0140): the wavelength of a constant-wavelength experiment, the d-to-TOF conversion of a time-of-flight powder.
+// A start value nobody set (edi ADR-0126) crosses as the item crysta declares unknown and writes as `?`: the
+// wavelength of a constant-wavelength experiment, the d-to-TOF conversion of a time-of-flight powder.
 static_assert(kStartWavelength == crysta::kUnknownWavelength);
 static_assert(kStartDtofLinear == crysta::kUnknownDtofLinear);
 std::string unknown_items_of(const ExperimentBase& e) {
