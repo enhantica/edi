@@ -14,7 +14,7 @@ names from the linked crysta dictionary. --write regenerates data/display-glyphs
 sources and the font files. --check also checks the census against both sources and font files
 (edi ADR-0124).
 Each row records the character's source sites, font chain, and the face that has the glyph.
-An icon's TextMetrics or FontMetrics must copy the font from the item drawing the icon.
+An icon measure must use the font from the item drawing it, including an invisible Text measure.
 """
 
 from __future__ import annotations
@@ -124,7 +124,8 @@ CPP_ESCAPE = re.compile(
 )
 ENTITY = re.compile(r'&(?:#[xX][0-9a-fA-F]+|#[0-9]+|[a-zA-Z][a-zA-Z0-9]+);')
 QCHAR = re.compile(r'QChar\(\s*0x([0-9a-fA-F]+)\s*\)')
-METRICS = re.compile(r'\b(?:TextMetrics|FontMetrics)\s*\{')
+METRICS = re.compile(r'\b(?P<kind>TextMetrics|FontMetrics|Text)\s*\{')
+HIDDEN_TEXT = re.compile(r'^\s*(?:visible:\s*false|opacity:\s*0)\s*$', re.MULTILINE)
 COPIED_FONT = re.compile(r'^\s*font:\s*([\w.]+\.font)\s*$', re.MULTILINE)
 
 
@@ -436,7 +437,7 @@ def block(text: str, start: int) -> str:
 
 
 def icon_metrics() -> list[dict]:
-    """The QML TextMetrics and FontMetrics that measure an icon, and where their font comes from.
+    """The QML objects that measure an icon and the source of their font.
 
     An icon is measured in the font it is drawn in, copied from the drawn item (`font: x.font`); a
     font built from the family alone can resolve another face of it, one without the glyph, and the
@@ -448,6 +449,8 @@ def icon_metrics() -> list[dict]:
         text = strip_comments(path.read_text(encoding='utf-8'))
         for match in METRICS.finditer(text):
             body = block(text, match.start())
+            if match['kind'] == 'Text' and not HIDDEN_TEXT.search(body):
+                continue
             icon = 'iconsFamily' in body or any(
                 0xE000 <= ord(ch) <= 0xF8FF for m in LITERAL.finditer(body) for ch in decoded(m[0])
             )
