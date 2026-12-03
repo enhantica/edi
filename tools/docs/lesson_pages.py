@@ -76,11 +76,25 @@ def check_steps(where: str, record: dict) -> list[str]:
         if offered and not step.get('python'):
             problems.append(f'{where}: {step.get("id")} is offered in Python but has no code')
         for card in step.get('callouts', []):
+            pin = f'{where}: {step["id"]} {card["title"]}'
             if 'expectChi2' in card:
                 result = card['expectChi2']
                 if type(result) not in {int, float} or not 0 <= result <= sys.float_info.max:
-                    pin = f'{where}: {step["id"]} {card["title"]}'
                     problems.append(f'{pin}: expectChi2 must be a nonnegative finite number')
+            if 'expectPattern' in card:
+                pattern = card['expectPattern']
+                if (
+                    not isinstance(pattern, dict)
+                    or pattern.keys() != {'points', 'peakAngle', 'peakIntensity'}
+                    or type(pattern['points']) is not int
+                    or not 0 < pattern['points'] <= 2**31 - 1
+                    or any(
+                        type(pattern[key]) not in {int, float}
+                        or not 0 <= pattern[key] <= sys.float_info.max
+                        for key in ('peakAngle', 'peakIntensity')
+                    )
+                ):
+                    problems.append(f'{pin}: expectPattern needs a count, angle and intensity')
     return problems
 
 

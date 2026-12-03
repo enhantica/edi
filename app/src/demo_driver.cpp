@@ -62,10 +62,12 @@
 #include "edi/io.hpp"
 #include "edi/threading.hpp"
 #include "fit_view_model.hpp"
+#include "experiment_view_model.hpp"
 #include "option_list_model.hpp"
 #include "parameter_item.hpp"
 #include "parameter_table_model.hpp"
 #include "pattern_chart_controller.hpp"
+#include "pattern_model.hpp"
 #include "project_view_model.hpp"
 #include "load_wait.hpp"
 #include "scan_session.hpp"
@@ -4600,6 +4602,7 @@ void DemoDriver::next_action() {
         }
         if (action == QLatin1String("tutorial-next-all")) {
             fit_free_reported_ = fit_result_reported_ = sites_reported_ = step_checked_ = shot_step_ = -1;
+            pattern_reported_ = -1;
             fit_seen_running_ = false;
             tutorial_next_then([this] { settle_then([this] { next_action(); }); });
             return;
@@ -4835,6 +4838,49 @@ bool DemoDriver::tutorial_fit_check(QObject* panel, int step) {
         if (built != current.expectSites) {
             const QString problem = QStringLiteral("%1: the structure's sites are %2, not the case's %3")
                                         .arg(current.title, built.join(u", "), current.expectSites.join(u", "));
+            if (!qEnvironmentVariableIsSet("EDI_DEMO_REPORT_ONLY")) {
+                fail(problem);
+                return false;
+            }
+            std::fprintf(stderr, "edi_app --demo: MISMATCH %s\n", qPrintable(problem));
+        }
+    }
+    if (const TutorialPattern& pin = current.expectPattern; pin.points > 0 && pattern_reported_ != step) {
+        pattern_reported_ = step;
+        const auto* experiment = project != nullptr ? project->currentExperiment() : nullptr;
+        const auto* pattern = experiment != nullptr ? experiment->pattern() : nullptr;
+        QString problem;
+        if (pattern == nullptr || pattern->stale() || !pattern->calculationError().isEmpty() ||
+            pattern->axisKind() != PatternModel::TwoTheta || pattern->count() != pin.points ||
+            pattern->calculatedPointCount() != static_cast<std::size_t>(pin.points)) {
+            problem = QStringLiteral("the expected current %1-point 2theta pattern is unavailable").arg(pin.points);
+        } else {
+            double peakAngle = 0.0, peakIntensity = 0.0;
+            for (int row = 0; row < pin.points; ++row) {
+                const auto index = pattern->index(row, 0);
+                const double angle = pattern->data(index, PatternModel::XRole).toDouble();
+                const double intensity = pattern->data(index, PatternModel::IntensityCalcRole).toDouble();
+                if (!std::isfinite(angle) || !std::isfinite(intensity)) {
+                    problem = QStringLiteral("the calculated pattern has a non-finite point");
+                    break;
+                }
+                if (row == 0 || intensity > peakIntensity) {
+                    peakAngle = angle;
+                    peakIntensity = intensity;
+                }
+            }
+            if (problem.isEmpty() &&
+                (std::abs(peakAngle - pin.peakAngle) > 0.010000001 ||
+                 std::abs(peakIntensity - pin.peakIntensity) > 0.010000001)) {
+                problem = QStringLiteral("the pattern peaks at %1 degrees, intensity %2; expected %3 and %4")
+                              .arg(peakAngle).arg(peakIntensity).arg(pin.peakAngle).arg(pin.peakIntensity);
+            }
+        }
+        if (problem.isEmpty()) {
+            std::fprintf(stderr, "edi_app --demo: pattern result verified at step %d: %s\n",
+                         number, qPrintable(current.title));
+        } else {
+            problem.prepend(current.title + QStringLiteral(": "));
             if (!qEnvironmentVariableIsSet("EDI_DEMO_REPORT_ONLY")) {
                 fail(problem);
                 return false;

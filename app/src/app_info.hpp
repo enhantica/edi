@@ -56,6 +56,12 @@ struct ChangeDay {
     QString version{};
 };
 
+struct TutorialPattern {
+    int points = 0;
+    double peakAngle = 0.0;
+    double peakIntensity = 0.0;
+};
+
 // One written step of a tutorial (ADR-0064): what to do, on which page, the control it names and what should follow,
 // and optionally the control that leads to it (`via`, such as a sidebar tab), pointed at while it is not on screen, and
 // the condition that lets Next go on (`check`, TutorialPanel.holds).
@@ -117,6 +123,7 @@ struct TutorialStep {
     QStringList expectSites{};
     double expectChi2 = -1;
     double expectChi2Tolerance = 0.01;
+    TutorialPattern expectPattern{};
     QString kind{};
     QString mainTab{};
     QStringList reads{};

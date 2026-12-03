@@ -274,6 +274,7 @@ steps:
       hand. Next: lesson **2.3. Atom positions and occupancies** in **Home → Tutorials**.'
     page: experiment
     target: chart.view.main
+    expectPattern: {points: 3001, peakAngle: 38.95, peakIntensity: 4134.25}
   explain: 'The LBCO calculation example stands in for the 2.1 project: its structure has the same space group, cell and sites
     as the one you built, and lesson 2.1 ended at the same tallest point. Both patterns use the same 3001-point grid, and
     the largest intensity difference between them is 0: the imported model gives the same pattern.'

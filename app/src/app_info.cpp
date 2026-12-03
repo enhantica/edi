@@ -427,6 +427,10 @@ QList<Tutorial> ApplicationInfo::tutorials() const {
             made.expectSites.append(site.toString());
         made.expectChi2 = object.value(QStringLiteral("expectChi2")).toDouble(-1);
         made.expectChi2Tolerance = object.value(QStringLiteral("expectChi2Tolerance")).toDouble(0.01);
+        const QJsonObject pattern = object.value(QStringLiteral("expectPattern")).toObject();
+        made.expectPattern = {pattern.value(QStringLiteral("points")).toInt(),
+                              pattern.value(QStringLiteral("peakAngle")).toDouble(),
+                              pattern.value(QStringLiteral("peakIntensity")).toDouble()};
         made.kind = text(object, "kind");
         made.mainTab = text(object, "mainTab");
         made.showText = text(object, "showText");

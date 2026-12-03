@@ -32,6 +32,7 @@ import lesson_timing  # noqa: E402
 
 PLANS = (ROOT / 'app/docs/y2o3-spodi.js', ROOT / 'app/docs/workflow-reference.js')
 TUTORIALS = ROOT / 'app/tutorials'
+RESULT_CHECKS = {'expectPattern': 'pattern', 'expectChi2': 'fit'}
 
 
 def replay(plan: Path, folder: Path) -> bool:
@@ -53,7 +54,7 @@ def lesson_plans(output: Path) -> list[tuple[Path, int]]:
     for section in sections:
         for lesson in map(str, section['lessons']):
             record = records[lesson]
-            if any('expectChi2' in card for card in lesson_cards(record)):
+            if has_result_checks(lesson_cards(record)):
                 continue  # These checks must run in the actual App walkthrough.
             if not any(step.get('app') for step in record['steps']):
                 continue
@@ -76,6 +77,10 @@ def lesson_cards(record: dict) -> list[dict]:
     return [card for step in record['steps'] for card in step.get('callouts', [])]
 
 
+def has_result_checks(cards: list[dict]) -> bool:
+    return any(RESULT_CHECKS.keys() & card.keys() for card in cards)
+
+
 def result_receipt(log: str, tutorial: str, cards: list[dict]) -> None:
     """Require every authored card in order and every numerical checkpoint once."""
     lesson = re.escape(tutorial)
@@ -91,17 +96,20 @@ def result_receipt(log: str, tutorial: str, cards: list[dict]) -> None:
     if finished != [(tutorial, str(count))]:
         raise ValueError(f'{tutorial}: the App walkthrough did not report completion')
     expected = [
-        (str(step), card['title']) for step, card in enumerate(cards, 1) if 'expectChi2' in card
+        (kind, str(step), card['title'])
+        for step, card in enumerate(cards, 1)
+        for key, kind in RESULT_CHECKS.items()
+        if key in card
     ]
     got = re.findall(
-        r'^edi_app --demo: fit result verified at step (\d+): (.+)$', log, re.MULTILINE
+        r'^edi_app --demo: (pattern|fit) result verified at step (\d+): (.+)$', log, re.MULTILINE
     )
     if not expected or got != expected:
-        raise ValueError(f'{tutorial}: fit result receipts differ: expected {expected}, got {got}')
+        raise ValueError(f'{tutorial}: result receipts differ: expected {expected}, got {got}')
 
 
 def replay_results(output: Path, selected: list[str] | None = None) -> bool:
-    """Run each lesson that declares fit checkpoints in the App, with a fresh profile."""
+    """Run each lesson that declares numerical App checks, with a fresh profile."""
     _, records = lesson_pages.load()
     manifest = json.loads((TUTORIALS / 'manifest.json').read_text(encoding='utf-8'))['tutorials']
     positions = {item['id']: index for index, item in enumerate(manifest, 1)}
@@ -109,7 +117,7 @@ def replay_results(output: Path, selected: list[str] | None = None) -> bool:
         raise ValueError('The App walkthrough manifest repeats an ID')
     for lesson in selected or records:
         cards = lesson_cards(records[lesson])
-        if not any('expectChi2' in card for card in cards):
+        if not has_result_checks(cards):
             if selected:
                 raise ValueError(f'{lesson}: no numerical App checks are recorded')
             continue
