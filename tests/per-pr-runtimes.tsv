@@ -10,10 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-03T14:08:19Z
+# measured_utc = 2026-12-03T15:23:56Z
 #
-# Recorded from: s8-edi-s10-bank.log and s8-edi-s10-first.log
-# Collected tests: 268582; with a reported duration: 86752
+# Recorded from: s12-edi-final.log and s12-edi-owner.log (calibration and load)
+# Collected tests: 268604; with a reported duration: 86761
 # Module-scoped fixture costs recorded: 228
 #
 # Breaches are decided PER TIER against the table
@@ -29,12 +29,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 268569
+# inventory_python = 268591
 # inventory_cpp = 13
-# inventory_measured = 188208
-# inventory_unmeasured = 80374
+# inventory_measured = 188229
+# inventory_unmeasured = 80375
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 93141
+# inventory_pr_python = 93163
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -538,6 +538,7 @@ UNMEASURED:failed-in-this-run	tests/integration/app/test_magnetic_preview.py::te
 0.500	tests/integration/app/test_measured_data_options.py::test_cancel_after_read_leaves_project_and_undo_unchanged[replace]
 0.310	tests/integration/app/test_measured_data_options.py::test_cancel_after_read_leaves_project_and_undo_unchanged[web]
 0.370	tests/integration/app/test_measured_data_options.py::test_checked_scale_keeps_the_declined_empty_manual_background
+0.719	tests/integration/app/test_measured_data_options.py::test_copied_series_publication_keeps_files_during_an_unrelated_refusal
 0.500	tests/integration/app/test_measured_data_options.py::test_d20_options_apply_with_data_in_one_undo[background]
 0.620	tests/integration/app/test_measured_data_options.py::test_d20_options_apply_with_data_in_one_undo[defaults]
 0.460	tests/integration/app/test_measured_data_options.py::test_d20_options_apply_with_data_in_one_undo[excluded regions]
@@ -568,6 +569,8 @@ UNMEASURED:failed-in-this-run	tests/integration/app/test_magnetic_preview.py::te
 0.500	tests/integration/app/test_measured_data_options.py::test_settings_skip_uses_defaults_when_values_are_available[web]
 0.660	tests/integration/app/test_measured_data_options.py::test_sidebar_estimate_adds_detected_regions_in_one_undo
 0.940	tests/integration/app/test_measured_data_options.py::test_sidebar_tof_estimate_undo_removes_both_ends
+0.390	tests/integration/app/test_measured_data_options.py::test_tof_load_reports_why_each_excluded_region_was_added[added]
+0.870	tests/integration/app/test_measured_data_options.py::test_tof_load_reports_why_each_excluded_region_was_added[replaced]
 0.580	tests/integration/app/test_measured_data_options.py::test_unloaded_series_releases_copies_at_settlement[copy-cancel]
 0.520	tests/integration/app/test_measured_data_options.py::test_unloaded_series_releases_copies_at_settlement[copy-error]
 0.508	tests/integration/app/test_measured_data_options.py::test_unloaded_series_releases_copies_at_settlement[copy-refused]
@@ -577,6 +580,8 @@ UNMEASURED:failed-in-this-run	tests/integration/app/test_magnetic_preview.py::te
 0.170	tests/integration/app/test_measured_data_options.py::test_wavelength_is_only_requested_when_missing[file]
 0.120	tests/integration/app/test_measured_data_options.py::test_wavelength_is_only_requested_when_missing[missing]
 0.480	tests/integration/app/test_measured_data_options.py::test_wish_load_offers_measured_tof_ends
+0.270	tests/integration/app/test_measured_data_options.py::test_xray_load_revalidates_both_fields_and_checks_main_tab_writes[ratio-first]
+0.310	tests/integration/app/test_measured_data_options.py::test_xray_load_revalidates_both_fields_and_checks_main_tab_writes[wavelength-first]
 UNMEASURED:not-completed-in-this-run	tests/integration/app/test_onboarding_capture.py::test_native_capture_is_accepted_by_the_preview_consumer
 0.000	tests/integration/app/test_onboarding_capture.py::test_popup_commit_refuses_wrong_order_and_uncommitted_values[inline-open the popup]
 0.000	tests/integration/app/test_onboarding_capture.py::test_popup_commit_refuses_wrong_order_and_uncommitted_values[missing-open-open the popup]
@@ -183570,6 +183575,23 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_magnetic_token_readers.p
 0.090	tests/integration/py/test_magnetic_uncertainty_states.py::test_unrelated_undefined_seed_preserves_a_known_correlation_pair_on_second_save
 0.300	tests/integration/py/test_maintenance_update_rollback.py::test_failed_first_linux_update_preserves_the_released_tools_runtime
 0.230	tests/integration/py/test_maintenance_update_rollback.py::test_linux_tool_starts_with_its_original_runtime_after_the_app_update_is_undone
+0.370	tests/integration/py/test_measured_calibration.py::test_archive_keeps_a_confirmed_calibration_at_its_start[pd-neut-cwl_cosio-d20_2k-d20.edi-setup_wavelength-1.0]
+0.650	tests/integration/py/test_measured_calibration.py::test_archive_keeps_a_confirmed_calibration_at_its_start[pd-neut-tof_si-sepd_start-5-sepd.edi-calib_d_to_tof_linear-7000.0]
+0.040	tests/integration/py/test_measured_calibration.py::test_archive_keeps_a_confirmed_calibration_at_its_start[sc-neut-cwl_tb2ti2o7-heidi_basic-heidi.edi-setup_wavelength-1.0]
+0.000	tests/integration/py/test_measured_calibration.py::test_calibration_writers_mark_values_supplied[nested-constant wavelength-setup_wavelength-1.528]
+0.000	tests/integration/py/test_measured_calibration.py::test_calibration_writers_mark_values_supplied[nested-time-of-flight-calib_d_to_tof_linear-7511.25]
+0.000	tests/integration/py/test_measured_calibration.py::test_calibration_writers_mark_values_supplied[number-constant wavelength-setup_wavelength-1.528]
+0.000	tests/integration/py/test_measured_calibration.py::test_calibration_writers_mark_values_supplied[number-time-of-flight-calib_d_to_tof_linear-7511.25]
+0.000	tests/integration/py/test_measured_calibration.py::test_calibration_writers_mark_values_supplied[parameter-constant wavelength-setup_wavelength-1.528]
+0.000	tests/integration/py/test_measured_calibration.py::test_calibration_writers_mark_values_supplied[parameter-time-of-flight-calib_d_to_tof_linear-7511.25]
+0.000	tests/integration/py/test_measured_calibration.py::test_optional_second_wavelength_cannot_clear_an_active_line[none]
+0.000	tests/integration/py/test_measured_calibration.py::test_optional_second_wavelength_cannot_clear_an_active_line[number]
+0.000	tests/integration/py/test_measured_calibration.py::test_optional_second_wavelength_cannot_clear_an_active_line[parameter]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_measured_calibration.py::test_positive_ratio_needs_second_wavelength[nested-detached]
+0.000	tests/integration/py/test_measured_calibration.py::test_positive_ratio_needs_second_wavelength[nested-owned]
+0.000	tests/integration/py/test_measured_calibration.py::test_positive_ratio_needs_second_wavelength[number]
+0.000	tests/integration/py/test_measured_calibration.py::test_positive_ratio_needs_second_wavelength[parameter]
+0.010	tests/integration/py/test_measured_calibration.py::test_shared_ratio_checks_each_members_second_wavelength
 0.010	tests/integration/py/test_measured_data_exclusions.py::test_d20_excludes_the_beam_and_its_low_angle_shoulder
 0.000	tests/integration/py/test_measured_data_exclusions.py::test_single_crystal_load_does_not_exclude_reflections
 0.000	tests/integration/py/test_measured_data_exclusions.py::test_synthetic_scan_requires_a_completed_beam_at_its_start[near-start-peak]
@@ -268645,7 +268667,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 0.592	tests/integration/app/test_feedback_completion.py
 # module-cost: 10.317	tests/integration/app/test_legend_marks.py
 # module-cost: 9.753	tests/integration/app/test_magnetic_preview.py
-# module-cost: 2.122	tests/integration/app/test_measured_data_options.py
+# module-cost: 2.378	tests/integration/app/test_measured_data_options.py
 # module-cost: 5.691	tests/integration/app/test_online_load.py
 # module-cost: 1.077	tests/integration/app/test_online_structure_loading.py
 # module-cost: 0.258	tests/integration/app/test_phase_scan_state.py

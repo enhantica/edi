@@ -394,6 +394,41 @@ ExperimentWorkflowSession {
         }
     }
 
+    function check_copied_series_publication() {
+        const project = restoreD20("fresh");
+        const root = inputs().prepared.fresh;
+        const copy = "scans/series/beam-1.xye";
+        let nestedRefusals = 0;
+        const attemptOtherLoad = () => {
+            if (nestedRefusals === 0) {
+                nestedRefusals++;
+                verify(!project.loadDataInto(null, inputs().second),
+                       "An independent load for a missing target is refused during the series edit");
+            }
+        };
+        let observing = false;
+        try {
+            verify(project.loadSeriesOfJointFits(project.currentExperiment, inputs().series, true),
+                   "The copied series is scheduled for a real project");
+            const dialog = options();
+            for (const step of steps)
+                click(stepControl(dialog, step));
+            project.experimentModelsChanged.connect(attemptOtherLoad);
+            observing = true;
+            answer(dialog, "OK");
+            tryCompare(settled, "count", 1, 5000, "The original copied series settles once");
+            compare(settled.signalArguments[0][1], true, "The original series still publishes successfully");
+            compare(nestedRefusals, 1, "The unrelated refused load was exercised during publication");
+            const file = SettingsProof.fileObservation(root, copy);
+            const source = SettingsProof.fileObservation(mailbox, "beam-1.xye");
+            verify(file.exists && source.exists && file.text === source.text,
+                   "The successful series keeps the copy through the unrelated synchronous refusal");
+        } finally {
+            if (observing)
+                project.experimentModelsChanged.disconnect(attemptOtherLoad);
+        }
+    }
+
     function check_mixed_wavelength() {
         resetProject(false);
         const project = Session.project;
@@ -468,12 +503,14 @@ ExperimentWorkflowSession {
         }
     }
 
-    function loadWish() {
+    function loadWish(replace = false) {
         resetProject(false);
         const project = Session.project;
         verify(project.createExperiment(), "The measured WISH witness uses a new powder experiment");
         verify(project.setExperimentType(project.currentExperimentIndex, "beamMode", "time-of-flight"),
                "The experiment is declared as time-of-flight powder before loading WISH");
+        if (replace)
+            project.currentExperiment.excludedRegions.append();
         openPage();
         settled.target = project;
         settled.clear();
@@ -501,6 +538,30 @@ ExperimentWorkflowSession {
                "The WISH short-TOF mask covers the initial unstable block and preserves the settled signal");
         verify(tail.start >= 234500 && tail.start <= 244500 && tail.end >= 256691.6094,
                "The WISH long-TOF mask covers the high-scatter tail through the final measured sample");
+    }
+
+    SignalSpy { id: loadInformation; signalName: "information" }
+
+    function check_tof_load_message_data() {
+        return ["added", "replaced"].map(tag => ({tag}));
+    }
+
+    function check_tof_load_message(data) {
+        const project = loadWish(data.tag === "replaced");
+        const dialog = options();
+        loadInformation.target = project;
+        loadInformation.clear();
+        click(stepControl(dialog, "background"));
+        click(stepControl(dialog, "scale"));
+        answer(dialog, "OK");
+        tryCompare(settled, "count", 1, 5000, "One TOF load settles with its proposed exclusions");
+        compare(settled.signalArguments[0][1], true, "The TOF pattern and exclusions are accepted");
+        verifyWishRegions(Probe.rows(project.currentExperiment.excludedRegions));
+        const messages = loadInformation.signalArguments.map(args => String(args[0]))
+            .filter(message => /excluded region/i.test(message));
+        compare(messages.length, 2, "The load describes both excluded intervals");
+        verify(messages.every(message => /noisy end/i.test(message) && message.includes(data.tag)),
+               "The notes identify the noisy ends and whether the exclusions are added or replaced");
     }
 
     function check_tof_estimate_undo() {
@@ -800,6 +861,59 @@ ExperimentWorkflowSession {
         compare(settled.signalArguments[0][1], false,
                 "The popup refuses a positive ratio with an absent second wavelength");
         compare(snapshotOf(project), prior, "The refused pair writes neither measured data nor calibration or Undo");
+    }
+
+    function check_xray_complete_draft_data() {
+        return ["ratio-first", "wavelength-first"].map(tag => ({tag}));
+    }
+
+    function check_xray_complete_draft(data) {
+        resetProject(false);
+        const project = Session.project;
+        verify(project.createExperiment(), "The draft witness starts with an empty experiment");
+        verify(project.setExperimentType(project.currentExperimentIndex, "radiationProbe", "xray"),
+               "The draft witness uses X-ray powder calibration");
+        openPage();
+        settled.target = project;
+        settled.clear();
+        verify(project.loadDataInto(project.currentExperiment, inputs().second),
+               "The bare X-ray pattern reaches the draft dialog");
+        const dialog = options();
+        const wavelength = "instrument.setup_wavelength_2";
+        const ratio = "instrument.setup_wavelength_2_to_1_ratio";
+        const ok = dialog.standardButton(Dialog.Ok);
+        dialog.checkEssential("instrument.setup_wavelength", "1.5406");
+        dialog.checkEssential(wavelength, "");
+        if (data.tag === "ratio-first") {
+            dialog.checkEssential(ratio, "0.5");
+            verify(!ok.enabled, "A ratio alone cannot complete the draft");
+            dialog.checkEssential(wavelength, "1.5444");
+        } else {
+            dialog.checkEssential(wavelength, "1.5444");
+            dialog.checkEssential(ratio, "0.5");
+        }
+        verify(ok.enabled, "Either edit order produces the same admissible doublet");
+        dialog.checkEssential(wavelength, "");
+        verify(!ok.enabled, "Clearing the second wavelength invalidates the existing positive ratio");
+        dialog.checkEssential(wavelength, "1.5444");
+        verify(ok.enabled, "Restoring the second wavelength revalidates the full draft");
+        for (const step of steps)
+            click(stepControl(dialog, step));
+        answer(dialog, "OK");
+        tryCompare(settled, "count", 1, 5000, "One complete draft settles");
+        compare(settled.signalArguments[0][1], true, "The complete doublet is accepted");
+        const instrument = project.currentExperiment.instrument;
+        compare(instrument.parameterNamed("setup_wavelength_2").value, 1.5444,
+                "The prepared project publishes the chosen second wavelength");
+        compare(instrument.parameterNamed("setup_wavelength_2_to_1_ratio").value, 0.5,
+                "The prepared project publishes the chosen positive ratio");
+        const second = instrument.parameterNamed("setup_wavelength_2");
+        second.value = 0;
+        compare(second.value, 1.5444, "The Main tab parameter writer refuses to clear an active second line");
+        const weight = instrument.parameterNamed("setup_wavelength_2_to_1_ratio");
+        weight.value = 0;
+        second.value = 0;
+        compare(second.value, 0, "The Main tab can clear the second line after disabling its ratio");
     }
 
     function labels(panel) {

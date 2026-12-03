@@ -228,3 +228,17 @@ def test_popup_refuses_xray_ratio_without_second_wavelength(options_host):
 
 def test_sidebar_tof_estimate_undo_removes_both_ends(options_host):
     options_host.check('tof_estimate_undo')
+
+
+@pytest.mark.parametrize('order', ['ratio-first', 'wavelength-first'])
+def test_xray_load_revalidates_both_fields_and_checks_main_tab_writes(options_host, order):
+    options_host.check('xray_complete_draft', order)
+
+
+@pytest.mark.parametrize('operation', ['added', 'replaced'])
+def test_tof_load_reports_why_each_excluded_region_was_added(options_host, operation):
+    options_host.check('tof_load_message', operation)
+
+
+def test_copied_series_publication_keeps_files_during_an_unrelated_refusal(options_host):
+    options_host.check('copied_series_publication')
