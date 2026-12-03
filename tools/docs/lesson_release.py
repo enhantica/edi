@@ -33,6 +33,7 @@ HOSTED_STEPS = {
     'notebook': ('docs', 'Run the lessons with the installed candidate wheel'),
 }
 LOG_TIME = re.compile(r'^\d{4}-\d{2}-\d{2}T[^ ]+Z ')
+LOG_CONTROL = re.compile(r'\x1b\[[0-?]*[ -/]*[@-~]')
 WHEEL_SUMMARY_LIMIT = 128 * 1024
 
 
@@ -416,7 +417,7 @@ def hosted_result(
                 f'{route}/{name}: hosted wheel summary differs from executed lessons'
             )
         return
-    lines = [LOG_TIME.sub('', line) for line in result.splitlines()]
+    lines = [LOG_CONTROL.sub('', LOG_TIME.sub('', line)) for line in result.splitlines()]
     if route == 'cli':
         marker = f'lesson_cli: {name.removeprefix("lesson-")} ok ({commands}/{commands} steps)'
         if lines.count(marker) != 1:
