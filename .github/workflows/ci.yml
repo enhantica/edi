@@ -1764,11 +1764,26 @@ jobs:
         if: ${{ !cancelled() }}
         run: pixi run --skip-deps python -m pytest tests/system/py/test_distribution_licences.py -k web
 
+  report-webassembly:
+    name: report · WebAssembly
+    needs: [app-wasm]
+    if: ${{ !cancelled() && needs.app-wasm.result != 'skipped' }}
+    runs-on: *linux
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: tools/ci
+      - name: Report the WebAssembly build and browser checks
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 tools/ci/run_report.py --platform WebAssembly
+
   # Always last: one table of every job's and step's result in the run summary, failing if any job failed, so one
   # run names every red at once.
   report:
     name: Report
-    needs: [changes, crysta-sdk, crysta, sdk-linux, sdk-macos, sdk-windows, lint, build-linux, test-linux, static-linux, report-linux, build-macos, test-macos, static-macos, report-macos, audit, system, system-macos, system-time, system-durations, notebooks, cli-native, docs, build-windows, test-windows, report-windows, app-wasm]
+    needs: [changes, crysta-sdk, crysta, sdk-linux, sdk-macos, sdk-windows, lint, build-linux, test-linux, static-linux, report-linux, build-macos, test-macos, static-macos, report-macos, audit, system, system-macos, system-time, system-durations, notebooks, cli-native, docs, build-windows, test-windows, report-windows, app-wasm, report-webassembly]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 10

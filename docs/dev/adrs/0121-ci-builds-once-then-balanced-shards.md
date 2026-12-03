@@ -2,7 +2,9 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-02
-- **Implementation:** 🟡 Partially implemented — crysta's Linux Python shards, edi's Linux, macOS, Windows and WebAssembly jobs and the same-shape check (`tools/ci/ci_shape.py`, run by `pixi run lint`) are in; `tools/ci/test-durations.json` is filled from the first run whose core tests pass
+- **Implementation:** 🟡 Partially implemented — crysta's Linux Python shards, edi's platform reports and the workflow graph
+  check (`tools/ci/ci_shape.py`, run by `pixi run lint`) are in. Desktop app artifact reuse, Windows static checks,
+  separate WebAssembly build and browser jobs, committed core timings and the per-platform critical-path comparison are pending.
 - **Priority:** High
 
 ## Context
@@ -41,9 +43,16 @@ unequal time, since a few files hold most of the run time.
 - `report · <platform>` checks that the static parts processed every unit of the build's list
   (`tools/ci/static_join.py`) and lists every red job and step of the platform (`tools/ci/run_report.py --platform`).
 
-- `app · WebAssembly` stays one job, its one shard: of its 33 minutes, building the site takes 18 and the browser
-  checks 9, so a separate check job would add its own set-up and gain nothing. It does not wait for `build · Linux`:
-  it builds the site first, then takes the native build that job hands on midway, which its checks import.
+- `app · WebAssembly` currently builds the site and runs the browser checks in one shard. It builds the site first,
+  then takes the native build that `build · Linux` hands on midway, which its checks import.
+  `report · WebAssembly` records the build and every browser step before the run-wide report. Splitting the browser
+  checks requires keeping the site and browser CLI inputs together with their source identity.
+
+The desktop app test commands still invoke CMake targets in their own jobs. One build per platform requires moving those
+targets into the producer and validating the transferred files against the source commit, crysta pin and runner
+environment. Windows uses the installer Qt and MSVC environment. Keep the existing desktop checks and compiler flags
+while qualifying that handoff. Populate `tools/ci/test-durations.json` from successful core shards and measure each
+platform's full critical path after the remaining graph changes.
 
 ## Consequences
 
