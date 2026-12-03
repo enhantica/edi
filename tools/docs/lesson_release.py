@@ -566,6 +566,13 @@ def inspections(read, observe, rows) -> None:
             raise ReceiptError(f'inspection/{name}: each inspection needs a separate report')
         if type(summary.get('round')) is not int or summary['round'] != round_no:
             raise ReceiptError(f'inspection/{name}: witness has a different inspection round')
+        if summary.get('release_blockers') != [] or summary.get('unverified') != []:
+            raise ReceiptError(f'inspection/{name}: close all blocking and unverified findings')
+        lines = read(path).splitlines()
+        if not {'Release blockers: none', 'Unverified steps: none'} <= set(lines):
+            raise ReceiptError(
+                f'inspection/{name}: report must state the blocking and unverified results'
+            )
         reports.add(path)
         status, issues = mark.get('status'), mark.get('issues', [])
         if status == 'pass' and issues == []:
@@ -576,7 +583,7 @@ def inspections(read, observe, rows) -> None:
             if (
                 not isinstance(issue, str)
                 or not issue.strip()
-                or f'Filed finding: {issue}' not in read(path).splitlines()
+                or f'Nonblocking follow-up: {issue}' not in lines
             ):
                 raise ReceiptError(f'inspection/{name}: invalid filed issue {issue!r}')
 

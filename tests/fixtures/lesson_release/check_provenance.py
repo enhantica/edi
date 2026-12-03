@@ -192,7 +192,8 @@ class ReceiptFixture:
             data['wheel_run'] = deepcopy(WHEEL_RUN)
             entry['outputs'] = {'step-07': 'measured points: 3098\nsame measured data: True'}
         if inspector:
-            data['round'] = 1
+            data |= {'round': 1, 'release_blockers': [], 'unverified': []}
+            lines.extend(['Release blockers: none', 'Unverified steps: none'])
         self.witness[witness] = data
         self.reports[report] = lines
         return {'status': 'pass', 'result': result, 'evidence': report, 'witness': witness}
@@ -271,6 +272,22 @@ class ReceiptFixture:
 class TestReceiptShape(ReceiptFixture):
     def test_complete_source_witnesses(self) -> None:
         assert self._validate() == {route: len(names) for route, names in EXPECTED.items()}
+
+    @pytest.mark.parametrize('field', ['release_blockers', 'unverified'])
+    def test_round_limit_cannot_replace_required_inspection(self, field: str) -> None:
+        mark = self.receipt['inspection']['application']
+        witness = self._route('inspection-application', 'application')
+        mark |= {'round': 3, 'status': 'filed', 'issues': ['edi#100']}
+        witness['round'] = 3
+        witness['entries']['application']['status'] = 'filed'
+        self.reports[mark['evidence']].append('Nonblocking follow-up: edi#100')
+        assert self._validate() == {route: len(names) for route, names in EXPECTED.items()}
+        del witness[field]
+        with pytest.raises(lesson_release.ReceiptError, match='blocking and unverified findings'):
+            self._validate()
+        witness[field] = ['The candidate did not establish the requested result']
+        with pytest.raises(lesson_release.ReceiptError, match='blocking and unverified findings'):
+            self._validate()
 
     def test_matching_labels_without_source_run(self) -> None:
         del self._route(APP)['source']

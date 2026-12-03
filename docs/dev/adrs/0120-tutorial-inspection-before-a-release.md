@@ -103,8 +103,9 @@ same class kept coming back in lessons not yet looked at.
    - **Tours and lessons.** Tours point at a control and say where to learn more. Lessons do the task.
 5. **Fixes go into the lesson record** (or the tour's texts and layout), so the app tutorial, the notebook, the CLI page
    and the docs are written again together. A product defect an inspection finds is fixed in the product or filed.
-6. **At most three rounds.** After each round's fixes the replay runs again and the inspectors look again. Findings left
-   after the third round become issues, and the release goes ahead.
+6. **At most three rounds before filing follow-ups.** After each round's fixes the replay runs again and the
+   inspectors look again. The release waits for findings against its committed scope, including owner requests
+   made before a task's scope freeze. File remaining findings outside that scope after the third round.
 7. **A fresh consistency pass comes last**: one inspector that saw none of the rounds reads all three interfaces of
    every lesson side by side, for the same steps, numbers, names and order. Its findings get one fix round.
 
@@ -165,9 +166,11 @@ approved storage, including the assistant provider receipt where required.
 
 Use `inspection` to record `application`, `notebook`, `cli` and `consistency`, each with a separate
 report and their `round` number. Use the same evidence fields and a route of `inspection-<key>`.
-Record a clean report with `status: pass`. At the round limit record the disposition of remaining
-findings with `status: filed`, an `issues` list and a `Filed finding: <issue>` line for each issue in
-the report. Name any unverified evidence before asking for a release.
+Record a clean report with `status: pass`. The JSON witness lists `release_blockers` and `unverified`.
+List missing evidence and blocking findings separately while work remains. The release gate requires both lists to
+be empty and the report to state `Release blockers: none` and `Unverified steps: none`.
+At the round limit, document only findings outside the committed release scope with `status: filed`, an `issues`
+list and one `Nonblocking follow-up: <issue>` line per issue in the report.
 
 ## Consequences
 
@@ -184,5 +187,5 @@ the report. Name any unverified evidence before asking for a release.
 |---|---|
 | One inspector for all three interfaces | Rejected: it reads one interface well and skims the others; three in parallel take the same time. |
 | Inspect only lessons changed since the last release | Rejected: a change in the app moves cards and values in lessons nobody edited. |
-| Keep inspecting until no finding is left | Rejected: there is always one more wording to improve. Three rounds, then issues. |
+| Require every follow-up before release | Rejected: release blockers must close. Findings outside the committed scope become issues. |
 | Rely on the mechanical checks alone | Rejected: no check can tell that a text describes the wrong thing or that a feature is never taught. |
