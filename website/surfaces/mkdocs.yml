@@ -69,8 +69,11 @@ extra:
     About: ed/info
   page_icons:
     What's new: ed/whats-new
+    Built-in assistant: ed/assistant
+    AI assistant: ed/assistant
   section_icons:
     Getting started: ed/start
+    Learning path: ed/tutorials
     Powder: ed/pattern
     Single crystal: ed/cell
     Simulation: ed/calculate
