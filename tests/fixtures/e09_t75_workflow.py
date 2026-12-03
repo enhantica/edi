@@ -97,6 +97,19 @@ def unwrap_expression(value):
     return str(value).strip().removeprefix('${{').removesuffix('}}').strip()
 
 
+def sdk_archive_outputs(steps, *, hit, reuse):
+    outputs = {('cache', 'cache-hit'): hit, ('reuse', 'outcome'): reuse}
+    have = next(step for step in steps if step.get('id') == 'have')
+    assert have['run'] == 'echo "sdk=$HIT" >> "$GITHUB_OUTPUT"', (
+        'The SDK availability step must publish its observed inputs'
+    )
+    available = expression_value(have['env']['HIT'], 'pull_request', outputs=outputs)
+    assert available == (hit == 'true' or reuse == 'success'), (
+        'An SDK is available after a cache hit or a successful earlier artifact restore'
+    )
+    return {**outputs, ('have', 'sdk'): str(available).lower()}
+
+
 def expression_value(  # noqa: PLR0913 - each keyword is one workflow context input
     value,
     event,

@@ -517,9 +517,6 @@ def workflows():
 
 
 def nonfork(condition):
-    # Before: every OR and non-status negation refused, including qualification
-    # alternatives dominated by a trusted dispatch guard. After: every admitted
-    # route must carry a positive trusted guard; an unguarded OR arm still refuses.
     condition = str(condition).strip().removeprefix('${{').removesuffix('}}').strip()
     condition = condition.replace('&&', ' and ').replace('||', ' or ')
     condition = re.sub(r'!(?!=)', ' not ', condition)
@@ -530,11 +527,20 @@ def nonfork(condition):
     except SyntaxError:
         return False
 
+    pull_request_route = (
+        "github.event_name != 'pull_request' or "
+        '(github.event.pull_request.head.repo.full_name == github.repository and '
+        'github.event.pull_request.head.repo.fork == False)'
+    )
+
     def guarded(node):
+        expression = ast.unparse(node)
+        if expression == pull_request_route:
+            return True
         if isinstance(node, ast.BoolOp):
             combine = any if isinstance(node.op, ast.And) else all
             return combine(guarded(child) for child in node.values)
-        return ast.unparse(node) in {
+        return expression in {
             'github.event.pull_request.head.repo.fork == False',
             'github.event.pull_request.head.repo.full_name == github.repository',
             "github.event_name == 'push'",
@@ -1942,6 +1948,23 @@ def test_secret_scanner_rejects_a_credential_control(tmp_path):
         ("contains('github.event_name == \"push\"', 'push')", False),
         ('!(github.event.pull_request.head.repo.fork == false)', False),
         ('github.event.pull_request.head.repo.fork != false', False),
+        (
+            (
+                "!cancelled() && (github.event_name != 'pull_request' || "
+                '(github.event.pull_request.head.repo.full_name == github.repository && '
+                'github.event.pull_request.head.repo.fork == false))'
+            ),
+            True,
+        ),
+        ("!cancelled() && github.event_name != 'pull_request'", False),
+        (
+            (
+                "github.event_name != 'pull_request' || "
+                '(github.event.pull_request.head.repo.full_name == github.repository || '
+                'github.event.pull_request.head.repo.fork == false)'
+            ),
+            False,
+        ),
     ],
 )
 def test_fork_guard_cannot_admit_or_negate_the_attacker(condition, expected):

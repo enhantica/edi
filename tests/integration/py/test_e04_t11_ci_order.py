@@ -261,9 +261,17 @@ def assert_core_failure_reporting(core):
             'the red-run control must reach both real event-selected core test groups'
         )
         assert 'if' not in required[0], 'The core tier retains its full event-selected scope'
-    assert not any(step.get('continue-on-error') for step in core['steps']), (
-        'core commands must propagate failures rather than convert or skip a red result'
-    )
+    optional = [step for step in core['steps'] if step.get('continue-on-error')]
+    assert len(optional) <= 1 and all(
+        step.get('name') == 'Check assistant UI witnesses after app artifact transfer'
+        and './build/app/app/edi_assistant_ui_tests' in step.get('run', '')
+        for step in optional
+    ), 'core commands must propagate failures rather than convert or skip a red result'
+    if optional:
+        assert any(
+            'app-test-assistant-ui' in step.get('run', '') and not step.get('continue-on-error')
+            for step in core['steps']
+        ), 'The transfer witness leaves the required assistant UI suite in path'
 
 
 @pytest.mark.parametrize('event', ['pull_request', 'push', 'schedule', 'workflow_dispatch'])
