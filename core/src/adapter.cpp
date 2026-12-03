@@ -1511,10 +1511,6 @@ void set_magnetic_symmetry(Structure& s, std::vector<std::pair<std::string, std:
         } else if (!keeps_names) {
             magnetic.derived.set_names(crysta::MagneticGroupName{});
             magnetic.group = crysta::MagneticGroupName{};
-            magnetic.parent.name_h_m_alt.clear();
-            magnetic.parent.it_number.clear();
-            // The setting it was inferred in goes with it, or a save would keep a parent setting with no parent.
-            magnetic.parent.reference_setting.clear();
         }
     };
     Structure trial = s;
@@ -3338,7 +3334,18 @@ std::string linked_data_file(const std::string& project_root, const std::string&
 
 bool save_regenerates(const std::string& relative) { return crysta::save_regenerates(relative); }
 
-std::string carried_project_record(const std::string& text) { return crysta::carried_project_record(text); }
+std::string carried_project_record(const std::string& text) {
+    // The writer replaces the structure view category. Remove its items before the writer inserts category
+    // separators, so moving that category or omitting its defaults leaves the same carried text.
+    std::string carried;
+    for (const auto& item : crysta::project_record_items(text)) {
+        std::string tag = item.tag;
+        std::transform(tag.begin(), tag.end(), tag.begin(), [](unsigned char ch) { return std::tolower(ch); });
+        if (tag.starts_with("_structure_view.")) continue;
+        for (const auto& line : item.lines) carried += line + '\n';
+    }
+    return crysta::carried_project_record(carried);
+}
 
 std::vector<ProjectRecordItem> project_record_items(const std::string& text) {
     std::vector<ProjectRecordItem> items;
@@ -12368,6 +12375,38 @@ void require_experiment(const Project& project, std::size_t experiment, std::siz
     if (parent >= project.structures.size()) throw std::invalid_argument("the project has no such structure");
 }
 }  // namespace
+
+void prepare_magnetic_bank(Project& model, std::size_t experiment, bool require_residual) {
+    if (experiment >= model.experiments.size()) {
+        throw std::invalid_argument("the project has no such experiment");
+    }
+    const auto bank = model.experiments[experiment];
+    if (!bank->data || bank->data->intensity_meas.get().empty()) {
+        throw std::invalid_argument("the experiment has no measured pattern");
+    }
+    if (!model.constraints.empty() || !model.experiment_sets.empty()) {
+        complete_relations(model);
+    }
+    std::vector<ItemVec<Structure>::Ptr> phases;
+    for (const auto& structure : model.structures) {
+        if (std::ranges::any_of(bank->linked_structures, [&](const auto& link) {
+                return names_structure(model, link->structure_id.value(), structure->name.value());
+            })) {
+            phases.push_back(structure);
+        }
+    }
+    model.experiments.assign({bank});
+    model.structures.assign(std::move(phases));
+    model.constraints.clear();
+    model.aliases.clear();
+    model.experiment_set_members.clear();
+    model.experiment_sets.clear();
+    if (require_residual) {
+        model.calculate();
+    } else {
+        model.refresh_calculated_pattern();
+    }
+}
 
 std::uint64_t magnetic_fit_inputs_hash(const Project& project, std::size_t experiment) {
     if (experiment >= project.experiments.size()) throw std::invalid_argument("the project has no such experiment");

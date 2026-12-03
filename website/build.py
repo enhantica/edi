@@ -177,11 +177,11 @@ def _check_parameter_reference(built: Path) -> None:
     print('Complete native category/item documentation links: PASS', flush=True)
 
 
-def _case_redirects() -> dict[str, str]:
+def _case_redirects(fragments: dict[str, dict[str, str]] | None = None) -> dict[str, str]:
     """Each removed case tutorial's pages, to its successor lesson's in the same interface.
 
     The successors are docs/user/lessons/case-successors.yml; a lesson without that interface
-    takes its App page.
+    takes its App page. When requested, each legacy bookmark gets its own lesson step.
     """
     sys.path.insert(0, str(ROOT.parent / 'tools/docs'))
     import lesson_pages  # noqa: PLC0415 - tools/docs is put on the path above
@@ -194,16 +194,61 @@ def _case_redirects() -> dict[str, str]:
         lesson = records[str(successor['lesson'])]
         for interface, folder in (('app', 'application'), ('python', 'python'), ('cli', 'cli')):
             shown = folder if interface in lesson['interfaces'] else 'application'
-            redirects[f'{folder}/tutorials/cases/{case}/'] = (
-                f'{shown}/tutorials/lessons/{lesson["id"]}/'
-            )
+            old = f'{folder}/tutorials/cases/{case}/'
+            redirects[old] = f'{shown}/tutorials/lessons/{lesson["id"]}/'
+            for bookmark, route in successor.get('fragments', {}).items():
+                destination = records[str(route['lesson'])]
+                step = next(
+                    (entry for entry in destination['steps'] if entry['id'] == route['step']), None
+                )
+                if step is None:
+                    raise SystemExit(f'Unknown lesson step for {case}#{bookmark}: {route}')
+                interfaces = step.get('interfaces', destination['interfaces'])
+                surface = folder if interface in interfaces else 'application'
+                if fragments is not None:
+                    fragments.setdefault(old, {})[bookmark] = (
+                        f'{surface}/tutorials/lessons/{destination["id"]}/#{step["id"]}'
+                    )
     return redirects
 
 
+def _bookmark_redirect(
+    root: Path, old: str, relative: str, bookmarks: dict[str, str]
+) -> tuple[str, str]:
+    """The redirect header and accessible links for any old heading fragments."""
+    fragment_links = []
+    fragment_routes = {}
+    for bookmark, location in bookmarks.items():
+        route, _, step = location.partition('#')
+        if not re.fullmatch(r'[a-z0-9_-]+', bookmark) or not re.fullmatch(r'step-[0-9]+', step):
+            raise SystemExit(f'Invalid tutorial bookmark: {old}#{bookmark} -> {location}')
+        path = root / route / 'index.html'
+        if not path.is_file() or f'id="{step}"' not in path.read_text():
+            raise SystemExit(
+                f'Tutorial bookmark {old}#{bookmark} points to a missing heading: {location}'
+            )
+        href = posixpath.relpath(route, old) + '/#' + step
+        fragment_routes['#' + bookmark] = href
+        fragment_links.append(
+            f'<li id="{bookmark}"><a href="{escape(href, quote=True)}">'
+            f'{escape(bookmark.replace("-", " "))}</a></li>'
+        )
+    if fragment_routes:
+        redirect = (
+            f'<script>location.replace(({json.dumps(fragment_routes)})[location.hash] '
+            f'|| {json.dumps(relative)});</script>'
+        )
+    else:
+        redirect = f'<meta http-equiv="refresh" content="0; url={escape(relative, quote=True)}">'
+    links = '<ul>' + ''.join(fragment_links) + '</ul>' if fragment_links else ''
+    return redirect, links
+
+
 def _write_redirects(root: Path, base_url: str) -> None:
-    """Keep links to relocated shared guides valid without a theme plugin."""
+    """Keep links to relocated shared guides and tutorial headings valid."""
     redirects = json.loads((ROOT / 'redirects.json').read_text(encoding='utf-8'))
-    cases = _case_redirects()
+    fragments: dict[str, dict[str, str]] = {}
+    cases = _case_redirects(fragments)
     if set(cases) & set(redirects):
         raise SystemExit('redirects.json repeats a case tutorial redirect')
     redirects.update(cases)
@@ -218,15 +263,16 @@ def _write_redirects(root: Path, base_url: str) -> None:
             and '<title>Page moved - EasyDiffraction</title>' not in destination.read_text()
         ):
             raise SystemExit(f'Redirect must point to a page and not replace one: {old} -> {new}')
-        relative = escape(posixpath.relpath(new, old) + '/', quote=True)
+        relative = posixpath.relpath(new, old) + '/'
         canonical = escape(base_url.rstrip('/') + '/' + new, quote=True)
+        redirect, links = _bookmark_redirect(root, old, relative, fragments.get(old, {}))
         destination.parent.mkdir(parents=True, exist_ok=True)
         destination.write_text(
             '<!doctype html><html lang="en"><head><meta charset="utf-8">'
-            f'<meta http-equiv="refresh" content="0; url={relative}">'
-            f'<link rel="canonical" href="{canonical}">'
+            f'{redirect}<link rel="canonical" href="{canonical}">'
             '<title>Page moved - EasyDiffraction</title></head><body>'
-            f'<a href="{relative}">Continue to the User guide</a></body></html>\n',
+            f'<a href="{escape(relative, quote=True)}">Continue to the User guide</a>'
+            f'{links}</body></html>\n',
             encoding='utf-8',
         )
 

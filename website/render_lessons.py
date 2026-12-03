@@ -144,6 +144,7 @@ def _python_page(record: dict, records: dict, notebooks: Path, *, require_output
             f'../../../assets/tutorials/views/{case["id"]}/',
         ),
         docs_ref(),
+        offer_colab_upload=True,
     )
     if not run:
         heading = f'# {title}\n'
@@ -209,15 +210,15 @@ def render_lessons(
 
 
 def _listed(record: dict, interface: str | None) -> str:
-    """One lesson in a Tutorials page's list: its title, linked, and its level and length."""
-    about = f'{record["level"]}, about {record["minutes"]} minutes'
+    """One lesson in a Tutorials page's list: its title, linked, and its level."""
+    level = record['level']
     if interface:
-        return f'- [{lp.lesson_title(record)}](lessons/{record["id"]}.md): {about}'
+        return f'- [{lp.lesson_title(record)}](lessons/{record["id"]}.md): {level}'
     links = ' · '.join(
         f'[{lp.INTERFACES[name]}](../../{FOLDERS[name]}/tutorials/lessons/{record["id"]}.md)'
         for name in record['interfaces']
     )
-    return f'- {lp.lesson_title(record)} ({about}): {links}'
+    return f'- {lp.lesson_title(record)} ({level}): {links}'
 
 
 def write_lesson_lists() -> None:

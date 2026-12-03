@@ -13,7 +13,7 @@ Shown: with measured data.
 
 ## Inspect the range and points
 
-On **Experiment → Extra**, expand **Measured data**. Inspect the range and point table, including measured intensities and uncertainties. These data are read-only here. For an experiment without measured data, the corresponding group sets the simulation range and step.
+On **Experiment → Info**, expand **Measured data**. Inspect the range and point table, including measured intensities and uncertainties. These data are read-only here. For an experiment without measured data, the corresponding group sets the simulation range and step.
 
 See [data formats](../../user-guide/data-formats.md) for file conventions.
 

@@ -882,8 +882,9 @@ def run_magnetic(args: argparse.Namespace) -> int:
     """Run the same peak detection, ranking and magnetic group analysis as the app."""
     project = edi.Project.load(args.project)
     if args.action in {'peaks', 'find-k'}:
-        # A calculation is current in this process even when the file has an old curve.
-        project.calculate()
+        _native._prepare_magnetic_bank(
+            project, args.experiment, args.parent, args.action == 'peaks' and args.unexplained
+        )
         if args.action == 'peaks':
             return _print_magnetic_peaks(project, args)
         rows = edi.magnetic_k_search(project, args.experiment, args.parent, args.peak)
@@ -926,7 +927,8 @@ def _print_magnetic_peaks(project: edi.Project, args: argparse.Namespace) -> int
         rows = edi.magnetic_mark_candidates(project, args.experiment, args.parent)
         if not args.all:
             rows = [row for row in rows if row['suggested']]
-    axis = '2θ (deg)' if len(project.experiments[args.experiment].data.two_theta) else 'TOF (μs)'
+    data = project.experiments[args.experiment].data
+    axis = '2θ (deg)' if isinstance(data, edi.PdCwlData) else 'TOF (μs)'
     print(f'Index\t{axis}\td (Å)\tSignificance\tSuggested')
     for row in rows:
         mark = 'yes' if row['suggested'] else 'no'
