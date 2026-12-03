@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import re
 import sys
+import tomllib
 from pathlib import Path
 
 import yaml
@@ -41,6 +42,11 @@ def handoff(spec: dict, platform: str) -> list[str]:
         found.append(f'{platform}: a test shard runs {forbidden} instead of the build artifact')
     if not any(step.get('name') == verify and step.get('run') for step in steps):
         found.append(f'{platform}: a test shard does not verify its build artifact')
+    app_group = ['pixi', 'run', '--skip-deps', 'group-app']
+    if platform in {'Linux', 'macOS'} and not any(
+        step.get('run', '').split() == app_group for step in steps
+    ):
+        found.append(f'{platform}: the test shard must run the app group on the retained build')
     return found
 
 
@@ -108,6 +114,12 @@ def main(argv: list[str]) -> int:
     path = Path(argv[0]) if argv else ROOT / '.github/workflows/ci.yml'
     table = json.loads(TABLE.read_text(encoding='utf-8'))
     found = problems(yaml.safe_load(path.read_text(encoding='utf-8')), table)
+    tasks = tomllib.loads((ROOT / 'pixi.toml').read_text(encoding='utf-8'))['tasks']
+    task = tasks.get('group-app')
+    command = task.get('cmd') if isinstance(task, dict) else None
+    activation = ['pixi', 'run', '-e', 'app', '--skip-deps', 'python', '-m', 'pytest']
+    if not isinstance(command, list) or command[: len(activation)] != activation:
+        found.append('the app group must run Python in the locked display environment')
     for line in found:
         print(f'ci-shape: {line}', file=sys.stderr)
     if not found:

@@ -273,7 +273,7 @@ app-with-crysta = { cmd = ["bash", "tools/dev/app-with-crysta.sh"] }
 
 onboarding-probes = "python tests/fixtures/onboarding/build_native.py log_probe && python tests/fixtures/onboarding/build_native.py payload_probe && python tests/fixtures/onboarding/build_native.py geometry_probe"
 # The capture tool refuses a folder holding an earlier capture, so each run starts from an empty one.
-onboarding-capture = { cmd = "rm -rf build/onboarding-capture && python tests/fixtures/onboarding/capture_bundle.py", depends-on = ["app-build"] }
+onboarding-capture = { cmd = "rm -rf build/onboarding-capture && python tests/fixtures/onboarding/capture_bundle.py", depends-on = [{ task = "app-build", environment = "app" }] }
 # The observer the system tier's tutorial tests read project storage through, linked from the app build, and the app
 # build files its receipt names packed beside it for the system jobs (tools/ci/tutorial_transaction_inputs.py).
 tutorial-transactions = { cmd = "python -m tests.fixtures.project_transactions.build --root . --native build/app --output build/tutorial-transactions && python tools/ci/tutorial_transaction_inputs.py pack", depends-on = ["app-build"] }
@@ -508,9 +508,9 @@ group-quick = { depends-on = ["quick-tests", "cpp-test", "group-browser"] }
 group-full = { depends-on = ["test", "cpp-test", "group-browser"] }
 group-nightly-only = { depends-on = ["nightly-only-tests"] }
 group-weekly-only = { depends-on = ["weekly-only-tests"] }
-# Run on its own it builds first, as every app step does: the core the suite's conftest imports and the app,
-# in its own environment; app-verify runs it with --skip-deps on its one build.
-group-app = { cmd = ["python", "-m", "pytest", "tests/integration/app", "tests/system/app", "-q"], depends-on = ["core-build", { task = "app-build", environment = "app" }, { task = "onboarding-probes", environment = "app" }, { task = "onboarding-capture", environment = "app" }] }
+# Build dependencies keep their own activation. The Python checker needs the app environment for
+# Qt and the headless display tools, including when a CI shard supplies the builds with --skip-deps.
+group-app = { cmd = ["pixi", "run", "-e", "app", "--skip-deps", "python", "-m", "pytest", "tests/integration/app", "tests/system/app", "-q"], depends-on = ["core-build", { task = "app-build", environment = "app" }, { task = "onboarding-probes", environment = "app" }, { task = "onboarding-capture", environment = "app" }] }
 # The packed web app (wasm-build's zip): the given pytest files and the browser driver in each case, in this
 # environment (the tests import edi): tools/ci/wasm-check.sh.
 wasm-check = { cmd = ["bash", "tools/ci/wasm-check.sh"] }
@@ -591,8 +591,8 @@ latency-bank = { cmd = ["python", "tools/ci/latency_bank.py", "--run"], depends-
 # The app's gates, each run in the `app` environment (build, lint, format, tests, UI test): a task of this
 # environment, so verify-quick / verify-full list it by name and the default environment stays Qt-free. Builds
 # once and checks on that build: every check depends on app-build (and group-app on core-build too), and pixi
-# runs a dependency the tasks share once per invocation, each task in its own environment's activation (none
-# nested, so the app builds under the identity a direct run has, note 19). Every reference names app-build
+# runs a dependency the tasks share once per invocation, each task in its own environment's activation (builds
+# run directly under the same identity as a standalone run, note 19). Every reference names app-build
 # with its environment: pixi keys an inherited-environment reference apart from an explicit one and would run
 # it twice.
 app-verify = { depends-on = [
