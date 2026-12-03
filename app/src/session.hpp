@@ -72,8 +72,8 @@ class WarningListModel : public RowTableModel {
     QML_ELEMENT
     QML_UNCREATABLE("Belongs to the session")
     // How many of the listed warnings and errors have not been viewed yet, information notes left out (the status
-    // bar's Messages item; edi ADR-0017 §14): all of a fresh open's, none once the Messages dialog has shown them, and a message
-    // raised later again. Each message carries its own viewed state and the count is derived from them, so
+    // bar's Messages alert; edi ADR-0017 §14, whose number is now every listed row, owner record 2026-11-29): all of a fresh
+    // open's, none once the Messages dialog has shown them, and a message raised later again. Each message carries its own viewed state and the count is derived from them, so
     // removing one (a dismissal, a withdrawn refusal) takes away exactly its own share.
     Q_PROPERTY(int unviewedCount READ unviewedCount NOTIFY unviewedCountChanged)
 

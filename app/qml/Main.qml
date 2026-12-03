@@ -210,11 +210,14 @@ EaComponents.ApplicationWindow {
     }
 
     function launchMaintenance(openMaintenanceTool: bool) {
+        // The tool started before still runs: its buttons say so, and a second start would find its cache locked.
+        if (DesktopUpdates.toolOpen)
+            return;
         AppState.afterChanges(() => {
             if (openMaintenanceTool ? DesktopUpdates.startMaintenance() : DesktopUpdates.startUpdate()) {
                 window.quitting = true;
                 window.close();
-            } else {
+            } else if (!DesktopUpdates.toolOpen) {
                 updateLaunchFailed.maintenance = openMaintenanceTool;
                 updateLaunchFailed.open();
             }
@@ -467,6 +470,8 @@ EaComponents.ApplicationWindow {
             id: homePage
             objectName: "workflow.home.mainContent"
             introRunning: homeIntro.running
+            // The outgoing Home page keeps the layout it had before the workflow status bar appeared.
+            statusBarShown: appStatusBar.homeContentsShown
         },
         Loader {
             id: projectLoader
@@ -542,6 +547,13 @@ EaComponents.ApplicationWindow {
             }
         }
     ]
+
+    // A compact app-bar target can need room just under the bar to keep the project heading or controls visible.
+    Binding {
+        target: homePage.SwipeView.view?.anchors ?? null
+        property: "topMargin"
+        value: AppState.tutorialSpaceFor("appBar")
+    }
 
     statusBar: StatusBar {
         id: appStatusBar
@@ -731,9 +743,6 @@ EaComponents.ApplicationWindow {
         function onFeedbackRequested(kind, log) {
             feedbackDialog.openAs(kind, log);
         }
-        function onUpdateDialogRequested() {
-            updateAvailableNotice.open();
-        }
         function onCrashReported(log, text) {
             feedbackDialog.openAs("problem", log, text, []);
         }
@@ -841,6 +850,13 @@ EaComponents.ApplicationWindow {
             Preferences.sideBarStepCompact = steps.compact;
         }
     }
+    // The Parameters table shows the Shared column in the Joint and Parametric modes (as ParametersGroup.sharedShown),
+    // and the sidebar's Auto and Full widths make room for it.
+    Binding {
+        target: AppSizes
+        property: "sharedColumnShown"
+        value: Session.project !== null && Session.project.fit.measured && Session.project.analysis !== null && Session.project.analysis.fittingMode === "joint"
+    }
     // Full's fixed width, edi main's rule: from the window's edge to the Experiment button's centre in the top bar.
     Binding {
         target: AppSizes
@@ -873,12 +889,20 @@ EaComponents.ApplicationWindow {
         // Once unsaved changes are dealt with (saved, discarded or none), the chooser: here, since a discard closes the
         // project and the page that asked is rebuilt. In the browser, its own chooser.
         function onOpenProjectRequested(zip) {
-            AppState.afterChanges(() => {
-                if (WebFiles.available)
+            const tutorialRun = tutorialPanel.ownsProjectChooser(zip) ? tutorialPanel.run : -1;
+            const choose = () => {
+                if (WebFiles.available) {
                     Session.openWebProject(zip ? "file" : "folder");
-                else
-                    Qt.callLater(() => (zip ? openZipDialog : openFolderDialog).open());
-            });
+                } else {
+                    const dialog = zip ? openZipDialog : openFolderDialog;
+                    dialog.tutorialRun = tutorialRun;
+                    Qt.callLater(() => dialog.open());
+                }
+            };
+            if (tutorialRun >= 0)
+                choose();
+            else
+                AppState.afterChanges(choose);
         }
         function onImportProjectRequested(importer) {
             AppState.afterChanges(() => {
@@ -1132,24 +1156,33 @@ EaComponents.ApplicationWindow {
 
     // Open project's and Import's choosers (Get started's Load menu), both opening where one was last chosen. The
     // project read replaces the current one on the next turn.
+    function openChosenProject(location, tutorialRun, zip) {
+        if (tutorialRun < 0 || (tutorialPanel.run === tutorialRun && tutorialPanel.ownsProjectChooser(zip)))
+            Session.openProject(location);
+    }
+
     FolderDialog {
         id: openFolderDialog
+        objectName: "project.openFolderChooser"
+        property int tutorialRun: -1
         title: qsTr("Open an edi project folder")
         acceptLabel: qsTr("Open")
         currentFolder: DialogFolders.folder("openProject", "")
         onAccepted: {
             DialogFolders.remember("openProject", selectedFolder);
-            Qt.callLater(Session.openProject, selectedFolder);
+            Qt.callLater(window.openChosenProject, selectedFolder, tutorialRun, false);
         }
     }
     FileDialog {
         id: openZipDialog
+        objectName: "project.openZipChooser"
+        property int tutorialRun: -1
         title: qsTr("Open an edi project archive")
         nameFilters: [qsTr("edi project archives (*.zip)")]
         currentFolder: DialogFolders.folder("openProject", "")
         onAccepted: {
             DialogFolders.remember("openProject", selectedFile);
-            Qt.callLater(Session.openProject, selectedFile);
+            Qt.callLater(window.openChosenProject, selectedFile, tutorialRun, true);
         }
     }
     // An import opens as a new, unsaved project, as Open does.
@@ -1489,6 +1522,9 @@ EaComponents.ApplicationWindow {
         }
         function onRefused(message) {
             ApplicationInfo.windowFailure(3, message);
+        }
+        function onResultsUnreadable(message) {
+            ApplicationInfo.windowFailure(4, message);
         }
     }
 

@@ -23,6 +23,7 @@
 #include <numeric>
 #include <ostream>
 #include <set>
+#include <sstream>
 #include <string_view>
 
 namespace edi {
@@ -55,7 +56,20 @@ public:
         if (fixed) {
             return;
         }
+        // A Le Bail structure's atoms, scale and texture keep their free flags but are not fitted,
+        // so FullProf gets the fit's own free set. A Rietveld project is written as before.
+        const bool extracting =
+            std::any_of(project.structures.begin(), project.structures.end(),
+                        [](const auto& structure) { return extracts_intensities(*structure); });
+        std::set<const Parameter*> fitted;
+        if (extracting) {
+            const auto free = project.free_parameters();
+            fitted.insert(free.begin(), free.end());
+        }
         for (const auto& entry : parameter_entries(project)) {
+            if (extracting && !fitted.contains(entry.parameter)) {
+                continue;
+            }
             if (entry.refinable && entry.parameter->free.get() && !directions_.contains(entry.parameter)) {
                 directions_.emplace(entry.parameter, Direction{++count_, entry.path, 1.});
             }
@@ -63,6 +77,10 @@ public:
         for (const auto& relation : detail::fullprof_relation_directions(project)) {
             const auto seed = directions_.find(relation.source);
             if (seed == directions_.end()) {
+                // A relation between parameters the Le Bail fit leaves idle ties nothing FullProf fits.
+                if (extracting && relation.source->free.get() && !fitted.contains(relation.source)) {
+                    continue;
+                }
                 unsupported("constraint has no exported free source for " + relation.name);
             }
             const auto ordinal = seed->second.ordinal;
@@ -526,8 +544,8 @@ void write_profile(std::ostream& out, Structure& structure, const Bank& bank, st
     }
 }
 
-void require_structure(const Structure& structure) {
-    if (!token_field(structure.name.value()) || structure.atom_sites.empty()) {
+void require_structure(const Structure& structure, bool atoms_needed = true) {
+    if (!token_field(structure.name.value()) || (atoms_needed && structure.atom_sites.empty())) {
         unsupported(structure.name.value() + ": requires a named structure");
     }
 }
@@ -609,7 +627,7 @@ void write_magnetic_group(std::ostream& out, const Structure& structure) {
     }
 }
 
-void write_atoms(std::ostream& out, Structure& structure, Codes& codes, bool magnetic = false) {
+void write_atoms(std::ostream& out, Structure& structure, Codes& codes, bool magnetic = false, bool atoms = true) {
     if (magnetic) {
         write_magnetic_group(out, structure);
         out << "!Atom Typ Mag Vek X Y Z Biso Occ N_type Spc/Fftype\n";
@@ -635,6 +653,9 @@ void write_atoms(std::ostream& out, Structure& structure, Codes& codes, bool mag
             }
         }
         out << group << " <--Space group symbol\n!Atom Typ X Y Z Biso Occ In Fin N_t Spc /Codes\n";
+    }
+    if (!atoms) {
+        return;
     }
 
     const auto positions = wyckoff_positions(structure);
@@ -716,14 +737,70 @@ void write_atoms(std::ostream& out, Structure& structure, Codes& codes, bool mag
     }
 }
 
+// A magnetic Le Bail phase's reflections in one bank, from the magnetic group as crysta lists them (edi ADR-0114 §9):
+// FullProf's profile matching generates reflections from an ordinary space group only, which drops magnetic
+// reflections that group forbids, so they are written to the phase's reflection file for the pattern (Irf=1,
+// CODFIL<phase>_<pattern>.hkl in the multi-pattern format) with one line and multiplicity per Laue orbit, as crysta
+// keeps one total intensity per orbit. Read from the bank's calculated `_refln` rows of the structure.
+void write_reflection_list(const fs::path& path, const Structure& structure, const Bank& bank) {
+    const std::string key = datablock_key(structure.name, "structure");
+    std::map<std::array<int, 3>, double> d_of;
+    const PowderReflnDataBase& refln = bank.model->refln;
+    for (std::size_t row = 0; row < refln.size(); ++row) {
+        if (datablock_key(refln.structure_id[row], "structure") == key) {
+            d_of.emplace(std::array<int, 3>{refln.index_h[row], refln.index_k[row], refln.index_l[row]},
+                         refln.d_spacing[row]);
+        }
+    }
+    if (d_of.empty()) {
+        unsupported(structure.name.value() + ": no reflections of the magnetic Le Bail structure in the range of " +
+                    bank.model->name.value());
+    }
+    std::vector<std::pair<double, std::array<int, 3>>> ordered;
+    ordered.reserve(d_of.size());
+    for (const auto& [hkl, d] : d_of) {
+        ordered.emplace_back(d, hkl);
+    }
+    std::sort(ordered.begin(), ordered.end(), [](const auto& a, const auto& b) {
+        return a.first != b.first ? a.first > b.first : a.second < b.second;
+    });
+    std::vector<std::array<int, 3>> hkls;
+    hkls.reserve(ordered.size());
+    for (const auto& [d, hkl] : ordered) {
+        hkls.push_back(hkl);
+    }
+    const std::vector<int> multiplicities = detail::fullprof_orbit_multiplicities(structure, hkls);
+    std::ofstream out(path);
+    if (!out) {
+        unsupported("cannot write " + path.string());
+    }
+    out.exceptions(std::ios::badbit | std::ios::failbit);
+    out << title_text(structure.name.value()) << ": reflections of the magnetic group, exported by EasyDiffraction\n"
+        << "! h k l mult\n";
+    for (std::size_t i = 0; i < hkls.size(); ++i) {
+        out << hkls[i][0] << ' ' << hkls[i][1] << ' ' << hkls[i][2] << ' ' << multiplicities[i] << '\n';
+    }
+    out.close();
+}
+
 void write_phase(std::ostream& out, Structure& structure, const std::vector<Bank>& banks, std::size_t number,
-                 Codes& codes) {
-    require_structure(structure);
+                 Codes& codes, const fs::path& folder) {
+    // FullProf's profile matching with a constant scale (Jbt=2) is Le Bail; it needs no atoms, and
+    // the atoms a structure has give its first cycle's intensities. FullProf has no Pawley mode.
+    const std::string method = calc_method_token(structure);
+    if (method == "pawley") {
+        unsupported(structure.name.value() + ": FullProf has no Pawley mode");
+    }
+    const bool le_bail = method == "le_bail";
+    require_structure(structure, !le_bail);
     const bool magnetic = structure_magnetic(structure);
+    // A magnetic Le Bail phase is profile matching over its reflection list, without atoms: their moments have no
+    // place in a Jbt=2 phase, and atoms alone would start every magnetic reflection at zero.
+    const bool listed = le_bail && magnetic;
     std::vector<const LinkedStructure*> links;
     for (const auto& bank : banks) {
         const auto* link = link_for(bank, structure);
-        if (link && magnetic && (bank.job == 0 || bank.job == 2)) {
+        if (link && magnetic && !listed && (bank.job == 0 || bank.job == 2)) {
             unsupported("FullProf magnetic export requires a neutron experiment");
         }
         links.push_back(link);
@@ -731,12 +808,20 @@ void write_phase(std::ostream& out, Structure& structure, const std::vector<Bank
     if (std::none_of(links.begin(), links.end(), [](const auto* link) { return link != nullptr; })) {
         unsupported(structure.name.value() + ": phase is unused");
     }
+    for (std::size_t i = 0; listed && i < banks.size(); ++i) {
+        if (links[i]) {
+            write_reflection_list(folder / std::format("project{}_{}.hkl", number, i + 1), structure, banks[i]);
+        }
+    }
     out << "!-------------------------------------------------------------------------------\n"
         << "! Data for PHASE number: " << number << '\n'
         << "!-------------------------------------------------------------------------------\n"
-        << structure.name.value() << (magnetic_only(structure) ? " mag_only\n" : "\n")
+        << structure.name.value() << (magnetic_only(structure) && !listed ? " mag_only\n" : "\n")
         << "!Nat Dis Ang Jbt Isy Str Furth ATZ Nvk More\n"
-        << structure.atom_sites.size() << (magnetic ? " 0 0 10 2 0 0 0 0 0\n" : " 0 0 0 0 0 0 0 0 0\n")
+        << (listed ? 0 : structure.atom_sites.size())
+        << (le_bail     ? " 0 0 2 0 0 0 0 0 0\n"
+            : magnetic  ? " 0 0 10 2 0 0 0 0 0\n"
+                        : " 0 0 0 0 0 0 0 0 0\n")
         << "!Contributions (0/1) of this phase to the patterns\n";
     for (const auto* link : links) {
         out << (link ? " 1" : " 0");
@@ -748,7 +833,7 @@ void write_phase(std::ostream& out, Structure& structure, const std::vector<Bank
         }
         const auto& bank = banks[i];
         const auto* texture = texture_for(bank, structure);
-        out << "!Irf Npr Jtyp Nsp_Ref Ph_Shift for Pattern# " << i + 1 << "\n0 " << bank.npr
+        out << "!Irf Npr Jtyp Nsp_Ref Ph_Shift for Pattern# " << i + 1 << '\n' << (listed ? 1 : 0) << ' ' << bank.npr
             << ' ' << (bank.tof() ? -1 : bank.job) << " 0 0\n"
             << "! Pr1 Pr2 Pr3 Brind Rmua Rmub Rmuc for Pattern# " << i + 1 << '\n';
         if (texture) {
@@ -758,7 +843,18 @@ void write_phase(std::ostream& out, Structure& structure, const std::vector<Bank
         }
         out << " 1 0 0 0\n";
     }
-    write_atoms(out, structure, codes, magnetic);
+    write_atoms(out, structure, codes, magnetic && !listed, !listed);
+    if (listed) {
+        // The family space group alone cannot say which reflections the magnetic group adds, so
+        // the group follows as comment lines: FullProf skips them and the import rebuilds the
+        // structure from them.
+        std::ostringstream group;
+        write_magnetic_group(group, structure);
+        std::istringstream lines(group.str());
+        for (std::string line; std::getline(lines, line);) {
+            out << '!' << detail::fullprof_listed_group_marker << ' ' << line << '\n';
+        }
+    }
     for (std::size_t i = 0; i < banks.size(); ++i) {
         if (links[i]) {
             write_profile(out, structure, banks[i], i + 1, number, *links[i], codes);
@@ -808,6 +904,9 @@ void write_single_crystal(Project& project, const fs::path& folder, Codes& codes
     }
     auto& structure = *project.structures[0];
     const auto& first = *project.experiments[0];
+    if (extracts_intensities(structure)) {
+        unsupported(structure.name.value() + ": Le Bail and Pawley need a powder pattern");
+    }
     require_structure(structure);
     const bool magnetic = structure_magnetic(structure);
     const bool tof = first.effective_beam_mode() == BeamModeEnum::TIME_OF_FLIGHT;
@@ -1003,6 +1102,12 @@ void write_pcr(Project& project, const fs::path& folder, bool fixed) {
     }
     complete_relations(project);
     Codes codes(project, fixed);
+    // A magnetic Le Bail phase lists the reflections crysta calculates (write_reflection_list).
+    if (std::any_of(project.structures.begin(), project.structures.end(), [](const auto& structure) {
+            return structure_magnetic(*structure) && calc_method_token(*structure) == "le_bail";
+        })) {
+        project.calculate(DueEstimates::Defer);
+    }
     if (project.experiments[0]->experiment_type.effective_sample_form() == SampleFormEnum::SINGLE_CRYSTAL) {
         write_single_crystal(project, folder, codes);
         return;
@@ -1115,7 +1220,7 @@ void write_pcr(Project& project, const fs::path& folder, bool fixed) {
         }
     }
     for (std::size_t i = 0; i < project.structures.size(); ++i) {
-        write_phase(out, *project.structures[i], banks, i + 1, codes);
+        write_phase(out, *project.structures[i], banks, i + 1, codes, folder);
     }
     out << "! 2Th1/TOF1 2Th2/TOF2 Pattern to plot\n" << banks.front().data().axis().front() << ' '
         << banks.front().data().axis().back() << " 1\n";

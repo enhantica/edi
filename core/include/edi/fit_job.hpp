@@ -8,6 +8,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #include "edi/model.hpp"
@@ -39,6 +40,9 @@ struct FitReport {
     std::string refusal;
     // What the fit returned; absent when it was refused.
     std::optional<FitResultBase> result;
+    // A scan: the point starts it used (point, parameter, value), however it ended; the app removes exactly those,
+    // so an edit made while it ran is kept.
+    std::vector<std::uint64_t> used_starts;  // the pending edits the fit used, by their own numbers
     FitFailureReason reason = FitFailureReason::None;
     bool adopted() const noexcept {
         return status == FitStatus::DONE || status == FitStatus::MAX_ITER || status == FitStatus::NO_STEP ||
@@ -66,12 +70,17 @@ class FitJob {
         // The scan hooks follow `finished` so callers that list the first four in order keep their meaning.
         // A scan: once, before its first file, the number of files and the rows results.csv already holds.
         std::function<void(const ScanPreamble&)> scan_started;
+        // A Joint fit of a scan: its first round's patterns done and their total, before its first iteration.
+        std::function<void(std::size_t done, std::size_t total)> joint_round;
         // A scan: once per file it fitted, after the file's results.csv row is on disk, in order.
         std::function<void(const ScanFileRecord&)> file_completed;
         // A scan while it is followed (`follow`): a file just fitted and its pattern as the fit left it, right after
         // its `file_completed`, in place of the frames a single fit draws. Nothing is calculated for it. The job
         // sends the next only after `frame_shown`, with the next file it fits (edi ADR-0029).
         std::function<void(const std::string& file, const FitFrame&)> file_frame;
+        // A parametric fit: the latest accepted iteration's every point, at most every 250 ms and always the last
+        // (ADR-0116). Empty: no iterate is built.
+        std::function<void(const ParametricIterate&)> parametric_iterate;
     };
     // Test instrumentation: production constructs a FitJob without it.
     struct Seams {

@@ -14,6 +14,7 @@
 #include <QtQml/qqml.h>
 #include <algorithm>
 #include <map>
+#include "edi/presentation.hpp"
 #include "measured_layer.hpp"
 #include "scan_view_model.hpp"
 #include "project_view_model.hpp"
@@ -108,6 +109,23 @@ public:
             if (intensity[i] > 0.0) points.append(positions[i]);
         }
         return points;
+    }
+    Q_INVOKABLE QVariantList braggOrbits(QObject* project) const {
+        const auto* model = qobject_cast<edi_app::ProjectViewModel*>(project);
+        if (!model || model->currentExperimentIndex() < 0) return {};
+        const auto source = edi::capture_pattern(model->project(),
+                                                 static_cast<std::size_t>(model->currentExperimentIndex()));
+        QVariantList rows;
+        for (const auto& phase : source.phases) {
+            QStringList orbits;
+            if (phase.hkl) {
+                for (const auto& hkl : *phase.hkl) {
+                    orbits.append(QStringLiteral("%1 %2 %3").arg(hkl[0]).arg(hkl[1]).arg(hkl[2]));
+                }
+            }
+            rows.append(orbits);
+        }
+        return rows;
     }
     Q_INVOKABLE QVariantList layerPoints(QObject* object) const {
         const auto* layer = qobject_cast<edi_app::MeasuredLayer*>(object);

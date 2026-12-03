@@ -147,6 +147,11 @@ without computing any of them itself.
   records nothing). It lists the peaks the fit leaves unexplained, ticked by default, and ranks propagation vectors
   for the ticked ones by crysta's search. Only a buildable row can be chosen; it sets k. A row that needs more than
   24 parent cells, is underdetermined or incommensurate at this resolution says so.
+- **Find k at the command line.** `magnetic peaks` and `magnetic find-k` use the named powder
+  bank. The forward calculation uses that bank and its linked phases, after applying any declared
+  relations that supply their values. If the bank cannot calculate, measured peak marks still work
+  and `peaks --unexplained` reports the reason it cannot show residual peaks. The peak indexes in
+  `peaks --all` and `find-k --peak` come from the same list.
 - **Picking a BNS group in place.** The Number BNS and Name BNS fields of a Magnetic structure take another group
   only within the structure's cell, its propagation vectors and its atoms (crysta's `admit_magnetic_space_group`);
   otherwise the refusal says to run the magnetic symmetry analysis again from the crystal structure it came from.

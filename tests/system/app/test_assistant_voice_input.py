@@ -263,7 +263,7 @@ def test_missing_model_opens_installation_note_and_preserves_send(voice_actor, t
     assert not visible(actor, INDICATOR) and draft(actor) == PREFIX + SUFFIX, (
         'Opening the voice installation note leaves capture idle and preserves the draft'
     )
-    actor.command('dialog_ok', name=MISSING, role='ok')
+    actor.command('dialog_ok', name=MISSING, role='close')
     actor.until(lambda _row: not visible(actor, MISSING))
     assert read_control(actor, 'assistant.send', 'item && item.visible && item.enabled'), (
         'The normal Send control remains usable without the optional voice installation'

@@ -10,6 +10,7 @@
 #include "web_files.hpp"
 
 #include <QtGraphs/QValueAxis>
+#include <QtGraphs/QXYSeries>
 #include <QMap>
 #include <QJsonArray>
 
@@ -21,6 +22,7 @@
 #include "web_files.hpp"
 #include "engine_setup.hpp"
 #include "pattern_chart_controller.hpp"
+#include "measured_layer.hpp"
 #include "project_view_model.hpp"
 #include "edi/display.hpp"
 #include "edi/io.hpp"
@@ -37,6 +39,11 @@
 #include <QElapsedTimer>
 #include <QBuffer>
 #include <QClipboard>
+#ifndef Q_OS_WASM
+#include <QProcess>
+#endif
+#include <QSettings>
+#include "../../core/src/windows_sdk.hpp"
 #include <QImage>
 #include <QDir>
 #include <QFile>
@@ -46,6 +53,7 @@
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QDateTime>
+#include <QTimeZone>
 #include <QEvent>
 #include <QGuiApplication>
 #include <QStyleHints>
@@ -134,6 +142,24 @@ EM_JS(void, edi_store_intro_animation, (int on), {
         if (on) localStorage.removeItem("edi.introAnimation");
         else localStorage.setItem("edi.introAnimation", "off");
     } catch (e) {}
+});
+EM_JS(void, edi_store_home_wordmark, (double x, double y, double mark), {
+    try { localStorage.setItem("edi.homeWordmark", JSON.stringify({x, y, mark})); } catch (e) {}
+    // A start page still showing hears it at once (intro.js).
+    if (globalThis.ediIntro && globalThis.ediIntro.homeWordmark) globalThis.ediIntro.homeWordmark(x, y, mark);
+});
+EM_JS(int, edi_copenhagen_calendar_day, (), {
+    return globalThis.homeSeasons ? globalThis.homeSeasons.browserDay() : 0;
+});
+// The page's own reasons for still images, as the start page's intro reads them (intro.js): an automated browser,
+// ?intro=0, or a reader who asks for reduced motion.
+EM_JS(int, edi_page_wants_still_images, (), {
+    try {
+        return navigator.webdriver || new URLSearchParams(location.search).get("intro") === "0" ||
+            matchMedia("(prefers-reduced-motion: reduce)").matches ? 1 : 0;
+    } catch (e) {
+        return 0;
+    }
 });
 #endif
 
@@ -242,8 +268,22 @@ bool ApplicationInfo::homeIntroAllowed() const {
     const QString given = qEnvironmentVariable("EDI_HOME_INTRO");
     if (given == QStringLiteral("1")) return true;
     if (given == QStringLiteral("0")) return false;
+#ifdef Q_OS_WASM
+    if (edi_page_wants_still_images()) return false;
+#endif
     return edi_app::fresh_settings_dir().isEmpty() &&
            !QCoreApplication::arguments().contains(QStringLiteral("--test-observer"));
+}
+
+int ApplicationInfo::copenhagenCalendarDay() const {
+#ifdef Q_OS_WASM
+    return edi_copenhagen_calendar_day();
+#else
+    const QTimeZone copenhagen("Europe/Copenhagen");
+    if (!copenhagen.isValid()) return 0;
+    const QDate date = QDateTime::currentDateTimeUtc().toTimeZone(copenhagen).date();
+    return date.month() * 100 + date.day();
+#endif
 }
 
 bool ApplicationInfo::mergedTitleBar() const {
@@ -280,6 +320,27 @@ bool ApplicationInfo::eventFilter(QObject* watched, QEvent* event) {
 
 bool ApplicationInfo::assistantAvailable() const { return assistant_available_; }
 bool ApplicationInfo::assistantBuilt() const { return EDI_APP_ASSISTANT != 0; }
+
+bool ApplicationInfo::reducedMotion() const {
+    static const bool reduced = [] {
+#if defined(Q_OS_WASM)
+        return emscripten::val::global("window")
+            .call<emscripten::val>("matchMedia", std::string("(prefers-reduced-motion: reduce)"))["matches"]
+            .as<bool>();
+#elif defined(Q_OS_MACOS)
+        return QSettings(QStringLiteral("com.apple.universalaccess"), QSettings::NativeFormat).value(QStringLiteral("reduceMotion")).toBool();
+#elif defined(Q_OS_WIN)
+        BOOL animate = TRUE;
+        return SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &animate, 0) && !animate;
+#else
+        // GNOME's switch; elsewhere there is no common one.
+        QProcess gsettings;
+        gsettings.start(QStringLiteral("gsettings"), {QStringLiteral("get"), QStringLiteral("org.gnome.desktop.interface"), QStringLiteral("enable-animations")});
+        return gsettings.waitForFinished(500) && gsettings.exitCode() == 0 && gsettings.readAllStandardOutput().trimmed() == "false";
+#endif
+    }();
+    return reduced;
+}
 
 QString ApplicationInfo::assistantUnavailableReason() const {
     if (assistant_available_) return {};
@@ -334,6 +395,13 @@ QString ApplicationInfo::description() const {
 
 QList<Tutorial> ApplicationInfo::tutorials() const {
     const auto read = [](const QString& name) {
+        // EDI_TUTORIALS_DIR, for writing tutorials only: the files read from that folder (app/tutorials) instead of
+        // the ones built in, so a changed step shows without a rebuild. Never set in a release.
+        const QString folder = qEnvironmentVariable("EDI_TUTORIALS_DIR");
+        if (!folder.isEmpty()) {
+            QFile file(QDir(folder).filePath(name));
+            return QJsonDocument::fromJson(file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray());
+        }
         return QJsonDocument::fromJson(read_resource(QStringLiteral(":/edi/tutorials/") + name).toUtf8());
     };
     const auto text = [](const QJsonObject& object, const char* key) {
@@ -359,7 +427,14 @@ QList<Tutorial> ApplicationInfo::tutorials() const {
             made.expectSites.append(site.toString());
         made.expectChi2 = object.value(QStringLiteral("expectChi2")).toDouble(-1);
         made.expectChi2Tolerance = object.value(QStringLiteral("expectChi2Tolerance")).toDouble(0.01);
+        const QJsonObject pattern = object.value(QStringLiteral("expectPattern")).toObject();
+        made.expectPattern = {pattern.value(QStringLiteral("points")).toInt(),
+                              pattern.value(QStringLiteral("peakAngle")).toDouble(),
+                              pattern.value(QStringLiteral("peakIntensity")).toDouble()};
         made.kind = text(object, "kind");
+        made.mainTab = text(object, "mainTab");
+        made.showText = text(object, "showText");
+        for (const QJsonValue name : object.value(QStringLiteral("reads")).toArray()) made.reads.append(name.toString());
         return made;
     };
     // One introduction for every tutorial, in one file, so no tutorial repeats it and a new one has it. Its last
@@ -391,6 +466,9 @@ QList<Tutorial> ApplicationInfo::tutorials() const {
     QList<Tutorial> tutorials;
     for (const QJsonValue entry : read(QStringLiteral("manifest.json")).object().value(QStringLiteral("tutorials")).toArray()) {
         const QJsonObject object = entry.toObject();
+        if (object.value(QStringLiteral("requiresAssistant")).toBool() && !assistantBuilt()) {
+            continue;
+        }
         Tutorial tutorial{text(object, "id"),      text(object, "title"), text(object, "description"),
                           text(object, "project"), text(object, "start"), {},
                           text(object, "stop"),    {}};
@@ -422,7 +500,31 @@ QList<Tutorial> ApplicationInfo::tutorials() const {
             }
         }
         placeOnTabs(tutorial.steps);
-        if (introduction.kind == QLatin1String("introduction")) tutorial.steps.prepend(introduction);
+        if (introduction.kind == QLatin1String("introduction")) {
+            // A tutorial whose first project comes from Create a new project, not from an example, starts empty: its
+            // introduction says so.
+            bool empty = false;
+            if (!tutorial.start.startsWith(QLatin1String("example:"))) {
+                for (const TutorialStep& each : tutorial.steps) {
+                    if (each.check.startsWith(QLatin1String("example:"))) break;
+                    if (each.check == QLatin1String("creating")) {
+                        empty = true;
+                        break;
+                    }
+                }
+            }
+            TutorialStep opening = introduction;
+            // A tour that opens no project (its project is not a temporary one) changes none: its own sentence.
+            const QString own = tutorial.project != QLatin1String("temporary") ? text(intro, "textTour")
+                                : empty                                         ? text(intro, "textEmpty")
+                                                                                : QString();
+            if (!own.isEmpty()) {
+                opening.text = own;
+                if (assistantBuilt() && !text(intro, "assistant").isEmpty())
+                    opening.text += QLatin1Char(' ') + text(intro, "assistant");
+            }
+            tutorial.steps.prepend(opening);
+        }
         tutorials.append(tutorial);
     }
     return tutorials;
@@ -702,15 +804,13 @@ bool ApplicationInfo::reservesExperimentColours(const QString& scheme) const {
 }
 
 QPoint ApplicationInfo::onScreenPosition(int x, int y, int width, int height) const {
-    const QList<QScreen*> screens = QGuiApplication::screens();
-    for (const QScreen* screen : screens) {
-        if (screen->virtualGeometry().contains(x, y)) {
-            return {x, y};
-        }
+    const QPoint saved{x, y};
+    if (QGuiApplication::screenAt(saved)) {
+        return saved;
     }
     const QScreen* primary = QGuiApplication::primaryScreen();
     if (primary == nullptr) {
-        return {x, y};
+        return saved;
     }
     const QRect area = primary->availableGeometry();
     return {area.x() + std::max(0, (area.width() - width) / 2), area.y() + std::max(0, (area.height() - height) / 2)};
@@ -984,9 +1084,9 @@ QString ApplicationInfo::diagnostics() const {
     // The engine's own report: which backend its parallel fill runs on, with how many threads, and SIMD.
     const edi::EngineThreading engine = edi::engine_threading();
     add(QStringLiteral("Engine backend"), QString::fromLatin1(engine.backend));
-    const int threads = edi::engine_threads_setting();
-    add(QStringLiteral("Threads per calculation (preference)"), threads > 0 ? QString::number(threads) : QStringLiteral("Auto"));
-    add(QStringLiteral("Parallel fits in a scan (preference)"), QString::number(edi::scan_workers_setting()));
+    add(QStringLiteral("Cores for fitting (in effect)"), QString::number(edi::cores_for_fitting()));
+    add(QStringLiteral("Threads per calculation (engine)"), QString::number(edi::engine_threads_setting()));
+    add(QStringLiteral("Parallel fits in a scan (engine)"), QString::number(edi::scan_workers_setting()));
     add(QStringLiteral("Engine workers"), QString::number(engine.workers));
     add(QStringLiteral("WebAssembly SIMD"), engine.wasm_simd ? QStringLiteral("on") : QStringLiteral("off"));
 #ifdef Q_OS_WASM
@@ -4660,7 +4760,6 @@ void parameterTextRefit(const PanelUsageFrame& f, bool scalable, bool textCell =
         return data && !data->isQueuedForDeletion;
     };
     if (!current()) return;
-    (void)scalable;
     // The text never depends on the cell's width (owner record 2026-11-11, item 6). A number in a text cell shows by
     // the rule for numbers while it is not being edited, and as written while it is.
     QJSValue shown = panelUsageContextRead(f, textCell ? "written" : "valueText");
@@ -4679,7 +4778,11 @@ void parameterTextRefit(const PanelUsageFrame& f, bool scalable, bool textCell =
         const double implicit = panelUsageContextRead(f, "implicitWidth").toNumber();
         const double room = panelUsageContextRead(f, "room").toNumber();
         if (std::abs(width - implicit) >= 0.5 && room > 0) {
-            const QFontMetricsF metrics(panelUsageContextRead(f, "font").toVariant().value<QFont>());
+            // Choose the spelling at the unscaled font. The cell may then reduce its font to fit the full exponent.
+            const auto font = (scalable || (textCell && numeric))
+                ? panelUsageRead(f, panelUsageContextRead(f, "fullMetrics"), "font")
+                : panelUsageContextRead(f, "font");
+            const QFontMetricsF metrics(font.toVariant().value<QFont>());
             shown = QJSValue(fittedNumberText(shown.toString(), room, metrics));
         }
     }
@@ -4694,24 +4797,6 @@ void ApplicationInfo::parameterFieldRefit() const {
 }
 void ApplicationInfo::textCellRefit() const {
     parameterTextRefit(panelUsageEngine(this), false, true);
-}
-QJSValue ApplicationInfo::parameterCellScaledPixelSize() const {
-    const auto f = panelUsageEngine(this);
-    const auto sizes = assistantContextField(f, "EaStyle", "Sizes");
-    auto full = panelUsageRead(f, sizes, "fontPixelSize");
-    if (!panelUsageTruth(panelUsageContextRead(f, "fitDigits")) || assistantRelation(f, panelUsageContextRead(f, "room"), QJSValue(0), 3)) return full;
-    const auto metrics = panelUsageContextRead(f, "fullMetrics");
-    const auto text = panelUsageContextRead(f, "fullText");
-    const auto needed = panelUsageMemberCall(f, metrics, "advanceWidth", {text});
-    if (!assistantRelation(f, needed, panelUsageContextRead(f, "room"), 1)) return full;
-    const auto math = panelUsageContextRead(f, "Math");
-    const auto floorMath = panelUsageContextRead(f, "Math");
-    const auto a = panelUsageNumber(f, full);
-    const auto b = panelUsageNumber(f, panelUsageContextRead(f, "room"));
-    const auto c = panelUsageNumber(f, needed);
-    if (!a || !b || !c) return {};
-    const auto rounded = panelUsageMemberCall(f, floorMath, "floor", {QJSValue(*a * *b / *c)});
-    return panelUsageMemberCall(f, math, "max", {QJSValue(1), rounded});
 }
 
 namespace {
@@ -5060,7 +5145,6 @@ void ApplicationInfo::applyPreferences() const {
     // The app folds its sidebar groups itself, leaving pinned ones open (SideBarGroup).
     assistantMemberWrite(f, globals, "autoCollapseSideBarGroups", QJSValue(false));
     projectInvoke(f, "ApplicationInfo", "setEngineThreads", {assistantContextField(f, "preferences", "engineThreads")});
-    projectInvoke(f, "ApplicationInfo", "setScanWorkers", {assistantContextField(f, "preferences", "scanWorkersApplied")});
     globals = assistantContextField(f, "EaGlobals", "Vars");
     assistantMemberWrite(f, globals, "checkUpdateOnAppStart", QJSValue(false));
     const auto sizes = assistantContextField(f, "EaStyle", "Sizes");
@@ -6738,6 +6822,8 @@ double tableFreshMeasure(QJSEngine* engine, QQuickItem* cell, const QString& kin
         if (auto* indicator = cell->property("indicator").value<QQuickItem*>())
             return (padded ? left : 0) + indicator->width() + tableFreshNumber(cell, "rightPadding");
     }
+    if (tableFreshHas(cell, "measuredNumberWidth"))
+        return tableFreshPadded(cell, tableFreshNumber(cell, "measuredNumberWidth"));
     if (tableFreshHas(cell, "number")) {
         // The number as script text, as the metrics' advanceWidth receives it from QML.
         const QString text = engine->toScriptValue(cell->property("number")).toString();
@@ -7171,6 +7257,8 @@ QJSValue ApplicationInfo::tableColumnWidths() const {
             sharing += takes[index] ? 1 : 0;
         }
         if (room < used) {
+            // A table that scrolls sideways keeps every column whole instead (Measured data, ADR-0103).
+            if (panelUsageTruth(panelUsageContextRead(f, "scrollsInSidebar"))) return columnsValue;
             std::vector<double> tight(columns.cbegin(), columns.cend());
             tighten_numbers(tight, numberColumns, room, numberFloors);
             return asArray(tight);
@@ -7229,7 +7317,8 @@ QJSValue ApplicationInfo::tableColumnWidths() const {
             if (fits[index]) widest = std::max(widest, fitted[index]);
         const double each = fitting > 0 ? std::floor(std::max(std::max(0.0, room) / fitting, widest)) : 0;
         for (std::size_t index = 0; index < count; ++index) widths[index] = fits[index] ? each : columns[index];
-        tighten_numbers(widths, numberColumns, width - spacing * gaps - rowPadding * 2, numberFloors);
+        if (!panelUsageTruth(panelUsageContextRead(f, "scrollsInSidebar")))
+            tighten_numbers(widths, numberColumns, width - spacing * gaps - rowPadding * 2, numberFloors);
         return asArray(widths);
     }
     const double margin = fitting > 0 ? std::max(0.0, std::min(padding, (room - texts) / fitting)) : 0;
@@ -7266,7 +7355,8 @@ QJSValue ApplicationInfo::tableColumnWidths() const {
         widths[static_cast<std::size_t>(fillerIndex)] += spare;
     }
     // A flexible column at its floor beside fixed numbers too wide for the row: the numbers narrow first.
-    tighten_numbers(widths, numberColumns, width - spacing * gaps - rowPadding * 2, numberFloors, fillerIndex);
+    if (!panelUsageTruth(panelUsageContextRead(f, "scrollsInSidebar")))
+        tighten_numbers(widths, numberColumns, width - spacing * gaps - rowPadding * 2, numberFloors, fillerIndex);
     return asArray(widths);
 }
 // Styles the cells of `rows` (or of the rows the view made) and returns the widths `rows` need, at least `from` (a part
@@ -8391,6 +8481,19 @@ void ApplicationInfo::sidebarColumnChanged(QObject* parent) const {
     ++sidebar_revision_;
     emit const_cast<ApplicationInfo*>(this)->sidebarRevisionChanged();
 }
+namespace {
+bool under_named(QObject* object, QLatin1String name) {
+    for (auto* item = qobject_cast<QQuickItem*>(object); item != nullptr; item = item->parentItem())
+        if (item->objectName() == name) return true;
+    return false;
+}
+}  // namespace
+bool ApplicationInfo::sidebarInMainTab(QObject* group) const {
+    return under_named(group, QLatin1String("sideBar.content.basic"));
+}
+bool ApplicationInfo::sidebarInInfoTab(QObject* item) const {
+    return under_named(item, QLatin1String("sideBar.content.info"));
+}
 bool ApplicationInfo::sidebarEdgeCached(QObject* group, bool last) const {
     auto* self = const_cast<ApplicationInfo*>(this);
     auto* item = qobject_cast<QQuickItem*>(group);
@@ -8618,6 +8721,21 @@ QJSValue ApplicationInfo::statusProgressText() const {
     const auto f = panelUsageEngine(this);
     if (panelUsageTruth(assistantContextField(f, "fitArea", "scanning"))) return panelUsageRead(f, assistantContextField(f, "bar", "fit"), "scanText");
     const auto fitting = panelUsageGlobalCall(f, "qsTr", {QJSValue(QString::fromUtf8(QT_TRANSLATE_NOOP("StatusBar", "fitting")))}); QJSValue iterations(QStringLiteral(""));
+    // A Joint fit of a scan before its first iteration is fitting each pattern at the shared start (ADR-0116).
+    if (const auto fit = assistantContextField(f, "bar", "fit"); panelUsageTruth(fit) &&
+        panelUsageTruth(panelUsageRead(f, fit, "parametric")) &&
+        panelUsageRead(f, fit, "iterations").strictlyEquals(QJSValue(QStringLiteral("")))) {
+        // What runs: the first round fits each pattern's own parameters, the shared values held, before the Joint
+        // iterations; the bar says it short and its tooltip in full.
+        const auto format = panelUsageGlobalCall(f, "qsTr", {QJSValue(QString::fromUtf8(QT_TRANSLATE_NOOP("StatusBar", "Own parameters · %1/%2")))});
+        const auto first = panelUsageMemberCall(f, format, "arg", {panelUsageRead(f, fit, "roundDone")});
+        return panelUsageMemberCall(f, first, "arg", {panelUsageRead(f, fit, "scanTotal")});
+    }
+    if (const auto fit = assistantContextField(f, "bar", "fit"); panelUsageTruth(fit) &&
+        panelUsageTruth(panelUsageRead(f, fit, "parametric"))) {
+        const auto format = panelUsageGlobalCall(f, "qsTr", {QJSValue(QString::fromUtf8(QT_TRANSLATE_NOOP("StatusBar", "Joint iteration %1")))});
+        return panelUsageMemberCall(f, format, "arg", {panelUsageRead(f, fit, "iterations")});
+    }
     if (panelUsageTruth(assistantContextField(f, "bar", "fit"))
         && !panelUsageRead(f, assistantContextField(f, "bar", "fit"), "iterations").strictlyEquals(QJSValue(QStringLiteral("")))) {
         const auto format = panelUsageGlobalCall(f, "qsTr", {QJSValue(QString::fromUtf8(QT_TRANSLATE_NOOP("StatusBar", "it %1")))});
@@ -8769,10 +8887,11 @@ QJSValue ApplicationInfo::preferenceEngineThreads() const {
     const auto f = panelUsageEngine(this);
     if (!panelUsageTruth(assistantContextField(f, "ApplicationInfo", "engineThreadsSelectable")))
         return assistantGeometryArray(f, {preferenceText(f, QT_TRANSLATE_NOOP("AppPreferencesDialog", "1 (single-thread build)"))});
-    const auto counts = assistantGeometryArray(f, {preferenceText(f, QT_TRANSLATE_NOOP("AppPreferencesDialog", "Auto"))});
-    for (int count = 1; panelUsageReady(f) && assistantRelation(f, QJSValue(double(count)), assistantContextField(f, "ApplicationInfo", "engineThreadsMaximum"), 3); ++count)
-        panelUsageMemberCall(f, counts, "push", {panelUsageGlobalCall(f, "String", {QJSValue(double(count))})});
-    return counts;
+    // As the Preferences menu lists them (AppPreferencesDialog.qml).
+    const int saved = std::min(panelUsageContextRead(f, "Preferences").property(QStringLiteral("engineThreads")).toInt(), engineThreadsMaximum());
+    QList<QJSValue> labels;
+    for (const QString& label : engineThreadsLabels(engineThreadsMaximum(), engineThreadsAuto(), saved)) labels.append(QJSValue(label));
+    return assistantGeometryArray(f, labels);
 }
 void ApplicationInfo::preferenceActivated(const QJSValue& index, int setting) const {
     const auto f = panelUsageEngine(this);
@@ -8783,8 +8902,13 @@ void ApplicationInfo::preferenceActivated(const QJSValue& index, int setting) co
         assistantMemberWrite(f, colors, "theme", selected); return;
     }
     if (setting == 9) {
-        if (panelUsageTruth(assistantContextField(f, "ApplicationInfo", "engineThreadsSelectable")))
-            projectWrite(f, "Preferences", "engineThreads", index);
+        if (panelUsageTruth(assistantContextField(f, "ApplicationInfo", "engineThreadsSelectable"))) {
+            // The entry's count, as the menu writes it.
+            const int saved = std::min(panelUsageContextRead(f, "Preferences").property(QStringLiteral("engineThreads")).toInt(), engineThreadsMaximum());
+            const QList<int> values = engineThreadsChoices(engineThreadsMaximum(), saved);
+            const int at = index.toInt();
+            if (at >= 0 && at < values.size()) projectWrite(f, "Preferences", "engineThreads", QJSValue(values[at]));
+        }
         return;
     }
     const auto preferences = panelUsageContextRead(f, "Preferences");
@@ -9727,7 +9851,7 @@ QJSValue ApplicationInfo::fitOutcomePresentation(FitOutcomeOperation operation, 
     const auto is = [&](const char* text) { return key.strictlyEquals(QJSValue(QString::fromLatin1(text))); };
     if (operation == FitIcon) {
         if (is("success")) return QJSValue(QStringLiteral("check-circle"));
-        if (is("maxIterations") || is("noStep") || is("notConverged")) return QJSValue(QStringLiteral("exclamation-circle"));
+        if (is("maxIterations") || is("noStep") || is("bestState") || is("notConverged")) return QJSValue(QStringLiteral("exclamation-circle"));
         if (is("stopped")) return QJSValue(QStringLiteral("stop-circle"));
         if (is("superseded") || is("skipped")) return QJSValue(QStringLiteral("minus-circle"));
         if (is("failed") || is("refused")) return QJSValue(QStringLiteral("times-circle"));
@@ -9735,7 +9859,7 @@ QJSValue ApplicationInfo::fitOutcomePresentation(FitOutcomeOperation operation, 
     }
     if (operation == FitColor) {
         if (is("success")) return chartStyle(f, "green");
-        if (is("maxIterations") || is("noStep") || is("notConverged")) return chartStyle(f, "orange");
+        if (is("maxIterations") || is("noStep") || is("bestState") || is("notConverged")) return chartStyle(f, "orange");
         if (is("failed") || is("refused")) return chartStyle(f, "red");
         return !neutral.isUndefined() ? neutral : chartStyle(f, "themeForegroundMinor");
     }
@@ -9744,6 +9868,7 @@ QJSValue ApplicationInfo::fitOutcomePresentation(FitOutcomeOperation operation, 
         {"success", QT_TRANSLATE_NOOP("FitOutcomes", "Success"), QT_TRANSLATE_NOOP("FitOutcomes", "The fit converged")},
         {"maxIterations", QT_TRANSLATE_NOOP("FitOutcomes", "Max iterations"), QT_TRANSLATE_NOOP("FitOutcomes", "The iteration limit was reached; the result is kept")},
         {"noStep", QT_TRANSLATE_NOOP("FitOutcomes", "No step"), QT_TRANSLATE_NOOP("FitOutcomes", "No further improving step was found; the result is kept")},
+        {"bestState", QT_TRANSLATE_NOOP("FitOutcomes", "Best state kept"), QT_TRANSLATE_NOOP("FitOutcomes", "Further Le Bail cycles only made the fit worse; the best state it reached is kept")},
         {"notConverged", QT_TRANSLATE_NOOP("FitOutcomes", "Not converged"), QT_TRANSLATE_NOOP("FitOutcomes", "The fit did not converge; why was not recorded with the result, which is kept")},
         {"stopped", QT_TRANSLATE_NOOP("FitOutcomes", "Stopped"), QT_TRANSLATE_NOOP("FitOutcomes", "Stop fitting was pressed; the result is kept")},
         {"superseded", QT_TRANSLATE_NOOP("FitOutcomes", "Superseded"), QT_TRANSLATE_NOOP("FitOutcomes", "An input changed during the fit; nothing was written")},
@@ -10294,6 +10419,82 @@ QJSValue ApplicationInfo::chartGridShares(const QJSValue& axis) const {
     }
     return out;
 }
+namespace {
+
+// Whether the segment a-b, cut to `clip`, passes through `rect` (Liang and Barsky's clipping, twice).
+bool segment_meets(QPointF a, QPointF b, const QRectF& clip, const QRectF& rect) {
+    const auto cut = [](QPointF& p, QPointF& q, const QRectF& box) {
+        double t0 = 0.0, t1 = 1.0;
+        const double dx = q.x() - p.x(), dy = q.y() - p.y();
+        const double edges[4][2] = {{-dx, p.x() - box.left()}, {dx, box.right() - p.x()}, {-dy, p.y() - box.top()}, {dy, box.bottom() - p.y()}};
+        for (const auto& [d, room] : edges) {
+            if (d == 0.0) {
+                if (room < 0.0) return false;
+                continue;
+            }
+            const double t = room / d;
+            if (d < 0.0) t0 = std::max(t0, t);
+            else t1 = std::min(t1, t);
+            if (t0 > t1) return false;
+        }
+        const QPointF start = p;
+        p = start + QPointF(dx, dy) * t0;
+        q = start + QPointF(dx, dy) * t1;
+        return true;
+    };
+    return cut(a, b, clip) && cut(a, b, rect);
+}
+
+}  // namespace
+
+bool ApplicationInfo::plottedUnder(QQuickItem* chart, const QRectF& rect) const {
+    if (chart == nullptr || rect.isEmpty()) return false;
+    // A line is a pixel or two wide: the callout keeps that much more room.
+    const QRectF reach = rect.adjusted(-3, -3, 3, 3);
+    QList<QQuickItem*> items = chart->findChildren<QQuickItem*>();
+    items.prepend(chart);
+    for (QQuickItem* item : items) {
+        bool shown = true;
+        for (const QQuickItem* at = item; at != nullptr && shown; at = at->parentItem()) shown = at->isVisible() && at->opacity() > 0.01;
+        if (!shown || item->width() <= 0 || item->height() <= 0) continue;
+        if (const auto* layer = qobject_cast<const edi_app::MeasuredLayer*>(item)) {
+            if (layer->plottedIn(item->mapRectFromScene(reach))) return true;
+            continue;
+        }
+        if (item->metaObject()->indexOfProperty("seriesList") < 0) continue;
+        const QRectF plot = item->property("plotArea").toRectF();
+        const auto* axis_x = item->property("axisX").value<QObject*>();
+        const auto* axis_y = item->property("axisY").value<QObject*>();
+        if (plot.isEmpty() || axis_x == nullptr || axis_y == nullptr) continue;
+        const QRectF clip = item->mapRectToScene(plot);
+        if (!clip.intersects(reach)) continue;
+        const double x_min = axis_x->property("min").toDouble(), x_max = axis_x->property("max").toDouble();
+        const double y_min = axis_y->property("min").toDouble(), y_max = axis_y->property("max").toDouble();
+        if (!(x_max > x_min) || !(y_max > y_min)) continue;
+        const auto at = [&](const QPointF& p) {
+            return QPointF(clip.left() + (p.x() - x_min) / (x_max - x_min) * clip.width(), clip.bottom() - (p.y() - y_min) / (y_max - y_min) * clip.height());
+        };
+        const auto line_meets = [&](const QObject* series) {
+            const auto* xy = qobject_cast<const QXYSeries*>(series);
+            if (xy == nullptr || !xy->isVisible()) return false;
+            const QList<QPointF> points = xy->points();
+            if (points.size() == 1) return reach.contains(at(points.front()));
+            for (qsizetype i = 1; i < points.size(); ++i)
+                if (segment_meets(at(points[i - 1]), at(points[i]), clip, reach)) return true;
+            return false;
+        };
+        QQmlListReference list(item, "seriesList");
+        for (qsizetype i = 0; i < list.count(); ++i) {
+            QObject* series = list.at(i);
+            if (series == nullptr || !series->property("visible").toBool()) continue;
+            if (line_meets(series)) return true;
+            for (const char* edge : {"upperSeries", "lowerSeries"})
+                if (line_meets(series->property(edge).value<QObject*>())) return true;
+        }
+    }
+    return false;
+}
+
 QJSValue ApplicationInfo::chartCoordinate(const QJSValue& position, bool vertical) const {
     const auto f = panelUsageEngine(this); return chartCoordinateValue(f, [&] { return position; }, vertical);
 }
@@ -11919,7 +12120,9 @@ void ApplicationInfo::windowWebDownloaded(const QJSValue& name, const QJSValue& 
     projectInvoke(f, "webNotice", "show", {text});
 }
 void ApplicationInfo::windowFailure(int kind, const QJSValue& message) const {
-    const auto f = panelUsageEngine(this); const char* popup = kind == 0 ? "webFilesError" : kind == 3 ? "fitError" : "refusal";
+    const auto f = panelUsageEngine(this); const char* popup = kind == 0 ? "webFilesError" : kind == 3 || kind == 4 ? "fitError" : "refusal";
+    // A fit refused before it ran, or one that ran and whose results could not be read back: the title names which.
+    if (kind == 3 || kind == 4) { const auto target = panelUsageContextRead(f, popup); assistantMemberWrite(f, target, "title", mainText(f, kind == 3 ? QT_TRANSLATE_NOOP("Main", "The fit did not run") : QT_TRANSLATE_NOOP("Main", "The fit ran, but its results could not be read"))); }
     if (kind == 1 || kind == 2) { const auto target = panelUsageContextRead(f, popup); assistantMemberWrite(f, target, "title", mainText(f, kind == 1 ? QT_TRANSLATE_NOOP("Main", "The project was not opened") : QT_TRANSLATE_NOOP("Main", "The change was not made"))); }
     projectWrite(f, popup, "message", message); projectInvoke(f, popup, "open");
 }
@@ -13044,9 +13247,33 @@ bool ApplicationInfo::engineThreadsSelectable() const {
     return std::string_view(edi::engine_threading().backend) != "serial";
 }
 
-int ApplicationInfo::engineThreadsMaximum() const { return std::clamp(2 * QThread::idealThreadCount(), 16, 64); }
+int ApplicationInfo::engineThreadsMaximum() const { return edi::machine_cores(); }
 
-void ApplicationInfo::setEngineThreads(int count) const { edi::set_engine_threads(count); }
+int ApplicationInfo::engineThreadsAuto() const { return edi::auto_cores(); }
+
+QList<int> ApplicationInfo::engineThreadsChoices(int cores, int saved) const {
+    cores = std::max(1, cores);
+    QList<int> counts{0};
+    for (int count = 1; count < cores; count *= 2) counts.append(count);
+    counts.append(cores);
+    if (saved > 0 && saved <= cores && !counts.contains(saved)) {
+        counts.append(saved);
+        std::sort(counts.begin() + 1, counts.end());
+    }
+    return counts;
+}
+
+QStringList ApplicationInfo::engineThreadsLabels(int cores, int autoCount, int saved) const {
+    QStringList labels;
+    for (const int count : engineThreadsChoices(cores, saved)) {
+        labels.append(count == 0                       ? tr("Auto · %1").arg(autoCount)
+                      : count == std::max(1, cores) ? tr("All · %1").arg(count)
+                                                    : QString::number(count));
+    }
+    return labels;
+}
+
+void ApplicationInfo::setEngineThreads(int count) const { edi::set_cores_for_fitting(count); }
 
 int ApplicationInfo::scanWorkersMaximum() const { return std::max(1, QThread::idealThreadCount()); }
 
@@ -13067,6 +13294,16 @@ void ApplicationInfo::storeIntroAnimation(bool on) const {
     edi_store_intro_animation(on ? 1 : 0);
 #else
     Q_UNUSED(on);
+#endif
+}
+
+void ApplicationInfo::storeHomeWordmark(qreal x, qreal y, qreal markDiameter) const {
+#ifdef Q_OS_WASM
+    edi_store_home_wordmark(x, y, markDiameter);
+#else
+    Q_UNUSED(x);
+    Q_UNUSED(y);
+    Q_UNUSED(markDiameter);
 #endif
 }
 

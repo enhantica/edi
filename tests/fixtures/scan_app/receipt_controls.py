@@ -44,6 +44,7 @@ def stale_reuse(harness, receipt, backend, seam, scratch, monkeypatch, *, receip
         private = copy_inputs(
             engine, scratch / 'engine', receipt['compiled_inputs']['sdk']['sources']
         )
+        (private / 'CRYSTA_SOURCE_SHA').write_text(receipt['engine_sha'] + '\n', encoding='ascii')
         changed = next(
             name for name in receipt['compiled_inputs']['sdk']['sources'] if name.endswith('.cpp')
         )

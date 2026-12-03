@@ -2,6 +2,7 @@
 #ifndef EDI_APP_DEMO_DRIVER_HPP
 #define EDI_APP_DEMO_DRIVER_HPP
 
+#include <QDateTime>
 #include <QTextStream>
 #include <QDir>
 #include <QHash>
@@ -49,6 +50,9 @@ class DemoDriver : public QObject {
     void start();
     /// Load a documentation walkthrough; see ADR-0060. Refuses invalid scripts or fixture inputs.
     bool loadDocumentationScript(const QString& path, QString* error);
+    /// The fast replay of a documentation walkthrough (ADR-0060): every action with real input, no image, no frame
+    /// comparison and no animation, and a receipt per step (replay.json) for the lesson timing model.
+    void setReplay(bool on);
 
    private:
     // One image and the actions that lead to it, in order. An action is an objectName to click, or:
@@ -108,6 +112,8 @@ class DemoDriver : public QObject {
     QQuickItem* find(const QString& object_name, bool must_be_usable);
     QQuickItem* locate(const QString& object_name, bool must_be_usable);
     bool on_screen(QQuickItem* item) const;  // any part of it shown: inside the window and every clip
+    // Visible and on the tab shown: no ancestor at opacity 0 (a sidebar or main-area tab not shown).
+    bool drawn_on_tab(QQuickItem* item) const;
     bool click_item(QQuickItem* item);
     void park_pointer();
     QImage grab();  // window_.grabWindow(), bracketed in the UI trace as the driver's own work
@@ -116,12 +122,20 @@ class DemoDriver : public QObject {
     // Waits until the fit has ended or, with `files`, until a running scan has fitted that many files.
     void wait_fit_then(const std::function<void()>& next, int waited_ms = 0, int files = -1);
     void wait_shown_then(const QString& object_name, const std::function<void()>& next, int waited_ms = 0);
+    // A running Joint fit of a scan: until its first round has `round` points (round >= 0), or until its first Joint
+    // iteration (round < 0), polled every 50 ms for at most `left` polls; the step is captured with the fit running.
+    void wait_joint_then(const std::function<void()>& next, int round, int left = 1200);
+    // A running fit reaching iteration `iteration` (or ending): the step is captured while it runs.
+    void wait_iteration_then(const std::function<void()>& next, int iteration, int waited_ms = 0);
     // Presses only the status bar's Next until the running tutorial's last step; fails on a step Next cannot leave.
     void tutorial_next_then(const std::function<void()>& next, int step = -1, int waited_ms = 0, int clicked_ms = -1);
     // A fit step of a tutorial replay: the free set before the fit and the fit's outcome after it, each checked
     // against the step's expectFree and expectChi2 when the manifest gives them. False after a mismatch (failed).
     bool tutorial_fit_check(QObject* panel, int step);
     int fit_free_reported_ = -1, fit_result_reported_ = -1, sites_reported_ = -1, step_checked_ = -1, shot_step_ = -1;
+    int pattern_reported_ = -1;
+    // The tutorial and step whose card the replay has checked for covering what it names ("<id>/<step>").
+    QString coverage_checked_;
     bool fit_seen_running_ = false;
     void fail(const QString& message);
     void timed_fit_then(const std::function<void()>& next, int files, int stop_after);
@@ -167,6 +181,9 @@ class DemoDriver : public QObject {
     qsizetype action_ = 0;
     QImage previous_frame_;
     int settle_attempts_ = 0;
+    // When the last fit was asked for, and the cores it runs on (`mark-fit-start`).
+    QDateTime fit_started_;
+    int fit_cores_ = 0;
     int preparing_attempts_ = 0;
     QTemporaryDir loaded_files_;
     // The UI trace's hooks (ui_probe.hpp): no-ops, with no state, where EDI_UI_INSTRUMENTATION is off.
@@ -272,6 +289,23 @@ class DemoDriver : public QObject {
     QJsonArray documentation_scenes_;
     QJsonArray documentation_actions_;
     QJsonObject documentation_inputs_;
+
+    // The fast replay (demo_replay.cpp).
+    bool replay_ = false;
+    QElapsedTimer replay_clock_;
+    // Where a learner's pointer is: the last target it went to (the driver parks its own pointer between actions).
+    QPointF replay_pointer_{-1, -1};
+    QJsonArray replay_steps_;
+    QJsonArray replay_events_;
+    QJsonObject replay_current_;
+    qint64 replay_action_started_ = -1;
+    qint64 replay_step_started_ = -1;
+    void replay_begin_action(const QString& action);
+    void replay_end_action();
+    void replay_target(QQuickItem* target);
+    void replay_end_step();
+    void replay_settle_then(const std::function<void()>& next, int polls, int idle);
+    bool save_replay();
 };
 
 }  // namespace edi_app

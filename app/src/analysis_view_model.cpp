@@ -20,6 +20,7 @@
 #include "parameter_registry.hpp"
 #include "edi/edits.hpp"
 #include "edi/selectors.hpp"
+#include "edi/threading.hpp"
 #include "project_editor.hpp"
 
 namespace edi_app {
@@ -170,7 +171,9 @@ AliasListModel::AliasListModel(edi::Project& project, ProjectEditor& editor, QOb
 void AliasListModel::sync() {
     QList<Row> rows;
     const edi::ActiveView view(project_);  // the one view of what a disabled link hides (reviews 31 and 32)
-    for (const edi::ParameterAlias* alias : view.aliases()) {
+    for (const auto& owned : project_.aliases) {
+        const edi::ParameterAlias* alias = owned.get();
+        if (!view.shown(*alias)) continue;
         rows.append({alias,
                      {QString::fromStdString(alias->id.value()),
                       QString::fromStdString(alias->parameter_unique_name.value())}});
@@ -253,7 +256,10 @@ ConstraintListModel::ConstraintListModel(edi::Project& project, ProjectEditor& e
 
 void ConstraintListModel::sync() {
     QList<Row> rows;
-    for (const edi::ParameterConstraint* constraint : edi::ActiveView(project_).constraints()) {
+    const edi::ActiveView view(project_);
+    for (const auto& owned : project_.constraints) {
+        const edi::ParameterConstraint* constraint = owned.get();
+        if (!view.shown(*constraint)) continue;
         rows.append({constraint,
                      {QString::fromStdString(constraint->id.value()),
                       QString::fromStdString(constraint->expression.value()), constraint->enabled.get()}});
@@ -300,7 +306,8 @@ void ConstraintListModel::append() {
     // sets yet: one already set would be refused, and Append would then add nothing. With none free it starts
     // empty, as it does with fewer than two aliases. Appending applies it at once, so it must change no value:
     // the dependent equal to the first alias when they already agree, else equal to its own value, which the
-    // user then edits.
+    // user then edits. Nor may it fix a free parameter: making it a dependent clears its free flag, and
+    // editing the expression to another dependent afterwards does not set the flag again.
     std::set<std::string> dependents;
     for (const auto& existing : project.constraints) {
         const std::string& text = existing->expression.value();
@@ -312,12 +319,19 @@ void ConstraintListModel::append() {
         dependents.insert(left);
     }
     std::map<std::string, double> values;
-    for (const edi::NamedParameter& named : edi::named_parameters(project)) values[named.unique_name] = named.parameter->value.get();
+    std::set<std::string> free;
+    for (const edi::NamedParameter& named : edi::named_parameters(project)) {
+        values[named.unique_name] = named.parameter->value.get();
+        if (named.parameter->free.get()) free.insert(named.unique_name);
+    }
     // Only the aliases the table shows: a disabled phase's stay out of a new expression too.
-    const std::vector<const edi::ParameterAlias*> shown = edi::ActiveView(project).aliases();
+    const edi::ActiveView view(project);
+    std::vector<const edi::ParameterAlias*> shown;
+    for (const auto& owned : project.aliases)
+        if (view.shown(*owned)) shown.push_back(owned.get());
     for (std::size_t dependent = 1; dependent < shown.size() && constraint.expression.value().empty(); ++dependent) {
         const std::string& name = shown[dependent]->id.value();
-        if (dependents.contains(name)) continue;
+        if (dependents.contains(name) || free.contains(shown[dependent]->parameter_unique_name.value())) continue;
         const auto own = values.find(shown[dependent]->parameter_unique_name.value());
         const auto first = values.find(shown[0]->parameter_unique_name.value());
         if (own == values.end() || first == values.end() || own->second == first->second) {
@@ -421,6 +435,7 @@ AnalysisViewModel::AnalysisViewModel(edi::Project& project, ProjectEditor& edito
       project_(project),
       editor_(editor),
       fitting_mode_options_(new OptionListModel(this)),
+      parallel_fits_options_(new OptionListModel(this)),
       descent_options_(new OptionListModel(this)),
       stop_rule_options_(new OptionListModel(this)),
       moments_near_zero_options_(new OptionListModel(this)),
@@ -459,6 +474,17 @@ void AnalysisViewModel::setFittingMode(const QString& mode) {
     edi::Project& project = project_;
     qCInfo(lcApp, "fitting mode: %s", qPrintable(mode));
     setLastError(editor_.apply_setting(edi::Edit::fitting_mode(project, mode.toStdString())));
+}
+
+void AnalysisViewModel::setParallelFits(const QString& count) {
+    if (count == parallel_fits_) {
+        return;
+    }
+    bool ok = false;
+    const int number = count.toInt(&ok);
+    if (!ok) return;
+    edi::Project& project = project_;
+    setLastError(editor_.apply_setting(edi::Edit::parallel_fits(project, number)));
 }
 
 void AnalysisViewModel::setDescent(const QString& id) {
@@ -516,6 +542,35 @@ void AnalysisViewModel::setLastError(const QString& error) {
     }
 }
 
+// Parallel fits: Auto · 1 (the chain), then the powers of two below the cores edi may use and that budget itself, and a
+// saved count off that list as its own entry, so the project's choice always shows. Called again when Preferences
+// change the cores, so the list follows them without reopening.
+void AnalysisViewModel::refreshParallelFits() {
+    // A saved count above the budget shows, and runs, at the budget, as a saved Cores count above the machine's shows its
+    // cores; the project keeps its count, so a larger budget shows it again.
+    const int budget = std::max(1, edi::cores_for_fitting());
+    const int saved = std::min(project_.sequential_fit.parallel_fits, budget);
+    std::vector<std::string> tokens{"1"};
+    for (int n = 2; n < budget; n *= 2) tokens.push_back(std::to_string(n));
+    if (budget > 1) tokens.push_back(std::to_string(budget));
+    if (std::find(tokens.begin(), tokens.end(), std::to_string(saved)) == tokens.end()) {
+        tokens.push_back(std::to_string(saved));
+        std::sort(tokens.begin(), tokens.end(), [](const std::string& a, const std::string& b) { return std::stoi(a) < std::stoi(b); });
+    }
+    if (tokens != parallel_fits_tokens_) {
+        parallel_fits_tokens_ = tokens;
+        std::vector<std::string> labels;
+        labels.reserve(tokens.size());
+        for (const std::string& token : tokens) labels.push_back(token == "1" ? std::string("Auto · 1") : token);
+        parallel_fits_options_->setOptions(tokens, "1", labels);
+    }
+    const QString shown = QString::number(saved);
+    if (shown != parallel_fits_) {
+        parallel_fits_ = shown;
+        emit parallelFitsChanged();
+    }
+}
+
 void AnalysisViewModel::sync() {
     // Only the modes that apply are offered, by their descriptive names (the owner, 2026-10-11): a scan's two and
     // single (a fit of the shown dataset), joint for several experiments, single for one. A mode that no longer applies (an experiment added or removed) gives way
@@ -547,6 +602,7 @@ void AnalysisViewModel::sync() {
         fitting_mode_ = mode;
         emit fittingModeChanged();
     }
+    refreshParallelFits();
     const QString descent = QString::fromStdString(project_.descent.empty() ? edi::default_descent() : edi::current_descent_id(project_.descent));
     if (descent != descent_) {
         descent_ = descent;

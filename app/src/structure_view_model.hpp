@@ -17,6 +17,7 @@
 #include "category_list_model.hpp"
 #include "edi/model.hpp"
 #include "edi/structure_scene.hpp"
+#include "option_list_model.hpp"
 #include "parameter_item.hpp"
 #include "project_editor.hpp"
 #include "row_table_model.hpp"
@@ -38,10 +39,18 @@ struct MagneticGroupView {
     Q_PROPERTY(QString setting MEMBER setting CONSTANT)
     // The transform to the OG standard, derived and read only (the transforms loop's OG row).
     Q_PROPERTY(QString og_setting MEMBER og_setting CONSTANT)
+    // What crysta's table gives for the symbols the file leaves out, shown greyed as derived and never written over
+    // what a file states (edi::table_magnetic_symbols; the owner, 2026-11-30).
+    Q_PROPERTY(QString table_name_uni MEMBER table_name_uni CONSTANT)
+    Q_PROPERTY(QString table_number_og MEMBER table_number_og CONSTANT)
+    Q_PROPERTY(QString table_name_og MEMBER table_name_og CONSTANT)
+    Q_PROPERTY(QString table_og_setting MEMBER table_og_setting CONSTANT)
+    Q_PROPERTY(QString table_point_group_name_uni MEMBER table_point_group_name_uni CONSTANT)
 
    public:
     QString number_bns, name_bns, name_uni, number_og, name_og, point_group_name_uni, point_group_number_litvin, setting,
         og_setting;
+    QString table_name_uni, table_number_og, table_name_og, table_og_setting, table_point_group_name_uni;
 };
 
 // The parent space group of a magnetic structure, and whether it differs from the structure's own group.
@@ -52,10 +61,14 @@ struct ParentGroupView {
     Q_PROPERTY(QString it_number MEMBER it_number CONSTANT)
     Q_PROPERTY(QString transform_pp_abc MEMBER transform_pp_abc CONSTANT)
     Q_PROPERTY(bool differs MEMBER differs CONSTANT)
+    // Whether the parent group (the file's, else the structure's own) is its number's standard setting: To standard,
+    // when the file does not give it, then shows the identity greyed, otherwise "not given".
+    Q_PROPERTY(bool standard MEMBER standard CONSTANT)
 
    public:
     QString name_h_m_alt, it_number, transform_pp_abc;
     bool differs = false;
+    bool standard = false;
 };
 
 class ParameterRegistry;
@@ -444,7 +457,7 @@ class StructureViewModel : public QObject {
     Q_PROPERTY(QString propagationNotDerived READ propagationNotDerived NOTIFY propagationNotDerivedChanged)
     Q_PROPERTY(QStringList magneticSettings READ magneticSettings NOTIFY magneticSettingsChanged)
     // Whether the structure's setting is one of the list; a file's other setting (another origin, type IV) is shown as
-    // written, marked operators only.
+    // written.
     Q_PROPERTY(bool magneticSettingTabulated READ magneticSettingTabulated NOTIFY magneticSettingTabulatedChanged)
     // The types a site may take for the probes of the experiments linking the structure (edi::atom_types).
     Q_PROPERTY(QStringList atomTypes READ atomTypes NOTIFY atomTypesChanged)
@@ -455,6 +468,16 @@ class StructureViewModel : public QObject {
     Q_PROPERTY(double minBondDistance READ minBondDistance WRITE setMinBondDistance NOTIFY minBondDistanceChanged)
     Q_PROPERTY(double bondDistanceIncrement READ bondDistanceIncrement WRITE setBondDistanceIncrement NOTIFY bondDistanceIncrementChanged)
     Q_PROPERTY(QVariantList bonds READ bonds NOTIFY bondsChanged)
+    // How the structure's intensities are calculated (edi ADR-0114): crysta's token, `rietveld`, `le_bail` or
+    // `pawley`; the methods crysta offers it, Rietveld first, and its own method after them when crysta no longer
+    // offers it; crysta's reason when it offers Rietveld alone (a link to a single crystal or a total-scattering
+    // experiment), else empty; why the last switch was refused, else empty; and
+    // whether the method takes the intensities from the pattern (Le Bail or Pawley).
+    Q_PROPERTY(QString calcMethod READ calcMethod NOTIFY calcMethodChanged)
+    Q_PROPERTY(edi_app::OptionListModel* calcMethodOptions READ calcMethodOptions CONSTANT)
+    Q_PROPERTY(QString calcMethodReason READ calcMethodReason NOTIFY calcMethodReasonChanged)
+    Q_PROPERTY(QString calcMethodRefusal READ calcMethodRefusal NOTIFY calcMethodRefusalChanged)
+    Q_PROPERTY(bool extractsIntensities READ extractsIntensities NOTIFY extractsIntensitiesChanged)
 
    public:
     StructureViewModel(const SavedFile& saved, edi::Structure& structure, ProjectEditor& editor,
@@ -502,6 +525,15 @@ class StructureViewModel : public QObject {
     double bondDistanceIncrement() const;
     void setBondDistanceIncrement(double increment);
     QVariantList bonds() const;
+    QString calcMethod() const { return calc_method_; }
+    OptionListModel* calcMethodOptions() const { return calc_method_options_; }
+    QString calcMethodReason() const { return calc_method_reason_; }
+    QString calcMethodRefusal() const { return calc_method_refusal_; }
+    bool extractsIntensities() const { return calc_method_ != QLatin1String("rietveld"); }
+    // Switches the method through the core (edi::Edit::calc_method): back on Rietveld the structure's links take
+    // crysta's scale starts in the same undo step, and a link without one is said in Messages. A refusal is kept in
+    // calcMethodRefusal.
+    Q_INVOKABLE bool setCalcMethod(const QString& token);
     const edi::Structure* structure() const { return &structure_; }
     void sync();
     // ADR-0022: the structure's immutable scene source, captured on this (the owner) thread when the
@@ -527,9 +559,14 @@ class StructureViewModel : public QObject {
     void parentGroupChanged();
     void sceneSourceChanged();
     void sceneWentStale();
+    void calcMethodChanged();
+    void extractsIntensitiesChanged();
+    void calcMethodReasonChanged();
+    void calcMethodRefusalChanged();
 
    private:
     void syncAtomTypes();
+    void syncCalcMethod();
 
     edi::Structure& structure_;
     edi::SceneSource scene_source_;
@@ -548,6 +585,11 @@ class StructureViewModel : public QObject {
     CategoryListModel* categories_;
     BlockText* text_;
     QString magnetic_group_refusal_;
+    OptionListModel* calc_method_options_;
+    QString calc_method_ = QStringLiteral("rietveld");
+    QString calc_method_reason_;
+    QString calc_method_refusal_;
+    QStringList calc_method_tokens_;
 };
 
 }  // namespace edi_app

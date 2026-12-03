@@ -807,10 +807,12 @@ std::optional<Session::SaveOperation> Session::beginSave(bool wholeTree, bool st
         return std::nullopt;
     }
     // Nor while a fit runs or is still publishing its end: the save would plan from a project about to change.
-    if (const QString refusal = project_->saveRefusal(); !refusal.isEmpty()) {
+    if (const QString refusal = project_->prepareSave(); !refusal.isEmpty()) {
         setLastError(refusal);
         return std::nullopt;
     }
+    // Pending scan edits live in the running model only: the save says what it will not keep.
+    if (!replanning_) project_->announceUnfittedEdits();
     if (!replanning_) folder_wait_left_ = folder_wait_per_save;
     SaveOperation operation;
     operation.id = ++save_operations_;
@@ -1008,7 +1010,7 @@ QString Session::writeBackReports() {
     if (save_question_) return failed.arg(archive_location_, tr("a save is waiting for an answer"));
     if (const QString refusal = project_->criticalEditRefusal(); !refusal.isEmpty())
         return failed.arg(archive_location_, refusal);
-    if (const QString refusal = project_->saveRefusal(); !refusal.isEmpty()) return failed.arg(archive_location_, refusal);
+    if (const QString refusal = project_->prepareSave(); !refusal.isEmpty()) return failed.arg(archive_location_, refusal);
     folder_wait_left_ = folder_wait_per_save;
     const auto hold = holdProject();
     const QString receipt = project_->linkedInputsKey(true);
@@ -1218,7 +1220,7 @@ bool Session::saveProjectAsFreshWith(const SaveOperation& operation,const QUrl& 
     if(!copy) {
         const auto origin=std::exchange(target->assistant_save_origin_,0);
         target->notifyProjectEdited(origin);if(!current())return false;
-        if(const auto refusal=target->saveRefusal();!refusal.isEmpty()){setLastError(refusal);return false;}
+        if(const auto refusal=target->prepareSave();!refusal.isEmpty()){setLastError(refusal);return false;}
         target->editing_=true;editingSet=true;
         target->notifyProjectEdited(origin);
     }
@@ -1385,7 +1387,7 @@ Session::WebTake Session::takeWebSave(const Staged& staged, quint64 revision) {
                               "written. Save again to keep the changes."));
         return WebTake::Refused;
     }
-    if (const QString refusal = project_->saveRefusal(); !refusal.isEmpty()) {
+    if (const QString refusal = project_->prepareSave(); !refusal.isEmpty()) {
         emit webSaveFailed(tr("The project was written to its place, but it stays unsaved here: %1").arg(refusal));
         return WebTake::Refused;
     }
@@ -1417,7 +1419,7 @@ bool Session::stageCopy(const SaveOperation& operation, const char* purpose, con
     }
     // What a Save writes (round, adopt, recalculate, write), done on a copy in a folder of its own, once the project
     // may be saved at all: the open project is left as it is.
-    if (const QString refusal = project_->saveRefusal(admitted); !refusal.isEmpty()) {
+    if (const QString refusal = project_->prepareSave(admitted); !refusal.isEmpty()) {
         setLastError(refusal);
         return false;
     }
@@ -2218,7 +2220,7 @@ void Session::untitledWrite(const std::weak_ptr<UntitledOperation>& weak, quint6
         if (receiver->project_->revision() != revision)
             return {QStringLiteral("rejected"),
                     tr("The project changed while it was saved: nothing was saved. Save again to keep the changes.")};
-        if (const QString refusal = receiver->project_->saveRefusal(); !refusal.isEmpty())
+        if (const QString refusal = receiver->project_->prepareSave(); !refusal.isEmpty())
             return {QStringLiteral("rejected"), tr("The project was not saved: %1").arg(refusal)};
         return {QStringLiteral("go"), {}};
     };
@@ -3182,7 +3184,7 @@ void Session::saveWebProjectAs(const QString& kind, bool copy) {
         return;
     }
     // A running fit owns where the project works, which the picked place may name: refused before any picker.
-    if (const QString refusal = project_->saveRefusal(); !refusal.isEmpty()) {
+    if (const QString refusal = project_->prepareSave(); !refusal.isEmpty()) {
         setLastError(refusal);
         emit webSaveFailed(refusal);
         return;
@@ -3256,7 +3258,7 @@ void Session::saveWebProjectAsWith(const SaveOperation& operation, const QString
                 if (copy && written) {
                     // The copy holds the snapshot taken before a fit that started meanwhile; the project stays
                     // unsaved here either way, and says so while the fit runs.
-                    if (const QString refusal = project_->saveRefusal(); !refusal.isEmpty()) {
+                    if (const QString refusal = project_->prepareSave(); !refusal.isEmpty()) {
                         emit webSaveFailed(
                             tr("The project was written to its place, but it stays unsaved here: %1").arg(refusal));
                     } else {

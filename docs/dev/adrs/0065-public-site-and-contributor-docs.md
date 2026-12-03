@@ -18,12 +18,16 @@ served users and contributors together, with the web application at `/webapp/` (
   generators (`render_*.py`, `import_gui_captures.py`, `capture_*.py`), its checks and its design notes and ADRs.
   `pixi run site-build` builds it strictly into `website/_build` and checks its generated links, the Physics catalogue
   headings and the parameter reference. Zensical is pinned at 0.0.73 in the pixi environment and lock.
-- GitHub Pages publishes three parts at <https://enhantica.github.io/edi/>: the public site at the root, the MkDocs
-  documentation (`mkdocs.yml`, `docs/`, executed notebooks included) at `/dev/`, and the web application at `/webapp/`.
-  The public site may not own `/dev/` or `/webapp/`; the Pages workflow refuses it.
-  **Amended 2026-11-17 (the owner):** `main` publishes the site and its web app only to edi-sites' `deploy-docs` branch,
-  behind <https://easydiffraction.org>, each publish keeping the other half from that branch; it no longer deploys to
-  GitHub Pages, which became the developers' test site, deployed from edi's `dev` branch.
+- A published stable release builds the public site from its Git tag. A release made by the release workflow
+  dispatches the same build at that tag. Branch builds can preview the docs. The contributor site is checked
+  with strict MkDocs for the release.
+- The release build executes the published tutorial notebooks with the tag's Python extension. The home page,
+  installer links, CLI downloads and notebook setup use that version. What's new includes published release
+  notes. After pushing to edi-sites' `deploy-docs` branch, the workflow checks the tag and commit at
+  <https://easydiffraction.org/docs-version.json>. [ADR-0123](0123-publish-documentation-from-the-release-tag.md) specifies that check.
+- The docs publisher preserves the site's `/webapp/` preview. The browser build from `main` supplies the release
+  archive. The release workflow publishes that archive separately at <https://app.easydiffraction.org/>.
+  GitHub Pages is the development site. Contributor docs are built locally with `pixi run docs-build`.
 - The app's Documentation link, What's new's link to the full page (ADR-0067) and its parameter help links (ADR-0061)
   point at the public site.
 - Dictionary descriptions copied into the parameter reference leave out development task labels.

@@ -22,6 +22,8 @@ on:
 
 permissions:
   contents: read
+  # crysta's jobs read their platform's SDK artifact as it lands (.github/actions/crysta-sdk).
+  actions: read
 
 jobs:
   # Refuses a run from another branch, and a commit that is not a full id or not in enhantica/crysta, before any
@@ -77,7 +79,7 @@ jobs:
       diagnostic: true
 
   crysta:
-    needs: [subject, crysta-sdk]
+    needs: [subject]
     uses: ./.github/workflows/crysta.yml
     secrets: inherit
     with:

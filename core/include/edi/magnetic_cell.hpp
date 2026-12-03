@@ -178,6 +178,12 @@ std::shared_ptr<const PreparedMagneticCandidates> prepare_magnetic_candidates(
     const Project& project, std::size_t parent, const MagneticCandidateGraph& graph,
     const std::vector<std::size_t>& nodes, bool start_moments);
 
+/// Reduce a disposable project to the named command's bank and its phases, then try the forward
+/// calculation there. Apply declared relations before dropping the banks they reference. With
+/// `require_residual`, a refused calculation is reported to the caller. Otherwise the bank is
+/// still usable for measured peak marks. The caller owns `model`; nothing is written to disk.
+void prepare_magnetic_bank(Project& model, std::size_t experiment, bool require_residual);
+
 /// Find k from data (ADR-0078). The hash of what experiment `experiment`'s calculated curve depends on and of its
 /// measured data (crysta::fit_inputs_hash): recorded when a fit is kept, compared before the experiment is offered
 /// and again when a row is chosen.

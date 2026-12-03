@@ -23,12 +23,14 @@ This is an implementation candidate, not a verified live-subscription release. T
 
 The desktop assistant works with any of three providers. The installer offers each provider this release includes
 as its own checkbox (ChatGPT is ticked by default); add or remove one later with the Maintenance Tool and restart the
-app. Each provider runs its own
+app. A testing release offers only ChatGPT in its online installer and Maintenance Tool; Claude and GitHub Copilot
+come with its offline installer, attached to the release, or with the stable release. Each provider runs its own
 program, bundled with the app, and signs you in its own way. Edi never sees your password or tokens and offers no
 API-key entry.
 
 - **ChatGPT** signs in through OpenAI's page in your browser with your ChatGPT plan. If you already use the Codex
-  command-line tool, the app starts with that login, and signing out in the app also signs it out there.
+  command-line tool, the app starts with that login. "Remove from edi" removes it from the app and leaves the Codex
+  tool signed in.
 - **Claude** signs in through Claude's own login in your browser, with your Claude plan, or uses your own Anthropic
   key when one is set in your environment; the Account dialog says so. **Usage** shows your plan's session and weekly
   limits; a key has none to show. A key helper (`apiKeyHelper`) or an `env`
@@ -47,9 +49,10 @@ API-key entry.
 
 The account button at the top of the assistant, named after the provider, opens the **Account** dialog. It lists your
 accounts by provider, each once, and marks the active one. **Add account** starts a new sign-in for that provider, **Switch** makes another account the
-active one and starts an empty conversation, and **Sign out** acts on the active account (for Copilot, **Remove from
-edi**). If a connection fails, the panel says so in one line with **Try again**; while an account is not connected,
-**Sign out** is beside it. Each account keeps its own
+active one and starts an empty conversation. Each account has its own button: **Sign out** signs it out, and a
+Copilot account or an existing Codex login shows **Remove from edi**, which removes it from the app only. If a connection fails, the panel says so in one line with **Try again**; while an account is not connected,
+the same button for that account is beside it: **Sign out**, or **Remove from edi** for a Copilot account or an
+existing Codex login, which leaves GitHub's keychain sign-in or the Codex tool signed in. Each account keeps its own
 conversations: opening one that belongs to another account asks whether to switch to it.
 
 Claude and GitHub Copilot use only the app's own actions: their own file, command and web tools are off. Claude's

@@ -30,6 +30,7 @@ nav:
       - dev/local-crysta.md
       - dev/public-site.md
       - dev/installers.md
+      - release-notes/next.md
       - dev/assistant-protocol.md
       - dev/assistant-prompt-trials.md
       - Adrs:
@@ -148,6 +149,16 @@ nav:
           - "ADR-0111 Updates carry only the components that changed": dev/adrs/0111-updates-carry-only-changed-components.md
           - "ADR-0112 crysta's checks in edi's CI": dev/adrs/0112-crysta-checks-run-in-edi-ci.md
           - "ADR-0113 UTF-8 paths on Windows": dev/adrs/0113-utf-8-paths-on-windows.md
+          - "ADR-0114 Le Bail and Pawley fits": dev/adrs/0114-le-bail-and-pawley.md
+          - "ADR-0115 Long-lived dev and stable main": dev/adrs/0115-long-lived-dev-and-stable-main.md
+          - "ADR-0116 Shared parameters and the joint fit of a scan": dev/adrs/0116-shared-parameters-and-the-parametric-mode.md
+          - "ADR-0117 Seasonal home decorations": dev/adrs/0117-seasonal-home-decorations.md
+          - "ADR-0118 The Info tab": dev/adrs/0118-the-info-tab.md
+          - "ADR-0119 Lesson records and the learning path": dev/adrs/0119-lesson-records.md
+          - "ADR-0120 Tutorial inspection before every release": dev/adrs/0120-tutorial-inspection-before-a-release.md
+          - "ADR-0121 CI builds once per platform, then runs balanced test shards": dev/adrs/0121-ci-builds-once-then-balanced-shards.md
+          - "ADR-0122 Magnetic analysis from the command line": dev/adrs/0122-magnetic-analysis-from-the-command-line.md
+          - "ADR-0123 Publish documentation from the release tag": dev/adrs/0123-publish-documentation-from-the-release-tag.md
           - dev/adrs/template.md
       - Design:
           - dev/design/api-types.md
@@ -198,6 +209,7 @@ nav:
           - "Herbertsmithite, HRPT": user/cli/pd-neut-cwl_hs-hrpt/index.md
           - user/cli/pd-neut-cwl_cosio-d20/index.md
           - "Co₂SiO₄, D20, 2.3 K": user/cli/pd-neut-cwl_cosio-d20_2k/index.md
+          - "NiO, D20, simulated": user/cli/pd-neut-cwl_nio-d20_synthetic/index.md
           - user/cli/pd-neut-cwl_lmo-echidna/index.md
           - user/cli/pd-neut-cwl_y2o3-spodi/index.md
           - "YAlO₃ and Al₂O₃, SPODI": user/cli/pd-neut-cwl_yalo3-al2o3-spodi/index.md
@@ -222,6 +234,7 @@ nav:
           - user/guides/reading-cif-files.md
           - user/guides/sequential-fitting-in-the-app.md
           - user/guides/series-of-joint-fits.md
+          - "Shared parameters": user/guides/shared-parameters-and-the-parametric-fit.md
           - "Project from scratch": user/guides/projects-from-scratch-in-the-app.md
           - user/guides/the-report.md
           - user/guides/background-estimate.md
@@ -229,7 +242,10 @@ nav:
           - user/guides/the-text-tab.md
           - "Fit quality": user/guides/fit-quality.md
           - user/guides/which-values-a-fit-can-free.md
+          - "Rietveld, Le Bail, Pawley": user/guides/rietveld-le-bail-and-pawley.md
           - "Assistant desktop": user/guides/the-assistant.md
+          - user/guides/test-builds.md
+      - Lessons: user/lessons/index.md
       - Tutorials:
           - user/tutorials/index.md
           - "La₀.₅Ba₀.₅CoO₃ (calc.)": user/tutorials/pd-neut-cwl_lbco_simulation.ipynb
@@ -237,6 +253,7 @@ nav:
           - "Herbertsmithite, HRPT": user/tutorials/pd-neut-cwl_hs-hrpt.ipynb
           - "Rietveld fit: Co₂SiO₄, D20": user/tutorials/pd-neut-cwl_cosio-d20.ipynb
           - "Co₂SiO₄, D20, 2.3 K": user/tutorials/pd-neut-cwl_cosio-d20_2k.ipynb
+          - "NiO, D20, simulated": user/tutorials/pd-neut-cwl_nio-d20_synthetic.ipynb
           - "Rietveld fit: LiNiO₂, ECHIDNA": user/tutorials/pd-neut-cwl_lmo-echidna.ipynb
           - "Rietveld fit: Y₂O₃, SPODI": user/tutorials/pd-neut-cwl_y2o3-spodi.ipynb
           - "YAlO₃ and Al₂O₃, SPODI": user/tutorials/pd-neut-cwl_yalo3-al2o3-spodi.ipynb

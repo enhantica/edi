@@ -31,7 +31,9 @@ TEST_CASE("A held fit opens for repair when aliases break in a folder or archive
     const auto source = std::filesystem::path(__FILE__).parent_path() /
                         "../../fixtures/constraint_expressions/project";
     const Scratch scratch;
-    auto valid = edi::load_project(source.string());
+    const auto input_copy = scratch.path / "input";
+    std::filesystem::copy(source, input_copy, std::filesystem::copy_options::recursive);
+    auto valid = edi::load_project(input_copy.string());
     auto& seed = valid.structure().atom_sites[0]->adp_iso;
     seed.free = true;
     const auto fit = valid.fit();

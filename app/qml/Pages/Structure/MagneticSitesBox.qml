@@ -53,149 +53,151 @@ BoundedToolbarComboBox {
         id: tableLoader
         active: box.popup.visible
         sourceComponent: Component {
-        DataTable {
-            id: table
-            objectName: "magnetic.sites.list"
-            clip: true
-            // Opened on the first chosen site (the parent's sites are in the table's order), so a long table never
-            // opens with its choice out of view.
-            property bool choiceShown: false
-            onCountChanged: {
-                if (count === 0 || choiceShown)
-                    return;
-                choiceShown = true;
-                const first = box.sites.findIndex(site => box.chosen.indexOf(site.id) >= 0);
-                if (first > 0)
-                    Qt.callLater(() => table.positionViewAtIndex(first, ListView.Contain));
-            }
-            defaultInfoText: qsTr("No atom sites")
-            // Its rows only while the list is open: a closed table with rows fitted its columns again on every change while
-            // the dialog opened, most of its opening time (measured 2026-11-29); its header stays.
-            sourceModel: box.popup.visible ? box.rows : null
-            // The Atom sites group's columns, the row number first, and the choice last, where the app's tables keep
-            // their row action (owner, 2026-11-28).
-            columnKinds: ["index", "name", "short", "value", "value", "value", "short", "value", "control"]
+            DataTable {
+                id: table
+                objectName: "magnetic.sites.list"
+                // A click marks the row, as every dialog table's (edi ADR-0017 §11).
+                clickMarksRow: true
+                clip: true
+                // Opened on the first chosen site (the parent's sites are in the table's order), so a long table never
+                // opens with its choice out of view.
+                property bool choiceShown: false
+                onCountChanged: {
+                    if (count === 0 || choiceShown)
+                        return;
+                    choiceShown = true;
+                    const first = box.sites.findIndex(site => box.chosen.indexOf(site.id) >= 0);
+                    if (first > 0)
+                        Qt.callLater(() => table.positionViewAtIndex(first, ListView.Contain));
+                }
+                defaultInfoText: qsTr("No atom sites")
+                // Its rows only while the list is open: a closed table with rows fitted its columns again on every change while
+                // the dialog opened, most of its opening time (measured 2026-11-29); its header stays.
+                sourceModel: box.popup.visible ? box.rows : null
+                // The Atom sites group's columns, the row number first, and the choice last, where the app's tables keep
+                // their row action (owner, 2026-11-28).
+                columnKinds: ["index", "name", "short", "value", "value", "value", "short", "value", "control"]
 
-            header: EaComponents.ListViewHeader {
-                EaComponents.ListViewLabel {
-                    horizontalAlignment: Text.AlignHCenter
-                }
-                HeaderLabel {
-                    horizontalAlignment: Text.AlignLeft
-                    uid: "atom_site.id"
-                }
-                HeaderLabel {
-                    horizontalAlignment: Text.AlignLeft
-                    uid: "atom_site.type_symbol"
-                }
-                HeaderLabel {
-                    horizontalAlignment: Text.AlignHCenter
-                    uid: "atom_site.fract_x"
-                }
-                HeaderLabel {
-                    horizontalAlignment: Text.AlignHCenter
-                    uid: "atom_site.fract_y"
-                }
-                HeaderLabel {
-                    horizontalAlignment: Text.AlignHCenter
-                    uid: "atom_site.fract_z"
-                }
-                HeaderLabel {
-                    horizontalAlignment: Text.AlignHCenter
-                    uid: "atom_site.wyckoff_letter"
-                }
-                HeaderLabel {
-                    horizontalAlignment: Text.AlignHCenter
-                    uid: "atom_site.occupancy"
-                }
-                EaComponents.ListViewLabel {
-                    horizontalAlignment: Text.AlignHCenter
-                }
-            }
-
-            delegate: TableRow {
-                id: row
-
-                required property string label
-                required property string typeSymbol
-                required property string wyckoffLetter
-                required property ParameterItem fractX
-                required property ParameterItem fractY
-                required property ParameterItem fractZ
-                required property ParameterItem occupancy
-                readonly property bool isChosen: box.chosen.indexOf(row.label) >= 0
-
-                // The row number in the app's grey row-number style, as the Atom sites table has it.
-                EaComponents.ListViewLabel {
-                    elide: Text.ElideRight
-                    horizontalAlignment: Text.AlignHCenter
-                    marksCurrentRow: true
-                    text: row.index + 1
-                }
-                EaComponents.ListViewLabel {
-                    horizontalAlignment: Text.AlignLeft
-                    elide: Text.ElideRight
-                    text: row.label
-                }
-                // The type with its atom icon in its element's colour, as the Atom sites table shows it.
-                Item {
-                    property int horizontalAlignment: Text.AlignLeft
-                    height: parent.height
-                    implicitWidth: typeLine.implicitWidth
-                    IconLine {
-                        id: typeLine
-                        anchors.verticalCenter: parent.verticalCenter
-                        segments: [
-                            {
-                                "icon": row.fractX ? row.fractX.categoryIcon : "",
-                                "color": AppColors.element(row.typeSymbol)
-                            },
-                            {
-                                "text": row.typeSymbol
-                            }
-                        ]
-                    }
-                }
-                ParameterCell {
-                    columnAlignment: Text.AlignHCenter
-                    locked: true
-                    item: row.fractX
-                }
-                ParameterCell {
-                    columnAlignment: Text.AlignHCenter
-                    locked: true
-                    item: row.fractY
-                }
-                ParameterCell {
-                    columnAlignment: Text.AlignHCenter
-                    locked: true
-                    item: row.fractZ
-                }
-                EaComponents.ListViewLabel {
-                    readonly property int letterIndex: box.rows ? box.rows.wyckoffLetters.indexOf(row.wyckoffLetter) : -1
-                    horizontalAlignment: Text.AlignHCenter
-                    text: letterIndex >= 0 ? box.rows.wyckoffNames[letterIndex] : row.wyckoffLetter
-                }
-                ParameterCell {
-                    columnAlignment: Text.AlignHCenter
-                    locked: true
-                    item: row.occupancy
-                }
-                Item {
-                    property int horizontalAlignment: Text.AlignHCenter
-                    height: parent.height
-                    EaComponents.ListViewCheckBox {
-                        anchors.fill: parent
+                header: EaComponents.ListViewHeader {
+                    EaComponents.ListViewLabel {
                         horizontalAlignment: Text.AlignHCenter
-                        objectName: `magnetic.site.${row.index}`
-                        checked: row.isChosen
-                        // The last chosen site stays chosen.
-                        enabled: !(row.isChosen && box.chosen.length === 1)
-                        onToggled: box.toggled(row.label, checked)
+                    }
+                    HeaderLabel {
+                        horizontalAlignment: Text.AlignLeft
+                        uid: "atom_site.id"
+                    }
+                    HeaderLabel {
+                        horizontalAlignment: Text.AlignLeft
+                        uid: "atom_site.type_symbol"
+                    }
+                    HeaderLabel {
+                        horizontalAlignment: Text.AlignHCenter
+                        uid: "atom_site.fract_x"
+                    }
+                    HeaderLabel {
+                        horizontalAlignment: Text.AlignHCenter
+                        uid: "atom_site.fract_y"
+                    }
+                    HeaderLabel {
+                        horizontalAlignment: Text.AlignHCenter
+                        uid: "atom_site.fract_z"
+                    }
+                    HeaderLabel {
+                        horizontalAlignment: Text.AlignHCenter
+                        uid: "atom_site.wyckoff_letter"
+                    }
+                    HeaderLabel {
+                        horizontalAlignment: Text.AlignHCenter
+                        uid: "atom_site.occupancy"
+                    }
+                    EaComponents.ListViewLabel {
+                        horizontalAlignment: Text.AlignHCenter
+                    }
+                }
+
+                delegate: TableRow {
+                    id: row
+
+                    required property string label
+                    required property string typeSymbol
+                    required property string wyckoffLetter
+                    required property ParameterItem fractX
+                    required property ParameterItem fractY
+                    required property ParameterItem fractZ
+                    required property ParameterItem occupancy
+                    readonly property bool isChosen: box.chosen.indexOf(row.label) >= 0
+
+                    // The row number in the app's grey row-number style, as the Atom sites table has it.
+                    EaComponents.ListViewLabel {
+                        elide: Text.ElideRight
+                        horizontalAlignment: Text.AlignHCenter
+                        marksCurrentRow: true
+                        text: row.index + 1
+                    }
+                    EaComponents.ListViewLabel {
+                        horizontalAlignment: Text.AlignLeft
+                        elide: Text.ElideRight
+                        text: row.label
+                    }
+                    // The type with its atom icon in its element's colour, as the Atom sites table shows it.
+                    Item {
+                        property int horizontalAlignment: Text.AlignLeft
+                        height: parent.height
+                        implicitWidth: typeLine.implicitWidth
+                        IconLine {
+                            id: typeLine
+                            anchors.verticalCenter: parent.verticalCenter
+                            segments: [
+                                {
+                                    "icon": row.fractX ? row.fractX.categoryIcon : "",
+                                    "color": AppColors.element(row.typeSymbol)
+                                },
+                                {
+                                    "text": row.typeSymbol
+                                }
+                            ]
+                        }
+                    }
+                    ParameterCell {
+                        columnAlignment: Text.AlignHCenter
+                        locked: true
+                        item: row.fractX
+                    }
+                    ParameterCell {
+                        columnAlignment: Text.AlignHCenter
+                        locked: true
+                        item: row.fractY
+                    }
+                    ParameterCell {
+                        columnAlignment: Text.AlignHCenter
+                        locked: true
+                        item: row.fractZ
+                    }
+                    EaComponents.ListViewLabel {
+                        readonly property int letterIndex: box.rows ? box.rows.wyckoffLetters.indexOf(row.wyckoffLetter) : -1
+                        horizontalAlignment: Text.AlignHCenter
+                        text: letterIndex >= 0 ? box.rows.wyckoffNames[letterIndex] : row.wyckoffLetter
+                    }
+                    ParameterCell {
+                        columnAlignment: Text.AlignHCenter
+                        locked: true
+                        item: row.occupancy
+                    }
+                    Item {
+                        property int horizontalAlignment: Text.AlignHCenter
+                        height: parent.height
+                        EaComponents.ListViewCheckBox {
+                            anchors.fill: parent
+                            horizontalAlignment: Text.AlignHCenter
+                            objectName: `magnetic.site.${row.index}`
+                            checked: row.isChosen
+                            // The last chosen site stays chosen.
+                            enabled: !(row.isChosen && box.chosen.length === 1)
+                            onToggled: box.toggled(row.label, checked)
+                        }
                     }
                 }
             }
-        }
         }
     }
 }

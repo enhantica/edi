@@ -1,0 +1,5 @@
+{
+  "program": "FullProf",
+  "model_compatible": false,
+  "reason": "No FullProf run: the pattern is simulated by edi, and the fit is compared with the values it was calculated from (the case's PROVENANCE.md)."
+}

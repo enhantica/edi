@@ -99,6 +99,14 @@ projects:
     executing: true
   - id: pd-neut-tof_diamond-dream_mcstas
     executing: true
+  - id: pd-neut-cwl_lbco-hrpt_le-bail
+    # The LBCO HRPT project as a Le Bail fit, its atoms kept for the switch back to Rietveld, against FullProf's Le Bail
+    # fit.
+    executing: true
+  - id: pd-xray-cwl_pbso4-lab_pawley
+    # PbSO4 laboratory X-ray as a Pawley fit of a structure without atoms: its cell against FullProf's Rietveld fit of
+    # the same pattern, its R_wp against FullProf's Le Bail fit.
+    executing: true
   # The example catalogue: its user-facing cases in the order the app lists them, simplest first:
   # calculations, constant-wavelength neutron, time-of-flight neutron, X-ray, joint, scans.
   - id: pd-neut-cwl_lbco_simulation
@@ -137,6 +145,13 @@ projects:
   - id: pd-neut-cwl_cosio-d20_2k
     title: "Co₂SiO₄ on D20 at 2.3 K"
     short-name: "Co₂SiO₄ 2.3 K"
+    follows-diffraction-lib: refine-cosio-d20
+    executing: true
+    user-facing: true
+  - id: pd-neut-cwl_nio-d20_synthetic
+    title: "NiO on D20, simulated pattern"
+    short-name: "NiO"
+    # A Type IV magnetic structure fitted to a pattern calculated by edi with counting noise added.
     follows-diffraction-lib: refine-cosio-d20
     executing: true
     user-facing: true
@@ -222,6 +237,9 @@ projects:
     executing: true
     offline: true
     user-facing: true
+  - id: pd-neut-cwl_cosio-d20_parametric
+    # The 213f scan fitted as one with U, V and W shared; executing once its expected.json is measured.
+    executing: false
   - id: pd-neut-tof_ncaf-wish-5bank_synthetic-100p
     # The six-point five-bank series at 100 points, to look at a long series in the app; too slow to execute in CI.
     executing: false

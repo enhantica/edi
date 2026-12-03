@@ -88,14 +88,32 @@ def test_redaction_reaches_all_nested_fields_and_the_log(payload_binary, tmp_pat
 
 
 def test_unticked_attachment_excludes_app_details_and_log(payload_binary, tmp_path):
-    _, result = invoke(payload_binary, tmp_path, include=False)
-    payload = result['payload']
-    assert not payload.get('app') and not payload.get('log'), (
-        'Unticking attachment sends neither version and system metadata nor the log'
-    )
-    assert payload['kind'] == 'question' and payload['text'] == 'A question from ~ at ~/project', (
-        'Unticking diagnostics retains the selected kind and the redacted user text'
-    )
+    report = {
+        'version': '8.7.6',
+        'commit': 'abc123',
+        'crysta': '9.8.7',
+        'qt': '6.11.0',
+        'os': 'OS for user-a',
+        'graphics': 'Test graphics adapter',
+    }
+    for platform, source, label in (
+        ('linux', 'desktop app', 'Linux'),
+        ('wasm', 'web app', 'WebAssembly'),
+    ):
+        request, result = invoke(
+            payload_binary, tmp_path, include=False, report=report, platform=platform
+        )
+        expected = {
+            'kind': 'question',
+            'text': 'A question from ~ at ~/project',
+            'app': {'source': source, 'version': '8.7.6', 'platform': label},
+        }
+        assert result['payload'] == expected, (
+            'Unticked feedback keeps exactly the three origin lines and excludes diagnostics'
+        )
+        assert result['requests'] == [{'url': request['endpoint'], 'payload': expected}], (
+            'With diagnostics unticked the transport receives the same privacy-limited payload'
+        )
 
 
 @pytest.mark.parametrize('status', [201, 400, 429])

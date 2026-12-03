@@ -2,6 +2,7 @@
 #include <QtTest/QtTest>
 #include <QFile>
 #include <QJsonArray>
+#include <QPointer>
 #include <QProcess>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -10,8 +11,10 @@
 #include <QQmlContext>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QSaveFile>
 #include <QTcpServer>
 #include <QTcpSocket>
+#include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QtQml/qqmlextensionplugin.h>
 
@@ -168,6 +171,74 @@ private slots:
         QVERIFY(!legacy.available());
         QVERIFY(legacy.status().contains("Unable"));
     }
+    void changedChannelCancelsPendingTestingReply_data() {
+        QTest::addColumn<bool>("external");
+        QTest::newRow("preferences") << false;
+        QTest::newRow("maintenance-tool") << true;
+    }
+    void changedChannelCancelsPendingTestingReply() {
+        QFETCH(bool, external);
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const auto legacy = directory.filePath("update-channel.txt");
+        QFile marker(legacy);
+        QVERIFY(marker.open(QIODevice::WriteOnly));
+        QCOMPARE(marker.write("testing\n"), 8);
+        marker.close();
+
+        QTcpServer server;
+        QByteArrayList paths;
+        QPointer<QTcpSocket> pending;
+        const auto respond = [](QTcpSocket* socket, const QByteArray& body) {
+            socket->write("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: " +
+                          QByteArray::number(body.size()) + "\r\n\r\n" + body);
+            socket->disconnectFromHost();
+        };
+        connect(&server, &QTcpServer::newConnection, this, [&] {
+            auto* socket = server.nextPendingConnection();
+            connect(socket, &QTcpSocket::disconnected, socket, &QObject::deleteLater);
+            connect(socket, &QTcpSocket::readyRead, &server, [&, socket] {
+                if (!socket->canReadLine()) return;
+                const auto path = socket->readLine().split(' ').value(1);
+                socket->readAll();
+                paths.append(path);
+                if (path == "/releases/testing-v2.json") {
+                    pending = socket;
+                    return;
+                }
+                respond(socket, history({release("26.18")}));
+            });
+        });
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+        const QUrl feed(QStringLiteral("http://127.0.0.1:%1/releases/stable-v2.json").arg(server.serverPort()));
+        edi_app::DesktopUpdates updates("26.18", QCoreApplication::applicationFilePath(), {feed}, false);
+        updates.setChannelFile(legacy);
+        QVERIFY(updates.testBuilds());
+        updates.checkNow();
+        QTRY_VERIFY_WITH_TIMEOUT(pending, 3000);
+        QVERIFY(updates.checking());
+
+        if (external) {
+            QSaveFile choice(directory.filePath("update-channel.ini"));
+            QVERIFY(choice.open(QIODevice::WriteOnly));
+            QCOMPARE(choice.write("[General]\nchannel=stable\n"), 25);
+            QVERIFY(choice.commit());
+        } else {
+            updates.setTestBuilds(false);
+        }
+        QTRY_COMPARE_WITH_TIMEOUT(paths, QByteArrayList({"/releases/testing-v2.json", "/releases/stable-v2.json"}), 3000);
+        QTRY_VERIFY_WITH_TIMEOUT(!updates.checking(), 3000);
+        QTRY_VERIFY_WITH_TIMEOUT(!pending, 3000);
+        QVERIFY(!updates.testBuilds());
+        QVERIFY(!updates.available());
+        QVERIFY(!updates.availableTestBuild());
+        QCOMPARE(updates.status(), "You are using the latest release, 26.18.");
+
+        // Neither the old archive's marker nor an external switch starts the app on the old choice.
+        edi_app::DesktopUpdates reopened("26.18", QCoreApplication::applicationFilePath(), {feed}, false);
+        reopened.setChannelFile(legacy);
+        QVERIFY(!reopened.testBuilds());
+    }
     void updaterLaunchFailureKeepsTheApplicationOpen() {
         QTemporaryDir temp;
         const auto executable = temp.filePath("updater.exe");
@@ -185,6 +256,51 @@ private slots:
         QVERIFY(!updates.startMaintenance());
         QCOMPARE(updates.status(), "The Maintenance Tool could not be opened.");
     }
+#ifndef Q_OS_WIN
+    void secondStartWaitsForTheRunningTool() {
+        // The tool holds its cache lock while it runs, so a second start fails in the tool itself (seen on macOS
+        // 26.17): Update and Open Maintenance Tool refuse until the tool this app started has ended.
+        QTemporaryDir temp;
+        const auto executable = temp.filePath("MaintenanceTool");
+        QFile script(executable);
+        QVERIFY(script.open(QIODevice::WriteOnly));
+        script.write("#!/bin/sh\necho started >> started.txt\nwhile [ ! -e stop ]; do sleep 0.05; done\n");
+        script.close();
+        QVERIFY(script.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+        const auto starts = [&temp] {
+            QFile file(temp.filePath("started.txt"));
+            return file.open(QIODevice::ReadOnly) ? file.readAll().count('\n') : 0;
+        };
+        FeedServer feed(history({release("2026.11.1")}));
+        edi_app::DesktopUpdates updates("2026.11.0", executable, {feed.url()}, false);
+        updates.checkNow();
+        QTRY_VERIFY_WITH_TIMEOUT(!updates.checking(), 3000);
+        QVERIFY(updates.available());
+        QSignalSpy open(&updates, &edi_app::DesktopUpdates::toolOpenChanged);
+        QVERIFY(!updates.toolOpen());
+        QVERIFY(updates.startUpdate());
+        QVERIFY(updates.toolOpen());
+        QCOMPARE(open.count(), 1);
+        QTRY_COMPARE_WITH_TIMEOUT(starts(), 1, 3000);
+        QVERIFY(!updates.startUpdate());
+        QCOMPARE(updates.status(), "The updater is already open.");
+        QVERIFY(!updates.startMaintenance());
+        QCOMPARE(updates.status(), "The Maintenance Tool is already open.");
+        QVERIFY(updates.toolOpen());
+        QCOMPARE(starts(), 1);
+        // Once the tool has ended, the next start goes ahead.
+        QFile stop(temp.filePath("stop"));
+        QVERIFY(stop.open(QIODevice::WriteOnly));
+        stop.close();
+        QTRY_VERIFY_WITH_TIMEOUT(!updates.toolOpen(), 5000);
+        QCOMPARE(open.count(), 2);
+        QVERIFY(QFile::remove(temp.filePath("stop")));
+        QVERIFY(updates.startMaintenance());
+        QTRY_COMPARE_WITH_TIMEOUT(starts(), 2, 3000);
+        QVERIFY(QFile(temp.filePath("stop")).open(QIODevice::WriteOnly));
+        QTRY_VERIFY_WITH_TIMEOUT(!updates.toolOpen(), 5000);
+    }
+#endif
     void windowsStagingIsLeftToTheUpdate() {
         // Windows keeps its staged tool in maintenancetool/, as on edi main (ADR-0109 decision 9), and an update may
         // need it from unpacking until the Framework writes the tool from it, whatever its bytes: the app touches none.

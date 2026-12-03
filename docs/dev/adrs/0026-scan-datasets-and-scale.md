@@ -180,3 +180,11 @@ example), run on the producer path the app uses, with peak memory after point 10
 10, the median time per point over points 91 to 100 within 1.2 times the median over points 11 to 20, and no
 GUI-thread stall over 100 ms while the app shows the run. A series of 1,000 points × 100 patterns waits for real
 example data. Views draw from per-pattern summaries (ADR-0089).
+
+## Amendment, 2026-11: every fit writes the results files
+
+A single fit and a Joint fit of experiments write the same two files as a record of themselves: one `results.csv` row
+for the fit, its `point` cell `fit`, and one `results_experiments.csv` row per experiment, whose `file_path` is the
+experiment's own `.edi` file. The record is never read back: the fitted values are the model in the `.edi` files. The
+scan readers treat such a record as no results, and a scan fit removes it before it starts. A dry run, from `edi fit`
+or Python, writes the record into its scratch folder, as it writes a scan's results.

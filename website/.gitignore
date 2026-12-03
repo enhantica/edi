@@ -8,5 +8,7 @@ _build/
 _build-checks/
 
 /surfaces/docs/assets/tutorials/
-/surfaces/docs/python/tutorials/cases/
 /.tutorials/
+/surfaces/docs/application/tutorials/lessons/
+/surfaces/docs/python/tutorials/lessons/
+/surfaces/docs/cli/tutorials/lessons/

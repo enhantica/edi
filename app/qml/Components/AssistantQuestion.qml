@@ -85,7 +85,8 @@ Column {
                     answer.forceActiveFocus();
             }
         }
-        Component.onCompleted: if (visible) forceActiveFocus()
+        Component.onCompleted: if (visible)
+            forceActiveFocus()
     }
     EaElements.Label {
         objectName: "assistant.question.sending"

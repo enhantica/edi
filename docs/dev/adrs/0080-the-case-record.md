@@ -61,6 +61,12 @@ artefacts read it instead of restating it, and a check can refuse a case that la
    never from a file downloaded by hand (the owner, 2026-11-08); a case whose tutorial loads a CIF has that CIF published
    as its structure entry.
 
+### Lesson records point to case records (amendment, 2026-12-01)
+
+A lesson record ([ADR-0119](0119-lesson-records.md)) references the case records its inputs and pins come from and
+never copies them: the record names the case id and the files it uses, and a result check names the case value it
+expects.
+
 ## Consequences
 
 - A case cannot be added, renamed or dropped in one place only: the registry, the project, `expected.json` and the four

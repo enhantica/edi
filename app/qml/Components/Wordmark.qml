@@ -18,6 +18,9 @@ Item {
 
     required property real markDiameter
     property string link: ""  // opened by a click on the mark, when set
+    property Component idleDecoration: null
+    property real idleCycleElapsed: 0
+    readonly property int idleCycleDuration: 2500
 
     readonly property real nameX: markDiameter * 1.1094  // the mark, then the gap before the name
     readonly property real namePixelSize: markDiameter * 0.4309
@@ -37,6 +40,7 @@ Item {
 
     Image {
         id: mark
+        objectName: "wordmark.mark"
         // App.svg's circle spans 1020 of its 1024 units, so the image is that much larger than the mark.
         width: wordmark.markDiameter * 1024 / 1020
         height: width
@@ -53,6 +57,15 @@ Item {
             cursorShape: Qt.PointingHandCursor
             onClicked: Qt.openUrlExternally(wordmark.link)
         }
+    }
+
+    Loader {
+        width: wordmark.markDiameter
+        height: width
+        // Created once the wordmark shows: a hat built under the intro's zero opacity is not drawn after Skip.
+        active: wordmark.idleDecoration !== null && wordmark.opacity > 0
+        enabled: false
+        sourceComponent: wordmark.idleDecoration
     }
 
     EaElements.Label {
@@ -76,15 +89,30 @@ Item {
         text: ApplicationInfo.nameSuffixForLogo
     }
 
-    RotationAnimator {
+    ParallelAnimation {
         id: idleSpin
-        target: mark
-        from: 0
-        to: -360 * 6
-        duration: 2500
+
         loops: 2
-        easing.type: Easing.OutElastic
-        easing.amplitude: 1
-        easing.period: 0.3
+        onRunningChanged: {
+            if (!running)
+                wordmark.idleCycleElapsed = 0;
+        }
+
+        RotationAnimator {
+            target: mark
+            from: 0
+            to: -360 * 6
+            duration: wordmark.idleCycleDuration
+            easing.type: Easing.OutElastic
+            easing.amplitude: 1
+            easing.period: 0.3
+        }
+        NumberAnimation {
+            target: wordmark
+            property: "idleCycleElapsed"
+            from: 0
+            to: wordmark.idleCycleDuration
+            duration: wordmark.idleDecoration ? wordmark.idleCycleDuration : 0
+        }
     }
 }

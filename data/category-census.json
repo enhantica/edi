@@ -546,6 +546,78 @@
       "row": "ExcludedReflection"
     },
     {
+      "name": "_extracted_intensity",
+      "form": "loop",
+      "columns": [
+        {
+          "member": "ExtractedIntensity::id",
+          "type": "ItemKey",
+          "items": [],
+          "storage": [
+            "crysta::Column<std::string>"
+          ]
+        },
+        {
+          "member": "ExtractedIntensity::structure_id",
+          "type": "detail::WrittenText",
+          "items": [
+            "structure_id"
+          ],
+          "storage": [
+            "crysta::Column<std::string>"
+          ]
+        },
+        {
+          "member": "ExtractedIntensity::index_h",
+          "type": "detail::Written<int>",
+          "items": [
+            "index_h"
+          ],
+          "storage": [
+            "crysta::Column<int>"
+          ]
+        },
+        {
+          "member": "ExtractedIntensity::index_k",
+          "type": "detail::Written<int>",
+          "items": [
+            "index_k"
+          ],
+          "storage": [
+            "crysta::Column<int>"
+          ]
+        },
+        {
+          "member": "ExtractedIntensity::index_l",
+          "type": "detail::Written<int>",
+          "items": [
+            "index_l"
+          ],
+          "storage": [
+            "crysta::Column<int>"
+          ]
+        },
+        {
+          "member": "ExtractedIntensity::f_squared",
+          "type": "Parameter",
+          "items": [
+            "f_squared"
+          ],
+          "storage": [
+            "value: crysta::Column<double>",
+            "uncertainty: crysta::Column<std::optional<double>>",
+            "free: crysta::Column<std::uint8_t>",
+            "start_value: crysta::Column<std::optional<double>>",
+            "start_uncertainty: crysta::Column<std::optional<double>>"
+          ]
+        }
+      ],
+      "row": "ExtractedIntensity",
+      "legacy": [
+        "_edi_extracted_intensity"
+      ]
+    },
+    {
       "name": "_background",
       "form": "loop",
       "columns": [
@@ -806,6 +878,60 @@
         }
       ],
       "row": "SequentialFitExperiment"
+    },
+    {
+      "name": "_parametric_fit_shared",
+      "form": "loop",
+      "columns": [
+        {
+          "member": "ParametricSharedParameter::parameter_unique_name",
+          "type": "ItemKey",
+          "items": [
+            "parameter_unique_name"
+          ],
+          "storage": [
+            "crysta::Column<std::string>"
+          ]
+        }
+      ],
+      "row": "ParametricSharedParameter"
+    },
+    {
+      "name": "_parametric_fit_start",
+      "form": "loop",
+      "columns": [
+        {
+          "member": "ParametricFitStart::point",
+          "type": "detail::WrittenText",
+          "items": [
+            "point"
+          ],
+          "storage": [
+            "crysta::Column<std::string>"
+          ]
+        },
+        {
+          "member": "ParametricFitStart::parameter_unique_name",
+          "type": "detail::WrittenText",
+          "items": [
+            "parameter_unique_name"
+          ],
+          "storage": [
+            "crysta::Column<std::string>"
+          ]
+        },
+        {
+          "member": "ParametricFitStart::value",
+          "type": "detail::Written<double>",
+          "items": [
+            "value"
+          ],
+          "storage": [
+            "crysta::Column<double>"
+          ]
+        }
+      ],
+      "row": "ParametricFitStart"
     },
     {
       "name": "_experiment_set",
@@ -1146,6 +1272,23 @@
         }
       ],
       "owner": "Geom"
+    },
+    {
+      "name": "_structure",
+      "form": "one row",
+      "columns": [
+        {
+          "member": "Structure::calc_method",
+          "type": "detail::WrittenText",
+          "items": [
+            "calc_method"
+          ]
+        }
+      ],
+      "owner": "Structure",
+      "legacy": [
+        "_edi_structure"
+      ]
     },
     {
       "name": "_experiment_type",
@@ -2418,6 +2561,13 @@
           ]
         },
         {
+          "member": "SequentialFitConfig::parallel_fits",
+          "type": "int",
+          "items": [
+            "parallel_fits"
+          ]
+        },
+        {
           "member": "SequentialFitConfig::template_file",
           "type": "std::string",
           "items": [
@@ -3029,6 +3179,20 @@
           ]
         },
         {
+          "member": "PowderReflnDataBase::f_squared_meas",
+          "type": "ComputedColumn<double>",
+          "items": [
+            "f_squared_meas"
+          ]
+        },
+        {
+          "member": "PowderReflnDataBase::f_squared_meas_su",
+          "type": "ComputedColumn<double>",
+          "items": [
+            "f_squared_meas_su"
+          ]
+        },
+        {
           "member": "PowderReflnDataBase::position",
           "type": "ComputedColumn<double>",
           "items": [
@@ -3380,6 +3544,11 @@
       "not_storage": "a parameter: the cells of one parameter column bundle"
     },
     {
+      "member": "Parameter::fit_method_idle",
+      "type": "bool",
+      "not_storage": "a parameter: the cells of one parameter column bundle"
+    },
+    {
       "member": "OptionalParameter::live_",
       "type": "std::shared_ptr<ParameterCell>",
       "not_storage": "one optional parameter, kept detached once removed (ADR-0012)"
@@ -3725,8 +3894,18 @@
       "part": "the row's identity as a calculation input"
     },
     {
+      "member": "MagneticNameProvenance::parent_inferred",
+      "type": "bool",
+      "not_storage": "which names of a magnetic description the program filled in, held with it, never saved"
+    },
+    {
       "member": "MagneticDescription::group",
       "type": "crysta::MagneticGroupName",
+      "not_storage": "a structure's magnetic description held as written, one value crysta reads and writes"
+    },
+    {
+      "member": "MagneticDescription::derived",
+      "type": "MagneticNameProvenance",
       "not_storage": "a structure's magnetic description held as written, one value crysta reads and writes"
     },
     {
@@ -4097,6 +4276,16 @@
       "category": "_structure_view"
     },
     {
+      "member": "Structure::calc_method",
+      "type": "detail::WrittenText",
+      "category": "_structure"
+    },
+    {
+      "member": "Structure::table_row",
+      "type": "detail::CategoryRow",
+      "part": "the row token of the object's non-loop categories"
+    },
+    {
       "member": "Structure::epoch",
       "type": "detail::Epoch",
       "part": "the row's identity as a calculation input"
@@ -4133,6 +4322,16 @@
       "member": "WindowGeometry::source",
       "type": "std::shared_ptr<const detail::GeometrySource>",
       "not_storage": "a geometry computed for a view window"
+    },
+    {
+      "member": "IntensityCounts::pawley",
+      "type": "int",
+      "not_storage": "the extracted intensity counts, derived from the model on each read"
+    },
+    {
+      "member": "IntensityCounts::le_bail",
+      "type": "int",
+      "not_storage": "the extracted intensity counts, derived from the model on each read"
     },
     {
       "member": "LineSegment::id",
@@ -4216,6 +4415,46 @@
     },
     {
       "member": "ExcludedReflection::epoch",
+      "type": "detail::Epoch",
+      "part": "the row's identity as a calculation input"
+    },
+    {
+      "member": "ExtractedIntensity::id",
+      "type": "ItemKey",
+      "category": "_extracted_intensity"
+    },
+    {
+      "member": "ExtractedIntensity::structure_id",
+      "type": "detail::WrittenText",
+      "category": "_extracted_intensity"
+    },
+    {
+      "member": "ExtractedIntensity::index_h",
+      "type": "detail::Written<int>",
+      "category": "_extracted_intensity"
+    },
+    {
+      "member": "ExtractedIntensity::index_k",
+      "type": "detail::Written<int>",
+      "category": "_extracted_intensity"
+    },
+    {
+      "member": "ExtractedIntensity::index_l",
+      "type": "detail::Written<int>",
+      "category": "_extracted_intensity"
+    },
+    {
+      "member": "ExtractedIntensity::f_squared",
+      "type": "Parameter",
+      "category": "_extracted_intensity"
+    },
+    {
+      "member": "ExtractedIntensity::row",
+      "type": "detail::RowLink",
+      "part": "the row's link to its collection"
+    },
+    {
+      "member": "ExtractedIntensity::epoch",
       "type": "detail::Epoch",
       "part": "the row's identity as a calculation input"
     },
@@ -5040,6 +5279,16 @@
       "category": "_refln"
     },
     {
+      "member": "PowderReflnDataBase::f_squared_meas",
+      "type": "ComputedColumn<double>",
+      "category": "_refln"
+    },
+    {
+      "member": "PowderReflnDataBase::f_squared_meas_su",
+      "type": "ComputedColumn<double>",
+      "category": "_refln"
+    },
+    {
       "member": "PowderReflnDataBase::position",
       "type": "ComputedColumn<double>",
       "category": "_refln"
@@ -5363,6 +5612,13 @@
       ]
     },
     {
+      "member": "ExperimentBase::extracted_intensities",
+      "type": "ItemVec<ExtractedIntensity>",
+      "holds": [
+        "_extracted_intensity"
+      ]
+    },
+    {
       "member": "ExperimentBase::sin_theta_over_lambda_max",
       "type": "std::optional<double>",
       "category": "_data_range"
@@ -5480,6 +5736,51 @@
       "member": "IterationRecord::objective_value",
       "type": "std::optional<double>",
       "not_storage": "a fit report"
+    },
+    {
+      "member": "ParametricIterate::iteration",
+      "type": "int",
+      "not_storage": "a fit report"
+    },
+    {
+      "member": "ParametricIterate::reduced_chi_square",
+      "type": "double",
+      "not_storage": "a fit report"
+    },
+    {
+      "member": "ParametricIterate::points",
+      "type": "std::vector<IteratePoint>",
+      "not_storage": "a fit report"
+    },
+    {
+      "member": "IteratePoint::name",
+      "type": "std::string",
+      "not_storage": "one point of a parametric fit report"
+    },
+    {
+      "member": "IteratePoint::values",
+      "type": "std::map<std::string, double>",
+      "not_storage": "one point of a parametric fit report"
+    },
+    {
+      "member": "IteratePoint::grid",
+      "type": "std::vector<double>",
+      "not_storage": "one point of a parametric fit report"
+    },
+    {
+      "member": "IteratePoint::calculated",
+      "type": "std::vector<double>",
+      "not_storage": "one point of a parametric fit report"
+    },
+    {
+      "member": "IteratePoint::experiments",
+      "type": "std::vector<std::string>",
+      "not_storage": "one point of a parametric fit report"
+    },
+    {
+      "member": "IteratePoint::offsets",
+      "type": "std::vector<std::size_t>",
+      "not_storage": "one point of a parametric fit report"
     },
     {
       "member": "FitPreamble::joint",
@@ -5622,6 +5923,11 @@
       "not_storage": "a fit report"
     },
     {
+      "member": "JointRoundScope::held_",
+      "type": "std::unique_ptr<JointRoundHeld>",
+      "not_storage": "a fit's progress hook, held while the fit runs, never stored"
+    },
+    {
       "member": "ScanPreamble::total_files",
       "type": "int",
       "not_storage": "a fit report"
@@ -5629,6 +5935,11 @@
     {
       "member": "ScanPreamble::completed_rows",
       "type": "std::vector<ScanFileRecord>",
+      "not_storage": "a fit report"
+    },
+    {
+      "member": "ScanPreamble::new_pass",
+      "type": "bool",
       "not_storage": "a fit report"
     },
     {
@@ -5752,8 +6063,18 @@
       "not_storage": "a fit report"
     },
     {
+      "member": "FitResultBase::n_free",
+      "type": "std::size_t",
+      "not_storage": "a fit report"
+    },
+    {
       "member": "FitResultBase::iterations_history",
       "type": "std::vector<IterationRecord>",
+      "not_storage": "a fit report"
+    },
+    {
+      "member": "FitResultBase::history_unavailable",
+      "type": "bool",
       "not_storage": "a fit report"
     },
     {
@@ -5789,6 +6110,11 @@
     {
       "member": "FitResultBase::engine_uncertainty",
       "type": "std::map<std::string, double>",
+      "not_storage": "a fit report"
+    },
+    {
+      "member": "FitResultBase::intensity_columns",
+      "type": "std::size_t",
       "not_storage": "a fit report"
     },
     {
@@ -5917,6 +6243,31 @@
       "category": "_sequential_fit_experiment"
     },
     {
+      "member": "ParametricSharedParameter::parameter_unique_name",
+      "type": "ItemKey",
+      "category": "_parametric_fit_shared"
+    },
+    {
+      "member": "ParametricFitStart::point",
+      "type": "detail::WrittenText",
+      "category": "_parametric_fit_start"
+    },
+    {
+      "member": "ParametricFitStart::parameter_unique_name",
+      "type": "detail::WrittenText",
+      "category": "_parametric_fit_start"
+    },
+    {
+      "member": "ParametricFitStart::value",
+      "type": "detail::Written<double>",
+      "category": "_parametric_fit_start"
+    },
+    {
+      "member": "ParametricFitStart::serial",
+      "type": "std::uint64_t",
+      "not_storage": "a pending scan edit's own number, in memory only: never saved"
+    },
+    {
       "member": "ExperimentSet::id",
       "type": "ItemKey",
       "category": "_experiment_set"
@@ -6002,6 +6353,11 @@
       "category": "_sequential_fit"
     },
     {
+      "member": "SequentialFitConfig::parallel_fits",
+      "type": "int",
+      "category": "_sequential_fit"
+    },
+    {
       "member": "SequentialFitConfig::template_file",
       "type": "std::string",
       "category": "_sequential_fit"
@@ -6018,6 +6374,20 @@
       "type": "ItemVec<SequentialFitExperiment>",
       "holds": [
         "_sequential_fit_experiment"
+      ]
+    },
+    {
+      "member": "SequentialFitConfig::shared",
+      "type": "ItemVec<ParametricSharedParameter>",
+      "holds": [
+        "_parametric_fit_shared"
+      ]
+    },
+    {
+      "member": "SequentialFitConfig::starts",
+      "type": "ItemVec<ParametricFitStart>",
+      "holds": [
+        "_parametric_fit_start"
       ]
     },
     {
@@ -6326,7 +6696,9 @@
       "holds": [
         "_sequential_fit",
         "_sequential_fit_extract",
-        "_sequential_fit_experiment"
+        "_sequential_fit_experiment",
+        "_parametric_fit_shared",
+        "_parametric_fit_start"
       ]
     },
     {
@@ -6463,8 +6835,14 @@
     "_edi": [
       "_edi"
     ],
+    "_edi_extracted_intensity": [
+      "_extracted_intensity"
+    ],
     "_edi_magnetic_form_factor": [
       "_magnetic_form_factor"
+    ],
+    "_edi_structure": [
+      "_structure"
     ],
     "_evolution_chart": [
       "_evolution_chart"
@@ -6486,6 +6864,9 @@
     ],
     "_extinction": [
       "_extinction"
+    ],
+    "_extracted_intensity": [
+      "_extracted_intensity"
     ],
     "_fit_parameter": [
       "_fit_parameter"
@@ -6528,6 +6909,9 @@
     ],
     "_minimizer": [
       "_minimizer"
+    ],
+    "_parametric_fit_shared": [
+      "_parametric_fit_shared"
     ],
     "_parent_propagation_vector": [
       "_parent_propagation_vector"
@@ -6606,6 +6990,9 @@
     ],
     "_space_group_symop_magn_operation": [
       "_space_group_symop_magn_operation"
+    ],
+    "_structure": [
+      "_structure"
     ],
     "_structure_view": [
       "_structure_view"

@@ -19,15 +19,17 @@ def namespace(tmp_path, monkeypatch):
     monkeypatch.delenv('EDI_APP_BUILD_EVENTS', raising=False)
     roots = [tmp_path / name for name in ('app', 'sdk', 'source', 'observer')]
     root, sdk, source, fixture = roots
+    engine_sha = 'a' * 40
     files = {
         root / 'app/main.cpp': 'int main() { return 0; }',
         root / 'core/src/value.cpp': 'void transport_input() {}',
         root / 'CMakeLists.txt': 'project(transport)',
         root / 'build/app/app/edi_app': 'transport-only delivered normal app',
-        sdk / '.crysta-sha': 'a' * 40,
-        sdk / 'share/crysta-sdk/manifest.json': json.dumps({'source_sha': 'a' * 40}),
+        sdk / '.crysta-sha': engine_sha,
+        sdk / 'share/crysta-sdk/manifest.json': json.dumps({'source_sha': engine_sha}),
         sdk / 'include/input.hpp': 'void sdk_input();',
         sdk / 'lib/libcrysta_core.a': 'transport-only archive bytes',
+        source / 'CRYSTA_SOURCE_SHA': engine_sha + '\n',
         source / 'src/value.cpp': 'void engine_input() {}',
         source / 'CMakeLists.txt': 'project(engine_transport)',
         source / 'pyproject.toml': '[project]',

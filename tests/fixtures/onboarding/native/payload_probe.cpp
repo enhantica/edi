@@ -26,7 +26,20 @@ int main(int argc, char** argv) {
     // Parse the serialized JSON so nested arrays have their actual production shape.
     const auto arguments = engine.evaluate("(" + QString::fromUtf8(QJsonDocument(input).toJson(QJsonDocument::Compact)) + ")");
     const auto argument = [&](const char* name) { return arguments.property(name); };
-    auto payload = make.call({argument("kind"), argument("text"), argument("include"), argument("app"),
+    auto details = argument("app");
+    if (const auto report = argument("report"); report.isObject()) {
+        const auto app_lines = engine.globalObject().property("appLines");
+        if (!app_lines.isCallable()) {
+            std::fputs("The production module must build the app origin lines\n", stderr);
+            return 8;
+        }
+        details = app_lines.call({report, argument("platform"), argument("include")});
+        if (details.isError()) {
+            std::fprintf(stderr, "%s", qPrintable(details.toString()));
+            return 8;
+        }
+    }
+    auto payload = make.call({argument("kind"), argument("text"), argument("include"), details,
                               argument("log"), argument("home"), argument("user")});
     if (payload.isError()) {
         QJsonObject result{{"error", payload.toString()}};

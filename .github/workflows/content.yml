@@ -17,6 +17,14 @@ jobs:
     name: content check
     runs-on: ubuntu-24.04
     steps:
+      # The pull request this run belongs to, which the CI evidence reads once GitHub no longer lists it.
+      - name: The pull request this run checks
+        if: github.event_name == 'pull_request'
+        env:
+          NUMBER: ${{ github.event.pull_request.number }}
+          BASE: ${{ github.base_ref }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: echo "edi-pr number=$NUMBER base=$BASE head=$HEAD"
       - uses: actions/checkout@v5
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -30,13 +38,21 @@ jobs:
           PR_BASE: ${{ github.event.pull_request.base.sha }}
           PR_TITLE: ${{ github.event.pull_request.title }}
           PR_BODY: ${{ github.event.pull_request.body }}
+          PR_HEAD_REF: ${{ github.head_ref }}
+          PR_SAME_REPO: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
           PUSH_BEFORE: ${{ github.event.before }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
           if [ "$EVENT" = pull_request ]; then
             printf '%s' "$PR_BODY" > "$RUNNER_TEMP/pr-body.txt"
+            # The release pull request from dev to main lands as one squash commit, so none of dev's
+            # commits reach main: its files and the squash message (title and body) are checked.
+            release=()
+            if [ "$PR_HEAD_REF" = dev ] && [ "$GITHUB_BASE_REF" = main ] && [ "$PR_SAME_REPO" = true ]; then
+              release=(--squash --no-commits)
+            fi
             exec python tools/public-release/content_check.py --base "$PR_BASE" \
-              --title "$PR_TITLE" --body-file "$RUNNER_TEMP/pr-body.txt"
+              --title "$PR_TITLE" --body-file "$RUNNER_TEMP/pr-body.txt" "${release[@]}"
           fi
           base="$PUSH_BEFORE"
           # After a force push the old head is not in this branch's history, so check what the branch adds instead.

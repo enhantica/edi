@@ -198,6 +198,7 @@ from edi._edi import (  # noqa: E402 - the __path__ resolution above must run fi
     ExperimentBase,
     Experiments,
     ExperimentType,
+    ExtractedIntensity,
     FitParameterCorrelationItem,
     FitPreamble,
     FitResultBase,
@@ -212,6 +213,7 @@ from edi._edi import (  # noqa: E402 - the __path__ resolution above must run fi
     LineSegment,
     LinkedStructure,
     LinkedStructures,
+    MagneticCandidateGraph,
     MagneticFormFactor,
     NoAbsorption,
     Parameter,
@@ -254,9 +256,15 @@ from edi._edi import (  # noqa: E402 - the __path__ resolution above must run fi
     ValidationError,
     VerbosityEnum,
     WeightFraction,
+    add_magnetic_candidates,
     error_report,
     iteration_line,
     machine_report,
+    magnetic_candidate_graph,
+    magnetic_candidate_moments,
+    magnetic_k_search,
+    magnetic_mark_candidates,
+    magnetic_unexplained_peaks,
     parameter_table,
     progress_report,
     scan_progress_line,
@@ -269,6 +277,9 @@ from edi._edi import (  # noqa: E402 - the __path__ resolution above must run fi
 )
 from edi._edi import (  # noqa: E402 - after the __path__ resolution
     _calc_report as _calc_report,
+)
+from edi._edi import (  # noqa: E402 - after the __path__ resolution
+    _cores_for_fit as _cores_for_fit,
 )
 from edi._edi import (  # noqa: E402 - after the __path__ resolution
     _default_descent as _default_descent,
@@ -361,6 +372,7 @@ __all__ = [
     'ExperimentFactory',
     'ExperimentType',
     'Experiments',
+    'ExtractedIntensity',
     'FitParameterCorrelationItem',
     'FitPreamble',
     'FitResultBase',
@@ -375,6 +387,7 @@ __all__ = [
     'LineSegment',
     'LinkedStructure',
     'LinkedStructures',
+    'MagneticCandidateGraph',
     'MagneticFormFactor',
     'NoAbsorption',
     'Parameter',
@@ -421,6 +434,7 @@ __all__ = [
     'ValidationError',
     'VerbosityEnum',
     'WeightFraction',
+    'add_magnetic_candidates',
     'check_import_roundtrip',
     'download_all_tutorials',
     'download_data',
@@ -432,6 +446,11 @@ __all__ = [
     'load_collection',
     'log_level',
     'machine_report',
+    'magnetic_candidate_graph',
+    'magnetic_candidate_moments',
+    'magnetic_k_search',
+    'magnetic_mark_candidates',
+    'magnetic_unexplained_peaks',
     'parameter_table',
     'progress_report',
     'project_importers',
@@ -494,6 +513,19 @@ class SequentialFit:
     @reverse.setter
     def reverse(self, value: bool) -> None:
         self._project._sequential_reverse = value
+
+    @property
+    def parallel_fits(self) -> int:
+        """How many files a Sequential fit fits at once.
+
+        1 fits each file from the previous one; more fits them in batches of that size,
+        each batch starting from the previous batch's last file. Saved with the project.
+        """
+        return self._project._sequential_parallel_fits
+
+    @parallel_fits.setter
+    def parallel_fits(self, value: int) -> None:
+        self._project._sequential_parallel_fits = value
 
 
 class SequentialFitExtract:
@@ -655,34 +687,47 @@ class Analysis:
             return human_fit(
                 self._project, _FIT_VERBOSITY[verbosity], self._project.name, cancel=should_cancel
             )
-        if self._project.fitting_mode == 'sequential':
-            return self._project.fit_sequential(
-                on_iteration=on_iteration,
-                on_start=on_start,
-                on_scan_start=on_scan_start,
-                on_file_complete=on_file_complete,
-                should_cancel=should_cancel,
-            )
-        if self._project.fitting_mode == 'independent':
-            return self._project.fit_independent(
-                on_iteration=on_iteration,
-                on_start=on_start,
-                on_scan_start=on_scan_start,
-                on_file_complete=on_file_complete,
-                should_cancel=should_cancel,
-            )
-        if on_scan_start is not None or on_file_complete is not None:
-            raise ValueError(
-                'on_scan_start/on_file_complete are scan-mode subscribers - this project '
-                f"declares _fitting_mode.type '{self._project.fitting_mode}'"
-            )
-        if self._project.fitting_mode == 'joint':
-            return self._project.fit_joint(
+        # The cores for this fit's mode, held for the fit so another thread's fit does not
+        # change them; nothing unless --cores or the preference was given.
+        # Joint over a declared scan fits every pattern of the scan as one fit.
+        joint_scan = self._project.fitting_mode == 'joint' and self._project._scan_declared
+        with _cores_for_fit('parametric' if joint_scan else self._project.fitting_mode):
+            if self._project.fitting_mode == 'sequential':
+                return self._project.fit_sequential(
+                    on_iteration=on_iteration,
+                    on_start=on_start,
+                    on_scan_start=on_scan_start,
+                    on_file_complete=on_file_complete,
+                    should_cancel=should_cancel,
+                )
+            if self._project.fitting_mode == 'independent':
+                return self._project.fit_independent(
+                    on_iteration=on_iteration,
+                    on_start=on_start,
+                    on_scan_start=on_scan_start,
+                    on_file_complete=on_file_complete,
+                    should_cancel=should_cancel,
+                )
+            if joint_scan:
+                return self._project.fit_joint_scan(
+                    on_iteration=on_iteration,
+                    on_start=on_start,
+                    on_scan_start=on_scan_start,
+                    on_file_complete=on_file_complete,
+                    should_cancel=should_cancel,
+                )
+            if on_scan_start is not None or on_file_complete is not None:
+                raise ValueError(
+                    'on_scan_start/on_file_complete are scan-mode subscribers - this project '
+                    f"declares _fitting_mode.type '{self._project.fitting_mode}'"
+                )
+            if self._project.fitting_mode == 'joint':
+                return self._project.fit_joint(
+                    on_iteration=on_iteration, on_start=on_start, should_cancel=should_cancel
+                )
+            return self._project.fit(
                 on_iteration=on_iteration, on_start=on_start, should_cancel=should_cancel
             )
-        return self._project.fit(
-            on_iteration=on_iteration, on_start=on_start, should_cancel=should_cancel
-        )
 
     def calculate(self) -> None:
         # The model is the single source of truth — no grid/bank/cutoff/scattering argument

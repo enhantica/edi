@@ -50,7 +50,11 @@ def reachable(node, jobs, matrix, event='push', *, advisory=False):
         event,
         states=dict.fromkeys(jobs, 'success'),
         outputs={('inputs', 'run'): 'true', ('observer', 'outcome'): 'success'},
-        bindings={'runner.os': matrix.get('platform')},
+        bindings={
+            'runner.os': matrix.get('platform'),
+            'inputs.release': event == 'workflow_dispatch',
+            'needs.changes.outputs.full': 'true',
+        },
     ), f'The required workflow artifact or time-gate path must execute on {event}'
     continuation = node.get('continue-on-error', False)
     if isinstance(continuation, str):
@@ -359,7 +363,12 @@ def timing_evidence(workflow, root, *, slow=False, mutation=None):  # noqa: PLR0
 
     root.mkdir(parents=True, exist_ok=True)
     job = workflow['jobs']['system-time']
-    matrix = workflow['jobs']['system']['strategy']['matrix']['include']
+    matrix = [
+        row
+        for name in ('system', 'system-macos')
+        if name in workflow['jobs']
+        for row in workflow['jobs'][name]['strategy']['matrix']['include']
+    ]
     inventory = collections.Counter(row['platform'] for row in matrix)
     history = nightly_history()
     history['shards'] = {sha: dict(inventory) for sha in history['shards']}

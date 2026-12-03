@@ -116,18 +116,25 @@ NOT_MODEL = {
     'StructureGeometry': 'the computed structure categories, published whole',
     'WindowGeometry': 'a geometry computed for a view window',
     'IterationRecord': 'a fit report',
+    'ParametricIterate': 'a fit report',
+    'IteratePoint': 'one point of a parametric fit report',
     'WeightFraction': "a linked structure's weight fraction, derived from the model on each read",
     'DerivedQuantity': 'a derived value with its s.u., computed from the model on each read',
     'SphericalMoment': "a moment's spherical form, derived from the model on each read",
+    'IntensityCounts': 'the extracted intensity counts, derived from the model on each read',
     'FitPreamble': 'a fit report',
     'ScanFileRecord': 'a fit report',
     'Factors': 'a fit report',
     'ScanPreamble': 'a fit report',
+    'JointRoundScope': "a fit's progress hook, held while the fit runs, never stored",
     'BankMetric': 'a fit report',
     'FitResultBase': 'a fit report',
     'LeastSquaresFitResult': 'a fit report',
     'MagneticDescription': (
         "a structure's magnetic description held as written, one value crysta reads and writes"
+    ),
+    'MagneticNameProvenance': (
+        'which names of a magnetic description the program filled in, held with it, never saved'
     ),
     'PreparedPeakRestore': 'a peak family Undo, prepared before it is written',
     'PreparedAbsorptionRestore': 'an absorption family Undo, prepared before it is written',
@@ -138,6 +145,7 @@ NOT_MODEL = {
 }
 # Members of a model class that are not model storage, each with its reason.
 NOT_STORAGE = {
+    'ParametricFitStart::serial': "a pending scan edit's own number, in memory only: never saved",
     'Structure::geometry_source': 'what the stored geometry was computed from',
     'ExperimentBase::computed_source': 'what the computed categories were computed from',
     'ExperimentBase::carried_calculation': 'whether its file held calculated results',

@@ -120,6 +120,9 @@ void add_fields(std::vector<ReportRow>& rows, const std::vector<CategoryField>& 
 }
 
 std::string status_word(const FitResultRecord& result) {
+    if (result.stopping_rule == "best_state") {
+        return "Best state kept";
+    }
     if (result.exit_reason == "done") {
         return "Success";
     }
@@ -285,6 +288,8 @@ ScanTemplate scan_template_of(const Project& scan) {
         out.place = found->second;
     }
     std::vector<Edit::ScanValue> values;
+    // The template dataset's extracted intensities, as the app shows the dataset (edi ADR-0114 §6).
+    Edit::ScanIntensities intensities;
     if (index.error.empty()) {
         for (const ScanResultIndex::Row& row : index.rows) {
             if (row.offset >= 0) {
@@ -296,6 +301,7 @@ ScanTemplate scan_template_of(const Project& scan) {
         if (place != places.end() && index.rows[place->second].offset >= 0) {
             out.row = index.rows[place->second];
             const std::vector<std::string> cells = read_scan_row(scan, out.row->offset);
+            intensities = scan_point_intensities(out.project, cells.at(0), true);
             std::map<std::string, const ScanParameterColumns*> columns;
             for (const ScanParameterColumns& parameter : index.parameters) {
                 columns.emplace(parameter.name, &parameter);
@@ -323,7 +329,8 @@ ScanTemplate scan_template_of(const Project& scan) {
     }
     ExperimentBase& experiment = out.project.experiment();
     Edit::scan_view(out.project, experiment, std::move(values),
-                    read_scan_dataset(datasets.directory, file, experiment.effective_beam_mode()))();
+                    read_scan_dataset(datasets.directory, file, experiment.effective_beam_mode()),
+                    std::move(intensities))();
     return out;
 }
 
@@ -858,19 +865,34 @@ ReportExperiment experiment_of(const BraggPdExperiment& experiment, const std::s
     if (experiment.computed_current() && refln.size() > 0 && experiment.data.has_value()) {
         ReportCategory next = category("refln");
         const char* position_uid = experiment.data->two_theta.has_value() ? "refln.two_theta" : "refln.time_of_flight";
+        // A magnetic structure's |F_M⊥|² and total F² + |F_M⊥|² after F² calc, as the app's Reflections table shows
+        // them: crysta gives both only when some structure is magnetic (edi ADR-0078).
+        const bool magnetic =
+            refln.f_m_perp_squared_calc.size() == refln.size() && refln.f_squared_total_calc.size() == refln.size();
         next.table.columns = {header("refln.structure_id"),   header("refln.d_spacing"),
                               header("refln.sin_theta_over_lambda"), header("refln.index_h"),
                               header("refln.index_k"),        header("refln.index_l"),
-                              header("refln.f_calc"),         header("refln.f_squared_calc"),
-                              header(position_uid)};
+                              header("refln.f_calc"),         header("refln.f_squared_calc")};
+        if (magnetic) {
+            next.table.columns.push_back(header("refln.f_m_perp_squared_calc"));
+            next.table.columns.push_back(header("refln.f_squared_total_calc"));
+        }
+        next.table.columns.push_back(header(position_uid));
         for (std::size_t row = 0; row < refln.size(); ++row) {
-            next.table.rows.push_back(
-                {refln.structure_id[row], formatted("refln.d_spacing", refln.d_spacing[row]),
-                 formatted("refln.sin_theta_over_lambda", refln.sin_theta_over_lambda[row]),
-                 formatted("refln.index_h", refln.index_h[row]), formatted("refln.index_k", refln.index_k[row]),
-                 formatted("refln.index_l", refln.index_l[row]), formatted("refln.f_calc", refln.f_calc[row]),
-                 formatted("refln.f_squared_calc", refln.f_squared_calc[row]),
-                 formatted(position_uid, refln.position[row])});
+            std::vector<std::string> cells{refln.structure_id[row],
+                                           formatted("refln.d_spacing", refln.d_spacing[row]),
+                                           formatted("refln.sin_theta_over_lambda", refln.sin_theta_over_lambda[row]),
+                                           formatted("refln.index_h", refln.index_h[row]),
+                                           formatted("refln.index_k", refln.index_k[row]),
+                                           formatted("refln.index_l", refln.index_l[row]),
+                                           formatted("refln.f_calc", refln.f_calc[row]),
+                                           formatted("refln.f_squared_calc", refln.f_squared_calc[row])};
+            if (magnetic) {
+                cells.push_back(formatted("refln.f_m_perp_squared_calc", refln.f_m_perp_squared_calc[row]));
+                cells.push_back(formatted("refln.f_squared_total_calc", refln.f_squared_total_calc[row]));
+            }
+            cells.push_back(formatted(position_uid, refln.position[row]));
+            next.table.rows.push_back(std::move(cells));
         }
         out.categories.push_back(std::move(next));
     }
@@ -886,11 +908,12 @@ std::string stopping_text(const FitResultRecord& record) {
                        : rule == "no_accepted_step" ? "no step lowered χ² (not converged)"
                        : rule == "cancelled"        ? "cancelled"
                        : rule == "polish_resumes"   ? "the final polish kept lowering χ² (not converged)"
+                       : rule == "best_state"       ? "Le Bail cycles raised χ², lowest state kept (not converged)"
                        : rule == "rounding_floor"   ? "χ² at rounding level"
                        : rule == "stationary"       ? "stationary point"
                        : rule == "parameter_tolerance" ? "parameter step below tolerance"
                                                        : rule;
-    if (record.stopping_value && rule != "max_iterations" && rule != "polish_resumes") {
+    if (record.stopping_value && rule != "max_iterations" && rule != "polish_resumes" && rule != "best_state") {
         std::ostringstream value;
         value << std::setprecision(3) << *record.stopping_value;
         text += " (" + value.str() + ")";
@@ -1161,8 +1184,13 @@ std::string reliability_text(const Project& project, std::size_t experiment) {
     } else {
         factor("fit_result.prof_wr_factor", rwp, std::string());
     }
+    // A fit of several datasets has one χ² over all of them beside each dataset's own Rwp: named joint, so the two
+    // scopes read apart.
     if (const std::optional<double>& chi = project.fit_result.reduced_chi_square) {
-        parts.push_back(label("fit_result.reduced_chi_square") + " " + formatted("fit_result.reduced_chi_square", *chi));
+        const auto held = std::count_if(project.experiments.begin(), project.experiments.end(),
+                                        [](const auto& item) { return item->fit_share_held(); });
+        parts.push_back((held > 1 ? "joint " : "") + label("fit_result.reduced_chi_square") + " " +
+                        formatted("fit_result.reduced_chi_square", *chi));
     }
     std::string text;
     for (const std::string& part : parts) {

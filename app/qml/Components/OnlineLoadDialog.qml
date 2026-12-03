@@ -37,6 +37,7 @@ AppDialog {
     onClosed: dialog.search.cancelLoads()
 
     objectName: "onlineLoad"
+    tutorialAllowsEmptyArea: true
     // During a tutorial a press outside, such as the status bar's Next, keeps the dialog open: the tutorial's next step
     // is inside it. Escape still closes it.
     closePolicy: AppState.tutorialRunning ? Popup.CloseOnEscape : Popup.CloseOnEscape | Popup.CloseOnPressOutside
@@ -61,6 +62,24 @@ AppDialog {
     implicitWidth: contentWidth + leftPadding + rightPadding
     width: Math.min(implicitWidth, parent ? Math.floor(parent.width * 0.95) : implicitWidth)
     contentHeight: column.implicitHeight
+
+    property real tutorialSpaceAfterRows: 0
+
+    function makeTutorialSpace(target, space) {
+        if (!parent || height + space + spacing > parent.height - 2 * EaStyle.Sizes.fontPixelSize)
+            return false;
+        for (let item = target; item; item = item.parent) {
+            if (item === results) {
+                tutorialSpaceAfterRows = space;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    function clearTutorialSpace() {
+        tutorialSpaceAfterRows = 0;
+    }
 
     // Moves whenever the fields are rebuilt (a source change, the collection's values arriving), so each field reads
     // its options again.
@@ -232,9 +251,8 @@ AppDialog {
             if (!dialog.visible || dialog.project === null || project !== dialog.project)
                 return;
             dialog.close();
+            // The entries count as loaded only when the load the recipient starts with them ends with the data in.
             dialog.datasetsReady(files, target, origins);
-            for (const origin of origins)
-                AppState.onlineEntryLoaded("data", origin.id);
         }
         function onFileReady(kind, file, entry, project, target, newTarget) {
             if (!dialog.visible || dialog.project === null)
@@ -326,6 +344,11 @@ AppDialog {
         // the kind's third field; for experiments and data Technique and Instrument; then Search and Clear, each as wide
         // as a column, and the search's message.
         readonly property real cellWidth: (width - 2 * EaStyle.Sizes.fontPixelSize) / 3
+        Item {
+            width: column.width
+            height: AppState.tutorialSpaceFor("onlineFields")
+            visible: height > 0
+        }
         Row {
             spacing: EaStyle.Sizes.fontPixelSize
             EaElements.ComboBox {
@@ -442,6 +465,12 @@ AppDialog {
             }
         }
 
+        Item {
+            width: column.width
+            height: AppState.tutorialSpaceFor("onlineResults")
+            visible: height > 0
+        }
+
         // The count above the table, for every search (the owner, 2026-11-04).
         EaElements.Label {
             objectName: "onlineLoad.count"
@@ -455,9 +484,13 @@ AppDialog {
         DataTable {
             id: results
             objectName: "onlineLoad.results"
+            readonly property bool tutorialKeepClear: count > 0
             width: column.width
             maxRowCountShow: 8
             multiSelection: dialog.kind === "data"
+            // The row last clicked carries the marker, as every dialog table's; the rows ticked for loading keep their
+            // selection, several of them for measured data (edi ADR-0017 §11).
+            currentRow: currentIndex
             sourceModel: dialog.search.results
             defaultInfoText: dialog.search.searched ? qsTr("No entries") : qsTr("Search to list entries")
             readonly property bool structures: dialog.kind === "structure"
@@ -634,6 +667,12 @@ AppDialog {
                 text: qsTr("Retry")
                 onClicked: dialog.search.loadMore()
             }
+        }
+
+        Item {
+            width: column.width
+            height: dialog.tutorialSpaceAfterRows
+            visible: height > 0
         }
 
         // Close and Load, as the app's dialogs place their actions.

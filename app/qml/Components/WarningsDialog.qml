@@ -60,6 +60,7 @@ AppDialog {
 
         DataTable {
             id: table
+            clickMarksRow: true
 
             objectName: "warnings.list"
             anchors.fill: parent
@@ -131,6 +132,9 @@ AppDialog {
                     horizontalAlignment: Text.AlignHCenter
                     objectName: `warnings.dismiss.${row.index}`
                     anchors.verticalCenter: parent.verticalCenter
+                    // A one-line row's height, as in every other table, however tall the message wraps (owner record
+                    // 2026-11-29: the small square button).
+                    height: table.tableRowHeight
                     fontIcon: "minus-circle"
                     ToolTip.text: qsTr("Dismiss this message")
                     onClicked: ApplicationInfo.finishUiEvent(9, undefined)

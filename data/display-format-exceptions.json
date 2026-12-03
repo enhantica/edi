@@ -369,6 +369,11 @@
    "file": "app/src/web_files.cpp",
    "match": "QString::number(static_cast<double>(web_data_file_bytes) / 1e6, 'f', 0)",
    "reason": "a chosen file's size and the web app's bound in MB in the refusal of a file too large to read (ADR-0110), not a value of an item"
+  },
+  {
+   "file": "app/qml/Components/KVectorPopup.qml",
+   "match": "row.modelData.misfit.toFixed(2)",
+   "reason": "a ranked k's worst indexing misfit, a fraction of a reciprocal lattice step, which no item holds"
   }
  ],
  "names": [
@@ -391,6 +396,26 @@
    "file": "app/qml/Components/SingleCrystalChart.qml",
    "literal": "F",
    "reason": "the chart's plotted quantity, the structure-factor amplitude, not the observed threshold's basis option"
+  },
+  {
+   "file": "app/qml/Components/SingleCrystalChart.qml",
+   "literal": "F²",
+   "reason": "the chart's plotted quantity, the squared structure-factor amplitude, not a Le Bail or Pawley extracted intensity"
+  },
+  {
+   "file": "app/qml/Components/PatternChart.qml",
+   "literal": "F²",
+   "reason": "the single-crystal chart's plotted quantity, the squared structure-factor amplitude, not a Le Bail or Pawley extracted intensity"
+  },
+  {
+   "file": "app/src/demo_driver.cpp",
+   "literal": "F²",
+   "reason": "the demo choosing the single-crystal chart's plotted quantity, not a Le Bail or Pawley extracted intensity"
+  },
+  {
+   "file": "app/qml/Components/AppPreferencesDialog.qml",
+   "literal": "Calculation",
+   "reason": "the Performance tab's group of this computer's calculation threads, not a structure's calculation method"
   },
   {
    "file": "app/qml/Components/StructureToolbar.qml",
@@ -603,16 +628,6 @@
    "reason": "the ADP type token a site declares, not the expanded-site U iso column name"
   },
   {
-   "file": "app/qml/Components/AppPreferencesDialog.qml",
-   "literal": "Auto",
-   "reason": "the engine thread count chosen by the machine, not the background estimate's auto choice"
-  },
-  {
-   "file": "app/qml/Components/PerformanceGroup.qml",
-   "literal": "Auto",
-   "reason": "the engine thread count chosen by the machine, not the background estimate's auto choice"
-  },
-  {
    "file": "core/src/report_json.cpp",
    "literal": "All",
    "reason": "the exported structure view's atoms choice, named as the app's Structure toolbar names it: a view setting, not a dictionary option"
@@ -761,6 +776,16 @@
    "file": "app/src/demo_driver.cpp",
    "literal": "f rand",
    "reason": "the layout check's list of symbols that need no capital"
+  },
+  {
+   "file": "app/qml/Pages/Structure/MagneticPopup.qml",
+   "literal": "All",
+   "reason": "the levels box's choice to show every level of magnetic groups, not the structure view's atoms option"
+  },
+  {
+   "file": "app/qml/Pages/Structure/MagneticSubgroupGraph.qml",
+   "literal": "type",
+   "reason": "the word before a magnetic group's type (I to IV) on its card, not an item label"
   }
  ]
 }

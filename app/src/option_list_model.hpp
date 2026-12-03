@@ -27,11 +27,13 @@ class OptionListModel : public QAbstractListModel {
     explicit OptionListModel(QObject* parent = nullptr);
 
     // Replace the options; the first is the default unless `default_token` names another, and
-    // `labels`, when given, is what the combo shows for each token in order.
+    // `labels`, when given, is what the combo shows for each token in order, `short_forms` what a box too narrow for
+    // the label shows (empty: none).
     void setOptions(const std::vector<std::string>& tokens, const std::string& default_token = {},
-                    const std::vector<std::string>& labels = {});
+                    const std::vector<std::string>& labels = {}, const std::vector<std::string>& short_forms = {});
     // The same for a selector of the `.edi` item `uid` (`peak.type`): each option shows its name from crysta's
-    // dictionary (edi ADR-0051), the token itself where the dictionary has none.
+    // dictionary (edi ADR-0051), the token itself where the dictionary has none, and its short form from the label
+    // registry (`uid=token`).
     void setItemOptions(const std::string& uid, const std::vector<std::string>& tokens,
                         const std::string& default_token = {});
     // The options the other choices rule out; every option is enabled otherwise.
@@ -41,6 +43,14 @@ class OptionListModel : public QAbstractListModel {
     quint64 revision() const { return revision_; }
     Q_INVOKABLE int indexOf(const QString& token) const { return static_cast<int>(tokens_.indexOf(token)); }
     Q_INVOKABLE QString tokenAt(int row) const { return row >= 0 && row < tokens_.size() ? tokens_.at(row) : QString(); }
+    // The short form of `token`'s label, empty where it has none or the token is not an option. The selector reads it
+    // here, so a token that is not one dictionary option (the stop rules' pair) never reaches the dictionary.
+    Q_INVOKABLE QString shortForm(const QString& token) const { return short_forms_.value(indexOf(token)); }
+    // What the selector shows for `token`, the token itself where it is not an option (a read-only value as text).
+    Q_INVOKABLE QString labelOf(const QString& token) const {
+        const int row = indexOf(token);
+        return row >= 0 && row < labels_.size() && !labels_.at(row).isEmpty() ? labels_.at(row) : token;
+    }
 
     int rowCount(const QModelIndex& parent = QModelIndex()) const override;
     QVariant data(const QModelIndex& index, int role) const override;
@@ -53,6 +63,7 @@ class OptionListModel : public QAbstractListModel {
    private:
     QStringList tokens_;
     QStringList labels_;
+    QStringList short_forms_;
     QString default_token_;
     QStringList disabled_;
     quint64 revision_ = 0;

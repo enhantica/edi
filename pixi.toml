@@ -25,7 +25,7 @@ PYTHONUTF8 = "1"
 # The crysta commit edi builds (edi ADR-0083): its CI packs that commit's SDK once per platform
 # (.github/workflows/crysta-sdk.yml) and every job and product uses it. `pixi run crysta-sdk-pin <sha>`
 # moves it.
-CRYSTA_COMMIT = "6d034df6fa3683b38fd5cc5209a3b849277fab30"
+CRYSTA_COMMIT = "c8258238eccd310f9a64bac9d85bcce61752cb76"
 # ONE ruff cache, outside every source and test tree. Same class as crysta's: ruff writes
 # `.ruff_cache` into the directory it is invoked from, and a stray cache can keep a RETIRED
 # directory alive after its tracked files are gone, tripping a layout gate on a folder that
@@ -296,6 +296,9 @@ app-bank-frames = { cmd = ["python", "tools/ci/latency_bank.py", "--run-app"], d
 app-lint = { cmd = ["bash", "tools/ci/app-lint.sh"], depends-on = [{ task = "app-build", environment = "app" }] }
 app-format-check = { cmd = ["bash", "tools/ci/app-format-check.sh"], depends-on = [{ task = "app-build", environment = "app" }] }
 app-format = { cmd = ["bash", "tools/ci/app-format-check.sh", "--apply"] }
+# The app's documentation walkthroughs replayed fast, real input and no images, each with its estimated learner time
+# (edi ADR-0060, fast replay); a walkthrough that does not finish fails the task.
+docs-replay = { cmd = ["python", "tools/docs/replay_plans.py", "build/docs-replay"], depends-on = [{ task = "app-build", environment = "app" }] }
 # The UI test: the demo's page images against the one committed set, by SSIM; `app-ui-bless` replaces
 # the set with the last run (a reviewed act — commit it with the reason).
 app-ui-test = { cmd = ["bash", "tools/ci/app-ui-test.sh"], depends-on = [{ task = "app-build", environment = "app" }] }
@@ -320,7 +323,7 @@ wasm-build = { cmd = ["bash", "tools/ci/wasm-build.sh"], depends-on = [{ task = 
 # environment (so the default environment stays Qt-free).
 # Without app-test and app-ui-test while the owner has them disabled (re-enabling is a revert); `pixi run
 # -e app app-test`, `app-ui-test` and `app-ui-bless` still run by hand.
-app-gates = { depends-on = ["app-test-scan-lines", "app-test-scan-refresh", { task = "app-build", environment = "app" }, "app-lint", "app-format-check"] }
+app-gates = { depends-on = ["app-test-scan-lines", "app-test-scan-refresh", { task = "app-build", environment = "app" }, { task = "display-glyphs-check", environment = "default" }, "app-lint", "app-format-check"] }
 
 # The C++ static checks (edi ADR-0093): clang-tidy at one version on every platform, the version crysta's code-quality
 # rules pin, and cppcheck. They read the compile commands of the app's build tree (build/app), so this environment
@@ -531,12 +534,15 @@ entity-path-check = { cmd = ["python", "tools/checks/entity_path_convention.py"]
 # ADR-0018: every category has its schema, and the committed census is the generated one —
 # in verify-quick, verify-full and the CI lint job's static policy step.
 category-census-check = { cmd = ["python", "tools/checks/category_census.py"] }
+parameter-links-check = { cmd = ["python", "tools/checks/parameter_links.py"] }
 # ADR-0104: every visible label has a registry row, and the rows match their sources, crysta's dictionary among them,
 # which core-build fetches at the pinned commit — in verify-quick, verify-full and CI's checks after the native build.
 label-registry-check = { cmd = "python tools/checks/label_registry.py && python tools/data/build_labels.py --check", depends-on = ["core-build"] }
 # ADR-0051: every name and number a surface shows comes from crysta's dictionary through the display bridge. It reads
 # the dictionary from the pinned crysta source, which core-build fetches.
 display-sources-check = { cmd = ["python", "tools/checks/display_sources.py"], depends-on = ["core-build"] }
+# ADR-0033: check authored app text against the font files and dictionary used by the build.
+display-glyphs-check = { cmd = ["python", "tools/checks/display_glyphs.py", "--check"], depends-on = ["core-build", { task = "app-build", environment = "app" }] }
 # The declared tutorial execution-exclusion gate (edi half).
 tutorial-exclusions = { cmd = ["python", "tools/checks/tutorial_execution_exclusions.py"] }
 # Tutorials name every parameter plainly: no getattr/setattr, no loops over written-out names.
@@ -598,6 +604,7 @@ app-verify = { depends-on = [
     { task = "app-test-scan-lines", environment = "app" },
     { task = "app-test-scan-save", environment = "app" },
     "core-build",
+    "display-glyphs-check",
     { task = "app-lint", environment = "app" },
     { task = "app-format-check", environment = "app" },
     "group-app",
@@ -613,6 +620,8 @@ docs-build = "mkdocs build --strict"
 # the notebooks; a failing cell fails the task. site-build converts the run notebooks to pages and
 # refuses one without outputs, so CI runs this first (owner, 2026-11-08).
 notebooks-run = { cmd = ["python", "website/run_notebooks.py"], depends-on = ["core-build"] }
+# The lessons' notebooks of sections 1-5, written from their records (edi ADR-0119) and run the same way.
+lessons-run = { cmd = ["python", "website/run_notebooks.py", "--lessons"], depends-on = ["core-build"] }
 # The same against a local crysta checkout, built as app-with-crysta builds it, for development only
 # (`pixi run notebooks-run-with-crysta ../crysta`; docs/dev/local-crysta.md).
 notebooks-run-with-crysta = { cmd = ["bash", "tools/dev/notebooks-with-crysta.sh"] }

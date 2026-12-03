@@ -320,7 +320,7 @@ def test_component_identity_and_original_checksums_are_verified(tmp_path, damage
     app = 'org.easydiffraction.app'
     assistant = app + '.assistant'
     archive_damage = {app: 'archive', assistant: 'assistant_archive'}
-    for name in (app, assistant, app + '.voice'):
+    for name in (app, assistant, app + '.claude', app + '.copilot', app + '.voice'):
         if name == assistant and damage == 'missing':
             continue
         component = tmp_path / name
@@ -365,7 +365,12 @@ def test_component_identity_and_original_checksums_are_verified(tmp_path, damage
         with pytest.raises(ValueError, match='does not match'):
             PROMOTE.validate_repository(tmp_path, '2026.11.0')
     else:
-        with pytest.raises(ValueError, match=r'checksum|match|declarations'):
+        reason = {
+            'archive': 'archive checksum differs',
+            'assistant_archive': 'archive checksum differs',
+            'declaration': 'without declarations',
+        }.get(damage, 'does not match the qualified release')
+        with pytest.raises(ValueError, match=reason):
             PROMOTE.validate_repository(tmp_path, '2026.11.0')
 
 
@@ -378,7 +383,11 @@ def component_repository(folder, *, channel):
         'org.easydiffraction.app.maintenancetool',
     )
     if channel == 'stable':
-        names += ('org.easydiffraction.app.voice',)
+        names += (
+            'org.easydiffraction.app.claude',
+            'org.easydiffraction.app.copilot',
+            'org.easydiffraction.app.voice',
+        )
     for name in names:
         component = folder / name
         component.mkdir(parents=True)

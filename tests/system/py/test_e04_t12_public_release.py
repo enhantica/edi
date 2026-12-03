@@ -582,7 +582,7 @@ def private_credential_step(step):
 
 
 def public_token_findings(documents):
-    from tests.fixtures.e09_t75_workflow import resolve_runner_matrix  # noqa: PLC0415
+    from tests.fixtures.e09_t75_workflow import ci_route, resolve_runner_matrix  # noqa: PLC0415
 
     targets = dict(documents)
     allowed = {
@@ -611,7 +611,15 @@ def public_token_findings(documents):
                 ):
                     findings.append(filename + ':' + name + ':unreviewed reusable workflow')
                 continue
-            runners = runner_values(resolve_runner_matrix(job, doc['jobs'].get('plan')))
+            outputs = ci_route(doc['jobs'], 'push')['bindings']
+            runners = runner_values(
+                resolve_runner_matrix(
+                    job,
+                    doc['jobs'].get('plan'),
+                    resolver=doc['jobs'].get('resolve'),
+                    bindings={**outputs, 'inputs.linux-only': False},
+                )
+            )
             hosted = all(
                 re.fullmatch(r'(?:ubuntu|macos|windows)-(?:latest|\d[\w.-]*)', r) for r in runners
             )
@@ -1387,12 +1395,15 @@ def pages_route_boundary(doc, route, tmp_path):
         ref = ('refs/tags/' if selected.startswith('v') else 'refs/heads/') + selected
 
     build, publish = jobs[component], jobs['publish-' + component]
-    assert build.get('needs') in ('crysta-sdk', ['crysta-sdk']) and active(
-        jobs['crysta-sdk'], event, ref
-    ), 'Each real publication route reaches and waits for its pinned SDK producer'
-    assert active(build, event, ref, states={'crysta-sdk': 'success'}, component=component), (
-        'The real stable-tag or configured-preview event reaches its component producer'
-    )
+    assert set(build.get('needs', ())) == {'pin', 'crysta-sdk'} and active(
+        jobs['crysta-sdk'], event, ref, states={'pin': 'success'}
+    ), 'Each real publication route waits for resolution and its pinned SDK producer'
+    assert active(
+        build, event, ref, states={'pin': 'success', 'crysta-sdk': 'success'}, component=component
+    ), 'The real stable-tag or configured-preview event reaches its component producer'
+    assert not active(
+        build, event, ref, states={'pin': 'success', 'crysta-sdk': 'failure'}, component=component
+    ), 'The publishing route cannot build a component after SDK production fails'
     assert publish['needs'] in (component, [component]) and active(
         publish, event, ref, states={component: 'success'}, component=component
     ), 'The real publication route waits for and reaches its own successful component artifact'
@@ -1402,24 +1413,32 @@ def pages_route_boundary(doc, route, tmp_path):
     assert environment == 'public-site', (
         'Stable-tag and configured-preview routes reach the reviewed public-site environment'
     )
-    for toolchain_hit in ('false', 'true') if component == 'wasm' else ('false',):
+    for toolchain_hit, native_run in (
+        (('false', ''), ('true', '')) if component == 'wasm' else (('false', ''), ('false', '412'))
+    ):
         results = {}
         for step in [*build['steps'], *publish['steps']]:
             is_toolchain_save = (
                 step.get('uses') == 'actions/cache/save@v4'
                 and step.get('with', {}).get('key') == '${{ steps.wasm-cache.outputs.toolchain }}'
             )
+            is_native_restore = step.get('uses') == './.github/actions/edi-native'
             enabled = active(
                 step,
                 event,
                 ref,
                 outputs=results,
                 component=component,
-                bindings={'steps.wasm-cache.outputs.toolchain-hit': toolchain_hit},
+                bindings={
+                    'steps.wasm-cache.outputs.toolchain-hit': toolchain_hit,
+                    'steps.native.outputs.run-id': native_run,
+                },
             )
-            expected = not is_toolchain_save or toolchain_hit == 'false'
+            expected = (not is_toolchain_save or toolchain_hit == 'false') and (
+                not is_native_restore or bool(native_run)
+            )
             assert enabled == expected and not step.get('continue-on-error'), (
-                'All publication steps execute on the actual ref; only a warm toolchain save skips'
+                'Publication requires all steps except the toolchain save and native restore'
             )
             if 'id' in step:
                 results[step['id'], 'outcome'] = 'success'

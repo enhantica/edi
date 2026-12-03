@@ -8,6 +8,10 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+  actions: read
+
 jobs:
   # The crysta commit this run builds and tests: pixi.toml's pin, read once and passed on (edi ADR-0083).
   pin:
@@ -19,16 +23,17 @@ jobs:
       - id: pin
         run: bash tools/ci/crysta-source.sh
 
-  # The crysta SDK, built once per crysta commit (edi ADR-0083).
+  # The crysta SDK, built once per crysta commit (edi ADR-0083): Linux's alone, which the coverage job needs.
   crysta-sdk:
     needs: pin
     uses: ./.github/workflows/crysta-sdk.yml
     secrets: inherit
     with:
       crysta-sha: ${{ needs.pin.outputs.sha }}
+      linux-only: true
 
   coverage:
-    needs: crysta-sdk
+    needs: [pin, crysta-sdk]
     name: unit coverage, both languages (Linux)
     if: github.event_name == 'workflow_dispatch'
     environment: crysta-sdk
@@ -43,11 +48,11 @@ jobs:
       - uses: ./.github/actions/setup-pixi
       - uses: ./.github/actions/crysta-sdk
         with:
-          platform: ${{ runner.os == 'macOS' && 'osx-arm64' || 'linux-64' }}
+          platform: linux-64
       - name: crysta's source, whose lines no later step prints or stores
         uses: ./.github/actions/crysta-source
         with:
-          sha: ${{ needs.crysta-sdk.outputs.sha }}
+          sha: ${{ needs.pin.outputs.sha }}
           app-id: ${{ vars.ENHANTICA_APP_ID }}
           private-key: ${{ secrets.CRYSTA_READ_KEY }}
       - name: C++ unit coverage (clang -O0 + LLVM source-based)

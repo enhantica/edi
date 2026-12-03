@@ -29,7 +29,7 @@ SETUP_PIXI = './.github/actions/setup-pixi'
 # The steps of the actions everything here relies on, as reviewed: `--digests` prints them.
 REVIEWED = {
     SOURCE: '080fe142cc468648981e6ad58148d72b9eb8af40cd7549da4de0b637c75a10b0',
-    STORE: '05b4c58e0eac79e613bc94a9fbab5a7863d29549d196ff9c6b7206d340eaa11f',
+    STORE: 'e7d76e7ad51e15df6d83c4089131e3a12e5c805a42b25e8e6806060c5c07276e',
     SETUP_PIXI: '3bdf6a55edec85f8bfb25d5d8216f92ad04760d075561885ba67c1135274eaad',
 }
 # Scripts that may run beside the source without the output filter: setup-pixi reads the pin of
@@ -68,6 +68,20 @@ PUBLISHERS = {
             'build/installer/pages/pages\nbuild/installer/pages/*.log',
         )
     },
+    'installers.yml/macos-test-build-assessment': {
+        (
+            'artifact',
+            'macos-test-build-assessment-${{ github.run_attempt }}',
+            'macos-test-build-assessment/',
+        )
+    },
+    'installers.yml/macos-test-build-round-trip': {
+        (
+            'artifact',
+            'macos-test-build-evidence-${{ github.run_attempt }}',
+            'macos-test-build-evidence/',
+        )
+    },
     'installers.yml/qualify-release': {
         ('artifact', 'qualified-release-plan-${{ github.run_attempt }}', 'release-plan')
     },
@@ -87,38 +101,50 @@ APP = {
     ),
     'build/tutorial-transactions': 'edi-observer-',
 }
-# The static-check parts only read the app's compiler cache.
-STATIC = {'~/.cache/edi-ccache': 'ccache2-app-'}
 # The nightly watchdog's scan archive: downloaded from edi-data, never built on the runner.
 SCAN_ARCHIVE = {'${{ runner.temp }}/scan-archive/44k.zip': 'edi-scan-archive-'}
 WASM = {'~/.cache/edi-ccache': 'ccache2-wasm-', '~/.cache/edi-wasm': 'edi-wasm2-'}
+WINDOWS_APP = {'build/edi-windows-app-artifact': 'edi-app-windows-'}
 DURATIONS = {'build/test-durations.json': 'test-durations-'}
 CRYSTA = {'${{ runner.temp }}/crysta-ccache': 'ccache2-crysta-checks-'}
 CRYSTA_PYTHON_FULL = {'${{ runner.temp }}/crysta-ccache': 'ccache2-crysta-python-full-'}
 CACHES = {
-    **dict.fromkeys(
-        [
-            f'ci.yml/{job}'
-            for job in ('native', 'audit', 'core', 'notebooks', 'cli-python', 'docs')
-        ],
-        CORE,
-    ),
+    **dict.fromkeys([f'ci.yml/{job}' for job in ('audit', 'notebooks', 'docs')], CORE),
+    # Windows keeps the app for the case shard and the compiler cache for the next build.
+    'ci.yml/build-windows': {
+        **CORE,
+        **WINDOWS_APP,
+        '${{ runner.temp }}/edi-ccache': 'ccache2-app-windows-',
+    },
+    'ci.yml/test-windows': WINDOWS_APP,
     'ci.yml/system': {
         **CORE,
         **DURATIONS,
         **{path: key for path, key in APP.items() if not key.startswith('ccache2-')},
     },
+    'ci.yml/system-macos': {
+        **CORE,
+        **DURATIONS,
+        **{path: key for path, key in APP.items() if not key.startswith('ccache2-')},
+    },
     'ci.yml/system-durations': DURATIONS,
+    # Each platform's build, its test shards and its static parts (ADR-0121).
     **dict.fromkeys(
-        [f'ci.yml/{job}' for job in ('app', 'app-macos', 'app-windows')], APP | SCAN_ARCHIVE
+        [
+            f'ci.yml/{stage}-{job}'
+            for stage in ('build', 'test', 'static')
+            for job in ('linux', 'macos')
+        ],
+        APP | SCAN_ARCHIVE,
     ),
-    **dict.fromkeys(['ci.yml/static-linux', 'ci.yml/static-macos'], STATIC),
     'ci.yml/app-wasm': WASM,
     'pages.yml/wasm': WASM,
     'crysta-sdk.yml/build': {
-        'crysta-sdk-archives': 'crysta-sdk-v4-',
+        'crysta-sdk-archives': 'crysta-sdk-v5-',
         '${{ runner.temp }}/crysta-ccache': 'ccache2-crysta-sdk-',
     },
+    # It restores the cached SDKs, saved across systems, to hand them on without a platform runner.
+    'crysta-sdk.yml/resolve': {'crysta-sdk-archives': 'crysta-sdk-v5-'},
     'installers.yml/installers': {'${{ runner.temp }}/edi-ccache': 'ccache2-installer-'},
     **dict.fromkeys(
         [
@@ -127,7 +153,6 @@ CACHES = {
                 'checks',
                 'tidy',
                 'python',
-                'audit',
                 'edi-verification',
                 'cpp-full',
                 'full-macos',
@@ -155,7 +180,10 @@ RUNS = {
     'release': re.compile(
         r'publish_assets\.py\b[^\n]*--folder +(?P<folder>[^\s"]+)'
         r'|preview_draft\.py\b[\s\S]*?(?P<drafts>preview-delivery)/'
-        r'|\bgh release (?:create|upload)\b|uploads\.github\.com'
+        # gh release create or upload, and the folder whose every file it attaches (folder/*).
+        r'|\bgh release (?:create|upload)\b'
+        r'(?:[^\n]*?\s(?P<assets>[\w.-]+(?:/[\w.-]+)*)/\*(?=\s|$))?'
+        r'|uploads\.github\.com'
     ),
     'summary': re.compile(r'GITHUB_STEP_SUMMARY'),
 }

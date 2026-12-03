@@ -7,9 +7,10 @@ name: crysta
 # (tools/ci/crysta_findings.py).
 # Nothing a job stores holds the source (.github/actions/store).
 #
-# `set` names the rows to run: round (every crysta round of a pull request), final (the round
-# before crysta merges), main (a push to main that moved the pin), night, coverage, wheels, and
-# probe, which runs every row once to measure hosted runners.
+# `set` names the rows to run: round (every crysta round of a pull request, and a dispatch such as a
+# dev run), final (the round before crysta merges), main (a push to main that moved the pin), night,
+# release (the release run's full matrix, as the night), coverage, wheels, and probe, which runs every
+# row once to measure hosted runners. crysta's nightly group runs at night and in the release run.
 
 on:
   workflow_call:
@@ -28,9 +29,15 @@ on:
         required: false
         type: boolean
         default: false
+      linux-only:
+        description: A task's pull request into dev, which runs the Linux checks alone (ADR-0115)
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   plan:
@@ -40,6 +47,8 @@ jobs:
       skip: ${{ steps.plan.outputs.skip }}
       probe: ${{ steps.plan.outputs.probe }}
       performance: ${{ steps.plan.outputs.performance }}
+      python_full: ${{ steps.plan.outputs.python_full }}
+      python_shards: ${{ steps.plan.outputs.python_shards }}
       edi: ${{ steps.plan.outputs.edi }}
       pr: ${{ steps.plan.outputs.pr }}
     steps:
@@ -70,24 +79,27 @@ jobs:
           EDI: ${{ github.event.pull_request.head.sha || github.sha }}
           PR: ${{ github.event.pull_request.number }}
           FINAL: ${{ steps.final.outputs.final }}
+          BASE_REF: ${{ github.base_ref }}
           INPUTS_CHANGED: ${{ steps.inputs.outputs.run }}
           SCHEDULE: ${{ github.event.schedule }}
-          # The first round of this workflow measures every row on hosted runners before the
-          # cadence is fixed.
-          PROBE: 'true'
+          LINUX_ONLY: ${{ inputs.linux-only }}
         run: |
           set -euo pipefail
           [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "crysta-sha must be a full 40-hex commit, not '$SHA'" >&2; exit 1; }
-          if [ -n "$SET" ]; then
+          # `probe` (every row once, to measure hosted runners) runs only when a caller names it.
+          if [ "$LINUX_ONLY" = true ]; then
+            set_=round  # a task's pull request into dev: the round rows, on Linux (ADR-0115)
+          elif [ -n "$SET" ]; then
             set_="$SET"
-          elif [ "$PROBE" = true ]; then
-            set_=probe
           else
             case "$EVENT" in
-              pull_request) if [ "$FINAL" = true ]; then set_=final; else set_=round; fi ;;
+              # A pull request into main is the release from dev: the full set the release guard proves.
+              pull_request) if [ "$FINAL" = true ] || [ "$BASE_REF" = main ]; then set_=final; else set_=round; fi ;;
               push) set_=main ;;
               # The Sunday run beside the daily one is edi's weekly round; crysta's night is the daily one.
               schedule) if [ "$SCHEDULE" = '15 2 * * 0' ]; then set_=none; else set_=night; fi ;;
+              # A dispatch, a dev run included, takes a pull request's scope; `release` is asked for by name.
+              workflow_dispatch) set_=round ;;
               *) set_=night ;;
             esac
           fi
@@ -96,32 +108,40 @@ jobs:
           if [ "$INPUTS_CHANGED" = false ] && { [ "$set_" = round ] || [ "$set_" = main ]; }; then skip=true; fi
           # `seeded` is not a job: it runs the seeded series, which crysta runs at night only.
           case "$set_" in
-            round) rows='checks tidy python audit edi-verification' ;;
-            final) rows='checks tidy python-full audit edi-verification cpp-full full-macos cppcheck asan release performance' ;;
-            main) rows='checks tidy audit' ;;
-            night) rows='checks tidy python-full audit cpp-full full-macos cppcheck asan release performance coverage seeded' ;;
+            round) rows='checks tidy python edi-verification' ;;
+            final) rows='checks tidy python-full edi-verification cpp-full full-macos cppcheck asan release performance' ;;
+            main) rows='checks tidy python-full cpp-full full-macos cppcheck asan release performance coverage' ;;
+            night | release) rows='checks tidy python-full cpp-full full-macos cppcheck asan release performance coverage seeded' ;;
             coverage) rows='coverage' ;;
             wheels) rows='wheels' ;;
-            probe) rows='checks tidy python python-full audit edi-verification cpp-full full-macos cppcheck asan release performance coverage wheels seeded' ;;
+            probe) rows='checks tidy python python-full edi-verification cpp-full full-macos cppcheck asan release performance coverage wheels seeded' ;;
             none) rows='' ;;
             *) echo "unknown set '$set_'" >&2; exit 1 ;;
           esac
           if [ "$set_" = probe ]; then
             # Ten A/A runs on ten Linux runners; macOS performance runs on main and at night only.
             performance='[{"platform":"Linux","runner":"ubuntu-24.04","part":"1"},{"platform":"Linux","runner":"ubuntu-24.04","part":"2"},{"platform":"Linux","runner":"ubuntu-24.04","part":"3"},{"platform":"Linux","runner":"ubuntu-24.04","part":"4"},{"platform":"Linux","runner":"ubuntu-24.04","part":"5"},{"platform":"Linux","runner":"ubuntu-24.04","part":"6"},{"platform":"Linux","runner":"ubuntu-24.04","part":"7"},{"platform":"Linux","runner":"ubuntu-24.04","part":"8"},{"platform":"Linux","runner":"ubuntu-24.04","part":"9"},{"platform":"Linux","runner":"ubuntu-24.04","part":"10"}]'
-          elif [ "$set_" = night ] || [ "$set_" = main ]; then
+          elif [ "$set_" = night ] || [ "$set_" = main ] || [ "$set_" = release ]; then
             performance='[{"platform":"Linux","runner":"ubuntu-24.04","part":""},{"platform":"macOS","runner":"macos-15","part":""}]'
           else
             # As crysta's own CI: macOS performance on main and at night, not on pull requests.
             performance='[{"platform":"Linux","runner":"ubuntu-24.04","part":""}]'
           fi
+          # crysta's nightly group runs at night and in the release run only; elsewhere the full tier is its other files.
+          others='{"group":"others","select":"!nightly","part":"1/2","skip":"--skip web-parallel-observers --skip web-simd-witness"},{"group":"others","select":"!nightly","part":"2/2","skip":"--skip web-parallel-observers --skip web-simd-witness"}'
+          nightly='{"group":"nightly","select":"nightly","part":"1/4"},{"group":"nightly","select":"nightly","part":"2/4"},{"group":"nightly","select":"nightly","part":"3/4"},{"group":"nightly","select":"nightly","part":"4/4"}'
+          case "$set_" in night | release | probe) python_full="[$nightly,$others]" ;; *) python_full="[$others]" ;; esac
           json=$(python3 -c 'import json, sys; print(json.dumps(sys.argv[1].split()))' "$rows")
+          # The Linux shard count of the one committed table (ADR-0121).
+          python_shards=$(python3 -c 'import json; n = json.load(open("tools/ci/ci-shards.json"))["shards"]["Linux"]; print(json.dumps([f"{k}/{n}" for k in range(1, n + 1)]))')
           echo "crysta rows ($set_): ${rows:-none}; inputs changed: $INPUTS_CHANGED"
           {
             echo "rows=$json"
             echo "skip=$skip"
             echo "probe=$([ "$set_" = probe ] && echo true || echo false)"
             echo "performance=$performance"
+            echo "python_full=$python_full"
+            echo "python_shards=$python_shards"
             echo "edi=$EDI"
             echo "pr=$PR"
           } >> "$GITHUB_OUTPUT"
@@ -134,15 +154,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - platform: Linux
-            runner: ubuntu-24.04
-            sdk: linux-64
-            environments: cpp-ci lint lint-docs-ci
-          - platform: macOS
-            runner: macos-15
-            sdk: osx-arm64
-            environments: cpp-ci lint
+        include: ${{ fromJSON(inputs.linux-only && '[{"platform":"Linux","runner":"ubuntu-24.04","sdk":"linux-64","environments":"cpp-ci lint lint-docs-ci"}]' || '[{"platform":"Linux","runner":"ubuntu-24.04","sdk":"linux-64","environments":"cpp-ci lint lint-docs-ci"},{"platform":"macOS","runner":"macos-15","sdk":"osx-arm64","environments":"cpp-ci lint"}]') }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 150
     defaults:
@@ -173,6 +185,11 @@ jobs:
         with:
           platform: ${{ matrix.sdk }}
           diagnostic: ${{ inputs.diagnostic && 'true' || 'false' }}
+      # The CI evidence reads one receipt per job that consumes the SDK.
+      - name: The SDK this job consumes
+        if: needs.plan.outputs.skip != 'true'
+        shell: bash
+        run: python3 tools/ci/crysta_sdk.py receipt --sha "$CRYSTA_SHA" --platform ${{ matrix.sdk }}
       - &source
         if: needs.plan.outputs.skip != 'true'
         name: crysta's source, whose lines no later step prints or stores
@@ -298,7 +315,7 @@ jobs:
           python3 "$GITHUB_WORKSPACE/tools/ci/crysta_findings.py" --root "$RUNNER_TEMP/crysta" run check "$RUNNER_TEMP/findings/dictionary_sync.log" -- \
             pixi run -e cpp-ci python tools/checks/dictionary_sync.py --check
       - name: Build C++ extension + CLI
-        if: needs.plan.outputs.skip != 'true'
+        if: ${{ needs.plan.outputs.skip != 'true' && (!cancelled()) }}
         env:
           SKBUILD_CMAKE_DEFINE: CRYSTA_REQUIRE_SIMD=ON
         run: |
@@ -367,6 +384,12 @@ jobs:
               pixi run -e cpp-ci "$task" || status=1
           done
           exit "$status"
+      - name: Runtime-manifest equality audit
+        if: ${{ needs.plan.outputs.skip != 'true' && (!cancelled() && matrix.platform == 'Linux') }}
+        run: |
+          cd "$RUNNER_TEMP/crysta"
+          python3 "$GITHUB_WORKSPACE/tools/ci/crysta_findings.py" --root "$RUNNER_TEMP/crysta" run check "$RUNNER_TEMP/findings/per-pr-audit.log" -- \
+            pixi run -e cpp-ci per-pr-audit
       - name: Python-surface coverage of the unit tier
         if: ${{ needs.plan.outputs.skip != 'true' && (!cancelled() && matrix.platform == 'Linux') }}
         run: |
@@ -413,12 +436,10 @@ jobs:
   tidy:
     needs: plan
     if: github.repository == 'enhantica/edi' && github.event.pull_request.head.repo.fork == false && contains(fromJSON(needs.plan.outputs.rows), 'tidy')
-    name: tidy · Linux · ${{ matrix.part }}
+    # One run over every file: run-clang-tidy takes all the runner's cores. In parts each runner
+    # spent most of its time installing and building, not checking.
+    name: tidy · Linux
     environment: crysta-sdk
-    strategy:
-      fail-fast: false
-      matrix:
-        part: [1/4, 2/4, 3/4, 4/4]
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     defaults:
@@ -460,19 +481,19 @@ jobs:
         if: needs.plan.outputs.skip != 'true'
         run: |
           cd "$RUNNER_TEMP/crysta"
-          pixi run -e cpp-ci python "$GITHUB_WORKSPACE/tools/ci/crysta_tidy_part.py" '${{ matrix.part }}' . --list
           python3 "$GITHUB_WORKSPACE/tools/ci/crysta_findings.py" --root "$RUNNER_TEMP/crysta" run clang-tidy "$RUNNER_TEMP/findings/tidy.log" -- \
-            pixi run -e lint python "$GITHUB_WORKSPACE/tools/ci/crysta_tidy_part.py" '${{ matrix.part }}' .
+            pixi run -e lint python "$GITHUB_WORKSPACE/tools/ci/crysta_tidy_part.py" 1/1 .
 
   python:
     needs: plan
     if: github.repository == 'enhantica/edi' && github.event.pull_request.head.repo.fork == false && contains(fromJSON(needs.plan.outputs.rows), 'python')
-    name: python · Linux · ${{ matrix.part }}
+    # Shards balanced by crysta's committed test times (tools/ci/crysta_pytest.py, ADR-0121).
+    name: python · Linux · ${{ matrix.shard }}
     environment: crysta-sdk
     strategy:
       fail-fast: false
       matrix:
-        part: [1/2, 2/2]
+        shard: ${{ fromJSON(needs.plan.outputs.python_shards) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     defaults:
@@ -518,7 +539,7 @@ jobs:
         if: needs.plan.outputs.skip != 'true'
         env:
           COVERAGE_CORE: sysmon
-          CRYSTA_PYTEST_PART: ${{ matrix.part }}
+          CRYSTA_PYTEST_SHARD: ${{ matrix.shard }}
           CRYSTA_PYTEST_RECORD: ${{ runner.temp }}/findings/pytest.jsonl
           # A failed test's message and traceback can quote crysta's tests or corpus. The temp root sits
           # outside /tmp/pytest-of-*, which a crysta workflow step its tests run empties.
@@ -539,13 +560,7 @@ jobs:
       # builds take most of a cold part, so the parts of the other files skip them, as crysta's
       # pull requests do.
       matrix:
-        include:
-          - {group: nightly, select: nightly, part: 1/4}
-          - {group: nightly, select: nightly, part: 2/4}
-          - {group: nightly, select: nightly, part: 3/4}
-          - {group: nightly, select: nightly, part: 4/4}
-          - {group: others, select: '!nightly', part: 1/2, skip: --skip web-parallel-observers --skip web-simd-witness}
-          - {group: others, select: '!nightly', part: 2/2, skip: --skip web-parallel-observers --skip web-simd-witness}
+        include: ${{ fromJSON(needs.plan.outputs.python_full) }}
     # Ubuntu 22.04, as crysta's own runners: its byte pins were taken with that release's C library.
     runs-on: ubuntu-22.04
     timeout-minutes: 180
@@ -624,34 +639,6 @@ jobs:
           path: ${{ runner.temp }}/crysta-ccache
           key: ccache2-crysta-python-full-${{ runner.os }}-${{ steps.ccache.outputs.lock }}-${{ inputs.crysta-sha }}-${{ github.run_id }}-${{ github.run_attempt }}
 
-  audit:
-    needs: plan
-    if: github.repository == 'enhantica/edi' && github.event.pull_request.head.repo.fork == false && contains(fromJSON(needs.plan.outputs.rows), 'audit')
-    name: audit
-    environment: crysta-sdk
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    defaults:
-      run:
-        shell: python3 tools/ci/public_log.py {0}
-    env:
-      CRYSTA_SHA: ${{ inputs.crysta-sha }}
-    steps:
-      - *marker
-      - *checkout
-      - *source
-      - *subject
-      - *pixi-cpp
-      - *install-cpp
-      - *ccache-env
-      - *ccache-restore
-      - name: Runtime-manifest equality audit
-        if: needs.plan.outputs.skip != 'true'
-        run: |
-          cd "$RUNNER_TEMP/crysta"
-          python3 "$GITHUB_WORKSPACE/tools/ci/crysta_findings.py" --root "$RUNNER_TEMP/crysta" run check "$RUNNER_TEMP/findings/per-pr-audit.log" -- \
-            pixi run -e cpp-ci per-pr-audit
-
   edi-verification:
     needs: plan
     if: github.repository == 'enhantica/edi' && github.event.pull_request.head.repo.fork == false && contains(fromJSON(needs.plan.outputs.rows), 'edi-verification')
@@ -680,6 +667,10 @@ jobs:
         with:
           platform: linux-64
           diagnostic: ${{ inputs.diagnostic && 'true' || 'false' }}
+      - name: The SDK this job consumes
+        if: needs.plan.outputs.skip != 'true'
+        shell: bash
+        run: python3 tools/ci/crysta_sdk.py receipt --sha "$CRYSTA_SHA" --platform linux-64
       - *source
       - *subject
       # This job runs edi's pixi and crysta's, and the A/B also crysta main's: the launcher runs the
@@ -705,7 +696,10 @@ jobs:
           DIAGNOSTIC: ${{ inputs.diagnostic }}
           EDI_READ_AUDIT_LOG: ${{ runner.temp }}/edi-reads.txt
           EDI_READ_AUDIT_ROOT: ${{ github.workspace }}
-          PYTEST_ADDOPTS: --tb=no -rN --disable-warnings
+          # Each test's id and outcome, never a failure's message, which can quote crysta's corpus.
+          # crysta's script passes -q, which cancels -v, so the summary names each failed test:
+          # with --tb=no it lists the id alone.
+          PYTEST_ADDOPTS: -v --tb=no -rfE --disable-warnings
         run: |
           export PYTHONPATH="$GITHUB_WORKSPACE/tools/ci/read-audit${PYTHONPATH:+:$PYTHONPATH}"
           if [ "$DIAGNOSTIC" = true ] || ! grep -q "^CRYSTA_COMMIT = \"$CRYSTA_SHA\"" pixi.toml; then

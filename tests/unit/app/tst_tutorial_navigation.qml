@@ -684,14 +684,13 @@ TestCase {
                     names.push(tab.objectName);
             verify(names.length > 0, "Every non-Home workflow page exposes main-view tabs to explain");
         } else {
-            for (const suffix of ["basic", "extras", "text", "tools", "settings"]) {
-                const name = "sideBar.tab." + suffix;
-                const tab = one(page, name);
+            const tabs = Render.descendants(page).filter(item =>
+                item.objectName.startsWith("sideBar.tab.") && item.visible && item.enabled);
+            for (const tab of tabs) {
                 if (data.kind === "sidebar") {
-                    if (tab.enabled)
-                        names.push(name);
-                } else if (tab.enabled) {
-                    Ui.click(test, Probe, app, name);
+                    names.push(tab.objectName);
+                } else {
+                    Ui.click(test, Probe, app, tab.objectName);
                     for (const group of Render.descendants(page))
                         if (group.objectName.startsWith("group.") && Ui.inPane(Ui.target(group)) && !names.includes(group.objectName))
                             names.push(group.objectName);
@@ -716,6 +715,14 @@ TestCase {
             finishPages();
             compare(app.appBarCentralTabs.currentIndex, pageIndex, "A tour step opens the workflow page it describes");
             const item = target(steps[index].target);
+            if (data.page === "experiment" && steps[index].target === "group.background_estimate") {
+                const earlier = steps.slice(0, index).filter(step =>
+                    step.page === "experiment" && step.target.startsWith("sideBar.tab."));
+                verify(earlier.length > 0 && earlier[earlier.length - 1].target === "sideBar.tab.tools",
+                    "The Interface tour introduces Experiment Tools before opening Background estimate");
+                verify(one(page, "sideBar.tab.tools").checked,
+                    "The Background estimate step visibly selects Experiment Tools");
+            }
             if (steps[index].target.includes(".tab.") && item.enabled)
                 verify(item.checked, "The tour actually opens the available tab it explains: " + steps[index].target);
             const anchor = Ui.target(item);
@@ -730,11 +737,11 @@ TestCase {
     function scripts() {
         const entries = JSON.parse(OnboardingProbe.sourceText("app/tutorials/manifest.json")).tutorials.filter(entry => !["simulation", "fitting"].includes(entry.id));
         for (const entry of entries) {
-            if (!entry.steps && entry.tour) {
+            if (entry.tour) {
                 const pages = JSON.parse(OnboardingProbe.sourceText("app/tutorials/" + entry.tour)).pages;
-                entry.steps = pages.reduce((steps, page) => steps.concat(page.steps.map(step => Object.assign({}, step, {
+                entry.steps = pages.reduce((steps, page) => steps.concat(page.steps.map(card => Object.assign({
                             page: page.page
-                        }))), []);
+                        }, card))), entry.steps ?? []);
             }
         }
         return entries;
@@ -791,17 +798,16 @@ TestCase {
             const selected = /:([^:]+)-(\d+)$/.exec(value);
             return selected && selected[1] === id && entry.steps[Number(selected[2]) - 1].page === "analysis";
         });
-        if (scientific && entry.steps.some(step => step.target.includes("@")))
+        if (scientific && entry.steps.some(step => step.target.includes("@"))) {
             verify(Session.openProject(SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/" + id + "/project"))), "Semantic field placement uses the independently declared lesson project and its actual parameter identities");
-        else
+            finishPages();
+        } else {
             prepareLessonProject(id);
-        if (!first) {
-            // Isolated geometry has its declared project already. Begin the
-            // authored steps without creating and immediately replacing another
-            // temporary project; full learner/ownership replays cover that path.
-            verify(OnboardingProbe.bundledTutorialManifest() === OnboardingProbe.sourceText("app/tutorials/manifest.json"), "Isolated placement contexts use the complete current compiled tutorial source");
-            panel.begin(entry, false);
         }
+        // The isolated census already has its project. Enter the authored steps
+        // after the Home introduction, without replacing that project.
+        verify(OnboardingProbe.bundledTutorialManifest() === OnboardingProbe.sourceText("app/tutorials/manifest.json"), "Isolated placement contexts use the complete current compiled tutorial source");
+        panel.begin(entry, false);
         // Opening the declared project closes transient popups; restore this
         // original tutorial popup before configuring its isolated field context.
         panel.open();
@@ -814,17 +820,38 @@ TestCase {
         // Sequential user navigation has its own gate; this does not pretend to replay it.
         if (!placementRow() || placementTutorial !== data.tutorial || Session.project === null)
             preparePlacementTutorial(data.tutorial);
+        const steps = scripts().find(entry => entry.id === data.tutorial).steps;
+        const pageIndex = workflowPages[steps[data.index].page];
+        if (app.appBarCentralTabs.currentIndex !== pageIndex)
+            AppState.open(pageIndex);
         finishPages();
+        tryVerify(() => {
+            OnboardingProbe.advanceClock(100);
+            OnboardingProbe.incubate(app);
+            return app.appBarCentralTabs.currentIndex === pageIndex;
+        }, 2000, "The isolated census starts with the authored workflow page selected");
         panel.step = data.index;
         panel.show();
         settleTour();
-        finishPages();
         verify(waitForPolish(app), "The isolated script step and its actual workflow page finish layout");
-        return scripts().find(entry => entry.id === data.tutorial).steps;
+        return steps;
+    }
+    function openCensusGroup(name) {
+        let group = null;
+        tryVerify(() => {
+            OnboardingProbe.advanceClock(100);
+            OnboardingProbe.incubate(app);
+            group = Ui.find(Ui.page(app), name, true);
+            return group !== null;
+        }, 2000, "The selected workflow pane exposes the census group: " + name);
+        group.collapsed = false;
+        settleTour(group);
+        Ui.scrollIntoView(Ui.target(group));
     }
     function discoverStepControl(step) {
         if (step.target.startsWith("parameters.freeHeader.")) {
-            const header = Ui.control(Probe, app, "parameters.freeHeader");
+            openCensusGroup("group.parameters");
+            const header = Ui.find(Ui.page(app), "parameters.freeHeader", true);
             verify(header !== null && header.menu !== null, "The menu-action census uses the original Parameters header and its owned menu");
             const items = Render.descendants(header.menu.contentItem).filter(item => item.objectName === step.target);
             compare(items.length, 1, "The actual owned menu contains exactly the authored action; it is not an input field or a collapsible group");
@@ -842,10 +869,20 @@ TestCase {
         }
         if (step.target.includes("@")) {
             let cells = [];
+            const [base, wanted] = step.target.split("@");
+            const parameter = base.startsWith("parameters.") ? Probe.rows(Session.project.parameters)
+                .find(row => requiredPathEnds(row.path, wanted))?.parameter : null;
             tryVerify(() => {
                 OnboardingProbe.advanceClock(100);
                 OnboardingProbe.incubate(app);
                 cells = requiredTargetItems(step.target);
+                if (cells.length === 0 && parameter) {
+                    // This isolated step may start with the row outside the virtualized viewport.
+                    const table = Ui.find(Ui.page(app), "parameters.list", true);
+                    const row = table?.sourceModel?.rowOf(parameter) ?? -1;
+                    if (row >= 0)
+                        table.revealRow(row);
+                }
                 return cells.length === 1;
             }, 2000, "The field census resolves exactly one declared semantic cell after the actual table reveal and delegate incubation");
             return {item: cells[0], tab: ""};
@@ -867,16 +904,28 @@ TestCase {
             if (!tab.enabled)
                 continue;
             // Census setup only. Placement assertions never use this to claim reveal.
-            Ui.click(test, Probe, app, tab.objectName, false, () => { OnboardingProbe.advanceClock(1000); OnboardingProbe.incubate(app); });
+            if (!tab.checked)
+                Ui.click(test, Probe, app, tab.objectName, false, () => { OnboardingProbe.advanceClock(1000); OnboardingProbe.incubate(app); });
             verify(waitForPolish(app), "The target census instantiates the selected tab's real controls");
-            const found = Ui.find(page, step.target, true);
-            if (found) {
+            const adpRow = /^atomSiteAdp\.type\.(\d+)$/.exec(step.target);
+            if (adpRow)
+                openCensusGroup("group.atom_site_aniso");
+            const list = adpRow ? Ui.find(page, "atomSiteAdps.list", true) : null;
+            const candidate = list ?? Ui.find(page, step.target, true);
+            if (candidate) {
                 const groups = [];
-                for (let parent = found.parent; parent; parent = parent.parent)
+                for (let parent = candidate.parent; parent; parent = parent.parent)
                     if (parent.objectName.startsWith("group.") && parent.collapsible)
                         groups.unshift(parent);
                 for (const group of groups)
-                    Ui.expandGroup(test, Probe, app, group.objectName);
+                    if (group.collapsed)
+                        openCensusGroup(group.objectName);
+                if (list) {
+                    verify(list.revealRow(Number(adpRow[1])), "The authored ADP row is revealed in the real site table");
+                    OnboardingProbe.incubate(app);
+                }
+                const found = list ? Ui.find(list, step.target, true) : candidate;
+                verify(found !== null, "Revealing the authored row creates its original control: " + step.target);
                 Ui.scrollIntoView(found);
                 verify(waitForPolish(app), "The discovered control finishes expansion and scrolling before input");
                 return {
@@ -1725,17 +1774,17 @@ TestCase {
         const page = Ui.page(app);
         return Render.descendants(page).filter(item => item.checked && (/^mainArea\..*\.tab\./.test(item.objectName) || item.objectName.startsWith("sideBar.tab."))).map(item => item.objectName).sort();
     }
+    readonly property var workflowPages: ({
+        home: AppState.Page.Home,
+        project: AppState.Page.Project,
+        structure: AppState.Page.Structure,
+        experiment: AppState.Page.Experiment,
+        analysis: AppState.Page.Analysis,
+        report: AppState.Page.Report
+    })
     function proveStepContext(step) {
         finishPages();
-        const pages = {
-            home: AppState.Page.Home,
-            project: AppState.Page.Project,
-            structure: AppState.Page.Structure,
-            experiment: AppState.Page.Experiment,
-            analysis: AppState.Page.Analysis,
-            report: AppState.Page.Report
-        };
-        compare(app.appBarCentralTabs.currentIndex, pages[step.page], "Each step establishes its own correct workflow page");
+        compare(app.appBarCentralTabs.currentIndex, workflowPages[step.page], "Each step establishes its own correct workflow page");
         const page = Ui.page(app), current = Ui.control(Probe, app, step.target);
         verify(current !== null && Ui.rendered(Ui.target(current)), "Each step resolves the visible target on the current page and tab, never a hidden copy");
         if (!current.enabled) {
@@ -2493,7 +2542,7 @@ TestCase {
     function requiredTargetItems(spec) {
         // Inspect visual controls, including the original open Popup roots, rather
         // than materializing every QObject in the application/model ownership tree.
-        const parameterCell = /^(parameters\.(name|value|su|free))@/.test(spec);
+        const parameterCell = /^parameters\.(name|value|su|free|shared)@/.test(spec);
         const name = parameterCell ? "parameters.row." : spec.startsWith("correlations.cell@") ? "correlations" : spec.split("@")[0];
         const scene = Array.from(Probe.visualObjectsNamed(Ui.windowRoot(app), name, parameterCell));
         const seen = new Set(scene);
@@ -2511,7 +2560,7 @@ TestCase {
         if (parts.length !== 2 || !parts[1])
             return [];
         const [base, wanted] = parts;
-        if (["parameters.name", "parameters.value", "parameters.su", "parameters.free"].includes(base)) {
+        if (parameterCell) {
             const rows = scene.filter(item => item.objectName.startsWith("parameters.row.") && typeof item.path === "string" && requiredPathEnds(item.path, wanted) && Ui.rendered(item));
             let cells = [];
             for (const row of rows)

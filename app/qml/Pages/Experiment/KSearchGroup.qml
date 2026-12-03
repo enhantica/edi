@@ -55,6 +55,7 @@ SideBarGroup {
 
         DataTable {
             objectName: "kSearch.list"
+            clickMarksRow: true
             // Empty and disabled until a peak is marked.
             enabled: group.rows.length > 0
             defaultInfoText: qsTr("No peaks marked yet")
@@ -67,13 +68,13 @@ SideBarGroup {
                 EaComponents.ListViewLabel {
                     horizontalAlignment: Text.AlignHCenter
                 }
-                EaComponents.ListViewLabel {
-                    horizontalAlignment: Text.AlignHCenter
-                    text: qsTr("2θ (°)")
+                HeaderLabel {
+                    uid: "data_range.two_theta"
+                    withUnits: true
                 }
-                EaComponents.ListViewLabel {
-                    horizontalAlignment: Text.AlignHCenter
-                    text: qsTr("d (Å)")
+                HeaderLabel {
+                    uid: "data.d_spacing"
+                    withUnits: true
                 }
                 EaComponents.ListViewLabel {
                     horizontalAlignment: Text.AlignLeft
@@ -90,7 +91,8 @@ SideBarGroup {
                     // The header's own MouseArea, over its row of cells, takes every header click for the list's
                     // focus; this row goes above it so the button gets its click, while the labels, which take no
                     // clicks, still let theirs through.
-                    Component.onCompleted: if (parent) parent.z = 1
+                    Component.onCompleted: if (parent)
+                        parent.z = 1
                 }
             }
 
@@ -122,12 +124,12 @@ SideBarGroup {
                     horizontalAlignment: Text.AlignHCenter
                     objectName: `kSearch.x.${row.index}`
                     color: row.textColor
-                    text: row.modelData.peak.x.toFixed(2)
+                    text: Session.display("data_range.two_theta", row.modelData.peak.x)
                 }
                 EaComponents.ListViewLabel {
                     horizontalAlignment: Text.AlignHCenter
                     color: row.textColor
-                    text: row.modelData.peak.d.toFixed(4)
+                    text: Session.display("data.d_spacing", row.modelData.peak.d)
                 }
                 EaComponents.ListViewLabel {
                     horizontalAlignment: Text.AlignLeft
@@ -141,7 +143,9 @@ SideBarGroup {
                             allowed: qsTr("allowed reflection"),
                             "": qsTr("not indexed")
                         };
-                        const role = group.chart.peakRoles[row.modelData.index];
+                        // The roles follow the marks' order; none until the k dialog selects a row.
+                        const at = group.chart.peakMarks.indexOf(row.modelData.index);
+                        const role = at >= 0 && at < group.chart.peakRoles.length ? group.chart.peakRoles[at] : undefined;
                         // Before a search: why the peak is marked, a suggestion's reason or the user's own mark.
                         const peak = row.modelData.peak;
                         if (role === undefined)

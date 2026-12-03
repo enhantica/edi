@@ -115,10 +115,10 @@ TestCase {
         verify(popups.length > 0, "Help and feedback opens the application's form");
         const root = popups[popups.length - 1];
         const texts = Probe.objectsWithProperty(root, "text").map(item => item.text);
-        for (const label of ["Include app version, system and log", "Show what will be sent", "Cancel", "Send"])
+        for (const label of ["Include system details and log", "Show what will be sent", "Cancel", "Send"])
             verify(texts.includes(label), "The feedback form includes the agreed control: " + label);
         verify(!texts.includes("What is this about?"), "The feedback form omits the redundant kind question label");
-        const attachments = Probe.objectsWithProperty(root, "checked").filter(item => item.text === "Include app version, system and log");
+        const attachments = Probe.objectsWithProperty(root, "checked").filter(item => item.text === "Include system details and log");
         compare(attachments.length, 1, "The feedback form has one attachment checkbox");
         compare(attachments[0].checked, true, "The feedback attachment checkbox starts ticked");
         compare(OnboardingProbe.urls().length, 0, "Opening feedback does not open an external destination");

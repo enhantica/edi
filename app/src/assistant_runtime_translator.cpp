@@ -1461,7 +1461,7 @@ QJsonValue AssistantRuntimeTranslator::questionsWithText(const QJsonObject& argu
     // leave a question's own text out, giving one shared `question` beside the list (Copilot 1.0.116 with MAI Code 2
     // did). Such a question reads its header with the shared text after it (the shared text alone for a single
     // question), so the card shows each question and the prompt that applies to them all.
-    const auto value = arguments.value(QLatin1StringView("questions"));
+    auto value = arguments.value(QLatin1StringView("questions"));
     if (!value.isArray()) return value;
     auto questions = value.toArray();
     const auto shared = arguments.value(QLatin1StringView("question")).toString().trimmed();

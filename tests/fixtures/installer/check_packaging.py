@@ -194,6 +194,18 @@ def copy_bundles(command, **_):
         shutil.copy2(PACKAGE.ROOT / 'tools/installer/ifw_en.qm', command[command.index('-qm') + 1])
 
 
+def assert_initial_channel(output: Path, channel: str) -> None:
+    app = output / 'source/packages' / PACKAGE.APP_COMPONENT
+    assert not (app / 'data/update-channel.txt').exists()
+    assert not (app / 'data/update-channel.ini').exists()
+    controller = (output / 'source/config/Installer.qs').read_text(encoding='utf-8')
+    component = (app / 'meta/installscript.qs').read_text(encoding='utf-8')
+    assert f'var FRESH_CHANNEL = "{channel}";' in component
+    shared = (PACKAGE.ROOT / 'tools/installer/update_channel.qs').read_text(encoding='utf-8')
+    assert shared in controller and shared in component
+    assert f'var testingIsDefault = {str(channel == "testing").lower()};' in controller
+
+
 @pytest.mark.parametrize('channel', ['stable', 'testing'])
 @pytest.mark.parametrize('internal', [False, True], ids=['public', 'internal'])
 def test_offline_installer_retains_default_update_repositories(  # noqa: PLR0914 - one installer, checked whole
@@ -238,6 +250,7 @@ def test_offline_installer_retains_default_update_repositories(  # noqa: PLR0914
             maintenance_tool=signed_bundle(tmp_path),
             internal=internal,
         )
+    assert_initial_channel(output, channel)
     repositories = ElementTree.parse(output / 'source/config/config.xml').findall(
         'RemoteRepositories/Repository'
     )
@@ -928,6 +941,29 @@ def test_voice_is_its_own_component_unless_the_testing_repository_withholds_it(t
             'The installer carries the model in its voice component'
         )
         assert (voice / 'meta/package.xml').is_file()
+
+
+@pytest.mark.parametrize(
+    ('internal', 'testing_online', 'withheld'),
+    [
+        (False, False, []),
+        (True, True, []),
+        (False, True, ['org.easydiffraction.app.claude', 'org.easydiffraction.app.copilot']),
+    ],
+    ids=['public', 'internal-testing-online', 'public-testing-online'],
+)
+def test_testing_online_repository_withholds_claude_and_copilot(
+    tmp_path, internal, testing_online, withheld
+):
+    # Both are public since 26.18, but their archives are over what a testing repository on the
+    # download site holds, so only a public testing online repository leaves them out
+    # (edi ADR-0108).
+    for name in PACKAGE.ASSISTANT_COMPONENTS:
+        (tmp_path / name).mkdir()
+    assert (
+        PACKAGE.withheld_components(tmp_path, internal=internal, testing_online=testing_online)
+        == withheld
+    )
 
 
 def test_voice_row_sorts_after_the_assistant(tmp_path):

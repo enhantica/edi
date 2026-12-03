@@ -39,9 +39,7 @@ SideBarGroup {
             width: parent.width
             wrapMode: Text.Wrap
             color: EaStyle.Colors.themeForegroundMinor
-            text: group.crystal
-                ? qsTr("The magnetic space groups of this structure for a propagation vector k, to add as magnetic structures.")
-                : qsTr("Choose the Crystal structure a magnetic structure came from to analyse it.")
+            text: group.crystal ? qsTr("The magnetic space groups of this structure for a propagation vector k, to add as magnetic structures.") : qsTr("Choose the Crystal structure a magnetic structure came from to analyse it.")
         }
         EaElements.SideBarButton {
             objectName: "spaceGroup.magneticAnalysis"

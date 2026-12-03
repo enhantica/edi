@@ -330,7 +330,26 @@
     },
     "ProjectViewModel": {
       "header": "app/src/project_view_model.hpp",
+      "backend_callbacks": {
+        "dropUsedStarts": {
+          "domain": "fit-owned publication",
+          "proof": "tests/system/py/test_joint_series_edi.py"
+        },
+        "scanPassDecided": {
+          "domain": "fit-owned undo receipt",
+          "proof": "tests/system/py/test_scan_app_execution.py"
+        },
+        "announceUnfittedEdits": {
+          "domain": "save-owned feedback",
+          "proof": "tests/system/py/test_joint_series_edi.py"
+        }
+      },
       "entries": {
+        "setParametersShared": {
+          "domain": "model-publication",
+          "proof": "tests/system/py/test_joint_series_edi.py",
+          "overloads": 1
+        },
         "suText": {
           "domain": "read-only query",
           "proof": null,
@@ -599,6 +618,111 @@
         "setSameForAll": {
           "domain": "model-publication",
           "proof": "tests/system/py/test_joint_series_edi.py",
+          "overloads": 1
+        },
+        "kMarkAt": {
+          "domain": "read-only query",
+          "proof": null,
+          "overloads": 1
+        },
+        "kSnapshot": {
+          "domain": "read-only query",
+          "proof": null,
+          "overloads": 1
+        },
+        "kSnapshotCurrent": {
+          "domain": "read-only query",
+          "proof": null,
+          "overloads": 1
+        },
+        "lastMagneticAdded": {
+          "domain": "read-only query",
+          "proof": null,
+          "overloads": 1
+        },
+        "lastMagneticNote": {
+          "domain": "read-only query",
+          "proof": null,
+          "overloads": 1
+        },
+        "magneticDataChoices": {
+          "domain": "read-only query",
+          "proof": null,
+          "overloads": 1
+        },
+        "magneticGroupMoments": {
+          "domain": "read-only query",
+          "proof": null,
+          "overloads": 1
+        },
+        "magneticMarkCandidates": {
+          "domain": "read-only query",
+          "proof": null,
+          "overloads": 1
+        },
+        "magneticParentOf": {
+          "domain": "read-only query",
+          "proof": null,
+          "overloads": 1
+        },
+        "magneticPeaks": {
+          "domain": "read-only query",
+          "proof": null,
+          "overloads": 1
+        },
+        "magneticPresets": {
+          "domain": "read-only query",
+          "proof": null,
+          "overloads": 1
+        },
+        "magneticSites": {
+          "domain": "read-only query",
+          "proof": null,
+          "overloads": 1
+        },
+        "structureAt": {
+          "domain": "read-only query",
+          "proof": null,
+          "overloads": 1
+        },
+        "addMagneticCandidates": {
+          "domain": "model-publication",
+          "proof": "tests/system/py/test_operation_contracts.py",
+          "overloads": 1
+        },
+        "clearKMarks": {
+          "domain": "model-publication",
+          "proof": "tests/system/py/test_operation_contracts.py",
+          "overloads": 1
+        },
+        "removeKMark": {
+          "domain": "model-publication",
+          "proof": "tests/system/py/test_operation_contracts.py",
+          "overloads": 1
+        },
+        "toggleKMarkAt": {
+          "domain": "model-publication",
+          "proof": "tests/system/py/test_operation_contracts.py",
+          "overloads": 1
+        },
+        "setKSearchActive": {
+          "domain": "model-publication",
+          "proof": "tests/system/py/test_operation_contracts.py",
+          "overloads": 1
+        },
+        "showKRoles": {
+          "domain": "model-publication",
+          "proof": "tests/system/py/test_operation_contracts.py",
+          "overloads": 1
+        },
+        "findMagneticGroups": {
+          "domain": "query-generation",
+          "proof": "tests/system/py/test_query_operation_ownership.py",
+          "overloads": 1
+        },
+        "findPropagationVectors": {
+          "domain": "query-generation",
+          "proof": "tests/system/py/test_query_operation_ownership.py",
           "overloads": 1
         }
       },
@@ -905,6 +1029,11 @@
         }
       },
       "property_writers": {
+        "setShared": {
+          "bindings": 1,
+          "domain": "model-publication",
+          "proof": "tests/system/py/test_joint_series_edi.py"
+        },
         "setFree": {
           "bindings": 1,
           "domain": "synchronous model or presentation",

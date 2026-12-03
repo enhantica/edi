@@ -5,10 +5,15 @@
 # Fit the magnetic structure of the olivine Co₂SiO₄ to constant-wavelength neutron powder data
 # from D20 at ILL, measured at 2.3 K, below its ordering temperature. The cobalt moments order with
 # k = 0 in the magnetic space group Pnma.1: Co1 may point in any direction, Co2 only along b.
+# The propagation vector k says how the magnetic order repeats compared with the crystal cell;
+# k = 0 means the magnetic cell is the crystal cell. Neutrons scatter from the atoms' nuclei, which
+# gives the nuclear peaks, and from the magnetic moments of unpaired electrons, which gives the
+# magnetic peaks.
 #
 # It builds the catalogue case `pd-neut-cwl_cosio-d20_2k` step by step: the same project the
 # command line fits and the app's Examples open. Its two Co sites share one displacement, and the
-# two FCJ asymmetry terms are tied.
+# two Finger-Cox-Jephcoat (FCJ) asymmetry terms, which shape the low-angle side of the peaks, are
+# tied.
 
 # %% [markdown]
 # ## Import the library

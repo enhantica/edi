@@ -65,7 +65,7 @@ AppDialog {
     // The provider of the account last added here, so opening the dialog again does not add another one.
     property string addedProvider: ""
     function addAccount(provider) {
-        const host = provider === "copilot" ? (typedHost ?? "") : "";
+        const host = provider === "copilot" ? (copilotHost(hostField.text) ?? "") : "";
         appliedHost = host;
         addedProvider = provider;
         assistant.addAccount(provider, host);
@@ -80,8 +80,11 @@ AppDialog {
         else if (assistant.activeProvider.provider !== "chatgpt" && providerAccounts.length === 0 && addedProvider !== assistant.activeProvider.provider)
             addAccount(assistant.activeProvider.provider);
     }
+    // Read from the field itself: textEdited comes before textChanged, so typedHost still holds the text before
+    // this edit.
     function applyHost() {
-        if (!hostShown || typedHost === null || typedHost === appliedHost)
+        const host = copilotHost(hostField.text);
+        if (!hostShown || host === null || host === appliedHost)
             return;
         addAccount("copilot");
         refreshOffer();
@@ -208,6 +211,11 @@ AppDialog {
     function updateAcceptButton() {
         ApplicationInfo.connectionUpdateAcceptButton();
         const accept = standardButton(Dialog.Ok);
+        const cancel = standardButton(Dialog.Cancel);
+        if (accept)
+            accept.objectName = "assistant.connection.accept";
+        if (cancel)
+            cancel.objectName = "assistant.connection.cancel";
         if (accept && hostBlocked)
             accept.enabled = false;
     }
@@ -310,6 +318,16 @@ AppDialog {
                 placeholderText: "github.com"
                 onTextEdited: dialog.applyHost()
                 Accessible.name: qsTr("Host")
+            }
+            // Under the host, what it takes; an invalid host replaces that with what to enter instead.
+            EaElements.Label {
+                objectName: "assistant.connection.hostHint"
+                width: parent.width
+                wrapMode: Text.WordWrap
+                textFormat: Text.PlainText
+                visible: dialog.hostShown && dialog.typedHost !== null
+                color: EaStyle.Colors.themeForegroundMinor
+                text: qsTr("For GitHub Enterprise Cloud, enter your host, such as name.ghe.com. Leave empty for github.com.")
             }
             EaElements.Label {
                 objectName: "assistant.connection.hostMessage"

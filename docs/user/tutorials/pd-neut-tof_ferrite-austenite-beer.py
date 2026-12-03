@@ -171,26 +171,15 @@ bank_n2.background.create(position=119428.7422, intensity=0.19)
 bank_n2.background.create(position=134506.3438, intensity=0.19)
 
 # %% [markdown]
-# The constraints the fit keeps, each between two named parameters (aliases).
+# Share each phase's scale across the two banks. Tie the two phases' iron
+# displacements with a constraint between named parameters.
 
 # %%
 project.analysis.aliases.create(id='biso_ferrite', param=ferrite.atom_sites['Fe'].adp_iso)
 project.analysis.aliases.create(id='biso_austenite', param=austenite.atom_sites['Fe'].adp_iso)
-project.analysis.aliases.create(
-    id='s2_ferrite_scale', param=bank_s2.linked_structures['ferrite'].scale
-)
-project.analysis.aliases.create(
-    id='s2_austenite_scale', param=bank_s2.linked_structures['austenite'].scale
-)
-project.analysis.aliases.create(
-    id='n2_ferrite_scale', param=bank_n2.linked_structures['ferrite'].scale
-)
-project.analysis.aliases.create(
-    id='n2_austenite_scale', param=bank_n2.linked_structures['austenite'].scale
-)
 project.analysis.constraints.create(id='1', expression='biso_austenite = biso_ferrite')
-project.analysis.constraints.create(id='2', expression='n2_ferrite_scale = s2_ferrite_scale')
-project.analysis.constraints.create(id='3', expression='n2_austenite_scale = s2_austenite_scale')
+bank_s2.linked_structures['ferrite'].scale.shared = True
+bank_s2.linked_structures['austenite'].scale.shared = True
 
 # %%
 project.display.constraints()

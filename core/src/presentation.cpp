@@ -693,6 +693,14 @@ PatternSource single_crystal_pattern(const Project& project, std::size_t experim
     return source;
 }
 
+bool d_projection_reversed(const Project& project, std::size_t experiment_index) {
+    if (experiment_index >= project.experiments.size()) return false;
+    const ExperimentBase& experiment = *project.experiments[experiment_index];
+    if (!experiment.data.has_value()) return false;
+    const std::vector<double>& d = experiment.data->d_spacing.values();
+    return !d.empty() && d.front() > d.back();  // to_d_axis's own rule
+}
+
 PatternSource capture_pattern(const Project& project, std::size_t experiment_index, PatternAxis axis) {
     PatternSource source;
     const ExperimentBase& experiment = *project.experiments[experiment_index];
@@ -867,14 +875,17 @@ std::vector<PatternSource::Phase> group_reflections(std::span<const std::string>
     };
     for (std::size_t row = 0; row < rows; ++row) {
         const std::string& id = structure_id[row];
-        const bool nuclear = !magnetic || f_squared[row] > 0.0;
+        // A Le Bail or Pawley structure's row holds nuclear and magnetic intensity as one value and calculates neither
+        // part (both not a number, edi ADR-0114): one tick on the structure's own row.
+        const bool parted = magnetic && (std::isfinite(f_squared[row]) || std::isfinite(m_perp_squared[row]));
+        const bool nuclear = !parted || f_squared[row] > 0.0;
         if (nuclear) {
             auto found = phase_of(id, id, false);
             found->position.push_back(position[row]);
             found->hkl.push_back({index_h[row], index_k[row], index_l[row]});
             found->phase.rows.push_back(row);
         }
-        if (magnetic && m_perp_squared[row] > 0.0) {
+        if (parted && m_perp_squared[row] > 0.0) {
             auto found = phase_of(id + "/magnetic", id, true);
             found->position.push_back(position[row]);
             found->hkl.push_back({index_h[row], index_k[row], index_l[row]});

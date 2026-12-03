@@ -355,7 +355,12 @@ def test_fitting_case_matches_expected_through_edi(  # noqa: PLR0915 - one corpu
     quantities.update(expected.get('edi', {}).get('quantities', {}))
     uncertainty = dict(outcome.uncertainty)
     bank_metrics = {bank.name: bank for bank in outcome.banks}
-    sequential_rows = _read_sequential_rows(project_dir)
+    # Single and joint fits also write results.csv without scan temperatures.
+    sequential_rows = (
+        _read_sequential_rows(project_dir)
+        if any(_SEQUENTIAL_CHI2_RE.fullmatch(name) for name in quantities)
+        else {}
+    )
 
     def _resolve_parameter(label: str, table: dict) -> float:
         # The label seam: crysta's CLI record uses bare parameter labels; edi's

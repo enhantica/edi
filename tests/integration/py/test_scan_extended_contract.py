@@ -41,6 +41,8 @@ def test_scan_worker_routes_both_modes_to_existing_driver(tmp_path):
     assert [row[:1] + row[3:] for row in actual] == [
         ['sequential', '33', '55', '44', '66'],
         ['independent', '33', '55', '44', '66'],
+        ['joint scan', '33', '55', '44', '66', '77'],
+        ['joint', '33'],
     ], (
         'Scan worker wiring: each scan mode reaches its own driver with cancellation, '
         'scan-start, per-file completion and fitted-project subscribers'
@@ -59,9 +61,9 @@ def test_scan_availability_and_joint_mode_follow_scan_declaration(tmp_path):
         r'options:\s*row\.analysis\s*\?\s*row\.analysis\.fittingModeOptions',
         'Scan mode wiring: the actual picker uses the guarded options model',
     )
-    assert joint_options(model, tmp_path) == ['1', '0', '1'], (
-        'Scan mode wiring: joint availability follows declaration in both '
-        'directions in the consumed options producer'
+    assert joint_options(model, tmp_path) == ['1', '1', '1'], (
+        'Scan mode wiring: the consumed picker offers Joint for several experiments '
+        'and for a declared scan, including after returning to the experiment view'
     )
 
 
@@ -84,7 +86,19 @@ def test_scan_stop_continue_and_follow_have_model_state(tmp_path):
         'Follow wiring: a changed valid manual dataset selection disables Follow '
         'and keeps the chosen dataset selected'
     )
-    assert observed[3:] == ['0:0', '1:0', '0:1'], (
+    assert observed[3:-3] == [
+        '2:0:marking=0@1:publish=0@2',
+        '-1:0:marking=0@1:publish=0@-1',
+        '1:1',
+        '1:1',
+        '1:1',
+        '2:0:publish=0@2',
+    ], (
+        'Experiment selection stops active peak marking on the old bank before publishing '
+        'a changed bank or no selection, and leaves marking alone for unchanged or invalid '
+        'indices and when it is already stopped'
+    )
+    assert observed[-3:] == ['0:0', '1:0', '0:1'], (
         'Scan state wiring: the consumed getters distinguish idle, '
         'running scan and stopped continuation'
     )
@@ -754,8 +768,10 @@ def cpp_probe(program, tmp_path):
 
 def worker_dispatch(text, tmp_path):
     dispatch = block(text, 'FitResultBase fit_by_mode(')
+    selectors = (ROOT / 'core/include/edi/selectors.hpp').read_text()
+    kind = block(selectors, 'inline std::string fit_kind(')
     if 'FileCompleteCallback' not in dispatch:
-        return ['REFUSED', 'REFUSED']
+        return ['REFUSED'] * 4
     program = """#include <iostream>
 #include <string>
 #include <stdexcept>
@@ -763,12 +779,15 @@ using IterationCallback=int; using PreambleCallback=int; using CancelCallback=in
 
  using FileCompleteCallback=int; using ScanStartCallback=int; using FileFittedCallback=int;
 using FitResultBase=std::string;
+using ParametricIterateCallback=int;
+struct CoresBudget {};
+struct ScopedCores { explicit ScopedCores(const CoresBudget&) {} };
 std::string receipt(std::string mode,std::initializer_list<int> args){
 
 for(int arg:args)mode+=":"+std::to_string(arg);return mode;}
-struct Project {struct Scan {bool declared() const {return true;}} sequential_fit;
+struct Project {struct Scan {bool value;bool declared() const {return value;}} sequential_fit;
 std::string mode;
-Project(std::string selected):mode(selected){}
+Project(std::string selected,bool scan):sequential_fit{scan},mode(selected){}
 std::string fit(int a,int b,int c){return receipt("single",{a,b,c});
 
 }
@@ -780,17 +799,21 @@ return receipt("sequential",{a,b,c,scan,d,fitted});
 }
 std::string fit_independent(int a,int b,int scan,int d,int c,int fitted){
 return receipt("independent",{a,b,c,scan,d,fitted});
+}
+std::string fit_parametric(int a,int b,int scan,int d,int c,int fitted,int iterate){
+return receipt("joint scan",{a,b,c,scan,d,fitted,iterate});
 }};
-std::string effective_fitting_mode(Project& p){return p.mode;}
+std::string effective_fitting_mode(const Project& p){return p.mode;}
+KIND
 BODY
-int main(){for(auto mode:{"sequential","independent"}){Project p{mode}
-
-;try{std::cout<<fit_by_mode(p,11,22,33,55,44,66)<<"\\n";}catch(std::exception&
-e){std::cout<<"REFUSED\\n";}}}""".replace('BODY', dispatch)
+int main(){for(Project p: {Project{"sequential",true}, Project{"independent",true},
+Project{"joint",true}, Project{"joint",false}}){
+try{std::cout<<fit_by_mode(p,11,22,33,55,44,66,77,{})<<"\\n";}catch(std::exception&
+e){std::cout<<"REFUSED\\n";}}}""".replace('KIND', kind).replace('BODY', dispatch)
     if 'ScanStartCallback' not in dispatch:
         program = program.replace('{a,b,c,scan,d,fitted}', '{a,b,c,d,fitted}')
         program = program.replace(
-            'fit_by_mode(p,11,22,33,55,44,66)', 'fit_by_mode(p,11,22,33,44,66)'
+            'fit_by_mode(p,11,22,33,55,44,66,77,{})', 'fit_by_mode(p,11,22,33,44,66)'
         )
     return cpp_probe(program, tmp_path)
 
@@ -821,7 +844,8 @@ struct Scan{bool value=false;bool declared()const{return value;}};
 struct Project{Scan sequential_fit;std::vector<int> experiments{1,2};};
 BODY
 int main(){Project project;for(bool declared:{false,true,false}){
-project.sequential_fit.value=declared;const auto modes=applicable_fitting_modes(project);
+project.sequential_fit.value=declared;project.experiments.resize(declared ? 1 : 2);
+const auto modes=applicable_fitting_modes(project);
 std::printf("%d\\n",std::find(modes.begin(),modes.end(),"joint")!=modes.end());}}
 """.replace('BODY', rule)
     return cpp_probe(program, tmp_path)
@@ -830,34 +854,63 @@ std::printf("%d\\n",std::find(modes.begin(),modes.end(),"joint")!=modes.end());}
 def selection_follow(text, tmp_path, *, program_only=False):
     selection = block(text, 'void ProjectViewModel::setCurrentExperimentIndex(')
     program = """#include <iostream>
-#include <vector>
-#define emit
-struct Fit{bool following=true;
-bool scanning(){return true;} bool catchingUp(){return false;
-}void setFollowing(bool value){following=value;
+#include <sstream>
+#include <utility>
 
 
-}};
-struct ProjectViewModel {int current_experiment_=1;std::vector<int>
-experiment_models_{0,1,2};Fit model;Fit* fit_=&model;
-bool scan_=true;
-int current_dataset_=1;
-struct Datasets{std::vector<int> files{0,1,2};
-} scan_datasets_;
+struct Fit {
+    bool following = true;
+    bool scanning() { return true; }
+    bool catchingUp() { return false; }
+    void setFollowing(bool value) { following = value; }
+};
 
-void viewDataset(int index){if(index>=0&&index<3)current_dataset_=index;}
-void syncDatasets(){}void currentExperimentIndexChanged(){}
-void publishCurrent(){}void setCurrentExperimentIndex(int index);};
+struct ProjectViewModel {
+    int current_experiment_ = 1;
+    // QList uses a signed size, so -1 is the valid no-selection index.
+    struct ExperimentModels { int size() const { return 3; } } experiment_models_;
+    Fit model;
+    Fit* fit_ = &model;
+    bool scan_ = true;
+    int current_dataset_ = 1;
+    struct { bool active = false; } k_marks_;
+    std::ostringstream events;
 
+    void viewDataset(int index) {
+        if (index >= 0 && index < 3) current_dataset_ = index;
+    }
+    void setKSearchActive(bool on) {
+        events << ":marking=" << on << '@' << current_experiment_;
+        k_marks_.active = on;
+    }
+    void publishCurrent() {
+        events << ":publish=" << k_marks_.active << '@' << current_experiment_;
+    }
+    void setCurrentExperimentIndex(int index);
+};
 
 BODY
-int main(){for(int index:{2,1,17}){ProjectViewModel model;model.setCurrentExperimentIndex(index);
 
-std::cout<<model.model.following<<":"
-<<(model.scan_ ? model.current_dataset_ : model.current_experiment_)<<"\\n";
+int main() {
+    for (int index : {2, 1, 17}) {
+        ProjectViewModel model;
+        model.setCurrentExperimentIndex(index);
+        std::cout << model.model.following << ':' << model.current_dataset_ << "\\n";
+    }
 
-
-}}""".replace('BODY', selection)
+    const std::pair<int, bool> cases[] = {
+        {2, true}, {-1, true}, {1, true}, {-2, true}, {17, true}, {2, false},
+    };
+    for (auto [index, marking] : cases) {
+        ProjectViewModel model;
+        model.scan_ = false;
+        model.k_marks_.active = marking;
+        model.setCurrentExperimentIndex(index);
+        std::cout << model.current_experiment_ << ':' << model.k_marks_.active
+                  << model.events.str() << "\\n";
+    }
+}
+""".replace('BODY', selection)
     return program if program_only else cpp_probe(program, tmp_path)
 
 

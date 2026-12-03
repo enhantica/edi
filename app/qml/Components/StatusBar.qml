@@ -10,14 +10,15 @@ import EasyApplication.Gui.Elements as EaElements
 
 import edi.app
 
-// The status bar of the workflow pages (easydiffractionbeta Components/StatusBar.qml); hidden on Home unless the
-// Analysis page is enabled, so its Fit button is there on every page (the owner, 2026-10-26). The first item, always
+// The status bar of the workflow pages (easydiffractionbeta Components/StatusBar.qml); on Home it shows only a running
+// tutorial's controls and the Update button, and is hidden when it has neither (the owner, 2026-12-02). The first item, always
 // present, counts the messages (warnings and errors) and opens them (edi ADR-0017 §14).
 // The fit area on the right, before the assistant's group, follows the running fit and then summarises the last one
 // (§17), as status items like the ones on the left: the live values with the progress bar at its right end, then the
 // outcome and the values.
 EaElements.StatusBar {
     id: bar
+    objectName: "statusBar"
 
     readonly property ProjectViewModel project: Session.project
     // The assistant, in a build that carries it (ADR-0023 §6); null on the web, where its group never shows.
@@ -41,8 +42,25 @@ EaElements.StatusBar {
     signal updateRequested
     readonly property real updateRoom: updateGroup.visible ? updateGroup.width + EaStyle.Sizes.fontPixelSize * 1.2 : 0
 
-    // Never on Home, in any case (owner, 2026-11-17): Home has its own Update available link.
-    visible: EaGlobals.Vars.appBarCurrentIndex !== 0
+    // On Home only when it has something to show (owner, 2026-12-02): the running tutorial's controls and the
+    // Update button, nothing else.
+    readonly property bool onHome: EaGlobals.Vars.appBarCurrentIndex === 0
+    readonly property bool homeContentsShown: tutorialShown || DesktopUpdates.available
+    visible: !onHome || homeContentsShown
+    // Appearing on Home, it comes in as the likes bar does (owner, 2026-12-02); moving to Home with it shown does not.
+    onVisibleChanged: {
+        if (visible && onHome)
+            homeEntrance.play();
+    }
+    transform: Translate {
+        id: homeLift
+    }
+
+    AttentionEntrance {
+        id: homeEntrance
+        target: bar
+        lift: homeLift
+    }
 
     // The items show their keys only when all of them fit with their keys in the bar's width; otherwise each
     // shows its icon and value (the owner, 2026-10-03). Measured from the items' own widths, so it holds for
@@ -75,10 +93,12 @@ EaElements.StatusBar {
         id: warningsItem
         objectName: "statusBar.warnings"
         showKey: bar.keysFit
-        room: bar.items.indexOf(warningsItem) < bar.roomFor
+        room: !bar.onHome && bar.items.indexOf(warningsItem) < bar.roomFor
         keyIcon: "exclamation-triangle"
         keyText: qsTr("Messages")
-        valueText: String(Session.loadWarnings ? Session.loadWarnings.unviewedCount : 0)
+        // Every message the dialog lists, so the two always agree (owner record 2026-11-29); the alert still marks
+        // ones not yet viewed.
+        valueText: String(Session.loadWarnings ? Session.loadWarnings.count : 0)
         alert: Session.loadWarnings !== null && Session.loadWarnings.unviewedCount > 0
         clickable: true
         ToolTip.text: qsTr("Warnings and errors: click to see them")
@@ -88,7 +108,7 @@ EaElements.StatusBar {
         id: projectItem
         objectName: "statusBar.project"
         showKey: bar.keysFit
-        room: bar.items.indexOf(projectItem) < bar.roomFor
+        room: !bar.onHome && bar.items.indexOf(projectItem) < bar.roomFor
         keyIcon: "archive"
         keyText: Session.categoryTitle("metadata")
         valueText: bar.project && !Session.untitled ? bar.project.name : qsTr("Undefined")
@@ -98,7 +118,7 @@ EaElements.StatusBar {
         id: structuresItem
         objectName: "statusBar.structures"
         showKey: bar.keysFit
-        room: bar.items.indexOf(structuresItem) < bar.roomFor
+        room: !bar.onHome && bar.items.indexOf(structuresItem) < bar.roomFor
         shown: bar.project !== null && valueText !== ""
         keyIcon: "layer-group"
         keyText: qsTr("Structures")
@@ -109,7 +129,7 @@ EaElements.StatusBar {
         id: experimentsItem
         objectName: "statusBar.experiments"
         showKey: bar.keysFit
-        room: bar.items.indexOf(experimentsItem) < bar.roomFor
+        room: !bar.onHome && bar.items.indexOf(experimentsItem) < bar.roomFor
         shown: bar.project !== null && valueText !== ""
         keyIcon: "microscope"
         keyText: qsTr("Experiments")
@@ -120,7 +140,7 @@ EaElements.StatusBar {
         id: calculatorItem
         objectName: "statusBar.calculator"
         showKey: bar.keysFit
-        room: bar.items.indexOf(calculatorItem) < bar.roomFor
+        room: !bar.onHome && bar.items.indexOf(calculatorItem) < bar.roomFor
         keyIcon: "calculator"
         keyText: Session.categoryTitle("calculator")
         valueText: Session.optionLabel("calculator.type", "crysta")
@@ -130,7 +150,7 @@ EaElements.StatusBar {
         id: minimizerItem
         objectName: "statusBar.minimizer"
         showKey: bar.keysFit
-        room: bar.items.indexOf(minimizerItem) < bar.roomFor
+        room: !bar.onHome && bar.items.indexOf(minimizerItem) < bar.roomFor
         shown: bar.project !== null && valueText !== ""
         keyIcon: "level-down-alt"
         keyText: Session.categoryTitle("minimizer")
@@ -141,15 +161,19 @@ EaElements.StatusBar {
         id: parametersItem
         objectName: "statusBar.parameters"
         showKey: bar.keysFit
-        room: bar.items.indexOf(parametersItem) < bar.roomFor
+        room: !bar.onHome && bar.items.indexOf(parametersItem) < bar.roomFor
         shown: bar.project !== null && valueText !== ""
         keyIcon: "th-list"
         keyText: qsTr("Parameters")
         // What a fit can vary: the free and the fixed; the rows no fit can vary are not counted (edi ADR-0053), so it says
         // "in this fit" beside the parameter table's own count of every row (the owner's sweep, 2026-11-22).
         // Free and fixed only mean something with measured data to fit (the owner, 2026-11-02); a simulation shows the count.
-        valueText: !bar.project ? "" : !bar.project.fit.measured ? String(bar.project.parameters.freeCount + bar.project.parameters.fixedCount) : qsTr("%1 in this fit (%2 free, %3 fixed)").arg(bar.project.parameters.freeCount + bar.project.parameters.fixedCount).arg(bar.project.parameters.freeCount).arg(bar.project.parameters.fixedCount)
-        ToolTip.text: bar.project && !bar.project.fit.measured ? qsTr("Number of parameters") : qsTr("Number of parameters: total, free and fixed")
+        // The extracted intensities follow, named apart: the counts are the Analysis table's rows (edi ADR-0114 §5).
+        readonly property int pawleyCount: bar.project ? bar.project.parameters.pawleyCount : 0
+        readonly property int leBailCount: bar.project ? bar.project.parameters.leBailCount : 0
+        readonly property string intensitiesText: (pawleyCount > 0 ? qsTr(" + %1 intensities").arg(pawleyCount) : "") + (leBailCount > 0 ? qsTr(" + %1 intensities (extracted)").arg(leBailCount) : "")
+        valueText: !bar.project ? "" : (!bar.project.fit.measured ? String(bar.project.parameters.freeCount + bar.project.parameters.fixedCount) : qsTr("%1 in this fit (%2 free, %3 fixed)").arg(bar.project.parameters.freeCount + bar.project.parameters.fixedCount).arg(bar.project.parameters.freeCount).arg(bar.project.parameters.fixedCount)) + intensitiesText
+        ToolTip.text: (bar.project && !bar.project.fit.measured ? qsTr("Number of parameters") : qsTr("Number of parameters: total, free and fixed")) + (pawleyCount > 0 ? qsTr("; the Pawley intensities are fitted too") : "") + (leBailCount > 0 ? qsTr("; the Le Bail intensities are shared out from the data") : "")
     }
     Item {
         id: assistantGroup
@@ -160,7 +184,7 @@ EaElements.StatusBar {
         readonly property real contentSpacing: Math.max(0, (assistantAreaLoader.visible ? 1 : 0) + (visibleMode.visible ? 1 : 0) + (visibleStop.visible ? 1 : 0) - 1) * gap
         // Keep the original Stop receiver and its text slot in place through
         // manual takeover and the native press/release which caused it.
-        visible: bar.assistantStatusNeeded
+        visible: bar.assistantStatusNeeded && !bar.onHome
         implicitWidth: (assistantRule.visible ? assistantRule.width + fitArea.spacing : 0) + (assistantAreaLoader.visible ? (assistantGroup.area ? assistantGroup.area.implicitWidth : 0) : 0) + (visibleMode.visible ? visibleMode.implicitWidth : 0) + (visibleStop.visible ? visibleStop.implicitWidth : 0) + contentSpacing
         width: Math.min(implicitWidth, Math.max(0, bar.width - 2 * EaStyle.Sizes.fontPixelSize))
         height: Math.max((assistantGroup.area ? assistantGroup.area.implicitHeight : 0), (assistantGroup.area ? assistantGroup.area.iconExtent : 0), visibleStop.implicitHeight)
@@ -288,12 +312,14 @@ EaElements.StatusBar {
         spacing: Math.round(EaStyle.Sizes.fontPixelSize * 1.2)
         // Shown whenever the Analysis page is, for its Fit button, and while a fit runs or after one; hidden while a
         // project opens.
-        visible: !bar.opening && bar.fit !== null && (AppState.analysisPageEnabled || running || bar.fit.outcome !== "")
+        visible: !bar.onHome && !bar.opening && bar.fit !== null && (AppState.analysisPageEnabled || running || bar.fit.outcome !== "")
 
         readonly property bool running: bar.fit !== null && bar.fit.running
-        readonly property bool scanning: bar.fit !== null && bar.fit.scanning
+        // A Joint fit of a scan runs as one fit of every pattern, so it shows iterations and χ² as a joint fit does.
+        readonly property bool scanning: bar.fit !== null && bar.fit.scanning && !bar.fit.parametric
         readonly property bool summary: bar.fit !== null && !running
-        readonly property bool scanSummary: summary && bar.fit.scanSummary
+        // A Joint fit of a scan has one outcome, shown once: never files fitted, converged or failed (ADR-0116).
+        readonly property bool scanSummary: summary && bar.fit.scanSummary && !bar.fit.parametric
         // The pattern-update mode, the patterns a scan has drawn and the file drawn last (the browser checks read
         // them).
         readonly property int patternUpdates: bar.fit !== null ? bar.fit.patternUpdates : -1
@@ -413,7 +439,8 @@ EaElements.StatusBar {
                 keyText: qsTr("χ²")
                 // The values before and after the fit with no spaces round the arrow (the owner, 2026-10-13).
                 valueText: bar.fit ? bar.fit.goodnessOfFit.replace(/\s*→\s*/g, "→") : ""
-                ToolTip.text: fitArea.scanSummary ? qsTr("Reduced χ² over the scan's files, least to greatest") : qsTr("Reduced χ², before and after the fit")
+                // Its degrees of freedom count the Pawley intensities, which the fit varies (edi ADR-0114 §5).
+                ToolTip.text: (fitArea.scanSummary ? qsTr("Reduced χ² over the scan's files, least to greatest") : qsTr("Reduced χ², before and after the fit")) + (bar.project && bar.project.parameters.pawleyCount > 0 ? qsTr("; its degrees of freedom count the Pawley intensities") : "")
             }
         }
         // Every pattern, display catches up: the patterns drawn of those the scan has sent, while some wait.
@@ -438,10 +465,20 @@ EaElements.StatusBar {
             height: statusItem.frameHeight
             anchors.verticalCenter: parent.verticalCenter
             // A scan fills the bar by its files (S3); a single fit, whose length is unknown, with stripes.
-            indeterminate: bar.fit === null || !bar.fit.scanning
-            fraction: bar.fit !== null && bar.fit.scanning && bar.fit.scanTotal > 0 ? bar.fit.scanProcessed / bar.fit.scanTotal : 0
+            indeterminate: !fitArea.scanning
+            fraction: fitArea.scanning && bar.fit.scanTotal > 0 ? bar.fit.scanProcessed / bar.fit.scanTotal : 0
             fontFamily: EaStyle.Fonts.ptMono.name
             text: ApplicationInfo.statusProgressText()
+
+            // A Joint fit's first round in full; the bar says it short.
+            readonly property bool firstRound: bar.fit !== null && bar.fit.parametric && bar.fit.iterations === ""
+            HoverHandler {
+                id: fitProgressHover
+            }
+            EaElements.ToolTip {
+                text: progress.firstRound ? qsTr("Fitting each pattern's own parameters, shared values held") : ""
+                requested: fitProgressHover.hovered && text !== ""
+            }
         }
         // Last, at the bar's right end whatever the area's width (the owner, 2026-10-26): Reset and Follow in a scan
         // project, then the Fit button in the corner. Fitting is run from here only; Reset and Follow give up their words
@@ -507,7 +544,7 @@ EaElements.StatusBar {
         anchors.right: tutorialStrip.visible ? tutorialStrip.left : parent.right
         anchors.rightMargin: tutorialStrip.visible ? fitArea.spacing : EaStyle.Sizes.fontPixelSize
         anchors.verticalCenter: parent.verticalCenter
-        visible: bar.opening
+        visible: bar.opening && !bar.onHome
         width: Math.max(EaStyle.Sizes.fontPixelSize * 20, Math.ceil(openingProgress.textWidth + 2 * openingProgress.height))
         height: statusItem.frameHeight
         indeterminate: Session.openingExample && Session.exampleDownloadTotal <= 0

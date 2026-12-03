@@ -17,6 +17,8 @@ EaComponents.ListViewDelegate {
     property bool highlightsHover: !readOnly
     // The row of a read-only table (DataTable.readOnly): its value cells (CellLabel) show the read-only grey.
     readonly property bool readOnly: (ListView.view as DataTable)?.readOnly ?? false
+    // Its value cells greyed: a read-only row anywhere but on the Info tab.
+    readonly property bool greyed: readOnly && !((ListView.view as DataTable)?.infoValues ?? false)
     // As wide as its columns when they are wider than the table, which then scrolls sideways (DataTable.rowsWidth).
     implicitWidth: ListView.view ? Math.max(ListView.view.width, (ListView.view as DataTable)?.rowsWidth ?? 0) : 0
 
@@ -33,11 +35,40 @@ EaComponents.ListViewDelegate {
         ApplicationInfo.tableRowActivated();
     }
 
+    // A press on any cell, a label's too, makes the row current in a table that marks the row last clicked, from an
+    // area over the cells that takes no left press for itself (as the k-vector dialog's rows). On the Info tab a right
+    // click offers the cell's value or the row as text to copy (edi ADR-0118 point 4).
+    MouseArea {
+        readonly property DataTable table: row.ListView.view as DataTable
+        parent: row
+        anchors.fill: parent
+        z: 100
+        enabled: table !== null && (table.clickMarksRow || table.infoValues)
+        acceptedButtons: table !== null && table.infoValues ? Qt.LeftButton | Qt.RightButton : Qt.LeftButton
+        hoverEnabled: false
+        onPressed: mouse => {
+            if (mouse.button === Qt.RightButton) {
+                table.currentIndex = row.index;
+                table.openCopyMenu(row, mapToItem(row, mouse.x, mouse.y));
+                return;
+            }
+            if (table.clickMarksRow)
+                table.currentIndex = row.index;
+            mouse.accepted = false;
+        }
+    }
+
     Component.onCompleted: {
         ApplicationInfo.tableRowCompleted((child, hover) => {
             child.opacity = Qt.binding(() => hover !== null && hover.enabled && hover.hovered ? 1 : 0);
         });
         anchorContentLeft();
+        const table = ListView.view as DataTable;
+        if (table !== null && table.scrollsInSidebar)
+            for (const scope of row.children)
+                for (const item of scope.children)
+                    if (item instanceof Row)
+                        table.pinIndex(item.children[0] ?? null, () => row.color);
     }
     // The base centres a row's cells; a table whose columns leave spare width then showed an empty margin before its
     // first column (the owner, 2026-11-21): the cells start at the left, as the header's do (DataTable).

@@ -25,7 +25,7 @@ Popup {
     // The last step offers the end's choices in place of Next.
     readonly property bool atEnd: steps.length > 0 && step === steps.length - 1
     property bool temporary: false
-    // A temporary project the user may keep at the end (`completion` offers it), in every tutorial, the Interface tour's
+    // A temporary project the user may keep at the end (`completion` offers it), in every tutorial, the Getting around tour's
     // LBCO example included.
     readonly property bool offersKeep: temporary && tutorial !== null && tutorial.completion.includes("keep")
     readonly property var steps: tutorial ? tutorial.steps : []
@@ -77,6 +77,7 @@ Popup {
     property var afterStaging: null
     // A new run on every start, Stop and close, so a late answer finds its owner gone.
     property int run: 0
+    property double projectAtStep: 0
     // The request number of the newest Save files, whose reply alone says the files were saved.
     property int savingRequest: 0
     // The fits and background estimates made before the step showed: a step asking for one waits for one more.
@@ -90,18 +91,31 @@ Popup {
     // Fits the user stopped (a scan stopped part way, whose rows stay), and their count when the step showed.
     property int fitsStopped: 0
     property int fitsStoppedAtStep: 0
-    // Where the callout sits against its control: "right", "left", "below" or "above" it with the pointer toward it,
-    // "inside" a control too large to sit beside, or "" when the control is not on screen (the window's corner).
+    // The side of the control occupied by the callout, or an empty string for a callout without an arrow.
     property string side: ""
+    // Why Next stayed on this step, shown on the card until the step changes (the owner, 2026-12-01: Next that does
+    // nothing says why).
+    property string waitText: ""
+    // The step the reason belongs to: it shows until the step changes, through every placing of the card.
+    property int waitStep: -1
+    readonly property bool waiting: waitText !== "" && waitStep === step
     // Along the callout's edge facing the control, where the pointer points from.
-    property real pointerAt: 0
-    readonly property real gap: EaStyle.Sizes.fontPixelSize * 0.9
-    // The callout's colours (the owner, 2026-11-02): the dialog background with only a faint tint of the accent, fully
-    // opaque; a 1 px border in a pale blue only a little darker than it; Step N of M in the app's accent, as unfolded
-    // group names and selected tabs have it. The text keeps the theme's colours.
-    readonly property color fill: Qt.tint(EaStyle.Colors.dialogBackground, Qt.rgba(EaStyle.Colors.themeAccent.r, EaStyle.Colors.themeAccent.g, EaStyle.Colors.themeAccent.b, 0.04))
-    readonly property color edge: Qt.tint(EaStyle.Colors.dialogBackground, Qt.rgba(EaStyle.Colors.themeAccent.r, EaStyle.Colors.themeAccent.g, EaStyle.Colors.themeAccent.b, 0.18))
-    readonly property color progressColor: EaStyle.Colors.themeForegroundHovered
+    property point arrowAnchor: Qt.point(0, 0)
+    readonly property real pointerAt: panel.side === "above" || panel.side === "below" ? panel.arrowAnchor.x - panel.x : panel.arrowAnchor.y - panel.y
+    // Reaches the compact buttons inset in the app bar and dialog footer at this scale.
+    readonly property real arrowReach: EaStyle.Sizes.fontPixelSize * 1.8
+    readonly property real arrowHalfBase: EaStyle.Sizes.fontPixelSize * 0.6
+    readonly property real cardRadius: 4
+    readonly property real arrowMargin: panel.cardRadius + 0.5 + panel.arrowHalfBase
+    property real placedWidth: 0
+    // The header row's small text and the instruction's larger one.
+    readonly property real headerSize: Math.round(EaStyle.Sizes.fontPixelSize * 0.86)
+    // The instruction at the app's own text size (the owner, 2026-12-02); only the header row is smaller.
+    readonly property real instructionSize: EaStyle.Sizes.fontPixelSize
+    // The callout's colours: the theme's amber tokens (AppColors.callout*).
+    readonly property color fill: AppColors.calloutBackground
+    readonly property color edge: AppColors.calloutBorder
+    readonly property color progressColor: AppColors.calloutHeader
     // The step's control as revealed, shown or not.
     property Item revealed: null
     // Whether the callout has its control to point at; without one it is not shown.
@@ -109,7 +123,6 @@ Popup {
     // The step's control is in a dialog or popup, which can close under it.
     property bool revealedInPopup: false
     // The pointer's point stops this short of its control.
-    readonly property real tipGap: 3
     // From a step's start until its reveal has run: the callout stays where it was meanwhile.
     property bool revealing: false
     // From Next or Back until the new step's page, tab, groups and list have stopped moving: the callout fades out,
@@ -193,6 +206,8 @@ Popup {
         // A request of an earlier run neither writes nor answers (Session.cancelTutorialFiles).
         Session.cancelTutorialFiles();
         panel.afterStaging = null;
+        panel.stagedFolder = "";
+        panel.clearWait();
         panel.savingRequest = 0;
         panel.temporary = temporary;
         panel.tutorial = chosen;
@@ -206,6 +221,9 @@ Popup {
         panel.backgroundEstimates = 0;
         panel.loadedEntries = [];
         AppState.tutorialRunning = true;
+        // Start on the workflow sidebar. A connected account stays connected for any later assistant step.
+        Session.assistant?.dismissChatReveal();
+        Preferences.assistantShown = false;
         // Each tutorial starts Examples clean, without an earlier tutorial's search: the catalogue itself, so it holds
         // whether or not the Examples group is built yet.
         if (Session.examples) {
@@ -224,6 +242,13 @@ Popup {
     function restoreUserProject() {
         if (panel.temporary && Session.hasProjectSetAside)
             Session.restoreProjectSetAside();
+    }
+    // The last step's Keep working: the tutorial's project stays open as the user's, unsaved until they save it.
+    function keepWorking() {
+        RunLog.note("tutorial finished, its project kept");
+        Session.dropProjectSetAside();
+        panel.temporary = false;
+        panel.close();
     }
     function stop() {
         RunLog.note(panel.introducing ? "tutorial closed at its introduction" : panel.atEnd ? "tutorial finished" : `tutorial stopped at step ${panel.step + 1 - panel.firstStep}`);
@@ -257,6 +282,9 @@ Popup {
             readyAgain.tries = 0;
             panel.perform(panel.current.check);
             if (!panel.holds(panel.current.check)) {
+                panel.waitStep = panel.step;
+                panel.updateWait();
+                panel.place();
                 RunLog.note(`tutorial ${panel.tutorial.id}: step ${panel.step + 1 - panel.firstStep} waits for ${panel.current.check} (fits ${panel.fitsDone - panel.fitsAtStep}, results shown ${AppState.fitResultsShown - panel.resultsAtStep}, results open ${AppState.fitResultsOpen}${panel.groupState()})`);
                 return;
             }
@@ -273,6 +301,19 @@ Popup {
             panel.show();
         }
     }
+    function ownsProjectChooser(zip) {
+        if (!panel.opened || !panel.temporary || !panel.current)
+            return false;
+        if (panel.current.target === (zip ? "project.load.zip" : "project.load.folder"))
+            return true;
+        return panel.checkClauses(panel.current.check).some(clause => clause.startsWith("opened:") && clause.endsWith(".zip") === zip);
+    }
+
+    function projectAtName(name) {
+        const location = Session.projectLocation.replace(/\/+$/, "");
+        return location.endsWith("/" + name) ? location : "";
+    }
+
     // The tutorial's files, fetched from the collection into a temporary folder of their own, for Next on a step that
     // saves or loads them: on the disk, or in the browser's memory where its file chooser puts the files it opens, so
     // Next loads them as a chosen file is loaded. The folder's URL, empty until Session.stageTutorialFiles has brought
@@ -286,7 +327,7 @@ Popup {
             return !WebFiles.available;
         if (name === "structure")
             return panel.current.target === "structures.load";
-        return name === "data";
+        return name === "data" || name === "saved-as" || name === "opened";
     }
     // A parameter path with its keys as dotted parts, as a step names it: atom_sites[La].adp_iso is atom_sites.La.adp_iso.
     function dotted(path) {
@@ -325,7 +366,8 @@ Popup {
             "background.append": "background.list",
             "excludedRegions.append": "excludedRegions.list",
             "structures.create": "structures.list",
-            "experiments.create": "experiments.list"
+            "experiments.create": "experiments.list",
+            "linkedStructure.append": "linkedStructure.list"
         })
     function rowCount(button) {
         const list = panel.locate(panel.buttonLists[button] ?? "");
@@ -405,15 +447,19 @@ Popup {
         if (!check)
             return;
         if (check.includes(";")) {
-            for (const part of check.split(";"))
-                panel.perform(part.trim());
+            for (const clause of panel.checkClauses(check)) {
+                if (!panel.holds(clause))
+                    panel.perform(clause);
+            }
             return;
         }
         const colon = check.indexOf(":");
         const name = colon < 0 ? check : check.slice(0, colon);
         const argument = colon < 0 ? "" : check.slice(colon + 1);
         // The files come from the collection: staged once, the action goes on when they have arrived.
-        if (panel.needsFiles(name) && panel.stagedFolder === "") {
+        if (panel.needsFiles(name) && panel.stagedFolder === "" && !(name === "opened" && panel.projectAtName(argument))) {
+            if (panel.afterStaging !== null)
+                return;
             const waiting = {
                 run: panel.run,
                 step: panel.step,
@@ -446,6 +492,24 @@ Popup {
                 // A name first, as the name step gives one, when the field is still empty.
                 panel.perform("text:createProject.name=" + (argument !== "" ? argument : "lbco"));
                 accept.click();
+            }
+            return;
+        case "saved-as":
+            {
+                // "lbco_copy" or "lbco.zip": saved as a user saves it in the file dialog, into the tutorial's own
+                // folder, which a later "opened" step reads back (the dialog itself Next cannot fill in).
+                const zip = argument.endsWith(".zip");
+                Session.saveProjectAs(panel.tutorialFolder() + "/" + argument, zip, false);
+                return;
+            }
+        case "opened-local":
+            // The learner chooses an outside result. A staged file cannot satisfy this action.
+            return;
+        case "opened":
+            // Reopen the current saved location when the learner saved it through the chooser.
+            {
+                const saved = panel.projectAtName(argument);
+                Session.openProject(saved ? Session.projectDirectoryUrl(saved) : panel.tutorialFile(argument));
             }
             return;
         case "files-saved":
@@ -569,6 +633,22 @@ Popup {
                     Session.project.setParametersFree([found], name === "tick");
                 return;
             }
+        case "share":
+        case "unshare":
+            {
+                // One parameter's Shared box, in its own row, as its checkbox sets it.
+                const found = panel.parameterNamed(argument);
+                if (found !== null)
+                    found.shared = name === "share";
+                return;
+            }
+        case "results-open":
+            {
+                const outcome = panel.locate("statusBar.fit.outcome") as FitStatusItem;
+                if (outcome !== null && outcome.clickable && project !== null && !project.fit.outOfDate)
+                    outcome.clicked();
+                return;
+            }
         case "results-closed":
             panel.closeResults();
             return;
@@ -594,7 +674,7 @@ Popup {
                 if (box === null)
                     return;
                 for (let i = 0; i < box.count; ++i) {
-                    if (box.textAt(i).startsWith(argument)) {
+                    if (panel.parameterCategoryMatches(box.textAt(i), argument)) {
                         box.activated(i);
                         return;
                     }
@@ -728,10 +808,13 @@ Popup {
             }
         case "menu-closed":
             {
-                // The menu holding the entry closed again, as Escape closes it.
+                // The menu holding the entry closed again, as Escape closes it; an entry in no menu is the button
+                // that closes its dialog, pressed.
                 const entry = panel.locate(argument);
                 if (entry !== null && entry.visible && entry.menu)
                     entry.menu.close();
+                else if (entry !== null && entry.visible && (entry as T.AbstractButton) !== null)
+                    (entry as T.AbstractButton).click();
                 return;
             }
         // One control at a time, as the plan's actions name them (owner record 59bd5f473).
@@ -754,6 +837,13 @@ Popup {
                     box.currentIndex = index;
                     box.activated(index);
                 }
+                return;
+            }
+        case "undo":
+            {
+                const button = panel.locate("appBar.button.undo");
+                if (button && button.enabled)
+                    panel.press(button);
                 return;
             }
         case "token":
@@ -779,6 +869,58 @@ Popup {
                     button.click();
                 return;
             }
+        case "shown":
+            {
+                // "chart.kVectorPopup": the card's own button pressed, which opens it.
+                const button = panel.locate(panel.current.target);
+                if (button !== null && button.enabled && !panel.holds(check))
+                    panel.press(button);
+                return;
+            }
+        case "hidden":
+            {
+                // "assistant.panel": the card's own button pressed, which hides it.
+                const button = panel.locate(panel.current.target);
+                if (button !== null && button.enabled && !panel.holds(check))
+                    panel.press(button);
+                return;
+            }
+        case "current":
+            {
+                // "chart.kVectors=0": the list's row made current, as a click on it makes it.
+                const equals = argument.indexOf("=");
+                const list = panel.locate(argument.slice(0, equals));
+                if (list !== null && list.currentIndex !== undefined)
+                    list.currentIndex = Number(argument.slice(equals + 1));
+                return;
+            }
+        case "reflection-excluded":
+            {
+                // "1 1 1": a single crystal's reflection left out by its indices, as its Fit cell's click leaves it out.
+                const [h, k, l] = argument.split(" ").map(Number);
+                if (experiment !== null && !experiment.reflectionExcluded(h, k, l))
+                    experiment.toggleExcludedReflection(h, k, l);
+                return;
+            }
+        case "rows-at-most":
+            {
+                // "constraints.append=0": the card's remove button pressed while its list holds more rows.
+                const equals = argument.indexOf("=");
+                const count = panel.rowCount(argument.slice(0, equals));
+                const button = panel.locate(panel.current.target) as T.AbstractButton;
+                if (button !== null && button.enabled && count > Number(argument.slice(equals + 1)))
+                    button.click();
+                return;
+            }
+        case "checked":
+            {
+                // "report.embedLibraries=true": the check box clicked when it is not as the step asks.
+                const equals = argument.indexOf("=");
+                const box = panel.locate(argument.slice(0, equals));
+                if (box !== null && box.enabled && box.checked !== (argument.slice(equals + 1) === "true"))
+                    panel.press(box);
+                return;
+            }
         case "free-menu":
             {
                 const header = panel.locate("parameters.freeHeader");
@@ -792,9 +934,21 @@ Popup {
                 // "free:Cell:hrpt:calib": Free · all (or Fixed · all) chosen in the open menu, on what the filters show.
                 const header = panel.locate("parameters.freeHeader");
                 const menu = header !== null ? header.menu as FreeHeaderMenu : null;
-                if (menu !== null && header.interactionEnabled) {
+                // Only on the category the step names: with another one shown, Next would free or fix the wrong rows,
+                // so it stays and says which category to choose.
+                const box = panel.locate("parameters.category") as T.ComboBox;
+                const [state, title, datablock, word] = argument.split(":");
+                const filter = panel.parameterFilter();
+                if (filter === null || box === null || !panel.parameterCategoryMatches(box.displayText, title) || filter.nameFilter !== (word ?? ""))
+                    return;
+                const key = panel.datablockKey(filter, datablock ?? "");
+                if (key !== "" && !filter.datablocks.includes(key))
+                    return;
+                if (filter.datablockFilter !== key)
+                    filter.datablockFilter = key;
+                if (menu !== null && header.interactionEnabled && panel.parameterScopeMatches(filter, box, title, datablock, word)) {
                     // As the menu's own item does: the choice made, then the menu closed once it has taken effect.
-                    menu.apply(argument.startsWith("free"));
+                    menu.apply(state === "free");
                     Qt.callLater(() => menu.close());
                 }
                 return;
@@ -841,13 +995,16 @@ Popup {
                 // `free:Peak profile[:datablock][:word]`: the filters on the group, then Free · all (or Fixed · all).
                 const [state, title, datablock, word] = argument.split(":");
                 const filter = panel.parameterFilter();
-                if (filter !== null)
-                    filter.datablockFilter = panel.datablockKey(filter, datablock ?? "");
+                const key = filter !== null ? panel.datablockKey(filter, datablock ?? "") : null;
+                if (key === null || (key !== "" && !filter.datablocks.includes(key)))
+                    return;
+                filter.datablockFilter = key;
                 panel.perform("category:" + title);
                 panel.perform("name-filter:" + (word ?? ""));
                 const header = panel.locate("parameters.freeHeader");
                 const menu = header !== null ? header.menu as FreeHeaderMenu : null;
-                if (menu !== null && header.interactionEnabled)
+                const box = panel.locate("parameters.category") as T.ComboBox;
+                if (menu !== null && header.interactionEnabled && panel.parameterScopeMatches(filter, box, title, datablock, word))
                     menu.apply(state === "free");
                 return;
             }
@@ -967,6 +1124,11 @@ Popup {
         switch (name) {
         case "files-saved":
             return panel.filesSaved;
+        case "saved-as":
+            return panel.projectAtName(argument) !== "";
+        case "opened":
+        case "opened-local":
+            return Session.projectGeneration() > panel.projectAtStep && panel.projectAtName(argument) !== "";
         case "page":
             return EaGlobals.Vars.appBarCurrentIndex === panel.pages[argument];
         case "creating":
@@ -1042,6 +1204,17 @@ Popup {
                 const found = panel.parameterNamed(argument);
                 return found !== null && found.free === (name === "tick");
             }
+        case "share":
+        case "unshare":
+            {
+                const found = panel.parameterNamed(argument);
+                return found !== null && found.shared === (name === "share");
+            }
+        case "results-open":
+            {
+                const outcome = panel.locate("statusBar.fit.outcome") as FitStatusItem;
+                return AppState.fitResultsOpen && outcome !== null && project !== null && !project.fit.outOfDate;
+            }
         case "results-closed":
             return panel.resultsClosed();
         case "selected":
@@ -1059,13 +1232,15 @@ Popup {
         case "category":
             {
                 const box = panel.locate("parameters.category") as T.ComboBox;
-                return box !== null && box.displayText.startsWith(argument);
+                return box !== null && panel.parameterCategoryMatches(box.displayText, argument);
             }
         case "name-filter":
             {
                 const field = panel.locate("parameters.nameFilter") as TextInput;
                 return field !== null && field.text === argument;
             }
+        case "undo":
+            return panel.holds("pick:" + argument);
         case "filters-clear":
             {
                 const box = panel.locate("parameters.category") as T.ComboBox;
@@ -1143,6 +1318,42 @@ Popup {
                 const equals = argument.indexOf("=");
                 return panel.rowCount(argument.slice(0, equals)) >= Number(argument.slice(equals + 1));
             }
+        case "shown":
+            {
+                // A dialog, popup or control on screen.
+                const item = panel.locate(argument);
+                return item !== null && item.visible && ItemLocator.shown(item);
+            }
+        case "hidden":
+            {
+                // A panel or control gone from the screen, as a toggle hides it.
+                const item = panel.locate(argument);
+                return item === null || !item.visible || !ItemLocator.shown(item);
+            }
+        case "current":
+            {
+                const equals = argument.indexOf("=");
+                const list = panel.locate(argument.slice(0, equals));
+                return list !== null && list.currentIndex === Number(argument.slice(equals + 1));
+            }
+        case "reflection-excluded":
+            {
+                const [h, k, l] = argument.split(" ").map(Number);
+                return experiment !== null && experiment.reflectionExcluded(h, k, l);
+            }
+        case "rows-at-most":
+            {
+                // A list seen, holding at most that many rows: a list not found never counts as emptied.
+                const equals = argument.indexOf("=");
+                const count = panel.rowCount(argument.slice(0, equals));
+                return count >= 0 && count <= Number(argument.slice(equals + 1));
+            }
+        case "checked":
+            {
+                const equals = argument.indexOf("=");
+                const box = panel.locate(argument.slice(0, equals));
+                return box !== null && box.checked === (argument.slice(equals + 1) === "true");
+            }
         case "free-menu":
             {
                 const header = panel.locate("parameters.freeHeader");
@@ -1186,8 +1397,11 @@ Popup {
                 const menu = header !== null ? header.menu as FreeHeaderMenu : null;
                 if (filter === null || box === null || menu === null)
                     return false;
-                const filtered = filter.datablockFilter === panel.datablockKey(filter, datablock ?? "") && box.displayText.startsWith(title) && filter.nameFilter === (word ?? "");
-                return filtered && menu.fittableCount > 0 && (state === "free" ? menu.freeCount === menu.fittableCount : menu.freeCount === 0);
+                const filtered = panel.parameterScopeMatches(filter, box, title, datablock, word);
+                // Counted from the rows the filters show, not from the menu, whose counts are kept only while it is
+                // open: a group freed by its header menu, row by row or in a popup counts the same.
+                const counts = panel.shownCounts(filter);
+                return filtered && counts.fittable > 0 && (state === "free" ? counts.fittableFree === counts.fittable : counts.free === 0);
             }
         case "adp-iso":
             {
@@ -1300,24 +1514,24 @@ Popup {
     // The callout's outline, `w` by `h` with rounded corners, with the pointer on the side facing the control, as an
     // SVG path. Drawn on half pixels, so its 1 px border is sharp.
     function outline(w, h) {
-        const r = 4;
+        const r = panel.cardRadius;
         const x0 = 0.5, y0 = 0.5, x1 = w - 0.5, y1 = h - 0.5;
-        const b = EaStyle.Sizes.fontPixelSize * 0.6;
-        const reach = panel.gap - panel.tipGap;
-        const p = panel.pointerAt;
+        const b = panel.arrowHalfBase;
+        const tip = panel.arrowTip(w, h);
         const side = ["right", "left", "below", "above"].includes(panel.side) ? panel.side : "";
+        const p = side === "above" || side === "below" ? tip.x : tip.y;
         let d = `M ${x0 + r} ${y0}`;
         if (side === "below")
-            d += ` L ${p - b} ${y0} L ${p} ${y0 - reach} L ${p + b} ${y0}`;
+            d += ` L ${p - b} ${y0} L ${tip.x} ${tip.y} L ${p + b} ${y0}`;
         d += ` L ${x1 - r} ${y0} A ${r} ${r} 0 0 1 ${x1} ${y0 + r}`;
         if (side === "left")
-            d += ` L ${x1} ${p - b} L ${x1 + reach} ${p} L ${x1} ${p + b}`;
+            d += ` L ${x1} ${p - b} L ${tip.x} ${tip.y} L ${x1} ${p + b}`;
         d += ` L ${x1} ${y1 - r} A ${r} ${r} 0 0 1 ${x1 - r} ${y1}`;
         if (side === "above")
-            d += ` L ${p + b} ${y1} L ${p} ${y1 + reach} L ${p - b} ${y1}`;
+            d += ` L ${p + b} ${y1} L ${tip.x} ${tip.y} L ${p - b} ${y1}`;
         d += ` L ${x0 + r} ${y1} A ${r} ${r} 0 0 1 ${x0} ${y1 - r}`;
         if (side === "right")
-            d += ` L ${x0} ${p + b} L ${x0 - reach} ${p} L ${x0} ${p - b}`;
+            d += ` L ${x0} ${p + b} L ${tip.x} ${tip.y} L ${x0} ${p - b}`;
         d += ` L ${x0} ${y0 + r} A ${r} ${r} 0 0 1 ${x0 + r} ${y0} Z`;
         return d;
     }
@@ -1396,6 +1610,10 @@ Popup {
         const changing = panel.current && panel.current.check && panel.current.check.startsWith("changed:") ? panel.parameterNamed(panel.current.check.slice(8).split("=")[0]) : null;
         panel.valueAtStep = changing !== null ? changing.value : null;
         panel.estimatesAtStep = panel.backgroundEstimates;
+        const previous = panel.steps[panel.step - 1];
+        const fromChooser = panel.arrivedForward && /^menu-closed:project\.load\.(folder|zip)$/.test(previous?.check ?? "") && panel.checkClauses(panel.current?.check).some(clause => clause.startsWith("opened:"));
+        if (!fromChooser)
+            panel.projectAtStep = Session.projectGeneration();
         // An action step goes on only for what is done after it shows, never because it already held on arrival
         // (Back to a done step stays there), unless it was done ahead: read now, before the fade gives the timer a
         // chance.
@@ -1427,7 +1645,7 @@ Popup {
         Qt.callLater(panel.reveal);
     }
     // A step that asks for an action goes on by itself once the action is done (the owner, 2026-11-02); one that only
-    // explains, and the Interface tour, wait for Next.
+    // explains, and the Getting around tour, wait for Next.
     function advanceWhenDone() {
         if (panel.revealing || panel.settling)
             return;
@@ -1463,7 +1681,7 @@ Popup {
         if (!panel.opened || !panel.current || !window)
             return;
         // A step without a control (the introduction) has no page or control to set up: it shows once settled.
-        if (!panel.current.target) {
+        if (!panel.stepTarget()) {
             panel.revealed = null;
             panel.revealedInPopup = false;
             panel.revealing = false;
@@ -1493,7 +1711,7 @@ Popup {
             panel.heldAtStart = panel.holds(panel.current.check) && !panel.doneAhead;
         const name = panel.current.target;
         let item = panel.locate(name);
-        if (!item && (panel.revealExampleRow(window, name) || panel.revealListRow(window, name)))
+        if (!ItemLocator.shown(item) && (panel.revealExampleRow(window, name) || panel.revealListRow(window, name)))
             item = panel.locate(name);
         // A control on the step's sidebar tab not built yet: that tab opened. Never the tabs in turn: a control not on
         // the page (a dialog's field, gone once it closed) left the sidebar on whichever tab was tried last.
@@ -1508,15 +1726,8 @@ Popup {
         }
         if (item) {
             for (const ancestor of panel.ancestors(item.parent)) {
-                // A tab that is not the current one. A sidebar tab through its tab button, so the tab bar and its view
-                // stay bound to each other (a view's index set directly would come loose from them); a main-view tab
-                // through its page, which sets its tab bar.
-                if (ancestor.SwipeView.view && !ancestor.SwipeView.isCurrentItem) {
-                    if (panel.inSidebar(ancestor.SwipeView.view))
-                        (ItemLocator.find(window, panel.sidebarTabs[ancestor.SwipeView.index]) as T.AbstractButton)?.click();
-                    else
-                        panel.pageOf(ancestor)?.showMainTab(ancestor.SwipeView.index);
-                }
+                if (ancestor.SwipeView.view && !ancestor.SwipeView.isCurrentItem && panel.inSidebar(ancestor.SwipeView.view))
+                    (ItemLocator.find(window, panel.sidebarTabs[ancestor.SwipeView.index]) as T.AbstractButton)?.click();
                 if (ancestor.collapsible === true && ancestor.collapsed === true)
                     ancestor.collapsed = false;
             }
@@ -1536,6 +1747,215 @@ Popup {
         settled.start();
         panel.place();
     }
+    // What the learner still has to do when Next cannot do it for them, in one sentence: every check kind has its own,
+    // naming the action (the owner, 2026-12-01; tools/docs/lesson_pages.py refuses a lesson check without one).
+    function repeatsInstruction(check, hint) {
+        const text = panel.plain(panel.current.text).toLowerCase();
+        const normalized = value => value.toLowerCase().replace(/\bfirst\b|[^a-z0-9 ]/g, "").trim();
+        const wanted = normalized(hint);
+        if (wanted && normalized(text).includes(wanted))
+            return true;
+        if (check === "results-closed")
+            return /\b(?:close|click|press|choose)\b[^.]*\bok\b/.test(text);
+        return check.startsWith("undo:") && /\b(?:click|press|choose)\s+undo\b/.test(text);
+    }
+
+    function checkClauses(check) {
+        return String(check ?? "").split(";").map(clause => clause.trim()).filter(Boolean);
+    }
+
+    function clearWait() {
+        panel.waitStep = -1;
+        panel.waitText = "";
+    }
+
+    function updateWait() {
+        if (panel.waitStep !== panel.step || !panel.current)
+            return;
+        const clause = panel.checkClauses(panel.current.check).find(part => !panel.holds(part));
+        if (!clause) {
+            panel.clearWait();
+            return;
+        }
+        const hint = panel.waitReason(clause);
+        panel.waitText = panel.repeatsInstruction(clause, hint) ? "" : hint;
+    }
+
+    function waitReason(check) {
+        const first = check;
+        const colon = first.indexOf(":");
+        const kind = colon < 0 ? first : first.slice(0, colon);
+        const argument = colon < 0 ? "" : first.slice(colon + 1);
+        const equals = argument.indexOf("=");
+        const value = equals < 0 ? argument : argument.slice(equals + 1);
+        switch (kind) {
+        case "page":
+            {
+                // The page by the name its tab shows (the label registry's).
+                const tab = ItemLocator.find(Overlay.overlay.Window.window, "appBar.tab." + argument);
+                return qsTr("Open the %1 page first.").arg(tab ? tab.text : argument);
+            }
+        case "fit-done":
+            return AppState.fitResultsOpen ? qsTr("Close the fit results with OK first.") : qsTr("Press Fit in the status bar first and wait until it finishes.");
+        case "fit-running":
+            return qsTr("Press Fit in the status bar first.");
+        case "fit-stopped":
+            return qsTr("Press Stop in the status bar first.");
+        case "fitted":
+            return qsTr("Run a fit first and wait until it finishes.");
+        case "results-open":
+            return qsTr("Open the saved fit results from the status bar first.");
+        case "results-closed":
+            return qsTr("Close the fit results with OK first.");
+        case "undo":
+            return qsTr("Click Undo in the app bar first.");
+        case "free-choice":
+        case "group":
+            {
+                const [state, title, datablock, word] = argument.split(":");
+                const box = panel.locate("parameters.category") as T.ComboBox;
+                if (box !== null && !panel.parameterCategoryMatches(box.displayText, title))
+                    return qsTr("Choose %1 as the category filter of the Parameters table first.").arg(title);
+                const shownFilter = panel.parameterFilter();
+                if (shownFilter !== null && shownFilter.datablockFilter !== panel.datablockKey(shownFilter, datablock ?? ""))
+                    return datablock ? qsTr("Choose %1 as the datablock filter of the Parameters table first.").arg(datablock) : qsTr("Choose all datablocks in the datablock filter of the Parameters table first.");
+                if (shownFilter !== null && shownFilter.nameFilter !== (word ?? ""))
+                    return word ? qsTr("Enter %1 in the Parameters name filter first.").arg(word) : qsTr("Clear the Parameters name filter first.");
+                const counts = panel.shownCounts(shownFilter);
+                return state === "free" ? qsTr("Free all %1 parameters shown first: %2 of them are free.").arg(counts.fittable).arg(counts.fittableFree) : qsTr("Fix all parameters shown first: %1 of them are free.").arg(counts.free);
+            }
+        case "free-menu":
+            return qsTr("Click the Free column header of the Parameters table first.");
+        case "free":
+            return qsTr("Tick Free for the parameters this step names first.");
+        case "tick":
+            return qsTr("Tick Free for this parameter first.");
+        case "untick":
+            return qsTr("Clear Free for this parameter first.");
+        case "share":
+            return qsTr("Tick the highlighted Shared box first.");
+        case "unshare":
+            return qsTr("Clear the highlighted Shared box first.");
+        case "pick":
+        case "token":
+            return qsTr("Choose %1 first.").arg(value);
+        case "field":
+        case "text":
+        case "value":
+        case "param":
+            return qsTr("Enter %1 in the highlighted field first.").arg(value);
+        case "changed":
+            return qsTr("Change the highlighted value first.");
+        case "cell-a":
+            return qsTr("Enter %1 as the cell length a first.").arg(argument);
+        case "cell-a-not":
+            return qsTr("Change the cell length a first.");
+        case "space-group":
+            return qsTr("Choose %1 as the space group first.").arg(argument);
+        case "scale":
+            return qsTr("Enter %1 as the scale first.").arg(value);
+        case "adp-iso":
+            return qsTr("Enter %1 as every site's displacement first.").arg(argument);
+        case "adp-type":
+            return qsTr("Choose %1 as every site's displacement type first.").arg(argument);
+        case "sites":
+            return qsTr("Enter the atom sites this step lists first.");
+        case "background-points":
+            return qsTr("Enter the background points this step lists first.");
+        case "background-named":
+            return qsTr("Name the background points by their positions first.");
+        case "background-estimated":
+            return qsTr("Press Estimate in Background estimation first.");
+        case "excluded":
+            return qsTr("Add the excluded regions this step lists first.");
+        case "reflection-excluded":
+            return qsTr("Leave out reflection %1 with its Fit cell first.").arg(argument);
+        case "aliases":
+            return qsTr("Add the aliases this step lists first.");
+        case "constraint":
+            return qsTr("Add the constraint this step gives first.");
+        case "rows":
+            return qsTr("Press the highlighted button to add a row first.");
+        case "rows-at-most":
+            return qsTr("Remove the row this step names first.");
+        case "structures":
+            return qsTr("Add the structure this step names first.");
+        case "structure":
+            return qsTr("Load the structure this step names first.");
+        case "experiment":
+            return qsTr("Name the experiment as this step says first.");
+        case "data":
+        case "download":
+            return qsTr("Load the file this step names first.");
+        case "files-saved":
+            return qsTr("Save the tutorial files first.");
+        case "saved-as":
+            return qsTr("Save the project as %1 in the file dialog first.").arg(argument);
+        case "opened":
+        case "opened-local":
+            return qsTr("Open %1 in the file dialog first.").arg(argument);
+        case "example":
+            {
+                const title = Session.examples.titleOf(argument);
+                return title !== "" ? qsTr("Open %1 from Examples first.").arg(title) : qsTr("Open the highlighted example from Examples first.");
+            }
+        case "examples-search":
+            return qsTr("Type %1 in the Examples search first.").arg(argument);
+        case "creating":
+            return qsTr("Press Create a new project first.");
+        case "project":
+            return qsTr("Create the project with OK first.");
+        case "web-dialog":
+            return qsTr("Open From the web… first.");
+        case "web-search":
+            return qsTr("Search for %1 in the dialog first.").arg(argument.slice(argument.indexOf(":") + 1));
+        case "web-row":
+            return qsTr("Click the row of %1 to load it first.").arg(argument.slice(argument.indexOf(":") + 1).split("=")[0]);
+        case "menu":
+            return qsTr("Open the highlighted menu first.");
+        case "menu-closed":
+            return panel.locate(argument)?.menu ? qsTr("Choose an entry in the open menu first.") : qsTr("Close the highlighted dialog first.");
+        case "open":
+            return qsTr("Open the highlighted group or tab first.");
+        case "shown":
+        case "hidden":
+            {
+                const control = panel.locate(panel.current.target);
+                if (control instanceof T.CheckBox)
+                    return control.checked ? qsTr("Clear the highlighted box first.") : qsTr("Tick the highlighted box first.");
+                if (control instanceof T.AbstractButton)
+                    return qsTr("Press the highlighted button first.");
+                return qsTr("Use the highlighted control as this step describes.");
+            }
+        case "current":
+            return qsTr("Click the highlighted row first.");
+        case "checked":
+            if (panel.current.target.startsWith("parameters.shared"))
+                return value === "true" ? qsTr("Tick the highlighted Shared box first.") : qsTr("Clear the highlighted Shared box first.");
+            return value === "true" ? qsTr("Tick the highlighted box first.") : qsTr("Clear the highlighted box first.");
+        case "selected":
+            return qsTr("Click the parameter's row in the Parameters table first.");
+        case "filters-clear":
+            return qsTr("Clear the Parameters table's filters first.");
+        case "name-filter":
+            return qsTr("Type %1 in the Parameters table's name filter first.").arg(argument);
+        case "datablock":
+            return qsTr("Choose %1 as the datablock filter first.").arg(argument);
+        case "category":
+            return qsTr("Choose %1 as the category filter first.").arg(argument);
+        case "fitting-mode":
+            return qsTr("Choose the %1 fitting mode first.").arg(argument);
+        case "max-iterations":
+            return qsTr("Enter %1 as the iteration limit first.").arg(argument);
+        case "stop-rule":
+        case "descent":
+            return qsTr("Choose %1 in the minimizer settings first.").arg(argument);
+        case "chi-tolerance":
+            return qsTr("Enter %1 as the χ² tolerance first.").arg(argument);
+        default:
+            return qsTr("Do what this step asks first.");
+        }
+    }
     // What a group step's check reads, for the run log when the step stays put.
     function groupState() {
         if (!/(^|;)\s*group:/.test(panel.current.check))
@@ -1543,8 +1963,8 @@ Popup {
         const filter = panel.parameterFilter();
         const box = panel.locate("parameters.category") as T.ComboBox;
         const header = panel.locate("parameters.freeHeader");
-        const menu = header !== null ? header.menu as FreeHeaderMenu : null;
-        return `, datablock "${filter?.datablockFilter ?? "?"}", category "${box?.displayText ?? "?"}", name "${filter?.nameFilter ?? "?"}", free ${menu?.freeCount ?? "?"} of ${menu?.fittableCount ?? "?"}, header enabled ${header?.interactionEnabled ?? "?"}`;
+        const counts = panel.shownCounts(filter);
+        return `, datablock "${filter?.datablockFilter ?? "?"}", category "${box?.displayText ?? "?"}", name "${filter?.nameFilter ?? "?"}", free ${counts.fittableFree} of ${counts.fittable}, header enabled ${header?.interactionEnabled ?? "?"}`;
     }
     // Each row control's list, by the control's name before its row number.
     readonly property var rowLists: ({
@@ -1553,7 +1973,10 @@ Popup {
             "alias": "aliases.list",
             "constraint": "constraints.list",
             "background": "background.list",
-            "excludedRegion": "excludedRegions.list"
+            "excludedRegion": "excludedRegions.list",
+            "singleCrystal.reflections": "singleCrystal.reflections",
+            "magnetic": "magnetic.list",
+            "onlineLoad": "onlineLoad.results"
         })
     // A table row's control below what its list shows ("background.intensity.4"), or a parameter's row
     // ("parameters.name@La.adp_iso"): the list scrolled to the row, which builds it.
@@ -1566,7 +1989,7 @@ Popup {
             const row = table.sourceModel.rowOf(parameter);
             return row >= 0 && table.revealRow !== undefined && table.revealRow(row);
         }
-        const match = /^(\w+)\.\w+\.(\d+)$/.exec(name);
+        const match = /^(.*)\.\w+\.(\d+)$/.exec(name);
         const listName = match !== null ? panel.rowLists[match[1]] : undefined;
         const table = listName !== undefined ? ItemLocator.findAnywhere(window, listName) : null;
         return table !== null && table.revealRow !== undefined && table.revealRow(Number(match[2]));
@@ -1607,7 +2030,8 @@ Popup {
         return load !== null && load.visible ? load : panel.locate(`experiments.dataMore.${row}`) as T.AbstractButton;
     }
     // The sidebar's tabs, in their order.
-    readonly property var sidebarTabs: ["sideBar.tab.basic", "sideBar.tab.extras", "sideBar.tab.text", "sideBar.tab.tools", "sideBar.tab.settings"]
+    // In the sidebar's order (WorkflowPage), as a SwipeView index reads them.
+    readonly property var sidebarTabs: ["sideBar.tab.basic", "sideBar.tab.extras", "sideBar.tab.info", "sideBar.tab.text", "sideBar.tab.tools", "sideBar.tab.settings"]
     // Whether `view` is a page's sidebar (inside its `workflow.<page>.sidebarHost`).
     function inSidebar(view) {
         for (let ancestor = view; ancestor !== null; ancestor = ancestor.parent) {
@@ -1620,10 +2044,48 @@ Popup {
     // leaves empty is hidden), the one on the tabs already current, else the first; a copy on a tab beside the current one also counts
     // as shown, so being shown does not choose. Outside the page (the app bar, the status bar): the one shown.
     // The Parameters table's filter model, through its Free column header (ParametersGroup).
+    function parameterCategoryMatches(label, title) {
+        return label.replace(/ \(\d+\)$/, "") === title;
+    }
+    function parameterScopeMatches(filter, category, title, datablock, word) {
+        if (filter === null || category === null || !panel.parameterCategoryMatches(category.displayText, title) || filter.nameFilter !== (word ?? ""))
+            return false;
+        const key = panel.datablockKey(filter, datablock ?? "");
+        return (key === "" || filter.datablocks.includes(key)) && filter.datablockFilter === key;
+    }
     function parameterFilter() {
         const header = panel.locate("parameters.freeHeader");
         const menu = header !== null ? header.menu as FreeHeaderMenu : null;
         return menu !== null ? menu.filter : null;
+    }
+    // A control pressed as a click presses it: a button's click(), or the clicked signal of one drawn by hand (a chart
+    // toolbar's ChartToolButton).
+    function press(control) {
+        if (typeof control.click === "function")
+            control.click();
+        else if (typeof control.clicked === "function")
+            control.clicked();
+    }
+    // The rows the filters show: how many can be fitted, how many of those are free, and how many are free at all.
+    function shownCounts(filter) {
+        const counts = {
+            "fittable": 0,
+            "fittableFree": 0,
+            "free": 0
+        };
+        for (let row = 0; filter !== null && row < filter.rowCount(); ++row) {
+            const parameter = filter.parameterAt(row);
+            if (parameter === null)
+                continue;
+            if (parameter.fittable) {
+                ++counts.fittable;
+                if (parameter.free)
+                    ++counts.fittableFree;
+            }
+            if (parameter.free)
+                ++counts.free;
+        }
+        return counts;
     }
     // The filter's key for a datablock named in a step ("kind:name"); empty, all datablocks, for no name.
     function datablockKey(filter, name) {
@@ -1642,12 +2104,17 @@ Popup {
         }
         return false;
     }
-    function locate(name) {
+    function locate(name, revealParameter = true) {
         const window = Overlay.overlay ? Overlay.overlay.Window.window : null;
         if (!window || !name)
             return null;
+        const reflectionPrefix = "singleCrystal.reflections.fitUse:";
+        if (name.startsWith(reflectionPrefix)) {
+            const reflections = ItemLocator.find(window, "singleCrystal.reflections") as SingleCrystalTable;
+            return reflections !== null ? reflections.fitCell(name.slice(reflectionPrefix.length), revealParameter) : null;
+        }
         if (name.includes("@"))
-            return panel.locateByParameter(window, name);
+            return panel.locateByParameter(window, name, revealParameter);
         const host = panel.current ? ItemLocator.findAnywhere(window, `workflow.${panel.current.page}.sidebarHost`) : null;
         if (host && host.parent) {
             // On the step's sidebar tab when it has one (Peak and Background are on Main and on Extra).
@@ -1667,17 +2134,37 @@ Popup {
         }
         return null;
     }
-    // The controls of the dialog or popup holding `target` other than `target`: what the callout keeps clear of.
-    function dialogControls(target) {
-        const popup = panel.popupOf(target);
+    function dialogOwner(popup) {
+        if (!popup)
+            return null;
+        // Online search supplies its own content item and its own owner reference.
+        return ItemLocator.findUnder(popup, "onlineLoad.content")?.owner ?? ItemLocator.findUnder(popup, "tutorial.dialogOwner")?.owner ?? null;
+    }
+
+    function labelInkRect(label) {
+        const bounds = ItemLocator.visibleRect(label);
+        const usedWidth = Math.min(bounds.width, Math.ceil(label.contentWidth + label.leftPadding + label.rightPadding));
+        const unused = bounds.width - usedWidth;
+        const offset = label.horizontalAlignment === Text.AlignRight ? unused : label.horizontalAlignment === Text.AlignHCenter ? unused / 2 : 0;
+        return Qt.rect(bounds.x + offset, bounds.y, usedWidth, bounds.height);
+    }
+
+    // The controls of the dialog or popup holding the target, and the text the learner can read in a modeless tool.
+    function dialogControls(target, popup, emptyArea) {
         const found = [];
         if (popup === null)
             return found;
         const walk = item => {
             if (!item.visible)
                 return;
-            if (item !== target && ((item as T.AbstractButton) !== null || item instanceof TextInput || item instanceof TextEdit || (item as T.ComboBox) !== null) && ItemLocator.shown(item)) {
-                found.push(ItemLocator.visibleRect(item));
+            const label = emptyArea ? item as T.Label : null;
+            const occupied = item.tutorialKeepClear === true || (item as T.AbstractButton) !== null || item instanceof TextInput || item instanceof TextEdit || (item as T.ComboBox) !== null;
+            if (item !== target && (occupied || label) && ItemLocator.shown(item)) {
+                found.push({
+                    name: item.objectName || qsTr("a dialog control"),
+                    rect: label && !occupied ? panel.labelInkRect(label) : ItemLocator.visibleRect(item),
+                    popup
+                });
                 return;
             }
             for (const child of item.children)
@@ -1689,7 +2176,7 @@ Popup {
     // A control found by the parameters it is about, never by its row (the owner, 2026-11-02): `<cell>@<path>` is that
     // cell of the parameters table's row whose path ends with `<path>` ("parameters.su@La.adp_iso"), and
     // `correlations.cell@<path>|<path>` the Correlations square of the two.
-    function locateByParameter(window, spec) {
+    function locateByParameter(window, spec, revealIfHidden) {
         const [base, wanted] = spec.split("@");
         if (base === "correlations.cell") {
             const chart = ItemLocator.find(window, "correlations");
@@ -1719,6 +2206,8 @@ Popup {
                 return cell;
             built = built ?? cell ?? null;
         }
+        if (!revealIfHidden)
+            return null;
         // Its row is not built, the table making rows only as they come into view (DataTable), or it is built but
         // scrolled out of sight. Found by the parameter itself in the rows the filters show, the table is scrolled
         // just enough to show it, and the cell then looked for again. A row the filters hide stays hidden: no header
@@ -1778,14 +2267,6 @@ Popup {
         }
         return false;
     }
-    // The workflow page holding `item`, which shows its main-view tabs.
-    function pageOf(item) {
-        for (let ancestor = item; ancestor !== null; ancestor = ancestor.parent) {
-            if (typeof ancestor.showMainTab === "function")
-                return ancestor;
-        }
-        return null;
-    }
     // The item and its ancestors, from the outside in.
     function ancestors(item) {
         const chain = [];
@@ -1804,6 +2285,21 @@ Popup {
             if (!(ancestor instanceof Flickable) || ancestor === item)
                 continue;
             const flickable = ancestor as Flickable;
+            // A table that scrolls sideways (DataTable.scrollsSideways) brings the cell into view across too.
+            if (flickable.scrollsSideways === true) {
+                const across = item.mapToItem(flickable.contentItem, 0, 0, item.width, item.height);
+                let left = flickable.contentX;
+                if (across.x + across.width > left + flickable.width)
+                    left = across.x + across.width - flickable.width + margin;
+                if (across.x < left)
+                    left = across.x - margin;
+                const widest = Math.max(flickable.originX, flickable.originX + flickable.contentWidth - flickable.width);
+                const placed = Math.max(flickable.originX, Math.min(widest, left));
+                if (placed !== flickable.contentX) {
+                    flickable.contentX = placed;
+                    moved = true;
+                }
+            }
             // Only a list that scrolls up and down, and only when it has to move. A tab view's own list scrolls
             // sideways; setting its position while it slides to a new tab stopped the slide half way, leaving the
             // previous tab's place, emptied, on screen under the new tab's name.
@@ -1850,7 +2346,10 @@ Popup {
                     return ancestor;
             }
         }
-        return panel.current.via ? ItemLocator.find(window, panel.current.via) : null;
+        // An entry of the Free menu once the menu has closed (chosen by hand, or closed): the menu's header, which
+        // opens it again, so the step keeps its callout.
+        const via = panel.current.via || (panel.current.target.startsWith("parameters.freeHeader.") ? "parameters.freeHeader" : "");
+        return via ? ItemLocator.find(window, via) : null;
     }
     // The input a labelled control holds (its text field or combo box), which the pointer aims at; the control itself
     // when it holds none.
@@ -1872,137 +2371,663 @@ Popup {
         }
         return item;
     }
-    // Puts the callout beside the step's control at the small fixed gap (the owner, 2026-11-02), on the first side with
-    // room: right, left, below, above, sliding along that side to stay in the window and never covering the control.
-    // The pointer is always the same size and reaches across the gap to the control, which is outlined. A control too
-    // large for any side has the callout inside it, without a pointer. With nothing to point at, no callout shows.
+    // The chart whose plotted data `item` shows: the item or the nearest ancestor answering tutorialPlotted, else null.
+    function plotHolder(item) {
+        for (let at = item; at !== null; at = at.parent) {
+            if (typeof at.tutorialPlotted === "function")
+                return at;
+        }
+        return null;
+    }
+    function visualTarget(item) {
+        if (item.tutorialFrame && ItemLocator.shown(item.tutorialFrame))
+            return item.tutorialFrame;
+        if ((item as T.AbstractButton) !== null)
+            return item;
+        if ((item as EaElements.GroupBox) !== null)
+            return panel.boxOf(item) ?? item;
+        const input = panel.inputOf(item);
+        return panel.boxOf(input) ?? (ItemLocator.shown(input) ? input : item);
+    }
+
+    function stepTarget() {
+        const name = panel.current.target;
+        if (["assistant.files.add", "assistant.send"].includes(name) && !Session.assistant?.connected)
+            return "";
+        if (["assistant.connection.provider", "assistant.connection.accept"].includes(name) && !ItemLocator.shown(panel.locate(name)))
+            return "";
+        if (name === "assistant.closeAccounts" && panel.holds("menu-closed:assistant.closeAccounts") && !ItemLocator.shown(panel.locate("assistant.connection.cancel")))
+            return "";
+        return name;
+    }
+
+    function targetGeometry(item) {
+        const visual = panel.visualTarget(item);
+        const frame = visual instanceof Rectangle ? visual : panel.boxOf(visual);
+        let rect = ItemLocator.visibleRect(visual);
+        if (item.objectName !== panel.current.target && item.collapsible !== undefined)
+            rect = Qt.rect(rect.x, rect.y, rect.width, Math.min(rect.height, EaStyle.Sizes.fontPixelSize * 2.5));
+        return {
+            rect,
+            radius: frame instanceof Rectangle ? frame.radius : 0
+        };
+    }
+
+    function protectedControls(window, item) {
+        const dialog = item ? panel.popupOf(item) : null;
+        const owner = panel.dialogOwner(dialog);
+        const emptyArea = owner?.tutorialAllowsEmptyArea && !owner.modal;
+        const controls = item ? panel.dialogControls(item, dialog, emptyArea) : [];
+        if (dialog && !emptyArea)
+            controls.push({
+                name: qsTr("the open dialog"),
+                rect: ItemLocator.visibleRect(dialog),
+                popup: dialog
+            });
+        const disclosure = ItemLocator.find(window, "assistant.contextDisclosureScroll");
+        const connectionDialog = disclosure ? panel.popupOf(disclosure) : null;
+        if (connectionDialog && (!item || panel.popupOf(item) !== connectionDialog))
+            controls.push({
+                name: qsTr("Connect assistant"),
+                rect: ItemLocator.visibleRect(connectionDialog)
+            });
+        for (const name of ["appBar", "statusBar", "mainArea.tab.correlations"]) {
+            const control = ItemLocator.find(window, name);
+            if (control)
+                controls.push({
+                    name,
+                    rect: ItemLocator.visibleRect(control)
+                });
+        }
+        // Protect the displayed project name. The editable metadata Title is protected when a step uses it.
+        const heading = ItemLocator.find(window, "project.name") as TextInput;
+        if (heading) {
+            const rect = ItemLocator.visibleRect(heading);
+            const usedWidth = Math.min(rect.width, Math.ceil(heading.contentWidth + heading.leftPadding + heading.rightPadding));
+            controls.push({
+                name: "project.name",
+                rect: Qt.rect(rect.x, rect.y, usedWidth, rect.height)
+            });
+        }
+        for (const name of ["chart.toolbar", "parameters.filters"]) {
+            const group = ItemLocator.find(window, name);
+            const parts = [];
+            panel.placementItems(group, [], parts);
+            for (const rect of parts)
+                controls.push({
+                    name,
+                    rect
+                });
+        }
+        const header = ItemLocator.find(window, "parameters.header");
+        if (header) {
+            for (const child of header.children) {
+                const label = child as T.Label;
+                if (!label || !label.text || !ItemLocator.shown(label))
+                    continue;
+                controls.push({
+                    name: label.objectName || label.text,
+                    rect: panel.labelInkRect(label)
+                });
+            }
+        }
+        const next = panel.steps[panel.step + 1];
+        const reads = (panel.current.reads ?? []).slice();
+        if (next && next.page === panel.current.page)
+            reads.push(...(next.reads ?? []), next.target);
+        for (const name of reads) {
+            const control = name ? panel.locate(name, false) : null;
+            if (control && control !== item && panel.onCurrentTabs(control) && ItemLocator.shown(control))
+                controls.push({
+                    name,
+                    rect: name === next?.target && next.check === `open:${name}` && !(panel.current.reads ?? []).includes(name) ? panel.groupHeaderRect(control) : ItemLocator.visibleRect(panel.visualTarget(control)),
+                    popup: panel.popupOf(control)
+                });
+        }
+        return controls;
+    }
+
+    function groupHeaderRect(control) {
+        const rect = ItemLocator.visibleRect(panel.visualTarget(control));
+        if (control.collapsible !== undefined)
+            return Qt.rect(rect.x, rect.y, rect.width, Math.min(rect.height, EaStyle.Sizes.fontPixelSize * 2.5));
+        return rect;
+    }
+
+    function intersects(a, b) {
+        return a.width > 0 && a.height > 0 && b.width > 0 && b.height > 0 && a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+    }
+
+    function placementItems(root, plots, controls) {
+        if (!root || !root.visible)
+            return;
+        if (typeof root.tutorialPlotted === "function" && ItemLocator.shown(root))
+            plots.push(root);
+        if ((root as T.AbstractButton) !== null || (root as T.ComboBox) !== null || root instanceof TextInput || root.collapsible !== undefined) {
+            const r = ItemLocator.visibleRect(root);
+            if (r.width > 0 && r.height > 0) {
+                const h = root.collapsible !== undefined ? Math.min(r.height, EaStyle.Sizes.fontPixelSize * 2.5) : r.height;
+                controls.push(Qt.rect(r.x, r.y, r.width, h));
+            }
+            if (root.collapsible === undefined)
+                return;
+        }
+        for (const child of root.children)
+            panel.placementItems(child, plots, controls);
+    }
+
+    function heightAtWidth(width) {
+        if (Math.abs(width - panel.width) < 0.01 && panel.height > 0)
+            return panel.height;
+        let height = panel.topPadding + panel.bottomPadding;
+        let visibleCount = 0;
+        for (const child of panel.contentItem.children) {
+            if (!child.visible)
+                continue;
+            const label = child === headingInk ? title : child === waitRow ? waitLabel : child;
+            if ([title, instruction, helpLabel, waitLabel, endLabel].includes(label)) {
+                const counter = label === title ? progress.implicitWidth + EaStyle.Sizes.fontPixelSize : 0;
+                wrapMeasure.font = label.font;
+                wrapMeasure.textFormat = label.textFormat;
+                wrapMeasure.wrapMode = label.wrapMode;
+                wrapMeasure.text = label.text;
+                wrapMeasure.width = Math.max(1, width - panel.leftPadding - panel.rightPadding - label.x - counter);
+                const measuredHeight = Math.ceil(wrapMeasure.implicitHeight);
+                height += label === title ? Math.max(measuredHeight, progress.implicitHeight) : measuredHeight;
+            } else {
+                height += child.height;
+            }
+            ++visibleCount;
+        }
+        return height + Math.max(0, visibleCount - 1) * panel.contentItem.spacing;
+    }
+
+    function edgeMidpoint(rect, side) {
+        switch (side) {
+        case "above":
+            return Qt.point(rect.x + rect.width / 2, rect.y);
+        case "below":
+            return Qt.point(rect.x + rect.width / 2, rect.y + rect.height);
+        case "left":
+            return Qt.point(rect.x, rect.y + rect.height / 2);
+        default:
+            return Qt.point(rect.x + rect.width, rect.y + rect.height / 2);
+        }
+    }
+
+    function originAtEdge(side, anchor, along, width, height) {
+        const gap = panel.arrowReach - 0.5;
+        switch (side) {
+        case "above":
+            return Qt.point(along, anchor.y - gap - height);
+        case "below":
+            return Qt.point(along, anchor.y + gap);
+        case "left":
+            return Qt.point(anchor.x - gap - width, along);
+        default:
+            return Qt.point(anchor.x + gap, along);
+        }
+    }
+
+    function choosePlacement(geometry, sides, protectedControls, plots, controls, cardWidth = panel.width, cardHeight = panel.height, allowFallback = true) {
+        const rect = geometry.rect;
+        const margin = EaStyle.Sizes.fontPixelSize;
+        const minX = 1;
+        const maxX = Overlay.overlay.width - cardWidth - minX;
+        const appBar = protectedControls.find(entry => entry.name === "appBar")?.rect;
+        const statusBar = protectedControls.find(entry => entry.name === "statusBar")?.rect;
+        const minY = Math.max(margin, appBar ? appBar.y + appBar.height : 0);
+        const maxY = Math.min(Overlay.overlay.height - margin, statusBar ? statusBar.y : Infinity) - cardHeight;
+        const keepClear = protectedControls.map(entry => entry.rect);
+        const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
+        const cx = rect.x + rect.width / 2, cy = rect.y + rect.height / 2;
+        const candidates = [];
+        const add = (side, x, y, travel) => {
+            if (x >= minX && x <= maxX && y >= minY && y <= maxY)
+                candidates.push({
+                    side,
+                    x,
+                    y,
+                    travel
+                });
+        };
+        for (const side of sides) {
+            const vertical = side === "above" || side === "below";
+            const size = vertical ? cardWidth : cardHeight;
+            const anchor = panel.edgeMidpoint(rect, side);
+            const middle = vertical ? anchor.x : anchor.y;
+            const centre = middle - size / 2;
+            const minimum = Math.max(vertical ? minX : minY, middle - size + panel.arrowMargin);
+            const maximum = Math.min(vertical ? maxX : maxY, middle - panel.arrowMargin);
+            if (minimum > maximum)
+                continue;
+            const positions = [clamp(centre, minimum, maximum), minimum, maximum];
+            for (const r of keepClear) {
+                const start = vertical ? r.x : r.y;
+                const end = start + (vertical ? r.width : r.height);
+                positions.push(clamp(start - size - 1, minimum, maximum), clamp(end + 1, minimum, maximum));
+            }
+            for (const pos of positions) {
+                const origin = panel.originAtEdge(side, anchor, pos, cardWidth, cardHeight);
+                add(side, origin.x, origin.y, Math.abs(pos - centre));
+            }
+        }
+        let best = null, bestScore = Infinity;
+        const scoreCandidate = candidate => {
+            const outer = Qt.rect(candidate.x, candidate.y, cardWidth, cardHeight);
+            const covered = keepClear.filter(r => panel.intersects(r, outer)).length;
+            if (covered * 10000000 > bestScore)
+                return;
+            const overControls = controls.filter(r => panel.intersects(r, outer)).length;
+            const overPlot = plots.some(plot => panel.intersects(ItemLocator.visibleRect(plot), outer));
+            const overData = overPlot && plots.some(plot => plot.tutorialPlotted(outer));
+            const tier = overData ? 3 : overControls > 0 ? 2 : overPlot ? 1 : 0;
+            const score = covered * 10000000 + tier * 100000 + overControls * 1000 + Math.max(0, sides.indexOf(candidate.side)) * 300 + candidate.travel;
+            if (score < bestScore) {
+                candidate.covered = covered;
+                best = candidate;
+                bestScore = score;
+            }
+        };
+        for (const candidate of candidates)
+            scoreCandidate(candidate);
+        if (allowFallback && bestScore >= 10000000) {
+            // A fixed arrow may leave no clear position next to the target. Find room away from it and
+            // leave the outline in place so the card and the named controls both remain readable.
+            const columns = new Set([minX, maxX, clamp(cx - cardWidth / 2, minX, maxX)]);
+            const rows = new Set([minY, maxY, clamp(cy - cardHeight / 2, minY, maxY)]);
+            for (const r of keepClear) {
+                columns.add(clamp(r.x - cardWidth - 1, minX, maxX));
+                columns.add(clamp(r.x + r.width + 1, minX, maxX));
+                rows.add(clamp(r.y - cardHeight - 1, minY, maxY));
+                rows.add(clamp(r.y + r.height + 1, minY, maxY));
+            }
+            for (const x of columns) {
+                for (const y of rows) {
+                    if (x >= minX && x <= maxX && y >= minY && y <= maxY)
+                        scoreCandidate({
+                            side: "",
+                            x,
+                            y,
+                            travel: Math.hypot(x + cardWidth / 2 - cx, y + cardHeight / 2 - cy)
+                        });
+                }
+            }
+        }
+        return allowFallback || best?.covered === 0 ? best : null;
+    }
+
+    property Item placedTarget: null
+    property AppDialog dockedDialog: null
+
+    function releaseDockedDialog() {
+        if (dockedDialog) {
+            dockedDialog.tutorialX = NaN;
+            dockedDialog.clearTutorialSpace?.();
+        }
+        dockedDialog = null;
+    }
+    property rect placedTargetRect
+    property string targetHelp: ""
+    property string inspectedControls: ""
+    property int draggedStep: -1
+    property point dragOffset: Qt.point(0, 0)
+
+    function arrowTip(w, h) {
+        const vertical = panel.side === "above" || panel.side === "below";
+        const length = vertical ? w : h;
+        const along = Math.max(panel.arrowMargin, Math.min(length - panel.arrowMargin, panel.pointerAt));
+        const near = panel.side === "above" || panel.side === "left";
+        const size = vertical ? h : w;
+        const tip = near ? size - 0.5 + panel.arrowReach : 0.5 - panel.arrowReach;
+        return vertical ? Qt.point(along, tip) : Qt.point(tip, along);
+    }
+
+    // Read the three triangle vertices from the path given to the renderer. The guide item is used
+    // for placement measurements and can stay the right size even when the displayed path changes.
+    function drawnArrow(path, width, height) {
+        const coordinate = "(-?[0-9]+(?:[.][0-9]+)?(?:e[+-]?[0-9]+)?)";
+        const line = new RegExp("L " + coordinate + " " + coordinate, "gi");
+        const points = [];
+        let match;
+        while ((match = line.exec(path)) !== null)
+            points.push(Qt.point(Number(match[1]), Number(match[2])));
+        const outside = point => point.x < 0.49 || point.x > width - 0.49 || point.y < 0.49 || point.y > height - 0.49;
+        const tip = points.findIndex(outside);
+        if (tip === -1)
+            return null;
+        if (tip === 0 || tip === points.length - 1 || points.filter(outside).length !== 1)
+            return {};
+        return {
+            tip: points[tip],
+            base0: points[tip - 1],
+            base1: points[tip + 1]
+        };
+    }
+
+    // Inspect the painted outline and the path's tip in the same scene as the resolved control.
+    function coverageProblem() {
+        panel.inspectedControls = "";
+        if (!panel.opened || !panel.current)
+            return "the card was not shown";
+        const outer = ItemLocator.sceneRect(pointer.parent);
+        const window = Overlay.overlay.Window.window;
+        const protectedRects = panel.introducing ? [] : panel.protectedControls(window, panel.placedTarget);
+        const covered = protectedRects.filter(entry => panel.intersects(entry.rect, outer)).map(entry => `the card covers ${entry.name}`);
+        for (const name of panel.current.reads ?? []) {
+            const control = panel.locate(name, false);
+            const rect = control && panel.onCurrentTabs(control) && ItemLocator.shown(control) ? ItemLocator.visibleRect(panel.visualTarget(control)) : null;
+            if (!rect || rect.width <= 0 || rect.height <= 0)
+                covered.push(`cannot see the named control ${name}`);
+        }
+        panel.inspectedControls = JSON.stringify(protectedRects.map(entry => [entry.name, entry.rect.x, entry.rect.y, entry.rect.width, entry.rect.height]));
+        const previous = panel.steps[panel.step - 1];
+        const view = AppState.mainView as MainView;
+        const page = panel.current.page;
+        if (previous && previous.page !== page && ["structure", "experiment", "analysis"].includes(page) && !(previous.target.startsWith("mainArea.tab.") && previous.check.startsWith("open:"))) {
+            if (!view || !view.shown || view.pageKey !== page)
+                covered.push(`${page} did not open its main view`);
+            else if (view.currentKey !== view.defaultKey || view.displayedKey !== view.defaultKey)
+                covered.push(`${view.pageKey} opened on ${view.displayedKey || view.currentKey}, expected ${view.defaultKey}`);
+        }
+        const arrow = cardShape.visible ? panel.drawnArrow(cardSvg.path, cardShape.width, cardShape.height) : null;
+        if (!panel.stepTarget()) {
+            if (arrow || (panel.outlineBox && panel.outlineBox.visible))
+                covered.push("an untargeted card has an outline or arrow");
+            return [...new Set(covered)].join("; ");
+        }
+        if (!panel.placedTarget || !panel.outlineBox || !panel.outlineBox.visible) {
+            covered.push(`no outline for ${panel.current.target}`);
+            return [...new Set(covered)].join("; ");
+        }
+        const geometry = panel.targetGeometry(panel.placedTarget);
+        const r = geometry.rect;
+        const o = ItemLocator.sceneRect(panel.outlineBox);
+        const past = (value, wanted) => Math.abs(value - wanted) > 0.75;
+        const problems = covered;
+        if (past(o.x, r.x + 2) || past(o.y, r.y + 2) || past(o.width, r.width - 4) || past(o.height, r.height - 4) || past(panel.outlineBox.radius, Math.min(geometry.radius, o.width / 2, o.height / 2)))
+            problems.push(`the outline does not match ${panel.current.target}`);
+        const content = panel.placedTarget.tutorialContent;
+        if (content) {
+            const c = ItemLocator.visibleRect(content);
+            const border = panel.outlineBox.border.width;
+            if (c.x < o.x + border || c.y < o.y + border || c.x + c.width > o.x + o.width - border || c.y + c.height > o.y + o.height - border)
+                problems.push(`the outline crosses the content of ${panel.current.target}`);
+        }
+        if (panel.placedTarget.objectName !== panel.current.target && panel.placedTarget.collapsible !== undefined)
+            problems.push(`the card points at the group ${panel.placedTarget.objectName}, not at its control ${panel.current.target}`);
+        if (!arrow?.tip) {
+            problems.push(`no centred arrow is drawn to ${panel.current.target}`);
+        } else {
+            const inScene = point => cardShape.mapToItem(Overlay.overlay, point);
+            const tip = inScene(arrow.tip);
+            const expected = panel.edgeMidpoint(r, panel.side);
+            if (Math.hypot(tip.x - expected.x, tip.y - expected.y) > 2)
+                problems.push(`the arrow misses the edge midpoint of ${panel.current.target}`);
+            const horizontal = panel.side === "above" || panel.side === "below";
+            const a = inScene(arrow.base0), b = inScene(arrow.base1);
+            const reach = horizontal ? tip.y - a.y : tip.x - a.x;
+            const base = horizontal ? b.x - a.x : b.y - a.y;
+            if (past(Math.abs(reach), panel.arrowReach) || past(Math.abs(base), panel.arrowHalfBase * 2) || past(horizontal ? a.y : a.x, horizontal ? b.y : b.x))
+                problems.push("the arrow is the wrong size");
+        }
+        if (panel.intersects(r, outer))
+            problems.push(`the card covers ${panel.current.target}`);
+        return [...new Set(problems)].join("; ");
+    }
+
+    function makeSpaceBesideDialog(popup, rect, dialogRect, controls, item = null) {
+        const owner = panel.dialogOwner(popup) as AppDialog;
+        if (!owner || panel.dockedDialog === owner)
+            return false;
+        const gap = panel.arrowReach - 0.5;
+        const margin = 1;
+        const width = Overlay.overlay.width;
+        const leftInset = rect.x - dialogRect.x;
+        const rightInset = dialogRect.x + dialogRect.width - rect.x - rect.width;
+        const move = (r, dx) => Qt.rect(r.x + dx, r.y, r.width, r.height);
+        let bestDistance = Infinity;
+        let bestX = NaN;
+        for (const cardWidth of [26, 20, 16, 12].map(size => size * panel.instructionSize)) {
+            const cardHeight = panel.heightAtWidth(cardWidth);
+            const left = Math.ceil(cardWidth + gap + margin - leftInset);
+            const right = Math.floor(width - cardWidth - gap - margin - dialogRect.width + rightInset);
+            const trials = [];
+            if (leftInset <= gap && dialogRect.x < left)
+                trials.push(["left", left], ["left", width - dialogRect.width - margin]);
+            if (rightInset <= gap && dialogRect.x > right)
+                trials.push(["right", right], ["right", margin]);
+            for (const [side, x] of trials) {
+                if (x < margin || x + dialogRect.width > width - margin)
+                    continue;
+                const dx = x - dialogRect.x;
+                if (Math.abs(dx) >= bestDistance)
+                    continue;
+                const moved = controls.map(entry => entry.popup === popup ? {
+                        name: entry.name,
+                        rect: move(entry.rect, dx)
+                    } : entry);
+                if (panel.choosePlacement({
+                    rect: move(rect, dx)
+                }, [side], moved, [], [], cardWidth, cardHeight, false)?.side) {
+                    bestDistance = Math.abs(dx);
+                    bestX = x;
+                }
+            }
+        }
+        if (!Number.isFinite(bestX) && !owner.makeTutorialSpace?.(item, Math.ceil(panel.arrowReach + panel.heightAtWidth(26 * panel.instructionSize))))
+            return false;
+        panel.releaseDockedDialog();
+        panel.dockedDialog = owner;
+        owner.tutorialX = bestX;
+        return true;
+    }
+
+    function makeSpaceForTarget(target, item, rect, keepClear, cardWidth, window) {
+        let bar;
+        let edge;
+        let above = false;
+        if (target.startsWith("appBar.") || target === "assistant.toggle") {
+            bar = "appBar";
+            edge = keepClear.find(entry => entry.name === "appBar")?.rect;
+        } else if (target.startsWith("mainArea.tab.") || target.startsWith("mainArea.project.tab.")) {
+            bar = "mainTabs";
+            edge = ItemLocator.visibleRect(item.TabBar.tabBar);
+        } else if (target.startsWith("sideBar.tab.")) {
+            bar = "sidebarTabs";
+            edge = ItemLocator.visibleRect(item.TabBar.tabBar);
+        } else if (panel.isWithin(item, ItemLocator.find(window, "mainArea.blockSelectorRow"))) {
+            bar = "blockSelectors";
+        } else if (target.startsWith("chart.toolbar.") || target === "chart.view.main") {
+            const toolbar = ItemLocator.find(window, "chart.toolbar");
+            if (!toolbar)
+                return false;
+            bar = "chartToolbar";
+            edge = ItemLocator.visibleRect(toolbar);
+            above = target === "chart.view.main";
+        } else if (target === "text.show" || target === "text.view") {
+            bar = target === "text.show" ? "textShow" : "textView";
+            above = target === "text.view";
+        } else if (target === "assistant.connection") {
+            bar = "assistantHeader";
+            const header = ItemLocator.find(window, "assistant.header");
+            if (!header)
+                return false;
+            edge = ItemLocator.visibleRect(header);
+        } else if (target === "onlineLoad.source" || target === "onlineLoad.field.id" || target === "onlineLoad.search") {
+            above = target !== "onlineLoad.search";
+            bar = above ? "onlineFields" : "onlineResults";
+        } else {
+            const pickers = ItemLocator.find(window, "parameters.pickers");
+            if (!pickers || !panel.isWithin(item, pickers))
+                return false;
+            const needed = Math.ceil(panel.arrowReach + panel.heightAtWidth(cardWidth));
+            const existing = AppState.tutorialSpaceFor("parameterPickers");
+            const statusTop = keepClear.find(entry => entry.name === "statusBar")?.rect.y ?? Overlay.overlay.height;
+            if (needed <= existing || rect.y + rect.height + needed - existing + 4 * panel.instructionSize >= statusTop)
+                return false;
+            AppState.tutorialSpaceHeight = needed;
+            AppState.tutorialSpaceAt = "parameterPickers";
+            return true;
+        }
+        const targetBottom = rect.y + rect.height;
+        const barBottom = edge?.height > 0 ? edge.y + edge.height : above ? rect.y : targetBottom;
+        const offset = above ? 0 : targetBottom - barBottom;
+        const needed = Math.ceil(offset + panel.arrowReach - 0.5 + panel.heightAtWidth(cardWidth) + 1);
+        const statusTop = keepClear.find(entry => entry.name === "statusBar")?.rect.y ?? Overlay.overlay.height;
+        if (needed <= AppState.tutorialSpaceFor(bar) || barBottom + needed + 4 * panel.instructionSize >= statusTop)
+            return false;
+        AppState.tutorialSpaceHeight = needed;
+        AppState.tutorialSpaceAt = bar;
+        return true;
+    }
+
     function place() {
         if (!panel.opened || !Overlay.overlay || !panel.current)
             return;
         const window = Overlay.overlay.Window.window;
+        const width = Overlay.overlay.width, height = Overlay.overlay.height;
+        const target = panel.stepTarget();
+        const item = target && window ? panel.anchorItem(window) : null;
+        if (target && !item && panel.revealing)
+            return;
+        panel.anchored = true;
+        panel.placedTarget = item;
+        const labels = [qsTr("Home"), qsTr("Project"), qsTr("Structure"), qsTr("Experiment"), qsTr("Analysis"), qsTr("Report")];
+        const page = panel.pages[panel.current.page];
+        panel.targetHelp = !target || item ? "" : page !== undefined && EaGlobals.Vars.appBarCurrentIndex !== page ? qsTr("Open %1 to find this control.").arg(labels[page]) : qsTr("Look for the control named in this step.");
+        panel.hideOutline();
+
+        if (item && panel.current.showText !== "" && panel.textShownFor !== panel.step && item.positionToRectangle !== undefined) {
+            panel.textShownFor = panel.step;
+            const at = item.text.indexOf(panel.current.showText);
+            const flick = item.parent ? item.parent.parent : null;
+            if (at >= 0 && flick && flick.contentY !== undefined) {
+                const line = item.positionToRectangle(at);
+                flick.contentY = Math.max(0, Math.min(line.y, flick.contentHeight - flick.height));
+            }
+        }
+
+        const geometry = item ? panel.targetGeometry(item) : {
+            rect: Qt.rect(width / 2, height / 2, 0, 0),
+            radius: 0
+        };
+        const r = geometry.rect;
+        panel.placedTargetRect = r;
+        const popup = item ? panel.popupOf(item) : null;
+        const dialogRect = popup ? ItemLocator.visibleRect(popup) : null;
+        const gap = panel.arrowReach - 0.5;
+        const leftRail = dialogRect ? Math.min(dialogRect.x, r.x - gap) : Infinity;
+        const rightRail = dialogRect ? width - Math.max(dialogRect.x + dialogRect.width, r.x + r.width + gap) : Infinity;
+        const railWidth = Math.max(leftRail, rightRail) - 1;
+        // Wrap in the available space beside a dialog when the rail can hold the header and controls.
+        const em = panel.instructionSize;
+        const preferredWidth = railWidth >= 12 * em ? Math.min(26 * em, railWidth) : 26 * em;
+        const activePage = Object.keys(panel.pages).find(key => panel.pages[key] === EaGlobals.Vars.appBarCurrentIndex);
+        const sidebar = ItemLocator.find(window, `workflow.${activePage}.sidebarHost`);
+        const view = AppState.mainView as MainView;
+        // Charts live in a view beside the workflow content item. Use the view that actually draws on screen.
+        const main = view?.shown && view.pageKey === activePage ? view : ItemLocator.find(window, `workflow.${activePage}.mainContent`);
+        const sidebarRect = sidebar ? ItemLocator.visibleRect(sidebar) : Qt.rect(0, 0, 0, 0);
+        const withinSidebar = r.x >= sidebarRect.x - 1 && r.x + r.width <= sidebarRect.x + sidebarRect.width + 1 && r.y >= sidebarRect.y - 1 && r.y + r.height <= sidebarRect.y + sidebarRect.height + 1;
+        const inSidebar = item && sidebarRect.width > 0 && (panel.isWithin(item, sidebar) || withinSidebar);
+        let sides = [];
+        if (item) {
+            if (target.startsWith("appBar.") || target === "assistant.toggle")
+                sides = ["below", "right", "left", "above"];
+            else if (target.startsWith("mainArea.tab."))
+                sides = ["below", "right", "left", "above"];
+            else if (target.startsWith("statusBar."))
+                sides = ["above", "left", "right", "below"];
+            else if (inSidebar)
+                sides = ["left", "above", "below", "right"];
+            else
+                sides = ["right", "left", "below", "above"];
+        }
+        const controls = [], plots = [];
+        panel.placementItems(popup ?? main, plots, controls);
+        if (!popup)
+            panel.placementItems(sidebar, plots, controls);
+        const keepClear = panel.protectedControls(window, item);
+        if (item)
+            keepClear.push({
+                name: target,
+                rect: r,
+                popup
+            });
+        let cardWidth = preferredWidth;
+        let position = panel.introducing ? null : panel.choosePlacement(geometry, sides, keepClear, plots, controls, cardWidth, panel.heightAtWidth(cardWidth));
+        if (item && panel.draggedStep !== panel.step && (!position?.side || position.covered > 0)) {
+            // Try a taller or shorter card before giving up the fixed arrow. Keep the original font and padding.
+            for (const candidateWidth of [32, 20, 36, 16, 12].map(size => size * em)) {
+                if (Math.abs(candidateWidth - preferredWidth) < 1)
+                    continue;
+                const overlaps = position?.covered ?? Infinity;
+                const candidate = panel.choosePlacement(geometry, sides, keepClear, plots, controls, candidateWidth, panel.heightAtWidth(candidateWidth), overlaps > 0);
+                const clearArrow = candidate?.covered === 0 && candidate.side !== "";
+                if (candidate && (candidate.covered < overlaps || clearArrow)) {
+                    position = candidate;
+                    cardWidth = candidateWidth;
+                    if (clearArrow)
+                        break;
+                }
+            }
+        }
+        // Keep the fallback visible while the dialog or page makes room for the centred arrow.
+        if (!panel.settling && item && panel.draggedStep !== panel.step && (!position?.side || position.covered > 0)) {
+            const room = (popup && panel.makeSpaceBesideDialog(popup, r, dialogRect, keepClear, item)) || panel.makeSpaceForTarget(target, item, r, keepClear, preferredWidth, window);
+            if (room) {
+                Qt.callLater(() => {
+                    if (popup && panel.current?.target === target)
+                        panel.revealListRow(window, target);
+                    panel.place();
+                });
+            }
+        }
+        panel.placedWidth = cardWidth;
+        panel.placedOrigin = position ? Qt.point(position.x, position.y) : Qt.point((width - panel.width) / 2, (height - panel.height) / 2);
+        panel.side = position?.covered === 0 && item && r.width > 4 && r.height > 4 && !panel.cardMoved ? position.side : "";
+        if (panel.side !== "")
+            panel.arrowAnchor = panel.edgeMidpoint(r, panel.side);
+        if (!item || r.width <= 4 || r.height <= 4)
+            return;
+        const parent = popup ?? Overlay.overlay;
+        if (panel.outlineBox === null)
+            panel.outlineBox = outlineComponent.createObject(parent);
+        else if (panel.outlineBox.parent !== parent)
+            panel.outlineBox.parent = parent;
+        const start = Overlay.overlay.mapToItem(parent, r.x + 2, r.y + 2);
+        panel.outlineBox.x = start.x;
+        panel.outlineBox.y = start.y;
+        panel.outlineBox.width = r.width - 4;
+        panel.outlineBox.height = r.height - 4;
+        panel.outlineBox.radius = Math.min(geometry.radius, (r.width - 4) / 2, (r.height - 4) / 2);
+        panel.outlineBox.visible = true;
+    }
+
+    property point placedOrigin
+    readonly property bool cardMoved: panel.draggedStep === panel.step && (panel.dragOffset.x !== 0 || panel.dragOffset.y !== 0)
+    // Width changes can reflow the instructions after placement. Keep the drawn edge fixed during that reflow.
+    readonly property point cardOrigin: {
+        const placed = panel.placedOrigin;
+        if (panel.side !== "") {
+            const along = panel.side === "above" || panel.side === "below" ? placed.x : placed.y;
+            return panel.originAtEdge(panel.side, panel.arrowAnchor, along, panel.width, panel.height);
+        }
+        if (!panel.cardMoved || !Overlay.overlay)
+            return placed;
         const margin = EaStyle.Sizes.fontPixelSize;
-        const width = Overlay.overlay.width;
-        const height = Overlay.overlay.height;
-        const clampX = value => Math.max(margin, Math.min(width - panel.width - margin, value));
-        const clampY = value => Math.max(margin, Math.min(height - panel.height - margin, value));
-        // A step without a control (the introduction) sits in the middle of the window, as a dialog does.
-        if (!panel.current.target) {
-            outlineBox.visible = false;
-            panel.side = "";
-            panel.anchored = true;
-            panel.x = clampX((width - panel.width) / 2);
-            panel.y = clampY((height - panel.height) / 2);
-            return;
-        }
-        const item = window ? panel.anchorItem(window) : null;
-        // Never a callout without its control: hidden until the control is found and shown, which the reveal and the
-        // timer below keep trying.
-        if (!item && panel.revealing)
-            return;
-        panel.anchored = item !== null;
-        if (!item) {
-            outlineBox.visible = false;
-            panel.side = "";
-            return;
-        }
-        // A field's input, not a group, a button or a whole area: those are pointed at as they are.
-        const whole = (item as EaElements.GroupBox) !== null || (item as T.AbstractButton) !== null || panel.current.target.startsWith("workflow.");
-        const input = item.objectName === panel.current.target && !whole ? panel.inputOf(item) : item;
-        // A field or combo box by its own box: one with a title above it holds the title too (the owner, 2026-11-02).
-        const box = input !== item || input instanceof TextInput || (input as T.ComboBox) !== null ? panel.boxOf(input) : null;
-        let rect = ItemLocator.visibleRect(box !== null ? box : ItemLocator.shown(input) ? input : item);
-        // A group pointed at in place of a control it holds: its header.
-        if (item.objectName !== panel.current.target && item.collapsible !== undefined)
-            rect = Qt.rect(rect.x, rect.y, rect.width, Math.min(rect.height, margin * 2.5));
-        outlineBox.x = rect.x - 3;
-        outlineBox.y = rect.y - 3;
-        outlineBox.width = rect.width + 6;
-        outlineBox.height = rect.height + 6;
-        outlineBox.visible = true;
-        const middleX = rect.x + rect.width / 2;
-        const middleY = rect.y + rect.height / 2;
-        // A step about a whole area (a page's main view) has nothing to point at: the callout sits in the middle of the
-        // window, as a dialog does (the owner, 2026-11-02). Only when that would cover what the step names, the area
-        // itself unless the step names nothing in it (`coversTarget`), or the status bar's strip, does it move to the
-        // nearest place clear of them.
-        if (panel.current.target.startsWith("workflow.")) {
-            outlineBox.visible = false;
-            panel.side = "";
-            const stripItem = ItemLocator.find(window, "statusBar.tutorial");
-            const keepClear = (stripItem ? [ItemLocator.visibleRect(stripItem)] : []).concat(panel.current.coversTarget ? [] : [rect]);
-            const centreX = clampX((width - panel.width) / 2);
-            const centreY = clampY((height - panel.height) / 2);
-            const covers = (x, y) => keepClear.some(r => x < r.x + r.width && r.x < x + panel.width && y < r.y + r.height && r.y < y + panel.height);
-            const fits = (x, y) => x >= margin && y >= margin && x + panel.width <= width - margin && y + panel.height <= height - margin;
-            // The centre, else beside each thing to keep clear on each of its sides, the nearest that clears them all.
-            const candidates = [[centreX, centreY]];
-            for (const r of keepClear) {
-                candidates.push([r.x + r.width + margin, centreY], [r.x - panel.width - margin, centreY], [centreX, r.y + r.height + margin], [centreX, r.y - panel.height - margin]);
-            }
-            const free = candidates.filter(([x, y]) => fits(x, y) && !covers(x, y));
-            free.sort((p, q) => Math.hypot(p[0] - centreX, p[1] - centreY) - Math.hypot(q[0] - centreX, q[1] - centreY));
-            const [x, y] = free.length > 0 ? free[0] : [centreX, centreY];
-            panel.x = x;
-            panel.y = y;
-            return;
-        }
-        // Nor does it cover the status bar's strip of the same tutorial, whose buttons stay usable, or, for a control
-        // in a dialog, the dialog's other fields and buttons.
-        const strip = ItemLocator.find(window, "statusBar.tutorial");
-        const obstacles = (strip ? [ItemLocator.visibleRect(strip)] : []).concat(panel.dialogControls(item));
-        // A cell of the parameters table: its row and the slider under the table stay clear, as the step is about them.
-        for (let ancestor = item; ancestor !== null; ancestor = ancestor.parent) {
-            if (ancestor.objectName.startsWith("parameters.row.")) {
-                obstacles.push(ItemLocator.visibleRect(ancestor));
-                const slider = ItemLocator.find(window, "parameters.slider");
-                if (slider)
-                    obstacles.push(ItemLocator.visibleRect(slider));
-                break;
-            }
-        }
-        // A control in the main view: the sidebar beside it stays clear, as the table it explains may be there.
-        const mainView = ItemLocator.find(window, `workflow.${panel.current.page}.mainContent`);
-        const sidebar = ItemLocator.find(window, `workflow.${panel.current.page}.sidebarHost`);
-        if (mainView && sidebar && panel.isWithin(item, mainView))
-            obstacles.push(ItemLocator.visibleRect(sidebar));
-        const free = (x, y) => obstacles.every(o => o.width <= 0 || x >= o.x + o.width || x + panel.width <= o.x || y >= o.y + o.height || y + panel.height <= o.y);
-        const besideY = clampY(middleY - panel.height / 2);
-        const alongX = clampX(middleX - panel.width / 2);
-        if (rect.x + rect.width + panel.gap + panel.width + margin <= width && free(rect.x + rect.width + panel.gap, besideY)) {
-            panel.side = "right";
-            panel.x = rect.x + rect.width + panel.gap;
-            panel.y = besideY;
-        } else if (rect.x - panel.gap - panel.width >= margin && free(rect.x - panel.gap - panel.width, besideY)) {
-            panel.side = "left";
-            panel.x = rect.x - panel.gap - panel.width;
-            panel.y = besideY;
-        } else if (rect.y + rect.height + panel.gap + panel.height + margin <= height && free(alongX, rect.y + rect.height + panel.gap)) {
-            panel.side = "below";
-            panel.x = alongX;
-            panel.y = rect.y + rect.height + panel.gap;
-        } else if (rect.y - panel.gap - panel.height >= margin && free(alongX, rect.y - panel.gap - panel.height)) {
-            panel.side = "above";
-            panel.x = alongX;
-            panel.y = rect.y - panel.gap - panel.height;
-        } else {
-            panel.side = "inside";
-            panel.x = clampX(rect.x + rect.width - panel.width - margin);
-            panel.y = clampY(rect.y + margin);
-        }
-        const along = panel.side === "right" || panel.side === "left" ? middleY - panel.y : middleX - panel.x;
-        const length = panel.side === "right" || panel.side === "left" ? panel.height : panel.width;
-        panel.pointerAt = Math.max(margin, Math.min(length - margin, along));
+        const x = Math.max(margin, Math.min(Overlay.overlay.width - panel.width - margin, placed.x + panel.dragOffset.x));
+        const y = Math.max(margin, Math.min(Overlay.overlay.height - panel.height - margin, placed.y + panel.dragOffset.y));
+        return Qt.point(x, y);
     }
 
     objectName: "tutorial"
-    // Above every dialog and popup a step may point into (the owner, 2026-11-02).
+    x: panel.cardOrigin.x
+    y: panel.cardOrigin.y
+    // The card stays above menus and below modal dialogs.
     z: 1000
     opacity: anchored && !settling && !starting ? 1 : 0
-    Behavior on opacity {
-        NumberAnimation {
-            duration: 150
-        }
-    }
     // In the window's coordinates, as the control's rectangle is.
     parent: Overlay.overlay
     // The introduction dims the page as a dialog does and keeps it from input until Start or Close; the steps leave
@@ -2010,12 +3035,10 @@ Popup {
     modal: introducing
     dim: introducing
     closePolicy: Popup.NoAutoClose
-    width: EaStyle.Sizes.fontPixelSize * 26
+    width: panel.placedWidth || EaStyle.Sizes.fontPixelSize * 26
     padding: EaStyle.Sizes.fontPixelSize
-    // The same space on every side, measured from what shows (the owner, 2026-11-02): from the top of the heading's
-    // letters and from the bottom of the icons' glyphs, not from the line boxes and buttons around them.
+    // Measure the top padding from the heading's ink.
     topPadding: Math.max(0, padding - headingInk.inkTop)
-    bottomPadding: Math.max(0, padding - (introShown ? controls.introInkBottomInset : calloutControls.inkBottomInset))
 
     // The dialogs' dimmed background (EaElements.Dialog).
     T.Overlay.modal: Rectangle {
@@ -2028,21 +3051,78 @@ Popup {
         }
     }
 
+    // Reading the scene rectangle in ItemLocator cannot subscribe to QML geometry. Watch the visible item's
+    // ancestors too, so a list scroll, a splitter or popup layout updates the outline before the next timer tick.
+    readonly property string targetLayout: {
+        if (!panel.placedTarget)
+            return "";
+        const geometry = [];
+        for (let item = panel.visualTarget(panel.placedTarget); item; item = item.parent)
+            geometry.push(item.x, item.y, item.width, item.height, item.scale, item.rotation, item.clip);
+        return geometry.join(",");
+    }
+
+    function followTarget() {
+        if (!panel.opened || panel.settling || !panel.placedTarget)
+            return;
+        const placed = panel.placedTargetRect;
+        const live = panel.targetGeometry(panel.placedTarget).rect;
+        if (live.x !== placed.x || live.y !== placed.y || live.width !== placed.width || live.height !== placed.height)
+            panel.place();
+    }
+
+    onTargetLayoutChanged: Qt.callLater(panel.followTarget)
+
+    Connections {
+        target: Overlay.overlay ? Overlay.overlay.Window.window : null
+        enabled: panel.opened && !panel.settling && panel.placedTarget !== null
+
+        function onAfterAnimating() {
+            panel.followTarget();
+        }
+    }
+
     onOpened: Qt.callLater(panel.reveal)
     onHeightChanged: Qt.callLater(panel.place)
+    onWidthChanged: Qt.callLater(panel.place)
+    onStepChanged: {
+        panel.releaseDockedDialog();
+        panel.afterStaging = null;
+        panel.clearWait();
+        // A retry belongs to the step that asked for it. Completion can advance while a retry is still queued.
+        readyAgain.stop();
+        readyAgain.tries = 0;
+        fitAgain.stop();
+        AppState.tutorialSpaceAt = "";
+        panel.outlineBox?.endPulse();
+        panel.draggedStep = -1;
+        panel.dragOffset = Qt.point(0, 0);
+    }
 
     // A window closed during a tutorial does not leave one running for the next window.
     Component.onDestruction: {
-        if (panel.tutorial !== null)
+        if (panel.outlineBox !== null)
+            panel.outlineBox.destroy();
+        if (panel.tutorial !== null) {
+            AppState.tutorialSpaceAt = "";
             AppState.tutorialRunning = false;
+        }
     }
     onClosed: {
+        panel.releaseDockedDialog();
+        readyAgain.stop();
+        readyAgain.tries = 0;
+        fitAgain.stop();
+        AppState.tutorialSpaceAt = "";
         panel.retireFilesPicker();
         ++panel.run;
         Session.cancelTutorialFiles();
         panel.afterStaging = null;
+        panel.stagedFolder = "";
+        panel.clearWait();
         panel.savingRequest = 0;
-        outlineBox.visible = false;
+        panel.hideOutline();
+        panel.textShownFor = -1;
         panel.tutorial = null;
         panel.temporary = false;
         panel.introducing = false;
@@ -2092,12 +3172,12 @@ Popup {
                 RunLog.note("tutorial files arrived for an earlier request; nothing done with them");
                 return;
             }
-            panel.stagedFolder = folder.toString();
             panel.afterStaging = null;
             if (!panel.opened || panel.current === null || waiting.run !== panel.run || waiting.step !== panel.step || waiting.project !== Session.project) {
                 RunLog.note("tutorial files arrived after the tutorial moved on; nothing done with them");
                 return;
             }
+            panel.stagedFolder = folder.toString();
             panel.perform(waiting.check);
         }
         function onTutorialFilesSaved(request) {
@@ -2318,6 +3398,7 @@ Popup {
         running: panel.opened
         onTriggered: {
             panel.advanceWhenDone();
+            panel.updateWait();
             panel.place();
         }
     }
@@ -2373,22 +3454,58 @@ Popup {
         }
     }
 
-    // The outline drawn around the step's control, over the page.
-    Rectangle {
-        id: outlineBox
+    // The target outline belongs to the window overlay or to the dialog that contains the target.
+    property Item outlineBox: null
+    // The step whose text view was last scrolled to its `showText` line.
+    property int textShownFor: -1
+    Component {
+        id: outlineComponent
 
-        parent: Overlay.overlay
-        visible: false
-        color: "transparent"
-        radius: 3
-        border.width: 2
-        border.color: EaStyle.Colors.themeAccent
+        Rectangle {
+            id: outline
+
+            visible: false
+            z: 1000
+            color: "transparent"
+            border.width: 2
+            border.color: AppColors.calloutBorder
+
+            function pulse() {
+                pulseOpacity.restart();
+            }
+            function endPulse() {
+                pulseOpacity.stop();
+                outline.opacity = 1;
+            }
+            SequentialAnimation {
+                id: pulseOpacity
+                NumberAnimation {
+                    target: outline
+                    property: "opacity"
+                    from: 1
+                    to: 0.45
+                    duration: 110
+                }
+                NumberAnimation {
+                    target: outline
+                    property: "opacity"
+                    to: 1
+                    duration: 180
+                }
+            }
+        }
+    }
+    function hideOutline() {
+        if (panel.outlineBox !== null)
+            panel.outlineBox.visible = false;
     }
 
     // The callout and its pointer as one outline, one fill and one border, drawn by the curve renderer: no seam where
     // the pointer meets the box and smooth edges at any scale (the owner, 2026-11-02).
     background: Item {
         Shape {
+            id: cardShape
+
             anchors.fill: parent
             // Drawn only while the callout shows: the curve renderer re-tessellates the outline on every change it
             // sees, which cost a closed tutorial a large share of every slider step.
@@ -2401,26 +3518,32 @@ Popup {
                 strokeWidth: 1
 
                 PathSvg {
+                    id: cardSvg
+
                     path: panel.opened ? panel.outline(pointer.parent.width, pointer.parent.height) : ""
                 }
             }
         }
-        // Where the pointer is: from the callout's edge facing the control to its point toward it.
         Item {
             id: pointer
 
-            // Across the edge, and how far the point reaches out from it.
-            readonly property real base: EaStyle.Sizes.fontPixelSize * 1.2
-            readonly property real reach: panel.gap - panel.tipGap
-            readonly property bool across: panel.side === "right" || panel.side === "left"
-
             objectName: "tutorial.pointer"
-            visible: ["right", "left", "below", "above"].includes(panel.side)
-            width: across ? reach : base
-            height: across ? base : reach
-            x: panel.side === "right" ? -width : panel.side === "left" ? parent.width : panel.pointerAt - width / 2
-            y: panel.side === "below" ? -height : panel.side === "above" ? parent.height : panel.pointerAt - height / 2
+            visible: ["right", "left", "below", "above"].includes(panel.side) && panel.outlineBox !== null && panel.outlineBox.visible
+            readonly property bool vertical: panel.side === "above" || panel.side === "below"
+            readonly property real edgeX: panel.side === "left" ? parent.width - 0.5 : 0.5
+            readonly property real edgeY: panel.side === "above" ? parent.height - 0.5 : 0.5
+            readonly property point tip: panel.arrowTip(parent.width, parent.height)
+            x: vertical ? tip.x - panel.arrowHalfBase : Math.min(edgeX, tip.x)
+            y: vertical ? Math.min(edgeY, tip.y) : tip.y - panel.arrowHalfBase
+            width: vertical ? 2 * panel.arrowHalfBase : Math.abs(edgeX - tip.x)
+            height: vertical ? Math.abs(edgeY - tip.y) : 2 * panel.arrowHalfBase
         }
+    }
+
+    Text {
+        id: wrapMeasure
+        visible: false
+        wrapMode: Text.WordWrap
     }
 
     contentItem: Column {
@@ -2440,14 +3563,56 @@ Popup {
                 id: title
 
                 objectName: "tutorial.title"
-                width: parent.width - progress.implicitWidth - EaStyle.Sizes.fontPixelSize
-                // The introduction is headed by the tutorial's name, which may be long: it wraps rather than being cut.
-                elide: panel.introShown ? Text.ElideNone : Text.ElideRight
-                wrapMode: panel.introShown ? Text.WordWrap : Text.NoWrap
-                font.bold: true
+                x: grip.visible ? grip.width + EaStyle.Sizes.fontPixelSize * 0.5 : 0
+                width: parent.width - x - progress.implicitWidth - EaStyle.Sizes.fontPixelSize
+                // Keep the full title readable when the card needs to fit between protected controls.
+                elide: Text.ElideNone
+                wrapMode: Text.Wrap
+                // A small muted header shared with Step N of M; the instruction below is the card's main text.
+                font.pixelSize: panel.headerSize
+                color: panel.progressColor
                 // The step's own title (the owner, 2026-11-02); the tutorial's name is in its first step and the strip.
                 // Plain, as an elided line must be: a title's emphasis markers are dropped, never shown.
                 text: panel.plain(panel.shown && panel.shown.title !== "" ? panel.shown.title : panel.tutorial ? panel.tutorial.title : "")
+            }
+            EaElements.Label {
+                id: grip
+                objectName: "tutorial.grip"
+                anchors.verticalCenter: parent.verticalCenter
+                visible: !panel.introShown
+                font.family: EaStyle.Fonts.iconsFamily
+                font.pixelSize: panel.headerSize
+                color: panel.progressColor
+                text: "grip-vertical"
+                Accessible.name: qsTr("Drag tutorial card")
+                ToolTip.visible: gripArea.containsMouse && !gripArea.pressed
+                ToolTip.delay: 500
+                ToolTip.text: qsTr("Drag to move")
+                MouseArea {
+                    id: gripArea
+
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+                    property point origin
+                    property point offset
+                    onPressed: mouse => {
+                        origin = mapToItem(Overlay.overlay, mouse.x, mouse.y);
+                        offset = panel.dragOffset;
+                        panel.draggedStep = panel.step;
+                    }
+                    onPositionChanged: mouse => {
+                        if (!pressed)
+                            return;
+                        const at = mapToItem(Overlay.overlay, mouse.x, mouse.y);
+                        panel.dragOffset = Qt.point(offset.x + at.x - origin.x, offset.y + at.y - origin.y);
+                        panel.place();
+                    }
+                    onReleased: {
+                        if (panel.side === "" && panel.outlineBox?.visible && (panel.dragOffset.x !== 0 || panel.dragOffset.y !== 0))
+                            panel.outlineBox.pulse();
+                    }
+                }
             }
             FontMetrics {
                 id: titleLine
@@ -2472,17 +3637,57 @@ Popup {
 
                 objectName: "tutorial.progress"
                 anchors.right: parent.right
+                font.pixelSize: panel.headerSize
                 color: panel.progressColor
                 text: panel.progressText
             }
         }
+        // A thin line between the header and the instruction.
+        Rectangle {
+            objectName: "tutorial.rule"
+            width: parent.width
+            height: 1
+            color: AppColors.calloutBorder
+        }
         EaElements.Label {
+            id: instruction
             objectName: "tutorial.text"
             width: parent.width
+            font.pixelSize: panel.instructionSize
             wrapMode: Text.WordWrap
             // The steps are written in Markdown: bold controls, italics and code show as such.
             textFormat: Text.MarkdownText
             text: panel.shown ? panel.shown.text : ""
+            onLinkActivated: link => {
+                if (/^https?:\/\//i.test(link))
+                    Qt.openUrlExternally(link);
+            }
+        }
+        EaElements.Label {
+            id: helpLabel
+            objectName: "tutorial.targetHelp"
+            visible: panel.targetHelp !== ""
+            width: parent.width
+            wrapMode: Text.WordWrap
+            text: panel.targetHelp
+        }
+        // Why Next stayed here, until the step changes: an icon and the reason in the card's own text colour.
+        Row {
+            id: waitRow
+            objectName: "tutorial.waiting"
+            visible: panel.waiting
+            width: parent.width
+            spacing: EaStyle.Sizes.fontPixelSize * 0.5
+            EaElements.Label {
+                font.family: EaStyle.Fonts.iconsFamily
+                text: "hand-point-right"
+            }
+            EaElements.Label {
+                id: waitLabel
+                width: parent.width - x
+                wrapMode: Text.WordWrap
+                text: panel.waitText
+            }
         }
         // The tutorial's own files, for a step that works with them.
         IconLink {
@@ -2494,13 +3699,14 @@ Popup {
         }
         // The last step's two ways on, each in one short sentence; the buttons name no project (the owner, 2026-11-10).
         EaElements.Label {
+            id: endLabel
             objectName: "tutorial.end"
             visible: panel.atEnd && panel.offersKeep
             width: parent.width
             wrapMode: Text.WordWrap
             text: {
-                const back = Session.projectSetAsideName !== "" ? qsTr("Close tutorial closes this project and brings back yours.") : qsTr("Close tutorial closes this project without saving it.");
-                const keep = qsTr("Keep working keeps it open as your project, unsaved until you save it.");
+                const back = Session.projectSetAsideName !== "" ? qsTr("Choose Close the tutorial and its project to return to yours.") : qsTr("Choose Close the tutorial and its project to close it without saving.");
+                const keep = qsTr("Choose Keep working in this project to leave it open and unsaved.");
                 const unsaved = Session.projectSetAsideModified ? " " + qsTr("Keeping it closes %1 without saving its changes.").arg(Session.projectSetAsideName) : "";
                 return `${back} ${keep}${unsaved}`;
             }
@@ -2508,28 +3714,15 @@ Popup {
         // The actions at the bottom right: Stop, Back and Next as the status bar's strip has them (TutorialControls), Next
         // off on the last step, where the end choices stand in for Stop. The arrow keys
         // step back and on and Escape stops, while no text field, list or other control that takes those keys has the
-        // focus. On the introduction, Close and Start; Escape closes it whatever has the focus, as the page beneath
-        // takes no keys then.
+        // focus. On the introduction the same row closes (Stop) and starts (Next); Escape closes it whatever has the
+        // focus, as the page beneath takes no keys then.
         Item {
             id: controls
 
             readonly property Item focused: Window.activeFocusItem
             readonly property bool keysFree: focused === null || (focused.cursorPosition === undefined && focused.currentIndex === undefined && focused.value === undefined)
-            // How far below the introduction's lowest ink (Start's icon and label) the row ends, as the step icons'
-            // inkBottomInset, so its bottom padding is measured from what shows too.
-            readonly property real introInkBottomInset: {
-                const row = startLink.contentItem;
-                if (!row || row.children.length < 2)
-                    return 0;
-                const top = actions.y + startLink.y + row.y;
-                const icon = row.children[0];
-                const label = row.children[1];
-                const lowest = Math.max(top + icon.y + icon.baselineOffset + startIconInk.tightBoundingRect.y + startIconInk.tightBoundingRect.height, top + label.y + label.baselineOffset + startTextInk.tightBoundingRect.y + startTextInk.tightBoundingRect.height);
-                return Math.max(0, controls.height - lowest);
-            }
-
             width: parent.width
-            height: actions.height
+            height: calloutControls.height
 
             Shortcut {
                 sequence: "Left"
@@ -2546,79 +3739,12 @@ Popup {
                 enabled: panel.opened && !panel.starting && (controls.keysFree || panel.introducing)
                 onActivated: panel.stop()
             }
-            TextMetrics {
-                id: startIconInk
-                font.family: EaStyle.Fonts.iconsFamily
-                font.pixelSize: startLink.font.pixelSize
-                text: startLink.fontIcon
-            }
-            TextMetrics {
-                id: startTextInk
-                font: startLink.font
-                text: startLink.text
-            }
-
-            Row {
-                id: actions
-
+            TutorialControls {
+                id: calloutControls
                 anchors.right: parent.right
-                spacing: EaStyle.Sizes.fontPixelSize * 0.5
-
-                // The introduction's two ways on, as the last step's: Close leaves everything as it was, Start puts
-                // the tutorial's project in place and goes to its first step.
-                IconLink {
-                    objectName: "tutorial.close"
-                    anchors.verticalCenter: parent.verticalCenter
-                    visible: panel.introShown
-                    // Both off while the introduction fades out after Start: a hidden button still takes clicks.
-                    enabled: !panel.starting
-                    fontIcon: "times-circle"
-                    text: qsTr("Close")
-                    onClicked: panel.stop()
-                }
-                IconLink {
-                    id: startLink
-
-                    objectName: "tutorial.start"
-                    anchors.verticalCenter: parent.verticalCenter
-                    visible: panel.introShown
-                    enabled: !panel.starting
-                    fontIcon: "play-circle"
-                    text: qsTr("Start")
-                    onClicked: panel.startSteps()
-                }
-                // The last step's two ways on, left of the arrows on their row, each an icon with a short label (owner
-                // record 2026-11-11, item 8).
-                IconLink {
-                    objectName: "tutorial.discard"
-                    anchors.verticalCenter: parent.verticalCenter
-                    visible: panel.atEnd && panel.offersKeep
-                    fontIcon: "times-circle"
-                    text: qsTr("Close tutorial")
-                    onClicked: panel.stop()
-                }
-                IconLink {
-                    objectName: "tutorial.keep"
-                    anchors.verticalCenter: parent.verticalCenter
-                    visible: panel.atEnd && panel.offersKeep
-                    fontIcon: "check-circle"
-                    text: qsTr("Keep working")
-                    // The tutorial's project stays open as the user's, unsaved until they save it.
-                    onClicked: {
-                        RunLog.note("tutorial finished, its project kept");
-                        Session.dropProjectSetAside();
-                        panel.temporary = false;
-                        panel.close();
-                    }
-                }
-                TutorialControls {
-                    id: calloutControls
-
-                    anchors.verticalCenter: parent.verticalCenter
-                    visible: !panel.introShown
-                    tutorial: panel
-                    stopShown: panel.canGoOn
-                }
+                // A hidden button still takes clicks during setup.
+                enabled: !panel.starting
+                tutorial: panel
             }
         }
     }

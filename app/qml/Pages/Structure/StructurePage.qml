@@ -38,7 +38,8 @@ WorkflowPage {
             "parent_propagation_vector": propagationVectorsContent,
             "iso_magneticmode": symmetryModesContent,
             "scattering_length": scatteringLengthsContent,
-            "geom": geomContent
+            "geom": geomContent,
+            "geom_bond": bondsContent
         })
 
     pageName: "structure"
@@ -87,6 +88,22 @@ WorkflowPage {
                 delegate: CategoryGroup {
                     textSource: page.structure ? page.structure.text : null
                     shownTier: "Extras"
+                    contents: page.contents
+                }
+            }
+        }
+    }
+    // Info (edi ADR-0118): what the structure gives and the user only reads: the symmetry operators and the atoms in
+    // the cell, then the magnetic operators, centring vectors, moments in the cell and the group's symbols.
+    infoItem: Component {
+        EaComponents.SideBarColumn {
+            Repeater {
+                model: CategoryListMirror {
+                    source: page.structure ? page.structure.categories : null
+                }
+                delegate: CategoryGroup {
+                    textSource: page.structure ? page.structure.text : null
+                    shownTier: "Info"
                     contents: page.contents
                 }
             }
@@ -198,6 +215,12 @@ WorkflowPage {
     Component {
         id: geomContent
         GeomGroup {
+            structure: page.structure
+        }
+    }
+    Component {
+        id: bondsContent
+        BondsGroup {
             structure: page.structure
         }
     }

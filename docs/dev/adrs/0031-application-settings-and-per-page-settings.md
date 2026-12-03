@@ -56,8 +56,8 @@ to know where Qt puts it.
 
    Extras holds what the `.edi` project saves; Settings holds how the app runs and shows it (the owner, 2026-11-04).
    So each page's Settings tab also has a read-only Performance group naming the Preferences count that applies there,
-   with a link that opens Preferences on its Performance tab (ADR-0017 §12): "Parallel fits: N" on the Analysis page,
-   for a scan, and "Threads per calculation: …" on the Experiment page, whose Settings tab holds only this group.
+   with a link that opens Preferences on its Performance tab (ADR-0017 §12): "Cores for fitting: …" on the Analysis
+   and Experiment pages; the Experiment page's Settings tab holds only this group.
 3. **One ini file on the desktop.** The store is `QSettings` in `IniFormat` on every desktop platform, one file named
    after the organisation and the application: `~/.config/EasyDiffraction/EasyDiffraction.ini` on Linux and macOS,
    `%APPDATA%\EasyDiffraction\EasyDiffraction.ini` on Windows (the organisation was `EasyScience` before ADR-0091). Not the native formats (a property list on macOS, the
@@ -76,7 +76,8 @@ to know where Qt puts it.
    2026-10-26, edi ADR-0038; a stored `patternColourScheme` of 2026-10-22 is read into it once and cleared; the Stacked
    and Map colours are chosen beside it in the dialog and kept in `ScanViews`), `Projects`
    (the defaults for new projects, `recent` and `last`), `Window` (`x`, `y`, `width`, `height` in logical pixels; a
-   position on no screen is moved onto the primary screen), one group per page (`Analysis`: `scanPatternUpdates`),
+   position on no screen, including a gap between displays, is moved onto the primary screen), one group per page
+   (`Analysis`: `scanPatternUpdates`),
    `PatternChart` for the one pattern chart every page shows (`yScale`, `structureCurves`, `legendShown`,
    `hoverShown`, `pointerMode`, `measuredStyle`; amended 2026-10-21: the Analysis and Experiment charts' y scales and the Experiment
    chart's x axis merged into it, the x axis being the project's own for every page, edi ADR-0017 §15), `ScanViews`

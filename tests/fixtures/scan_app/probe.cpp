@@ -3,6 +3,7 @@
 
 #include <QColor>
 #include <QCoreApplication>
+#include <QDir>
 #include <QCryptographicHash>
 #include <QDirIterator>
 #include <QElapsedTimer>
@@ -26,6 +27,7 @@
 #include <QWheelEvent>
 #include <QtQml>
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <bit>
 #include <chrono>
@@ -34,27 +36,38 @@
 #include <fstream>
 #include <iostream>
 #include <mutex>
+#include <numbers>
 #include <numeric>
 #include <optional>
+#include <sstream>
+#include <string_view>
 #include <thread>
 
 #undef slots
 #include "crysta/analysis.hpp"
 #include "crysta/constraints.hpp"
 #include "crysta/model.hpp"
+#include "crysta/threading.hpp"
 #include "edi/categories.hpp"
 #include "edi/io.hpp"
 #include "edi/parameter_walk.hpp"
+#include "edi/scan.hpp"
+#include "edi/threading.hpp"
 #include "engine_setup.hpp"
 #include "evolution_view_model.hpp"
 #include "measured_layer.hpp"
 #include "parameter_item.hpp"
 #include "project_view_model.hpp"
+#include "scan_session.hpp"
 #include "session.hpp"
 Q_IMPORT_QML_PLUGIN(edi_appPlugin)
 
 void scan_contract_arm_io(const std::string&, int);
 int scan_contract_disarm_io();
+
+namespace edi_app {
+QJsonObject scan_contract_browser_save(Session&);
+}
 
 namespace {
 using Clock = std::chrono::steady_clock;
@@ -77,7 +90,13 @@ std::atomic<bool> worker_off_owner{true};
 std::string held_read_path;
 QSemaphore read_entered, read_release;
 std::function<void(int)> completion_action;
+std::function<void()> stage_copy_action;
+std::function<void()> transfer_action;
 QJsonArray native_fit_inputs;
+std::function<void(edi_app::ProjectViewModel&, const edi::ParametricIterate&)> iterate_sink;
+std::atomic<bool> observe_live_frame{false};
+std::atomic<bool> held_live_frame{false};
+QSemaphore live_frame_rendered;
 
 long peak_memory() {
     rusage usage{};
@@ -687,7 +706,37 @@ QJsonObject prepare_scale(const std::string& path) {
 }
 #include "accident_observations.hpp"
 #include "row_generation_observations.hpp"
+#include "fit_publication_observations.hpp"
 }  // namespace
+
+namespace edi_app {
+QJsonObject scan_contract_browser_save(Session& session) {
+    // Acknowledge the browser write at the transport boundary. The actual
+    // Session owns the Save plan, stage, seal and browser adoption.
+    const auto operation = session.beginSave(true, true, {}, [] { return false; });
+    Session::Staged staged;
+    if (!operation ||
+        !session.stageCopy(*operation, "web", QStringLiteral("project"), staged) ||
+        !session.readyToWrite(*operation, staged)) {
+        return {{"staged", false}, {"error", session.lastError()}};
+    }
+    QString error;
+    const auto listener = QObject::connect(&session, &Session::webSaveFailed,
+                                            [&](const QString& why) { error = why; });
+    const auto took = session.takeWebSave(staged, session.project()->revision());
+    QObject::disconnect(listener);
+    if (took == Session::WebTake::Refused) QDir(staged.root).removeRecursively();
+    return {{"staged", true}, {"taken", took == Session::WebTake::Taken}, {"error", error}};
+}
+}
+
+void scan_contract_before_scan_transfer() {
+    if (transfer_action) transfer_action();
+}
+
+void scan_contract_stage_copy() {
+    if (stage_copy_action) stage_copy_action();
+}
 
 void scan_contract_before_dataset_read(const std::string& path) {
     if (!held_read_path.empty() && std::filesystem::path(path).lexically_normal() ==
@@ -808,6 +857,23 @@ void scan_contract_file_completed(const std::string& file) {
                                                    : Qt::BlockingQueuedConnection);
 }
 
+void scan_contract_iterate(edi_app::ProjectViewModel& view, const edi::ParametricIterate& iterate) {
+    if (iterate_sink) iterate_sink(view, iterate);
+}
+
+void scan_contract_admit_joint_frame(int iteration) {
+    if (iteration > 0 && observe_live_frame.load() && !held_live_frame.load()) {
+        // Let the production delivery throttle admit a real nonterminal frame.
+        std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    }
+}
+
+void scan_contract_hold_joint_frame(int iteration) {
+    if (iteration > 0 && observe_live_frame.load() && !held_live_frame.exchange(true)) {
+        live_frame_rendered.tryAcquire(1, 1400);
+    }
+}
+
 int main(int argc, char** argv) {
     QQuickWindow::setGraphicsApi(QSGRendererInterface::Null);
     QGuiApplication application(argc, argv);
@@ -819,7 +885,29 @@ int main(int argc, char** argv) {
     stage = command;
     QJsonObject answer;
     try {
-        if (command == "row-generation")
+        if (command == "cached-row-publication")
+            answer = cached_row_publication(path);
+        else if (command == "scan-pass-undo")
+            answer = scan_pass_undo(path);
+        else if (command == "sequential-batch-app")
+            answer = sequential_batch_app(path, argv[3], argv[4]);
+        else if (command == "joint-round-history")
+            answer = joint_round_history(path);
+        else if (command == "joint-live-slice")
+            answer = joint_live_slice(path, argc > 3 && std::string_view(argv[3]) == "d");
+        else if (command == "affinity-cores")
+            answer = affinity_cores();
+        else if (command == "save-generation")
+            answer = save_generation(path, argv[3]);
+        else if (command == "bounded-scan-save")
+            answer = bounded_scan_save(path, argv[3], argv[4]);
+        else if (command == "scan-terminal-transfer")
+            answer = scan_terminal_transfer(path, std::string_view(argv[3]) == "fault");
+        else if (command == "scan-save-after-staging")
+            answer = scan_save_after_staging(path, argv[3]);
+        else if (command == "scan-same-value-reedit")
+            answer = scan_same_value_reedit(path);
+        else if (command == "row-generation")
             answer = row_generation(path, argv[3], argv[4], argv[5]);
         else if (command == "pending")
             answer = pending_action(path, argv[3]);

@@ -32,18 +32,18 @@ from checks.gui_capture import validate_bundle
 from checks.gui_topics import validate_topics
 from contributors import load as load_contributors
 from contributors import with_contributors
+from prepare_notebooks import PACKAGE_VERSION
 from render_downloads import render as render_downloads
 from render_experiments import render as render_experiments
-from render_experiments import write_tutorial_tables
 from render_interfaces import render as render_interfaces
 from render_learning import render as render_learning
-from render_notebook_pages import render_notebook_pages  # puts tools/checks on the path
-from render_package_index import write_package_index
+from render_lessons import check_lesson_steps, render_lessons, write_lesson_lists
+from render_package_index import listed_wheels, write_package_index
 from render_parameter_reference import anchor
 from render_parameter_reference import render as render_parameter_reference
 from render_release_notes import latest_release
 from render_release_notes import render as render_release_notes
-from render_tutorials import render_tutorials
+from render_tutorials import render_lesson_tutorials, render_tutorials
 from render_workflow import render as render_workflow
 
 ROOT = Path(__file__).resolve().parent
@@ -177,12 +177,92 @@ def _check_parameter_reference(built: Path) -> None:
     print('Complete native category/item documentation links: PASS', flush=True)
 
 
+def _case_redirects(fragments: dict[str, dict[str, str]] | None = None) -> dict[str, str]:
+    """Each removed case tutorial's pages, to its successor lesson's in the same interface.
+
+    The successors are docs/user/lessons/case-successors.yml; a lesson without that interface
+    takes its App page. Legacy bookmarks can point to a lesson step or an App guide section.
+    """
+    sys.path.insert(0, str(ROOT.parent / 'tools/docs'))
+    import lesson_pages  # noqa: PLC0415 - tools/docs is put on the path above
+
+    _, records = lesson_pages.load()
+    successors = ROOT.parent / 'docs/user/lessons/case-successors.yml'
+    cases = yaml.safe_load(successors.read_text(encoding='utf-8'))['successors']
+    redirects = {}
+    for case, successor in cases.items():
+        lesson = records[str(successor['lesson'])]
+        for interface, folder in (('app', 'application'), ('python', 'python'), ('cli', 'cli')):
+            shown = folder if interface in lesson['interfaces'] else 'application'
+            old = f'{folder}/tutorials/cases/{case}/'
+            redirects[old] = f'{shown}/tutorials/lessons/{lesson["id"]}/'
+            for bookmark, route in successor.get('fragments', {}).items():
+                if 'guide' in route:
+                    if fragments is not None and interface == 'app':
+                        fragments.setdefault(old, {})[bookmark] = route['guide']
+                    continue
+                destination = records[str(route['lesson'])]
+                step = next(
+                    (entry for entry in destination['steps'] if entry['id'] == route['step']), None
+                )
+                if step is None:
+                    raise SystemExit(f'Unknown lesson step for {case}#{bookmark}: {route}')
+                interfaces = step.get('interfaces', destination['interfaces'])
+                surface = folder if interface in interfaces else 'application'
+                if fragments is not None:
+                    fragments.setdefault(old, {})[bookmark] = (
+                        f'{surface}/tutorials/lessons/{destination["id"]}/#{step["id"]}'
+                    )
+    return redirects
+
+
+def _bookmark_redirect(
+    root: Path, old: str, relative: str, bookmarks: dict[str, str]
+) -> tuple[str, str]:
+    """The redirect header and accessible links for any old heading fragments."""
+    fragment_links = []
+    fragment_routes = {}
+    for bookmark, location in bookmarks.items():
+        route, _, step = location.partition('#')
+        if not (
+            re.fullmatch(r'[a-z0-9_-]+', bookmark)
+            and re.fullmatch(r'(?:[a-z0-9_-][a-z0-9_.-]*/)+', route)
+            and re.fullmatch(r'[a-z0-9_-]+', step)
+        ):
+            raise SystemExit(f'Invalid tutorial bookmark: {old}#{bookmark} -> {location}')
+        path = root / route / 'index.html'
+        if not path.is_file() or f'id="{step}"' not in path.read_text():
+            raise SystemExit(
+                f'Tutorial bookmark {old}#{bookmark} points to a missing heading: {location}'
+            )
+        href = posixpath.relpath(route, old) + '/#' + step
+        fragment_routes['#' + bookmark] = href
+        fragment_links.append(
+            f'<li id="{bookmark}"><a href="{escape(href, quote=True)}">'
+            f'{escape(bookmark.replace("-", " "))}</a></li>'
+        )
+    if fragment_routes:
+        redirect = (
+            f'<script>location.replace(({json.dumps(fragment_routes)})[location.hash] '
+            f'|| {json.dumps(relative)});</script>'
+        )
+    else:
+        redirect = f'<meta http-equiv="refresh" content="0; url={escape(relative, quote=True)}">'
+    links = '<ul>' + ''.join(fragment_links) + '</ul>' if fragment_links else ''
+    return redirect, links
+
+
 def _write_redirects(root: Path, base_url: str) -> None:
-    """Keep links to relocated shared guides valid without a theme plugin."""
+    """Keep links to relocated shared guides and tutorial headings valid."""
     redirects = json.loads((ROOT / 'redirects.json').read_text(encoding='utf-8'))
+    fragments: dict[str, dict[str, str]] = {}
+    cases = _case_redirects(fragments)
+    if set(cases) & set(redirects):
+        raise SystemExit('redirects.json repeats a case tutorial redirect')
+    redirects.update(cases)
     for old, new in redirects.items():
         for route in (old, new):
-            if not isinstance(route, str) or not re.fullmatch(r'(?:[a-z0-9_-]+/)+', route):
+            if not isinstance(route, str) or not re.fullmatch(r'(?:[a-z0-9_.-]+/)+', route):
                 raise SystemExit(f'Invalid redirect route: {route!r}')
         target = root / new / 'index.html'
         destination = root / old / 'index.html'
@@ -191,15 +271,16 @@ def _write_redirects(root: Path, base_url: str) -> None:
             and '<title>Page moved - EasyDiffraction</title>' not in destination.read_text()
         ):
             raise SystemExit(f'Redirect must point to a page and not replace one: {old} -> {new}')
-        relative = escape(posixpath.relpath(new, old) + '/', quote=True)
+        relative = posixpath.relpath(new, old) + '/'
         canonical = escape(base_url.rstrip('/') + '/' + new, quote=True)
+        redirect, links = _bookmark_redirect(root, old, relative, fragments.get(old, {}))
         destination.parent.mkdir(parents=True, exist_ok=True)
         destination.write_text(
             '<!doctype html><html lang="en"><head><meta charset="utf-8">'
-            f'<meta http-equiv="refresh" content="0; url={relative}">'
-            f'<link rel="canonical" href="{canonical}">'
+            f'{redirect}<link rel="canonical" href="{canonical}">'
             '<title>Page moved - EasyDiffraction</title></head><body>'
-            f'<a href="{relative}">Continue to the User guide</a></body></html>\n',
+            f'<a href="{escape(relative, quote=True)}">Continue to the User guide</a>'
+            f'{links}</body></html>\n',
             encoding='utf-8',
         )
 
@@ -518,72 +599,47 @@ def _check_captures(config_data: dict) -> None:
         print('Workflow topics and native illustration coverage: PASS', flush=True)
 
 
-from case_records import SECTIONS, records  # noqa: E402 - on the path render_notebook_pages sets
-
-# The Python tutorial pages this build wrote, as (section, title, page), for the navigation.
-TUTORIAL_PAGES: list[tuple[str, str, str]] = []
-TUTORIAL_MARKER = '    # python-tutorial-pages\n'
-CLI_TUTORIAL_MARKER = '    # cli-tutorial-pages\n'
-
-
-def _cli_tutorial_pages() -> list[tuple[str, str, str]]:
-    """The committed Command line tutorials (render_cli_tutorials.py): section, title, page."""
-    pages = []
-    for record in records(ROOT.parent):
-        page = f'cli/tutorials/cases/{record["id"]}.md'
-        if (ROOT / 'surfaces/docs' / page).is_file():
-            pages.append((record['section'], record['nav_title'] or record['id'], page))
-    return pages
+# The learning path's pages this build wrote, per site folder (render_lessons), index first.
+LESSON_PAGES: dict[str, list[tuple[str, str, str]]] = {}
+TUTORIAL_MARKERS = {
+    'application': '    # app-tutorial-pages\n',
+    'python': '    # python-tutorial-pages\n',
+    'cli': '    # cli-tutorial-pages\n',
+}
 
 
-APP_TUTORIAL_MARKER = '    # app-tutorial-pages\n'
-
-
-def _app_tutorial_pages() -> list[tuple[str, str, str]]:
-    """The Application tutorials (render_app_tutorials.py): section, title, page."""
-    pages = []
-    for record in records(ROOT.parent):
-        page = f'application/tutorials/cases/{record["id"]}.md'
-        if (ROOT / 'surfaces/docs' / page).is_file():
-            pages.append((record['section'], record['nav_title'] or record['id'], page))
-    return pages
-
-
-def _with_assistant(
-    pages: list[tuple[str, str, str]], interface: str
-) -> list[tuple[str, str, str]]:
-    """`pages` with the interface's AI assistant tutorial last in Getting started, if it exists."""
+def _assistant_navigation(interface: str) -> str:
+    """The interface's AI assistant tutorial, after the learning path, if it exists."""
     page = f'{interface}/tutorials/assistant.md'
     if not (ROOT / 'surfaces/docs' / page).is_file():
-        return pages
+        return ''
     # The app's own is the built-in assistant (owner record 2026-11-09); the others use one's own.
     label = 'Built-in assistant' if interface == 'application' else 'AI assistant'
-    return [*pages, ('Getting started', label, page)]
+    return f'    - {json.dumps(label)}: {page}\n'
 
 
-def _tutorial_navigation(pages: list[tuple[str, str, str]]) -> str:
-    """The Python tutorials' navigation: a collapsible group per section, in section order."""
-    lines = []
-    for section in SECTIONS:
-        entries = [(title, path) for name, title, path in pages if name == section]
-        if entries:
-            lines.append(f'    - {json.dumps(section)}:\n')
-            lines.extend(f'      - {json.dumps(title)}: {path}\n' for title, path in entries)
+def _lesson_navigation(folder: str) -> str:
+    """The learning path under an interface's Tutorials: its index, then a group per section."""
+    entries = LESSON_PAGES.get(folder, [])
+    if not entries:
+        return ''
+    (_, _, index), *pages = entries
+    lines = ['    - "Learning path":\n', f'      - {index}\n']
+    for section in dict.fromkeys(name for name, _, _ in pages):
+        lines.append(f'      - {json.dumps(section)}:\n')
+        lines.extend(
+            f'        - {json.dumps(title)}: {page}\n'
+            for name, title, page in pages
+            if name == section
+        )
     return ''.join(lines)
 
 
 def _config_text(name: str, original: str, base_url: str | None) -> str:
     """Return the concept's MkDocs configuration with its tutorial menus and the site URL."""
-    text = original.replace(
-        TUTORIAL_MARKER, _tutorial_navigation(_with_assistant(TUTORIAL_PAGES, 'python'))
-    )
-    text = text.replace(
-        CLI_TUTORIAL_MARKER, _tutorial_navigation(_with_assistant(_cli_tutorial_pages(), 'cli'))
-    )
-    text = text.replace(
-        APP_TUTORIAL_MARKER,
-        _tutorial_navigation(_with_assistant(_app_tutorial_pages(), 'application')),
-    )
+    text = original
+    for folder, marker in TUTORIAL_MARKERS.items():
+        text = text.replace(marker, _lesson_navigation(folder) + _assistant_navigation(folder))
     if base_url:
         text, count = re.subn(
             r'^site_url:.*$',
@@ -638,11 +694,7 @@ OFFICIAL_BASE = 'https://easydiffraction.org/'
 def _check_tutorial_images() -> None:
     """Refuse a PNG among the tutorial screenshots, which are WebP (owner record 2026-11-09)."""
     gui = ROOT / 'surfaces/docs/assets/gui'
-    found = sorted(
-        path.relative_to(gui).as_posix()
-        for folder in ('cases', 'assistant')
-        for path in (gui / folder).rglob('*.png')
-    )
+    found = sorted(path.relative_to(gui).as_posix() for path in (gui / 'assistant').rglob('*.png'))
     if found:
         raise SystemExit('tutorial screenshots must be WebP: ' + ', '.join(found[:5]))
 
@@ -776,44 +828,6 @@ def _check_availability_marks() -> None:
     print('Availability tables use status icons: PASS')
 
 
-def _warn_missing_screenshots() -> None:
-    """Name the app tutorial steps still showing the placeholder: a warning, never an error.
-
-    The owner's rule (2026-11-10): a missing or stale screenshot does not stop the site; the page
-    shows a neutral placeholder until the next capture.
-    """
-    found = [
-        f'{page.name}: {page.read_text(encoding="utf-8").count("gui-placeholder-box")}'
-        for page in sorted((ROOT / 'surfaces/docs/application/tutorials/cases').glob('*.md'))
-        if 'gui-placeholder-box' in page.read_text(encoding='utf-8')
-    ]
-    if found:
-        print('WARNING: screenshots coming soon on ' + ', '.join(found), flush=True)
-    else:
-        print('Every app tutorial step has its screenshot: PASS', flush=True)
-
-
-def _check_app_stage_symbols() -> None:
-    """Refuse an app tutorial stage sentence that names more than two parameters.
-
-    The owner's rule (records 7101f0fd9 and b8df97176, 2026-11-09): a stage names its group as the
-    category selector shows it, and a part of one by at most a one-word name filter; never a
-    list of parameters. A parameter is a table label or a word typed in the name filter
-    (app_groups.py).
-    """
-    from app_groups import symbols  # noqa: PLC0415
-
-    found = []
-    for page in sorted((ROOT / 'surfaces/docs/application/tutorials/cases').glob('*.md')):
-        for number, line in enumerate(page.read_text(encoding='utf-8').splitlines(), start=1):
-            shown = symbols(line)
-            if len(shown) > 2:
-                found.append(f'{page.name}:{number}: {", ".join(shown)}')
-    if found:
-        raise SystemExit('App tutorial stages that list parameters:\n' + '\n'.join(found))
-    print('App tutorial stages name groups, not parameters: PASS')
-
-
 def _check_cif_highlighting(built: Path) -> None:
     """Refuse a CIF or Edi code block that is not highlighted as the app's Text view colours it.
 
@@ -829,6 +843,10 @@ def _check_cif_highlighting(built: Path) -> None:
             r'<div class="([^"]*)"><pre[^>]*><span></span><code>(.*?)</code>', text, re.DOTALL
         ):
             if re.search(r'language-(edi|cif)', match[1]):
+                continue
+            # Highlighted as code of another language (a lesson's Python names .edi files and their
+            # fields): its tokens are coloured, so it is not CIF or Edi text left plain.
+            if '<span class="' in match[2]:
                 continue
             code = html.unescape(re.sub(r'<[^>]+>', '', match[2]))
             if looks_like_cif(code):
@@ -893,32 +911,24 @@ def _check_heading_icons(built: Path) -> None:
     print('Page headings have icons on all of a level or none: PASS', flush=True)
 
 
-def _check_tutorial_tags(built: Path) -> None:
-    """Refuse a tutorials-catalog row without its tags (owner record 2026-11-09)."""
-    pages = [
-        built / page / 'index.html'
-        for page in (
-            'user-guide/tutorials',
-            'application/tutorials',
-            'python/tutorials',
-            'cli/tutorials',
-        )
-    ]
+def _check_tutorial_lists(built: Path) -> None:
+    """Refuse a Tutorials page that does not link every lesson of its interface."""
     missing = []
-    for page in pages:
+    for folder in ('user-guide', 'application', 'python', 'cli'):
+        page = built / folder / 'tutorials/index.html'
         text = page.read_text(encoding='utf-8')
-        rows = re.findall(r'<tr data-example-row\b.*?</tr>', text, flags=re.DOTALL)
-        if not rows:
-            raise SystemExit(f'{page.relative_to(built)}: no tutorial rows')
-        for row in rows:
-            tags = re.search(
-                r'<span class="ed-example-tags">(.*?)</span></td>', row, flags=re.DOTALL
-            )
-            if not tags or 'class="ed-tag ' not in tags[1]:
-                title = re.search(r'<td[^>]*>(?:<a[^>]*>)?([^<]*)', row)
-                missing.append(f'{page.relative_to(built)}: {title[1] if title else row[:80]}')
+        for interface, entries in LESSON_PAGES.items():
+            if folder not in {'user-guide', interface}:
+                continue
+            for _, _, lesson in entries[1:]:
+                target = '../../' + lesson.removesuffix('.md') + '/'
+                if folder == interface:
+                    target = lesson.removeprefix(f'{folder}/tutorials/').removesuffix('.md') + '/'
+                if f'href="{target}"' not in text:
+                    missing.append(f'{folder}/tutorials: {lesson}')
     if missing:
-        raise SystemExit('tutorial rows without tags: ' + '; '.join(missing[:5]))
+        raise SystemExit('Tutorials pages missing lessons: ' + '; '.join(missing[:5]))
+    print('Every Tutorials page lists its lessons: PASS', flush=True)
 
 
 class _Utf8Handler(http.server.SimpleHTTPRequestHandler):
@@ -995,10 +1005,10 @@ def _feedback_dialog_texts(qml: str) -> dict:
         ).group(1)
         for key in ('name', 'email', 'affiliation')
     }
-    # The privacy line as the app shows it without the log and system details, which only the
-    # app sends.
+    # The privacy line as the app shows it without the log, system details and AI work report,
+    # which only the app sends: the last choice before the shared sentence.
     privacy = one(
-        r'includeBox\.checked \? qsTr\("[^"]*"\) : qsTr\("([^"]*)"\)\) '
+        r'text: \(includeBox\.checked \?.*: qsTr\("([^"]*)"\)\)+ '
         r'\+ " " \+ qsTr\("([^"]*)"\)',
         'the privacy line',
     )
@@ -1134,7 +1144,9 @@ def _version_assets(built: Path) -> None:
     print(f'Asset links versioned by content ({len(digests)} files): PASS', flush=True)
 
 
-def _build_concept(name: str, base_url: str | None, output: Path) -> None:
+def _build_concept(
+    name: str, base_url: str | None, output: Path, *, skip_notebooks: bool = False
+) -> None:
     _check_hand_versions(name)
     _run_zensical(name, base_url)
     built = ROOT / name / 'site'
@@ -1143,17 +1155,23 @@ def _build_concept(name: str, base_url: str | None, output: Path) -> None:
     if name == 'surfaces':
         _write_reference(built, OFFICIAL_BASE)
         _check_tutorial_images()
-        _check_tutorial_tags(built)
+        _check_tutorial_lists(built)
+        check_lesson_steps(built, skip_notebooks=skip_notebooks)
         _check_table_width(built)
         _check_heading_icons(built)
         _check_features_notes()
         _check_availability_marks()
-        _check_app_stage_symbols()
-        _warn_missing_screenshots()
         _check_cif_highlighting(built)
         _check_feature_types()
         _write_docs_base(built, OFFICIAL_BASE)
         _write_feedback_form(built)
+        for asset in (
+            'app/qml/Components/HomeSeasons.js',
+            'app/qml/Components/DecemberIntro.js',
+            'app/web/DecemberHatSvg.js',
+        ):
+            source = ROOT.parent / asset
+            shutil.copyfile(source, built / 'assets' / source.name)
         _check_catalogue(built)
         _check_parameter_reference(built)
     _version_assets(built)
@@ -1204,6 +1222,45 @@ def _local_releases() -> list[list[dict]] | None:
     return pages
 
 
+def _stable_release(pages: list[list[dict]], tag: str) -> list[list[dict]]:
+    current = [
+        release
+        for page in pages
+        for release in page
+        if release['tag_name'] == tag and not release['draft'] and not release['prerelease']
+    ]
+    if len(current) != 1:
+        raise SystemExit(f'Expected one published stable release for {tag}')
+    selected = [current]
+    if not listed_wheels(selected):
+        raise SystemExit(f'{tag} has no verified Python wheels')
+    return selected
+
+
+def _render_release_pages(originals: dict[Path, str], pages: list[list[dict]]) -> None:
+    docs = ROOT / 'surfaces/docs'
+    tag = os.environ.get('EDI_DOCS_TAG')
+    current = _stable_release(pages, tag) if tag else pages
+    (docs / 'changelog.md').write_text(render_release_notes(pages), encoding='utf-8')
+    home = docs / 'index.md'
+    home.write_text(_with_latest_release(originals[home], current), encoding='utf-8')
+    for kind, path in (('online', 'application/desktop.md'), ('cli', 'cli/standalone.md')):
+        page = docs / path
+        content = render_downloads(originals[page], current, kind=kind)
+        if tag and content == originals[page]:
+            raise SystemExit(f'{tag} has no {kind} downloads')
+        page.write_text(content, encoding='utf-8')
+    if tag:
+        setup = docs / 'python/setup.md'
+        setup.write_text(originals[setup].replace(PACKAGE_VERSION, tag[1:]), encoding='utf-8')
+
+
+def _publish_package_index(output: Path, pages: list[list[dict]]) -> None:
+    if os.environ.get('EDI_DOCS_TAG'):
+        pages = [[release for release in page if not release['prerelease']] for page in pages]
+    write_package_index(output, pages)
+
+
 def main() -> None:  # noqa: PLR0915 - the build, step by step
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('concept', choices=[*CONCEPTS, 'all'], nargs='?', default='all')
@@ -1248,40 +1305,51 @@ def main() -> None:  # noqa: PLR0915 - the build, step by step
     ]
     originals = {
         path: path.read_text(encoding='utf-8')
-        for path in (changelog, desktop, cli, home, about, *overviews)
+        for path in (
+            changelog,
+            desktop,
+            cli,
+            ROOT / 'surfaces/docs/python/setup.md',
+            home,
+            about,
+            *overviews,
+        )
     }
     try:
         about.write_text(
             with_contributors(originals[about], load_contributors()), encoding='utf-8'
         )
         if 'surfaces' in names:
-            TUTORIAL_PAGES[:] = render_notebook_pages(
-                ROOT.parent / 'docs/user/tutorials',
-                require_outputs=args.require_outputs,
-                skip=args.no_notebooks,
+            write_lesson_lists()
+            LESSON_PAGES.clear()
+            LESSON_PAGES.update(
+                render_lessons(
+                    ROOT.parent / 'build/lessons',
+                    require_outputs=args.require_outputs,
+                    skip=args.no_notebooks,
+                )
             )
-            write_tutorial_tables(records(ROOT.parent), {page for _, _, page in TUTORIAL_PAGES})
-            render_tutorials(ROOT / 'surfaces/docs/assets/tutorials', ROOT / '.tutorials')
         if args.github_releases:
             releases = json.loads(args.github_releases.read_bytes())
-            changelog.write_text(render_release_notes(releases), encoding='utf-8')
-            home.write_text(_with_latest_release(originals[home], releases), encoding='utf-8')
-            desktop.write_text(render_downloads(originals[desktop], releases), encoding='utf-8')
-            cli.write_text(
-                render_downloads(originals[cli], releases, kind='cli'), encoding='utf-8'
-            )
+            _render_release_pages(originals, releases)
         elif 'surfaces' in names and (releases := _local_releases()) is not None:
             changelog.write_text(render_release_notes(releases), encoding='utf-8')
             home.write_text(_with_latest_release(originals[home], releases), encoding='utf-8')
         for name in names:
-            _build_concept(name, args.base_url, output)
+            _build_concept(name, args.base_url, output, skip_notebooks=args.no_notebooks)
     finally:
         for path, original in originals.items():
             path.write_text(original, encoding='utf-8')
     if 'surfaces' in names:
-        write_package_index(output, releases if args.github_releases else [])
-        # What list_tutorials and download_tutorial read, at the site's tutorials/ (ADR-0075).
-        shutil.copytree(ROOT / '.tutorials', output / 'tutorials', dirs_exist_ok=True)
+        _publish_package_index(output, releases if args.github_releases else [])
+        # Older binaries keep the historical endpoint. Current clients take the learning path.
+        tutorials = output / 'tutorials'
+        render_tutorials(None, tutorials)
+        render_lesson_tutorials(
+            tutorials / 'lessons',
+            ROOT.parent / 'build/lessons',
+            require_receipts=os.environ.get('EDI_REQUIRE_RELEASED_LESSONS') == '1',
+        )
     _check_links(output.resolve(), args.base_url)
     command = f'python -m http.server 8873 --bind 127.0.0.1 --directory {output}'
     print(f'Preview: {command}', flush=True)

@@ -1242,6 +1242,9 @@ struct Parameter {
     // names). Its free flag is kept for when a link reads it again, so a fit leaves it out and neither a fit nor a load
     // refuses or clears it.
     bool fit_idle = false;
+    // Set with them: idle because a Le Bail or Pawley structure's method does not use it (its atoms, its link's scale
+    // and texture). Pages draw such a value fixed whatever its flag, which waits for a switch back to Rietveld.
+    bool fit_method_idle = false;
 
     Parameter() = default;
     Parameter(double value_, std::optional<double> esd_ = 0.0, bool free_ = false)
@@ -2877,8 +2880,22 @@ struct RowTraits<MagneticFormFactor> {
 // through these names, never crysta's own (ADR-0003).
 using MagneticRadialCoefficients = crysta::MagneticRadialCoefficients;
 inline constexpr const auto& kMagneticRadialItems = crysta::kMagneticRadialItems;
+// Where names came from, not what the structure is: two descriptions that differ only in it are the same, so a save
+// read back equals what was saved.
+struct MagneticNameProvenance : crysta::MagneticGroupName {
+    // The parent space group was filled in from the magnetic group (not given by the file or the user): an edit of the
+    // group or its setting replaces it. Not saved: a project read back states its parent as given.
+    bool parent_inferred = false;
+    // The names, keeping where the parent came from.
+    void set_names(const crysta::MagneticGroupName& names) { static_cast<crysta::MagneticGroupName&>(*this) = names; }
+    friend bool operator==(const MagneticNameProvenance&, const MagneticNameProvenance&) { return true; }
+};
 struct MagneticDescription {
     crysta::MagneticGroupName group;
+    // The names of `group` the program filled from crysta's table (a group chosen by its number, or named from its
+    // operators), not the file: the app shows them as derived (edi ADR-0118). A save writes them, so a file read back
+    // states them.
+    MagneticNameProvenance derived;
     std::vector<std::pair<std::string, crysta::MagneticTransform>> transforms;
     std::vector<std::pair<std::string, std::string>> operations;
     std::vector<std::pair<std::string, std::string>> centerings;
@@ -3097,6 +3114,12 @@ struct Structure : std::enable_shared_from_this<Structure> {
     // How the Structure view shows this structure (`_structure_view`, by item name: atom_view, atom_scale, ...),
     // saved with it; empty: the view's defaults. No calculation reads it. Written whole.
     detail::Written<std::map<std::string, std::string>> view;
+    // How the structure's reflection intensities are calculated (`_structure.calc_method`, edi ADR-0114): crysta's
+    // token, empty for Rietveld. Le Bail and Pawley take them from the measured pattern; the atoms are kept and
+    // saved under every method. Changed through select_calc_method.
+    detail::WrittenText calc_method;
+    // ADR-0018: the row of the structure's own non-loop category (`_structure`).
+    detail::CategoryRow table_row;
 
     // The cell's parameters, then every site's, in collection order.
     std::vector<Parameter*> parameters();
@@ -3145,6 +3168,7 @@ inline Structure::Structure(const Structure& other)
       magnetic_form_factors(other.magnetic_form_factors),
       scattering_lengths_fm(other.scattering_lengths_fm),
       view(other.view),
+      calc_method(other.calc_method),
       epoch(other.epoch),
       geom(other.geom),
       geometry(other.geometry),
@@ -3228,6 +3252,29 @@ bool window_geometry_current(const Structure& structure, const WindowGeometry& r
 // crysta's defaults for the two `geom` values (0 and 0.25 angstrom), which an unset one takes.
 double default_min_bond_distance_cutoff();
 double default_bond_distance_inc();
+
+// The structure's calculation method as crysta reads it (edi ADR-0114): `rietveld`, `le_bail` or `pawley`, Rietveld
+// when it states none. Throws crysta's refusal for a token crysta does not know.
+std::string calc_method_token(const Structure& structure);
+// Le Bail or Pawley: the structure takes its intensities from the measured pattern.
+bool extracts_intensities(const Structure& structure);
+// The extracted intensity rows of Pawley structures and of Le Bail ones, in `experiment`'s rows or, when it is empty,
+// every experiment's (edi ADR-0114 §5). A structure whose method crysta cannot read counts in neither.
+struct IntensityCounts {
+    int pawley = 0;
+    int le_bail = 0;
+};
+IntensityCounts extracted_intensity_counts(const Project& project, const std::string& experiment = {});
+// The key of the Laue orbit each h k l of the structure belongs to, as `_extracted_intensity` names its rows (crysta's
+// extracted_intensity_key), in order. Throws when the structure's symmetry does not resolve.
+std::vector<std::array<int, 3>> extracted_intensity_keys(const Structure& structure,
+                                                         const std::vector<std::array<int, 3>>& hkls);
+// Marks every parameter with crysta's fit rule (fittability.hpp); Project::free_parameters reads the idle marks.
+void refresh_fittability(Project& project);
+// Whether a fit has intensities to fit with nothing else free, by crysta's rule (fits_intensities) on the project the
+// fit runs: a Le Bail or a Pawley structure linked to powder data, a Pawley row without a free mark counting as free
+// (edi ADR-0114 §5). False for a project whose structures are all Rietveld, which crosses nothing.
+bool fits_intensities(Project& project);
 
 // ADR-0016: a structure name is a datablock, compared by its canonical key.
 template <>
@@ -3352,6 +3399,42 @@ struct RowTraits<ExcludedReflection> {
     static const detail::RowLink* primary(const ExcludedReflection& row) noexcept { return &row.row; }
 };
 
+/// One row of a powder experiment's `_extracted_intensity` loop (edi ADR-0114): the |F|² a Le Bail
+/// or Pawley fit holds for one Laue orbit of one structure, in the units of F² calc. The row is named by its
+/// structure and the orbit's indices; its id is its place in the loop and is never written. Only a Pawley
+/// structure's values are fitted.
+struct ExtractedIntensity : std::enable_shared_from_this<ExtractedIntensity> {
+    ItemKey id;
+    detail::WrittenText structure_id;
+    detail::Written<int> index_h{0};
+    detail::Written<int> index_k{0};
+    detail::Written<int> index_l{0};
+    Parameter f_squared{1.0};
+
+    ExtractedIntensity() { f_squared.spec = &spec::extracted_intensity_f_squared; }
+
+    std::vector<Parameter*> parameters() { return {&f_squared}; }
+    detail::RowLink row;
+    detail::Epoch epoch;
+};
+template <>
+struct KeyTraits<ExtractedIntensity> {
+    static constexpr bool ordinal_defaults = true;
+    static ItemKey& key(ExtractedIntensity& row) { return row.id; }
+    static const ItemKey& key(const ExtractedIntensity& row) { return row.id; }
+    static std::string canonical(const std::string& id) {
+        if (id.empty()) throw std::invalid_argument("extracted-intensity id must not be empty");
+        return id;
+    }
+    static const char* category() { return "extracted intensity"; }
+};
+template <>
+struct RowTraits<ExtractedIntensity> {
+    static void link(ExtractedIntensity& row, const std::shared_ptr<detail::Membership>& record) noexcept { row.row.link(record); }
+    static void unlink(ExtractedIntensity& row) noexcept { row.row.unlink(); }
+    static const detail::RowLink* primary(const ExtractedIntensity& row) noexcept { return &row.row; }
+};
+
 // A background point is a row of its experiment's `background`.
 template <>
 struct RowTraits<LineSegment> {
@@ -3393,6 +3476,16 @@ struct RowSchema<edi::ExcludedReflection> {
     static constexpr auto fields = std::tuple{&edi::ExcludedReflection::id, &edi::ExcludedReflection::index_h,
                                               &edi::ExcludedReflection::index_k, &edi::ExcludedReflection::index_l};
     static constexpr std::array items{"id", "index_h", "index_k", "index_l"};
+};
+// The id is the row's place, which no file item carries; a row is named by its structure and indices.
+template <>
+struct RowSchema<edi::ExtractedIntensity> {
+    static constexpr const char* name = "_extracted_intensity";
+    static constexpr auto fields = std::tuple{&edi::ExtractedIntensity::id, &edi::ExtractedIntensity::structure_id,
+                                              &edi::ExtractedIntensity::index_h, &edi::ExtractedIntensity::index_k,
+                                              &edi::ExtractedIntensity::index_l, &edi::ExtractedIntensity::f_squared};
+    static constexpr std::array items{"", "structure_id", "index_h", "index_k", "index_l", "f_squared"};
+    static constexpr std::array legacy{"_edi_extracted_intensity"};
 };
 }
 
@@ -3891,7 +3984,7 @@ struct PreparedAbsorptionRestore {
                 // their written identities; Undo restores only differing state.
                 const bool equal=held.value.get()==wanted.value.get() && held.uncertainty.get()==wanted.uncertainty.get() &&
                     held.free.get()==wanted.free.get() && held.start_value.get()==wanted.start_value.get() &&
-                    held.start_uncertainty.get()==wanted.start_uncertainty.get() && held.spec==wanted.spec && held.dependence==wanted.dependence && held.fit_blocker==wanted.fit_blocker && held.fit_reason==wanted.fit_reason && held.fit_idle==wanted.fit_idle;
+                    held.start_uncertainty.get()==wanted.start_uncertainty.get() && held.spec==wanted.spec && held.dependence==wanted.dependence && held.fit_blocker==wanted.fit_blocker && held.fit_reason==wanted.fit_reason && held.fit_idle==wanted.fit_idle && held.fit_method_idle==wanted.fit_method_idle;
                 if(!equal)held=std::move(incoming.live_->parameter);
             }
             else if(!current.live_ && incoming.live_) {
@@ -3967,7 +4060,7 @@ struct PreparedExtinctionRestore {
                 // their written identities; Undo restores only differing state.
                 const bool equal=held.value.get()==wanted.value.get() && held.uncertainty.get()==wanted.uncertainty.get() &&
                     held.free.get()==wanted.free.get() && held.start_value.get()==wanted.start_value.get() &&
-                    held.start_uncertainty.get()==wanted.start_uncertainty.get() && held.spec==wanted.spec && held.dependence==wanted.dependence && held.fit_blocker==wanted.fit_blocker && held.fit_reason==wanted.fit_reason && held.fit_idle==wanted.fit_idle;
+                    held.start_uncertainty.get()==wanted.start_uncertainty.get() && held.spec==wanted.spec && held.dependence==wanted.dependence && held.fit_blocker==wanted.fit_blocker && held.fit_reason==wanted.fit_reason && held.fit_idle==wanted.fit_idle && held.fit_method_idle==wanted.fit_method_idle;
                 if(!equal)held=std::move(incoming.live_->parameter);
             }
             else if(!current.live_ && incoming.live_) {
@@ -4138,6 +4231,10 @@ struct PowderReflnDataBase {
     ComputedColumn<double> f_m_perp_squared_calc;
     // F² + |M⊥|² per reflection, as crysta computes it, on the same condition.
     ComputedColumn<double> f_squared_total_calc;
+    // A Le Bail or Pawley structure's extracted F² (`f_squared_meas`, NaN on a Rietveld structure's row) and a free
+    // Pawley value's s.u. (`f_squared_meas_su`, NaN otherwise), both crysta's; both empty when no row has one.
+    ComputedColumn<double> f_squared_meas;
+    ComputedColumn<double> f_squared_meas_su;
     ComputedColumn<double> position;
     // For an object the Python `refln` getter handed out, the experiment it came from;
     // unlinked on a copy (detail::DataSource).
@@ -4161,6 +4258,8 @@ struct PowderReflnDataBase {
         f_squared_calc.clear();
         f_m_perp_squared_calc.clear();
         f_squared_total_calc.clear();
+        f_squared_meas.clear();
+        f_squared_meas_su.clear();
         position.clear();
     }
 };
@@ -4346,6 +4445,10 @@ struct ExperimentBase : std::enable_shared_from_this<ExperimentBase> {
     std::optional<std::string> reflns_merge;
     std::optional<std::string> reflns_absences;
     ItemVec<ExcludedReflection> excluded_reflections;
+    // The intensities a Le Bail or Pawley fit holds for the structures of this powder experiment, one row per Laue
+    // orbit (`_extracted_intensity`, edi ADR-0114). Fit state, saved only when there are rows; empty for a project
+    // whose structures are all Rietveld.
+    ItemVec<ExtractedIntensity> extracted_intensities;
     // A data-free constant-wavelength single crystal's resolution limit (`_data_range.sin_theta_over_lambda_max`,
     // inverse angstroms): it then calculates the reflections its space group allows up to it.
     std::optional<double> sin_theta_over_lambda_max;
@@ -4563,6 +4666,25 @@ struct IterationRecord {
 };
 
 
+// ADR-0116: one accepted iteration of a parametric fit, for live charts. Per point: its data file, its free
+// parameters' values by unique name, and its calculated pattern on its fitted grid; for a series point, each
+// experiment's name and where its slice of the grid and pattern starts.
+struct ParametricIterate {
+    struct IteratePoint {
+        std::string name;
+        std::map<std::string, double> values;
+        std::vector<double> grid;
+        std::vector<double> calculated;
+        std::vector<std::string> experiments;
+        std::vector<std::size_t> offsets;
+    };
+    int iteration = 0;
+    double reduced_chi_square = 0.0;
+    std::vector<IteratePoint> points;
+};
+// Building an iterate costs one pattern per point; with no subscriber none is built.
+using ParametricIterateCallback = std::function<void(const ParametricIterate&)>;
+
 // Optional per-iteration progress subscriber. Passing none costs nothing: with no subscriber there
 // is no host crossing at all, while the history below is populated either way.
 using IterationCallback = std::function<void(const IterationRecord&)>;
@@ -4691,9 +4813,28 @@ using FileFittedCallback =
 // aggregate a consumer forms is a fold over one population. The one quantity history cannot
 // supply is TIME — a committed row records iterations, never duration — so elapsed-based
 // quantities stay explicitly current-run and say so (report.hpp `measured_completed`).
+// A Joint fit of a scan fits every pattern at the shared start before its first iteration: the patterns done so far
+// and their total, on the thread that runs the fit (crysta's JointRoundScope).
+using JointRoundCallback = std::function<void(std::size_t done, std::size_t total)>;
+struct JointRoundHeld;
+// While one lives, a Joint fit of a scan started on this thread reports its first round through `callback`.
+class JointRoundScope {
+   public:
+    explicit JointRoundScope(JointRoundCallback callback);
+    ~JointRoundScope();
+    JointRoundScope(const JointRoundScope&) = delete;
+    JointRoundScope& operator=(const JointRoundScope&) = delete;
+    JointRoundScope(JointRoundScope&&) = delete;
+    JointRoundScope& operator=(JointRoundScope&&) = delete;
+
+   private:
+    std::unique_ptr<JointRoundHeld> held_;
+};
+
 struct ScanPreamble {
     int total_files = 0;
     std::vector<ScanFileRecord> completed_rows;
+    bool new_pass = false;  // the scan's own decision: it fits every file anew, replacing the rows there
 };
 
 // Optional whole-scan preamble subscriber. Passing none costs nothing (no host crossing); it
@@ -4731,7 +4872,8 @@ struct FitResultBase {
     // refinement only — empty for a single-bank fit**, mirroring crysta exactly: its
     // single-file result carries no per-bank block, and its `full` per-bank line is joint-only.
     std::vector<BankMetric> banks;
-    // `independent` for experiments fitted alone (ADR-0081); empty for every other fit, whose mode `banks` tells.
+    // `independent` for experiments fitted alone (ADR-0081), a scan's declared mode (sequential, independent, joint);
+    // empty for every other fit, whose mode `banks` tells.
     std::string mode;
     // The free parameters' correlations, as the project's record keeps them (FitResultRecord::correlations); empty
     // for a scan, whose files each keep their own.
@@ -4761,10 +4903,14 @@ struct FitResultBase {
     // first-class fields precisely so both paths can answer.
     std::size_t n_points_loaded = 0;
     std::size_t n_points_fitted = 0;
+    std::size_t n_free = 0;  // a parametric series: every point's and the shared ones; 0: the values' count
     // Per-iteration history. ALWAYS populated, callback or not: a notebook caller cannot consume a
     // streaming callback after the fact, so the history has to be readable off the result. Collected
     // by crysta::IterationHistoryCollector, the one place rwp/reduced-chi2/elapsed are derived.
     std::vector<IterationRecord> iterations_history;
+    // The fit ran but its history did not reach this outcome (the transfer after a committed scan failed); its
+    // metrics are the fit's own.
+    bool history_unavailable = false;
     // The pre-fit record (iteration 0) — the initial model's Rwp/reduced-chi2 evaluated at the
     // start params BEFORE any refinement step (crysta::pre_fit_record). ALWAYS populated, callback
     // or not, so the post-hoc human report can render the pre-fit starting row and seed iteration
@@ -4791,6 +4937,9 @@ struct FitResultBase {
     // `values`/`uncertainty`/`start` and are what the HUMAN format shows.
     std::map<std::string, double> engine_values;
     std::map<std::string, double> engine_uncertainty;
+    // The Pawley intensity columns the fit varied beside `engine_values`, those not held at 0, as crysta counts them
+    // in the degrees of freedom; 0 for Rietveld and Le Bail.
+    std::size_t intensity_columns = 0;
     // The descent-flow registry id the engine reports for this run (crysta schema 7) — carried
     // verbatim: the machine record must name its descent, and edi never re-derives an engine
     // fact (ADR-0009).
@@ -4970,6 +5119,40 @@ struct KeyTraits<SequentialFitExperiment> {
     static const char* category() { return "sequential-fit experiment"; }
 };
 
+// ADR-0116: one parameter the parametric fit gives one value for every point, by its unique name.
+struct ParametricSharedParameter {
+    ItemKey parameter_unique_name;
+};
+
+template <>
+struct KeyTraits<ParametricSharedParameter> {
+    static ItemKey& key(ParametricSharedParameter& row) { return row.parameter_unique_name; }
+    static const ItemKey& key(const ParametricSharedParameter& row) { return row.parameter_unique_name; }
+    static std::string canonical(const std::string& name) { return name; }
+    static const char* category() { return "shared parameter"; }
+};
+
+// ADR-0116 decision 13: one point's own start for one parameter of a scan fit, made by a value edit while the scan had
+// results, in every scan mode: pending in the running model only, never written to the
+// project files, until a fit uses it and writes the point's row (crysta's apply_point_starts, ADR-0136 decision 9). The
+// point is its data file relative to the scan folder, or the text the `*` matches in a series of joint fits; a shared
+// parameter's start is the whole series' one start. Its row schema is the collection's in-memory layout only.
+// Each edit's own number, so a fit removes exactly the edits it used and never a later one with the same point, name and
+// value (an SDK callback can make one during the fit).
+inline std::uint64_t next_fit_start_serial() noexcept {
+    static std::atomic<std::uint64_t> serials{0};
+    return ++serials;
+}
+
+// The serial of a pending edit a fit has used but not yet removed (its removal needs memory): no fit takes it.
+inline constexpr std::uint64_t kConsumedFitStart = 0;
+struct ParametricFitStart {
+    detail::WrittenText point;
+    detail::WrittenText parameter_unique_name;
+    detail::Written<double> value{0.0};
+    std::uint64_t serial = next_fit_start_serial();  // not saved: an edit lives in memory only; a copy keeps it
+};
+
 // ADR-0087: an experiment set, a template experiment and its members, each an ordinary experiment.
 struct ExperimentSet {
     ItemKey id;
@@ -5014,6 +5197,20 @@ struct RowSchema<edi::SequentialFitExperiment> {
     static constexpr auto fields =
         std::tuple{&edi::SequentialFitExperiment::experiment_id, &edi::SequentialFitExperiment::file_pattern};
     static constexpr std::array items{"experiment_id", "file_pattern"};
+};
+template <>
+struct RowSchema<edi::ParametricSharedParameter> {
+    static constexpr const char* name = "_parametric_fit_shared";
+    static constexpr auto fields = std::tuple{&edi::ParametricSharedParameter::parameter_unique_name};
+    static constexpr std::array items{"parameter_unique_name"};
+};
+template <>
+struct RowSchema<edi::ParametricFitStart> {
+    static constexpr const char* name = "_parametric_fit_start";
+    static constexpr auto fields = std::tuple{&edi::ParametricFitStart::point,
+                                              &edi::ParametricFitStart::parameter_unique_name,
+                                              &edi::ParametricFitStart::value};
+    static constexpr std::array items{"point", "parameter_unique_name", "value"};
 };
 template <>
 struct RowSchema<edi::ExperimentSet> {
@@ -5127,12 +5324,20 @@ struct SequentialFitConfig {
     std::string data_dir;
     std::string file_pattern = "*";
     bool reverse = false;
+    // A Sequential scan's parallel fits (crysta's SequentialFitConfig::parallel_fits): 1 is the chain; N fits the
+    // files in batches of N, each batch from the previous batch's last file. Saved, since it changes the results.
+    int parallel_fits = 1;
     // The template dataset: the scan file whose data the template experiment holds (set_scan_template_file).
     std::string template_file;
     ItemVec<SequentialExtractRule> extract;  // Ids unique by construction
     // ADR-0088: a series of joint fits, one file pattern per experiment; empty for a scan of one
     // experiment, which reads `file_pattern`.
     ItemVec<SequentialFitExperiment> experiments;
+    // ADR-0116: the `_parametric_fit_shared` names, the parameters a parametric fit gives one value for every
+    // point (each also free). Kept in every mode; only `parametric` reads them.
+    ItemVec<ParametricSharedParameter> shared;
+    // ADR-0116 decision 13: the pending point starts, in memory only (never saved).
+    ItemVec<ParametricFitStart> starts;
     bool declared() const { return !data_dir.empty(); }
     bool joint() const { return !experiments.empty(); }
     // ADR-0018: the row of this object's non-loop categories.
@@ -5205,18 +5410,20 @@ struct FitResultRecord {
 //   joint        several banks, one simultaneous fit
 //   sequential   scan: each file seeded from the previous fit's converged parameters
 //   independent  scan: each file seeded from the SAME initial parameters
-// Both scan modes execute SERIALLY; the distinction is the starting point, never concurrency.
+//   joint over a declared scan: every file in one fit, the shared parameters one value for all
+//                (ADR-0116); the fit kind `parametric` (fit_kind) names it inside edi
+// The scan modes execute SERIALLY; the distinction is the starting point, never concurrency.
 inline bool is_declared_fitting_mode(const std::string& mode) {
     return mode == "single" || mode == "joint" || mode == "sequential" || mode == "independent";
 }
-// True for the two modes driven by crysta's scan driver over a declared `_sequential_fit` block.
+// True for the three fit kinds (fit_kind) driven by crysta's scan driver over a declared `_sequential_fit` block.
 // A site that means "a scan" asks this instead of comparing against `sequential` and forgetting
 // `independent` — which is exactly how the mode contract drifted in the first place.
 inline bool is_scan_fitting_mode(const std::string& mode) {
-    return mode == "sequential" || mode == "independent";
+    return mode == "sequential" || mode == "independent" || mode == "parametric";
 }
 inline std::string declared_fitting_modes() {
-    return "'single', 'joint', 'sequential', 'independent'";
+    return "'single', 'joint', 'sequential', 'independent', 'parametric'";
 }
 
 // The SPELLING half of the scan-directory containment rule, mirroring crysta's
@@ -5393,6 +5600,15 @@ class Project : public detail::ProjectAnchor {
                                      const FileCompleteCallback& on_file_complete = {},
                                      const CancelCallback& should_cancel = {},
                                      const FileFittedCallback& on_file_fitted = {});
+    // The `parametric` scan mode's entry point (ADR-0116): the whole scan as one fit, the shared parameters one value
+    // for every file. Same driver and refusals; the mode must be exactly `parametric`.
+    FitResultBase fit_parametric(const IterationCallback& on_iteration = {},
+                                 const PreambleCallback& on_start = {},
+                                 const ScanStartCallback& on_scan_start = {},
+                                 const FileCompleteCallback& on_file_complete = {},
+                                 const CancelCallback& should_cancel = {},
+                                 const FileFittedCallback& on_file_fitted = {},
+                                 const ParametricIterateCallback& on_iterate = {});
     // The shared scan implementation both public scan entries delegate to AFTER each has
     // proved its own exact mode token. It is deliberately not bound to Python — making the
     // public entries aliases of one another is exactly what let an `independent` project
@@ -5534,6 +5750,9 @@ class Project : public detail::ProjectAnchor {
     // `Project.parameters` / `Project.free_parameters`).
     std::vector<Parameter*> parameters();
     std::vector<Parameter*> free_parameters();
+    // Whether a fit has anything to vary: a free parameter, or a Pawley structure whose rows the fit will create
+    // (the app's Fit button and the independent fit ask this, not free_parameters alone).
+    bool anything_to_fit();
     // A disabled linked structure appears nowhere but the Structures and Linked structures tables: a structure
     // some link names while no enabled link does, and the parameters views leave out, its own and each disabled
     // link's scale and texture. One rule for every view; files keep them all.
@@ -5849,6 +6068,15 @@ inline void rename_structure_links(Project& project, const std::string& from, co
             }
         }
     }
+    // The structure's extracted intensities name it too (edi ADR-0114); their names are plain texts.
+    std::vector<detail::WrittenText*> rows;
+    for (const auto& experiment : project.experiments) {
+        for (const auto& row : experiment->extracted_intensities) {
+            if (KeyTraits<Structure>::canonical(row->structure_id.value()) == named) {
+                rows.push_back(&row->structure_id);
+            }
+        }
+    }
     for (ItemKey* key : keys) {  // every one is admitted before any is written
         if (key->owner() != nullptr) {
             key->owner()->admit_rename(*key, to);
@@ -5856,6 +6084,9 @@ inline void rename_structure_links(Project& project, const std::string& from, co
     }
     for (ItemKey* key : keys) {
         *key = to;
+    }
+    for (detail::WrittenText* row : rows) {
+        *row = to;
     }
 }
 
@@ -5891,6 +6122,17 @@ struct GeomCategory {
     static constexpr std::array items{"min_bond_distance_cutoff", "bond_distance_inc"};
 };
 static_assert(detail::one_entry_per_column(GeomCategory::columns, GeomCategory::items));
+
+// How the structure's intensities are calculated (edi ADR-0114). Its CIF name is `_edi_structure`, which a `.edi`
+// block may use too.
+struct StructureCategory {
+    using Owner = Structure;
+    static constexpr const char* name = "_structure";
+    static constexpr auto columns = std::tuple{&Structure::calc_method};
+    static constexpr std::array items{"calc_method"};
+    static constexpr std::array legacy{"_edi_structure"};
+};
+static_assert(detail::one_entry_per_column(StructureCategory::columns, StructureCategory::items));
 
 // The experiment datablock.
 struct ExperimentTypeCategory {
@@ -6156,9 +6398,10 @@ static_assert(detail::one_entry_per_column(FitResultPhaseCategory::columns, FitR
 struct SequentialFitCategory {
     using Owner = SequentialFitConfig;
     static constexpr const char* name = "_sequential_fit";
-    static constexpr auto columns = std::tuple{&SequentialFitConfig::data_dir, &SequentialFitConfig::file_pattern,
-                                               &SequentialFitConfig::reverse, &SequentialFitConfig::template_file};
-    static constexpr std::array items{"data_dir", "file_pattern", "reverse", "template_file"};
+    static constexpr auto columns =
+        std::tuple{&SequentialFitConfig::data_dir, &SequentialFitConfig::file_pattern, &SequentialFitConfig::reverse,
+                   &SequentialFitConfig::parallel_fits, &SequentialFitConfig::template_file};
+    static constexpr std::array items{"data_dir", "file_pattern", "reverse", "parallel_fits", "template_file"};
 };
 static_assert(detail::one_entry_per_column(SequentialFitCategory::columns, SequentialFitCategory::items));
 
@@ -6329,11 +6572,11 @@ static_assert(detail::one_entry_per_column(CartnTransformCategory::columns, Cart
 
 struct ReflnCategory {
     static constexpr const char* name = "_refln";
-    static constexpr auto columns = std::tuple{&PowderReflnDataBase::structure_id, &PowderReflnDataBase::d_spacing, &PowderReflnDataBase::sin_theta_over_lambda, &PowderReflnDataBase::index_h, &PowderReflnDataBase::index_k, &PowderReflnDataBase::index_l, &PowderReflnDataBase::f_calc, &PowderReflnDataBase::f_squared_calc, &PowderReflnDataBase::f_m_perp_squared_calc, &PowderReflnDataBase::f_squared_total_calc, &PowderReflnDataBase::position, &ReflnDataBase::index_h, &ReflnDataBase::index_k, &ReflnDataBase::index_l, &ReflnDataBase::intensity_meas, &ReflnDataBase::intensity_meas_su, &ReflnDataBase::wavelength, &ReflnDataBase::d_spacing, &ReflnDataBase::sin_theta_over_lambda, &ReflnDataBase::intensity_calc, &ReflnDataBase::generated_index_h, &ReflnDataBase::generated_index_k, &ReflnDataBase::generated_index_l};
+    static constexpr auto columns = std::tuple{&PowderReflnDataBase::structure_id, &PowderReflnDataBase::d_spacing, &PowderReflnDataBase::sin_theta_over_lambda, &PowderReflnDataBase::index_h, &PowderReflnDataBase::index_k, &PowderReflnDataBase::index_l, &PowderReflnDataBase::f_calc, &PowderReflnDataBase::f_squared_calc, &PowderReflnDataBase::f_m_perp_squared_calc, &PowderReflnDataBase::f_squared_total_calc, &PowderReflnDataBase::f_squared_meas, &PowderReflnDataBase::f_squared_meas_su, &PowderReflnDataBase::position, &ReflnDataBase::index_h, &ReflnDataBase::index_k, &ReflnDataBase::index_l, &ReflnDataBase::intensity_meas, &ReflnDataBase::intensity_meas_su, &ReflnDataBase::wavelength, &ReflnDataBase::d_spacing, &ReflnDataBase::sin_theta_over_lambda, &ReflnDataBase::intensity_calc, &ReflnDataBase::generated_index_h, &ReflnDataBase::generated_index_k, &ReflnDataBase::generated_index_l};
     // A powder's computed reflections and a single crystal's measured ones with their calculated
     // columns: one category on file, as in diffraction-lib, held by two classes. A simulated single
     // crystal's generated indices are its calculated rows' index columns.
-    static constexpr std::array items{"structure_id", "d_spacing", "sin_theta_over_lambda", "index_h", "index_k", "index_l", "f_calc", "f_squared_calc", "f_m_perp_squared_calc", "f_squared_total_calc", "two_theta time_of_flight", "index_h", "index_k", "index_l", "intensity_meas", "intensity_meas_su", "wavelength", "d_spacing", "sin_theta_over_lambda", "intensity_calc", "index_h", "index_k", "index_l"};
+    static constexpr std::array items{"structure_id", "d_spacing", "sin_theta_over_lambda", "index_h", "index_k", "index_l", "f_calc", "f_squared_calc", "f_m_perp_squared_calc", "f_squared_total_calc", "f_squared_meas", "f_squared_meas_su", "two_theta time_of_flight", "index_h", "index_k", "index_l", "intensity_meas", "intensity_meas_su", "wavelength", "d_spacing", "sin_theta_over_lambda", "intensity_calc", "index_h", "index_k", "index_l"};
 };
 static_assert(detail::one_entry_per_column(ReflnCategory::columns, ReflnCategory::items));
 
@@ -6528,6 +6771,9 @@ inline std::vector<Parameter*> ExperimentBase::parameters() {
     }
     for (const std::shared_ptr<PolynomialTerm>& term : background_terms) {
         out.push_back(&term->coef);
+    }
+    for (const std::shared_ptr<ExtractedIntensity>& row : extracted_intensities) {
+        out.push_back(&row->f_squared);
     }
     return out;
 }
@@ -6756,13 +7002,31 @@ inline std::vector<Parameter*> Project::free_parameters() {
             }
         }
     }
+    // What crysta's fit leaves out of a free set under Le Bail or Pawley is crysta's to say (edi ADR-0114): the
+    // parameters it marks idle, such as such a structure's atoms and its links' scales, keep their flags but are not
+    // fitted. A project whose structures are all Rietveld keeps the rule above alone.
+    const bool extracting = std::any_of(structures.begin(), structures.end(), [](const auto& structure) {
+        try {
+            return extracts_intensities(*structure);
+        } catch (const std::exception&) {  // an unknown token: the fit refuses it by name
+            return false;
+        }
+    });
+    if (extracting) {
+        refresh_fittability(*this);
+    }
     std::vector<Parameter*> out;
     for (Parameter* parameter : detail::free_of(parameters())) {
-        if (std::find(idle.begin(), idle.end(), parameter) == idle.end()) {
+        if (!(extracting && parameter->fit_idle) && std::find(idle.begin(), idle.end(), parameter) == idle.end()) {
             out.push_back(parameter);
         }
     }
     return out;
+}
+inline bool Project::anything_to_fit() {
+    // A Le Bail fit moves its intensities by its cycles, and a Pawley fit always fits its rows, creating those it lacks,
+    // so either can fit at a fixed cell and profile.
+    return !free_parameters().empty() || fits_intensities(*this);
 }
 
 // Point every parameter a node holds at its category's row link, so its Python handle answers
@@ -6797,9 +7061,11 @@ inline void point_parameters(LineSegment& point) { point_at_row(point); }
 inline void point_parameters(PolynomialTerm& term) { point_at_row(term); }
 inline void point_parameters(PrefOrient& row) { point_at_row(row); }
 inline void point_parameters(LinkedStructure& link) { point_at_row(link); }
+inline void point_parameters(ExtractedIntensity& row) { point_at_row(row); }
 inline void point_parameters(PeakBase& peak) { point_at_row(peak); }
 inline void point_parameters(InstrumentBase& instrument) { point_at_row(instrument); }
 inline void point_parameters(AbsorptionBase& absorption) { point_at_row(absorption); }
+inline void point_parameters(ExtinctionBase& extinction) { point_at_row(extinction); }
 inline void point_parameters(Structure& structure) {
     point_parameters(structure.cell);
     for (const std::shared_ptr<AtomSite>& site : structure.atom_sites) {
@@ -6825,6 +7091,7 @@ inline void point_parameters(ExperimentBase& experiment) {
         point_parameters(*link);
     }
     point_parameters(experiment.absorption);
+    point_parameters(experiment.extinction);
     for (const std::shared_ptr<PrefOrient>& row : experiment.preferred_orientation) {
         point_parameters(*row);
     }
@@ -6833,6 +7100,9 @@ inline void point_parameters(ExperimentBase& experiment) {
     }
     for (const std::shared_ptr<PolynomialTerm>& term : experiment.background_terms) {
         point_parameters(*term);
+    }
+    for (const std::shared_ptr<ExtractedIntensity>& row : experiment.extracted_intensities) {
+        point_parameters(*row);
     }
 }
 inline void point_parameters(Project& project) {

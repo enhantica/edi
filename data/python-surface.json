@@ -944,6 +944,15 @@
      "reason": "C",
      "verdict": "public"
     },
+    "extracted_intensities": {
+     "need": {
+      "by": "deviation",
+      "ref": "D102",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
     "instrument": {
      "need": {
       "by": "counterpart",
@@ -2432,6 +2441,15 @@
      "reason": "C",
      "verdict": "public"
     },
+    "extracted_intensities": {
+     "need": {
+      "by": "deviation",
+      "ref": "D102",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
     "linked_structure": {
      "need": {
       "by": "deviation",
@@ -2766,6 +2784,62 @@
      "need": {
       "by": "counterpart",
       "ref": "CollectionBase.values",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    }
+   },
+   "ExtractedIntensity": {
+    "f_squared": {
+     "need": {
+      "by": "deviation",
+      "ref": "D102",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "f_squared_su": {
+     "need": {
+      "by": "deviation",
+      "ref": "D102",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "index_h": {
+     "need": {
+      "by": "deviation",
+      "ref": "D102",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "index_k": {
+     "need": {
+      "by": "deviation",
+      "ref": "D102",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "index_l": {
+     "need": {
+      "by": "deviation",
+      "ref": "D102",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "structure_id": {
+     "need": {
+      "by": "deviation",
+      "ref": "D102",
       "verdict": "keep"
      },
      "reason": "C",
@@ -3555,6 +3629,53 @@
      "verdict": "public"
     }
    },
+   "MagneticCandidateGraph": {
+    "cell": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "nodes": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "parent": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "parent_cells": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "sites": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    }
+   },
    "MagneticFormFactor": {
     "approximation": {
      "need": {
@@ -3690,6 +3811,15 @@
      "need": {
       "by": "counterpart",
       "ref": "GenericDescriptorBase.name",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "shared": {
+     "need": {
+      "by": "deviation",
+      "ref": "D101",
       "verdict": "keep"
      },
      "reason": "C",
@@ -4038,6 +4168,15 @@
      "need": {
       "by": "counterpart",
       "ref": "ScExperimentBase.extinction",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "extracted_intensities": {
+     "need": {
+      "by": "deviation",
+      "ref": "D102",
       "verdict": "keep"
      },
      "reason": "C",
@@ -5028,6 +5167,15 @@
      "reason": "C",
      "verdict": "public"
     },
+    "fit_joint_scan": {
+     "need": {
+      "by": "deviation",
+      "ref": "D101",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
     "fit_sequential": {
      "need": {
       "by": "deviation",
@@ -5488,6 +5636,15 @@
      "reason": "C",
      "verdict": "public"
     },
+    "extracted_intensities": {
+     "need": {
+      "by": "deviation",
+      "ref": "D102",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
     "linked_structure": {
      "need": {
       "by": "deviation",
@@ -5673,6 +5830,15 @@
      "reason": "C",
      "verdict": "public"
     },
+    "parallel_fits": {
+     "need": {
+      "by": "deviation",
+      "ref": "D103",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
     "reverse": {
      "need": {
       "by": "counterpart",
@@ -5830,6 +5996,15 @@
      "need": {
       "by": "deviation",
       "ref": "D72",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "calc_method": {
+     "need": {
+      "by": "deviation",
+      "ref": "D102",
       "verdict": "keep"
      },
      "reason": "C",
@@ -7149,6 +7324,15 @@
     "reason": "C",
     "verdict": "public"
    },
+   "ExtractedIntensity": {
+    "need": {
+     "by": "deviation",
+     "ref": "D102",
+     "verdict": "keep"
+    },
+    "reason": "C",
+    "verdict": "public"
+   },
    "FitParameterCorrelationItem": {
     "need": {
      "by": "counterpart",
@@ -7270,6 +7454,16 @@
     "need": {
      "by": "counterpart",
      "ref": "LinkedStructures",
+     "verdict": "keep"
+    },
+    "reason": "C",
+    "verdict": "public"
+   },
+   "MagneticCandidateGraph": {
+    "edi_name": "MagneticCandidateGraph",
+    "need": {
+     "by": "deviation",
+     "ref": "D104",
      "verdict": "keep"
     },
     "reason": "C",
@@ -7691,6 +7885,15 @@
     "reason": "C",
     "verdict": "public"
    },
+   "add_magnetic_candidates": {
+    "need": {
+     "by": "deviation",
+     "ref": "D104",
+     "verdict": "keep"
+    },
+    "reason": "C",
+    "verdict": "public"
+   },
    "check_import_roundtrip": {
     "need": {
      "by": "deviation",
@@ -7785,6 +7988,51 @@
     "need": {
      "by": "deviation",
      "ref": "D40",
+     "verdict": "keep"
+    },
+    "reason": "C",
+    "verdict": "public"
+   },
+   "magnetic_candidate_graph": {
+    "need": {
+     "by": "deviation",
+     "ref": "D104",
+     "verdict": "keep"
+    },
+    "reason": "C",
+    "verdict": "public"
+   },
+   "magnetic_candidate_moments": {
+    "need": {
+     "by": "deviation",
+     "ref": "D104",
+     "verdict": "keep"
+    },
+    "reason": "C",
+    "verdict": "public"
+   },
+   "magnetic_k_search": {
+    "need": {
+     "by": "deviation",
+     "ref": "D104",
+     "verdict": "keep"
+    },
+    "reason": "C",
+    "verdict": "public"
+   },
+   "magnetic_mark_candidates": {
+    "need": {
+     "by": "deviation",
+     "ref": "D104",
+     "verdict": "keep"
+    },
+    "reason": "C",
+    "verdict": "public"
+   },
+   "magnetic_unexplained_peaks": {
+    "need": {
+     "by": "deviation",
+     "ref": "D104",
      "verdict": "keep"
     },
     "reason": "C",
@@ -8054,6 +8302,7 @@
     "excluded_regions",
     "experiment_type",
     "extinction",
+    "extracted_intensities",
     "instrument",
     "linked_structure",
     "linked_structures",
@@ -8320,6 +8569,7 @@
    "members": [
     "dataset_weight",
     "experiment_type",
+    "extracted_intensities",
     "linked_structure",
     "linked_structures",
     "name",
@@ -8372,6 +8622,17 @@
     "remove",
     "show_names",
     "values"
+   ]
+  },
+  "ExtractedIntensity": {
+   "kind": "class",
+   "members": [
+    "f_squared",
+    "f_squared_su",
+    "index_h",
+    "index_k",
+    "index_l",
+    "structure_id"
    ]
   },
   "FitParameterCorrelationItem": {
@@ -8529,6 +8790,16 @@
     "values"
    ]
   },
+  "MagneticCandidateGraph": {
+   "kind": "class",
+   "members": [
+    "cell",
+    "nodes",
+    "parent",
+    "parent_cells",
+    "sites"
+   ]
+  },
   "MagneticFormFactor": {
    "kind": "class",
    "members": [
@@ -8557,6 +8828,7 @@
     "max_value",
     "min_value",
     "name",
+    "shared",
     "start_uncertainty",
     "start_value",
     "symmetry_constrained",
@@ -8610,6 +8882,7 @@
     "excluded_regions",
     "experiment_type",
     "extinction",
+    "extracted_intensities",
     "linked_structure",
     "linked_structures",
     "name",
@@ -8773,6 +9046,7 @@
     "fit",
     "fit_independent",
     "fit_joint",
+    "fit_joint_scan",
     "fit_sequential",
     "fitting_mode",
     "free_parameters",
@@ -8858,6 +9132,7 @@
    "members": [
     "dataset_weight",
     "experiment_type",
+    "extracted_intensities",
     "linked_structure",
     "linked_structures",
     "name",
@@ -8903,6 +9178,7 @@
    "members": [
     "data_dir",
     "file_pattern",
+    "parallel_fits",
     "reverse"
    ]
   },
@@ -8950,6 +9226,7 @@
     "atom_site_moment",
     "atom_sites",
     "atom_sites_cartn_transform",
+    "calc_method",
     "cell",
     "expanded_atom_site_moment",
     "expanded_atom_sites",
@@ -9113,6 +9390,9 @@
     "value"
    ]
   },
+  "add_magnetic_candidates": {
+   "kind": "function"
+  },
   "check_import_roundtrip": {
    "kind": "function"
   },
@@ -9144,6 +9424,21 @@
    "kind": "function"
   },
   "machine_report": {
+   "kind": "function"
+  },
+  "magnetic_candidate_graph": {
+   "kind": "function"
+  },
+  "magnetic_candidate_moments": {
+   "kind": "function"
+  },
+  "magnetic_k_search": {
+   "kind": "function"
+  },
+  "magnetic_mark_candidates": {
+   "kind": "function"
+  },
+  "magnetic_unexplained_peaks": {
    "kind": "function"
   },
   "parameter_table": {

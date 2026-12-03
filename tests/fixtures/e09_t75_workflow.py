@@ -3,7 +3,11 @@
 import ast
 import json
 import math
+import os
 import re
+import subprocess
+import sys
+import tempfile
 from pathlib import Path
 
 import yaml
@@ -49,8 +53,52 @@ def event_ref(event):
     return 'refs/pull/75/merge' if event == 'pull_request' else 'refs/heads/main'
 
 
-def active(  # noqa: PLR0913 - each keyword is one workflow context input
-    node,
+def active(node, event, ref=None, outputs=None, states=None, **context):
+    value = node.get('if', 'success()')
+    if isinstance(value, bool):
+        value = str(value).lower()
+    value = unwrap_expression(value)
+    if not re.search(r'\b(?:success|failure|cancelled|always)\(\)', value):
+        value = f'success() && ({value})'
+    return bool(expression_value(value, event, ref, outputs, states, **context))
+
+
+def download_attempts(steps):
+    downloads = [step for step in steps if step.get('uses') == 'actions/download-artifact@v4']
+    assert len(downloads) == 3, 'One artifact has one initial download and two retries'
+    first, second, final = downloads
+    first_failed = "steps.first.outcome == 'failure'"
+    second_failed = first_failed + " && steps.second.outcome == 'failure'"
+    assert (first.get('id'), second.get('id')) == ('first', 'second'), (
+        'Retry conditions refer to the actual attempted downloads'
+    )
+    for attempt, condition in zip(downloads, (None, first_failed, second_failed), strict=True):
+        assert (unwrap_expression(attempt['if']) if 'if' in attempt else None) == condition, (
+            'Each retry runs only after all earlier downloads failed'
+        )
+        assert bool(attempt.get('continue-on-error')) == (attempt is not final), (
+            'Earlier failures permit a retry and final download failure fails the action'
+        )
+    for preceding, following, delay, condition in (
+        (first, second, 20, first_failed),
+        (second, final, 60, second_failed),
+    ):
+        pause = steps[steps.index(preceding) + 1 : steps.index(following)]
+        assert len(pause) == 1 and pause[0].get('run') == f'sleep {delay}', (
+            'Retries allow the just-published artifact to become downloadable'
+        )
+        assert unwrap_expression(pause[0].get('if')) == condition, (
+            'Retry delays are skipped once the download succeeds'
+        )
+    return downloads
+
+
+def unwrap_expression(value):
+    return str(value).strip().removeprefix('${{').removesuffix('}}').strip()
+
+
+def expression_value(  # noqa: PLR0913 - each keyword is one workflow context input
+    value,
     event,
     ref=None,
     outputs=None,
@@ -65,12 +113,11 @@ def active(  # noqa: PLR0913 - each keyword is one workflow context input
     wasm_build=False,
     prerelease=False,
     bindings=None,
+    base_ref='',
+    head_ref='',
 ):
     ref = event_ref(event) if ref is None else ref
-    value = node.get('if', 'success()')
-    if isinstance(value, bool):
-        value = 'true' if value else 'false'
-    value = str(value).strip().removeprefix('${{').removesuffix('}}').strip()
+    value = unwrap_expression(value)
     # Resolve only the declared ref-prefix call; other calls and unresolved
     # arguments remain in the AST and fail the bounded grammar below.
     value = re.sub(
@@ -78,17 +125,16 @@ def active(  # noqa: PLR0913 - each keyword is one workflow context input
         lambda match: str(ref.casefold().startswith(match[2].casefold())).lower(),
         value,
     )
-    # Before: every status function assumed a successful, uncancelled run. After:
-    # the caller supplies preceding job results and actual run cancellation. GitHub
-    # applies success() implicitly unless the condition includes a status function.
-    has_status = re.search(r'\b(?:success|failure|cancelled|always)\(\)', value)
-    if not has_status:
-        value = f'success() && ({value})'
     # Unknown atoms refuse instead of pretending the workflow executed them.
     values = {
         'github.event_name': event,
+        'github.base_ref': base_ref,
+        'github.head_ref': head_ref,
+        'github.event.pull_request.base.ref': base_ref,
+        'github.event.pull_request.head.ref': head_ref,
         'github.event.release.prerelease': prerelease,
         'inputs.core_only': core_only,
+        'inputs.release': False,
         'inputs.component': component,
         'needs.changes.outputs.wasm_build': str(wasm_build).lower(),
         'github.repository': repository,
@@ -144,7 +190,7 @@ def active(  # noqa: PLR0913 - each keyword is one workflow context input
         )
         for n in ast.walk(parsed)
     ), ' workflow condition must be resolved from the actual event and preceding outputs'
-    return bool(condition_value(parsed.body))
+    return condition_value(parsed.body)
 
 
 def condition_value(node):
@@ -227,14 +273,71 @@ def workflow_env(job, step, base, resolve):
     return env
 
 
-def resolve_runner_matrix(job, producer):
-    """Read every literal performance row emitted by the declared planner."""
+def resolve_runner_matrix(job, producer, *, resolver=None, event='push', bindings=None):
+    """Resolve runner rows from the bounded workflow inputs and checked planner."""
     matrix = job.get('strategy', {}).get('matrix', {})
     include = matrix.get('include')
     if not isinstance(include, str):
         return job
+    expression = re.fullmatch(
+        r'fromJSON\((needs\.changes\.outputs\.[\w-]+|inputs\.linux-only .+)\)',
+        unwrap_expression(include),
+    )
+    if expression:
+        rows = json.loads(expression_value(expression[1], event, bindings=bindings))
+        assert isinstance(rows, list) and rows, 'A CI matrix must emit concrete runner rows'
+        return {**job, 'strategy': {**job['strategy'], 'matrix': {**matrix, 'include': rows}}}
+    if include == '${{ fromJSON(needs.resolve.outputs.build) }}':
+        assert resolver and resolver['outputs']['build'] == '${{ steps.build.outputs.build }}', (
+            'SDK runner rows must come from the cache resolver'
+        )
+        step = next(step for step in resolver['steps'] if step.get('id') == 'build')
+        script = re.fullmatch(r"python3 - <<'PYTHON'\n(.*)\nPYTHON\s*", step['run'], re.DOTALL)
+        assert script, 'SDK matrix resolution runs the bounded local Python planner'
+        inputs = {
+            'LINUX_ONLY': '${{ inputs.linux-only }}',
+            'ONLY': '${{ inputs.only }}',
+            'HIT_linux_64': '${{ steps.linux-64.outputs.cache-hit }}',
+            'HIT_osx_arm64': '${{ steps.osx-arm64.outputs.cache-hit }}',
+            'HIT_win_64': '${{ steps.win-64.outputs.cache-hit }}',
+        }
+        assert step['env'] == inputs, 'SDK resolver binds its platform choices and each cache hit'
+        values = bindings or {}
+        env = {
+            key: str(item).lower() if isinstance(item, bool) else str(item)
+            for key, expression in inputs.items()
+            if (item := values.get(unwrap_expression(expression))) is not None
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / 'outputs'
+            subprocess.run(
+                [sys.executable, '-c', script[1]],
+                cwd=directory,
+                env={
+                    **os.environ,
+                    **dict.fromkeys(inputs, ''),
+                    **env,
+                    'GITHUB_OUTPUT': str(output),
+                },
+                check=True,
+                capture_output=True,
+                timeout=5,
+            )
+            key, _, content = output.read_text().strip().partition('=')
+        assert key == 'build', 'The SDK planner publishes the matrix consumed by the build'
+        rows = json.loads(content)
+        return {**job, 'strategy': {**job['strategy'], 'matrix': {**matrix, 'include': rows}}}
+    if include == '${{ fromJSON(needs.plan.outputs.python_full) }}':
+        assert (
+            producer
+            and producer['outputs']['python_full'] == '${{ steps.plan.outputs.python_full }}'
+        ), 'Full Python shards must come from the workflow planner'
+        assert '${{ matrix.' not in str(job['runs-on']), (
+            'The full Python matrix selects shards and uses one fixed runner'
+        )
+        return job
     assert include == '${{ fromJSON(needs.plan.outputs.performance) }}', (
-        'A generated runner matrix must use the reviewed performance plan'
+        'A generated runner matrix must use a reviewed workflow producer'
     )
     assert producer and producer['outputs']['performance'] == (
         '${{ steps.plan.outputs.performance }}'
@@ -250,6 +353,49 @@ def resolve_runner_matrix(job, producer):
         'Every declared performance runner must be emitted by the planner'
     )
     return {**job, 'strategy': {**job['strategy'], 'matrix': {**matrix, 'include': rows}}}
+
+
+CI_ROUTES = (
+    ('pull_request', 'dev'),
+    ('pull_request', 'main'),
+    ('push', ''),
+    ('schedule', ''),
+    ('workflow_dispatch', ''),
+)
+
+
+def ci_route(jobs, event, base_ref=''):
+    """Evaluate the changes outputs at the selected source and target."""
+    head_ref = {'dev': 'task-branch', 'main': 'dev'}.get(base_ref, '')
+    context = {'base_ref': base_ref, 'head_ref': head_ref}
+    if event == 'workflow_dispatch':
+        context['ref'] = 'refs/heads/dev'
+    declared = jobs.get('changes', {}).get('outputs', {})
+    values = {
+        f'needs.changes.outputs.{key}': str(
+            expression_value(declared[key], event, **context)
+        ).lower()
+        if key == 'full'
+        else expression_value(declared[key], event, **context)
+        for key in ('full', 'platforms')
+        if key in declared
+    }
+    return {**context, 'bindings': values}
+
+
+def ci_jobs(jobs, event='push', base_ref=''):
+    route = ci_route(jobs, event, base_ref)
+    observed = {}
+    for name, job in jobs.items():
+        resolved = resolve_runner_matrix(
+            job, jobs.get('plan'), event=event, bindings=route['bindings']
+        )
+        inputs = job.get('with', {})
+        if isinstance(inputs.get('linux-only'), str):
+            linux_only = expression_value(inputs['linux-only'], event, **route)
+            resolved = {**resolved, 'with': {**inputs, 'linux-only': linux_only}}
+        observed[name] = resolved
+    return observed
 
 
 def expanded_jobs(document, root, stack=()):
@@ -279,7 +425,7 @@ def expanded_jobs(document, root, stack=()):
     return result
 
 
-def require_reporting_step(node, producer=None, *, event='push', outputs=None):
+def require_reporting_step(node, producer=None, *, event='push', outputs=None, bindings=None):
     """Independent checks report after unrelated reds, requiring only their real input."""
     assert not node.get('continue-on-error'), 'A reporting check must retain its red conclusion'
     for earlier in ('success', 'failure', 'skipped'):
@@ -296,6 +442,7 @@ def require_reporting_step(node, producer=None, *, event='push', outputs=None):
                         outputs=selected,
                         states={'earlier': earlier},
                         cancelled=cancelled,
+                        bindings=bindings,
                     )
                     == expected
                 ), (

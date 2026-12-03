@@ -20,6 +20,7 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QCryptographicHash>
+#include <QClipboard>
 #include <QGuiApplication>
 #include <QElapsedTimer>
 #include <QMouseEvent>
@@ -32,6 +33,7 @@
 #include <functional>
 #include <iostream>
 #include <memory>
+#include "edi/display.hpp"
 #ifndef __EMSCRIPTEN__
 #include "codex_agent.hpp"
 #include "claude_session.hpp"
@@ -66,6 +68,15 @@
 #include <cerrno>
 #include <sys/inotify.h>
 #include <unistd.h>
+#endif
+
+// The answers the question cards are given, as the dictionary names them.
+static QString neutronLabel() {
+    return QString::fromStdString(edi::option_label("experiment_type.radiation_probe", "neutron"));
+}
+static QString powderLabel() { return QString::fromStdString(edi::option_label("experiment_type.sample_form", "powder")); }
+#if defined(Q_OS_LINUX)  // only the Linux question card test asks for it
+static QString wavelengthLabel() { return QString::fromStdString(edi::label("instrument.setup_wavelength")); }
 #endif
 
 // Keeps what a retried check found, for the steps after it, without an assignment inside the check.
@@ -164,9 +175,13 @@ static int assistantToolPeer() {
                     skills.append(Object{{"name", name}, {"path", root.filePath(name + "/SKILL.md")}, {"enabled", true}});
                 result = {{"data", QJsonArray{Object{{"cwd", folder}, {"skills", skills}, {"errors", QJsonArray{}}}}}};
             }
-        } else if (method == "thread/start") {
+        } else if (method == "thread/read" && qEnvironmentVariableIsSet("EDI_UI_RESUMABLE")) {
+            // EDI_UI_RESUMABLE: this peer confirms edi's own conversation, so an automatic reopen succeeds.
+            result = {{"thread", Object{{"id", params.value("threadId")}, {"originator", "edi"}, {"updatedAt", 1764000000},
+                {"status", Object{{"type", "idle"}}}}}};
+        } else if (method == "thread/start" || method == "thread/resume") {
             const auto receipt = qEnvironmentVariable("EDI_UI_POLICY_RECEIPT");
-            if (!receipt.isEmpty()) {
+            if (!receipt.isEmpty() && method == "thread/start") {
                 QFile file(receipt);
                 if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) return 1;
                 file.write(params.value("developerInstructions").toString().toUtf8());
@@ -192,9 +207,18 @@ static int assistantToolPeer() {
             policy["turnId"] = "load-turn";
             result = {{"turn", Object{{"id", "load-turn"}, {"status", "inProgress"}}}, {"ediPolicy", policy}};
         } else if (method == "thread/list") result = {{"data", QJsonArray{}}, {"nextCursor", QJsonValue::Null}};
+        // A reopened conversation's history: this peer keeps none, so one empty page.
+        else if (method == "thread/items/list") {
+            result = {{"data", QJsonArray{}}, {"nextCursor", QJsonValue::Null}};
+            QFile asked(qEnvironmentVariable("EDI_UI_POLICY_RECEIPT") + ".history");
+            if (!asked.open(QIODevice::WriteOnly)) qWarning("The history marker could not be written");
+        }
         else if (method == "account/rateLimits/read") {
             result = {{"rateLimits", QJsonValue::Null}};
-            if (held) QFile(qEnvironmentVariable("EDI_UI_POLICY_RECEIPT") + ".held-seen").open(QIODevice::WriteOnly);
+            if (held) {
+                QFile seen(qEnvironmentVariable("EDI_UI_POLICY_RECEIPT") + ".held-seen");
+                if (!seen.open(QIODevice::WriteOnly)) qWarning("The held-seen marker could not be written");
+            }
         }
         write({{"id", request.value("id")}, {"result", result}});
         if (method == "turn/start") {
@@ -775,7 +799,7 @@ private slots:
             const QString shared = "Which probe and wavelength were used?";
             QTRY_VERIFY2_WITH_TIMEOUT(assistant->pendingQuestion().text == "Probe: " + shared, qPrintable(assistant->lastError()), 3000);
             assistant->setSessionDraft("already in the composer");
-            assistant->answerQuestion(assistant->pendingQuestion().question_id, "Neutron");
+            assistant->answerQuestion(assistant->pendingQuestion().question_id, neutronLabel());
             QTRY_VERIFY2_WITH_TIMEOUT(assistant->pendingQuestion().text == "Wavelength: " + shared, qPrintable(assistant->lastError()), 3000);
             assistant->answerQuestion(assistant->pendingQuestion().question_id, "1.494 Å");
             const auto answerTexts = [&] {
@@ -788,13 +812,13 @@ private slots:
             if (scenario == "copilot-question-receipt-then-exit") {
                 QTRY_VERIFY2_WITH_TIMEOUT(assistant->pendingQuestion().question_id.isEmpty() && !assistant->connected(),
                                           qPrintable(errors.join(u'\n')), 5000);
-                QCOMPARE(answerTexts(), QStringList({"Neutron", "1.494 Å"}));
+                QCOMPARE(answerTexts(), QStringList({neutronLabel(), "1.494 Å"}));
                 QCOMPARE(assistant->sessionDraft(), QString("already in the composer"));
                 QVERIFY2(std::none_of(errors.cbegin(), errors.cend(), [](const QString& line) { return line.contains("question card"); }),
                          qPrintable(errors.join(u'\n')));
                 return;
             }
-            const QString expected = "Neutron\n\n1.494 Å\n\nalready in the composer";
+            const QString expected = neutronLabel() + "\n\n1.494 Å\n\nalready in the composer";
             QTRY_VERIFY2_WITH_TIMEOUT(assistant->pendingQuestion().question_id.isEmpty() && !assistant->connected() &&
                                           std::any_of(errors.cbegin(), errors.cend(), [](const QString& line) {
                                               return line.contains("What you typed in the question card is in the message box.");
@@ -818,9 +842,9 @@ private slots:
             const auto savedDraft = [&] {
                 QSettings saved(edi_app::settings_file_path(), QSettings::IniFormat);
                 QStringList drafts;
-                for (const auto& key : saved.allKeys()) {
-                    if (!key.endsWith("/sessions")) continue;
-                    const auto threads = QJsonDocument::fromJson(saved.value(key).toByteArray()).object().value("threads").toObject();
+                for (const auto& name : saved.allKeys()) {
+                    if (!name.endsWith("/sessions")) continue;
+                    const auto threads = QJsonDocument::fromJson(saved.value(name).toByteArray()).object().value("threads").toObject();
                     for (const auto& record : threads)
                         if (record.toObject().value("account") == id) drafts.append(record.toObject().value("draft").toString());
                 }
@@ -845,9 +869,9 @@ private slots:
         if (scenario == "copilot-question-at-limit") {
             const QString shared(4096, u'Q');
             QTRY_VERIFY2_WITH_TIMEOUT(assistant->pendingQuestion().text == shared, qPrintable(assistant->lastError()), 3000);
-            assistant->answerQuestion(assistant->pendingQuestion().question_id, "Neutron");
+            assistant->answerQuestion(assistant->pendingQuestion().question_id, neutronLabel());
             QTRY_VERIFY2_WITH_TIMEOUT(assistant->pendingQuestion().text == shared, qPrintable(assistant->lastError()), 3000);
-            assistant->answerQuestion(assistant->pendingQuestion().question_id, "Powder");
+            assistant->answerQuestion(assistant->pendingQuestion().question_id, powderLabel());
             QTRY_VERIFY2_WITH_TIMEOUT(appearsInTranscript() && assistant->state() == "idle", qPrintable(assistant->lastError()), 3000);
             return;
         }
@@ -908,10 +932,10 @@ private slots:
             QTRY_VERIFY2_WITH_TIMEOUT(assistant->pendingQuestion().text == "Probe: " + shared, qPrintable(assistant->pendingQuestion().text), 3000);
             if (scenario == "copilot-question-composer") {
                 const auto first = assistant->pendingQuestion();
-                assistant->setQuestionDraft(first.question_id, "Neutron");
+                assistant->setQuestionDraft(first.question_id, neutronLabel());
                 assistant->chooseQuestionOption(first.question_id, first.options.first().id);
             } else
-                assistant->answerQuestion(assistant->pendingQuestion().question_id, "Neutron");
+                assistant->answerQuestion(assistant->pendingQuestion().question_id, neutronLabel());
             QTRY_VERIFY2_WITH_TIMEOUT(assistant->pendingQuestion().text == "Wavelength: " + shared, qPrintable(assistant->pendingQuestion().text), 3000);
             if (scenario == "copilot-question-composer") {
                 const auto question = assistant->pendingQuestion().question_id;
@@ -923,10 +947,14 @@ private slots:
                 assistant->answerQuestion(question, "1.494 Å");
                 QTRY_VERIFY2_WITH_TIMEOUT(assistant->pendingQuestion().text == "Sample: " + shared,
                                           qPrintable(assistant->pendingQuestion().text), 3000);
-                assistant->answerQuestion(assistant->pendingQuestion().question_id, "Powder");
+                assistant->answerQuestion(assistant->pendingQuestion().question_id, powderLabel());
                 // The field text the choice did not take comes back once, exactly.
                 QString returned;
-                QTRY_VERIFY2_WITH_TIMEOUT((returned += assistant->takeReturnedMessages(), returned == "Neutron"), qPrintable(returned), 3000);
+                const auto returnedOnce = [&] {
+                    returned += assistant->takeReturnedMessages();
+                    return returned == neutronLabel();
+                };
+                QTRY_VERIFY2_WITH_TIMEOUT(returnedOnce(), qPrintable(returned), 3000);
             } else
                 assistant->answerQuestion(assistant->pendingQuestion().question_id, "1.494 Å");
             QTRY_VERIFY2_WITH_TIMEOUT(appearsInTranscript() && assistant->state() == "idle", qPrintable(assistant->lastError()), 3000);
@@ -943,10 +971,10 @@ private slots:
             QString text;
             for (const auto& item : parsed.value("content").toArray()) text += item.toObject().value("text").toString();
             const auto answers = QJsonDocument::fromJson(text.toUtf8()).object().value("answers").toObject();
-            QCOMPARE(answers.value("radiation_probe").toObject().value("answers").toArray(), QJsonArray{"Neutron"});
+            QCOMPARE(answers.value("radiation_probe").toObject().value("answers").toArray(), QJsonArray{neutronLabel()});
             QCOMPARE(answers.value("wavelength").toObject().value("answers").toArray(), QJsonArray{"1.494 Å"});
             if (scenario == "copilot-question-composer")
-                QCOMPARE(answers.value("sample").toObject().value("answers").toArray(), QJsonArray{"Powder"});
+                QCOMPARE(answers.value("sample").toObject().value("answers").toArray(), QJsonArray{powderLabel()});
             return;
         }
         // copilot-late-name: the unlisted tool is named only in a later update of a call titled as one of edi's.
@@ -1329,7 +1357,7 @@ private slots:
         for (const auto& value : recorded.value("providers").toArray()) {
             const auto entry = value.toObject();
             const auto provider = edi_app::assistant_provider_from_key(entry.value("provider").toString());
-            QVERIFY(provider);
+            if (!provider) QFAIL("The recorded provider is unknown");
             QStringList derived, reported;
             for (const auto& tool : entry.value("tools").toArray())
                 derived.append(edi_app::assistant_provider_tool_name(*provider, tool.toString()));
@@ -1829,14 +1857,14 @@ private slots:
     // while the card waits; and a transport failure hands the card's text to this conversation's composer and its saved
     // draft, with a notice.
     void questionCardHoldsAnswersUntilConfirmed() {
-        const auto choice = [](const char* label) { return QJsonObject{{"label", label}, {"description", ""}}; };
+        const auto choice = [](const QString& label) { return QJsonObject{{"label", label}, {"description", ""}}; };
         const QJsonArray questions{
             QJsonObject{{"id", "probe"}, {"header", "Probe"}, {"question", "Which probe?"}, {"isOther", true}, {"isSecret", false},
                         {"options", QJsonArray{choice("Neutrons"), choice("X-rays")}}},
-            QJsonObject{{"id", "wavelength"}, {"header", "Wavelength"}, {"question", "Which wavelength?"}, {"isOther", true},
+            QJsonObject{{"id", "wavelength"}, {"header", wavelengthLabel()}, {"question", "Which wavelength?"}, {"isOther", true},
                         {"isSecret", false}, {"options", QJsonArray{choice("1.494 Å")}}},
             QJsonObject{{"id", "sample"}, {"header", "Sample"}, {"question", "Which sample form?"}, {"isOther", true},
-                        {"isSecret", false}, {"options", QJsonArray{choice("Powder")}}}};
+                        {"isSecret", false}, {"options", QJsonArray{choice(powderLabel())}}}};
         const QJsonArray sequence{QJsonObject{{"tool", "request_user_input"}, {"arguments", QJsonObject{{"questions", questions}}}},
                                   QJsonObject{{"tool", "request_user_input"}, {"arguments", QJsonObject{{"questions", QJsonArray{questions.first()}}}}}};
         QTemporaryDir storage;
@@ -1909,16 +1937,16 @@ private slots:
         // card end, the answers show as sent, and the field text the click did not take come back, beside the
         // composer's own text.
         const auto last = assistant->pendingQuestion().question_id;
-        typeInto(shown("assistant.question.answer"), "Powder");
+        typeInto(shown("assistant.question.answer"), powderLabel());
         QVERIFY(QMetaObject::invokeMethod(shown("assistant.question.answer"), "accepted"));
         // The card ends (the peer's next card may already follow it).
         QTRY_VERIFY2_WITH_TIMEOUT(assistant->pendingQuestion().question_id != last &&
-                                      answerRows() == QStringList({"Neutrons", "1.494 Å", "Powder"}),
+                                      answerRows() == QStringList({"Neutrons", "1.494 Å", powderLabel()}),
                                   qPrintable(answerRows().join(u'|') + " " + assistant->lastError()), 10000);
         const auto answers = QJsonDocument::fromJson(fileText(path + ".answer").toUtf8()).object().value("answers").toObject();
         QCOMPARE(answers.value("probe").toObject().value("answers").toArray(), QJsonArray{"Neutrons"});
         QCOMPARE(answers.value("wavelength").toObject().value("answers").toArray(), QJsonArray{"1.494 Å"});
-        QCOMPARE(answers.value("sample").toObject().value("answers").toArray(), QJsonArray{"Powder"});
+        QCOMPARE(answers.value("sample").toObject().value("answers").toArray(), QJsonArray{powderLabel()});
         QTRY_COMPARE_WITH_TIMEOUT(composer->property("text").toString(), QString("Neutrons\n\ntyped in the composer"), 5000);
         // 4. The next card's answer is entered; Codex reads it and never acknowledges it, so the card shows it is sending
         // and takes no more. Then the transport fails (the peer process ends): the answer comes back to this
@@ -1956,15 +1984,358 @@ private slots:
             }
         }
         QVERIFY2(ended, "The local ChatGPT peer must be found and ended");
-        QTRY_VERIFY2_WITH_TIMEOUT(assistant->pendingQuestion().question_id.isEmpty() && !assistant->connected(),
-                                  qPrintable(assistant->lastError()), 10000);
+        // edi then reopens the conversation once by itself; the local peer cannot confirm it, so that reopen fails too.
+        // Before, during and after it, the notice still says where the card's text went.
+        const auto failureSeen = [&] {
+            return QStringLiteral("question '%1', connected %2, state %3, composer '%4', error '%5'")
+                .arg(assistant->pendingQuestion().question_id).arg(assistant->connected())
+                .arg(assistant->state(), composer->property("text").toString(), assistant->lastError());
+        };
+        QTRY_VERIFY2_WITH_TIMEOUT(assistant->pendingQuestion().question_id.isEmpty() && !assistant->connected() &&
+                                      assistant->lastError().contains("What you typed in the question card is in the message box."),
+                                  qPrintable(failureSeen()), 10000);
         QCOMPARE(composer->property("text").toString(), QString("typed when the transport failed"));
-        QVERIFY2(assistant->lastError().contains("What you typed in the question card is in the message box."),
-                 qPrintable(assistant->lastError()));
-        QCOMPARE(answerRows(), QStringList({"Neutrons", "1.494 Å", "Powder"}));
+        QTRY_VERIFY2_WITH_TIMEOUT(assistant->lastError().contains("could not read the conversation") &&
+                                      assistant->lastError().contains("What you typed in the question card is in the message box."),
+                                  qPrintable(failureSeen()), 10000);
+        QCOMPARE(composer->property("text").toString(), QString("typed when the transport failed"));
+        QCOMPARE(answerRows(), QStringList({"Neutrons", "1.494 Å", powderLabel()}));
         // The conversation's draft, the text its record is saved with before the teardown (the local peer's conversation
         // is not one edi keeps a record for, so the reopen itself is not exercised here).
         QCOMPARE(assistant->sessionDraft(), QString("typed when the transport failed"));
+    }
+
+    // The question card notice belongs to the conversation whose card text went to the composer. A successful automatic
+    // reopen ends it, so after New session an unrelated failure says nothing about card text; and a reopen that fails
+    // while it starts keeps the notice beside its own reason.
+    void questionCardNoticeFollowsItsConversation() {
+        const auto choice = [](const QString& label) { return QJsonObject{{"label", label}, {"description", ""}}; };
+        const QJsonArray sequence{QJsonObject{{"tool", "request_user_input"}, {"arguments", QJsonObject{{"questions", QJsonArray{
+            QJsonObject{{"id", "probe"}, {"header", "Probe"}, {"question", "Which probe?"}, {"isOther", true}, {"isSecret", false},
+                        {"options", QJsonArray{choice("Neutrons"), choice("X-rays")}}}}}}}}};
+        QTemporaryDir storage;
+        QVERIFY(storage.isValid());
+        const auto path = storage.filePath("instructions.txt");
+        qputenv("EDI_UI_HOLD_LAST_RECEIPT", "1");
+        qputenv("EDI_UI_RESUMABLE", "1");
+        const auto unhold = qScopeGuard([] { qunsetenv("EDI_UI_HOLD_LAST_RECEIPT"); qunsetenv("EDI_UI_RESUMABLE"); });
+        const auto restore = offlinePeer(sequence, path);
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        edi_app::test::assistant_defaults();
+        QQmlComponent component(&engine);
+        component.setData("import edi.app\nMain { width: 1400; height: 1000; visible: true }", QUrl());
+        QScopedPointer<QObject> root(component.create());
+        auto* window = qobject_cast<QQuickWindow*>(root.data());
+        QVERIFY2(window, qPrintable(component.errorString()));
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session && (session->hasProject() || session->startUntitledProject()));
+        QQuickItem* projectTab = nullptr;
+        QTRY_VERIFY(take(projectTab, namedItem(window->contentItem(), "appBar.tab.project")) && projectTab->isEnabled());
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, projectTab->mapToScene(projectTab->boundingRect().center()).toPoint());
+        auto* assistant = session->assistant();
+        const auto shown = [&](const char* name) {
+            auto* item = namedItem(window->contentItem(), name);
+            return item && item->isVisible() && item->isEnabled() ? item : nullptr;
+        };
+        const QString notice("What you typed in the question card is in the message box.");
+        const auto seen = [&] {
+            return QStringLiteral("question '%1', connected %2, state %3, error '%4'")
+                .arg(assistant->pendingQuestion().question_id).arg(assistant->connected()).arg(assistant->state(), assistant->lastError());
+        };
+        // The card's answer is sent and never acknowledged, so it is still the card's when the transport ends.
+        const auto cardSending = [&](const QString& text) {
+            assistant->signIn();
+            QTRY_VERIFY2_WITH_TIMEOUT(assistant->connected() && assistant->draftAdmissionReady(), qPrintable(seen()), 10000);
+            assistant->send("Set up a powder measurement.");
+            QTRY_VERIFY2_WITH_TIMEOUT(assistant->pendingQuestion().text == "Which probe?" && shown("assistant.question.answer"),
+                                      qPrintable(seen()), 10000);
+            auto* field = shown("assistant.question.answer");
+            QVERIFY(field->setProperty("text", text));
+            QVERIFY(QMetaObject::invokeMethod(field, "accepted"));
+            QTRY_VERIFY2_WITH_TIMEOUT(assistant->pendingQuestion().sending, qPrintable(seen()), 10000);
+            QTRY_VERIFY2_WITH_TIMEOUT(QFileInfo::exists(path + ".held-seen"), "edi reads the usage after the other resolution", 10000);
+            QFile::remove(path + ".held-seen");
+        };
+        const auto endPeer = [&] {
+            bool ended = false;
+            QDir tasks(QStringLiteral("/proc/self/task"));
+            for (const auto& task : tasks.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
+                QFile children(tasks.filePath(task + "/children"));
+                if (!children.open(QIODevice::ReadOnly)) continue;
+                for (const auto& id : children.readAll().split(' ')) {
+                    const auto pid = id.trimmed().toLongLong();
+                    if (pid > 0 && fileText(QStringLiteral("/proc/%1/cmdline").arg(pid)).contains("--listen"))
+                        ended = ::kill(static_cast<pid_t>(pid), SIGKILL) == 0 || ended;
+                }
+            }
+            return ended;
+        };
+        // 1. The transport fails with the card's text in the composer; the peer confirms the conversation, so edi's
+        // automatic reopen succeeds and the notice ends with it.
+        cardSending("typed before the reopen");
+        QVERIFY2(endPeer(), "The local ChatGPT peer must be found and ended");
+        // The reopen also reads the conversation's history; the peer answers with a valid empty page, so no error
+        // can follow the reopen's success.
+        QTRY_VERIFY2_WITH_TIMEOUT(QFileInfo::exists(path + ".history") && assistant->pendingQuestion().question_id.isEmpty() &&
+                                      assistant->connected() && assistant->draftAdmissionReady() && assistant->lastError().isEmpty(),
+                                  qPrintable(seen()), 10000);
+        // 2. New session, then a failure that has nothing to do with any card: its message says nothing about card text.
+        QQuickItem* clear = nullptr;
+        QTRY_VERIFY(take(clear, shown("assistant.clear")));
+        QVERIFY(QMetaObject::invokeMethod(clear, "clicked"));
+        QTRY_VERIFY2_WITH_TIMEOUT(assistant->connected() && assistant->draftAdmissionReady() && assistant->lastError().isEmpty(),
+                                  qPrintable(seen()), 10000);
+        QVERIFY2(endPeer(), "The local ChatGPT peer of the new session must be found and ended");
+        QTRY_VERIFY2_WITH_TIMEOUT(!assistant->connected() && !assistant->lastError().isEmpty(), qPrintable(seen()), 10000);
+        QVERIFY2(!assistant->lastError().contains(notice), qPrintable(seen()));
+        // 3. Again a card's text goes to the composer, and the reopen fails while it starts (the agent can no longer be
+        // launched): its reason and the notice both show.
+        cardSending("typed before the failed reopen");
+        qputenv("EDI_CODEX_DEVELOPMENT_EXECUTABLE", "/nonexistent/edi-ui-peer");
+        QVERIFY2(endPeer(), "The local ChatGPT peer must be found and ended again");
+        QTRY_VERIFY2_WITH_TIMEOUT(!assistant->connected() && assistant->lastError().contains("could not reconnect") &&
+                                      assistant->lastError().contains(notice),
+                                  qPrintable(seen()), 10000);
+    }
+
+    // A provider that refuses to start sends no failure signal: Connect and the automatic reopen both leave Connecting,
+    // show the reason (and the card notice at the reopen), keep the message box and its draft, and offer Try again,
+    // and connecting again works once the cause is gone. An added ChatGPT account whose home folder is missing is such a refusal.
+    void refusedStartOffersTryAgain() {
+        const auto choice = [](const QString& label) { return QJsonObject{{"label", label}, {"description", ""}}; };
+        const QJsonArray sequence{QJsonObject{{"tool", "request_user_input"}, {"arguments", QJsonObject{{"questions", QJsonArray{
+            QJsonObject{{"id", "probe"}, {"header", "Probe"}, {"question", "Which probe?"}, {"isOther", true}, {"isSecret", false},
+                        {"options", QJsonArray{choice("Neutrons"), choice("X-rays")}}}}}}}}};
+        QTemporaryDir storage;
+        QVERIFY(storage.isValid());
+        const auto path = storage.filePath("instructions.txt");
+        qputenv("EDI_UI_HOLD_LAST_RECEIPT", "1");
+        qputenv("EDI_UI_RESUMABLE", "1");
+        const auto unhold = qScopeGuard([] { qunsetenv("EDI_UI_HOLD_LAST_RECEIPT"); qunsetenv("EDI_UI_RESUMABLE"); });
+        const auto restore = offlinePeer(sequence, path);
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        edi_app::test::assistant_defaults();
+        // The added account is this test's only: the record and the active choice go back afterwards.
+        edi_app::AssistantAccounts store(edi_app::settings_file_path(), edi_app::AssistantAccounts::defaultAccountsRoot());
+        const auto previousActive = QSettings(edi_app::settings_file_path(), QSettings::IniFormat).value("Assistant/activeAccount");
+        auto record = store.create(edi_app::AssistantProviderId::ChatGpt, {});
+        record.email = "ui@example.invalid";
+        store.save(record);
+        store.setActive(edi_app::AssistantProviderId::ChatGpt, record.id);
+        const auto forget = qScopeGuard([&] {
+            store.remove(edi_app::AssistantProviderId::ChatGpt, record.id);
+            (void)store.removeHome(record.home);
+            QSettings settings(edi_app::settings_file_path(), QSettings::IniFormat);
+            if (previousActive.isValid()) settings.setValue("Assistant/activeAccount", previousActive);
+            else settings.remove("Assistant/activeAccount");
+        });
+        const auto homeGone = [&] { return QDir(record.home).removeRecursively() && !QFileInfo::exists(record.home); };
+        const auto homeBack = [&] {
+            return QDir().mkpath(record.home) &&
+                   QFile::setPermissions(record.home, QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner);
+        };
+        QQmlComponent component(&engine);
+        component.setData("import edi.app\nMain { width: 1400; height: 1000; visible: true }", QUrl());
+        QScopedPointer<QObject> root(component.create());
+        auto* window = qobject_cast<QQuickWindow*>(root.data());
+        QVERIFY2(window, qPrintable(component.errorString()));
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session && (session->hasProject() || session->startUntitledProject()));
+        QQuickItem* projectTab = nullptr;
+        QTRY_VERIFY(take(projectTab, namedItem(window->contentItem(), "appBar.tab.project")) && projectTab->isEnabled());
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, projectTab->mapToScene(projectTab->boundingRect().center()).toPoint());
+        auto* assistant = session->assistant();
+        const auto shown = [&](const char* name) {
+            auto* item = namedItem(window->contentItem(), name);
+            return item && item->isVisible() && item->isEnabled() ? item : nullptr;
+        };
+        const QString notice("What you typed in the question card is in the message box.");
+        const auto seen = [&] {
+            return QStringLiteral("question '%1', connected %2, state %3, error '%4'")
+                .arg(assistant->pendingQuestion().question_id).arg(assistant->connected()).arg(assistant->state(), assistant->lastError());
+        };
+        // 1. Connect while the account's home is missing: the start is refused, Connecting ends with the reason and
+        // Try again, and Try again connects once the home is back.
+        // The panel is opened if an earlier run closed it: Try again is one of its controls.
+        if (!shown("assistant.connection")) {
+            QQuickItem* toggle = nullptr;
+            QTRY_VERIFY(take(toggle, namedItem(window->contentItem(), "assistant.toggle")) && toggle->isEnabled());
+            QVERIFY(QMetaObject::invokeMethod(toggle, "clicked"));
+            QTRY_VERIFY(shown("assistant.connection"));
+        }
+        QVERIFY(homeGone());
+        assistant->switchAccount("chatgpt", record.id);
+        // One list per attempt: both iterators must come from the same copy.
+        const auto addedActive = [&] {
+            const auto accounts = assistant->accounts();
+            return std::any_of(accounts.cbegin(), accounts.cend(),
+                               [&](const auto& entry) { return entry.id == record.id && entry.active; });
+        };
+        QTRY_VERIFY2(addedActive(), "The added account is the active one");
+        assistant->signIn();
+        QTRY_VERIFY2_WITH_TIMEOUT(assistant->state() != "connecting" && !assistant->connected() &&
+                                      assistant->lastError().contains("could not be started"),
+                                  qPrintable(seen()), 10000);
+        QQuickItem* tryAgain = nullptr;
+        QTRY_VERIFY2_WITH_TIMEOUT(take(tryAgain, shown("assistant.tryAgain")), qPrintable(seen()), 10000);
+        // This test connected without the consent dialog, so Try again would open it; the retry is the dialog's own
+        // sign-in, once the home is back.
+        QVERIFY(homeBack());
+        assistant->signIn();
+        QTRY_VERIFY2_WITH_TIMEOUT(assistant->connected() && assistant->draftAdmissionReady(), qPrintable(seen()), 10000);
+        // 2. A card answer is held when the transport ends, and the home is gone again: the automatic reopen's start is
+        // refused. Connecting ends with its reason and the card notice, the text stays in the message box and the
+        // draft, and Try again is offered.
+        QQuickItem* composer = nullptr;
+        QTRY_VERIFY2_WITH_TIMEOUT(take(composer, shown("assistant.composer")), "The composer is shown", 10000);
+        assistant->send("Set up a powder measurement.");
+        QTRY_VERIFY2_WITH_TIMEOUT(assistant->pendingQuestion().text == "Which probe?" && shown("assistant.question.answer"),
+                                  qPrintable(seen()), 10000);
+        auto* field = shown("assistant.question.answer");
+        QVERIFY(field->setProperty("text", QString("typed before the refused reopen")));
+        QVERIFY(QMetaObject::invokeMethod(field, "accepted"));
+        QTRY_VERIFY2_WITH_TIMEOUT(assistant->pendingQuestion().sending, qPrintable(seen()), 10000);
+        QTRY_VERIFY2_WITH_TIMEOUT(QFileInfo::exists(path + ".held-seen"), "edi reads the usage after the other resolution", 10000);
+        QVERIFY(homeGone());
+        bool ended = false;
+        QDir tasks(QStringLiteral("/proc/self/task"));
+        for (const auto& task : tasks.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
+            QFile children(tasks.filePath(task + "/children"));
+            if (!children.open(QIODevice::ReadOnly)) continue;
+            for (const auto& id : children.readAll().split(' ')) {
+                const auto pid = id.trimmed().toLongLong();
+                if (pid > 0 && fileText(QStringLiteral("/proc/%1/cmdline").arg(pid)).contains("--listen"))
+                    ended = ::kill(static_cast<pid_t>(pid), SIGKILL) == 0 || ended;
+            }
+        }
+        QVERIFY2(ended, "The local ChatGPT peer must be found and ended");
+        QTRY_VERIFY2_WITH_TIMEOUT(assistant->state() != "connecting" && !assistant->connected() &&
+                                      assistant->lastError().contains("could not reconnect") && assistant->lastError().contains(notice),
+                                  qPrintable(seen()), 10000);
+        QTRY_VERIFY2_WITH_TIMEOUT(take(tryAgain, shown("assistant.tryAgain")), qPrintable(seen()), 10000);
+        QCOMPARE(composer->property("text").toString(), QString("typed before the refused reopen"));
+        QCOMPARE(assistant->sessionDraft(), QString("typed before the refused reopen"));
+        QVERIFY(homeBack());
+    }
+#endif
+#if defined(Q_OS_LINUX) || defined(Q_OS_MACOS)
+    // A new Copilot account's host, typed one key at a time or pasted: Connect is on whenever the field holds a valid
+    // host, off while it holds a partial one, and on again once the field is emptied.
+    void copilotHostEnablesConnect() {
+        QTemporaryDir scratch;
+        QVERIFY(scratch.isValid());
+        const auto program = scratch.filePath("copilot");
+        QFile script(program);
+        QVERIFY(script.open(QIODevice::WriteOnly));
+        script.write("#!/bin/sh\nexec sleep 600\n");
+        script.close();
+        QVERIFY(script.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner));
+        const auto previous = qgetenv("EDI_COPILOT_DEVELOPMENT_EXECUTABLE");
+        qputenv("EDI_COPILOT_DEVELOPMENT_EXECUTABLE", QFile::encodeName(program));
+        const auto restore = qScopeGuard([&] {
+            if (previous.isEmpty()) qunsetenv("EDI_COPILOT_DEVELOPMENT_EXECUTABLE");
+            else qputenv("EDI_COPILOT_DEVELOPMENT_EXECUTABLE", previous);
+        });
+        edi_app::use_fresh_settings();
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        edi_app::test::assistant_defaults();
+        QQmlComponent component(&engine);
+        component.setData("import edi.app\nMain { width: 1400; height: 1000; visible: true }", QUrl());
+        QScopedPointer<QObject> root(component.create());
+        auto* window = qobject_cast<QQuickWindow*>(root.data());
+        QVERIFY2(window, qPrintable(component.errorString()));
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session && (session->hasProject() || session->startUntitledProject()));
+        QQuickItem* projectTab = nullptr;
+        QTRY_VERIFY(take(projectTab, namedItem(window->contentItem(), "appBar.tab.project")) && projectTab->isEnabled());
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, projectTab->mapToScene(projectTab->boundingRect().center()).toPoint());
+        auto* assistant = session->assistant();
+        assistant->addAccount("copilot", "");
+        QCOMPARE(assistant->activeProvider().provider, QString("copilot"));
+        QQuickItem* toggle = nullptr;
+        QTRY_VERIFY(take(toggle, namedItem(window->contentItem(), "assistant.toggle")) && toggle->isEnabled());
+        QVERIFY(QMetaObject::invokeMethod(toggle, "clicked"));
+        QQuickItem* connection = nullptr;
+        QTRY_VERIFY(take(connection, namedItem(window->contentItem(), "assistant.connection")) && connection->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(connection, "clicked"));
+        QQuickItem* host = nullptr;
+        // With accounts to choose from, Connect opens the account table first: its Add account opens the dialog.
+        const auto hostShown = [&] {
+            auto* add = namedItem(window->contentItem(), "assistant.addAccount");
+            if (add && add->isVisible()) QMetaObject::invokeMethod(add, "clicked");
+            return take(host, namedItem(window->contentItem(), "assistant.connection.host")) && host->isVisible() && host->isEnabled();
+        };
+        QTRY_VERIFY2(hostShown(), qPrintable("A new Copilot account asks for its host: " + assistant->state() + " " + assistant->lastError()));
+        auto* popup = host->parentItem();
+        while (popup && !popup->inherits("QQuickPopupItem")) popup = popup->parentItem();
+        QVERIFY(popup);
+        const std::function<QQuickItem*(QQuickItem*)> connect = [&](QQuickItem* item) -> QQuickItem* {
+            if (item->inherits("QQuickAbstractButton") && item->property("text").toString() == "Connect") return item;
+            for (auto* child : item->childItems())
+                if (auto* found = connect(child)) return found;
+            return nullptr;
+        };
+        const auto connectOn = [&] { auto* button = connect(popup); return button && button->isEnabled(); };
+        const auto message = [&] { return namedItem(popup, "assistant.connection.hostMessage")->isVisible(); };
+        // The Enterprise hint shows whenever the invalid-host message does not, never with it.
+        auto* hint = namedItem(popup, "assistant.connection.hostHint");
+        QVERIFY(hint);
+        QCOMPARE(hint->property("text").toString(),
+                 QString("For GitHub Enterprise Cloud, enter your host, such as name.ghe.com. Leave empty for github.com."));
+        const auto hintOnly = [&] { return hint->isVisible() && !message(); };
+        const auto seen = [&] {
+            auto* button = connect(popup);
+            return QStringLiteral("button %1 enabled %2, host '%3' shown %4, message %5, state %6, error %7")
+                .arg(button ? "found" : "missing").arg(button && button->isEnabled()).arg(host->property("text").toString())
+                .arg(host->isVisible()).arg(message()).arg(assistant->state(), assistant->lastError());
+        };
+        QTRY_VERIFY2(connectOn() && hintOnly(), "Connect is on for github.com, the empty field, under the hint");
+        // The account table closes as the dialog opens; typing starts once it has gone.
+        QTRY_VERIFY2(!namedItem(window->contentItem(), "assistant.addAccount") ||
+                         !namedItem(window->contentItem(), "assistant.addAccount")->isVisible(), "The account table closes");
+        // The dialog takes the focus once it has opened, so the field takes it after that.
+        QObject* dialog = nullptr;
+        for (auto* candidate : root->findChildren<QObject*>())
+            if (candidate->inherits("QQuickPopup") && candidate->property("visible").toBool() &&
+                candidate->property("title").toString() == "Connect assistant")
+                dialog = candidate;
+        QVERIFY(dialog);
+        QTRY_VERIFY2(dialog->property("opened").toBool(), "The dialog opens");
+        // Each key goes to the field: offscreen, the panel can take the focus back between keys.
+        const auto focusHost = [&] {
+            host->forceActiveFocus();
+            QVERIFY(host->hasActiveFocus());
+        };
+        const auto typeKeys = [&](const char* keys) {
+            for (const auto* key = keys; *key; ++key) {
+                focusHost();
+                QTest::keyClick(window, *key);
+            }
+        };
+        typeKeys("ess.ghe");
+        QTRY_VERIFY2(!connectOn() && message() && !hint->isVisible(), "A partial host turns Connect off and says what to enter");
+        typeKeys(".com");
+        QTRY_VERIFY2(connectOn() && hintOnly(), qPrintable("A typed .ghe.com host turns Connect on: " + seen()));
+        focusHost();
+        QTest::keySequence(window, QKeySequence::SelectAll);
+        focusHost();
+        QTest::keyClick(window, Qt::Key_Backspace);
+        QCOMPARE(host->property("text").toString(), QString());
+        QTRY_VERIFY2(connectOn() && hintOnly(), "An emptied field turns Connect on again, for github.com");
+        QGuiApplication::clipboard()->setText("ess.ghe.com");
+        focusHost();
+        QTest::keySequence(window, QKeySequence::Paste);
+        QCOMPARE(host->property("text").toString(), QString("ess.ghe.com"));
+        QTRY_VERIFY2(connectOn() && hintOnly(), "A pasted .ghe.com host turns Connect on");
     }
 #endif
     void fallbackReturnsToShownInsideABatchedTool() {
@@ -3223,7 +3594,7 @@ int main(int argc, char** argv) {
         }
 #endif
         AssistantUiTests tests;
-        QTEST_SET_MAIN_SOURCE_PATH
+        QTEST_SET_MAIN_SOURCE_PATH  // cppcheck-suppress unknownMacro ; Qt Test's own macro
         return QTest::qExec(&tests, argc, argv);
     } catch (const std::exception& error) {
         qCritical("assistant UI tests stopped: %s", error.what());

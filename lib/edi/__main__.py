@@ -4,6 +4,7 @@
     python -m edi fit <project-dir> [--dry] [--verbosity ...] [--report ...] [--stream]
     python -m edi calc <project-dir> [--dry] [--verbosity ...] [--report machine|human]
     python -m edi undo <project-dir> [--dry] [--verbosity ...] [--report machine|human]
+    python -m edi magnetic {peaks,find-k,groups,add} ...
     python -m edi report <project-dir> [--check] [--output PATH] [--offline|--online]
                          [--x-axis ...] [--correlation-threshold X]
                          [--exclude KEY ... | --include-all]
@@ -60,8 +61,32 @@ _VERBOSITY = {
 }
 
 
-def _add_download_commands(subcommands: argparse._SubParsersAction) -> None:
-    """diffraction-lib's download commands and options, over EasyDiffraction's collection."""
+def _add_collection_commands(subcommands: argparse._SubParsersAction) -> None:
+    """The data collection and the download commands that use it."""
+    collection = subcommands.add_parser(
+        'collection',
+        help="list, find or fetch entries of EasyDiffraction's data collection (edi ADR-0068)",
+    )
+    collection.add_argument(
+        '--source',
+        metavar='URL_OR_FOLDER',
+        default=None,
+        help='the collection: a base URL or a folder holding index.json (default: '
+        "EDI_COLLECTION, else EasyDiffraction's collection on GitHub)",
+    )
+    actions = collection.add_subparsers(dest='action', required=True)
+    listing = actions.add_parser('list', help='list the entries, one line each')
+    listing.add_argument(
+        '--kind', choices=('structure', 'experiment', 'data', 'project'), default=None
+    )
+    finding = actions.add_parser('find', help='print one entry as JSON')
+    finding.add_argument('id')
+    fetching = actions.add_parser('fetch', help="copy or download an entry's file into a folder")
+    fetching.add_argument('id')
+    fetching.add_argument(
+        '--into', metavar='DIR', default='.', help='the folder to write into (default: .)'
+    )
+
     source_help = (
         "a collection's base URL or folder (default: EDI_COLLECTION, else EasyDiffraction's)"
     )
@@ -131,6 +156,13 @@ def _thread_count(value: str) -> int:
     return 0 if value == 'auto' else _positive_count(value)
 
 
+def _magnetic_index(value: str) -> int:
+    index = int(value)
+    if not 0 <= index <= sys.maxsize:
+        raise argparse.ArgumentTypeError('enter a non-negative row index')
+    return index
+
+
 def _add_performance_options(fit: argparse.ArgumentParser, calc: argparse.ArgumentParser) -> None:
     for parser in (fit, calc):
         parser.add_argument(
@@ -148,6 +180,54 @@ def _add_performance_options(fit: argparse.ArgumentParser, calc: argparse.Argume
         help='scan files fitted together (default: 1); each uses one thread and in a sequential '
         "scan each group starts from the preceding group's result",
     )
+    fit.add_argument(
+        '--cores',
+        type=_thread_count,
+        default=None,
+        metavar='auto|N',
+        help="cores for fitting, spent as the fitting mode needs them, as the app's Cores for "
+        'fitting does (auto: every core); given, it replaces --threads and --parallel-fits',
+    )
+
+
+def _add_magnetic_commands(subcommands: argparse._SubParsersAction) -> None:
+    magnetic = subcommands.add_parser('magnetic', help='find k and analyse magnetic symmetry')
+    actions = magnetic.add_subparsers(dest='action', required=True)
+    peaks = actions.add_parser('peaks', help='show the suggested marks on a powder pattern')
+    selection = peaks.add_mutually_exclusive_group()
+    selection.add_argument('--all', action='store_true', help='show every mark candidate')
+    selection.add_argument(
+        '--unexplained', action='store_true', help='show residual peaks, strongest first'
+    )
+    find_k = actions.add_parser('find-k', help='rank propagation vectors for marked peaks')
+    find_k.add_argument(
+        '--peak',
+        type=_magnetic_index,
+        action='append',
+        metavar='INDEX',
+        help='select a zero-based index from peaks --all, repeat for each mark',
+    )
+    find_k.add_argument('--limit', type=_positive_count, help='show only the first N ranks')
+    groups = actions.add_parser('groups', help='list the nodes and edges of the subgroup graph')
+    groups.add_argument('--maximal', action='store_true', help='show only level 1 candidates')
+    groups.add_argument('--moments', action='store_true', help='show allowed moment components')
+    add = actions.add_parser('add', help='add one or more graph candidates to a project')
+    add.add_argument(
+        '--node', type=_magnetic_index, action='append', required=True, help='graph node index'
+    )
+    add.add_argument('--zero-moments', action='store_true', help='start every moment at zero')
+    add.add_argument('--output', type=Path, help='save to this new project directory')
+    for action in (peaks, find_k, groups, add):
+        action.add_argument('project', help='project directory or .zip archive')
+        action.add_argument('--parent', required=True, help='name of the crystal structure')
+    for action in (peaks, find_k):
+        action.add_argument('--experiment', required=True, help='name of the powder experiment')
+    for action in (groups, add):
+        action.add_argument('--k', required=True, help='propagation vector, for example 0,0,0')
+        action.add_argument('--site', action='append', help='magnetic site ID, repeat to select')
+        action.add_argument(
+            '--include-zero', action='store_true', help='include groups that allow no moment'
+        )
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -278,30 +358,8 @@ def build_parser() -> argparse.ArgumentParser:
         help="which channel to print: 'machine' (the default) is the versioned key=value record "
         "byte-comparable with `crysta undo`; 'human' is the readable view",
     )
-    collection = subcommands.add_parser(
-        'collection',
-        help="list, find or fetch entries of EasyDiffraction's data collection (edi ADR-0068)",
-    )
-    collection.add_argument(
-        '--source',
-        metavar='URL_OR_FOLDER',
-        default=None,
-        help='the collection: a base URL or a folder holding index.json (default: '
-        "EDI_COLLECTION, else EasyDiffraction's collection on GitHub)",
-    )
-    actions = collection.add_subparsers(dest='action', required=True)
-    listing = actions.add_parser('list', help='list the entries, one line each')
-    listing.add_argument(
-        '--kind', choices=('structure', 'experiment', 'data', 'project'), default=None
-    )
-    finding = actions.add_parser('find', help='print one entry as JSON')
-    finding.add_argument('id')
-    fetching = actions.add_parser('fetch', help="copy or download an entry's file into a folder")
-    fetching.add_argument('id')
-    fetching.add_argument(
-        '--into', metavar='DIR', default='.', help='the folder to write into (default: .)'
-    )
-    _add_download_commands(subcommands)
+    _add_collection_commands(subcommands)
+    _add_magnetic_commands(subcommands)
     report = subcommands.add_parser(
         'report',
         help="save a project's report into its reports folder, as the app's Save report does",
@@ -386,12 +444,12 @@ def run_fit(args: argparse.Namespace) -> int:
     # and
     # `_dry_run_into` makes the disposable directory the project's path, where crysta's driver
     # writes the results (seeding them from the loaded project's committed rows, so a dry run
-    # resumes exactly as a real one would). A single or joint fit writes nothing while it runs,
-    # and the save below is skipped under --dry. The reports carry numbers and status, never
-    # paths; the human header's project name is taken from the original argument.
+    # resumes exactly as a real one would). Every dry fit runs there, so whatever a fit writes
+    # lands there, and the save below is skipped under --dry. The reports carry numbers and
+    # status, never paths; the human header's project name is taken from the original argument.
     with contextlib.ExitStack() as stack:
         project = _open(args)
-        if args.dry and _is_scan(project):
+        if args.dry:
             project._dry_run_into(
                 stack.enter_context(tempfile.TemporaryDirectory(prefix='edi-dry-'))
             )
@@ -562,7 +620,9 @@ def human_fit(
         # `measured_completed`.
         # Prose note: this function must not contain the scan line's format literals — the core
         # owns every one of them — so the groups are described here by name, never quoted.
-        state = {'total': None, 'elapsed': 0.0}
+        # `measured` counts the rows this run fitted: a repeat replaces earlier rows, so the
+        # tally's count alone does not tell them apart.
+        state = {'total': None, 'elapsed': 0.0, 'measured': 0}
         tally = _ScanTally()
         prior = [0]
         previous = [0.0]
@@ -617,10 +677,9 @@ def human_fit(
 
         def on_file_complete(record: object) -> None:
             tally.add(record)
+            state['measured'] += 1
             state['elapsed'] = clock() - started
-            _emit_progress(
-                _row(record.reduced_chi_square, record.file_name, tally.completed - prior[0])
-            )
+            _emit_progress(_row(record.reduced_chi_square, record.file_name, state['measured']))
 
         def on_scan_iteration(record: object) -> None:
             sys.stdout.write(edi.iteration_line(record, previous[0], variant) + '\n')
@@ -650,9 +709,8 @@ def human_fit(
         # from what the earlier runs left; on a terminal it replaces the in-place row whatever
         # the throttle kept back (a partial or cancelled scan included). Its time is the one
         # read at the last completed file, so the count and the time describe the same moment.
-        if tally.completed == prior[0] or tty:
-            measured = tally.completed - prior[0]
-            final = _row(tally.last_chi2, tally.last_file, measured, final_row=True)
+        if state['measured'] == 0 or tty:
+            final = _row(tally.last_chi2, tally.last_file, state['measured'], final_row=True)
             sys.stdout.write(final + '\n')
         skipped = _skipped_line(project)
         if skipped:
@@ -694,13 +752,15 @@ def _skipped_line(project: edi.Project) -> str:
 
 
 class _ScanTally:
-    """The scan-wide aggregates, folded one committed row at a time.
+    """The scan-wide aggregates, folded one committed row at a time, one row per file.
 
-    Constant work per row, so a scan's progress costs the same at file 5 000 as at file 1.
+    A file's new row replaces its earlier one: a repeat fit's preamble carries the previous
+    rows and its callbacks the replacements, and each file counts once. Constant work per new
+    row, so a scan's progress costs the same at file 5 000 as at file 1.
     """
 
     def __init__(self) -> None:
-        self.completed = 0
+        self.rows: dict[str, tuple[float, bool]] = {}
         self.ok = 0
         self.chi2_min = float('nan')
         self.chi2_max = float('nan')
@@ -709,17 +769,29 @@ class _ScanTally:
         self.last_file = ''
 
     @property
+    def completed(self) -> int:
+        return len(self.rows)
+
+    @property
     def failed(self) -> int:
         return self.completed - self.ok
 
     def add(self, record: object) -> None:
         chi = record.reduced_chi_square
-        if not math.isnan(chi):  # a refused file has none
+        name = getattr(record, 'file_name', '')
+        earlier = self.rows.pop(name, None)
+        if earlier is not None:
+            self.ok -= 1 if earlier[1] else 0
+        self.rows[name] = (chi, bool(record.converged))
+        self.ok += 1 if record.converged else 0
+        if earlier is not None and earlier[0] in {self.chi2_min, self.chi2_max}:
+            values = [value for value, _ in self.rows.values() if not math.isnan(value)]
+            self.chi2_min = min(values, default=float('nan'))
+            self.chi2_max = max(values, default=float('nan'))
+        elif not math.isnan(chi):  # a refused file has none
             self.chi2_min = chi if math.isnan(self.chi2_min) else min(self.chi2_min, chi)
             self.chi2_max = chi if math.isnan(self.chi2_max) else max(self.chi2_max, chi)
-        self.completed += 1
-        self.ok += 1 if record.converged else 0
-        self.last_chi2, self.last_file = chi, getattr(record, 'file_name', '')
+        self.last_chi2, self.last_file = chi, name
 
 
 def _stream_single_fit(project: edi.Project, verbosity, project_name: str) -> int:
@@ -803,6 +875,91 @@ def _open(args: argparse.Namespace) -> edi.Project:
 def run_export(args: argparse.Namespace) -> int:
     """Write the project's folder as one .zip archive, the same archive every surface writes."""
     edi.Project.load(args.project).export_zip(args.output)
+    return 0
+
+
+def run_magnetic(args: argparse.Namespace) -> int:
+    """Run the same peak detection, ranking and magnetic group analysis as the app."""
+    project = edi.Project.load(args.project)
+    if args.action in {'peaks', 'find-k'}:
+        _native._prepare_magnetic_bank(
+            project, args.experiment, args.parent, args.action == 'peaks' and args.unexplained
+        )
+        if args.action == 'peaks':
+            return _print_magnetic_peaks(project, args)
+        rows = edi.magnetic_k_search(project, args.experiment, args.parent, args.peak)
+        print('Rank\tk\tLabel\tIndexed\tParent cells\tWorst misfit\tVerdict\tPeak roles')
+        for rank, row in enumerate(rows[: args.limit], 1):
+            roles = ', '.join(role or 'unindexed' for role in row['roles'])
+            print(
+                f'{rank}\t{row["k"]}\t{row["label"]}\t{row["explained"]}\t'
+                f'{row["parent_cells"]}\t{row["worst_misfit"]:.2f}\t{row["verdict"]}\t{roles}'
+            )
+        return 0
+
+    graph = edi.magnetic_candidate_graph(
+        project, args.parent, args.k, args.site, args.include_zero
+    )
+    if args.action == 'groups':
+        return _print_magnetic_groups(graph, args)
+    if args.output is None and Path(args.project).suffix.lower() == '.zip':
+        raise ValueError('give --output DIR to add candidates to a copy of an archive')
+    if args.output is not None and (args.output.exists() or args.output.is_symlink()):
+        raise ValueError(f'output path already exists: {args.output}')
+    result = edi.add_magnetic_candidates(
+        project, args.parent, graph, args.node, not args.zero_moments
+    )
+    if args.output is None:
+        project.save()
+    else:
+        project.save_as(args.output)
+    for name in result['added']:
+        print(f'Added {name}')
+    for name in result['without_intensity']:
+        print(f'{name}: no magnetic intensity at the measured reflections', file=sys.stderr)
+    return 0
+
+
+def _print_magnetic_peaks(project: edi.Project, args: argparse.Namespace) -> int:
+    if args.unexplained:
+        rows = edi.magnetic_unexplained_peaks(project, args.experiment, args.parent)
+    else:
+        rows = edi.magnetic_mark_candidates(project, args.experiment, args.parent)
+        if not args.all:
+            rows = [row for row in rows if row['suggested']]
+    data = project.experiments[args.experiment].data
+    axis = '2θ (deg)' if isinstance(data, edi.PdCwlData) else 'TOF (μs)'
+    print(f'Index\t{axis}\td (Å)\tSignificance\tSuggested')
+    for row in rows:
+        mark = 'yes' if row['suggested'] else 'no'
+        print(f'{row["index"]}\t{row["x"]:.4f}\t{row["d"]:.4f}\t{row["significance"]:.2f}\t{mark}')
+    return 0
+
+
+def _print_magnetic_groups(graph: edi.MagneticCandidateGraph, args: argparse.Namespace) -> int:
+    print(f'Magnetic cell {graph.cell} ({graph.parent_cells} parent cells)')
+    print(f'Magnetic sites {", ".join(graph.sites)}')
+    if graph.parent['bns']:
+        print(f'Grey parent {graph.parent["bns"]} {graph.parent["name"]}')
+    header = 'Node\tBNS\tName\tType\tLevel\tEmbedding\tNet moment\tSubgroups'
+    print(f'{header}\tAllowed components' if args.moments else header)
+    for index, row in enumerate(graph.nodes):
+        if args.maximal and row['level'] != 1:
+            continue
+        edges = ','.join(str(node) for node in row['subgroups'])
+        net = 'yes' if row['net_moment'] else 'no'
+        line = (
+            f'{index}\t{row["bns"]}\t{row["name"]}\t{row["type"]}\t{row["level"]}\t'
+            f'{row["embedding"]}\t{net}\t{edges}'
+        )
+        if args.moments:
+            moments = (
+                edi.magnetic_candidate_moments(graph, index)
+                if row['moment_allowed'] and row['bns']
+                else ''
+            )
+            line += f'\t{moments}'
+        print(line)
     return 0
 
 
@@ -1044,8 +1201,15 @@ def main(argv: list[str] | None = None) -> int:
     if args.command in {'fit', 'calc'}:
         _native._set_engine_threads(args.threads)
         _native._set_scan_workers(getattr(args, 'parallel_fits', 1))
+        if getattr(args, 'cores', None) is not None:
+            _native._set_cores_for_fitting(args.cores)
     # The commands without a fit record: an error is one stderr line beside the non-zero exit.
-    plain = {'report': run_report, 'export': run_export, 'collection': run_collection}
+    plain = {
+        'report': run_report,
+        'export': run_export,
+        'collection': run_collection,
+        'magnetic': run_magnetic,
+    }
     plain.update(
         dict.fromkeys(
             (

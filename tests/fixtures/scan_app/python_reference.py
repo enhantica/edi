@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import importlib
 import json
+import math
 import os
 import sys
 from pathlib import Path
@@ -14,6 +15,7 @@ parser.add_argument('project', type=Path)
 parser.add_argument('sha')
 parser.add_argument('--sdk-digest', required=True)
 parser.add_argument('--cache', type=Path)
+parser.add_argument('--terminal-rwp', action='store_true')
 args = parser.parse_args()
 sys.path.insert(0, str(args.package))
 crysta = importlib.import_module('crysta')
@@ -26,16 +28,14 @@ inputs = {
     for path in sorted(args.project.rglob('*'))
     if path.is_file() and not (path.parent.name == 'analysis' and path.name.startswith('results'))
 }
-key = hashlib.sha256(
-    json.dumps(
-        [
-            inputs,
-            args.sdk_digest,
-            hashlib.sha256(Path(crysta._crysta.__file__).read_bytes()).hexdigest(),
-        ],
-        sort_keys=True,
-    ).encode()
-).hexdigest()
+key_components = [
+    inputs,
+    args.sdk_digest,
+    hashlib.sha256(Path(crysta._crysta.__file__).read_bytes()).hexdigest(),
+]
+if args.terminal_rwp:
+    key_components.append('terminal-rwp')
+key = hashlib.sha256(json.dumps(key_components, sort_keys=True).encode()).hexdigest()
 cached = args.cache / (key + '.json') if args.cache else None
 if cached and cached.exists():
     record = json.loads(cached.read_text())
@@ -56,12 +56,14 @@ def record(row):
             log.write('Python reference committed ' + str(len(completed)) + '\n')
 
 
-project.fit(on_file_complete=record)
+outcome = project.fit(on_file_complete=record)
 result = {
     'csv': (args.project / 'analysis/results.csv').read_text(),
     'completed': completed,
     'engine_sha': crysta.__build_commit__,
 }
+if args.terminal_rwp:
+    result['terminal_rwp'] = outcome.rwp if math.isfinite(outcome.rwp) else None
 if cached:
     cached.parent.mkdir(parents=True, exist_ok=True)
     content = json.dumps(result, sort_keys=True)

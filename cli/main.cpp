@@ -40,9 +40,11 @@ namespace {
 constexpr std::string_view usage =
     "Usage: edi fit PROJECT [--dry | --output DIRECTORY] "
     "[--verbosity off|compact|full] [--report human|machine] [--log-level error|warning|info|debug] "
-    "[--threads auto|N] [--parallel-fits N]\n"
+    "[--cores auto|N] [--threads auto|N] [--parallel-fits N]\n"
+    "  --cores: cores for fitting, spent as the fitting mode needs them, as the app's Cores for fitting does\n"
+    "    (auto: every core); given, it replaces --threads and --parallel-fits.\n"
     "  --threads: threads per calculation (default: auto).\n"
-    "  --parallel-fits: scan files fitted together (default: 1); each uses one thread.\n"
+    "  --parallel-fits: scan files fitted together (default: the project's parallel fits, else 1).\n"
     "    In a sequential scan, files in a group start from the preceding group's result.\n"
     "       edi export-fullprof PROJECT DIRECTORY [--fixed]\n";
 
@@ -120,7 +122,8 @@ void fit(const std::string& source, const std::string& output, bool dry,
     } scratch, unpacked{from_archive ? project.scan_data_root : std::string{}};
     // Independent without a declared scan fits each experiment alone, never a scan (ADR-0081).
     const bool scan = edi::fits_a_scan(project);
-    if (scan && dry) {
+    // A dry run writes into a scratch folder whatever its fit writes.
+    if (dry) {
         scratch.path = edi::fresh_archive_directory("cli-dry");
         if (!project.path.empty()) project.scan_data_root = project.path;
         project.path = scratch.path;
@@ -207,6 +210,8 @@ void fit(const std::string& source, const std::string& output, bool dry,
         };
     }
 
+    const std::string kind = edi::fit_kind(project);
+    edi::apply_cores_for_mode(kind);  // only when --cores was given
     const auto result = [&] {
         if (project.fitting_mode == "sequential") {
             return project.fit_sequential(on_iteration, {}, on_scan_start, on_file_complete);
@@ -214,10 +219,13 @@ void fit(const std::string& source, const std::string& output, bool dry,
         if (project.fitting_mode == "independent" && !project.sequential_fit.declared()) {
             return project.fit_independent(on_iteration, on_start);  // each experiment alone (ADR-0081)
         }
+        if (kind == "parametric") {
+            return project.fit_parametric(on_iteration, {}, on_scan_start, on_file_complete);
+        }
         if (project.fitting_mode == "independent") {
             return project.fit_independent(on_iteration, {}, on_scan_start, on_file_complete);
         }
-        if (project.fitting_mode == "joint") return project.fit_joint(on_iteration, on_start);
+        if (kind == "joint") return project.fit_joint(on_iteration, on_start);
         return project.fit(on_iteration, on_start);
     }();
     if (!dry) edi::save_project_as(project, project.path);
@@ -325,6 +333,7 @@ int main(int argc, char** argv) {
     auto verbosity = edi::VerbosityEnum::COMPACT;
     int threads = 0;
     int parallel_fits = 1;
+    std::optional<int> cores;
     try {
         if (argc < 3 || std::string_view(argv[1]) != "fit") {
             throw std::invalid_argument("expected a fit or download command");
@@ -332,7 +341,8 @@ int main(int argc, char** argv) {
         for (int i = 2; i < argc; ++i) {
             std::string_view argument = argv[i];
             std::optional<std::string_view> inline_value;
-            if (argument.starts_with("--threads=") || argument.starts_with("--parallel-fits=")) {
+            if (argument.starts_with("--threads=") || argument.starts_with("--parallel-fits=") ||
+                argument.starts_with("--cores=")) {
                 const auto separator = argument.find('=');
                 inline_value = argument.substr(separator + 1);
                 argument = argument.substr(0, separator);
@@ -340,7 +350,7 @@ int main(int argc, char** argv) {
             if (argument == "--dry") {
                 dry = true;
             } else if (argument == "--output" || argument == "--verbosity" || argument == "--report" ||
-                       argument == "--threads" || argument == "--parallel-fits") {
+                       argument == "--threads" || argument == "--parallel-fits" || argument == "--cores") {
                 if (!inline_value) {
                     ++i;
                     if (i == argc || std::string_view(argv[i]).starts_with("--")) {
@@ -348,7 +358,9 @@ int main(int argc, char** argv) {
                     }
                 }
                 const std::string_view value = inline_value ? *inline_value : argv[i];
-                if (argument == "--threads") {
+                if (argument == "--cores") {
+                    cores = value == "auto" ? 0 : positive_count(value, argument);
+                } else if (argument == "--threads") {
                     threads = value == "auto" ? 0 : positive_count(value, argument);
                 } else if (argument == "--parallel-fits") {
                     parallel_fits = positive_count(value, argument);
@@ -381,6 +393,7 @@ int main(int argc, char** argv) {
     try {
         edi::set_engine_threads(threads);
         edi::set_scan_workers(parallel_fits);
+        if (cores) edi::set_cores_for_fitting(*cores);
         fit(source, output, dry, verbosity, machine);
     } catch (const std::exception& error) {
         std::cerr << "edi fit: " << error.what() << '\n';

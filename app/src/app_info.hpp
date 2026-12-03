@@ -11,6 +11,8 @@
 #include <QObject>
 #include <QPointer>
 #include <QPoint>
+#include <QQuickItem>
+#include <QRectF>
 #include <QString>
 #include <QList>
 #include <QStringList>
@@ -54,6 +56,12 @@ struct ChangeDay {
     QString version{};
 };
 
+struct TutorialPattern {
+    int points = 0;
+    double peakAngle = 0.0;
+    double peakIntensity = 0.0;
+};
+
 // One written step of a tutorial (ADR-0064): what to do, on which page, the control it names and what should follow,
 // and optionally the control that leads to it (`via`, such as a sidebar tab), pointed at while it is not on screen, and
 // the condition that lets Next go on (`check`, TutorialPanel.holds).
@@ -88,6 +96,14 @@ struct TutorialStep {
     // "introduction" for the step every tutorial opens with (app/tutorials/introduction.json), empty for the others.
     // The panel and the replay tell it by this, never by its text.
     Q_PROPERTY(QString kind MEMBER kind CONSTANT)
+    // The main view's tab the step's control is on ("mainArea.tab.correlations"): opened first, as `tab` opens a
+    // sidebar tab, so a step can point at a chart rather than at its tab.
+    Q_PROPERTY(QString mainTab MEMBER mainTab CONSTANT)
+    // Other controls or charts the step asks the learner to read or use (their object names): the callout leaves them
+    // clear, as it does the control it points at.
+    Q_PROPERTY(QStringList reads MEMBER reads CONSTANT)
+    // For a step about a text view: the first line holding this text is scrolled into view as the step shows.
+    Q_PROPERTY(QString showText MEMBER showText CONSTANT)
 
    public:
     QString text;
@@ -107,7 +123,11 @@ struct TutorialStep {
     QStringList expectSites{};
     double expectChi2 = -1;
     double expectChi2Tolerance = 0.01;
+    TutorialPattern expectPattern{};
     QString kind{};
+    QString mainTab{};
+    QStringList reads{};
+    QString showText{};
 };
 
 // A built-in tutorial, as app/tutorials/manifest.json gives it (ADR-0064).
@@ -150,6 +170,9 @@ class ApplicationInfo : public QObject {
     QML_ELEMENT
     QML_SINGLETON
     Q_PROPERTY(QString name READ name CONSTANT)
+    // The system asks for reduced motion (macOS Reduce motion, Windows animations off, GNOME animations off, a
+    // browser's prefers-reduced-motion): attention animations only appear, without moving. Read once at start.
+    Q_PROPERTY(bool reducedMotion READ reducedMotion CONSTANT)
     Q_PROPERTY(QString namePrefixForLogo READ namePrefixForLogo CONSTANT)
     Q_PROPERTY(QString nameSuffixForLogo READ nameSuffixForLogo CONSTANT)
     Q_PROPERTY(QString version READ version CONSTANT)
@@ -183,6 +206,7 @@ class ApplicationInfo : public QObject {
     // (a browser without WebAssembly threads cannot), and the largest count it offers.
     Q_PROPERTY(bool engineThreadsSelectable READ engineThreadsSelectable CONSTANT)
     Q_PROPERTY(int engineThreadsMaximum READ engineThreadsMaximum CONSTANT)
+    Q_PROPERTY(int engineThreadsAuto READ engineThreadsAuto CONSTANT)
     // The most scan files fitted at once: the cores the platform reports.
     Q_PROPERTY(int scanWorkersMaximum READ scanWorkersMaximum CONSTANT)
     Q_PROPERTY(bool assistantAvailable READ assistantAvailable CONSTANT)
@@ -465,7 +489,6 @@ class ApplicationInfo : public QObject {
     Q_INVOKABLE void parameterCellRefit() const;
     Q_INVOKABLE void parameterFieldRefit() const;
     Q_INVOKABLE void textCellRefit() const;
-    Q_INVOKABLE QJSValue parameterCellScaledPixelSize() const;
     /// Remaining form, picker, preference and shared view procedures on the current QML engine.
     Q_INVOKABLE void loadFormFiles(bool experiments) const;
     Q_INVOKABLE bool chooseStructureFile() const;
@@ -652,6 +675,10 @@ class ApplicationInfo : public QObject {
     // the whole column, so a page of n groups made n² reads as it was built. A binding reads sidebarRevision first, so
     // it is evaluated again at each such change (SideBarGroups).
     Q_INVOKABLE bool sidebarEdgeCached(QObject* group, bool last) const;
+    // Whether a sidebar group sits on its page's Main tab (under the loader named sideBar.content.basic).
+    Q_INVOKABLE bool sidebarInMainTab(QObject* group) const;
+    // Whether an item sits on its page's Info tab (under the loader named sideBar.content.info).
+    Q_INVOKABLE bool sidebarInInfoTab(QObject* item) const;
     int sidebarRevision() const { return sidebar_revision_; }
     Q_INVOKABLE QJSValue sidebarShownGroups(const QJSValue& group) const;
     Q_INVOKABLE void statusItemActionChanged(QObject* control, QObject* accessible, bool live) const;
@@ -750,6 +777,10 @@ class ApplicationInfo : public QObject {
     Q_INVOKABLE QJSValue chartNiceStep(const QJSValue& span, const QJSValue& count) const;
     Q_INVOKABLE QJSValue chartGridShares(const QJSValue& axis) const;
     Q_INVOKABLE QJSValue chartCoordinate(const QJSValue& position, bool vertical) const;
+    // Whether a chart's plotted data are drawn under `rect` (window coordinates): the lines of every shown series of
+    // each graph inside `chart` (an area by its two edges) and the points of each measured layer. A tutorial callout
+    // over a chart sits only where this is false.
+    Q_INVOKABLE bool plottedUnder(QQuickItem* chart, const QRectF& rect) const;
     Q_INVOKABLE QJSValue evolutionMeasuredStyle() const;
     Q_INVOKABLE QJSValue evolutionReportRange() const;
     Q_INVOKABLE QJSValue evolutionXEntries(bool closed) const;
@@ -975,6 +1006,7 @@ class ApplicationInfo : public QObject {
     /// Read on the owning QObject thread. Browser builds remain unavailable.
     bool assistantAvailable() const;
     bool assistantBuilt() const;
+    bool reducedMotion() const;
     /// Localized desktop-only explanation, or empty when available. No network access.
     QString assistantUnavailableReason() const;
     QStringList assistantPublicProviders() const;
@@ -988,9 +1020,15 @@ class ApplicationInfo : public QObject {
     // What's new, newest first: numbered releases, or the dated changelog for legacy builds.
     Q_INVOKABLE QList<ChangeDay> changes() const;
     bool engineThreadsSelectable() const;
-    // Twice the cores the platform reports, at least 16 and at most 64: a browser may report fewer cores
-    // than the machine has (Brave reports 4 of an M2's 12), so a larger count can still be tried.
+    // The cores this process can run on: the menu's "All", and the most any count is run with.
     int engineThreadsMaximum() const;
+    // The count Auto resolves to (edi::auto_cores).
+    int engineThreadsAuto() const;
+    // The Cores for fitting menu on a machine of `cores` (the owner, 2026-11-29): Auto (0), the powers of two below
+    // `cores`, then `cores` itself; a `saved` count outside that list, up to `cores`, joins it in order.
+    Q_INVOKABLE QList<int> engineThreadsChoices(int cores, int saved) const;
+    // Their labels: "Auto · <autoCount>", the counts, and "All · <cores>".
+    Q_INVOKABLE QStringList engineThreadsLabels(int cores, int autoCount, int saved) const;
     // Sets the engine's thread count for every fill: 0 for Auto, else that many threads.
     Q_INVOKABLE void setEngineThreads(int count) const;
     int scanWorkersMaximum() const;
@@ -1112,6 +1150,8 @@ class ApplicationInfo : public QObject {
     // settings, --test-observer) nor with EDI_HOME_INTRO=0; EDI_HOME_INTRO=1 allows them anyway.
     Q_PROPERTY(bool homeIntroAllowed READ homeIntroAllowed CONSTANT)
     bool homeIntroAllowed() const;
+    /// Return the current Copenhagen day as month * 100 + day, or zero when unavailable.
+    Q_INVOKABLE int copenhagenCalendarDay() const;
     // Whether the window draws the app bar under the system title bar (macOS and Windows only): not in a demo, test or
     // observed run, whose images keep the system title bar, nor with EDI_MERGED_TITLE_BAR=0; =1 merges it anyway.
     Q_PROPERTY(bool mergedTitleBar READ mergedTitleBar CONSTANT)
@@ -1120,6 +1160,9 @@ class ApplicationInfo : public QObject {
     // storage; Preferences' Intro animation reads and writes that same value there. Elsewhere: on, nothing kept.
     Q_INVOKABLE bool introAnimationStored() const;
     Q_INVOKABLE void storeIntroAnimation(bool on) const;
+    // In the browser, where Home's wordmark lies from the window's centre, in CSS pixels, for the start page's intro to
+    // land in (app/web/intro.js). Elsewhere: nothing kept.
+    Q_INVOKABLE void storeHomeWordmark(qreal x, qreal y, qreal markDiameter) const;
     // At most twice a second while the user moves, clicks, scrolls or types anywhere in the app: the Home page's idle
     // spin waits for a pause in these.
     Q_SIGNAL void userInput();

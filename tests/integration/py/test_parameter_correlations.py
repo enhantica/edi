@@ -82,7 +82,8 @@ def check_pairs(text, count):
 
 @pytest.mark.parametrize('count', [1, 2, 3])
 def test_polynomial_fit_stores_external_correlations(tmp_path, count):
-    project = edi.Project.load(FIXTURE / f'polynomial-{count}')
+    source = FIXTURE / f'polynomial-{count}'
+    project = edi.Project.load(shutil.copytree(source, tmp_path / 'project'))
     assert len(project.free_parameters) == count, (
         'The shared polynomial example must expose the requested free set'
     )
@@ -91,8 +92,9 @@ def test_polynomial_fit_stores_external_correlations(tmp_path, count):
 
 
 @pytest.mark.parametrize('count', [1, 2, 3])
-def test_python_fit_result_exposes_external_correlations(count):
-    project = edi.Project.load(FIXTURE / f'polynomial-{count}')
+def test_python_fit_result_exposes_external_correlations(tmp_path, count):
+    source = FIXTURE / f'polynomial-{count}'
+    project = edi.Project.load(shutil.copytree(source, tmp_path / 'project'))
     result = project.analysis.fit()
     assert hasattr(result, 'correlations'), (
         'The returned Python fit result must expose its parameter correlations'
@@ -180,7 +182,7 @@ def test_unfitted_analysis_stays_byte_identical(tmp_path):
 
 
 def test_fixed_parameter_preserves_history_and_refit_replaces_pairs(tmp_path):
-    project = edi.Project.load(FIXTURE / 'polynomial-3')
+    project = edi.Project.load(shutil.copytree(FIXTURE / 'polynomial-3', tmp_path / 'project'))
     project.analysis.fit()
     check_pairs(saved_analysis(project, tmp_path / 'first'), 3)
     project.experiment.background_terms[2].coef.free = False

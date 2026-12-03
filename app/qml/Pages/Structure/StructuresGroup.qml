@@ -44,10 +44,23 @@ SideBarGroup {
             readonly property string atomBased: qsTr("Atom-based")
             // After Type, Crystal or Magnetic for an atom-based structure (edi ADR-0078; the owner, 2026-11-18).
             readonly property var kinds: [qsTr("Crystal"), qsTr("Magnetic")]
+            // The calculation methods crysta offers, by their dictionary names.
+            readonly property var methods: ["rietveld", "le_bail", "pawley"].map(token => Session.optionLabel("structure.calc_method", token))
+            // A selector column as wide as its widest option and the arrow, so a choice never crops or moves it (as
+            // the ADP type column; ADR-0103: a number kind is a selector sized from its options).
+            function selectorWidth(options: var): real {
+                return Math.ceil(Math.max(0, ...options.map(option => selectorMetrics.advanceWidth(option)))) + EaStyle.Sizes.fontPixelSize * 2.5;
+            }
+            FontMetrics {
+                id: selectorMetrics
+                font.family: EaStyle.Fonts.fontFamily
+                font.pixelSize: EaStyle.Sizes.fontPixelSize
+            }
             // Its columns by kind (the shared column model, DataTable.columnKinds; ADR-0103 decision 4).
-            columnKinds: ["index", "mark", "name", "text", "text", "control"]
-            // Widths from column types, not rows (ADR-0103 rule 4): the name, the type and the
-            // kind, all texts.
+            columnKinds: ["index", "mark", "name", "text", selectorWidth(kinds), selectorWidth(methods), "control"]
+            // Widths from column types, not rows (ADR-0103 rule 4): the name and the type are texts, the kind and the
+            // calculation selectors. Every column shows at every width: only the Analysis table drops columns
+            // (ADR-0103 decision 2).
 
             header: EaComponents.ListViewHeader {
                 EaComponents.ListViewLabel {
@@ -72,6 +85,10 @@ SideBarGroup {
                     elide: Text.ElideRight
                     horizontalAlignment: Text.AlignLeft
                     text: qsTr("Structure")
+                }
+                HeaderLabel {
+                    horizontalAlignment: Text.AlignLeft
+                    uid: "structure.calc_method"
                 }
                 EaComponents.ListViewLabel {
                     elide: Text.ElideRight
@@ -149,6 +166,38 @@ SideBarGroup {
                                 structure: structure
                             }) as AppDialog;
                             dialog.open();
+                        }
+                    }
+                }
+                // How the reflection intensities are calculated (edi ADR-0114): crysta's options for the structure.
+                // Where only Rietveld applies (a link to a single crystal or to total scattering) crysta's reason is the
+                // tooltip, and the box is disabled unless the structure is still Le Bail or Pawley: it then shows that
+                // method and offers Rietveld. Switching keeps the atoms; Undo switches back.
+                ComboCell {
+                    SearchableComboBox {
+                        id: calcMethodBox
+
+                        readonly property OptionListModel methods: row.structure ? row.structure.calcMethodOptions : null
+                        readonly property string reason: row.structure ? row.structure.calcMethodReason : ""
+                        readonly property string token: row.structure ? row.structure.calcMethod : ""
+
+                        objectName: `structures.calcMethod.${row.index}`
+                        horizontalAlignment: Text.AlignLeft
+                        inTable: true
+                        anchors.verticalCenter: parent.verticalCenter
+                        model: methods
+                        textRole: "label"
+                        enabled: methods !== null && (reason === "" || token !== "rietveld")
+                        currentIndex: methods && methods.revision >= 0 ? methods.indexOf(token) : -1
+                        ToolTip.text: reason !== "" ? reason : token !== "" ? Session.optionTooltip("structure.calc_method", token) : ""
+                        onActivated: index => {
+                            const structure = row.structure;
+                            const chosen = calcMethodBox.methods ? calcMethodBox.methods.tokenAt(index) : "";
+                            currentIndex = Qt.binding(() => calcMethodBox.methods && calcMethodBox.methods.revision >= 0 ? calcMethodBox.methods.indexOf(calcMethodBox.token) : -1);
+                            if (!structure || chosen === "" || chosen === structure.calcMethod)
+                                return;
+                            if (!structure.setCalcMethod(chosen))
+                                Session.reportRefusal(structure.calcMethodRefusal);
                         }
                     }
                 }

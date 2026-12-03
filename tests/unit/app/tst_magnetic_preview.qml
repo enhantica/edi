@@ -75,7 +75,8 @@ TestCase {
                 const context = page + " " + tier;
                 const shownTier = tier === "basic" ? "Basic" : "Extras";
                 const listed = groups(page, tier).filter(item => item.visible &&
-                    item.shownTier === shownTier && item.objectName === "group." + item.categoryId);
+                    item.shownTier === shownTier && item.objectName === "group." + item.categoryId &&
+                    Ui.inPane(Ui.target(item)));
                 verify(listed.length >= 2, context + " renders multiple dictionary categories");
                 const laidOut = listed.map(item => ({
                     id: item.categoryId, y: item.mapToItem(appWindow.contentItem, 0, 0).y
@@ -87,40 +88,50 @@ TestCase {
                     if (i > 0)
                         verify(laidOut[i].y > laidOut[i - 1].y, context + " gives each category a distinct position");
                 }
-                if (page === "structure" && tier === "extras") {
-                    for (const id of ["geom_bond", "space_group_symop_magn_operation",
-                                      "space_group_symop_magn_centering", "expanded_atom_site_moment"])
-                        verify(actual.includes(id), context + " reaches the category whose order matters: " + id);
+                if (page === "structure" && tier === "extras")
+                    verify(actual.includes("geom"), context + " retains the Bond settings input");
+                // Within each kind the dictionary still supplies the order. The sidebar lists
+                // the crystal inputs before the magnetic inputs.
+                const magnetic = new Set(["space_group_magn", "parent_propagation_vector", "atom_site_moment",
+                    "magnetic_form_factor", "parent_space_group", "space_group_magn_transforms", "atom_type_scat"]);
+                const listedRanks = actual.map(id => Number(magnetic.has(id)));
+                if (page === "structure" && listedRanks.join(",") !== listedRanks.slice().sort().join(","))
+                    differences.push(context + " interleaves crystal and magnetic groups");
+                if (page !== "structure") {
+                    const expected = actual.slice().sort((a, b) => ranks[a] - ranks[b]);
+                    if (actual.join(",") !== expected.join(","))
+                        differences.push(context + " actual [" + actual.join(", ") + "] expected [" + expected.join(", ") + "]");
                 }
-                const expected = actual.slice().sort((a, b) => ranks[a] - ranks[b]);
-                if (actual.join(",") !== expected.join(","))
-                    differences.push(context + " actual [" + actual.join(", ") + "] expected [" + expected.join(", ") + "]");
+
             }
         }
-        compare(differences.length, 0, "All four sidebars use crysta's category order: " + differences.join("; "));
+        compare(differences.length, 0, "Experiment uses the dictionary order and Structure groups crystal before magnetic: " + differences.join("; "));
     }
     function test_extra_groups_are_single_ordered_and_human_readable() {
         Session.closeProject();
         scratch = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/pd-neut-cwl_cosio-d20_2k/project"));
         verify(Session.openProject(scratch), "The published 2.3 K example opens for the Extra sidebar check");
         tryCompare(Session.project, "calculating", false, 15000, "The example's computed Extra groups finish calculating");
-        const shown = groups("structure", "extras").filter(item => item.visible &&
-            (item.shownTier === "Extras" && item.listed));
-        shown.sort((a, b) => a.mapToItem(appWindow.contentItem, 0, 0).y -
-                             b.mapToItem(appWindow.contentItem, 0, 0).y);
-        const titles = shown.map(item => item.title.replace(/\s*\(\d+\)$/, ""));
-        compare(titles, ["Scattering lengths", "Magnetic form factors", "Symmetry operators", "Atoms in the cell",
-                         "Bonds", "Magnetic operators", "Moments in the cell"],
-                "The rendered 2.3 K Extra groups use the approved names and order");
+        const titles = tier => groups("structure", tier)
+            .filter(item => item.visible && item.listed && Ui.inPane(Ui.target(item)))
+            .sort((a, b) => a.mapToItem(appWindow.contentItem, 0, 0).y -
+                            b.mapToItem(appWindow.contentItem, 0, 0).y)
+            .map(item => item.title.replace(/\s*\(\d+\)$/, ""));
+        compare(titles("extras"), ["Scattering lengths", "Bond settings", "Magnetic form factors", "Parent space group"],
+                "The 2.3 K Extra pane lists its crystal and magnetic inputs");
+        compare(titles("info"), ["Symmetry operators", "Atoms in the cell", "Bonds", "Magnetic operators",
+            "Moments in the cell", "Magnetic group symbols"],
+                "The 2.3 K Info pane keeps calculated bonds and magnetic symbols with its other readouts");
+
     }
     function test_magnetic_operators_are_read_only() {
-        const operators = group("space_group_symop_magn_operation", "structure", "extras");
+        const operators = group("space_group_symop_magn_operation", "structure", "info");
         let table = null;
         tryVerify(() => {
             table = Render.descendants(operators).find(item => item.visible && item.count > 1 &&
                 typeof item.itemAtIndex === "function");
             return table !== undefined;
-        }, 3000, "The real Extra table lists the magnetic operators");
+        }, 3000, "The real Info table lists the magnetic operators");
         for (let i = 0; i < table.count; ++i) {
             table.positionViewAtIndex(i, ListView.Contain);
             table.forceLayout();
@@ -1232,6 +1243,44 @@ TestCase {
         verify(bank.linkedStructures.setEnabled(last, true), "Re-enabling the later magnetic phase grows the same chart again");
         tryCompare(Session.project, "calculating", false, 10000, "The restored enabled set publishes its calculation");
         checkVisible(both);
+        chart.destroy();
+    }
+    function test_magnetic_extraction_draws_one_complete_tick_row_data() {
+        return [{tag: "le-bail", token: "le_bail"}, {tag: "pawley", token: "pawley"}];
+    }
+    function test_magnetic_extraction_draws_one_complete_tick_row(data) {
+        const example = "pd-neut-cwl_cosio-d20_2k";
+        const project = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/" + example + "/project"));
+        const reference = Probe.readFile("tests/fixtures/magnetic_pnma/cosio-2k-reference.edi");
+        verify(reference.length > 0 && SettingsProof.write(project, "structures/cosio.edi", reference + "\n_structure.calc_method " + data.token + "\n"),
+               "The extraction test preserves the fixed geometry of the independently enumerated reflections");
+        verify(Session.openProject(project), "The app opens the measured magnetic structure under the requested method");
+        tryCompare(Session.project, "calculating", false, 15000, "The magnetic reflection calculation finishes");
+        const frozen = JSON.parse(Probe.readFile("tests/fixtures/magnetic_pnma/reflection-table.json"))[example];
+        compare(frozen.length, 237, "The fixed CoSiO reference contains 237 indexed reflections");
+        tryCompare(experimentReflectionTable(), "count", frozen.length, 5000, "The extracted reflection table retains all 237 magnetic rows");
+        const chart = pattern.createObject(appWindow.contentItem, {experiment: Session.project.currentExperiment});
+        verify(chart !== null && waitForPolish(chart), "The actual pattern chart lays out its tick viewport");
+        const controller = Probe.objectsWithProperty(chart, "braggLabels")[0];
+        verify(controller, "The chart exposes its live tick presentation");
+        controller.viewRanges = [6, 155, NaN, NaN];
+        tryCompare(controller, "braggRows", 1, 5000, "A magnetic Le Bail or Pawley pattern has exactly one tick row");
+        tryVerify(() => tickRows(chart).length === 1 && tickLabels(chart).length === 1, 5000, "Exactly one tick series and its visible label are populated");
+        const source = PatternProof.braggOrbits(Session.project);
+        compare(source.length, 1, "The unbinned tick presentation has exactly one magnetic extraction row");
+        compare(Array.from(source[0]).sort(), frozen.map(reflection => reflection[0]).sort(),
+                "The one unbinned tick row covers every Miller index in the independent 237-row reference");
+        const row = tickRows(chart)[0];
+        const label = tickLabels(chart)[0];
+        const x = row.points.filter(point => Number.isFinite(point.x) && point.y < label.modelData.centre).map(point => point.x);
+        const angles = frozen.map(reflection => reflection[2]);
+        verify(controller.xMin < Math.min(...angles) && controller.xMax > Math.max(...angles), "The viewport includes the complete independent reflection list");
+        const excluded = JSON.parse(Probe.readFile("tests/fixtures/magnetic_pnma/magnetic-ticks.json")).excluded;
+        const visible = angles.filter(angle => !excluded.some(([lo, hi]) => lo <= angle && angle <= hi));
+        const pixel = (controller.xMax - controller.xMin) / Math.floor(controller.plotWidth * controller.devicePixelRatio);
+        verify(Number.isFinite(pixel) && pixel > 0, "The chart draws a finite physical pixel grid");
+        const missing = visible.filter(angle => !x.some(at => Math.abs(at - angle) <= pixel + 0.00051));
+        compare(missing, [], "Every unmasked reflection has a tick in the single painted row within its drawing and source precision");
         chart.destroy();
     }
     function test_phase_contributions_draw_two_independent_curves_and_fills() {

@@ -182,10 +182,20 @@ AppDialog {
     readonly property real onlineLineHeight: Math.round(EaStyle.Sizes.fontPixelSize * 1.6)
 
     objectName: "preferences"
+    tutorialAllowsEmptyArea: true
+    // Keep the outside controls within arrow reach while a card points into Preferences.
+    leftPadding: EaStyle.Sizes.fontPixelSize * (AppState.tutorialRunning ? 1 : 2)
+    rightPadding: leftPadding
     visible: Preferences.dialogShown
     onClosed: ApplicationInfo.preferencesClosed()
-    onOpened: if (ApplicationInfo.assistantBuilt)
-        Session.assistant.refreshSkillSources()
+    onOpened: {
+        // OK by name, so a tutorial step can point at it and Next can press it.
+        const ok = standardButton(Dialog.Ok);
+        if (ok)
+            ok.objectName = "preferences.ok";
+        if (ApplicationInfo.assistantBuilt)
+            Session.assistant.refreshSkillSources();
+    }
     // A page's Performance line opens the dialog on that tab.
     onAboutToShow: {
         for (let index = 0; index < bar.count; ++index) {
@@ -193,7 +203,6 @@ AppDialog {
                 bar.currentIndex = index;
         }
         Preferences.dialogTab = "";
-        scanWorkersBox.show();
     }
 
     title: qsTr("Preferences")
@@ -206,6 +215,27 @@ AppDialog {
     width: 720
     // As tall as the tallest tab's rows need, so no tab's last row is cut.
     contentHeight: ApplicationInfo.preferenceContentHeight()
+
+    property real tutorialSpaceBelowTabs: 0
+
+    function makeTutorialSpace(target, space) {
+        for (let item = target; item; item = item.parent) {
+            if (item === bar) {
+                // The selected page stays usable while the card points into the tab bar.
+                const content = pages.currentItem;
+                const room = pages.availableHeight + tutorialSpaceBelowTabs;
+                if (!content || content.implicitHeight + space > room)
+                    return false;
+                tutorialSpaceBelowTabs = space;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    function clearTutorialSpace() {
+        tutorialSpaceBelowTabs = 0;
+    }
 
     EaElements.TabBar {
         id: bar
@@ -271,6 +301,7 @@ AppDialog {
         id: pages
 
         anchors.top: bar.bottom
+        anchors.topMargin: dialog.tutorialSpaceBelowTabs
         anchors.bottom: parent.bottom
         anchors.left: parent.left
         anchors.right: parent.right
@@ -339,6 +370,7 @@ AppDialog {
                         }
                         PaletteStrip {
                             objectName: "preferences.momentColourStrip"
+                            readonly property bool tutorialKeepClear: true
                             width: dialog.columnWidth
                             colours: ApplicationInfo.momentColourSamples(Preferences.momentColours, EaStyle.Colors.isDarkPalette)
                         }
@@ -390,6 +422,7 @@ AppDialog {
                     }
                     PaletteStrip {
                         objectName: "preferences.colourOrder"
+                        readonly property bool tutorialKeepClear: true
                         width: dialog.columnWidth
                         colours: ApplicationInfo.paletteColours(Preferences.colourScheme, EaStyle.Colors.isDarkPalette)
                     }
@@ -410,6 +443,7 @@ AppDialog {
                     }
                     ColourMapBar {
                         objectName: "preferences.mapColourStrip"
+                        readonly property bool tutorialKeepClear: true
                         map: mapBox.choices[mapBox.currentIndex] ?? "blue-red"
                         dark: EaStyle.Colors.isDarkPalette
                         barWidth: dialog.columnWidth
@@ -578,6 +612,7 @@ AppDialog {
             DataTable {
                 id: onlineTable
                 objectName: "preferences.online.sources"
+                clickMarksRow: true
                 width: parent.width
                 maxRowCountShow: 3
                 sourceModel: Session.onlineSources
@@ -726,7 +761,7 @@ AppDialog {
         }
 
         // Performance: this computer's calculation and drawing, never saved in a project. Where the app runs
-        // single-threaded (a browser without WebAssembly threads) both counts are one and disabled.
+        // single-threaded (a browser without WebAssembly threads) the count is one and disabled.
         TabRow {
             TabColumn {
                 GroupTitle {
@@ -734,7 +769,7 @@ AppDialog {
                     text: qsTr("Calculation")
                 }
                 Field {
-                    label: qsTr("Threads per calculation")
+                    label: qsTr("Cores for fitting")
                     NotAvailable {
                         reason: ApplicationInfo.engineThreadsSelectable ? "" : qsTr("This browser runs the app on one thread")
                         FieldBox {
@@ -742,64 +777,17 @@ AppDialog {
 
                             objectName: "preferences.engineThreads"
                             enabled: ApplicationInfo.engineThreadsSelectable
-                            model: {
-                                if (!ApplicationInfo.engineThreadsSelectable)
-                                    return ["1"];
-                                const counts = [qsTr("Auto")];
-                                for (let count = 1; count <= ApplicationInfo.engineThreadsMaximum; ++count)
-                                    counts.push(String(count));
-                                return counts;
-                            }
-                            currentIndex: ApplicationInfo.engineThreadsSelectable ? Math.min(Preferences.engineThreads, ApplicationInfo.engineThreadsMaximum) : 0
-                            // While several scan files are fitted at once, each of those fits runs on one thread.
-                            displayText: Preferences.scanWorkersApplied > 1 ? `${currentText} <font color="${EaStyle.Colors.themeForegroundDisabled}">· ${qsTr("1 per scan fit")}</font>` : currentText
+                            // Auto (and the count it resolves to), the powers of two below the machine's cores, and
+                            // All; a count saved earlier stays as its own entry (the owner, 2026-11-29).
+                            readonly property int saved: Math.min(Preferences.engineThreads, ApplicationInfo.engineThreadsMaximum)
+                            readonly property var values: ApplicationInfo.engineThreadsChoices(ApplicationInfo.engineThreadsMaximum, saved)
+                            model: ApplicationInfo.engineThreadsSelectable ? ApplicationInfo.engineThreadsLabels(ApplicationInfo.engineThreadsMaximum, ApplicationInfo.engineThreadsAuto, saved) : ["1"]
+                            currentIndex: ApplicationInfo.engineThreadsSelectable ? Math.max(0, values.indexOf(saved)) : 0
                             onActivated: index => {
                                 if (ApplicationInfo.engineThreadsSelectable)
-                                    Preferences.engineThreads = index;
+                                    Preferences.engineThreads = values[index];
                             }
-                            ToolTip.text: Preferences.scanWorkersApplied > 1 ? qsTr("Threads one calculation or one fit runs on. While several scan files are fitted at once, each of those fits runs on one thread") : qsTr("Threads one calculation or one fit runs on; Auto leaves a core or two free")
-                        }
-                    }
-                }
-                Field {
-                    label: qsTr("Parallel fits in a scan")
-                    NotAvailable {
-                        reason: ApplicationInfo.engineThreadsSelectable ? "" : qsTr("This browser runs the app on one thread")
-                        FieldBox {
-                            id: scanWorkersBox
-
-                            property int maximum: ApplicationInfo.scanWorkersMaximum
-                            signal chosen(int count)
-
-                            // The count the engine runs with, set rather than bound: the list is rebuilt when the
-                            // machine's maximum is read.
-                            function show() {
-                                currentIndex = Math.max(0, Math.min(Preferences.scanWorkersApplied, maximum) - 1);
-                            }
-
-                            // A plain list of every count up to the cores of this machine: a click opens it.
-                            objectName: "preferences.scanWorkers"
-                            enabled: ApplicationInfo.engineThreadsSelectable
-                            model: {
-                                const counts = [];
-                                for (let count = 1; count <= Math.max(1, maximum); ++count)
-                                    counts.push(String(count));
-                                return counts;
-                            }
-                            Component.onCompleted: show()
-                            onModelChanged: show()
-                            onActivated: index => chosen(index + 1)
-                            onChosen: count => {
-                                Preferences.scanWorkers = count;
-                                show();
-                            }
-                            Connections {
-                                target: Preferences
-                                function onScanWorkersAppliedChanged() {
-                                    scanWorkersBox.show();
-                                }
-                            }
-                            ToolTip.text: qsTr("How many data files of a sequential or independent scan are fitted at once, up to the %1 cores of this machine. Each file of a group starts from where the previous group ended; 1 fits them one after another, each from the previous result").arg(maximum)
+                            ToolTip.text: qsTr("Cores a calculation or a fit runs on, never more than this computer has; Auto takes its performance cores, or its physical cores, the count shown beside it. A single or Joint fit of experiments runs each calculation on them; a sequential scan shares them between its parallel fits (Analysis, Fitting mode); an independent scan fits that many files at once, and a Joint fit of a scan that many patterns at once")
                         }
                     }
                 }
@@ -859,6 +847,18 @@ AppDialog {
                         onClicked: DesktopUpdates.checkNow(true)
                     }
                 }
+                // The installation's one stored choice, shared with the Maintenance Tool (ADR-0071).
+                NotAvailable {
+                    reason: !DesktopUpdates.managed ? dialog.updatesOff : DesktopUpdates.testBuildsWritable ? qsTr("Unsigned builds made between releases") : qsTr("Installed for all users: change this in the Maintenance Tool")
+                    EaElements.CheckBox {
+                        objectName: "preferences.includeTestBuilds"
+                        leftPadding: 0
+                        enabled: DesktopUpdates.managed && DesktopUpdates.testBuildsWritable
+                        text: qsTr("Include test builds")
+                        checked: DesktopUpdates.testBuilds
+                        onToggled: DesktopUpdates.testBuilds = checked
+                    }
+                }
             }
             TabColumn {
                 Field {
@@ -871,8 +871,9 @@ AppDialog {
                 FieldButton {
                     objectName: "preferences.openMaintenanceTool"
                     visible: DesktopUpdates.managed
+                    enabled: !DesktopUpdates.toolOpen
                     fontIcon: "cogs"
-                    text: qsTr("Open Maintenance Tool")
+                    text: DesktopUpdates.toolOpen ? qsTr("Maintenance Tool open") : qsTr("Open Maintenance Tool")
                     onClicked: dialog.maintenanceRequested()
                 }
             }
@@ -904,6 +905,7 @@ AppDialog {
                 DataTable {
                     id: sourceTable
                     objectName: "preferences.ai.sources"
+                    clickMarksRow: true
                     width: parent.width
                     maxRowCountShow: 5
                     sourceModel: aiPage.original ? aiPage.original.skillSources : null

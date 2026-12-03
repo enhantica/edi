@@ -1,5 +1,9 @@
 # ADR-0017 — The edi app's GUI design: layout, naming, colours and icons
 
+**Amended 2026-12-01 ([ADR-0118](0118-the-info-tab.md)):** a sixth sidebar tab, Info, between Extra and Text, holds
+the read-only output groups, which Main and Extra no longer show; the tab order is Main, Extra, Info, Text, Tools,
+Settings.
+
 **Amended 2026-11-28:** the sidebar's tabs are given by role (the owner, 2026-11-28, "sidebar tabs by role"): Main and
 Extra hold only groups that edit `.edi` categories, a new Tools tab holds the groups that act on the project without
 being one, and Settings only the page's own settings (§2). It replaces the earlier placement of the k-vector search
@@ -118,9 +122,10 @@ The decisions it rests on, unchanged here:
 - **Main-area tab names name the view** (owner, 2026-10-05; until then they were the current block's icon and name,
   ideas 6–8 and 23): **Project** on Project, **Structure** on Structure, **Pattern** on Experiment and Analysis (Analysis
   had *Fitting*), **Summary** on Report; the Analysis tabs read Pattern, Correlations and Evolution (owner, 2026-10-11). The block
-  is named by the selector row above the view (§7). **Every tab is text only** (owner, 2026-10-05), in the main view
-  and the sidebar alike. `Components/IconTabButton.qml` is the base's `TabButton` with its content drawn as one icon
-  line (§10); without an icon it draws the name alone.
+  is named by the selector row above the view (§7). Every tab, in the main view and the sidebar alike, shows an icon
+  beside its name, and its icon alone with the name as tooltip where its bar has no room for every name
+  ([ADR-0118](0118-the-info-tab.md) point 8; from 2026-10-05 until then every tab was text only).
+  `Components/IconTabButton.qml` is the base's `TabButton` with its content drawn as one icon line (§10).
 - **Experiment type** sits in the Experiments explorer, between its table and its buttons (owner, 2026-10-05), and
   has no sidebar group of its own. It shows the selected experiment's type axes as a grid **three wide**, filled
   row by row: sample form, beam mode and probe on the first row; scattering type, dimensionality and
@@ -184,9 +189,17 @@ The decisions it rests on, unchanged here:
   | `fit_parameter` | **Fit start values** (was *Fit start state*) | ✓ | `history` |
 
   The block lists keep theirs: `Structures (N)` (`layer-group`) and `Experiments (N)` (`microscope`).
-- **The first group of every tab starts unfolded, every other folded** (the owner, 2026-10-25, replacing
-  "all foldable groups start folded" of 2026-09-29): on every page and every sidebar tab (Main, Extra, Settings and
-  the rest), the first group the tab shows is open while nothing is remembered for it, and a group the user has
+- **Crystal groups first, magnetic groups after, on every tab of every page** (the owner, 2026-11-30): the crystal
+  groups keep the dictionary's order, and the magnetic ones follow in one order of the app's
+  (`category_list_model.cpp`, `sidebar_order`), so no magnetic group sits between crystal ones. Structure Main:
+  Space group, Cell, Atom sites, Atomic displacement, then Magnetic space group, Propagation vectors, Magnetic moments;
+  Extra: Scattering lengths, Bond settings, then Magnetic form factors, Parent space group, Magnetic setting transforms;
+  the read-only groups: Symmetry operators, Atoms in the cell, then Magnetic operators, Magnetic centring vectors,
+  Moments in the cell, Magnetic group symbols.
+- **Only the first group of each page's Main tab starts unfolded, every other folded** (the owner, 2026-11-30,
+  replacing "the first group of every tab" of 2026-10-25, which replaced "all foldable groups start folded" of
+  2026-09-29): on every page the first group Main shows is open while nothing is remembered for it, every group on
+  Main's other rows and on the other tabs (Extra, Tools, Settings and the rest) starts folded, and a group the user has
   opened or folded keeps that state, by one rule (`SideBarGroups.isOpen`) every foldable group asks. Get started on
   Project → Main and the block lists (Structures, Experiments) stay open at the start (owner, 2026-09-29,
   2026-10-05). Opening a group folds the others on its tab, except pinned ones: each foldable group has a pin at the
@@ -264,6 +277,8 @@ disabled** rather than left out, so the layout is final:
 
 ### 5. Parameter fields: rows, widths, profile-unused fields, labels
 
+- **A field's popup** (opened by a click, as a table cell's) is laid out as the sidebar's groups: a top line naming
+  the parameter and its reference, then titled inputs, as [ADR-0061](0061-linked-parameter-reference.md) states.
 - **Peak profile has no subheadings for now**. Under the profile selector its fields run **one row per
   family** (the owner's review of 2026-09-29), every row five fields wide so the columns line up and a
   shorter row leaves its last cells empty (`ExperimentViewModel.peakBackToBack` / `peakGaussian` /
@@ -306,9 +321,10 @@ disabled** rather than left out, so the layout is final:
   (`_minimizer.moments_near_zero`).
 - **Fields share the full row** unless a rule above says otherwise: a row of fields takes the sidebar content
   width, split evenly (the base's `GroupRow` fields, and `ParameterGrid` with `fillRows`, as Instrument).
-  Absorption now does so too: its one field, μR or ABSCOR1, takes the row (the owner, 2026-09-29; it was
-  three columns wide; the second FullProf coefficient was removed on 2026-11-10). The sweep found no other half-empty row; the exceptions are deliberate — Peak
-  profile's five-wide rows above, and Experiment type's grid three wide (§2).
+  **One selector and one field share a row**, each half of it, as Background's Type and Estimation mode do (the owner,
+  2026-11-30, replacing a full-width field below its selector of 2026-09-29): Absorption's type and its μR or
+  ABSCOR1, and Extinction's type with a type's lone field (type II's radius, Larson's coefficient). The exceptions are
+  deliberate: Peak profile's five-wide rows above, and Experiment type's grid three wide (§2).
 
 ### 6. Measured data: the increment
 
@@ -550,20 +566,15 @@ one selected row, and the row's number in the first column, bold in the accent c
   default, or embedded; a project's own is the Report page's Embed box).
 - **Updates and Experimental**: shown disabled (§4).
 - **Performance** (the owner, 2026-11-04): how the app runs on this machine, never saved in a project.
-  - **Threads per calculation** (the owner, 2026-10-10, then named Engine threads under Develop): "Auto", the
-    engine's own thread policy, or a count from 1 to twice the cores the platform reports (at least 16, at most 64;
-    a browser can report fewer cores than the machine has), for a single calculation, a single fit and the
-    Experiment page. It replaces `OMP_NUM_THREADS` and never changes a result. Saved under `develop/engineThreads`
-    (0 is Auto), the key it had under Develop, and applied when the window is complete and on every change; the
-    diagnostics show the preference and the resulting engine workers. How the engine applies it: ADR-0020 §10.
-  - **Parallel fits in a scan**: how many files of a sequential or independent scan are fitted at once, default 1.
-    The box lists 1 to 5 and also takes a typed whole number, taken at 1 and at the cores the platform reports when
-    past them (`RowNumberBox`, the dialog's box with typing). Each file of a group starts from where the previous
-    group ended, so the count can change a scan's results; 1 fits the files one after another. Saved under
-    `develop/scanWorkers` and handed to the engine with `edi::set_scan_workers`.
-  - While parallel fits is above 1 each scan fit runs on one thread, and the threads box says so after its value
-    ("Auto · 1 per scan fit").
-  - Where the app runs single-threaded (a browser without WebAssembly threads), both show 1, disabled, with a tooltip
+  - **Cores for fitting** (it replaced Threads per calculation and Parallel fits in a scan): "Auto", every core the
+    platform reports, or a count from 1 to twice the cores (at least 16, at most 64; a browser can report fewer cores
+    than the machine has). Every calculation runs on that many threads, and each fit spends them by its mode: a
+    single or Joint fit and a Sequential scan inside each calculation, an Independent scan as that many files at
+    once, each on one thread, a Parametric fit as that many patterns at once (edi ADR-0116 decision 11). Saved under
+    `develop/engineThreads` (0 is Auto), the key the thread count had; on the first start after the change a saved
+    Parallel fits count larger than a saved thread count is taken instead (Auto stays Auto, the larger), and
+    `develop/coresMigrated` records it. Handed to the engine with `edi::set_cores_for_fitting`.
+  - Where the app runs single-threaded (a browser without WebAssembly threads), it shows 1, disabled, with a tooltip
     saying why, and a scan fits one file at a time.
   - The pages' Settings tabs show the count that applies there, read-only, linking here (ADR-0031 §2).
 - **Persistence**: tool tips, auto collapse and the sidebar's side persist in the app's settings file (the
@@ -651,10 +662,10 @@ Saving is active:
   dismissed message leaves the list and stays away until it is raised again: a refusal is raised again by the
   next recalculation that is refused (after a model change); a load warning by the next open.
 - **The status bar's first item, always present** (owner, 2026-10-05; it was the last before): the `exclamation-triangle` icon, the key *Messages*, and
-  the number of messages **not viewed yet** (`WarningListModel.unviewedCount`; idea 24, *"the number of
-  not-viewed warning messages"*), in the status bar's own style: in the theme's red while it is above 0, and
-  0 in the normal value colour once the dialog has been opened, although the list keeps its messages until
-  they are dismissed. A message raised later counts again. Each message carries its own viewed state and
+  the number of messages the dialog lists, so the two always agree (owner record of 2026-11-29; it was the number
+  not viewed yet, idea 24), in the status bar's own style: in the theme's red while any of them is not viewed yet
+  (`WarningListModel.unviewedCount`), and in the normal value colour once the dialog has been opened; the list keeps
+  its messages until they are dismissed. A message raised later counts again. Each message carries its own viewed state and
   the count is derived from them, so a removed message (a dismissal, a refusal that no longer holds) takes
   away exactly its own share: a viewed one leaves the count as it is, a not-viewed one lowers it by one. Named *Messages*, not *Warnings*, since it holds
   errors too.

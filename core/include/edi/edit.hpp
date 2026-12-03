@@ -112,6 +112,15 @@ struct RelationsUndo {
     std::vector<ParameterAlias> aliases;
     std::vector<ParameterConstraint> constraints;
     std::vector<ParameterState> parameters;
+    // ADR-0116: the shared names, which a Shared edit and a relation edit both change, and the points' own starts,
+    // which a Shared edit and a point's value edit change.
+    std::vector<std::string> shared;
+    struct Start {
+        std::string point;
+        std::string unique_name;
+        double value = 0.0;
+    };
+    std::vector<Start> starts;
 };
 
 inline RelationsUndo capture_relations(Project& project) {
@@ -121,6 +130,12 @@ inline RelationsUndo capture_relations(Project& project) {
     }
     for (const auto& constraint : project.constraints) {
         before.constraints.push_back(*constraint);
+    }
+    for (const auto& row : project.sequential_fit.shared) {
+        before.shared.push_back(row->parameter_unique_name.value());
+    }
+    for (const auto& row : project.sequential_fit.starts) {
+        before.starts.push_back({row->point.value(), row->parameter_unique_name.value(), row->value.get()});
     }
     for (const NamedSlot& slot : named_slots(project)) {
         before.parameters.push_back({slot.unique_name, slot.parameter->value.get(),
@@ -150,6 +165,8 @@ struct StructuresUndo {
         const ExperimentBase* experiment = nullptr;
         std::vector<LinkedStructure> links;
         std::vector<PrefOrient> texture;
+        // The structures' extracted intensities (edi ADR-0114), which a switch of method or a removal changes.
+        std::vector<ExtractedIntensity> extracted{};
     };
     std::vector<Structure> structures;
     std::vector<ExperimentRows> experiments;
@@ -171,6 +188,9 @@ inline StructuresUndo capture_structures(const Project& project) {
         }
         for (const auto& row : experiment->preferred_orientation) {
             rows.texture.push_back(*row);
+        }
+        for (const auto& row : experiment->extracted_intensities) {
+            rows.extracted.push_back(*row);
         }
         before.experiments.push_back(std::move(rows));
     }
@@ -542,8 +562,8 @@ class Edit {
         return Edit([&field, value] { field = value; });
     }
     // Free or fix several parameters, by unique name, all or none (the parameter table's "free" header; the owner,
-    // 2026-10-11): every name is resolved before any flag is written. Its undo is the same edit with the flags as
-    // they were.
+    // 2026-10-11): every name is resolved before any flag is written. A shared parameter's group takes the flag
+    // whole, its hidden copies included (ADR-0116). Its undo is the same edit with the flags as they were.
     static Edit set_free(Project& project, std::vector<std::pair<std::string, bool>> flags) {
         return Edit([&project, flags = std::move(flags)] {
             std::map<std::string, Parameter*> by_name;
@@ -559,7 +579,7 @@ class Edit {
                 resolved.emplace_back(found->second, free);
             }
             for (const auto& [parameter, free] : resolved) {
-                parameter->free = free;
+                for (Parameter* member : shared_group(project, *parameter)) member->free = free;
             }
         });
     }
@@ -740,16 +760,82 @@ class Edit {
             project.metadata.last_modified = time;
         });
     }
-    // A project that declares a scan fits its one template experiment against each file: joint is refused there.
+    // Joint over a declared scan fits every pattern of the scan as one fit.
     static Edit fitting_mode(Project& project, std::string mode) {
         return Edit([&project, mode = std::move(mode)] {
-            if (mode == "joint" && project.sequential_fit.declared()) {
-                throw std::invalid_argument(
-                    "joint fitting is not available in a project that declares a scan (_sequential_fit): its datasets "
-                    "are fitted one at a time against the template experiment");
-            }
             set_fitting_mode(project, mode);
+            // The stored groups are admitted again for the mode sharing now takes effect in (ADR-0116): a group no
+            // longer whole is dropped, and each takes its listed copy's value and one free flag.
+            (void)settle_parametric_shared(project);
         });
+    }
+    // A Sequential scan's parallel fits (1: the chain); it changes the results, so it is saved and undone as a setting.
+    static Edit parallel_fits(Project& project, int count) {
+        if (count < 1 || count > 1024) throw std::invalid_argument("parallel fits must be a whole number from 1 to 1024");
+        return Edit([&project, count] { project.sequential_fit.parallel_fits = count; });
+    }
+    // A value entered while a scan has results is the shown point's own start for the next Fit: the shown value and
+    // the point's pending start for the name; the template keeps
+    // its value. A shared parameter's start is the whole series' one start: the group takes the value, and a start for
+    // the name at any other point goes.
+    static Edit point_start(Project& project, Parameter& parameter, std::string point, std::string unique_name,
+                            double value, bool shared) {
+        return Edit([&project, &parameter, point = std::move(point), unique_name = std::move(unique_name), value,
+                     shared] {
+            if (shared) {
+                for (Parameter* member : shared_group(project, parameter)) assign_value(*member, value);
+            } else {
+                assign_value(parameter, value);
+            }
+            auto& starts = project.sequential_fit.starts;
+            for (std::size_t i = starts.size(); i-- > 0;) {
+                if (starts[i]->parameter_unique_name.value() == unique_name &&
+                    (starts[i]->point.value() == point || shared)) {
+                    starts.erase_at(i);
+                }
+            }
+            ParametricFitStart row;
+            row.point = point;
+            row.parameter_unique_name = unique_name;
+            row.value = value;
+            starts.push_back(std::move(row));
+        });
+    }
+    // ADR-0116: share or unshare parameters, by unique name, in one edit: a row's Shared box and the Shared header menu
+    // alike; the free flags are left as they are.
+    // `at` (the shown point), while the scan has results: a newly shared group takes the shown copy's value as the
+    // whole series' one start.
+    static Edit parameters_shared(Project& project, std::vector<std::string> names, bool shared,
+                                  std::optional<std::string> at = std::nullopt) {
+        return Edit([&project, names = std::move(names), shared, at = std::move(at)] {
+            for (const std::string& name : names) {
+                for (const NamedSlot& slot : named_slots(project)) {
+                    if (slot.unique_name != name) continue;
+                    const bool was = parametric_shared(project, *slot.parameter);
+                    const double shown = slot.parameter->value.get();
+                    set_parametric_shared(project, *slot.parameter, shared);
+                    if (shared && !was && at && parametric_shared(project, *slot.parameter)) {
+                        const Parameter* leader = shared_leader(project, *slot.parameter);
+                        for (const NamedSlot& listed : named_slots(project)) {
+                            if (listed.parameter != leader) continue;
+                            ParametricFitStart row;
+                            row.point = *at;
+                            row.parameter_unique_name = listed.unique_name;
+                            row.value = shown;
+                            project.sequential_fit.starts.push_back(std::move(row));
+                        }
+                    }
+                    break;
+                }
+            }
+        });
+    }
+    // ADR-0116: a shared group's free flag and value, set on every member in one edit.
+    static Edit group_free(Project& project, Parameter& parameter, bool free) {
+        return Edit([&project, &parameter, free] { (void)set_group_free(project, parameter, free); });
+    }
+    static Edit group_value(Project& project, Parameter& parameter, double value) {
+        return Edit([&project, &parameter, value] { set_group_value(project, parameter, value); });
     }
     static Edit descent(Project& project, std::string id) {
         return Edit([&project, id = std::move(id)] { set_descent(project, id); });
@@ -884,6 +970,15 @@ class Edit {
     // A magnetic space group from crysta's table, its operators replacing the structure's (set_magnetic_space_group).
     static Edit magnetic_space_group(Structure& structure, std::string number_bns) {
         return Edit([&structure, number_bns = std::move(number_bns)] { set_magnetic_space_group(structure, number_bns); });
+    }
+    // A structure's calculation method (select_calc_method) with the scale starts a switch to Rietveld gives its links,
+    // one step to undo (edi ADR-0114 §2). `outcome`, when given, receives which links took a start.
+    static Edit calc_method(Project& project, Structure& structure, std::string token,
+                            const std::shared_ptr<CalcMethodOutcome>& outcome = nullptr) {
+        return Edit([&project, &structure, token = std::move(token), outcome] {
+            CalcMethodOutcome done = select_calc_method(project, structure, token);
+            if (outcome) *outcome = std::move(done);
+        });
     }
     // Crystal or Magnetic (set_structure_magnetic).
     static Edit structure_magnetic(Structure& structure, bool magnetic) {
@@ -1277,10 +1372,14 @@ class Edit {
     // No change of its own: the common scale alone (the Estimate beside Add linked structure), wrapped by rescaled.
     static Edit unchanged() { return Edit([] {}); }
     // A space-group setting chosen whole (assign_space_group_setting): name, code and IT number never contradict
-    // one another (the owner, 2026-10-06). Assignments, which cannot fail.
+    // one another (the owner, 2026-10-06). Assignments, which cannot fail; the structure's extracted rows then move
+    // to their keys under the new group in the same step (rekey_extracted_intensities, which never refuses).
     static Edit space_group_setting(SpaceGroup& group, SpaceGroupSettingName setting, bool declare_number) {
         return Edit([&group, setting = std::move(setting), declare_number] {
             assign_space_group_setting(group, setting, declare_number);
+            if (group.holder.structure != nullptr) {
+                rekey_extracted_intensities(*group.holder.structure);
+            }
         });
     }
     // A structure's declared scattering length: set (declaring it when it is new) or removed. The map is
@@ -1640,6 +1739,7 @@ class Edit {
             structures.erase(structures.begin() + static_cast<std::ptrdiff_t>(index));
             std::vector<std::vector<ItemVec<LinkedStructure>::Ptr>> links;
             std::vector<std::vector<ItemVec<PrefOrient>::Ptr>> texture;
+            std::vector<std::vector<ItemVec<ExtractedIntensity>::Ptr>> extracted;
             for (const auto& experiment : project.experiments) {
                 auto& kept_links = links.emplace_back();
                 for (const auto& link : experiment->linked_structures) {
@@ -1653,10 +1753,20 @@ class Edit {
                         kept_texture.push_back(row);
                     }
                 }
+                // Its extracted intensities go with it.
+                auto& kept_rows = extracted.emplace_back();
+                for (const auto& row : experiment->extracted_intensities) {
+                    if (spelled_structure(row->structure_id.value()) != name) {
+                        kept_rows.push_back(row);
+                    }
+                }
             }
             for (std::size_t i = 0; i < project.experiments.size(); ++i) {
                 project.experiments[i]->linked_structures.assign(std::move(links[i]));
                 project.experiments[i]->preferred_orientation.assign(std::move(texture[i]));
+                if (extracted[i].size() != project.experiments[i]->extracted_intensities.size()) {
+                    project.experiments[i]->extracted_intensities.assign(std::move(extracted[i]));
+                }
             }
             project.structures.assign(std::move(structures));
         });
@@ -1748,7 +1858,8 @@ class Edit {
             ItemVec<Structure> prepared_structures(std::move(structures));
             std::vector<ItemVec<LinkedStructure>> links;
             std::vector<ItemVec<PrefOrient>> textures;
-            links.reserve(experiments.size()); textures.reserve(experiments.size());
+            std::vector<ItemVec<ExtractedIntensity>> extracted;
+            links.reserve(experiments.size()); textures.reserve(experiments.size()); extracted.reserve(experiments.size());
             for (const auto& rows : before->experiments) {
                 std::vector<ItemVec<LinkedStructure>::Ptr> linked;
                 linked.reserve(rows.links.size());
@@ -1758,6 +1869,10 @@ class Edit {
                 texture.reserve(rows.texture.size());
                 for (const auto& row : rows.texture) texture.push_back(std::make_shared<PrefOrient>(row));
                 textures.emplace_back(std::move(texture));
+                std::vector<ItemVec<ExtractedIntensity>::Ptr> intensities;
+                intensities.reserve(rows.extracted.size());
+                for (const auto& row : rows.extracted) intensities.push_back(std::make_shared<ExtractedIntensity>(row));
+                extracted.emplace_back(std::move(intensities));
             }
             std::vector<std::pair<Parameter*,const RelationsUndo::ParameterState*>> targets;
             ItemVec<ParameterAlias> aliases;
@@ -1800,6 +1915,7 @@ class Edit {
             for (std::size_t i=0;i<experiments.size();++i) {
                 experiments[i]->linked_structures=std::move(links[i]);
                 experiments[i]->preferred_orientation=std::move(textures[i]);
+                experiments[i]->extracted_intensities=std::move(extracted[i]);
             }
             if (before->related) {
                 project.aliases=std::move(aliases);project.constraints=std::move(constraints);
@@ -2046,21 +2162,30 @@ class Edit {
     // dataset's, and each named parameter given its value and uncertainty (a fitted dataset's results row, or the
     // template's). Every name is resolved first; one the model does not have is left out, as a results column of
     // a parameter the template no longer has. The writes are assignments, which cannot fail.
+    // A Le Bail or Pawley scan's point also gives each experiment its extracted intensities, `intensities` in project
+    // order (scan_point_intensities; none: the rows stay), put after the values, which name the template's rows
+    // (edi ADR-0114 §6).
     using ScanValue = detail::ScanViewValue;
-    static Edit scan_view(Project& project, ExperimentBase& experiment, std::vector<ScanValue> values, PdDataBase data) {
+    using ScanIntensities = std::optional<std::vector<std::vector<ExtractedIntensity>>>;
+    static Edit scan_view(Project& project, ExperimentBase& experiment, std::vector<ScanValue> values, PdDataBase data,
+                          ScanIntensities intensities = std::nullopt) {
         auto shown = std::make_shared<PdDataBase>(std::move(data));
-        return Edit([&project, &experiment, values = std::move(values), shown] {
+        auto rows = std::make_shared<const ScanIntensities>(std::move(intensities));
+        return Edit([&project, &experiment, values = std::move(values), shown, rows] {
             auto prepared = detail::prepare_scan_view(project, experiment, values, *shown);
             prepared.commit();
+            put_scan_intensities(project, *rows);
         });
     }
 
     // A series of joint fits' point shown in the model (ADR-0088): each experiment's measured data replaced by its
     // file of the point, `data` in project order, and each named parameter given its value. All are prepared before
     // any is written, so a point that does not match the project's experiments writes nothing.
-    static Edit series_view(Project& project, std::vector<ScanValue> values, std::vector<PdDataBase> data) {
+    static Edit series_view(Project& project, std::vector<ScanValue> values, std::vector<PdDataBase> data,
+                            ScanIntensities intensities = std::nullopt) {
         auto shown = std::make_shared<std::vector<PdDataBase>>(std::move(data));
-        return Edit([&project, values = std::move(values), shown] {
+        auto rows = std::make_shared<const ScanIntensities>(std::move(intensities));
+        return Edit([&project, values = std::move(values), shown, rows] {
             if (shown->size() != project.experiments.size()) {
                 throw std::invalid_argument("a series point has " + std::to_string(shown->size()) +
                                             " datasets for " + std::to_string(project.experiments.size()) +
@@ -2074,7 +2199,14 @@ class Edit {
             for (detail::PreparedScanView& point : prepared) {
                 point.commit();
             }
+            put_scan_intensities(project, *rows);
         });
+    }
+    static void put_scan_intensities(Project& project, const ScanIntensities& intensities) {
+        if (!intensities) return;
+        for (std::size_t at = 0; at < project.experiments.size() && at < intensities->size(); ++at) {
+            copy_extracted_intensities(*project.experiments[at], (*intensities)[at]);
+        }
     }
 
     // An edit of the relations undone (edi ADR-0024): the alias and constraint rows as they were, and each
@@ -2112,14 +2244,45 @@ class Edit {
             // collections before either live write; their move commits cannot throw.
             ItemVec<ParameterAlias> prepared_aliases(std::move(aliases));
             ItemVec<ParameterConstraint> prepared_constraints(std::move(constraints));
+            std::vector<std::shared_ptr<ParametricSharedParameter>> shared_rows;
+            for (const std::string& name : before.shared) {
+                auto row = std::make_shared<ParametricSharedParameter>();
+                row->parameter_unique_name = name;
+                shared_rows.push_back(std::move(row));
+            }
+            ItemVec<ParametricSharedParameter> prepared_shared(std::move(shared_rows));
+            std::vector<std::shared_ptr<ParametricFitStart>> start_rows;
+            for (const RelationsUndo::Start& start : before.starts) {
+                auto row = std::make_shared<ParametricFitStart>();
+                row->point = start.point;
+                row->parameter_unique_name = start.unique_name;
+                row->value = start.value;
+                start_rows.push_back(std::move(row));
+            }
+            ItemVec<ParametricFitStart> prepared_starts(std::move(start_rows));
             project.aliases = std::move(prepared_aliases);
             project.constraints = std::move(prepared_constraints);
+            project.sequential_fit.shared = std::move(prepared_shared);
+            project.sequential_fit.starts = std::move(prepared_starts);
             for (const auto& [parameter, state] : targets) {
                 parameter->value = state->value;
                 parameter->uncertainty = state->uncertainty;
                 parameter->free = state->free;
             }
         });
+    }
+
+    // ADR-0116: a relation edit admits the stored shared groups again on the completed candidate: a group a user
+    // constraint now sets a copy of is dropped from the live project too (Undo restores the rows with the relations).
+    static void readmit_shared(Project& live, Project& candidate) {
+        (void)settle_parametric_shared(candidate);
+        std::set<std::string> kept;
+        for (const auto& row : candidate.sequential_fit.shared) kept.insert(row->parameter_unique_name.value());
+        for (std::size_t i = live.sequential_fit.shared.size(); i-- > 0;) {
+            if (!kept.contains(live.sequential_fit.shared[i]->parameter_unique_name.value())) {
+                live.sequential_fit.shared.erase_at(i);
+            }
+        }
     }
 
     // FIRST ordinary relation edits: complete the prospective declaration inside
@@ -2132,6 +2295,7 @@ class Edit {
                 if (complete->enabled.get() && candidate.structures.empty())
                     throw std::invalid_argument("An active constraint requires a structure");
                 complete_relations(candidate);
+                readmit_shared(project, candidate);
             }
             auto inserted = std::make_shared<ParameterConstraint>(*complete);
             project.constraints.push_back(inserted);
@@ -2149,6 +2313,7 @@ class Edit {
                 if (candidate.constraints[at]->enabled.get() && candidate.structures.empty())
                     throw std::invalid_argument("An active constraint requires a structure");
                 complete_relations(candidate);
+                readmit_shared(project, candidate);
             }
             member.expression = text;
         });
@@ -2164,6 +2329,7 @@ class Edit {
                 if (enabled && candidate.structures.empty())
                     throw std::invalid_argument("An active constraint requires a structure");
                 complete_relations(candidate);
+                readmit_shared(project, candidate);
             }
             member.enabled = enabled;
         });
