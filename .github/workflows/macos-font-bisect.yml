@@ -1,4 +1,4 @@
-name: macOS startup font bisect
+name: macOS bundled font startup check
 on:
   push:
     branches: [diagnostic/e04-t73-font-only-seq99]
@@ -7,7 +7,7 @@ permissions:
   actions: read
 jobs:
   font-bisect:
-    name: Compare adjacent macOS app startups
+    name: Compare macOS startup with and without unbundled glyphs
     runs-on: macos-15
     timeout-minutes: 45
     env:
@@ -18,7 +18,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: 5b8ea728e9bfe983b4ae9797968df4ae20d94b12
+          ref: ecbc9e688baf8b7eae63d2cde6a26df00fb0c2b1
           fetch-depth: 0
           persist-credentials: false
           sparse-checkout-cone-mode: false
@@ -35,9 +35,9 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: edi-crysta-sdk-osx-arm64
-          run-id: 46646797002
+          run-id: 47023314154
           github-token: ${{ github.token }}
-          path: ${{ runner.temp }}/font-sdk-before
+          path: ${{ runner.temp }}/font-sdk
       - name: Build, launch and count warnings for each candidate
         shell: bash
         run: |
@@ -51,10 +51,11 @@ jobs:
           temp = Path(os.environ['RUNNER_TEMP'])
           out = temp / 'font-startup'
           out.mkdir()
-          old_pin = '98b5fbb02807779dd66526fc24649302cdb4dc8e'
+          pin = '529a7f3c82dffac07bfd57a11b08dc0cadff924f'
+          head = 'ecbc9e688baf8b7eae63d2cde6a26df00fb0c2b1'
           revisions = (
-              ('before', '25c23fb3080d3d271dd9cf471e6903b5b9279984', old_pin, 'font-sdk-before'),
-              ('after', '5b8ea728e9bfe983b4ae9797968df4ae20d94b12', old_pin, 'font-sdk-before'),
+              ('current', head, pin, 'font-sdk'),
+              ('unbundled-glyph-control', head, pin, 'font-sdk'),
           )
           needle = 'QFontEngineFT: Failed to create FreeType font engine'
           report = out / 'warnings.tsv'
@@ -104,7 +105,28 @@ jobs:
                   if not pin_on_disk or pin_on_disk[1] != pin:
                       raise ValueError(f'The archived SDK must match the candidate pin {pin}')
                   run_bounded(['pixi', 'install', '--locked', '-e', 'app'], env, 240)
-                  build_app(env, 1550 if name == 'before' else 750)
+                  panel = Path('app/qml/Components/TutorialPanel.qml')
+                  original = panel.read_bytes()
+                  try:
+                      if name == 'unbundled-glyph-control':
+                          source = original.decode()
+                          controls = {
+                              'Choose Close the tutorial and its project to return to yours.':
+                                  '✕ closes this project and brings back yours.',
+                              'Choose Close the tutorial and its project to close it without saving.':
+                                  '✕ closes this project without saving it.',
+                              'Choose Keep working in this project to leave it open and unsaved.':
+                                  '✓ keeps it open as your project, unsaved until you save it.',
+                          }
+                          for current, unbundled in controls.items():
+                              if source.count(current) != 1:
+                                  raise ValueError(f'The control text changed: {current}')
+                              source = source.replace(current, unbundled)
+                          panel.write_text(source)
+                      build_app(env, 1650 if name == 'current' else 500)
+                  finally:
+                      if name == 'unbundled-glyph-control':
+                          panel.write_bytes(original)
                   for key in ('XDG_CONFIG_HOME', 'XDG_CACHE_HOME', 'XDG_DATA_HOME'):
                       directory = temp / (name + '-' + key.lower())
                       directory.mkdir()
@@ -139,7 +161,8 @@ jobs:
               with report.open('a') as file:
                   file.write(f'{name}\t{revision}\t{metal}\t{outcome}\t{count}\n')
               print(f'{name} {revision}: Metal={metal}, {outcome}, FreeType warnings={count}', flush=True)
-              findings.append(outcome == 'observed' and metal)
+              findings.append(outcome == 'observed' and metal and
+                              (count == 0 if name == 'current' else count > 0))
           with Path(os.environ['GITHUB_STEP_SUMMARY']).open('a') as summary:
               summary.write('### Startup warning counts\n\n```text\n' + report.read_text() + '```\n')
           raise SystemExit(0 if all(findings) else 1)
