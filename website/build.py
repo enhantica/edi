@@ -1169,6 +1169,47 @@ def _write_feedback_form(built: Path) -> None:
 # A stylesheet or script with a hand-set version, in a configuration list or a template link.
 HAND_VERSION = re.compile(r'\.(?:css|js)(?:[\'"]\s*\|\s*url\s*\}\})?\?v=')
 ASSET_LINK = re.compile(r'(?P<attr>href|src)="(?P<url>[^"?#:]+\.(?:css|js))(?:\?v=[^"#]*)?"')
+ICON_CHARACTER = re.compile(r'(?:[\ue000-\uf8ff]|&(?:amp;)?#(?P<decimal>\d{5});)[ \t]*')
+PLAIN_NAV_TITLE = re.compile(
+    r'(?P<opening><title>|data-md-component="header-topic">\s*<span class="md-ellipsis">\s*'
+    r'|class="md-footer__title">\s*<span class="md-footer__direction">[^<]*</span>'
+    r'\s*<div class="md-ellipsis">\s*'
+    r'|class="md-footer__link md-footer__link--(?:prev|next)" aria-label=")'
+    r'(?P<title>[^<"]+)'
+)
+
+
+def _without_icon_characters(text: str) -> str:
+    """Drop icon font characters from text whose icon markup was stripped by Zensical."""
+
+    def replace(match: re.Match) -> str:
+        decimal = match['decimal']
+        if decimal is None or 0xE000 <= int(decimal) <= 0xF8FF:
+            return ''
+        return match[0]
+
+    return ICON_CHARACTER.sub(replace, text)
+
+
+def _clean_navigation_icons(built: Path) -> None:
+    """Keep stripped icon characters out of page titles, navigation labels and search."""
+    for page in built.rglob('*.html'):
+        text = page.read_text(encoding='utf-8')
+        changed = PLAIN_NAV_TITLE.sub(
+            lambda match: match['opening'] + _without_icon_characters(match['title']), text
+        )
+        if changed != text:
+            page.write_text(changed, encoding='utf-8')
+
+    search = built / 'search.json'
+    data = json.loads(search.read_text(encoding='utf-8'))
+    for item in data['items']:
+        item['title'] = _without_icon_characters(item['title']).strip()
+        item['text'] = _without_icon_characters(item['text'])
+        item['path'] = [_without_icon_characters(title).strip() for title in item['path']]
+    search.write_text(
+        json.dumps(data, ensure_ascii=False, separators=(',', ':')), encoding='utf-8'
+    )
 
 
 def _check_hand_versions(name: str) -> None:
@@ -1245,6 +1286,7 @@ def _build_concept(
             shutil.copyfile(source, built / 'assets' / source.name)
         _check_catalogue(built)
         _check_parameter_reference(built)
+        _clean_navigation_icons(built)
     _version_assets(built)
     assembled = output if name == 'surfaces' else output / name
     if assembled.exists() and name != 'surfaces':

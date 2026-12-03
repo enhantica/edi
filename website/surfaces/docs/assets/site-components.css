@@ -72,6 +72,7 @@
 /* Keep labels aligned across navigation rows, including rows without icons. */
 .ed-nav-leading-icon {display:inline-flex;inline-size:1.3em;align-items:center;justify-content:center;align-self:center;flex:none}
 .ed-nav-leading-icon > svg {width:1em;height:1em;flex:none}
+.ed-nav-leading-icon > .ed-reference-icon {margin-inline-end:0}
 .md-typeset .ed-interface-icons svg[fill="none"], .ed-interface-icons svg[fill="none"] {fill:none}
 @media (max-width: 600px) {
   .md-typeset ol.ed-workflow-diagram {grid-template-columns:1fr;gap:1rem}

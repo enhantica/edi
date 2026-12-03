@@ -17,7 +17,7 @@ MEASURE = """
 return [...document.querySelectorAll('.tabbed-labels .gui-fa, .tabbed-labels .twemoji')]
 .filter(icon => icon.getBoundingClientRect().width > 0)
 .map(icon => {
-  const parent = icon.parentElement;
+  const parent = icon.closest('.tabbed-labels > label > a, .tabbed-labels > label');
   const walker = document.createTreeWalker(parent, NodeFilter.SHOW_TEXT);
   let node;
   while ((node = walker.nextNode())) {
@@ -93,6 +93,15 @@ def main() -> None:
     base = f'http://127.0.0.1:{server.server_port}/'
     results = []
     try:
+        browser.goto(base + 'application/analysis-workflow/')
+        require(
+            browser.execute("""
+const next = document.querySelector('.md-footer__link--next');
+return [next.querySelector('.md-ellipsis').textContent.trim(), next.getAttribute('aria-label')];
+""")
+            == ['Project', 'Next: Project'],
+            'Workflow footer exposes an icon character as text',
+        )
         for width in (1440, 390):
             browser.viewport(width, 1000)
             check_sidebar(browser, base, width, args.output)

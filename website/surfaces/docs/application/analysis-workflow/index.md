@@ -16,11 +16,11 @@ Follow these stages in the application. Each one has its own page in the top bar
 
 | Stage | In Application |
 | --- | --- |
-| [<span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true">:fa5-archive:</span><span class="ed-icon-text">Project</span></span>](../project/index.md) | Create a project, then open and save your work |
+| [<span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true">:ed-project:</span><span class="ed-icon-text">Project</span></span>](../project/index.md) | Create a project, then open and save your work |
 | [<span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true">:ed-structure:</span><span class="ed-icon-text">Structure</span></span>](../structure/index.md) | Load a structure and edit its symmetry, cell and atom sites |
-| [<span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true">:fa5-microscope:</span><span class="ed-icon-text">Experiment</span></span>](../experiment/index.md) | Add data and set the instrument, peak profile and background |
-| [<span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true">:fa5-calculator:</span><span class="ed-icon-text">Analysis</span></span>](../analysis/index.md) | Fit a pattern and inspect the fit |
-| [<span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true">:fa5-clipboard-list:</span><span class="ed-icon-text">Report</span></span>](../report/index.md) | Review the result and save the report |
+| [<span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true">:ed-experiment:</span><span class="ed-icon-text">Experiment</span></span>](../experiment/index.md) | Add data and set the instrument, peak profile and background |
+| [<span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true">:ed-calculate:</span><span class="ed-icon-text">Analysis</span></span>](../analysis/index.md) | Fit a pattern and inspect the fit |
+| [<span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true">:ed-report:</span><span class="ed-icon-text">Report</span></span>](../report/index.md) | Review the result and save the report |
 
 </div>
 

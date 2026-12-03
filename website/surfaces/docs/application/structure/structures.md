@@ -27,7 +27,7 @@ Edit the name in the list or use the row's remove control. Removing a structure 
 <div class="gui-viewer" markdown="1">
 
 
-=== "<span class='gui-fa' aria-hidden='true'>&#61587;</span>Load structure"
+=== ":ed-upload: Load structure"
 
     <figure class="gui-figure" data-gui-figure>
     <p class="gui-view-description">Import the structure file for this example.</p>
@@ -35,7 +35,7 @@ Edit the name in the list or use the row's remove control. Removing a structure 
 
     </figure>
 
-=== "<span class='gui-fa' aria-hidden='true'>&#61525;</span>Create structure"
+=== ":ed-add-an-item: Create structure"
 
     <figure class="gui-figure" data-gui-figure>
     <p class="gui-view-description">Add a starting structure to edit.</p>
@@ -43,7 +43,7 @@ Edit the name in the list or use the row's remove control. Removing a structure 
 
     </figure>
 
-=== "<span class='gui-fa' aria-hidden='true'>&#62029;</span>Duplicate structure"
+=== ":ed-duplicate-an-item: Duplicate structure"
 
     <figure class="gui-figure" data-gui-figure>
     <p class="gui-view-description">Copy the selected structure.</p>

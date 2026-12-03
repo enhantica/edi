@@ -1,4 +1,4 @@
-# :fa5-archive: Project
+# :ed-project: Project
 
 A project is the complete working record of an analysis. It keeps structures, experiments, data, fitting settings and saved results together, so the analysis can be inspected, repeated and continued.
 
@@ -47,7 +47,7 @@ _metadata.title       "LiF [Fm-3m] · Calculated example"
 _metadata.description "Cu Kα₁ calculated profile · X-ray scattering factors and dispersion"
 ```
 
-The [:ed-structure: Structure](structure.md) and [:fa5-microscope: Experiment](experiment.md) pages show the contents of `lif.edi` and the experiment file.
+The [:ed-structure: Structure](structure.md) and [:ed-experiment: Experiment](experiment.md) pages show the contents of `lif.edi` and the experiment file.
 
 Keep the full folder or archive when moving between interfaces. Retain starting conditions separately when you want to compare them with a fitted state. Saving a report is separate from saving the editable project.
 

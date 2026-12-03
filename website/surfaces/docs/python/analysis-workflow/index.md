@@ -16,11 +16,11 @@ Follow these stages with the `edi` Python API.
 
 | Stage | In Python |
 | --- | --- |
-| [<span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true">:fa5-archive:</span><span class="ed-icon-text">Project</span></span>](../projects.md) | Load and save a project |
+| [<span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true">:ed-project:</span><span class="ed-icon-text">Project</span></span>](../projects.md) | Load and save a project |
 | [<span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true">:ed-structure:</span><span class="ed-icon-text">Structure</span></span>](../structures.md) | Read and change structures and their parameters |
-| [<span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true">:fa5-microscope:</span><span class="ed-icon-text">Experiment</span></span>](../experiments.md) | Work with experiments and their data |
-| [<span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true">:fa5-calculator:</span><span class="ed-icon-text">Analysis</span></span>](../calculate.md) | Calculate a pattern, fit a project and inspect the results |
-| [<span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true">:fa5-clipboard-list:</span><span class="ed-icon-text">Report</span></span>](../reports.md) | Generate and save a report |
+| [<span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true">:ed-experiment:</span><span class="ed-icon-text">Experiment</span></span>](../experiments.md) | Work with experiments and their data |
+| [<span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true">:ed-calculate:</span><span class="ed-icon-text">Analysis</span></span>](../calculate.md) | Calculate a pattern, fit a project and inspect the results |
+| [<span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true">:ed-report:</span><span class="ed-icon-text">Report</span></span>](../reports.md) | Generate and save a report |
 
 </div>
 
