@@ -20,12 +20,14 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'installer'))
 
 import build  # the installer's helpers, found through the path above
+import windows_app_artifact
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split('\n\n', 1)[0])
     parser.add_argument('--crysta-source', type=Path, required=True)
     parser.add_argument('--work', type=Path, required=True)
+    parser.add_argument('--artifact', type=Path)
     args = parser.parse_args()
     if not (args.crysta_source / 'include/crysta/model.hpp').is_file():
         raise SystemExit('app-windows-build: the crysta source checkout is missing')
@@ -60,6 +62,8 @@ def main() -> None:
     programs = [app / 'edi_app.exe', app / 'cli/easydiffraction.exe', app / 'edi_app_tests.exe']
     subprocess.run([sys.executable, check, *programs], check=True)
     subprocess.run([sys.executable, check, '--refused', sys.executable], check=True)
+    if args.artifact is not None:
+        windows_app_artifact.pack(args.work, args.artifact, prefix)
 
 
 if __name__ == '__main__':

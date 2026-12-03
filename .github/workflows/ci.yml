@@ -1363,6 +1363,8 @@ jobs:
     if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.full == 'true' && github.event.pull_request.head.repo.fork == false }}
     environment: crysta-sdk
     needs: [changes, sdk-windows]
+    outputs:
+      app_attempt: ${{ steps.windows-build.outputs.app_attempt }}
     env:
       APP_PLATFORM: Windows
       CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
@@ -1450,7 +1452,15 @@ jobs:
       - name: Build the app with MSVC, warnings as errors
         id: windows-build
         if: ${{ !cancelled() && steps.app-source.outcome == 'success' }}
-        run: pixi run --manifest-path tools/installer/pixi.toml python tools/ci/app-windows-build.py --crysta-source .crysta --work build/app-windows
+        run: >-
+          pixi run --manifest-path tools/installer/pixi.toml python tools/ci/app-windows-build.py
+          --crysta-source .crysta --work build/app-windows --artifact build/edi-windows-app-artifact
+      - name: Keep the verified app executable set for this run
+        if: ${{ !cancelled() && steps.windows-build.outcome == 'success' }}
+        uses: ./.github/actions/store
+        with:
+          path: build/edi-windows-app-artifact
+          key: edi-app-windows-${{ github.run_id }}-${{ steps.windows-build.outputs.app_attempt }}
       - name: Save the compiler cache (Windows)
         if: ${{ !cancelled() && steps.app-ccache.outcome == 'success' }}
         uses: ./.github/actions/store
@@ -1542,44 +1552,32 @@ jobs:
       - name: Execute the CLI projects through python -m edi fit
         if: ${{ steps.shard.outputs.cli_projects == 'true' && (!cancelled() && steps.build.outcome == 'success' && inputs.core_only != true) }}
         run: pixi run --skip-deps cli-projects
-      # A shard with the app cases builds the app again from the build job's compiler cache.
-      # The app compiles the sources the Windows installer compiles, through the installer's own Qt, SDK and compiler
-      # settings (tools/ci/app-windows-build.py). Of the app's tests it runs only the cases tests/windows-app-cases.txt
-      # lists; the rest run on Linux and macOS.
-      # The job's one pixi already holds the pinned launcher; the packaging environment installs from its lock.
+      # The case shard runs the producer's executables with the same locked Qt and MSVC runtime.
+      # Other app tests run on Linux and macOS.
       - name: Set up the locked packaging environment
+        id: app-environment
         if: ${{ steps.shard.outputs.app == 'true' && (!cancelled() && inputs.core_only != true) }}
         run: pixi install --manifest-path tools/installer/pixi.toml --frozen
-      - name: Turn on the compiler cache (Windows)
-        id: app-ccache
-        if: ${{ steps.shard.outputs.app == 'true' && (!cancelled() && inputs.core_only != true) }}
-        run: |
-          {
-            echo "CCACHE_DIR=${{ runner.temp }}/edi-ccache"
-            echo "CCACHE_MAXSIZE=2G"
-            echo "CCACHE_COMPILERCHECK=content"
-            echo "CMAKE_C_COMPILER_LAUNCHER=ccache"
-            echo "CMAKE_CXX_COMPILER_LAUNCHER=ccache"
-          } >>"$GITHUB_ENV"
-      - name: Restore the compiler cache (Windows)
-        if: ${{ steps.shard.outputs.app == 'true' && (!cancelled() && steps.app-ccache.outcome == 'success') }}
+      - name: Fetch this run's Windows app executable set
+        id: app-cache
+        if: ${{ !cancelled() && steps.app-environment.outcome == 'success' && needs.build-windows.outputs.app_attempt != '' }}
         uses: actions/cache/restore@v4
         with:
-          path: ${{ runner.temp }}/edi-ccache
-          key: ccache2-app-windows-${{ hashFiles('tools/installer/pixi.lock') }}-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: |
-            ccache2-app-windows-${{ hashFiles('tools/installer/pixi.lock') }}-
-            ccache2-app-windows-
-      - name: Unpack the pinned crysta source
-        id: app-source
-        if: ${{ steps.shard.outputs.app == 'true' && (!cancelled() && steps.app-ccache.outcome == 'success') }}
-        run: |
-          pixi run --manifest-path tools/installer/pixi.toml python tools/ci/crysta_source_export.py "$CRYSTA_SRC" "$CRYSTA_SOURCE_SHA" .crysta
-          printf '%s\n' "$CRYSTA_SOURCE_SHA" >.crysta/CRYSTA_SOURCE_SHA
-      - name: Build the app with MSVC, warnings as errors
+          path: build/edi-windows-app-artifact
+          key: edi-app-windows-${{ github.run_id }}-${{ needs.build-windows.outputs.app_attempt }}
+      - name: Verify the restored Windows app executable set
         id: windows-build
-        if: ${{ steps.shard.outputs.app == 'true' && (!cancelled() && steps.app-source.outcome == 'success') }}
-        run: pixi run --manifest-path tools/installer/pixi.toml python tools/ci/app-windows-build.py --crysta-source .crysta --work build/app-windows
+        if: ${{ !cancelled() && steps.app-environment.outcome == 'success' }}
+        env:
+          APP_CACHE_HIT: ${{ steps.app-cache.outputs.cache-hit }}
+          APP_ATTEMPT: ${{ needs.build-windows.outputs.app_attempt }}
+        run: |
+          if [ "$APP_CACHE_HIT" != true ]; then
+            echo "::error::This run's Windows app executable set is unavailable"
+            exit 1
+          fi
+          pixi run --manifest-path tools/installer/pixi.toml python tools/ci/windows_app_artifact.py \
+            --artifact build/edi-windows-app-artifact --work build/app-windows --attempt "$APP_ATTEMPT"
       # Under the packaging environment, whose Qt the runner loads. A crash leaves a minidump, and each call's log
       # names every click and step (tools/ci/windows_app_cases.py).
       - name: App cases on Windows
@@ -1589,6 +1587,7 @@ jobs:
         run: >-
           pixi run --manifest-path tools/installer/pixi.toml python tools/ci/windows_app_cases.py
           --runner build/app-windows/app/edi_app_tests.exe --cases tests/windows-app-cases.txt
+          --expected-commit "$GITHUB_SHA"
           --dumps build/app-windows/cases/dumps --logs build/app-windows/cases/logs
       - name: Upload the Windows app cases' logs and crash dumps
         if: ${{ steps.shard.outputs.windows_cases == 'true' && (!cancelled() && steps.windows-cases.outcome != 'skipped') }}
