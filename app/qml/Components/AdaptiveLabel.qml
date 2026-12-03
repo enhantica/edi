@@ -42,7 +42,17 @@ EaComponents.ListViewLabel {
     function choose() {
         form = width > 0 ? formFor(width) : "long";
     }
-    onWidthChanged: Qt.callLater(choose)
+    onWidthChanged: {
+        Qt.callLater(choose);
+        Qt.callLater(relayout);
+    }
+    // Qt keeps an unelided text where it was laid out while its padding was wider than the label: a table pads its last
+    // column's header before widening the column, which left the header far from its values. Laid out again a turn later.
+    function relayout() {
+        forceLayout();
+    }
+    onLeftPaddingChanged: Qt.callLater(relayout)
+    onRightPaddingChanged: Qt.callLater(relayout)
     onLongWidthChanged: Qt.callLater(choose)
     onShortWidthChanged: Qt.callLater(choose)
     onIconWidthChanged: Qt.callLater(choose)
