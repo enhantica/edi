@@ -458,7 +458,7 @@ namespace {
 struct FitOutcome {
     FitResultBase result;
     double wss = std::numeric_limits<double>::quiet_NaN();
-    std::size_t free_count = 0;
+    std::size_t parameter_count = 0;
 };
 
 FitOutcome fit_once(Project& candidate, const FitSequenceCallbacks& callbacks, bool joint) {
@@ -480,10 +480,10 @@ FitOutcome fit_once(Project& candidate, const FitSequenceCallbacks& callbacks, b
         for (auto& entry : parameter_entries(candidate))
             if (held_outside_scope.contains(entry.path)) entry.parameter->free = true;
     const auto& result = outcome.result;
-    outcome.free_count = result.n_free ? result.n_free : result.values.size();
-    const auto n = static_cast<double>(result.n_points_fitted);
-    const auto dof = n - static_cast<double>(outcome.free_count);
-    if (dof > 0.0) outcome.wss = result.reduced_chi_square * dof;
+    outcome.parameter_count = result.n_free ? result.n_free : result.values.size();
+    // The native objective counts active intensity columns. They have no parameter covariance rows.
+    const auto& record = candidate.fit_result;
+    if (record.degrees_of_freedom > 0 && record.objective_value) outcome.wss = *record.objective_value;
     return outcome;
 }
 
@@ -706,7 +706,7 @@ Covariance covariance_of(const FitOutcome& fit, const std::map<std::string, std:
         if (!std::isfinite(value)) return covariance;
         covariance.population.insert(path(key));
     }
-    if (covariance.population.size() != fit.free_count) return covariance;
+    if (covariance.population.size() != fit.parameter_count) return covariance;
     std::set<std::pair<std::string, std::string>> seen;
     for (const auto& row : fit.result.correlations) {
         const auto& a = path(row.parameter_unique_name_i.value());
@@ -995,7 +995,7 @@ FitSequenceReport run_fit_sequence(Project& project, const FitSequenceOptions& o
         if (accepted_result) {
             const auto& r = *accepted_result;
             report.n_points = r.n_points_fitted;
-            report.n_free = r.n_free ? r.n_free : r.values.size();
+            report.n_free = static_cast<std::size_t>(accepted->fit_result.n_free_parameters);
             report.reduced_chi_square = r.reduced_chi_square;
             report.weighted_sum_of_squares = accepted_wss;
             report.rwp = r.rwp;
@@ -1169,9 +1169,8 @@ FitSequenceReport run_fit_sequence(Project& project, const FitSequenceOptions& o
         if (!result.converged && result.stopping_rule != "no_accepted_step")
             return "not_converged:" + result.stopping_rule;
         if (!std::isfinite(fitted.wss)) return "non_finite_objective";
-        const double dof = static_cast<double>(result.n_points_fitted) - static_cast<double>(fitted.free_count);
         const double baseline_wss = accepted_result ? accepted_wss : starting.pre_fit.objective_value.value_or(
-            starting.pre_fit.reduced_chi_square * dof);
+            std::numeric_limits<double>::quiet_NaN());
         if (!std::isfinite(baseline_wss)) return "check_unavailable:objective";
         if (fitted.wss > baseline_wss + 1e-12 * std::max(1.0, baseline_wss)) return "objective_rose";
         if (const auto check = physical_check(*accepted, *candidate); !check.empty())
