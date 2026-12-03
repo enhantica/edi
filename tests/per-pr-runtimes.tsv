@@ -10,9 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-03T09:02:00Z
+# measured_utc = 2026-12-03T11:16:28Z
 #
-# Recorded from: three-way merge of the incoming timing tables
+# Recorded from: symmetry_mode_fitting/bank.py: focused run
+# Collected tests: 279126; with a reported duration: 94650
 # Module-scoped fixture costs recorded: 230
 #
 # Breaches are decided PER TIER against the table
@@ -28,12 +29,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 279106
+# inventory_python = 279113
 # inventory_cpp = 13
-# inventory_measured = 196706
+# inventory_measured = 196713
 # inventory_unmeasured = 82413
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 97198
+# inventory_pr_python = 97205
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -192958,6 +192959,13 @@ UNMEASURED:not-completed-in-this-run	tests/integration/py/test_survey_timing.py:
 UNMEASURED:not-completed-in-this-run	tests/integration/py/test_survey_timing.py::test_survey_offer_requires_useful_work_idle_and_persisted_history[tutorial-in-progress]
 UNMEASURED:not-completed-in-this-run	tests/integration/py/test_survey_timing.py::test_survey_rechecks_current_activity_and_likes_priority_before_showing
 UNMEASURED:not-completed-in-this-run	tests/integration/py/test_survey_timing.py::test_survey_uses_the_injected_clock_for_first_use_and_deferral
+0.100	tests/integration/py/test_symmetry_mode_parameters.py::test_amplitude_edits_update_the_moments_through_the_imported_basis[-2.5]
+0.100	tests/integration/py/test_symmetry_mode_parameters.py::test_amplitude_edits_update_the_moments_through_the_imported_basis[0.0]
+0.100	tests/integration/py/test_symmetry_mode_parameters.py::test_amplitude_edits_update_the_moments_through_the_imported_basis[3.25]
+0.140	tests/integration/py/test_symmetry_mode_parameters.py::test_imported_amplitudes_are_parameters_in_the_file_basis
+0.110	tests/integration/py/test_symmetry_mode_parameters.py::test_imported_mode_amplitudes_survive_project_save_and_reopen
+0.000	tests/integration/py/test_symmetry_mode_parameters.py::test_monoclinic_spherical_coordinates_use_the_cartesian_metric
+0.100	tests/integration/py/test_symmetry_mode_parameters.py::test_nonfinite_amplitude_edit_preserves_the_model
 UNMEASURED:failed-in-this-run	tests/integration/py/test_table_and_about_contract.py::test_about_has_no_tabbed_or_explanatory_licence_pages
 UNMEASURED:failed-in-this-run	tests/integration/py/test_table_and_about_contract.py::test_dependency_matrix_declares_all_distribution_surfaces
 UNMEASURED:failed-in-this-run	tests/integration/py/test_table_and_about_contract.py::test_every_table_instantiates_the_one_row_type
