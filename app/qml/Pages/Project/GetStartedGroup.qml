@@ -71,7 +71,12 @@ SideBarGroup {
                 text: "caret-down"
             }
             ToolTip.text: qsTr("Open an EasyDiffraction project or import one from another program")
-            onClicked: loadMenu.open()
+            onClicked: {
+                // A quick reopen can arrive while the previous menu is still closing.
+                if (loadMenu.visible && !loadMenu.opened)
+                    AppState.retirePopup(loadMenu);
+                loadMenu.open();
+            }
 
             EaElements.Menu {
                 id: loadMenu
