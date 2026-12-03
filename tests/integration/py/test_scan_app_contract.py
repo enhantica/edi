@@ -579,6 +579,7 @@ def number_label_text(cell):
         'let shown=(' + property_value(label, 'shown') + ');'
         'let sized=(' + property_value(label, 'sized') + ');'
         'let displayedPixelSize=EaStyle.Sizes.fontPixelSize;'
+        'const fitDigits=(' + property_value(label, 'fitDigits') + ');'
         'const narrow=(' + property_value(label, 'narrow') + ');'
         # Exercise the extract header's text wiring at a supplied width.
         'const width=512,implicitWidth=200,leftPadding=5,rightPadding=5;'
