@@ -1,12 +1,12 @@
 {
-  "about": "Test shards per platform for ci.yml and crysta.yml (ADR-0121): each platform builds once, then runs this many test shards and, where it has C++ static checks, as many static parts. Seconds are measured step times (run 46715590229); tools/ci/ci_shard.py balances the units over the shards.",
+  "about": "Test shards per platform for ci.yml and crysta.yml (ADR-0121): each platform builds once and runs this many test and static shards. Seconds are measured step times (run 46715590229); tools/ci/ci_shard.py balances the units over the shards.",
   "shards": {
     "Linux": 4,
     "Windows": 3,
     "macOS": 2,
     "WebAssembly": 1
   },
-  "static": ["Linux", "macOS", "Windows"],
+  "static": ["Linux", "macOS", "Windows", "WebAssembly"],
   "core_tests": {"Linux": 1024, "macOS": 1362, "Windows": 2680},
   "units": {
     "cpp_unit": {"seconds": {"Linux": 83, "macOS": 84, "Windows": 99}},

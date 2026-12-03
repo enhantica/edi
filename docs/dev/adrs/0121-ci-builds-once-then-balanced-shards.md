@@ -45,10 +45,12 @@ unequal time, since a few files hold most of the run time.
   projects measured Python seconds from the committed `tests/per-pr-runtimes.tsv` through the same
   selectors the shard passes to pytest. It spreads module setup over that module's measured nodes.
   `tools/ci/ci_shard.py` balances the remaining steps using the platform timings in `tools/ci/ci-shards.json`.
-- `static · <platform> · k/N` starts beside the build and waits for its native artifact midway.
-  Each part configures the app and runs moc for the analyzers. Windows uses the MSVC packaging
-  configuration. Its first report compares with the current producer's full inventory because there
-  was no earlier unsplit Windows run to preserve.
+- `static · <platform> · k/N` starts beside the build. Desktop parts wait for the native artifact
+  midway, configure the app and run moc for the analyzers. Windows uses the MSVC packaging configuration.
+  Its first report compares with the current producer's full inventory because there was no earlier
+  unsplit Windows run to preserve. The WebAssembly part checks browser startup JavaScript and the
+  build and packaging shell scripts straight from the checkout. The WebAssembly build still treats
+  C++ warnings as errors under Emscripten.
 - `build · WebAssembly` publishes the site and packages the same ZIP, browser CLI and crysta pin for
   its test shard. `test · WebAssembly · 1/1` verifies that package and takes the Linux native artifact
   midway through the Linux build. The browser checks run against those inputs.

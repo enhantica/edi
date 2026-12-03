@@ -1831,7 +1831,7 @@ jobs:
   build-webassembly:
     name: build · WebAssembly
     # Browser input changes qualify the multithread kit and both isolation routes on pull requests too.
-    if: ${{ !cancelled() && needs.changes.result == 'success' && github.event.pull_request.head.repo.fork == false && (github.event_name != 'pull_request' || needs.changes.outputs.wasm_build == 'true') && inputs.core_only != true }}
+    if: &wasm-qualified ${{ !cancelled() && needs.changes.result == 'success' && github.event.pull_request.head.repo.fork == false && (github.event_name != 'pull_request' || needs.changes.outputs.wasm_build == 'true') && inputs.core_only != true }}
     environment: crysta-sdk
     needs: [changes]
     outputs:
@@ -2047,9 +2047,35 @@ jobs:
         if: ${{ !cancelled() && steps.stage-web.outcome == 'success' }}
         run: pixi run --skip-deps python -m pytest tests/system/py/test_distribution_licences.py -k web
 
+  static-webassembly:
+    name: static · WebAssembly · ${{ matrix.shard }}
+    if: *wasm-qualified
+    needs: [changes]
+    runs-on: *linux
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.changes.outputs.shards_webassembly) }}
+    steps:
+      - *native-checkout
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check browser startup script syntax
+        run: python3 tools/ci/wasm_static.py
+      - name: Check browser build and packaging shell syntax
+        if: ${{ !cancelled() }}
+        run: |
+          status=0
+          for script in tools/ci/wasm*.sh; do
+            bash -n "$script" || status=1
+          done
+          exit "$status"
+
   report-webassembly:
     name: report · WebAssembly
-    needs: [build-webassembly, test-webassembly]
+    needs: [build-webassembly, test-webassembly, static-webassembly]
     if: ${{ !cancelled() && needs.build-webassembly.result != 'skipped' }}
     runs-on: *linux
     timeout-minutes: 10
@@ -2066,7 +2092,7 @@ jobs:
   # run names every red at once.
   report:
     name: Report
-    needs: [changes, crysta-sdk, crysta, sdk-linux, sdk-macos, sdk-windows, lint, build-linux, test-linux, static-linux, report-linux, build-macos, test-macos, static-macos, report-macos, audit, system, system-macos, system-time, system-durations, notebooks, cli-native, docs, build-windows, test-windows, static-windows, report-windows, build-webassembly, test-webassembly, report-webassembly]
+    needs: [changes, crysta-sdk, crysta, sdk-linux, sdk-macos, sdk-windows, lint, build-linux, test-linux, static-linux, report-linux, build-macos, test-macos, static-macos, report-macos, audit, system, system-macos, system-time, system-durations, notebooks, cli-native, docs, build-windows, test-windows, static-windows, report-windows, build-webassembly, test-webassembly, static-webassembly, report-webassembly]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 10

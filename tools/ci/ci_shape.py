@@ -3,9 +3,9 @@
 
     python3 tools/ci/ci_shape.py [WORKFLOW]
 
-Each desktop platform P has `build · P`, `test · P · <shard>` over the shards the `changes` job
-gives it, `static · P · <shard>` beside the build when the table lists P under `static` (and only
-then), and `report · P` after all of them. The run-wide `Report` job needs every one of these jobs.
+Each platform P has `build · P`, `test · P · <shard>` over the shards the `changes` job gives it,
+`static · P · <shard>` beside the build, and `report · P` after all of them. The run-wide `Report`
+job needs every one of these jobs.
 Prints each problem and exits 1.
 """
 
@@ -49,6 +49,8 @@ def problems(workflow: dict, table: dict) -> list[str]:
     jobs = workflow.get('jobs') or {}
     outputs = (jobs.get('changes') or {}).get('outputs') or {}
     found = []
+    if set(table.get('static', [])) != set(table['shards']):
+        found.append('every platform in the shard table needs a static cohort')
 
     def job(key: str, name: str, after: set[str], shard: str | None = None) -> None:
         if key not in jobs:
@@ -79,16 +81,17 @@ def problems(workflow: dict, table: dict) -> list[str]:
         job(test, f'test · {platform}', {build}, shards)
         if test in jobs:
             found += handoff(jobs[test], platform)
-        keys = [build, test]
-        if platform in table.get('static', []):
-            job(static, f'static · {platform}', {'changes'}, shards)  # beside the build
-            keys.append(static)
-        elif static in jobs:
-            found.append(f'{static} runs, but the table lists no static parts for {platform}')
+        keys = [build, test, static]
+        job(static, f'static · {platform}', {'changes'}, shards)
+        if static in jobs and needs(jobs[static]) != {'changes'}:
+            found.append(f'{static} must start beside the build and tests')
         job(report, f'report · {platform}', set(keys))
         platform_jobs += [*keys, report]
     report_all = needs(jobs.get('report') or {})
     found.extend(f'Report does not need {key}' for key in platform_jobs if key not in report_all)
+    web_static = jobs.get('static-webassembly', {}).get('steps', [])
+    if not any('tools/ci/wasm_static.py' in step.get('run', '') for step in web_static):
+        found.append('WebAssembly static checks must run the browser startup syntax check')
     return found
 
 
