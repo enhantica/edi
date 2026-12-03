@@ -1187,12 +1187,12 @@ std::string reliability_text(const Project& project, std::size_t experiment) {
     } else {
         factor("fit_result.prof_wr_factor", rwp, std::string());
     }
-    // A fit of several datasets has one χ² over all of them beside each dataset's own Rwp: named joint, so the two
-    // scopes read apart.
+    // The global χ² is shown beside each dataset's own agreement factors.
     if (const std::optional<double>& chi = project.fit_result.reduced_chi_square) {
         const auto held = std::count_if(project.experiments.begin(), project.experiments.end(),
                                         [](const auto& item) { return item->fit_share_held(); });
-        parts.push_back((held > 1 ? "joint " : "") + label("fit_result.reduced_chi_square") + " " +
+        const char* scope = held > 1 ? (project.fitting_mode == "independent" ? "pooled " : "joint ") : "";
+        parts.push_back(scope + label("fit_result.reduced_chi_square") + " " +
                         formatted("fit_result.reduced_chi_square", *chi));
     }
     std::string text;
