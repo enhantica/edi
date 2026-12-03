@@ -17,7 +17,7 @@ tour-preferences	Preferences and the assistant	7	1.3	0.4	0.0	0.0	1.7	1	2	below	0
 2.5	2.5. Your own ties and equations	29	2.7	2.3	0.3	0.0	5.3	1	5	below	0.00	22	6	0
 3.1	3.1. Load powder data and set the experiment	17	2.0	1.5	0.2	0.0	3.7	1	4	below	0.00	13	1	0
 3.2	3.2. Background and excluded regions	41	3.6	3.4	0.5	0.0	7.4	1	7	below	0.00	35	3	0
-3.3	3.3. Your first fit	40	3.6	2.8	0.3	0.0	6.7	1	7	below	0.00	34	14	0
+3.3	3.3. Your first fit	40	3.6	2.8	0.3	0.0	6.7	1	7	below	0.00	34	14	1
 3.4	3.4. Fit quality and the report	24	2.7	1.4	0.5	0.0	4.5	1	4	below	0.00	13	5	0
 3.5	3.5. Correlations and ties	35	2.7	2.5	0.2	0.0	5.5	1	5	below	0.00	28	9	1
 3.6	3.6. Peak profile and asymmetry	28	3.1	1.8	0.7	0.0	5.6	1	6	below	0.04	17	6	0
@@ -27,7 +27,7 @@ tour-preferences	Preferences and the assistant	7	1.3	0.4	0.0	0.0	1.7	1	2	below	0
 3.10	3.10. X-ray data	17	2.2	1.0	0.5	0.0	3.8	1	4	below	0.04	7	1	0
 3.11	3.11. Le Bail and Pawley fitting	26	2.9	1.9	0.7	0.0	5.6	1	6	below	0.00	20	3	1
 4.1	4.1. Load reflections and set the experiment	26	2.8	1.9	0.6	0.0	5.3	1	5	below	0.00	14	3	0
-4.2	4.2. Your first single-crystal fit	27	2.7	2.0	0.3	0.0	5.1	1	5	below	0.00	25	2	0
+4.2	4.2. Your first single-crystal fit	27	2.7	2.0	0.3	0.0	5.1	1	5	below	0.00	25	2	1
 4.3	4.3. Time-of-flight single crystal	18	2.2	1.1	0.4	0.0	3.7	1	4	below	0.00	10	3	0
 5.1	5.1. Fit a known structure	17	2.3	1.1	0.4	0.0	3.7	1	4	below	0.00	9	3	0
 5.2	5.2. Find k	28	2.8	2.2	0.4	0.0	5.4	1	5	below	0.00	21	5	0
