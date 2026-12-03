@@ -29,7 +29,9 @@ same class kept coming back in lessons not yet looked at.
 2. **The replay checks the visible geometry.** On the first settled frame after Next, the card is fully opaque.
    The arrow is a small triangle of fixed height and width. The card moves and the arrow slides along its straight
    edge so the tip touches the midpoint of the facing target edge. The walk checks the arrow size and a tip within
-   2 px of that midpoint. The outline follows the full target border 2 px in, including on dialog buttons and text
+   2 px of that midpoint from the SVG path given to the renderer. Every control named for reading in the current
+   card must resolve to a visible element. The outline follows the full target border 2 px in, including on dialog
+   buttons and text
    viewports. It follows rows and dialogs as they move during layout and leaves content readable. The walk also checks that the
    card leaves the target and the controls used by this and the next step visible. The project heading, chart toolbar
    controls, parameter filters and table labels keep their visible space. Layout gaps can hold the card. The app first tries empty
@@ -99,6 +101,39 @@ same class kept coming back in lessons not yet looked at.
    after the third round become issues, and the release goes ahead.
 7. **A fresh consistency pass comes last**: one inspector that saw none of the rounds reads all three interfaces of
    every lesson side by side, for the same steps, numbers, names and order. Its findings get one fix round.
+
+## Release receipt
+
+The release guard requires the latest successful full release run of the Tests workflow at the exact
+`dev` head. The run must execute the lesson notebooks, the App fast replay and the candidate receipt check.
+The ordinary release pull request must still pass its own checks.
+
+Give the Tests workflow the full commit SHA for the evidence using its lesson receipt input. The evidence
+commit lives in the edi repository and falls outside the candidate tree. Store a sanitized summary for each
+source run. Keep credentials, project data and live exchanges in their approved storage. Give each report the
+full candidate SHA, its route and the evidence location a reviewer can use.
+
+At `release-evidence/<candidate>/receipt.json`, record `schema: 1`, the full `head` and `tree`, and the
+following keys under `replays`.
+
+| Key | Entries and evidence |
+| --- | --- |
+| `app-1440x900`, `app-1024x700` | Each lesson and tour in the App at the named size in light theme |
+| `app-connected` | Each assistant lesson with a connected provider |
+| `notebook`, `cli` | Each lesson published for that interface, run through its Result checks |
+| `live-claude`, `live-outside-assistant` | Each lesson, followed live through its Result checks by the named assistant route |
+
+Inside each route, key the entries by manifest ID, such as `lesson-1.1`. Each entry has a `status` of
+`pass`, a `result` naming the verified outcome and an `evidence` path to a Markdown report within the
+candidate's evidence directory. Each report includes lines for `Candidate: <full SHA>`,
+`Route: <route>`, and `Result for <entry ID>: <result>`. The live assistant reports also include
+`Mode: live`. The two sized App reports include `Theme: light`.
+
+Use `inspection` to record `application`, `notebook`, `cli` and `consistency`, each with a separate
+report and their `round` number. Use the same evidence fields and a route of `inspection-<key>`.
+Record a clean report with `status: pass`. At the round limit record the disposition of remaining
+findings with `status: filed`, an `issues` list and a `Filed finding: <issue>` line for each issue in
+the report. Name any unverified evidence before asking for a release.
 
 ## Consequences
 

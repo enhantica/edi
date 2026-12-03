@@ -36,12 +36,20 @@ and a lesson must be checkable: that its steps still run on the build, and how l
    prerequisites and next lessons that exist, a section that lists the lesson) and writes the App, Python and CLI
    pages of a lesson with the same headings and the same step anchors, a step one interface lacks marked as such. It
    writes the App plan of a lesson's replayable steps and counts the words of its App page for the timing model.
+   Mark lessons that teach the built-in assistant with `requires_assistant: true`. The App catalogue offers
+   those lessons on builds with the assistant.
    The website build (`website/render_lessons.py`) publishes them under each interface's Tutorials as the
    Learning path: the App and Command line pages from the records, a file written by a heredoc shown as that file
    in an Edi block, and the Python page rendered from the lesson's notebook as run by `pixi run lessons-run`,
    with its download. The published build refuses a lesson notebook that was not run.
 5. **Unreleased features.** A lesson for a feature not yet released is written like the others, and ships only once its
    replay and notebook pass on the release build; until then the index leaves it out.
+
+A lesson that continues from a saved fitted result may name a published project archive in
+`start.prepared`. Learners open the result they saved in the prerequisite lesson. The prepared archive
+gives learners who changed computers the same fitted state. A fresh replay unpacks the archive in its
+isolated working directory, then follows the lesson without repeating the prerequisite fit. The archive
+includes the saved fit statistics and the project files needed to open it.
 
 ## Consequences
 
@@ -50,3 +58,10 @@ and a lesson must be checkable: that its steps still run on the build, and how l
 - The App plans a built-in tutorial runs come from the records (ADR-0082).
 - The fast replay (ADR-0060) runs every lesson's App steps; the timing model sizes each lesson from its replay and its
   page's words.
+
+- The checked timing table covers the App cards of every lesson and tour, including the learner's Next clicks, result
+  reading and ungated chart gestures. Pointing between observed targets uses their measured window rectangles. Other
+  pointer moves use the planning estimate. Only a matching executed notebook fit cell contributes an estimated wait.
+  The table reports how much of the geometry is measured and how many fits have no wait measurement.
+- Until a human run calibrates the model, the time stays in the measurement table. The timing check regenerates
+  the table from the current records, rejects stale rows and requires a reason for every lesson outside 10–25 minutes.

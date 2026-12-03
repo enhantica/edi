@@ -55,7 +55,10 @@ def lesson_plans(output: Path) -> list[tuple[Path, int]]:
                 continue
             plan = output / 'plans' / f'lesson-{lesson}.js'
             plan.parent.mkdir(parents=True, exist_ok=True)
-            plan.write_text(lesson_pages.app_plan(record), encoding='utf-8')
+            prepared = lesson_pages.prepare_start(
+                record, (plan.parent / f'inputs-{lesson}').resolve()
+            )
+            plan.write_text(lesson_pages.app_plan(record, prepared), encoding='utf-8')
             plans.append((plan, lesson_pages.words(lesson_pages.page(record, 'app', records))))
     return plans
 

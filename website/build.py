@@ -37,7 +37,7 @@ from render_downloads import render as render_downloads
 from render_experiments import render as render_experiments
 from render_interfaces import render as render_interfaces
 from render_learning import render as render_learning
-from render_lessons import render_lessons, write_lesson_lists
+from render_lessons import check_lesson_steps, render_lessons, write_lesson_lists
 from render_package_index import listed_wheels, write_package_index
 from render_parameter_reference import anchor
 from render_parameter_reference import render as render_parameter_reference
@@ -181,7 +181,7 @@ def _case_redirects(fragments: dict[str, dict[str, str]] | None = None) -> dict[
     """Each removed case tutorial's pages, to its successor lesson's in the same interface.
 
     The successors are docs/user/lessons/case-successors.yml; a lesson without that interface
-    takes its App page. When requested, each legacy bookmark gets its own lesson step.
+    takes its App page. Legacy bookmarks can point to a lesson step or an App guide section.
     """
     sys.path.insert(0, str(ROOT.parent / 'tools/docs'))
     import lesson_pages  # noqa: PLC0415 - tools/docs is put on the path above
@@ -197,6 +197,10 @@ def _case_redirects(fragments: dict[str, dict[str, str]] | None = None) -> dict[
             old = f'{folder}/tutorials/cases/{case}/'
             redirects[old] = f'{shown}/tutorials/lessons/{lesson["id"]}/'
             for bookmark, route in successor.get('fragments', {}).items():
+                if 'guide' in route:
+                    if fragments is not None and interface == 'app':
+                        fragments.setdefault(old, {})[bookmark] = route['guide']
+                    continue
                 destination = records[str(route['lesson'])]
                 step = next(
                     (entry for entry in destination['steps'] if entry['id'] == route['step']), None
@@ -220,7 +224,11 @@ def _bookmark_redirect(
     fragment_routes = {}
     for bookmark, location in bookmarks.items():
         route, _, step = location.partition('#')
-        if not re.fullmatch(r'[a-z0-9_-]+', bookmark) or not re.fullmatch(r'step-[0-9]+', step):
+        if not (
+            re.fullmatch(r'[a-z0-9_-]+', bookmark)
+            and re.fullmatch(r'(?:[a-z0-9_-][a-z0-9_.-]*/)+', route)
+            and re.fullmatch(r'[a-z0-9_-]+', step)
+        ):
             raise SystemExit(f'Invalid tutorial bookmark: {old}#{bookmark} -> {location}')
         path = root / route / 'index.html'
         if not path.is_file() or f'id="{step}"' not in path.read_text():
@@ -1136,7 +1144,9 @@ def _version_assets(built: Path) -> None:
     print(f'Asset links versioned by content ({len(digests)} files): PASS', flush=True)
 
 
-def _build_concept(name: str, base_url: str | None, output: Path) -> None:
+def _build_concept(
+    name: str, base_url: str | None, output: Path, *, skip_notebooks: bool = False
+) -> None:
     _check_hand_versions(name)
     _run_zensical(name, base_url)
     built = ROOT / name / 'site'
@@ -1146,6 +1156,7 @@ def _build_concept(name: str, base_url: str | None, output: Path) -> None:
         _write_reference(built, OFFICIAL_BASE)
         _check_tutorial_images()
         _check_tutorial_lists(built)
+        check_lesson_steps(built, skip_notebooks=skip_notebooks)
         _check_table_width(built)
         _check_heading_icons(built)
         _check_features_notes()
@@ -1326,7 +1337,7 @@ def main() -> None:  # noqa: PLR0915 - the build, step by step
             changelog.write_text(render_release_notes(releases), encoding='utf-8')
             home.write_text(_with_latest_release(originals[home], releases), encoding='utf-8')
         for name in names:
-            _build_concept(name, args.base_url, output)
+            _build_concept(name, args.base_url, output, skip_notebooks=args.no_notebooks)
     finally:
         for path, original in originals.items():
             path.write_text(original, encoding='utf-8')

@@ -160,8 +160,13 @@ steps:
     tab: basic
 - id: step-05
   action: Inspect the common peak profile.
-  python: "# One peak profile for the whole experiment, shared by both phases\nprint(experiment.peak.type)\nfor name in ('broad_gauss_u',\
-    \ 'broad_gauss_v', 'broad_gauss_w', 'mixing_eta_0'):\n    print(name, getattr(experiment.peak, name).value)"
+  python: |-
+    # One peak profile for the whole experiment, shared by both phases
+    print(experiment.peak.type)
+    print('broad_gauss_u', experiment.peak.broad_gauss_u.value)
+    print('broad_gauss_v', experiment.peak.broad_gauss_v.value)
+    print('broad_gauss_w', experiment.peak.broad_gauss_w.value)
+    print('mixing_eta_0', experiment.peak.mixing_eta_0.value)
   cli: '# one set of peak widths for the whole experiment, shared by both phases
 
     grep ''^_peak\.'' yap/experiments/spodi.edi'

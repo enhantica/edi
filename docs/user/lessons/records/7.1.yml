@@ -14,6 +14,7 @@ before: 'Open a supplied project (1.1). Use the desktop App: the built-in assist
   an online account with ChatGPT, Claude or GitHub Copilot.'
 interfaces:
 - app
+requires_assistant: true
 interfaces_note: App desktop only. Python, CLI and web App are unsupported.
 learn:
 - Select an assistant provider and account.

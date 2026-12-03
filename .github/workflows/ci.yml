@@ -53,6 +53,10 @@ on:
         description: The release run, with the full matrix of the night
         type: boolean
         default: false
+      lesson_receipt:
+        description: Full edi commit SHA of the lesson release receipt and its reports
+        type: string
+        required: false
 
 # Only main pushes queue with installer release builds. Pushes to dev queue separately from releases and dispatches.
 concurrency:
@@ -1362,6 +1366,12 @@ jobs:
       - name: Build the public site
         if: ${{ env.NIGHTLY == 'true' && (!cancelled() && steps.tutorials.outcome == 'success') }}
         run: pixi run site-build --require-outputs
+      - name: Validate candidate lesson release receipts
+        if: inputs.release == true && github.ref == 'refs/heads/dev' && inputs.lesson_receipt != ''
+        run: pixi run python tools/docs/lesson_release.py "$LESSON_RECEIPT"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LESSON_RECEIPT: ${{ inputs.lesson_receipt }}
 
 
   # Windows has the same shape (ADR-0121): one build, its test shards, its report. Its C++ static checks run on
