@@ -119,10 +119,14 @@ TestCase {
     function visibleEdges(graph) {
         return Render.descendants(graph).filter(item => item.visible && item.corners !== undefined && item.corners.length >= 2);
     }
-    function tooltip(owner, pattern) {
+    function tooltip(owner, matches, requirement) {
         const point = Ui.clickPoint(owner);
         verify(point && TooltipClock.movePointer(owner, point.x, point.y), "The native pointer reaches the rendered tooltip owner");
-        tryVerify(() => SettingsProof.tooltipObjects(owner).some(tip => TooltipClock.isTooltip(tip) && tip.requested && tip.visible && tip.contentItem && Render.texts(tip.contentItem).some(label => pattern.test(label.text))), 1000, "Hover renders the tooltip with the applicable isotropy explanation");
+        tryVerify(() => SettingsProof.tooltipObjects(owner).some(tip => TooltipClock.isTooltip(tip) && tip.requested && tip.visible && tip.contentItem && Render.texts(tip.contentItem).some(label => matches(label.text))), 1000, requirement);
+    }
+    function verifyFilterTooltip(combo, mode) {
+        const expected = ["isotropy: " + mode, "Any: every magnetic group", "Only: isotropy subgroups of one irrep on ±k", "One-dimensional irreps give maximal groups only; lower levels need a 2D or larger irrep"].join("\n");
+        tooltip(combo, text => text === expected, "The filter tooltip shows its current choice and the three isotropy rules on four lines");
     }
     function listRows() {
         return Array.from(pcontrol("magnetic.list").sourceModel).sort((a, b) => a - b);
@@ -143,14 +147,21 @@ TestCase {
         verify(grey, "Pnma includes a group requiring multiple irreps together");
         const explanation = Render.texts(grey).find(label => /⊕/.test(label.text));
         compare(String(explanation.color), String(Style.Colors.themeForegroundDisabled), "A group requiring multiple irreps uses the disabled label colour");
-        tooltip(combo, /Only:.*one irrep.*arm/);
-        verify(!findChild(dialog.contentItem, "magnetic.isotropyNote"), "The isotropy explanation lives outside the dialog body");
+        verifyFilterTooltip(combo, "Any");
+        verify(!findChild(dialog.contentItem, "magnetic.isotropyNote"), "The filter explanation has no standalone note in the dialog body");
         Ui.scrollIntoView(grey);
-        tooltip(grey, /its moments need.*⊕.*together/);
+        tooltip(grey, text => /its moments need.*⊕.*together/.test(text), "The hovered grey card explains which irreps its moments need together");
 
         chooseIsotropyFilter("Only");
         tryCompare(combo, "shownIndex", 1, 1000, "Pointer input selects the Only filter");
+        verifyFilterTooltip(combo, "Only");
         compare(indices(cards(graph)), expected, "Only hides every nonkernel card from the graph");
+        const notes = Render.texts(graph).filter(label => /^magnetic\.levelNote\.\d+$/.test(label.objectName));
+        compare(notes.length, 1, "The hidden lower levels are represented by one empty level");
+        const note = notes[0];
+        Ui.scrollIntoView(note);
+        verify(Ui.rendered(note), "The empty level visibly explains the missing groups");
+        compare(note.text, "No isotropy subgroups below maximal at Γ: every irrep is one-dimensional, so its isotropy subgroup is maximal", "The empty level explains why the Γ irreps give maximal isotropy subgroups only");
         verify(!dialog.selectable(grey.index), "A group hidden by Only cannot be selected");
         press(pcontrol("magnetic.listView"));
         tryCompare(dialog, "listMode", true, 1000, "The native view control opens the group list");

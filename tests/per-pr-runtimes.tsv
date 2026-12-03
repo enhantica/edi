@@ -10,9 +10,9 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-03T09:02:00Z
+# measured_utc = 2026-12-03T11:56:19Z
 #
-# Recorded from: three-way union of the C18-T5 branch and dev tables at the dev merge
+# Recorded from: merged runtime measurements and a focused isotropy dialog case
 # Module-scoped fixture costs recorded: 230
 #
 # Breaches are decided PER TIER against the table
@@ -194393,7 +194393,7 @@ UNMEASURED:not-completed-in-this-run	tests/system/app/test_assistant_voice_input
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_assistant_voice_input.py::test_microphone_refusals_explain_the_problem_without_editing[permission-denied]
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_assistant_voice_input.py::test_missing_model_opens_installation_note_and_preserves_send
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_assistant_voice_input.py::test_pressing_microphone_twice_inserts_editable_speech_at_the_cursor
-3.538	tests/system/app/test_c18_t5_magnetic_isotropy.py::test_real_isotropy_dialog[isotropy_gamma_toggle_preserves_subgroups]
+4.166	tests/system/app/test_c18_t5_magnetic_isotropy.py::test_real_isotropy_dialog[isotropy_gamma_toggle_preserves_subgroups]
 1.780	tests/system/app/test_c18_t5_magnetic_isotropy.py::test_real_isotropy_dialog[isotropy_p1_fifth_has_two_parameter_line]
 2.100	tests/system/app/test_c18_t5_magnetic_isotropy.py::test_real_isotropy_dialog[isotropy_refusal_preserves_subgroup_choice]
 2.830	tests/system/app/test_claude_account_journey.py::test_claude_discloses_inherited_credential_before_input
