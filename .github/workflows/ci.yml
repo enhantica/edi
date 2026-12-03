@@ -558,9 +558,14 @@ jobs:
         with:
           name: edi-app-test-${{ env.APP_PLATFORM }}-${{ env.APP_ATTEMPT }}
           path: build/edi-app-artifact
+      # Some app-group checks inspect the configured Qt and GUI source paths.
+      - name: Configure the app group before restoring its executables
+        id: app-group-configure
+        if: ${{ !cancelled() && steps.app-artifact.outcome == 'success' && steps.shard.outputs.app_tiers == 'true' }}
+        run: pixi run -e app --skip-deps app-configure
       - name: Verify the restored app executable set
         id: apphost
-        if: ${{ !cancelled() && steps.app-artifact.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.app-artifact.outcome == 'success' && (steps.shard.outputs.app_tiers != 'true' || steps.app-group-configure.outcome == 'success') }}
         run: |
           pixi run -e app --skip-deps bash tools/ci/build-crysta.sh
           pixi run -e app --skip-deps python tools/ci/app_test_artifact.py restore --attempt "$APP_ATTEMPT"
@@ -570,10 +575,9 @@ jobs:
         continue-on-error: true
         timeout-minutes: 3
         run: *assistant-artifact-witnesses
-      # The voice input tests and the assistant's microphone tests read the tiny Whisper model and the Silero speech
-      # detector from build/voice-models; both are downloaded and checked here, never inside a test (ADR-0107).
+      # The voice journeys also run inside the app group. Stage both models before either entry point (ADR-0107).
       - name: Fetch the tiny speech model for the voice input tests
-        if: ${{ (steps.shard.outputs.voice == 'true' || steps.shard.outputs.assistant == 'true') && (!cancelled() && (runner.os != 'Windows' && (steps.inputs.outputs.run == 'true'))) }}
+        if: ${{ !cancelled() && steps.apphost.outcome == 'success' && (steps.shard.outputs.voice == 'true' || steps.shard.outputs.assistant == 'true' || steps.shard.outputs.app_tiers == 'true') }}
         run: pixi run --skip-deps voice-models --test
       # The tests need only the build, so each runs even when the step before it failed.
       - name: C++ unit tests
