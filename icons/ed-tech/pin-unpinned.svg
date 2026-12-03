@@ -1,6 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
   <title>Group pin · Unpinned</title>
-  <g transform="translate(-3.0494 -2.4275) scale(1.2437)"><g transform="rotate(42 12 12) translate(1.2 1.2) scale(.9)">
-  <path d="M8.2 3.9h7.6M9.3 4.15l-.8 6.25-3.75 3.8v1.55h14.5v-1.55l-3.75-3.8-.8 -6.25M12 15.75v5.1" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <g transform="translate(-2.2761 0.53587) scale(1.0815)"><g transform="rotate(42 12 12)">
+  <path d="M7.0 3.05h10v3.38h-2.5l.65 4.5c2.0.97 3.45 2.65 3.52 4.62H5.33c.07-1.97 1.52-3.65 3.52-4.62l.65-4.5H7.0Z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M11.39 15.1h1.22v5.76L12 22.05l-.61-1.19Z" fill="currentColor" fill-rule="evenodd"/>
   </g></g>
 </svg>

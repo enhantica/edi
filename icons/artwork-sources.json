@@ -5360,15 +5360,9 @@
           "library": "Font Awesome Free 5.15.4",
           "license": "CC-BY-4.0",
           "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/paper-plane.svg"
-        },
-        {
-          "icon": "paper-plane",
-          "library": "Font Awesome Free 5.15.4",
-          "license": "CC-BY-4.0",
-          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/regular/paper-plane.svg"
         }
       ],
-      "treatment": "upstream"
+      "treatment": "adapted"
     },
     "ed-solid": {
       "sources": [
@@ -5377,12 +5371,6 @@
           "library": "Font Awesome Free 5.15.4",
           "license": "CC-BY-4.0",
           "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/paper-plane.svg"
-        },
-        {
-          "icon": "paper-plane",
-          "library": "Font Awesome Free 5.15.4",
-          "license": "CC-BY-4.0",
-          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/regular/paper-plane.svg"
         }
       ],
       "treatment": "upstream"
@@ -5395,27 +5383,45 @@
           "library": "Font Awesome Free 5.15.4",
           "license": "CC-BY-4.0",
           "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/paper-plane.svg"
-        },
-        {
-          "icon": "paper-plane",
-          "library": "Font Awesome Free 5.15.4",
-          "license": "CC-BY-4.0",
-          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/regular/paper-plane.svg"
         }
       ],
-      "treatment": "upstream"
+      "treatment": "adapted"
     }
   },
   "sequential-fit": {
     "ed-light": {
-      "treatment": "original"
+      "sources": [
+        {
+          "icon": "list-ol",
+          "library": "Font Awesome Free 5.15.4",
+          "license": "CC-BY-4.0",
+          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/list-ol.svg"
+        }
+      ],
+      "treatment": "adapted"
     },
     "ed-solid": {
-      "treatment": "original"
+      "sources": [
+        {
+          "icon": "list-ol",
+          "library": "Font Awesome Free 5.15.4",
+          "license": "CC-BY-4.0",
+          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/list-ol.svg"
+        }
+      ],
+      "treatment": "upstream"
     },
     "ed-tech": {
       "same_as": "ed-light",
-      "treatment": "original"
+      "sources": [
+        {
+          "icon": "list-ol",
+          "library": "Font Awesome Free 5.15.4",
+          "license": "CC-BY-4.0",
+          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/list-ol.svg"
+        }
+      ],
+      "treatment": "adapted"
     }
   },
   "settings-file": {
