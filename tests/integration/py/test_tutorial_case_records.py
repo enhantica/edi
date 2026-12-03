@@ -183,19 +183,29 @@ def test_each_case_record_has_all_fields_and_its_declared_tutorials(case):  # no
     migration = yaml.safe_load((lesson_root / 'case-successors.yml').read_text())['successors']
     assert case in migration, 'Every retired case has an independently declared numbered successor'
     lesson = str(migration[case]['lesson'])
-    assert (lesson_root / 'records' / f'{lesson}.yml').is_file(), (
-        'A retired case has a current authored lesson record'
-    )
+    source = lesson_root / 'records' / f'{lesson}.yml'
+    assert source.is_file(), 'A retired case has a current authored lesson record'
+    authored = yaml.safe_load(source.read_text())
     matches = [row for row in app if row.get('id') == 'lesson-' + lesson]
     assert len(matches) == 1, 'The independently declared successor has one built-in App entry'
-    entry = matches[0]
-    if 'tour' in entry:
-        tour = ROOT / 'app/tutorials' / entry['tour']
-        assert tour.is_file(), 'Gate 1: a referenced built-in tutorial must exist'
-        steps = json.loads(tour.read_text())
-    else:
-        steps = entry.get('steps')
-    assert steps, 'Gate 1: an app tutorial must contain teaching steps, not an empty placeholder'
+    tour = ROOT / 'app/tutorials' / matches[0]['tour']
+    assert tour.is_file(), 'The current numbered lesson has its built-in App card file'
+    delivered = json.loads(tour.read_text())['pages']
+    fields = ('title', 'text', 'target')
+    expected_cards = [
+        tuple(card.get(field, '') for field in fields)
+        for step in authored['steps']
+        for card in step.get('callouts', [])
+    ]
+    assert (
+        expected_cards
+        and [
+            tuple(card.get(field, '') for field in fields)
+            for section in delivered
+            for card in section['steps']
+        ]
+        == expected_cards
+    ), 'The built-in successor keeps each authored card, target and instruction in order'
 
 
 @pytest.mark.parametrize('case', CASES)
