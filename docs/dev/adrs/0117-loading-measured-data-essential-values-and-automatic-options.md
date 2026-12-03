@@ -2,9 +2,9 @@
 
 - **Status:** Proposed
 - **Date:** 2026-11-30
-- **Implementation:** 🟡 Partially implemented — the popup on every load route, the essential values, the three steps
-  and their Settings switch are in the app; the direct-beam detector runs in edi's core until crysta carries it; the
-  Python surface and the documentation follow
+- **Implementation:** 🟡 Partially implemented — the popup on every load route, the essential values, the three steps,
+  their Settings switch and the Excluded regions group's Estimate are in the app; the direct-beam detector is crysta's
+  (crysta ADR-0139); the Python surface and the documentation follow
 - **Priority:** High
 - **Forward constraint (binding on new features):** a new way to load measured data, or a new value a file can carry,
   goes through this ADR's one popup and one list of essential values: the popup is shown after the route's reads
@@ -44,9 +44,16 @@ background and the scale belong to the loaded data, in the order regions, backgr
 
    | type | essential value | why the file cannot supply it |
    |---|---|---|
-   | powder, constant wavelength, neutron or X-ray | `instrument.setup_wavelength` | a plain `x y [σ]` file names no wavelength; the X-ray second wavelength is optional and stays on the Main tab |
+   | powder, constant wavelength, neutron | `instrument.setup_wavelength` | a plain `x y [σ]` file names no wavelength |
+   | powder, constant wavelength, X-ray | `instrument.setup_wavelength`, `setup_wavelength_2`, `setup_wavelength_2_to_1_ratio` | a plain file names no tube; the second line and its ratio are optional, left empty for a single line |
    | single crystal, constant wavelength, neutron | `instrument.setup_wavelength` | a reflection file holds h k l F² σ, no wavelength |
-   | powder, time of flight, neutron or X-ray | `instrument.calib_d_to_tof_linear` (DIFC) | a TOF file holds times, not the bank's conversion; the offset and quadratic terms are 0 for many banks and stay on the Main tab |
+   | powder, time of flight, neutron or X-ray | `instrument.calib_d_to_tof_offset`, `calib_d_to_tof_linear` (DIFC), `calib_d_to_tof_quadratic` (DIFA) | a TOF file holds times, not the bank's conversion, which an instrument file states as these three |
+
+   A type's values are a set from one source (a tube, a bank's calibration): the first of the X-ray set and DIFC of
+   the TOF set are the ones no calculation can do without, and the others are asked with them and known with them
+   (`EssentialValue::known`), so an experiment that knows its wavelength is never asked for a second line it does not
+   use; each value also says whether the experiment holds a number to prefill (`present`) and whether it may stay
+   empty (`optional`).
    | single crystal, time of flight, neutron | none | each reflection carries its wavelength |
 
    The radiation probe and the sample form are the experiment's type, chosen at Create experiment or taken from an
@@ -58,14 +65,20 @@ background and the scale belong to the loaded data, in the order regions, backgr
    data file for a new experiment) runs its reads in its background job as before (ADR-0110), then stops: the project
    publishes `dataLoadQuestion` and waits with its reads (`ProjectViewModel::finishDataLoad`). The popup
    (`DataLoadOptionsDialog`, built from the app's dialog, check box and text field components as the datasets choice
-   dialog is) shows the essential values the experiments still lack, each naming the files it is for in a batch,
-   prefilled with the experiment's current value (selected, so typing replaces it) and checked against every lacking
-   experiment as the Main tab checks a typed value (`essentialValueRefusal` through `check_load_options`: the range,
-   and a wavelength the calculation cannot hold, ADR-0010), then three check boxes, each with one line saying what it
-   does:
-   - **Automatic excluded regions**: the regions the detector proposes, per file, listed as start and end fields with
-     Remove; checked, the step's result for the new data stands in place of the experiment's regions, so with none
-     found (or every suggestion removed) the new data starts without excluded regions, which the line says.
+   dialog is) shows, under "Check the following essential parameters", the essential values the experiments still lack in one
+   row of the sidebar's own value fields (title above, unit inside on the right, every box a third of the row: one for
+   constant-wavelength neutron data, three for X-ray, three for time of flight; the owner, 2026-12-03), naming the
+   files they are for in a batch, prefilled with the experiment's current value (selected, so typing replaces it) and
+   checked against every lacking experiment as the Main tab checks a typed value (`essentialValueRefusal` through
+   `check_load_options`: the range, and a wavelength the calculation cannot hold, ADR-0010), then three check boxes,
+   each with at most two grey lines, aligned with its label's text, saying what it does and that it is removed,
+   estimated again or adjusted in its sidebar group:
+   - **Automatic excluded regions**: the regions the detector finds, per file, added as found: the popup shows no
+     data, so it shows no start and end fields either (the owner, 2026-12-03); checked, the step's result for the new
+     data stands in place of the experiment's regions, so with none found the new data starts without excluded
+     regions, which the line says. The sidebar's Excluded regions group has the same detector behind an **Estimate**
+     button beside Append new region (as Linked structures has one beside Add linked structure): it adds the region
+     found, as one undo step, or says why none was added.
    - **Automatic background**: `_background_estimate.mode auto` and one estimate (ADR-0040), from the data outside
      the excluded regions.
    - **Automatic scale**: the common phase-scale factor (ADR-0094), without the starting background point the
