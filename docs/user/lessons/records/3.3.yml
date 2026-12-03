@@ -559,6 +559,22 @@ steps:
     target: project.location
   explain: The fitted project keeps the example's constraint that ties the B iso of Ba to that of La. Lesson 3.4 reads that saved fit.
     Lesson 3.5 removes the tie in a copy, then builds it by hand and compares the two fits.
+cli_verify: |
+  awk '
+    $1 == "_fit_result.success" { success = $2; found++ }
+    $1 == "_fit_result.n_free_parameters" { free = $2; found++ }
+    $1 == "_fit_result.reduced_chi_square" { chi2 = $2; found++ }
+    $1 == "_fit_result.prof_wr_factor" { rwp = $2; found++ }
+    END {
+      if (found != 4 || success != "true" || free != 15 ||
+          chi2 < 1.29 || chi2 > 1.31 || rwp < 0.0718 || rwp > 0.0728) {
+        print "The saved fit result differs from the lesson result." > "/dev/stderr"
+        exit 1
+      }
+      printf "Success, %d free parameters, reduced chi-square %.2f and Rwp %.2f%%\n", free, chi2, 100*rwp
+    }
+  ' lbco_hrpt_fitted/analysis/analysis.edi
+
 results:
 - The four stages vary 3, 8, 12 and 15 free parameters and end at reduced χ² 3.87, 2.95, 2.86 and 1.30.
 - '`lbco_hrpt_fitted/analysis/analysis.edi` holds `_fit_result.n_free_parameters 15`, `_fit_result.reduced_chi_square 1.29685`

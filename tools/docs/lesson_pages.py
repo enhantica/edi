@@ -107,6 +107,16 @@ def check_record(lesson: str, record: dict, sections: list[dict], records: dict)
         problems.append(f'{where}: requires_assistant must be true or false')
     elif needs_assistant and 'app' not in record['interfaces']:
         problems.append(f'{where}: an assistant lesson needs the App interface')
+    if 'cli_verify' in record:
+        verifier = record['cli_verify']
+        if (
+            'cli' not in record['interfaces']
+            or not isinstance(verifier, str)
+            or not verifier.strip()
+        ):
+            problems.append(
+                f'{where}: cli_verify needs shell commands and the Command line interface'
+            )
     unknown = set(record['interfaces']) - set(INTERFACES)
     if unknown:
         problems.append(f'{where}: unknown interfaces {sorted(unknown)}')
@@ -240,6 +250,8 @@ def page(record: dict, interface: str, records: dict[str, dict]) -> str:
     lines += ['']
     if record.get('results'):
         lines += ['## Result', ''] + [f'- {item}' for item in record['results']] + ['']
+    if interface == 'cli' and (verifier := record.get('cli_verify')):
+        lines += ['Verify the saved result.', '', '```bash', verifier.rstrip(), '```', '']
     if nxt := next_for(record, interface, records):
         lines += [
             '## Next',

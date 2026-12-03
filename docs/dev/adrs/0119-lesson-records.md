@@ -42,6 +42,8 @@ and a lesson must be checkable: that its steps still run on the build, and how l
    reduced chi-square when the result card appears, including on the final card.
    The dev runner exercises these lessons through the built-in App cards and requires every card and every
    numerical checkpoint in the recorded order. Card geometry is checked in the separate inspection walk.
+   A Command line lesson can add `cli_verify` to check its saved result after the ordered commands. The
+   CLI runner and the published Result section use the same check.
    The website build (`website/render_lessons.py`) publishes them under each interface's Tutorials as the
    Learning path: the App and Command line pages from the records, a file written by a heredoc shown as that file
    in an Edi block, and the Python page rendered from the lesson's notebook as run by `pixi run lessons-run`,

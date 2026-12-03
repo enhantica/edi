@@ -58,7 +58,7 @@ def shown(out: str) -> list[str]:
 
 
 def run_lesson(record: dict, folder: Path, env: dict[str, str]) -> tuple[bool, int, int]:
-    """Run one lesson; True when every command exits 0, with the steps run and given commands."""
+    """Verify the lesson's commands and the saved result, with step counts."""
     if folder.exists():
         shutil.rmtree(folder)
     work = folder / 'work'
@@ -89,7 +89,23 @@ def run_lesson(record: dict, folder: Path, env: dict[str, str]) -> tuple[bool, i
         lines += [f'Output (exit {code}, {seconds:.1f} s):', '', '```text', *shown(out), '```', '']
         if code:
             ok = False
-    status = 'every command exited 0' if ok else 'stopped at a failing command'
+    if verifier := record.get('cli_verify'):
+        lines += ['## Verify the saved result', '', '```bash', verifier.rstrip(), '```', '']
+        script += ['# Verify the saved result', verifier.rstrip(), '']
+        if ok:
+            code, out, seconds = run_step(verifier, work, env)
+            ok = code == 0
+            lines += [
+                f'Result check (exit {code}, {seconds:.1f} s)',
+                '',
+                '```text',
+                *shown(out),
+                '```',
+                '',
+            ]
+        else:
+            lines += ['The result check waits for the lesson steps to pass.', '']
+    status = 'all checks passed' if ok else 'a command or result check failed'
     when = time.strftime('%Y-%m-%d %H:%M UTC', time.gmtime())
     counts = f'{ran} of {len(with_cli)} steps with commands run, {len(steps)} steps in all'
     head = [f'Run {when}: {status}; {counts}.', '']
