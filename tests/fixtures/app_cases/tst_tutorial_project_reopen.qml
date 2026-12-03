@@ -31,6 +31,11 @@ TestCase {
             {
                 tag: "zip",
                 zip: true
+            },
+            {
+                tag: "outside-folder",
+                zip: false,
+                outside: true
             }
         ];
     }
@@ -46,11 +51,13 @@ TestCase {
         const savePath = StandardPaths.writableLocation(StandardPaths.TempLocation) + "/" + name;
         tryVerify(() => Session.project.readyForEdit());
         verify(Session.saveProjectAs(savePath, data.zip, false), Session.lastError);
+        if (data.outside)
+            verify(Session.createProject("tutorial-placeholder", ""), Session.lastError);
 
         const panel = findChild(window, "tutorialPanel");
         verify(panel);
         const kind = data.zip ? "zip" : "folder";
-        const open = "opened:" + name;
+        const open = (data.outside ? "opened-local:" : "opened:") + name;
         panel.begin({
             id: "test-project-reopen",
             title: "Reopen a project",
@@ -75,6 +82,12 @@ TestCase {
         verify(!panel.holds(open));
         const generation = Session.projectGeneration();
         const run = panel.run;
+        if (data.outside) {
+            panel.next();
+            compare(Session.projectGeneration(), generation);
+            compare(panel.step, 0);
+            verify(!panel.holds(open));
+        }
 
         AppState.openProjectRequested(data.zip);
         const chooser = findChild(window, data.zip ? "project.openZipChooser" : "project.openFolderChooser");

@@ -502,6 +502,9 @@ Popup {
                 Session.saveProjectAs(panel.tutorialFolder() + "/" + argument, zip, false);
                 return;
             }
+        case "opened-local":
+            // The learner chooses an outside result. A staged file cannot satisfy this action.
+            return;
         case "opened":
             // Reopen the current saved location when the learner saved it through the chooser.
             Session.openProject(panel.projectAtName(argument) || panel.tutorialFile(argument));
@@ -634,6 +637,13 @@ Popup {
                 const found = panel.parameterNamed(argument);
                 if (found !== null)
                     found.shared = name === "share";
+                return;
+            }
+        case "results-open":
+            {
+                const outcome = panel.locate("statusBar.fit.outcome") as FitStatusItem;
+                if (outcome !== null && outcome.clickable && project !== null && !project.fit.outOfDate)
+                    outcome.clicked();
                 return;
             }
         case "results-closed":
@@ -1114,6 +1124,7 @@ Popup {
         case "saved-as":
             return panel.projectAtName(argument) !== "";
         case "opened":
+        case "opened-local":
             return Session.projectGeneration() > panel.projectAtStep && panel.projectAtName(argument) !== "";
         case "page":
             return EaGlobals.Vars.appBarCurrentIndex === panel.pages[argument];
@@ -1195,6 +1206,11 @@ Popup {
             {
                 const found = panel.parameterNamed(argument);
                 return found !== null && found.shared === (name === "share");
+            }
+        case "results-open":
+            {
+                const outcome = panel.locate("statusBar.fit.outcome") as FitStatusItem;
+                return AppState.fitResultsOpen && outcome !== null && project !== null && !project.fit.outOfDate;
             }
         case "results-closed":
             return panel.resultsClosed();
@@ -1784,6 +1800,8 @@ Popup {
             return qsTr("Press Stop in the status bar first.");
         case "fitted":
             return qsTr("Run a fit first and wait until it finishes.");
+        case "results-open":
+            return qsTr("Open the saved fit results from the status bar first.");
         case "results-closed":
             return qsTr("Close the fit results with OK first.");
         case "undo":
@@ -1871,6 +1889,7 @@ Popup {
         case "saved-as":
             return qsTr("Save the project as %1 in the file dialog first.").arg(argument);
         case "opened":
+        case "opened-local":
             return qsTr("Open %1 in the file dialog first.").arg(argument);
         case "example":
             {
