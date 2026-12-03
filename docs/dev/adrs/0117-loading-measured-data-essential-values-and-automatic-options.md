@@ -122,9 +122,14 @@ background and the scale belong to the loaded data, in the order regions, backgr
    due estimate rides along; neither has a second path here. The detector's defaults, the preview the popup asks
    about and the background and scale calculations all run in the two jobs, never on the GUI thread (ADR-0110).
 
-4. **The direct-beam detector.** crysta's `detect_direct_beam_regions` (crysta ADR-0139), reached through the adapter
-   (`edi::direct_beam_regions`); the core decides when it applies (a constant-wavelength powder with measured data,
-   never time-of-flight or single-crystal data). The pattern must begin inside the beam (its first point far above
+4. **The region detector.** crysta's `detect_direct_beam_regions` (crysta ADR-0139), reached through the adapter
+   (`edi::direct_beam_regions`) and `edi::detect_excluded_regions`, which the popup, the sidebar's Estimate and
+   Python's `excluded_regions.auto_detect()` share; the core decides when it applies (a powder with measured data,
+   never single-crystal data). A time-of-flight pattern gives its unreliable ends (the owner, 2026-12-03): from either
+   end, the run of points whose point-to-point scatter exceeds a third of the local level (crysta ADR-0139 decision 3;
+   NaCaAlF on WISH, bank 1: 4858 to 6065 µs and 239 208 to 256 933 µs, where the example excludes 0 to 7000 and
+   240 000 to 300 000 by hand). Single-crystal data offer the scale step only: the popup shows neither the regions nor
+   the background step and the load runs neither (the owner, 2026-12-03). For a constant-wavelength powder: The pattern must begin inside the beam (its first point far above
    its level and near the crest), its tail falls to a trough, and a broad shoulder rising right after the trough and
    levelling off belongs to the beam's halo, as the hand-excluded references cover it; a rise that falls back is a
    sample peak and ends the region at the trough, and a tail still falling when a fifth of the pattern is used up
