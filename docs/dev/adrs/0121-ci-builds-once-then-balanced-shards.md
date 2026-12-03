@@ -3,7 +3,8 @@
 - **Status:** Accepted
 - **Date:** 2026-12-02
 - **Implementation:** 🟡 Partially implemented — crysta's Linux Python shards, edi's platform reports and the workflow graph
-  check (`tools/ci/ci_shape.py`, run by `pixi run lint`) are in. Desktop app artifact reuse, Windows static checks,
+  check (`tools/ci/ci_shape.py`, run by `pixi run lint`) are in. App artifact reuse across runs, Linux and macOS app
+  handoff to their test shards, Windows static checks,
   separate WebAssembly build and browser jobs, committed core timings and the per-platform critical-path comparison are pending.
 - **Priority:** High
 
@@ -34,8 +35,9 @@ unequal time, since a few files hold most of the run time.
   keeps the app for the system jobs and lists the files the static checks must take.
 - `test · <platform> · k/N` restores that native build. Every shard runs its slice of the core tests (pytest-split
   over the committed `tools/ci/test-durations.json`, `EDI_TEST_SHARD`), and `tools/ci/ci_shard.py` gives it its
-  share of the other test steps, from the step times in `tools/ci/ci-shards.json`. A shard that runs an app step
-  builds the app from the build job's compiler cache, since those steps build their own test targets in `build/app`.
+  share of the other test steps, from the step times in `tools/ci/ci-shards.json`. The Windows case shard restores
+  its build job's checked executable set and verifies the embedded app runner commit when executing each case.
+  Linux and macOS app shards still build the test targets in `build/app` from the build job's compiler cache.
 - `static · <platform> · k/N` (Linux and macOS, which the table lists under `static`) configures the app's tree from
   the native build, runs moc, then its part of clang-tidy and cppcheck on all the runner's cores. It starts with the
   build job, not after it, and waits only for the native build that job hands on midway: clang-tidy is the platform's
@@ -48,11 +50,11 @@ unequal time, since a few files hold most of the run time.
   `report · WebAssembly` records the build and every browser step before the run-wide report. Splitting the browser
   checks requires keeping the site and browser CLI inputs together with their source identity.
 
-The desktop app test commands still invoke CMake targets in their own jobs. One build per platform requires moving those
+The Linux and macOS app test commands still invoke CMake targets in their own jobs. One build per platform requires moving those
 targets into the producer and validating the transferred files against the source commit, crysta pin and runner
-environment. Windows uses the installer Qt and MSVC environment. Keep the existing desktop checks and compiler flags
-while qualifying that handoff. Populate `tools/ci/test-durations.json` from successful core shards and measure each
-platform's full critical path after the remaining graph changes.
+environment. Windows validates the source tree, producer attempt, qualified crysta SDK, and locked installer environment
+before restoring its same-run executable set. Populate `tools/ci/test-durations.json` from successful core shards and
+measure each platform's full critical path after the remaining graph changes.
 
 ## Consequences
 
