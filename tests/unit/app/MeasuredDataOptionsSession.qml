@@ -468,28 +468,70 @@ ExperimentWorkflowSession {
         }
     }
 
-    function check_tof_region_note() {
+    function loadWish() {
         resetProject(false);
         const project = Session.project;
         verify(project.createExperiment(), "The measured WISH witness uses a new powder experiment");
         verify(project.setExperimentType(project.currentExperimentIndex, "beamMode", "time-of-flight"),
                "The experiment is declared as time-of-flight powder before loading WISH");
         openPage();
+        settled.target = project;
+        settled.clear();
         verify(project.loadDataInto(project.currentExperiment, inputs().wish),
                "The load route accepts the raw WISH bank as a TOF pattern");
+        return project;
+    }
+
+    function check_tof_region_note() {
+        loadWish();
         const panel = options();
         const note = findChild(panel.contentItem, "dataLoad.excludedRegions.note");
         verify(note && /noisy ends.*time-of-flight/i.test(note.text) && /sidebar.*Excluded regions/i.test(note.text),
                "The TOF explanation identifies noisy ends and the sidebar control");
-        compare(panel.question.regions.length, 2, "The first WISH bank has two separate unreliable ends");
-        const [start, tail] = [...panel.question.regions].sort((a, b) => a.start - b.start);
+        verifyWishRegions(panel.question.regions);
+        answer(panel, "Cancel");
+    }
+
+    function verifyWishRegions(regions) {
+        compare(regions.length, 2, "The first WISH bank has two separate unreliable ends");
+        const [start, tail] = [...regions].sort((a, b) => a.start - b.start);
         // Median adjacent jumps in blocks of 20, divided by median counts, settle near 6100 µs
         // and rise again across the irregular tail from roughly 235000 to 244000 µs.
         verify(start.start <= 4862.5732 && start.end >= 5550 && start.end <= 6455,
                "The WISH short-TOF mask covers the initial unstable block and preserves the settled signal");
         verify(tail.start >= 234500 && tail.start <= 244500 && tail.end >= 256691.6094,
                "The WISH long-TOF mask covers the high-scatter tail through the final measured sample");
-        answer(panel, "Cancel");
+    }
+
+    function check_tof_estimate_undo() {
+        const project = loadWish();
+        const panel = options();
+        for (const step of steps)
+            click(stepControl(panel, step));
+        answer(panel, "OK");
+        tryCompare(settled, "count", 1, 5000, "The WISH file settles with detection disabled");
+        compare(settled.signalArguments[0][1], true, "The calibrated WISH data is loaded");
+        const experiment = project.currentExperiment;
+        const earlier = snapshotOf(project);
+        compare(Probe.rows(experiment.excludedRegions).length, 0,
+                "The experiment has no earlier regions to account for");
+        showRegions = true;
+        try {
+            const estimate = findChild(app.contentItem, "excludedRegions.estimate");
+            verify(estimate && estimate.visible && estimate.enabled,
+                   "The measured WISH experiment offers sidebar Estimate");
+            click(estimate);
+            tryCompare(experiment.excludedRegions, "count", 2, 2000,
+                       "One Estimate action adds both independently bounded ends");
+            verifyWishRegions(Probe.rows(experiment.excludedRegions));
+            click(estimate);
+            compare(experiment.excludedRegions.count, 2, "A repeated Estimate adds no duplicate regions");
+            project.undo();
+            compare(snapshotOf(project), earlier,
+                    "One Undo removes both new exclusions and preserves the earlier measured experiment");
+        } finally {
+            showRegions = false;
+        }
     }
 
     function answer(panel, label) {
@@ -727,6 +769,37 @@ ExperimentWorkflowSession {
         panel.checkEssential(field.item, "0.793");
         verify(panel.standardButton(Dialog.Ok).enabled, "The feasible wavelength clears the refusal");
         answer(panel, "Cancel");
+    }
+
+    function check_xray_doublet_pair() {
+        resetProject(false);
+        const project = Session.project;
+        verify(project.createExperiment(), "The X-ray witness starts with an empty experiment");
+        verify(project.setExperimentType(project.currentExperimentIndex, "radiationProbe", "xray"),
+               "The load uses the X-ray powder calibration");
+        openPage();
+        settled.target = project;
+        settled.clear();
+        const prior = snapshotOf(project);
+        verify(project.loadDataInto(project.currentExperiment, inputs().second),
+               "The bare X-ray counts reach the setup dialog");
+        const panel = options();
+        panel.checkEssential("instrument.setup_wavelength", "1.5406");
+        panel.checkEssential("instrument.setup_wavelength_2", "");
+        panel.checkEssential("instrument.setup_wavelength_2_to_1_ratio", "0");
+        verify(panel.standardButton(Dialog.Ok).enabled, "A zero ratio is valid for a single wavelength");
+        panel.checkEssential("instrument.setup_wavelength_2_to_1_ratio", "0.5");
+        verify(!panel.standardButton(Dialog.Ok).enabled && /second wavelength/i.test(panel.essentialsRefusal),
+               "The dialog identifies the absent second wavelength and disables OK");
+        verify(project.applyDataLoad({essentials: [
+            {item: "instrument.setup_wavelength", value: 1.5406},
+            {item: "instrument.setup_wavelength_2_to_1_ratio", value: 0.5}
+        ], excludedRegions: false, background: false, scale: false}),
+               "The load transaction receives the same invalid pair when called directly");
+        tryCompare(settled, "count", 1, 5000, "The attempted doublet load reports its outcome");
+        compare(settled.signalArguments[0][1], false,
+                "The popup refuses a positive ratio with an absent second wavelength");
+        compare(snapshotOf(project), prior, "The refused pair writes neither measured data nor calibration or Undo");
     }
 
     function labels(panel) {

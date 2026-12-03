@@ -10,10 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-03T11:57:17Z
+# measured_utc = 2026-12-03T14:08:19Z
 #
-# Recorded from: s8-edi-bank2.log and s8-edi-final.log (changed measured-load and detector cases)
-# Collected tests: 268580; with a reported duration: 86749
+# Recorded from: s8-edi-s10-bank.log and s8-edi-s10-first.log
+# Collected tests: 268582; with a reported duration: 86752
 # Module-scoped fixture costs recorded: 228
 #
 # Breaches are decided PER TIER against the table
@@ -29,12 +29,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 268567
+# inventory_python = 268569
 # inventory_cpp = 13
-# inventory_measured = 188205
-# inventory_unmeasured = 80375
+# inventory_measured = 188208
+# inventory_unmeasured = 80374
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 93139
+# inventory_pr_python = 93141
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -547,6 +547,7 @@ UNMEASURED:failed-in-this-run	tests/integration/app/test_magnetic_preview.py::te
 0.650	tests/integration/app/test_measured_data_options.py::test_load_applies_regions_then_background_then_scale[regions-first]
 0.540	tests/integration/app/test_measured_data_options.py::test_load_applies_regions_then_background_then_scale[scale-first]
 0.460	tests/integration/app/test_measured_data_options.py::test_load_applies_regions_then_background_then_scale[unmasked]
+0.220	tests/integration/app/test_measured_data_options.py::test_popup_refuses_xray_ratio_without_second_wavelength
 0.620	tests/integration/app/test_measured_data_options.py::test_popup_wavelength_refusal_names_the_unreachable_reflection
 0.330	tests/integration/app/test_measured_data_options.py::test_refused_options_preserve_measured_data_and_undo
 0.420	tests/integration/app/test_measured_data_options.py::test_region_suggestions_have_no_inputs_and_can_be_declined
@@ -566,9 +567,10 @@ UNMEASURED:failed-in-this-run	tests/integration/app/test_magnetic_preview.py::te
 0.560	tests/integration/app/test_measured_data_options.py::test_settings_skip_uses_defaults_when_values_are_available[replace]
 0.500	tests/integration/app/test_measured_data_options.py::test_settings_skip_uses_defaults_when_values_are_available[web]
 0.660	tests/integration/app/test_measured_data_options.py::test_sidebar_estimate_adds_detected_regions_in_one_undo
+0.940	tests/integration/app/test_measured_data_options.py::test_sidebar_tof_estimate_undo_removes_both_ends
 0.580	tests/integration/app/test_measured_data_options.py::test_unloaded_series_releases_copies_at_settlement[copy-cancel]
 0.520	tests/integration/app/test_measured_data_options.py::test_unloaded_series_releases_copies_at_settlement[copy-error]
-UNMEASURED:failed-in-this-run	tests/integration/app/test_measured_data_options.py::test_unloaded_series_releases_copies_at_settlement[copy-refused]
+0.508	tests/integration/app/test_measured_data_options.py::test_unloaded_series_releases_copies_at_settlement[copy-refused]
 0.540	tests/integration/app/test_measured_data_options.py::test_unloaded_series_releases_copies_at_settlement[copy-retired]
 0.390	tests/integration/app/test_measured_data_options.py::test_unloaded_series_releases_copies_at_settlement[linked-cancel]
 0.210	tests/integration/app/test_measured_data_options.py::test_wavelength_is_only_requested_when_missing[experiment]
@@ -268643,7 +268645,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 0.592	tests/integration/app/test_feedback_completion.py
 # module-cost: 10.317	tests/integration/app/test_legend_marks.py
 # module-cost: 9.753	tests/integration/app/test_magnetic_preview.py
-# module-cost: 18.178	tests/integration/app/test_measured_data_options.py
+# module-cost: 2.122	tests/integration/app/test_measured_data_options.py
 # module-cost: 5.691	tests/integration/app/test_online_load.py
 # module-cost: 1.077	tests/integration/app/test_online_structure_loading.py
 # module-cost: 0.258	tests/integration/app/test_phase_scan_state.py

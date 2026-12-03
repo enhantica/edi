@@ -220,3 +220,11 @@ def test_wish_load_offers_measured_tof_ends(options_host):
 
 def test_popup_wavelength_refusal_names_the_unreachable_reflection(options_host):
     options_host.check('wavelength_refusal')
+
+
+def test_popup_refuses_xray_ratio_without_second_wavelength(options_host):
+    options_host.check('xray_doublet_pair')
+
+
+def test_sidebar_tof_estimate_undo_removes_both_ends(options_host):
+    options_host.check('tof_estimate_undo')
