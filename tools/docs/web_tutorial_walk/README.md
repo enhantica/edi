@@ -9,22 +9,22 @@ and GitHub CLI access. For the Linux capture display, use the app environment,
 walk_tools="$PWD/tools/docs/web_tutorial_walk"
 run=...     # Tests workflow run ID
 branch=...  # expected run head branch
+head=...    # full expected run head SHA
 evidence=... # absolute path to a fresh directory
 chrome=...  # absolute path to a headed Chromium executable
 
-python "$walk_tools/walk.py" prepare "$run" "$branch" "$evidence"
-compiled=$(python -c 'import json,sys; print(json.load(open(sys.argv[1]))["compiled_commit"])' \
-    "$evidence/producer.json")
-python "$walk_tools/walk.py" plan "$compiled" "$evidence/lessons"
+python "$walk_tools/walk.py" prepare "$run" "$branch" "$head" "$evidence"
 
 # Run in a separate terminal and keep the window open through the walk.
 pixi run -e app --skip-deps bash "$walk_tools/launch.sh" "$evidence/site" \
     "$evidence/browser" "$chrome"
 ```
 
-The plan reads the authored cards at the compiled commit. It writes one
-`lessons/<lesson>/cards.json` per lesson with a project save or open check.
-The plan reads the files from GitHub if the compiled commit is absent locally.
+Preparation checks the requested run head and verifies the site archive by
+artifact ID and SHA-256. It records the compiled commit and tree, then plans
+against that commit. It writes one `lessons/<lesson>/cards.json` per lesson
+with a project save or open check. It reads the authored files from GitHub if
+the compiled commit is absent locally.
 For a dry run on an artifact that predates the lesson catalogue,
 use the Project page to exercise the same pickers and record it as a baseline.
 

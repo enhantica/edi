@@ -8,6 +8,7 @@ import json
 import re
 import shutil
 import subprocess
+import tempfile
 import zipfile
 from pathlib import Path, PurePosixPath
 from typing import Any
@@ -41,10 +42,14 @@ def _write_json(path: Path, data: dict[str, Any]) -> None:
     path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
 
 
-def _prepare(run_id: int, branch: str, output: Path) -> None:
+def _prepare(run_id: int, branch: str, head: str, output: Path) -> None:
     run_info = _api(f'actions/runs/{run_id}')
-    if run_info['name'] != 'Tests' or run_info['head_branch'] != branch:
-        raise ValueError(f'{run_id} is not a Tests run for {branch}')
+    if (
+        run_info['name'] != 'Tests'
+        or run_info['head_branch'] != branch
+        or run_info['head_sha'] != head
+    ):
+        raise ValueError(f'{run_id} is not a Tests run for {branch} at {head}')
     attempt = run_info['run_attempt']
     jobs = [
         job
@@ -70,20 +75,27 @@ def _prepare(run_id: int, branch: str, output: Path) -> None:
     if upload['conclusion'] != 'success' or len(matching) != 1 or artifacts[0] != matching[0]:
         raise ValueError("the latest downloadable edi-webapp does not identify this job's upload")
 
+    artifact = matching[0]
     output.mkdir()
-    _run(
-        'gh',
-        'run',
-        'download',
-        str(run_id),
-        '-R',
-        REPO,
-        '-n',
-        'edi-webapp',
-        '-D',
-        str(output / 'site'),
-    )
     site = output / 'site'
+    with tempfile.TemporaryDirectory(dir=output) as temp:
+        archive = Path(temp) / 'site.zip'
+        with archive.open('wb') as stream:
+            subprocess.run(
+                [
+                    'gh',
+                    'api',
+                    '--allow-escape-sequences',
+                    f'repos/{REPO}/actions/artifacts/{artifact["id"]}/zip',
+                ],
+                cwd=ROOT,
+                stdout=stream,
+                check=True,
+            )
+        if 'sha256:' + _digest(archive) != artifact.get('digest'):
+            raise ValueError(f'edi-webapp artifact {artifact["id"]} failed its SHA-256 check')
+        with zipfile.ZipFile(archive) as packed:
+            packed.extractall(site)
     build_info = (site / 'BUILD-INFO.txt').read_text(encoding='utf-8')
     match = re.search(r'^edi: .*[-]g([0-9a-f]+)(?:$|\s)', build_info, re.MULTILINE)
     if not match:
@@ -92,6 +104,7 @@ def _prepare(run_id: int, branch: str, output: Path) -> None:
     compiled_parents = {parent['sha'] for parent in compiled['parents']}
     if run_info['head_sha'] not in compiled_parents | {compiled['sha']}:
         raise ValueError('the compiled commit does not match the run head or its PR merge')
+    _plan(compiled['sha'], output / 'lessons')
     _write_json(
         output / 'producer.json',
         {
@@ -102,7 +115,7 @@ def _prepare(run_id: int, branch: str, output: Path) -> None:
             'compiled_tree': compiled['commit']['tree']['sha'],
             'attempt': attempt,
             'job': job['id'],
-            'artifact': matching[0],
+            'artifact': artifact,
             'build_info': build_info,
         },
     )
@@ -232,6 +245,7 @@ def main() -> None:
     site = commands.add_parser('prepare')
     site.add_argument('run', type=int)
     site.add_argument('branch')
+    site.add_argument('head', help='full expected Tests run head SHA')
     site.add_argument('output', type=Path)
     inventory = commands.add_parser('plan')
     inventory.add_argument('ref')
@@ -244,7 +258,7 @@ def main() -> None:
     control.add_argument('destination', type=Path)
     args = parser.parse_args()
     if args.action == 'prepare':
-        _prepare(args.run, args.branch, args.output.resolve())
+        _prepare(args.run, args.branch, args.head, args.output.resolve())
     elif args.action == 'plan':
         _plan(args.ref, args.output)
     elif args.action == 'snapshot':
