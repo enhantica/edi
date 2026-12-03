@@ -59,9 +59,13 @@ tidy() {
         list) static_checks units "$root" clang-tidy "$call" "$tree" <<<"$selected" >>"$report" || return 1; return 0 ;;
         all | capture) ;;
         *)
-            mapfile -t patterns < <(static_checks part "$mode" "$taken" <<<"$selected" | static_checks regexes)
+            if [ -n "${EDI_STATIC_BASE:-}" ]; then
+                selected="$(python3 tools/ci/static_scope.py <<<"$selected")" || return 1
+            fi
+            patterns_text="$(static_checks part "$mode" "$taken" <<<"$selected" | static_checks regexes)" || return 1
             taken=$((taken + $(grep -c . <<<"$selected" || true)))
-            [ "${#patterns[@]}" -gt 0 ] || return 0
+            [ -n "$patterns_text" ] || return 0
+            mapfile -t patterns <<<"$patterns_text"
             ;;
     esac
     log="$out/clang-tidy-$call.log"

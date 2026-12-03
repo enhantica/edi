@@ -19,9 +19,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'installer'))
 
-import windows_app_artifact
-
 import build  # the installer's helpers, found through the path above
+import windows_app_artifact
 
 
 def main() -> None:

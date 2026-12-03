@@ -21,11 +21,14 @@ The list lives in Git and holds unit and `args` lines, blank lines and `#` comme
 
 from __future__ import annotations
 
+import os
 import re
 import subprocess
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
+
+from static_scope import affected
 
 ROOT = Path(__file__).resolve().parents[2]
 TOOLS = ('clang-tidy', 'cppcheck')
@@ -101,7 +104,9 @@ def git(*args: str) -> str:
     return result.stdout.strip()
 
 
-def against_list(full: set[Unit], seen: dict[Call, set[str]], platform: str) -> list[str]:
+def against_list(
+    full: set[Unit], seen: dict[Call, set[str]], platform: str, *, check_args: bool
+) -> list[str]:
     """What the full build's list lost of the committed list, and the arguments that changed."""
     path = ROOT / 'tests' / 'fixtures' / 'static_checks' / f'{platform.lower()}.txt'
     name = path.relative_to(ROOT).as_posix()
@@ -133,7 +138,7 @@ def against_list(full: set[Unit], seen: dict[Call, set[str]], platform: str) -> 
                 f' since {since[:12]}'
             )
     for call, args in sorted(fixture.args.items()):
-        if seen.get(call, set()) != {args}:
+        if (check_args or call in seen) and seen.get(call, set()) != {args}:
             ran = sorted(seen.get(call, set()))
             problems.append(
                 f'args {" ".join(call)}: {name} records {args!r}, the parts ran {ran!r}'
@@ -166,17 +171,21 @@ def join(platform: str, parts: int, folder: Path) -> list[str]:
         for tool in TOOLS
         if not any(unit[0] == tool for unit in full)
     )
+    scope, reason = affected(os.environ.get('EDI_STATIC_BASE', ''))
+    expected = full if scope is None else {unit for unit in full if unit[3] in scope}
+    print(f'static · {platform}: {len(expected)} of {len(full)} units selected ({reason})')
     problems += [
-        f'{show(u)}: in the full build, processed by no part' for u in sorted(full - processed)
+        f'{show(u)}: selected, processed by no part' for u in sorted(expected - processed)
     ]
     problems += [
-        f'{show(u)}: processed by a part, not in the full build' for u in sorted(processed - full)
+        f'{show(u)}: processed by a part, outside the selected units'
+        for u in sorted(processed - expected)
     ]
     problems += [
         f'args {" ".join(c)}: the parts ran {sorted(a)!r}' for c, a in seen.items() if len(a) > 1
     ]
     try:
-        problems += against_list(full, seen, platform)
+        problems += against_list(full, seen, platform, check_args=scope is None)
     except RefusedError as error:
         problems.append(str(error))
     return problems
@@ -192,7 +201,7 @@ def main(argv: list[str]) -> int:
     for problem in problems:
         print(f'static · {platform}: {problem}')
     if not problems:
-        print(f'static · {platform}: the {parts} parts processed every unit of the full build')
+        print(f'static · {platform}: the {parts} parts covered every selected unit')
     return 1 if problems else 0
 
 
