@@ -144,13 +144,13 @@ AppDialog {
     function isotropyShown(n) {
         return !isotropyOnly || isotropyOf(n).length > 0;
     }
-    // The filter's tooltip (the owner, 2026-11-30: the rule lives here, not in a note): what Only keeps, what a
-    // greyed irrep line on a card means, or why no irrep is shown.
+    // The filter's tooltip (the owner, 2026-11-30: the rule lives here, not in a note): what each choice keeps and
+    // why lower levels need a larger irrep, or why no irrep is shown. An empty level explains the rest.
     readonly property string isotropyToolTip: {
         const refused = found ? (found.isotropyRefusal ?? "") : "";
         if (refused !== "")
             return qsTr("The irreps were not computed: %1").arg(refused);
-        return qsTr("Any: every magnetic group. Only: the groups that are the isotropy subgroup of one irrep on the arm \u00b1k, named on their cards; a group that needs two irreps or another arm of k says so in grey.") + "\n" + qsTr("A one-dimensional irrep has one direction, (a), and its isotropy subgroup is maximal. Lower levels hold isotropy subgroups only of irreps of two or more dimensions, along their lower-symmetry directions such as (a,b). Where every irrep at k is one-dimensional, as at \u0393 in an orthorhombic group, Only shows the maximal level alone.");
+        return [qsTr("Any: every magnetic group"), qsTr("Only: isotropy subgroups of one irrep on \u00b1k"), qsTr("One-dimensional irreps give maximal groups only; lower levels need a 2D or larger irrep")].join("\n");
     }
     // The net-moment filter: ferromagnetic groups (FM on the cards), or the others.
     function netShown(n) {
@@ -549,9 +549,8 @@ AppDialog {
                     objectName: "magnetic.isotropy"
                     allocatedWidth: popup.availableWidth
                     baseToolTip: popup.isotropyToolTip
-                    // The usual first line, then the rule, which the shown choice would read badly after (the owner,
-                    // 2026-12-01, edi-feedback #155).
-                    toolTip: qsTr("Which groups are shown, by isotropy: %1").arg(displayText) + "\n" + baseToolTip
+                    // The shown choice, then the rule in three short lines (the owner, 2026-12-03, edi-feedback #155).
+                    toolTip: displayText + "\n" + baseToolTip
                     model: [qsTr("Any"), qsTr("Only")]
                     closedTexts: [qsTr("isotropy: Any"), qsTr("isotropy: Only")]
                     fitShown: true
