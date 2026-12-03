@@ -180,7 +180,7 @@ def _case_redirects(fragments: dict[str, dict[str, str]] | None = None) -> dict[
     """Each removed case tutorial's pages, to its successor lesson's in the same interface.
 
     The successors are docs/user/lessons/case-successors.yml; a lesson without that interface
-    takes its App page. When requested, each legacy bookmark gets its own lesson step.
+    takes its App page. Legacy bookmarks can point to a lesson step or an App guide section.
     """
     sys.path.insert(0, str(ROOT.parent / 'tools/docs'))
     import lesson_pages  # noqa: PLC0415 - tools/docs is put on the path above
@@ -196,6 +196,10 @@ def _case_redirects(fragments: dict[str, dict[str, str]] | None = None) -> dict[
             old = f'{folder}/tutorials/cases/{case}/'
             redirects[old] = f'{shown}/tutorials/lessons/{lesson["id"]}/'
             for bookmark, route in successor.get('fragments', {}).items():
+                if 'guide' in route:
+                    if fragments is not None and interface == 'app':
+                        fragments.setdefault(old, {})[bookmark] = route['guide']
+                    continue
                 destination = records[str(route['lesson'])]
                 step = next(
                     (entry for entry in destination['steps'] if entry['id'] == route['step']), None
@@ -219,7 +223,11 @@ def _bookmark_redirect(
     fragment_routes = {}
     for bookmark, location in bookmarks.items():
         route, _, step = location.partition('#')
-        if not re.fullmatch(r'[a-z0-9_-]+', bookmark) or not re.fullmatch(r'step-[0-9]+', step):
+        if not (
+            re.fullmatch(r'[a-z0-9_-]+', bookmark)
+            and re.fullmatch(r'(?:[a-z0-9_-][a-z0-9_.-]*/)+', route)
+            and re.fullmatch(r'[a-z0-9_-]+', step)
+        ):
             raise SystemExit(f'Invalid tutorial bookmark: {old}#{bookmark} -> {location}')
         path = root / route / 'index.html'
         if not path.is_file() or f'id="{step}"' not in path.read_text():

@@ -81,6 +81,8 @@ successors:
   pd-neut-cwl_cosio-d20_scan-213f:
     lesson: '6.7'
     covered: by 6.7 (sequential fitting and magnetic moments against temperature), on the same data
+    fragments:
+      inspect-the-scan-views: {guide: 'application/analysis/#inspect-scan-views'}
   pd-xray-cwl_latp-bm01_scan:
     lesson: '6.5'
     covered: by 6.5, on the same data

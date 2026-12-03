@@ -195,6 +195,9 @@ def getting_around(layout: dict, words: Words) -> list[dict]:
                 })
             steps.append(plot)
             active = tab
+        if page == 'analysis':
+            # The tour's single dataset has no scan chart to point at.
+            steps.append(card(words, page, '', 'analysis|scanViews'))
         if page == 'project':
             steps += [card(words, page, t, f'home|{t}') for t in HOME_BAR[1:]]
         for side in entry['sideTabs']:

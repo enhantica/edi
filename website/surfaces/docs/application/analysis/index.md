@@ -203,6 +203,25 @@ Open **Correlations** in the Analysis main view after fitting. Inspect strongly 
 </div>
 <!-- /gui-guide -->
 
+## Inspect scan views
+
+Open **Analysis** with a powder scan or a joint fit of several powder experiments. The main view includes
+**Stacked** and **Map**.
+
+1. Click **Stacked** to compare the measured patterns. Each line shows one dataset. Choose **Separate** in the
+   spacing selector to give each pattern its own band. Compare peak positions across the bands to see where
+   peaks shift or split.
+2. Click **Map** to see those patterns as bands of colour. Read the diffraction coordinate across the chart
+   and use the colour bar to read intensity. Scan rows can follow the extracted scan value, such as
+   temperature, or dataset order. For a joint fit, match the row labels to the experiments.
+
+After fitting a scan, click **Evolution** and choose a fitted parameter in the selector above the chart. The
+horizontal axis shows the scan value or dataset order. The vertical axis shows the fitted parameter. Use
+[lesson 6.7](../tutorials/lessons/6.7.md#step-06) to check where the cobalt moment falls on warming.
+
+With several single-crystal datasets, **Stacked** puts their measured-versus-calculated points on the same
+chart. **Map** is available for powder data.
+
 ## Read recorded fit statistics
 
 Open a fitted project and select **Analysis → Extra** to inspect its recorded results. **Fit result** holds the overall outcome and statistics; **Experiment fit result** separates the measurements; **Structure fit result** reports the structure's reflection agreement for each experiment.
