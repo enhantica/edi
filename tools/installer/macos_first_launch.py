@@ -169,10 +169,30 @@ def assess(app: Path, quarantine: str, log: TextIO) -> None:
 def capture_app(app: Path, version: str, evidence: Path, log: TextIO) -> None:
     """Launch via Gatekeeper and require the app's own startup receipt and window capture."""
     capture = evidence / 'window'
-    run(['open', '-W', '-n', str(app), '--args', '--testmode', str(capture)], 60, log)
-    receipt = json.loads((capture / 'result.json').read_text(encoding='utf-8'))
+    receipt_path = capture / 'result.json'
+    launch_deadline = time.monotonic() + 60
+    run([
+        '/usr/bin/open', '-n', '--stdout', str(evidence / 'app-stdout.log'),
+        '--stderr', str(evidence / 'app-stderr.log'),
+        str(app), '--args', '--testmode', str(capture),
+    ], 20, log)  # fmt: skip
+    # The app writes the receipt after saving the PNG. LaunchServices need not wait for app exit.
+    while True:
+        try:
+            receipt = json.loads(receipt_path.read_text(encoding='utf-8'))
+        except (FileNotFoundError, json.JSONDecodeError) as error:
+            remaining = launch_deadline - time.monotonic()
+            if remaining <= 0:
+                raise RuntimeError('No readable app startup receipt after 60 seconds') from error
+            time.sleep(min(0.25, remaining))
+        else:
+            break
     picture = capture / 'window.png'
-    if receipt.get('app_version') != version or receipt.get('passed') is not True:
+    if (
+        not isinstance(receipt, dict)
+        or receipt.get('app_version') != version
+        or receipt.get('passed') is not True
+    ):
         raise RuntimeError(f'The app startup receipt does not pass for {version}')
     with picture.open('rb') as stream:
         if stream.read(8) != b'\x89PNG\r\n\x1a\n':
