@@ -172,6 +172,9 @@ steps:
     target: parameters.free@structure.atom_sites.Ba.adp_iso
     check: tick:structure.atom_sites.Ba.adp_iso
     tab: basic
+    reads:
+    - parameters.row@structure.atom_sites.Ba.adp_iso
+    - parameters.row@structure.atom_sites.La.adp_iso
   - title: Fit without the tie
     text: Press **Fit** in the status bar.
     page: analysis
@@ -354,6 +357,8 @@ steps:
     target: alias.parameter.1
     check: pick:alias.parameter.1=lbco.atom_site.Ba.adp_iso
     tab: extras
+    reads:
+    - alias.parameter.0
   - title: Append a constraint
     text: Click **Append new constraint** under **Constraints**.
     page: analysis

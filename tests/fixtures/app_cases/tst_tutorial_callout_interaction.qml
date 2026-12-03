@@ -10,6 +10,7 @@ TestCase {
     when: windowShown
 
     property var window: null
+    property var panel: null
 
     Component {
         id: resultsDialog
@@ -52,6 +53,19 @@ TestCase {
         window.width = 1440;
         window.height = 900;
         window.visible = true;
+        panel = findChild(window, "tutorialPanel");
+        verify(panel);
+    }
+
+    function cleanup() {
+        if (panel.opened) {
+            panel.stop();
+            tryVerify(() => !panel.opened);
+        }
+        Session.closeProject();
+        AppState.open(AppState.Page.Home);
+        window.width = 1440;
+        window.height = 900;
     }
 
     function cleanupTestCase() {
@@ -208,5 +222,137 @@ TestCase {
         tryCompare(dialog, "x", centred);
         dialog.close();
         dialog.destroy();
+    }
+
+    function test_facing_edge_finds_empty_space_between_controls() {
+        const target = Qt.rect(450, 260, 100, 34);
+        const occupied = [Qt.rect(550, 170, 140, 80), Qt.rect(550, 320, 140, 160)];
+        const placement = panel.choosePlacement({
+            rect: target
+        }, ["right"], [], [], occupied, 100, 60, false);
+        verify(placement);
+        compare(placement.side, "right");
+        const card = Qt.rect(placement.x, placement.y, 100, 60);
+        verify(occupied.every(rect => !panel.intersects(rect, card)));
+    }
+
+    function test_fallback_keeps_the_target_clear_in_a_crowded_window() {
+        window.width = 1024;
+        window.height = 700;
+        const target = Qt.rect(0, 60, 800, 640);
+        const named = [Qt.rect(810, 60, 210, 640), Qt.rect(810, 60, 210, 630)];
+        const placement = panel.choosePlacement({
+            rect: target
+        }, ["above"], named.map(rect => ({
+                    rect
+                })), [], [], 160, 160);
+        verify(placement);
+        compare(placement.side, "");
+        verify(!panel.intersects(Qt.rect(placement.x, placement.y, 160, 160), target));
+    }
+
+    function test_lesson_35_keeps_the_reading_controls_clear_data() {
+        return [
+            {
+                tag: "wide",
+                width: 1440,
+                height: 900
+            },
+            {
+                tag: "compact",
+                width: 1024,
+                height: 700
+            }
+        ];
+    }
+
+    function test_lesson_35_keeps_the_reading_controls_clear(data) {
+        window.width = data.width;
+        window.height = data.height;
+        verify(Session.openProject(Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_lbco-hrpt/project")), Session.lastError);
+        const lesson = ApplicationInfo.tutorials().find(entry => entry.id === "lesson-3.5");
+        const category = lesson.steps.find(card => card.title === "Show the Atomic displacement parameters");
+        const freeBa = lesson.steps.find(card => card.title === "Free Ba B iso");
+        panel.begin({
+            id: lesson.id,
+            title: lesson.title,
+            steps: [category, freeBa]
+        }, false);
+        tryVerify(() => !panel.settling && panel.placedTarget?.objectName === "parameters.category");
+        panel.forward();
+        tryVerify(() => panel.shownStep === 1 && !panel.settling);
+        const rows = ["Ba", "La"].map(atom => "parameters.row@structure.atom_sites." + atom + ".adp_iso");
+        verifyReadingControls(rows);
+        panel.stop();
+        tryVerify(() => !panel.opened);
+
+        const aliases = Session.project.analysis.aliases;
+        for (let count = aliases.rowCount(); count < 2; ++count)
+            aliases.append();
+        verify(aliases.rowCount() >= 2);
+        const pickBa = lesson.steps.find(card => card.title === "Pick Ba B iso for alias 2");
+        panel.begin({
+            id: lesson.id,
+            title: lesson.title,
+            steps: [pickBa]
+        }, false);
+        tryVerify(() => !panel.settling && panel.placedTarget?.objectName === "alias.parameter.1");
+        verifyReadingControls(["alias.parameter.0"]);
+        panel.placedTarget.popup.open();
+        tryVerify(() => panel.placedTarget.popup.opened);
+        tryVerify(() => panel.protectedControls(window, panel.placedTarget).some(entry => entry.name === "the open list"));
+        verifyReadingControls(["alias.parameter.0", "the open list"]);
+        panel.placedTarget.popup.close();
+    }
+
+    function verifyReadingControls(names) {
+        tryVerify(() => {
+            const card = ItemLocator.sceneRect(panel.background);
+            const protectedRects = panel.protectedControls(window, panel.placedTarget);
+            return panel.opacity === 1 && !panel.intersects(card, panel.placedTargetRect) && names.every(name => {
+                const entry = protectedRects.find(control => control.name === name);
+                return entry && entry.rect.width > 0 && entry.rect.height > 0 && !panel.intersects(card, entry.rect);
+            });
+        });
+        for (const name of names.filter(name => name.startsWith("parameters.row@"))) {
+            const row = panel.locate(name, false);
+            const protectedRect = panel.protectedControls(window, panel.placedTarget).find(entry => entry.name === name).rect;
+            compare(protectedRect, ItemLocator.visibleRect(row));
+            compare(protectedRect.height, ItemLocator.sceneRect(row).height);
+        }
+    }
+
+    function test_real_action_and_return_to_target_page_keep_card_visible() {
+        const lesson = ApplicationInfo.tutorials().find(entry => entry.id === "lesson-2.4");
+        AppState.tutorialRequested(lesson);
+        tryVerify(() => panel.opened && !panel.settling);
+        panel.forward();
+        tryVerify(() => panel.placedTarget?.objectName === "home.start" && panel.opacity === 1);
+        const start = panel.placedTarget;
+        const step = panel.step;
+        const opacity = signalSpy.createObject(window, {
+            target: panel,
+            signalName: "opacityChanged"
+        });
+        mouseClick(start);
+        tryVerify(() => panel.shownStep === step + 1 && panel.placedTarget?.objectName === "examples.search");
+        compare(opacity.count, 0);
+
+        mouseClick(ItemLocator.find(window, "appBar.tab.home"));
+        tryCompare(panel, "targetHelp", "Open the Project page to find this control.");
+        compare(panel.opacity, 1);
+        verify(!panel.outlineBox.visible);
+
+        mouseClick(ItemLocator.find(window, "appBar.tab.project"));
+        tryVerify(() => panel.placedTarget?.objectName === "examples.search" && panel.outlineBox.visible);
+        compare(panel.targetHelp, "");
+        compare(opacity.count, 0);
+        opacity.destroy();
+    }
+
+    Component {
+        id: signalSpy
+
+        SignalSpy {}
     }
 }

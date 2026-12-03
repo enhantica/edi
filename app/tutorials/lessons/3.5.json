@@ -87,7 +87,11 @@
           "page": "analysis",
           "target": "parameters.free@structure.atom_sites.Ba.adp_iso",
           "check": "tick:structure.atom_sites.Ba.adp_iso",
-          "tab": "basic"
+          "tab": "basic",
+          "reads": [
+            "parameters.row@structure.atom_sites.Ba.adp_iso",
+            "parameters.row@structure.atom_sites.La.adp_iso"
+          ]
         },
         {
           "title": "Fit without the tie",
@@ -190,7 +194,10 @@
           "page": "analysis",
           "target": "alias.parameter.1",
           "check": "pick:alias.parameter.1=lbco.atom_site.Ba.adp_iso",
-          "tab": "extras"
+          "tab": "extras",
+          "reads": [
+            "alias.parameter.0"
+          ]
         },
         {
           "title": "Append a constraint",

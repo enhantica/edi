@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import QtQuick
-import QtCore
 import QtQuick.Controls
 import QtQuick.Dialogs
 import QtQuick.Shapes
@@ -118,16 +117,14 @@ Popup {
     readonly property color progressColor: AppColors.calloutHeader
     // The step's control as revealed, shown or not.
     property Item revealed: null
-    // Whether the callout has its control to point at; without one it is not shown.
+    // Whether the callout has been placed, with or without a target.
     property bool anchored: false
     // The step's control is in a dialog or popup, which can close under it.
     property bool revealedInPopup: false
     // The pointer's point stops this short of its control.
     // From a step's start until its reveal has run: the callout stays where it was meanwhile.
     property bool revealing: false
-    // From Next or Back until the new step's page, tab, groups and list have stopped moving: the callout fades out,
-    // the step's changes run, and it fades in at its final place with the new step, so it never moves with its control
-    // (the owner, 2026-11-02).
+    // Keep the previous card in place while the next step's page and controls settle.
     property bool settling: false
     // The step the callout and the status bar's strip show: the step until the callout fades in with it.
     property int shownStep: 0
@@ -1634,11 +1631,13 @@ Popup {
         panel.settling = true;
         settled.stop();
         // The last step's control is not this one's: nothing to point at until the reveal has found it.
+        panel.hideOutline();
+        panel.side = "";
         panel.revealed = null;
         panel.revealing = true;
-        fadedOut.restart();
+        changePageLater.restart();
     }
-    // Once the callout has faded out: the step's page, then its control revealed.
+    // Open the step's page and reveal its control when the layout is ready.
     function change() {
         if (panel.current && panel.current.page in panel.pages)
             AppState.open(panel.pages[panel.current.page]);
@@ -1658,13 +1657,9 @@ Popup {
                     panel.step += 2;
                     panel.arrivedForward = true;
                     panel.show();
-                } else {
-                    // Its popup closed before the step was done (the status bar's Next closes a menu): stay on the
-                    // step and show it again, so Next does it, as it reopens the menu first. Never back to an
-                    // earlier step: Next alone must only go forward (the owner, 2026-11-11).
-                    panel.show();
+                    return;
                 }
-                return;
+                // The user may have left the page or closed the popup. Keep this card and its pending check.
             }
         }
         if (panel.current && panel.current.check && !panel.heldAtStart && panel.holds(panel.current.check))
@@ -2201,7 +2196,7 @@ Popup {
         walk(host ? host.parent : window.contentItem);
         let built = null;
         for (const row of rows) {
-            const cell = panel.named(row, `${base}.${row.objectName.split(".").pop()}`)[0];
+            const cell = base === "parameters.row" ? row : panel.named(row, `${base}.${row.objectName.split(".").pop()}`)[0];
             if (cell && ItemLocator.shown(cell))
                 return cell;
             built = built ?? cell ?? null;
@@ -2222,7 +2217,7 @@ Popup {
         rows.length = 0;
         walk(host ? host.parent : window.contentItem);
         for (const row of rows) {
-            const cell = panel.named(row, `${base}.${row.objectName.split(".").pop()}`)[0];
+            const cell = base === "parameters.row" ? row : panel.named(row, `${base}.${row.objectName.split(".").pop()}`)[0];
             if (cell)
                 return cell;
         }
@@ -2325,31 +2320,26 @@ Popup {
         }
         return moved;
     }
-    // What the callout points at: the step's control when it can be seen, else the nearest group holding it that can
-    // (its header), else the step's `via` control.
+    // Resolve the target again after a model replaces delegates or the learner returns to the page.
     function anchorItem(window) {
-        const target = panel.revealed && ItemLocator.shown(panel.revealed) && panel.onCurrentTabs(panel.revealed) ? panel.revealed : null;
-        if (target)
-            return target;
-        // The step's control was let go of while the step shows (a table's row scrolled away and destroyed), or a named
-        // parameter's cell scrolled out of sight: found again by what the step names, not by the item it had.
-        if (!panel.revealing && !panel.settling && (panel.revealed === null || panel.current.target.includes("@"))) {
-            const again = panel.locate(panel.current.target);
-            if (again !== null && ItemLocator.shown(again) && panel.onCurrentTabs(again)) {
-                panel.revealed = again;
-                return again;
-            }
-        }
-        if (panel.revealed) {
-            for (let ancestor = panel.revealed.parent; ancestor !== null; ancestor = ancestor.parent) {
-                if ((ancestor as EaElements.GroupBox) !== null && ItemLocator.shown(ancestor))
-                    return ancestor;
-            }
+        const shown = item => item && ItemLocator.shown(item) && panel.onCurrentTabs(item);
+        if (shown(panel.revealed) && !panel.current.target.includes("@"))
+            return panel.revealed;
+        const again = panel.locate(panel.current.target, false);
+        if (shown(again)) {
+            panel.revealed = again;
+            panel.revealedInPopup = panel.popupOf(again) !== null;
+            return again;
         }
         // An entry of the Free menu once the menu has closed (chosen by hand, or closed): the menu's header, which
         // opens it again, so the step keeps its callout.
         const via = panel.current.via || (panel.current.target.startsWith("parameters.freeHeader.") ? "parameters.freeHeader" : "");
-        return via ? ItemLocator.find(window, via) : null;
+        const opener = via ? ItemLocator.find(window, via) : null;
+        return shown(opener) ? opener : null;
+    }
+
+    function pageLabel(window, page) {
+        return (ItemLocator.findAnywhere(window, `appBar.tab.${page}`) as T.AbstractButton)?.text ?? "";
     }
     // The input a labelled control holds (its text field or combo box), which the pointer aims at; the control itself
     // when it holds none.
@@ -2380,6 +2370,8 @@ Popup {
         return null;
     }
     function visualTarget(item) {
+        if (item.objectName.startsWith("parameters.row."))
+            return item;
         if (item.tutorialFrame && ItemLocator.shown(item.tutorialFrame))
             return item.tutorialFrame;
         if ((item as T.AbstractButton) !== null)
@@ -2424,6 +2416,16 @@ Popup {
                 rect: ItemLocator.visibleRect(dialog),
                 popup: dialog
             });
+        const picker = item as T.ComboBox;
+        if (picker?.popup?.visible) {
+            const listPopup = panel.popupOf(picker.popup.contentItem);
+            if (listPopup && listPopup !== dialog)
+                controls.push({
+                    name: qsTr("the open list"),
+                    rect: ItemLocator.visibleRect(listPopup),
+                    popup: listPopup
+                });
+        }
         const disclosure = ItemLocator.find(window, "assistant.contextDisclosureScroll");
         const connectionDialog = disclosure ? panel.popupOf(disclosure) : null;
         if (connectionDialog && (!item || panel.popupOf(item) !== connectionDialog))
@@ -2579,6 +2581,10 @@ Popup {
         const minY = Math.max(margin, appBar ? appBar.y + appBar.height : 0);
         const maxY = Math.min(Overlay.overlay.height - margin, statusBar ? statusBar.y : Infinity) - cardHeight;
         const keepClear = protectedControls.map(entry => entry.rect);
+        const plotRects = plots.map(plot => ItemLocator.visibleRect(plot));
+        const obstacles = keepClear.concat(controls, plotRects);
+        if (minX > maxX || minY > maxY)
+            return null;
         const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
         const cx = rect.x + rect.width / 2, cy = rect.y + rect.height / 2;
         const candidates = [];
@@ -2601,11 +2607,16 @@ Popup {
             const maximum = Math.min(vertical ? maxX : maxY, middle - panel.arrowMargin);
             if (minimum > maximum)
                 continue;
-            const positions = [clamp(centre, minimum, maximum), minimum, maximum];
-            for (const r of keepClear) {
+            const firstOrigin = panel.originAtEdge(side, anchor, minimum, cardWidth, cardHeight);
+            const strip = vertical ? Qt.rect(minimum, firstOrigin.y, maximum - minimum + cardWidth, cardHeight) : Qt.rect(firstOrigin.x, minimum, cardWidth, maximum - minimum + cardHeight);
+            const positions = new Set([clamp(centre, minimum, maximum), minimum, maximum]);
+            for (const r of obstacles) {
+                if (!panel.intersects(r, strip))
+                    continue;
                 const start = vertical ? r.x : r.y;
                 const end = start + (vertical ? r.width : r.height);
-                positions.push(clamp(start - size - 1, minimum, maximum), clamp(end + 1, minimum, maximum));
+                positions.add(clamp(start - size - 1, minimum, maximum));
+                positions.add(clamp(end + 1, minimum, maximum));
             }
             for (const pos of positions) {
                 const origin = panel.originAtEdge(side, anchor, pos, cardWidth, cardHeight);
@@ -2615,28 +2626,31 @@ Popup {
         let best = null, bestScore = Infinity;
         const scoreCandidate = candidate => {
             const outer = Qt.rect(candidate.x, candidate.y, cardWidth, cardHeight);
+            const targetCovered = panel.intersects(rect, outer);
             const covered = keepClear.filter(r => panel.intersects(r, outer)).length;
-            if (covered * 10000000 > bestScore)
+            if (best && (targetCovered > best.targetCovered || (targetCovered === best.targetCovered && covered > best.covered)))
                 return;
             const overControls = controls.filter(r => panel.intersects(r, outer)).length;
-            const overPlot = plots.some(plot => panel.intersects(ItemLocator.visibleRect(plot), outer));
-            const overData = overPlot && plots.some(plot => plot.tutorialPlotted(outer));
+            const overPlot = plotRects.some(r => panel.intersects(r, outer));
+            const overData = plots.some((plot, i) => panel.intersects(plotRects[i], outer) && plot.tutorialPlotted(outer));
             const tier = overData ? 3 : overControls > 0 ? 2 : overPlot ? 1 : 0;
-            const score = covered * 10000000 + tier * 100000 + overControls * 1000 + Math.max(0, sides.indexOf(candidate.side)) * 300 + candidate.travel;
-            if (score < bestScore) {
+            const score = tier * 100000 + overControls * 1000 + Math.max(0, sides.indexOf(candidate.side)) * 300 + candidate.travel;
+            if (!best || targetCovered < best.targetCovered || covered < best.covered || score < bestScore) {
+                candidate.targetCovered = targetCovered;
                 candidate.covered = covered;
+                candidate.tier = tier;
                 best = candidate;
                 bestScore = score;
             }
         };
         for (const candidate of candidates)
             scoreCandidate(candidate);
-        if (allowFallback && bestScore >= 10000000) {
+        if (allowFallback && (!best || best.targetCovered || best.covered > 0)) {
             // A fixed arrow may leave no clear position next to the target. Find room away from it and
             // leave the outline in place so the card and the named controls both remain readable.
             const columns = new Set([minX, maxX, clamp(cx - cardWidth / 2, minX, maxX)]);
             const rows = new Set([minY, maxY, clamp(cy - cardHeight / 2, minY, maxY)]);
-            for (const r of keepClear) {
+            for (const r of keepClear.concat(rect)) {
                 columns.add(clamp(r.x - cardWidth - 1, minX, maxX));
                 columns.add(clamp(r.x + r.width + 1, minX, maxX));
                 rows.add(clamp(r.y - cardHeight - 1, minY, maxY));
@@ -2644,17 +2658,50 @@ Popup {
             }
             for (const x of columns) {
                 for (const y of rows) {
-                    if (x >= minX && x <= maxX && y >= minY && y <= maxY)
+                    scoreCandidate({
+                        side: "",
+                        x,
+                        y,
+                        travel: Math.hypot(x + cardWidth / 2 - cx, y + cardHeight / 2 - cy)
+                    });
+                }
+            }
+            if (best?.tier > 0) {
+                // Try the edges of occupied rows for an empty position away from the target.
+                const occupied = obstacles.concat(rect).filter(r => r.width > 0 && r.height > 0);
+                for (const r of occupied) {
+                    rows.add(clamp(r.y - cardHeight, minY, maxY));
+                    rows.add(clamp(r.y + r.height, minY, maxY));
+                }
+                for (const y of rows) {
+                    const row = occupied.filter(r => y < r.y + r.height && r.y < y + cardHeight).sort((a, b) => a.x - b.x);
+                    let left = minX;
+                    for (const r of row) {
+                        const right = Math.min(maxX, r.x - cardWidth);
+                        if (left <= right) {
+                            const x = clamp(cx - cardWidth / 2, left, right);
+                            scoreCandidate({
+                                side: "",
+                                x,
+                                y,
+                                travel: Math.hypot(x + cardWidth / 2 - cx, y + cardHeight / 2 - cy)
+                            });
+                        }
+                        left = Math.max(left, r.x + r.width);
+                    }
+                    if (left <= maxX) {
+                        const x = clamp(cx - cardWidth / 2, left, maxX);
                         scoreCandidate({
                             side: "",
                             x,
                             y,
                             travel: Math.hypot(x + cardWidth / 2 - cx, y + cardHeight / 2 - cy)
                         });
+                    }
                 }
             }
         }
-        return allowFallback || best?.covered === 0 ? best : null;
+        return allowFallback || (best && !best.targetCovered && best.covered === 0) ? best : null;
     }
 
     property Item placedTarget: null
@@ -2708,7 +2755,7 @@ Popup {
     // Inspect the painted outline and the path's tip in the same scene as the resolved control.
     function coverageProblem() {
         panel.inspectedControls = "";
-        if (!panel.opened || !panel.current)
+        if (!panel.opened || !panel.current || panel.opacity < 1)
             return "the card was not shown";
         const outer = ItemLocator.sceneRect(pointer.parent);
         const window = Overlay.overlay.Window.window;
@@ -2883,7 +2930,7 @@ Popup {
     }
 
     function place() {
-        if (!panel.opened || !Overlay.overlay || !panel.current)
+        if (!panel.opened || !Overlay.overlay || !panel.current || panel.settling)
             return;
         const window = Overlay.overlay.Window.window;
         const width = Overlay.overlay.width, height = Overlay.overlay.height;
@@ -2893,9 +2940,9 @@ Popup {
             return;
         panel.anchored = true;
         panel.placedTarget = item;
-        const labels = [qsTr("Home"), qsTr("Project"), qsTr("Structure"), qsTr("Experiment"), qsTr("Analysis"), qsTr("Report")];
-        const page = panel.pages[panel.current.page];
-        panel.targetHelp = !target || item ? "" : page !== undefined && EaGlobals.Vars.appBarCurrentIndex !== page ? qsTr("Open %1 to find this control.").arg(labels[page]) : qsTr("Look for the control named in this step.");
+        const page = panel.current.page;
+        const label = target && !item ? panel.pageLabel(window, page) : "";
+        panel.targetHelp = !target || item ? "" : label && EaGlobals.Vars.appBarCurrentIndex !== panel.pages[page] ? qsTr("Open the %1 page to find this control.").arg(label) : qsTr("Look for the control named in this step.");
         panel.hideOutline();
 
         if (item && panel.current.showText !== "" && panel.textShownFor !== panel.step && item.positionToRectangle !== undefined) {
@@ -2957,24 +3004,22 @@ Popup {
             });
         let cardWidth = preferredWidth;
         let position = panel.introducing ? null : panel.choosePlacement(geometry, sides, keepClear, plots, controls, cardWidth, panel.heightAtWidth(cardWidth));
-        if (item && panel.draggedStep !== panel.step && (!position?.side || position.covered > 0)) {
+        if (!panel.introducing && panel.draggedStep !== panel.step && (!position || position.targetCovered || position.covered > 0 || (item && (!position.side || position.tier > 0)))) {
             // Try a taller or shorter card before giving up the fixed arrow. Keep the original font and padding.
             for (const candidateWidth of [32, 20, 36, 16, 12].map(size => size * em)) {
                 if (Math.abs(candidateWidth - preferredWidth) < 1)
                     continue;
-                const overlaps = position?.covered ?? Infinity;
-                const candidate = panel.choosePlacement(geometry, sides, keepClear, plots, controls, candidateWidth, panel.heightAtWidth(candidateWidth), overlaps > 0);
-                const clearArrow = candidate?.covered === 0 && candidate.side !== "";
-                if (candidate && (candidate.covered < overlaps || clearArrow)) {
+                const candidate = panel.choosePlacement(geometry, sides, keepClear, plots, controls, candidateWidth, panel.heightAtWidth(candidateWidth), !position?.side || position.covered > 0);
+                if (candidate && panel.betterPlacement(candidate, position)) {
                     position = candidate;
                     cardWidth = candidateWidth;
-                    if (clearArrow)
+                    if (!candidate.targetCovered && candidate.covered === 0 && candidate.side && candidate.tier === 0)
                         break;
                 }
             }
         }
         // Keep the fallback visible while the dialog or page makes room for the centred arrow.
-        if (!panel.settling && item && panel.draggedStep !== panel.step && (!position?.side || position.covered > 0)) {
+        if (item && panel.draggedStep !== panel.step && (!position?.side || position.covered > 0)) {
             const room = (popup && panel.makeSpaceBesideDialog(popup, r, dialogRect, keepClear, item)) || panel.makeSpaceForTarget(target, item, r, keepClear, preferredWidth, window);
             if (room) {
                 Qt.callLater(() => {
@@ -2985,7 +3030,7 @@ Popup {
             }
         }
         panel.placedWidth = cardWidth;
-        panel.placedOrigin = position ? Qt.point(position.x, position.y) : Qt.point((width - panel.width) / 2, (height - panel.height) / 2);
+        panel.placedOrigin = position ? Qt.point(position.x, position.y) : Qt.point(Math.max(0, (width - cardWidth) / 2), Math.max(0, (height - panel.heightAtWidth(cardWidth)) / 2));
         panel.side = position?.covered === 0 && item && r.width > 4 && r.height > 4 && !panel.cardMoved ? position.side : "";
         if (panel.side !== "")
             panel.arrowAnchor = panel.edgeMidpoint(r, panel.side);
@@ -3003,6 +3048,18 @@ Popup {
         panel.outlineBox.height = r.height - 4;
         panel.outlineBox.radius = Math.min(geometry.radius, (r.width - 4) / 2, (r.height - 4) / 2);
         panel.outlineBox.visible = true;
+    }
+
+    function betterPlacement(candidate, current) {
+        if (!current)
+            return true;
+        if (candidate.targetCovered !== current.targetCovered)
+            return !candidate.targetCovered;
+        if (candidate.covered !== current.covered)
+            return candidate.covered < current.covered;
+        if (Boolean(candidate.side) !== Boolean(current.side))
+            return candidate.side !== "";
+        return candidate.tier < current.tier;
     }
 
     property point placedOrigin
@@ -3027,7 +3084,7 @@ Popup {
     y: panel.cardOrigin.y
     // The card stays above menus and below modal dialogs.
     z: 1000
-    opacity: anchored && !settling && !starting ? 1 : 0
+    opacity: anchored && !starting ? 1 : 0
     // In the window's coordinates, as the control's rectangle is.
     parent: Overlay.overlay
     // The introduction dims the page as a dialog does and keeps it from input until Start or Close; the steps leave
@@ -3109,6 +3166,7 @@ Popup {
         }
     }
     onClosed: {
+        panel.anchored = false;
         panel.releaseDockedDialog();
         readyAgain.stop();
         readyAgain.tries = 0;
@@ -3353,7 +3411,7 @@ Popup {
         }
     }
     Timer {
-        id: fadedOut
+        id: changePageLater
 
         interval: 150
         onTriggered: panel.change()
