@@ -73,17 +73,6 @@ TestCase {
         window?.destroy();
     }
 
-    function cleanup() {
-        const panel = findChild(window, "tutorialPanel");
-        if (panel?.opened) {
-            panel.stop();
-            tryVerify(() => !panel.opened);
-        }
-        Session.closeProject();
-        window.width = 1440;
-        window.height = 900;
-    }
-
     function test_dialog_owner_preserves_implicit_content_size() {
         const dialog = naturalSizeDialog.createObject(window);
         dialog.open();
