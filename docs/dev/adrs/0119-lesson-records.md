@@ -54,6 +54,12 @@ and a lesson must be checkable: that its steps still run on the build, and how l
    numerical checkpoint in the recorded order. Card geometry is checked in the separate inspection walk.
    A Command line lesson can add `cli_verify` to check its saved result after the ordered commands. The
    CLI runner and the published Result section use the same check.
+   `docs/user/lessons/execution.yml` lists the executable and reading-only steps of each Command
+   line lesson independently of their shell blocks. Replay refuses a missing or unexpected
+   command before it changes the work directory. Every Command line lesson needs a saved
+   result verifier or expected output at a named step. Executed notebooks also compare observed
+   output with the lesson's Result at named steps. The App inventory names typed card checks
+   or identifies the routes that require an inspector's observation.
    The website build (`website/render_lessons.py`) publishes them under each interface's Tutorials as the
    Learning path: the App and Command line pages from the records, a file written by a heredoc shown as that file
    in an Edi block, and the Python page rendered from the lesson's notebook as run by `pixi run lessons-run`,
