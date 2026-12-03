@@ -42,6 +42,15 @@ Flickable {
     property bool isotropyOnly: false
     // crysta's reason when the irreps were not computed: every card is then greyed.
     property string isotropyRefusal: ""
+    // The k point's letter (`GM`) and the largest real dimension of its irreps: what an empty level under
+    // `isotropy: Only` says (the owner, 2026-12-01, edi-feedback #155).
+    property string irrepPoint: ""
+    property int irrepDimension: 0
+    // Why a level holds no isotropy subgroup. A one-dimensional irrep has one direction, (a), whose isotropy subgroup
+    // is maximal; a group below maximal is one irrep's only along a special direction of a larger irrep.
+    readonly property string emptyLevelNote: irrepDimension === 1
+        ? qsTr("No isotropy subgroups below maximal at %1: every irrep is one-dimensional, so its isotropy subgroup is maximal").arg(displayLabel(irrepPoint))
+        : qsTr("No isotropy subgroups here: each of these groups needs two irreps or another arm of k")
     function isotropyOf(n) {
         return isotropyRefusal === "" && n !== undefined && n.isotropy !== undefined ? n.isotropy : [];
     }
@@ -324,10 +333,12 @@ Flickable {
         font.family: EaStyle.Fonts.fontFamily
         font.pixelSize: Math.round(EaStyle.Sizes.fontPixelSize * 0.85)
     }
+    // The level and net-moment filters, before the isotropy one.
+    function kept(i) {
+        return (!maximalOnly || Math.max(1, nodes[i].row) === 1) && (netMoment === 0 || (netMoment === 1) === (nodes[i].netMoment === true));
+    }
     function shown(i) {
-        return (!maximalOnly || Math.max(1, nodes[i].row) === 1) &&
-               (netMoment === 0 || (netMoment === 1) === (nodes[i].netMoment === true)) &&
-               (!isotropyOnly || isIsotropy(nodes[i]));
+        return kept(i) && (!isotropyOnly || isIsotropy(nodes[i]));
     }
     function selectable(i) {
         const n = nodes[i];
@@ -336,18 +347,44 @@ Flickable {
     function lit(i) {
         return i === shownNode;
     }
-    // The levels shown, each its node indices.
-    readonly property var levels: {
-        const out = [];
+    // The levels shown, each its node indices, and each one's first and last level number. A run of levels whose
+    // groups the isotropy filter hides all stays, as one empty level that says why (emptyLevelNote), so `isotropy:
+    // Only` never just ends the graph early.
+    readonly property var levelPlan: {
+        const rows = [];
         for (let i = 0; i < nodes.length; ++i) {
-            if (!shown(i))
+            if (!kept(i))
                 continue;
             const r = Math.max(1, nodes[i].row);
-            while (out.length < r)
-                out.push([]);
-            out[r - 1].push(i);
+            while (rows.length < r)
+                rows.push(null);
+            rows[r - 1] = rows[r - 1] ?? [];
+            if (shown(i))
+                rows[r - 1].push(i);
         }
-        return out.filter(level => level.length > 0);
+        const levels = [];
+        const spans = [];
+        for (let r = 0; r < rows.length; ++r) {
+            if (rows[r] === null)
+                continue;
+            if (rows[r].length === 0 && levels.length > 0 && levels[levels.length - 1].length === 0) {
+                spans[spans.length - 1][1] = r + 1;
+                continue;
+            }
+            levels.push(rows[r]);
+            spans.push([r + 1, r + 1]);
+        }
+        return {
+            levels: levels,
+            spans: spans
+        };
+    }
+    readonly property var levels: levelPlan.levels
+    function levelTitle(l) {
+        const span = levelPlan.spans[l] ?? [l + 1, l + 1];
+        if (span[0] === 1)
+            return qsTr("Maximal");
+        return span[0] === span[1] ? qsTr("Level %1").arg(span[0]) : qsTr("Levels %1\u2013%2").arg(span[0]).arg(span[1]);
     }
     // Each level's top, its header first and its cards in lines of perLine.
     readonly property var levelTops: {
@@ -356,7 +393,7 @@ Flickable {
         for (const level of levels) {
             out.push(y);
             // The same edge-routing band below every level as below the parent's card (owner, 2026-11-29).
-            y += headerHeight + Math.ceil(level.length / perLine) * (nodeHeight + gap) - gap + levelGap;
+            y += headerHeight + (level.length > 0 ? Math.ceil(level.length / perLine) * (nodeHeight + gap) - gap : noteHeight) + levelGap;
         }
         out.push(y);
         return out;
@@ -556,7 +593,32 @@ Flickable {
             x: graph.gap
             y: (graph.levelTops[index] ?? 0) + Math.round((graph.headerHeight - implicitHeight) / 2)
             font.bold: true
-            text: (index === 0 ? qsTr("Maximal") : qsTr("Level %1").arg(index + 1)) + " · " + (members.length === 1 ? qsTr("1 group") : qsTr("%1 groups").arg(members.length))
+            text: graph.levelTitle(index) + " · " + (members.length === 1 ? qsTr("1 group") : qsTr("%1 groups").arg(members.length))
+        }
+    }
+    // An empty level's reason, where its cards would be.
+    readonly property int noteHeight: Math.ceil(noteMeasure.implicitHeight)
+    Text {
+        id: noteMeasure
+        visible: false
+        width: graph.width - 2 * graph.gap - graph.scrollRoom
+        wrapMode: Text.WordWrap
+        font.family: EaStyle.Fonts.fontFamily
+        font.pixelSize: EaStyle.Sizes.fontPixelSize
+        text: graph.emptyLevelNote
+    }
+    Repeater {
+        model: graph.levels.length
+        delegate: EaElements.Label {
+            required property int index
+            objectName: `magnetic.levelNote.${index}`
+            visible: (graph.levels[index] ?? [0]).length === 0
+            x: graph.gap
+            y: (graph.levelTops[index] ?? 0) + graph.headerHeight
+            width: noteMeasure.width
+            wrapMode: Text.WordWrap
+            color: EaStyle.Colors.themeForegroundDisabled
+            text: graph.emptyLevelNote
         }
     }
 

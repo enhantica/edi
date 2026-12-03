@@ -4664,6 +4664,8 @@ int ProjectViewModel::findMagneticGroups(int index, const QString& k, const QStr
             graph.nodes.push_back(std::move(node));
         }
         graph.isotropyRefusal = QString::fromStdString(magnetic_graph_->isotropy_refusal);
+        graph.irrepPoint = QString::fromStdString(magnetic_graph_->irrep_point);
+        graph.irrepDimension = magnetic_graph_->irrep_real_dimension;
         emit magneticGroupsFound(graph);
     });
     watcher->setFuture(QtConcurrent::run(magneticPool(), [parent, k = searched.toStdString(), ticked, withZeroMomentGroups]() -> Result {

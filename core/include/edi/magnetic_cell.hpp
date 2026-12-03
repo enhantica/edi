@@ -60,6 +60,11 @@ struct MagneticCandidateGraph {
     MagneticCandidateNode parent;
     /// crysta's reason when the irreps could not be computed; empty when every node's `isotropy` is set.
     std::string isotropy_refusal;
+    /// The k point's ISODISTORT letter (`GM`, `X`; crysta's k_label) and the largest real dimension of its
+    /// irreps: with every irrep one-dimensional each isotropy subgroup is maximal, so the popup can say why no
+    /// level below holds one. Empty and 0 when the irreps were not computed.
+    std::string irrep_point;
+    int irrep_real_dimension = 0;
 };
 /// Everything of `structure` a magnetic search or Add reads (name, cell, group, sites, tensors and its magnetic
 /// description), exactly, as one text: two structures with the same key give the same graph and candidates.

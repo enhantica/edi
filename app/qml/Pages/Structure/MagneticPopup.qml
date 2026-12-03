@@ -151,7 +151,8 @@ AppDialog {
         const refused = found ? (found.isotropyRefusal ?? "") : "";
         if (refused !== "")
             return qsTr("The irreps were not computed: %1").arg(refused);
-        return qsTr("Any: every magnetic group. Only: the groups that are the isotropy subgroup of one irrep on the arm \u00b1k, named on their cards; a group that needs two irreps or another arm of k says so in grey.");
+        return qsTr("Any: every magnetic group. Only: the groups that are the isotropy subgroup of one irrep on the arm \u00b1k, named on their cards; a group that needs two irreps or another arm of k says so in grey.") + "\n"
+            + qsTr("A one-dimensional irrep has one direction, (a), and its isotropy subgroup is maximal. Lower levels hold isotropy subgroups only of irreps of two or more dimensions, along their lower-symmetry directions such as (a,b). Where every irrep at k is one-dimensional, as at \u0393 in an orthorhombic group, Only shows the maximal level alone.");
     }
     // The net-moment filter: ferromagnetic groups (FM on the cards), or the others.
     function netShown(n) {
@@ -643,6 +644,8 @@ AppDialog {
                     netMoment: popup.netMoment
                     isotropyOnly: popup.isotropyOnly
                     isotropyRefusal: popup.found ? (popup.found.isotropyRefusal ?? "") : ""
+                    irrepPoint: popup.found ? (popup.found.irrepPoint ?? "") : ""
+                    irrepDimension: popup.found ? (popup.found.irrepDimension ?? 0) : 0
                     parentCell: popup.found ? popup.found.cell : ""
                     onShownNodeChanged: popup.hovered = shownNode
                     onToggled: index => popup.toggle(index)

@@ -12004,6 +12004,10 @@ MagneticCandidateGraph magnetic_candidate_graph(const Structure& parent, const s
                 inactive.insert(irrep.label);
             }
         }
+        out.irrep_point = irreps.k_label;
+        for (const crysta::MagneticIrrep& irrep : irreps.irreps) {
+            out.irrep_real_dimension = std::max(out.irrep_real_dimension, irrep.real_dimension);
+        }
         for (std::size_t i = 0; i < out.nodes.size() && i < irreps.needs.size(); ++i) {
             out.nodes[i].needs = irreps.needs[i];
         }

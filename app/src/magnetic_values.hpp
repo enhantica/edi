@@ -227,6 +227,9 @@ struct MagneticGraph {
     Q_PROPERTY(QList<edi_app::MagneticNode> nodes MEMBER nodes CONSTANT)
     // crysta's reason when the irreps were not computed; empty when they were.
     Q_PROPERTY(QString isotropyRefusal MEMBER isotropyRefusal CONSTANT)
+    // The k point's letter (`GM`) and the largest real dimension of its irreps (edi's MagneticCandidateGraph).
+    Q_PROPERTY(QString irrepPoint MEMBER irrepPoint CONSTANT)
+    Q_PROPERTY(int irrepDimension MEMBER irrepDimension CONSTANT)
 
    public:
     int graphId = 0;
@@ -237,6 +240,8 @@ struct MagneticGraph {
     MagneticGroupRef parent;
     QList<MagneticNode> nodes;
     QString isotropyRefusal;
+    QString irrepPoint;
+    int irrepDimension = 0;
     bool operator==(const MagneticGraph&) const = default;
 };
 
