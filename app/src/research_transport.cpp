@@ -16,6 +16,19 @@
 namespace edi_app {
 namespace {
 
+class HostLookupLoop final : public QEventLoop {
+    Q_OBJECT
+
+public:
+    QHostInfo result;
+
+public slots:
+    void resolved(const QHostInfo& host) {
+        result = host;
+        quit();
+    }
+};
+
 edi::research::Response get_from_peer(const QUrl& address, const QHostAddress& peer,
                                      const edi::research::Limits& limits, const QDeadlineTimer& budget) {
     edi::research::Response out;
@@ -93,17 +106,13 @@ edi::research::Response research_get(const std::string& url, const edi::research
         out.timed_out = true;
         return out;
     }
-    QHostInfo host;
-    QEventLoop loop;
+    HostLookupLoop loop;
     QTimer deadline;
     deadline.setSingleShot(true);
     deadline.setTimerType(Qt::PreciseTimer);
     QObject::connect(&deadline, &QTimer::timeout, &loop, &QEventLoop::quit);
     deadline.start(static_cast<int>(remaining));
-    const auto lookup = QHostInfo::lookupHost(address.host(), &loop, [&](const QHostInfo& result) {
-        host = result;
-        loop.quit();
-    });
+    const auto lookup = QHostInfo::lookupHost(address.host(), &loop, SLOT(resolved(QHostInfo)));
     loop.exec();
     if (!deadline.isActive() || budget.hasExpired()) {
         QHostInfo::abortHostLookup(lookup);
@@ -111,8 +120,8 @@ edi::research::Response research_get(const std::string& url, const edi::research
         return out;
     }
     deadline.stop();
-    const auto peers = host.addresses();
-    if (host.error() != QHostInfo::NoError || peers.isEmpty()) {
+    const auto peers = loop.result.addresses();
+    if (loop.result.error() != QHostInfo::NoError || peers.isEmpty()) {
         out.error = "The host name did not resolve";
         return out;
     }
@@ -130,3 +139,5 @@ edi::research::Response research_get(const std::string& url, const edi::research
 }
 
 }  // namespace edi_app
+
+#include "research_transport.moc"
