@@ -143,6 +143,37 @@ def link(other: dict, interface: str) -> str:
     return f'[{lesson_title(other)}](../app/{other["id"]}.md) (App only)'
 
 
+def next_for(record: dict, interface: str, records: dict[str, dict]) -> dict | None:
+    """Follow the lesson sequence until the learner's interface is available again."""
+    seen = {str(record['id'])}
+    target = record.get('next')
+    while target and str(target) not in seen:
+        seen.add(str(target))
+        candidate = records[str(target)]
+        if interface in candidate['interfaces']:
+            return candidate
+        target = candidate.get('next')
+    return None
+
+
+def starting_state(record: dict) -> list[str]:
+    """The starting conditions and complete case input list."""
+    lines = ['## Starting state', '']
+    if record['start'].get('note'):
+        lines += [record['start']['note'], '']
+    for case in record['start'].get('cases', []):
+        lines += [f'- Case `{case["case"]}`: ' + ', '.join(f'`{f}`' for f in case['files'])]
+    return lines
+
+
+def notebook_link(other: dict, interface: str, label: str = '') -> str:
+    """A published lesson link that also works in a standalone notebook download."""
+    surface = {'app': 'application', 'python': 'python', 'cli': 'cli'}
+    destination = interface if interface in other['interfaces'] else 'app'
+    url = f'https://easydiffraction.org/{surface[destination]}/tutorials/lessons/{other["id"]}/'
+    return f'[{label or lesson_title(other)}]({url})'
+
+
 def page(record: dict, interface: str, records: dict[str, dict]) -> str:
     """One interface's page of a lesson: the headings and step anchors every interface shares."""
     lines = [f'# {lesson_title(record)}', '']
@@ -152,33 +183,37 @@ def page(record: dict, interface: str, records: dict[str, dict]) -> str:
         if name != interface
     )
     lines += [
-        f'**Level** {record["level"]} · **About** {record["minutes"]} minutes · **Interfaces** '
+        f'**Level** {record["level"]} · **Interfaces** '
         + ', '.join(INTERFACES[name] for name in record['interfaces'])
         + (f' · Also as: {others}' if others else ''),
         '',
     ]
+    if record.get('interfaces_note'):
+        lines += [record['interfaces_note'], '']
     if record['prerequisites']:
         before = ', '.join(link(records[str(p)], interface) for p in record['prerequisites'])
         lines += [f'**Before this** {before}', '']
     lines += ['## What you will learn', ''] + [f'- {item}' for item in record['learn']] + ['']
-    lines += ['## Starting state', '']
-    if record['start'].get('note'):
-        lines += [record['start']['note'], '']
-    for case in record['start'].get('cases', []):
-        lines += [f'- Case `{case["case"]}`: ' + ', '.join(f'`{f}`' for f in case['files'])]
-    lines += ['', '## Steps', '']
+    lines += [*starting_state(record), '', '## Steps', '']
     for number, step in enumerate(record['steps'], start=1):
         text = step_text(step)
         if interface not in step.get('interfaces', record['interfaces']):
             text += f' *Not available in the {INTERFACES[interface]} version.*'
         lines.append(f'{number}. <a id="{step["id"]}"></a>{text}')
+        if interface == 'app' and (callouts := step.get('callouts')):
+            instructions = [
+                '    - ' + card['text'].replace('\n', '\n      ')
+                for card in callouts
+                if card['text'] != text
+            ]
+            if instructions:
+                lines += ['', *instructions, '']
         if interface == 'cli' and step.get('cli'):
             lines += ['', '    ```bash', *cli_lines(step['cli']), '    ```', '']
     lines += ['']
     if record.get('results'):
         lines += ['## Result', ''] + [f'- {item}' for item in record['results']] + ['']
-    if record.get('next'):
-        nxt = records[str(record['next'])]
+    if nxt := next_for(record, interface, records):
         lines += [
             '## Next',
             '',
@@ -188,22 +223,30 @@ def page(record: dict, interface: str, records: dict[str, dict]) -> str:
     return '\n'.join(lines)
 
 
-def notebook(record: dict) -> str:
+def notebook(record: dict, records: dict[str, dict] | None = None) -> str:
     """A lesson's notebook in the percent format: the page's frame and steps, each one's code."""
+    if records is None:
+        _, records = load()
 
     def markdown(lines: list[str]) -> list[str]:
         return ['# %% [markdown]', *[f'# {line}'.rstrip() for line in lines], '']
 
     out = [f'"""{lesson_title(record)}."""']
     head = [f'# {lesson_title(record)}', '']
-    head += [
-        f'Level {record["level"]}, about {record["minutes"]} minutes.',
-        '',
-        '## What you will learn',
-        '',
-    ]
-    head += [f'- {item}' for item in record['learn']]
+    head += [f'Level {record["level"]}.', '']
+    others = [name for name in record['interfaces'] if name != 'python']
+    if others:
+        available = ' · '.join(notebook_link(record, name, INTERFACES[name]) for name in others)
+        head += [f'Other interfaces: {available}', '']
+    if record['prerequisites']:
+        before = ', '.join(
+            notebook_link(records[str(p)], 'python') for p in record['prerequisites']
+        )
+        head += [f'**Before this** {before}', '']
+    head += ['## What you will learn', '', *[f'- {item}' for item in record['learn']]]
     out += markdown(head)
+    out += markdown(starting_state(record))
+    out += markdown(['## Steps'])
     out += ['# %%', 'import easydiffraction as edi', '']
     for number, step in enumerate(record['steps'], start=1):
         text = f'<a id="{step["id"]}"></a>{number}. {step_text(step)}'
@@ -214,6 +257,8 @@ def notebook(record: dict) -> str:
             out += ['# %%', step['python'], '']
     if record.get('results'):
         out += markdown(['## Result', '', *[f'- {item}' for item in record['results']]])
+    if nxt := next_for(record, 'python', records):
+        out += markdown(['## Next', '', notebook_link(nxt, 'python')])
     return '\n'.join(out)
 
 
@@ -456,7 +501,7 @@ def write_notebooks(records: dict[str, dict], folder: Path) -> None:
         if any(step.get('python') for step in record['steps']):
             path = folder / f'lesson-{record["id"]}.py'
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(notebook(record), encoding='utf-8')
+            path.write_text(notebook(record, records), encoding='utf-8')
 
 
 def write_builtins(records: dict[str, dict]) -> None:

@@ -154,21 +154,38 @@ def _output(output: dict, views: _Views) -> str:
     return _rich(output.get('data', {}), views)
 
 
-def _buttons(name: str, download: str, ref: str) -> str:
+def _buttons(name: str, download: str, ref: str, *, offer_colab_upload: bool = False) -> str:
     colab = COLAB.format(ref=quote(ref, safe='')) + quote(name)
-    # One column, Colab on top, both as wide as the wider (site-components.css).
-    return (
+    if offer_colab_upload:
+        colab_link = ''
+    else:
+        colab_link = (
+            f'[:simple-googlecolab: Open in Google Colab]({colab})'
+            '{ .md-button .ed-tutorial-button target="_blank" rel="noopener" }\n'
+        )
+    buttons = (
         '<div class="ed-tutorial-buttons" markdown>\n'
-        f'[:simple-googlecolab: Open in Google Colab]({colab})'
-        '{ .md-button .ed-tutorial-button target="_blank" rel="noopener" }\n'
+        f'{colab_link}'
         f'[:fa5-download: Download Notebook]({download})'
         '{ .md-button .ed-tutorial-button download }\n'
         '</div>\n'
     )
+    if offer_colab_upload:
+        buttons += (
+            '\nTo work in [Google Colab](https://colab.research.google.com/), '
+            'download this notebook and upload it in Colab.\n'
+        )
+    return buttons
 
 
 def page(
-    notebook: dict, record: dict, download: str, views: _Views, ref: str = 'main'
+    notebook: dict,
+    record: dict,
+    download: str,
+    views: _Views,
+    ref: str = 'main',
+    *,
+    offer_colab_upload: bool = False,
 ) -> tuple[str, str]:
     """The page text of one notebook, and its title.
 
@@ -178,7 +195,7 @@ def page(
     """
     name = Path(record['tutorials']['python']).name
     title = record['title'] or record['id']
-    parts = [_buttons(name, download, ref), f'# {title}\n']
+    parts = [_buttons(name, download, ref, offer_colab_upload=offer_colab_upload), f'# {title}\n']
     headed = False
     for cell in notebook['cells']:
         if HIDDEN in cell.get('metadata', {}).get('tags', []):
