@@ -788,9 +788,9 @@ jobs:
         run: pixi run core-build
       - name: Execute the CLI projects through python -m edi fit
         run: pixi run cli-projects
-      - name: Verify the saved results of CLI lessons
+      - name: Run all CLI lessons and their declared result checks
         if: runner.os == 'Linux'
-        run: pixi run python tools/docs/lesson_cli.py build/checked-cli-lessons --checked-results
+        run: pixi run python tools/docs/lesson_cli.py build/cli-lessons
 
   cli-python-macos:
     name: cli-python · ${{ matrix.platform }}
