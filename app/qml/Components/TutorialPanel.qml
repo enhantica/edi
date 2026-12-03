@@ -78,6 +78,7 @@ Popup {
     // A new run on every start, Stop and close, so a late answer finds its owner gone.
     property int run: 0
     property double projectAtStep: 0
+    property var savedProjects: ({})
     // The request number of the newest Save files, whose reply alone says the files were saved.
     property int savingRequest: 0
     // The fits and background estimates made before the step showed: a step asking for one waits for one more.
@@ -207,6 +208,7 @@ Popup {
         Session.cancelTutorialFiles();
         panel.afterStaging = null;
         panel.stagedFolder = "";
+        panel.savedProjects = ({});
         panel.clearWait();
         panel.savingRequest = 0;
         panel.temporary = temporary;
@@ -309,11 +311,6 @@ Popup {
         return panel.checkClauses(panel.current.check).some(clause => clause.startsWith("opened:") && clause.endsWith(".zip") === zip);
     }
 
-    function projectAtName(name) {
-        const location = Session.projectLocation.replace(/\/+$/, "");
-        return location.endsWith("/" + name) ? location : "";
-    }
-
     // The tutorial's files, fetched from the collection into a temporary folder of their own, for Next on a step that
     // saves or loads them: on the disk, or in the browser's memory where its file chooser puts the files it opens, so
     // Next loads them as a chosen file is loaded. The folder's URL, empty until Session.stageTutorialFiles has brought
@@ -327,7 +324,7 @@ Popup {
             return !WebFiles.available;
         if (name === "structure")
             return panel.current.target === "structures.load";
-        return name === "data" || name === "saved-as" || name === "opened";
+        return name === "data" || name === "saved-as";
     }
     // A parameter path with its keys as dotted parts, as a step names it: atom_sites[La].adp_iso is atom_sites.La.adp_iso.
     function dotted(path) {
@@ -457,7 +454,7 @@ Popup {
         const name = colon < 0 ? check : check.slice(0, colon);
         const argument = colon < 0 ? "" : check.slice(colon + 1);
         // The files come from the collection: staged once, the action goes on when they have arrived.
-        if (panel.needsFiles(name) && panel.stagedFolder === "" && !(name === "opened" && panel.projectAtName(argument))) {
+        if (panel.needsFiles(name) && panel.stagedFolder === "") {
             if (panel.afterStaging !== null)
                 return;
             const waiting = {
@@ -506,10 +503,10 @@ Popup {
             // The learner chooses an outside result. A staged file cannot satisfy this action.
             return;
         case "opened":
-            // Reopen the current saved location when the learner saved it through the chooser.
             {
-                const saved = panel.projectAtName(argument);
-                Session.openProject(saved ? Session.projectDirectoryUrl(saved) : panel.tutorialFile(argument));
+                const saved = panel.savedProjects[argument];
+                if (saved)
+                    Session.openProject(Session.projectDirectoryUrl(saved.path));
             }
             return;
         case "files-saved":
@@ -1125,10 +1122,11 @@ Popup {
         case "files-saved":
             return panel.filesSaved;
         case "saved-as":
-            return panel.projectAtName(argument) !== "";
+            return panel.savedProjects[argument]?.generation === Session.projectGeneration();
         case "opened":
+            return Session.projectGeneration() > panel.projectAtStep && Session.openedProjectLocation() === panel.savedProjects[argument]?.path;
         case "opened-local":
-            return Session.projectGeneration() > panel.projectAtStep && panel.projectAtName(argument) !== "";
+            return Session.projectGeneration() > panel.projectAtStep && Session.openedProjectLocation().endsWith("/" + argument);
         case "page":
             return EaGlobals.Vars.appBarCurrentIndex === panel.pages[argument];
         case "creating":
@@ -3119,6 +3117,7 @@ Popup {
         Session.cancelTutorialFiles();
         panel.afterStaging = null;
         panel.stagedFolder = "";
+        panel.savedProjects = ({});
         panel.clearWait();
         panel.savingRequest = 0;
         panel.hideOutline();
@@ -3142,6 +3141,20 @@ Popup {
     // The example a tutorial starts from has opened aside, or not; the files a step needs have arrived, or not.
     Connections {
         target: Session
+        function onLocalProjectSaved(path) {
+            if (!panel.opened || !panel.current)
+                return;
+            const name = path.slice(path.lastIndexOf("/") + 1);
+            const check = "saved-as:" + name;
+            if (panel.checkClauses(panel.current.check).includes(check) || panel.checkClauses(panel.steps[panel.step + 1]?.check).includes(check)) {
+                panel.savedProjects = Object.assign({}, panel.savedProjects, {
+                    [name]: {
+                        path: path,
+                        generation: Session.projectGeneration()
+                    }
+                });
+            }
+        }
         // The files chooser belongs to the project it was opened over: it goes before another one shows.
         function onProjectReplacing() {
             panel.retireFilesPicker();

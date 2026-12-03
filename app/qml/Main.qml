@@ -1158,7 +1158,8 @@ EaComponents.ApplicationWindow {
     // project read replaces the current one on the next turn.
     function openChosenProject(location, tutorialRun, zip) {
         if (tutorialRun < 0 || (tutorialPanel.run === tutorialRun && tutorialPanel.ownsProjectChooser(zip)))
-            Session.openProject(location);
+            return Session.openProject(location);
+        return false;
     }
 
     FolderDialog {

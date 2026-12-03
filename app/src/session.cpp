@@ -444,7 +444,15 @@ bool Session::openProject(const QUrl& location) {
     const QPointer<Session> receiver(this);
     const QPointer<ProjectViewModel> before(project_);
     const auto binding=replacement_generation_;
+    QString source;
+    if (location.isLocalFile()) {
+        const QFileInfo given(QDir::cleanPath(location.toLocalFile()));
+        source = given.isFile() && given.fileName() == QStringLiteral("project.edi")
+            ? QFileInfo(given.absolutePath()).canonicalFilePath() : given.canonicalFilePath();
+    }
     if (openProjectAt(location)) {
+        opened_project_location_ = source;
+        opened_location_generation_ = project_generation_;
         qCInfo(lcApp, "project opened");
         return true;
     }
@@ -458,6 +466,10 @@ bool Session::openProject(const QUrl& location) {
     if(!receiver || replacement_generation_!=binding || project_!=before)return false;
     emit loadFailed(message, report(&attempt));
     return false;
+}
+
+QString Session::openedProjectLocation() const {
+    return project_ != nullptr && project_generation_ == opened_location_generation_ ? opened_project_location_ : QString{};
 }
 
 bool Session::openExample(const QString& exampleId) {
@@ -1167,6 +1179,8 @@ bool Session::saveAsWith(const SaveOperation& operation, const QUrl& directory) 
     if (!current()) return false;
     emit projectDirectoryUsed(folder);
     if (!current()) return false;
+    noteLocalProjectSaved(folder);
+    if (!current()) return false;
     qCInfo(lcApp, "project saved");
     return true;
 }
@@ -1296,7 +1310,8 @@ bool Session::saveProjectAsFreshWith(const SaveOperation& operation,const QUrl& 
         emit projectLocationChanged();if(!current())return false;
         emit needsSaveAsChanged();if(!current())return false;
         emit locationTextChanged();if(!current())return false;
-        emit projectDirectoryUsed(where);
+        emit projectDirectoryUsed(where);if(!current())return false;
+        noteLocalProjectSaved(where);
     }
     return current();
 }
@@ -1361,7 +1376,15 @@ bool Session::saveProjectAsWith(const SaveOperation& operation, const QUrl& targ
     if (!current()) return false;
     emit projectDirectoryUsed(where);
     if (!current()) return false;
+    noteLocalProjectSaved(where);
+    if (!current()) return false;
     return logged("project saved");
+}
+
+void Session::noteLocalProjectSaved(const QString& path) {
+    const QString canonical = QFileInfo(path).canonicalFilePath();
+    if (!canonical.isEmpty() && canonical == QFileInfo(projectLocation()).canonicalFilePath())
+        emit localProjectSaved(canonical);
 }
 
 bool Session::publishArchive(const Staged& staged, const QString& archive) {
@@ -2285,6 +2308,8 @@ void Session::untitledSaved(const std::shared_ptr<UntitledOperation>& op, bool a
         emit locationTextChanged();
         if (!current()) return;
         emit projectDirectoryUsed(op->destination.path);
+        if (!current()) return;
+        if (adopted) noteLocalProjectSaved(op->destination.path);
         if (!current()) return;
     }
     qCInfo(lcApp, "project saved");

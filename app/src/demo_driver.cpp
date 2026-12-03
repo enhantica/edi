@@ -5150,15 +5150,18 @@ void DemoDriver::tutorial_next_then(const std::function<void()>& next, int step,
             auto* session = engine != nullptr ? engine->singletonInstance<Session*>("edi.app", "Session") : nullptr;
             const QVariant run = panel->property("run");
             const double generation = session != nullptr ? session->projectGeneration() : -1;
+            QVariant opened;
             // The learner's click opens the real chooser. Supply its recorded selection through
             // the same acceptance path and require a new project before claiming success.
             if (session == nullptr || chooser->property("tutorialRun") != run ||
                 !QMetaObject::invokeMethod(chooser, "close") ||
                 !QMetaObject::invokeMethod(&window_, "openChosenProject",
+                                           Q_RETURN_ARG(QVariant, opened),
                                            Q_ARG(QVariant, QVariant(QUrl::fromLocalFile(prepared))),
                                            Q_ARG(QVariant, run), Q_ARG(QVariant, QVariant(false))) ||
-                session->projectGeneration() <= generation) {
-                fail(QStringLiteral("%1: the chooser did not open the saved project").arg(shown.title));
+                !opened.toBool() || session->projectGeneration() <= generation ||
+                session->openedProjectLocation() != folder.canonicalFilePath()) {
+                fail(QStringLiteral("%1: the chooser did not open the project at %2").arg(shown.title, prepared));
                 return;
             }
             std::fprintf(stderr, "edi_app --demo: prepared project opened at step %d: %s\n",

@@ -243,6 +243,8 @@ class Session : public QObject {
     // Counts the projects published, a close included. A page's queued work notes it when queued and does nothing
     // once it has moved: the project that work was for is gone.
     Q_INVOKABLE double projectGeneration() const { return static_cast<double>(project_generation_); }
+    /// Canonical source of the current project, when it was opened through openProject.
+    Q_INVOKABLE QString openedProjectLocation() const;
     QString colourScheme() const { return colour_scheme_; }
     void setColourScheme(const QString& scheme);
 
@@ -387,6 +389,8 @@ class Session : public QObject {
     void projectChanged();
     void assistantSaveAsRequested(const QString& token);
     void projectDirectoryUsed(const QString& path);
+    /// The canonical destination a successful local save adopted for the current project.
+    void localProjectSaved(const QString& path);
     void hasProjectChanged();
     void openingExampleChanged();
     // One change signal per property (app-lint); the progress signal follows either.
@@ -489,6 +493,8 @@ class Session : public QObject {
     std::unique_ptr<ProjectViewModel> prepareAssistantNativeModel(edi::Project, quint64, const std::function<bool()>&);
     bool commitAssistantNativeModel(std::unique_ptr<ProjectViewModel>, quint64, const std::function<bool()>&, bool&);
     quint64 assistant_epoch_=0, replacement_generation_=0, project_generation_=0;
+    quint64 opened_location_generation_ = 0;
+    QString opened_project_location_;
     int tutorial_files_request_ = 0;  // the newest staging or saving request; replies carry their own
     // A tutorial files request: its number and the folder it alone writes. Only the current one writes or answers.
     struct TutorialFilesOperation {
@@ -603,6 +609,7 @@ class Session : public QObject {
     bool replanning_ = false;
     bool saveWith(const SaveOperation& operation);
     bool saveAsWith(const SaveOperation& operation, const QUrl& directory);
+    void noteLocalProjectSaved(const QString& path);
     bool saveProjectAsWith(const SaveOperation& operation, const QUrl& target, bool zip, bool copy);
     // `untitled`: an untitled operation's write (ADR-0100), which may replace the folder it approved and leaves naming
     // the project to the operation.
