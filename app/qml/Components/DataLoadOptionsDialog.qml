@@ -50,8 +50,8 @@ AppDialog {
         refusals[item] = text.trim() === "" ? "" : !isFinite(value) ? qsTr("Enter a number") : project !== null ? project.essentialValueRefusal(item, value) : "";
         essentialRefusals = refusals;
     }
-    // The refusals of the typed values, each named by its field's title.
-    readonly property string essentialsRefusal: essentials.filter(e => (essentialRefusals[e.item] ?? "") !== "").map(e => `${Session.label(e.item)}: ${essentialRefusals[e.item]}`).join("\n")
+    // The refusals of the typed values, each named by its field's title when there are several fields.
+    readonly property string essentialsRefusal: essentials.filter(e => (essentialRefusals[e.item] ?? "") !== "").map(e => essentials.length > 1 ? `${Session.label(e.item)}: ${essentialRefusals[e.item]}` : essentialRefusals[e.item]).join("\n")
     // The files the values are for, when the batch has others that know them.
     readonly property var essentialFiles: {
         const files = [];

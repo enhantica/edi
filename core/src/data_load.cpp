@@ -86,7 +86,7 @@ void check_essential(const Project& project, ExperimentBase& experiment, const s
     check_admissible(parameter->spec, value, parameter->spec != nullptr ? parameter->spec->name : "value");
     if (parameter->spec == &spec::instrument_wavelength) {
         if (const std::string refusal = wavelength_refusal(project, *parameter, value); !refusal.empty())
-            throw std::invalid_argument("the calculation cannot hold this wavelength: " + refusal);
+            throw std::invalid_argument(refusal);
     }
 }
 

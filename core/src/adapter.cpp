@@ -8623,6 +8623,21 @@ CalculationResult calculate(WorkSnapshot& snapshot, const work::CancelToken& tok
     return stage_computed(snapshot.project, std::move(result.stamps), std::move(refusal));
 }
 
+namespace {
+// What the user reads: the wavelength and the reflection it cannot reach, in plain words (the owner, 2026-12-03);
+// another reason keeps crysta's words.
+std::string plain_wavelength_refusal(double value, const std::string& reason) {
+    static const std::regex reflection(R"(reflection (-?\d+) (-?\d+) (-?\d+) is beyond the reach)");
+    std::smatch found;
+    if (!std::regex_search(reason, found, reflection))
+        return "the calculation cannot hold this wavelength: " + reason;
+    std::ostringstream text;
+    text << value << " Å is too long for this data: reflection (" << found[1] << " " << found[2] << " " << found[3]
+         << ") cannot be reached. Enter the wavelength the data was measured with.";
+    return text.str();
+}
+}  // namespace
+
 std::string wavelength_refusal(const Project& live, const Parameter& parameter, double value) {
     std::size_t holder = live.experiments.size();
     bool second = false;
@@ -8653,7 +8668,7 @@ std::string wavelength_refusal(const Project& live, const Parameter& parameter, 
         for (std::size_t index = 0; index < project.experiments.size(); ++index) {
             if (const std::optional<std::string> refusal =
                     crysta::reflection_list_refusal(engine, engine.experiments[index])) {
-                return *refusal;
+                return plain_wavelength_refusal(value, *refusal);
             }
         }
     } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch) — the calculation reports it

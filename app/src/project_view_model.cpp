@@ -8027,7 +8027,10 @@ QString ProjectViewModel::wavelengthRefusal(const edi::Parameter& parameter, dou
     if ((parameter.spec != &edi::spec::instrument_wavelength && !second) || !std::isfinite(value)) return {};
     if (!(value > 0.0) && !(second && value == 0.0)) return {};
     const std::string refusal = edi::wavelength_refusal(*project_, parameter, value);
-    return refusal.empty() ? QString{} : tr("The calculation cannot hold this wavelength: %1").arg(QString::fromStdString(refusal));
+    if (refusal.empty()) return {};
+    QString text = QString::fromStdString(refusal);
+    text[0] = text[0].toUpper();
+    return text;
 }
 QString ProjectViewModel::assign_parameter_free(edi::Parameter& parameter, bool free) {
     if (const auto refusal = free_refusal(); !refusal.isEmpty()) return refusal;
