@@ -1237,7 +1237,9 @@ std::vector<ReportEvolution> evolution_of(const Project& scan, const std::string
         const std::vector<std::string> names = evolution_parameters(scan, index);
         for (const std::string& name : names) {
             const auto found = units.find(name);
-            out.push_back({name, x_title, {}, found != units.end() ? found->second : std::string()});
+            const std::string column_units =
+                found != units.end() ? found->second : std::string(scan_derived_column_units(name));
+            out.push_back({name, x_title, {}, column_units});
         }
         // Every series from one read of the results.
         evolution_series(scan, places, index, names, true,

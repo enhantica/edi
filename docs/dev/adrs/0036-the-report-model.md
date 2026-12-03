@@ -55,7 +55,8 @@ are notebook calls, not report sections; the owner asked for all three in edi's 
    `correlation_matrix`, and `evolution_parameters` with `evolution_series`, which read a scan's results. In the JSON,
    the analysis rows are `analysis_categories`; `correlations` and, for a scan, `evolution` (per listed parameter its
    `name`, `units`, `x_title` and points with `x`, `y`, `su` and `text`, all read from the results in one pass) sit at
-   the root. Each pattern carries its `title`, the experiment's Rwp and χ² (`reliability_text`), and `legend`, false:
+   the root. The App and report use the same units for derived scan columns: μB for moment magnitudes and degrees for
+   their spherical angles. Each pattern carries its `title`, the experiment's Rwp and χ² (`reliability_text`), and `legend`, false:
    its y titles name the series in their colours. The evolution is one chart per listed parameter, in the core
    list's order (the Evolution tab groups the same list), titled with its name and units: one to a row, the column's width, its height to its width the Evolution
    tab's at the app's default window size (1.05), so its axes keep the app's proportions. A pattern or evolution chart
