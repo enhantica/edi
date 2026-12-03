@@ -41,12 +41,13 @@ former Font Awesome tabs. Standard controls, group headings, status items
 and view tabs use Medium. Table cells and chart legends use the same Medium
 icons as sidebar headings. Disclosure arrows, selector indicators, sidebar
 pins and dense inline indicators use Small. The fold triangle and group pin
-use normalized Edi glyphs at that size. The two pin outlines are slightly larger within the Small glyph cell. The feedback strip also uses Edi
-glyphs so all of its choices share a visible height. Each renderer takes the size for
-its role while text and control hit areas have their own dimensions. Assistant
-toolbar actions and dialog buttons use Medium, including when a custom label
-renders the glyph. The standard dialog footer uses shared role icons. A button
-with an explicit action, such as Save, can use the icon for that action.
+use normalized Edi glyphs at that size. The two pin outlines are slightly
+larger within the Small glyph cell. The feedback strip also uses Edi glyphs so
+all of its choices share a visible height. Text and control hit areas have
+their own dimensions. Assistant header actions and dialog buttons use Medium.
+The composer uses Small for the plain plus, Show actions eye, history
+chevrons and Send arrow. The standard dialog footer uses shared role icons.
+A button with an explicit action, such as Save, can use the icon for that action.
 
 The bundled Font Awesome Regular face has a separate internal family name.
 Inherited controls that request only the Solid family can then resolve their

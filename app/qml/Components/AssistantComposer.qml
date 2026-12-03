@@ -685,7 +685,8 @@ Rectangle {
             EaElements.ToolButton {
                 id: addFilesButton
                 objectName: "assistant.files.add"
-                fontIcon: "ed:add-an-item"
+                fontIcon: "fa-solid:plus"
+                smallIcon: true
                 Layout.minimumWidth: composer.actionSize
                 Layout.maximumWidth: composer.actionSize
                 Layout.minimumHeight: composer.actionSize
@@ -717,7 +718,7 @@ Rectangle {
                 Layout.maximumHeight: composer.actionSize
                 leftPadding: AppSizes.unit * 0.75
                 rightPadding: leftPadding
-                fontIcon: "ed:assistant-activity-shown"
+                fontIcon: "fa-solid:eye"
                 text: qsTr("Show actions")
                 checkable: true
                 checked: composer.assistant.showActions
@@ -729,7 +730,7 @@ Rectangle {
                         font.family: resolvedIcon.family
                         font.styleName: resolvedIcon.style
                         text: resolvedIcon.text
-                        font.pixelSize: EaStyle.Sizes.mediumIconPixelSize
+                        font.pixelSize: EaStyle.Sizes.smallIconPixelSize
                         color: showActionsControl.checked ? EaStyle.Colors.themeAccent : showActionsControl.foregroundColor()
                         Accessible.ignored: true
                     }
@@ -820,6 +821,7 @@ Rectangle {
                 implicitHeight: composer.actionSize
                 objectName: "assistant.previousUserMessage"
                 fontIcon: "ed:previous-message"
+                smallIcon: true
                 enabled: composer.hasPreviousUserMessage
                 background: Rectangle {
                     border.width: 0
@@ -845,6 +847,7 @@ Rectangle {
                 implicitHeight: composer.actionSize
                 objectName: "assistant.nextUserMessage"
                 fontIcon: "ed:next-message"
+                smallIcon: true
                 enabled: composer.hasNextUserMessage
                 background: Rectangle {
                     border.width: 0
@@ -1011,7 +1014,7 @@ Rectangle {
                     font.family: resolvedIcon.family
                     font.styleName: resolvedIcon.style
                     text: resolvedIcon.text
-                    font.pixelSize: EaStyle.Sizes.mediumIconPixelSize
+                    font.pixelSize: EaStyle.Sizes.smallIconPixelSize
                     color: sendButton.enabled ? (EaStyle.Colors.isDarkPalette ? "black" : "white") : sendButton.foregroundColor()
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
@@ -1020,7 +1023,7 @@ Rectangle {
                 KeyNavigation.tab: composer.toggleControl
                 KeyNavigation.backtab: stopButton.visible ? stopButton : voiceButton.visible ? voiceButton : nextUserButton
                 objectName: "assistant.send"
-                fontIcon: "ed:send"
+                fontIcon: "fa-solid:arrow-up"
                 text: qsTr("Send")
                 ToolTip.text: text
                 highlighted: true
