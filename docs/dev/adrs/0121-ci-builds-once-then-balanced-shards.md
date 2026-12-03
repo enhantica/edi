@@ -53,7 +53,8 @@ unequal time, since a few files hold most of the run time.
   selectors the shard passes to pytest. It spreads module setup over that module's measured nodes.
   `tools/ci/ci_shard.py` balances the remaining steps using the platform timings in `tools/ci/ci-shards.json`.
 - `static · <platform> · k/N` starts beside the build. Desktop parts wait for the native artifact
-  midway, configure the app and run moc for the analyzers. Windows uses the MSVC packaging configuration.
+  and a shared per-platform moc artifact. They verify the generated sources against their app configuration
+  before analyzing them (ADR-0093). Windows uses the MSVC packaging configuration.
   Its first report compares with the current producer's full inventory because there was no earlier
   unsplit Windows run to preserve. The WebAssembly part checks browser startup JavaScript and the
   build and packaging shell scripts straight from the checkout. The WebAssembly build still treats
@@ -65,14 +66,10 @@ unequal time, since a few files hold most of the run time.
   `Report` summarizes the whole run. The platform comparison uses hosted job start and end times
   from a qualifying run at this graph.
 
-The test and static shards have explicit runner limits. In GitHub's job timing records, the
-slowest Linux test in run `46933584266` took about 85 minutes, the slowest Linux static shard in
-`47047204808` took 69 minutes, and the slowest macOS static shard in `46933584266` took about 139
-minutes. Their limits are 105, 120 and 180 minutes. macOS tests have 120 minutes, and Windows
-tests have 90 minutes, which leaves time for setup and the 60-minute Windows app-case step.
-Windows static and WebAssembly tests have 150 minutes pending full-run measurements. WebAssembly
-source-only static checks have 10 minutes. System jobs have 240 minutes because the last macOS
-shard in the interrupted run `46619631684` had already run for 179 minutes when cancelled.
+Job and step limits use twice the longest observed elapsed time, rounded up to a minute.
+The macOS static and system jobs reach the hosted runner ceiling under that calculation. The
+macOS system step expires first to leave time to upload diagnostics. A missing or unrepresentative
+sample keeps the existing limit until a comparable run is recorded.
 
 On a dev push, `changes` compares crysta's declared inputs at the push's `before` commit and head.
 When all match, the separate crysta tests stay out and its SDK remains available to edi jobs.

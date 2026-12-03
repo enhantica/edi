@@ -59,7 +59,20 @@ def sdk_build(spec: dict, platform: str) -> list[str]:
     return []
 
 
-def problems(workflow: dict, table: dict) -> list[str]:
+def moc_handoff(spec: dict, static: str, moc: str) -> list[str]:
+    steps = spec.get('steps') or []
+    verified = [step for step in steps if 'moc_artifact.py restore' in step.get('run', '')]
+    if needs(spec) != {'changes', moc} or len(verified) != 1:
+        return [f'{static} must verify the shared generated moc files from {moc}']
+    return []
+
+
+def report_needs(jobs: dict, platform_jobs: list[str]) -> list[str]:
+    missing = set(platform_jobs) - needs(jobs.get('report') or {})
+    return [f'Report does not need {key}' for key in sorted(missing)]
+
+
+def problems(workflow: dict, table: dict) -> list[str]:  # noqa: PLR0915
     """Every way ci.yml departs from the shape the table asks for."""
     jobs = workflow.get('jobs') or {}
     outputs = (jobs.get('changes') or {}).get('outputs') or {}
@@ -107,12 +120,15 @@ def problems(workflow: dict, table: dict) -> list[str]:
         keys = [build, test, static]
         job(static, f'static · {platform}', {'changes'}, shards)
         bounded(static)
-        if static in jobs and needs(jobs[static]) != {'changes'}:
-            found.append(f'{static} must start beside the build and tests')
+        if p != 'webassembly':
+            moc = f'moc-{p}'
+            job(moc, f'moc · {platform}', {'changes', f'sdk-{p}'})
+            bounded(moc)
+            platform_jobs.append(moc)
+            found += moc_handoff(jobs.get(static, {}), static, moc)
         job(report, f'report · {platform}', set(keys))
         platform_jobs += [*keys, report]
-    report_all = needs(jobs.get('report') or {})
-    found.extend(f'Report does not need {key}' for key in platform_jobs if key not in report_all)
+    found += report_needs(jobs, platform_jobs)
     for key in ('system', 'system-macos'):
         bounded(key)
     web_static = jobs.get('static-webassembly', {}).get('steps', [])

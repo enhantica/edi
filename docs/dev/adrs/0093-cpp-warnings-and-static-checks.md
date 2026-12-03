@@ -86,6 +86,18 @@ formatting & static analysis (Python + C++)". The owner asked for the same check
    commands) and their WebAssembly run follow later, as the owner decided on 2026-11-17, while warnings as errors (2)
    cover every platform.
 
+Desktop static shards restore one set of generated moc sources per platform and workflow run.
+The producer records the checked-out commit, SDK, runner image and CMake autogen and compile-command
+identities. Each shard checks those inputs and the generated file hashes before using the files.
+
+A pull request into `dev` that only modifies existing native sources checks those files and their
+transitive include users. The selection considers literal includes in all branches of preprocessing
+and includes every tracked candidate with the same header name. Added, deleted and unknown inputs,
+build and toolchain changes, and unresolved includes select the full inventory. The report compares
+actual analyzer output against the selected compile commands and still checks the full build
+inventory against the committed baseline. Full cadence runs always analyze the full inventory.
+The unsplit capture is available through the manual `static_capture` input.
+
 ## Consequences
 
 - A conversion, a shadowed name or a null path that a compiler or an analyzer can see is caught before review.
