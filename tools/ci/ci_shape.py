@@ -50,6 +50,15 @@ def handoff(spec: dict, platform: str) -> list[str]:
     return found
 
 
+def sdk_build(spec: dict, platform: str) -> list[str]:
+    """Native builds only start after the SDK for their platform is ready."""
+    sdk = f'sdk-{platform}'
+    success = f"&& needs.{sdk}.result == 'success' &&"
+    if sdk not in needs(spec) or success not in spec.get('if', ''):
+        return [f'build-{platform} must require a successful {sdk}']
+    return []
+
+
 def problems(workflow: dict, table: dict) -> list[str]:
     """Every way ci.yml departs from the shape the table asks for."""
     jobs = workflow.get('jobs') or {}
@@ -89,6 +98,8 @@ def problems(workflow: dict, table: dict) -> list[str]:
             f'{role}-{p}' for role in ('build', 'test', 'static', 'report')
         )
         job(build, f'build · {platform}', {'changes'})
+        if p in {'linux', 'macos', 'windows'} and build in jobs:
+            found += sdk_build(jobs[build], p)
         job(test, f'test · {platform}', {build}, shards)
         bounded(test)
         if test in jobs:
