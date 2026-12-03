@@ -2,8 +2,8 @@
 
 - **Status:** Accepted
 - **Date:** 2026-11-30
-- **Implementation:** 🟡 Partially implemented — task pull requests into `dev` run the Linux jobs, the full CI is requested
-  once per `dev` head; until the release proof and command (points 5–7, drafted, not finished) and the release App with
+- **Implementation:** 🟡 Partially implemented — task pull requests into `dev` run the Linux jobs, the nightly dispatch
+  retries the full CI until it passes at the `dev` head; until the release proof and command (points 5–7, drafted, not finished) and the release App with
   its `main` protection are done, a release is the owner-approved hand release of point 6, and the release planner
   reading `dev` is pending
 - **Priority:** High
