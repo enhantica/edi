@@ -4468,6 +4468,8 @@ QVariantMap ProjectViewModel::dataLoadDefaults() const {
     QVariantList essentials;
     for (const QVariant& entry : data_load_question_.value(QStringLiteral("essentials")).toList()) {
         const QVariantMap value = entry.toMap();
+        // An optional value the experiment does not hold stays empty, as the popup leaves it.
+        if (value.value(QStringLiteral("optional")).toBool() && !value.value(QStringLiteral("present")).toBool()) continue;
         essentials.append(QVariantMap{{QStringLiteral("item"), value.value(QStringLiteral("item"))},
                                       {QStringLiteral("value"), value.value(QStringLiteral("value"))}});
     }
@@ -4541,6 +4543,8 @@ QVariantMap ProjectViewModel::dataLoadQuestionFor(const std::vector<ReadPreview>
                                           {QStringLiteral("label"), QString::fromStdString(value.label)},
                                           {QStringLiteral("unit"), QString::fromStdString(value.unit)},
                                           {QStringLiteral("value"), value.value},
+                                          {QStringLiteral("present"), value.present},
+                                          {QStringLiteral("optional"), value.optional},
                                           {QStringLiteral("files"), files}});
         }
     }

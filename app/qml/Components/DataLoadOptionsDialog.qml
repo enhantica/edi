@@ -12,10 +12,11 @@ import edi.app
 
 // Loading measured data (edi ADR-0117): after the files are read and before their data goes into the experiments, one
 // popup asks only what the files cannot supply (the wavelength, the d-to-TOF conversion, for the experiments that lack
-// it), then offers the three automatic starting steps as plain check boxes, each checked on every load (the owner,
-// 2026-11-30), each with one line saying what it does: the excluded regions (the low-angle direct beam the detector
-// found, listed per file and editable), the background (ADR-0040) and the scale (ADR-0094). OK applies everything with
-// the data as one undo step; Cancel loads nothing. It follows the datasets choice dialog of the Experiment page.
+// it), in one row of the sidebar's own fields, then offers the three automatic starting steps as plain check boxes,
+// each checked on every load (the owner, 2026-11-30), each with at most two lines saying what it does and where it is
+// changed later (the owner, 2026-12-03): the excluded regions (the low-angle direct beam the detector found, added as
+// found), the background (ADR-0040) and the scale (ADR-0094). OK applies everything with the data as one undo step;
+// Cancel loads nothing. It follows the datasets choice dialog of the Experiment page.
 AppDialog {
     id: dialog
     objectName: "dataLoad.options"
@@ -28,22 +29,14 @@ AppDialog {
     readonly property var essentials: question.essentials ?? []
     readonly property bool detector: question.detector === true
     readonly property bool backgroundAuto: experiments.length > 0 && experiments.every(e => e.backgroundAuto === true)
-    // Loading the single file, or the batch, into the experiment(s).
-    readonly property string loadingText: {
-        const files = question.files ?? [];
-        if (files.length === 0 || experiments.length === 0)
-            return "";
-        if (files.length === 1)
-            return qsTr("Loading %1 into %2").arg(files[0]).arg(experiments[0].name);
-        return qsTr("Loading %n file(s) into %1", "", files.length).arg(experiments.length === 1 ? experiments[0].name : qsTr("%n experiment(s)", "", experiments.length));
-    }
-    readonly property bool acceptable: essentialsOk && (!regionsBox.checked || regionsOk)
+    readonly property bool acceptable: essentialsOk
 
     // The essential values as typed, each checked by the project against every experiment that lacks it, as the Main
     // tab checks a value; OK waits for every one.
     property var essentialTexts: ({})
     property var essentialRefusals: ({})
-    readonly property bool essentialsOk: essentials.every(e => (essentialRefusals[e.item] ?? "") === "" && String(essentialTexts[e.item] ?? "").trim() !== "")
+    // An optional value (an X-ray tube's second line) may stay empty.
+    readonly property bool essentialsOk: essentials.every(e => (essentialRefusals[e.item] ?? "") === "" && (e.optional === true || String(essentialTexts[e.item] ?? "").trim() !== ""))
     function checkEssential(item, text) {
         const texts = Object.assign({}, essentialTexts);
         texts[item] = text;
@@ -53,36 +46,31 @@ AppDialog {
         refusals[item] = text.trim() === "" ? "" : !isFinite(value) ? qsTr("Enter a number") : project !== null ? project.essentialValueRefusal(item, value) : "";
         essentialRefusals = refusals;
     }
+    // The refusals of the typed values, each named by its field's title.
+    readonly property string essentialsRefusal: essentials.filter(e => (essentialRefusals[e.item] ?? "") !== "").map(e => `${Session.label(e.item)}: ${essentialRefusals[e.item]}`).join("\n")
+    // The files the values are for, when the batch has others that know them.
+    readonly property var essentialFiles: {
+        const files = [];
+        for (const value of essentials)
+            for (const file of value.files ?? [])
+                if (!files.includes(file))
+                    files.push(file);
+        return files;
+    }
 
-    // The detected regions as an editable suggestion, per file: start and end fields, Remove.
-    ListModel {
-        id: regions
-    }
-    readonly property bool regionsOk: {
-        for (let i = 0; i < regions.count; ++i) {
-            const row = regions.get(i);
-            if (!(isFinite(row.start) && isFinite(row.end) && row.start < row.end))
-                return false;
-        }
-        return true;
-    }
+    // The detected regions, per file, added as found: the data is not shown here, so they are changed in the sidebar's
+    // Excluded regions group (the owner, 2026-12-03).
+    readonly property var regions: question.regions ?? []
 
     function openFor(asked) {
         question = asked;
-        regions.clear();
-        for (const region of asked.regions ?? [])
-            regions.append({
-                "file": region.file,
-                "experiment": region.experiment,
-                "start": Number(region.start),
-                "end": Number(region.end)
-            });
         // Prefilled with the experiment's current value (the start value it was built with when nothing set it), to
         // confirm or replace; selected on focus so typing replaces it.
         const texts = {};
         const refusals = {};
         for (const value of asked.essentials ?? []) {
-            texts[value.item] = value.value > 0 ? NumberText.plain(value.value, 10) : "";
+            // The plain number, so the text the check reads is the number shown (not 7.00×10³).
+            texts[value.item] = value.present === true ? String(Number(value.value)) : "";
             refusals[value.item] = "";
         }
         essentialTexts = texts;
@@ -135,19 +123,16 @@ AppDialog {
         answered = true;
         const chosen = [];
         for (const value of essentials)
-            chosen.push({
-                "item": value.item,
-                "value": Number(essentialTexts[value.item])
-            });
-        const kept = [];
-        for (let i = 0; i < regions.count; ++i) {
-            const row = regions.get(i);
-            kept.push({
-                "file": row.file,
-                "start": row.start,
-                "end": row.end
-            });
-        }
+            if (String(essentialTexts[value.item] ?? "").trim() !== "")
+                chosen.push({
+                    "item": value.item,
+                    "value": Number(essentialTexts[value.item])
+                });
+        const kept = regions.map(region => ({
+                    "file": region.file,
+                    "start": Number(region.start),
+                    "end": Number(region.end)
+                }));
         if (project !== null)
             project.applyDataLoad({
                 "essentials": chosen,
@@ -170,142 +155,76 @@ AppDialog {
         width: dialog.contentWidth
         spacing: EaStyle.Sizes.fontPixelSize * 0.5
 
-        EaElements.Label {
-            objectName: "dataLoad.loading"
-            width: column.width
-            wrapMode: Text.Wrap
-            text: dialog.loadingText
-        }
-
-        // The values the files cannot supply, first (ADR-0117 §1): for the experiments that lack them.
+        // The values the files cannot supply, first (ADR-0117 §1), for the experiments that lack them: one row of the
+        // sidebar's fields, title above and unit inside, every box one width (a third of the row, as many as needed).
         EaElements.Label {
             visible: dialog.essentials.length > 0
             width: column.width
             wrapMode: Text.Wrap
-            topPadding: EaStyle.Sizes.fontPixelSize * 0.5
-            text: dialog.essentials.length === 1 ? qsTr("The file does not say the %1. Enter it:").arg(dialog.essentials[0].label.toLowerCase()) : qsTr("The file does not say these values. Enter them:")
+            text: dialog.essentialFiles.length > 0 && (dialog.question.files ?? []).length > 1 ? qsTr("Check the following essential parameters for %1:").arg(dialog.essentialFiles.join(", ")) : qsTr("Check the following essential parameters:")
         }
-        Repeater {
-            model: dialog.essentials
-            delegate: Column {
-                id: essentialRow
-                required property var modelData
-                readonly property string refusal: dialog.essentialRefusals[modelData.item] ?? ""
-                // The files the value is for, when the batch has others that know it.
-                readonly property var forFiles: modelData.files ?? []
-                width: column.width
-                spacing: EaStyle.Sizes.fontPixelSize * 0.25
+        Row {
+            id: essentialRow
 
-                Row {
-                    spacing: EaStyle.Sizes.fontPixelSize * 0.5
-                    EaElements.Label {
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: essentialRow.modelData.label
+            readonly property int boxes: Math.max(3, dialog.essentials.length)
+            readonly property real boxWidth: (column.width - (boxes - 1) * spacing) / boxes
+
+            visible: dialog.essentials.length > 0
+            spacing: AppSizes.inputSpacing
+
+            Repeater {
+                model: dialog.essentials
+                delegate: EaElements.ParamTextField {
+                    id: essentialField
+                    required property var modelData
+                    required property int index
+                    readonly property string item: modelData.item
+
+                    objectName: `dataLoad.essential.${item}`
+                    width: essentialRow.boxWidth
+                    parameter: ({
+                            "value": dialog.essentialTexts[essentialField.item] ?? "",
+                            "error": 0,
+                            "enabled": true,
+                            "fittable": false,
+                            "shortPrettyName": Session.label(essentialField.item),
+                            "units": Session.units(essentialField.item)
+                        })
+                    placeholderText: essentialField.modelData.optional === true ? qsTr("optional") : ""
+                    warned: (dialog.essentialRefusals[item] ?? "") !== ""
+                    onTextChanged: if (text !== (dialog.essentialTexts[item] ?? ""))
+                        dialog.checkEssential(item, text)
+                    onActiveFocusChanged: if (activeFocus)
+                        selectAll()
+                    Component.onCompleted: {
+                        FieldTitles.align(essentialField);
+                        if (index === 0)
+                            forceActiveFocus();
                     }
-                    EaElements.TextField {
-                        objectName: `dataLoad.essential.${essentialRow.modelData.item}`
-                        width: Math.round(EaStyle.Sizes.fontPixelSize * 8)
-                        height: AppSizes.toolbarControlSize
-                        text: dialog.essentialTexts[essentialRow.modelData.item] ?? ""
-                        onTextChanged: if (text !== (dialog.essentialTexts[essentialRow.modelData.item] ?? ""))
-                            dialog.checkEssential(essentialRow.modelData.item, text)
-                        onActiveFocusChanged: if (activeFocus)
-                            selectAll()
-                        Component.onCompleted: if (dialog.essentials.length > 0 && essentialRow.modelData.item === dialog.essentials[0].item)
-                            forceActiveFocus()
-                    }
-                    EaElements.Label {
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: essentialRow.modelData.unit
-                    }
-                    EaElements.Label {
-                        anchors.verticalCenter: parent.verticalCenter
-                        visible: (dialog.question.files ?? []).length > 1 && essentialRow.forFiles.length > 0
-                        color: EaStyle.Colors.themeForegroundDisabled
-                        text: qsTr("for %1").arg(essentialRow.forFiles.join(", "))
-                    }
-                }
-                EaElements.Label {
-                    visible: essentialRow.refusal !== ""
-                    width: column.width
-                    wrapMode: Text.Wrap
-                    color: EaStyle.Colors.red
-                    text: essentialRow.refusal
                 }
             }
         }
+        EaElements.Label {
+            visible: dialog.essentialsRefusal !== ""
+            width: column.width
+            wrapMode: Text.Wrap
+            color: EaStyle.Colors.red
+            text: dialog.essentialsRefusal
+        }
 
-        // The automatic steps, in the order they apply (the owner, 2026-11-30): regions, background, scale.
+        // The automatic steps, in the order they apply (the owner, 2026-11-30): regions, background, scale. Each says
+        // in at most two lines, under its label's text, what it does and where it is changed afterwards.
         EaElements.CheckBox {
             id: regionsBox
             objectName: "dataLoad.excludedRegions"
             width: column.width
-            topPadding: EaStyle.Sizes.fontPixelSize * 0.5
+            topPadding: dialog.essentials.length > 0 ? EaStyle.Sizes.fontPixelSize * 0.5 : 0
             text: qsTr("Automatic excluded regions")
         }
-        EaElements.Label {
-            width: column.width
-            wrapMode: Text.Wrap
-            leftPadding: EaStyle.Sizes.fontPixelSize * 2
-            color: EaStyle.Colors.themeForegroundDisabled
-            text: !dialog.detector ? qsTr("Detected for constant-wavelength powder data only; checked, the new data starts without excluded regions") : regions.count === 0 ? qsTr("No direct-beam region found at the lowest angles; checked, the new data starts without excluded regions") : qsTr("The direct beam at the lowest angles, where the pattern begins far above its level and falls to it; edit or remove the suggestion")
-        }
-        Repeater {
-            model: regions
-            delegate: Row {
-                id: regionRow
-                required property int index
-                required property string file
-                required property string experiment
-                required property real start
-                required property real end
-                readonly property bool good: isFinite(start) && isFinite(end) && start < end
-                leftPadding: EaStyle.Sizes.fontPixelSize * 2
-                spacing: EaStyle.Sizes.fontPixelSize * 0.5
-                enabled: regionsBox.checked
-
-                EaElements.Label {
-                    visible: (dialog.question.files ?? []).length > 1
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: regionRow.experiment
-                }
-                EaElements.Label {
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: qsTr("From")
-                }
-                EaElements.TextField {
-                    objectName: `dataLoad.region.${regionRow.index}.start`
-                    width: Math.round(EaStyle.Sizes.fontPixelSize * 5)
-                    height: AppSizes.toolbarControlSize
-                    text: NumberText.plain(regionRow.start, 6)
-                    onEditingFinished: regions.setProperty(regionRow.index, "start", Number(text))
-                }
-                EaElements.Label {
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: qsTr("to")
-                }
-                EaElements.TextField {
-                    objectName: `dataLoad.region.${regionRow.index}.end`
-                    width: Math.round(EaStyle.Sizes.fontPixelSize * 5)
-                    height: AppSizes.toolbarControlSize
-                    text: NumberText.plain(regionRow.end, 6)
-                    onEditingFinished: regions.setProperty(regionRow.index, "end", Number(text))
-                }
-                EaElements.Label {
-                    anchors.verticalCenter: parent.verticalCenter
-                    visible: !regionRow.good
-                    color: EaStyle.Colors.red
-                    text: qsTr("end before start")
-                }
-                EaComponents.ListViewButton {
-                    objectName: `dataLoad.region.${regionRow.index}.remove`
-                    anchors.verticalCenter: parent.verticalCenter
-                    horizontalAlignment: Text.AlignHCenter
-                    fontIcon: "minus-circle"
-                    ToolTip.text: qsTr("Remove this region")
-                    onClicked: regions.remove(regionRow.index)
-                }
-            }
+        StepNote {
+            box: regionsBox
+            objectName: "dataLoad.excludedRegions.note"
+            text: !dialog.detector ? qsTr("Found for constant-wavelength powder data only, so none is added. You can add regions in the sidebar's Excluded regions group.") : dialog.regions.length === 0 ? qsTr("No direct beam found at the lowest angles, so none is added. You can add or estimate regions in the sidebar's Excluded regions group.") : qsTr("Excludes the direct beam found at the lowest angles. You can remove, re-estimate or adjust it in the sidebar's Excluded regions group.")
         }
 
         EaElements.CheckBox {
@@ -315,12 +234,10 @@ AppDialog {
             topPadding: EaStyle.Sizes.fontPixelSize * 0.5
             text: qsTr("Automatic background")
         }
-        EaElements.Label {
-            width: column.width
-            wrapMode: Text.Wrap
-            leftPadding: EaStyle.Sizes.fontPixelSize * 2
-            color: EaStyle.Colors.themeForegroundDisabled
-            text: dialog.backgroundAuto ? qsTr("Estimated from the new data outside the excluded regions; unchecked, the points stay as they are and count as the estimate for the new data") : qsTr("Estimated from the new data outside the excluded regions, and kept estimated as the data or settings change")
+        StepNote {
+            box: backgroundBox
+            objectName: "dataLoad.background.note"
+            text: qsTr("Estimates the background from the new data and keeps it estimated. You can remove, re-estimate or adjust it in the sidebar's Background group.")
         }
 
         EaElements.CheckBox {
@@ -330,12 +247,23 @@ AppDialog {
             topPadding: EaStyle.Sizes.fontPixelSize * 0.5
             text: qsTr("Automatic scale")
         }
-        EaElements.Label {
-            width: column.width
-            wrapMode: Text.Wrap
-            leftPadding: EaStyle.Sizes.fontPixelSize * 2
-            color: EaStyle.Colors.themeForegroundDisabled
-            text: qsTr("Brings the calculated pattern to the data's level by matching the peak heights")
+        StepNote {
+            box: scaleBox
+            objectName: "dataLoad.scale.note"
+            text: qsTr("Matches the calculated peak heights to the data. You can re-estimate or adjust it in the sidebar's Linked structures group.")
         }
+    }
+
+    // A step's note: grey, starting where its check box's label text starts, at most two lines.
+    component StepNote: EaElements.Label {
+        required property EaElements.CheckBox box
+        readonly property real indent: box.leftPadding + (box.indicator ? box.indicator.width + box.spacing : 0)
+
+        x: indent
+        width: column.width - indent
+        wrapMode: Text.Wrap
+        maximumLineCount: 2
+        elide: Text.ElideRight
+        color: EaStyle.Colors.themeForegroundDisabled
     }
 }
