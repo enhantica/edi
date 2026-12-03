@@ -466,6 +466,8 @@ def sequence_sandbox(tmp_path, *, copy_fixtures=True):
     for key in tuple(env):
         if key.startswith('EDI_APP_'):
             env.pop(key)
+    # A local task or fresh producer has not verified a transferred app.
+    env.pop('EDI_CI_APP_TRANSFER', None)
     shutil.copyfile(ROOT / 'pixi.toml', tmp_path / 'pixi.toml')
     for name in ('docs/user/cli/projects.yml', 'app/examples/metadata.json'):
         target = tmp_path / name
