@@ -16,6 +16,9 @@ on:
           Installer run ID whose qualified installers to reuse without rebuilding: deployed with publish_components,
           attached to the prerelease draft with prepare_preview_release
         type: string
+      verify_published_preview:
+        description: Run only the hosted macOS round trip for this published test build version
+        type: string
       release_plan_run:
         description: Prepare calendar release run ID for stable qualification at the same commit
         type: string
@@ -56,14 +59,14 @@ permissions:
 # A release build (a prerelease draft or a calendar release's qualification) queues with Tests' main pushes
 # (ci.yml) instead of running beside them.
 concurrency:
-  group: ${{ (inputs.prepare_preview_release || inputs.release_plan_run) && 'edi-main-push-and-release' || format('desktop-installers-{0}', github.event_name == 'push' && github.ref || github.run_id) }}
+  group: ${{ inputs.verify_published_preview == '' && (inputs.prepare_preview_release || inputs.release_plan_run) && 'edi-main-push-and-release' || format('desktop-installers-{0}', github.event_name == 'push' && github.ref || github.run_id) }}
   cancel-in-progress: ${{ github.event_name == 'push' }}
-  queue: ${{ (inputs.prepare_preview_release || inputs.release_plan_run) && 'max' || 'single' }}
+  queue: ${{ inputs.verify_published_preview == '' && (inputs.prepare_preview_release || inputs.release_plan_run) && 'max' || 'single' }}
 
 jobs:
   # The crysta commit this run builds and tests: pixi.toml's pin, read once and passed on (edi ADR-0083).
   pin:
-    if: github.event_name != 'pull_request' || github.base_ref == 'main'
+    if: inputs.verify_published_preview == '' && (github.event_name != 'pull_request' || github.base_ref == 'main')
     runs-on: ubuntu-24.04
     outputs:
       sha: ${{ steps.pin.outputs.sha }}
@@ -110,7 +113,9 @@ jobs:
       only: ${{ inputs.windows_only && 'win-64' || '' }}
 
   preview-version:
-    if: github.event.pull_request.head.repo.fork == false && inputs.prepare_preview_release && inputs.preview_run == ''
+    if: >-
+      inputs.verify_published_preview == '' && github.event.pull_request.head.repo.fork == false
+      && inputs.prepare_preview_release && inputs.preview_run == ''
     environment: crysta-sdk
     runs-on: ubuntu-24.04
     permissions:
@@ -150,6 +155,7 @@ jobs:
     needs: [pin, preview-version, crysta-sdk]
     if: >-
       github.event.pull_request.head.repo.fork == false && !cancelled() && inputs.preview_run == '' && !inputs.capture_pages
+      && inputs.verify_published_preview == ''
       && (needs.preview-version.result == 'success' || needs.preview-version.result == 'skipped')
       && (github.event_name != 'pull_request' || github.base_ref == 'main')
     name: installer · ${{ matrix.runner == 'windows-2022' && 'Windows' || matrix.runner == 'macos-15' && 'macOS' || 'Linux' }}
@@ -526,7 +532,7 @@ jobs:
   # build): Linux under a virtual display with the theme forced, Windows and macOS with the system's own appearance set.
   # The pictures are a run artifact for a person to look at; nothing is committed and nothing else runs.
   installer-pages:
-    if: github.event_name == 'workflow_dispatch' && inputs.capture_pages
+    if: github.event_name == 'workflow_dispatch' && inputs.capture_pages && inputs.verify_published_preview == ''
     name: installer pages · ${{ matrix.runner == 'windows-2025' && 'Windows' || matrix.runner == 'macos-15' && 'macOS' || 'Linux' }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 40
@@ -602,6 +608,7 @@ jobs:
     needs: installers
     if: >-
       github.event.pull_request.head.repo.fork == false && !cancelled() && github.event_name == 'workflow_dispatch' && inputs.prepare_preview_release
+      && inputs.verify_published_preview == ''
       && (needs.installers.result == 'success' || (inputs.preview_run != '' && needs.installers.result == 'skipped'))
     environment: crysta-sdk
     runs-on: ubuntu-24.04
@@ -746,6 +753,7 @@ jobs:
     needs: [installers, macos-test-build-assessment]
     if: >-
       ${{ !cancelled() && github.event_name == 'workflow_dispatch' && !inputs.windows_only
+      && inputs.verify_published_preview == ''
       && inputs.publish_components && inputs.release_plan_run == '' && !github.event.repository.private
       && github.ref == 'refs/heads/dev' && (inputs.prepare_preview_release || inputs.preview_run != '')
       && ((needs.installers.result == 'success' && needs.macos-test-build-assessment.result == 'success')
@@ -887,6 +895,9 @@ jobs:
   macos-test-build-round-trip:
     name: Update through the public testing feed and capture the macOS app
     needs: [publish-installers, wait-for-test-feed]
+    if: >-
+      ${{ !cancelled() && ((github.event_name == 'workflow_dispatch' && inputs.verify_published_preview != '')
+      || (needs.publish-installers.result == 'success' && needs.wait-for-test-feed.result == 'success')) }}
     runs-on: macos-15
     timeout-minutes: 30
     permissions:
@@ -899,7 +910,7 @@ jobs:
       - name: Install 26.18, select testing, update and launch
         timeout-minutes: 25
         env:
-          VERSION: ${{ needs.publish-installers.outputs.version }}
+          VERSION: ${{ inputs.verify_published_preview || needs.publish-installers.outputs.version }}
         shell: bash
         run: bash tools/installer/macos-test-build-roundtrip.sh "$VERSION" macos-test-build-evidence
       - name: Upload the app's capture and startup receipt
