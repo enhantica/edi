@@ -28,6 +28,8 @@ AppDialog {
     readonly property var experiments: question.experiments ?? []
     readonly property var essentials: question.essentials ?? []
     readonly property bool detector: question.detector === true
+    // Single-crystal data offers the scale only: no regions and no background to set on load (the owner, 2026-12-03).
+    readonly property bool powder: experiments.length === 0 || experiments.some(e => e.powder === true)
     readonly property bool backgroundAuto: experiments.length > 0 && experiments.every(e => e.backgroundAuto === true)
     readonly property bool acceptable: essentialsOk
 
@@ -136,9 +138,9 @@ AppDialog {
         if (project !== null)
             project.applyDataLoad({
                 "essentials": chosen,
-                "excludedRegions": regionsBox.checked,
+                "excludedRegions": dialog.powder && regionsBox.checked,
                 "regions": kept,
-                "background": backgroundBox.checked,
+                "background": dialog.powder && backgroundBox.checked,
                 "scale": scaleBox.checked
             });
     }
@@ -220,6 +222,7 @@ AppDialog {
         EaElements.CheckBox {
             id: regionsBox
             objectName: "dataLoad.excludedRegions"
+            visible: dialog.powder
             width: column.width
             // A clear gap between the values and the steps (the owner, 2026-12-03).
             topPadding: dialog.essentials.length > 0 ? EaStyle.Sizes.fontPixelSize * 1.5 : 0
@@ -227,6 +230,7 @@ AppDialog {
         }
         StepNote {
             id: regionsNote
+            visible: dialog.powder
             box: regionsBox
             objectName: "dataLoad.excludedRegions.note"
             text: !dialog.detector ? qsTr("Found for constant-wavelength powder data only, so none is added. You can add regions in the sidebar's Excluded regions group.") : dialog.regions.length === 0 ? qsTr("No direct beam found at the lowest angles, so none is added. You can add or estimate regions in the sidebar's Excluded regions group.") : qsTr("Excludes the direct beam found at the lowest angles. You can remove, re-estimate or adjust it in the sidebar's Excluded regions group.")
@@ -235,11 +239,13 @@ AppDialog {
         EaElements.CheckBox {
             id: backgroundBox
             objectName: "dataLoad.background"
+            visible: dialog.powder
             width: column.width
             topPadding: EaStyle.Sizes.fontPixelSize * 0.5
             text: qsTr("Automatic background")
         }
         StepNote {
+            visible: dialog.powder
             box: backgroundBox
             objectName: "dataLoad.background.note"
             text: qsTr("Estimates the background from the new data and keeps it estimated. You can remove, re-estimate or adjust it in the sidebar's Background group.")
@@ -249,7 +255,7 @@ AppDialog {
             id: scaleBox
             objectName: "dataLoad.scale"
             width: column.width
-            topPadding: EaStyle.Sizes.fontPixelSize * 0.5
+            topPadding: !dialog.powder && dialog.essentials.length > 0 ? EaStyle.Sizes.fontPixelSize * 1.5 : EaStyle.Sizes.fontPixelSize * 0.5
             text: qsTr("Automatic scale")
         }
         StepNote {

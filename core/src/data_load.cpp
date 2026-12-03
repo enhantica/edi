@@ -218,11 +218,13 @@ DataLoadOutcome apply_load_options(Project& project, std::size_t index, const Da
         throw std::invalid_argument("the " + value.label + " of '" + experiment.name.value() +
                                     "' is not known: enter it before loading measured data");
     if (!measured(experiment)) return outcome;
-    // The background belongs to a powder pattern; a single crystal's reflections have none to estimate.
+    // The background belongs to a powder pattern; a single crystal's reflections have none to estimate. A single
+    // crystal's load runs the scale only, neither the regions nor the background (the owner, 2026-12-03).
+    const bool powder = experiment.experiment_type.effective_sample_form() == SampleFormEnum::POWDER;
     const bool pattern = experiment.data.has_value() && !experiment.calculation_only && !experiment.reflections;
     // 1. The excluded regions: the step's result for the new data in place of the experiment's, the detected regions
     // or none (the owner, 2026-11-30: the regions belong to the data).
-    if (options.excluded_regions) {
+    if (options.excluded_regions && powder) {
         outcome.regions_replaced = experiment.excluded_regions.size();
         experiment.excluded_regions.assign(std::vector<ItemVec<ExcludedRegion>::Ptr>{});
         for (const auto& [start, end] : options.regions) {
@@ -266,7 +268,7 @@ DataLoadOutcome apply_load_options(Project& project, std::size_t index, const Da
             retain_background_estimate(experiment);
             outcome.background_note = refusal.what();
         }
-    } else if (options.background) {
+    } else if (options.background && powder) {
         outcome.background_note = "the background is not estimated for reflections";
     } else if (background_estimate_mode(experiment) == "auto") {
         retain_background_estimate(experiment);
