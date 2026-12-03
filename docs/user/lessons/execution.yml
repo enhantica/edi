@@ -188,7 +188,7 @@
     commands: [step-01, step-02, step-03, step-04, step-05, step-06, step-07, step-08]
     saved_result:
       - '^Tied fit: 15 free, reduced chi-square 1\.2968[456] \(1\.(?:2[89]\d{3}|3[01]\d{3}|32000) untied\)$'
-      - '^La B iso (0\.51[456]\(2[789]\)) and Ba B iso \1$'
+      - '^La B iso (0\.51[456])\(2[789]\) and Ba B iso \1$'
 
 '3.6':
   app:

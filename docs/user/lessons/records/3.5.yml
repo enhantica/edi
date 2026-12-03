@@ -486,8 +486,8 @@ results:
 - 'Before the tie: 16 free parameters, reduced χ² 1.30, La/Ba correlation rounding to −1.00 and both B iso uncertainties
   above 10 Å². Read the unrounded values in the fit before inspecting the rounded project file.'
 - 'After the tie: 15 free parameters, reduced χ² 1.30, no La/Ba correlation, La B iso 0.515 ± 0.028 Å². The saved files give
-  `La La 0 0 0 a 1 0.5 0.515(28) Biso`, the same for Ba, `_fit_result.reduced_chi_square 1.29685` and `_fit_result.n_free_parameters
-  15`.'
+  `La La 0 0 0 a 1 0.5 0.515(28) Biso`, `Ba Ba 0 0 0 a 1 0.5 0.515 Biso`, `_fit_result.reduced_chi_square 1.29685`
+  and `_fit_result.n_free_parameters 15`. Ba follows La and inherits its s.u. when the project is reopened.'
 - A rerun on another computer can differ by 1 in the last digit shown. Numbers of parameters, points and rows match exactly.
 cli_verify: |
   # Check that the saved fit has one fewer free parameter and agrees with the untied fit.
@@ -506,8 +506,9 @@ cli_verify: |
     ($1 == "La" || $1 == "Ba") && $NF == "Biso" { displacement[$1] = $(NF-1) }
     END {
       print "La B iso", displacement["La"], "and Ba B iso", displacement["Ba"]
+      split(displacement["La"], parent, /[(]/)
       if (displacement["La"] !~ /^0\.51[456]\(2[789]\)$/ ||
-          displacement["La"] != displacement["Ba"]) exit 1
+          ("value:" parent[1]) != ("value:" displacement["Ba"])) exit 1
     }
   ' lbco/structures/lbco.edi
 data:
