@@ -1318,6 +1318,11 @@
       "codepoint": 57979,
       "fa": "toggle-off"
     },
+    "disclosure": {
+      "codepoint": 58065,
+      "fa": "play",
+      "same_as": "fit"
+    },
     "disconnect-assistant": {
       "codepoint": 58029,
       "fa": "power-off"
@@ -1751,6 +1756,10 @@
       "codepoint": 57945,
       "fa": "long-arrow-alt-right"
     },
+    "question": {
+      "codepoint": 58064,
+      "fa": "question"
+    },
     "random-orientations": {
       "codepoint": 58056,
       "fa": null
@@ -1875,6 +1884,15 @@
     "thin-reflection-lines": {
       "codepoint": 58015,
       "fa": "grip-lines-vertical"
+    },
+    "thumbs-down": {
+      "codepoint": 58063,
+      "fa": "thumbs-down"
+    },
+    "thumbs-up": {
+      "codepoint": 58062,
+      "fa": "thumbs-up",
+      "same_as": "fit-agreement-2"
     },
     "time-remaining": {
       "codepoint": 57912,

@@ -719,7 +719,7 @@ Rectangle {
                 Layout.maximumHeight: composer.actionSize
                 leftPadding: AppSizes.unit * 0.75
                 rightPadding: leftPadding
-                fontIcon: "eye"
+                fontIcon: "ed:assistant-activity-shown"
                 text: qsTr("Show actions")
                 checkable: true
                 checked: composer.assistant.showActions

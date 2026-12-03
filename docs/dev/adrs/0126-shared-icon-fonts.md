@@ -31,10 +31,12 @@ The Qt app uses three icon sizes, all defined in `Gui/Style/Sizes.qml`.
 The application bar's workflow tabs use Large, matching the height of the
 former Font Awesome tabs. Standard controls, group headings, status items
 and view tabs use Medium. Disclosure arrows, selector indicators, sidebar
-pins and dense inline indicators use Small. Each renderer takes the size for
+pins and dense inline indicators use Small. The fold triangle and group pin
+use normalized Edi glyphs at that size. The feedback strip also uses Edi
+glyphs so all of its choices share a visible height. Each renderer takes the size for
 its role while text and control hit areas have their own dimensions.
 
 The bundled Font Awesome Regular face has a separate internal family name.
 Inherited controls that request only the Solid family can then resolve their
 Font Awesome ligatures and glyphs on platforms that group faces by family.
-App-owned disclosure arrows resolve the glyph codepoint directly.
+Stock selector arrows resolve the glyph codepoint directly.

@@ -4863,6 +4863,42 @@
       "treatment": "upstream"
     }
   },
+  "question": {
+    "ed-light": {
+      "sources": [
+        {
+          "icon": "question",
+          "library": "Font Awesome Free 5.15.4",
+          "license": "CC-BY-4.0",
+          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/question.svg"
+        }
+      ],
+      "treatment": "adapted"
+    },
+    "ed-solid": {
+      "sources": [
+        {
+          "icon": "question",
+          "library": "Font Awesome Free 5.15.4",
+          "license": "CC-BY-4.0",
+          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/question.svg"
+        }
+      ],
+      "treatment": "upstream"
+    },
+    "ed-tech": {
+      "same_as": "ed-light",
+      "sources": [
+        {
+          "icon": "question",
+          "library": "Font Awesome Free 5.15.4",
+          "license": "CC-BY-4.0",
+          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/question.svg"
+        }
+      ],
+      "treatment": "adapted"
+    }
+  },
   "random-orientations": {
     "ed-light": {
       "treatment": "original"
@@ -5997,6 +6033,42 @@
     "ed-tech": {
       "same_as": "ed-light",
       "treatment": "original"
+    }
+  },
+  "thumbs-down": {
+    "ed-light": {
+      "sources": [
+        {
+          "icon": "thumbs-up",
+          "library": "Font Awesome Free 5.15.4",
+          "license": "CC-BY-4.0",
+          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/regular/thumbs-up.svg"
+        }
+      ],
+      "treatment": "adapted"
+    },
+    "ed-solid": {
+      "sources": [
+        {
+          "icon": "thumbs-up",
+          "library": "Font Awesome Free 5.15.4",
+          "license": "CC-BY-4.0",
+          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/solid/thumbs-up.svg"
+        }
+      ],
+      "treatment": "adapted"
+    },
+    "ed-tech": {
+      "same_as": "ed-light",
+      "sources": [
+        {
+          "icon": "thumbs-up",
+          "library": "Font Awesome Free 5.15.4",
+          "license": "CC-BY-4.0",
+          "url": "https://github.com/FortAwesome/Font-Awesome/blob/5.15.4/svgs/regular/thumbs-up.svg"
+        }
+      ],
+      "treatment": "adapted"
     }
   },
   "time-remaining": {

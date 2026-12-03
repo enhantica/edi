@@ -238,7 +238,7 @@ EaElements.StatusBar {
             anchors.right: visibleStop.left
             anchors.rightMargin: assistantGroup.gap
             anchors.verticalCenter: parent.verticalCenter
-            fontIcon: "eye"
+            fontIcon: "ed:assistant-activity-shown"
             background: Rectangle {
                 implicitWidth: assistantGroup.buttonExtent
                 implicitHeight: implicitWidth

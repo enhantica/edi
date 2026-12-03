@@ -94,7 +94,7 @@ T.GroupBox {
 
                 anchors.verticalCenter: parent.verticalCenter
 
-                readonly property var resolvedIcon: EaStyle.Fonts.icon(control.collapsible ? "fa-solid:play" : "fa-solid:circle")
+                readonly property var resolvedIcon: EaStyle.Fonts.icon(control.collapsible ? "ed:disclosure" : "fa-solid:circle")
                 text: resolvedIcon.text
 
                 font.family: resolvedIcon.family
