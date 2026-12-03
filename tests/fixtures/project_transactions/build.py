@@ -92,7 +92,8 @@ def observe_fallible_core(prefix, output, core_observed, probe_defined):
                 role = ''
                 if spelling == 'load_project' and '15ProjectLoadModeE' in symbol:
                     signature = run([str(prefix / 'bin/llvm-cxxfilt'), symbol]).strip()
-                    callback = signature.partition('std::function<void (')[2]
+                    # libc++ demangles with an inline namespace between std and function.
+                    callback = signature.partition('function<void (')[2]
                     role = '_sourced_mode' if ' const&, ' in callback else '_mode'
                 alias = (
                     ('_' if sys.platform == 'darwin' else '')
