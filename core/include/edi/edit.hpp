@@ -764,6 +764,7 @@ class Edit {
     }
     // Two edits as one: the second runs right after the first, under the one publication an Undo of a batch needs.
     static Edit then(Edit first, Edit second) {
+        // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks): the std::function owns the capture.
         return Edit([first = std::move(first), second = std::move(second)] {
             first();
             second();

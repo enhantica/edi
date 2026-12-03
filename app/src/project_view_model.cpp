@@ -4369,14 +4369,15 @@ void ProjectViewModel::prepareLoadPlan(PendingLoad pending, LoadPlan plan, std::
     pending.text = tr("Preparing %1").arg(plan.files.empty() ? QString() : QFileInfo(QString::fromStdString(plan.files.front())).fileName());
     const auto cancelled = pending.cancelled;
     std::shared_ptr<edi::Project> next = plan.next;
-    const std::vector<std::size_t> produced = plan.produced;
-    const std::vector<std::string> files = plan.files;
+    std::vector<std::size_t> produced = plan.produced;
+    std::vector<std::string> files = plan.files;
     pending.plan = std::move(plan);
     pending_load_ = std::move(pending);
     emit readingDataChanged();
     const QPointer<ProjectViewModel> self(this);
     if (!self || retired_) return;
-    run_in_background([self, id, cancelled, next, produced, files, choices = std::move(choices)]() mutable {
+    run_in_background([self, id, cancelled, next, produced = std::move(produced), files = std::move(files),
+                       choices = std::move(choices)] {
         LoadNotes notes;
         QString error;
         try {
