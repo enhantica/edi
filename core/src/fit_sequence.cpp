@@ -1360,7 +1360,7 @@ std::string fit_sequence_report_json(const FitSequenceReport& report) {
         json::Object item{{"path", row.path}, {"name", row.name}, {"label", row.label}, {"unit", row.unit},
                           {"scope", row.scope}, {"stage", row.stage}, {"start", number_or_null(row.start)},
                           {"value", number_or_null(row.value)}, {"su", optional_number(row.su)}};
-        if (!row.su) item.emplace_back("su_reason", row.su_reason);
+        if (!row.su) item.emplace_back("su_reason", row.su_reason.empty() ? "not_estimated" : row.su_reason);
         parameters.emplace_back(std::move(item));
     }
     for (const auto& stage : report.stages) {
@@ -1479,7 +1479,7 @@ std::string fit_sequence_report_text(const FitSequenceReport& report) {
         } catch (const std::invalid_argument&) {
             value = number(row.value);
         }
-        if (!row.su) value += " (s.u. " + row.su_reason + ")";
+        if (!row.su) value += " (s.u. —)";
         out << row.name << " | " << row.start << " | " << value << " | " << row.unit << " | " << row.stage << "\n";
     }
     out << "\nStage | Status | Chi-square before → after | Note\n";
