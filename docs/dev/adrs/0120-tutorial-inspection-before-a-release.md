@@ -111,10 +111,12 @@ the App and CLI checks pass on the test shards. The ordinary release pull reques
 
 Give the Tests workflow the versioned installer run ID for the same candidate and the full commit SHA
 for the evidence. The notebook check verifies the installer artifact and wheel, runs the lessons using
-the installed wheel, and keeps the result for the receipt check. The evidence commit lives in the edi repository
-and falls outside the candidate tree. Store a sanitized summary for each
-source run. Keep credentials, project data and live exchanges in their approved storage. Give each report the
-full candidate SHA, its route and the evidence location a reviewer can use.
+the installed wheel, and keeps the result for the receipt check. To obtain hosted sources for an evidence
+commit, run the checks on the same candidate with the installer input first, then supply the evidence SHA
+to the release run. The evidence commit lives in the edi repository and falls outside the candidate tree.
+Store a sanitized summary for each source run. Keep credentials, project data and live exchanges in
+their approved storage. Give each report the full candidate SHA, its route and the evidence location a
+reviewer can use.
 
 At `release-evidence/<candidate>/receipt.json`, record `schema: 1`, the full `head` and `tree`, and the
 following keys under `replays`.
@@ -137,9 +139,20 @@ The witness gives the candidate, tree, route, and source location and SHA-256. I
 the status, result, observed and expected values, and any tolerance for each named check. App witnesses
 record the viewport and captured cards. Assistant witnesses record the mode and provider receipt.
 The notebook witness names the same wheel-run record produced by the installed notebook run.
-For a GitHub source, use an attempt or artifact URL and record the attempt. The gate checks the run,
-candidate and outcome. For a restricted source, name its custodian. The inspector compares the source
-and its digest with the sanitized witness in the approved storage.
+
+The lesson's execution inventory governs each entry. Record the ordered CLI step IDs in `commands_run`
+and the sanitized, anchored stdout in `outputs` where the inventory expects displayed results. For a saved
+result, record the verifier's exit status and its matching stdout in `saved_result_exit` and
+`saved_result_output`. For an App checkpoint, `checkpoints` maps the step ID to its reported native
+result lines. For a manual result, record the inventory's criterion and the observation in
+`manual_result`. A live witness names its tested interface in `result_interface`.
+
+For hosted CLI evidence, cite the successful Tests attempt and record the digest of the Linux shard's job
+log. The gate requires that shard's lesson step and each lesson's verified completion line. For hosted
+notebook evidence, cite the Tests attempt and its installed notebook job log, or its retained wheel-run
+artifact and digest. The gate checks the candidate, producer, attempt and results. For a restricted source,
+name its custodian. The inspector compares the source and its digest with the sanitized witness in the
+approved storage, including the assistant provider receipt where required.
 
 Use `inspection` to record `application`, `notebook`, `cli` and `consistency`, each with a separate
 report and their `round` number. Use the same evidence fields and a route of `inspection-<key>`.

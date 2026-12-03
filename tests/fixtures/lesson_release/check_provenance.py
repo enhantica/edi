@@ -17,6 +17,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[3]
 sys.path[:0] = [str(ROOT / 'tools/docs'), str(ROOT / 'website')]
 
+import lesson_execution  # noqa: E402
 import lesson_release  # noqa: E402
 import notebook_wheel  # noqa: E402
 import promote  # noqa: E402
@@ -29,7 +30,13 @@ CONNECTED = 'app-connected'
 LIVE = 'live-claude'
 LESSON = 'lesson-1.1'
 PRIVATE = 'https://storage.example/evidence/run-17'
-HOSTED = 'https://github.com/enhantica/edi/actions/runs/19/artifacts/23'
+HOSTED = 'https://github.com/enhantica/edi/actions/runs/19/attempts/2'
+NOTEBOOK_ARTIFACT = 'https://github.com/enhantica/edi/actions/runs/19/artifacts/23'
+CLI_LOG = b'2026-12-03T04:05:06.100Z lesson_cli: 1.1 ok (6/6 steps)\n'
+NOTEBOOK_LOG = (
+    b'2026-12-03T04:05:06.100Z ran /work/build/lessons/lesson-1.1.ipynb\n'
+    + f'2026-12-03T04:05:07.100Z Lesson notebooks: candidate-wheel 26.20.1 at {HEAD}\n'.encode()
+)
 EXPECTED = {
     APP: {LESSON},
     'app-1024x700': {LESSON},
@@ -77,14 +84,48 @@ WHEEL_RUN = {
 }
 
 
-class TestReceipts:
+class ReceiptFixture:
     def setup_method(self) -> None:
         self.receipt = {'schema': 1, 'head': HEAD, 'tree': TREE, 'replays': {}, 'inspection': {}}
         self.witness = {}
         self.reports = {}
-        self.run = RUN.copy()
-        self.artifact = deepcopy(ARTIFACT)
+        self.run = {**RUN, 'path': '.github/workflows/ci.yml'}
         self.wheel = deepcopy(WHEEL_RUN)
+        self.job = {
+            'id': 42,
+            'run_id': 19,
+            'run_attempt': 2,
+            'head_sha': HEAD,
+            'name': 'test · Linux · 2/4',
+            'status': 'completed',
+            'conclusion': 'success',
+            'steps': [
+                {
+                    'name': 'Run all CLI lessons and their declared result checks',
+                    'conclusion': 'success',
+                }
+            ],
+        }
+        self.docs_job = {
+            **self.job,
+            'id': 43,
+            'name': 'docs',
+            'steps': [
+                {
+                    'name': 'Run the lessons with the installed candidate wheel',
+                    'conclusion': 'success',
+                }
+            ],
+        }
+        self.cli_log = CLI_LOG
+        self.notebook_log = NOTEBOOK_LOG
+        self.archive = self._notebook_archive(WHEEL_RUN)
+        self.artifact = {
+            **ARTIFACT,
+            'name': 'lesson-candidate-wheel-19-2',
+            'digest': f'sha256:{hashlib.sha256(self.archive).hexdigest()}',
+            'size_in_bytes': len(self.archive),
+        }
         for route, names in EXPECTED.items():
             self.receipt['replays'][route] = {
                 name: self._make_report(route, name, inspector=False) for name in sorted(names)
@@ -118,7 +159,20 @@ class TestReceipts:
             'entries': {name: entry},
         }
         if route == 'cli':
-            data['source']['attempt'] = 2
+            data['source'] |= {'attempt': 2, 'sha256': hashlib.sha256(CLI_LOG).hexdigest()}
+            entry['commands_run'] = [
+                'step-01',
+                'step-02',
+                'step-03',
+                'step-04',
+                'step-05',
+                'step-07',
+            ]
+            entry['outputs'] = {'step-07': 'same experiment file'}
+        if route in lesson_release.APP_SIZES or route == CONNECTED or route.startswith('live-'):
+            self._app_result(name, entry)
+        if route.startswith('live-'):
+            entry['result_interface'] = 'app'
         if route in lesson_release.APP_SIZES:
             data |= {'viewport': lesson_release.APP_SIZES[route], 'theme': 'light'}
             entry |= {'captured_cards': 8, 'completed': True}
@@ -135,11 +189,41 @@ class TestReceipts:
                 lines.append('Mode: live')
         if route == NOTEBOOK:
             data['wheel_run'] = deepcopy(WHEEL_RUN)
+            entry['outputs'] = {'step-07': 'measured points: 3098\nsame measured data: True'}
         if inspector:
             data['round'] = 1
         self.witness[witness] = data
         self.reports[report] = lines
         return {'status': 'pass', 'result': result, 'evidence': report, 'witness': witness}
+
+    @staticmethod
+    def _app_result(name: str, entry: dict) -> None:
+        manual = {
+            LESSON: 'Inspect the saved project and the stated values in the App.',
+            'lesson-7.1': (
+                'Use a recorded provider connection and inspect the connected '
+                'and disconnected states.'
+            ),
+        }
+        if name in manual:
+            entry['manual_result'] = {
+                'criterion': manual[name],
+                'observation': 'The route showed the required state.',
+            }
+        else:
+            entry['checkpoints'] = lesson_release.app_checkpoint_lines('7.3', ['step-07'])
+
+    @staticmethod
+    def _notebook_archive(wheel: dict) -> bytes:
+        stream = io.BytesIO()
+        with zipfile.ZipFile(stream, 'w') as archive:
+            archive.writestr('wheel-run.json', json.dumps(wheel))
+        return stream.getvalue()
+
+    def _notebook_hosted(self, location: str, digest: str) -> None:
+        self.reports[f'{NOTEBOOK}-{LESSON}.md'].remove(f'Source run: {PRIVATE}')
+        self.reports[f'{NOTEBOOK}-{LESSON}.md'].append(f'Source run: {location}')
+        self._route(NOTEBOOK)['source'] = {'location': location, 'attempt': 2, 'sha256': digest}
 
     def _read(self, path: str) -> str:
         if path == 'receipt.json':
@@ -148,10 +232,18 @@ class TestReceipts:
             return json.dumps(self.witness[path])
         return '\n'.join(self.reports[path])
 
-    def _source_api(self, endpoint: str) -> dict:
-        return {'actions/runs/19/attempts/2': self.run, 'actions/artifacts/23': self.artifact}[
-            endpoint
-        ]
+    def _source_api(self, endpoint: str) -> dict | bytes:
+        return {
+            'actions/runs/19/attempts/2': self.run,
+            'actions/runs/19/attempts/2/jobs?per_page=100': {
+                'jobs': [self.job, self.docs_job],
+                'total_count': 2,
+            },
+            'actions/jobs/42/logs': self.cli_log,
+            'actions/jobs/43/logs': self.notebook_log,
+            'actions/artifacts/23': self.artifact,
+            'actions/artifacts/23/zip': self.archive,
+        }[endpoint]
 
     def _validate(self) -> dict:
         return lesson_release.validate(
@@ -167,6 +259,8 @@ class TestReceipts:
     def _route(self, route: str, name: str = LESSON) -> dict:
         return self.witness[f'{route}-{name}.json']
 
+
+class TestReceiptShape(ReceiptFixture):
     def test_complete_source_witnesses(self) -> None:
         assert self._validate() == {route: len(names) for route, names in EXPECTED.items()}
 
@@ -205,8 +299,33 @@ class TestReceipts:
         with pytest.raises(lesson_release.ReceiptError, match='differs from the installed'):
             self._validate()
 
+    @pytest.mark.parametrize(
+        ('route', 'lesson'), [(route, min(names)) for route, names in EXPECTED.items()]
+    )
+    @pytest.mark.parametrize(
+        ('defect', 'message'),
+        [
+            ('failed', 'a passing result is required'),
+            ('missing', 'source-run location'),
+            ('stale', 'wrong candidate, tree or route'),
+        ],
+    )
+    def test_every_route_refuses_failed_missing_or_stale_evidence(
+        self, route: str, lesson: str, defect: str, message: str
+    ) -> None:
+        if defect == 'failed':
+            self.receipt['replays'][route][lesson]['status'] = 'fail'
+        elif defect == 'missing':
+            del self._route(route, lesson)['source']
+        else:
+            self._route(route, lesson)['tree'] = STALE
+        with pytest.raises(lesson_release.ReceiptError, match=message):
+            self._validate()
+
+
+class TestHostedResults(ReceiptFixture):
     def test_cli_rejects_plausible_evidence_link_to_missing_run(self) -> None:
-        self._route('cli')['source']['attempt'] = 3
+        self._route('cli')['source'] |= {'attempt': 3, 'location': HOSTED[:-1] + '3'}
         with pytest.raises(
             lesson_release.ReceiptError, match='could not read the GitHub source-run attempt'
         ):
@@ -217,9 +336,136 @@ class TestReceipts:
         with pytest.raises(lesson_release.ReceiptError, match='exact candidate'):
             self._validate()
 
-    def test_cli_rejects_hosted_artifact_from_other_attempt(self) -> None:
-        self.artifact['name'] = 'lesson-replay-1'
-        with pytest.raises(lesson_release.ReceiptError, match='wrong run, attempt or digest'):
+    @pytest.mark.parametrize(
+        ('defect', 'message'),
+        [
+            ('workflow', 'Tests workflow'),
+            ('step', 'unique successful lesson step'),
+            ('job', 'unique successful lesson step'),
+            ('job-head', 'lesson job did not succeed on the exact candidate'),
+            ('job-attempt', 'lesson job did not succeed on the exact candidate'),
+            ('job-run', 'lesson job did not succeed on the exact candidate'),
+            ('asserted-result', 'hosted job did not report this lesson passing'),
+            ('digest', 'hosted lesson log digest differs'),
+        ],
+    )
+    def test_cli_requires_the_hosted_lesson_runner(self, defect: str, message: str) -> None:
+        if defect == 'workflow':
+            self.run['path'] = '.github/workflows/installers.yml'
+        elif defect == 'step':
+            self.job['steps'][0]['conclusion'] = 'skipped'
+        elif defect == 'job':
+            self.job['name'] = 'report · Linux'
+        elif defect == 'job-head':
+            self.job['head_sha'] = STALE
+        elif defect == 'job-attempt':
+            self.job['run_attempt'] = 1
+        elif defect == 'job-run':
+            self.job['run_id'] = 18
+        elif defect == 'asserted-result':
+            self.cli_log = CLI_LOG.replace(b'(6/6 steps)', b'(5/5 steps)')
+            self._route('cli')['source']['sha256'] = hashlib.sha256(self.cli_log).hexdigest()
+        else:
+            self._route('cli')['source']['sha256'] = HASH
+        with pytest.raises(lesson_release.ReceiptError, match=message):
+            self._validate()
+
+    @pytest.mark.parametrize('route', ['cli', NOTEBOOK])
+    def test_expected_equals_observed_does_not_replace_authored_output(self, route: str) -> None:
+        entry = self._route(route)['entries'][LESSON]
+        del entry['outputs']
+        with pytest.raises(
+            lesson_release.ReceiptError, match='missing authored Result step output'
+        ):
+            self._validate()
+
+    @pytest.mark.parametrize('route', ['cli', NOTEBOOK])
+    def test_authored_result_value_must_match(self, route: str) -> None:
+        self._route(route)['entries'][LESSON]['outputs']['step-07'] = 'arbitrary output'
+        with pytest.raises(ValueError, match='Result did not match'):
+            self._validate()
+
+    def test_cli_cannot_omit_an_authored_command(self) -> None:
+        self._route('cli')['entries'][LESSON]['commands_run'].pop()
+        with pytest.raises(lesson_release.ReceiptError, match='commands differ'):
+            self._validate()
+
+    @pytest.mark.parametrize(
+        'output',
+        [
+            None,
+            'arbitrary output',
+            '3000 points, tallest point at 38.95 degrees, intensity 4134.25',
+        ],
+    )
+    @staticmethod
+    def test_saved_verifier_requires_expected_stdout_even_at_exit_zero(output) -> None:
+        commands = lesson_execution.declarations()['2.1']['cli']['commands']
+        entry = {'commands_run': commands, 'saved_result_exit': 0}
+        if output is not None:
+            entry['saved_result_output'] = output
+        with pytest.raises(ValueError, match='saved Result did not match'):
+            lesson_release.declared_result('cli', 'lesson-2.1', entry)
+
+    @staticmethod
+    def test_saved_verifier_accepts_declared_stdout() -> None:
+        commands = lesson_execution.declarations()['2.1']['cli']['commands']
+        entry = {
+            'commands_run': commands,
+            'saved_result_exit': 0,
+            'saved_result_output': (
+                '3001 points, tallest point at 38.95 degrees, intensity 4134.25'
+            ),
+        }
+        assert lesson_release.declared_result('cli', 'lesson-2.1', entry) == len(commands)
+
+    def test_fast_workflow_cannot_replace_the_sized_app_capture(self) -> None:
+        self._route(APP)['source'] |= {'location': HOSTED, 'attempt': 2}
+        with pytest.raises(lesson_release.ReceiptError, match='approved storage'):
+            self._validate()
+
+    def test_app_cannot_skip_a_typed_checkpoint(self) -> None:
+        self._route(CONNECTED, 'lesson-7.3')['entries']['lesson-7.3']['checkpoints'] = {}
+        with pytest.raises(lesson_release.ReceiptError, match='authored App Result checkpoints'):
+            self._validate()
+
+    def test_live_cannot_replace_the_manual_result_criterion(self) -> None:
+        self._route(LIVE)['entries'][LESSON]['manual_result']['criterion'] = 'Any task completed'
+        with pytest.raises(lesson_release.ReceiptError, match='manual Result'):
+            self._validate()
+
+    @pytest.mark.parametrize('source', ['logs', 'artifact'])
+    def test_hosted_notebook_records_the_qualified_wheel(self, source: str) -> None:
+        if source == 'artifact':
+            self._notebook_hosted(
+                NOTEBOOK_ARTIFACT, self.artifact['digest'].removeprefix('sha256:')
+            )
+        else:
+            self._notebook_hosted(HOSTED, hashlib.sha256(self.notebook_log).hexdigest())
+        assert self._validate()[NOTEBOOK] == 1
+
+    @pytest.mark.parametrize(
+        ('defect', 'message'),
+        [
+            ('artifact-name', 'source artifact has the wrong run, attempt or digest'),
+            ('different-summary', 'hosted wheel summary differs from executed lessons'),
+            ('changed-bytes', 'hosted wheel summary archive digest differs'),
+            ('step', 'unique successful lesson step'),
+        ],
+    )
+    def test_notebook_refuses_false_hosted_qualification(self, defect: str, message: str) -> None:
+        if defect == 'artifact-name':
+            self.artifact['name'] = 'lesson-candidate-wheel-19-1'
+        elif defect == 'different-summary':
+            self.archive = self._notebook_archive({**WHEEL_RUN, 'version': '26.19'})
+            self.artifact['digest'] = f'sha256:{hashlib.sha256(self.archive).hexdigest()}'
+            self.artifact['size_in_bytes'] = len(self.archive)
+        elif defect == 'changed-bytes':
+            self.archive = b'arbitrary data'
+        else:
+            self.docs_job['steps'][0]['name'] = 'Run the lesson notebooks'
+        self._notebook_hosted(NOTEBOOK_ARTIFACT, self.artifact['digest'].removeprefix('sha256:'))
+        with pytest.raises(lesson_release.ReceiptError, match=message):
             self._validate()
 
     def test_cli_rejects_failed_result_even_with_pass_labels(self) -> None:
@@ -247,19 +493,6 @@ class TestReceipts:
     def test_restricted_run_needs_a_custodian(self) -> None:
         del self._route(LIVE)['source']['custodian']
         with pytest.raises(lesson_release.ReceiptError, match='evidence custodian'):
-            self._validate()
-
-    @pytest.mark.parametrize(
-        ('route', 'lesson'), [(route, min(names)) for route, names in EXPECTED.items()]
-    )
-    def test_every_route_rejects_an_explicit_failure(self, route: str, lesson: str) -> None:
-        self.receipt['replays'][route][lesson]['status'] = 'fail'
-        with pytest.raises(lesson_release.ReceiptError, match='a passing result is required'):
-            self._validate()
-
-    def test_one_stale_witness_blocks_the_cohort(self) -> None:
-        self._route(LIVE)['tree'] = STALE
-        with pytest.raises(lesson_release.ReceiptError, match='wrong candidate, tree or route'):
             self._validate()
 
 

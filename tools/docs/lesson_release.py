@@ -5,22 +5,35 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
+import io
 import json
 import math
 import os
 import re
 import subprocess
+import zipfile
 from functools import cache, partial
 from pathlib import Path, PurePosixPath
 from urllib.parse import urlsplit
 
 import app_builtin_tutorials
+import lesson_execution
 import lesson_pages
 
 SHA = re.compile(r'[0-9a-f]{40}')
 DIGEST = re.compile(r'[0-9a-f]{64}')
 APP_SIZES = {'app-1440x900': '1440x900', 'app-1024x700': '1024x700'}
 REPORTS = {'application': 3, 'notebook': 3, 'cli': 3, 'consistency': 2}
+HOSTED_STEPS = {
+    'cli': (
+        r'test · Linux · [1-9][0-9]*/[1-9][0-9]*',
+        'Run all CLI lessons and their declared result checks',
+    ),
+    'notebook': ('docs', 'Run the lessons with the installed candidate wheel'),
+}
+LOG_TIME = re.compile(r'^\d{4}-\d{2}-\d{2}T[^ ]+Z ')
+WHEEL_SUMMARY_LIMIT = 128 * 1024
 
 
 class ReceiptError(ValueError):
@@ -192,8 +205,84 @@ ACTIONS_SOURCE = re.compile(
 )
 
 
-def verify_source(source: dict, head: str, api) -> None:
-    """Check hosted attempt identity or name the custodian of restricted source records."""
+def github_source(api, endpoint: str, kind: str) -> dict | bytes:
+    try:
+        return api(endpoint)
+    except (OSError, KeyError, subprocess.SubprocessError) as error:
+        raise ReceiptError(f'could not read the GitHub source-run {kind}') from error
+
+
+def hosted_job(api, run: str, attempt: int, route: str, head: str) -> int:
+    """Find the job that executed the route on this attempt."""
+    path = f'actions/runs/{run}/attempts/{attempt}/jobs?per_page=100'
+    listing = github_source(api, path, 'jobs')
+    jobs = listing['jobs']
+    job_pattern, step_name = HOSTED_STEPS[route]
+    matches = [
+        job
+        for job in jobs
+        if re.fullmatch(job_pattern, job['name'])
+        and [step.get('conclusion') for step in job['steps'] if step.get('name') == step_name]
+        == ['success']
+    ]
+    if listing['total_count'] != len(jobs) or len(matches) != 1:
+        raise ReceiptError(f'{route}: the attempt lacks a unique successful lesson step')
+    job = matches[0]
+    expected = {
+        'run_id': int(run),
+        'run_attempt': attempt,
+        'head_sha': head,
+        'status': 'completed',
+        'conclusion': 'success',
+    }
+    if (
+        any(job.get(key) != value for key, value in expected.items())
+        or type(job.get('id')) is not int
+        or job['id'] < 1
+    ):
+        raise ReceiptError(f'{route}: the lesson job did not succeed on the exact candidate')
+    return job['id']
+
+
+def trusted_wheel_summary(api, source: dict, run: str, attempt: int, artifact: str) -> dict:
+    item = github_source(api, f'actions/artifacts/{artifact}', 'artifact')
+    if (
+        item.get('id') != int(artifact)
+        or item.get('expired') is not False
+        or (item.get('workflow_run') or {}).get('id') != int(run)
+        or item.get('name') != f'lesson-candidate-wheel-{run}-{attempt}'
+        or item.get('digest') != f'sha256:{source["sha256"]}'
+    ):
+        raise ReceiptError('notebook: source artifact has the wrong run, attempt or digest')
+    size = item.get('size_in_bytes')
+    if type(size) is not int or not 1 <= size <= WHEEL_SUMMARY_LIMIT:
+        raise ReceiptError('notebook: the hosted wheel summary archive is too large')
+    archive = github_source(api, f'actions/artifacts/{artifact}/zip', 'artifact bytes')
+    if (
+        len(archive) > WHEEL_SUMMARY_LIMIT
+        or hashlib.sha256(archive).hexdigest() != source['sha256']
+    ):
+        raise ReceiptError('notebook: hosted wheel summary archive digest differs')
+    try:
+        wheel = read_wheel_summary(archive)
+    except zipfile.BadZipFile as error:
+        raise ReceiptError('notebook: invalid hosted wheel summary archive') from error
+    if not isinstance(wheel, dict):
+        raise ReceiptError('notebook: hosted wheel summary must be an object')
+    return wheel
+
+
+def read_wheel_summary(archive: bytes) -> dict:
+    with zipfile.ZipFile(io.BytesIO(archive)) as source_zip:
+        if source_zip.namelist() != ['wheel-run.json']:
+            raise ReceiptError('notebook: expected exactly the retained wheel-run.json')
+        if source_zip.getinfo('wheel-run.json').file_size > WHEEL_SUMMARY_LIMIT:
+            raise ReceiptError('notebook: the hosted wheel summary is too large')
+        return json.loads(source_zip.read('wheel-run.json'), object_pairs_hook=unique_pairs)
+
+
+def verify_source(source: dict, head: str, route: str, api) -> str | dict | None:
+    """Verify the hosted producer or name the custodian of restricted source records."""
     location = source['location']
     match = ACTIONS_SOURCE.fullmatch(location)
     if not match:
@@ -202,8 +291,12 @@ def verify_source(source: dict, head: str, api) -> None:
         custodian = source.get('custodian')
         if not isinstance(custodian, str) or not custodian.strip():
             raise ReceiptError('private source run needs an approved evidence custodian')
-        return
+        return None
+    if route not in HOSTED_STEPS:
+        raise ReceiptError(f'{route}: use the approved storage for source evidence on this route')
     run, linked_attempt, artifact = match.groups()
+    if artifact is not None and route != 'notebook':
+        raise ReceiptError(f'{route}: cite the Tests attempt that ran the lesson step')
     attempt = source.get('attempt')
     if (
         type(attempt) is not int
@@ -213,10 +306,8 @@ def verify_source(source: dict, head: str, api) -> None:
         raise ReceiptError('GitHub source run lacks the exact attempt')
     if api is None:
         raise ReceiptError('GitHub source run cannot be verified without the API')
-    try:
-        proof = api(f'actions/runs/{run}/attempts/{attempt}')
-    except (OSError, KeyError, subprocess.SubprocessError) as error:
-        raise ReceiptError('could not read the GitHub source-run attempt') from error
+    endpoint = f'actions/runs/{run}/attempts/{attempt}'
+    proof = github_source(api, endpoint, 'attempt')
     expected = {
         'id': int(run),
         'run_attempt': attempt,
@@ -228,20 +319,113 @@ def verify_source(source: dict, head: str, api) -> None:
         (proof.get('head_repository') or {}).get('full_name') != 'enhantica/edi'
     ):
         raise ReceiptError('GitHub source run did not succeed on the exact candidate')
-    if artifact is None:
+    if proof.get('path') != '.github/workflows/ci.yml':
+        raise ReceiptError(f'{route}: source must be from the Tests workflow')
+    job = hosted_job(api, run, attempt, route, head)
+    if artifact is not None:
+        return trusted_wheel_summary(api, source, run, attempt, artifact)
+    logs = github_source(api, f'actions/jobs/{job}/logs', 'job log')
+    if hashlib.sha256(logs).hexdigest() != source['sha256']:
+        raise ReceiptError(f'{route}: hosted lesson log digest differs')
+    return logs.decode('utf-8')
+
+
+@cache
+def authored_records() -> dict:
+    return lesson_pages.load()[1]
+
+
+def app_checkpoint_lines(lesson: str, anchors: list[str]) -> dict[str, list[str]]:
+    """Identify the App's result markers from its authored cards and their ordinal positions."""
+    markers = {anchor: [] for anchor in anchors}
+    number = 0
+    for step in authored_records()[lesson]['steps']:
+        for card in step.get('callouts', []):
+            number += 1
+            if step['id'] not in markers:
+                continue
+            for key, kind in (('expectPattern', 'pattern'), ('expectChi2', 'fit')):
+                if key in card:
+                    markers[step['id']].append(
+                        f'edi_app --demo: {kind} result verified at step {number}: {card["title"]}'
+                    )
+    return markers
+
+
+def declared_result(route: str, name: str, entry: dict) -> int:
+    """Require the evidence set declared for this candidate's lesson and interface."""
+    if not name.startswith('lesson-'):
+        return 0
+    lesson = name.removeprefix('lesson-')
+    declared = lesson_execution.declarations()[lesson]
+    if route.startswith('live-'):
+        interface = entry.get('result_interface')
+    else:
+        interface = {'notebook': 'python', 'cli': 'cli'}.get(route, 'app')
+    if not isinstance(interface, str) or interface not in declared:
+        raise ReceiptError(f'{route}/{name}: no declared Result for the witnessed interface')
+    requirement = declared[interface]
+    commands = requirement.get('commands', [])
+    if commands and entry.get('commands_run') != commands:
+        raise ReceiptError(
+            f'{route}/{name}: witnessed CLI commands differ from the lesson inventory'
+        )
+    if requirement.get('saved_result'):
+        saved_result(lesson, entry)
+    if result := requirement.get('result'):
+        outputs = entry.get('outputs')
+        if (
+            not isinstance(outputs, dict)
+            or outputs.keys() != result.keys()
+            or not all(isinstance(text, str) and text.strip() for text in outputs.values())
+        ):
+            raise ReceiptError(f'{route}/{name}: missing authored Result step output')
+        lesson_execution.check_output(lesson, interface, outputs)
+    if checkpoints := requirement.get('checkpoints'):
+        markers = app_checkpoint_lines(lesson, checkpoints)
+        if not all(markers.values()) or entry.get('checkpoints') != markers:
+            raise ReceiptError(f'{route}/{name}: missing authored App Result checkpoints')
+    if manual := requirement.get('manual'):
+        note = entry.get('manual_result')
+        if (
+            not isinstance(note, dict)
+            or note.get('criterion') != manual
+            or (not isinstance(note.get('observation'), str) or not note['observation'].strip())
+        ):
+            raise ReceiptError(
+                f'{route}/{name}: missing reviewable observation for the manual Result'
+            )
+    return len(commands)
+
+
+def saved_result(lesson: str, entry: dict) -> None:
+    if type(entry.get('saved_result_exit')) is not int or entry['saved_result_exit'] != 0:
+        raise ReceiptError(f'cli/lesson-{lesson}: missing successful saved Result verifier')
+    output = entry.get('saved_result_output', '')
+    if not isinstance(output, str):
+        raise ReceiptError(f'cli/lesson-{lesson}: saved Result output must be a string')
+    lesson_execution.check_saved_result(lesson, output)
+
+
+def hosted_result(
+    result: str | dict, route: str, name: str, commands: int, wheel: dict | None
+) -> None:
+    if isinstance(result, dict):
+        if route != 'notebook' or result != wheel or name not in result['lessons']:
+            raise ReceiptError(
+                f'{route}/{name}: hosted wheel summary differs from executed lessons'
+            )
         return
-    try:
-        item = api(f'actions/artifacts/{artifact}')
-    except (OSError, KeyError, subprocess.SubprocessError) as error:
-        raise ReceiptError('could not read the GitHub source-run artifact') from error
-    if (
-        item.get('id') != int(artifact)
-        or item.get('expired') is not False
-        or (item.get('workflow_run') or {}).get('id') != int(run)
-        or not str(item.get('name', '')).endswith(f'-{attempt}')
-        or item.get('digest') != f'sha256:{source["sha256"]}'
-    ):
-        raise ReceiptError('GitHub source artifact has the wrong run, attempt or digest')
+    lines = [LOG_TIME.sub('', line) for line in result.splitlines()]
+    if route == 'cli':
+        marker = f'lesson_cli: {name.removeprefix("lesson-")} ok ({commands}/{commands} steps)'
+        if lines.count(marker) != 1:
+            raise ReceiptError(f'{route}/{name}: hosted job did not report this lesson passing')
+    else:
+        marker = f'Lesson notebooks: candidate-wheel {wheel["version"]} at {wheel["commit"]}'
+        notebook = re.compile(rf'ran (?:.*/)?{re.escape(name)}\.ipynb')
+        if lines.count(marker) != 1 or not any(notebook.fullmatch(line) for line in lines):
+            raise ReceiptError(f'{route}/{name}: hosted job lacks installed notebook completion')
 
 
 def provider_evidence(value, route: str, name: str) -> bool:
@@ -262,7 +446,7 @@ def provider_evidence(value, route: str, name: str) -> bool:
 
 def evidence(
     read, verify, identity: tuple[str, str], mark: dict, route: str, name: str
-) -> tuple[str, dict]:
+) -> tuple[str, dict, str | dict | None]:
     """Read the report and its separate sanitized source-run summary."""
     label = f'{route}/{name}'
     head, tree = identity
@@ -288,7 +472,7 @@ def evidence(
         or not has_digest(source.get('sha256'))
     ):
         raise ReceiptError(f'{label}: witness lacks a reviewable source-run location and digest')
-    verify(source, head)
+    hosted = verify(source, route)
     entries = summary.get('entries')
     entry = entries.get(name) if isinstance(entries, dict) else None
     if not isinstance(entry, dict) or (entry.get('status'), entry.get('result')) != (
@@ -319,7 +503,7 @@ def evidence(
         required.add('Theme: light')
     if not required <= set(lines):
         raise ReceiptError(f'{label}: {path} lacks candidate, route, source or result evidence')
-    return path, summary
+    return path, summary, hosted
 
 
 def coverage(
@@ -340,7 +524,7 @@ def coverage(
         mark = rows[name]
         if not isinstance(mark, dict) or mark.get('status') != 'pass':
             raise ReceiptError(f'{label}: a passing result is required')
-        _, summary = observe(mark, route, name)
+        _, summary, hosted = observe(mark, route, name)
         entry = summary['entries'][name]
         if route in APP_SIZES and (
             (summary.get('viewport'), summary.get('theme')) != (APP_SIZES[route], 'light')
@@ -357,6 +541,9 @@ def coverage(
                 raise ReceiptError(f'{label}: missing the {mode} provider receipt')
         if route == 'notebook' and summary.get('wheel_run') != wheel:
             raise ReceiptError(f'{label}: witness differs from the installed candidate wheel run')
+        commands = declared_result(route, name, entry)
+        if hosted is not None:
+            hosted_result(hosted, route, name, commands, wheel)
 
 
 def inspections(read, observe, rows) -> None:
@@ -369,7 +556,7 @@ def inspections(read, observe, rows) -> None:
         round_no = mark.get('round') if isinstance(mark, dict) else None
         if type(round_no) is not int or not 1 <= round_no <= limit:
             raise ReceiptError(f'inspection/{name}: invalid inspection round')
-        path, summary = observe(mark, f'inspection-{name}', name)
+        path, summary, _ = observe(mark, f'inspection-{name}', name)
         if path in reports:
             raise ReceiptError(f'inspection/{name}: each inspection needs a separate report')
         if type(summary.get('round')) is not int or summary['round'] != round_no:
@@ -417,8 +604,8 @@ def validate(
     if app_counts is None:
         app_counts = app_card_counts()
 
-    def verify(source, head):
-        verify_source(source, head, source_api)
+    def verify(source, route):
+        return verify_source(source, head, route, source_api)
 
     observe = partial(evidence, read, verify, (head, tree))
     for route, names in expected.items():
@@ -451,8 +638,11 @@ def check_commit(revision: str, wheel: dict) -> dict:
         return capture(['gh', 'api', source, '-H', 'Accept: application/vnd.github.raw'])
 
     @cache
-    def source_api(endpoint: str) -> dict:
-        return json.loads(capture(['gh', 'api', f'repos/{slug}/{endpoint}']))
+    def source_api(endpoint: str) -> dict | bytes:
+        command = ['gh', 'api', f'repos/{slug}/{endpoint}']
+        if endpoint.endswith(('/logs', '/zip')):
+            return subprocess.check_output(command, cwd=lesson_pages.ROOT, timeout=30)
+        return json.loads(capture(command))
 
     counts = validate(read, head, tree, inventory(), wheel=wheel, source_api=source_api)
     return {'candidate': head, 'tree': tree, 'receipt_commit': revision, 'passes': counts}
