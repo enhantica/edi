@@ -1,0 +1,119 @@
+name: macOS startup font bisect
+on:
+  push:
+    branches: [diagnostic/e04-t73-font-only-seq99]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  font-bisect:
+    name: Compare three macOS app startups in sequence
+    runs-on: macos-15
+    timeout-minutes: 45
+    env:
+      CMAKE_BUILD_PARALLEL_LEVEL: '4'
+      EDI_APP_TARGETS: edi_app
+      QT_LOGGING_RULES: qt.text.font.*=true;qt.qpa.fonts=true
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: 3cf822c5df105305300245a545c4ba17733ea234
+          fetch-depth: 0
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/tests/unit/
+            !/tests/integration/
+            !/tests/system/
+            !/tests/acceptance/
+            !/tests/hidden/
+      - uses: ./.github/actions/setup-pixi
+        with:
+          install: 'false'
+      - uses: actions/download-artifact@v4
+        with:
+          name: edi-crysta-sdk-osx-arm64
+          run-id: 46646797002
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/font-sdk-before
+      - uses: actions/download-artifact@v4
+        with:
+          name: edi-crysta-sdk-osx-arm64
+          run-id: 46966886509
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/font-sdk-current
+      - name: Build, launch and count warnings for each candidate
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          import re
+          import signal
+          import subprocess
+
+          temp = Path(os.environ['RUNNER_TEMP'])
+          out = temp / 'font-startup'
+          out.mkdir()
+          old_pin = '98b5fbb02807779dd66526fc24649302cdb4dc8e'
+          new_pin = '529a7f3c82dffac07bfd57a11b08dc0cadff924f'
+          revisions = (
+              ('before', '25c23fb3080d3d271dd9cf471e6903b5b9279984', old_pin, 'font-sdk-before'),
+              ('after', '5b8ea728e9bfe983b4ae9797968df4ae20d94b12', old_pin, 'font-sdk-before'),
+              ('task', '3cf822c5df105305300245a545c4ba17733ea234', new_pin, 'font-sdk-current'),
+          )
+          needle = 'QFontEngineFT: Failed to create FreeType font engine'
+          report = out / 'warnings.tsv'
+          report.write_text('candidate\trevision\tmetal\tstartup\twarnings\n')
+          findings = []
+          for name, revision, pin, sdk in revisions:
+              env = dict(os.environ, CRYSTA_SDK_ARCHIVES=str(temp / sdk), CCACHE_DIR=str(temp / 'font-ccache'))
+              logs = out / f'{name}.log'
+              count = ''
+              metal = False
+              outcome = 'build failed'
+              try:
+                  subprocess.run(['git', 'switch', '--detach', revision], check=True)
+                  pin_on_disk = re.search(r'^CRYSTA_COMMIT = "([a-f0-9]+)"', Path('pixi.toml').read_text(), re.M)
+                  if not pin_on_disk or pin_on_disk[1] != pin:
+                      raise ValueError(f'The archived SDK must match the candidate pin {pin}')
+                  subprocess.run(['pixi', 'install', '--locked', '-e', 'app'], check=True, timeout=360, env=env)
+                  subprocess.run(['pixi', 'run', '-e', 'app', 'app-build'], check=True, timeout=680, env=env)
+                  for key in ('XDG_CONFIG_HOME', 'XDG_CACHE_HOME', 'XDG_DATA_HOME'):
+                      directory = temp / (name + '-' + key.lower())
+                      directory.mkdir()
+                      env[key] = str(directory)
+                  app = subprocess.Popen(['pixi', 'run', '-e', 'app', 'build/app/app/edi_app'],
+                                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                         text=True, errors='replace', start_new_session=True, env=env)
+                  try:
+                      text, _ = app.communicate(timeout=18)
+                      outcome = f'exited early ({app.returncode})'
+                  except subprocess.TimeoutExpired:
+                      os.killpg(app.pid, signal.SIGTERM)
+                      try:
+                          text, _ = app.communicate(timeout=5)
+                      except subprocess.TimeoutExpired:
+                          os.killpg(app.pid, signal.SIGKILL)
+                          text, _ = app.communicate()
+                      outcome = 'observed'
+                  relevant = [line for line in text.splitlines() if needle in line or
+                              'edi: graphics:' in line or line.startswith(('qt.text.font', 'qt.qpa.fonts'))]
+                  logs.write_text('\n'.join(relevant) + '\n')
+                  count = text.count(needle)
+                  metal = 'edi: graphics: Metal' in text
+              except (OSError, ValueError, subprocess.SubprocessError) as error:
+                  logs.write_text(f'{type(error).__name__}: {error}\n')
+              with report.open('a') as file:
+                  file.write(f'{name}\t{revision}\t{metal}\t{outcome}\t{count}\n')
+              print(f'{name} {revision}: Metal={metal}, {outcome}, FreeType warnings={count}', flush=True)
+              findings.append(outcome == 'observed' and metal)
+          raise SystemExit(0 if all(findings) else 1)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: macos-startup-font-warnings
+          path: ${{ runner.temp }}/font-startup
+          retention-days: 7
