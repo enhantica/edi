@@ -2826,8 +2826,8 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
                     const std::string path = (std::filesystem::path(from.toStdString()) / groups[g].files.front()).string();
                     firsts.push_back(path);
                     ReadPreview preview{path, edi::BraggPdExperiment(*next->experiments[g]), {}, {}};
-                    if (const auto found = edi::detect_direct_beam(preview.experiment))
-                        preview.regions.emplace_back(found->start, found->end);
+                    for (const edi::DetectedRegion& found : edi::detect_excluded_regions(preview.experiment))
+                        preview.regions.emplace_back(found.start, found.end);
                     preview.missing = edi::missing_essential_values(preview.experiment);
                     previews.push_back(std::move(preview));
                 }
@@ -4194,8 +4194,8 @@ bool ProjectViewModel::startDataLoad(DataLoadOrder order) {
                         edi::experiment_with_read(*wanted.base, edi::DataFileRead(*outcome.read), wanted.take_file_name);
                     const auto add = [&outcome, &wanted](edi::BraggPdExperiment experiment) {
                         ReadPreview preview{wanted.reader, std::move(experiment), {}, {}};
-                        if (const auto found = edi::detect_direct_beam(preview.experiment))
-                            preview.regions.emplace_back(found->start, found->end);
+                        for (const edi::DetectedRegion& found : edi::detect_excluded_regions(preview.experiment))
+                            preview.regions.emplace_back(found.start, found.end);
                         preview.missing = edi::missing_essential_values(preview.experiment);
                         outcome.previews.push_back(std::move(preview));
                     };
@@ -4557,7 +4557,7 @@ QVariantMap ProjectViewModel::dataLoadQuestionFor(const std::vector<ReadPreview>
         const edi::BraggPdExperiment& experiment = preview.experiment;
         const bool powder = experiment.experiment_type.effective_sample_form() == edi::SampleFormEnum::POWDER;
         const bool constant_wavelength = experiment.effective_beam_mode() == edi::BeamModeEnum::CONSTANT_WAVELENGTH;
-        detector = detector || (powder && constant_wavelength && !experiment.reflections);
+        detector = detector || (powder && !experiment.reflections);
         const QString name = QString::fromStdString(experiment.name.value());
         const QString file = QString::fromStdString(preview.file);
         for (const auto& [start, end] : preview.regions)

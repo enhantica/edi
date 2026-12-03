@@ -143,8 +143,9 @@ Column {
 
         readonly property real buttonWidth: (EaStyle.Sizes.sideBarContentWidth - spacing) / 2
         readonly property bool measured: group.experiment !== null && !group.experiment.calculationOnly
-        // The detector reads a constant-wavelength powder pattern only.
-        readonly property bool detectable: group.experiment !== null && !group.singleCrystal && group.experiment.beamMode === ExperimentViewModel.ConstantWavelength
+        // The detector reads a powder pattern: a constant-wavelength one's direct beam, a time-of-flight one's ends.
+        readonly property bool detectable: group.experiment !== null && !group.singleCrystal
+        readonly property bool timeOfFlight: group.experiment !== null && group.experiment.beamMode !== ExperimentViewModel.ConstantWavelength
 
         spacing: EaStyle.Sizes.fontPixelSize
 
@@ -168,7 +169,7 @@ Column {
                 enabled: group.regions !== null && regionButtons.measured && regionButtons.detectable
                 fontIcon: "magic"
                 text: qsTr("Estimate")
-                ToolTip.text: !regionButtons.detectable ? qsTr("Estimate finds the direct beam of constant-wavelength powder data only") : regionButtons.measured ? qsTr("Exclude the direct beam found at the lowest angles of the measured data") : qsTr("Estimate needs measured data: load data into this experiment first")
+                ToolTip.text: !regionButtons.detectable ? qsTr("Estimate finds regions in powder data only") : !regionButtons.measured ? qsTr("Estimate needs measured data: load data into this experiment first") : regionButtons.timeOfFlight ? qsTr("Exclude the noisy ends found in the measured time-of-flight data") : qsTr("Exclude the direct beam found at the lowest angles of the measured data")
                 onClicked: estimateNote.text = group.regions.estimate()
             }
         }

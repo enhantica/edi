@@ -4067,13 +4067,13 @@ NB_MODULE(_edi, m) {
             }
             return nb::tuple(ids);
         })
-        // The direct-beam region crysta detects in a constant-wavelength powder pattern (edi ADR-0117 §4, crysta
-        // ADR-0139), as (start, end) rows, none when the edge is not clearly present; excluded_regions.auto_detect()
-        // writes them.
-        .def("_direct_beam_regions", [](const edi::ExperimentBase& self) {
+        // The regions crysta detects in a measured powder pattern (edi ADR-0117 §4, crysta ADR-0139): a
+        // constant-wavelength pattern's direct beam, a time-of-flight pattern's unreliable ends, as (start, end)
+        // rows; excluded_regions.auto_detect() writes them.
+        .def("_detected_regions", [](const edi::ExperimentBase& self) {
             nb::list out;
-            if (const std::optional<edi::DetectedRegion> found = edi::detect_direct_beam(self))
-                out.append(nb::make_tuple(found->start, found->end));
+            for (const edi::DetectedRegion& found : edi::detect_excluded_regions(self))
+                out.append(nb::make_tuple(found.start, found.end));
             return nb::tuple(out);
         })
         .def(

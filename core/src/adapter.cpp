@@ -7986,7 +7986,8 @@ std::array<int, 3> reflection_class(const Project& project, std::size_t experime
     return crysta::reflection_class(engine, experiment, hkl);
 }
 
-// The direct beam's region, crysta's rule (crysta ADR-0139; edi ADR-0117 §4), on the pattern's arrays.
+// The direct beam's region, or a time-of-flight pattern's unreliable ends, crysta's rule (crysta ADR-0139; edi
+// ADR-0117 §4), on the pattern's arrays.
 std::vector<std::pair<double, double>> direct_beam_regions(bool constant_wavelength, const std::vector<double>& x,
                                                            const std::vector<double>& y) {
     return crysta::detect_direct_beam_regions(

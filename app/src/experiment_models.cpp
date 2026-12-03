@@ -606,13 +606,26 @@ void ExcludedRegionListModel::append() {
 
 QString ExcludedRegionListModel::estimate() {
     edi::ExperimentBase& experiment = experiment_;
-    const std::optional<edi::DetectedRegion> found = edi::detect_direct_beam(experiment);
-    if (!found) return tr("No direct-beam region found at the lowest angles");
-    for (const auto& region : experiment.excluded_regions)
-        if (region->first.get() == found->start && region->second.get() == found->end)
-            return tr("The direct-beam region is already excluded");
-    return editor_.apply_creation_control(edi::Edit::append_excluded_region(experiment, found->start, found->end), false,
-                                          {ProjectEditor::CreationAction::Kind::ExclusionAppend, &experiment});
+    const std::vector<edi::DetectedRegion> found = edi::detect_excluded_regions(experiment);
+    if (found.empty())
+        return experiment.effective_beam_mode() == edi::BeamModeEnum::TIME_OF_FLIGHT
+                   ? tr("No noisy ends found in the time-of-flight data")
+                   : tr("No direct-beam region found at the lowest angles");
+    // Each detected region not already held, appended as the Append button does.
+    bool added = false;
+    for (const edi::DetectedRegion& region : found) {
+        bool held = false;
+        for (const auto& existing : experiment.excluded_regions)
+            held = held || (existing->first.get() == region.start && existing->second.get() == region.end);
+        if (held) continue;
+        const QString refusal =
+            editor_.apply_creation_control(edi::Edit::append_excluded_region(experiment, region.start, region.end),
+                                           false, {ProjectEditor::CreationAction::Kind::ExclusionAppend, &experiment});
+        if (!refusal.isEmpty()) return refusal;
+        added = true;
+    }
+    if (added) return {};
+    return found.size() > 1 ? tr("The detected regions are already excluded") : tr("The detected region is already excluded");
 }
 
 bool ExcludedRegionListModel::setAxis(int row, const QString& axis) {

@@ -28,6 +28,8 @@ AppDialog {
     readonly property var experiments: question.experiments ?? []
     readonly property var essentials: question.essentials ?? []
     readonly property bool detector: question.detector === true
+    // Time-of-flight data: the detector finds the pattern's noisy ends, not a direct beam.
+    readonly property bool timeOfFlight: experiments.length > 0 && experiments.every(e => e.constantWavelength !== true)
     // Single-crystal data offers the scale only: no regions and no background to set on load (the owner, 2026-12-03).
     readonly property bool powder: experiments.length === 0 || experiments.some(e => e.powder === true)
     readonly property bool backgroundAuto: experiments.length > 0 && experiments.every(e => e.backgroundAuto === true)
@@ -233,7 +235,7 @@ AppDialog {
             visible: dialog.powder
             box: regionsBox
             objectName: "dataLoad.excludedRegions.note"
-            text: !dialog.detector ? qsTr("Found for constant-wavelength powder data only, so none is added. You can add regions in the sidebar's Excluded regions group.") : dialog.regions.length === 0 ? qsTr("No direct beam found at the lowest angles, so none is added. You can add or estimate regions in the sidebar's Excluded regions group.") : qsTr("Excludes the direct beam found at the lowest angles. You can remove, re-estimate or adjust it in the sidebar's Excluded regions group.")
+            text: !dialog.detector ? qsTr("Found for powder data only, so none is added. You can add regions in the sidebar's Excluded regions group.") : dialog.timeOfFlight ? (dialog.regions.length === 0 ? qsTr("No noisy ends found in the time-of-flight data, so none is added. You can add or estimate regions in the sidebar's Excluded regions group.") : qsTr("Excludes the noisy ends found in the time-of-flight data. You can remove, re-estimate or adjust them in the sidebar's Excluded regions group.")) : dialog.regions.length === 0 ? qsTr("No direct beam found at the lowest angles, so none is added. You can add or estimate regions in the sidebar's Excluded regions group.") : qsTr("Excludes the direct beam found at the lowest angles. You can remove, re-estimate or adjust it in the sidebar's Excluded regions group.")
         }
 
         EaElements.CheckBox {

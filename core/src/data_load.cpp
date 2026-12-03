@@ -175,11 +175,30 @@ std::optional<DetectedRegion> detect_direct_beam(const ExperimentBase& experimen
     return region;
 }
 
+std::vector<DetectedRegion> detect_excluded_regions(const ExperimentBase& experiment) {
+    std::vector<DetectedRegion> regions;
+    if (carries_wavelength(experiment)) {
+        if (const std::optional<DetectedRegion> found = detect_direct_beam(experiment)) regions.push_back(*found);
+        return regions;
+    }
+    if (experiment.reflections || !experiment.data || experiment.calculation_only) return regions;
+    if (experiment.experiment_type.effective_sample_form() != SampleFormEnum::POWDER) return regions;
+    const std::vector<double> x = experiment.data->axis();
+    for (const auto& [start, end] : direct_beam_regions(false, x, experiment.data->intensity_meas.get())) {
+        DetectedRegion region;
+        region.start = start;
+        region.end = end;
+        region.reason = start <= x.front() ? "the pattern's first points scatter by more than a third of their level"
+                                           : "the pattern's last points scatter by more than a third of their level";
+        regions.push_back(region);
+    }
+    return regions;
+}
+
 DataLoadOptions default_load_options(const ExperimentBase& loaded) {
     // Every step on, whatever the experiment holds (the owner, 2026-11-30): the steps belong to the loaded data.
     DataLoadOptions options;
-    if (const std::optional<DetectedRegion> found = detect_direct_beam(loaded))
-        options.regions.emplace_back(found->start, found->end);
+    for (const DetectedRegion& found : detect_excluded_regions(loaded)) options.regions.emplace_back(found.start, found.end);
     return options;
 }
 

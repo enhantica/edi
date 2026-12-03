@@ -1045,16 +1045,18 @@ class _ExcludedRegions(tuple):  # noqa: SLOT001
     def auto_detect(self) -> tuple[tuple[float, float], ...]:
         """Detect the regions the measured pattern asks to exclude and make them the experiment's.
 
-        Today the low-angle direct beam of a constant-wavelength powder pattern, as the app's load
-        popup proposes it (edi ADR-0117, crysta ADR-0139): the beam's crest among the first points
-        and its tail down to the pattern's level, one ``(start, end)`` region, or none when the
-        edge is not clearly present and for time-of-flight or single-crystal data. Detected
+        As the app's load popup proposes them (edi ADR-0117, crysta ADR-0139): the low-angle direct
+        beam of a constant-wavelength powder pattern (its crest among the first points and its tail
+        down to the pattern's level, one ``(start, end)`` region, or none when the edge is not
+        clearly present), the unreliable ends of a time-of-flight powder pattern (where the
+        point-to-point scatter exceeds a third of the level, zero to two regions), and none for
+        single-crystal data. Detected
         regions replace the experiment's excluded regions, as ``background.auto_estimate()``
         replaces its points; with none detected the regions stay as they are. Returns the
         detected regions.
         """
         experiment = self._experiment
-        detected = tuple(experiment._direct_beam_regions())
+        detected = tuple(experiment._detected_regions())
         if detected:
             experiment.excluded_regions = list(detected)
         return detected

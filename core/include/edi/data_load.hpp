@@ -55,8 +55,11 @@ struct DetectedRegion {
 /// The low-angle direct-beam region of a constant-wavelength powder pattern, as crysta detects it (crysta ADR-0139).
 /// None when the edge is not clearly present, and never for time-of-flight or single-crystal data (ADR-0117 §4).
 std::optional<DetectedRegion> detect_direct_beam(const ExperimentBase& experiment);
+/// Every region the measured powder pattern asks to exclude (crysta ADR-0139): a constant-wavelength pattern's direct
+/// beam, a time-of-flight pattern's unreliable ends (the owner, 2026-12-03). None for single-crystal data.
+std::vector<DetectedRegion> detect_excluded_regions(const ExperimentBase& experiment);
 /// crysta's detector on a pattern's arrays: `x` ascending, `y` its intensities; zero or more `[start, end]` regions
-/// in x units, none for time-of-flight data. The adapter's one contact for it.
+/// in x units; a time-of-flight pattern's unreliable ends. The adapter's one contact for it.
 std::vector<std::pair<double, double>> direct_beam_regions(bool constant_wavelength, const std::vector<double>& x,
                                                            const std::vector<double>& y);
 
