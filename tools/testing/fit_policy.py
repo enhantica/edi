@@ -91,6 +91,7 @@ _EXPECTED_ENTRY_POINTS = (
     'fit_independent',
     'fit_joint',
     'fit_joint_scan',
+    'fit_sequence',
     'fit_sequential',
 )
 if _ENTRY_POINTS != _EXPECTED_ENTRY_POINTS:

@@ -1,0 +1,19 @@
+{
+  "schema": "edi.assistant.model-defaults/1",
+  "providers": [
+    {
+      "provider": "chatgpt",
+      "model": "gpt-6-luna",
+      "names": ["GPT-6-Luna"],
+      "effort": "medium",
+      "basis": "The model and effort the assistant's own tests use; to be confirmed by the per-model comparison."
+    },
+    {
+      "provider": "copilot",
+      "model": "gpt-6.2-sol",
+      "names": ["GPT-6.2 Sol"],
+      "effort": "medium",
+      "basis": "Followed the fitting guidance on the LBCO fit where Auto did not; to be confirmed by the per-model comparison."
+    }
+  ]
+}

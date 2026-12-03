@@ -1,0 +1,42 @@
+{
+  "schema": "edi.assistant.research-catalog/1",
+  "version": "2026-12-01",
+  "bundled": [
+    {
+      "group": "physics",
+      "root": "website/surfaces/docs/physics",
+      "url": "https://easydiffraction.org/physics/{page}/",
+      "summary": "EasyDiffraction physics reference: the equations, units and conventions behind each model and fit."
+    },
+    {
+      "group": "edi-docs",
+      "root": "docs/user/guides",
+      "url": "https://github.com/enhantica/edi/blob/{build_commit}/docs/user/guides/{file}",
+      "summary": "edi user guide at this build's revision."
+    }
+  ],
+  "sources": [
+    {
+      "id": "mccusker-1999",
+      "group": "papers",
+      "title": "Rietveld refinement guidelines",
+      "citation": "L. B. McCusker, R. B. Von Dreele, D. E. Cox, D. Louër and P. Scardi, J. Appl. Cryst. 32, 36–50 (1999)",
+      "doi": "10.1107/S0021889898009856",
+      "url": "https://doi.org/10.1107/S0021889898009856",
+      "access": "metadata",
+      "summary": "Guidelines from the IUCr Commission on Powder Diffraction on data collection, background, peak shape, the order in which parameters are fitted, restraints and the agreement indices of a Rietveld fit.",
+      "keywords": ["rietveld", "strategy", "order", "background", "profile", "peak", "shape", "agreement", "indices", "guidelines", "refinement", "fit"]
+    },
+    {
+      "id": "toby-2006",
+      "group": "papers",
+      "title": "R factors in Rietveld analysis: How good is good enough?",
+      "citation": "B. H. Toby, Powder Diffraction 21, 67–70 (2006)",
+      "doi": "10.1154/1.2179804",
+      "url": "https://doi.org/10.1154/1.2179804",
+      "access": "metadata",
+      "summary": "What Rp, Rwp, Rexp and reduced chi-square do and do not say about a Rietveld fit, and why a low R factor alone does not show that a model is right.",
+      "keywords": ["rwp", "rp", "rexp", "chi", "square", "reduced", "goodness", "quality", "r", "factors", "agreement"]
+    }
+  ]
+}

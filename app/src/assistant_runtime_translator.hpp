@@ -141,7 +141,7 @@ private:
     void onSignInOpened(const QString& url, const QString& code, const QString& prompt, bool browserOpened);
     void onSignInFinished(bool success, const QString& message);
     void onSignedOut();
-    void onModelsListed(const QJsonArray& models);
+    void onModelsListed(const QJsonArray& models, bool catalogueComplete);
     void onThreadOpened(const QString& thread);
     // Ends every open question card whose call can take no answer now (a lost or replaced bridge).
     void closeQuestions();
@@ -200,7 +200,8 @@ private:
     QJsonObject identity_;
     QStringList skills_;
     QJsonArray models_;
-    bool models_known_ = false;
+    bool models_known_ = false, catalogue_complete_ = false;
+    bool models_answered_ = false;  // the view model has the offered models; a later change is sent to it
     QJsonObject usage_;
     bool usage_reported_ = false;    // the runtime has said what it knows about usage at least once
     QStringList usage_waiting_;      // usage reads that arrived before that, answered when it does

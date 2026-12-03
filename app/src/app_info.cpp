@@ -2881,7 +2881,33 @@ void ApplicationInfo::panelResumeConsentSend() const {
         if (consentFieldEquals(f, component, "consentSend", intent)) panelUsageMemberCall(f, component, "retireConsentSend");
         return;
     }
-    if (!panelUsageTruth(panelUsageRead(f, intent, "approved")) || !panelUsageReady(f)) return;
+    if (!panelUsageTruth(panelUsageRead(f, intent, "approved"))) {
+        const auto host = panelUsageRead(f, intent, "workHost");
+        if (!host.isString() || host.toString().isEmpty() || !panelUsageReady(f)) return;
+        if (!panelUsageTruth(panelUsageRead(f, original, "connected")) ||
+            !panelUsageTruth(panelUsageRead(f, original, "draftAdmissionReady")) ||
+            !consentFieldEquals(f, original, "state", QJSValue(QStringLiteral("idle"))) ||
+            panelUsageTruth(panelUsageRead(f, original, "canCancel")) || !panelUsageReady(f)) return;
+        if (!consentFieldEquals(f, original, "workAccountHost", host)) {
+            if (consentFieldEquals(f, component, "consentSend", intent)) panelUsageMemberCall(f, component, "retireConsentSend");
+            return;
+        }
+        if (!consentPanelOwner(f, component, draft, original) || !consentFieldEquals(f, component, "consentSend", intent)) return;
+        assistantMemberWrite(f, intent, "submitting", QJSValue(true));
+        const auto identity = panelUsageRead(f, intent, "context");
+        const auto result = panelUsageMemberCall(f, original, "acceptWorkAccountSend", {identity});
+        if (!consentPanelOwner(f, component, draft, original) || !consentFieldEquals(f, component, "consentSend", intent)) return;
+        assistantMemberWrite(f, intent, "submitting", QJSValue(false));
+        if (result.strictlyEquals(QJSValue(QStringLiteral("waiting")))) return;
+        if (!result.strictlyEquals(QJSValue(QStringLiteral("approved")))) {
+            panelUsageMemberCall(f, component, "retireConsentSend");
+            return;
+        }
+        const auto offer = panelUsageRead(f, intent, "offer");
+        panelContextApproved(offer);
+        return;
+    }
+    if (!panelUsageReady(f)) return;
     const auto required = panelUsageRead(f, original, "contextConsentRequired");
     if (!consentPanelOwner(f, component, draft, original)) return;
     const auto stillOwned = panelUsageMemberCall(f, component, "ownsConsentSend", {intent});
@@ -3114,6 +3140,8 @@ void ApplicationInfo::panelContextApprovalRequested(const QJSValue& text) const 
     panelUsageWrite(f, literal.value, "draft", captured);
     for (const char* field : {"context", "model", "effort"}) panelUsageWrite(f, literal.value, field, panelUsageRead(f, captured, field));
     panelUsageWrite(f, literal.value, "offer", offer);
+    const auto workHost = panelUsageRead(f, original, "workAccountHost");
+    panelUsageWrite(f, literal.value, "workHost", workHost);
     panelUsageWrite(f, literal.value, "approved", QJSValue(false));
     panelUsageWrite(f, literal.value, "submitting", QJSValue(false));
     const auto intent = panelUsageComplete(f, literal);
@@ -3124,7 +3152,8 @@ void ApplicationInfo::panelContextApprovalRequested(const QJSValue& text) const 
     const auto stillOwned = panelUsageMemberCall(f, component, "ownsConsentSend", {intent});
     if (!consentPanelOwner(f, component, draft, original) || !consentQtObject(f, dialog)
         || !consentFieldEquals(f, dialog, "approvalOwner", offer) || !panelUsageTruth(stillOwned)) return;
-    panelUsageMemberCall(f, dialog, "presentOffer", {offer});
+    if (workHost.isString() && !workHost.toString().isEmpty()) panelUsageMemberCall(f, component, "scheduleConsentSend");
+    else panelUsageMemberCall(f, dialog, "presentOffer", {offer});
 }
 void ApplicationInfo::connectionUpdateAcceptButton() const {
     const auto f = panelUsageEngine(this);
