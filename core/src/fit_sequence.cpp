@@ -508,10 +508,11 @@ bool nonnegative_quadratic(double xx, double yy, double zz, double xy, double xz
         scale = std::max(scale, std::abs(value));
     }
     if (scale == 0) return true;
+    const long double divisor = static_cast<long double>(scale);
     // A real symmetric matrix is positive semidefinite exactly when all its principal minors are nonnegative.
-    const long double a = static_cast<long double>(xx) / scale, b = static_cast<long double>(yy) / scale,
-                      c = static_cast<long double>(zz) / scale, d = static_cast<long double>(xy) / scale,
-                      e = static_cast<long double>(xz) / scale, f = static_cast<long double>(yz) / scale;
+    const long double a = static_cast<long double>(xx) / divisor, b = static_cast<long double>(yy) / divisor,
+                      c = static_cast<long double>(zz) / divisor, d = static_cast<long double>(xy) / divisor,
+                      e = static_cast<long double>(xz) / divisor, f = static_cast<long double>(yz) / divisor;
     const long double xy_minor = a * b - d * d, xz_minor = a * c - e * e, yz_minor = b * c - f * f;
     const long double determinant = a * yz_minor - d * (d * c - e * f) + e * (d * f - e * b);
     return a >= 0 && b >= 0 && c >= 0 && xy_minor >= 0 && xz_minor >= 0 && yz_minor >= 0 && determinant >= 0;
