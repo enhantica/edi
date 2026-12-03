@@ -36,7 +36,7 @@ from render_downloads import render as render_downloads
 from render_experiments import render as render_experiments
 from render_interfaces import render as render_interfaces
 from render_learning import render as render_learning
-from render_lessons import render_lessons, write_lesson_lists
+from render_lessons import check_lesson_steps, render_lessons, write_lesson_lists
 from render_package_index import write_package_index
 from render_parameter_reference import anchor
 from render_parameter_reference import render as render_parameter_reference
@@ -1143,7 +1143,9 @@ def _version_assets(built: Path) -> None:
     print(f'Asset links versioned by content ({len(digests)} files): PASS', flush=True)
 
 
-def _build_concept(name: str, base_url: str | None, output: Path) -> None:
+def _build_concept(
+    name: str, base_url: str | None, output: Path, *, skip_notebooks: bool = False
+) -> None:
     _check_hand_versions(name)
     _run_zensical(name, base_url)
     built = ROOT / name / 'site'
@@ -1153,6 +1155,7 @@ def _build_concept(name: str, base_url: str | None, output: Path) -> None:
         _write_reference(built, OFFICIAL_BASE)
         _check_tutorial_images()
         _check_tutorial_lists(built)
+        check_lesson_steps(built, skip_notebooks=skip_notebooks)
         _check_table_width(built)
         _check_heading_icons(built)
         _check_features_notes()
@@ -1291,7 +1294,7 @@ def main() -> None:  # noqa: PLR0915 - the build, step by step
             changelog.write_text(render_release_notes(releases), encoding='utf-8')
             home.write_text(_with_latest_release(originals[home], releases), encoding='utf-8')
         for name in names:
-            _build_concept(name, args.base_url, output)
+            _build_concept(name, args.base_url, output, skip_notebooks=args.no_notebooks)
     finally:
         for path, original in originals.items():
             path.write_text(original, encoding='utf-8')

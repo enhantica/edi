@@ -209,6 +209,24 @@ def _lesson_text(
     return _heredocs_as_files(text) if interface == 'cli' else text
 
 
+def check_lesson_steps(built: Path, *, skip_notebooks: bool = False) -> None:
+    """Compare rendered step IDs and order with the records for every advertised interface."""
+    _, records = lp.load()
+    findings = []
+    for lesson, record in records.items():
+        expected = [step['id'] for step in record['steps']]
+        for interface in record['interfaces']:
+            if skip_notebooks and interface == 'python':
+                continue
+            page = built / FOLDERS[interface] / 'tutorials' / 'lessons' / lesson / 'index.html'
+            text = page.read_text(encoding='utf-8') if page.is_file() else ''
+            found = re.findall(r'\bid="(step-[0-9]+)"', text)
+            if found != expected:
+                findings.append(f'{interface} {lesson}: expected {expected}, found {found}')
+    if findings:
+        raise SystemExit('Published lesson step IDs disagree: ' + '; '.join(findings[:5]))
+
+
 def render_lessons(
     notebooks: Path, *, require_outputs: bool = False, skip: bool = False
 ) -> dict[str, list[tuple[str, str, str]]]:
