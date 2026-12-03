@@ -549,6 +549,9 @@ AppDialog {
                     objectName: "magnetic.isotropy"
                     allocatedWidth: popup.availableWidth
                     baseToolTip: popup.isotropyToolTip
+                    // The usual first line, then the rule, which the shown choice would read badly after (the owner,
+                    // 2026-12-01, edi-feedback #155).
+                    toolTip: qsTr("Which groups are shown, by isotropy: %1").arg(displayText) + "\n" + baseToolTip
                     model: [qsTr("Any"), qsTr("Only")]
                     closedTexts: [qsTr("isotropy: Any"), qsTr("isotropy: Only")]
                     fitShown: true
