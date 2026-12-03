@@ -347,7 +347,7 @@ steps:
       and makes it the current structure.
     page: structure
     target: magnetic.add
-    check: shown:group.space_group_magn
+    check: magnetic-group:62.441
     tab: basic
   - title: Open the Experiment page
     text: Open the **Experiment** page.

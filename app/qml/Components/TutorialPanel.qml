@@ -918,9 +918,9 @@ Popup {
                     button.click();
                 return;
             }
+        case "magnetic-group":
         case "shown":
             {
-                // "chart.kVectorPopup": the card's own button pressed, which opens it.
                 const button = panel.locate(panel.current.target);
                 if (button !== null && button.enabled && !panel.holds(check))
                     panel.press(button);
@@ -1208,6 +1208,8 @@ Popup {
             return structure !== null && structure.name.toLowerCase() === argument;
         case "space-group":
             return structure !== null && structure.spaceGroup.itNumber === Number(argument);
+        case "magnetic-group":
+            return structure?.magneticGroup.number_bns === argument;
         case "cell-a":
             return structure !== null && near(structure.cell.lengthA, argument);
         case "cell-a-not":
@@ -2072,6 +2074,7 @@ Popup {
                     return qsTr("Click %1 first.").arg(button.text);
                 return control?.collapsible ? qsTr("Expand the highlighted group first.") : qsTr("Click the highlighted control first.");
             }
+        case "magnetic-group":
         case "shown":
         case "hidden":
             {
