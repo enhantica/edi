@@ -65,10 +65,10 @@ background and the scale belong to the loaded data, in the order regions, backgr
    data file for a new experiment) runs its reads in its background job as before (ADR-0110), then stops: the project
    publishes `dataLoadQuestion` and waits with its reads (`ProjectViewModel::finishDataLoad`). The popup
    (`DataLoadOptionsDialog`, built from the app's dialog, check box and text field components as the datasets choice
-   dialog is) shows, under "Check the following essential parameters", the essential values the experiments still lack in one
-   row of the sidebar's own value fields (title above, unit inside on the right, every box a third of the row: one for
-   constant-wavelength neutron data, three for X-ray, three for time of flight; the owner, 2026-12-03), naming the
-   files they are for in a batch, prefilled with the experiment's current value (selected, so typing replaces it) and
+   dialog is) shows first, with no heading, the essential values the experiments still lack in one row of the sidebar's
+   own value fields (title above, unit inside on the right, the boxes sharing the row equally from the check boxes' left
+   edge: one for constant-wavelength neutron data, three for X-ray, three for time of flight; the owner, 2026-12-03),
+   prefilled with the experiment's current value (selected, so typing replaces it) and
    checked against every lacking experiment as the Main tab checks a typed value (`essentialValueRefusal` through
    `check_load_options`: the range, and a wavelength the calculation cannot hold, ADR-0010), then three check boxes,
    each with at most two grey lines, aligned with its label's text, saying what it does and that it is removed,
