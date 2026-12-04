@@ -262,7 +262,7 @@ def test_ci_job_names_state_area_and_platform_and_share_matrices():
             }
             | {f'system durations · {platform}' for platform in ('Linux', 'macOS')}
         )
-        required |= {'crysta', 'Report'}
+        required |= {'crysta', 'motif · Linux', 'Report'}
         require_report(jobs())
         pages = yaml.safe_load((ROOT / '.github/workflows/pages.yml').read_text())
         assert {job.get('name') for job in pages['jobs'].values() if 'name' in job} == {
