@@ -1031,7 +1031,7 @@ QList<edi_app::TagChip> ApplicationInfo::sourceKindTags(const QStringList& kinds
     const Kind known[] = {{"structure", tr("Structures"), QStringLiteral("ed:structure"), "structure"},
                           {"experiment", tr("Experiments"), QStringLiteral("ed:experiment"), "technique"},
                           {"data", tr("Measured data"), QString::fromStdString(edi::category_icon("data")), "neutral"},
-                          {"project", tr("Projects"), QStringLiteral("archive"), "mode"}};
+                          {"project", tr("Projects"), QStringLiteral("ed:project"), "mode"}};
     QList<edi_app::TagChip> tags;
     for (const QString& kind : kinds) {
         for (const Kind& k : known) {

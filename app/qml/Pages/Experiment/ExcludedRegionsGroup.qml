@@ -128,7 +128,7 @@ Column {
             EaComponents.ListViewButton {
                 horizontalAlignment: Text.AlignHCenter
                 objectName: `excludedRegion.remove.${row.index}`
-                fontIcon: "minus-circle"
+                fontIcon: "ed:fit-skipped-or-superseded"
                 ToolTip.text: qsTr("Remove this region")
                 onClicked: group.regions.remove(row.index)
             }

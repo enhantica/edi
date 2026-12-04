@@ -1232,7 +1232,7 @@ Popup {
                         EaComponents.ListViewButton {
                             id: archiveSessionButton
                             objectName: "assistant.session.archive." + sessionRow.index
-                            fontIcon: "ed:project"
+                            fontIcon: "ed:manage-an-archive"
                             horizontalAlignment: Text.AlignHCenter
                             enabled: sessionRow.canArchive && !panel.assistant.canCancel && !panel.assistant.sessionsLoading
                             ToolTip.text: qsTr("Archive session")
