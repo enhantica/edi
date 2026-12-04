@@ -1,0 +1,92 @@
+{
+  "gsas_ii_commit": "46b3d7b541d344f9506848c37b35737b1a87ddac",
+  "pixi_lock_sha256": "933556fb1f1fd63a139a32de31ad593a1e6806d40cff567a8e4900a78675e2c2",
+  "cif_sha256": "9dc7a1d9bb8f1ddb50cc7fd2fa910e50c4cd0bd3f1b2a4b02bd47f196e3f2400",
+  "size_um": 0.12,
+  "microstrain_ppm": 350,
+  "profiles": [
+    {
+      "input": "gsas2_hb2a.instprm",
+      "input_sha256": "ff1f5c0f2f017a918d404d31773d4bbbc571289bd85d1c28fefa4122c4b0f5be",
+      "bank": 1,
+      "x_sha256": "af002a505fd63d1734643070962707c079404a41079949c5e286c87441c02de2",
+      "ycalc_sha256": "42e196fca4181423be643472608146dbfa098cc6a5e709d90bbca8b5d546379b",
+      "points": 4501,
+      "instrument": {
+        "Type": "PNC",
+        "Bank": 1.0,
+        "Lam": 2.4062686168735197,
+        "Zero": -0.009602591470493875,
+        "Polariz.": 0.0,
+        "Azimuth": 0.0,
+        "U": 798.889,
+        "V": -444.367,
+        "W": 242.406,
+        "X": 0.0,
+        "Y": 0.0,
+        "Z": 0.0,
+        "SH/L": 0.09
+      }
+    },
+    {
+      "input": "isishrpd.prm",
+      "input_sha256": "8b7551acaf2c7b1dcd3fed8a328fc8cca27706cc65bfa2d0137fa357ca6f78dc",
+      "bank": 1,
+      "x_sha256": "56c6e5b47d53a5a553fa7a9a9dbe8f7c1193ef0aab6ebd7f4033e775613e85d9",
+      "ycalc_sha256": "0d26860c6b3e72f50fd779b035835628671a899d2bfde93f0900c6c7c04bc6c6",
+      "points": 4999,
+      "instrument": {
+        "Type": "PNT",
+        "fltPath": 95.8918,
+        "2-theta": 168.33,
+        "difC": 48235.19,
+        "difA": 1.72,
+        "difB": 0.0,
+        "Zero": 8.0,
+        "alpha": 0.1272,
+        "beta-0": 0.025998,
+        "beta-1": 0.007945,
+        "beta-q": 0.0,
+        "sig-0": 0.0,
+        "sig-1": 221.2,
+        "sig-2": 0.0,
+        "sig-q": 0.0,
+        "X": 0.0,
+        "Y": 0.0,
+        "Z": 0.0,
+        "Azimuth": 0.0,
+        "Bank": 1
+      }
+    },
+    {
+      "input": "isishrpd.prm",
+      "input_sha256": "8b7551acaf2c7b1dcd3fed8a328fc8cca27706cc65bfa2d0137fa357ca6f78dc",
+      "bank": 2,
+      "x_sha256": "c3ec4ad8ba5230007ccc774d1122c040800f7165861f9dfa61167496a5ed8bf4",
+      "ycalc_sha256": "340a8b89c3a8fe622b63aa05982335370d23a7b9716c4318053cf6b8e3dc6e3e",
+      "points": 4499,
+      "instrument": {
+        "Type": "PNT",
+        "fltPath": 95.866,
+        "2-theta": 90.0,
+        "difC": 34622.11,
+        "difA": 14.96,
+        "difB": 0.0,
+        "Zero": 8.0,
+        "alpha": 0.1272,
+        "beta-0": 0.025998,
+        "beta-1": 0.007945,
+        "beta-q": 0.0,
+        "sig-0": 0.0,
+        "sig-1": 1701.0,
+        "sig-2": 0.0,
+        "sig-q": 0.0,
+        "X": 0.0,
+        "Y": 0.0,
+        "Z": 0.0,
+        "Azimuth": 0.0,
+        "Bank": 1
+      }
+    }
+  ]
+}

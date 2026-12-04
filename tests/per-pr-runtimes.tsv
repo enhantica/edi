@@ -10,10 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-04T13:09:33Z
+# measured_utc = 2026-12-04T19:43:52Z
 #
-# Recorded from: Focused serial lesson 3.2 replay with the Linux Qt host from run 47330299287 (5 measured, 1 declared unmeasured, 2 stale rows dropped)
-# Collected tests: 276054; with a reported duration: 94804
+# Recorded from: edi-gsas-durations.log and edi-native-red-first.log, reached expected-red instrument cases
+# Collected tests: 276082; with a reported duration: 94804
 # Module-scoped fixture costs recorded: 243
 #
 # Breaches are decided PER TIER against the table
@@ -29,12 +29,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 276054
-# inventory_cpp = 17
+# inventory_python = 276061
+# inventory_cpp = 21
 # inventory_measured = 196986
-# inventory_unmeasured = 79085
+# inventory_unmeasured = 79096
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 94146
+# inventory_pr_python = 94153
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -1428,6 +1428,10 @@ UNMEASURED:failed-in-this-run	tests/integration/app/test_web_control_geometry.py
 UNMEASURED:failed-in-this-run	tests/integration/app/test_web_control_geometry.py::test_visual_children_remain_discoverable_without_qobject_parentage
 0.684	tests/integration/cpp/test_assistant_sequence_stage_trace.cpp::Assistant native iterations retain free membership and the weighted stage objective
 0.556	tests/integration/cpp/test_assistant_sequence_stage_trace.cpp::Assistant reduced retry retains the previously accepted scale on the engine boundary
+UNMEASURED:failed-in-this-run	tests/integration/cpp/test_ceria_instrument_transfer.cpp::A loaded instrument supplies the data-load wavelength after reopen
+UNMEASURED:failed-in-this-run	tests/integration/cpp/test_ceria_instrument_transfer.cpp::The Birmingham ceria calibration transfers to the broadened measurement
+UNMEASURED:failed-in-this-run	tests/integration/cpp/test_ceria_instrument_transfer.cpp::The ILL ceria calibration transfers to the broadened measurement
+UNMEASURED:failed-in-this-run	tests/integration/cpp/test_ceria_instrument_transfer.cpp::The ISIS ceria calibration transfers to the broadened measurement
 UNMEASURED:failed-in-this-run	tests/integration/cpp/test_magnetic_candidate_transaction.cpp::An invalid disabled second candidate row refuses the whole transaction
 0.034	tests/integration/cpp/test_magnetic_candidate_transaction.cpp::The candidate transaction accepts three independently valid staged rows
 0.064	tests/integration/cpp/test_magnetic_legacy_editor.cpp::Regression pin preserves type I native and FullProf editor paths
@@ -189092,6 +189096,13 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_installer_identity.py::t
 0.000	tests/integration/py/test_installer_identity.py::test_windows_installation_defaults[AdminTargetDir-@ApplicationsDirX64@/EasyDiffraction]
 0.000	tests/integration/py/test_installer_identity.py::test_windows_installation_defaults[StartMenuDir-EasyDiffraction]
 0.000	tests/integration/py/test_installer_identity.py::test_windows_installation_defaults[TargetDir-@ApplicationsDirUser@/EasyDiffraction]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_resolution.py::test_instprm_export_preserves_gsas_instrument_values[cw]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_resolution.py::test_instprm_export_preserves_gsas_instrument_values[tof-bank-1]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_resolution.py::test_instprm_export_preserves_gsas_instrument_values[tof-bank-2]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_resolution.py::test_instrument_plus_sample_matches_gsas_forward_profile[cw]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_resolution.py::test_instrument_plus_sample_matches_gsas_forward_profile[tof-bank-1]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_resolution.py::test_instrument_plus_sample_matches_gsas_forward_profile[tof-bank-2]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_resolution.py::test_native_reopen_keeps_the_loaded_instrument_locked_until_unlock
 0.000	tests/integration/py/test_ionic_xray_factors.py::test_external_coefficient_snapshot_retains_its_digest
 UNMEASURED:failed-in-this-run	tests/integration/py/test_ionic_xray_factors.py::test_ionic_site_intensity_ratio_matches_published_factors[it1992-Fe3+]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_ionic_xray_factors.py::test_ionic_site_intensity_ratio_matches_published_factors[it1992-O2-]
