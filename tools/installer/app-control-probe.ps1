@@ -98,8 +98,6 @@ exit /b %errorlevel%
 :probe
 setlocal
 set "PATH=%SystemRoot%\System32;%SystemRoot%"
-set QT_QPA_PLATFORM=offscreen
-set QT_QUICK_BACKEND=software
 whoami /all
 whoami | findstr /i /l "\{0}" >nul || exit /b 210
 whoami /groups | findstr /l "S-1-5-32-544" >nul && exit /b 215
@@ -119,13 +117,13 @@ if not "%code%"=="0" exit /b %code%
 if not exist "%target%\bin\EasyDiffraction.exe" exit /b 212
 if not exist "%target%\MaintenanceTool.exe" exit /b 213
 
-"%target%\bin\EasyDiffraction.exe" --testmode "{3}\smoke"
-set code=%errorlevel%
-echo App smoke exit: %code%
-if not "%code%"=="0" exit /b %code%
 "%target%\MaintenanceTool.exe" --default-answer list
 set code=%errorlevel%
 echo Maintenance tool exit: %code%
+if not "%code%"=="0" exit /b %code%
+"%target%\bin\EasyDiffraction.exe" --testmode "{3}\smoke"
+set code=%errorlevel%
+echo App smoke exit: %code%
 exit /b %code%
 '@ -f $user, $root, $name, $output, $mode, $historic | Set-Content -LiteralPath $batch -Encoding Ascii
 
@@ -145,6 +143,23 @@ exit /b %code%
     Copy-Item $probeLog $log
     Get-Content $log | Write-Host
     $process.Refresh()
+    if ($mode -eq 'baseline' -and $process.ExitCode -eq 0) {
+        $target = (Select-String -Path $log -Pattern '^Target: (.+)$').Matches.Groups[1].Value
+        $maintenance = Join-Path $target 'MaintenanceTool.exe'
+        if ((Get-FileHash -LiteralPath $maintenance).Hash -ne '1bb772421859100690f6540256f7b4a4103f851c2d0db92177ca3bb9cad97934') {
+            throw 'The installed maintenance tool differs from the signed release component'
+        }
+        Get-ChildItem -LiteralPath $target -Recurse -File | Where-Object { $_.Extension -in '.dll', '.exe' } |
+            ForEach-Object {
+                $imageSignature = Get-AuthenticodeSignature -LiteralPath $_.FullName
+                [pscustomobject]@{
+                    Path = $_.FullName.Substring($target.Length + 1)
+                    Status = $imageSignature.Status
+                    Publisher = $imageSignature.SignerCertificate.Subject
+                    TimeStamper = $imageSignature.TimeStamperCertificate.Subject
+                }
+            } | Export-Csv -NoTypeInformation (Join-Path $evidence 'installed-signatures.csv')
+    }
     $smoke = Join-Path $output 'smoke\result.json'
     if (Test-Path $smoke) {
         Copy-Item $smoke (Join-Path $evidence "$mode-smoke.json")
