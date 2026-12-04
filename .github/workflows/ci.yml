@@ -535,6 +535,7 @@ jobs:
       - uses: ./.github/actions/crysta-sdk
         with:
           platform: ${{ env.PLATFORM_SDK }}
+          already-ready: 'true'
       - uses: ./.github/actions/edi-native
         with:
           platform: ${{ env.PLATFORM_SDK }}
