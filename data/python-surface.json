@@ -1061,6 +1061,33 @@
      "reason": "C",
      "verdict": "public"
     },
+    "sample_broadening": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "size_coefficients": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "strain_coefficients": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
     "xray_dispersion": {
      "need": {
       "by": "deviation",
@@ -5626,6 +5653,262 @@
      "verdict": "public"
     }
    },
+   "SampleBroadening": {
+    "angle_1": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "angle_2": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "angle_3": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "axial_form": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "axis_h": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "axis_k": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "axis_l": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "ellipsoidal_form": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "length_1": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "length_2": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "length_3": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "parameters": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "shape": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "shape_axis": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "size_mixing": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "size_model": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "size_tau": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "strain_mixing": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "strain_model": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "structure_id": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    }
+   },
+   "SampleBroadeningCollection": {
+    "add": {
+     "need": {
+      "by": "counterpart",
+      "ref": "CategoryCollection.add",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "clear": {
+     "need": {
+      "by": "counterpart",
+      "ref": "CategoryCollection.clear",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "create": {
+     "need": {
+      "by": "counterpart",
+      "ref": "CategoryCollection.create",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "items": {
+     "need": {
+      "by": "counterpart",
+      "ref": "CollectionBase.items",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "keys": {
+     "need": {
+      "by": "counterpart",
+      "ref": "CollectionBase.keys",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "names": {
+     "need": {
+      "by": "counterpart",
+      "ref": "CollectionBase.names",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "remove": {
+     "need": {
+      "by": "counterpart",
+      "ref": "CollectionBase.remove",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "values": {
+     "need": {
+      "by": "counterpart",
+      "ref": "CollectionBase.values",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    }
+   },
    "SampleFormEnum": {
     "POWDER": {
      "need": {
@@ -5913,6 +6196,118 @@
      "verdict": "public"
     }
    },
+   "SizeCoefficient": {
+    "id": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "label": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "parameters": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "structure_id": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "value": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    }
+   },
+   "SizeCoefficientCollection": {
+    "add": {
+     "need": {
+      "by": "counterpart",
+      "ref": "CategoryCollection.add",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "clear": {
+     "need": {
+      "by": "counterpart",
+      "ref": "CategoryCollection.clear",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "items": {
+     "need": {
+      "by": "counterpart",
+      "ref": "CollectionBase.items",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "keys": {
+     "need": {
+      "by": "counterpart",
+      "ref": "CollectionBase.keys",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "names": {
+     "need": {
+      "by": "counterpart",
+      "ref": "CollectionBase.names",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "remove": {
+     "need": {
+      "by": "counterpart",
+      "ref": "CollectionBase.remove",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "values": {
+     "need": {
+      "by": "counterpart",
+      "ref": "CollectionBase.values",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    }
+   },
    "SpaceGroup": {
     "coord_system_code": {
      "need": {
@@ -5985,6 +6380,118 @@
      "need": {
       "by": "deviation",
       "ref": "D98",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    }
+   },
+   "StrainCoefficient": {
+    "id": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "label": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "parameters": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "structure_id": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "value": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    }
+   },
+   "StrainCoefficientCollection": {
+    "add": {
+     "need": {
+      "by": "counterpart",
+      "ref": "CategoryCollection.add",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "clear": {
+     "need": {
+      "by": "counterpart",
+      "ref": "CategoryCollection.clear",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "items": {
+     "need": {
+      "by": "counterpart",
+      "ref": "CollectionBase.items",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "keys": {
+     "need": {
+      "by": "counterpart",
+      "ref": "CollectionBase.keys",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "names": {
+     "need": {
+      "by": "counterpart",
+      "ref": "CollectionBase.names",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "remove": {
+     "need": {
+      "by": "counterpart",
+      "ref": "CollectionBase.remove",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "values": {
+     "need": {
+      "by": "counterpart",
+      "ref": "CollectionBase.values",
       "verdict": "keep"
      },
      "reason": "C",
@@ -7696,6 +8203,24 @@
     "reason": "C",
     "verdict": "public"
    },
+   "SampleBroadening": {
+    "need": {
+     "by": "deviation",
+     "ref": "D104",
+     "verdict": "keep"
+    },
+    "reason": "C",
+    "verdict": "public"
+   },
+   "SampleBroadeningCollection": {
+    "need": {
+     "by": "deviation",
+     "ref": "D104",
+     "verdict": "keep"
+    },
+    "reason": "C",
+    "verdict": "public"
+   },
    "SampleFormEnum": {
     "need": {
      "by": "counterpart",
@@ -7777,6 +8302,24 @@
     "reason": "C",
     "verdict": "public"
    },
+   "SizeCoefficient": {
+    "need": {
+     "by": "deviation",
+     "ref": "D104",
+     "verdict": "keep"
+    },
+    "reason": "C",
+    "verdict": "public"
+   },
+   "SizeCoefficientCollection": {
+    "need": {
+     "by": "deviation",
+     "ref": "D104",
+     "verdict": "keep"
+    },
+    "reason": "C",
+    "verdict": "public"
+   },
    "SpaceGroup": {
     "need": {
      "by": "counterpart",
@@ -7799,6 +8342,24 @@
     "need": {
      "by": "deviation",
      "ref": "D98",
+     "verdict": "keep"
+    },
+    "reason": "C",
+    "verdict": "public"
+   },
+   "StrainCoefficient": {
+    "need": {
+     "by": "deviation",
+     "ref": "D104",
+     "verdict": "keep"
+    },
+    "reason": "C",
+    "verdict": "public"
+   },
+   "StrainCoefficientCollection": {
+    "need": {
+     "by": "deviation",
+     "ref": "D104",
      "verdict": "keep"
     },
     "reason": "C",
@@ -8342,6 +8903,9 @@
     "refln",
     "reflns_absences",
     "reflns_merge",
+    "sample_broadening",
+    "size_coefficients",
+    "strain_coefficients",
     "xray_dispersion",
     "xray_form_factor"
    ]
@@ -9150,6 +9714,44 @@
     "to_json"
    ]
   },
+  "SampleBroadening": {
+   "kind": "class",
+   "members": [
+    "angle_1",
+    "angle_2",
+    "angle_3",
+    "axial_form",
+    "axis_h",
+    "axis_k",
+    "axis_l",
+    "ellipsoidal_form",
+    "length_1",
+    "length_2",
+    "length_3",
+    "parameters",
+    "shape",
+    "shape_axis",
+    "size_mixing",
+    "size_model",
+    "size_tau",
+    "strain_mixing",
+    "strain_model",
+    "structure_id"
+   ]
+  },
+  "SampleBroadeningCollection": {
+   "kind": "class",
+   "members": [
+    "add",
+    "clear",
+    "create",
+    "items",
+    "keys",
+    "names",
+    "remove",
+    "values"
+   ]
+  },
   "SampleFormEnum": {
    "kind": "enum",
    "members": [
@@ -9226,6 +9828,28 @@
     "Warning"
    ]
   },
+  "SizeCoefficient": {
+   "kind": "class",
+   "members": [
+    "id",
+    "label",
+    "parameters",
+    "structure_id",
+    "value"
+   ]
+  },
+  "SizeCoefficientCollection": {
+   "kind": "class",
+   "members": [
+    "add",
+    "clear",
+    "items",
+    "keys",
+    "names",
+    "remove",
+    "values"
+   ]
+  },
   "SpaceGroup": {
    "kind": "class",
    "members": [
@@ -9247,6 +9871,28 @@
     "azimuth",
     "modulus",
     "polar"
+   ]
+  },
+  "StrainCoefficient": {
+   "kind": "class",
+   "members": [
+    "id",
+    "label",
+    "parameters",
+    "structure_id",
+    "value"
+   ]
+  },
+  "StrainCoefficientCollection": {
+   "kind": "class",
+   "members": [
+    "add",
+    "clear",
+    "items",
+    "keys",
+    "names",
+    "remove",
+    "values"
    ]
   },
   "Structure": {
