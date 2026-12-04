@@ -24,6 +24,7 @@ Item {
     // "line" a horizontal line `width` pixels thick, "dash" two dashes of one, "tick" a vertical one. A `rich`
     // piece's text is styled text (coloured spans in one label, spaced as the text itself).
     property var segments: []
+    property bool iconsOnly: false
     property real pixelSize: EaStyle.Sizes.fontPixelSize
     property color textColor: EaStyle.Colors.themeForeground
     property real spacing: pixelSize * 0.5
@@ -56,6 +57,7 @@ Item {
     }
     // The whole line uncut, which a table fits its column to.
     readonly property real fullWidth: built >= 0 && elidedIndex >= 0 && elidedIndex < pieces.count && pieces.itemAt(elidedIndex) ? otherWidth + pieces.itemAt(elidedIndex).implicitWidth : row.implicitWidth
+    readonly property real leadingIconWidth: built >= 0 && segments[0]?.icon !== undefined ? pieces.itemAt(0)?.implicitWidth ?? 0 : 0
     // The piece that gives way when the line is too long.
     readonly property int elidedIndex: ApplicationInfo.iconElidedIndex()
     // A piece's width uncut. otherWidth sums these, never the pieces' `width`, so the elided piece's cut cannot feed
@@ -127,7 +129,7 @@ Item {
                 // A text not cut keeps its own width (undefined resets it to the implicit width), so a piece changed
                 // in place never reads its own layout while it is laid out again.
                 width: elided ? Math.max(0, Math.min(implicitWidth, line.maximumWidth - line.otherWidth + line.dropped.width)) : line.fixedWidth(modelData)
-                visible: !(isIcon && index < line.dropped.count)
+                visible: isIcon ? index >= line.dropped.count : !line.iconsOnly
                 elide: elided ? line.elide : Text.ElideNone
                 // Rich text (Rwp's subscript, a factor's superscript) is never elided by Qt: the cut piece is clipped
                 // to its width, so it never draws over the pieces beside it (the owner, 2026-11-22).
