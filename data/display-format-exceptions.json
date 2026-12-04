@@ -423,11 +423,6 @@
    "reason": "a view toggle tooltip, an app-only setting (I1)"
   },
   {
-   "file": "app/qml/Components/StructureToolbar.qml",
-   "literal": "Cell",
-   "reason": "a view toggle tooltip, an app-only setting (I1)"
-  },
-  {
    "file": "app/qml/Main.qml",
    "literal": "Project",
    "reason": "a page name (edi ADR-0017), not the _metadata category"
@@ -501,11 +496,6 @@
    "file": "data/report/report.js",
    "literal": "Bonds",
    "reason": "the exported structure view's toggle for its bonds, a view setting, not the bond category"
-  },
-  {
-   "file": "data/report/report.js",
-   "literal": "Cell",
-   "reason": "the exported structure view's toggle for its unit-cell box, a view setting, not the cell category"
   },
   {
    "file": "lib/src/bindings.cpp",
