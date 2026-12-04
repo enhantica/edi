@@ -187,7 +187,7 @@ EaComponents.MainContent {
             id: structureTab
 
             objectName: "mainArea.tab.structure"
-            fontIcon: "cube"
+            fontIcon: "ed:structure"
             iconOnly: view.tabsIconOnly
 
             text: qsTr("Structure")
@@ -197,7 +197,7 @@ EaComponents.MainContent {
         },
         IconTabButton {
             objectName: "mainArea.tab.pattern"
-            fontIcon: "chart-area"
+            fontIcon: "ed:pattern"
             iconOnly: view.tabsIconOnly
             text: qsTr("Pattern")
             visible: view.listed("pattern")
@@ -208,7 +208,7 @@ EaComponents.MainContent {
         // owner, 2026-11-16): enabled once the shown experiment has both.
         IconTabButton {
             objectName: "mainArea.tab.measCalc"
-            fontIcon: "braille"
+            fontIcon: "ed:meas-vs-calc"
             iconOnly: view.tabsIconOnly
             text: qsTr("Meas vs calc")
             visible: view.listed("meascalc")
@@ -218,7 +218,7 @@ EaComponents.MainContent {
         // The last fit's parameter correlations for the shown experiment.
         IconTabButton {
             objectName: "mainArea.tab.correlations"
-            fontIcon: "th"
+            fontIcon: "ed:correlations-lower"
             iconOnly: view.tabsIconOnly
             text: qsTr("Correlations")
             visible: view.listed("correlations")
@@ -228,7 +228,7 @@ EaComponents.MainContent {
         // A scan's or a joint fit's patterns, stacked and as a map (edi ADR-0041): only with several datasets.
         IconTabButton {
             objectName: "mainArea.tab.stacked"
-            fontIcon: "grip-lines"
+            fontIcon: "ed:stacked"
             iconOnly: view.tabsIconOnly
             text: qsTr("Stacked")
             visible: view.listed("stacked")
@@ -236,7 +236,7 @@ EaComponents.MainContent {
         },
         IconTabButton {
             objectName: "mainArea.tab.map"
-            fontIcon: "th-large"
+            fontIcon: "ed:map"
             iconOnly: view.tabsIconOnly
             text: qsTr("Map")
             visible: view.listed("map")
@@ -245,7 +245,7 @@ EaComponents.MainContent {
         // A fitted parameter across a scan's datasets (edi ADR-0017 §19), in a scan project (edi ADR-0046).
         IconTabButton {
             objectName: "mainArea.tab.evolution"
-            fontIcon: "chart-line"
+            fontIcon: "ed:evolution"
             iconOnly: view.tabsIconOnly
             text: qsTr("Evolution")
             visible: view.listed("evolution")
@@ -433,7 +433,6 @@ EaComponents.MainContent {
 
         visible: blocks !== null && blocks.count > 0
         areaWidth: view.width
-        tabBarHeight: EaStyle.Sizes.tabBarHeight + (view.shown ? AppState.tutorialSpaceFor("mainTabs") : 0)
         current: view.shown
         // The whole width with the standard padding on every view, the structure view's included; only the controls
         // row below is centred (the owner, 2026-11-17).
@@ -458,7 +457,7 @@ EaComponents.MainContent {
     Binding {
         target: view.children.length > 1 ? view.children[1].anchors : null
         property: "topMargin"
-        value: blockSelector.reservedHeight + (view.shown ? AppState.tutorialSpaceFor("mainTabs") : 0)
+        value: blockSelector.reservedHeight
     }
 
     // Save image for the shown tab, in the main view's bottom-left corner, inset as the toolbar buttons are spaced (the

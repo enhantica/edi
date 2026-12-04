@@ -1,9 +1,9 @@
 ---
-category_glyph: "\uf53f"
+category_glyph: "\ue21b"
 template: gui.html
 ---
 
-# <span class="ed-reference-icon" data-reference-category="structure-view" aria-hidden="true">&#62783;</span> Appearance
+# <span class="ed-reference-icon" data-reference-category="structure-view" aria-hidden="true">&#57883;</span> Appearance
 
 <!-- group-tags -->
 <p class="ed-group-tags"><a class="ed-tag ed-tag--technique" data-ed-tag="sampleForm" data-ed-token="powder" href="../../user-guide/glossary/#powder-diffraction" title="Powder diffraction">pd</a> <a class="ed-tag ed-tag--neutral" data-ed-tag="sampleForm" data-ed-token="single crystal" href="../../user-guide/glossary/#single-crystal-diffraction" title="Single-crystal diffraction">sc</a> <a class="ed-tag ed-tag--neutral" data-ed-tag="beamMode" data-ed-token="constant wavelength" href="../../user-guide/glossary/#constant-wavelength" title="Constant wavelength">cwl</a> <a class="ed-tag ed-tag--technique" data-ed-tag="beamMode" data-ed-token="time-of-flight" href="../../user-guide/glossary/#time-of-flight" title="Time of flight">tof</a> <a class="ed-tag ed-tag--technique" data-ed-tag="probe" data-ed-token="neutron" href="../../user-guide/glossary/#neutron-diffraction" title="Neutron diffraction">neut</a> <a class="ed-tag ed-tag--neutral" data-ed-tag="probe" data-ed-token="x-ray" href="../../user-guide/glossary/#x-ray-diffraction" title="X-ray diffraction">xray</a></p>
@@ -11,7 +11,7 @@ template: gui.html
 
 ## Change the appearance
 
-On **Structure → Extra**, expand **Appearance**. Its switches show or hide labels, bonds, polyhedra, the cell, magnetic moments and axes, as the structure view's toolbar buttons do. Choose how atom sizes are drawn, also in the toolbar's **Atom view** box, adjust the display scale or use displacement ellipsoids. For ellipsoids, set the probability level.
+On **Structure → Settings**, expand **Appearance**. Its switches show or hide labels, bonds, polyhedra, the cell, magnetic moments and axes. Choose how atom sizes are drawn, also in the toolbar's **Atom view** box, adjust the display scale or use displacement ellipsoids. For ellipsoids, set the probability level.
 
 These controls change the picture. Edit the scientific model in [Space group](space-group.md), [Cell](cell.md#enter-the-unit-cell), [Atom sites](atom-sites.md) and [Atomic displacement](atomic-displacement.md). [Scattering lengths](scattering-lengths.md) and [experiment links](../experiment/linked-structures.md) have their own controls.
 

@@ -104,7 +104,7 @@ endif()
 configure_file(src/app_build_info.hpp.in ${CMAKE_CURRENT_BINARY_DIR}/app_build_info.hpp @ONLY)
 
 # Singletons are marked before the module is declared: qt_add_qml_module reads the property then.
-set_source_files_properties(qml/Globals/AppState.qml qml/Globals/DialogFolders.qml qml/Globals/FactorText.qml qml/Globals/FieldTitles.qml qml/Globals/FitOutcomes.qml qml/Globals/NumberText.qml qml/Globals/ParameterNames.qml
+set_source_files_properties(qml/Globals/AppState.qml qml/Globals/DialogFolders.qml qml/Globals/FactorText.qml qml/Globals/FieldTitles.qml qml/Globals/FitOutcomes.qml qml/Globals/IrrepLabels.qml qml/Globals/NumberText.qml qml/Globals/ParameterNames.qml
                             qml/Globals/Preferences.qml qml/Globals/RecentProjects.qml qml/Globals/SideBarGroups.qml qml/Globals/TypedInput.qml
                             qml/Style/AppColors.qml qml/Style/AppSizes.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 # Keep the browser scripts as QML resources imported explicitly by path.
@@ -124,6 +124,7 @@ qt_add_qml_module(edi_app_module
         src/assistant_message_presentation.hpp
         src/assistant_step_folds.hpp
         src/assistant_values.hpp
+        src/data_load_values.hpp
         src/magnetic_values.hpp
         src/assistant_panel_presentation.hpp
         src/assistant_data.hpp
@@ -223,6 +224,7 @@ qt_add_qml_module(edi_app_module
         qml/Components/InfoDialog.qml
         qml/Components/TagChip.qml
         qml/Components/TagRowsWidth.qml
+        qml/Components/DataLoadOptionsDialog.qml
         qml/Components/FeedbackDialog.qml
         qml/Components/EmptyStateLabel.qml
         qml/Components/DataTable.qml
@@ -308,6 +310,7 @@ qt_add_qml_module(edi_app_module
         qml/Globals/FactorText.qml
         qml/Globals/FieldTitles.qml
         qml/Globals/FitOutcomes.qml
+        qml/Globals/IrrepLabels.qml
         qml/Globals/DialogFolders.qml
         qml/Globals/NumberText.qml
         qml/Globals/ParameterNames.qml
@@ -384,6 +387,7 @@ qt_add_qml_module(edi_app_module
         qml/Pages/Structure/ParentSpaceGroupGroup.qml
         qml/Pages/Structure/PolyhedraGroup.qml
         qml/Pages/Structure/PropagationVectorsGroup.qml
+        qml/Pages/Structure/SymmetryModesGroup.qml
         qml/Pages/Structure/AtomSitesGroup.qml
         qml/Pages/Structure/CellGroup.qml
         qml/Pages/Structure/GeomGroup.qml
@@ -670,7 +674,8 @@ set_target_properties(edi_app_ui_compare PROPERTIES WIN32_EXECUTABLE FALSE MACOS
 # lane's; a glob keeps the two lanes off one file. Never linked into edi_app.
 file(GLOB EDI_APP_TEST_SUPPORT CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/tests/unit/app/test_*.cpp)
 # The implementation's own support for its visible cases in tests/fixtures/app_cases (`edi_app_tests -input tests/fixtures/app_cases`).
-list(APPEND EDI_APP_TEST_SUPPORT ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_drop_events.cpp)
+list(APPEND EDI_APP_TEST_SUPPORT ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_drop_events.cpp
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_files.cpp)
 # The runner prints the commit it was built from (`<sha>-dirty` when tracked files differed), so the latency
 # bank attributes the frame times it prints to a revision; regenerated on every build, as lib's.
 set(EDI_APP_BUILD_COMMIT_CPP "${CMAKE_BINARY_DIR}/edi_app_build_commit.cpp")

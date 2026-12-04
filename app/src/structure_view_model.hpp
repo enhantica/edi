@@ -361,6 +361,38 @@ class PropagationVectorListModel : public RowTableModel {
 };
 
 // The structure's custom neutron scattering lengths.
+// The structure's magnetic symmetry modes (edi ADR-0078, 2026-11-30): one row per mode of its group, the amplitude
+// derived from the current moments by crysta on every publish. Read-only; crysta's reason when it computes none.
+// The symmetry modes grouped by irrep (the owner, 2026-11-30): an irrep row (kind "irrep") with the direction and
+// the total amplitude of its modes, then its modes (kind "mode") with the short name, type, site and amplitude. An
+// amplitude edit writes the moments the new amplitudes give through the basis; the moments own the value.
+class SymmetryModeListModel : public RowTableModel {
+    Q_OBJECT
+    QML_ELEMENT
+    QML_UNCREATABLE("Belongs to a structure")
+    Q_PROPERTY(QString refusal READ refusal NOTIFY refusalChanged)
+    Q_PROPERTY(int modeCount READ modeCount NOTIFY modeCountChanged)
+
+   public:
+    SymmetryModeListModel(edi::Structure& structure, ProjectEditor& editor, QObject* parent);
+    void sync();
+    QString refusal() const { return refusal_; }
+    int modeCount() const { return static_cast<int>(modes_.size()); }
+    // Set one mode's amplitude (a "mode" row): the moments of every site follow through the basis, in one edit.
+    // Returns why it was refused, or an empty text.
+    Q_INVOKABLE QString setAmplitude(int row, double value);
+
+   signals:
+    void refusalChanged();
+    void modeCountChanged();
+
+   private:
+    edi::Structure& structure_;
+    ProjectEditor& editor_;
+    std::vector<edi::SymmetryModeRow> modes_;
+    QString refusal_;
+};
+
 class ScatteringLengthListModel : public RowTableModel {
     Q_OBJECT
     QML_ELEMENT
@@ -400,6 +432,7 @@ class StructureViewModel : public QObject {
     Q_PROPERTY(edi_app::AtomSiteMomentListModel* atomSiteMoments READ atomSiteMoments CONSTANT)
     Q_PROPERTY(edi_app::MagneticFormFactorListModel* magneticFormFactors READ magneticFormFactors CONSTANT)
     Q_PROPERTY(edi_app::PropagationVectorListModel* propagationVectors READ propagationVectors CONSTANT)
+    Q_PROPERTY(edi_app::SymmetryModeListModel* symmetryModes READ symmetryModes CONSTANT)
     Q_PROPERTY(edi_app::ScatteringLengthListModel* scatteringLengths READ scatteringLengths CONSTANT)
     Q_PROPERTY(edi_app::CategoryListModel* categories READ categories CONSTANT)
     Q_PROPERTY(edi_app::BlockText* text READ text CONSTANT)
@@ -458,6 +491,7 @@ class StructureViewModel : public QObject {
     AtomSiteMomentListModel* atomSiteMoments() const { return atom_site_moments_; }
     MagneticFormFactorListModel* magneticFormFactors() const { return magnetic_form_factors_; }
     PropagationVectorListModel* propagationVectors() const { return propagation_vectors_; }
+    SymmetryModeListModel* symmetryModes() const { return symmetry_modes_; }
     ScatteringLengthListModel* scatteringLengths() const { return scattering_lengths_; }
     CategoryListModel* categories() const { return categories_; }
     BlockText* text() const { return text_; }
@@ -546,6 +580,7 @@ class StructureViewModel : public QObject {
     AtomSiteMomentListModel* atom_site_moments_;
     MagneticFormFactorListModel* magnetic_form_factors_;
     PropagationVectorListModel* propagation_vectors_;
+    SymmetryModeListModel* symmetry_modes_;
     ScatteringLengthListModel* scattering_lengths_;
     CategoryListModel* categories_;
     BlockText* text_;

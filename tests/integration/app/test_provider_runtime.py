@@ -25,8 +25,6 @@ BUILTIN_TOOLS = {
     'agent',
     'bash',
     'edit',
-    'github-mcp-server-web_search',
-    'github-web_search',
     'glob',
     'grep',
     'powershell',
@@ -244,29 +242,20 @@ def check_instructions(instructions, provider, tool_names):
     instructions = re.sub(r'https?://[^\s)>]+', '', instructions)
     tokens = set(re.findall(r'[\w-]+', instructions))
     qualified = set(re.findall(r'(?<![\w-])(?:mcp__\w+?__|edi[-/])\w+', instructions))
-    explicit_tools = {
-        quoted or described
-        for quoted, described in re.findall(r'`([\w-]+)`|\b([\w-]+) tool\b', instructions)
-    }
+    explicit_tools = set(re.findall(r'`([\w-]+)`|\b([\w-]+) tool\b', instructions))
     assert f'{prefix}request_user_input' in tokens, (
         'The instructions must name the actual question card tool for this provider'
     )
     assert qualified <= {prefix + name for name in tool_names}, (
         'Every qualified tool reference in runtime instructions must resolve in its MCP catalogue'
     )
-    assert 'research' in tool_names and f'{prefix}research' in explicit_tools, (
-        'The instructions must name the catalogued research tool with its provider spelling'
-    )
-    # "Research" can describe a task. Only tool references need the provider spelling.
-    unavailable = sorted(
-        (tokens & ((tool_names - {'research'}) | CODEX_ONLY_TOOLS))
-        | (explicit_tools & {'research'})
-    )
+    named_tools = {quoted or described for quoted, described in explicit_tools}
+    unavailable = sorted((named_tools & tool_names) | (tokens & CODEX_ONLY_TOOLS))
     assert not unavailable, (
         f'Runtime instructions must omit bare edi names and ChatGPT-only tools: {unavailable}'
     )
     assert not (BUILTIN_TOOLS - WEB_TOOLS[provider]).intersection(
-        name.lower() for name in explicit_tools
+        (quoted or described).lower() for quoted, described in explicit_tools
     ), 'The instructions must omit every built-in outside the provider web-read allowlist'
     assert 'cannot search the web or open web pages' not in instructions, (
         'The session guidance must permit the documented read-only web capabilities'
@@ -297,6 +286,98 @@ def probe_tool_catalogue(tmp_path, provider):
         'Every MCP connection must expose the same approved edi tool catalogue'
     )
     return rows, turns, catalogues
+
+
+@pytest.mark.skipif(os.name == 'nt', reason='The offline CLI fixture is a shell script')
+def test_copilot_shows_edi_tool_reply_after_account_readback(tmp_path):
+    rows, turns, catalogues = probe_tool_catalogue(tmp_path, 'copilot')
+    for turn in turns:
+        argv = turn['argv']
+        assert {'--no-auto-update', '--available-tools'} <= set(argv), (
+            'Copilot must disable updates and expose an explicit closed tool list'
+        )
+        assert not {'--allow-all', '--yolo'}.intersection(argv), (
+            'Copilot must never be started with a blanket permission grant'
+        )
+        allowed = {argv[index + 1] for index, arg in enumerate(argv[:-1]) if arg == '--allow-tool'}
+        available = set(argv[argv.index('--available-tools') + 1].split(','))
+        assert 'web_fetch' in available, (
+            'ADR-0124 Copilot offers read-only web fetch pending qualification of GitHub search'
+        )
+        assert '--disable-builtin-mcps' in argv, (
+            'Unqualified built-in MCP servers stay disabled on the Copilot conversation route'
+        )
+        assert allowed == {'skill', 'edi', 'web_fetch'}, (
+            'Copilot pre-allows exactly edi, skills and the qualified read-only web fetch'
+        )
+        assert turn['gh_config_empty'], 'Copilot must not see an inherited gh login'
+        assert any(
+            available == {'skill', 'web_fetch', *(f'edi-{name}' for name in names)}
+            for names in catalogues
+        ), 'Copilot must keep shell, file, agent and unrelated MCP tools out of the allowlist'
+    capabilities = [row['capabilities'] for row in rows if row['event'] == 'acp-client']
+    assert capabilities and all(
+        not capability.get('fs') and not capability.get('terminal') for capability in capabilities
+    ), 'ACP must not offer file access or a terminal to Copilot'
+    opens = [row for row in rows if row['event'] == 'copilot-session-open']
+    bridges = [row for row in rows if row['event'] == 'mcp-tools']
+    sessions = [row['session'] for row in opens]
+    assert len(set(sessions)) == len(sessions) >= 2, (
+        'Copilot must open a distinct conversation session after its initial account probe'
+    )
+    assert [row['session'] for row in bridges] == sessions and len({
+        row['bridge_pid'] for row in bridges
+    }) == len(sessions), 'Every Copilot session must initialize exactly one edi tool-server bridge'
+    for opened in opens:
+        assert not opened['inherited_skills'], (
+            'Copilot project discovery must not load a second copy of any bundled skill'
+        )
+    (prompt,) = [row for row in rows if row['event'] == 'prompt']
+    assert prompt['session'] in sessions[1:], (
+        'The user prompt must use its own ACP session and edi tool connection'
+    )
+    commands = [
+        row['text']
+        for row in rows[: rows.index(prompt)]
+        if row['event'] == 'account-command' and row['session'] == prompt['session']
+    ]
+    assert commands == ['/user switch selected-user', '/user show'], (
+        'Copilot must switch to and read back the selected login in the conversation session'
+    )
+    (identity,) = [
+        row
+        for row in rows[: rows.index(prompt)]
+        if row['event'] == 'copilot-identity' and row['session'] == prompt['session']
+    ]
+    assert (
+        identity['login'] == prompt['identity'] == 'selected-user'
+        and identity['host'] == 'github.com'
+    ), 'The selected login and host must be confirmed in the same session before user input'
+    assert [row['session'] for row in rows if row['event'] == 'mcp-reply'] == [
+        prompt['session']
+    ], 'The user conversation must execute the selected-file read through its own bridge'
+    require_selected_file_reply(rows)
+    check_skill_copies(turns, 'copilot', set(catalogues[0]))
+
+
+@pytest.mark.skipif(os.name == 'nt', reason='The offline CLI fixture is a shell script')
+@pytest.mark.parametrize('provider', ['claude', 'copilot'])
+def test_runtime_instructions_name_only_tools_the_provider_has(tmp_path, provider):
+    rows, turns, catalogues = probe_tool_catalogue(tmp_path, provider)
+    (prompt,) = [row for row in rows if row['event'] == 'prompt']
+    if provider == 'claude':
+        instructions = [
+            turn['instructions'] for turn in turns if prompt['session'] in turn['argv']
+        ]
+    else:
+        instructions = [
+            row['instructions']
+            for row in rows[: rows.index(prompt)]
+            if row['event'] == 'copilot-session-open' and row['session'] == prompt['session']
+        ]
+    assert instructions, 'The runtime must receive instructions before the user prompt'
+    for text in instructions:
+        check_instructions(text, provider, set(catalogues[0]))
 
 
 @pytest.mark.skipif(os.name == 'nt', reason='The offline CLI fixture is a shell script')

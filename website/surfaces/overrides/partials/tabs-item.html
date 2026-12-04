@@ -12,7 +12,8 @@
     </span>
   {% elif title in config.extra.tab_icons %}
     <span class="ed-interface-icons" aria-hidden="true">
-      {% include ".icons/fa5/" ~ config.extra.tab_icons[title] ~ ".svg" %}
+      {% set icon = config.extra.tab_icons[title] %}
+      {% include ".icons/" ~ (icon if "/" in icon else "fa5/" ~ icon) ~ ".svg" %}
     </span>
   {% endif %}
   {{ title }}

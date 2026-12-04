@@ -30,7 +30,7 @@ Row {
 
         anchors.verticalCenter: parent.verticalCenter
         frameHeight: Math.round(EaStyle.Sizes.toolButtonHeight * 0.75)
-        iconPixelSize: AppSizes.unit * 0.9375
+        smallIcon: true
         dropsWord: true
         showWord: false
         outlined: controls.round
@@ -46,7 +46,7 @@ Row {
         objectName: controls.introducing ? "tutorial.close" : controls.ending ? "tutorial.discard" : `${controls.namePrefix}.stop`
         shown: controls.stopShown
         clickable: true
-        keyIcon: "times"
+        keyIcon: "ed:close"
         ToolTip.text: controls.stopTip
         Accessible.name: controls.ending ? qsTr("Close tutorial") : qsTr("Stop")
         onClicked: controls.tutorial.stop()
@@ -55,7 +55,7 @@ Row {
         objectName: `${controls.namePrefix}.back`
         shown: true
         clickable: controls.canGoBack
-        keyIcon: "chevron-left"
+        keyIcon: "ed:back"
         ToolTip.text: qsTr("Previous step (Left arrow)")
         Accessible.name: qsTr("Back")
         onClicked: controls.tutorial.back()
@@ -64,7 +64,7 @@ Row {
         objectName: controls.introducing ? "tutorial.start" : controls.ending ? "tutorial.keep" : `${controls.namePrefix}.next`
         shown: true
         clickable: controls.canGoOn || controls.ending
-        keyIcon: controls.ending ? "check" : "chevron-right"
+        keyIcon: controls.ending ? "ed:files-whose-fit-converged" : "ed:continue"
         ToolTip.text: controls.nextTip
         Accessible.name: controls.ending ? qsTr("Keep working") : qsTr("Next")
         onClicked: controls.ending ? controls.tutorial.keepWorking() : controls.tutorial.forward()

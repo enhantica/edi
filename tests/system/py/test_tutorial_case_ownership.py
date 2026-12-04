@@ -1,4 +1,4 @@
-"""Only the auxiliary tour and case-owned lessons remain; simulation construction is retained."""
+"""The app lists the learning path and retains manual model construction."""
 
 import json
 import os
@@ -11,11 +11,13 @@ import pytest
 
 from tests.fixtures.tutorial_cases.contract import cases_for
 from tests.fixtures.tutorial_cases.manual_simulation import model_errors
+from tests.fixtures.tutorial_cases.update_builtin_inventory import TOURS, learning_path
 
 ROOT = Path(__file__).resolve().parents[3]
 SOURCE = Path(os.environ.get('EDI_TUTORIAL_SOURCE_ROOT', ROOT))
 SIMULATION = 'pd-neut-cwl_lbco_simulation'
-RETIRED = {'simulation', 'fitting'}
+MANUAL_LESSON = 'lesson-2.1'
+RETIRED = {'simulation', 'fitting', *cases_for('app')}
 
 
 def scripts():
@@ -23,10 +25,10 @@ def scripts():
 
 
 def test_builtin_catalogue_is_exactly_the_tour_and_one_lesson_per_app_case():
-    expected = ['interface', *cases_for('app')]
+    expected = [*TOURS, *learning_path(SOURCE)]
     actual = [entry['id'] for entry in scripts()]
     assert Counter(actual) == Counter(expected), (
-        'The Tutorials list has exactly the Interface tour and one lesson per app case, '
+        'The Tutorials list has exactly the three tours and one entry per authored lesson, '
         'with no extra, missing or duplicate tutorial: ' + repr(actual)
     )
 
@@ -55,7 +57,10 @@ def simulation_construction_errors(steps):
         ('space-group', lambda name: name == 'spaceGroup.nameHM'),
         ('cell', lambda name: name.startswith('cell.')),
         ('atom-sites', lambda name: name == 'atomSites.append'),
-        ('new-experiment', lambda name: name == 'experiments.create'),
+        (
+            'experiment-setup',
+            lambda name: name in {'experiments.create', 'experiments.load.experimentWeb'},
+        ),
         (
             'structure-link',
             lambda name: (
@@ -82,10 +87,14 @@ def simulation_construction_errors(steps):
 
 
 def test_lbco_case_teaches_by_hand_simulation_instead_of_opening_its_example():
-    found = [entry for entry in scripts() if entry['id'] == SIMULATION]
-    assert len(found) == 1, 'Exactly one LBCO simulation case carries the construction lesson'
-    errors = simulation_construction_errors(found[0]['steps'])
-    assert not errors, 'The simulation case retains ordered by-hand construction: ' + repr(errors)
+    found = [entry for entry in scripts() if entry['id'] == MANUAL_LESSON]
+    assert len(found) == 1, 'Exactly one numbered lesson carries the LBCO construction exercise'
+    source = SOURCE / 'app/tutorials' / found[0]['tour']
+    steps = [
+        card for section in json.loads(source.read_text())['pages'] for card in section['steps']
+    ]
+    errors = simulation_construction_errors(steps)
+    assert not errors, 'Lesson 2.1 retains ordered by-hand construction: ' + repr(errors)
 
 
 @pytest.mark.parametrize('missing', range(7))

@@ -1,9 +1,9 @@
 ---
-category_glyph: "\uf610"
+category_glyph: "\ue20c"
 template: gui.html
 ---
 
-# <span class="ed-reference-icon" aria-hidden="true">&#62992;</span> Experiments
+# <span class="ed-reference-icon" aria-hidden="true">&#57868;</span> Experiments
 
 <!-- group-tags -->
 <p class="ed-group-tags"><a class="ed-tag ed-tag--technique" data-ed-tag="sampleForm" data-ed-token="powder" href="../../user-guide/glossary/#powder-diffraction" title="Powder diffraction">pd</a> <a class="ed-tag ed-tag--neutral" data-ed-tag="sampleForm" data-ed-token="single crystal" href="../../user-guide/glossary/#single-crystal-diffraction" title="Single-crystal diffraction">sc</a> <a class="ed-tag ed-tag--neutral" data-ed-tag="beamMode" data-ed-token="constant wavelength" href="../../user-guide/glossary/#constant-wavelength" title="Constant wavelength">cwl</a> <a class="ed-tag ed-tag--technique" data-ed-tag="beamMode" data-ed-token="time-of-flight" href="../../user-guide/glossary/#time-of-flight" title="Time of flight">tof</a> <a class="ed-tag ed-tag--technique" data-ed-tag="probe" data-ed-token="neutron" href="../../user-guide/glossary/#neutron-diffraction" title="Neutron diffraction">neut</a> <a class="ed-tag ed-tag--neutral" data-ed-tag="probe" data-ed-token="x-ray" href="../../user-guide/glossary/#x-ray-diffraction" title="X-ray diffraction">xray</a></p>
@@ -19,7 +19,7 @@ Use [experiment types and labels](../../user-guide/glossary.md#experiment-types-
 <div class="gui-viewer" markdown="1">
 
 
-=== "<span class='gui-fa' aria-hidden='true'>&#61587;</span>Load experiment"
+=== ":ed-upload: Load experiment"
 
     <figure class="gui-figure" data-gui-figure>
     <p class="gui-view-description">Import the experiment file, including measured intensities and instrument settings.</p>
@@ -27,7 +27,7 @@ Use [experiment types and labels](../../user-guide/glossary.md#experiment-types-
 
     </figure>
 
-=== "<span class='gui-fa' aria-hidden='true'>&#61525;</span>Create experiment"
+=== ":ed-add-an-item: Create experiment"
 
     <figure class="gui-figure" data-gui-figure>
     <p class="gui-view-description">Add an experiment and choose its measurement type.</p>
@@ -47,7 +47,21 @@ Create or select an experiment first. Open **Load ▾** and choose **From file�
 | Constant wavelength | 2θ in degrees |
 | Time of flight | Time in microseconds |
 
-Check the import message for skipped or adjusted rows. After loading, the measured points define the range and the experiment type is fixed. Instrument, profile, background and exclusions are retained. Use the same **Load ▾ → Measured data → From file…** route to replace the data; **Undo** restores the preceding state.
+Once the file is read, one popup asks only what the file cannot say and offers the automatic starting steps. A
+constant-wavelength experiment that still has the starting wavelength is asked for it, and a time-of-flight experiment
+for its d-to-TOF conversion (DIFC); an experiment that already has the value is not asked. Three check boxes follow,
+each checked: **Automatic excluded regions** lists the low-angle direct-beam region found in a constant-wavelength
+powder pattern as an editable suggestion, **Automatic background** sets the background to automatic estimation and
+estimates it from the data outside the excluded regions, and **Automatic scale** brings the calculated pattern to the
+data's level. A checked step computes its result for the new data in place of what the experiment had for earlier data;
+unchecking it keeps the existing values. **OK** loads the data and applies the checked steps as one
+step, so **Undo** restores the experiment as it was; **Cancel** loads nothing. The popup can be skipped for loads that
+ask no value with **Preferences → Projects → Loading measured data: Apply the defaults**.
+
+Check the import message for skipped or adjusted rows and for what the automatic steps did. After loading, the measured
+points define the range and the experiment type is fixed. Instrument, profile, background and exclusions are retained
+unless a checked step replaced them. Use the same **Load ▾ → Measured data → From file…** route to replace the data;
+**Undo** restores the preceding state.
 
 <!-- gui-guide:load-a-powder-pattern -->
 <div class="gui-viewer" markdown="1">

@@ -91,6 +91,10 @@ LetterSource letter_source(const Structure& structure);
 // the exact family, k, the moment ties, the anisotropic refusal, the metric). Throws
 // std::invalid_argument naming what refuses; changes nothing.
 void check_magnetic_acceptance(const Structure& structure);
+// Checks a read structure's symmetry-mode family once against the file's moments, as crysta's read
+// does, and records the verdict: an accepted family is the mode basis from then on. Returns why a
+// refused family was refused.
+std::optional<std::string> check_mode_family(Structure& structure);
 
 // The moments as crysta's load completes them (its acceptance rule): each component the site
 // symmetry ties or fixes set from the free ones, and the symmetry form crysta derives; crysta

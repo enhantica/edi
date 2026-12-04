@@ -548,9 +548,53 @@ def test_pull_request_ci_and_verify_execute_the_complete_registry():
     )
 
 
+def assert_cli_shard(step, event, platform):
+    from tools.ci import ci_shard  # noqa: PLC0415 - inspect the actual shard selector
+
+    cadence = {'push': 'push', 'schedule': 'night'}.get(event, 'pr')
+    selected = [
+        row
+        for row in ci_shard.plan(ci_shard.table(), platform, cadence)
+        if active(
+            step,
+            event,
+            outputs={
+                ('build', 'outcome'): 'success',
+                ('shard', 'cli_projects'): str('cli_projects' in row['units']).lower(),
+            },
+            bindings={'runner.os': platform, 'env.APP_PLATFORM': platform},
+        )
+    ]
+    assert len(selected) == 1, (
+        'Each platform executes the complete CLI registry on exactly one shard'
+    )
+
+
+def cli_job_runs(job, runners, jobs, event, route):
+    if 'if' not in job:
+        return True
+    if job['if'] == '${{ !inputs.core_only }}' and all(row[0] == 'self-hosted' for row in runners):
+        return True
+    if job.get('environment') != 'crysta-sdk' or any(row[0] != 'github-hosted' for row in runners):
+        return False
+    states = {'changes': 'success', 'core': 'success', 'crysta-sdk': 'success'}
+    try:
+        return active(job, event, states=states, **route) and all(
+            not active(
+                job,
+                'pull_request',
+                states=states,
+                fork=True,
+                core_only=repair,
+                **ci_route(jobs, 'pull_request', 'main'),
+            )
+            for repair in (False, True)
+        )
+    except AssertionError:
+        return False
+
+
 def assert_registry_wiring(manifest, workflow, *, routes=CI_ROUTES):
-    # : before, string-only dependencies and any one CI invocation sufficed.
-    # After, resolve environment-qualified edges and require every native OS runner.
     runner = 'tools/checks/cli_projects.py'
     for name in ('verify', 'verify-quick', 'verify-full'):
         commands = task_commands(manifest, name)
@@ -563,43 +607,31 @@ def assert_registry_wiring(manifest, workflow, *, routes=CI_ROUTES):
     for event, base in routes:
         route = ci_route(raw, event, base)
         platforms = set()
-        for job in ci_jobs(raw, event, base).values():
+        for key, job in ci_jobs(raw, event, base).items():
             if job.get('continue-on-error') or not job.get('steps'):
                 continue
             runners = self_hosted_runners(job)
-            if 'if' in job:
-                states = {'changes': 'success', 'core': 'success', 'crysta-sdk': 'success'}
-                private = job['if'] == '${{ !inputs.core_only }}' and all(
-                    row[0] == 'self-hosted' for row in runners
-                )
-                trusted = job.get('environment') == 'crysta-sdk' and all(
-                    row[0] == 'github-hosted' for row in runners
-                )
-                if trusted:
-                    try:
-                        trusted = active(job, event, states=states, **route) and all(
-                            not active(
-                                job,
-                                'pull_request',
-                                states=states,
-                                fork=True,
-                                core_only=repair,
-                                **ci_route(raw, 'pull_request', 'main'),
-                            )
-                            for repair in (False, True)
-                        )
-                    except AssertionError:
-                        trusted = False
-                if not (private or trusted):
-                    continue
+            if not cli_job_runs(job, runners, raw, event, route):
+                continue
             for step in job['steps']:
-                if step.get('continue-on-error') or 'if' in step:
+                if step.get('continue-on-error'):
                     continue
-                invoked = re.fullmatch(r'\s*pixi run ([a-z][a-z0-9-]*)\s*', step.get('run', ''))
+                invoked = re.fullmatch(
+                    r'\s*pixi run (?:--skip-deps )?([a-z][a-z0-9-]*)\s*', step.get('run', '')
+                )
                 if invoked and invoked[1] in manifest['tasks']:
                     commands = task_commands(manifest, invoked[1])
-                    if any(runner in item and '--project' not in item for item in commands):
+                    if not any(runner in item and '--project' not in item for item in commands):
+                        continue
+                    if 'if' not in step:
                         platforms.update(row[1] for row in runners)
+                        continue
+                    producer = key.replace('test-', 'build-', 1)
+                    if producer not in raw or not active(raw[producer], event, **route):
+                        continue
+                    for _, platform, _ in runners:
+                        assert_cli_shard(step, event, platform)
+                        platforms.add(platform)
         expected = {'Linux'} if base == 'dev' else {'Linux', 'macOS', 'Windows'}
         assert platforms == expected, (
             'required private or trusted public CI executes the full CLI registry '

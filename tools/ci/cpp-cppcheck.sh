@@ -46,6 +46,11 @@ case "$mode" in
         out=build/static/processed header="part $mode"
         ;;
 esac
+if [ "${RUNNER_OS:-}" = Windows ] && [[ "$mode" == all || "$mode" == capture || "$mode" == 1/* ]]; then
+    prefix="${CONDA_PREFIX:?run this in the cpp-lint pixi environment}"
+    # The Windows package's compiled-in cfg path points to its build machine.
+    cp -R "$prefix/share/Cppcheck/cfg" "$prefix/Library/bin/"
+fi
 report="$out/cppcheck.txt"
 mkdir -p "$out"
 rm -f "$out"/cppcheck-*.log
@@ -65,8 +70,21 @@ check() {
         all | capture | 1/*) ;;
         *) return 0 ;;
     esac
+    local invocation=("${args[@]}")
+    if [[ "$mode" == 1/* && -n "${EDI_STATIC_BASE:-}" ]]; then
+        local selected arg file
+        selected="$(static_checks select "$root" "$2" cppcheck "${args[@]}" | python3 tools/ci/static_scope.py)" || return 1
+        [ -n "$selected" ] || return 0
+        invocation=()
+        for arg in "${args[@]}"; do
+            [[ "$arg" == --file-filter=* ]] || invocation+=("$arg")
+        done
+        while IFS= read -r file; do
+            invocation+=("--file-filter=$file")
+        done <<<"$selected"
+    fi
     log="$out/cppcheck-$call.log"
-    cppcheck "${args[@]}" -j "${EDI_CPPCHECK_JOBS:-4}" 2>&1 | tee "$log" || s=$?
+    cppcheck "${invocation[@]}" -j "${EDI_CPPCHECK_JOBS:-4}" 2>&1 | tee "$log" || s=$?
     static_checks processed "$root" cppcheck "$call" "$2" "$log" "${args[@]}" >>"$report" || return 1
     return "$s"
 }

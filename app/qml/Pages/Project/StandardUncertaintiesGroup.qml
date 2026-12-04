@@ -24,7 +24,7 @@ SideBarGroup {
     onCollapsedChanged: SideBarGroups.setOpen(openKey, !collapsed, group)
     last: SideBarGroups.isLast(group)
     title: Session.categoryTitle("su_format")
-    icon: "ruler-horizontal"
+    icon: "ed:uncertainty"
 
     EaElements.ComboBox {
         id: ruleBox

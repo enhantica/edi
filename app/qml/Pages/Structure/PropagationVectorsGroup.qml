@@ -88,7 +88,7 @@ Column {
             EaComponents.ListViewButton {
                 horizontalAlignment: Text.AlignHCenter
                 objectName: `propagationVector.remove.${row.index}`
-                fontIcon: "minus-circle"
+                fontIcon: "ed:fit-skipped-or-superseded"
                 enabled: group.vectors !== null && group.vectors.count > 1
                 ToolTip.text: qsTr("Remove this vector")
                 onClicked: group.vectors.remove(row.index)
@@ -111,7 +111,7 @@ Column {
     EaElements.SideBarButton {
         objectName: "propagationVectors.append"
         wide: true
-        fontIcon: "plus-circle"
+        fontIcon: "ed:add-an-item"
         text: qsTr("Add vector")
         onClicked: group.vectors.append()
     }

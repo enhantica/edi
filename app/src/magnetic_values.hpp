@@ -194,6 +194,10 @@ struct MagneticNode {
     Q_PROPERTY(QString transform MEMBER transform CONSTANT)
     Q_PROPERTY(QString moments MEMBER moments CONSTANT)
     Q_PROPERTY(QList<int> subgroups MEMBER subgroups CONSTANT)
+    // The irreps whose isotropy subgroup the group is, each with its order-parameter direction, and, for a group
+    // that is none's, the irreps its moments need (crysta's MagneticCandidateNode).
+    Q_PROPERTY(QStringList isotropy MEMBER isotropy CONSTANT)
+    Q_PROPERTY(QStringList needs MEMBER needs CONSTANT)
 
    public:
     QString bns, name;
@@ -205,6 +209,7 @@ struct MagneticNode {
     bool momentAllowed = false;
     QString transform, moments;
     QList<int> subgroups;
+    QStringList isotropy, needs;
     bool operator==(const MagneticNode&) const = default;
 };
 
@@ -220,6 +225,11 @@ struct MagneticGraph {
     Q_PROPERTY(int parentCells MEMBER parentCells CONSTANT)
     Q_PROPERTY(edi_app::MagneticGroupRef parent MEMBER parent CONSTANT)
     Q_PROPERTY(QList<edi_app::MagneticNode> nodes MEMBER nodes CONSTANT)
+    // crysta's reason when the irreps were not computed; empty when they were.
+    Q_PROPERTY(QString isotropyRefusal MEMBER isotropyRefusal CONSTANT)
+    // The k point's letter (`GM`) and the largest real dimension of its irreps (edi's MagneticCandidateGraph).
+    Q_PROPERTY(QString irrepPoint MEMBER irrepPoint CONSTANT)
+    Q_PROPERTY(int irrepDimension MEMBER irrepDimension CONSTANT)
 
    public:
     int graphId = 0;
@@ -229,6 +239,9 @@ struct MagneticGraph {
     int parentCells = 1;
     MagneticGroupRef parent;
     QList<MagneticNode> nodes;
+    QString isotropyRefusal;
+    QString irrepPoint;
+    int irrepDimension = 0;
     bool operator==(const MagneticGraph&) const = default;
 };
 

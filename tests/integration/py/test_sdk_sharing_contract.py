@@ -54,9 +54,10 @@ def current_run_download(action):
     assert (
         wait.get('env', {}).get('GH_TOKEN') == '${{ github.token }}'
         and f'crysta_sdk_wait.py "{selected["name"]}" "{platform}"' in wait.get('run', '')
-        and 'if' not in wait
+        and wait.get('if') == "inputs.already-ready != 'true'"
+        and action['inputs']['already-ready']['default'] == 'false'
         and not wait.get('continue-on-error')
-    ), 'SDK downloads wait for the same run and platform they select'
+    ), 'SDK downloads wait for the same run and platform unless readiness was already proved'
     assert not any('cache' in step.get('uses', '') for step in steps), (
         'A consumer uses its producer artifact rather than cache availability'
     )
@@ -150,15 +151,20 @@ def test_sdk_cold_and_warm_producers_publish_required_artifacts_only_after_succe
         store.index(check) < store.index(action) and action['with']['path'] == '${{ inputs.path }}'
     ), 'Cold and warm SDK publishers check the files delivered by the store action'
     for hit, packed in [('false', True), ('true', False)]:
-        outputs = {('cache', 'cache-hit'): hit}
-        assert active(package, 'workflow_dispatch', outputs=outputs) is packed, (
-            'Only a cold cache requires the SDK packaging step'
-        )
-        assert active(upload, 'workflow_dispatch', outputs=outputs), (
+        outputs = {('cache', 'cache-hit'): hit, ('have', 'sdk'): hit}
+        bindings = {'inputs.diagnostic': False}
+        assert (
+            active(package, 'workflow_dispatch', outputs=outputs, bindings=bindings) is packed
+        ), 'Only a cold cache requires the SDK packaging step'
+        assert active(upload, 'workflow_dispatch', outputs=outputs, bindings=bindings), (
             'A warm producer still exports qualified bytes for its own consumers'
         )
         assert not active(
-            upload, 'workflow_dispatch', outputs=outputs, states={'qualification': 'failure'}
+            upload,
+            'workflow_dispatch',
+            outputs=outputs,
+            bindings=bindings,
+            states={'qualification': 'failure'},
         ), 'A failed qualification cannot publish an SDK artifact'
 
 
@@ -244,6 +250,9 @@ def test_sdk_producer_rejects_missing_empty_changed_and_misdirected_outputs(  # 
         },
         timeout=5,
     )
+    assert result.returncode != 97, (
+        'The source filter must open its fixture lists before checking the SDK output'
+    )
     assert (result.returncode == 0) == (name is None), (
         'The actual producer must reject missing, empty, corrupt or wrong-file '
         f'checksum transport: {platform} {name}'
@@ -293,7 +302,7 @@ def test_sdk_recipe_invalidates_every_local_producer_build_input(tmp_path, chang
 
 def test_sdk_consumers_bind_same_run_artifacts_and_refuse_foreign_transport():
     for filename, routes in (
-        ('installers.yml', {'installers': {'preview-version', 'crysta-sdk'}}),
+        ('installers.yml', {'installers': {'pin', 'preview-version', 'crysta-sdk'}}),
         ('pages.yml', {'docs': {'pin', 'crysta-sdk'}, 'wasm': {'pin', 'crysta-sdk'}}),
         ('coverage.yml', {'coverage': {'pin', 'crysta-sdk'}}),
     ):

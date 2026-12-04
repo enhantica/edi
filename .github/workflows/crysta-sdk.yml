@@ -38,6 +38,7 @@ jobs:
   # On Linux, before any platform runner is asked for: the commit, the recipe, and each platform's SDK found in the
   # cache, which this job hands on itself, so only the platforms without one get a build job.
   resolve:
+    timeout-minutes: 3
     runs-on: ubuntu-24.04
     if: github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))
     environment: crysta-sdk
@@ -180,6 +181,7 @@ jobs:
           if-no-files-found: error
 
   build:
+    timeout-minutes: ${{ matrix.platform == 'osx-arm64' && 297 || matrix.platform == 'win-64' && 115 || 74 }}
     needs: resolve
     name: crysta SDK · ${{ matrix.platform }}
     if: github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && needs.resolve.outputs.build != '[]'
@@ -322,6 +324,7 @@ jobs:
         if: steps.have.outputs.sdk != 'true'
         run: pixi install --manifest-path "$RUNNER_TEMP/crysta/pixi.toml" -e cpp-ci --frozen
       - name: Build, test and pack the SDK
+        timeout-minutes: ${{ matrix.platform == 'win-64' && 75 || matrix.platform == 'osx-arm64' && 49 || 54 }}
         if: steps.have.outputs.sdk != 'true'
         env:
           SHA: ${{ needs.resolve.outputs.sha }}

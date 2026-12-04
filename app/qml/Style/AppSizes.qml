@@ -19,10 +19,6 @@ QtObject {
     readonly property real assistantControlBorderWidth: 1 // The existing status eye/Success outline.
     // Borderless working glyphs match the eye circle's inner diameter.
     readonly property real assistantIndicatorExtent: Math.max(0, assistantIconExtent - 2 * assistantControlBorderWidth)
-    // The original composer Stop/eye font size, shared by their status-bar copies.
-    readonly property real assistantControlIconSize: unit * 0.75 * 1.25
-    // Stop square only: keep the existing eye, circle paint and full hit target.
-    readonly property real assistantStopIconSize: assistantControlIconSize * 0.85
 
     // The wordmark's mark (Components/Wordmark.qml; its name is 0.4309 of it): easydiffractionbeta's 5 units,
     // the same on Home and in About (WordmarkWithVersion, edi ADR-0017 §1).
@@ -139,7 +135,7 @@ QtObject {
     }
     readonly property real autoValueColumn: Math.ceil(autoBold.advanceWidth("-0.00000")) + 2 * tableCellMargin
     readonly property real autoUncertaintyColumn: Math.ceil(autoPlain.advanceWidth("0.00000")) + 2 * tableCellMargin
-    readonly property real autoChangeColumn: Math.ceil(autoPlain.advanceWidth("100.0% \u2191")) + 2 * tableCellMargin
+    readonly property real autoChangeColumn: Math.ceil(autoPlain.advanceWidth("100.0%") + unit * 0.25 + EaStyle.Sizes.mediumIconPixelSize) + 2 * tableCellMargin
     // As the parameter table sizes them: the bounds at their title or an infinite bound, the unit at deg² less the pull
     // that draws it one space after its value, the row number at two digits in bold, the Free column at its title and
     // arrow with its paddings (ParametersGroup.freeColumnWidth).

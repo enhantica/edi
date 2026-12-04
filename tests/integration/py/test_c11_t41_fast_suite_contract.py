@@ -372,85 +372,86 @@ def _assert_nightly_inclusion(switch, active):
 
 
 LICENCE_ROUTES = {
-    'test-linux': ('desktop,python,cli', 'desktop or python or cli', 'pixi run -e app app-build'),
-    'app-wasm': ('web', 'web', 'pixi run -e app --skip-deps wasm-build'),
+    'test-linux': ('python,cli', 'desktop or python or cli', 'apphost', 'build-linux'),
+    'test-webassembly': ('web', 'web', 'site', 'build-webassembly'),
 }
 
 
-def _licence_commands(job, surfaces, selector):
-    stage = 'pixi run --skip-deps python tests/fixtures/distribution_licences/stage.py'
-    check = 'pixi run --skip-deps python -m pytest ' + LICENCE_MODULE
-    commands = [shlex.split(step.get('run', '')) for step in job['steps']]
-    return commands, [
-        shlex.split(stage) + ['--surfaces', surfaces],
-        shlex.split(check) + ['-k', selector],
-    ]
-
-
 def _assert_licence_delivery(jobs, active):
-    for name, (surfaces, selector, build) in LICENCE_ROUTES.items():
+    for name, (surfaces, selector, provision, producer) in LICENCE_ROUTES.items():
         job = jobs.get(name)
-        assert job and not job.get('continue-on-error'), (
-            'Delegated licence checks require both mandatory staged-artifact jobs'
+        assert job and not job.get('continue-on-error') and producer in job.get('needs', []), (
+            'Delegated licence checks require both mandatory same-platform artifact jobs'
         )
-        commands, delivery = _licence_commands(job, surfaces, selector)
-        required = [['pixi', 'run', 'core-build'], build.split(), *delivery]
-        positions = []
-        for tokens in required:
-            assert commands.count(tokens) == 1, (
-                'Delegated licence checks retain every actual build, staging and consumer command'
-            )
-            positions.append(commands.index(tokens))
-        assert positions == sorted(positions), (
-            'Delegated licence checks build and stage the real artifacts before consuming them'
+        steps = job['steps']
+        stage = shlex.split(
+            'pixi run --skip-deps python tests/fixtures/distribution_licences/stage.py'
+        ) + ['--surfaces', surfaces]
+        check = shlex.split('pixi run --skip-deps python -m pytest ' + LICENCE_MODULE)
+        check += ['-k', selector]
+        for tokens in (stage, check):
+            assert (
+                sum(
+                    shlex.split(line) == tokens
+                    for step in steps
+                    for line in step.get('run', '').splitlines()
+                )
+                == 1
+            ), 'Delegated licence checks retain the actual staging and consumer command'
+        index = [i for i, step in enumerate(steps) if step.get('id') == provision]
+        staging = [
+            i
+            for i, step in enumerate(steps)
+            if 'distribution_licences/stage.py' in step.get('run', '')
+        ]
+        checking = [
+            i for i, step in enumerate(steps) if 'pytest ' + LICENCE_MODULE in step.get('run', '')
+        ]
+        assert len(index) == len(staging) == len(checking) == 1 and index < staging < checking, (
+            'Delegated licence checks use artifacts verified before staging and checking'
         )
+        restore, stage_step, check_step = (
+            steps[offset[0]] for offset in (index, staging, checking)
+        )
+        assert not any(
+            step.get('continue-on-error') for step in (restore, stage_step, check_step)
+        ), 'Delegated licence checks cannot forgive a failed producer or consumer'
+        marker = stage_step['id']
         for event in ('push', 'schedule', 'workflow_dispatch'):
-            for core_state in ('success', 'failure'):
-                context = {
-                    'states': {'changes': 'success', 'build-linux': 'success', 'core': core_state},
-                    'outputs': {
-                        ('inputs', 'run'): 'true',
-                        ('apphost', 'outcome'): 'success',
-                        ('site', 'outcome'): 'success',
-                    },
-                }
-                assert active(job, event, **context), (
-                    'Delegated licence checks remain reachable on main, nightly '
-                    'and round dispatches'
-                )
-                _assert_licence_steps(job, positions, name, event, context, active)
-
-
-def _assert_licence_steps(job, positions, name, event, context, active):
-    for index in positions:
-        step = job['steps'][index]
-        assert not step.get('continue-on-error'), (
-            'Delegated licence checks cannot forgive a failed producer or consumer'
-        )
-        if index in positions[-2:]:
-            condition = str(step.get('if', True))
+            assert active(job, event, states={producer: 'success'}), (
+                'Delegated licence checks remain reachable on push, nightly and release'
+            )
             for platform in ('Linux', 'macOS'):
-                platform_step = {
-                    **step,
-                    'if': condition.replace('matrix.platform', repr(platform)),
+                bindings = {
+                    'runner.os': platform,
+                    'env.APP_PLATFORM': platform,
+                    'steps.shard.outputs.surfaces': 'true',
                 }
-                expected = name == 'app-wasm' or platform == 'Linux'
-                selected = {
-                    **context,
-                    'bindings': {
-                        'runner.os': platform,
-                        'env.APP_PLATFORM': platform,
-                        'steps.shard.outputs.surfaces': 'true',
-                    },
-                    'outputs': {
-                        **context['outputs'],
-                        ('surfaces', 'outcome'): 'success' if expected else 'skipped',
-                    },
-                }
-                assert active(platform_step, event, **selected) is expected, (
-                    'Delegated licence staging and checks execute after preceding '
-                    'failures on their declared build platform'
-                )
+                expected = name == 'test-webassembly' or platform == 'Linux'
+                assert (
+                    active(
+                        stage_step,
+                        event,
+                        outputs={(provision, 'outcome'): 'success'},
+                        bindings=bindings,
+                    )
+                    is expected
+                ), 'Delegated licence staging follows its qualified platform artifact'
+                assert not active(
+                    stage_step,
+                    event,
+                    outputs={(provision, 'outcome'): 'failure'},
+                    bindings=bindings,
+                ), 'Delegated licence staging requires qualified output'
+                for outcome in ('success', 'failure'):
+                    assert active(
+                        check_step,
+                        event,
+                        outputs={(marker, 'outcome'): outcome},
+                        bindings=bindings,
+                    ) == (outcome == 'success'), (
+                        'Delegated licence checks require the actual completed staging step'
+                    )
 
 
 def _assert_licence_delivery_controls(jobs, active):
@@ -482,7 +483,7 @@ def _assert_licence_delivery_controls(jobs, active):
             elif mutation == 'missing-build':
                 job['steps'].remove(
                     next(
-                        step for step in job['steps'] if step.get('run') == LICENCE_ROUTES[name][2]
+                        step for step in job['steps'] if step.get('id') == LICENCE_ROUTES[name][2]
                     )
                 )
             elif mutation in {'missing-stage', 'missing-check'}:
@@ -495,7 +496,7 @@ def _assert_licence_delivery_controls(jobs, active):
             elif mutation == 'selector':
                 check['run'] += ' -k desktop'
             elif mutation == 'platform':
-                stage['if'] = "${{ !cancelled() && matrix.platform == 'macOS' }}"
+                stage['if'] = "${{ !cancelled() && runner.os == 'macOS' }}"
             else:
                 target = {'job': job, 'stage': stage, 'check': check}[mutation.split('-')[0]]
                 target[

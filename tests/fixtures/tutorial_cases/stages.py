@@ -136,6 +136,18 @@ def _observe(source, bindings=None):  # noqa: PLR0914, PLR0915 - finite AST effe
                 continue  # A definition is not an executed teaching stage.
             if isinstance(node, ast.For):
                 iterable = node.iter
+                if (
+                    ast.unparse(iterable) == 'result.correlations'
+                    and all(
+                        isinstance(item.value, ast.Call)
+                        and ast.unparse(item.value.func) == 'print'
+                        for statement in node.body
+                        for item in ast.walk(statement)
+                        if isinstance(item, ast.Expr)
+                    )
+                    and all(isinstance(item, (ast.If, ast.Expr)) for item in node.body)
+                ):
+                    continue  # The observed fit result has no numerical correlations to print.
                 if ast.unparse(iterable).endswith('.items()') and not any(
                     (isinstance(item, ast.Attribute) and item.attr == 'free')
                     or (
@@ -323,6 +335,8 @@ def _observe(source, bindings=None):  # noqa: PLR0914, PLR0915 - finite AST effe
                         'expression': expression,
                         'dependent': constraint_aliases.get(expression.split('=')[0].strip()),
                     })
+                elif name.endswith('.analysis.constraints.clear'):
+                    constraints.clear()
 
     visit(tree.body)
     return {
@@ -688,11 +702,14 @@ def prose_cycles(source, population=None):  # noqa: PLR0912, PLR0914, PLR0915 - 
                 pending_constraints += len(declared - seen_constraints)
                 seen_constraints.update(declared)
             continue
+        instructions = '\n'.join(
+            line for line in paragraph.splitlines() if 'would write' not in line
+        )
         expressions = {
             re.sub(r'\s+', '', expression)
             for expression in re.findall(
                 r'\b[A-Za-z_]\w*\s*=\s*[A-Za-z_]\w*\b',
-                paragraph,
+                instructions,
             )
         }
         pending_constraints += len(expressions - seen_constraints)
@@ -771,6 +788,11 @@ def prose_cycles(source, population=None):  # noqa: PLR0912, PLR0914, PLR0915 - 
                     for b in blocks
                     if re.search(r'(?<![\w])' + re.escape(b) + r'(?![\w])', segment)
                 }
+                linked_scale = re.search(r'tick free for (\w+) scale\b', command)
+                if category == 'scale' and linked_scale:
+                    suffix = '.linked_structures.' + linked_scale[1] + '.scale'
+                    candidates.update(p for p in offered if p.casefold().endswith(suffix))
+                    continue
                 if named_blocks or selected_block:
                     offered = {
                         p

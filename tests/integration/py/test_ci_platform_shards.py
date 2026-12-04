@@ -291,7 +291,9 @@ def test_crysta_shard_collection_balances_measured_nodes(tmp_path, timings, expe
             check=False,
             timeout=5,
         )
-        assert run.returncode == 0, f'Shard {part} collects cleanly: {run.stderr}'
+        assert run.returncode == 0, (
+            f'The declared Crysta Python shard {part} must collect successfully: {run.stderr}'
+        )
         observed = set(re.findall(r'tests/test_example\.py::(test_\w+)', run.stdout))
         assert observed == selection, (
             'Crysta rebalances disjoint same-file nodes when committed seconds change'

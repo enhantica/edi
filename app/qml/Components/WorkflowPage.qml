@@ -289,7 +289,6 @@ EaComponents.ContentPage {
             id: blockSelector
             visible: page.blockSelectorShown && page.blocks !== null && page.blocks.count > 0
             areaWidth: mainContent.width
-            tabBarHeight: EaStyle.Sizes.tabBarHeight + (page.current && !page.pageView ? AppState.tutorialSpaceFor("mainTabs") : 0)
             rightInset: page.blockSelectorRightInset
             current: page.current
             blocks: page.blocks
@@ -308,7 +307,7 @@ EaComponents.ContentPage {
         Binding {
             target: mainContent.children.length > 1 ? mainContent.children[1].anchors : null
             property: "topMargin"
-            value: blockSelector.reservedHeight + (page.current && !page.pageView ? AppState.tutorialSpaceFor("mainTabs") : 0)
+            value: blockSelector.reservedHeight
         }
     }
 
@@ -344,12 +343,6 @@ EaComponents.ContentPage {
         }
     }
 
-    Binding {
-        target: basicLoader.SwipeView.view?.anchors ?? null
-        property: "topMargin"
-        value: page.current ? AppState.tutorialSpaceFor("sidebarTabs") : 0
-    }
-
     // The sidebar's tabs show their icons alone, their names as tooltips, once the six with their names no longer fit
     // beside the width button (ADR-0118).
     readonly property bool sideBarIconsOnly: {
@@ -371,38 +364,38 @@ EaComponents.ContentPage {
         tabs: [
             IconTabButton {
                 objectName: "sideBar.tab.basic"
-                fontIcon: "sliders-h"
+                fontIcon: "ed:main"
                 iconOnly: page.sideBarIconsOnly
                 text: qsTr("Main")
             },
             IconTabButton {
                 objectName: "sideBar.tab.extras"
-                fontIcon: "plus-square"
+                fontIcon: "ed:extra"
                 iconOnly: page.sideBarIconsOnly
                 text: qsTr("Extra")
             },
             IconTabButton {
                 objectName: "sideBar.tab.info"
-                fontIcon: "info-circle"
+                fontIcon: "ed:info"
                 iconOnly: page.sideBarIconsOnly
                 text: qsTr("Info")
             },
             IconTabButton {
                 id: textTabButton
                 objectName: "sideBar.tab.text"
-                fontIcon: "file-alt"
+                fontIcon: "ed:text"
                 iconOnly: page.sideBarIconsOnly
                 text: qsTr("Text")
             },
             IconTabButton {
                 objectName: "sideBar.tab.tools"
-                fontIcon: "wrench"
+                fontIcon: "ed:tools"
                 iconOnly: page.sideBarIconsOnly
                 text: qsTr("Tools")
             },
             IconTabButton {
                 objectName: "sideBar.tab.settings"
-                fontIcon: "cog"
+                fontIcon: "ed:preferences"
                 iconOnly: page.sideBarIconsOnly
                 text: qsTr("Settings")
             }
@@ -428,6 +421,13 @@ EaComponents.ContentPage {
                 objectName: "sideBar.content.info"
                 opacity: SwipeView.isCurrentItem ? 1 : 0
                 sourceComponent: page.infoItem === null ? inviteNote : page.infoEnabled ? page.infoItem : waitingNote
+                readonly property Flickable groups: item as Flickable
+
+                Loader {
+                    anchors.fill: parent
+                    active: infoLoader.groups !== null && infoLoader.groups.contentHeight === 0
+                    sourceComponent: inviteNote
+                }
             },
             // Text is loaded only while its tab is shown, a block's text can be the whole data loop, or while it
             // holds an edit not yet applied, until the user discards it.
@@ -451,6 +451,7 @@ EaComponents.ContentPage {
         ]
 
         continueButton.objectName: "sideBar.continue"
+        continueButton.fontIcon: "ed:continue"
         continueButton.visible: page.continueShown
         continueButton.onClicked: page.continueClicked()
         // Continue as a pill (the owner, 2026-09-29; edi ADR-0017 §7): the base button's own background and

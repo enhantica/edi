@@ -18,7 +18,8 @@ Everything view shows them. The sidebar did not follow it.
 ## Decision
 
 1. **A sixth sidebar tab, Info, between Extra and Text.** The order is Main, Extra, Info, Text, Tools, Settings, on
-   every page, as every page shows all its tabs; a page with nothing to show there says so, as the other tabs do.
+   every page, as every page shows all its tabs. An Info tab with no groups uses the same feedback invitation
+   as the other empty tabs. When Info needs a project or dataset first, it directs the user to Main.
 2. **Info holds the groups the Text tab shows under Everything and not under Editable**: the categories the
    dictionary marks output, the items the program writes, and the magnetic group's derived symbols. On Project: the
    project's times and location. On Structure: Symmetry operators, Atoms in the cell, Bonds, Magnetic operators,

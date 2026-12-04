@@ -7,6 +7,7 @@ import shutil
 import pytest
 import yaml
 
+from tests.fixtures.example_catalogue.current_selection import public_case_ids
 from tests.fixtures.tutorial_cases.contract import (
     CASES,
     CONTRACT,
@@ -22,9 +23,8 @@ from tests.fixtures.tutorial_cases.contract import (
 
 def test_owner_inventory_has_exactly_twenty_four_unique_case_records():
     actual = [row['id'] for row in read_records()]
-    assert len(actual) == len(set(actual)) == 24 and set(actual) == set(CASES), (
-        'Gate 1: all 24 selected cases occur once, including three-temperature CoSiO HEiDi, '
-        'TbTi simulation and folded SPODI'
+    assert actual == public_case_ids() and len(set(actual)) == len(actual), (
+        'Gate 1: each historical case and the approved NiO type IV case occur once in order'
     )
     registry = yaml.safe_load((ROOT / 'docs/user/cli/projects.yml').read_text())['projects']
     assert set(actual) == {row['id'] for row in registry if row.get('user-facing') is True}, (
@@ -33,7 +33,7 @@ def test_owner_inventory_has_exactly_twenty_four_unique_case_records():
     assert actual == [row['id'] for row in registry if row.get('user-facing') is True], (
         'Gate 1: record positions retain the declared registry order'
     )
-    assert [row['order'] for row in read_records()] == list(range(1, 25)), (
+    assert [row['order'] for row in read_records()] == list(range(1, len(actual) + 1)), (
         'Gate 1: every record carries its unique registry position'
     )
 
@@ -82,25 +82,18 @@ def test_case_checker_refuses_missing_authored_provenance(tmp_path, state):
     ), 'Case checker refuses missing authored provenance.'
 
 
-def test_tutorial_intro_retains_caveats_without_code_or_stage_content(monkeypatch):
-    monkeypatch.syspath_prepend(str(ROOT / 'website'))
-    from render_cli_tutorials import introduction  # noqa: PLC0415 - passive source renderer
+def test_tutorial_intro_retains_caveats_without_code_or_stage_content():
+    from tools.docs.lesson_pages import starting_state  # noqa: PLC0415
 
-    source = """# %% [markdown]
-# # Title
-#
-# The 2.5 K uncertainties are estimated from 55 K.
-# Fitted moment uncertainties inherit that estimate.
-# %% [markdown]
-# ## Import the library
-# Stage content must stay out.
-# %%
-raise RuntimeError('code must not execute')
-"""
-    assert introduction(source) == (
-        'The 2.5 K uncertainties are estimated from 55 K.\n'
-        'Fitted moment uncertainties inherit that estimate.'
-    ), 'Tutorial intro retains caveats without code or stage content.'
+    caveat = 'The 2.5 K uncertainties are estimated from 55 K.'
+    consequence = 'Fitted moment uncertainties inherit that estimate.'
+    record = {
+        'start': {'note': caveat + ' ' + consequence},
+        'steps': [{'action': 'Stage content must stay out.', 'python': 'raise RuntimeError()'}],
+    }
+    assert starting_state(record) == ['## Starting state', '', caveat + ' ' + consequence, ''], (
+        'The generated starting-state frame retains caveats without code or later stage content'
+    )
 
 
 @pytest.mark.parametrize('case', CASES)
@@ -179,23 +172,40 @@ def test_each_case_record_has_all_fields_and_its_declared_tutorials(case):  # no
     assert set(record['tutorials']) <= set(CONTRACT['tutorials']) and all(
         record['tutorials'].get(key) == value for key, value in expected_tutorials.items()
     ), 'Gate 1: each declared interface retains its tutorial paths and shared case id'
-    for surface in set(expected_tutorials) & {'python', 'app_docs', 'cli_docs'}:
+    for surface in set(expected_tutorials) & {'python', 'script', 'notebook'}:
         assert (ROOT / expected_tutorials[surface]).is_file(), (
             'Gate 1: every declared tutorial artefact must exist: ' + case + ' ' + surface
         )
     if 'app' not in declared:
         return
     app = json.loads((ROOT / 'app/tutorials/manifest.json').read_text())['tutorials']
-    matches = [row for row in app if row.get('id') == case]
-    assert len(matches) == 1, 'Gate 1: each case has exactly one built-in app tutorial: ' + case
-    entry = matches[0]
-    if 'tour' in entry:
-        tour = ROOT / 'app/tutorials' / entry['tour']
-        assert tour.is_file(), 'Gate 1: a referenced built-in tutorial must exist'
-        steps = json.loads(tour.read_text())
-    else:
-        steps = entry.get('steps')
-    assert steps, 'Gate 1: an app tutorial must contain teaching steps, not an empty placeholder'
+    lesson_root = ROOT / 'docs/user/lessons'
+    migration = yaml.safe_load((lesson_root / 'case-successors.yml').read_text())['successors']
+    assert case in migration, 'Every retired case has an independently declared numbered successor'
+    lesson = str(migration[case]['lesson'])
+    source = lesson_root / 'records' / f'{lesson}.yml'
+    assert source.is_file(), 'A retired case has a current authored lesson record'
+    authored = yaml.safe_load(source.read_text())
+    matches = [row for row in app if row.get('id') == 'lesson-' + lesson]
+    assert len(matches) == 1, 'The independently declared successor has one built-in App entry'
+    tour = ROOT / 'app/tutorials' / matches[0]['tour']
+    assert tour.is_file(), 'The current numbered lesson has its built-in App card file'
+    delivered = json.loads(tour.read_text())['pages']
+    fields = ('title', 'text', 'target')
+    expected_cards = [
+        tuple(card.get(field, '') for field in fields)
+        for step in authored['steps']
+        for card in step.get('callouts', [])
+    ]
+    assert (
+        expected_cards
+        and [
+            tuple(card.get(field, '') for field in fields)
+            for section in delivered
+            for card in section['steps']
+        ]
+        == expected_cards
+    ), 'The built-in successor keeps each authored card, target and instruction in order'
 
 
 @pytest.mark.parametrize('case', CASES)

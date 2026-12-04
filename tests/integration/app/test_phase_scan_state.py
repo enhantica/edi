@@ -77,7 +77,7 @@ def test_app_counts_processed_files_and_reopens_all_phase_results(tmp_path, mode
     )
     assert result.returncode == 0, (
         'The real app must fit every phase, render all successful points, account rowless skips, '
-        'disable completed Start/Continue, permit Reset and retain those states on reopen: '
+        'offer Fit again and Reset after completion, and reserve Continue for partial scans: '
         + result.stdout
         + result.stderr
     )

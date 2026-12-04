@@ -17,6 +17,7 @@
 #include <QFontMetricsF>
 #include <QClipboard>
 #include <QGuiApplication>
+#include <QHash>
 #include <QJSValue>
 #include <QRegularExpression>
 #include <QJsonArray>
@@ -90,6 +91,8 @@ constexpr int kSettleIntervalMs = 100;
 constexpr int kSettleMaxAttempts = 30;
 // A fit the demo starts ends within this, or the run fails; `capture-now` captures this long after its actions.
 constexpr int kFitWaitMs = 300000;
+// How long `wait:<objectName>` gives an item to appear (the magnetic dialog finds its groups in a worker).
+constexpr int kAppearWaitMs = 180000;
 // The timed scenario's idle poll: fine enough not to blur a measured interval.
 constexpr int kIdlePollMs = 5;
 constexpr int kUnsettledCaptureMs = 150;
@@ -151,6 +154,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     const QString experiment = QStringLiteral("appBar.tab.experiment");
     const QString basic = QStringLiteral("sideBar.tab.basic");
     const QString extras = QStringLiteral("sideBar.tab.extras");
+    const QString settings = QStringLiteral("sideBar.tab.settings");
     // The read-only output groups (edi ADR-0118): measured data, a powder's reflections, the symmetry operators, the
     // atoms in the cell, the fit's start values and results.
     const QString info = QStringLiteral("sideBar.tab.info");
@@ -264,7 +268,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                                                         + QStringList{"appBar.tab.structure", basic,
                                                                       "group.atom_site_aniso"}});
     steps_.push_back({"c13-02-adp-uani", {"atomSiteAdp.type.1", "choose:Uani"}});
-    steps_.push_back({"c13-03-adp-view", {extras, "group.appearance", "structure.appearance.atomView", "choose:adp"}});
+    steps_.push_back({"c13-03-adp-view", {settings, "expand:group.appearance", "structure.appearance.atomView", "choose:adp"}});
     steps_.push_back({"c13-04-space-group-name", {basic, "group.space_group", "spaceGroup.nameHM"}});
     // A name typed into the search field: red while it matches nothing, then a whole space group, whose
     // structure the view redraws.
@@ -854,7 +858,6 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     // The sidebar's pins, empty tabs and Performance row, the structure view's atom view names, in both themes (the
     // owner, 2026-11-10). Run only when asked (`--demo-only sidebar-`).
     if (only.startsWith(QLatin1String("sidebar-"))) {
-        const QString settings = QStringLiteral("sideBar.tab.settings");
         for (const QString& theme : {QStringLiteral("light"), QStringLiteral("dark")}) {
             const QString name = QStringLiteral("sidebar-") + theme + QStringLiteral("-");
             const QStringList open = theme == QLatin1String("light")
@@ -3062,6 +3065,13 @@ void DemoDriver::start() {
         fail(QStringLiteral("documentation output must not contain an earlier capture"));
         return;
     }
+    if (only_.startsWith(QLatin1String("tutorials-")) && !qEnvironmentVariableIsSet("EDI_DEMO_CHECK_LESSON_RESULTS")) {
+        QObject* panel = window_.findChild<QObject*>(QStringLiteral("tutorialPanel"));
+        if (panel == nullptr || !panel->setProperty("inspectLayout", true)) {
+            fail(QStringLiteral("cannot enable tutorial layout inspection"));
+            return;
+        }
+    }
     park_pointer();
     QTimer::singleShot(0, this, [this] { run_step(); });
 }
@@ -4611,6 +4621,11 @@ void DemoDriver::next_action() {
             wait_fit_then([this] { settle_then([this] { next_action(); }); });
             return;
         }
+        // `wait:<objectName>`: the next action once the named item is shown, for a state a worker brings.
+        if (action.startsWith(QLatin1String("wait:"))) {
+            wait_shown_then(action.mid(5), [this] { settle_then([this] { next_action(); }); });
+            return;
+        }
         if (action.startsWith(QLatin1String("wait-joint-round:")) || action == QLatin1String("wait-joint-iteration")) {
             wait_joint_then([this] { next_action(); }, action == QLatin1String("wait-joint-iteration") ? -1 : action.mid(17).toInt());
             return;
@@ -5013,6 +5028,54 @@ bool DemoDriver::tutorial_fit_check(QObject* panel, int step) {
     return true;
 }
 
+namespace {
+struct TutorialWidgetGeometry {
+    QString name;
+    QRectF rect;
+};
+
+using TutorialLayout = QHash<const QQuickItem*, TutorialWidgetGeometry>;
+
+TutorialLayout tutorial_layout(QQuickWindow& window, const QObject& panel) {
+    const auto* content = panel.property("contentItem").value<QQuickItem*>();
+    const auto* popup = content ? content->parentItem() : nullptr;
+    const auto* outline = panel.property("outlineBox").value<QQuickItem*>();
+    TutorialLayout layout;
+    const auto visit = [&](auto&& recurse, QQuickItem* item) -> void {
+        if (item == popup || item == outline || !item->isVisible()) return;
+        if (item->width() > 0 && item->height() > 0) {
+            QString name = item->objectName();
+            if (name.isEmpty()) name = QString::fromLatin1(item->metaObject()->className());
+            layout.insert(item, {name, item->mapRectToScene(QRectF(0, 0, item->width(), item->height()))});
+        }
+        for (auto* child : item->childItems()) recurse(recurse, child);
+    };
+    visit(visit, window.contentItem());
+    return layout;
+}
+
+QString tutorial_layout_difference(const TutorialLayout& hidden, const TutorialLayout& shown) {
+    for (auto it = hidden.cbegin(); it != hidden.cend(); ++it) {
+        const auto other = shown.constFind(it.key());
+        if (other == shown.cend()) return QStringLiteral("%1 disappeared when the card appeared").arg(it->name);
+        const QRectF& before = it->rect;
+        const QRectF& after = other->rect;
+        if (before.x() != after.x() || before.y() != after.y() ||
+            before.width() != after.width() || before.height() != after.height()) {
+            const auto describe = [](const QRectF& rect) {
+                return QStringLiteral("(%1, %2, %3 × %4)").arg(rect.x()).arg(rect.y()).arg(rect.width()).arg(rect.height());
+            };
+            return QStringLiteral("%1 changed geometry from %2 to %3 when the card appeared")
+                .arg(it->name, describe(before), describe(after));
+        }
+    }
+    for (auto it = shown.cbegin(); it != shown.cend(); ++it) {
+        if (!hidden.contains(it.key())) return QStringLiteral("%1 appeared along with the card").arg(it->name);
+    }
+    return {};
+}
+}  // namespace
+
 void DemoDriver::tutorial_next_then(const std::function<void()>& next, int step, int waited_ms, int clicked_ms) {
     // A step that waits for a fit, a download or a save keeps Next off meanwhile; one that stays off this long cannot
     // be left by Next alone.
@@ -5066,9 +5129,10 @@ void DemoDriver::tutorial_next_then(const std::function<void()>& next, int step,
         });
         return;
     }
+    const QString card = id + u'/' + QString::number(now);
     // Inspection measures the presented card. Result replay exercises the same controls
     // and checks the result without the additional time spent capturing every card.
-    if (!check_results && coverage_checked_ != id + u'/' + QString::number(now)) {
+    if (!check_results && coverage_checked_ != card) {
         const bool moving = panel->property("settling").toBool() || panel->property("revealing").toBool() ||
                             panel->property("starting").toBool();
         if (moving && waited_ms < 30000) {
@@ -5077,23 +5141,50 @@ void DemoDriver::tutorial_next_then(const std::function<void()>& next, int step,
             });
             return;
         }
-        coverage_checked_ = id + u'/' + QString::number(now);
+        coverage_checked_ = card;
         QVariant problem;
         QString what;
         if (moving) {
+            panel->setProperty("inspectionCardHidden", false);
             what = QStringLiteral("the card did not settle");
-        } else if (panel->property("opacity").toDouble() < 1.0) {
-            what = QStringLiteral("the card was not fully opaque after Next");
         } else if (waited_ms < 1500) {
             coverage_checked_.clear();
             QTimer::singleShot(kPollMs, this, [this, next, step, waited_ms, clicked_ms] {
                 tutorial_next_then(next, step, waited_ms + kPollMs, clicked_ms);
             });
             return;
+        } else if (layout_checked_ != card) {
+            coverage_checked_.clear();
+            if (panel->property("opacity").toDouble() != 0.0) {
+                fail(QStringLiteral("the tutorial card appeared before its page geometry was measured"));
+                return;
+            }
+            const auto without_card = tutorial_layout(window_, *panel);
+            panel->setProperty("inspectionCardHidden", false);
+            QTimer::singleShot(kSettleIntervalMs, this, [this, next, step, waited_ms, clicked_ms, id, first, card,
+                                                       without_card, guard = QPointer<QObject>(panel)] {
+                QString difference = QStringLiteral("the step changed during its card geometry check");
+                if (guard && guard->property("step").toInt() == step)
+                    difference = tutorial_layout_difference(without_card, tutorial_layout(window_, *guard));
+                layout_checked_ = card;
+                layout_problem_ = difference;
+                std::fprintf(stderr, "edi_app --demo: card-layout %s %d %s\n", qPrintable(id), step + 1 - first,
+                             difference.isEmpty() ? "pass" : "fail");
+                if (!difference.isEmpty())
+                    std::fprintf(stderr, "edi_app --demo: card-layout difference: %s\n", qPrintable(difference));
+                tutorial_next_then(next, step, waited_ms + kSettleIntervalMs, clicked_ms);
+            });
+            return;
+        } else if (panel->property("opacity").toDouble() < 1.0) {
+            what = QStringLiteral("the card was not fully opaque after Next");
         } else if (!QMetaObject::invokeMethod(panel, "coverageProblem", Q_RETURN_ARG(QVariant, problem))) {
             what = QStringLiteral("could not check the card geometry");
         } else {
             what = problem.toString();
+            if (!layout_problem_.isEmpty()) {
+                if (!what.isEmpty()) what += QStringLiteral("; ");
+                what += layout_problem_;
+            }
             const auto measured = panel->property("inspectedControls").toString();
             std::fprintf(stderr, "edi_app --demo: card-protected %s %d %s\n", qPrintable(id), now + 1 - first,
                          qPrintable(measured));
@@ -5103,6 +5194,8 @@ void DemoDriver::tutorial_next_then(const std::function<void()>& next, int step,
                              qPrintable(clamp));
         }
         // Next-only replay measures geometry but cannot exercise real account or outside assistant actions.
+        if (layout_checked_ != card)
+            std::fprintf(stderr, "edi_app --demo: card-layout %s %d unverified\n", qPrintable(id), now + 1 - first);
         const bool needs_assistant = id.startsWith(QLatin1String("lesson-7."));
         const char* result = !what.isEmpty() ? "fail" : needs_assistant ? "unverified" : "pass";
         std::fprintf(stderr, "edi_app --demo: card-check %s %d %s\n", qPrintable(id), now + 1 - first, result);
@@ -5236,6 +5329,20 @@ void DemoDriver::tutorial_next_then(const std::function<void()>& next, int step,
     });
 }
 
+void DemoDriver::wait_shown_then(const QString& object_name, const std::function<void()>& next, int waited_ms) {
+    // Shown, not on screen: a card below the dialog's fold counts, and `reveal:` scrolls to it.
+    QQuickItem* item = locate(object_name, false);
+    if (item != nullptr && item->isVisible() && item->width() > 0) {
+        next();
+        return;
+    }
+    if (waited_ms >= kAppearWaitMs) {
+        fail(QStringLiteral("step %1: '%2' did not appear in %3 s").arg(steps_[current_].image, object_name).arg(kAppearWaitMs / 1000));
+        return;
+    }
+    QTimer::singleShot(200, this, [this, object_name, next, waited_ms] { wait_shown_then(object_name, next, waited_ms + 200); });
+}
+
 void DemoDriver::wait_fit_then(const std::function<void()>& next, int waited_ms, int files) {
     QQmlEngine* engine = qmlEngine(window_.contentItem());
     auto* session = engine ? engine->singletonInstance<Session*>("edi.app", "Session") : nullptr;
@@ -5313,6 +5420,18 @@ bool DemoDriver::perform(const QString& action) {
             return false;
         }
         return true;  // nothing around it scrolls: it shows as it is
+    }
+    // `hover:<objectName>`: the pointer rests on the item, for its hover state (a card's lineage, a tooltip).
+    if (action.startsWith(QLatin1String("hover:"))) {
+        QQuickItem* item = locate(action.mid(6), true);
+        if (item == nullptr) {
+            fail(QStringLiteral("step %1: cannot hover '%2'").arg(steps_[current_].image, action.mid(6)));
+            return false;
+        }
+        const QPointF at = item->mapToScene(QPointF(item->width() / 2, item->height() / 2));
+        QMouseEvent move(QEvent::MouseMove, at, window_.mapToGlobal(at), Qt::NoButton, Qt::NoButton, Qt::NoModifier);
+        QCoreApplication::sendEvent(&window_, &move);
+        return true;
     }
     if (action.startsWith(QLatin1String("key:"))) {
         const QKeyCombination key = QKeySequence::fromString(action.mid(4))[0];
@@ -6504,9 +6623,18 @@ bool DemoDriver::perform(const QString& action) {
         QQmlEngine* engine = qmlEngine(window_.contentItem());
         auto* session = engine ? engine->singletonInstance<Session*>("edi.app", "Session") : nullptr;
         if (!path.isEmpty() && session != nullptr && session->project() != nullptr) {
-            // Read off the GUI thread (edi ADR-0110): the capture after this step shows the loaded data.
-            wait_for_load(*session->project(),
-                          session->project()->loadDataInto(session->project()->currentExperiment(), QUrl::fromLocalFile(path)));
+            // Read off the GUI thread (edi ADR-0110): the capture after this step shows the loaded data. The load's
+            // options popup (edi ADR-0126) is answered with its defaults, so the step still ends with the data in.
+            ProjectViewModel& project = *session->project();
+            LoadWait waited = wait_for_load_question(project, project.loadDataInto(project.currentExperiment(), QUrl::fromLocalFile(path)));
+            if (waited == LoadWait::asking) {
+                const int load = project.startedDataLoad();
+                waited = project.applyDataLoadDefaults() && wait_for_settled(project, load) ? LoadWait::settled : LoadWait::refused;
+            }
+            if (waited != LoadWait::settled) {
+                fail(QStringLiteral("step %1: the reflections were not loaded: %2").arg(steps_[current_].image, project.lastError()));
+                return false;
+            }
         }
         return true;
     }
@@ -6770,11 +6898,23 @@ void DemoDriver::settle_then(const std::function<void()>& next) {
         replay_settle_then(next, 0, 0);
         return;
     }
+    QString page_tab;
+    QString sidebar_tab;
+    if (documentation_ && action_ > 0 && action_ < steps_[current_].actions.size()) {
+        const auto& actions = steps_[current_].actions;
+        const auto& previous = actions.at(action_ - 1);
+        const auto& upcoming = actions.at(action_);
+        const auto target = upcoming.startsWith(QLatin1String("if-enabled:")) ? upcoming.mid(11) : upcoming;
+        if (previous.startsWith(QLatin1String("appBar.tab.")) && target.startsWith(QLatin1String("sideBar.tab."))) {
+            page_tab = previous;
+            sidebar_tab = target;
+        }
+    }
     settle_attempts_ = 0;
     preparing_attempts_ = 0;
     previous_frame_ = QImage();
     auto poll = std::make_shared<std::function<void()>>();
-    *poll = [this, next, poll] {
+    *poll = [this, next, poll, page_tab, sidebar_tab] {
         // A calculation in flight will change the page when it is published (edi ADR-0020): the frame is
         // settled only once the project has no calculation in flight or owed.
         QQmlEngine* engine = qmlEngine(window_.contentItem());
@@ -6802,7 +6942,15 @@ void DemoDriver::settle_then(const std::function<void()>& next) {
 #if EDI_UI_INSTRUMENTATION
         trace_measurement(false, compare, QStringLiteral("compare-images"));
 #endif
-        if (!calculating && !opening && !preparing && same) {
+        // The workflow view can still clip the new sidebar when two grabs match.
+        bool sidebar_ready = sidebar_tab.isEmpty();
+        if (!sidebar_ready && same) {
+            const auto* page = find(page_tab, false);
+            auto* control = find(sidebar_tab, false);
+            sidebar_ready = page && page->property("checked").toBool() &&
+                            control && control->isVisible() && on_screen(control);
+        }
+        if (!calculating && !opening && !preparing && same && sidebar_ready) {
             next();
             return;
         }
@@ -6822,6 +6970,7 @@ void DemoDriver::settle_then(const std::function<void()>& next) {
                      .arg(calculating ? QStringLiteral("a calculation is in flight")
                           : opening   ? QStringLiteral("an example is being fetched")
                           : preparing ? QStringLiteral("a workflow page is preparing")
+                          : same && !sidebar_ready ? sidebar_tab + QStringLiteral(" is outside the visible page")
                                       : QStringLiteral("the window kept changing")));
             return;
         }

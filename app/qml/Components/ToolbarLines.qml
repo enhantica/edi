@@ -56,18 +56,6 @@ Item {
     function layout() {
         ToolbarRow.place(lines, moreButton);
     }
-    // Reveal the normal More copy of an overflowed control for a tutorial.
-    function revealTutorialControl(control: Item): bool {
-        if (morePopup.visible || !lines.overflow.includes(control))
-            return false;
-        morePopup.open();
-        return true;
-    }
-
-    function closeTutorialControl() {
-        morePopup.close();
-    }
-
     onMeasureChanged: Qt.callLater(lines.layout)
     Component.onCompleted: Qt.callLater(lines.collect)
 
@@ -76,7 +64,7 @@ Item {
 
         objectName: lines.objectName !== "" ? lines.objectName + ".more" : "toolbar.more"
         visible: false
-        fontIcon: "ellipsis-h"
+        fontIcon: "ed:more-actions"
         toolTip: qsTr("More chart options")
         checked: morePopup.opened
         onClicked: morePopup.opened ? morePopup.close() : morePopup.open()

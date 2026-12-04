@@ -140,8 +140,7 @@ def test_pages_visibility_and_webapp_default_retention_follow_the_public_profile
             'wasm',
             'publish-docs',
             'publish-wasm',
-            'refresh-release-notes',
-        }, 'Public Pages retains both component build/publish routes and release-note refresh'
+        }, 'Public Pages retains both component build and publication routes'
         assert all(
             job.get('steps') or job.get('uses') == './.github/workflows/crysta-sdk.yml'
             for job in pages.values()
@@ -152,16 +151,16 @@ def test_pages_visibility_and_webapp_default_retention_follow_the_public_profile
         for event in ('push', 'workflow_dispatch'):
             for component in ('docs', 'wasm', 'all'):
                 for kind in ('docs', 'wasm'):
-                    expected = event != 'workflow_dispatch' or component in {kind, 'all'}
+                    expected = kind == 'wasm' if event == 'push' else component in {kind, 'all'}
                     assert active(pages[kind], event, component=component) == expected, (
-                        'Each Pages component builds on push or its explicit dispatch selection'
+                        'Push builds the browser app; dispatch selects either component'
                     )
                     publish = pages['publish-' + kind]
                     assert publish['needs'] == kind, (
                         'A component publication must wait for its own successful build'
                     )
-                    assert active(publish, event, states={kind: 'success'}), (
-                        'A successful component build must be publishable in a public repository'
+                    assert active(publish, event, states={kind: 'success'}) == (kind == 'wasm'), (
+                        'A branch can publish only the successfully built browser app'
                     )
                     assert not active(publish, event, states={kind: 'failure'}), (
                         'A failed component build must never publish'
@@ -169,18 +168,20 @@ def test_pages_visibility_and_webapp_default_retention_follow_the_public_profile
                     assert not active(publish, event, repository_private=True), (
                         'The publicly visible site deploys only from a public repository'
                     )
-                assert not active(pages['refresh-release-notes'], event), (
-                    'Release-note refresh must not recursively dispatch Pages on ordinary builds'
-                )
-        assert active(pages['refresh-release-notes'], 'release'), (
-            'A published release must dispatch a documentation refresh'
+        tag = 'refs/tags/v26.19'
+        assert active(pages['docs'], 'release', tag) and not active(
+            pages['wasm'], 'release', tag
+        ), 'A stable release builds the documentation from its tag and preserves the browser app'
+        assert active(pages['publish-docs'], 'release', tag, states={'docs': 'success'}), (
+            'A successful stable-tag site can publish'
         )
-        assert not active(pages['docs'], 'release') and active(pages['wasm'], 'release'), (
-            'Stable release events refresh docs and build the web app at the release tag'
+        places = ('pin', 'crysta-sdk')
+        assert all(not active(pages[key], 'release', tag, prerelease=True) for key in places), (
+            'A prerelease cannot acquire the documentation build inputs'
         )
-        assert not active(pages['wasm'], 'release', prerelease=True), (
-            'Prereleases refresh documentation without replacing the stable browser app'
-        )
+        assert not active(
+            pages['docs'], 'release', tag, states=dict.fromkeys(places, 'skipped'), prerelease=True
+        ), 'Skipped prerequisites prevent the prerelease site from building'
         for kind in ('docs', 'wasm'):
             assert not active(pages[kind], 'pull_request', fork=True), (
                 'Pages private SDK acquisition retains the fork credential boundary'

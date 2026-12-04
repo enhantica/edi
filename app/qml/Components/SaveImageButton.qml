@@ -65,7 +65,7 @@ Row {
 
     ChartToolButton {
         objectName: save.objectName + ".button"
-        fontIcon: "camera"
+        fontIcon: "ed:save-an-image"
         toolTip: qsTr("Save image")
         enabled: save.target !== null
         onClicked: save.grab()

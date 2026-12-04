@@ -75,13 +75,13 @@ def main():
     write_archive(rows, content)
 
 
-def write_archive(rows, content):
-    with zipfile.ZipFile(HERE / 'task-inputs.zip', 'w', zipfile.ZIP_DEFLATED) as archive:
+def write_archive(rows, content, stem='task-inputs'):
+    with zipfile.ZipFile(HERE / f'{stem}.zip', 'w', zipfile.ZIP_DEFLATED) as archive:
         for digest, data in sorted(content.items()):
             info = zipfile.ZipInfo(digest, date_time=(1980, 1, 1, 0, 0, 0))
             info.compress_type = zipfile.ZIP_DEFLATED
             archive.writestr(info, data)
-    (HERE / 'task-inputs.json').write_text(json.dumps({'files': rows}, indent=2) + '\n')
+    (HERE / f'{stem}.json').write_text(json.dumps({'files': rows}, indent=2) + '\n')
     print('Archived exact committed input transitions:', len(rows))
 
 
@@ -95,12 +95,6 @@ def add_beer_observation():
     assert (ROOT / BEER_N2).read_bytes() == after, (
         'The live BEER example must match the complete committed replacement'
     )
-    rows = json.loads((HERE / 'task-inputs.json').read_text())['files']
-    with zipfile.ZipFile(HERE / 'task-inputs.zip') as archive:
-        content = {name: archive.read(name) for name in archive.namelist()}
-    assert all(hashlib.sha256(data).hexdigest() == key for key, data in content.items()), (
-        'Every retained task input keeps its original complete-byte digest'
-    )
     old_hash, new_hash = (hashlib.sha256(data).hexdigest() for data in (before, after))
     row = {
         'before_sha256': old_hash,
@@ -108,12 +102,7 @@ def add_beer_observation():
         'source_commit': BEER_SOURCE,
         'reason': 'Exclude the original zero-uncertainty BEER observation',
     }
-    assert BEER_N2 not in rows or rows[BEER_N2] == row, (
-        'A BEER observation refresh cannot replace a different recorded transition'
-    )
-    rows[BEER_N2] = row
-    content.update({old_hash: before, new_hash: after})
-    write_archive(rows, content)
+    write_archive({BEER_N2: row}, {old_hash: before, new_hash: after}, 'beer-inputs')
 
 
 if __name__ == '__main__':

@@ -39,6 +39,9 @@ edi's CI and to retire crysta's workflows.
    the pull request and its own run and attempt (`tools/ci/crysta_subject.py`). A crysta change is proven by the edi
    pull request that pins it (`pixi run crysta-sdk-pin <sha>`). Before crysta merges it tags that commit
    `build-<sha>`, so the pin still resolves after the squash; edi then merges on its own run.
+7. **One exception, by need.** The ISODISTORT reference runs in its own scheduled workflow,
+   `.github/workflows/isodistort.yml`, because it alone needs a write permission (the day's request counter is a git
+   reference) and a live budget; it is not a row of `crysta.yml`, and no pull request, push or manual run reaches it.
 
 ## Consequences
 

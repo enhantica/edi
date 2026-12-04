@@ -817,17 +817,13 @@ Co1 Co a .13 .23 .31 1 .17 Biso
             settingsFailures.push("The Setting field still appends operators only");
         const page = Ui.page(app);
         const paneCategories = tier => {
-            const name = "sideBar.tab." + tier;
-            const tab = Ui.control(Probe, app, name);
-            verify(tab && tab.enabled, "The added structure exposes its " + tier + " sidebar tab");
-            if (!tab.checked)
-                Ui.click(test, Probe, app, name);
+            const pane = Ui.selectSidebarTab(test, page, tier);
             let visible = [];
             tryVerify(() => {
-                visible = Render.descendants(page)
+                visible = Render.descendants(pane)
                     .filter(item => item.categoryId !== undefined && item.shown && Ui.inPane(Ui.target(item)));
-                return tab.checked && visible.length > 0;
-            }, 2000, "The selected " + tier + " pane displays real sidebar categories");
+                return visible.length > 0;
+            }, 2000, "The settled " + tier + " pane displays its own real sidebar categories");
             return visible.sort((left, right) => left.mapToItem(app.contentItem, 0, 0).y -
                 right.mapToItem(app.contentItem, 0, 0).y);
         };
@@ -1009,11 +1005,13 @@ Co1 Co a .13 .23 .31 1 .17 Biso
         const find = sidebarControl("findK");
         verify(toggle.checkable && toggle.enabled && !toggle.checked, "The search starts with marking off");
         compare(toggle.text, "Mark peaks", "The inactive button offers Mark peaks");
+        compare(toggle.fontIcon, "ed:mark-peaks-off", "The inactive state uses the crossed flag");
         compare(table.count, 0, "The search table starts empty");
         verify(!table.enabled && !find.enabled, "The visible empty table and Find k start disabled");
         press(toggle);
         tryCompare(toggle, "checked", true, 2000, "The Extra group starts chart marking");
         compare(toggle.text, "Stop marking", "The active button offers Stop marking");
+        compare(toggle.fontIcon, "ed:fit-start-values", "The active state uses the flag");
         compare(find.text, "Find k", "The search uses its visible Find k label");
         return sidebar;
     }
@@ -1247,7 +1245,7 @@ Co1 Co a .13 .23 .31 1 .17 Biso
             const text = position.toFixed(2) + "° " + role;
             const match = roles.find(item => Ui.text(item).includes(text));
             verify(match, "The rendered Indexed tooltip lists " + text);
-            verify(Render.descendants(match).some(item => item.icon === (indexed ? "check-circle" : "times-circle")), "The row carries the matching app status icon for " + text);
+            verify(Render.descendants(match).some(item => item.icon === (indexed ? "ed:fit-converged" : "ed:fit-failed-or-was-refused")), "The row carries the matching app status icon for " + text);
         }
     }
     function test_find_k_gamma_labels_forbidden_and_allowed_marks() {

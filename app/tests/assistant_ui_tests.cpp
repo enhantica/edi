@@ -2866,7 +2866,7 @@ private slots:
         QVERIFY(project->loadStructure(QUrl::fromLocalFile(QString::fromUtf8(EDI_SOURCE_DIR) + "/tests/fixtures/assistant_save_replay/lbco.cif")));
         project->createExperiment();
         QTRY_VERIFY(project->currentExperiment());
-        QVERIFY(wait_for_load(*project, project->loadDataInto(project->currentExperiment(), QUrl::fromLocalFile(QString::fromUtf8(EDI_SOURCE_DIR) + "/tests/fixtures/plain_data/cwl/three_columns/pattern.xye"))));
+        QVERIFY(wait_for_load_answered(*project, project->loadDataInto(project->currentExperiment(), QUrl::fromLocalFile(QString::fromUtf8(EDI_SOURCE_DIR) + "/tests/fixtures/plain_data/cwl/three_columns/pattern.xye")), false));  // the points stay the test's own to edit
         auto* background = project->currentExperiment()->background();
         background->append();
         QVERIFY(background->count() > 0);
@@ -2996,6 +2996,13 @@ private slots:
         project->createExperiment();
         QTRY_VERIFY(project->currentExperiment());
         QTRY_VERIFY_WITH_TIMEOUT(!project->calculating() && project->viewSettled(), 10000);
+        // The three-column fixture has no wavelength in its header.
+        const auto setWavelength = [project] {
+            auto& wavelength = project->assistantProject()->experiments.back()->instrument.setup_wavelength;
+            return wavelength && project->assign_parameter_value(*wavelength, 1.494).isEmpty();
+        };
+        QVERIFY2(setWavelength(), qPrintable(project->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(!project->calculating() && project->viewSettled(), 10000);
         auto* assistant = session->assistant();
         assistant->setActionWindow(window);
         assistant->setShowActions(show);
@@ -3070,7 +3077,9 @@ private slots:
         auto* actual = project->currentExperiment()->pattern();
         project->createExperiment();
         QTRY_VERIFY_WITH_TIMEOUT(!project->calculating() && project->viewSettled(), 10000);
-        QVERIFY(wait_for_load(*project, project->loadDataInto(project->currentExperiment(), QUrl::fromLocalFile(path))));
+        QVERIFY2(setWavelength(), qPrintable(project->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(!project->calculating() && project->viewSettled(), 10000);
+        QVERIFY(wait_for_load_answered(*project, project->loadDataInto(project->currentExperiment(), QUrl::fromLocalFile(path))));
         auto* manual = project->currentExperiment()->pattern();
         QTRY_VERIFY_WITH_TIMEOUT(!project->calculating() && project->viewSettled(), 10000);
         QTRY_COMPARE(actual->rowCount(), manual->rowCount());
@@ -3241,7 +3250,7 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(root.data(), "useDarkTheme", Q_ARG(QVariant, dark)));
         auto* link = root->findChild<QQuickItem*>("assistant.desktopOnly.download");
         QVERIFY(link);
-        QCOMPARE(link->property("fontIcon").toString(), QString("external-link-alt"));
+        QCOMPARE(link->property("fontIcon").toString(), QString("ed:external-link"));
         QCOMPARE(link->property("text").toString(), QString("Open the desktop download page"));
         QCOMPARE(root->property("linkColor"), root->property("referenceColor"));
         const auto normal = root->property("linkColor");

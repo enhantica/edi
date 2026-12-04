@@ -2,7 +2,6 @@
 import QtQuick
 import QtQuick.Controls
 
-import EasyApplication.Gui.Style as EaStyle
 import EasyApplication.Gui.Elements as EaElements
 
 import edi.app
@@ -42,7 +41,9 @@ EaElements.TabButton {
             anchors.centerIn: parent
             spacing: tab.spacing
             textColor: tab.foregroundColor()
-            segments: tab.iconOnly && tab.fontIcon !== "" ? tab.titleSegments().slice(0, 1) : tab.titleSegments()
+            // Keep the measured icon in place when the tab hides its name.
+            segments: tab.titleSegments()
+            iconsOnly: tab.iconOnly && tab.fontIcon !== ""
         }
     }
 }

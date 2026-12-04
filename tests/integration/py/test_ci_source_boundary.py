@@ -122,7 +122,7 @@ def test_policy_refuses_a_source_job_with_an_unchecked_output_path(tmp_path, mut
     python = (
         'case "$1" in\n'
         '  tools/ci/ci_shape.py|tools/docs/app_builtin_tutorials.py'
-        '|tools/docs/lesson_estimates.py)'
+        '|tools/docs/lesson_estimates.py|tools/docs/card_targets.py)'
         ' exit 0 ;;\n'
         'esac\n'
         f'exec {interpreter} "$@"'

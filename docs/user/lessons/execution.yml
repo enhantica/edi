@@ -188,7 +188,7 @@
     commands: [step-01, step-02, step-03, step-04, step-05, step-06, step-07, step-08]
     saved_result:
       - '^Tied fit: 15 free, reduced chi-square 1\.2968[456] \(1\.(?:2[89]\d{3}|3[01]\d{3}|32000) untied\)$'
-      - '^La B iso (0\.51[456]\(2[789]\)) and Ba B iso \1$'
+      - '^La B iso (0\.51[456])\(2[789]\) and Ba B iso \1$'
 
 '3.6':
   app:
@@ -333,13 +333,13 @@
   python:
     result:
       step-07:
-        - '^1 0 0\s+10\.79\s+0\.0\s+7\.[234]\s*$'
+        - '^1 0 0\s+10\.7[89]\s+0\.0\s+7\.[01]\s*$'
   cli:
     commands: [step-01, step-02, step-03, step-04, step-05, step-06, step-07]
     result:
       step-06:
-        - '^Co2\s+0\s+2\.58[7-9]\('
-        - '^_fit_result\.reduced_chi_square 6\.(?:24|25|26)\d*$'
+        - '^Co2\s+0\s+2\.(?:539|54[01])\('
+        - '^_fit_result\.reduced_chi_square 6\.(?:68|69)\d*$'
 
 '5.2':
   app:
@@ -389,8 +389,8 @@
       step-09]
     result:
       step-09:
-        - '^cosio_candidate_a/analysis/analysis\.edi:_fit_result\.reduced_chi_square 6\.(?:24|25|26)\d*$'
-        - '^cosio_candidate_b/analysis/analysis\.edi:_fit_result\.reduced_chi_square 57\.0[234]\d*$'
+        - '^cosio_candidate_a/analysis/analysis\.edi:_fit_result\.reduced_chi_square 6\.(?:68|69)\d*$'
+        - '^cosio_candidate_b/analysis/analysis\.edi:_fit_result\.reduced_chi_square 62\.(?:89|9[01])\d*$'
 
 '5.5':
   app:

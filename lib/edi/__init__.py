@@ -1056,6 +1056,25 @@ class _ExcludedRegions(tuple):  # noqa: SLOT001
         row = (start, end) if axis is None else (start, end, axis)
         experiment.excluded_regions = [*experiment.excluded_regions, row]
 
+    def auto_detect(self) -> tuple[tuple[float, float], ...]:
+        """Detect the regions the measured pattern asks to exclude and make them the experiment's.
+
+        As the app's load popup proposes them (edi ADR-0126): the low-angle direct
+        beam of a constant-wavelength powder pattern (its crest among the first points and its tail
+        down to the pattern's level, one ``(start, end)`` region, or none when the edge is not
+        clearly present), the unreliable ends of a time-of-flight powder pattern (where the
+        point-to-point scatter exceeds a third of the level, zero to two regions), and none for
+        single-crystal data. Detected
+        regions replace the experiment's excluded regions, as ``background.auto_estimate()``
+        replaces its points; with none detected the regions stay as they are. Returns the
+        detected regions.
+        """
+        experiment = self._experiment
+        detected = tuple(experiment._detected_regions())
+        if detected:
+            experiment.excluded_regions = list(detected)
+        return detected
+
 
 # The class that binds the native tuple property: the shared base of the powder experiments.
 _excluded_regions_owner = next(

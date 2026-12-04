@@ -45,8 +45,8 @@ Control {
     // The hover frame's height, which the fit's progress bar shares (the owner, 2026-10-13): two font sizes, so a
     // framed item that shows its icon alone is a circle (the owner, 2026-10-26).
     property real frameHeight: Math.round(font.pixelSize * 2)
-    // The icon's size: the item's font size unless set (the tutorial strip's round buttons, as the assistant's).
-    property real iconPixelSize: font.pixelSize
+    // Compact controls in the status bar and tutorial use the small icon tier.
+    property bool smallIcon: false
     readonly property bool wordShown: framed && (showWord || !dropsWord)
     readonly property bool iconOnly: framed && !wordShown
     // A framed item's padding before its icon and after its word.
@@ -129,13 +129,15 @@ Control {
             anchors.verticalCenter: parent.verticalCenter
             height: font.pixelSize
             verticalAlignment: Text.AlignVCenter
-            font.family: EaStyle.Fonts.iconsFamily
-            font.pixelSize: control.iconPixelSize
+            readonly property var resolvedIcon: EaStyle.Fonts.icon(control.keyIcon)
+            font.family: resolvedIcon.family
+            font.styleName: resolvedIcon.style
+            font.pixelSize: control.smallIcon ? EaStyle.Sizes.smallIconPixelSize : EaStyle.Sizes.mediumIconPixelSize
             color: control.hoverTinted ? EaStyle.Colors.themeAccent : control.iconColor
             Behavior on color {
                 EaAnimations.ThemeChange {}
             }
-            text: control.keyIcon
+            text: resolvedIcon.text
         }
         EaElements.Label {
             id: keyLabel
@@ -206,7 +208,7 @@ Control {
     TextMetrics {
         id: ink
         font: iconLabel.font
-        text: control.keyIcon
+        text: iconLabel.text
     }
     HoverHandler {
         id: hover
