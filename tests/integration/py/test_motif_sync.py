@@ -101,6 +101,9 @@ def icon_trees(tmp_path):
         'XDG_CACHE_HOME': str(tmp_path / 'cache'),
         'GIT_TERMINAL_PROMPT': '0',
         'GIT_ALLOW_PROTOCOL': 'file',
+        # Pixi can leave a relative cache prefix on Windows. Keep interpreter
+        # writes outside every checkout whose whole tree the test snapshots.
+        'PYTHONPYCACHEPREFIX': str(tmp_path.parent / 'pycache'),
     }
     env.pop('MOTIF_TOKEN', None)
     env.pop('MOTIF_OFFLINE', None)
@@ -121,11 +124,18 @@ def run(root, env, command):
 
 
 def lint_policy(root, env):
+    bash = 'bash'
+    if os.name == 'nt':
+        # The Windows system Bash is a WSL launcher. The runner's Git supplies
+        # the same shell GitHub Actions uses for steps declared with shell: bash.
+        git_root = Path(git(root, '--exec-path').decode().strip()).parents[2]
+        bash = str(git_root / 'bin/bash.exe')
+        assert Path(bash).is_file(), 'Motif policy must run with Git for Windows Bash'
     return run(
         root,
         env,
         [
-            'bash',
+            bash,
             '-c',
             """
             motif_command=("$@")
