@@ -242,9 +242,7 @@ TestCase {
         control.popup.enter = null;
         control.popup.exit = null;
         if (appearanceWindow) {
-            const point = Ui.clickPoint(control);
-            verify(point !== null, "Moment View has an exposed pointer target");
-            mouseClick(control, point.x, point.y);
+            Ui.click(test, Probe, appearanceWindow, data.name);
         } else {
             mouseClick(control, control.width / 2, control.height - 8);
         }
