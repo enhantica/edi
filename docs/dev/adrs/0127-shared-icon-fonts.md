@@ -78,11 +78,12 @@ paths and `website/icons.json` (each name's codepoint and Solid outline, for
 the site and notebook builds).
 
 `tools/motif/pin.json` names one motif commit and the SHA-256 of every file
-taken from it. `pixi run motif-sync <commit>` fetches that commit, copies its
-build into place and rewrites the pin. `pixi run motif-check`, part of lint,
-fails when a copy differs from the pin or when icon sources appear in edi;
-`python tools/motif/sync.py --check --against-motif` also compares the pin
-with motif's build at that commit. An icon change is made in motif first and
+taken from it. `pixi run motif-sync <commit>` fetches that commit, checks it,
+and then replaces every copy and the pin together. `pixi run motif-check`,
+part of lint, fails when a copy differs byte for byte from motif's build at
+the pinned commit or when icon sources appear in edi. CI reads motif with the
+same app key it uses for crysta; a fork's pull request cannot, so it compares
+the copies with the pin's hashes only. An icon change is made in motif first and
 reaches edi by moving the pin in an ordinary pull request. Names and
 codepoints stay fixed, so references in QML, Markdown and the report do not
 change when a drawing does.
