@@ -10,9 +10,9 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-04T13:09:33Z
+# measured_utc = 2026-12-04T17:38:46Z
 #
-# Recorded from: Focused serial lesson 3.2 replay with the Linux Qt host from run 47330299287 (5 measured, 1 declared unmeasured, 2 stale rows dropped)
+# Recorded from: Serial measured-data option replay on dev (one changed regions case remeasured)
 # Collected tests: 276054; with a reported duration: 94804
 # Module-scoped fixture costs recorded: 243
 #
@@ -567,7 +567,7 @@ UNMEASURED:failed-in-this-run	tests/integration/app/test_magnetic_preview.py::te
 0.220	tests/integration/app/test_measured_data_options.py::test_popup_refuses_xray_ratio_without_second_wavelength
 0.620	tests/integration/app/test_measured_data_options.py::test_popup_wavelength_refusal_names_the_unreachable_reflection
 0.330	tests/integration/app/test_measured_data_options.py::test_refused_options_preserve_measured_data_and_undo
-0.420	tests/integration/app/test_measured_data_options.py::test_region_suggestions_have_no_inputs_and_can_be_declined
+0.480	tests/integration/app/test_measured_data_options.py::test_region_suggestions_have_no_inputs_and_can_be_declined
 0.130	tests/integration/app/test_measured_data_options.py::test_registered_types_get_their_own_essential_fields[crystal-cwl]
 0.120	tests/integration/app/test_measured_data_options.py::test_registered_types_get_their_own_essential_fields[crystal-tof]
 0.170	tests/integration/app/test_measured_data_options.py::test_registered_types_get_their_own_essential_fields[powder-cwl]
