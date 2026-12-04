@@ -1,0 +1,15 @@
+IRF for TOF in Polaris ireso    5
+!       JOBT
+JOBT TOF
+!     TwoThetaBank
+TWOTH       28.95500
+!         Tof_min       Step        Tof_max
+TOFRG    2000.0000      4.6000  19470.0000
+!      Dtt1_i         Dtt2_i
+D2TOF     4570.60010       0.00000
+!      Sig2_i        Sig1_i        Sig0_i
+SIGMA        1.10000      68.00000      -0.75010
+!      Gamma2_i      Gamma1_i      Gamma0_i
+GAMMA        0.00000       0.00000       0.00000
+!      Alpha0_i      Beta0_i       Alfa1_i       Beta1_i
+ALFBE        0.00000       0.05142       0.71699       0.00712

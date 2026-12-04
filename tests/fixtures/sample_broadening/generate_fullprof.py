@@ -109,6 +109,8 @@ def calculate(binary, output, case, lines, dat, irf=None):
     raw_profile = (run / f'{case}.prf').read_bytes()
     table = profile(raw_profile)
     (run / 'reference.tsv.gz').write_bytes(gzip.compress(table, mtime=0))
+    if case == 'lamn_pol_positive':
+        (run / f'{dat.name}.gz').write_bytes(gzip.compress(dat.read_bytes(), mtime=0))
     return {
         'case': case,
         'fullprof_version': version[1].decode('ascii'),
@@ -147,6 +149,22 @@ def main():
                 args.examples / irf if irf else None,
             )
         )
+    # The archived example has a negative constant harmonic. Add a positive control
+    # with the same TOF and anisotropic model settings, inside the native width domain.
+    positive = (args.examples / 'lamn_pol_size.pcr').read_text(encoding='latin-1').splitlines()
+    set_field(positive, '!   Y00 ', 0, 0.62)
+    set_field(positive, '!      S_400 ', 0, 0.025)
+    positive[2] = '! Files => DAT-file: lamn_pol.dat, PCR-file: lamn_pol_positive'
+    records.append(
+        calculate(
+            binary,
+            output,
+            'lamn_pol_positive',
+            positive,
+            args.examples / 'lamn_pol.dat',
+            args.examples / 'respol.irf',
+        )
+    )
     records.extend(
         calculate(binary, output, case, constructed(case), BASE / 'pbso4.dat')
         for case in ('harmonic', 'platelet', 'needle', 'quadratic', 'stephens')
