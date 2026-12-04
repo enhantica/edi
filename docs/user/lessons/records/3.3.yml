@@ -1,0 +1,587 @@
+id: '3.3'
+section: 3
+title: Your first fit
+summary: Free parameters in stages, run a fit and read the residual
+level: Beginner
+purpose:
+- refinement
+tags:
+  fittingMode:
+  - single
+  sampleForm:
+  - powder
+  probe:
+  - neutron
+  beamMode:
+  - constant wavelength
+minutes: 20
+prerequisites:
+- '3.1'
+- '3.2'
+before: Read a powder pattern and recognise background points and exclusions (3.1–3.2).
+interfaces:
+- app
+- python
+- cli
+interfaces_note: App, Python and CLI. Use the Python package for `python -m edi` commands. Read saved tables or text for graphical
+  views in CLI.
+learn:
+- Free parameters in stages.
+- Run a fit.
+- Read the residual.
+start:
+  note: Start from the HRPT fitting example. Its analysis keeps a constraint, `biso_Ba = biso_La`, that sets the B iso of
+    Ba equal to that of La; lesson 3.5 builds this tie by hand. Step 1 fixes every parameter.
+  cases:
+  - case: pd-neut-cwl_lbco-hrpt
+    files:
+    - analysis/analysis.edi
+    - experiments/hrpt.edi
+    - project.edi
+    - structures/lbco.edi
+steps:
+- id: step-01
+  action: Open the LBCO example and fix every parameter.
+  interfaces:
+  - app
+  - python
+  - cli
+  page: analysis
+  app:
+  - platform:light
+  - theme:light
+  - home.start
+  - sideBar.tab.basic
+  - reveal:group.examples
+  - expand:group.examples
+  - reveal:examples.search
+  - fill:examples.search=pd-neut-cwl_lbco-hrpt
+  - reveal:examples.open.pd-neut-cwl_lbco-hrpt
+  - examples.open.pd-neut-cwl_lbco-hrpt
+  - appBar.tab.analysis
+  - sideBar.tab.basic
+  - parameters.clearFilters
+  - parameters.freeHeader
+  - parameters.freeHeader.fixed
+  python: "path = edi.download_data('pd-neut-cwl_lbco-hrpt', destination='data')\nproject = edi.Project.load(path)\nstructure\
+    \ = project.structures['lbco']\nexperiment = project.experiments['hrpt']\n# Fix every parameter, so each stage frees its\
+    \ own\nfor parameter in project.free_parameters:\n    parameter.free = False\nprint(len(project.free_parameters), 'free\
+    \ parameters')"
+  cli: '# Run the commands in bash, in a new empty folder, with the python that has edi installed (lesson 1.1).
+
+    python -m edi download-data pd-neut-cwl_lbco-hrpt -d downloads
+
+    mv downloads/*/pd-neut-cwl_lbco-hrpt lbco
+
+    # Fix every parameter: drop the () free marks from the structure and the experiment
+
+    perl -pi -e ''s/\(\)//g'' lbco/structures/lbco.edi lbco/experiments/hrpt.edi
+
+    grep -c ''()'' lbco/structures/lbco.edi lbco/experiments/hrpt.edi || true
+
+    # The constraint that stays: the B iso of Ba follows that of La
+
+    grep -A3 ''^_constraint.id'' lbco/analysis/analysis.edi'
+  callouts:
+  - title: Start on the Project page
+    text: 'Before this: lessons 3.1 and 3.2. This lesson opens the HRPT fitting example, so it needs nothing saved from them.
+      Click **Start** to begin on the Project page.'
+    page: home
+    target: home.start
+    check: page:project
+  - title: Search the examples
+    text: In **Examples** on the Project page, replace any text in the search with **pd-neut-cwl_lbco-hrpt**.
+    page: project
+    target: examples.search
+    check: examples-search:pd-neut-cwl_lbco-hrpt
+  - title: Open the LBCO fitting example
+    text: 'Click the **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI** row tagged **Fitting** to open it: the example with its structure
+      and measured data already set up.'
+    page: project
+    target: examples.open.pd-neut-cwl_lbco-hrpt
+    check: example:pd-neut-cwl_lbco-hrpt
+  - title: Open the Analysis page
+    text: Open the **Analysis** page.
+    page: project
+    target: appBar.tab.analysis
+    check: page:analysis
+  - title: Open the Free column menu
+    text: 'The example comes with some parameters already free. This lesson frees them in stages, so start from a baseline
+      with nothing free: click the **Free** column header of the **Parameters** table.'
+    page: analysis
+    target: parameters.freeHeader
+    check: free-menu
+    tab: basic
+  - title: Fix every parameter
+    text: Choose **Fixed · all**. Every parameter is now fixed; each stage below frees its own.
+    page: analysis
+    target: parameters.freeHeader.fixed
+    check: free-choice:fixed:All categories
+    tab: basic
+  explain: 'The example comes with 15 free parameters. Fix them all, so that each stage below frees its own. The constraint
+    stays: Ba follows La.'
+- id: step-02
+  action: Free the scale.
+  interfaces:
+  - app
+  - python
+  - cli
+  page: analysis
+  app:
+  - reveal:parameters.nameFilter
+  - fill:parameters.nameFilter=scale
+  - parameters.freeHeader
+  - parameters.freeHeader.free
+  - parameters.clearFilters
+  python: experiment.linked_structures['lbco'].scale.free = True
+  cli: '# Free the scale of lbco
+
+    perl -pi -e ''s/^lbco 9$/lbco 9()/'' lbco/experiments/hrpt.edi'
+  callouts:
+  - title: Show the Linked structures parameters
+    text: Choose **Linked structures** as the category filter above the **Parameters** table.
+    page: analysis
+    target: parameters.category
+    check: pick:parameters.category=Linked structures
+    tab: basic
+  - title: Free the scale
+    text: Tick **Free** for **lbco Scale**.
+    page: analysis
+    target: parameters.free@experiment.linked_structures.lbco.scale
+    check: tick:experiment.linked_structures.lbco.scale
+    tab: basic
+- id: step-03
+  action: Free the 2θ offset, the zero shift.
+  interfaces:
+  - app
+  - python
+  - cli
+  page: analysis
+  app:
+  - reveal:parameters.nameFilter
+  - fill:parameters.nameFilter=calib_twotheta_offset
+  - parameters.freeHeader
+  - parameters.freeHeader.free
+  - parameters.clearFilters
+  python: experiment.instrument.calib_twotheta_offset.free = True
+  cli: '# Free the 2θ offset
+
+    perl -pi -e ''s/^_instrument\.calib_twotheta_offset 0\.3$/$&()/'' lbco/experiments/hrpt.edi'
+  callouts:
+  - title: Show the Instrument parameters
+    text: Choose **Instrument** as the category filter above the **Parameters** table.
+    page: analysis
+    target: parameters.category
+    check: pick:parameters.category=Instrument
+    tab: basic
+  - title: Free the 2θ offset
+    text: Tick **Free** for **2θ offset**, a constant shift of the whole pattern in 2θ.
+    page: analysis
+    target: parameters.free@experiment.instrument.calib_twotheta_offset
+    check: tick:experiment.instrument.calib_twotheta_offset
+    tab: basic
+- id: step-04
+  action: Free the cell length.
+  interfaces:
+  - app
+  - python
+  - cli
+  page: analysis
+  app:
+  - reveal:parameters.nameFilter
+  - fill:parameters.nameFilter=length_a
+  - parameters.freeHeader
+  - parameters.freeHeader.free
+  - parameters.clearFilters
+  python: structure.cell.length_a.free = True
+  cli: '# Free the cell length a
+
+    perl -pi -e ''s/^_cell\.length_a 3\.88$/$&()/'' lbco/structures/lbco.edi
+
+    grep ''()'' lbco/structures/lbco.edi lbco/experiments/hrpt.edi'
+  callouts:
+  - title: Show the Cell parameters
+    text: Choose **Cell** as the category filter above the **Parameters** table.
+    page: analysis
+    target: parameters.category
+    check: pick:parameters.category=Cell
+    tab: basic
+  - title: Free the cell length a
+    text: Tick **Free** for **a**.
+    page: analysis
+    target: parameters.free@structure.cell.length_a
+    check: tick:structure.cell.length_a
+    tab: basic
+- id: step-05
+  action: Fit the first stage.
+  interfaces:
+  - app
+  - python
+  - cli
+  page: analysis
+  app: &id001
+  - statusBar.fit.button
+  - wait-fit
+  - close-fit-results
+  python: 'project.analysis.fit()
+
+    # The results table needs a notebook front end that shows HTML output, such as JupyterLab or VS Code,
+
+    # and a network connection, because it loads its library from the web.
+
+    project.display.fit.results()'
+  cli: python -m edi fit lbco
+  callouts:
+  - title: Fit the first stage
+    text: Press **Fit** in the status bar.
+    page: analysis
+    target: statusBar.fit.button
+    check: fit-done
+  - title: Read the first-stage result
+    expectChi2: 3.87
+    text: 'In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 3.87. It was
+      71.20 before: the scale, 2θ offset and cell length a, free in this stage, place the peaks.'
+    page: analysis
+    target: fit.results.list
+  - title: Close the fit results
+    text: Close the results with **OK** in the dialog.
+    page: analysis
+    target: fit.results.ok
+    check: results-closed
+  explain: The fit varies 3 parameters and ends at reduced χ² 3.87 and Rwp 12.52 %.
+- id: step-06
+  action: Free the background intensities.
+  interfaces:
+  - app
+  - python
+  - cli
+  page: analysis
+  app:
+  - reveal:parameters.nameFilter
+  - fill:parameters.nameFilter=background
+  - parameters.freeHeader
+  - parameters.freeHeader.free
+  - parameters.clearFilters
+  python: "for point in experiment.background:\n    point.intensity.free = True"
+  cli: '# Free the intensity, the last column, of each background point
+
+    perl -pi -e ''s/^([0-9]+ \S+ [0-9.]+)$/${1}()/ if /^_background\.intensity/ .. /^$/'' lbco/experiments/hrpt.edi
+
+    sed -n ''/^_background.intensity/,/^$/p'' lbco/experiments/hrpt.edi'
+  callouts:
+  - title: Show the Background parameters
+    text: Choose **Background** as the category filter above the **Parameters** table.
+    page: analysis
+    target: parameters.category
+    check: pick:parameters.category=Background
+    tab: basic
+  - title: Open the Free column menu
+    text: Click the **Free** column header of the **Parameters** table.
+    page: analysis
+    target: parameters.freeHeader
+    check: free-menu
+    tab: basic
+  - title: Free all background points
+    text: Choose **Free · all**.
+    page: analysis
+    target: parameters.freeHeader.free
+    check: free-choice:free:Background
+    tab: basic
+- id: step-07
+  action: Fit the background stage.
+  interfaces:
+  - app
+  - python
+  - cli
+  page: analysis
+  app: *id001
+  python: 'project.analysis.fit()
+
+    project.display.fit.results()'
+  cli: python -m edi fit lbco
+  callouts:
+  - title: Fit the background stage
+    text: Press **Fit** in the status bar.
+    page: analysis
+    target: statusBar.fit.button
+    check: fit-done
+  - title: Read the background-stage result
+    expectChi2: 2.95
+    text: 'In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.95. It was
+      3.87: the five background intensities, added to the free set, lower the base line.'
+    page: analysis
+    target: fit.results.list
+  - title: Close the fit results
+    text: Close the results with **OK** in the dialog.
+    page: analysis
+    target: fit.results.ok
+    check: results-closed
+  explain: 'The fit varies 8 parameters and ends at reduced χ² 2.95. Its first row reads 3.88, not 3.87: reduced χ² divides
+    by the number of points minus the number of free parameters, so it changes when the free set changes, before the fit moves
+    anything.'
+- id: step-08
+  action: Free the peak widths U, V, W and Y.
+  explain: Y is the Lorentzian size broadening; keep it fixed when the pattern shows no Lorentzian tails or the fit becomes
+    unstable.
+  interfaces:
+  - app
+  - python
+  - cli
+  page: analysis
+  app:
+  - reveal:parameters.nameFilter
+  - fill:parameters.nameFilter=broad_gauss_
+  - parameters.freeHeader
+  - parameters.freeHeader.free
+  - fill:parameters.nameFilter=broad_lorentz_y
+  - parameters.freeHeader
+  - parameters.freeHeader.free
+  - parameters.clearFilters
+  python: "for parameter in (\n    experiment.peak.broad_gauss_u,\n    experiment.peak.broad_gauss_v,\n    experiment.peak.broad_gauss_w,\n\
+    \    experiment.peak.broad_lorentz_y,\n):\n    parameter.free = True"
+  cli: '# Free the peak widths U, V, W and Y
+
+    perl -pi -e ''s/^_peak\.broad_(gauss_[uvw]|lorentz_y) \S+$/$&()/'' lbco/experiments/hrpt.edi
+
+    grep ''^_peak.broad'' lbco/experiments/hrpt.edi'
+  callouts:
+  - title: Show the Peak profile parameters
+    text: Choose **Peak profile** as the category filter above the **Parameters** table.
+    page: analysis
+    target: parameters.category
+    check: pick:parameters.category=Peak profile
+    tab: basic
+  - title: Free U
+    text: Tick **Free** for **U**. U, V and W set the width of the bell-shaped (Gaussian) part of each peak and how it changes
+      with 2θ.
+    page: analysis
+    target: parameters.free@experiment.peak.broad_gauss_u
+    check: tick:experiment.peak.broad_gauss_u
+    tab: basic
+  - title: Free V
+    text: Tick **Free** for **V**.
+    page: analysis
+    target: parameters.free@experiment.peak.broad_gauss_v
+    check: tick:experiment.peak.broad_gauss_v
+    tab: basic
+  - title: Free W
+    text: Tick **Free** for **W**.
+    page: analysis
+    target: parameters.free@experiment.peak.broad_gauss_w
+    check: tick:experiment.peak.broad_gauss_w
+    tab: basic
+  - title: Free Y
+    text: Tick **Free** for **Y**. Y widens the long-tailed (Lorentzian) part of the peaks, the broadening that small crystallites
+      give; keep it fixed when the pattern shows no such tails or the fit becomes unstable.
+    page: analysis
+    target: parameters.free@experiment.peak.broad_lorentz_y
+    check: tick:experiment.peak.broad_lorentz_y
+    tab: basic
+- id: step-09
+  action: Fit the peak-width stage.
+  interfaces:
+  - app
+  - python
+  - cli
+  page: analysis
+  app: *id001
+  python: 'project.analysis.fit()
+
+    project.display.fit.results()'
+  cli: python -m edi fit lbco
+  callouts:
+  - title: Fit the peak-width stage
+    text: Press **Fit** in the status bar.
+    page: analysis
+    target: statusBar.fit.button
+    check: fit-done
+  - title: Read the peak-width result
+    expectChi2: 2.86
+    text: 'In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.86. It was
+      2.95: the peak widths U, V, W and Y improve the peak shapes, a smaller gain.'
+    page: analysis
+    target: fit.results.list
+  - title: Close the fit results
+    text: Close the results with **OK** in the dialog.
+    page: analysis
+    target: fit.results.ok
+    check: results-closed
+  explain: The fit varies 12 parameters and ends at reduced χ² 2.86.
+- id: step-10
+  action: Free the isotropic displacements of La, Co and O.
+  interfaces:
+  - app
+  - python
+  - cli
+  page: analysis
+  app:
+  - reveal:parameters.nameFilter
+  - fill:parameters.nameFilter=adp_iso
+  - parameters.freeHeader
+  - parameters.freeHeader.free
+  - parameters.clearFilters
+  python: "# Ba follows La through the constraint, so it is not freed\nfor label in ('La', 'Co', 'O'):\n    structure.atom_sites[label].adp_iso.free\
+    \ = True"
+  cli: '# Free B iso, the value before Biso, of every atom site except Ba, which follows La
+
+    perl -pi -e ''s/ ([0-9.]+) Biso$/ ${1}() Biso/ unless /^Ba /'' lbco/structures/lbco.edi
+
+    grep ''Biso$'' lbco/structures/lbco.edi'
+  callouts:
+  - title: Show the Atomic displacement parameters
+    text: Choose **Atomic displacement** as the category filter above the **Parameters** table.
+    page: analysis
+    target: parameters.category
+    check: pick:parameters.category=Atomic displacement
+    tab: basic
+  - title: Open the Free column menu
+    text: Click the **Free** column header of the **Parameters** table.
+    page: analysis
+    target: parameters.freeHeader
+    check: free-menu
+    tab: basic
+  - title: Free all displacements
+    text: 'Choose **Free · all**. **Ba** stays fixed: the constraint sets its B iso equal to that of La.'
+    page: analysis
+    target: parameters.freeHeader.free
+    check: free-choice:free:Atomic displacement
+    tab: basic
+  explain: 'Ba is left out: the constraint sets its B iso equal to that of La, so it cannot be free.'
+- id: step-11
+  action: Fit the displacement stage.
+  interfaces:
+  - app
+  - python
+  - cli
+  page: analysis
+  app: *id001
+  python: |-
+    result = project.analysis.fit()
+    project.display.fit.results()
+    print(f"{len(result.values)} free parameters, reduced χ² {result.reduced_chi_square:.2f}, "
+          f"Rwp {result.rwp:.2%}")
+  cli: python -m edi fit lbco
+  callouts:
+  - title: Fit the displacement stage
+    text: Press **Fit** in the status bar.
+    page: analysis
+    target: statusBar.fit.button
+    check: fit-done
+  - title: Read the displacement-stage result
+    expectChi2: 1.30
+    text: 'In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 1.30. It was
+      2.86: the isotropic displacements fix the intensities at high angle, a far larger drop than the peak widths gave. Stop
+      adding parameters when a new stage no longer lowers reduced χ² clearly, the residual shows no more structure, or the
+      new values come out with an s.u. (standard uncertainty: how precisely the data fix the value) as large as the value
+      (lesson 3.5).'
+    page: analysis
+    target: fit.results.list
+  - title: Close the fit results
+    text: Close the results with **OK** in the dialog.
+    page: analysis
+    target: fit.results.ok
+    check: results-closed
+  explain: 'The fit varies 15 parameters and ends at reduced χ² 1.30 and Rwp 7.23 %. The stages lowered reduced χ² by different
+    amounts: 3.87 to 2.95 for the background, 2.95 to 2.86 for the peak widths and 2.86 to 1.30 for the displacements. A large
+    drop means the new parameters describe a real misfit; the small drop of the peak widths means they improve the fit only
+    a little. Decide whether to go on from these changes and from the residual in the next step: stop adding parameters when
+    a new stage no longer lowers reduced χ² clearly, the residual shows no more structure, or the new values come out with
+    an s.u. as large as the value: the data then cannot determine them (lesson 3.5).'
+- id: step-12
+  action: Inspect the residual, the measured minus the calculated intensity.
+  interfaces:
+  - app
+  - python
+  - cli
+  page: experiment
+  app:
+  - appBar.tab.experiment
+  - mainArea.tab.pattern
+  python: 'two_theta = list(experiment.data.two_theta)
+
+    residual = [m - c for m, c in zip(experiment.data.intensity_meas, experiment.data.intensity_calc)]
+
+    low, high = residual.index(min(residual)), residual.index(max(residual))
+
+    print(f''Residual from {residual[low]:.0f} at {two_theta[low]}° to {residual[high]:.0f} at {two_theta[high]}°'')
+
+    project.display.pattern(''hrpt'')'
+  cli: "# The residual, measured minus calculated, over the fitted points: its smallest and largest value and where\nawk '$NF\
+    \ == \"incl\" { r = $4 - $6; if (r < lo) { lo = r; xlo = $1 } if (r > hi) { hi = r; xhi = $1 } }\n     END { print \"\
+    residual from\", lo, \"at\", xlo, \"° to\", hi, \"at\", xhi, \"°\" }' lbco/experiments/hrpt.edi\n# prof_wr_factor is Rwp\
+    \ as a fraction: 0.0722913 is 7.23 %\ngrep -E '_fit_result.(n_free_parameters|reduced_chi_square|prof_wr_factor) ' lbco/analysis/analysis.edi\n\
+    # Open lbco-report.html in a browser: the lower panel of its pattern chart is the residual\npython -m edi report lbco\
+    \ --offline --output lbco-report.html"
+  callouts:
+  - title: Inspect the residual
+    text: The lower panel of the **Pattern** view shows the residual, measured minus calculated. After the last stage it stays
+      flat and within about ±250 of zero, with small spikes at the tallest peaks. The line above the chart reads Rwp 7.23
+      % and reduced χ² 1.30.
+    page: analysis
+    target: chart.view.residual
+  explain: In the lower panel of the pattern chart the residual stays near its zero line, from about −169 to +239 counts.
+    Its largest values sit at the tallest peak, near 39.5° in 2θ. Rwp 7.23 % is the saved `_fit_result.prof_wr_factor` 0.0722913.
+- id: step-13
+  action: Save the fitted project as lbco_hrpt_fitted.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: project.save_as('lbco_hrpt_fitted')
+  cli: '# Save as: copy the project folder under its new name.
+
+    # lbco_hrpt_fitted must not exist yet: cp would put a second copy inside it.
+
+    cp -r lbco lbco_hrpt_fitted
+
+    ls lbco_hrpt_fitted'
+  callouts:
+  - title: Open the Project page
+    text: Open the **Project** page.
+    page: analysis
+    target: appBar.tab.project
+    check: page:project
+  - title: Open the Save project as menu
+    text: Click **Save project as**. The button opens a menu.
+    page: project
+    tab: basic
+    target: project.saveAs
+    check: menu:project.saveAs.folder
+  - title: Save as lbco_hrpt_fitted
+    text: Choose **As project folder…** and, in the file dialog, save the project in a new folder named `lbco_hrpt_fitted`.
+    page: project
+    tab: basic
+    target: project.saveAs.folder
+    check: menu-closed:project.saveAs.folder;saved-as:lbco_hrpt_fitted
+  - title: Check the new location
+    text: '**Location** now ends in `lbco_hrpt_fitted`. Keep that folder. Lesson 3.4 opens it to read the fitted result,
+      and lesson 3.5 uses it to compare fits with and without the La/Ba tie. Next: **3.4. Fit quality and the report**
+      in **Home › Tutorials**.'
+    page: project
+    target: project.location
+  explain: The fitted project keeps the example's constraint that ties the B iso of Ba to that of La. Lesson 3.4 reads that saved fit.
+    Lesson 3.5 removes the tie in a copy, then builds it by hand and compares the two fits.
+cli_verify: |
+  awk '
+    $1 == "_fit_result.success" { success = $2; found++ }
+    $1 == "_fit_result.n_free_parameters" { free = $2; found++ }
+    $1 == "_fit_result.reduced_chi_square" { chi2 = $2; found++ }
+    $1 == "_fit_result.prof_wr_factor" { rwp = $2; found++ }
+    END {
+      if (found != 4 || success != "true" || free != 15 ||
+          chi2 < 1.29 || chi2 > 1.31 || rwp < 0.0718 || rwp > 0.0728) {
+        print "The saved fit result differs from the lesson result." > "/dev/stderr"
+        exit 1
+      }
+      printf "Success, %d free parameters, reduced chi-square %.2f and Rwp %.2f%%\n", free, chi2, 100*rwp
+    }
+  ' lbco_hrpt_fitted/analysis/analysis.edi
+
+results:
+- The four stages vary 3, 8, 12 and 15 free parameters and end at reduced χ² 3.87, 2.95, 2.86 and 1.30.
+- '`lbco_hrpt_fitted/analysis/analysis.edi` holds `_fit_result.n_free_parameters 15`, `_fit_result.reduced_chi_square 1.29685`
+  and `_fit_result.prof_wr_factor 0.0722913`, which is Rwp 7.23 %.'
+- A rerun on another computer can differ by 1 in the last digit shown. Numbers of parameters, points and rows match exactly.
+data:
+- Catalogue project `pd-neut-cwl_lbco-hrpt` → `projects/pd-neut-cwl_lbco-hrpt.zip`, 16 kB. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+next: '3.4'

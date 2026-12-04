@@ -1,0 +1,32 @@
+{
+  "program": "edi",
+  "crysta_sdk": "crysta 98b5fbb02807779dd66526fc24649302cdb4dc8e",
+  "banks": [
+    "d20"
+  ],
+  "n_free": 4,
+  "status": "done",
+  "converged": true,
+  "iterations": 4,
+  "rwp": 0.05044900573632762,
+  "reduced_chi_square": 1.0493592382996824,
+  "cells": {
+    "nio": {
+      "a": [
+        8.35,
+        0.0
+      ],
+      "b": [
+        8.35,
+        0.0
+      ],
+      "c": [
+        8.35,
+        0.0
+      ]
+    }
+  },
+  "artifacts_sha256": {
+    "d20.csv": "8ebf0b720a2fed4a578d9f67fe98a12b6527b310f622046b11faca00a6d0dbbd"
+  }
+}

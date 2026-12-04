@@ -44,8 +44,24 @@ def suite_steps(workflow, event, platform, repo, *, release=False):
             continue
         for step in job.get('steps', []):
             if step.get('name') in SUITE_STEPS[repo] and value(step.get('if'), ctx):
-                if repo == 'edi' and name in {'app', 'app-macos', 'app-windows'}:
-                    identity = (render(job.get('name', name), ctx), actual)
+                if repo == 'edi' and name in {
+                    'app',
+                    'app-macos',
+                    'app-windows',
+                    'native',
+                    'native-macos',
+                    'native-windows',
+                    'core',
+                    'core-macos',
+                    'core-windows',
+                    'linux',
+                    'macos',
+                    'windows',
+                    'test-linux',
+                    'test-macos',
+                    'test-windows',
+                }:
+                    identity = ('desktop', actual)
                 else:
                     matrix = json.dumps(
                         {k: v for k, v in ctx.items() if k.startswith('matrix.')}, sort_keys=True
@@ -125,6 +141,22 @@ def cadence_errors(tmp_path, baseline, actual, event, platform, repo, *, release
         if before_rc or not before:
             errors.append('unobservable accepted suite ' + str(key))
             continue
+        if (
+            repo == 'edi'
+            and key[0] == 'desktop'
+            and key[2] == ('Tests (declared group, C++ unit, unit and integration)')
+            and ctx['github.job'] in {'test-linux', 'test-macos', 'test-windows'}
+        ):
+            # The frozen core step repeated cpp-test. The separately matched
+            # C++ step above now owns that invocation and its failure control.
+            before = [call for call in before if task_name(call['argv']) != 'cpp-test']
+            if ctx['github.job'] in {'test-linux', 'test-macos', 'test-windows'}:
+                before = [
+                    {**call, 'argv': ['run', '--skip-deps', *call['argv'][1:]]}
+                    if call['argv'] == ['run', 'core-tests']
+                    else call
+                    for call in before
+                ]
         if after_rc or any(call not in after for call in before):
             errors.append('lost selected invocation ' + str(key))
         for task in {task_name(call['argv']) for call in before}:

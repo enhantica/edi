@@ -79,6 +79,11 @@ Column {
             // The whole Parameter column, and a list as wide as its widest entry with its icons, within the window (the
             // owner, 2026-11-17).
             ComboCell {
+                id: parameterCell
+
+                // Use the cell's leading padding for the box frame, keeping its value aligned with the column.
+                leadingInset: parameterBox.padding
+                leftPadding: leadingInset
 
                 SearchableComboBox {
                     id: parameterBox
@@ -91,6 +96,8 @@ Column {
                     readonly property var searchNames: parameterBox.names.map(name => parameterBox.itemOf(name)?.fullName ?? name)
 
                     inTable: true
+                    padding: Math.max(4, Math.ceil(EaStyle.Sizes.fontPixelSize / 4))
+                    readonly property list<Item> tutorialContents: [closedLine, indicator]
                     horizontalAlignment: Text.AlignLeft
                     objectName: `alias.parameter.${row.index}`
                     anchors.verticalCenter: parent.verticalCenter
@@ -114,8 +121,9 @@ Column {
                         IconLine {
                             id: closedLine
                             anchors.verticalCenter: parent.verticalCenter
-                            width: Math.max(1, parent.width - parent.arrowRoom)
-                            maximumWidth: Math.max(1, parent.width - parent.arrowRoom)
+                            x: parameterCell.leadingRoom
+                            width: Math.max(1, parent.width - parent.arrowRoom - x)
+                            maximumWidth: width
                             elide: Text.ElideMiddle
                             // The leading icons give way before the name is cut to its ellipsis.
                             minimumTextWidth: EaStyle.Sizes.fontPixelSize * 3
@@ -156,7 +164,7 @@ Column {
             EaComponents.ListViewButton {
                 horizontalAlignment: Text.AlignHCenter
                 objectName: `alias.remove.${row.index}`
-                fontIcon: "minus-circle"
+                fontIcon: "ed:fit-skipped-or-superseded"
                 ToolTip.text: qsTr("Remove this alias")
                 onClicked: group.aliases.remove(row.index)
             }
@@ -183,14 +191,14 @@ Column {
             objectName: "aliases.append"
             enabled: group.aliases !== null && group.aliases.parameterNames.length > 0
             ToolTip.text: enabled ? qsTr("Append an alias for an offered parameter") : qsTr("No parameter is available for an alias")
-            fontIcon: "plus-circle"
+            fontIcon: "ed:add-an-item"
             text: buttons.wholeLabels ? qsTr("Append new alias") : qsTr("Append")
             onClicked: group.aliases.append()
         }
         EaElements.SideBarButton {
             objectName: "aliases.duplicate"
             enabled: table.currentIndex >= 0 || (group.aliases && group.aliases.count > 0)
-            fontIcon: "clone"
+            fontIcon: "ed:duplicate-an-item"
             text: buttons.wholeLabels ? qsTr("Duplicate selected alias") : qsTr("Duplicate")
             ToolTip.text: enabled ? "" : qsTr("Nothing to duplicate: add an alias first")
             onClicked: group.aliases.duplicate(Math.max(table.currentIndex, 0))

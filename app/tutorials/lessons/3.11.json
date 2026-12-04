@@ -1,0 +1,193 @@
+{
+  "pages": [
+    {
+      "page": "project",
+      "steps": [
+        {
+          "title": "Start on the Project page",
+          "text": "Before this: lessons 3.3 and 3.6. This lesson opens two examples in turn, so it needs nothing saved from them. Click **Start** to begin on the Project page.",
+          "page": "home",
+          "target": "home.start",
+          "check": "page:project"
+        },
+        {
+          "title": "Search the examples",
+          "text": "In **Examples** on the Project page, replace any text in the search with **pd-neut-cwl_lbco-hrpt**.",
+          "page": "project",
+          "target": "examples.search",
+          "check": "examples-search:pd-neut-cwl_lbco-hrpt"
+        },
+        {
+          "title": "Open the LBCO fitting example",
+          "text": "Click the **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI** row tagged **Fitting** to open it: the example with its structure and measured data already set up.",
+          "page": "project",
+          "target": "examples.open.pd-neut-cwl_lbco-hrpt",
+          "check": "example:pd-neut-cwl_lbco-hrpt"
+        },
+        {
+          "title": "Open the Structure page",
+          "text": "Open the **Structure** page.",
+          "page": "project",
+          "target": "appBar.tab.structure",
+          "check": "page:structure"
+        },
+        {
+          "title": "Switch lbco to Le Bail",
+          "text": "The example opens with **Calculation** set to **Rietveld**: peak intensities computed from the atoms. Choose **Le Bail** in the **Calculation** column of the **Structures** table.",
+          "page": "structure",
+          "target": "structures.calcMethod.0",
+          "check": "pick:structures.calcMethod.0=Le Bail",
+          "tab": "basic"
+        },
+        {
+          "title": "Check the calculation method",
+          "text": "**Calculation** reads **Le Bail**: the peak intensities now come from the measured pattern, not from the atoms.",
+          "page": "structure",
+          "target": "structures.calcMethod.0",
+          "tab": "basic"
+        },
+        {
+          "title": "Open the Analysis page",
+          "text": "Open the **Analysis** page to see the fitted pattern.",
+          "page": "structure",
+          "target": "appBar.tab.analysis",
+          "check": "page:analysis"
+        },
+        {
+          "title": "Run the Le Bail fit",
+          "text": "Press **Fit** in the status bar.",
+          "page": "analysis",
+          "target": "statusBar.fit.button",
+          "check": "fit-done"
+        },
+        {
+          "title": "Read the Le Bail result",
+          "expectChi2": 1.41,
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 1.41. **Extracted intensities** reads 30: Le Bail takes them from the data, not from the atoms.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the fit results",
+          "text": "Close the results with **OK** in the dialog.",
+          "page": "analysis",
+          "target": "fit.results.ok",
+          "check": "results-closed"
+        },
+        {
+          "title": "Open the Experiment page",
+          "text": "Open the **Experiment** page.",
+          "page": "analysis",
+          "target": "appBar.tab.experiment",
+          "check": "page:experiment"
+        },
+        {
+          "title": "Open the Info tab",
+          "text": "Open the **Info** tab of the sidebar.",
+          "page": "experiment",
+          "target": "sideBar.tab.info",
+          "check": "open:sideBar.tab.info"
+        },
+        {
+          "title": "Read the extracted intensities",
+          "text": "The **Reflections** table lists each hkl with the F² extracted from the pattern, the squared structure factor that sets its intensity: 1 1 1, at 39.466°, has 4.380 and 2 0 0, at 45.782°, has 6.366. There is no s.u. (standard uncertainty) column: Le Bail shares the intensities out of the data rather than fitting them. The table has 28 rows, the last at 157.078°. The fit counts 30 intensities: 3 3 3 and 5 1 1 lie at about 172°, past the last measured point at 164.85°, so the table has no row for them.",
+          "page": "experiment",
+          "target": "reflections.list",
+          "tab": "info"
+        },
+        {
+          "title": "Open the Project page",
+          "text": "Open the **Project** page. The app holds one project at a time, so opening the Pawley example replaces the Le Bail one; note the F² values above before you go on.",
+          "page": "experiment",
+          "target": "appBar.tab.project",
+          "check": "page:project"
+        },
+        {
+          "title": "Search the examples",
+          "text": "In **Examples** on the Project page, replace any text in the search with **pd-xray-cwl_pbso4-lab**.",
+          "page": "project",
+          "target": "examples.search",
+          "check": "examples-search:pd-xray-cwl_pbso4-lab"
+        },
+        {
+          "title": "Open the PbSO₄ X-ray example",
+          "text": "Click **PbSO₄ [Pnma] · Laboratory X-ray** to open it.",
+          "page": "project",
+          "target": "examples.open.pd-xray-cwl_pbso4-lab",
+          "check": "example:pd-xray-cwl_pbso4-lab"
+        },
+        {
+          "title": "Open the Structure page",
+          "text": "Open the **Structure** page.",
+          "page": "project",
+          "target": "appBar.tab.structure",
+          "check": "page:structure"
+        },
+        {
+          "title": "Switch pbso4 to Pawley",
+          "text": "This example also opens in **Rietveld**. Choose **Pawley** in the **Calculation** column of the **Structures** table.",
+          "page": "structure",
+          "target": "structures.calcMethod.0",
+          "check": "pick:structures.calcMethod.0=Pawley",
+          "tab": "basic"
+        },
+        {
+          "title": "Check the calculation method",
+          "text": "**Calculation** reads **Pawley**: each peak intensity becomes a parameter of the fit.",
+          "page": "structure",
+          "target": "structures.calcMethod.0",
+          "tab": "basic"
+        },
+        {
+          "title": "Open the Analysis page",
+          "text": "Open the **Analysis** page to see the fitted pattern.",
+          "page": "structure",
+          "target": "appBar.tab.analysis",
+          "check": "page:analysis"
+        },
+        {
+          "title": "Run the Pawley fit",
+          "text": "Press **Fit** in the status bar.",
+          "page": "analysis",
+          "target": "statusBar.fit.button",
+          "check": "fit-done"
+        },
+        {
+          "title": "Read the Pawley result",
+          "expectChi2": 2.2,
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.20. **Extracted intensities** reads 397 (Pawley, fitted). 52 of them end at zero, the lowest value Pawley allows, and stay there; the other 345 are free parameters of this fit.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the fit results",
+          "text": "Close the results with **OK** in the dialog.",
+          "page": "analysis",
+          "target": "fit.results.ok",
+          "check": "results-closed"
+        },
+        {
+          "title": "Open the Experiment page",
+          "text": "Open the **Experiment** page.",
+          "page": "analysis",
+          "target": "appBar.tab.experiment",
+          "check": "page:experiment"
+        },
+        {
+          "title": "Open the Info tab",
+          "text": "Open the **Info** tab of the sidebar.",
+          "page": "experiment",
+          "target": "sideBar.tab.info",
+          "check": "open:sideBar.tab.info"
+        },
+        {
+          "title": "Read the Pawley intensities",
+          "text": "The **Reflections** table lists each hkl with its fitted F² and, unlike Le Bail, an **s.u.** column, because each free intensity is a fit parameter: the first row, 1 0 1 at 16.428°, has 464.537 with an s.u. of 18.359. An intensity held at zero has no s.u. The table has 389 rows, the last at 163.098°. The fit counts 397 intensities: the other 8 lie above 164°, past the last measured point at 160°. The app has no export of this table; the Python and command-line versions of this step write it to a file. Next: lesson 4.1, **4.1. Load reflections and set the experiment**, in **Home › Tutorials**.",
+          "page": "experiment",
+          "target": "reflections.list",
+          "tab": "info"
+        }
+      ]
+    }
+  ]
+}

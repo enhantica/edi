@@ -56,19 +56,23 @@ Control {
 
         EaElements.Label {
             id: iconLabel
+            anchors.verticalCenter: parent.verticalCenter
             height: font.pixelSize
             verticalAlignment: Text.AlignVCenter
-            font.family: EaStyle.Fonts.iconsFamily
-            font.pixelSize: control.font.pixelSize
+            readonly property var resolvedIcon: EaStyle.Fonts.icon(control.keyIcon)
+            font.family: resolvedIcon.family
+            font.styleName: resolvedIcon.style
+            font.pixelSize: EaStyle.Sizes.mediumIconPixelSize
             color: EaStyle.Colors.statusBarIconForeground
             Behavior on color {
                 EaAnimations.ThemeChange {}
             }
-            text: control.keyIcon
+            text: resolvedIcon.text
         }
         EaElements.Label {
             id: keyLabel
             visible: control.showKey
+            anchors.verticalCenter: parent.verticalCenter
             height: font.pixelSize
             verticalAlignment: Text.AlignVCenter
             font.family: control.font.family
@@ -82,6 +86,7 @@ Control {
         EaElements.Label {
             id: valueLabel
             objectName: "statusBar.value"
+            anchors.verticalCenter: parent.verticalCenter
             height: font.pixelSize
             verticalAlignment: Text.AlignVCenter
             font.family: control.font.family

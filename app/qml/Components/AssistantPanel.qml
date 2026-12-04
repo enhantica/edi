@@ -175,6 +175,7 @@ Popup {
     }
     required property Item toggleControl
     readonly property Item firstFocusItem: connectionButton
+    readonly property bool tutorialAllowsEmptyArea: true
     property bool shown: Preferences.assistantShown
     onShownChanged: ApplicationInfo.panelShownChanged()
     visible: ApplicationInfo.assistantAvailable && shown
@@ -218,6 +219,11 @@ Popup {
     contentItem: Item {
         objectName: "assistant.panel"
         clip: true
+        Item {
+            objectName: "tutorial.dialogOwner"
+            visible: false
+            readonly property QtObject owner: panel
+        }
         // The complete fixed strip remains covered until Popup's actual exit finishes.
         MouseArea {
             anchors.fill: parent
@@ -244,6 +250,8 @@ Popup {
             }
             Item {
                 id: header
+                objectName: "assistant.header"
+                readonly property bool tutorialKeepClear: true
                 width: parent.width
                 height: EaStyle.Sizes.tabBarHeight
                 Rectangle {
@@ -270,7 +278,7 @@ Popup {
                     EaElements.Button {
                         id: sessionsButton
                         objectName: "assistant.sessions"
-                        fontIcon: "history"
+                        fontIcon: "ed:outdated-fit-result"
                         visible: panel.assistant.connected
                         text: qsTr("Sessions")
                         leftPadding: AppSizes.unit * 0.75
@@ -279,8 +287,11 @@ Popup {
                         contentItem: RowLayout {
                             spacing: AppSizes.unit * 0.4
                             EaElements.Label {
-                                text: sessionsButton.fontIcon
-                                font.family: EaStyle.Fonts.iconsFamily
+                                readonly property var resolvedIcon: EaStyle.Fonts.icon(sessionsButton.fontIcon)
+                                font.family: resolvedIcon.family
+                                font.styleName: resolvedIcon.style
+                                font.pixelSize: EaStyle.Sizes.mediumIconPixelSize
+                                text: resolvedIcon.text
                                 color: sessionsButton.foregroundColor()
                                 Accessible.ignored: true
                             }
@@ -302,7 +313,7 @@ Popup {
                     EaElements.Button {
                         id: clearButton
                         objectName: "assistant.clear"
-                        fontIcon: "plus"
+                        fontIcon: "ed:add-an-item"
                         visible: panel.assistant.connected
                         text: qsTr("New session")
                         leftPadding: AppSizes.unit * 0.75
@@ -311,9 +322,11 @@ Popup {
                         contentItem: RowLayout {
                             spacing: AppSizes.unit * 0.4
                             EaElements.Label {
-                                text: clearButton.fontIcon
-                                font.family: EaStyle.Fonts.iconsFamily
-                                font.pixelSize: EaStyle.Sizes.fontPixelSize * 0.75 * 1.25
+                                readonly property var resolvedIcon: EaStyle.Fonts.icon(clearButton.fontIcon)
+                                font.family: resolvedIcon.family
+                                font.styleName: resolvedIcon.style
+                                text: resolvedIcon.text
+                                font.pixelSize: EaStyle.Sizes.mediumIconPixelSize
                                 color: clearButton.foregroundColor()
                                 Accessible.ignored: true
                             }
@@ -340,7 +353,7 @@ Popup {
                         // A connection that reports no usage at all (Copilot over ACP, an API key) shows no Usage pill.
                         visible: panel.assistant.connected && (!!panel.usageWindow || panel.usageData.state !== "unsupported")
                         objectName: "assistant.usage"
-                        fontIcon: "tachometer-alt"
+                        fontIcon: "ed:performance"
                         text: panel.usageWindow ? qsTr("%1% used").arg(panel.usageWindow.usedPercent) : panel.usageData.caption || qsTr("Usage")
                         font.bold: false
                         leftPadding: AppSizes.unit * 0.75
@@ -354,8 +367,11 @@ Popup {
                         contentItem: RowLayout {
                             spacing: AppSizes.unit * 0.4
                             EaElements.Label {
-                                text: usageButton.fontIcon
-                                font.family: EaStyle.Fonts.iconsFamily
+                                readonly property var resolvedIcon: EaStyle.Fonts.icon(usageButton.fontIcon)
+                                font.family: resolvedIcon.family
+                                font.styleName: resolvedIcon.style
+                                font.pixelSize: EaStyle.Sizes.mediumIconPixelSize
+                                text: resolvedIcon.text
                                 color: usageLabel.color
                                 Accessible.ignored: true
                             }
@@ -378,7 +394,7 @@ Popup {
                     EaElements.Button {
                         id: connectionButton
                         objectName: "assistant.connection"
-                        fontIcon: accountView ? "user" : pendingConnection ? "times" : "comment-dots"
+                        fontIcon: accountView ? "ed:account" : pendingConnection ? "ed:close" : "ed:connect-assistant"
                         readonly property bool pendingConnection: panel.assistant.state === "connecting"
                         readonly property bool accountView: !pendingConnection && panel.assistant.connected
                         // Not connected: Connect opens the account table, to pick an account or add one (Add account
@@ -398,8 +414,11 @@ Popup {
                             id: connectionText
                             spacing: AppSizes.unit * 0.4
                             EaElements.Label {
-                                text: connectionButton.fontIcon
-                                font.family: EaStyle.Fonts.iconsFamily
+                                readonly property var resolvedIcon: EaStyle.Fonts.icon(connectionButton.fontIcon)
+                                font.family: resolvedIcon.family
+                                font.styleName: resolvedIcon.style
+                                font.pixelSize: EaStyle.Sizes.mediumIconPixelSize
+                                text: resolvedIcon.text
                                 color: connectionButton.labelColor
                                 Accessible.ignored: true
                             }
@@ -445,6 +464,7 @@ Popup {
             }
             ColumnLayout {
                 id: chatBody
+                readonly property bool tutorialKeepClear: true
                 visible: panel.assistant.conversationAvailable
                 enabled: visible
                 z: 1
@@ -454,6 +474,45 @@ Popup {
                 anchors.bottom: parent.bottom
                 anchors.margins: AppSizes.unit
                 spacing: AppSizes.unit * 0.855
+                EaElements.Label {
+                    objectName: "assistant.workAccount"
+                    visible: panel.assistant.workAccountHost.length > 0
+                    Layout.fillWidth: true
+                    text: visible ? qsTr("Work account · %1").arg(panel.assistant.workAccountHost) : ""
+                    font.pixelSize: EaStyle.Sizes.fontPixelSize * 0.85
+                    elide: Text.ElideRight
+                }
+                EdiNotice {
+                    id: workAccountNotice
+                    objectName: "assistant.workAccountNotice"
+                    Layout.fillWidth: true
+                    noticeText: ""
+                    readonly property AssistantViewModel noticeOwner: panel.assistant
+                    readonly property bool canPresent: panel.shown && panel.visible && chatBody.visible && noticeOwner.workAccountHost.length > 0
+                    function showPending() {
+                        if (!canPresent || !noticeOwner.workAccountNotice.length)
+                            return;
+                        noticeText = noticeOwner.workAccountNotice;
+                        noticeOwner.markWorkAccountNoticeShown();
+                    }
+                    onCanPresentChanged: {
+                        if (canPresent)
+                            showPending();
+                        else
+                            noticeText = "";
+                    }
+                    onNoticeOwnerChanged: {
+                        noticeText = "";
+                        showPending();
+                    }
+                    Connections {
+                        target: workAccountNotice.noticeOwner
+                        function onWorkAccountNoticeChanged() {
+                            workAccountNotice.showPending();
+                        }
+                    }
+                    Component.onCompleted: showPending()
+                }
                 ListView {
                     id: conversation
                     objectName: "assistant.messages"
@@ -536,6 +595,10 @@ Popup {
                             onReportRequested: (sourceRowId, link) => panel.openReportLink(sourceRowId, link)
                             onDetailsChanging: ApplicationInfo.conversationDetailsChanging()
                             highlighted: kind === "user" && rowId === conversation.jumpedUserId
+                        }
+                        AssistantFitReport {
+                            width: parent.width
+                            payload: messageDelegate.payload
                         }
                         EdiNotice {
                             width: parent.width
@@ -648,7 +711,7 @@ Popup {
                         EaElements.Button {
                             id: authCancel
                             objectName: "assistant.authCancel"
-                            fontIcon: panel.assistant.state === "connecting" ? "times" : "stop"
+                            fontIcon: panel.assistant.state === "connecting" ? "ed:close" : "ed:stop-assistant-work"
                             visible: panel.assistant.canCancel && panel.assistant.state !== "connecting"
                             anchors.horizontalCenter: parent.horizontalCenter
                             leftPadding: panel.assistant.state === "connecting" ? AppSizes.unit * 0.75 : 0
@@ -665,8 +728,11 @@ Popup {
                                 spacing: AppSizes.unit * 0.4
                                 EaElements.Label {
                                     anchors.verticalCenter: parent.verticalCenter
-                                    text: authCancel.fontIcon
-                                    font.family: EaStyle.Fonts.iconsFamily
+                                    readonly property var resolvedIcon: EaStyle.Fonts.icon(authCancel.fontIcon)
+                                    font.family: resolvedIcon.family
+                                    font.styleName: resolvedIcon.style
+                                    font.pixelSize: EaStyle.Sizes.mediumIconPixelSize
+                                    text: resolvedIcon.text
                                     color: authCancelText.color
                                     Accessible.ignored: true
                                 }
@@ -692,7 +758,7 @@ Popup {
                             SignInButton {
                                 objectName: "assistant.signInOpenPage"
                                 visible: signInSteps.details.url.length > 0
-                                fontIcon: "external-link-alt"
+                                fontIcon: "ed:external-link"
                                 text: qsTr("Open sign-in page")
                                 ToolTip.visible: hovered
                                 ToolTip.text: qsTr("If the sign-in page did not open, open it here.")
@@ -711,7 +777,7 @@ Popup {
                                 SignInButton {
                                     objectName: "assistant.signInCopyCode"
                                     anchors.verticalCenter: parent.verticalCenter
-                                    fontIcon: "copy"
+                                    fontIcon: "ed:copy-to-clipboard"
                                     text: qsTr("Copy")
                                     onClicked: ApplicationInfo.copyText(signInSteps.details.code)
                                 }
@@ -730,14 +796,14 @@ Popup {
                                 spacing: AppSizes.unit * 0.5
                                 SignInButton {
                                     objectName: "assistant.signInAnswerNo"
-                                    fontIcon: "times"
+                                    fontIcon: "ed:close"
                                     text: qsTr("No")
                                     highlighted: true
                                     onClicked: panel.assistant.answerSignIn("no")
                                 }
                                 SignInButton {
                                     objectName: "assistant.signInAnswerYes"
-                                    fontIcon: "check"
+                                    fontIcon: "ed:files-whose-fit-converged"
                                     text: qsTr("Yes")
                                     onClicked: panel.assistant.answerSignIn("yes")
                                 }
@@ -760,7 +826,7 @@ Popup {
                                     id: signInSubmit
                                     objectName: "assistant.signInSubmitCode"
                                     anchors.verticalCenter: parent.verticalCenter
-                                    fontIcon: "sign-in-alt"
+                                    fontIcon: "ed:sign-in"
                                     text: qsTr("Submit")
                                     enabled: signInCodeField.text.trim().length > 0
                                     onClicked: {
@@ -780,7 +846,7 @@ Popup {
                             EaElements.Button {
                                 objectName: "assistant.tryAgain"
                                 padding: EaStyle.Sizes.fontPixelSize * 0.5
-                                fontIcon: "redo"
+                                fontIcon: "ed:redo"
                                 text: qsTr("Try again")
                                 highlighted: true
                                 Accessible.name: text
@@ -795,7 +861,7 @@ Popup {
                                 readonly property var account: panel.assistant.accounts.find(entry => entry.active) ?? null
                                 visible: account !== null
                                 padding: EaStyle.Sizes.fontPixelSize * 0.5
-                                fontIcon: "sign-out-alt"
+                                fontIcon: "ed:sign-out"
                                 // As the Account dialog's rows: a login shared with another tool is removed from edi.
                                 text: account && (account.existingLogin || account.provider === "copilot") ? qsTr("Remove from edi") : qsTr("Sign out")
                                 Accessible.name: text
@@ -938,8 +1004,25 @@ Popup {
             id: accountDialog
             objectName: "assistant.accountDialog"
             title: qsTr("Account")
-            // Add account on the left, Close on the right, as the connection dialog's buttons sit (its box's padding
-            // and its buttons' own), so Close ends at the content's right edge as Connect does there.
+            leftPadding: EaStyle.Sizes.fontPixelSize * 2
+            rightPadding: leftPadding
+
+            // The selected account's sentence under the Account table: whose login it uses and which company receives the
+            // data, in the connect dialog's words.
+            function accountDestination(entry) {
+                if (!entry)
+                    return "";
+                const company = panel.assistant.activeProvider.company;
+                if (entry.existingLogin)
+                    return qsTr("Uses the ChatGPT login already on this computer, shared with the Codex tool. Messages and project data go to %1.").arg(company);
+                if (entry.provider === "copilot")
+                    return qsTr("Uses this GitHub account; its sign-in stays in your system keychain. Messages and project data go to %1.").arg(company);
+                return qsTr("Uses this account, kept only in edi. Messages and project data go to %1.").arg(company);
+            }
+            // The selected row: the active account, when the table lists it.
+            readonly property var selectedAccount: panel.assistant.accounts.find(entry => entry.active && entry.listed !== false) ?? null
+            // Add account on the left; Connect (Disconnect for the connected account) and Close on the right, Close
+            // ending at the content's right edge (edi ADR-0108 §9).
             footer: Item {
                 implicitHeight: closeAccounts.implicitHeight + EaStyle.Sizes.fontPixelSize + 2
                 EaElements.Button {
@@ -948,17 +1031,41 @@ Popup {
                     y: 2
                     highlighted: true
                     padding: EaStyle.Sizes.fontPixelSize * 0.5
-                    fontIcon: "plus-circle"
+                    fontIcon: "ed:add-an-item"
                     text: qsTr("Add account")
                     Accessible.name: text
                     // A new account of the active provider, then the Connect dialog, where the provider can change.
                     onClicked: {
                         accountDialog.close();
                         connectionDialog.addMode = true;
-                        connectionDialog.accountFixed = false;
                         panel.assistant.addAccount(panel.assistant.activeProvider.provider, "");
                         // In this handler, so the connect action reads the panel's controls from the panel's own scope.
                         ApplicationInfo.panelConnect();
+                    }
+                }
+                // Connects the selected account within its remembered approval, else with this dialog's consent
+                // (the sentence under the table says where the data goes); no second dialog. Disconnect ends the
+                // connected account's connection without signing it out.
+                EaElements.Button {
+                    id: connectAccount
+                    objectName: "assistant.connectAccount"
+                    readonly property bool disconnects: panel.assistant.connected
+                    x: closeAccounts.x - width - EaStyle.Sizes.fontPixelSize
+                    y: 2
+                    highlighted: true
+                    padding: EaStyle.Sizes.fontPixelSize * 0.5
+                    fontIcon: disconnects ? "ed:disconnect-assistant" : "ed:connect-assistant"
+                    text: disconnects ? qsTr("Disconnect") : qsTr("Connect")
+                    enabled: panel.assistant.state !== "connecting" && (disconnects || (accountDialog.selectedAccount !== null && accountDialog.selectedAccount.installed))
+                    Accessible.name: text
+                    onClicked: {
+                        if (disconnects) {
+                            panel.assistant.disconnectAccount();
+                            return;
+                        }
+                        accountDialog.close();
+                        if (!panel.assistant.resumeConnection())
+                            panel.assistant.acceptConnectionOffer(panel.assistant.contextConsentIdentity);
                     }
                 }
                 EaElements.Button {
@@ -968,7 +1075,7 @@ Popup {
                     y: 2
                     highlighted: true
                     padding: EaStyle.Sizes.fontPixelSize * 0.5
-                    fontIcon: "times"
+                    fontIcon: "ed:close"
                     text: qsTr("Close")
                     Accessible.name: text
                     onClicked: accountDialog.close()
@@ -1010,7 +1117,7 @@ Popup {
                         objectName: "assistant.acknowledgeManagedSettings"
                         visible: panel.assistant.managedSettingsNotice.length > 0
                         padding: EaStyle.Sizes.fontPixelSize * 0.5
-                        fontIcon: "check"
+                        fontIcon: "ed:files-whose-fit-converged"
                         text: qsTr("I understand")
                         Accessible.name: text
                         onClicked: panel.assistant.acknowledgeManagedSettings()
@@ -1025,15 +1132,15 @@ Popup {
                         activeUsage: panel.usageWindow ? qsTr("%1% used").arg(panel.usageWindow.usedPercent) : ""
                         activeCredential: panel.credentialLine()
                         onSignOutRequested: (provider, id) => panel.assistant.signOutAccount(provider, id)
-                        // A row's account is active: connect it, unless it already is.
-                        onConnectRequested: {
-                            accountDialog.close();
-                            if (!panel.assistant.connected) {
-                                // Consent, if needed, is for this row's account only.
-                                connectionDialog.accountFixed = true;
-                                ApplicationInfo.panelConnect();
-                            }
-                        }
+                    }
+                    // Where the selected account's messages and project data go, as the connect dialog said it.
+                    EaElements.Label {
+                        objectName: "assistant.accountDestination"
+                        width: parent.width
+                        visible: text.length > 0
+                        text: accountDialog.accountDestination(accountDialog.selectedAccount)
+                        textFormat: Text.PlainText
+                        wrapMode: Text.WordWrap
                     }
                 }
             }
@@ -1055,6 +1162,8 @@ Popup {
                 DataTable {
                     id: sessionsTable
                     objectName: "assistant.sessions.list"
+                    // A click marks the row, as every dialog table's (edi ADR-0017 §11).
+                    clickMarksRow: true
                     width: parent.width
                     maxRowCountShow: 8
                     onContentYChanged: ApplicationInfo.prefetchSessionBrowser(panel, sessionsDialog, sessionsTable)
@@ -1115,15 +1224,8 @@ Popup {
                         EaComponents.ListViewButton {
                             id: archiveSessionButton
                             objectName: "assistant.session.archive." + sessionRow.index
-                            fontIcon: "archive"
+                            fontIcon: "ed:manage-an-archive"
                             horizontalAlignment: Text.AlignHCenter
-                            contentItem: EaElements.Label {
-                                text: archiveSessionButton.fontIcon
-                                font.family: EaStyle.Fonts.iconsFamily
-                                horizontalAlignment: Text.AlignHCenter
-                                verticalAlignment: Text.AlignVCenter
-                                color: archiveSessionButton.foregroundColor()
-                            }
                             enabled: sessionRow.canArchive && !panel.assistant.canCancel && !panel.assistant.sessionsLoading
                             ToolTip.text: qsTr("Archive session")
                             onClicked: panel.assistant.archiveSession(sessionRow.threadId)
@@ -1148,7 +1250,7 @@ Popup {
             footer: EaElements.DialogButtonBox {
                 id: sessionButtons
                 EaElements.Button {
-                    fontIcon: "redo"
+                    fontIcon: "ed:redo"
                     text: qsTr("Refresh")
                     DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
                     enabled: !panel.assistant.sessionsLoading && !panel.assistant.canCancel
@@ -1170,6 +1272,7 @@ Popup {
         }
         AssistantConnectionDialog {
             id: connectionDialog
+            objectName: "assistant.contextApprovalDialog"
             assistant: panel.assistant
             onRejected: ApplicationInfo.panelConnectionRejected()
             onContextApproved: offer => ApplicationInfo.panelContextApproved(offer)
@@ -1254,8 +1357,11 @@ Popup {
             spacing: AppSizes.unit * 0.5
             EaElements.Label {
                 anchors.verticalCenter: parent.verticalCenter
-                text: signInButton.fontIcon
-                font.family: EaStyle.Fonts.iconsFamily
+                readonly property var resolvedIcon: EaStyle.Fonts.icon(signInButton.fontIcon)
+                font.family: resolvedIcon.family
+                font.styleName: resolvedIcon.style
+                font.pixelSize: EaStyle.Sizes.mediumIconPixelSize
+                text: resolvedIcon.text
                 color: signInButton.foregroundColor()
                 Accessible.ignored: true
             }

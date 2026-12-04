@@ -155,7 +155,7 @@ takes.
 | Alternative | Verdict (why rejected / deferred) |
 |---|---|
 | Estimate inside edi | Rejected: a second estimator would drift from the engine's, and the engine is where calculations live. |
-| Estimate on load or before a fit when a background has no points | Rejected, as in diffraction-lib: it hides a modelling choice and fights hand-placed points. |
+| Estimate on load or before a fit when a background has no points | Rejected, as in diffraction-lib: it hides a modelling choice and fights hand-placed points. **Amended 2026-11-30 (ADR-0126):** the load popup offers the estimate as a checked box, so the choice is visible; an unchecked box keeps the points, and in auto mode records them as the estimate's for the new data (`retain_background_estimate`), as fitted points are recorded after a fit. |
 | Keep the placeholder's Autodetect wording | Rejected: the owner named the action Estimate (2026-10-10); the placeholder's place and icon stay. |
 | Keep hand-placed points beside estimated ones | Deferred, as in diffraction-lib: every estimate replaces all points. |
 | Refresh in edi and again in the engine | Rejected: the two would estimate from different calculations, and the points edi shows would not be the ones the engine's pattern used. |

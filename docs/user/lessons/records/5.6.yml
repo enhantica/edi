@@ -1,0 +1,507 @@
+id: '5.6'
+section: 5
+title: Fit a magnetic single crystal
+summary: Fit three temperatures separately and compare cobalt moments
+level: Advanced
+purpose:
+- refinement
+tags:
+  fittingMode:
+  - independent
+  sampleForm:
+  - single crystal
+  probe:
+  - neutron
+  beamMode:
+  - constant wavelength
+  structure:
+  - magnetic
+minutes: 20
+prerequisites:
+- '4.2'
+- '5.1'
+before: Read single-crystal fit statistics (4.2) and fit magnetic moments (5.1).
+interfaces:
+- app
+- python
+- cli
+interfaces_note: All three interfaces use the same catalogue project. Python and the command line print reflection rows for
+  the reading along Q. Both also provide a measured-versus-calculated chart.
+learn:
+- Fit one crystal at three temperatures independently.
+- Identify a reflection whose intensity comes from magnetic order.
+- Compare the refined cobalt moments with published single-crystal results.
+start:
+  note: Use the unfitted HEiDi project at 2.5 K, 55 K and 300 K. All three datasets use the same starting model for the atomic
+    arrangement, with temperature-specific cell and site values. Only the 2.5 K model has magnetic moments, which start at
+    zero. In Python and the command line, start in a new empty folder.
+  cases:
+  - case: sc-neut-cwl_cosio-heidi
+    files:
+    - project.edi
+    - analysis/analysis.edi
+    - experiments/heidi_2k5.edi
+    - experiments/heidi_55k.edi
+    - experiments/heidi_300k.edi
+    - structures/cosio_2k5.edi
+    - structures/cosio_55k.edi
+    - structures/cosio_300k.edi
+steps:
+- id: step-01
+  action: Open the Co₂SiO₄ HEiDi project.
+  explain: The three neutron datasets were measured on the same crystal at a wavelength of 0.552 Å. The example provides the
+    atomic positions and the reflections for each temperature.
+  page: project
+  app:
+  - platform:light
+  - theme:light
+  - home.start
+  - sideBar.tab.basic
+  - reveal:group.examples
+  - expand:group.examples
+  - reveal:examples.search
+  - fill:examples.search=sc-neut-cwl_cosio-heidi
+  - reveal:examples.open.sc-neut-cwl_cosio-heidi
+  - examples.open.sc-neut-cwl_cosio-heidi
+  python: |
+    path = edi.download_data('sc-neut-cwl_cosio-heidi', destination='data')
+    project = edi.Project.load(path)
+    print([experiment.name for experiment in project.experiments])
+  cli: |
+    python -m edi download-data sc-neut-cwl_cosio-heidi -d downloads
+    mv downloads/*/sc-neut-cwl_cosio-heidi cosio
+    grep '^_metadata.title ' cosio/project.edi
+    ls cosio/experiments
+  callouts:
+  - title: Begin on the Project page
+    text: This lesson follows lessons 4.2 and 5.1. Click **Start** to begin on the Project page.
+    page: home
+    target: home.start
+    check: page:project
+  - title: Search the examples
+    text: In **Examples**, enter `sc-neut-cwl_cosio-heidi` in the search field.
+    page: project
+    target: examples.search
+    check: examples-search:sc-neut-cwl_cosio-heidi
+  - title: Open the HEiDi example
+    text: Click **Co₂SiO₄ [Pnma] at 300 K, 55 K and 2.5 K · HEiDi @ MLZ (FRM II)**.
+    page: project
+    target: examples.open.sc-neut-cwl_cosio-heidi
+    check: example:sc-neut-cwl_cosio-heidi
+- id: step-02
+  action: Check which structure each dataset fits.
+  explain: The common starting model uses space group Pnma for the atomic arrangement. Each experiment links to its own temperature-specific
+    structure and has its own starting scale of 10. The 2.5 K structure includes magnetic group 62.441 (Pnma.1), with k =
+    0, so its magnetic order repeats with the same translations as the atomic structure. See lesson 5.1 for reading the magnetic
+    group and k.
+  python: |
+    for experiment in project.experiments:
+        for link in experiment.linked_structures:
+            print(experiment.name, link.structure_id, 'scale', link.scale.value)
+    low_temperature = project.structures['cosio_2k5']
+    group = low_temperature.space_group_magn
+    print(group['number_bns'], group['name_bns'])
+  cli: |
+    grep -H -A1 '^_linked_structure.scale' cosio/experiments/heidi_*.edi
+    grep -E '^_space_group_magn.(number_BNS|name_UNI)' cosio/structures/cosio_2k5.edi
+    grep -A1 '^_parent_propagation_vector.kxkykz' cosio/structures/cosio_2k5.edi
+  callouts:
+  - title: Open the Experiment page
+    text: Open **Experiment**.
+    page: project
+    target: appBar.tab.experiment
+    check: page:experiment
+  - title: Read the three datasets
+    text: Find `heidi_2k5`, `heidi_300k` and `heidi_55k` in **Experiments**. The first row, at 2.5 K, is selected.
+    page: experiment
+    target: experiments.name.0
+    reads:
+    - experiments.name.1
+    - experiments.name.2
+    tab: basic
+  - title: Read the structure link
+    text: In **Linked structures**, the 2.5 K dataset links to `cosio_2k5`. Each temperature has its own structure and scale.
+    page: experiment
+    target: linkedStructure.structureId.0
+    tab: basic
+  page: experiment
+  app:
+  - appBar.tab.experiment
+  - sideBar.tab.basic
+- id: step-03
+  action: Inspect the reflections at 2.5 K.
+  explain: Read the indices and F² on the dataset’s intensity scale as in lesson 4.1. The atomic arrangement in Pnma forbids
+    reflection 1 0 0. Its measured F² of 130.81 is evidence of magnetic order. The zero-moment start calculates F² = 0 for
+    this row. The same applies to 1 1 0 and 0 0 1. The case estimates the standard uncertainties at 2.5 K from the higher-temperature
+    data and from comparable reflections. The fitted moment uncertainties depend on those estimates.
+  python: |
+    from math import tau
+
+    experiment = project.experiments['heidi_2k5']
+    project.analysis.calculate()
+
+    def print_reflections(experiment):
+        """Show the first four reflections and their intensity misfits."""
+        reflections = experiment.refln
+        print('h k l  Q (Å⁻¹)  F² measured  F² calculated  Δ / s.u.')
+        for row in range(4):
+            q = 2 * tau * reflections.sin_theta_over_lambda[row]
+            measured = reflections.intensity_meas[row]
+            calculated = reflections.intensity_calc[row]
+            misfit = (measured - calculated) / reflections.intensity_meas_su[row]
+            print(reflections.index_h[row], reflections.index_k[row], reflections.index_l[row],
+                  f'{q:8.3f} {measured:12.2f} {calculated:14.2f} {misfit:8.2f}')
+
+    print_reflections(experiment)
+  cli: |
+    # Read h, k, l, measured F² and its standard uncertainty from the input.
+    awk '/^_refln.intensity_meas_su/ {on=1; next} on && ++n <= 4 {
+        print $2, $3, $4, $5, $6
+    }' cosio/experiments/heidi_2k5.edi
+  callouts:
+  - title: Open the Extra tab
+    text: Open **Extra** on the **Experiment** page.
+    page: experiment
+    target: sideBar.tab.extras
+    check: open:sideBar.tab.extras
+  - title: Find a purely magnetic reflection
+    text: In **Reflections**, the first row is 1 0 0 with measured F² about 131. The atomic arrangement forbids this reflection.
+      Its intensity comes from magnetic order, so the zero-moment starting model gives zero.
+    page: experiment
+    target: singleCrystal.reflections.sort.intensityMeas
+    tab: extras
+  page: experiment
+  app:
+  - sideBar.tab.extras
+  - expand:group.refln
+- id: step-04
+  action: Check the independent fitting mode.
+  explain: The project fits each dataset from its own initial parameter values. It never uses the fitted values from another
+    temperature. No parameter is shared between temperatures. Only the 2.5 K model fits moments. Co1 frees Mx, My and Mz.
+    The group symmetry allows only My on Co2.
+  python: |
+    print(project.analysis.fitting_mode, len(project.free_parameters), 'free parameters')
+    for moment in low_temperature.atom_site_moment:
+        print(moment.id, moment.symmform, moment.crystalaxis_x,
+              moment.crystalaxis_y, moment.crystalaxis_z)
+  cli: |
+    grep '^_fitting_mode.type ' cosio/analysis/analysis.edi
+    awk '/^_atom_site_moment.spherical_azimuthal/ {on=1; next} on && NF {
+        print $1, $2, $3, $4, $5
+    } on && !NF {exit}' cosio/structures/cosio_2k5.edi
+  callouts:
+  - title: Open the Structure page
+    text: Open **Structure** to inspect the moment model at 2.5 K.
+    page: experiment
+    target: appBar.tab.structure
+    check: page:structure
+  - title: Read the permitted directions
+    text: In **Magnetic moments**, Co1 shows **Mx,My,Mz** under **Symmetry**. Co2 shows **0,My,0**, so only its b-axis component
+      can vary. Both moments start at zero.
+    page: structure
+    target: atomSiteMoment.symmform.0
+    reads:
+    - atomSiteMoment.symmform.1
+    tab: basic
+  - title: Open the Analysis page
+    text: Open **Analysis**.
+    page: structure
+    target: appBar.tab.analysis
+    check: page:analysis
+  - title: Open the Extra tab
+    text: Open **Extra** on the **Analysis** page.
+    page: analysis
+    target: sideBar.tab.extras
+    check: open:sideBar.tab.extras
+  - title: Read the fitting mode
+    text: '**Mode** reads **Independent: each from the same start**. Each temperature starts from the values supplied for
+      it. No fit takes values from another temperature.'
+    page: analysis
+    target: fittingMode.type
+    tab: extras
+  page: analysis
+  app:
+  - appBar.tab.structure
+  - sideBar.tab.basic
+  - expand:group.atom_site_moment
+  - appBar.tab.analysis
+  - sideBar.tab.extras
+  - expand:group.fitting_mode
+  - check-mode:independent
+- id: step-05
+  action: Fit all three datasets.
+  explain: This runs three fits. The CLI logs each fit separately and saves the fitted values to `cosio`. The pooled result
+    combines agreement across the three datasets. Check for Success and pooled reduced χ² about 0.62, with weighted R(F²),
+    or wR(F²), about 4.18%.
+  python: |
+    result = project.analysis.fit()
+    if not result.success:
+        raise RuntimeError(result.status)
+    if not (abs(result.reduced_chi_square - 0.619) <= 0.001 and abs(result.rwp - 0.0418) <= 0.0001):
+        raise ValueError('The pooled fit is outside the expected agreement.')
+    print(f'Pooled reduced χ² {result.reduced_chi_square:.3f}')
+    print(f'Pooled wR(F²) {result.rwp:.2%}')
+  cli: |
+    python -m edi fit cosio
+    grep -E '^_fit_result.(success|n_free_parameters|n_data_points|reduced_chi_square|prof_wr_factor) ' cosio/analysis/analysis.edi
+  callouts:
+  - title: Run the fit
+    text: Press **Fit** in the status bar to fit all three temperatures independently.
+    page: analysis
+    target: statusBar.fit.button
+    check: fit-done
+  - title: Check the overall result
+    expectChi2: 0.62
+    text: Check **Overall status** for **Success**. The pooled reduced χ² is about 0.62 across the three fits.
+    page: analysis
+    target: fit.results.list
+  page: analysis
+  app:
+  - statusBar.fit.button
+  - wait-fit
+- id: step-06
+  action: Compare agreement across the three temperatures.
+  explain: At 2.5 K there are 1,424 reflections and 50 free parameters, at 55 K there are 1,465 and 46, and at 300 K there
+    are 1,624 and 46. The separate reduced χ² values are about 0.61, 0.76 and 0.50, respectively. The wR(F²) values are about
+    3.77%, 3.79% and 6.15%. Reduced χ² sums squared differences in units of their standard uncertainties and divides by the
+    degrees of freedom. The 2.5 K uncertainties are estimates, so interpret the reduced χ² and moment uncertainties with that
+    limitation.
+  python: |
+    bank_by_name = {bank.name: bank for bank in result.banks}
+    references = (
+        (2.5, 'heidi_2k5', 1424, 50, 0.61, 0.0377),
+        (55, 'heidi_55k', 1465, 46, 0.76, 0.0379),
+        (300, 'heidi_300k', 1624, 46, 0.50, 0.0615),
+    )
+    assigned = set()
+    print('Temperature (K)  Reflections  Free  Reduced χ²  wR(F²)')
+    for temperature, name, points, expected_free, chi_ref, wr_ref in references:
+        bank = bank_by_name[name]
+        # An independent fit varies parameters of this experiment and its linked structure.
+        links = project.experiments[name].linked_structures
+        prefixes = (f'experiments[{name}].', *(f'structures[{link.structure_id}].' for link in links))
+        fitted = {path for path in result.values if path.startswith(prefixes)}
+        free = len(fitted)
+        if bank.n_points != points or free != expected_free or fitted & assigned:
+            raise ValueError(f'{name}: expected {points} reflections and {expected_free} distinct free parameters.')
+        assigned.update(fitted)
+        reduced_chi_square = bank.chi_square / (bank.n_points - free)
+        if not (abs(reduced_chi_square - chi_ref) <= 0.01 and abs(bank.rwp - wr_ref) <= 0.0001):
+            raise ValueError(f'{name}: fit agreement outside the expected range.')
+        print(f'{temperature:15g} {bank.n_points:12d} {free:5d} {reduced_chi_square:11.2f} {bank.rwp:7.2%}')
+    if assigned != set(result.values) or len(bank_by_name) != len(references):
+        raise ValueError('Expected every fitted parameter to belong to one of the three datasets.')
+  cli: |
+    python - <<'PY'
+    from pathlib import Path
+
+    lines = Path('cosio/analysis/analysis.edi').read_text(encoding='utf-8').splitlines()
+
+    def loop_rows(first_tag):
+        start = lines.index(first_tag)
+        end = next(i for i in range(start, len(lines)) if not lines[i].startswith('_'))
+        headers = [tag.split('.', 1)[1] for tag in lines[start:end]]
+        for line in lines[end:]:
+            if not line or line == 'loop_' or line.startswith('_'):
+                break
+            yield dict(zip(headers, line.split(), strict=True))
+
+    references = (
+        ('heidi_2k5', 'cosio_2k5', 1424, 50, 0.61, 0.0377),
+        ('heidi_55k', 'cosio_55k', 1465, 46, 0.76, 0.0379),
+        ('heidi_300k', 'cosio_300k', 1624, 46, 0.50, 0.0615),
+    )
+    # The saved fit lists every varied parameter with its original value.
+    fitted_ids = [row['id'] for row in loop_rows('_fit_parameter.id')]
+    banks = {row['experiment_id']: row for row in loop_rows('_fit_result_bank.experiment_id')}
+    for name, structure, points, expected_free, chi_ref, wr_ref in references:
+        row = banks[name]
+        fit_points = int(row['n_data_points'])
+        free = sum(path.startswith((f'{name}.', f'structure.{structure}.')) for path in fitted_ids)
+        if (fit_points, free) != (points, expected_free):
+            raise ValueError(f'{name}: expected {points} reflections and {expected_free} free parameters.')
+        chi = float(row['chi_square']) / (fit_points - free)
+        wr = float(row['prof_cwr_factor'])
+        if not (abs(chi - chi_ref) <= 0.01 and abs(wr - wr_ref) <= 0.0001):
+            raise ValueError(f'{name}: fit agreement outside the expected range.')
+        print(f'{name}: {fit_points} reflections, {free} free, reduced χ² {chi:.2f}, wR(F²) {wr:.2%}')
+
+    fields = dict(line.split(maxsplit=1) for line in lines if line.startswith('_fit_result.'))
+    if (fields['_fit_result.success'] != 'true' or len(fitted_ids) != 142 or len(set(fitted_ids)) != 142
+            or int(fields['_fit_result.n_free_parameters']) != 142
+            or int(fields['_fit_result.n_data_points']) != 4513 or len(banks) != 3
+            or not abs(float(fields['_fit_result.reduced_chi_square']) - 0.619) <= 0.001
+            or not abs(float(fields['_fit_result.prof_cwr_factor']) - 0.0418) <= 0.0001):
+        raise ValueError('Unexpected pooled fit result.')
+    PY
+  callouts:
+  - title: Compare the dataset results
+    text: In the **Dataset** table, compare **wR(F²)** for `heidi_2k5`, `heidi_55k` and `heidi_300k`. Expect about 3.77%,
+      3.79% and 6.15%, respectively.
+    page: analysis
+    target: fit.results.agreement
+  - title: Return to the analysis
+    text: Close the fit results with **OK**.
+    page: analysis
+    target: fit.results.ok
+    check: results-closed
+  page: analysis
+  app:
+  - close-fit-results
+- id: step-07
+  action: Read the fitted 2.5 K reflections along Q.
+  explain: The Pattern view shows measured minus calculated F or F². The notebook and CLI use F². At Q about 0.611 Å⁻¹
+    (sin θ/λ about 0.0486 Å⁻¹), 1 0 0 now has calculated F² about 134.2 against measured 130.81.
+    Its difference changes from about +19 to −0.49 standard
+    uncertainties. Reflection 0 0 1, at Q about 1.315 Å⁻¹, still has a difference of about −3.28 standard uncertainties. Convergence
+    leaves individual misfits.
+  python: |
+    print_reflections(experiment)
+    reflections = experiment.refln
+    indices = zip(reflections.index_h, reflections.index_k, reflections.index_l, strict=True)
+    row = next(i for i, hkl in enumerate(indices) if hkl == (1, 0, 0))
+    if not (abs(reflections.intensity_meas[row] - 130.81) <= 0.01
+            and abs(reflections.intensity_calc[row] - 134.2) <= 0.1):
+        raise ValueError('Reflection 1 0 0 is outside the expected F² range.')
+  cli: |
+    # Calculate F² from the fitted parameters and print the 1 0 0 and 0 0 1 rows.
+    python - <<'PY'
+    from math import tau
+    import easydiffraction as edi
+
+    project = edi.Project.load('cosio')
+    project.analysis.calculate()
+    reflections = project.experiments['heidi_2k5'].refln
+    print('h k l  Q (Å⁻¹)  F² measured  F² calculated  Δ / s.u.')
+    indices = list(zip(reflections.index_h, reflections.index_k, reflections.index_l, strict=True))
+    for hkl in ((1, 0, 0), (0, 0, 1)):
+        row = indices.index(hkl)
+        q = 2 * tau * reflections.sin_theta_over_lambda[row]
+        measured = reflections.intensity_meas[row]
+        calculated = reflections.intensity_calc[row]
+        if hkl == (1, 0, 0) and not (abs(measured - 130.81) <= 0.01 and abs(calculated - 134.2) <= 0.1):
+            raise ValueError('Reflection 1 0 0 is outside the expected F² range.')
+        misfit = (measured - calculated) / reflections.intensity_meas_su[row]
+        print(*hkl, f'{q:8.3f} {measured:12.2f} {calculated:14.2f} {misfit:8.2f}')
+    PY
+  callouts:
+  - title: Read the fitted Pattern
+    text: 'In **Pattern**, find the 2.5 K reflection 1 0 0 near 0.611 Å⁻¹ with **x: Q**, or 0.0486 Å⁻¹ with **x: sin θ/λ**.
+      The calculated value has risen from 0 to about 11.6 with **y: F**, or about 134 with **y: F²**.'
+    page: analysis
+    target: chart.view.main
+  page: analysis
+  app:
+  - mainArea.tab.pattern
+- id: step-08
+  action: Inspect the overall agreement of measured and calculated intensities.
+  explain: In Meas vs calc, the horizontal axis is calculated and the vertical axis is measured. The App uses F or F²,
+    as named on the axes. The notebook and report below use F². Points near the diagonal agree. Use Pattern from step 7
+    to locate individual misfits by Q. In the CLI, open `cosio-report.html` and find the chart for `heidi_2k5`. In
+    JupyterLab or VS Code, install Plotly with `python -m pip install plotly` if needed before drawing the scatter plot below.
+  python: |
+    import plotly.graph_objects as go
+
+    reflections = experiment.refln
+    measured = reflections.intensity_meas
+    calculated = reflections.intensity_calc
+    low = min(min(measured), min(calculated))
+    high = max(max(measured), max(calculated))
+    figure = go.Figure(go.Scatter(x=calculated, y=measured, mode='markers', name='2.5 K reflections'))
+    figure.add_scatter(x=[low, high], y=[low, high], mode='lines', name='Equal F²')
+    figure.update_layout(xaxis_title='Calculated F²', yaxis_title='Measured F²')
+    figure.show()
+  cli: python -m edi report cosio --offline --output cosio-report.html
+  callouts:
+  - title: Open the measured versus calculated view
+    text: Open **Meas vs calc**.
+    page: analysis
+    target: mainArea.tab.measCalc
+    check: open:mainArea.tab.measCalc
+  - title: Read the overall intensity agreement
+    text: In **Meas vs calc**, each point is one reflection. The x axis is calculated and the y axis is measured.
+      Read F or F² on the axes. Points off the diagonal show a difference. Use **Pattern** to locate it along Q.
+    page: analysis
+    target: singleCrystal.points
+  page: analysis
+  app:
+  - mainArea.tab.measCalc
+- id: step-09
+  action: Compare the 2.5 K cobalt moments with the published values.
+  explain: Co1 fits to (1.198(48), 3.553(43), 0.75(14)) μB and Co2 to (0, 3.313(45), 0) μB. The parentheses give the standard
+    uncertainty in the last digits. At 2.5 K, the standard uncertainties of the measured intensities are estimated from
+    higher-temperature data. The standard uncertainties of the fitted moments depend on those estimates.
+    Table 4 gives (1.20(3), 3.64(2), 0.57(9)) μB and (0, 3.35(2), 0) μB. Dividing each difference
+    by the two uncertainties added in quadrature gives a comparison of scale. The largest is about 1.84, for Co1 My. Both
+    fits use data from the same crystal, so the results can be correlated. [Sazonov et al., Acta Cryst. B 65 (2009), Table
+    4](https://doi.org/10.1107/S0108768109042499).
+  python: |
+    from math import isclose
+
+    expected = {'Co1': (1.198, 3.553, 0.75), 'Co2': (0, 3.313, 0)}
+    limits = {'Co1': (0.001, 0.001, 0.01), 'Co2': (0, 0.001, 0)}
+    for site, values in expected.items():
+        moment = low_temperature.atom_site_moment[site]
+        fitted = (moment.crystalaxis_x.value, moment.crystalaxis_y.value, moment.crystalaxis_z.value)
+        if not all(isclose(v, ref, rel_tol=0, abs_tol=tol)
+                   for v, ref, tol in zip(fitted, values, limits[site], strict=True)):
+            raise ValueError(f'{site}: the fitted moment is outside the expected range.')
+        print(site, moment.crystalaxis_x, moment.crystalaxis_y, moment.crystalaxis_z)
+  cli: |
+    python - <<'PY'
+    from math import isclose
+    import easydiffraction as edi
+
+    project = edi.Project.load('cosio')
+    moments = project.structures['cosio_2k5'].atom_site_moment
+    expected = {'Co1': (1.198, 3.553, 0.75), 'Co2': (0, 3.313, 0)}
+    limits = {'Co1': (0.001, 0.001, 0.01), 'Co2': (0, 0.001, 0)}
+    print('Site Mx (μB) My (μB) Mz (μB)')
+    for site, values in expected.items():
+        row = moments[site]
+        fitted = (row.crystalaxis_x.value, row.crystalaxis_y.value, row.crystalaxis_z.value)
+        if not all(isclose(v, ref, rel_tol=0, abs_tol=tol)
+                   for v, ref, tol in zip(fitted, values, limits[site], strict=True)):
+            raise ValueError(f'{site}: the fitted moment is outside the expected range.')
+        print(site, row.crystalaxis_x, row.crystalaxis_y, row.crystalaxis_z)
+    PY
+  callouts:
+  - title: Return to the Structure page
+    text: Open **Structure**. The 2.5 K structure contains the fitted magnetic moments.
+    page: analysis
+    target: appBar.tab.structure
+    check: page:structure
+  - title: Compare the Co1 moment
+    text: Read **Mx**, **My** and **Mz** for Co1. The fit gives about (1.20, 3.55, 0.75) μB. The published values from the
+      same crystal at 2.5 K are (1.20, 3.64, 0.57) μB.
+    page: structure
+    target: atomSiteMoment.mx.0
+    reads:
+    - atomSiteMoment.my.0
+    - atomSiteMoment.mz.0
+    tab: basic
+  - title: Compare the Co2 moment
+    text: Read **My** for Co2. The fit gives 3.31(5) μB and the published value is 3.35(2) μB. At 2.5 K, the standard
+      uncertainties of the measured intensities are estimated from higher-temperature data. The standard uncertainties
+      of the fitted moments depend on those estimates. Next is lesson 6.1, Two phases in one pattern.
+    page: structure
+    target: atomSiteMoment.my.1
+    tab: basic
+  page: structure
+  app:
+  - appBar.tab.structure
+  - sideBar.tab.basic
+  - expand:group.atom_site_moment
+results:
+- The three fits use 4,513 reflections and 142 free parameters in total. The pooled reduced χ² is about 0.619 and pooled wR(F²)
+  is about 4.18%.
+- At 2.5 K, 55 K and 300 K, the three fits give reduced χ² about 0.61, 0.76 and 0.50, respectively.
+- At 2.5 K, reflection 1 0 0 has measured F² 130.81 and calculated F² about 134.2. The fit gives Co1 (1.198(48), 3.553(43),
+  0.75(14)) μB and Co2 My 3.313(45) μB, within about two combined standard uncertainties of Table 4.
+- Whole-number counts match exactly. Compare fitted values and fit statistics to within 1 in the last digit shown. The command
+  line saves the fit summary in `cosio/analysis/analysis.edi` and the moments in `cosio/structures/cosio_2k5.edi`.
+data:
+- '[Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json)'
+- '[Case inputs and estimated uncertainties](https://github.com/enhantica/edi/blob/main/docs/user/cli/sc-neut-cwl_cosio-heidi/PROVENANCE.md)'
+- '[Case regression pins](https://github.com/enhantica/edi/blob/main/docs/user/cli/sc-neut-cwl_cosio-heidi/expected.json)'
+next: '6.1'

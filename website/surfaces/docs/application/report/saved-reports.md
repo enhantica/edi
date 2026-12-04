@@ -1,9 +1,9 @@
 ---
-category_glyph: "\uf15b"
+category_glyph: "\ue20e"
 template: gui.html
 ---
 
-# <span class="ed-reference-icon" data-reference-category="report-file" aria-hidden="true">&#61787;</span> Saved reports
+# <span class="ed-reference-icon" data-reference-category="report-file" aria-hidden="true">&#57870;</span> Saved reports
 
 <!-- group-tags -->
 <p class="ed-group-tags"><a class="ed-tag ed-tag--technique" data-ed-tag="sampleForm" data-ed-token="powder" href="../../user-guide/glossary/#powder-diffraction" title="Powder diffraction">pd</a> <a class="ed-tag ed-tag--neutral" data-ed-tag="sampleForm" data-ed-token="single crystal" href="../../user-guide/glossary/#single-crystal-diffraction" title="Single-crystal diffraction">sc</a> <a class="ed-tag ed-tag--neutral" data-ed-tag="beamMode" data-ed-token="constant wavelength" href="../../user-guide/glossary/#constant-wavelength" title="Constant wavelength">cwl</a> <a class="ed-tag ed-tag--technique" data-ed-tag="beamMode" data-ed-token="time-of-flight" href="../../user-guide/glossary/#time-of-flight" title="Time of flight">tof</a> <a class="ed-tag ed-tag--technique" data-ed-tag="probe" data-ed-token="neutron" href="../../user-guide/glossary/#neutron-diffraction" title="Neutron diffraction">neut</a> <a class="ed-tag ed-tag--neutral" data-ed-tag="probe" data-ed-token="x-ray" href="../../user-guide/glossary/#x-ray-diffraction" title="X-ray diffraction">xray</a></p>
@@ -13,7 +13,7 @@ Shown: after saving a report.
 
 ## Keep saved reports current
 
-Saved reports are listed with their saved time. A report is marked **out of date** when the document the project would produce now differs from it, for example after a fit or a change to Contents. **Missing** means the saved file is no longer present.
+On **Report → Info**, open **Saved reports** to see each report and when it was saved. A report is marked **out of date** when the document the project would produce now differs from it, for example after a fit or a change to Contents. **Missing** means the saved file is no longer present.
 
 Use **Save report** again to bring the selected formats up to date. The status survives reopening the project.
 

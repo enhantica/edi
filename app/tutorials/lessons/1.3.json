@@ -1,0 +1,156 @@
+{
+  "pages": [
+    {
+      "page": "project",
+      "steps": [
+        {
+          "title": "Start on the Project page",
+          "text": "This lesson follows **1.2. Your first calculated pattern**. Click **Start** to begin on the Project page.",
+          "page": "home",
+          "target": "home.start",
+          "check": "page:project"
+        },
+        {
+          "title": "Search the examples",
+          "text": "In **Examples** on the Project page, replace any text in the search with **pd-neut-cwl_lbco_simulation**.",
+          "page": "project",
+          "target": "examples.search",
+          "check": "examples-search:pd-neut-cwl_lbco_simulation"
+        },
+        {
+          "title": "Open the LBCO calculation example",
+          "text": "Click **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI** to open it: the LBCO structure linked to an HRPT experiment, with no measured data.",
+          "page": "project",
+          "target": "examples.open.pd-neut-cwl_lbco_simulation",
+          "check": "example:pd-neut-cwl_lbco_simulation"
+        },
+        {
+          "title": "Open the Text tab",
+          "text": "Open the **Text** tab of the sidebar.",
+          "page": "project",
+          "target": "sideBar.tab.text",
+          "check": "open:sideBar.tab.text"
+        },
+        {
+          "title": "Read project.edi",
+          "text": "This is **project.edi**, the project's own file: its name, title, description and authors, and how uncertainties are written.",
+          "page": "project",
+          "target": "text.view",
+          "tab": "text"
+        },
+        {
+          "title": "Find the structure file",
+          "text": "The structure and the experiment are saved in block files of their own. **Structures** lists **lbco · lbco.edi**: the structure lbco and its file.",
+          "page": "project",
+          "target": "project.structures"
+        },
+        {
+          "title": "Find the experiment file",
+          "text": "**Experiments** lists **hrpt · hrpt.edi** the same way: the experiment hrpt and its file.",
+          "page": "project",
+          "target": "project.experiments"
+        },
+        {
+          "title": "Open the Structure page",
+          "text": "Open the **Structure** page.",
+          "page": "project",
+          "target": "appBar.tab.structure",
+          "check": "page:structure"
+        },
+        {
+          "title": "Read the structure block",
+          "text": "The Structure page's Text tab shows the structure block. Its first line, `data_lbco`, names the block, and the file is named after it: **lbco.edi**. Below come the space group, the cell and the atom sites.",
+          "page": "structure",
+          "target": "text.view",
+          "tab": "text"
+        },
+        {
+          "title": "Open the Experiment page",
+          "text": "Open the **Experiment** page.",
+          "page": "structure",
+          "target": "appBar.tab.experiment",
+          "check": "page:experiment"
+        },
+        {
+          "title": "Read the experiment block",
+          "text": "The Experiment page's Text tab shows the experiment block. Its first line, `data_hrpt`, names the block and the file, **hrpt.edi**. Below come the instrument, the peak profile, the background and the linked structure.",
+          "page": "experiment",
+          "target": "text.view",
+          "tab": "text"
+        },
+        {
+          "title": "Open the Project page",
+          "text": "Open the **Project** page.",
+          "page": "experiment",
+          "target": "appBar.tab.project",
+          "check": "page:project"
+        },
+        {
+          "title": "Note the Show setting",
+          "text": "Note what **Show** above the text reads now, so you can set it back after the lesson. The lesson edits in **Editable**, the value in a new installation: the text then holds only what you can edit. If **Show** reads **Everything**, choose **Editable**.",
+          "page": "project",
+          "target": "text.show",
+          "tab": "text"
+        },
+        {
+          "title": "Edit the title in the text",
+          "text": "In the text, change the value of `_metadata.title` to `\"LBCO on HRPT, my copy\"`, with the quotes. Leave every other line as it is.",
+          "page": "project",
+          "target": "text.view",
+          "tab": "text"
+        },
+        {
+          "title": "Apply the change",
+          "text": "Click the check mark above the text; it turns active once the text differs. It applies the change to the open project; the file on disk changes only when you save.",
+          "page": "project",
+          "target": "text.apply",
+          "tab": "text",
+          "check": "field:project.title=LBCO on HRPT, my copy"
+        },
+        {
+          "title": "Check the new title",
+          "text": "The **Title** in the main view now reads **LBCO on HRPT, my copy**.",
+          "page": "project",
+          "target": "project.title",
+          "tab": "text"
+        },
+        {
+          "title": "Show everything",
+          "text": "Choose **Everything** in **Show**.",
+          "page": "project",
+          "target": "text.show",
+          "tab": "text",
+          "check": "pick:text.show=Everything"
+        },
+        {
+          "title": "Read the app's own lines",
+          "text": "The text now also holds lines the app writes itself, such as when the project was created and the file format version. They are read-only; you edit with **Editable**.",
+          "page": "project",
+          "target": "text.view",
+          "tab": "text"
+        },
+        {
+          "title": "Undo the title change",
+          "text": "Click **Undo** in the top left corner. It takes back the applied title change, a project edit. **Show** is an app preference, so Undo leaves it on **Everything**.",
+          "page": "project",
+          "target": "appBar.button.undo",
+          "check": "field:project.title=La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI"
+        },
+        {
+          "title": "Set Show back to Editable",
+          "text": "Set **Show** back to **Editable**.",
+          "page": "project",
+          "target": "text.show",
+          "tab": "text",
+          "check": "pick:text.show=Editable"
+        },
+        {
+          "title": "Check the restored title",
+          "text": "The **Title** reads **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI** again, and **Show** reads **Editable**. If **Show** read **Everything** before the lesson, choose it again. Next: lesson **2.1. Build a structure by hand** in **Home › Tutorials**.",
+          "page": "project",
+          "target": "project.title"
+        }
+      ]
+    }
+  ]
+}

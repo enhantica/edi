@@ -235,7 +235,9 @@ class AssistantDemo : public QObject {
         changed_ = nullptr;
         spoil_.clear();
         once_ = soon_ = busy_ = false;
-        delete moving_.data();
+        auto* moving = moving_.data();
+        moving_ = nullptr;
+        delete moving;
     }
     // The assistant's report being written: its lock held, and a file in the project's folder written again and again.
     void change_folder() {

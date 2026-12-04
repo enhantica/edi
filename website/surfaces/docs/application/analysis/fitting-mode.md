@@ -1,9 +1,9 @@
 ---
-category_glyph: "\uf1de"
+category_glyph: "\ue26f"
 template: gui.html
 ---
 
-# <span class="ed-reference-icon" data-reference-category="fitting-mode" aria-hidden="true">&#61918;</span> Fitting mode
+# <span class="ed-reference-icon" data-reference-category="fitting-mode" aria-hidden="true">&#57967;</span> Fitting mode
 
 <!-- group-tags -->
 <p class="ed-group-tags"><a class="ed-tag ed-tag--technique" data-ed-tag="sampleForm" data-ed-token="powder" href="../../user-guide/glossary/#powder-diffraction" title="Powder diffraction">pd</a> <a class="ed-tag ed-tag--neutral" data-ed-tag="sampleForm" data-ed-token="single crystal" href="../../user-guide/glossary/#single-crystal-diffraction" title="Single-crystal diffraction">sc</a> <a class="ed-tag ed-tag--neutral" data-ed-tag="beamMode" data-ed-token="constant wavelength" href="../../user-guide/glossary/#constant-wavelength" title="Constant wavelength">cwl</a> <a class="ed-tag ed-tag--technique" data-ed-tag="beamMode" data-ed-token="time-of-flight" href="../../user-guide/glossary/#time-of-flight" title="Time of flight">tof</a> <a class="ed-tag ed-tag--technique" data-ed-tag="probe" data-ed-token="neutron" href="../../user-guide/glossary/#neutron-diffraction" title="Neutron diffraction">neut</a> <a class="ed-tag ed-tag--neutral" data-ed-tag="probe" data-ed-token="x-ray" href="../../user-guide/glossary/#x-ray-diffraction" title="X-ray diffraction">xray</a> <a class="ed-tag ed-tag--fitting" data-ed-tag="purpose" data-ed-token="refinement" href="../../user-guide/glossary/#fitting" title="Fitting measured data"><span class="ed-reference-icon" aria-hidden="true"></span>Fitting</a></p>
@@ -35,7 +35,7 @@ A joint fit shows the experiment weights. A scan mode shows its scan declaration
 
 ## Fit a scan
 
-Use **sequential** when each result should seed the next fit, or **independent** when you want each dataset to start from the same template. Follow the [scan guide](../tutorials/cases/pd-neut-cwl_cosio-d20_scan-213f.md) for dataset selection, progress, continuation and evolution charts.
+Use **sequential** when each result should seed the next fit, or **independent** when you want each dataset to start from the same template. Lesson [6.5. Sequential fits](../tutorials/lessons/6.5.md) fits a scan template, runs the sequential fits and reads a parameter's evolution.
 
 <!-- gui-guide:fit-a-scan -->
 <div class="gui-viewer" markdown="1">

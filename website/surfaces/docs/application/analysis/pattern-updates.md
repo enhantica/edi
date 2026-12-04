@@ -1,9 +1,9 @@
 ---
-category_glyph: "\uf201"
+category_glyph: "\ue20f"
 template: gui.html
 ---
 
-# <span class="ed-reference-icon" aria-hidden="true">&#61953;</span> Pattern updates during a scan
+# <span class="ed-reference-icon" aria-hidden="true">&#57871;</span> Pattern updates during a scan
 
 <!-- group-tags -->
 <p class="ed-group-tags"><a class="ed-tag ed-tag--technique" data-ed-tag="sampleForm" data-ed-token="powder" href="../../user-guide/glossary/#powder-diffraction" title="Powder diffraction">pd</a> <a class="ed-tag ed-tag--neutral" data-ed-tag="sampleForm" data-ed-token="single crystal" href="../../user-guide/glossary/#single-crystal-diffraction" title="Single-crystal diffraction">sc</a> <a class="ed-tag ed-tag--neutral" data-ed-tag="beamMode" data-ed-token="constant wavelength" href="../../user-guide/glossary/#constant-wavelength" title="Constant wavelength">cwl</a> <a class="ed-tag ed-tag--technique" data-ed-tag="beamMode" data-ed-token="time-of-flight" href="../../user-guide/glossary/#time-of-flight" title="Time of flight">tof</a> <a class="ed-tag ed-tag--technique" data-ed-tag="probe" data-ed-token="neutron" href="../../user-guide/glossary/#neutron-diffraction" title="Neutron diffraction">neut</a> <a class="ed-tag ed-tag--neutral" data-ed-tag="probe" data-ed-token="x-ray" href="../../user-guide/glossary/#x-ray-diffraction" title="X-ray diffraction">xray</a> <a class="ed-tag ed-tag--fitting" data-ed-tag="purpose" data-ed-token="refinement" href="../../user-guide/glossary/#fitting" title="Fitting measured data"><span class="ed-reference-icon" aria-hidden="true"></span>Fitting</a> <a class="ed-tag ed-tag--mode" data-ed-tag="fittingMode" data-ed-token="sequential" href="../../user-guide/glossary/#sequential-fit" title="Fit a scan using the preceding result"><span class="ed-reference-icon" aria-hidden="true"></span>Sequential</a> <a class="ed-tag ed-tag--mode" data-ed-tag="fittingMode" data-ed-token="independent" href="../../user-guide/glossary/#independent-fit" title="Fit a scan from common starting values"><span class="ed-reference-icon" aria-hidden="true"></span>Independent</a></p>
@@ -15,7 +15,7 @@ Shown: with measured data.
 
 On **Analysis → Settings**, expand **Pattern updates during a scan**. Use **Adaptive** for responsive updates, or choose a fixed update policy: about once a second, every pattern with fitting waiting for the display, every pattern with the display catching up, or only at the end.
 
-Waiting for every redraw can slow a scan. This is a display preference and does not change the fitting mode. See [Work with a scan](../tutorials/cases/pd-neut-cwl_cosio-d20_scan-213f.md).
+Waiting for every redraw can slow a scan. This is a display preference and does not change the fitting mode. See lesson [6.5. Sequential fits](../tutorials/lessons/6.5.md).
 
 <!-- gui-guide:choose-updates-during-a-scan -->
 <div class="gui-viewer" markdown="1">

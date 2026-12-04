@@ -2,6 +2,7 @@
 #include "desktop_updates.hpp"
 
 #include <QCoreApplication>
+#include <QCryptographicHash>
 #include <QDate>
 #include <QDir>
 #include <QFile>
@@ -9,9 +10,14 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QLockFile>
 #include <QNetworkReply>
 #include <QRegularExpression>
+#include <QSaveFile>
+#include <QScopeGuard>
+#include <QSettings>
 #include <QSet>
+#include <QStandardPaths>
 #include <QTimer>
 #ifndef __EMSCRIPTEN__
 #include <QProcess>
@@ -23,16 +29,27 @@
 #include <sys/file.h>
 #include <unistd.h>
 #endif
+#if !defined(__EMSCRIPTEN__) && !defined(Q_OS_WIN)
+#include <csignal>
+#elif defined(Q_OS_WIN)
+#include "../../core/src/windows_sdk.hpp"
+#endif
+#ifdef Q_OS_MACOS
+#include <sys/proc.h>
+#include <sys/sysctl.h>
+#endif
 #include <algorithm>
+#include <limits>
 #include <array>
 #include <optional>
 #include <memory>
+#include <utility>
 
 #include "build_version.hpp"
 
 namespace edi_app {
 std::optional<ReleaseKey> release_version_key(const QString& value) {
-    static const QRegularExpression year(QStringLiteral(R"(\A([1-9][0-9])\.([1-9][0-9]*)\z)"));
+    static const QRegularExpression year(QStringLiteral(R"(\A([1-9][0-9])\.([1-9][0-9]*)(?:\.([1-9][0-9]*))?\z)"));
     static const QRegularExpression old(QStringLiteral(R"(\A([0-9]{4})\.(0[1-9]|1[0-2])\.(0|[1-9][0-9]*)\z)"));
     const auto number = [](const QString& text) {
         bool ok = false;
@@ -41,8 +58,9 @@ std::optional<ReleaseKey> release_version_key(const QString& value) {
     };
     if (const auto match = year.match(value); match.hasMatch()) {
         const auto yy = number(match.captured(1)), n = number(match.captured(2));
-        if (!yy || !n) return {};
-        return ReleaseKey{2000 + *yy, 1, *n, 0};
+        const auto preview = match.capturedLength(3) > 0 ? number(match.captured(3)) : std::optional<quint64>(0);
+        if (!yy || !n || !preview) return {};
+        return ReleaseKey{2000 + *yy, 1, *n, *preview};
     }
     const auto match = old.match(value);
     if (!match.hasMatch()) return {};
@@ -213,18 +231,30 @@ QString maintenance_path() {
 #endif
 #endif
 }
-bool testing_channel() {
+#ifndef __EMSCRIPTEN__
+// The installation's one stored choice of test builds, which the Maintenance Tool reads and writes too (ADR-0071).
+QString channel_path() {
     const QDir installation(QFileInfo(maintenance_path()).absoluteDir());
 #ifdef Q_OS_MACOS
-    const auto channelPath = installation.absoluteFilePath(QStringLiteral("../../../update-channel.txt"));
+    return QDir::cleanPath(installation.absoluteFilePath(QStringLiteral("../../../update-channel.txt")));
 #else
-    const auto channelPath = installation.absoluteFilePath(QStringLiteral("update-channel.txt"));
+    return installation.absoluteFilePath(QStringLiteral("update-channel.txt"));
 #endif
-    QFile channelFile(channelPath);
-    return channelFile.open(QIODevice::ReadOnly) && channelFile.read(32).trimmed() == "testing";
 }
-QList<QUrl> feed_urls() {
-    const bool testing = testing_channel();
+#endif
+QString channel_settings(const QString& legacy) {
+    return QFileInfo(legacy).absoluteDir().filePath(QStringLiteral("update-channel.ini"));
+}
+bool channel_is_testing(const QString& legacy) {
+    QSettings choice(channel_settings(legacy), QSettings::IniFormat);
+    choice.sync();
+    const auto channel = choice.value(QStringLiteral("channel")).toString();
+    if (channel == QLatin1String("testing")) return true;
+    if (channel == QLatin1String("stable")) return false;
+    QFile marker(legacy);
+    return marker.open(QIODevice::ReadOnly) && marker.read(32).trimmed() == "testing";
+}
+QList<QUrl> stable_feed_urls() {
     QFile policy(QStringLiteral(":/edi/distribution.json"));
     if (!policy.open(QIODevice::ReadOnly)) return {};
     const auto object = QJsonDocument::fromJson(policy.readAll()).object();
@@ -234,7 +264,7 @@ QList<QUrl> feed_urls() {
     // Apps up to 2026.11.31 read stable.json and drop the whole file over a YY.N version,
     // so it stays a legacy feed for them and this app reads the -v2 files (ADR-0106).
     for (const auto& base : bases) {
-        const QUrl url = QUrl(base).resolved(QUrl(testing ? QStringLiteral("releases/testing-v2.json") : QStringLiteral("releases/stable-v2.json")));
+        const QUrl url = QUrl(base).resolved(QUrl(QStringLiteral("releases/stable-v2.json")));
         if (url.scheme() == QLatin1String("https") && !url.host().isEmpty()) result.append(url);
     }
     return result;
@@ -313,11 +343,88 @@ bool desktop_testing_channel() {
 #ifdef __EMSCRIPTEN__
     return false;
 #else
-    return testing_channel();
+    return channel_is_testing(channel_path());
 #endif
 }
 DesktopUpdates::DesktopUpdates(QObject* parent)
-    : DesktopUpdates(QString::fromUtf8(app_version()), maintenance_path(), feed_urls(), true, parent) {}
+    : DesktopUpdates(QString::fromUtf8(app_version()), maintenance_path(), stable_feed_urls(), true, parent) {
+#ifndef __EMSCRIPTEN__
+    if (managed_) setChannelFile(channel_path());
+#endif
+}
+void DesktopUpdates::setChannelFile(const QString& path) {
+#ifndef __EMSCRIPTEN__
+    if (!channel_watch_.files().isEmpty()) channel_watch_.removePaths(channel_watch_.files());
+    if (!channel_watch_.directories().isEmpty()) channel_watch_.removePaths(channel_watch_.directories());
+#endif
+    channel_path_ = path.isEmpty() ? QString{} : QFileInfo(path).absoluteFilePath();
+    refreshChannel();
+}
+bool DesktopUpdates::refreshChannel() {
+    if (channel_path_.isEmpty()) return false;
+    const auto path = channel_settings(channel_path_);
+    const QFileInfo file(path);
+    const QFileInfo folder(file.absolutePath());
+#ifndef __EMSCRIPTEN__
+    if (folder.isDir() && !channel_watch_.directories().contains(folder.absoluteFilePath()))
+        channel_watch_.addPath(folder.absoluteFilePath());
+    for (const auto& candidate : {path, channel_path_})
+        if (QFileInfo::exists(candidate) && !channel_watch_.files().contains(candidate))
+            channel_watch_.addPath(candidate);
+#endif
+
+    const bool writable = folder.isWritable() && (!file.exists() || file.isWritable());
+    if (test_builds_writable_ != writable) {
+        test_builds_writable_ = writable;
+        emit testBuildsWritableChanged();
+    }
+    const bool testing = channel_is_testing(channel_path_);
+    if (test_builds_ == testing) return false;
+    test_builds_ = testing;
+    for (auto& url : feeds_) {
+        const auto route = url.path();
+        if (route.endsWith(QLatin1String("/releases/stable-v2.json")) ||
+            route.endsWith(QLatin1String("/releases/testing-v2.json"))) {
+            const auto leaf = testing ? QStringLiteral("testing-v2.json") : QStringLiteral("stable-v2.json");
+            url = url.resolved(QUrl(leaf));
+        }
+    }
+
+    auto* obsolete = std::exchange(pending_reply_, nullptr);
+    const bool was_checking = std::exchange(checking_, false);
+    if (obsolete) obsolete->abort();
+    available_version_.clear();
+    available_test_build_ = false;
+    available_changes_.clear();
+    status_ = tr("Updates have not been checked yet.");
+    if (was_checking) emit checkingChanged();
+    emit testBuildsChanged();
+    emit availableChanged();
+    emit availableVersionChanged();
+    emit availableTestBuildChanged();
+    emit availableChangesChanged();
+    emit statusChanged();
+    emit changed();
+    return true;
+}
+void DesktopUpdates::setTestBuilds(bool on) {
+    const bool changed_externally = refreshChannel();
+    if (on == test_builds_ || !test_builds_writable_ || channel_path_.isEmpty()) {
+        if (changed_externally) checkNow(true);
+        return;
+    }
+    const QByteArray value = on ? QByteArrayLiteral("[General]\nchannel=testing\n") :
+                                  QByteArrayLiteral("[General]\nchannel=stable\n");
+    QSaveFile choice(channel_settings(channel_path_));
+    if (!choice.open(QIODevice::WriteOnly) || choice.write(value) != value.size() || !choice.commit()) {
+        status_ = tr("The update choice could not be saved: %1").arg(choice.errorString());
+        emit statusChanged();
+        emit changed();
+        return;
+    }
+    refreshChannel();
+    checkNow(true);
+}
 DesktopUpdates::DesktopUpdates(QString version, QString maintenance, QList<QUrl> feeds, bool automatic, QObject* parent)
     : QObject(parent), version_(std::move(version)), maintenance_(std::move(maintenance)), feeds_(std::move(feeds)) {
 #ifndef __EMSCRIPTEN__
@@ -328,8 +435,27 @@ DesktopUpdates::DesktopUpdates(QString version, QString maintenance, QList<QUrl>
     }
     // While an update still runs, the tool may be aside: the launch actions put it back once that update has ended.
     managed_ = release && (QFileInfo(maintenance_).isExecutable() || kept_maintenance_tool(maintenance_));
+    const QString state_dir = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
+    if (managed_ && !state_dir.isEmpty()) {
+        // Keep the key stable while the updater is moving its app bundle aside.
+        QString key = QDir::cleanPath(QFileInfo(maintenance_).absoluteFilePath());
+#ifdef Q_OS_WIN
+        key = key.toCaseFolded();
+#endif
+        const auto digest = QCryptographicHash::hash(key.toUtf8(), QCryptographicHash::Sha256).toHex();
+        tool_run_path_ = state_dir + QStringLiteral("/maintenance-runs/") + QString::fromLatin1(digest);
+        refreshTool();
+    }
 #endif
     status_ = managed_ ? tr("Updates have not been checked yet.") : tr("Updates are available for installed desktop releases.");
+#ifndef __EMSCRIPTEN__
+    const auto choiceChanged = [this] {
+        const bool manual = checking_ && manual_;
+        if (refreshChannel()) checkNow(manual);
+    };
+    connect(&channel_watch_, &QFileSystemWatcher::fileChanged, this, choiceChanged);
+    connect(&channel_watch_, &QFileSystemWatcher::directoryChanged, this, choiceChanged);
+#endif
     if (managed_ && automatic && !QCoreApplication::arguments().contains(QStringLiteral("--testmode")) &&
         !QCoreApplication::arguments().contains(QStringLiteral("--test-observer"))) {
         QTimer::singleShot(2000, this, [this] { checkNow(); });
@@ -361,7 +487,9 @@ QList<ChangeDay> DesktopUpdates::releaseChanges() const {
     return days;
 }
 void DesktopUpdates::checkNow(bool manual) {
-    if (!managed_ || checking_) return;
+    if (!managed_) return;
+    refreshChannel();
+    if (checking_) return;
     checking_ = true;
     manual_ = manual;
     next_feed_ = 0;
@@ -384,6 +512,7 @@ void DesktopUpdates::fetchNext() {
     request.setTransferTimeout(15000);
     request.setMaximumRedirectsAllowed(4);
     auto* reply = network_.get(request);
+    pending_reply_ = reply;
     reply->setReadBufferSize(qint64{64} * 1024);
     auto bytes = std::make_shared<QByteArray>();
     const auto read = [reply, bytes] {
@@ -392,20 +521,29 @@ void DesktopUpdates::fetchNext() {
     };
     connect(reply, &QIODevice::readyRead, this, read);
     connect(reply, &QNetworkReply::finished, this, [this, reply, bytes, read] {
+        reply->deleteLater();
+        if (reply != pending_reply_) return;
+        pending_reply_ = nullptr;
+        const bool manual = manual_;
+        if (refreshChannel()) {
+            checkNow(manual);
+            return;
+        }
         read();
         bool valid = false;
         const bool preview = reply->request().url().path().endsWith(QStringLiteral("/releases/testing-v2.json"));
         const auto history = release_changes(*bytes, QString{}, &valid, preview);
         const bool success = reply->error() == QNetworkReply::NoError && valid;
-        reply->deleteLater();
         if (!success) { fetchNext(); return; }
         available_version_.clear();
+        available_test_build_ = false;
         available_changes_.clear();
         const auto latest = history.isEmpty() ? QString{} :
             history.first().toMap().value(QStringLiteral("version")).toString();
         if (!latest.isEmpty()) {
             if (newerVersion(latest, version_)) {
                 available_version_ = latest;
+                available_test_build_ = history.first().toMap().value(QStringLiteral("preview")).toBool();
                 for (const auto& change : history) {
                     if (newerVersion(change.toMap().value(QStringLiteral("version")).toString(), version_))
                         available_changes_.append(change_day(change));
@@ -414,38 +552,251 @@ void DesktopUpdates::fetchNext() {
         }
         checking_ = false;
         status_ = history.isEmpty() ? tr("No published releases are available.") :
-                  available() ? tr("EasyDiffraction %1 is available.").arg(available_version_) :
+                  available() ? (available_test_build_ ? tr("Test build %1 is available.") :
+                                                         tr("EasyDiffraction %1 is available.")).arg(available_version_) :
                                 latest == version_ ? tr("You are using the latest release, %1.").arg(version_) :
                                        tr("You are using release %1.").arg(version_);
-        const bool manual = manual_;
         emit checkingChanged();
         emit availableChanged();
         emit availableVersionChanged();
+        emit availableTestBuildChanged();
         emit availableChangesChanged();
         emit statusChanged();
         emit changed();
         emit checkFinished(manual);
     });
 }
-bool DesktopUpdates::startMaintenance() {
+namespace {
 #ifndef __EMSCRIPTEN__
-    // The tool may have been left aside since the app started (see restore_kept_maintenance_tool).
-    if (managed_) restore_kept_maintenance_tool(maintenance_);
-    if (managed_ && QProcess::startDetached(maintenance_, {}, QFileInfo(maintenance_).absolutePath())) return true;
+// No value means the process exited. An empty value means its birth is unavailable; a live receipt stays active.
+std::optional<QByteArray> process_birth(qint64 pid) {
+    if (pid <= 0 || pid > std::numeric_limits<qint32>::max()) return std::nullopt;
+#ifdef Q_OS_WIN
+    HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, FALSE, static_cast<DWORD>(pid));
+    if (!process) {
+        if (GetLastError() == ERROR_INVALID_PARAMETER) return std::nullopt;
+        return QByteArray();
+    }
+    const DWORD state = WaitForSingleObject(process, 0);
+    FILETIME birth{}, ended{}, kernel{}, user{};
+    const bool dated = state == WAIT_TIMEOUT && GetProcessTimes(process, &birth, &ended, &kernel, &user);
+    CloseHandle(process);
+    if (state == WAIT_OBJECT_0) return std::nullopt;
+    if (!dated) return QByteArray();
+    return QByteArray::number((quint64(birth.dwHighDateTime) << 32) | birth.dwLowDateTime);
+#else
+    if (::kill(static_cast<pid_t>(pid), 0) != 0 && errno == ESRCH) return std::nullopt;
+#ifdef Q_OS_MACOS
+    int request[] = {CTL_KERN, KERN_PROC, KERN_PROC_PID, static_cast<int>(pid)};
+    struct kinfo_proc process{};
+    size_t size = sizeof(process);
+    if (::sysctl(request, 4, &process, &size, nullptr, 0) != 0) return QByteArray();
+    if (!size || process.kp_proc.p_stat == SZOMB) return std::nullopt;
+    const auto birth = process.kp_proc.p_starttime;
+    return QByteArray::number(birth.tv_sec) + ':' + QByteArray::number(birth.tv_usec);
+#else
+    QFile file(QStringLiteral("/proc/%1/stat").arg(pid));
+    if (!file.open(QIODevice::ReadOnly)) return QByteArray();
+    // Field 2 is the command in parentheses and may contain spaces and closing parentheses.
+    const QByteArray stat = file.readAll();
+    const auto fields = stat.mid(stat.lastIndexOf(')') + 2).split(' ');
+    if (fields.size() < 20) return QByteArray();
+    if (fields[0] == "Z" || fields[0] == "X") return std::nullopt;
+    QFile boot(QStringLiteral("/proc/sys/kernel/random/boot_id"));
+    if (!boot.open(QIODevice::ReadOnly)) return QByteArray();
+    const auto boot_id = boot.readAll().trimmed();
+    if (boot_id.isEmpty()) return QByteArray();
+    return boot_id + ':' + fields[19];  // starttime, field 22, is relative to this boot.
 #endif
-    status_ = tr("The Maintenance Tool could not be opened.");
+#endif
+}
+
+bool matches_tool_run(qint64 pid, const QByteArray& birth) {
+    const auto current = process_birth(pid);
+    return current && (current->isEmpty() || *current == birth);
+}
+
+bool legacy_tool_running(const QString& path) {
+    QFile saved(path);
+    if (!saved.open(QIODevice::ReadOnly)) return false;
+    const auto fields = saved.read(256).trimmed().split(' ');
+    bool ok = false;
+    const qint64 pid = fields.front().toLongLong(&ok);
+    return ok && fields.size() == 2 && !fields[1].isEmpty() && matches_tool_run(pid, fields[1]);
+}
+
+enum class ToolLaunch { failed, busy, started };
+
+#ifdef Q_OS_WIN
+QString tool_job_name(const QString& path) {
+    const auto key = QCryptographicHash::hash(path.toCaseFolded().toUtf8(), QCryptographicHash::Sha256).toHex();
+    return QStringLiteral("Global\\EasyDiffraction.MaintenanceTool.") + QString::fromLatin1(key);
+}
+
+bool owned_tool_running(const QString& path) {
+    const auto name = tool_job_name(path).toStdWString();
+    const HANDLE job = OpenJobObjectW(JOB_OBJECT_QUERY, FALSE, name.c_str());
+    if (!job) return GetLastError() == ERROR_ACCESS_DENIED;
+    CloseHandle(job);
+    return true;
+}
+
+ToolLaunch launch_owned_tool(const QString& path, const QString& executable, bool updater) {
+    const auto name = tool_job_name(path).toStdWString();
+    SetLastError(ERROR_SUCCESS);
+    const HANDLE job = CreateJobObjectW(nullptr, name.c_str());
+    if (!job) return GetLastError() == ERROR_ACCESS_DENIED ? ToolLaunch::busy : ToolLaunch::failed;
+    const bool already_open = GetLastError() == ERROR_ALREADY_EXISTS;
+    const auto close_job = qScopeGuard([job] { CloseHandle(job); });
+    if (already_open) return ToolLaunch::busy;
+
+    // The restarted App must be free of the job. Windows keeps the job alive for the tool itself.
+    JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
+    limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK;
+    if (!SetInformationJobObject(job, JobObjectExtendedLimitInformation, &limits, sizeof(limits)))
+        return ToolLaunch::failed;
+    SIZE_T size = 0;
+    InitializeProcThreadAttributeList(nullptr, 1, 0, &size);
+    if (!size) return ToolLaunch::failed;
+    QByteArray storage(static_cast<qsizetype>(size), Qt::Uninitialized);
+    auto* list = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(storage.data());
+    if (!InitializeProcThreadAttributeList(list, 1, 0, &size)) return ToolLaunch::failed;
+    HANDLE jobs[] = {job};
+    const auto close_list = qScopeGuard([list] { DeleteProcThreadAttributeList(list); });
+    if (!UpdateProcThreadAttribute(list, 0, PROC_THREAD_ATTRIBUTE_JOB_LIST, static_cast<void*>(jobs), sizeof(jobs),
+                                   nullptr, nullptr))
+        return ToolLaunch::failed;
+
+    const auto program = QDir::toNativeSeparators(executable).toStdWString();
+    const auto working_dir = QDir::toNativeSeparators(QFileInfo(executable).absolutePath()).toStdWString();
+    auto command = L'"' + program + L'"';
+    if (updater) command += L" --start-updater";
+    STARTUPINFOEXW startup{};
+    startup.StartupInfo.cb = sizeof(startup);
+    startup.lpAttributeList = list;
+    PROCESS_INFORMATION process{};
+    // A shell elevation fallback would launch outside the job. The installed tool requests rights when needed.
+    if (!CreateProcessW(program.c_str(), command.data(), nullptr, nullptr, FALSE,
+                        EXTENDED_STARTUPINFO_PRESENT | CREATE_NO_WINDOW, nullptr, working_dir.c_str(),
+                        &startup.StartupInfo, &process)) return ToolLaunch::failed;
+    CloseHandle(process.hThread);
+    CloseHandle(process.hProcess);
+    return ToolLaunch::started;
+}
+#else
+int owner_lock(int fd, int operation, struct flock& region) {
+    int result;
+    do result = ::fcntl(fd, operation, &region);
+    while (result == -1 && errno == EINTR);
+    return result;
+}
+
+struct flock tool_lock_region() {
+    struct flock region{};
+    region.l_type = F_WRLCK;
+    region.l_whence = SEEK_SET;
+    return region;
+}
+
+bool owned_tool_running(const QString& path) {
+    QFile owner(path + QStringLiteral(".owner"));
+    if (!owner.open(QIODevice::ReadOnly)) return false;
+    auto region = tool_lock_region();
+    return owner_lock(owner.handle(), F_GETLK, region) == 0 && region.l_type != F_UNLCK;
+}
+
+ToolLaunch launch_owned_tool(const QString& path, const QString& executable, bool updater) {
+    QFile launch(path + QStringLiteral(".launch"));
+    if (!launch.open(QIODevice::ReadWrite)) return ToolLaunch::failed;
+    int result;
+    do result = ::flock(launch.handle(), LOCK_EX | LOCK_NB);
+    while (result == -1 && errno == EINTR);
+    if (result == -1) return errno == EWOULDBLOCK ? ToolLaunch::busy : ToolLaunch::failed;
+
+    QFile owner(path + QStringLiteral(".owner"));
+    if (!owner.open(QIODevice::ReadWrite)) return ToolLaunch::failed;
+    auto region = tool_lock_region();
+    const int fd = owner.handle();
+    if (owner_lock(fd, F_GETLK, region) != 0) return ToolLaunch::failed;
+    if (region.l_type != F_UNLCK) return ToolLaunch::busy;
+
+    QProcess process;
+    process.setProgram(executable);
+    process.setWorkingDirectory(QFileInfo(executable).absolutePath());
+    if (updater) process.setArguments({QStringLiteral("--start-updater")});
+    process.setChildProcessModifier([fd, &process] {
+        // The child inherits the launch lock until exec. Take its own lock before letting that one go.
+        auto ownership = tool_lock_region();
+        if (owner_lock(fd, F_SETLK, ownership) != 0 || ::fcntl(fd, F_SETFD, 0) == -1)
+            process.failChildProcessModifier("Maintenance Tool ownership", errno);
+    });
+    return process.startDetached() ? ToolLaunch::started : ToolLaunch::failed;
+}
+#endif
+#endif
+}  // namespace
+
+bool DesktopUpdates::startTool(bool updater) {
+#ifndef __EMSCRIPTEN__
+    if (!managed_ || tool_run_path_.isEmpty() || !QDir().mkpath(QFileInfo(tool_run_path_).absolutePath())) return false;
+    // Older releases may still be starting a tool that uses the PID receipt.
+    QLockFile launch_lock(tool_run_path_ + QStringLiteral(".lock"));
+    launch_lock.setStaleLockTime(0);
+    if (!launch_lock.tryLock(0)) {
+        refreshTool();
+        return false;
+    }
+    const QFileInfo previous(tool_run_path_);
+    if (previous.isFile() && !previous.isReadable()) return false;
+    refreshTool();
+    if (toolOpen()) return false;
+    restore_kept_maintenance_tool(maintenance_);
+    const auto launch = launch_owned_tool(tool_run_path_, maintenance_, updater);
+    // A failed exec can still be releasing the child's lock. Report the launch error to this caller.
+    if (launch == ToolLaunch::busy) setToolOpen(true);
+    else if (launch == ToolLaunch::started) refreshTool();
+    return launch == ToolLaunch::started;
+#else
+    Q_UNUSED(updater);
+    return false;
+#endif
+}
+
+void DesktopUpdates::refreshTool() {
+#ifndef __EMSCRIPTEN__
+    if (!tool_run_path_.isEmpty())
+        setToolOpen(owned_tool_running(tool_run_path_) || legacy_tool_running(tool_run_path_));
+#endif
+}
+
+void DesktopUpdates::setToolOpen(bool open) {
+    if (tool_open_ == open) return;
+    tool_open_ = open;
+    if (open && !tool_watch_) {
+        tool_watch_ = new QTimer(this);
+        tool_watch_->setInterval(500);
+        connect(tool_watch_, &QTimer::timeout, this, &DesktopUpdates::refreshTool);
+    }
+    if (tool_watch_) {
+        if (open) tool_watch_->start();
+        else tool_watch_->stop();
+    }
+    emit toolOpenChanged();
+    emit changed();
+}
+bool DesktopUpdates::startMaintenance() {
+    refreshTool();
+    if (!toolOpen() && startTool(false)) return true;
+    status_ = toolOpen() ? tr("The Maintenance Tool is already open.") : tr("The Maintenance Tool could not be opened.");
     emit statusChanged();
     emit changed();
     return false;
 }
 
 bool DesktopUpdates::startUpdate() {
-#ifndef __EMSCRIPTEN__
-    // The tool may have been left aside since the app started (see restore_kept_maintenance_tool).
-    if (managed_) restore_kept_maintenance_tool(maintenance_);
-    if (managed_ && available() && QProcess::startDetached(maintenance_, {QStringLiteral("--start-updater")}, QFileInfo(maintenance_).absolutePath())) return true;
-#endif
-    status_ = tr("The updater could not be opened. Your project is still open.");
+    refreshTool();
+    if (!toolOpen() && available() && startTool(true)) return true;
+    status_ = toolOpen() ? tr("The updater is already open.") : tr("The updater could not be opened. Your project is still open.");
     emit statusChanged();
     emit changed();
     return false;

@@ -104,9 +104,9 @@ outside the guarded installer job, so there is no separate check workflow.
 - Windows, with DigiCert's `smctl` and the four `SM_` variables set: `smctl sign --simple --keypair-alias
   <alias> --input <copy of a small .exe>` then `signtool verify /pa` signs and checks a test file.
 
-**What is signed.** macOS and Windows check only files marked as downloaded (Gatekeeper and quarantine on
-macOS, SmartScreen and the Mark of the Web on Windows); files an installer writes are not checked. So the
-downloads are signed: the installers on both systems, the command-line `edi.exe` on Windows (its ZIP passes
+**What is signed.** Gatekeeper and SmartScreen check downloads. Windows App Control can also check
+executables and libraries loaded from the installed application. The downloads are signed: the
+installers on both systems, the command-line `edi.exe` on Windows (its ZIP passes
 the mark to the extracted files) and the command-line `edi` on macOS. The EasyDiffraction app is signed too, on
 both systems, so it shows its publisher and passes institutional policies and antivirus checks more easily.
 The assistant's helper programs (the guard, and the runtime's code-mode host, ripgrep and sandbox helpers) and
@@ -157,30 +157,58 @@ them, and the installed payload is checked against the signed bytes.
 1. Decode the client `.p12` and set `SM_CLIENT_CERT_FILE`. `digicert/code-signing-software-trust-action@v1` in
    simple-signing mode, without an input, installs `smctl`. `SM_HOST`, `SM_API_KEY` and
    `SM_CLIENT_CERT_PASSWORD` are set only on the steps that sign.
-2. With `smctl sign --simple`, `tools/installer/build.py` signs every `.exe` of the stage (the app, the assistant
-   guard and the runtime's helpers), `standalone_cli.py` signs `edi.exe` before archiving the command-line
+2. With `smctl sign --simple`, `tools/installer/build.py` signs the staged Windows executable images,
+   including Qt and voice libraries and plugins, before the installer records their checksums. Libraries
+   with a valid timestamped signature keep it, including the Microsoft runtime. ADR-0108's vendor
+   runtime rules still apply. `standalone_cli.py` signs `edi.exe` before archiving the command-line
    download, `package.py maintenance-tool` signs the maintenance tool, and `package.py seal` signs each installer.
 3. **The maintenance tool** takes the macOS path, except that Windows' `binarycreator` has no `--mt`: the tool is
    the Framework's own `installerbase.exe`, which the installer runs from as is, keeping its pages and data in
    `maintenancetool.dat` beside it. It is signed and shipped in the
    same hidden component, whose script calls `installer.setInstallerBaseBinary` on the shipped
    `MaintenanceTool.exe`. Each test installation checks that the installed tool is the shipped one (checksum)
-   and, on release builds, its signature with `signtool verify /pa`.
-4. `signtool verify /pa` checks each signed file and the installed app of each test installation.
+   and, on release builds, its signature and timestamp.
+4. `signtool verify /pa /tw` checks the signature and timestamp on each file signed by the release
+   and on the installed app of each test installation.
 
 **Linux** has no separately signed tool: Linux installers are not signed, and the Framework writes the tool from
 its own binary. The tool's component exists on Linux too, but carries only `installer-runtime/`, the libraries the
 tool loads, so an update swaps them like the macOS bundle and a failed update puts them back (ADR-0071,
 [ADR-0109](0109-replacing-the-maintenance-tools-own-files.md)).
 
-**When signing runs.** Only for release builds of the installer workflow on `main` in this repository: a manual
-run with a release plan or a preview-release preparation. `EDI_CODESIGN` is set for those runs and every signing
-step depends on it, so a push to `main`, a pull request, a fork, another branch or any other manual run builds
-unsigned and never reaches the credentials. Signing runs also take the GitHub environment `codesign`, which only
-`main` may deploy to; every other run keeps `crysta-sdk`. An unsigned build signs the app ad hoc
+**When release signing runs.** A manual installer run on this repository's `main` with a release plan or
+a preview-release preparation sets `EDI_CODESIGN` for the signing steps. Signed jobs use the GitHub environment
+`codesign`; jobs that build without release signing use `crysta-sdk`. An unsigned build signs the app ad hoc
 as before and still runs every installer check. When signing is on, a missing credential, a refused signature
 or a rejected notarisation fails the job, and nothing is uploaded or published. Linux installers are not
 signed. Every installer check runs on the signed installers.
+
+**Temporary test-build exception (2026-12-02).** An installer dispatch on `dev` with both
+`prepare_preview_release` and `publish_components` uses the release Developer ID and Apple notary credentials.
+The macOS app itself uses the hardened runtime and gets a stapled ticket before packaging, with its audio entitlements
+kept on the bundle. This lets Gatekeeper assess the app delivered by a component update. The macOS installer job uses
+the existing `codesign` environment, whose branch policy must allow `dev` for this exception. Pull requests, pushes and
+diagnostic dispatches keep their ordinary signing rules.
+
+On hosted macOS, the pre-publication assessment installs the public 26.18 offline installer per user and
+updates it through its Maintenance Tool using the qualified local repository. Publication requires valid
+signatures and Gatekeeper's Notarized Developer ID acceptance. A recovered installer attempt needs its own
+successful assessment.
+
+After publication, a bounded poll waits for the public testing feed and macOS repository. A fresh hosted
+macOS runner installs 26.18, sets `update-channel.txt` as the app's Preferences switch does, and adds the
+public repository through 26.18's headless Maintenance Tool. It verifies the updated signature and
+Gatekeeper assessment, then opens the quarantined bundle with the app's own window capture and startup
+receipt enabled. Launch and capture have a 60-second limit. The hosted job uploads the app's window PNG,
+startup receipt and logs. A missing receipt or capture fails the round trip, while the published build
+remains available.
+
+Windows test builds can use the existing DigiCert KeyLocker signer when the maintainers confirm capacity and set the
+repository variable `CODESIGN_WIN_TEST_BUILDS` to `true`. DigiCert documents an allowance of 1,000 signatures per
+certificate or renewal, with additional units available. Azure Artifact Signing includes 5,000 signatures per month
+on Basic or 100,000 on Premium, with per-signature overage. This workflow uses KeyLocker for Windows. The maintainer
+checks its remaining allowance before opting in. See [DigiCert KeyLocker signatures](https://docs.digicert.com/en/digicert-keylocker/keylocker-signatures.html)
+and [Microsoft Artifact Signing tiers](https://learn.microsoft.com/azure/artifact-signing/how-to-change-sku).
 
 **SmartScreen reputation.** A new certificate has no reputation yet, so Windows SmartScreen can still warn on a
 signed installer; the install guide says what to do. The release run's last step (`tools/release/smartscreen.py`,

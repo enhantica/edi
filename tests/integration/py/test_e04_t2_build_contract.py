@@ -23,7 +23,7 @@ from tests.fixtures.e09_t75_workflow import active
 from tests.fixtures.metadata_transition.source_bytes import read_previous
 from tests.fixtures.native_process import environment_bash, fixture_program
 from tests.fixtures.table_display.metadata_bytes import pre_catalogue_bytes
-from tests.integration.py.test_e04_t1_app_contract import APP_OUTPUTS, NIGHTLY_APP_CONDITION
+from tests.integration.py.test_e04_t1_app_contract import APP_OUTPUTS
 
 ROOT = Path(__file__).resolve().parents[3]
 MANIFEST = tomllib.loads((ROOT / 'pixi.toml').read_text())
@@ -173,6 +173,10 @@ def expanded_jobs():
 
     for key, job in ci_jobs(document['jobs']).items():
         matrix = job.get('strategy', {}).get('matrix', {})
+        if isinstance(matrix.get('shard'), str):
+            # The table-backed matrices are replayed against changed counts in the shard gate.
+            rows.append((key, job['name'], job))
+            continue
         include = matrix.get('include')
         if include:
             variants = include
@@ -199,9 +203,33 @@ def expanded_jobs():
     return rows
 
 
+def require_report(jobs):
+    from tests.integration.py.test_e09_t75_native_workflow import (  # noqa: PLC0415
+        native_ancestors,
+    )
+
+    reports = [name for name, job in jobs.items() if job.get('name') == 'Report']
+    assert len(reports) == 1, 'The Tests run has one final Report job'
+    report = reports[0]
+    assert native_ancestors(jobs, report) == jobs.keys() - {report}, (
+        'Report waits for every platform and auxiliary job to finish'
+    )
+    for outcome in ('success', 'failure', 'skipped', 'cancelled'):
+        assert active(
+            jobs[report], 'push', states=dict.fromkeys(jobs[report]['needs'], outcome)
+        ), 'Report runs after successful, failed, skipped and cancelled prerequisites'
+    assert not jobs[report].get('continue-on-error'), (
+        'A failed report retains its required outcome'
+    )
+
+
 def test_ci_job_names_state_area_and_platform_and_share_matrices():
     rows = expanded_jobs()
-    names = {name for _, name, _ in rows}
+    names = {
+        name
+        for _, name, _ in rows
+        if not name.startswith(('build · ', 'test · ', 'static · ', 'report · '))
+    }
     from tests.integration.py.test_e09_t75_native_workflow import (  # noqa: PLC0415
         jobs,
         public_profile,
@@ -210,19 +238,6 @@ def test_ci_job_names_state_area_and_platform_and_share_matrices():
     public = public_profile(jobs())
     required = {
         'crysta-sdk',
-        'native · Windows',
-        'core · Windows',
-        'cli-python · Windows',
-        'native · Linux',
-        'native · macOS',
-        'core · Linux',
-        'core · macOS',
-        'app · Linux',
-        'app · macOS',
-        'app · Windows',
-        'app · WebAssembly',
-        'cli-python · Linux',
-        'cli-python · macOS',
         'cli-native · Linux',
         'cli-native · macOS',
         'notebooks',
@@ -232,6 +247,7 @@ def test_ci_job_names_state_area_and_platform_and_share_matrices():
         'changes',
     }
     if public:
+        required |= {f'moc · {platform}' for platform in ('Linux', 'macOS', 'Windows')}
         # Parallel system parts and their duration collector identify
         # the same area/platform, with a concrete part suffix on every test job.
         required |= {
@@ -246,38 +262,27 @@ def test_ci_job_names_state_area_and_platform_and_share_matrices():
             }
             | {f'system durations · {platform}' for platform in ('Linux', 'macOS')}
         )
-        required |= {'crysta', 'static · Linux', 'static · macOS'} | {
-            f'static · {platform} · {part}/{count}'
-            for platform, count in [('Linux', 3), ('macOS', 2)]
-            for part in range(1, count + 1)
-        }
+        required |= {'crysta', 'Report'}
+        require_report(jobs())
         pages = yaml.safe_load((ROOT / '.github/workflows/pages.yml').read_text())
-        assert {job.get('name') for job in pages['jobs'].values()} == {
+        assert {job.get('name') for job in pages['jobs'].values() if 'name' in job} == {
             'build documentation',
             'publish documentation',
             'build WebAssembly',
             'publish WebAssembly',
-            None,  # The release event dispatches a documentation refresh, without a display name.
         }, 'the separate Pages workflow retains the named build and deployment jobs'
     else:
         required.add('pages')
     assert names == required, (
         f'note 18: CI job display names identify area/platform: {names ^ required}'
     )
-    windows = [(key, job) for key, name, job in rows if name == 'app · Windows']
-    assert len(windows) == 1 and windows[0][0] == 'app-windows', (
-        'note 18: the Windows build-only app job keeps its static job identity'
-    )
-    for area in ('native', 'core', 'app', 'cli-python', 'cli-native'):
-        keys = {key for key, name, _ in rows if name in {area + ' · Linux', area + ' · macOS'}}
-        expected = (
-            2
-            if area in ({'native', 'core', 'app', 'cli-python'} if public else {'native', 'core'})
-            else 1
-        )
-        assert len(keys) == expected, (
-            f'{area} uses the declared per-platform jobs or shared matrix'
-        )
+    for key, platform in (('linux', 'Linux'), ('macos', 'macOS'), ('windows', 'Windows')):
+        title = f'build · {platform}'
+        assert [(ident, name) for ident, name, _ in rows if name == title] == [
+            (f'build-{key}', title)
+        ], f'note 18: {platform} has one producer job identity'
+    cli_keys = {key for key, name, _ in rows if name.startswith('cli-native · ')}
+    assert cli_keys == {'cli-native'}, 'The native CLI placeholders share their dispatch matrix'
 
 
 def test_native_cli_placeholder_is_dispatch_only_and_honest():
@@ -361,28 +366,97 @@ def test_analysis_inputs_have_no_calculator_category():
 
 
 def test_desktop_ci_builds_once_and_recovery_is_change_scoped():
-    app = next((job for _, name, job in expanded_jobs() if name == 'app · Linux'), None)
+    app = next((job for _, name, job in expanded_jobs() if name == 'build · Linux'), None)
     assert app is not None, 'notes 20/21: desktop app job exists'
-    build_steps = [
-        step
-        for step in app['steps']
-        if re.search(r'pixi run(?: -e app)? app-build(?:\s|$)', step.get('run', ''))
-    ]
-    assert len(build_steps) == 1, 'note 20: desktop CI explicitly builds once'
+    apphost = next(step for step in app['steps'] if step.get('id') == 'apphost')
+    expression = r'^\s*(?:EDI_APP_TARGETS="\$app_targets" )?pixi run -e app app-build\s*$'
+    assert len(re.findall(expression, apphost['run'], re.MULTILINE)) == 1, (
+        'The cold App producer has one full app-build command'
+    )
     recovery = [step for step in app['steps'] if 'app-build-recovery' in step.get('run', '')]
-    assert recovery and all(
-        'recovery' in step.get('if', '') or 'app_build' in step.get('if', '') for step in recovery
-    ), 'note 21: recovery is conditional on a declared app-build script change output'
+    assert len(recovery) == 1 and 'needs.changes.outputs.app_build' in recovery[0]['if'], (
+        'Build recovery remains guarded by changes to the build script'
+    )
+    assert 'EDI_APP_CONFIGURE_ONLY=1 pixi run -e app app-build' in recovery[0]['run'], (
+        'A reused artifact without a CMake cache configures for recovery without recompiling'
+    )
     workflow = (ROOT / '.github/workflows/ci.yml').read_text()
-    assert 'tools/ci/app-build.sh' in workflow, (
-        'note 21: recovery change filter names its input script'
+    assert 'tools/ci/app-build.sh' in workflow, 'The recovery change filter names its input'
+    checks = next(job for key, _, job in expanded_jobs() if key == 'test-linux')
+    commands = '\n'.join(step.get('run', '') for step in checks['steps'])
+    assert any(
+        step.get('id') == 'app-lint' and 'app-lint' in step['run'] for step in app['steps']
+    ), 'The build producer checks lint before publishing the artifact for the shards'
+    for check in ('app-format-check', 'app-test', 'app-ui-test', 'group-app'):
+        assert re.search(r'\b' + check + r'\s*$', commands, re.MULTILINE), (
+            f'Each Linux test shard has an independently guarded {check} route'
+        )
+    assert_app_group_prerequisites(checks['steps'])
+    targets = subprocess.check_output(
+        [sys.executable, str(ROOT / 'tools/ci/app_test_artifact.py'), 'targets'],
+        text=True,
+        timeout=5,
+    ).split()
+    assert {
+        'assistant_independent_lock',
+        'assistant_misfit_probe',
+        'assistant_research_probe',
+    } <= set(targets), (
+        'The transferred app must provide the assistant probes the app group executes'
     )
-    commands = '\n'.join(step.get('run', '') for step in app['steps'])
-    for check in ('app-lint', 'app-test', 'app-ui-test'):
-        assert check in commands, f'note 20: desktop job retains separately named {check} check'
-    assert 'group-app' in commands or 'pytest tests/integration/app' in commands, (
-        'note 20: desktop CI retains the app Python check through its task or direct checker'
+
+
+def assert_app_group_prerequisites(steps):
+    fetch, configure, restore = (
+        next((step for step in steps if step.get('id') == name), None)
+        for name in ('app-artifact', 'app-group-configure', 'apphost')
     )
+    assert fetch is not None and configure is not None and restore is not None, (
+        'The app group must configure its consumer cache between download and restore'
+    )
+    voice = next(
+        step for step in steps if step.get('run') == 'pixi run --skip-deps voice-models --test'
+    )
+    group = next(step for step in steps if step.get('run') == 'pixi run --skip-deps group-app')
+    positions = [steps.index(step) for step in (fetch, configure, restore, voice, group)]
+    assert positions == sorted(positions), (
+        'The app group configures then verifies the transferred app and stages voice models'
+    )
+    assert (
+        configure['run'] == 'pixi run -e app --skip-deps app-configure'
+        and command('app-configure') == 'EDI_APP_CONFIGURE_ONLY=1 bash tools/ci/app-build.sh'
+    ), 'The consumer configures the app without building its own test executables'
+    bindings = {
+        'steps.shard.outputs.voice': 'false',
+        'steps.shard.outputs.assistant': 'false',
+    }
+    for selected in (False, True):
+        bindings['steps.shard.outputs.app_tiers'] = str(selected).lower()
+        for outcome in ('success', 'failure', 'skipped'):
+            assert active(
+                configure,
+                'push',
+                outputs={('app-artifact', 'outcome'): outcome},
+                bindings=bindings,
+            ) is (selected and outcome == 'success'), (
+                'Configuration is owed only by the app group after downloading its artifact'
+            )
+            assert active(
+                restore,
+                'push',
+                outputs={
+                    ('app-artifact', 'outcome'): 'success',
+                    ('app-group-configure', 'outcome'): outcome,
+                },
+                bindings=bindings,
+            ) is (not selected or outcome == 'success'), (
+                'Only the app-group restore requires successful configuration'
+            )
+            assert active(
+                voice, 'push', outputs={('apphost', 'outcome'): outcome}, bindings=bindings
+            ) is (selected and outcome == 'success'), (
+                'The app group gets voice fixtures even when no standalone voice check is assigned'
+            )
 
 
 def test_crysta_build_and_prefix_are_isolated_by_environment(tmp_path):
@@ -458,6 +532,8 @@ def sequence_sandbox(tmp_path, *, copy_fixtures=True):
     for key in tuple(env):
         if key.startswith('EDI_APP_'):
             env.pop(key)
+    # A local task or fresh producer has not verified a transferred app.
+    env.pop('EDI_CI_APP_TRANSFER', None)
     shutil.copyfile(ROOT / 'pixi.toml', tmp_path / 'pixi.toml')
     for name in ('docs/user/cli/projects.yml', 'app/examples/metadata.json'):
         target = tmp_path / name
@@ -628,78 +704,87 @@ def test_full_sequence_builds_once_before_checks(tmp_path, name):
 )
 def test_desktop_ci_sequence_builds_once_before_checks(tmp_path, platform, event, enabled):
     env = sequence_sandbox(tmp_path, copy_fixtures=False)
-    job = next(job for _, name, job in expanded_jobs() if name == f'app · {platform}')
-    # Actions stringifies YAML env values (EDI_NATIVE_ARTIFACT is declared as 1).
-    env.update({key: str(value) for key, value in job.get('env', {}).items()})
+    rows = expanded_jobs()
+    producer, job = next((key, job) for key, name, job in rows if name == f'build · {platform}')
+    shard = next(job for key, _, job in rows if key == producer.replace('build-', 'test-'))
+    assert producer in shard['needs'], 'App checks wait for the producer on their own platform'
     release = event == 'workflow_dispatch'
-    binding = {'runner.os': platform, 'inputs.release': release}
-    for step in job['steps']:
-        cmd = step.get('run', '')
-        if not re.search(
-            r'\b(?:app-build|core-build|app-lint|app-format-check|app-test|app-ui-test)'
-            r'(?:\.sh)?(?:\s|$)|\bgroup-app(?:\s|$)|pytest tests/integration/app',
-            cmd,
-        ):
-            continue
-        is_tier = bool(re.search(r'\bapp-(?:ui-)?test(?:\s|$)', cmd))
-        condition = step.get('if')
-        if is_tier:
-            assert condition == NIGHTLY_APP_CONDITION, (
-                'Owner decision: desktop app tiers use the schedule/manual condition; '
-                f'platform={platform}, event={event}, actual condition={condition!r}'
-            )
-        elif re.search(r'\bgroup-app(?:\s|$)', cmd):
-            assert active(
-                step,
-                event,
-                outputs=APP_OUTPUTS,
-                bindings=binding,
-            ) == (event in {'push', 'schedule'} or release), (
-                'The app group runs on push, nightly and release'
-            )
-        else:
-            assert str(condition).removeprefix('${{').removesuffix('}}').strip() == (
-                "runner.os != 'Windows' && (!cancelled() && steps.inputs.outputs.run == 'true')"
-                if re.search(r'\bapp-(?:lint|format-check)\b', cmd)
-                else "runner.os != 'Windows' && (steps.inputs.outputs.run == 'true')"
-            ), (
-                'Build and ordinary app checks keep their input guard on Linux and macOS; '
-                f'platform={platform}, command={cmd}, actual condition={condition!r}'
-            )
+    bindings = {
+        'runner.os': platform,
+        'env.APP_PLATFORM': platform,
+        'inputs.release': release,
+        'steps.shard.outputs.app_tiers': 'true',
+        'steps.shard.outputs.qml': 'true',
+    }
+    outcomes = {**APP_OUTPUTS, ('build', 'outcome'): 'success'}
+    producer_steps = job['steps']
+    native = next(step for step in producer_steps if step.get('run') == 'pixi run core-build')
+    apphost = next(step for step in producer_steps if step.get('id') == 'apphost')
+    lint = next(step for step in producer_steps if step.get('id') == 'app-lint')
+    assert (
+        producer_steps.index(native) < producer_steps.index(apphost) < producer_steps.index(lint)
+    ), 'Native and App builds finish in producer order before the QML lint'
+    assert all(
+        active(step, event, outputs=outcomes, bindings=bindings)
+        for step in (
+            native,
+            apphost,
+            lint,
+        )
+    ), 'The owed App build and its lint run with their preceding outputs'
+    assert not active(
+        apphost, event, outputs={**outcomes, ('build', 'outcome'): 'failure'}, bindings=bindings
+    ), 'A failed native build cannot start the App producer'
+    assert not active(
+        apphost, event, outputs={**outcomes, ('inputs', 'run'): 'false'}, bindings=bindings
+    ), 'The App producer keeps the changed-input guard'
+
+    commands = {
+        'app-format-check': True,
+        'group-app': event != 'pull_request',
+        'app-test': enabled,
+        'app-ui-test': enabled,
+    }
+    for task, expected in commands.items():
+        [step] = [step for step in shard['steps'] if step.get('run', '').endswith(' ' + task)]
+        assert active(step, event, outputs=outcomes, bindings=bindings) is expected, (
+            f'{task} follows its own declared platform, cadence and producer condition'
+        )
         assert not active(
-            step, event, outputs=APP_OUTPUTS, bindings={**binding, 'runner.os': 'Windows'}
-        ), f'The shared step {cmd} must never run on the build-only Windows job'
-        if not active(step, event, outputs=APP_OUTPUTS, bindings=binding):
-            continue
-        step_env = {
-            **env,
-            'GITHUB_EVENT_NAME': event,
-            **{key: str(value) for key, value in step.get('env', {}).items()},
-        }
+            step, event, outputs=outcomes, bindings={**bindings, 'runner.os': 'Windows'}
+        ), f'{task} stays on its hosted Unix platform'
+
+    env.update(APP_PLATFORM=platform, REUSED='false', GITHUB_WORKSPACE=str(tmp_path))
+    (tmp_path / 'bin/cmake').write_text('#!/bin/sh\ntest "$1" = --install\n')
+    for step in (native, apphost, lint):
         result = subprocess.run(
-            [environment_bash(), '-c', cmd],
+            [environment_bash(), '-e', '-c', step['run']],
             cwd=tmp_path,
-            env=step_env,
+            env=env,
             capture_output=True,
             text=True,
             timeout=10,
             check=False,
         )
         assert result.returncode == 0, (
-            f'CI {platform}/{event} completes its declared step {cmd}: {result.stderr}'
+            f'The cold producer executes its declared step: {result.stderr}'
         )
     observed = calls(tmp_path)
-    expected_checks = CHECKS if enabled else AUTOMATIC_CHECKS
-    if event == 'pull_request':
-        expected_checks = tuple(check for check in expected_checks if check != 'group-app')
-    assert_sequence(observed, expected_checks)
-    assert ('check:group-app' in observed) == (event != 'pull_request'), (
-        'PRs retain build, lint and formatting; the app group executes on every full event'
+    assert observed.count('build:core-build') == 1 and observed.index(
+        'build:core-build'
+    ) < observed.index('build:app-build'), 'The platform builds native once before the App'
+    assert_sequence(observed, ('app-lint',))
+    result = subprocess.run(
+        [environment_bash(), '-e', '-c', apphost['run']],
+        cwd=tmp_path,
+        env={**env, 'REUSED': 'true'},
+        capture_output=True,
+        text=True,
+        timeout=10,
+        check=False,
     )
-    app_calls = {'check:app-test', 'check:app-ui-test'} & set(observed)
-    assert app_calls == ({'check:app-test', 'check:app-ui-test'} if enabled else set()), (
-        'Owner decision: both desktop tiers execute on nightly or release; '
-        f'platform={platform}, event={event}, actual calls={observed}'
+    assert result.returncode == 0 and calls(tmp_path) == observed, (
+        'A verified earlier App takes the reuse branch without invoking a second build'
     )
 
 

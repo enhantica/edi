@@ -8,6 +8,9 @@ crysta's dictionary gives the pages (titles, labels, units, option names), since
 **Amended 2026-11-09:** Noto Sans Mono follows Noto Sans behind PT Sans, for the symbols only it has (⊥ and the angle
 brackets of ⟨j0⟩ in the dictionary's magnetic names).
 
+**Amended 2026-12-03:** [ADR-0125](0125-bundled-fonts-for-public-text.md) adds the public text rule and
+extends the glyph check to tutorial prose and authored report scripts.
+
 ## Context
 
 The app bundles its fonts so text looks the same on every platform (ADR-0015 §10): PT Sans and
@@ -39,13 +42,14 @@ face without the glyph and went looking for it, although the arrow itself drew c
 
 ## Consequences
 
-`tools/checks/display_glyphs.py` reads the string literals of the app and the core, works out
-which bundled font draws each non-ASCII character, reads the fonts' character maps and records
-the result, with the weight of the drawing face, in `data/display-glyphs.json`. Its `--check`
-fails when a character is new or gone, when one is in no bundled font of the chain that draws it,
-or when a metrics object measures an icon in a font of its own. A site drawn in another font
-than PT Sans is named in the tool. The app's display-font tests (`test_display_fonts`,
-`test_bundled_display_fonts`) gate these rules.
+`pixi run display-glyphs-check` reads the glyph maps of the bundled fonts and runs as part of app
+verification and CI. The check fails if a font file is unavailable, an authored character has no glyph in the font
+chain that draws it, the census is stale, or an icon is measured using a separately built font. It checks printable
+ASCII in every bundled text face and records other characters with their source sites, drawing face and weight
+in `data/display-glyphs.json`. Font exceptions, such as the Encode Sans status arrow, are named in the check.
+After changing authored text, use `python tools/checks/display_glyphs.py --write` with the app build's sources
+present to refresh the census. The app's display-font tests (`test_display_fonts`, `test_bundled_display_fonts`)
+also check the rule.
 
 A new character in a displayed string needs either a bundled font that has it or a new census
 entry naming the font that draws it, and a new legend mark needs a shape, not a glyph.
@@ -59,9 +63,7 @@ entry naming the font that draws it, and a new legend mark needs a shape, not a 
 | Bundle a symbol font for the legend marks | Rejected: another font to load for four marks that are simpler as shapes |
 | Accept the platform fallback | Rejected: the glyphs differ by platform and macOS logs a warning for each face tried |
 
-The independent display observer decodes each C++ string token to bytes before joining adjacent
-tokens and finally decoding UTF-8. A hexadecimal escape cannot consume digits from the next
-token, while a UTF-8 glyph may span tokens or intervening comments. Escaped backslashes are
-not decoded twice. The generated source-site census is refreshed from current authored sites;
-the independently recorded font hashes and cmap ranges stay immutable. Local CMake source
-overrides must use those same verified font bytes when generating the census.
+The check decodes each C++ string token to bytes before joining adjacent tokens and decoding UTF-8.
+A UTF-8 glyph may span tokens or intervening comments. The tool also reads JavaScript escapes, JSON strings,
+and HTML character references. The source-site census changes with the authored text. The independent font hashes
+and glyph ranges are pinned to the bundled files. A CMake source override must supply those same font files.

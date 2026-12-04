@@ -26,15 +26,22 @@ SideBarGroup {
     property bool measured: true
     // Specialized controls can own a category instead of this generated group.
     property bool admitted: true
+    // Shown on this tab whatever the category's own tab: a single crystal's reflections, whose include and exclude
+    // control keeps them on Extra though the category is output (edi ADR-0118).
+    property bool alsoShown: false
+    // Only the items the program writes (a project's times and location, on Info; edi ADR-0118).
+    property bool programItemsOnly: false
 
     readonly property string categoryId: model.categoryId
     // The key its open or closed state is kept by, across the blocks the page shows.
     readonly property string openKey: `${shownTier}:${categoryId}`
-    pinKey: openKey
+    // An Info group keeps the pin it had on its tab before Info (edi ADR-0118): the saved reports were on Main, every
+    // other output group on Extra.
+    pinKey: shownTier !== "Info" ? openKey : categoryId === "report_file" ? `Basic:${categoryId}` : `Extras:${categoryId}`
 
     // A Basic category with an Extras part has a group in each tab; `contents` is the tab's own.
     readonly property bool extrasPart: shownTier === "Extras" && model.tier !== "Extras" && model.extrasPart
-    readonly property bool shown: admitted && (model.tier === shownTier || extrasPart) && (measured || !(extrasPart ? model.extrasNeedsData : model.needsData))
+    readonly property bool shown: admitted && (model.tier === shownTier || extrasPart || alsoShown) && (measured || !(extrasPart ? model.extrasNeedsData : model.needsData))
     // Among the groups its tab lists (SideBarGroups).
     readonly property bool listed: shown
 
@@ -50,7 +57,7 @@ SideBarGroup {
     }
     last: SideBarGroups.isLast(group)
     title: extrasPart && model.extrasTitle !== "" ? model.extrasTitle : model.isLoop ? `${model.title} (${model.itemCount})` : model.title
-    icon: model.icon
+    icon: ParameterNames.categoryIcon(categoryId, model.icon)
 
     // The title says what the group is, so its sentence shows at level All only (edi ADR-0076).
     EaElements.ToolTip {
@@ -77,6 +84,7 @@ SideBarGroup {
             // Read only while open: the text is a save of the project.
             source: group.collapsed ? null : group.textSource
             categoryId: group.categoryId
+            programItemsOnly: group.programItemsOnly
         }
     }
 }

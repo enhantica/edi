@@ -1,0 +1,304 @@
+id: '4.3'
+section: 4
+title: Time-of-flight single crystal
+summary: Read the wavelength of each reflection in time-of-flight data
+level: Intermediate
+purpose:
+- refinement
+tags:
+  fittingMode:
+  - single
+  sampleForm:
+  - single crystal
+  probe:
+  - neutron
+  beamMode:
+  - time-of-flight
+minutes: 20
+prerequisites:
+- '4.1'
+- '4.2'
+before: Read single-crystal reflections and extinction (4.1–4.2).
+interfaces:
+- app
+- python
+- cli
+interfaces_note: App, Python and CLI. Use the Python package for `python -m edi` commands. Read saved tables or text for graphical
+  views in CLI.
+learn:
+- Read wavelength on individual reflections.
+- Inspect the wavelength-dependent correction in use.
+start:
+  note: Use the SENJU example with the reflection files of all six detector banks. The lesson inspects bank 1 and then fits
+    all six banks together.
+  cases:
+  - case: sc-neut-tof_taurine-senju
+    files:
+    - analysis/analysis.edi
+    - experiments/senju_1.edi
+    - experiments/senju_2.edi
+    - experiments/senju_3.edi
+    - experiments/senju_4.edi
+    - experiments/senju_5.edi
+    - experiments/senju_6.edi
+    - project.edi
+    - structures/taurine.edi
+steps:
+- id: step-01
+  action: Open the supplied SENJU project.
+  interfaces:
+  - app
+  - python
+  - cli
+  page: project
+  app:
+  - platform:light
+  - theme:light
+  - home.start
+  - sideBar.tab.basic
+  - reveal:group.examples
+  - expand:group.examples
+  - reveal:examples.search
+  - fill:examples.search=sc-neut-tof_taurine-senju
+  - reveal:examples.open.sc-neut-tof_taurine-senju
+  - examples.open.sc-neut-tof_taurine-senju
+  python: 'path = edi.download_data(''sc-neut-tof_taurine-senju'', destination=''data'')
+
+    project = edi.Project.load(path)'
+  cli: '# In a new empty folder, as in lesson 1.1.
+
+    python -m edi download-data sc-neut-tof_taurine-senju -d downloads && mv downloads/*/sc-neut-tof_taurine-senju taurine
+
+    grep _metadata.title taurine/project.edi
+
+    ls taurine/experiments
+
+    '
+  callouts:
+  - title: Begin on the Project page
+    text: This lesson follows lessons 4.1 and 4.2. Click **Start** to begin on the Project page.
+    page: home
+    target: home.start
+    check: page:project
+  - title: Search the examples
+    text: In **Examples** on the Project page, replace any text in the search with **sc-neut-tof_taurine-senju**.
+    page: project
+    target: examples.search
+    check: examples-search:sc-neut-tof_taurine-senju
+  - title: Open the SENJU example
+    text: 'Click **Taurine [P2₁/c] · SENJU @ J-PARC** to open it: the taurine structure with the reflections of six detector
+      banks.'
+    page: project
+    target: examples.open.sc-neut-tof_taurine-senju
+    check: example:sc-neut-tof_taurine-senju
+  - title: Open the Experiment page
+    text: Open the **Experiment** page.
+    page: project
+    target: appBar.tab.experiment
+    check: page:experiment
+- id: step-02
+  action: Select SENJU bank 1.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: experiment = project.experiments['senju_1']
+  cli: '# Bank 1 is the file experiments/senju_1.edi
+
+    grep -E ''_experiment_type.beam_mode|_instrument'' taurine/experiments/senju_1.edi
+
+    '
+  callouts:
+  - title: Check that bank 1 is current
+    text: 'Bank 1, **senju_1**, is already the current experiment: its row is marked in the **Experiments** table. To look
+      at another bank, click its row.'
+    page: experiment
+    target: experiments.name.0
+    tab: basic
+  explain: Bank 1 is the bank this lesson inspects. The fit in step 6 still fits all six banks together.
+- id: step-03
+  action: Inspect its wavelength column.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: "reflections = experiment.refln\nprint('h k l  wavelength (Å)')\nfor row in range(10):\n    hkl = reflections.index_h[row],\
+    \ reflections.index_k[row], reflections.index_l[row]\n    print(*hkl, f'{reflections.wavelength[row]:.4f}')"
+  cli: '# The last column of the reflections table is the wavelength in Å: h k l and λ of the first ten rows
+
+    awk ''/^_refln.wavelength/ {on = 1; next} on && NF {print $2, $3, $4, $NF; if (++n == 10) exit}'' taurine/experiments/senju_1.edi
+
+    '
+  callouts:
+  - title: Read the wavelength column
+    text: 'In time of flight each reflection is measured at its own wavelength. The **Reflections** table gives it in the
+      **λ** column, after the intensities: the first row is at about 1.10 Å.'
+    page: experiment
+    target: singleCrystal.reflections.sort.wavelength
+    tab: extras
+  explain: In time of flight each reflection is measured at its own wavelength. The first row, -4 10 -3, is at 1.1004 Å.
+- id: step-04
+  action: Inspect the wavelength band.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: 'wavelength = reflections.wavelength
+
+    print(f''{len(wavelength)} reflections from {wavelength.min():.3f} to {wavelength.max():.3f} Å'')'
+  cli: "# The shortest and longest wavelength in bank 1\nawk '/^_refln.wavelength/ {on = 1; min = 99; next} on && NF {n++;\
+    \ if ($NF < min) min = $NF; if ($NF > max) max = $NF}\n  END {print n, \"reflections from\", min, \"to\", max, \"Å\"}'\
+    \ taurine/experiments/senju_1.edi\n"
+  callouts:
+  - title: Read the wavelength band
+    text: '**Wavelength band** gives the range of wavelengths the bank measures: 0.9930 to 4.1760 Å. Every **λ** in the table,
+      such as the 1.10 Å of the first row, lies inside it.'
+    page: experiment
+    target: instrument.wavelengthBand
+    tab: basic
+  explain: Bank 1 has 286 reflections, from 0.993 to 4.176 Å.
+- id: step-05
+  action: Inspect the Larson anisotropic extinction model.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: 'extinction = experiment.extinction
+
+    print(extinction.type)
+
+    print(extinction.coefficient_11, extinction.coefficient_22, extinction.coefficient_33)'
+  cli: 'grep _extinction taurine/experiments/senju_1.edi
+
+    '
+  callouts:
+  - title: Read the extinction model
+    text: The extinction **Type** is **Anisotropic Larson (empirical)**. Its coefficients **x11** to **x23** let extinction
+      differ with direction in the crystal; this example fits **x11**, **x22** and **x33**.
+    page: experiment
+    target: extinction.type
+    tab: basic
+  - title: Read why λ matters
+    text: 'The Larson correction grows with the cube of the wavelength, λ³. So at the same F² and angle, a reflection at 4
+      Å loses far more intensity than one at 1.1 Å: this is why each reflection needs its own **λ**.'
+    page: experiment
+    target: extinction.type
+    tab: basic
+  explain: 'Extinction weakens the strongest reflections. The Larson anisotropic model is empirical: its six coefficients,
+    x11 to x23 (`_extinction.coefficient_11` to `_extinction.coefficient_23`), form a tensor, so the correction changes with
+    the direction of each reflection in the crystal. As in SHELXL (Larson, 1970), it multiplies F² by [1 + 0.001 x F² λ³ /
+    sin 2θ]^(-1/2), with x from the tensor, so it grows with λ³: at the same F² and 2θ, the extinction term at 4 Å is about
+    48 times that at 1.1 Å. In time of flight every reflection has its own λ, read in step 3. This example fits x11, x22 and
+    x33, all starting at 0.'
+- id: step-06
+  action: Fit all six banks together.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: 'project.analysis.fit()
+
+    # The results show in a notebook front end that renders HTML, such as JupyterLab or VS Code.
+
+    # Its charts load their libraries from the web, so they need an internet connection.
+
+    project.display.fit.results()'
+  cli: python -m edi fit taurine | tee taurine-fit.txt
+  callouts:
+  - title: Open the Analysis page
+    text: Open the **Analysis** page.
+    page: experiment
+    target: appBar.tab.analysis
+    check: page:analysis
+  - title: Run the fit
+    text: Press **Fit** in the status bar.
+    page: analysis
+    target: statusBar.fit.button
+    check: fit-done
+  - title: Read the fit results
+    text: Find reduced χ² of **30.27** (was 6.57×10³). Check **Success** for the six-bank fit. Close with **OK**.
+    page: analysis
+    target: fit.results.value.3
+    reads:
+    - fit.results.value.0
+    check: results-closed
+  - title: Read the Pattern chart
+    text: 'The **Pattern** chart shows bank 1''s reflections against Q or sin θ/λ, as named by the x selector.
+      The y selector chooses F or F² for the measured and calculated traces. The lower trace shows their difference.'
+    page: analysis
+    target: chart.view.main
+  - title: Open the Meas vs calc view
+    text: 'Open the **Meas vs calc** view: it shows the agreement of all of bank 1''s reflections at once.'
+    page: analysis
+    target: mainArea.tab.measCalc
+    check: open:mainArea.tab.measCalc
+  - title: Read the overall agreement
+    text: Each point compares measured and calculated F or F², as named on the axes. Points near the diagonal line agree; points
+      far from it are the reflections to look at on **Pattern**.
+    page: analysis
+    target: singleCrystal.points
+  explain: 'The fit uses every bank, not only bank 1: 947 of the 1540 reflections have F² above 3 times its s.u. (`_refine_ls.threshold_sigma
+    3`), with 135 free parameters. The reduced χ² drops from 6566.11 to 30.27 in 4 iterations, with wR(F²) 12.19 %. The CLI
+    keeps the fit-time statistics in `taurine-fit.txt`.'
+- id: step-07
+  action: Save the project and inspect the bank 1 extinction result.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: "from pathlib import Path\n\nproject.save_as('taurine_senju')\nsaved = edi.Project.load('taurine_senju')\nextinction\
+    \ = saved.experiments['senju_1'].extinction\nprint(extinction.type)\nfor coefficient in (extinction.coefficient_11, extinction.coefficient_22,\
+    \ extinction.coefficient_33):\n    print(coefficient)\n# The fit summary saved in analysis.edi\nfor line in Path(saved.location,\
+    \ 'analysis', 'analysis.edi').read_text(encoding='utf-8').splitlines():\n    if line.startswith(('_fit_result.reduced_chi_square',\
+    \ '_fit_result.n_data_points')):\n        print(line)"
+  cli: '# The model and the three fitted coefficients of bank 1, as saved
+
+    grep -E ''_extinction.(type|coefficient_(11|22|33))'' taurine/experiments/senju_1.edi
+
+    # The fit summary saved in analysis.edi: points and reduced χ²
+
+    grep -E ''_fit_result.(n_data_points|reduced_chi_square)'' taurine/analysis/analysis.edi
+
+    '
+  callouts:
+  - title: Show the parameters of senju_1
+    text: Choose **senju_1** in the experiment filter, the first box above the **Parameters** table. The fit refined all six
+      banks together; the filter only changes which bank's parameters the table shows.
+    page: analysis
+    target: parameters.datablock
+    check: pick:parameters.datablock=senju_1
+    tab: basic
+  - title: Show the Extinction parameters
+    text: Choose **Extinction** as the category filter above the **Parameters** table.
+    page: analysis
+    target: parameters.category
+    check: pick:parameters.category=Extinction
+    tab: basic
+  - title: Read the fitted x11
+    text: 'The fitted **x11** of bank 1 is about 0.058, with an s.u. of about 0.004; it started at 0. **x22** and **x33**
+      are about 0.014 and 0.008. The values are in the open project; **Save project as** on the Project page keeps them on
+      disk. Next: lesson 5.1, Fit a known structure, starts the magnetic lessons.'
+    page: analysis
+    target: parameters.value@experiments.senju_1.extinction.coefficient_11
+    tab: basic
+  explain: 'Bank 1 keeps the `larson-anisotropic` model, with x11 0.0584(36), x22 0.0139(15) and x33 0.0076(15). The command
+    line fit has already saved the project. The saved fit summary does not match this fit: its `_fit_result` rows in `analysis/analysis.edi`
+    count all 1540 reflections, not the 947 above the threshold, and give a reduced χ² of about 14704.8. Use the fit-time
+    result from step 6 for the 3σ fit: 947 reflections and reduced χ² 30.27.'
+results:
+- 'The joint fit of the six banks: reduced χ² 30.27 and wR(F²) 12.19 %, over 947 of 1540 reflections, with 135 free parameters.'
+- Bank 1 keeps `_extinction.type larson-anisotropic`, with `coefficient_11` 0.0584(36), `coefficient_22` 0.0139(15) and `coefficient_33`
+  0.0076(15), in `experiments/senju_1.edi`.
+- The saved `_fit_result` rows in `analysis/analysis.edi` count all 1540 reflections and give a reduced χ² of about 14704.8.
+  The right value for this fit is the 30.27 of the fit results.
+- 'Independent reference: FullProf 8.40 fits the same 947 reflections, with F² above 3 times its s.u., from the same start.
+  It converges in 40 cycles to χ² 30.1 and RF2w 12.2 %, with x11 0.0567, x22 0.0135 and x33 0.0071. Each of the 135 parameters
+  is within 0.6 s.u. of the edi value.'
+- 'FullProf stops just above the minimum: its own reflection list gives a reduced χ² of 30.39, and edi goes on to 30.27. FullProf
+  prints the s.u. of the scales and the extinction terms at a fifth, because this input gives them a codeword coefficient
+  of 0.20. How the reference was made: [`PROVENANCE.md`](https://github.com/enhantica/edi/blob/main/docs/user/cli/sc-neut-tof_taurine-senju/PROVENANCE.md).'
+- Whole numbers, such as numbers of parameters, points and rows, match exactly. Fitted values and fit statistics match within
+  1 in the last digit shown.
+data:
+- Catalogue project `sc-neut-tof_taurine-senju` → `projects/sc-neut-tof_taurine-senju.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+next: '5.1'

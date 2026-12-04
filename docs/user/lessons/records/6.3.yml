@@ -1,0 +1,327 @@
+id: '6.3'
+section: 6
+title: Several detector banks
+summary: Fit several detector banks with one structure
+level: Advanced
+purpose:
+- refinement
+tags:
+  fittingMode:
+  - joint
+  sampleForm:
+  - powder
+  probe:
+  - neutron
+  beamMode:
+  - time-of-flight
+minutes: 20
+prerequisites:
+- '3.8'
+- '3.9'
+- '6.2'
+before: Read TOF calibration and joint fitting (3.8–3.9, 6.2).
+interfaces:
+- app
+- python
+- cli
+interfaces_note: App, Python and CLI. Use the Python package for `python -m edi` commands. Read saved tables or text for graphical
+  views in CLI.
+learn:
+- Fit multiple banks with one structure.
+- Keep calibration and scale per bank.
+start:
+  note: Use the five-bank WISH catalogue start with all experiment blocks.
+  cases:
+  - case: pd-neut-tof_ncaf-wish
+    files:
+    - analysis/analysis.edi
+    - experiments/wish_1_10.edi
+    - experiments/wish_2_9.edi
+    - experiments/wish_3_8.edi
+    - experiments/wish_4_7.edi
+    - experiments/wish_5_6.edi
+    - project.edi
+    - structures/ncaf.edi
+steps:
+- id: step-01
+  action: Open the supplied WISH project.
+  python: 'path = edi.download_data(''pd-neut-tof_ncaf-wish'', destination=''data'')
+
+    project = edi.Project.load(path)
+
+    # One structure, five experiments: one per pair of detector banks
+
+    print(project.structures.names)
+
+    print(project.experiments.names)'
+  cli: '# Run the commands in bash, in a new empty folder, with the python that has edi installed (lesson 1.1).
+
+    python -m edi download-data pd-neut-tof_ncaf-wish -d downloads
+
+    mv downloads/*/pd-neut-tof_ncaf-wish wish
+
+    # one structure, five experiments: one per pair of detector banks
+
+    ls wish/structures wish/experiments'
+  interfaces:
+  - app
+  - python
+  - cli
+  page: project
+  app:
+  - platform:light
+  - theme:light
+  - home.start
+  - sideBar.tab.basic
+  - reveal:group.examples
+  - expand:group.examples
+  - reveal:examples.search
+  - fill:examples.search=pd-neut-tof_ncaf-wish
+  - reveal:examples.open.pd-neut-tof_ncaf-wish
+  - examples.open.pd-neut-tof_ncaf-wish
+  callouts:
+  - title: Begin on the Project page
+    text: Click **Start** to begin on the Project page. This lesson builds on lessons 3.8, 3.9 and 6.2.
+    page: home
+    target: home.start
+    check: page:project
+  - title: Search the examples
+    text: In **Examples** on the Project page, replace any text in the search with **pd-neut-tof_ncaf-wish**.
+    page: project
+    target: examples.search
+    check: examples-search:pd-neut-tof_ncaf-wish
+  - title: Open the WISH example
+    text: 'Click **Na₂Ca₃Al₂F₁₄ [I2₁3] · WISH @ ISIS** to open it: one structure with five experiments, one per pair of detector
+      banks.'
+    page: project
+    target: examples.open.pd-neut-tof_ncaf-wish
+    check: example:pd-neut-tof_ncaf-wish
+- id: step-02
+  action: Select one pair of banks.
+  explain: 'Each experiment holds one pair of banks at the same angle: **wish_1_10** holds banks 1 and 10, at 2θ 27.081°.'
+  python: 'instrument = project.experiments[''wish_1_10''].instrument
+
+    # Banks 1 and 10 sit at this angle
+
+    print(''wish_1_10 at 2θ'', instrument.setup_twotheta_bank.value, ''°'')'
+  cli: '# each pair of banks is its own experiment file; banks 1 and 10 sit at 2θ 27.081°
+
+    grep ''^data_\|^_instrument.name\|_instrument.setup_twotheta_bank'' wish/experiments/wish_1_10.edi'
+  interfaces:
+  - app
+  - python
+  - cli
+  callouts:
+  - title: Open the Analysis page
+    text: Open the **Analysis** page.
+    page: project
+    target: appBar.tab.analysis
+    check: page:analysis
+  - title: Show the parameters of wish_1_10
+    text: Choose **wish_1_10** in the experiment filter, the first box above the **Parameters** table. It holds banks 1 and
+      10. The filter changes only the table; the chart keeps its own selector.
+    page: analysis
+    target: parameters.datablock
+    check: pick:parameters.datablock=wish_1_10
+    tab: basic
+- id: step-03
+  action: Inspect its calibration coefficients.
+  python: |-
+    # The time-of-flight calibration of wish_1_10: TOF linear about 4985 µs/Å,
+    # with the offset in µs and the quadratic term
+    print('calib_d_to_tof_offset', instrument.calib_d_to_tof_offset)
+    print('calib_d_to_tof_linear', instrument.calib_d_to_tof_linear)
+    print('calib_d_to_tof_quadratic', instrument.calib_d_to_tof_quadratic)
+  cli: '# the time-of-flight calibration of wish_1_10: TOF linear about 4985 µs/Å,
+
+    # with the offset in µs and the quadratic term
+
+    grep ''^_instrument.calib'' wish/experiments/wish_1_10.edi'
+  interfaces:
+  - app
+  - python
+  - cli
+  callouts:
+  - title: Show the Instrument parameters
+    text: Choose **Instrument** as the category filter above the **Parameters** table.
+    page: analysis
+    target: parameters.category
+    check: pick:parameters.category=Instrument
+    tab: basic
+  - title: Read the d-to-TOF calibration
+    text: '**TOF linear** turns d-spacing into time of flight for this bank: 4990 μs/Å here, with **TOF offset** and **TOF
+      quadratic** beside it.'
+    page: analysis
+    target: parameters.value@experiments.wish_1_10.instrument.calib_d_to_tof_linear
+    tab: basic
+- id: step-04
+  action: Select another pair of banks.
+  python: 'instrument = project.experiments[''wish_2_9''].instrument
+
+    # Banks 2 and 9 sit at a larger angle
+
+    print(''wish_2_9 at 2θ'', instrument.setup_twotheta_bank.value, ''°'')'
+  cli: '# banks 2 and 9 sit at a larger angle, 2θ 58.33°
+
+    grep ''^data_\|_instrument.setup_twotheta_bank'' wish/experiments/wish_2_9.edi'
+  interfaces:
+  - app
+  - python
+  - cli
+  callouts:
+  - title: Show the parameters of wish_2_9
+    text: Choose **wish_2_9** in the experiment filter, the first box above the **Parameters** table.
+    page: analysis
+    target: parameters.datablock
+    check: pick:parameters.datablock=wish_2_9
+    tab: basic
+- id: step-05
+  action: Inspect its coefficients.
+  python: |-
+    # TOF linear of wish_2_9 is about 10390 µs/Å, about twice that of wish_1_10
+    print('calib_d_to_tof_offset', instrument.calib_d_to_tof_offset)
+    print('calib_d_to_tof_linear', instrument.calib_d_to_tof_linear)
+    print('calib_d_to_tof_quadratic', instrument.calib_d_to_tof_quadratic)
+  cli: '# TOF linear of wish_2_9 is about 10390 µs/Å, about twice that of wish_1_10
+
+    grep ''^_instrument.calib'' wish/experiments/wish_2_9.edi'
+  interfaces:
+  - app
+  - python
+  - cli
+  callouts:
+  - title: Compare its calibration
+    text: '**TOF linear** of **wish_2_9** is 10400 μs/Å, about twice that of **wish_1_10**. Each pair of banks sits at its
+      own angle, so each keeps its own calibration.'
+    page: analysis
+    target: parameters.value@experiments.wish_2_9.instrument.calib_d_to_tof_linear
+    tab: basic
+- id: step-06
+  action: Run the prepared joint fit.
+  explain: Rwp of all the banks together is about 7.69 %. Each pair of banks has its own Rwp, between about 4.65 % and 8.28
+    %.
+  python: "# Keep each pair's TOF linear before the fit, to compare at the next step\nbefore = {e.name: e.instrument.calib_d_to_tof_linear.value\
+    \ for e in project.experiments}\n# and each pair's own scale of ncaf, 40 for every pair at the start\nbefore_scale = {e.name:\
+    \ e.linked_structures['ncaf'].scale.value for e in project.experiments}\nresult = project.analysis.fit()\n# The results\
+    \ view is HTML that loads a library from the internet. Open the notebook\n# in Jupyter or VS Code with an internet connection\
+    \ to see it.\nproject.display.fit.results()\n# Rwp of each pair of banks, then of all the banks together\nfor bank in\
+    \ result.banks:\n    print(bank.name, bank.n_points, 'points, Rwp', round(bank.rwp * 100, 2), '%')\nprint('all banks:\
+    \ Rwp', round(result.rwp * 100, 2), '%')"
+  cli: '# keep a copy of the start, to compare at the next step
+
+    cp -r wish wish-start
+
+    python -m edi fit wish
+
+    # one row per pair of banks: experiment, points, Rwp as a fraction, χ², Rp, Rexp, ...
+
+    # Rwp is between 0.0465 (4.65 %) and 0.0828 (8.28 %)
+
+    sed -n ''/^_fit_result_bank.experiment_id/,/^$/p'' wish/analysis/analysis.edi | grep ''^wish_''
+
+    # Rwp of all the banks together: about 0.0769 (7.69 %)
+
+    grep ''^_fit_result.prof_wr_factor'' wish/analysis/analysis.edi'
+  interfaces:
+  - app
+  - python
+  - cli
+  callouts:
+  - title: Run the fit
+    text: Press **Fit** in the status bar. The five banks are fitted together, against one structure.
+    page: analysis
+    target: statusBar.fit.button
+    check: fit-done
+  - title: Read the fit results
+    text: The fit results open. Find **Success** in **Overall status** and the reduced χ², about 9.50 (it was 141.54 before
+      this fit).
+    page: analysis
+    target: fit.results.list
+  - title: Read the R value of each bank
+    text: This table gives the R values of all datasets together and of each bank pair. **Rwp**, the weighted misfit, stays
+      between about 4.7 % and 8.3 % for every bank, so no bank fits much worse than the others.
+    page: analysis
+    target: fit.results.agreement
+    reads:
+    - fit.results.agreement
+  - title: Close the fit results
+    text: Close the results with **OK** at the bottom of the dialog.
+    page: analysis
+    target: fit.results.ok
+    check: results-closed
+- id: step-07
+  action: Compare the two sets of saved coefficients.
+  explain: 'Each pair keeps its own TOF linear and its own scale: the fit moves each one from its value before the fit. The
+    scale of **ncaf** starts at 40 for every pair and ends at about 37.07 for **wish_1_10** and 36.18 for **wish_2_9**.'
+  python: "# TOF linear in µs/Å before and after the fit: each pair keeps its own value\nfor name in ('wish_2_9', 'wish_1_10'):\n\
+    \    linear = project.experiments[name].instrument.calib_d_to_tof_linear\n    print(name, 'before', before[name], 'after',\
+    \ linear)\n# The scale of ncaf for each pair, before and after the fit\nfor name in ('wish_2_9', 'wish_1_10'):\n    scale\
+    \ = project.experiments[name].linked_structures['ncaf'].scale\n    print(name, 'scale before', before_scale[name], 'after',\
+    \ scale)"
+  cli: '# TOF linear in µs/Å before the fit (wish-start) and after it (wish): each pair keeps its own value
+
+    grep -H ''_instrument.calib_d_to_tof_linear'' wish-start/experiments/wish_2_9.edi wish/experiments/wish_2_9.edi
+
+    grep -H ''_instrument.calib_d_to_tof_linear'' wish-start/experiments/wish_1_10.edi wish/experiments/wish_1_10.edi
+
+    # the linked structure row of each pair: structure, scale, then (after the fit) weight fraction
+
+    grep -H ''^ncaf '' wish-start/experiments/wish_2_9.edi wish/experiments/wish_2_9.edi
+
+    grep -H ''^ncaf '' wish-start/experiments/wish_1_10.edi wish/experiments/wish_1_10.edi'
+  interfaces:
+  - app
+  - python
+  - cli
+  callouts:
+  - title: Read the fitted calibration
+    text: The fitted **TOF linear** of **wish_2_9**, about 10389.8 μs/Å, with its value before the fit, 10400, on its left.
+    page: analysis
+    target: parameters.value@experiments.wish_2_9.instrument.calib_d_to_tof_linear
+    tab: basic
+  - title: Show the Linked structures parameters
+    text: Choose **Linked structures** as the category filter above the **Parameters** table.
+    page: analysis
+    target: parameters.category
+    check: pick:parameters.category=Linked structures
+    tab: basic
+  - title: Read the fitted scale of wish_2_9
+    text: The fitted **Scale** of **ncaf** in **wish_2_9**, about 36.18, from 40 before the fit.
+    page: analysis
+    target: parameters.value@experiments.wish_2_9.linked_structures.ncaf.scale
+    tab: basic
+  - title: Show the parameters of wish_1_10
+    text: Choose **wish_1_10** in the experiment filter again.
+    page: analysis
+    target: parameters.datablock
+    check: pick:parameters.datablock=wish_1_10
+    tab: basic
+  - title: Read the scale of wish_1_10
+    text: 'The **Scale** of **ncaf** in **wish_1_10**, about 37.07, also from 40: each pair of banks keeps its own scale.'
+    page: analysis
+    target: parameters.value@experiments.wish_1_10.linked_structures.ncaf.scale
+    tab: basic
+  - title: Show the Instrument parameters
+    text: Choose **Instrument** as the category filter again.
+    page: analysis
+    target: parameters.category
+    check: pick:parameters.category=Instrument
+    tab: basic
+  - title: Read the calibration of wish_1_10
+    text: 'The fitted **TOF linear** of **wish_1_10**, about 4985.3 μs/Å: a separate value from the one of **wish_2_9**. Next:
+      lesson 6.4, Shared parameters.'
+    page: analysis
+    target: parameters.value@experiments.wish_1_10.instrument.calib_d_to_tof_linear
+    tab: basic
+results:
+- Check the separate fitted TOF linear of the two pairs of banks, in µs/Å, their separate scales, and the Rwp of all the banks
+  together.
+- '`_instrument.calib_d_to_tof_linear 4985.29(89)` from saved `wish/experiments/wish_1_10.edi`.'
+- '`_instrument.calib_d_to_tof_linear 10389.80(83)` from saved `wish/experiments/wish_2_9.edi`.'
+- '`ncaf 37.07(35) 1.0` and `ncaf 36.18(40) 1.0` from saved `wish/experiments/wish_1_10.edi` and `wish/experiments/wish_2_9.edi`:
+  each pair''s own scale, both 40 before the fit.'
+- '`_fit_result.prof_wr_factor 0.0769537` from saved `wish/analysis/analysis.edi`: Rwp about 7.69 %. Python prints the same
+  7.69 % straight after the fit.'
+data:
+- Catalogue project `pd-neut-tof_ncaf-wish` → `projects/pd-neut-tof_ncaf-wish.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+next: '6.4'

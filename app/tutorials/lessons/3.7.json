@@ -1,0 +1,294 @@
+{
+  "pages": [
+    {
+      "page": "project",
+      "steps": [
+        {
+          "title": "Start on the Project page",
+          "text": "Before this: lessons 3.2 and 3.6. This lesson opens the Herbertsmithite example, so it needs nothing saved from them. Click **Start** to begin on the Project page.",
+          "page": "home",
+          "target": "home.start",
+          "check": "page:project"
+        },
+        {
+          "title": "Search the examples",
+          "text": "In **Examples** on the Project page, replace any text in the search with **pd-neut-cwl_hs-hrpt**.",
+          "page": "project",
+          "target": "examples.search",
+          "check": "examples-search:pd-neut-cwl_hs-hrpt"
+        },
+        {
+          "title": "Open the Herbertsmithite example",
+          "text": "Click **ZnCu₃(OD)₆Cl₂ [R-3m] · HRPT @ PSI** to open it: the example with its structure and measured data already set up.",
+          "page": "project",
+          "target": "examples.open.pd-neut-cwl_hs-hrpt",
+          "check": "example:pd-neut-cwl_hs-hrpt"
+        },
+        {
+          "title": "Open the Analysis page",
+          "text": "Open the **Analysis** page.",
+          "page": "project",
+          "target": "appBar.tab.analysis",
+          "check": "page:analysis"
+        },
+        {
+          "title": "Run the fit",
+          "text": "Press **Fit** in the status bar. Both background estimates below then work on the same fitted pattern, so their difference comes from the estimate alone.",
+          "page": "analysis",
+          "target": "statusBar.fit.button",
+          "check": "fit-done"
+        },
+        {
+          "title": "Read the fit result",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.15.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the fit results",
+          "text": "Close the results with **OK** in the dialog.",
+          "page": "analysis",
+          "target": "fit.results.ok",
+          "check": "results-closed"
+        },
+        {
+          "title": "Open the Experiment page",
+          "text": "Open the **Experiment** page.",
+          "page": "analysis",
+          "target": "appBar.tab.experiment",
+          "check": "page:experiment"
+        },
+        {
+          "title": "Open the Tools tab",
+          "text": "Open the **Tools** tab of the sidebar.",
+          "page": "experiment",
+          "target": "sideBar.tab.tools",
+          "check": "open:sideBar.tab.tools"
+        },
+        {
+          "title": "Set five anchor points",
+          "text": "Enter `5` as **Anchor points** in **Background estimation**: the number of background points the estimate places.",
+          "page": "experiment",
+          "target": "background_estimate.n_points",
+          "check": "field:background_estimate.n_points=5",
+          "tab": "tools"
+        },
+        {
+          "title": "Ignore the calculated peaks",
+          "text": "Choose **Ignore** for **Calculated peaks**: the estimate then reads the measured data alone.",
+          "page": "experiment",
+          "target": "background_estimate.use_model",
+          "check": "token:background_estimate.use_model=ignore",
+          "tab": "tools"
+        },
+        {
+          "title": "Open the Main tab",
+          "text": "Open the **Main** tab of the sidebar.",
+          "page": "experiment",
+          "target": "sideBar.tab.basic",
+          "check": "open:sideBar.tab.basic"
+        },
+        {
+          "title": "Run the first estimate",
+          "text": "Press **Estimate** in the **Background** group.",
+          "page": "experiment",
+          "target": "background.estimate",
+          "check": "background-estimated:points=5,model=ignore",
+          "tab": "basic"
+        },
+        {
+          "title": "Note the first point",
+          "text": "The first estimated point, at 3.95°, has intensity 662.673. Note it.",
+          "page": "experiment",
+          "tab": "basic",
+          "target": "background.intensity.0"
+        },
+        {
+          "title": "Note the last point",
+          "text": "The last point, at 164.9°, has intensity 538.173. Note it too.",
+          "page": "experiment",
+          "tab": "basic",
+          "target": "background.intensity.4"
+        },
+        {
+          "title": "Check that the fit still stands",
+          "text": "The fit made at the start still stands: the status bar shows reduced χ² falling from 122.19 to 2.15. So the second estimate subtracts the same fitted peaks the first one ignored.",
+          "page": "experiment",
+          "target": "statusBar.fit.values"
+        },
+        {
+          "title": "Open the Tools tab",
+          "text": "Open the **Tools** tab of the sidebar.",
+          "page": "experiment",
+          "target": "sideBar.tab.tools",
+          "check": "open:sideBar.tab.tools"
+        },
+        {
+          "title": "Check the anchor point count",
+          "text": "**Anchor points** in **Background estimation** still reads `5` from the first estimate, so the second one uses the same count.",
+          "page": "experiment",
+          "target": "background_estimate.n_points",
+          "tab": "tools"
+        },
+        {
+          "title": "Subtract the calculated peaks",
+          "text": "Choose **Subtract** for **Calculated peaks**: the estimate then removes the fitted peaks from the data first.",
+          "page": "experiment",
+          "target": "background_estimate.use_model",
+          "check": "token:background_estimate.use_model=subtract",
+          "tab": "tools"
+        },
+        {
+          "title": "Open the Main tab",
+          "text": "Open the **Main** tab of the sidebar.",
+          "page": "experiment",
+          "target": "sideBar.tab.basic",
+          "check": "open:sideBar.tab.basic"
+        },
+        {
+          "title": "Run the second estimate",
+          "text": "Press **Estimate** in the **Background** group.",
+          "page": "experiment",
+          "target": "background.estimate",
+          "check": "background-estimated:points=5,model=subtract",
+          "tab": "basic"
+        },
+        {
+          "title": "Compare the first point",
+          "text": "The first point, at 3.95°, now reads 652.75, below the 662.673 you noted: subtracting the fitted peaks first lowers the estimate.",
+          "page": "experiment",
+          "tab": "basic",
+          "target": "background.intensity.0"
+        },
+        {
+          "title": "Compare the last point",
+          "text": "The last point, at 164.9°, reads 520.103, below the 538.173 you noted. The points between moved too because the estimate places them afresh.",
+          "page": "experiment",
+          "tab": "basic",
+          "target": "background.intensity.4"
+        },
+        {
+          "title": "Return to the Project page",
+          "text": "Open the **Project** page to switch examples.",
+          "page": "experiment",
+          "target": "appBar.tab.project",
+          "check": "page:project"
+        },
+        {
+          "title": "Find the POLARIS example",
+          "text": "In **Examples**, replace the search text with `pd-neut-tof_cecoal-polaris`.",
+          "page": "project",
+          "target": "examples.search",
+          "check": "examples-search:pd-neut-tof_cecoal-polaris",
+          "tab": "basic"
+        },
+        {
+          "title": "Open the POLARIS example",
+          "text": "Click **CeCoAl₃ [Pmma] · POLARIS @ ISIS** to open the time-of-flight neutron example.",
+          "page": "project",
+          "target": "examples.open.pd-neut-tof_cecoal-polaris",
+          "check": "example:pd-neut-tof_cecoal-polaris",
+          "tab": "basic"
+        },
+        {
+          "title": "Open the Experiment page",
+          "text": "Open the **Experiment** page.",
+          "page": "project",
+          "target": "appBar.tab.experiment",
+          "check": "page:experiment"
+        },
+        {
+          "title": "Read the background type",
+          "text": "On **Main**, **Background › Type** is set to **Chebyshev**. Keep this choice for the supplied coefficient table.",
+          "page": "experiment",
+          "target": "background.type",
+          "tab": "basic"
+        },
+        {
+          "title": "Read the domain minimum",
+          "text": "**x min** is 3001.5891 µs. The Chebyshev polynomials are evaluated over the interval from here to **x max**.",
+          "page": "experiment",
+          "target": "background.xMin",
+          "tab": "basic",
+          "reads": [
+            "background.xMax"
+          ]
+        },
+        {
+          "title": "Read the domain maximum",
+          "text": "**x max** is 19004.6582 µs. The two limits scale time of flight to the interval from −1 to 1.",
+          "page": "experiment",
+          "target": "background.xMax",
+          "tab": "basic",
+          "reads": [
+            "background.xMin"
+          ]
+        },
+        {
+          "title": "Read the constant coefficient",
+          "text": "In the **Background** table, **Order** 0 has **Coefficient** 25000 counts. It sets the constant starting background.",
+          "page": "experiment",
+          "target": "background.coef.0",
+          "tab": "basic"
+        },
+        {
+          "title": "Read the first varying term",
+          "text": "**Order** 1 reads 0 counts before fitting. The example frees orders 0 to 11 and fixes orders 12 to 23 at zero.",
+          "page": "experiment",
+          "target": "background.coef.1",
+          "tab": "basic"
+        },
+        {
+          "title": "Open the Analysis page",
+          "text": "Open the **Analysis** page.",
+          "page": "experiment",
+          "target": "appBar.tab.analysis",
+          "check": "page:analysis"
+        },
+        {
+          "title": "Fit with the Chebyshev background",
+          "text": "Press **Fit** in the status bar. The fit varies the 12 coefficients along with 20 other parameters.",
+          "page": "analysis",
+          "target": "statusBar.fit.button",
+          "check": "fit-done"
+        },
+        {
+          "title": "Read the Chebyshev fit result",
+          "text": "**Overall status** reads **Success**. Reduced χ² falls from about 85.17 to 2.85 and Rwp falls from 11.38 % to 2.08 %.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the fit results",
+          "text": "Close the results with **OK** in the dialog.",
+          "page": "analysis",
+          "target": "fit.results.ok",
+          "check": "results-closed"
+        },
+        {
+          "title": "Read the difference trace",
+          "text": "Read the lower trace on **Pattern**. Near 15,930 µs the strong peak still has a positive residual, about 14,600 counts. The calculated intensity remains below the measured intensity there.",
+          "page": "analysis",
+          "target": "chart.view.residual",
+          "reads": [
+            "chart.view.main"
+          ]
+        },
+        {
+          "title": "Return to the Experiment page",
+          "text": "Open the **Experiment** page to find the fitted coefficient.",
+          "page": "analysis",
+          "target": "appBar.tab.experiment",
+          "check": "page:experiment"
+        },
+        {
+          "title": "Check the fitted constant",
+          "text": "The new **Coefficient** for order 0 is about 26,760 counts. The fit adjusted several coefficients, so the background varies with time of flight. Next, open **3.8. Time-of-flight data** in **Home › Tutorials**.",
+          "page": "experiment",
+          "target": "background.coef.0",
+          "tab": "basic"
+        }
+      ]
+    }
+  ]
+}

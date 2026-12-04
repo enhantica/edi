@@ -320,6 +320,60 @@
         "docs/user/cli/pd-neut-cwl_cosio-d20_2k/project/structures/cosio.edi"
       ]
     },
+    "pd-neut-cwl_nio-d20_synthetic": {
+      "samples": [
+        "NiO [C_c2/c]"
+      ],
+      "origin": "D20 @ ILL, simulated",
+      "detail": "Simulated pattern · Type IV magnetic structure, k = (½, ½, ½)",
+      "values": {
+        "sampleForm": [
+          "powder"
+        ],
+        "beamMode": [
+          "constant wavelength"
+        ],
+        "probe": [
+          "neutron"
+        ],
+        "scatteringType": [
+          "bragg"
+        ],
+        "purpose": [
+          "refinement"
+        ],
+        "fittingMode": [
+          "single"
+        ],
+        "facilities": [
+          "ILL"
+        ],
+        "instruments": [
+          "D20"
+        ],
+        "dimensionality": [
+          "1d"
+        ],
+        "polarisation": [
+          "unpolarised"
+        ],
+        "structure": [
+          "crystal",
+          "magnetic"
+        ]
+      },
+      "searchAliases": [
+        "pd-neut-cwl_nio-d20_synthetic",
+        "NiO [C_c2/c] · D20 @ ILL, simulated",
+        "Simulated pattern · Type IV magnetic structure, k = (½, ½, ½)"
+      ],
+      "sources": [
+        "docs/user/cli/pd-neut-cwl_nio-d20_synthetic/project/project.edi",
+        "docs/user/cli/pd-neut-cwl_nio-d20_synthetic/project/analysis/analysis.edi",
+        "docs/user/cli/pd-neut-cwl_nio-d20_synthetic/project/experiments/d20.edi",
+        "docs/user/cli/pd-neut-cwl_nio-d20_synthetic/project/structures/nio.edi"
+      ]
+    },
     "pd-neut-cwl_lmo-echidna": {
       "samples": [
         "LiNiO₂ [R-3m]"

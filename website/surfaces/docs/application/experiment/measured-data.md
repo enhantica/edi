@@ -1,9 +1,9 @@
 ---
-category_glyph: "\uf337"
+category_glyph: "\ue260"
 template: gui.html
 ---
 
-# <span class="ed-reference-icon" data-reference-category="data" aria-hidden="true">&#62263;</span> Measured data
+# <span class="ed-reference-icon" data-reference-category="data" aria-hidden="true">&#57952;</span> Measured data
 
 <!-- group-tags -->
 <p class="ed-group-tags"><a class="ed-tag ed-tag--technique" data-ed-tag="sampleForm" data-ed-token="powder" href="../../user-guide/glossary/#powder-diffraction" title="Powder diffraction">pd</a> <a class="ed-tag ed-tag--neutral" data-ed-tag="sampleForm" data-ed-token="single crystal" href="../../user-guide/glossary/#single-crystal-diffraction" title="Single-crystal diffraction">sc</a> <a class="ed-tag ed-tag--neutral" data-ed-tag="beamMode" data-ed-token="constant wavelength" href="../../user-guide/glossary/#constant-wavelength" title="Constant wavelength">cwl</a> <a class="ed-tag ed-tag--technique" data-ed-tag="beamMode" data-ed-token="time-of-flight" href="../../user-guide/glossary/#time-of-flight" title="Time of flight">tof</a> <a class="ed-tag ed-tag--technique" data-ed-tag="probe" data-ed-token="neutron" href="../../user-guide/glossary/#neutron-diffraction" title="Neutron diffraction">neut</a> <a class="ed-tag ed-tag--neutral" data-ed-tag="probe" data-ed-token="x-ray" href="../../user-guide/glossary/#x-ray-diffraction" title="X-ray diffraction">xray</a> <a class="ed-tag ed-tag--fitting" data-ed-tag="purpose" data-ed-token="refinement" href="../../user-guide/glossary/#fitting" title="Fitting measured data"><span class="ed-reference-icon" aria-hidden="true"></span>Fitting</a></p>
@@ -13,7 +13,7 @@ Shown: with measured data.
 
 ## Inspect the range and points
 
-On **Experiment → Extra**, expand **Measured data**. Inspect the range and point table, including measured intensities and uncertainties. These data are read-only here. For an experiment without measured data, the corresponding group sets the simulation range and step.
+On **Experiment → Info**, expand **Measured data**. Inspect the range and point table, including measured intensities and uncertainties. These data are read-only here. For an experiment without measured data, the corresponding group sets the simulation range and step.
 
 See [data formats](../../user-guide/data-formats.md) for file conventions.
 

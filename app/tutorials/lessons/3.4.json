@@ -1,0 +1,189 @@
+{
+  "pages": [
+    {
+      "page": "project",
+      "steps": [
+        {
+          "title": "Start on the Project page",
+          "text": "Click **Start** to return to the Project page. Have the `lbco_hrpt_fitted` folder from lesson 3.3 ready.",
+          "page": "home",
+          "target": "home.start",
+          "check": "page:project"
+        },
+        {
+          "title": "Open the Load project menu",
+          "text": "Click **Load project** to see how to open the saved project.",
+          "page": "project",
+          "target": "project.load",
+          "check": "menu:project.load.folder",
+          "tab": "basic"
+        },
+        {
+          "title": "Open the fitted project",
+          "text": "Choose **Open project folder…** and select `lbco_hrpt_fitted`, the folder that contains `project.edi`.",
+          "page": "project",
+          "target": "project.load.folder",
+          "check": "opened-local:lbco_hrpt_fitted",
+          "tab": "basic"
+        },
+        {
+          "title": "Open the Save project as menu",
+          "text": "Click **Save project as** to make a working copy.",
+          "page": "project",
+          "target": "project.saveAs",
+          "check": "menu:project.saveAs.folder",
+          "tab": "basic"
+        },
+        {
+          "title": "Save a working copy",
+          "text": "Choose **As project folder…** and save a new folder named `lbco_report`. Keep `lbco_hrpt_fitted` for the other lesson.",
+          "page": "project",
+          "target": "project.saveAs.folder",
+          "check": "menu-closed:project.saveAs.folder;saved-as:lbco_report",
+          "tab": "basic"
+        },
+        {
+          "title": "Open the Analysis page",
+          "text": "Open the **Analysis** page to see the fitted pattern.",
+          "page": "project",
+          "target": "appBar.tab.analysis",
+          "check": "page:analysis"
+        },
+        {
+          "title": "Open the saved fit result",
+          "text": "Click **Success** in the status bar to open the fit statistics saved in lesson 3.3.",
+          "page": "analysis",
+          "target": "statusBar.fit.outcome",
+          "check": "results-open"
+        },
+        {
+          "title": "Read reduced χ²",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 1.30. A value close to 1 means the model fits the data within its uncertainties.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the fit results",
+          "text": "Close the results with **OK** in the dialog.",
+          "page": "analysis",
+          "target": "fit.results.ok",
+          "check": "results-closed"
+        },
+        {
+          "title": "Read Rwp",
+          "text": "The line above the chart repeats the fit's **Rwp**, 7.23 %, and **reduced χ²**, 1.30. Rwp, the weighted profile R factor, is lower the closer the calculated pattern follows the measured one.",
+          "page": "analysis",
+          "target": "mainArea.blocks"
+        },
+        {
+          "title": "Show the Atomic displacement parameters",
+          "text": "Choose **Atomic displacement** as the category filter above the **Parameters** table.",
+          "page": "analysis",
+          "target": "parameters.category",
+          "check": "pick:parameters.category=Atomic displacement",
+          "tab": "basic"
+        },
+        {
+          "title": "Read an s.u.",
+          "text": "The **s.u.** column gives the standard uncertainty of each fitted value. La B iso is 0.515 Å² with an s.u. of 0.028 Å².",
+          "page": "analysis",
+          "target": "parameters.su@structure.atom_sites.La.adp_iso",
+          "tab": "basic"
+        },
+        {
+          "title": "Open the Report page",
+          "text": "Open the **Report** page.",
+          "page": "analysis",
+          "target": "appBar.tab.report",
+          "check": "page:report"
+        },
+        {
+          "title": "Check that HTML is ticked",
+          "text": "**HTML** under **Export** is ticked by default, so the report is saved as an HTML file.",
+          "page": "report",
+          "target": "report.writesHtml",
+          "tab": "tools"
+        },
+        {
+          "title": "Tick PDF",
+          "text": "Tick **PDF** under **Export**. The PDF holds the report on A4 pages, its charts as images.",
+          "page": "report",
+          "target": "report.writesPdf",
+          "check": "checked:report.writesPdf=true",
+          "tab": "tools"
+        },
+        {
+          "title": "Tick CIF",
+          "text": "Tick **CIF** under **Export**. CIF is the Crystallographic Information File format. The export includes standard structure fields and EasyDiffraction fields for the fit statistics.",
+          "page": "report",
+          "target": "report.writesCif",
+          "check": "checked:report.writesCif=true",
+          "tab": "tools"
+        },
+        {
+          "title": "Embed the chart libraries",
+          "text": "Tick **Embed the chart libraries (works offline)**. In a narrow sidebar, the label reads **Embed chart libraries (offline)**.",
+          "page": "report",
+          "target": "report.embedLibraries",
+          "check": "checked:report.embedLibraries=true",
+          "tab": "tools"
+        },
+        {
+          "title": "Save the report",
+          "text": "Click **Save report**. On desktop, edi writes the files to the project's `reports` folder. In the browser, it downloads a ZIP with the three files.",
+          "page": "report",
+          "target": "report.save",
+          "tab": "tools"
+        },
+        {
+          "title": "Check the exported files",
+          "text": "Wait for the file names beside **HTML**, **PDF** and **CIF** under **Export**. Check that all three files are in the `reports` folder or the downloaded ZIP before going on.",
+          "page": "report",
+          "target": "report.path.html",
+          "reads": [
+            "report.path.pdf",
+            "report.path.cif"
+          ],
+          "tab": "tools"
+        },
+        {
+          "title": "Preview the HTML report",
+          "text": "The preview shows the report as the HTML file holds it. Open the saved file in a web browser to see the same page.",
+          "page": "report",
+          "target": "report.preview"
+        },
+        {
+          "title": "Find the agreement statistics",
+          "text": "At the top of the report, under its title, section **2. Analysis** follows the project summary. Its **Fit result** table, below **Software** and **Minimizer**, lists the same reduced χ², 1.30, and Rwp, 7.23 %.",
+          "page": "report",
+          "target": "report.preview.title"
+        },
+        {
+          "title": "Find the fitted pattern",
+          "text": "Further down, under **Experiments**, the report shows the measured and calculated patterns with the residual below. The line above the chart reads Rwp 7.23 % and reduced χ² 1.30, as in the app.",
+          "page": "report",
+          "target": "report.pattern.0"
+        },
+        {
+          "title": "Open the saved CIF",
+          "text": "Open the file named beside **CIF**, in the project's `reports` folder, in a text editor. `_edi_fit_result.reduced_chi_square` reads 1.29685 and `_edi_fit_result.prof_wr_factor` 0.0722913: the report's reduced χ², 1.30, and Rwp, 7.23 %.",
+          "page": "report",
+          "target": "report.path.cif",
+          "tab": "tools"
+        },
+        {
+          "title": "Find the La displacement in the report",
+          "text": "Scroll up in the report preview to **Structures › lbco › Atom sites** until the heading and the La row show. Compare La with the CIF. Its B iso is 0.52(3) Å² in both.",
+          "page": "report",
+          "target": "report.preview"
+        },
+        {
+          "title": "Find the cell length in the report",
+          "text": "Continue scrolling up to **Cell** in the same **lbco** section. The length a is 3.89079(4) Å, matching `_cell.length_a` in the CIF. Next, open **3.5. Correlations and ties** in **Home › Tutorials**.",
+          "page": "report",
+          "target": "report.preview"
+        }
+      ]
+    }
+  ]
+}

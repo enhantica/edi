@@ -78,15 +78,20 @@ release-range selection consume these recorded entries. Release preparation and 
 separate: creating a plan does not tag, publish, merge or alter an online component repository.
 Its one change on GitHub is the version reservation described below.
 
-A version is reserved when it is chosen, for previews and stable releases alike: a draft release
+A version is reserved when it is chosen, for previews and stable releases alike. Stable releases
+keep their calendar counter and previews advance a separate sequence after the latest published
+stable version (ADR-0106). Each reservation is a draft release
 at the source commit, named `edi VERSION`, whose text is only the release date as a hidden comment
 (`<!-- edi release date YYYY-MM-DD -->`). Publication keeps that comment under the notes, because no
-GitHub field records the date (`created_at` is the source commit's). Other allocators see the draft
-and skip the number. A retry of the same commit in the same channel finds it and keeps its version
+GitHub field records the date (`created_at` is the source commit's). Other allocators in the same
+channel see the draft and skip the number. A retry of the same commit in the same channel finds it and keeps its version
 and recorded date. A reserved or reused draft must be the first release with its tag, otherwise it
 is deleted and the next number taken; this also settles a creation whose response was lost.
 GitHub's release list can lag a moment behind a draft just created, so the check reads the list
-again until the draft is in it; if it never appears the run stops and the next run reuses it. A
+again with `Cache-Control: no-cache` until the draft is in it, with up to three minutes of retry pauses.
+The installer workflow uses its edi
+Contents write token to reserve, attach and withdraw preview drafts. The release API exposes drafts
+to credentials with push access. If the draft never appears the run stops and the next run can reuse it. A
 source already published in the channel is refused rather than rebuilt under a new number.
 Publication fills in the reserved draft's notes; a reservation made for another commit or date refuses. An
 abandoned reservation leaves a gap in the month's sequence, which is harmless.
@@ -110,6 +115,17 @@ button remains available with notifications disabled and has explicit light/dark
 first runs the existing project/text/tutorial save-or-discard guard. Cancellation leaves the app open;
 a maintenance-tool launch failure also leaves it open with an explanation. Only a successful launch
 allows the existing application shutdown and assistant lifetime guard to finish.
+
+Each installation has one launch owner in the user's local application data. On Linux and macOS,
+the detached launch inherits the short launch lock and takes a process-owned file lock before exec.
+The launch lock closes on exec and the tool's lock ends when the tool exits. On Windows, process
+creation puts the tool into a named job that stays alive until the tool exits. The job lets the tool's
+children start outside it, just as child processes on Linux and macOS do not inherit the tool's lock.
+
+A reopened app can see this ownership even if the app that started the tool was interrupted. New
+launches need no PID receipt, and no launcher remains running from the app executable while the
+updater replaces it. The app still honours live PID and creation-identity receipts from older
+versions. Once the tool exits, both launch actions are available again.
 
 Release preparation supplies the bundled version history through `EDI_RELEASE_HISTORY`. The existing
 What's new viewer uses a numeric release cursor for that history, retains its dated cursor for legacy
@@ -218,11 +234,9 @@ previews can be recovered.
 ## Public release notes
 
 The public documentation renders published GitHub release descriptions at
-build time, newest first, with a prerelease label when applicable. Publishing
-a GitHub release requests a docs-only deployment. A prerelease can use the
-repository's configured preview docs branch and crysta commit. Stable
-releases refresh the default branch.
-Draft descriptions are excluded.
+build time, newest first, with a prerelease label when applicable. Each stable
+release publishes the documentation built from its tag
+([ADR-0065](0065-public-site-and-contributor-docs.md)). Draft descriptions are excluded.
 
 Each new note declares at least one affected interface. Set one or more
 `🖥️ desktop`, `🌐 web`, `🐍 py`, `📦 cli-py`, and `⌨️ cli` labels on its
@@ -241,3 +255,17 @@ Managed desktop installations offer **Open Maintenance Tool** under
 Preferences → Updates. Launching it uses the same unsaved-project flow as
 starting an update. The missing-assistant dialog links to that tab so users
 can add the component from the Maintenance Tool.
+
+## Amendment: one notes file for releases from dev (2026-12-01)
+
+Since [ADR-0115](0115-long-lived-dev-and-stable-main.md) a release reaches `main` as one pull request from `dev`, so
+notes taken from merged PR titles shrink to a single line such as "Release 26.18". For 26.18 the GitHub release text
+was replaced by hand with the approved notes, while the installers bundled the generated ones, so the website and the
+app showed different notes.
+
+From 26.19 a release from `dev` takes its notes from one committed file, `docs/release-notes/next.md`, written in the
+same Added, Fixed and Changed groups and interface tags as today's notes. The release plan reads that file instead of
+the PR titles when the merged PR comes from `dev`, refuses an empty or malformed file, and records its notes in the
+versioned history. Every reader then shows the same text: the GitHub release, the website's release page, and the
+application's What's new popup, which reads the history bundled into the installers. After a release the file is
+emptied on `dev` for the next one. Single pull requests into `main` still use their titles.

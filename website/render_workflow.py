@@ -4,43 +4,28 @@
 
 from __future__ import annotations
 
-import html
 import re
 from pathlib import Path
 
 import yaml
-from defusedxml import ElementTree
+from icon_fonts import glyphs, icon_svg
 from render_experiments import replace
 
 ROOT = Path(__file__).resolve().parent
 DOCS = ROOT / 'surfaces/docs'
-ICONS = ROOT / 'surfaces/overrides/.icons/fa5'
 
 
 def render() -> None:
     config = yaml.load((ROOT / 'surfaces/mkdocs.yml').read_text(), Loader=yaml.BaseLoader)
     stages = config['extra']['workflow_icons']
     # Both entry pages share one responsive component and the navigation's icon paths.
-    steps = []
-    for title, name in stages.items():
-        root = ElementTree.fromstring((ICONS / (name + '.svg')).read_bytes())
-        paths = ''.join(
-            '<path d="' + html.escape(path.attrib['d'], quote=True) + '"/>'
-            for path in root
-            if path.tag.endswith('path')
-        )
-        if not paths:
-            raise ValueError('Workflow icon has no vector paths: ' + name)
-        steps.append((title, root.attrib['viewBox'], paths))
+    codes = glyphs()
+    steps = [(title, icon_svg(codes[name.removeprefix('ed/')])) for title, name in stages.items()]
 
     def write_diagram(filename: str, links: dict[str, str]) -> None:
         diagram = ['<ol class="ed-workflow-diagram" aria-label="Analysis workflow">']
-        for title, view_box, paths in steps:
-            diagram.append(
-                f'<li><a href="{links[title]}">'
-                f'<svg viewBox="{view_box}" aria-hidden="true">{paths}</svg>'
-                f'<span>{title}</span></a></li>'
-            )
+        for title, icon in steps:
+            diagram.append(f'<li><a href="{links[title]}">{icon}<span>{title}</span></a></li>')
         diagram.append('</ol>')
         replace(DOCS / filename, 'workflow-diagram', '\n'.join(diagram))
 
@@ -48,7 +33,7 @@ def render() -> None:
         ('user-guide/analysis-workflow/index.md', ''),
         ('user-guide/index.md', 'analysis-workflow/'),
     ]:
-        write_diagram(filename, {title: f'{prefix}{title.lower()}/' for title, _, _ in steps})
+        write_diagram(filename, {title: f'{prefix}{title.lower()}/' for title, _ in steps})
     # Each interface diagram opens the first page of that stage in its own section.
     for interface, folder in (
         ('Application', 'application'),
@@ -77,10 +62,10 @@ def render() -> None:
     text = path.read_text()
     for title, stage in group_stages.items():
         text = re.sub(
-            r'^## (?::fa5-[a-z-]+: )?' + re.escape(title) + r'( \{#[^}]+\})?$',
+            r'^## (?::(?:ed|fa5)-[a-z-]+: )?' + re.escape(title) + r'( \{#[^}]+\})?$',
             lambda match, stage=stage, title=title: (
-                '## :fa5-'
-                + stages[stage]
+                '## :'
+                + stages[stage].replace('/', '-')
                 + ': '
                 + title
                 + (match[1] or ' {#' + title.lower().replace(' ', '-') + '}')
@@ -101,14 +86,14 @@ def render() -> None:
                 + r'\.md|'
                 + title.lower()
                 + r'\.md)\)',
-                r'[:fa5-' + name + ': ' + title + r'](\1)',
+                r'[:' + name.replace('/', '-') + ': ' + title + r'](\1)',
                 text,
             )
         # Table labels can wrap below their icon group without separating icons.
         text = re.sub(
             r'(?m)^(\|.*)$',
             lambda row: re.sub(
-                r'\[(:fa5-[a-z-]+:) ([^]\n<]+)\]',
+                r'\[(:(?:ed|fa5)-[a-z-]+:) ([^]\n<]+)\]',
                 (
                     r'[<span class="ed-icon-label"><span class="ed-icon-group" '
                     r'aria-hidden="true">\1</span><span '

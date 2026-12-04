@@ -1,0 +1,384 @@
+id: '3.11'
+section: 3
+title: Le Bail and Pawley fitting
+summary: Extract intensities with Le Bail and Pawley fits
+level: Advanced
+purpose:
+- refinement
+tags:
+  fittingMode:
+  - single
+  sampleForm:
+  - powder
+  probe:
+  - neutron
+  - xray
+  beamMode:
+  - constant wavelength
+minutes: 20
+prerequisites:
+- '3.3'
+- '3.6'
+before: Read powder profiles and fitted parameters (3.3, 3.6).
+interfaces:
+- app
+- python
+- cli
+interfaces_note: App, Python and CLI. Use the Python package for `python -m edi` commands. The app shows the Pawley table
+  but has no export of it.
+learn:
+- Switch a structure from Rietveld to Le Bail or Pawley.
+- Read the extracted intensities, with an s.u. (Pawley) or without one (Le Bail).
+start:
+  note: 'Two examples from the collection, each a ready Rietveld fit: the LBCO neutron example, which you switch to Le Bail,
+    and the laboratory PbSO₄ X-ray example, which you switch to Pawley.'
+  cases:
+  - case: pd-neut-cwl_lbco-hrpt
+    files:
+    - analysis/analysis.edi
+    - experiments/hrpt.edi
+    - project.edi
+    - structures/lbco.edi
+  - case: pd-xray-cwl_pbso4-lab
+    files:
+    - analysis/analysis.edi
+    - experiments/lab.edi
+    - project.edi
+    - structures/pbso4.edi
+steps:
+- id: step-01
+  action: Open the LBCO example and switch it to Le Bail.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: "if not hasattr(edi.Structure, \"calc_method\"):\n    raise RuntimeError('Use an EasyDiffraction build with Le Bail\
+    \ and Pawley extraction. See the setup instructions above.')\n\npath = edi.download_data('pd-neut-cwl_lbco-hrpt', destination='data')\n\
+    project = edi.Project.load(path)\nstructure = project.structures['lbco']\nexperiment = project.experiments['hrpt']\nstructure.calc_method\
+    \ = 'le_bail'"
+  cli: 'python -c ''import easydiffraction as edi; assert hasattr(edi.Structure, "calc_method")'' || { echo ''Use a source
+    build with Le Bail and Pawley extraction (see the setup above).'' >&2; exit 1; }
+
+
+    # Run the commands in bash, in a new empty folder, with the python that has edi installed (lesson 1.1).
+
+    python -m edi download-data pd-neut-cwl_lbco-hrpt -d downloads
+
+    mv downloads/*/pd-neut-cwl_lbco-hrpt lbco
+
+    # Switch the structure''s calculation from Rietveld to Le Bail: add the calc_method line
+
+    perl -pi -e ''s/^_edi\.schema_version 3$/$&\n\n_structure.calc_method le_bail/'' lbco/structures/lbco.edi'
+  callouts:
+  - title: Start on the Project page
+    text: 'Before this: lessons 3.3 and 3.6. This lesson opens two examples in turn, so it needs nothing saved from them.
+      Click **Start** to begin on the Project page.'
+    page: home
+    target: home.start
+    check: page:project
+  - title: Search the examples
+    text: In **Examples** on the Project page, replace any text in the search with **pd-neut-cwl_lbco-hrpt**.
+    page: project
+    target: examples.search
+    check: examples-search:pd-neut-cwl_lbco-hrpt
+  - title: Open the LBCO fitting example
+    text: 'Click the **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI** row tagged **Fitting** to open it: the example with its structure
+      and measured data already set up.'
+    page: project
+    target: examples.open.pd-neut-cwl_lbco-hrpt
+    check: example:pd-neut-cwl_lbco-hrpt
+  - title: Open the Structure page
+    text: Open the **Structure** page.
+    page: project
+    target: appBar.tab.structure
+    check: page:structure
+  - title: Switch lbco to Le Bail
+    text: 'The example opens with **Calculation** set to **Rietveld**: peak intensities computed from the atoms. Choose **Le
+      Bail** in the **Calculation** column of the **Structures** table.'
+    page: structure
+    target: structures.calcMethod.0
+    check: pick:structures.calcMethod.0=Le Bail
+    tab: basic
+  explain: 'Use a source build for Python and the command line. In a checkout of the [EasyDiffraction source](https://github.com/enhantica/edi)
+    that includes Le Bail and Pawley extraction, run `pixi run core-build`. Start JupyterLab with `pixi run jupyter lab` from
+    that checkout and use its Python kernel. For the CLI, enter `pixi shell` there and run the commands in a new working directory.
+    The example is a Rietveld fit: its peak intensities come from the atoms. With the calculation method `le_bail`, the fit
+    takes each peak intensity from the measured pattern instead.'
+- id: step-02
+  action: Check the structure calculation method.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: print(structure.calc_method)
+  cli: grep '^_structure.calc_method' lbco/structures/lbco.edi
+  callouts:
+  - title: Check the calculation method
+    text: '**Calculation** reads **Le Bail**: the peak intensities now come from the measured pattern, not from the atoms.'
+    page: structure
+    target: structures.calcMethod.0
+    tab: basic
+- id: step-03
+  action: Run the Le Bail fit.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: 'project.analysis.fit()
+
+    # The results table needs a notebook front end that shows HTML output, such as JupyterLab or VS Code,
+
+    # and a network connection, because it loads its library from the web.
+
+    project.display.fit.results()'
+  cli: 'python -m edi fit lbco
+
+    # The fit saves one extracted intensity per reflection in the experiment file
+
+    echo "$(grep -c ''^lbco [0-9-]* [0-9-]* [0-9-]* '' lbco/experiments/hrpt.edi) extracted intensities"'
+  callouts:
+  - title: Open the Analysis page
+    text: Open the **Analysis** page to see the fitted pattern.
+    page: structure
+    target: appBar.tab.analysis
+    check: page:analysis
+  - title: Run the Le Bail fit
+    text: Press **Fit** in the status bar.
+    page: analysis
+    target: statusBar.fit.button
+    check: fit-done
+  - title: Read the Le Bail result
+    expectChi2: 1.41
+    text: 'In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 1.41. **Extracted
+      intensities** reads 30: Le Bail takes them from the data, not from the atoms.'
+    page: analysis
+    target: fit.results.list
+  - title: Close the fit results
+    text: Close the results with **OK** in the dialog.
+    page: analysis
+    target: fit.results.ok
+    check: results-closed
+  explain: 'The fit ends at reduced χ² 1.41 with 30 extracted intensities, one per reflection. Its 11 free parameters are
+    the cell, profile, zero and background: Le Bail intensities are not fit parameters.'
+- id: step-04
+  action: Inspect the extracted intensity table.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: "rows = experiment.extracted_intensities\nprint(len(rows), 'extracted intensities')\nprint('h k l F2')\nfor row\
+    \ in rows[:10]:\n    print(row.index_h, row.index_k, row.index_l, f'{row.f_squared:.3f}')\n# The reflections table lists\
+    \ only the reflections the calculated pattern reaches\nrefln = experiment.refln\nprint(len(refln.two_theta), 'rows in\
+    \ the reflections table, the last at 2θ', round(max(refln.two_theta), 2))"
+  cli: '# The reflections table: h k l, 2θ and the F² extracted from the pattern, first ten rows
+
+    echo ''h k l 2θ F2''
+
+    sed -n ''/^_refln.two_theta/,/^$/p'' lbco/experiments/hrpt.edi | awk ''NF == 11 { print $5, $6, $7, $11, $10 }'' | sed
+    -n 1,10p
+
+    # The reflections table lists only the reflections the calculated pattern reaches
+
+    sed -n ''/^_refln.two_theta/,/^$/p'' lbco/experiments/hrpt.edi | awk ''NF == 11 { n++; last = $11 } END { print n, "rows
+    in the reflections table, the last at 2θ", last }'''
+  callouts:
+  - title: Open the Experiment page
+    text: Open the **Experiment** page.
+    page: analysis
+    target: appBar.tab.experiment
+    check: page:experiment
+  - title: Open the Info tab
+    text: Open the **Info** tab of the sidebar.
+    page: experiment
+    target: sideBar.tab.info
+    check: open:sideBar.tab.info
+  - title: Read the extracted intensities
+    text: 'The **Reflections** table lists each hkl with the F² extracted from the pattern, the squared structure factor that
+      sets its intensity: 1 1 1, at 39.466°, has 4.380 and 2 0 0, at 45.782°, has 6.366. There is no s.u. (standard uncertainty)
+      column: Le Bail shares the intensities out of the data rather than fitting them. The table has 28 rows, the last at
+      157.078°. The fit counts 30 intensities: 3 3 3 and 5 1 1 lie at about 172°, past the last measured point at 164.85°,
+      so the table has no row for them.'
+    page: experiment
+    target: reflections.list
+    tab: info
+  explain: After each fit step, Le Bail shares the measured counts out between the reflections, so its intensities have no
+    s.u. Find 1 1 1 with F² 4.380 and 2 0 0 with F² 6.366 in every version. Python lists the rows by hkl, the command line
+    by 2θ. The fit extracts 30 intensities, but the reflections table, **Reflections** in the app, has 28 rows, the last at
+    157.08°. The other two, 3 3 3 and 5 1 1, lie at about 172°, past the last measured point at 164.85°.
+- id: step-05
+  action: Open the PbSO₄ example and switch it to Pawley.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: 'path = edi.download_data(''pd-xray-cwl_pbso4-lab'', destination=''data'')
+
+    pawley = edi.Project.load(path)
+
+    pbso4 = pawley.structures[''pbso4'']
+
+    lab = pawley.experiments[''lab'']
+
+    pbso4.calc_method = ''pawley'''
+  cli: 'python -m edi download-data pd-xray-cwl_pbso4-lab -d downloads
+
+    mv downloads/*/pd-xray-cwl_pbso4-lab pbso4
+
+    # Switch this structure to Pawley
+
+    perl -pi -e ''s/^_edi\.schema_version 3$/$&\n\n_structure.calc_method pawley/'' pbso4/structures/pbso4.edi'
+  callouts:
+  - title: Open the Project page
+    text: Open the **Project** page. The app holds one project at a time, so opening the Pawley example replaces the Le Bail
+      one; note the F² values above before you go on.
+    page: experiment
+    target: appBar.tab.project
+    check: page:project
+  - title: Search the examples
+    text: In **Examples** on the Project page, replace any text in the search with **pd-xray-cwl_pbso4-lab**.
+    page: project
+    target: examples.search
+    check: examples-search:pd-xray-cwl_pbso4-lab
+  - title: Open the PbSO₄ X-ray example
+    text: Click **PbSO₄ [Pnma] · Laboratory X-ray** to open it.
+    page: project
+    target: examples.open.pd-xray-cwl_pbso4-lab
+    check: example:pd-xray-cwl_pbso4-lab
+  - title: Open the Structure page
+    text: Open the **Structure** page.
+    page: project
+    target: appBar.tab.structure
+    check: page:structure
+  - title: Switch pbso4 to Pawley
+    text: This example also opens in **Rietveld**. Choose **Pawley** in the **Calculation** column of the **Structures** table.
+    page: structure
+    target: structures.calcMethod.0
+    check: pick:structures.calcMethod.0=Pawley
+    tab: basic
+  explain: Pawley fits each intensity as a parameter of the fit, so each one that stays free gets an s.u. This example is
+    a different sample measured with X-rays, so compare what each method gives, not the two fit scores.
+- id: step-06
+  action: Check its structure calculation method.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: print(pbso4.calc_method)
+  cli: grep '^_structure.calc_method' pbso4/structures/pbso4.edi
+  callouts:
+  - title: Check the calculation method
+    text: '**Calculation** reads **Pawley**: each peak intensity becomes a parameter of the fit.'
+    page: structure
+    target: structures.calcMethod.0
+    tab: basic
+- id: step-07
+  action: Run the Pawley fit.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: |-
+    fit = pawley.analysis.fit()
+    pawley.display.fit.results()
+    rows = lab.extracted_intensities
+    print(len(rows), 'extracted intensities')
+    held = [row for row in rows if row.f_squared_su is None]
+    print(len(held), 'held at zero')
+    free_count = len(fit.values) + len(rows) - len(held)
+    print(free_count, 'free parameters including intensities')
+    if len(held) != 52 or any(row.f_squared != 0 for row in held) or free_count != 361:
+        raise ValueError('The Pawley intensity count or lower-bound result differs from the reference.')
+  cli: 'python -m edi fit pbso4
+
+    echo "$(grep -c ''^pbso4 [0-9-]* [0-9-]* [0-9-]* '' pbso4/experiments/lab.edi) extracted intensities"
+
+    # An intensity held at zero is saved as 0(), without an s.u.
+
+    echo "$(grep -c ''^pbso4 [0-9-]* [0-9-]* [0-9-]* 0()$'' pbso4/experiments/lab.edi) held at zero"
+
+    grep ''^_fit_result.n_free_parameters'' pbso4/analysis/analysis.edi'
+  callouts:
+  - title: Open the Analysis page
+    text: Open the **Analysis** page to see the fitted pattern.
+    page: structure
+    target: appBar.tab.analysis
+    check: page:analysis
+  - title: Run the Pawley fit
+    text: Press **Fit** in the status bar.
+    page: analysis
+    target: statusBar.fit.button
+    check: fit-done
+  - title: Read the Pawley result
+    expectChi2: 2.20
+    text: In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.20. **Extracted
+      intensities** reads 397 (Pawley, fitted). 52 of them end at zero, the lowest value Pawley allows, and stay there; the
+      other 345 are free parameters of this fit.
+    page: analysis
+    target: fit.results.list
+  - title: Close the fit results
+    text: Close the results with **OK** in the dialog.
+    page: analysis
+    target: fit.results.ok
+    check: results-closed
+  explain: 'The fit ends at reduced χ² 2.20 with 397 extracted intensities. In Python and on the command line, the first line
+    of the fit counts 16 free parameters: the cell, zero, profile, asymmetry and background. The intensities come on top.
+    52 of them end at zero, the lowest value Pawley allows, and stay there without an s.u. The other 345 are free, so the
+    saved result counts 361 free parameters.'
+- id: step-08
+  action: Read the Pawley intensities and their s.u.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: "with open('pbso4_pawley_intensities.txt', 'w') as file:\n    file.write('h k l F2 su\\n')\n    for row in lab.extracted_intensities:\n\
+    \        hkl = f'{row.index_h} {row.index_k} {row.index_l}'\n        # An intensity held at zero has no s.u.\n       \
+    \ su = '' if row.f_squared_su is None else f' {row.f_squared_su:.2f}'\n        file.write(f'{hkl} {row.f_squared:.2f}{su}\\\
+    n')\nlines = open('pbso4_pawley_intensities.txt').read().splitlines()\nprint('\\n'.join(lines[:6]))\nprint('\\n'.join(line\
+    \ for line in lines if line.startswith(('1 0 1 ', '1 2 1 '))))\nprint(len(lines) - 1, 'rows,', sum(1 for line in lines[1:]\
+    \ if len(line.split()) == 4), 'without an s.u.')\n# The reflections table lists only the reflections the calculated pattern\
+    \ reaches\nprint(len(lab.refln.two_theta), 'rows in the reflections table, the last at 2θ', round(max(lab.refln.two_theta),\
+    \ 2))"
+  cli: "# Write h k l, F² and its s.u. from the saved extracted intensities, saved as F2(su), to a text file\n{\n  echo 'h\
+    \ k l F2 su'\n  awk '$1 == \"pbso4\" && NF == 5 { split($5, v, /[()]/); print $2, $3, $4, v[1], v[2] }' pbso4/experiments/lab.edi\n\
+    } > pbso4_pawley_intensities.txt\nsed -n 1,6p pbso4_pawley_intensities.txt\ngrep -E '^(1 0 1|1 2 1) ' pbso4_pawley_intensities.txt\n\
+    echo \"$(sed 1d pbso4_pawley_intensities.txt | wc -l) rows, $(awk 'NR > 1 && $5 == \"\"' pbso4_pawley_intensities.txt\
+    \ | wc -l) without an s.u.\"\n# The reflections table lists only the reflections the calculated pattern reaches\nsed -n\
+    \ '/^_refln.two_theta/,/^$/p' pbso4/experiments/lab.edi | awk 'NF == 12 { n++; last = $12 } END { print n, \"rows in the\
+    \ reflections table, the last at 2θ\", last }'"
+  callouts:
+  - title: Open the Experiment page
+    text: Open the **Experiment** page.
+    page: analysis
+    target: appBar.tab.experiment
+    check: page:experiment
+  - title: Open the Info tab
+    text: Open the **Info** tab of the sidebar.
+    page: experiment
+    target: sideBar.tab.info
+    check: open:sideBar.tab.info
+  - title: Read the Pawley intensities
+    text: 'The **Reflections** table lists each hkl with its fitted F² and, unlike Le Bail, an **s.u.** column, because each
+      free intensity is a fit parameter: the first row, 1 0 1 at 16.428°, has 464.537 with an s.u. of 18.359. An intensity
+      held at zero has no s.u. The table has 389 rows, the last at 163.098°. The fit counts 397 intensities: the other 8 lie
+      above 164°, past the last measured point at 160°. The app has no export of this table; the Python and command-line versions
+      of this step write it to a file. Next: lesson 4.1, **4.1. Load reflections and set the experiment**, in **Home › Tutorials**.'
+    page: experiment
+    target: reflections.list
+    tab: info
+  explain: 'Unlike Le Bail, each free Pawley intensity has an s.u.: 1 0 1 has F² 464.54 with an s.u. of 18.36. The 52 intensities
+    held at zero are not free, so they have no s.u. Python and the command line write all 397 rows to `pbso4_pawley_intensities.txt`,
+    in hkl order, with the s.u. left empty for those 52. The command line reads the saved project, which keeps the s.u. to
+    two digits, rounded up: there 1 0 1 reads 465 with an s.u. of 19. The app shows the table but has no export of it. The
+    reflections table, **Reflections** in the app, has 389 rows, the last at 163.10°. The other 8 intensities belong to reflections
+    above 164°, past the last measured point at 160°.'
+results:
+- 'Le Bail, LBCO: **Success**, reduced χ² 1.41, Rwp 7.54 %, 30 extracted intensities without an s.u.; 1 1 1 has F² 4.380 and
+  2 0 0 has 6.366.'
+- 'Pawley, PbSO₄: **Success**, reduced χ² 2.20, Rwp 7.02 %, 397 extracted intensities, 52 of them held at zero. 1 0 1 has
+  F² 464.54 with an s.u. of 18.36 (465 and 19 in the saved project).'
+- '`pbso4_pawley_intensities.txt` holds a header and 397 rows, written by the Python or command-line version.'
+- A rerun on another computer can differ by 1 in the last digit shown. Numbers of parameters, points and rows match exactly.
+data:
+- Catalogue project `pd-neut-cwl_lbco-hrpt` → `projects/pd-neut-cwl_lbco-hrpt.zip`, 16 kB. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+- Catalogue project `pd-xray-cwl_pbso4-lab` → `projects/pd-xray-cwl_pbso4-lab.zip`, 43 kB. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+next: '4.1'

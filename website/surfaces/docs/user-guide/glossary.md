@@ -34,7 +34,7 @@ An experiment combines one label from each family below. For example, the first 
 
 | Label | Meaning |
 | --- | --- |
-| <span id="single-fit"></span><a class="ed-tag ed-tag--mode" data-ed-tag="fittingMode" data-ed-token="single" href="../user-guide/glossary/#single-fit" title="Fit one experiment"><span class="ed-reference-icon" aria-hidden="true"></span>Single</a> | Fit one experiment. |
+| <span id="single-fit"></span><a class="ed-tag ed-tag--mode" data-ed-tag="fittingMode" data-ed-token="single" href="../user-guide/glossary/#single-fit" title="Fit one experiment"><span class="ed-reference-icon" aria-hidden="true"></span>Single dataset</a> | Fit one experiment. |
 | <span id="joint-fit"></span><a class="ed-tag ed-tag--mode" data-ed-tag="fittingMode" data-ed-token="joint" href="../user-guide/glossary/#joint-fit" title="Fit several experiments together"><span class="ed-reference-icon" aria-hidden="true"></span>Joint</a> | Fit several experiments together with shared model quantities. |
 | <span id="sequential-fit"></span><a class="ed-tag ed-tag--mode" data-ed-tag="fittingMode" data-ed-token="sequential" href="../user-guide/glossary/#sequential-fit" title="Fit a scan using the preceding result"><span class="ed-reference-icon" aria-hidden="true"></span>Sequential</a> | Fit a scan in order, using the preceding result as the next starting point. |
 | <span id="independent-fit"></span><a class="ed-tag ed-tag--mode" data-ed-tag="fittingMode" data-ed-token="independent" href="../user-guide/glossary/#independent-fit" title="Fit a scan from common starting values"><span class="ed-reference-icon" aria-hidden="true"></span>Independent</a> | Fit each dataset from the same starting model. |
@@ -70,8 +70,8 @@ An experiment combines one label from each family below. For example, the first 
 
 | Label | Meaning |
 | --- | --- |
-| <span id="crystal-structure"></span><a class="ed-tag ed-tag--structure" data-ed-tag="structure" data-ed-token="crystal" href="../user-guide/glossary/#crystal-structure" title="Crystal structure"><span class="ed-reference-icon" aria-hidden="true"></span>Crystal structure</a> | Atoms, their positions and displacements in the unit cell. |
-| <span id="magnetic-structure"></span><a class="ed-tag ed-tag--magnetic" data-ed-tag="structure" data-ed-token="magnetic" href="../user-guide/glossary/#magnetic-structure" title="Magnetic structure"><span class="ed-reference-icon" aria-hidden="true"></span>Magnetic structure</a> | A crystal structure whose magnetic atoms also carry moments, related by magnetic symmetry. |
+| <span id="crystal-structure"></span><a class="ed-tag ed-tag--structure" data-ed-tag="structure" data-ed-token="crystal" href="../user-guide/glossary/#crystal-structure" title="Crystal structure"><span class="ed-reference-icon" aria-hidden="true"></span>Crystal structure</a> | Atoms, their positions and displacements in the unit cell. |
+| <span id="magnetic-structure"></span><a class="ed-tag ed-tag--magnetic" data-ed-tag="structure" data-ed-token="magnetic" href="../user-guide/glossary/#magnetic-structure" title="Magnetic structure"><span class="ed-reference-icon" aria-hidden="true"></span>Magnetic structure</a> | A crystal structure whose magnetic atoms also carry moments, related by magnetic symmetry. |
 
 ### Interface
 

@@ -8,7 +8,8 @@ import EasyApplication.Gui.Components as EaComponents
 import edi.app
 
 // The Account dialog's accounts (edi ADR-0108 §9) as the Tutorials list draws its rows: one row per account, all
-// providers together. A radio circle marks the active account; a click on a row connects its account. The cell names
+// providers together. A radio circle marks the active account; a click on a row selects its account, which the dialog's
+// Connect then connects. The cell names
 // the account, its tags (provider, plan, usage) and a grey line saying where it comes from and how it is used; each row
 // signs its own account out, or removes from edi a login edi shares with another tool.
 Item {
@@ -20,13 +21,11 @@ Item {
     property string activeUsage: ""
     property string activeCredential: ""
     signal signOutRequested(string provider, string id)
-    // A row was chosen: its account is active now and should connect.
-    signal connectRequested
 
     // The view model's accounts; a test gives its own list of the same fields. The table shows the listed ones.
     property var accounts: assistant ? assistant.accounts : []
     readonly property var shownAccounts: accounts.filter(entry => entry.listed !== false)
-    readonly property real signOutWidth: Math.ceil(Math.max(signOutMetrics.advanceWidth, removeMetrics.advanceWidth) + EaStyle.Sizes.fontPixelSize * 3)
+    readonly property real signOutWidth: Math.ceil(Math.max(signOutMetrics.advanceWidth, removeMetrics.advanceWidth) + EaStyle.Sizes.mediumIconPixelSize + 1.5 * EaStyle.Sizes.fontPixelSize)
 
     // Each provider's tag colour, light and dark.
     readonly property var providerInk: ({
@@ -152,6 +151,8 @@ Item {
         height: table.tableRowHeight * Math.max(1, Math.min(list.shownAccounts.length, 6) + (list.shownAccounts.length > 6 ? 0.5 : 0))
         selectable: false
         multiSelection: false
+        // The active account's row carries the marker, as a dialog table's current row (edi ADR-0017 §11).
+        currentRow: list.shownAccounts.findIndex(account => account.active)
         defaultInfoText: qsTr("No signed-in accounts")
         model: list.shownAccounts
         columnWidths: [EaStyle.Sizes.fontPixelSize * 2.5, EaStyle.Sizes.tableColumnFlex, list.signOutWidth]
@@ -165,7 +166,7 @@ Item {
             highlightsHover: false
             Accessible.description: list.detail(row.account)
 
-            // The radio circle: filled in the accent for the active account; a click connects the row's account.
+            // The radio circle: filled in the accent for the selected (active) account; a click selects the row's.
             AbstractButton {
                 id: radio
                 objectName: "assistant.switchAccount"
@@ -193,6 +194,7 @@ Item {
                         border.color: radio.checked ? EaStyle.Colors.themeAccent : !radio.enabled ? EaStyle.Colors.themeForegroundDisabled : radio.hovered ? EaStyle.Colors.themeForeground : EaStyle.Colors.themeForegroundMinor
                         Rectangle {
                             anchors.centerIn: parent
+                            anchors.alignWhenCentered: false
                             visible: radio.checked
                             width: Math.round(parent.width * 0.5)
                             height: width
@@ -202,14 +204,10 @@ Item {
                     }
                 }
                 background: null
+                // A refused switch (a running turn) leaves another account active and shows why.
                 onClicked: {
-                    if (!list.assistant)
-                        return;
-                    if (!row.account.active)
+                    if (list.assistant && !row.account.active)
                         list.assistant.switchAccount(row.account.provider, row.account.id);
-                    // A refused switch (a running turn) leaves another account active and shows why.
-                    if (list.assistant.accounts.some(entry => entry.active && entry.provider === row.account.provider && entry.id === row.account.id))
-                        list.connectRequested();
                 }
             }
             ExampleCell {
@@ -223,7 +221,7 @@ Item {
                 detail: list.detail(row.account)
                 detailName: row.account.active ? "assistant.accountCredential" : ""
                 wrapDetail: false
-                // The whole row connects its account, as the radio circle does.
+                // The whole row selects its account, as the radio circle does.
                 TapHandler {
                     enabled: radio.enabled
                     onTapped: radio.clicked()
@@ -254,8 +252,11 @@ Item {
                     }
                     EaElements.Label {
                         anchors.verticalCenter: parent.verticalCenter
-                        text: "sign-out-alt"
-                        font.family: EaStyle.Fonts.iconsFamily
+                        readonly property var resolvedIcon: EaStyle.Fonts.icon("ed:sign-out")
+                        font.family: resolvedIcon.family
+                        font.styleName: resolvedIcon.style
+                        font.pixelSize: EaStyle.Sizes.mediumIconPixelSize
+                        text: resolvedIcon.text
                         color: !signOut.enabled ? EaStyle.Colors.themeForegroundDisabled : signOut.hovered ? EaStyle.Colors.themeForegroundHovered : EaStyle.Colors.themeForeground
                         Accessible.ignored: true
                     }

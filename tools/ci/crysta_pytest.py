@@ -6,7 +6,10 @@
 CRYSTA_PYTEST_GROUP=nightly keeps the files of that group of crysta's tests/test-groups.json (its
 whole tiers, paths and slow paths) and !nightly the rest.
 CRYSTA_PYTEST_PART=k/n then keeps every n-th test file of the sorted collection, starting at the
-k-th, so the parts share no file and together hold all of it. CRYSTA_PYTEST_RECORD names a
+k-th, so the parts share no file and together hold all of it. CRYSTA_PYTEST_SHARD=k/n instead
+splits by test, balanced by the seconds in crysta's committed tests/per-pr-runtimes.tsv: the
+longest tests first, each to the shard with the least time so far, a test the table lacks counted
+as its mean, so the shards take about equal time. CRYSTA_PYTEST_RECORD names a
 file that gets one JSON line per test phase: node id, file, line, phase, outcome and seconds. It
 never holds a test's message or traceback, which can quote crysta's source (ADR-0083), only the
 class of a failure's exception.
@@ -36,7 +39,12 @@ def _elsewhere(entry: str) -> bool:
 # and such a run must not inherit this one's options, part or record, nor find edi's scripts first.
 ASKED = {
     name: os.environ.pop(name, '')
-    for name in ('CRYSTA_PYTEST_GROUP', 'CRYSTA_PYTEST_PART', 'CRYSTA_PYTEST_RECORD')
+    for name in (
+        'CRYSTA_PYTEST_GROUP',
+        'CRYSTA_PYTEST_PART',
+        'CRYSTA_PYTEST_SHARD',
+        'CRYSTA_PYTEST_RECORD',
+    )
 }
 os.environ.pop('PYTEST_ADDOPTS', None)
 if kept := os.pathsep.join(filter(_elsewhere, os.environ.pop('PYTHONPATH', '').split(os.pathsep))):
@@ -46,15 +54,44 @@ sys.path[:] = [entry for entry in sys.path if not entry or _elsewhere(entry)]
 os.environ['GITHUB_REPOSITORY'] = 'enhantica/crysta'
 
 
-def part() -> tuple[int, int] | None:
-    """The part asked for, or None for the whole collection."""
-    text = ASKED['CRYSTA_PYTEST_PART']
+def part(name: str = 'CRYSTA_PYTEST_PART') -> tuple[int, int] | None:
+    """The part or shard asked for, or None for the whole collection."""
+    text = ASKED[name]
     if not text:
         return None
     match = PART.match(text)
     if not match or int(match[1]) > int(match[2]):
-        raise pytest.UsageError(f'CRYSTA_PYTEST_PART must be k/n with 1 <= k <= n, not {text!r}')
+        raise pytest.UsageError(f'{name} must be k/n with 1 <= k <= n, not {text!r}')
     return int(match[1]), int(match[2])
+
+
+def runtimes(root: pathlib.Path) -> dict[str, float]:
+    """The seconds per test node crysta commits: `seconds<TAB>node id` lines, `#` comments."""
+    table = root / 'tests' / 'per-pr-runtimes.tsv'
+    found: dict[str, float] = {}
+    for line in table.read_text(encoding='utf-8').splitlines():
+        if not line.strip() or line.startswith('#'):
+            continue
+        seconds, _, node = line.partition('\t')
+        try:
+            found[node.strip()] = float(seconds)
+        except ValueError:
+            continue
+    return found
+
+
+def shard(nodes: list[str], k: int, n: int, seconds: dict[str, float]) -> set[str]:
+    """The nodes of shard k of n: longest first, each to the least loaded shard, ties lowest."""
+    known = [seconds[node] for node in nodes if node in seconds]
+    fallback = sum(known) / len(known) if known else 1.0
+    load = [0.0] * n
+    mine: set[str] = set()
+    for node in sorted(nodes, key=lambda node: (-seconds.get(node, fallback), node)):
+        target = min(range(n), key=lambda index: (load[index], index))
+        load[target] += seconds.get(node, fallback)
+        if target == k - 1:
+            mine.add(node)
+    return mine
 
 
 def group(root: pathlib.Path) -> tuple[list[str], bool] | None:
@@ -89,7 +126,11 @@ def pytest_collection_modifyitems(config, items) -> None:
     k, n = asked or (1, 1)
     mine = set(files[k - 1 :: n])
     kept = [item for item in items if item.nodeid.split('::', 1)[0] in mine]
-    gone = [item for item in items if item.nodeid.split('::', 1)[0] not in mine]
+    if sharded := part('CRYSTA_PYTEST_SHARD'):
+        chosen = shard([item.nodeid for item in kept], *sharded, runtimes(config.rootpath))
+        kept = [item for item in kept if item.nodeid in chosen]
+    chosen_ids = {id(item) for item in kept}
+    gone = [item for item in items if id(item) not in chosen_ids]
     if gone:
         config.hook.pytest_deselected(items=gone)
     items[:] = kept

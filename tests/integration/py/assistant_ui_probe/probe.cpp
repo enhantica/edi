@@ -696,6 +696,28 @@ int main(int argc,char** argv) {
     QGuiApplication::setApplicationName(test_application_name.isEmpty()?"assistant-"+QUuid::createUuid().toString(QUuid::WithoutBraces):test_application_name);
     edi_app::use_design_font();
     edi_app::use_fresh_settings();
+    const auto fixture_provider = qEnvironmentVariable("EDI_TEST_REPLAY_PROVIDER");
+    if (!fixture_provider.isEmpty()) {
+        if (!codex_mode || (fixture_provider != "claude" && fixture_provider != "copilot")) return 57;
+        const auto id = QStringLiteral("74a19d00-ab57-4efb-9ec0-e7e0cf80ca01");
+        const auto identity = fixture_provider == "claude" ? "offline@example.invalid" : "offline-replay";
+        const auto home = edi_app::app_local_data_location() + "/assistant/accounts/" + fixture_provider + '/' + id;
+        if (!QDir().mkpath(home) ||
+            !QFile::setPermissions(home, QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner))
+            return 56;
+        QFile login(home + "/fixture-account.txt");
+        if (!login.open(QIODevice::WriteOnly | QIODevice::NewOnly) || login.write(identity) < 0) return 55;
+        login.close();
+        const Object account{{"id", id}, {"provider", fixture_provider}, {"email", identity},
+                             {"plan", "pro"}, {"host", "github.com"}, {"home", home}};
+        const Object account_set{{"version", 1}, {"accounts", Array{account}}};
+        QSettings settings(edi_app::settings_store_path(), QSettings::IniFormat);
+        settings.setValue("Assistant/Providers/" + fixture_provider + "/accounts", encode(account_set));
+        if (fixture_provider == "copilot" && qEnvironmentVariableIsSet("EDI_TEST_COPILOT_HEADLESS_TRIAL"))
+            settings.setValue("Assistant/Providers/copilot/conversationRoute", "headless");
+        settings.sync();
+        if (settings.status() != QSettings::NoError) return 54;
+    }
     Object settings_restore_info;
     const auto settings_restore_source=qEnvironmentVariable("EDI_TEST_ASSISTANT_RESTORE_SETTINGS");
     if(!settings_restore_source.isEmpty()) {
@@ -1123,6 +1145,16 @@ int main(int argc,char** argv) {
     QObject::connect(observed->assistant(),&edi_app::AssistantViewModel::actionPointerPressed,&ui_inputs,[&]{ui_record("pointer_pressed");});
     QObject::connect(observed->assistant(),&edi_app::AssistantViewModel::actionPointerHidden,&ui_inputs,[&]{ui_record("pointer_hidden");});
     QObject::connect(observed,&edi_app::Session::projectChanged,&ui_inputs,[&]{ui_record("project_changed");});
+    int observed_fit_starts = 0;
+    QMetaObject::Connection fit_start_observation;
+    QObject::connect(observed, &edi_app::Session::projectChanged, &ui_inputs, [&] {
+        QObject::disconnect(fit_start_observation);
+        if (!observed->project()) return;
+        auto* fit = observed->project()->fit();
+        fit_start_observation = QObject::connect(fit, &edi_app::FitViewModel::runningChanged, &ui_inputs, [&, fit] {
+            if (fit->running()) ++observed_fit_starts;
+        });
+    });
     auto ui_snapshot=[&]()->Object {
         if(!observed || !window) return {{"alive",false}};
         QQmlExpression expression(qmlContext(window),window,"Session.assistant");
@@ -1270,10 +1302,10 @@ int main(int argc,char** argv) {
                 {"models",model_rows(assistant->models())},{"pending_plan",pending_plan_snapshot(assistant->pendingPlan())},
                 {"pending_question",pending_question_snapshot(assistant->pendingQuestion())},
                 {"active_job",assistant->activeJobId()},{"can_cancel",assistant->canCancel()},
-                {"project",project},{"texts",texts},{"controls",controls},
+                {"project",project},{"texts",texts},{"controls",controls},{"fit_starts",observed_fit_starts},
                 {"disclosures",disclosures},{"width",window->width()},{"height",window->height()}};
     };
-    auto close_owned_session_write=[&](bool stop_process=false) {
+    auto close_owned_session_write=[&](QPointer<edi_app::FitViewModel> interrupted_fit={}) {
         if(!observed || !window || qEnvironmentVariable("EDI_TEST_CODEX_PEER_INPUT").isEmpty())
             throw std::runtime_error("controlled write fault requires the original scripted-fixture Main owner");
         QPointer<edi_app::AssistantViewModel> vm=observed->assistant();
@@ -1282,10 +1314,16 @@ int main(int argc,char** argv) {
         const auto fixture=QFileInfo(qEnvironmentVariable("EDI_TEST_CODEX_PEER_INPUT")).canonicalPath();
         if(expected.isEmpty() || fixture.isEmpty() || QFileInfo(expected).canonicalPath()!=fixture)
             throw std::runtime_error("write fault refuses any process outside the exact owned fixture directory");
+        const auto guard=QFileInfo(edi_app::assistant_guard_executable()).canonicalFilePath();
         for(auto* candidate:vm->findChildren<edi_app::CodexAgent*>()) {
             if(candidate->parent()!=vm || candidate->outputOwnerState()!=edi_app::CodexAgent::OutputOwnerState::Live)continue;
             for(auto* process:candidate->findChildren<QProcess*>(QString(),Qt::FindDirectChildrenOnly)) {
-                if(process->state()!=QProcess::Running || QFileInfo(process->program()).canonicalFilePath()!=expected)continue;
+                if(process->state()!=QProcess::Running)continue;
+                const auto program=QFileInfo(process->program()).canonicalFilePath();
+                const bool guarded=!guard.isEmpty() && program==guard &&
+                    process->arguments().value(0)==QString::number(QCoreApplication::applicationPid()) &&
+                    process->arguments().value(1)==expected;
+                if(program!=expected && !guarded)continue;
                 if(child)throw std::runtime_error("ambiguous owned scripted runtime child");
                 child=process;agent=candidate;
             }
@@ -1299,21 +1337,29 @@ int main(int argc,char** argv) {
             if(line.startsWith("PPid:"))parent=line.mid(5).trimmed().toLongLong();
         if(parent!=QCoreApplication::applicationPid())throw std::runtime_error("actual owned child OS parent was not proved on this platform");
 #else
-        if(!stop_process)throw std::runtime_error("actual owned child OS parent was not proved on this platform");
+        if(!interrupted_fit)throw std::runtime_error("actual owned child OS parent was not proved on this platform");
 #endif
         session_fault_facts["write_child_pid"]=QString::number(pid);
         session_fault_facts["write_child_parent"]=QString::number(parent);
         session_fault_facts["script_path"]=expected;
         session_fault_facts["original_vm_child"]=true;
         QObject::disconnect(session_transport_failure_watch);
-        session_transport_failure_watch=QObject::connect(agent.data(),&edi_app::CodexAgent::failed,&session_fault_observer,[&](const QString& error){
-            session_fault_facts["actual_transport_error"]=error;
-            session_fault_facts["actual_transport_failed_signal"]=true;
-        },Qt::DirectConnection);
-        if(stop_process) {
+        session_transport_failure_watch=QObject::connect(agent.data(),&edi_app::CodexAgent::failed,
+            &session_fault_observer,[&,interrupted_fit](const QString& error){
+                session_fault_facts["actual_transport_error"]=error;
+                session_fault_facts["actual_transport_failed_signal"]=true;
+                if(interrupted_fit) {
+                    fit_fault["transport_failure"]=true;
+                    fit_fault["running_after_transport_fault"]=interrupted_fit->running();
+                }
+            },Qt::DirectConnection);
+        if(interrupted_fit) {
+#ifdef Q_OS_WIN
             child->kill();
-            fit_fault["transport_stopped"] = child->waitForFinished(3000);
-            fit_fault["transport_failure"] = session_fault_facts.value("actual_transport_failed_signal");
+#else
+            child->terminate();
+#endif
+            fit_fault["transport_stopped"]=child->waitForFinished(3000);
         } else {
             child->closeWriteChannel();
             session_fault_facts["public_close_write_channel_invoked"]=true;
@@ -1794,7 +1840,9 @@ int main(int argc,char** argv) {
                     else throw std::runtime_error("independent actual postwrite publication failure");
                 },Qt::DirectConnection);
             } else if(op=="publication_fault") {
-                result={{"hits",publication_fault_hits},{"undo_seen",publication_undo_seen}};
+                const auto* project=observed->project();
+                result={{"hits",publication_fault_hits},{"undo_seen",publication_undo_seen},
+                        {"edit_refusal_persistent",project && project->editRefusalPersistent()}};
             } else if(op=="arm_fit_boundary_fault") {
                 auto* fit=observed->project()?observed->project()->fit():nullptr;
                 if(!fit || fit->running())throw std::runtime_error("the actual idle Fit owner is required");
@@ -1811,9 +1859,8 @@ int main(int argc,char** argv) {
                         const QPointer<edi_app::FitViewModel> original(fit);
                         QTimer::singleShot(0,fit,[&,original] {
                             if(!original || !original->running())return;
-                            try {close_owned_session_write(true);}
+                            try {close_owned_session_write(original);}
                             catch(const std::exception& failure) {fit_fault["witness_error"]=QString::fromUtf8(failure.what());}
-                            fit_fault["running_after_transport_fault"]=original && original->running();
                         });
                     }
                 },Qt::DirectConnection);

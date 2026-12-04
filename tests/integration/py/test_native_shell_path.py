@@ -54,7 +54,14 @@ def test_selected_shell_refuses_invalid_environment_file_entries(tmp_path, damag
 
 def test_every_core_platform_exposes_its_actual_running_bash():
     workflow = yaml.safe_load((ROOT / '.github/workflows/ci.yml').read_text())
-    for name in ('core', 'core-macos', 'core-windows'):
+    for name in (
+        'build-linux',
+        'build-macos',
+        'build-windows',
+        'test-linux',
+        'test-macos',
+        'test-windows',
+    ):
         steps = workflow['jobs'][name]['steps']
         selected = [step for step in steps if 'native_shell.py' in step.get('run', '')]
         assert len(selected) == 1, 'Every core platform exposes its actual running bash.'

@@ -1,0 +1,286 @@
+id: '1.2'
+section: 1
+title: Your first calculated pattern
+summary: Calculate a powder pattern without data and save the project as a ZIP
+level: Beginner
+purpose:
+- simulation
+tags:
+  sampleForm:
+  - powder
+  probe:
+  - neutron
+  beamMode:
+  - constant wavelength
+minutes: 15
+prerequisites:
+- '1.1'
+before: Open a project (1.1).
+interfaces:
+- app
+- python
+- cli
+interfaces_note: App, Python and CLI. Use the Python package for `python -m edi` commands. Read saved tables or text for graphical
+  views in CLI.
+learn:
+- Read a calculated powder pattern without measured data.
+- Export and reopen a project ZIP.
+start:
+  note: 'Ready calculation example with LBCO already linked to HRPT. Downloads from the collection: pd-neut-cwl_lbco_simulation,
+    1.6 kB.'
+  cases:
+  - case: pd-neut-cwl_lbco_simulation
+    files:
+    - analysis/analysis.edi
+    - experiments/hrpt.edi
+    - project.edi
+    - structures/lbco.edi
+steps:
+- id: step-01
+  action: Open the LBCO calculation example.
+  interfaces:
+  - app
+  - python
+  - cli
+  page: experiment
+  app:
+  - platform:light
+  - theme:light
+  - home.start
+  - sideBar.tab.basic
+  - reveal:group.examples
+  - expand:group.examples
+  - reveal:examples.search
+  - fill:examples.search=pd-neut-cwl_lbco_simulation
+  - reveal:examples.open.pd-neut-cwl_lbco_simulation
+  - examples.open.pd-neut-cwl_lbco_simulation
+  - appBar.tab.experiment
+  python: 'path = edi.download_data(''pd-neut-cwl_lbco_simulation'', destination=''data'')
+
+    project = edi.Project.load(path)'
+  cli: '# Run the commands in bash, in a new empty folder, with the python that has edi installed (lesson 1.1).
+
+    python -m edi download-data pd-neut-cwl_lbco_simulation -d downloads
+
+    mv downloads/*/pd-neut-cwl_lbco_simulation sim'
+  callouts:
+  - title: Start on the Project page
+    text: This lesson follows **1.1. Open, save and find your way**. Click **Start** to begin on the Project page.
+    page: home
+    target: home.start
+    check: page:project
+  - title: Search the examples
+    text: In **Examples** on the Project page, replace any text in the search with `pd-neut-cwl_lbco_simulation`.
+    page: project
+    target: examples.search
+    check: examples-search:pd-neut-cwl_lbco_simulation
+  - title: Open the LBCO calculation example
+    text: 'Click **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI**, the row tagged **Simulation**, to open it: the LBCO structure linked
+      to an HRPT experiment, with no measured data. The example of lesson 1.1 has the same title but the tag **Fitting**.'
+    page: project
+    target: examples.open.pd-neut-cwl_lbco_simulation
+    check: example:pd-neut-cwl_lbco_simulation
+  - title: Open the Experiment page
+    text: Open the **Experiment** page.
+    page: project
+    target: appBar.tab.experiment
+    check: page:experiment
+- id: step-02
+  action: Calculate the pattern.
+  interfaces:
+  - app
+  - python
+  - cli
+  page: experiment
+  app:
+  - wait-settled
+  python: 'project.calculate()
+
+    data = project.experiments[''hrpt''].data
+
+    print(len(data.two_theta), ''points from'', data.two_theta[0], ''to'', data.two_theta[-1], ''degrees'')'
+  cli: python -m edi calc sim --report human
+  callouts:
+  - title: Find the calculated pattern
+    text: There is no Calculate button. The app calculated the pattern when the project opened, and calculates it again after
+      every change.
+    page: experiment
+    target: chart.view.main
+  explain: 'edi calculates the intensity at each point of the experiment''s 2θ grid, from 10° to 160° in steps of 0.05°: 3001
+    points.'
+- id: step-03
+  action: Inspect the calculated curve.
+  interfaces:
+  - app
+  - python
+  - cli
+  page: experiment
+  app:
+  - mainArea.tab.pattern
+  python: 'import numpy as np
+
+
+    # The chart is HTML that loads its plotting library from the internet. Open the notebook
+
+    # in Jupyter or VS Code with an internet connection to see it.
+
+    project.display.pattern(''hrpt'')
+
+    tallest = np.argmax(data.intensity_calc)
+
+    print(f''tallest point: 2θ = {data.two_theta[tallest]:.2f}°, intensity = {data.intensity_calc[tallest]:.2f}'')'
+  cli: "# No measured data: the experiment gives a 2θ grid in degrees instead of a _data loop.\ngrep '^_data_range' sim/experiments/hrpt.edi\n\
+    # The calculated curve is now in the file; find its tallest point.\nawk '/^_data_calc.intensity_calc/ {on = 1; next} on\
+    \ && $3 > max {max = $3; x = $2}\n     END {print \"tallest point: 2θ =\", x, \"intensity =\", max}' sim/experiments/hrpt.edi"
+  callouts:
+  - title: Check the empty data slot
+    text: 'In **Experiments**, the **Data file** of hrpt reads **Load data…**: the slot stays empty, as this project has no
+      measured data.'
+    page: experiment
+    target: experiments.loadData.0
+    tab: basic
+  - title: Read the calculated curve
+    text: 'So the **Pattern** view shows only the calculated curve, in red. Each peak comes from one or more reflections of
+      lbco: neutrons scattered by one family of parallel lattice planes in the crystal. The tallest peak, near 2θ = 39°, reaches
+      about 4.1×10³.'
+    page: experiment
+    target: chart.view.main
+  explain: 'The chart shows the calculated intensity against 2θ in degrees, over a flat background of 20. A tick below marks
+    each reflection of lbco. There are no measured points. The tallest point is at 2θ = 38.95°, about 4134: the grid point
+    nearest the top of the peak.'
+- id: step-04
+  action: Identify a reflection on the curve.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: 'refln = project.experiments[''hrpt''].refln
+
+    # The reflection nearest the tallest point of the curve.
+
+    nearest = np.argmin(np.abs(np.asarray(refln.two_theta) - data.two_theta[tallest]))
+
+    h, k, l = refln.index_h[nearest], refln.index_k[nearest], refln.index_l[nearest]
+
+    two_theta = refln.two_theta[nearest]
+
+    print(f''Reflection ({h} {k} {l}) at 2θ = {two_theta:.2f}°'')
+
+    project.display.pattern(''hrpt'', x_min=two_theta - 2, x_max=two_theta + 2)'
+  cli: "python -m edi report sim\n\n# The report's Reflections table: each reflection's h k l and its 2θ.\n# The row at 2θ\
+    \ = 38.958, nearest the tallest point, is (1 1 1).\npython - <<'EOF'\nimport re\nhtml = open('sim/reports/pd-neut-cwl_lbco_simulation.html',\
+    \ encoding='utf-8').read()\ntable = html[html.index('<h4>Reflections</h4>'):]\nfor row in re.findall(r'<tr>(.*?)</tr>',\
+    \ table)[:6]:\n    cells = re.findall(r'<t[hd][^>]*>(.*?)</t[hd]>', row)\n    print('  '.join(re.sub(r'<[^>]+>', '', cell)\
+    \ for cell in cells))\nEOF"
+  callouts:
+  - title: Find the reflection under the tallest peak
+    text: 'The strip under the chart has one tick per reflection of lbco. Point at the tick under the tallest peak, near 2θ
+      = 39°: a box shows its Miller indices, (1 1 1), the three numbers that name its family of lattice planes.'
+    page: experiment
+    target: chart.view.bragg
+    reads:
+    - chart.view.main
+  explain: 'The reflection under the tallest peak is (1 1 1) at 2θ = 38.96°. It is not the one with the largest F², (2 0 0)
+    at 45.29°: a peak''s height also depends on how many symmetry-equivalent reflections fall on it and on its angle.'
+- id: step-05
+  action: Export the project as a ZIP.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: 'import zipfile
+
+
+    project.export_zip(''lbco_simulation.zip'')
+
+    print(zipfile.ZipFile(''lbco_simulation.zip'').namelist())'
+  cli: 'python -m edi export sim -o lbco_simulation.zip
+
+    unzip -Z1 lbco_simulation.zip'
+  callouts:
+  - title: Open the Project page
+    text: Open the **Project** page.
+    page: experiment
+    target: appBar.tab.project
+    check: page:project
+  - title: Open the Save project as menu
+    text: Click **Save project as**. The button opens a menu.
+    page: project
+    target: project.saveAs
+    tab: basic
+    check: menu:project.saveAs.zip
+  - title: Save as a project ZIP
+    text: Choose **As project zip…**.
+    page: project
+    target: project.saveAs.zip
+    tab: basic
+    check: menu-closed:project.saveAs.zip
+  - title: Name the file lbco_simulation.zip
+    text: In the file dialog that opens, save the file as `lbco_simulation.zip`. If a `lbco_simulation.zip` from an earlier
+      run is there, choose another folder or replace the old file.
+    page: project
+    tab: basic
+    check: saved-as:lbco_simulation.zip
+  - title: Check the new location
+    text: '**Location** now ends in **lbco_simulation.zip**: the project lives in that file, and **Save** writes to it.'
+    page: project
+    target: project.location
+  explain: 'The ZIP holds the project''s four files: project.edi, the structure, the experiment and the analysis.'
+- id: step-06
+  action: Reopen the ZIP.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: 'project = edi.Project.load(''lbco_simulation.zip'')
+
+    project.calculate()
+
+    data = project.experiments[''hrpt''].data
+
+    project.display.pattern(''hrpt'')
+
+    tallest = np.argmax(data.intensity_calc)
+
+    print(f''tallest point: 2θ = {data.two_theta[tallest]:.2f}°, intensity = {data.intensity_calc[tallest]:.2f}'')'
+  cli: "# edi opens the zip and calculates it again; --output keeps the result in a folder.\npython -m edi calc lbco_simulation.zip\
+    \ --output reopened\nawk '/^_data_calc.intensity_calc/ {on = 1; next} on && $3 > max {max = $3; x = $2}\n     END {print\
+    \ \"tallest point: 2θ =\", x, \"intensity =\", max}' reopened/experiments/hrpt.edi"
+  callouts:
+  - title: Open the Load project menu
+    text: Click **Load project**. The button opens a menu.
+    page: project
+    target: project.load
+    tab: basic
+    check: menu:project.load.zip
+  - title: Open a project ZIP
+    text: Choose **Open project zip…**.
+    page: project
+    target: project.load.zip
+    tab: basic
+    check: menu-closed:project.load.zip
+  - title: Open lbco_simulation.zip
+    text: In the file dialog that opens, pick **lbco_simulation.zip** and open it. **Location** reads the same file as before.
+    page: project
+    check: opened:lbco_simulation.zip
+  - title: Open the Experiment page
+    text: Open the **Experiment** page.
+    page: project
+    target: appBar.tab.experiment
+    check: page:experiment
+  - title: Compare the reopened pattern
+    text: 'The reopened project shows the same calculated curve: the tallest peak, (1 1 1) near 2θ = 39°, reaches about 4.1×10³.
+      Next: lesson **1.3. The project file** in **Home › Tutorials**.'
+    page: experiment
+    target: chart.view.main
+  explain: 'edi reads the project from the ZIP and calculates it again. The tallest point is the same as in step 3: 2θ = 38.95°,
+    about 4134.'
+results:
+- The calculated pattern has 3001 points, from 2θ = 10° to 160°. Its tallest point is at 2θ = 38.95°, intensity 4134.25, under
+  the reflection (1 1 1) at 38.96°.
+- The project reopened from `lbco_simulation.zip` gives the same tallest point.
+- Accept 2θ within ±0.01° and intensities within ±0.01 of the values above; the point counts match exactly.
+data:
+- Catalogue project `pd-neut-cwl_lbco_simulation` → `projects/pd-neut-cwl_lbco_simulation.zip`, 1.6 kB. [Published collection
+  index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+next: '1.3'

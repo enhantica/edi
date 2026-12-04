@@ -1,0 +1,477 @@
+id: '6.5'
+section: 6
+title: Sequential fits
+summary: Fit a scan template, run sequential fits and read the evolution
+level: Advanced
+purpose:
+- refinement
+tags:
+  fittingMode:
+  - sequential
+  sampleForm:
+  - powder
+  probe:
+  - xray
+  beamMode:
+  - constant wavelength
+minutes: 25
+prerequisites:
+- '3.3'
+- '3.4'
+before: Run a powder fit and read fitted quantities (3.3–3.4).
+interfaces:
+- app
+- python
+- cli
+interfaces_note: App, Python and CLI. Use the Python package for `python -m edi` commands. Read saved tables or text for graphical
+  views in CLI.
+learn:
+- Fit a scan template.
+- Run sequential fits.
+- Read a parameter's evolution.
+start:
+  note: Use the LATP catalogue start and its scan asset.
+  cases:
+  - case: pd-xray-cwl_latp-bm01_scan
+    files:
+    - analysis/analysis.edi
+    - experiments/bm01.edi
+    - experiments/bm01_scan/latp_{240..312}.dat (73 consecutive files)
+    - project.edi
+    - structures/alpo4_c2221.edi
+    - structures/alpo4_p63mc.edi
+    - structures/latp.edi
+steps:
+- id: step-01
+  action: Open the supplied LATP case.
+  python: 'import csv
+
+    from pathlib import Path
+
+
+    path = edi.download_data(''pd-xray-cwl_latp-bm01_scan'', destination=''data'')
+
+    project = edi.Project.load(path)
+
+    print(project.metadata.title)
+
+    print(project.structures.names, project.experiments.names)'
+  cli: '# Run the commands in bash, in a new empty folder, with the python that has edi installed (lesson 1.1).
+
+    python -m edi download-data pd-xray-cwl_latp-bm01_scan -d downloads
+
+    mv downloads/*/pd-xray-cwl_latp-bm01_scan latp
+
+    grep ''_metadata.title'' latp/project.edi
+
+    ls latp/structures latp/experiments'
+  interfaces:
+  - app
+  - python
+  - cli
+  page: project
+  app:
+  - platform:light
+  - theme:light
+  - home.start
+  - sideBar.tab.basic
+  - reveal:group.examples
+  - expand:group.examples
+  - reveal:examples.search
+  - fill:examples.search=pd-xray-cwl_latp-bm01_scan
+  - reveal:examples.open.pd-xray-cwl_latp-bm01_scan
+  - examples.open.pd-xray-cwl_latp-bm01_scan
+  callouts:
+  - title: Begin on the Project page
+    text: Click **Start** to begin on the Project page. This lesson builds on lessons 3.3 and 3.4.
+    page: home
+    target: home.start
+    check: page:project
+  - title: Search the examples
+    text: In **Examples** on the Project page, replace any text in the search with **pd-xray-cwl_latp-bm01_scan**.
+    page: project
+    target: examples.search
+    check: examples-search:pd-xray-cwl_latp-bm01_scan
+  - title: Open the LATP example
+    text: 'Click **LATP [R-3c] / AlPO₄ [C222₁] / AlPO₄ [P6₃mc] · BM01 @ ESRF** to open it: one template pattern and a scan
+      of 73 files.'
+    page: project
+    target: examples.open.pd-xray-cwl_latp-bm01_scan
+    check: example:pd-xray-cwl_latp-bm01_scan
+- id: step-02
+  action: Load the supplied scan folder.
+  explain: 'The example comes with its scan loaded, so this step shows where the scan is declared: a folder and a file pattern.'
+  python: '# The scan comes loaded: 73 files in experiments/bm01_scan, read by this pattern
+
+    scan = project.analysis.sequential_fit
+
+    files = sorted(Path(project.location, scan.data_dir).glob(scan.file_pattern))
+
+    print(scan.data_dir, scan.file_pattern, len(files), ''files'')'
+  cli: '# the scan comes loaded: 73 files in experiments/bm01_scan, read by the file pattern
+
+    ls latp/experiments/bm01_scan | wc -l
+
+    grep ''^_sequential_fit.data_dir\|^_sequential_fit.file_pattern'' latp/analysis/analysis.edi'
+  interfaces:
+  - app
+  - python
+  - cli
+  callouts:
+  - title: Open the Analysis page
+    text: Open the **Analysis** page.
+    page: project
+    target: appBar.tab.analysis
+    check: page:analysis
+  - title: Find the scan selector
+    text: 'The example comes with its scan loaded: the selector above the chart picks one of its 73 files. For your own scan,
+      open **Load** and choose **Folder as a series…** in **Experiments** on the Experiment page.'
+    page: analysis
+    target: mainArea.blocks.box
+- id: step-03
+  action: Select the template dataset.
+  explain: The template is `latp_312.dat`, the last file by name. The scan runs in reverse, from `latp_312.dat` down to `latp_240.dat`.
+  python: '# The template is latp_312.dat; reverse True fits the files from 312 down to 240
+
+    print(''template'', project.analysis.template_file, ''reverse'', scan.reverse)'
+  cli: '# the template is latp_312.dat; reverse true fits the files from 312 down to 240
+
+    grep ''_sequential_fit.template_file\|_sequential_fit.reverse'' latp/analysis/analysis.edi'
+  interfaces:
+  - app
+  - python
+  - cli
+  callouts:
+  - title: Find the template
+    text: 'The first file, **latp_312.dat**, carries the **Start** mark in the selector: it is the template, whose fitted
+      values the scan starts from. The **Start** column of the **Experiments** table on the Experiment page moves the mark.'
+    page: analysis
+    target: mainArea.blocks
+- id: step-04
+  action: Fit the template.
+  python: '# Fit the template alone: set the mode to single
+
+    project.analysis.fitting_mode = ''single''
+
+    template = project.analysis.fit()
+
+    # The results view is HTML that loads a library from the internet. Open the notebook
+
+    # in Jupyter or VS Code with an internet connection to see it.
+
+    project.display.fit.results()
+
+    # The fitted range is 3.8° to 62.3°: outside it are the excluded regions
+
+    data = project.experiments[''bm01''].data
+
+    fitted = [i for i, x in enumerate(data.two_theta) if 3.8 < x < 62.3]
+
+    print(len(data.two_theta), ''points loaded,'', len(fitted), ''fitted'')
+
+    # The s.u. are tiny next to the intensity: here at the tallest peak
+
+    tallest = max(fitted, key=lambda i: data.intensity_meas[i])
+
+    print(''2θ'', data.two_theta[tallest], ''intensity'', data.intensity_meas[tallest], ''s.u.'', data.intensity_meas_su[tallest])
+
+    # The reduced χ² is huge because the s.u. are tiny; Rwp, about 4.5 %, stays the same
+
+    # if every s.u. is multiplied by one factor
+
+    print(''reduced χ²'', f''{template.reduced_chi_square:.3g}'', ''Rwp'', round(template.rwp * 100, 2), ''%'')
+
+    # Rp does not use the s.u.: about 3.9 %
+
+    misfit = [abs(data.intensity_meas[i] - data.intensity_calc[i]) for i in fitted]
+
+    print(''Rp'', round(100 * sum(misfit) / sum(data.intensity_meas[i] for i in fitted), 2), ''%'')
+
+    # The largest misfit, about 1.0e8, is on the tallest peak near 11.07°
+
+    worst = fitted[misfit.index(max(misfit))]
+
+    print(''largest misfit'', f''{max(misfit):.3g}'', ''at 2θ'', data.two_theta[worst])
+
+    # Save the fitted template, as the command line does: the scan starts from the saved values
+
+    project.save_as(''latp'')'
+  cli: '# fit the template alone: set the mode to single
+
+    perl -pi -e ''s/^_fitting_mode\.type sequential$/_fitting_mode.type single/'' latp/analysis/analysis.edi
+
+    python -m edi fit latp
+
+    # columns: experiment, points fitted, Rwp as a fraction, χ², Rp, Rexp, ...: 3114 points;
+
+    # Rwp, about 0.045 (4.5 %), weighs by the s.u., but one factor on every s.u. cancels in it;
+
+    # Rp, about 0.039 (3.9 %), does not use them; χ² is huge because the s.u. are tiny
+
+    sed -n ''/^_fit_result_bank.experiment_id/,/^$/p'' latp/analysis/analysis.edi | grep ''^bm01 ''
+
+    # the tallest peak: 2θ, point, d in Å, measured, its s.u., calculated, ...: the s.u. is tiny
+
+    awk ''/^_pd_calc.component/ {on=1; next} on && NF > 6 && $1 > 3.8 && $1 < 62.3'' latp/experiments/bm01.edi | sort -g -k4
+    | tail -1
+
+    # the largest misfit |measured - calculated| in the fitted range: about 1.0e8 near 11.07 degrees
+
+    awk ''/^_pd_calc.component/ {on=1; next} on && NF > 6 && $1 > 3.8 && $1 < 62.3 {d = $4 - $6; if (d < 0) d = -d; if (d
+    > m) {m = d; x = $1}} END {print "largest misfit", m, "at", x}'' latp/experiments/bm01.edi'
+  interfaces:
+  - app
+  - python
+  - cli
+  callouts:
+  - title: Choose the single-experiment mode
+    text: 'In **Fitting mode** on the **Extra** tab, choose **Single experiment** as the **Mode**: the template alone is fitted.'
+    page: analysis
+    target: fittingMode.type
+    check: fitting-mode:single
+    tab: extras
+  - title: Run the fit
+    text: Press **Fit** in the status bar.
+    page: analysis
+    target: statusBar.fit.button
+    check: fit-done
+  - title: Read the template fit
+    text: 'The fit results open. Find **Success** in **Overall status** and the reduced χ², about 1.42×10⁸, the same as before:
+      the template comes fitted, so one iteration ends the fit.'
+    page: analysis
+    target: fit.results.list
+  - title: Judge the template fit
+    text: 'In the **bm01** row, **Rexp**, the best Rwp the uncertainties allow, is about 4×10⁻⁴ %: the uncertainties are tiny,
+      so the reduced χ² is huge even for a close fit. Judge the fit by **Rwp**, the weighted misfit, about 4.5 %, which one
+      common factor on every uncertainty leaves unchanged, and by **Rp**, about 3.9 %.'
+    page: analysis
+    target: fit.results.agreement
+  - title: Close the fit results
+    text: Close the results with **OK** at the bottom of the dialog.
+    page: analysis
+    target: fit.results.ok
+    check: results-closed
+  explain: 'The template fits 3114 of the 3163 points it loads: the others are in the excluded regions, 0° to 3.8° and 62.3°
+    to 180°. The s.u. in these files are tiny, about 1.8×10³ on an intensity near 10⁹. The reduced χ², about 1.42×10⁸, compares
+    the misfit with the s.u.: the typical misfit is about 1.2×10⁴ times the s.u., the square root of 1.42×10⁸. It grows as
+    the s.u. shrink, so here it says that the s.u. are much smaller than the misfit, not how good the model is. Rwp, about
+    4.5 %, also weighs each point by its s.u., but one common factor on every s.u. cancels in its ratio: it depends only on
+    how the s.u. compare from point to point. Rp, about 3.9 %, does not use the s.u.: it is the sum of |measured − calculated|
+    over the sum of measured. Judge the fit by Rwp and Rp together with the residual, whose largest value, about 1.0×10⁸,
+    is on the tallest peak near 11.07°.'
+- id: step-05
+  action: Select the series fitting mode.
+  python: '# Each file in turn, starting from the template: set the mode back to sequential
+
+    project.analysis.fitting_mode = ''sequential''
+
+    print(project.analysis.fitting_mode)'
+  cli: '# each file in turn, starting from the template: set the mode back to sequential
+
+    perl -pi -e ''s/^_fitting_mode\.type single$/_fitting_mode.type sequential/'' latp/analysis/analysis.edi
+
+    grep ''^_fitting_mode.type'' latp/analysis/analysis.edi'
+  interfaces:
+  - app
+  - python
+  - cli
+  callouts:
+  - title: Choose the sequential mode
+    text: 'Choose **Sequential: each from the previous** as the **Mode**: each file is fitted in turn, starting from the template.'
+    page: analysis
+    target: fittingMode.type
+    check: fitting-mode:sequential
+    tab: extras
+  explain: '**Mode** has three choices for a scan. **Independent: each from the same start** fits every file from the template''s
+    values. **Sequential: each from the previous** starts each file from the fit of the file before it. **Joint: all patterns
+    as one fit** fits all the files together as one fit. This lesson uses the sequential mode, which follows a slow change
+    through the scan.'
+- id: step-06
+  action: Run the scan.
+  explain: All 73 fits converge and give one result row each, so the scan covers every file. That says nothing about how well
+    the model fits. As for the template, the reduced χ² is huge because the s.u. are tiny. Read Rwp, between about 2.8 % and
+    4.7 %, and Rp, between about 2.5 % and 4.0 %, which does not use the s.u. Each file also has 195 points with intensity
+    −1 and s.u. 0, 14235 in all. They mark angles with no data, all below 3.7°, inside the excluded region; the scan skips
+    them and lists them in `analysis/scan-notes.csv`.
+  python: 'project.analysis.fit()
+
+    rows = list(csv.DictReader(open(Path(project.location, ''analysis/results.csv''), encoding=''utf-8'')))
+
+    rwp = [float(row[''fit_result.r_wp'']) * 100 for row in rows]
+
+    print(len(rows), ''files,'', sum(row[''fit_result.success''] == ''True'' for row in rows), ''converged'')
+
+    print(f''Rwp range {min(rwp):.1f} % to {max(rwp):.1f} %'')
+
+    # Rp does not use the s.u.; read it with Rwp for the fit quality of the scan
+
+    rp = [float(row[''fit_result.r_p'']) * 100 for row in rows]
+
+    print(f''Rp range {min(rp):.1f} % to {max(rp):.1f} %'')
+
+    # The points with a negative intensity the scan skipped, file by file
+
+    notes = list(csv.DictReader(open(Path(project.location, ''analysis/scan-notes.csv''), encoding=''utf-8'')))
+
+    print(sum(int(note[''negative_points'']) for note in notes), ''points with a negative intensity skipped'')'
+  cli: 'python -m edi fit latp
+
+    # Rwp and Rp ranges over the scan, from the results table: Rp does not use the s.u.
+
+    python - <<''PY''
+
+    import csv
+
+    rows = list(csv.DictReader(open(''latp/analysis/results.csv'')))
+
+    rwp = [float(r[''fit_result.r_wp'']) * 100 for r in rows]
+
+    print(f''{len(rows)} files, {sum(r["fit_result.success"] == "True" for r in rows)} converged'')
+
+    print(f''Rwp range {min(rwp):.1f} % to {max(rwp):.1f} %'')
+
+    rp = [float(r[''fit_result.r_p'']) * 100 for r in rows]
+
+    print(f''Rp range {min(rp):.1f} % to {max(rp):.1f} %'')
+
+    PY
+
+    # the points with a negative intensity the scan skipped: 195 in each file
+
+    head -3 latp/analysis/scan-notes.csv'
+  interfaces:
+  - app
+  - python
+  - cli
+  callouts:
+  - title: Run the scan
+    text: Press **Fit** in the status bar.
+    page: analysis
+    target: statusBar.fit.button
+    check: fit-done
+  - title: Read the scan results
+    text: 'The scan results open. **Files fitted** reads 73/73, **Converged** 73 and **Failed** 0: every file''s fit ended
+      normally. Converged does not mean the model fits. Read **Rwp range**, about 2.8 % to 4.7 %, and **Rp range**, about
+      2.5 % to 4.0 %, for the fit quality. The reduced χ² range is huge because the uncertainties are tiny, as for the template.'
+    page: analysis
+    target: fit.results.list
+  - title: Close the fit results
+    text: Close the results with **OK** at the bottom of the dialog.
+    page: analysis
+    target: fit.results.ok
+    check: results-closed
+- id: step-07
+  action: Select a parameter in Evolution.
+  explain: 'This step prints a sample of the evolution: the cell length a of `alpo4_c2221`, in Å, at the first three and the
+    last three files. The Evolution view and `results.csv` hold all 73 values.'
+  python: "# results.csv has one column per fitted parameter: the Evolution chart plots one\nprint([name for name in rows[0]\
+    \ if name.endswith('cell.length_a')])\n# alpo4_c2221.cell.length_a in Å, with its s.u., at the first and last three files\n\
+    for row in rows[:3] + rows[-3:]:\n    print(row['file_path'], row['alpo4_c2221.cell.length_a'], row['alpo4_c2221.cell.length_a.uncertainty'])\n\
+    project.display.fit.series()"
+  cli: "# results.csv has one column per fitted parameter: the Evolution chart plots one\nhead -1 latp/analysis/results.csv\
+    \ | tr ',' '\\n' | grep 'cell.length_a$'\n# a sample: alpo4_c2221.cell.length_a in Å, with its s.u., at the first and\
+    \ last three files\npython - <<'PY'\nimport csv\nrows = list(csv.DictReader(open('latp/analysis/results.csv')))\nfor r\
+    \ in rows[:3] + rows[-3:]:\n    print(r['file_path'], r['alpo4_c2221.cell.length_a'], r['alpo4_c2221.cell.length_a.uncertainty'])\n\
+    PY"
+  interfaces:
+  - app
+  - python
+  - cli
+  callouts:
+  - title: Open the Evolution view
+    text: Open the **Evolution** view.
+    page: analysis
+    target: mainArea.tab.evolution
+    check: open:mainArea.tab.evolution
+  - title: Read the parameter selector
+    text: The selector above the chart names the parameter shown, here **alpo4_c2221.cell.length_a**. The chart shows its
+      value at each file of the scan. The selector lists every parameter the scan fitted, for example **latp.cell.length_a**.
+    page: analysis
+    target: evolution.parameters
+- id: step-08
+  action: Check the scan coverage.
+  explain: 'This step proves the coverage: one result row for each of the 73 files, each one converged.'
+  python: '# One row per file: 73 rows, every one converged; the first and the last file
+
+    print(len(rows), ''rows'')
+
+    print(rows[0][''file_path''], rows[0][''fit_result.success''])
+
+    print(rows[-1][''file_path''], rows[-1][''fit_result.success''])'
+  cli: '# one row per file: 73 rows, every one converged; the first and the last file
+
+    tail -n +2 latp/analysis/results.csv | wc -l
+
+    tail -n +2 latp/analysis/results.csv | cut -d, -f3 | sort | uniq -c
+
+    sed -n ''2p;$p'' latp/analysis/results.csv | cut -d, -f1-3'
+  interfaces:
+  - app
+  - python
+  - cli
+  callouts:
+  - title: Check the scan coverage
+    text: 'One point per file: all 73 files of the scan were fitted. A file whose fit failed would leave a gap here; the status
+      bar also counts the converged and failed files.'
+    page: analysis
+    target: evolution.view
+- id: step-09
+  action: Save the project.
+  python: '# Save the project with its scan results as a new folder named latp_scan
+
+    project.save_as(''latp_scan'')
+
+    print(sorted(p.name for p in Path(''latp_scan/analysis'').iterdir()))'
+  cli: '# a project is a folder: save it as a new folder named latp_scan, scan results included
+
+    cp -r latp latp_scan
+
+    ls latp_scan latp_scan/analysis'
+  interfaces:
+  - app
+  - python
+  - cli
+  callouts:
+  - title: Open the Project page
+    text: Open the **Project** page.
+    page: analysis
+    target: appBar.tab.project
+    check: page:project
+  - title: Open the Save project as menu
+    text: Click **Save project as**.
+    page: project
+    target: project.saveAs
+    tab: basic
+    check: menu:project.saveAs.folder
+  - title: Save as a project folder
+    text: Choose **As project folder…**.
+    page: project
+    target: project.saveAs.folder
+    tab: basic
+    check: menu-closed:project.saveAs.folder
+  - title: Save the project as latp_scan
+    text: In the file dialog that opens, save the project with its scan results as a new folder named `latp_scan`. If a `latp_scan`
+      folder is there from an earlier run, go to another folder first and save it there, still named `latp_scan`, so the earlier
+      results stay as they are.
+    page: project
+    tab: basic
+    check: saved-as:latp_scan
+  - title: Check the location
+    text: '**Location** now ends in `latp_scan`: the open project is that folder on disk, with its scan results. The status
+      bar then reads **Outdated** although no parameter changed; the counts beside it, 73/73 and 73 converged, are still those
+      of this scan. Next: lesson 6.6, Series of joint fits.'
+    page: project
+    target: project.location
+    tab: basic
+results:
+- Check the scan's coverage and its fit quality separately.
+- 'Coverage: the saved `latp_scan/analysis/results.csv` has 73 result rows. Line 2 records `experiments/bm01_scan/latp_312.dat`
+  and line 74 `experiments/bm01_scan/latp_240.dat`, both with success True.'
+- 'Fit quality: Rwp from about 2.8 % to 4.7 % and Rp from about 2.5 % to 4.0 % over the scan, the `fit_result.r_wp` and `fit_result.r_p`
+  columns, with the template''s largest misfit on the tallest peak near 11.07°. The reduced χ² is about 10⁷ to 10⁸ because
+  the uncertainties in these files are tiny: it says that they are much smaller than the misfit, not how good the model is.'
+- Each file has 195 points with intensity −1 and no s.u., 14235 in all, which the scan skips and lists in `latp_scan/analysis/scan-notes.csv`.
+data:
+- Catalogue project `pd-xray-cwl_latp-bm01_scan` → `projects/pd-xray-cwl_latp-bm01_scan.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+- Catalogue input `pd-xray-cwl_latp-bm01_scan-scan` → `data/pd-xray-cwl_latp-bm01_scan-scan.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+next: '6.6'

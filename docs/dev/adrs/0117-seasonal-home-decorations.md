@@ -19,16 +19,18 @@ without a separate code path per holiday.
    `Intl` time zone on the web. Outside every range, and when the day cannot be read, everything is as the rest of
    the year.
 2. **A season names one effect per surface, and each surface resolves its own.** A season names its intro, its Home
-   ambience and its idle decoration separately. The intro, Home, the public website's logo and the browser's loading
-   logo each map a name to a local component and ignore names they do not know. A new season adds its range and the
+   ambience and its idle decoration separately. The intro, Home, the public website and the browser's loading logo
+   each map a name to a local component and ignore names they do not know. A new season adds its range and the
    effects it uses.
 3. **The intro picks its version once, when it starts.** Preferences' Intro animation, Skip and Disable apply to the
    seasonal intro as to the standard one. When Skip or Disable reveals Home, Home shows its seasonal decoration at
-   once.
+   once. On the web, a resize invalidates the wordmark position while the intro is gliding or fading. The page
+   holds the current frame, aligns to Home's newly reported position and resumes the fade from its current opacity.
 4. **Effects run only while Home is shown.** Home reads the season when it is shown and again at each minute
-   boundary while it stays shown. Its ambience waits for the intro to finish. Ambience, idle decoration and the
-   season clock stop when another page is selected or the window is minimized, and keep running in a visible
-   window without focus. Demo and test runs, whose images stay still, show none of them, and neither does the
+   boundary while it stays shown. Its ambience waits for the intro to finish. Ambience and the season clock stop
+   when another page is selected or the window is minimized, and keep running in a visible window without focus.
+   A decoration stays with the wordmark as Home slides away. The outgoing page keeps its Home-specific vertical
+   position even when the workflow status bar appears. Demo and test runs normally show none of the effects, and neither does the
    browser app in an automated browser, with `?intro=0` or for a reader who asks for reduced motion (the start page's
    rule for its intro).
 
@@ -46,7 +48,11 @@ December 1 through 31 is the first season.
   flexes on the spin's own clock: the brim follows the logo's rim and the fur compresses at the tip, then returns.
   About shows the same wordmark without the hat.
 - **Website and browser.** The website's header and menu logos and the browser's loading logo show the resting hat,
-  still, on the same calendar; the running browser app then uses Home's idle animation.
+  still, on the same calendar; the running browser app then uses Home's idle animation. The website loads the season
+  scripts in the page head and puts the hat on as each logo is parsed, so no page shows the plain logo first. Every
+  page but the home page, which has its own animation, shows High Flakes in the header band above the full-width
+  rule: a canvas over the band that takes no space or clicks, draws at 24 frames a second while the page is shown,
+  and stays off when the reader asks for reduced motion.
 
 The intro's last frame, Home's resting hat and the web logos share one pose and contact shadow. Qt Quick draws the
 hat with its antialiased curve renderer where available, so its edges stay smooth on high-density displays.

@@ -1,0 +1,168 @@
+{
+  "pages": [
+    {
+      "page": "project",
+      "steps": [
+        {
+          "title": "Begin on the Project page",
+          "text": "Click **Start** to begin on the Project page. This lesson builds on lessons 3.3 and 3.4.",
+          "page": "home",
+          "target": "home.start",
+          "check": "page:project"
+        },
+        {
+          "title": "Search the examples",
+          "text": "In **Examples** on the Project page, replace any text in the search with **pd-xray-cwl_latp-bm01_scan**.",
+          "page": "project",
+          "target": "examples.search",
+          "check": "examples-search:pd-xray-cwl_latp-bm01_scan"
+        },
+        {
+          "title": "Open the LATP example",
+          "text": "Click **LATP [R-3c] / AlPO₄ [C222₁] / AlPO₄ [P6₃mc] · BM01 @ ESRF** to open it: one template pattern and a scan of 73 files.",
+          "page": "project",
+          "target": "examples.open.pd-xray-cwl_latp-bm01_scan",
+          "check": "example:pd-xray-cwl_latp-bm01_scan"
+        },
+        {
+          "title": "Open the Analysis page",
+          "text": "Open the **Analysis** page.",
+          "page": "project",
+          "target": "appBar.tab.analysis",
+          "check": "page:analysis"
+        },
+        {
+          "title": "Find the scan selector",
+          "text": "The example comes with its scan loaded: the selector above the chart picks one of its 73 files. For your own scan, open **Load** and choose **Folder as a series…** in **Experiments** on the Experiment page.",
+          "page": "analysis",
+          "target": "mainArea.blocks.box"
+        },
+        {
+          "title": "Find the template",
+          "text": "The first file, **latp_312.dat**, carries the **Start** mark in the selector: it is the template, whose fitted values the scan starts from. The **Start** column of the **Experiments** table on the Experiment page moves the mark.",
+          "page": "analysis",
+          "target": "mainArea.blocks"
+        },
+        {
+          "title": "Choose the single-experiment mode",
+          "text": "In **Fitting mode** on the **Extra** tab, choose **Single experiment** as the **Mode**: the template alone is fitted.",
+          "page": "analysis",
+          "target": "fittingMode.type",
+          "check": "fitting-mode:single",
+          "tab": "extras"
+        },
+        {
+          "title": "Run the fit",
+          "text": "Press **Fit** in the status bar.",
+          "page": "analysis",
+          "target": "statusBar.fit.button",
+          "check": "fit-done"
+        },
+        {
+          "title": "Read the template fit",
+          "text": "The fit results open. Find **Success** in **Overall status** and the reduced χ², about 1.42×10⁸, the same as before: the template comes fitted, so one iteration ends the fit.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Judge the template fit",
+          "text": "In the **bm01** row, **Rexp**, the best Rwp the uncertainties allow, is about 4×10⁻⁴ %: the uncertainties are tiny, so the reduced χ² is huge even for a close fit. Judge the fit by **Rwp**, the weighted misfit, about 4.5 %, which one common factor on every uncertainty leaves unchanged, and by **Rp**, about 3.9 %.",
+          "page": "analysis",
+          "target": "fit.results.agreement"
+        },
+        {
+          "title": "Close the fit results",
+          "text": "Close the results with **OK** at the bottom of the dialog.",
+          "page": "analysis",
+          "target": "fit.results.ok",
+          "check": "results-closed"
+        },
+        {
+          "title": "Choose the sequential mode",
+          "text": "Choose **Sequential: each from the previous** as the **Mode**: each file is fitted in turn, starting from the template.",
+          "page": "analysis",
+          "target": "fittingMode.type",
+          "check": "fitting-mode:sequential",
+          "tab": "extras"
+        },
+        {
+          "title": "Run the scan",
+          "text": "Press **Fit** in the status bar.",
+          "page": "analysis",
+          "target": "statusBar.fit.button",
+          "check": "fit-done"
+        },
+        {
+          "title": "Read the scan results",
+          "text": "The scan results open. **Files fitted** reads 73/73, **Converged** 73 and **Failed** 0: every file's fit ended normally. Converged does not mean the model fits. Read **Rwp range**, about 2.8 % to 4.7 %, and **Rp range**, about 2.5 % to 4.0 %, for the fit quality. The reduced χ² range is huge because the uncertainties are tiny, as for the template.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the fit results",
+          "text": "Close the results with **OK** at the bottom of the dialog.",
+          "page": "analysis",
+          "target": "fit.results.ok",
+          "check": "results-closed"
+        },
+        {
+          "title": "Open the Evolution view",
+          "text": "Open the **Evolution** view.",
+          "page": "analysis",
+          "target": "mainArea.tab.evolution",
+          "check": "open:mainArea.tab.evolution"
+        },
+        {
+          "title": "Read the parameter selector",
+          "text": "The selector above the chart names the parameter shown, here **alpo4_c2221.cell.length_a**. The chart shows its value at each file of the scan. The selector lists every parameter the scan fitted, for example **latp.cell.length_a**.",
+          "page": "analysis",
+          "target": "evolution.parameters"
+        },
+        {
+          "title": "Check the scan coverage",
+          "text": "One point per file: all 73 files of the scan were fitted. A file whose fit failed would leave a gap here; the status bar also counts the converged and failed files.",
+          "page": "analysis",
+          "target": "evolution.view"
+        },
+        {
+          "title": "Open the Project page",
+          "text": "Open the **Project** page.",
+          "page": "analysis",
+          "target": "appBar.tab.project",
+          "check": "page:project"
+        },
+        {
+          "title": "Open the Save project as menu",
+          "text": "Click **Save project as**.",
+          "page": "project",
+          "target": "project.saveAs",
+          "tab": "basic",
+          "check": "menu:project.saveAs.folder"
+        },
+        {
+          "title": "Save as a project folder",
+          "text": "Choose **As project folder…**.",
+          "page": "project",
+          "target": "project.saveAs.folder",
+          "tab": "basic",
+          "check": "menu-closed:project.saveAs.folder"
+        },
+        {
+          "title": "Save the project as latp_scan",
+          "text": "In the file dialog that opens, save the project with its scan results as a new folder named `latp_scan`. If a `latp_scan` folder is there from an earlier run, go to another folder first and save it there, still named `latp_scan`, so the earlier results stay as they are.",
+          "page": "project",
+          "tab": "basic",
+          "check": "saved-as:latp_scan",
+          "target": ""
+        },
+        {
+          "title": "Check the location",
+          "text": "**Location** now ends in `latp_scan`: the open project is that folder on disk, with its scan results. The status bar then reads **Outdated** although no parameter changed; the counts beside it, 73/73 and 73 converged, are still those of this scan. Next: lesson 6.6, Series of joint fits.",
+          "page": "project",
+          "target": "project.location",
+          "tab": "basic"
+        }
+      ]
+    }
+  ]
+}

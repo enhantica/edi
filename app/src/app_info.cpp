@@ -10,6 +10,7 @@
 #include "web_files.hpp"
 
 #include <QtGraphs/QValueAxis>
+#include <QtGraphs/QXYSeries>
 #include <QMap>
 #include <QJsonArray>
 
@@ -21,6 +22,7 @@
 #include "web_files.hpp"
 #include "engine_setup.hpp"
 #include "pattern_chart_controller.hpp"
+#include "measured_layer.hpp"
 #include "project_view_model.hpp"
 #include "edi/display.hpp"
 #include "edi/io.hpp"
@@ -37,6 +39,10 @@
 #include <QElapsedTimer>
 #include <QBuffer>
 #include <QClipboard>
+#ifndef Q_OS_WASM
+#include <QProcess>
+#endif
+#include "../../core/src/windows_sdk.hpp"
 #include <QImage>
 #include <QDir>
 #include <QFile>
@@ -135,6 +141,11 @@ EM_JS(void, edi_store_intro_animation, (int on), {
         if (on) localStorage.removeItem("edi.introAnimation");
         else localStorage.setItem("edi.introAnimation", "off");
     } catch (e) {}
+});
+EM_JS(void, edi_store_home_wordmark, (double x, double y, double mark), {
+    try { localStorage.setItem("edi.homeWordmark", JSON.stringify({x, y, mark})); } catch (e) {}
+    // A start page still showing hears it at once (intro.js).
+    if (globalThis.ediIntro && globalThis.ediIntro.homeWordmark) globalThis.ediIntro.homeWordmark(x, y, mark);
 });
 EM_JS(int, edi_copenhagen_calendar_day, (), {
     return globalThis.homeSeasons ? globalThis.homeSeasons.browserDay() : 0;
@@ -309,6 +320,33 @@ bool ApplicationInfo::eventFilter(QObject* watched, QEvent* event) {
 bool ApplicationInfo::assistantAvailable() const { return assistant_available_; }
 bool ApplicationInfo::assistantBuilt() const { return EDI_APP_ASSISTANT != 0; }
 
+#if defined(Q_OS_MACOS)
+bool macosReducedMotion();
+#endif
+
+bool ApplicationInfo::reducedMotion() const {
+#if defined(Q_OS_WASM)
+    return emscripten::val::global("window")
+        .call<emscripten::val>("matchMedia", std::string("(prefers-reduced-motion: reduce)"))["matches"]
+        .as<bool>();
+#elif defined(Q_OS_MACOS)
+    return macosReducedMotion();
+#elif defined(Q_OS_WIN)
+    BOOL animate = TRUE;
+    return SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &animate, 0) && !animate;
+#else
+    // GNOME's switch; elsewhere there is no common one.
+    QProcess gsettings;
+    gsettings.start(QStringLiteral("gsettings"), {QStringLiteral("get"), QStringLiteral("org.gnome.desktop.interface"), QStringLiteral("enable-animations")});
+    if (!gsettings.waitForFinished(500)) {
+        gsettings.kill();
+        gsettings.waitForFinished();
+        return false;
+    }
+    return gsettings.exitCode() == 0 && gsettings.readAllStandardOutput().trimmed() == "false";
+#endif
+}
+
 QString ApplicationInfo::assistantUnavailableReason() const {
     if (assistant_available_) return {};
     return assistantBuilt()
@@ -362,6 +400,13 @@ QString ApplicationInfo::description() const {
 
 QList<Tutorial> ApplicationInfo::tutorials() const {
     const auto read = [](const QString& name) {
+        // EDI_TUTORIALS_DIR, for writing tutorials only: the files read from that folder (app/tutorials) instead of
+        // the ones built in, so a changed step shows without a rebuild. Never set in a release.
+        const QString folder = qEnvironmentVariable("EDI_TUTORIALS_DIR");
+        if (!folder.isEmpty()) {
+            QFile file(QDir(folder).filePath(name));
+            return QJsonDocument::fromJson(file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray());
+        }
         return QJsonDocument::fromJson(read_resource(QStringLiteral(":/edi/tutorials/") + name).toUtf8());
     };
     const auto text = [](const QJsonObject& object, const char* key) {
@@ -387,7 +432,14 @@ QList<Tutorial> ApplicationInfo::tutorials() const {
             made.expectSites.append(site.toString());
         made.expectChi2 = object.value(QStringLiteral("expectChi2")).toDouble(-1);
         made.expectChi2Tolerance = object.value(QStringLiteral("expectChi2Tolerance")).toDouble(0.01);
+        const QJsonObject pattern = object.value(QStringLiteral("expectPattern")).toObject();
+        made.expectPattern = {pattern.value(QStringLiteral("points")).toInt(),
+                              pattern.value(QStringLiteral("peakAngle")).toDouble(),
+                              pattern.value(QStringLiteral("peakIntensity")).toDouble()};
         made.kind = text(object, "kind");
+        made.mainTab = text(object, "mainTab");
+        made.showText = text(object, "showText");
+        for (const QJsonValue name : object.value(QStringLiteral("reads")).toArray()) made.reads.append(name.toString());
         return made;
     };
     // One introduction for every tutorial, in one file, so no tutorial repeats it and a new one has it. Its last
@@ -419,6 +471,9 @@ QList<Tutorial> ApplicationInfo::tutorials() const {
     QList<Tutorial> tutorials;
     for (const QJsonValue entry : read(QStringLiteral("manifest.json")).object().value(QStringLiteral("tutorials")).toArray()) {
         const QJsonObject object = entry.toObject();
+        if (object.value(QStringLiteral("requiresAssistant")).toBool() && !assistantBuilt()) {
+            continue;
+        }
         Tutorial tutorial{text(object, "id"),      text(object, "title"), text(object, "description"),
                           text(object, "project"), text(object, "start"), {},
                           text(object, "stop"),    {}};
@@ -450,7 +505,31 @@ QList<Tutorial> ApplicationInfo::tutorials() const {
             }
         }
         placeOnTabs(tutorial.steps);
-        if (introduction.kind == QLatin1String("introduction")) tutorial.steps.prepend(introduction);
+        if (introduction.kind == QLatin1String("introduction")) {
+            // A tutorial whose first project comes from Create a new project, not from an example, starts empty: its
+            // introduction says so.
+            bool empty = false;
+            if (!tutorial.start.startsWith(QLatin1String("example:"))) {
+                for (const TutorialStep& each : tutorial.steps) {
+                    if (each.check.startsWith(QLatin1String("example:"))) break;
+                    if (each.check == QLatin1String("creating")) {
+                        empty = true;
+                        break;
+                    }
+                }
+            }
+            TutorialStep opening = introduction;
+            // A tour that opens no project (its project is not a temporary one) changes none: its own sentence.
+            const QString own = tutorial.project != QLatin1String("temporary") ? text(intro, "textTour")
+                                : empty                                         ? text(intro, "textEmpty")
+                                                                                : QString();
+            if (!own.isEmpty()) {
+                opening.text = own;
+                if (assistantBuilt() && !text(intro, "assistant").isEmpty())
+                    opening.text += QLatin1Char(' ') + text(intro, "assistant");
+            }
+            tutorial.steps.prepend(opening);
+        }
         tutorials.append(tutorial);
     }
     return tutorials;
@@ -730,15 +809,13 @@ bool ApplicationInfo::reservesExperimentColours(const QString& scheme) const {
 }
 
 QPoint ApplicationInfo::onScreenPosition(int x, int y, int width, int height) const {
-    const QList<QScreen*> screens = QGuiApplication::screens();
-    for (const QScreen* screen : screens) {
-        if (screen->virtualGeometry().contains(x, y)) {
-            return {x, y};
-        }
+    const QPoint saved{x, y};
+    if (QGuiApplication::screenAt(saved)) {
+        return saved;
     }
     const QScreen* primary = QGuiApplication::primaryScreen();
     if (primary == nullptr) {
-        return {x, y};
+        return saved;
     }
     const QRect area = primary->availableGeometry();
     return {area.x() + std::max(0, (area.width() - width) / 2), area.y() + std::max(0, (area.height() - height) / 2)};
@@ -951,10 +1028,10 @@ QList<edi_app::TagChip> ApplicationInfo::sourceKindTags(const QStringList& kinds
         const char* tone;
     };
     // The icons of the app bar's Project, Structure and Experiment pages and of the Measured data group.
-    const Kind known[] = {{"structure", tr("Structures"), QStringLiteral("layer-group"), "structure"},
-                          {"experiment", tr("Experiments"), QStringLiteral("microscope"), "technique"},
+    const Kind known[] = {{"structure", tr("Structures"), QStringLiteral("ed:structure"), "structure"},
+                          {"experiment", tr("Experiments"), QStringLiteral("ed:experiment"), "technique"},
                           {"data", tr("Measured data"), QString::fromStdString(edi::category_icon("data")), "neutral"},
-                          {"project", tr("Projects"), QStringLiteral("archive"), "mode"}};
+                          {"project", tr("Projects"), QStringLiteral("ed:project"), "mode"}};
     QList<edi_app::TagChip> tags;
     for (const QString& kind : kinds) {
         for (const Kind& k : known) {
@@ -2816,7 +2893,33 @@ void ApplicationInfo::panelResumeConsentSend() const {
         if (consentFieldEquals(f, component, "consentSend", intent)) panelUsageMemberCall(f, component, "retireConsentSend");
         return;
     }
-    if (!panelUsageTruth(panelUsageRead(f, intent, "approved")) || !panelUsageReady(f)) return;
+    if (!panelUsageTruth(panelUsageRead(f, intent, "approved"))) {
+        const auto host = panelUsageRead(f, intent, "workHost");
+        if (!host.isString() || host.toString().isEmpty() || !panelUsageReady(f)) return;
+        if (!panelUsageTruth(panelUsageRead(f, original, "connected")) ||
+            !panelUsageTruth(panelUsageRead(f, original, "draftAdmissionReady")) ||
+            !consentFieldEquals(f, original, "state", QJSValue(QStringLiteral("idle"))) ||
+            panelUsageTruth(panelUsageRead(f, original, "canCancel")) || !panelUsageReady(f)) return;
+        if (!consentFieldEquals(f, original, "workAccountHost", host)) {
+            if (consentFieldEquals(f, component, "consentSend", intent)) panelUsageMemberCall(f, component, "retireConsentSend");
+            return;
+        }
+        if (!consentPanelOwner(f, component, draft, original) || !consentFieldEquals(f, component, "consentSend", intent)) return;
+        assistantMemberWrite(f, intent, "submitting", QJSValue(true));
+        const auto identity = panelUsageRead(f, intent, "context");
+        const auto result = panelUsageMemberCall(f, original, "acceptWorkAccountSend", {identity});
+        if (!consentPanelOwner(f, component, draft, original) || !consentFieldEquals(f, component, "consentSend", intent)) return;
+        assistantMemberWrite(f, intent, "submitting", QJSValue(false));
+        if (result.strictlyEquals(QJSValue(QStringLiteral("waiting")))) return;
+        if (!result.strictlyEquals(QJSValue(QStringLiteral("approved")))) {
+            panelUsageMemberCall(f, component, "retireConsentSend");
+            return;
+        }
+        const auto offer = panelUsageRead(f, intent, "offer");
+        panelContextApproved(offer);
+        return;
+    }
+    if (!panelUsageReady(f)) return;
     const auto required = panelUsageRead(f, original, "contextConsentRequired");
     if (!consentPanelOwner(f, component, draft, original)) return;
     const auto stillOwned = panelUsageMemberCall(f, component, "ownsConsentSend", {intent});
@@ -3049,6 +3152,8 @@ void ApplicationInfo::panelContextApprovalRequested(const QJSValue& text) const 
     panelUsageWrite(f, literal.value, "draft", captured);
     for (const char* field : {"context", "model", "effort"}) panelUsageWrite(f, literal.value, field, panelUsageRead(f, captured, field));
     panelUsageWrite(f, literal.value, "offer", offer);
+    const auto workHost = panelUsageRead(f, original, "workAccountHost");
+    panelUsageWrite(f, literal.value, "workHost", workHost);
     panelUsageWrite(f, literal.value, "approved", QJSValue(false));
     panelUsageWrite(f, literal.value, "submitting", QJSValue(false));
     const auto intent = panelUsageComplete(f, literal);
@@ -3059,7 +3164,8 @@ void ApplicationInfo::panelContextApprovalRequested(const QJSValue& text) const 
     const auto stillOwned = panelUsageMemberCall(f, component, "ownsConsentSend", {intent});
     if (!consentPanelOwner(f, component, draft, original) || !consentQtObject(f, dialog)
         || !consentFieldEquals(f, dialog, "approvalOwner", offer) || !panelUsageTruth(stillOwned)) return;
-    panelUsageMemberCall(f, dialog, "presentOffer", {offer});
+    if (workHost.isString() && !workHost.toString().isEmpty()) panelUsageMemberCall(f, component, "scheduleConsentSend");
+    else panelUsageMemberCall(f, dialog, "presentOffer", {offer});
 }
 void ApplicationInfo::connectionUpdateAcceptButton() const {
     const auto f = panelUsageEngine(this);
@@ -3076,13 +3182,10 @@ void ApplicationInfo::connectionUpdateAcceptButton() const {
             : QCoreApplication::translate("AssistantConnectionDialog", "Connect"));
         assistantMemberWrite(f, accept, "text", text);
         connected = assistantContextField(f, "assistant", "connected");
-        assistantMemberWrite(f, accept, "fontIcon", QJSValue(panelUsageTruth(connected) ? QStringLiteral("check") : QStringLiteral("comment-dots")));
+        assistantMemberWrite(f, accept, "fontIcon", QJSValue(panelUsageTruth(connected) ? QStringLiteral("ed:confirm") : QStringLiteral("ed:connect-assistant")));
         const auto blocked = assistantContextField(f, "assistant", "contextApprovalBlocked");
         assistantMemberWrite(f, accept, "enabled", QJSValue(!panelUsageTruth(blocked)));
     }
-    const auto cancel = assistantContextField(f, "Dialog", "Cancel");
-    const auto button = panelUsageGlobalCall(f, "standardButton", {cancel});
-    if (panelUsageReady(f) && panelUsageTruth(button)) assistantMemberWrite(f, button, "fontIcon", QJSValue(QStringLiteral("times")));
 }
 void ApplicationInfo::connectionResetOffer(bool refresh, bool retired) const {
     const auto f = panelUsageEngine(this);
@@ -3678,7 +3781,7 @@ void ApplicationInfo::prepareProjectSaveChoice() const {
     disk = panelUsageContextRead(frame, "diskWritable");
     panelUsageContextWrite(frame, "copy", QJSValue(!panelUsageTruth(disk)));
 }
-void ApplicationInfo::acceptProjectSaveChoice() const {
+void ApplicationInfo::acceptProjectSaveChoice(const QJSValue& tutorialOwnsSave, const QString& tutorialDownloadName) const {
     const auto frame = panelUsageEngine(this);
     const auto intent = assistantContextField(frame, "window", "assistantSaveIntent");
     if (!intent.strictlyEquals(QJSValue(QString{})) && !panelUsageTruth(assistantContextField(frame, "WebFiles", "available"))) {
@@ -3691,7 +3794,10 @@ void ApplicationInfo::acceptProjectSaveChoice() const {
         projectInvoke(frame, "AppState", "saveAsFinished", {QJSValue(panelUsageTruth(saved))});
         return;
     }
-    if (!panelUsageTruth(panelUsageContextRead(frame, "diskWritable"))) { projectInvoke(frame, "Session", "downloadWebProject"); return; }
+    if (!panelUsageTruth(panelUsageContextRead(frame, "diskWritable"))) {
+        projectInvoke(frame, "Session", "downloadWebProject", {tutorialOwnsSave, QJSValue(tutorialDownloadName)});
+        return;
+    }
     if (panelUsageTruth(assistantContextField(frame, "WebFiles", "available"))) {
         const auto zip = panelUsageContextRead(frame, "zip");
         const auto copy = panelUsageContextRead(frame, "copy");
@@ -3700,7 +3806,8 @@ void ApplicationInfo::acceptProjectSaveChoice() const {
             projectInvoke(frame, "AppState", "requestUntitledSave");
             return;
         }
-        projectInvoke(frame, "Session", "saveWebProjectAs", {QJSValue(panelUsageTruth(zip) ? QStringLiteral("zip") : QStringLiteral("folder")), copy});
+        projectInvoke(frame, "Session", "saveWebProjectAs",
+                      {QJSValue(panelUsageTruth(zip) ? QStringLiteral("zip") : QStringLiteral("folder")), copy, tutorialOwnsSave});
         return;
     }
     const bool zip = panelUsageTruth(panelUsageContextRead(frame, "zip"));
@@ -4215,6 +4322,8 @@ void ApplicationInfo::editorCommit(EditorKind kind) const {
     const auto shown = editorGet(f, shape.parameter ? "value" : "shown");
     bool changed = !text.strictlyEquals(shown);
     if (changed && shape.parameter) changed = !assistantSameName(f, text, "editText");
+    // A draft of the shown spelling over a start value nobody set is a write (edi ADR-0126): the number is confirmed.
+    if (!changed && shape.parameter && panelUsageRead(f, item, "placeholder").strictlyEquals(QJSValue(true))) changed = true;
     if (!panelUsageReady(f)) return;
     if (changed) {
         const auto typed = editorGet(f, "TypedInput");
@@ -4637,10 +4746,14 @@ QJSValue ApplicationInfo::parameterSegments(const QJSValue& entry, bool category
     if (category) panelUsageWrite(f, title.value, "bold", panelUsageRead(f, entry, "datablock"));
     panelUsageWrite(f, title.value, "elides", QJSValue(true));
     const auto text = panelUsageComplete(f, title);
-    const auto icon = panelUsageRead(f, entry, "icon");
+    const auto fallbackIcon = panelUsageRead(f, entry, "icon");
+    const auto icon = category
+        ? panelUsageMemberCall(f, panelUsageContextRead(f, "ParameterNames"), "categoryIcon",
+                              {panelUsageRead(f, entry, "key"), fallbackIcon})
+        : fallbackIcon;
     if (icon.strictlyEquals(QJSValue(QString{}))) return assistantGeometryArray(f, {text});
     const auto segment = panelUsageLiteral(f);
-    panelUsageWrite(f, segment.value, "icon", panelUsageRead(f, entry, "icon"));
+    panelUsageWrite(f, segment.value, "icon", icon);
     QJSValue color;
     if (category) {
         const auto colors = assistantContextField(f, "EaStyle", "Colors");
@@ -4688,7 +4801,6 @@ void parameterTextRefit(const PanelUsageFrame& f, bool scalable, bool textCell =
         return data && !data->isQueuedForDeletion;
     };
     if (!current()) return;
-    (void)scalable;
     // The text never depends on the cell's width (owner record 2026-11-11, item 6). A number in a text cell shows by
     // the rule for numbers while it is not being edited, and as written while it is.
     QJSValue shown = panelUsageContextRead(f, textCell ? "written" : "valueText");
@@ -4707,7 +4819,11 @@ void parameterTextRefit(const PanelUsageFrame& f, bool scalable, bool textCell =
         const double implicit = panelUsageContextRead(f, "implicitWidth").toNumber();
         const double room = panelUsageContextRead(f, "room").toNumber();
         if (std::abs(width - implicit) >= 0.5 && room > 0) {
-            const QFontMetricsF metrics(panelUsageContextRead(f, "font").toVariant().value<QFont>());
+            // Choose the spelling at the unscaled font. The cell may then reduce its font to fit the full exponent.
+            const auto font = (scalable || (textCell && numeric))
+                ? panelUsageRead(f, panelUsageContextRead(f, "fullMetrics"), "font")
+                : panelUsageContextRead(f, "font");
+            const QFontMetricsF metrics(font.toVariant().value<QFont>());
             shown = QJSValue(fittedNumberText(shown.toString(), room, metrics));
         }
     }
@@ -4722,24 +4838,6 @@ void ApplicationInfo::parameterFieldRefit() const {
 }
 void ApplicationInfo::textCellRefit() const {
     parameterTextRefit(panelUsageEngine(this), false, true);
-}
-QJSValue ApplicationInfo::parameterCellScaledPixelSize() const {
-    const auto f = panelUsageEngine(this);
-    const auto sizes = assistantContextField(f, "EaStyle", "Sizes");
-    auto full = panelUsageRead(f, sizes, "fontPixelSize");
-    if (!panelUsageTruth(panelUsageContextRead(f, "fitDigits")) || assistantRelation(f, panelUsageContextRead(f, "room"), QJSValue(0), 3)) return full;
-    const auto metrics = panelUsageContextRead(f, "fullMetrics");
-    const auto text = panelUsageContextRead(f, "fullText");
-    const auto needed = panelUsageMemberCall(f, metrics, "advanceWidth", {text});
-    if (!assistantRelation(f, needed, panelUsageContextRead(f, "room"), 1)) return full;
-    const auto math = panelUsageContextRead(f, "Math");
-    const auto floorMath = panelUsageContextRead(f, "Math");
-    const auto a = panelUsageNumber(f, full);
-    const auto b = panelUsageNumber(f, panelUsageContextRead(f, "room"));
-    const auto c = panelUsageNumber(f, needed);
-    if (!a || !b || !c) return {};
-    const auto rounded = panelUsageMemberCall(f, floorMath, "floor", {QJSValue(*a * *b / *c)});
-    return panelUsageMemberCall(f, math, "max", {QJSValue(1), rounded});
 }
 
 namespace {
@@ -6765,6 +6863,8 @@ double tableFreshMeasure(QJSEngine* engine, QQuickItem* cell, const QString& kin
         if (auto* indicator = cell->property("indicator").value<QQuickItem*>())
             return (padded ? left : 0) + indicator->width() + tableFreshNumber(cell, "rightPadding");
     }
+    if (tableFreshHas(cell, "measuredNumberWidth"))
+        return tableFreshPadded(cell, tableFreshNumber(cell, "measuredNumberWidth"));
     if (tableFreshHas(cell, "number")) {
         // The number as script text, as the metrics' advanceWidth receives it from QML.
         const QString text = engine->toScriptValue(cell->property("number")).toString();
@@ -7198,6 +7298,8 @@ QJSValue ApplicationInfo::tableColumnWidths() const {
             sharing += takes[index] ? 1 : 0;
         }
         if (room < used) {
+            // A table that scrolls sideways keeps every column whole instead (Measured data, ADR-0103).
+            if (panelUsageTruth(panelUsageContextRead(f, "scrollsInSidebar"))) return columnsValue;
             std::vector<double> tight(columns.cbegin(), columns.cend());
             tighten_numbers(tight, numberColumns, room, numberFloors);
             return asArray(tight);
@@ -7256,7 +7358,8 @@ QJSValue ApplicationInfo::tableColumnWidths() const {
             if (fits[index]) widest = std::max(widest, fitted[index]);
         const double each = fitting > 0 ? std::floor(std::max(std::max(0.0, room) / fitting, widest)) : 0;
         for (std::size_t index = 0; index < count; ++index) widths[index] = fits[index] ? each : columns[index];
-        tighten_numbers(widths, numberColumns, width - spacing * gaps - rowPadding * 2, numberFloors);
+        if (!panelUsageTruth(panelUsageContextRead(f, "scrollsInSidebar")))
+            tighten_numbers(widths, numberColumns, width - spacing * gaps - rowPadding * 2, numberFloors);
         return asArray(widths);
     }
     const double margin = fitting > 0 ? std::max(0.0, std::min(padding, (room - texts) / fitting)) : 0;
@@ -7293,7 +7396,8 @@ QJSValue ApplicationInfo::tableColumnWidths() const {
         widths[static_cast<std::size_t>(fillerIndex)] += spare;
     }
     // A flexible column at its floor beside fixed numbers too wide for the row: the numbers narrow first.
-    tighten_numbers(widths, numberColumns, width - spacing * gaps - rowPadding * 2, numberFloors, fillerIndex);
+    if (!panelUsageTruth(panelUsageContextRead(f, "scrollsInSidebar")))
+        tighten_numbers(widths, numberColumns, width - spacing * gaps - rowPadding * 2, numberFloors, fillerIndex);
     return asArray(widths);
 }
 // Styles the cells of `rows` (or of the rows the view made) and returns the widths `rows` need, at least `from` (a part
@@ -8418,6 +8522,19 @@ void ApplicationInfo::sidebarColumnChanged(QObject* parent) const {
     ++sidebar_revision_;
     emit const_cast<ApplicationInfo*>(this)->sidebarRevisionChanged();
 }
+namespace {
+bool under_named(QObject* object, QLatin1String name) {
+    for (auto* item = qobject_cast<QQuickItem*>(object); item != nullptr; item = item->parentItem())
+        if (item->objectName() == name) return true;
+    return false;
+}
+}  // namespace
+bool ApplicationInfo::sidebarInMainTab(QObject* group) const {
+    return under_named(group, QLatin1String("sideBar.content.basic"));
+}
+bool ApplicationInfo::sidebarInInfoTab(QObject* item) const {
+    return under_named(item, QLatin1String("sideBar.content.info"));
+}
 bool ApplicationInfo::sidebarEdgeCached(QObject* group, bool last) const {
     auto* self = const_cast<ApplicationInfo*>(this);
     auto* item = qobject_cast<QQuickItem*>(group);
@@ -8928,15 +9045,14 @@ QJSValue ApplicationInfo::numberPresentation(NumberOperation operation, const QJ
                                                         : edi::su_text(su, su, std::string(edi::kDefaultSuRule)).su;
         return QString::fromStdString(edi::table_value_su(su, text, text, true).second);
     };
-    // An s.u. beside its value, or alone without a usable value.
-    const auto shownSu = [&](const QJSValue& su, const QJSValue& number) -> QJSValue {
+    // Paired displays keep the value's exponent. A separate fitting hint may use the s.u.'s own exponent.
+    const auto shownSu = [&](const QJSValue& su, const QJSValue& number, bool preferOwn) -> QJSValue {
         if (!finiteNumber(su) || su.toNumber() <= 0.0) return QJSValue(QString());
         if (finiteNumber(number)) {
-            // Beside a value in scientific notation the s.u. shares its exponent (0.000083×10⁴); written alone it
-            // is often shorter (0.83), and then it is written so.
             const QString shared = shownPair(number, su, QJSValue()).second;
+            if (!preferOwn || !shared.contains(QChar(0x00D7))) return QJSValue(shared);
             const QString own = ownSu(su.toNumber());
-            return QJSValue(shared.contains(QChar(0x00D7)) && own.size() < shared.size() ? own : shared);
+            return QJSValue(own.size() < shared.size() ? own : shared);
         }
         return QJSValue(ownSu(su.toNumber()));
     };
@@ -8966,8 +9082,8 @@ QJSValue ApplicationInfo::numberPresentation(NumberOperation operation, const QJ
     case NumberParameter:
     case NumberNarrowParameter: return QJSValue(shownPair(value, second, third).first);
     case NumberRounded: return QJSValue(shownPair(value, second, fourth).first);
-    case NumberError: return shownSu(value, third);
-    case NumberOwnUncertainty: return shownSu(value, second);
+    case NumberError: return shownSu(value, third, false);
+    case NumberOwnUncertainty: return shownSu(value, second, true);
     case NumberCompact:
     case NumberWrittenNarrow: return value.isString() ? QJSValue(shownNumberText(value.toString())) : value;
     case NumberFitted: {
@@ -9713,7 +9829,7 @@ QJSValue ApplicationInfo::legendRichLabel(const QJSValue& pieces) const {
 QJSValue ApplicationInfo::legendMarkPiece(const QJSValue& mark, const QJSValue& width, const QJSValue& color) const {
     const auto f = panelUsageEngine(this);
     if (mark.strictlyEquals(QJSValue(QStringLiteral("atom")))) {
-        auto record = panelUsageLiteral(f); panelUsageWrite(f, record.value, "icon", QJSValue(QStringLiteral("atom")));
+        auto record = panelUsageLiteral(f); panelUsageWrite(f, record.value, "icon", QJSValue(QStringLiteral("ed:atom-sites")));
         const auto colors = panelUsageContextRead(f, "AppColors");
         const auto background = panelUsageRead(f, assistantContextField(f, "legend", "colors"), "mainContentBackgroundHalfTransparent");
         panelUsageWrite(f, record.value, "color", panelUsageMemberCall(f, colors, "readable", {color, assistantGeometryArray(f, {background})}));
@@ -9732,7 +9848,7 @@ QJSValue ApplicationInfo::legendSegments() const {
         const auto text = chartRecord(f, {{"text", title}}); auto icon = panelUsageLiteral(f);
         // A magnetic structure's magnetic reflections: the magnet, as on its tick row.
         const bool magnetic = panelUsageTruth(assistantContextField(f, "entry", "magnetic"));
-        panelUsageWrite(f, icon.value, "icon", QJSValue(magnetic ? QStringLiteral("magnet") : QStringLiteral("layer-group")));
+        panelUsageWrite(f, icon.value, "icon", QJSValue(magnetic ? QStringLiteral("ed:magnetic-form-factors") : QStringLiteral("ed:structure")));
         panelUsageWrite(f, icon.value, "color", projectCall(f, ink, {assistantContextField(f, "entry", "color")}));
         const auto last = chartRecord(f, {{"text", assistantContextField(f, "entry", "label")}});
         return assistantGeometryArray(f, {mark, text, panelUsageComplete(f, icon), last});
@@ -9774,11 +9890,11 @@ QJSValue ApplicationInfo::fitOutcomePresentation(FitOutcomeOperation operation, 
     if (operation == FitTextColor) return panelUsageGlobalCall(f, "color", {key, chartStyle(f, "themeForeground")});
     const auto is = [&](const char* text) { return key.strictlyEquals(QJSValue(QString::fromLatin1(text))); };
     if (operation == FitIcon) {
-        if (is("success")) return QJSValue(QStringLiteral("check-circle"));
-        if (is("maxIterations") || is("noStep") || is("bestState") || is("notConverged")) return QJSValue(QStringLiteral("exclamation-circle"));
-        if (is("stopped")) return QJSValue(QStringLiteral("stop-circle"));
-        if (is("superseded") || is("skipped")) return QJSValue(QStringLiteral("minus-circle"));
-        if (is("failed") || is("refused")) return QJSValue(QStringLiteral("times-circle"));
+        if (is("success")) return QJSValue(QStringLiteral("ed:fit-converged"));
+        if (is("maxIterations") || is("noStep") || is("bestState") || is("notConverged")) return QJSValue(QStringLiteral("ed:fit-reached-a-limit-or-did-not-converge"));
+        if (is("stopped")) return QJSValue(QStringLiteral("ed:fit-stopped"));
+        if (is("superseded") || is("skipped")) return QJSValue(QStringLiteral("ed:fit-skipped-or-superseded"));
+        if (is("failed") || is("refused")) return QJSValue(QStringLiteral("ed:fit-failed-or-was-refused"));
         return empty;
     }
     if (operation == FitColor) {
@@ -10343,6 +10459,82 @@ QJSValue ApplicationInfo::chartGridShares(const QJSValue& axis) const {
     }
     return out;
 }
+namespace {
+
+// Whether the segment a-b, cut to `clip`, passes through `rect` (Liang and Barsky's clipping, twice).
+bool segment_meets(QPointF a, QPointF b, const QRectF& clip, const QRectF& rect) {
+    const auto cut = [](QPointF& p, QPointF& q, const QRectF& box) {
+        double t0 = 0.0, t1 = 1.0;
+        const double dx = q.x() - p.x(), dy = q.y() - p.y();
+        const double edges[4][2] = {{-dx, p.x() - box.left()}, {dx, box.right() - p.x()}, {-dy, p.y() - box.top()}, {dy, box.bottom() - p.y()}};
+        for (const auto& [d, room] : edges) {
+            if (d == 0.0) {
+                if (room < 0.0) return false;
+                continue;
+            }
+            const double t = room / d;
+            if (d < 0.0) t0 = std::max(t0, t);
+            else t1 = std::min(t1, t);
+            if (t0 > t1) return false;
+        }
+        const QPointF start = p;
+        p = start + QPointF(dx, dy) * t0;
+        q = start + QPointF(dx, dy) * t1;
+        return true;
+    };
+    return cut(a, b, clip) && cut(a, b, rect);
+}
+
+}  // namespace
+
+bool ApplicationInfo::plottedUnder(QQuickItem* chart, const QRectF& rect) const {
+    if (chart == nullptr || rect.isEmpty()) return false;
+    // A line is a pixel or two wide: the callout keeps that much more room.
+    const QRectF reach = rect.adjusted(-3, -3, 3, 3);
+    QList<QQuickItem*> items = chart->findChildren<QQuickItem*>();
+    items.prepend(chart);
+    for (QQuickItem* item : items) {
+        bool shown = true;
+        for (const QQuickItem* at = item; at != nullptr && shown; at = at->parentItem()) shown = at->isVisible() && at->opacity() > 0.01;
+        if (!shown || item->width() <= 0 || item->height() <= 0) continue;
+        if (const auto* layer = qobject_cast<const edi_app::MeasuredLayer*>(item)) {
+            if (layer->plottedIn(item->mapRectFromScene(reach))) return true;
+            continue;
+        }
+        if (item->metaObject()->indexOfProperty("seriesList") < 0) continue;
+        const QRectF plot = item->property("plotArea").toRectF();
+        const auto* axis_x = item->property("axisX").value<QObject*>();
+        const auto* axis_y = item->property("axisY").value<QObject*>();
+        if (plot.isEmpty() || axis_x == nullptr || axis_y == nullptr) continue;
+        const QRectF clip = item->mapRectToScene(plot);
+        if (!clip.intersects(reach)) continue;
+        const double x_min = axis_x->property("min").toDouble(), x_max = axis_x->property("max").toDouble();
+        const double y_min = axis_y->property("min").toDouble(), y_max = axis_y->property("max").toDouble();
+        if (!(x_max > x_min) || !(y_max > y_min)) continue;
+        const auto at = [&](const QPointF& p) {
+            return QPointF(clip.left() + (p.x() - x_min) / (x_max - x_min) * clip.width(), clip.bottom() - (p.y() - y_min) / (y_max - y_min) * clip.height());
+        };
+        const auto line_meets = [&](const QObject* series) {
+            const auto* xy = qobject_cast<const QXYSeries*>(series);
+            if (xy == nullptr || !xy->isVisible()) return false;
+            const QList<QPointF> points = xy->points();
+            if (points.size() == 1) return reach.contains(at(points.front()));
+            for (qsizetype i = 1; i < points.size(); ++i)
+                if (segment_meets(at(points[i - 1]), at(points[i]), clip, reach)) return true;
+            return false;
+        };
+        QQmlListReference list(item, "seriesList");
+        for (qsizetype i = 0; i < list.count(); ++i) {
+            QObject* series = list.at(i);
+            if (series == nullptr || !series->property("visible").toBool()) continue;
+            if (line_meets(series)) return true;
+            for (const char* edge : {"upperSeries", "lowerSeries"})
+                if (line_meets(series->property(edge).value<QObject*>())) return true;
+        }
+    }
+    return false;
+}
+
 QJSValue ApplicationInfo::chartCoordinate(const QJSValue& position, bool vertical) const {
     const auto f = panelUsageEngine(this); return chartCoordinateValue(f, [&] { return position; }, vertical);
 }
@@ -11004,12 +11196,45 @@ QJSValue ApplicationInfo::nameBlockIcon(const QJSValue& kind) const {
     // A series' runs and banks are experiments' datasets: the experiment's icon (the owner, 2026-11-17).
     const bool experiment = kind.strictlyEquals(QJSValue(QStringLiteral("experiment"))) || kind.strictlyEquals(QJSValue(QStringLiteral("run")))
                             || kind.strictlyEquals(QJSValue(QStringLiteral("bank")));
-    return QJSValue(kind.strictlyEquals(QJSValue(QStringLiteral("structure"))) ? QStringLiteral("layer-group") : experiment ? QStringLiteral("microscope") : kind.strictlyEquals(QJSValue(QStringLiteral("parameter"))) ? QStringLiteral("chart-line") : QString());
+    return QJSValue(kind.strictlyEquals(QJSValue(QStringLiteral("structure"))) ? QStringLiteral("ed:structure") : experiment ? QStringLiteral("ed:experiment") : kind.strictlyEquals(QJSValue(QStringLiteral("parameter"))) ? QStringLiteral("ed:evolution") : QString());
 }
 QJSValue ApplicationInfo::nameParameterIcon(const QJSValue& name) const {
     const auto f = panelUsageEngine(this);
-    static constexpr std::pair<const char*, const char*> icons[] = {{"length_", "ruler"}, {"angle_", "ruler"}, {"fract_", "map-marker-alt"}, {"occupancy", "fill"}, {"adp_", "arrows-alt"}, {"scale", "weight"}, {"setup_wavelength", "radiation"}, {"setup_twotheta_bank", "hashtag"}, {"calib_d_to_tof_offset", "arrows-alt-h"}, {"calib_d_to_tof_", "radiation"}, {"calib_", "arrows-alt-h"}, {"broad_", "shapes"}, {"rise_", "shapes"}, {"decay_", "shapes"}, {"asym_", "balance-scale-left"}, {"intensity", "mountain"}};
-    for (const auto& icon : icons) if (panelUsageTruth(panelUsageDeferredMemberCall(f, name, "startsWith", [&] { return QJSValueList({QJSValue(QString::fromLatin1(icon.first))}); }))) return QJSValue(QString::fromLatin1(icon.second));
+    static constexpr std::pair<const char*, const char*> icons[] = {
+        {"length_", "ed:scattering-lengths"},
+        {"angle_", "ed:angle"},
+        {"fract_", "ed:site-position"},
+        {"occupancy", "ed:occupancy"},
+        {"adp_", "ed:atomic-displacement"},
+        {"setup_wavelength_2_to_1_ratio", "ed:intensity-ratio-2-1"},
+        {"setup_wavelength", "ed:wavelength-1"},
+        {"setup_twotheta_bank", "ed:bank-angle"},
+        {"setup_polarization_coefficient", "ed:polarization-coefficient"},
+        {"setup_monochromator_twotheta", "ed:angle"},
+        {"calib_d_to_tof_offset", "ed:horizontal-resize"},
+        {"calib_d_to_tof_", "ed:tof-linear"},
+        {"calib_", "ed:horizontal-resize"},
+        {"broad_gauss_size", "ed:crystal-size"},
+        {"broad_gauss_strain", "ed:lattice-strain"},
+        {"broad_lorentz_size", "ed:crystal-size"},
+        {"broad_lorentz_strain", "ed:lattice-strain"},
+        {"broad_lorentz_", "ed:peak-width"},
+        {"broad_gauss_", "ed:peak-width"},
+        {"mixing_eta_", "ed:mixed-peak"},
+        {"rise_", "ed:peak-rise"},
+        {"decay_", "ed:peak-decay"},
+        {"asym_beba_limit", "ed:asylim"},
+        {"asym_", "ed:asymmetric-peak"},
+        {"cutoff_fwhm", "ed:peak-cutoff"},
+        {"scale", "weight"},
+        {"intensity", "mountain"},
+    };
+    for (const auto& [prefix, icon] : icons) {
+        const auto starts = panelUsageDeferredMemberCall(f, name, "startsWith", [&] {
+            return QJSValueList{QJSValue(QString::fromLatin1(prefix))};
+        });
+        if (panelUsageTruth(starts)) return QJSValue(QString::fromLatin1(icon));
+    }
     return QJSValue(QStringLiteral(""));
 }
 QJSValue ApplicationInfo::nameSegments(const QJSValue& item) const {
@@ -11025,12 +11250,13 @@ QJSValue ApplicationInfo::nameSegments(const QJSValue& item) const {
     const auto pieces = assistantGeometryArray(f, {panelUsageComplete(f, block)});
     // A moment component names its site as the site's own parameters do: the atom, its label in the element's colour,
     // then the moment.
-    const bool moment = panelUsageRead(f, item, "category").strictlyEquals(QJSValue(QStringLiteral("atom_site_moment")));
-    QJSValue siteIcon = panelUsageRead(f, item, "categoryIcon");
-    if (moment) {
-        const auto session = panelUsageContextRead(f, "Session");
-        siteIcon = panelUsageDeferredMemberCall(f, session, "categoryIcon", [&] { return QJSValueList({QJSValue(QStringLiteral("atom_site"))}); });
-    }
+    const auto category = panelUsageRead(f, item, "category");
+    const auto fallbackIcon = panelUsageRead(f, item, "categoryIcon");
+    const auto categoryIcon = panelUsageDeferredMemberCall(f, names, "categoryIcon", [&] {
+        return QJSValueList{category, fallbackIcon};
+    });
+    const bool moment = category.strictlyEquals(QJSValue(QStringLiteral("atom_site_moment")));
+    const auto siteIcon = moment ? QJSValue(QStringLiteral("ed:atom-sites")) : categoryIcon;
     if (!siteIcon.strictlyEquals(QJSValue(QStringLiteral("")))) {
         panelUsageDeferredMemberCall(f, pieces, "push", [&] { return QJSValueList({chartRecord(f, {{"icon", siteIcon}, {"color", categoryColor}})}); });
     }
@@ -11039,10 +11265,12 @@ QJSValue ApplicationInfo::nameSegments(const QJSValue& item) const {
         // fit, in its middle where the table asks, so the icons and the short name stay (the owner, 2026-11-22).
         panelUsageDeferredMemberCall(f, pieces, "push", [&] { return QJSValueList({chartRecord(f, {{"text", panelUsageRead(f, item, "rowLabel")}, {"color", categoryColor}, {"elides", true}})}); });
     }
-    if (moment && !panelUsageRead(f, item, "categoryIcon").strictlyEquals(QJSValue(QStringLiteral("")))) {
-        panelUsageDeferredMemberCall(f, pieces, "push", [&] { return QJSValueList({chartRecord(f, {{"icon", panelUsageRead(f, item, "categoryIcon")}, {"color", minor}})}); });
+    if (moment && !categoryIcon.strictlyEquals(QJSValue(QStringLiteral("")))) {
+        panelUsageDeferredMemberCall(f, pieces, "push", [&] { return QJSValueList({chartRecord(f, {{"icon", categoryIcon}, {"color", minor}})}); });
     }
-    const auto receiver = panelUsageContextRead(f, "names"), parameter = panelUsageDeferredMemberCall(f, receiver, "parameterIcon", [&] { return QJSValueList({panelUsageRead(f, item, "name")}); });
+    const auto parameter = panelUsageDeferredMemberCall(f, names, "parameterIcon", [&] {
+        return QJSValueList{panelUsageRead(f, item, "name"), category};
+    });
     if (!parameter.strictlyEquals(QJSValue(QStringLiteral("")))) panelUsageDeferredMemberCall(f, pieces, "push", [&] { return QJSValueList({chartRecord(f, {{"icon", parameter}, {"color", minor}})}); });
     panelUsageDeferredMemberCall(f, pieces, "push", [&] { return QJSValueList({chartRecord(f, {{"text", panelUsageRead(f, item, "shortName")}})}); }); return pieces;
 }
@@ -13142,6 +13370,16 @@ void ApplicationInfo::storeIntroAnimation(bool on) const {
     edi_store_intro_animation(on ? 1 : 0);
 #else
     Q_UNUSED(on);
+#endif
+}
+
+void ApplicationInfo::storeHomeWordmark(qreal x, qreal y, qreal markDiameter) const {
+#ifdef Q_OS_WASM
+    edi_store_home_wordmark(x, y, markDiameter);
+#else
+    Q_UNUSED(x);
+    Q_UNUSED(y);
+    Q_UNUSED(markDiameter);
 #endif
 }
 

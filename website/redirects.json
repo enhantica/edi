@@ -5,6 +5,7 @@
   "learn/glossary/": "user-guide/glossary/",
   "learn/concepts/": "user-guide/concepts/",
   "learn/projects/": "user-guide/analysis-workflow/project/",
+  "tutorials/": "user-guide/tutorials/",
   "learn/examples/": "user-guide/tutorials/",
   "learn/parameters/": "user-guide/parameters/",
   "learn/": "user-guide/",

@@ -70,9 +70,11 @@ T.Button {
             visible: control.fontIcon !== ""
             x: (parent.width - parent.implicitWidth) / 2
             anchors.verticalCenter: parent.verticalCenter
-            font.family: EaStyle.Fonts.iconsFamily
-            font.pixelSize: control.font.pixelSize
-            text: control.fontIcon
+            readonly property var resolvedIcon: EaStyle.Fonts.icon(control.fontIcon)
+            font.family: resolvedIcon.family
+            font.styleName: resolvedIcon.style
+            font.pixelSize: EaStyle.Sizes.mediumIconPixelSize
+            text: resolvedIcon.text
             color: control.foregroundColor()
         }
     }

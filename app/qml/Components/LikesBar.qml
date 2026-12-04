@@ -14,7 +14,8 @@ import "../../feedback/Payload.js" as Payload
 
 // "Enjoying EasyDiffraction?": a slim bar above the status bar after a successful fit, rarely (Likes.eligible, edi
 // ADR-0063; owner, 2026-11-17). Every answer goes to the feedback service at once under its likes label, then opens
-// Help and feedback: Yes as Share feedback, Not really as a problem, Not sure as a question. Don't ask again ends it.
+// Help and feedback: Yes as Share feedback, Not really as a problem, Not sure as a question. The close cross hides it
+// until its next turn; Preferences turns it off (owner, 2026-12-02).
 Rectangle {
     id: bar
 
@@ -71,6 +72,7 @@ Rectangle {
             survey.close();
         shownThisSession = true;
         stage = "ask";
+        entrance.play();
     }
     // One answer to the feedback service: "yes", "no" or "unsure". How it went is only logged: the form that opens
     // carries anything more.
@@ -95,6 +97,17 @@ Rectangle {
 
     visible: stage !== ""
     height: visible ? controlHeight + EaStyle.Sizes.fontPixelSize * 0.5 : 0
+    // While the bar slides in; its place is final once this is false.
+    readonly property bool entering: entrance.running
+    transform: Translate {
+        id: lift
+    }
+
+    AttentionEntrance {
+        id: entrance
+        target: bar
+        lift: lift
+    }
     color: EaStyle.Colors.themeBackground
     objectName: "likes.bar"
 
@@ -160,27 +173,27 @@ Rectangle {
         }
         BarButton {
             objectName: "likes.yes"
-            fontIcon: "thumbs-up"
+            iconName: "thumbs-up"
             iconColor: EaStyle.Colors.green
             text: qsTr("Yes")
             onClicked: bar.answer("yes")
         }
         BarButton {
             objectName: "likes.no"
-            fontIcon: "thumbs-down"
+            iconName: "thumbs-down"
             iconColor: EaStyle.Colors.red
             text: qsTr("Not really")
             onClicked: bar.answer("no")
         }
         BarButton {
             objectName: "likes.unsure"
-            fontIcon: "question"
+            iconName: "question"
             iconColor: EaStyle.Colors.orange
             text: qsTr("Not sure")
             onClicked: bar.answer("unsure")
         }
     }
-    // Don't ask again and the close cross, set a little apart on the right.
+    // The close cross on the right: hidden this time, back at its next turn (Likes.eligible).
     Row {
         anchors.verticalCenter: parent.verticalCenter
         anchors.right: parent.right
@@ -188,16 +201,8 @@ Rectangle {
         spacing: EaStyle.Sizes.fontPixelSize
 
         BarButton {
-            objectName: "likes.never"
-            text: qsTr("Don't ask again")
-            onClicked: {
-                Preferences.askLikes = false;  // Preferences turns it back on
-                bar.close();
-            }
-        }
-        BarButton {
             objectName: "likes.close"
-            fontIcon: "times"
+            iconName: "close"
             text: ""
             ToolTip.text: qsTr("Close")
             onClicked: bar.close()

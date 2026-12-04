@@ -243,13 +243,28 @@ if args and args[0] in {consuming_tasks!r} and (not skip or args[0] in {direct_t
     return bool(witnesses)
 
 
-@pytest.mark.parametrize(
-    'job_name',
-    sorted(
-        source_edges(yaml.safe_load((ROOT / '.github/workflows/ci.yml').read_text())).keys()
-        - {'cli-native', 'app-macos', 'app-windows', 'system-macos'}
-    ),
-)
+SOURCE_ROUTES = {
+    'app-wasm': ('app-wasm',),
+    'app': tuple(APP_JOBS.values()),
+    'audit': ('audit',),
+    'cli-python': ('test-linux',),
+    'cli-python-macos': ('test-macos',),
+    'cli-python-windows': ('test-windows',),
+    'core': ('test-linux',),
+    'core-macos': ('test-macos',),
+    'core-windows': ('test-windows',),
+    'docs': ('docs',),
+    'native': ('build-linux',),
+    'native-macos': ('build-macos',),
+    'native-windows': ('build-windows',),
+    'notebooks': ('notebooks',),
+    'static-linux': ('static-linux',),
+    'static-macos': ('static-macos',),
+    'system': ('system', 'system-macos'),
+}
+
+
+@pytest.mark.parametrize('job_name', SOURCE_ROUTES)
 def test_actual_workflow_consumes_its_common_output_at_fetch_or_build(tmp_path, job_name):
     document = yaml.safe_load((ROOT / '.github/workflows/ci.yml').read_text())
     links = source_edges(document)
@@ -257,7 +272,6 @@ def test_actual_workflow_consumes_its_common_output_at_fetch_or_build(tmp_path, 
     # native builds edi against the pin; every executing consumer restores those
     # native bytes and the same pinned SDK. Use the independent transport fixture,
     # whose SHA/packaged bytes are prescribed separately from the reader.
-    assert job_name in links, '/ each executing consumer retains the shared source edge'
     from tests.integration.py.ci_runner_contract import self_hosted_runners  # noqa: PLC0415
     from tests.integration.py.test_e09_t75_native_workflow import (  # noqa: PLC0415 - defer cross-module test wiring
         public_build_boundary,
@@ -265,18 +279,21 @@ def test_actual_workflow_consumes_its_common_output_at_fetch_or_build(tmp_path, 
     )
 
     public = public_profile(document['jobs'])
-    area = job_name
+    area = (
+        job_name
+        if job_name.startswith('static-')
+        else job_name.removesuffix('-macos').removesuffix('-windows')
+    )
     jobs = ci_jobs(document['jobs'])
-    if public and area == 'app':
-        candidates = APP_JOBS.values()
-    elif public and area == 'system':
-        candidates = ('system', 'system-macos')
-    else:
-        candidates = (job_name,)
+    candidates = SOURCE_ROUTES[job_name] if public else (job_name,)
+    assert all(candidate in links for candidate in candidates), (
+        'Each executing consumer retains the shared source edge'
+    )
+    source, *other_sources = [links[candidate] for candidate in candidates]
+    assert all(value == source for value in other_sources), (
+        'Every app and system platform consumes the exact shared source output'
+    )
     for candidate in candidates:
-        assert candidate in links and links[candidate] == links[job_name], (
-            'Every app and system platform consumes the exact shared source output'
-        )
         runners = self_hosted_runners(jobs[candidate])
         for index, runner in enumerate(runners):
             sdk = next(sdk for sdk, os in SDK_OS.items() if os == runner[1])

@@ -16,9 +16,9 @@
                     ["workflow." + page + ".mainContent", "workflow." + page + ".manualSidebar"], mode[1]);
             });
         }
-        function panel(id, group, description) {
+        function panel(id, group, description, tab) {
             shot(id, "analysis", description,
-                ["appBar.tab.analysis", "sideBar.tab.extras", "reveal:" + group, "expand:" + group], [group]);
+                ["appBar.tab.analysis", "sideBar.tab." + (tab || "extras"), "reveal:" + group, "expand:" + group], [group]);
         }
         shot(prefix + "-experiment-before", "experiment", "Select an experiment or dataset",
             ["platform:light", "theme:light", "home.start", "appBar.tab.project", "open-cli-project:" + EXAMPLE_ID,
@@ -40,9 +40,9 @@
         panel("scan-extraction", "group.sequential_fit_extract", "Inspect values extracted from each dataset");
         } else {
             panel("joint-weights", "group.joint_fit", "Set the relative weights of the experiments in the joint fit");
-            panel("joint-result", "group.fit_result", "Inspect the overall outcome and statistics of the completed fit");
-            panel("joint-experiment-results", "group.fit_result_bank", "Compare fit statistics for the individual experiments");
-            panel("joint-structure-results", "group.fit_result_phase", "Inspect the structure contributions recorded for each experiment");
+            panel("joint-result", "group.fit_result", "Inspect the overall outcome and statistics of the completed fit", "info");
+            panel("joint-experiment-results", "group.fit_result_bank", "Compare fit statistics for the individual experiments", "info");
+            panel("joint-structure-results", "group.fit_result_phase", "Inspect the structure contributions recorded for each experiment", "info");
         }
         ["experiment", "analysis"].forEach(function (page) {
             ["stacked", "map"].forEach(function (view) {

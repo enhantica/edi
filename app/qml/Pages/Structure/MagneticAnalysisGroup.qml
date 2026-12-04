@@ -29,7 +29,7 @@ SideBarGroup {
     onCollapsedChanged: SideBarGroups.setOpen(openKey, !collapsed, group)
     last: SideBarGroups.isLast(group)
     title: qsTr("Magnetic symmetry analysis")
-    icon: "magnet"
+    icon: "ed:magnetic-form-factors"
 
     Column {
         width: parent ? parent.width : 0
@@ -45,7 +45,7 @@ SideBarGroup {
             objectName: "spaceGroup.magneticAnalysis"
             wide: true  // the row to itself, as the sidebar's other single actions
             enabled: group.crystal && group.project !== null && group.popupComponent !== null
-            fontIcon: "magnet"
+            fontIcon: "ed:magnetic-form-factors"
             text: qsTr("Magnetic symmetry analysis…")
             onClicked: {
                 const popup = group.popupComponent.createObject(Overlay.overlay, {

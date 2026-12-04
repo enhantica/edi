@@ -239,7 +239,7 @@ TestCase {
             const entry = list.itemAtIndex(i);
             verify(entry !== null, "Each datablock must have a real menu delegate");
             const segments = iconSegments(entry);
-            const icon = segments.find(segment => segment.icon === (i < 3 ? "layer-group" : "microscope"));
+            const icon = segments.find(segment => segment.icon === (i < 3 ? "ed:structure" : "ed:experiment"));
             verify(icon !== undefined && String(icon.color) !== String(Style.Colors.themeForegroundMinor), "Every datablock entry must show its usual coloured structure or experiment icon");
             palette.push(String(icon.color));
             block.popup.close();

@@ -320,6 +320,60 @@
         "docs/user/cli/pd-neut-cwl_cosio-d20_2k/project/structures/cosio.edi"
       ]
     },
+    "pd-neut-cwl_nio-d20_synthetic": {
+      "samples": [
+        "NiO [C_c2/c]"
+      ],
+      "origin": "D20 @ ILL, simulated",
+      "detail": "Simulated pattern · Type IV magnetic structure, k = (½, ½, ½)",
+      "values": {
+        "sampleForm": [
+          "powder"
+        ],
+        "beamMode": [
+          "constant wavelength"
+        ],
+        "probe": [
+          "neutron"
+        ],
+        "scatteringType": [
+          "bragg"
+        ],
+        "purpose": [
+          "refinement"
+        ],
+        "fittingMode": [
+          "single"
+        ],
+        "facilities": [
+          "ILL"
+        ],
+        "instruments": [
+          "D20"
+        ],
+        "dimensionality": [
+          "1d"
+        ],
+        "polarisation": [
+          "unpolarised"
+        ],
+        "structure": [
+          "crystal",
+          "magnetic"
+        ]
+      },
+      "searchAliases": [
+        "pd-neut-cwl_nio-d20_synthetic",
+        "NiO [C_c2/c] · D20 @ ILL, simulated",
+        "Simulated pattern · Type IV magnetic structure, k = (½, ½, ½)"
+      ],
+      "sources": [
+        "docs/user/cli/pd-neut-cwl_nio-d20_synthetic/project/project.edi",
+        "docs/user/cli/pd-neut-cwl_nio-d20_synthetic/project/analysis/analysis.edi",
+        "docs/user/cli/pd-neut-cwl_nio-d20_synthetic/project/experiments/d20.edi",
+        "docs/user/cli/pd-neut-cwl_nio-d20_synthetic/project/structures/nio.edi"
+      ]
+    },
     "pd-neut-cwl_lmo-echidna": {
       "samples": [
         "LiNiO₂ [R-3m]"
@@ -1024,6 +1078,63 @@
         "docs/user/cli/pd-neut-cwl_cosio-d20_scan-213f/project/analysis/analysis.edi",
         "docs/user/cli/pd-neut-cwl_cosio-d20_scan-213f/project/experiments/d20.edi",
         "docs/user/cli/pd-neut-cwl_cosio-d20_scan-213f/project/structures/cosio.edi"
+      ]
+    },
+    "pd-neut-tof_ncaf-wish-5bank_synthetic-100p": {
+      "samples": [
+        "Na₂Ca₃Al₂F₁₄ [I2₁3]"
+      ],
+      "origin": "WISH @ ISIS",
+      "detail": "100 points × 5 banks · Synthetic series of joint fits",
+      "values": {
+        "sampleForm": [
+          "powder"
+        ],
+        "beamMode": [
+          "time-of-flight"
+        ],
+        "probe": [
+          "neutron"
+        ],
+        "scatteringType": [
+          "bragg"
+        ],
+        "purpose": [
+          "refinement"
+        ],
+        "fittingMode": [
+          "sequential"
+        ],
+        "facilities": [
+          "ISIS"
+        ],
+        "instruments": [
+          "WISH"
+        ],
+        "dimensionality": [
+          "1d"
+        ],
+        "polarisation": [
+          "unpolarised"
+        ],
+        "structure": [
+          "crystal"
+        ]
+      },
+      "searchAliases": [
+        "pd-neut-tof_ncaf-wish-5bank_synthetic-100p",
+        "Na₂Ca₃Al₂F₁₄ [I2₁3] · WISH @ ISIS",
+        "100 points × 5 banks · Synthetic series of joint fits"
+      ],
+      "sources": [
+        "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_synthetic-100p/project/project.edi",
+        "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_synthetic-100p/project/analysis/analysis.edi",
+        "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_synthetic-100p/project/experiments/wish_1_10.edi",
+        "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_synthetic-100p/project/experiments/wish_2_9.edi",
+        "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_synthetic-100p/project/experiments/wish_3_8.edi",
+        "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_synthetic-100p/project/experiments/wish_4_7.edi",
+        "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_synthetic-100p/project/experiments/wish_5_6.edi",
+        "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_synthetic-100p/project/structures/ncaf.edi"
       ]
     },
     "pd-xray-cwl_latp-bm01_scan": {

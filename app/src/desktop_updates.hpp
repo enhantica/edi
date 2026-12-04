@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #pragma once
 
+#ifndef __EMSCRIPTEN__
+#include <QFileSystemWatcher>
+#endif
 #include <QObject>
 #include <QNetworkAccessManager>
 #include <QString>
@@ -13,12 +16,15 @@
 
 #include "app_info.hpp"
 
+class QNetworkReply;
+class QTimer;
+
 namespace edi_app {
 
-/// A release's place in the order (edi ADR-0106): year, form, then the numbers. Old YYYY.MM.N releases come before
-/// the YY.N releases of their year, which plain numbers would not give (26.17 < 2026.11.31).
+/// A release's place in the order (edi ADR-0106): year, form, release counter and preview counter.
+/// For example, 2026.11.31 < 26.18 < 26.18.1 < 26.19.
 using ReleaseKey = std::array<quint64, 4>;
-/// The key of a YY.N or old YYYY.MM.N version, or none for anything else.
+/// The key of a YY.N, YY.N.P or old YYYY.MM.N version, or none for other forms.
 std::optional<ReleaseKey> release_version_key(const QString& value);
 /// An update stopped between moving the installed Maintenance Tool's files aside and moving the new ones in leaves the
 /// only usable copy as `<item>.old` (ADR-0109): the bundle holding `executable` on macOS, `installer-runtime` beside
@@ -28,7 +34,7 @@ bool restore_kept_maintenance_tool(const QString& executable);
 /// Whether this is a managed installation: an installed, numbered release with its maintenance tool, as
 /// DesktopUpdates::managed decides, read without touching the tool's files.
 bool desktop_installation_managed();
-/// Whether the installation follows the testing channel (its update-channel.txt).
+/// Whether the installation follows the testing channel (its shared update setting).
 bool desktop_testing_channel();
 /// Remove what a finished update left behind (ADR-0109). macOS and Linux, only while the item is usable and the tool
 /// lock is free: `<item>.old` and its mark unless the tool named in the mark still runs, and the staging folder
@@ -45,8 +51,12 @@ class DesktopUpdates : public QObject {
     Q_PROPERTY(bool checking READ checking NOTIFY checkingChanged)
     Q_PROPERTY(bool available READ available NOTIFY availableChanged)
     Q_PROPERTY(QString availableVersion READ availableVersion NOTIFY availableVersionChanged)
+    Q_PROPERTY(bool availableTestBuild READ availableTestBuild NOTIFY availableTestBuildChanged)
     Q_PROPERTY(QList<ChangeDay> availableChanges READ availableChanges NOTIFY availableChangesChanged)
     Q_PROPERTY(QString status READ status NOTIFY statusChanged)
+    Q_PROPERTY(bool testBuilds READ testBuilds WRITE setTestBuilds NOTIFY testBuildsChanged)
+    Q_PROPERTY(bool testBuildsWritable READ testBuildsWritable NOTIFY testBuildsWritableChanged)
+    Q_PROPERTY(bool toolOpen READ toolOpen NOTIFY toolOpenChanged)
 
 public:
     /// Use the installed maintenance tool and bundled distribution policy.
@@ -62,9 +72,21 @@ public:
     bool available() const { return !available_version_.isEmpty(); }
     /// The validated available release version, or an empty string.
     QString availableVersion() const { return available_version_; }
+    /// Whether the available version is a test build, read from the testing feed (ADR-0071).
+    bool availableTestBuild() const { return available_test_build_; }
     /// The latest human-readable check or launch result.
     QList<ChangeDay> availableChanges() const { return available_changes_; }
     QString status() const { return status_; }
+    /// Whether the installation takes test builds (ADR-0071).
+    bool testBuilds() const { return test_builds_; }
+    /// Store the choice for the app and the Maintenance Tool alike, then check again on the matching feed.
+    void setTestBuilds(bool on);
+    /// Whether this user can change the stored choice; not in an installation made as administrator.
+    bool testBuildsWritable() const { return test_builds_writable_; }
+    /// Watch the shared choice beside the legacy marker at `path` and read it immediately.
+    void setChannelFile(const QString& path);
+    /// Whether the Maintenance Tool launched for this installation is still running.
+    bool toolOpen() const { return tool_open_; }
     /// Check metadata independently of optional notification preferences; ignore overlapping requests.
     Q_INVOKABLE void checkNow(bool manual = false);
     /// Launch the fixed installed updater; call only after the existing unsaved-work guard succeeds.
@@ -80,14 +102,26 @@ signals:
     void checkingChanged();
     void availableChanged();
     void availableVersionChanged();
+    void availableTestBuildChanged();
     void availableChangesChanged();
     void statusChanged();
+    void testBuildsChanged();
+    void testBuildsWritableChanged();
+    void toolOpenChanged();
     void changed();
     void checkFinished(bool manual);
 
 private:
+    bool refreshChannel();
     void fetchNext();
+    bool startTool(bool updater);
+    void refreshTool();
+    void setToolOpen(bool open);
     QNetworkAccessManager network_;
+    QNetworkReply* pending_reply_ = nullptr;
+#ifndef __EMSCRIPTEN__
+    QFileSystemWatcher channel_watch_;
+#endif
     QString version_;
     QString maintenance_;
     QList<QUrl> feeds_;
@@ -97,7 +131,14 @@ private:
     bool manual_ = false;
     QList<ChangeDay> available_changes_;
     QString available_version_;
+    bool available_test_build_ = false;
     QString status_;
+    QString channel_path_;
+    bool test_builds_ = false;
+    bool test_builds_writable_ = false;
+    QString tool_run_path_;
+    bool tool_open_ = false;
+    QTimer* tool_watch_ = nullptr;
 };
 
 /// Read validated notes through current, or all releases when current is empty; invalid input sets validity false.

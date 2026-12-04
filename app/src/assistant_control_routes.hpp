@@ -34,6 +34,7 @@ inline constexpr ControlRoute kControlRoutes[] = {
     {"experiments.", "experiment", "basic", "group.experiments", "experiments.list"},
     {"experimentType.", "experiment", "basic", "group.experiments", ""},
     {"linkedStructure.", "experiment", "basic", "group.linked_structure", "linkedStructure.list"},
+    {"linkedStructure.phaseRatiosShared", "experiment", "extras", "group.linked_structure", ""},
     {"excludedRegions.", "experiment", "basic", "group.excluded_region", "excludedRegions.list"},
     {"excludedRegion.", "experiment", "basic", "group.excluded_region", "excludedRegions.list"},
     {"instrument.", "experiment", "basic", "group.instrument", ""},

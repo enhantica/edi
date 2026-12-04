@@ -1,4 +1,4 @@
-# :fa5-calculator: Analysis
+# :ed-calculate: Analysis
 
 Analysis evaluates the combined structure and experiment model. A calculation predicts its pattern at the current values. Fitting changes selected independent parameters to improve agreement with measured observations.
 
@@ -19,7 +19,7 @@ Fit a set that the observations can constrain. Strongly correlated quantities ca
 A fit is an iterative loop. A minimizer repeats these steps, adjusting the free parameters each cycle to reduce the weighted difference between the calculated and measured pattern:
 
 <ol class="ed-workflow-diagram ed-concept-flow" style="--ed-flow-columns:3" markdown="1" aria-label="Fit iteration loop">
-<li markdown="1">[:fa5-calculator: Set parameter values](#select-the-independent-parameters)</li>
+<li markdown="1">[:ed-calculate: Set parameter values](#select-the-independent-parameters)</li>
 <li markdown="1">[:fa5-chart-line: Calculate pattern](../../physics/rietveld.md#eq-rietveld-pattern)</li>
 <li markdown="1">[:fa5-exchange-alt: Compare with data](#fit-quality)</li>
 </ol>
@@ -105,6 +105,6 @@ Single-crystal examples fit reflection observations rather than a powder profile
 
 ## Run the analysis
 
-- [Application: free-parameter controls and fitting](../../application/analysis/index.md), [mode selection](../../application/analysis/fitting-mode.md) and [scan controls](../../application/tutorials/cases/pd-neut-cwl_cosio-d20_scan-213f.md).
+- [Application: free-parameter controls and fitting](../../application/analysis/index.md), [mode selection](../../application/analysis/fitting-mode.md) and [scan controls](../../application/tutorials/lessons/6.5.md).
 - [Python: calculation](../../python/calculate.md), [fitting](../../python/fit.md) and [result objects](../../python/results.md).
 - [Command line: calculation](../../cli/calculate.md) and [fit commands](../../cli/fit.md).

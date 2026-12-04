@@ -1,0 +1,133 @@
+{
+  "pages": [
+    {
+      "page": "project",
+      "steps": [
+        {
+          "title": "Start on the Project page",
+          "text": "Click **Start** to begin on the Project page.",
+          "page": "home",
+          "target": "home.start",
+          "check": "page:project"
+        },
+        {
+          "title": "Search the examples",
+          "text": "In **Examples** on the Project page, replace any text in the search with **pd-neut-cwl_lbco-hrpt**.",
+          "page": "project",
+          "target": "examples.search",
+          "check": "examples-search:pd-neut-cwl_lbco-hrpt"
+        },
+        {
+          "title": "Open the LBCO example",
+          "text": "Click **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI** to open it: a pattern of La₀.₅Ba₀.₅CoO₃ (LBCO for short) measured on the HRPT instrument, with its structure and a fit already set up.",
+          "page": "project",
+          "target": "examples.open.pd-neut-cwl_lbco-hrpt",
+          "check": "example:pd-neut-cwl_lbco-hrpt"
+        },
+        {
+          "title": "Find its structure",
+          "text": "The **Structure** tab leads to the project's one structure, **lbco**: its space group, cell and atom sites. You need not open it to save the project.",
+          "page": "project",
+          "target": "appBar.tab.structure"
+        },
+        {
+          "title": "Find its experiment",
+          "text": "The **Experiment** tab leads to the experiment **hrpt**: its instrument, its measured data and the pattern view.",
+          "page": "project",
+          "target": "appBar.tab.experiment"
+        },
+        {
+          "title": "Find its Analysis view",
+          "text": "The **Analysis** tab lists every parameter of the project and runs the fit.",
+          "page": "project",
+          "target": "appBar.tab.analysis"
+        },
+        {
+          "title": "Find its Report view",
+          "text": "The **Report** tab collects the structure, the experiment and the fit into one report. The tour **Getting around** in **Home › Tutorials** shows each page in full.",
+          "page": "project",
+          "target": "appBar.tab.report"
+        },
+        {
+          "title": "Open the Text tab",
+          "text": "Open the **Text** tab of the sidebar. It shows this page's part of the project as text.",
+          "page": "project",
+          "target": "sideBar.tab.text",
+          "check": "open:sideBar.tab.text"
+        },
+        {
+          "title": "Note the Show setting",
+          "text": "Note what **Show** above the text reads now, so you can set it back after the lesson. The lesson starts from **Editable**, the value in a new installation: if **Show** reads **Everything**, choose **Editable**.",
+          "page": "project",
+          "target": "text.show",
+          "tab": "text"
+        },
+        {
+          "title": "Show everything",
+          "text": "Choose **Everything** in **Show**.",
+          "page": "project",
+          "target": "text.show",
+          "tab": "text",
+          "check": "pick:text.show=Everything"
+        },
+        {
+          "title": "Read the added lines",
+          "text": "The text now also holds lines the app writes itself, such as `_metadata.created`. **Show** is an app preference: it applies to every Text tab, and **Preferences** (the cog) holds the same choice as **Text tab shows**.",
+          "page": "project",
+          "target": "text.view",
+          "tab": "text"
+        },
+        {
+          "title": "Set Show back to Editable",
+          "text": "Set **Show** back to **Editable**.",
+          "page": "project",
+          "target": "text.show",
+          "tab": "text",
+          "check": "pick:text.show=Editable"
+        },
+        {
+          "title": "Open the Save project as menu",
+          "text": "Click **Save project as** on the **Main** tab. The button opens a menu.",
+          "page": "project",
+          "target": "project.saveAs",
+          "tab": "basic",
+          "check": "menu:project.saveAs.folder"
+        },
+        {
+          "title": "Save as a project folder",
+          "text": "Choose **As project folder…**. Leave **Save a copy** unticked: with it ticked, the app writes the copy and keeps you on the example.",
+          "page": "project",
+          "target": "project.saveAs.folder",
+          "tab": "basic",
+          "check": "menu-closed:project.saveAs.folder"
+        },
+        {
+          "title": "Name the copy lbco_hrpt_copy",
+          "text": "In the file dialog that opens, save the project as a new folder named `lbco_hrpt_copy`. If a `lbco_hrpt_copy` from an earlier run is there, save it in another folder or delete the old copy first.",
+          "page": "project",
+          "tab": "basic",
+          "check": "saved-as:lbco_hrpt_copy",
+          "target": ""
+        },
+        {
+          "title": "Check the new location",
+          "text": "**Location** now ends in **lbco_hrpt_copy**: from here on you work on the copy, and the example stays as it was.",
+          "page": "project",
+          "target": "project.location"
+        },
+        {
+          "title": "Check the restored preference",
+          "text": "**Show** reads **Editable** again: you set it back before saving. A preference belongs to the app, not to the project, so saving did not store it.",
+          "page": "project",
+          "target": "text.show",
+          "tab": "text"
+        },
+        {
+          "title": "End the lesson",
+          "text": "End the lesson with **Close the tutorial and its project** below: it closes the copy and brings back the project you had open, if any. **Keep working in this project** keeps the copy open instead. Either way the **lbco_hrpt_copy** folder stays on disk where you saved it. If **Show** read **Everything** before the lesson, choose it again. Next: lesson **1.2. Your first calculated pattern** in **Home › Tutorials**, where the tour **Getting around** shows each page in full.",
+          "target": ""
+        }
+      ]
+    }
+  ]
+}

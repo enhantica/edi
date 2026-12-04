@@ -213,6 +213,7 @@ from edi._edi import (  # noqa: E402 - the __path__ resolution above must run fi
     LineSegment,
     LinkedStructure,
     LinkedStructures,
+    MagneticCandidateGraph,
     MagneticFormFactor,
     NoAbsorption,
     Parameter,
@@ -255,9 +256,15 @@ from edi._edi import (  # noqa: E402 - the __path__ resolution above must run fi
     ValidationError,
     VerbosityEnum,
     WeightFraction,
+    add_magnetic_candidates,
     error_report,
     iteration_line,
     machine_report,
+    magnetic_candidate_graph,
+    magnetic_candidate_moments,
+    magnetic_k_search,
+    magnetic_mark_candidates,
+    magnetic_unexplained_peaks,
     parameter_table,
     progress_report,
     scan_progress_line,
@@ -380,6 +387,7 @@ __all__ = [
     'LineSegment',
     'LinkedStructure',
     'LinkedStructures',
+    'MagneticCandidateGraph',
     'MagneticFormFactor',
     'NoAbsorption',
     'Parameter',
@@ -426,6 +434,7 @@ __all__ = [
     'ValidationError',
     'VerbosityEnum',
     'WeightFraction',
+    'add_magnetic_candidates',
     'check_import_roundtrip',
     'download_all_tutorials',
     'download_data',
@@ -437,6 +446,11 @@ __all__ = [
     'load_collection',
     'log_level',
     'machine_report',
+    'magnetic_candidate_graph',
+    'magnetic_candidate_moments',
+    'magnetic_k_search',
+    'magnetic_mark_candidates',
+    'magnetic_unexplained_peaks',
     'parameter_table',
     'progress_report',
     'project_importers',
@@ -1041,6 +1055,25 @@ class _ExcludedRegions(tuple):  # noqa: SLOT001
         experiment = self._experiment
         row = (start, end) if axis is None else (start, end, axis)
         experiment.excluded_regions = [*experiment.excluded_regions, row]
+
+    def auto_detect(self) -> tuple[tuple[float, float], ...]:
+        """Detect the regions the measured pattern asks to exclude and make them the experiment's.
+
+        As the app's load popup proposes them (edi ADR-0126): the low-angle direct
+        beam of a constant-wavelength powder pattern (its crest among the first points and its tail
+        down to the pattern's level, one ``(start, end)`` region, or none when the edge is not
+        clearly present), the unreliable ends of a time-of-flight powder pattern (where the
+        point-to-point scatter exceeds a third of the level, zero to two regions), and none for
+        single-crystal data. Detected
+        regions replace the experiment's excluded regions, as ``background.auto_estimate()``
+        replaces its points; with none detected the regions stay as they are. Returns the
+        detected regions.
+        """
+        experiment = self._experiment
+        detected = tuple(experiment._detected_regions())
+        if detected:
+            experiment.excluded_regions = list(detected)
+        return detected
 
 
 # The class that binds the native tuple property: the shared base of the powder experiments.

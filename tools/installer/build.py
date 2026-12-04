@@ -22,6 +22,7 @@ from package import (
     collect_dependency_licenses,
     deployed_package_names,
     macos_signing,
+    notarise_signed_macos_app,
     payload_manifest,
     read_release_plan,
     relocate_linux,
@@ -299,16 +300,14 @@ def drop_media_plugins(bundle: Path) -> list[str]:
 
 
 def macos_signing_args() -> list[str]:
-    """Ad hoc by default; the Developer ID with a timestamp when signing is on (ADR-0091).
-
-    The app has no hardened runtime: only the downloaded installer is notarised.
-    """
+    """Sign ad hoc or use the Developer ID, hardening bundles that need notarisation."""
     if os.environ.get('EDI_CODESIGN') != '1':
         return ['--sign', '-']
     identity = os.environ.get('EDI_CODESIGN_MAC_IDENTITY', '')
     if not identity:
         raise RuntimeError('Signing is on but the macOS signing identity is not set')
-    return ['--timestamp', '--sign', identity]
+    runtime = ['--options', 'runtime'] if os.environ.get('EDI_NOTARISE_APP') == '1' else []
+    return [*runtime, '--timestamp', '--sign', identity]
 
 
 def sign_macos_app(bundle: Path) -> None:
@@ -334,7 +333,10 @@ def sign_macos_app(bundle: Path) -> None:
         entitlements = Path(directory) / 'EasyDiffraction.entitlements'
         entitlements.write_bytes(plistlib.dumps(APP_ENTITLEMENTS))
         run(['codesign', '--force', *signing, '--entitlements', entitlements, bundle])
-    run(['codesign', '--verify', '--deep', '--strict', bundle])
+    if macos_signing() and os.environ.get('EDI_NOTARISE_APP') == '1':
+        notarise_signed_macos_app(bundle)
+    else:
+        run(['codesign', '--verify', '--deep', '--strict', bundle])
 
 
 MACHO_MAGIC = frozenset({
@@ -353,18 +355,31 @@ def vendor_runtime(stage: Path, path: Path) -> bool:
     return any(relative == root or relative.startswith(root + '/') for root in VENDOR_RUNTIMES)
 
 
-def release_executables(stage: Path) -> list[Path]:
-    """The programs a release signs outside the macOS app bundle (edi ADR-0091).
+def is_windows_image(path: Path) -> bool:
+    """Check the PE header without loading any of the staged code."""
+    with path.open('rb') as stream:
+        header = stream.read(64)
+        if len(header) != 64 or header[:2] != b'MZ':
+            return False
+        stream.seek(struct.unpack_from('<I', header, 60)[0])
+        return stream.read(4) == b'PE\0\0'
 
-    Windows: every .exe in the stage (the app, the assistant guard and the Codex runtime's
-    helpers). macOS: every Mach-O file of the Codex runtime, which lives beside the app.
+
+def release_executables(stage: Path) -> list[Path]:
+    """The executable images covered by release signing outside the macOS app bundle.
+
+    Windows: staged PE images, including DLLs and plugins. macOS: the Codex runtime's Mach-O
+    files, which live beside the app.
     Claude's and Copilot's binaries are left out.
     """
     if SYSTEM == 'windows':
         return sorted(
             path
-            for path in stage.rglob('*.exe')
-            if path.is_file() and not vendor_runtime(stage, path)
+            for path in stage.rglob('*')
+            if not path.is_symlink()
+            and path.is_file()
+            and not vendor_runtime(stage, path)
+            and is_windows_image(path)
         )
     if SYSTEM != 'macos':
         return []
@@ -387,7 +402,14 @@ def sign_release_executables(stage: Path) -> list[Path]:
         raise RuntimeError('Signing found no executables to sign in the stage')
     for path in executables:
         if SYSTEM == 'windows':
-            sign_windows(path)
+            # Keep signatures on libraries such as the Microsoft compiler runtime (ADR-0091).
+            if (
+                path.suffix.lower() == '.exe'
+                or subprocess.run(
+                    [signtool(), 'verify', '/pa', '/q', '/tw', path], check=False
+                ).returncode
+            ):
+                sign_windows(path)
         else:
             run(['codesign', '--force', *macos_signing_args(), path])
             run(['codesign', '--verify', '--strict', '--verbose=2', path])

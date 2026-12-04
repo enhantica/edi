@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from tests.fixtures.example_catalogue.current_selection import current_cases
+from tests.fixtures.example_catalogue.current_selection import public_case_ids
 
 ROOT = Path(__file__).resolve().parents[3]
 APP = ROOT / 'app'
@@ -104,8 +104,7 @@ def test_preview_projects_cannot_be_bundled_as_application_resources():
     cmake = (ROOT / 'app/CMakeLists.txt').read_text()
     registry = yaml.safe_load((ROOT / 'docs/user/cli/projects.yml').read_text())['projects']
     selected_ids = [row['id'] for row in registry if row.get('user-facing') is True]
-    selected = current_cases()
-    assert selected_ids == [row['id'] for row in selected], (
+    assert selected_ids == public_case_ids(), (
         'The collection catalogue retains the independent owner selection in order'
     )
     assert 'file(STRINGS ${_cli}/projects.yml' in cmake and 'user-facing:' in cmake, (
@@ -147,7 +146,7 @@ def test_relation_tables_expose_live_append_duplicate_and_remove_actions(compone
 
 
 def test_linked_structures_are_explicitly_moved_to_the_end_of_presentation_order():
-    """The historical linked-group witness now follows dictionary order without an exception."""
+    """Linked structures follow dictionary order within the crystal groups (ADR-0118)."""
     text = source('src/category_list_model.cpp')
     body = text.split('presentation_order(', 1)[1].split(
         'CategoryListModel::CategoryListModel', 1
@@ -155,10 +154,16 @@ def test_linked_structures_are_explicitly_moved_to_the_end_of_presentation_order
     assert 'std::stable_sort' in body, (
         'Category presentation preserves declaration order when dictionary numbers tie'
     )
+    assert re.search(r'return\s+sidebar_order\(a->id\)\s*<\s*sidebar_order\(b->id\)', body), (
+        'The stable presentation sort uses the common sidebar order for every group'
+    )
+    order = text.split('sidebar_order(', 1)[1].split('presentation_order(', 1)[0]
     assert re.search(
-        r'return\s+edi::category_order\(a->id\)\s*<\s*edi::category_order\(b->id\)', body
-    ), 'Every sidebar group follows its declared dictionary order number'
-    assert '"linked_structure"' not in body, (
+        r'\[\s*(\w+)\s*,\s*(\w+)\s*\]\s*=\s*edi::category_order\(id\);\s*'
+        r'return\s*\{\s*0\s*,\s*\1\s*,\s*\2\s*\};',
+        order,
+    ), 'Crystal groups sort first and retain the dictionary order and declaration tie-breaker'
+    assert '"linked_structure"' not in order + body, (
         'Linked structures have no separate ordering rule outside the dictionary'
     )
 

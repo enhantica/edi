@@ -1,0 +1,341 @@
+id: '6.6'
+section: 6
+title: Series of joint fits
+summary: Run a joint fit of several banks at each point of a scan
+level: Advanced
+purpose:
+- refinement
+tags:
+  fittingMode:
+  - sequential
+  - joint
+  sampleForm:
+  - powder
+  probe:
+  - neutron
+  beamMode:
+  - time-of-flight
+minutes: 25
+prerequisites:
+- '6.3'
+- '6.4'
+- '6.5'
+before: Fit several banks, use sharing and run a scan (6.3–6.5).
+interfaces:
+- app
+- python
+- cli
+interfaces_note: App, Python and CLI. Use the Python package for `python -m edi` commands. Read saved tables or text for graphical
+  views in CLI.
+learn:
+- Run a multi-bank fit at each point of a scan, here for its first points only.
+- Distinguish within-point bank ties from across-point sharing.
+start:
+  note: 'Use the WISH catalogue case `pd-neut-tof_ncaf-wish-5bank_synthetic-100p`: a synthetic series of 100 points, five
+    bank files each. The App stops the series after its first points. Python and the command line fit only the first six points,
+    `p000` to `p005`, copied into a folder of their own; the downloaded files stay as they are.'
+  cases:
+  - case: pd-neut-tof_ncaf-wish-5bank_synthetic-100p
+    files:
+    - analysis/analysis.edi
+    - data/{p000..p099}_wish_{1_10,2_9,3_8,4_7,5_6}.xye (500 files across all point and bank combinations)
+    - experiments/wish_1_10.edi
+    - experiments/wish_2_9.edi
+    - experiments/wish_3_8.edi
+    - experiments/wish_4_7.edi
+    - experiments/wish_5_6.edi
+    - project.edi
+    - structures/ncaf.edi
+steps:
+- id: step-01
+  action: Open the supplied WISH scan template.
+  python: |-
+    if not hasattr(edi.Parameter, "shared"):
+        raise RuntimeError('Use an EasyDiffraction build with the public Parameter.shared property. See the setup instructions above.')
+
+    import csv
+    import shutil
+    from pathlib import Path
+
+    path = edi.download_data('pd-neut-tof_ncaf-wish-5bank_synthetic-100p', destination='data')
+    project = edi.Project.load(path)
+    print(project.metadata.title)
+    print(project.experiments.names)
+    # 100 points, five bank files each
+    print(len(list(Path(project.location, 'data').iterdir())), 'data files')
+  cli: '# Run the commands in bash, in a new empty folder, with the python that has edi installed (lesson 1.1).
+
+    # To repeat the lesson, start again in another new empty folder.
+
+    python -m edi download-data pd-neut-tof_ncaf-wish-5bank_synthetic-100p -d downloads
+
+    mv downloads/*/pd-neut-tof_ncaf-wish-5bank_synthetic-100p wishscan
+
+    grep ''_metadata.title'' wishscan/project.edi
+
+    ls wishscan/experiments
+
+    # 100 points, five bank files each
+
+    ls wishscan/data | wc -l'
+  interfaces:
+  - app
+  - python
+  - cli
+  callouts:
+  - title: Begin on the Project page
+    text: Click **Start** to begin on the Project page. This lesson builds on lessons 6.3, 6.4 and 6.5.
+    page: home
+    target: home.start
+    check: page:project
+  - title: Search the examples
+    text: In **Examples** on the Project page, replace any text in the search with **pd-neut-tof_ncaf-wish-5bank_synthetic-100p**.
+    page: project
+    target: examples.search
+    check: examples-search:pd-neut-tof_ncaf-wish-5bank_synthetic-100p
+  - title: Open the WISH series example
+    text: 'Click **Na₂Ca₃Al₂F₁₄ [I2₁3]** to open it: a synthetic series of 100 points, each measured on five WISH banks. The
+      lesson fits only the first points of the series and then stops it.'
+    page: project
+    target: examples.open.pd-neut-tof_ncaf-wish-5bank_synthetic-100p
+    check: example:pd-neut-tof_ncaf-wish-5bank_synthetic-100p
+  explain: Use a source build for the Python notebook. In a checkout of the [EasyDiffraction source](https://github.com/enhantica/edi)
+    that includes the public Parameter.shared property, run `pixi run core-build`. Start JupyterLab with `pixi run jupyter
+    lab` from that checkout and use its Python kernel.
+- id: step-02
+  action: Load the supplied point-by-bank data.
+  explain: 'The example comes with its data loaded, so this step shows where the series is declared: one folder and one file
+    pattern for each bank.'
+  python: '# The series reads its files from data/, one file pattern per bank
+
+    print(''folder'', project.analysis.sequential_fit.data_dir, ''mode'', project.analysis.fitting_mode)'
+  cli: '# the series reads its files from data/, one file pattern per bank
+
+    sed -n ''/^_sequential_fit.data_dir/,/^$/p'' wishscan/analysis/analysis.edi
+
+    sed -n ''/^_sequential_fit_experiment.experiment_id/,/^$/p'' wishscan/analysis/analysis.edi'
+  interfaces:
+  - app
+  - python
+  - cli
+  callouts:
+  - title: Open the Experiment page
+    text: Open the **Experiment** page.
+    page: project
+    target: appBar.tab.experiment
+    check: page:experiment
+  - title: Read the Experiments table
+    text: 'The example comes with its data loaded: the **Experiments** table lists the points, five banks each. For your own
+      files, open **Load** and choose **Folder as a series…** and choose **Series of joint fits**.'
+    page: experiment
+    target: experiments.list
+    tab: basic
+- id: step-03
+  action: Inspect the bank membership for one point.
+  python: "# Point p000: one file for each of its five banks\nprint(sorted(f.name for f in Path(project.location, 'data').glob('p000_*')))\n\
+    # One structure with one cell length a for all five banks...\nprint(project.structures['ncaf'].cell.length_a)\n# ...while\
+    \ each bank has its own scale\nfor experiment in project.experiments:\n    print(experiment.name, 'scale', experiment.linked_structures['ncaf'].scale.value)"
+  cli: '# point p000: one file for each of its five banks
+
+    ls wishscan/data/p000_*
+
+    # one structure with one cell length a for all five banks...
+
+    grep ''_cell.length_a'' wishscan/structures/ncaf.edi
+
+    # ...while each bank has its own scale
+
+    grep -H -A1 ''^_linked_structure.scale'' wishscan/experiments/*.edi | grep ncaf'
+  interfaces:
+  - app
+  - python
+  - cli
+  callouts:
+  - title: Read the Run selector
+    text: 'The **Run** selector above the chart picks a point: **p000** is the first.'
+    page: experiment
+    target: mainArea.series.point
+  - title: Read the Experiment selector
+    text: 'The **Experiment** selector beside it picks one of that point''s five banks, **wish_1_10** first. Choosing another
+      bank there keeps **p000**: the cell length **a** stays the same for all five banks, while each bank has its own scale.'
+    page: experiment
+    target: mainArea.series.bank
+- id: step-04
+  action: Inspect the bank ties within that point.
+  explain: 'The evidence for one structure within a point: the five banks are the rows of one joint fit, and the structure
+    file holds one set of cell and atom values for all of them.'
+  python: "# Within a point the five banks are fitted together, against one structure\nfor experiment in project.experiments:\n\
+    \    print(experiment.name, 'joint weight', experiment.dataset_weight)\n# Each bank keeps its own calibration\nfor experiment\
+    \ in project.experiments:\n    print(experiment.name, experiment.instrument.calib_d_to_tof_linear)"
+  cli: '# within a point the five banks are the rows of one joint fit, against one structure
+
+    sed -n ''/^_joint_fit.experiment_id/,/^$/p'' wishscan/analysis/analysis.edi
+
+    # each bank keeps its own calibration
+
+    grep -H ''_instrument.calib_d_to_tof_linear'' wishscan/experiments/*.edi'
+  interfaces:
+  - app
+  - python
+  - cli
+  callouts:
+  - title: Open the Analysis page
+    text: Open the **Analysis** page.
+    page: experiment
+    target: appBar.tab.analysis
+    check: page:analysis
+  - title: Read the shared structure
+    text: The structure, with its cell length **a**, is one set for the five banks of a point. Each bank keeps its own scale,
+      calibration and background.
+    page: analysis
+    target: parameters.name@structure.cell.length_a
+    tab: basic
+- id: step-05
+  action: Run the series of joint fits.
+  explain: 'One point, five banks, takes about 4 to 5 s in the App on the computer used for its captures, so the whole series
+    of 100 points takes several minutes, longer on a slower computer. The lesson fits a shorter run. Python and the command
+    line copy the first six points, `p000` to `p005`, into a folder `first6` inside the project and fit those; the files in
+    `data/` stay as they are. The fit writes `results.csv` and `results_experiments.csv` into the project''s `analysis/` folder.
+    To repeat the lesson from the start, use a new working directory. A download in the old directory can reuse its extracted
+    project. On the command line, Ctrl+C also stops a series cleanly: the points done stay saved, and the same command resumes
+    the series.'
+  python: "# Copy the first six points into their own folder and fit those\nfirst = Path(project.location, 'first6')\nfirst.mkdir(exist_ok=True)\n\
+    for file in Path(project.location, 'data').glob('p00[0-5]_*'):\n    shutil.copy(file, first)\nproject.analysis.sequential_fit.data_dir\
+    \ = 'first6'\nseries = project.analysis.fit()\n# The results are in the project's analysis/ folder\nprint(sorted(p.name\
+    \ for p in Path(project.location, 'analysis').iterdir()))"
+  cli: '# a shorter run: copy the first six points, p000 to p005, into their own folder
+
+    # and fit those; the downloaded files in data/ stay as they are
+
+    mkdir -p wishscan/first6
+
+    cp wishscan/data/p00[0-5]_* wishscan/first6/
+
+    perl -pi -e ''s/^_sequential_fit\.data_dir data$/_sequential_fit.data_dir first6/'' wishscan/analysis/analysis.edi
+
+    python -m edi fit wishscan'
+  interfaces:
+  - app
+  - python
+  - cli
+  callouts:
+  - title: Start the series
+    text: 'Press **Fit** in the status bar: the series starts with the first point. One point takes about 4 to 5 s, so all
+      100 take several minutes, longer on a slower computer. This lesson stops the series after its first points.'
+    page: analysis
+    target: statusBar.fit.button
+    check: fit-running
+  - title: Open the Evolution view
+    text: Open the **Evolution** view while the series runs.
+    page: analysis
+    target: mainArea.tab.evolution
+    check: open:mainArea.tab.evolution
+  - title: Watch the series grow
+    text: Each point fitted adds a point to the chart, and the status bar shows the progress.
+    page: analysis
+    target: evolution.view
+  - title: Stop the series
+    text: Press **Stop** in the status bar to end the series here.
+    page: analysis
+    target: statusBar.fit.button
+    check: fit-stopped
+  - title: Read the stopped results
+    text: 'The results of the stopped series open. **Files fitted** counts the points done out of 100, for example 5/100,
+      with **Converged** and **Failed** below it. The reduced χ² range is close to 1: these synthetic data fit well.'
+    page: analysis
+    target: fit.results.list
+  - title: Close the results
+    text: Close the results with **OK** at the bottom of the dialog.
+    page: analysis
+    target: fit.results.ok
+    check: results-closed
+- id: step-06
+  action: Check the coverage of all points.
+  python: "# results.csv: one row per point fitted; point, reduced χ², success\nrows = list(csv.DictReader(open(Path(project.location,\
+    \ 'analysis/results.csv'), encoding='utf-8')))\nfor row in rows:\n    print(row['point'], row['fit_result.reduced_chi_square'],\
+    \ row['fit_result.success'])\n# results_experiments.csv: one row per bank of each point\nbanks = list(csv.DictReader(open(Path(project.location,\
+    \ 'analysis/results_experiments.csv'), encoding='utf-8')))\nfirst_column = list(banks[0])[0]\nfor point in sorted({bank[first_column]\
+    \ for bank in banks}):\n    print(point, sum(bank[first_column] == point for bank in banks), 'bank rows')"
+  cli: '# results.csv: one row per point fitted; point, reduced χ², success
+
+    cut -d, -f1-3 wishscan/analysis/results.csv
+
+    # results_experiments.csv: one row per bank of each point
+
+    tail -n +2 wishscan/analysis/results_experiments.csv | cut -d, -f1 | sort | uniq -c'
+  interfaces:
+  - app
+  - python
+  - cli
+  callouts:
+  - title: Check the coverage
+    text: The chart shows one point for each point fitted before **Stop**, and the status bar counts them out of 100. A full
+      run covers all 100 points.
+    page: analysis
+    target: evolution.view
+- id: step-07
+  action: Inspect one value at several points.
+  python: "# The x of Ca1 and its uncertainty, point by point\nfor row in rows:\n    print(row['point'], row['ncaf.atom_site.Ca1.fract_x'],\
+    \ row['ncaf.atom_site.Ca1.fract_x.uncertainty'])\n# The chart is HTML that loads its plotting library from the internet.\
+    \ Open the notebook\n# in Jupyter or VS Code with an internet connection to see it.\nproject.display.fit.series()"
+  cli: '# the x of Ca1 and its uncertainty, point by point
+
+    cut -d, -f1,5,6 wishscan/analysis/results.csv'
+  interfaces:
+  - app
+  - python
+  - cli
+  callouts:
+  - title: Read the parameter shown
+    text: The selector above the chart names the parameter shown, here **ncaf.atom_site.Ca1.fract_x**, the x of Ca1. The chart
+      follows it from point to point. The selector lists every parameter the series fits.
+    page: analysis
+    target: evolution.view
+    reads:
+    - evolution.parameters
+- id: step-08
+  action: Check whether it was declared shared across points.
+  explain: Each point still starts from the fitted values of the one before; that carries values forward but does not share
+    them.
+  python: '# Sequential: each point is fitted on its own, starting from the one before
+
+    print(project.analysis.fitting_mode)
+
+    # Nothing is shared across points: 0 shared parameters
+
+    print(''shared parameters:'', sum(parameter.shared for parameter in project.parameters))'
+  cli: '# sequential: each point is fitted on its own, starting from the one before
+
+    grep ''^_fitting_mode.type'' wishscan/analysis/analysis.edi
+
+    # nothing is shared across points: the shared-parameter loop has 0 rows
+
+    echo "shared-parameter rows: $(sed -n ''/^_parametric_fit_shared.parameter_unique_name/,/^$/p'' wishscan/analysis/analysis.edi
+    | grep -vc ''^_\|^$'' || true)"'
+  interfaces:
+  - app
+  - python
+  - cli
+  callouts:
+  - title: Read the fitting mode
+    text: 'In this project **Mode** reads **Sequential: each from the previous**, so nothing is shared across points: each
+      point is fitted on its own, starting from the one before. Within one point, the five banks share the structure through
+      their joint fit. Sharing across points uses the **Shared** column of the **Parameters** table, shown only in the **Joint**
+      mode. Next: lesson 6.7, Magnetic order over a temperature scan.'
+    page: analysis
+    target: fittingMode.type
+    tab: extras
+results:
+- Check the coverage per point and per bank, and that nothing is declared shared across points.
+- The saved `analysis/results.csv` (in `wishscan` on the command line, in the downloaded project folder in Python) has 6 result
+  rows, one per point. Line 2 records `p000` with success True and reduced χ² 1; line 7 records `p005` with success True and
+  reduced χ² 0.98.
+- 'The saved `analysis/results_experiments.csv` beside it has 30 bank rows: 5 for each of the 6 points.'
+- In the App, the counts are those of the points fitted before **Stop**, five bank rows for each.
+- 'Within a point the five banks share one structure through the joint fit. Across points nothing is shared: the analysis
+  has 0 shared-parameter rows, and each point starts from the values of the one before.'
+- Next, use the same sequential workflow with a magnetic structure in lesson 6.7.
+data:
+- Catalogue project `pd-neut-tof_ncaf-wish-5bank_synthetic-100p` → `projects/pd-neut-tof_ncaf-wish-5bank_synthetic-100p.zip`.
+  [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+next: '6.7'

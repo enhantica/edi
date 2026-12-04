@@ -41,6 +41,7 @@ permissions:
 
 jobs:
   plan:
+    timeout-minutes: 3
     runs-on: ubuntu-24.04
     outputs:
       rows: ${{ steps.plan.outputs.rows }}
@@ -48,6 +49,7 @@ jobs:
       probe: ${{ steps.plan.outputs.probe }}
       performance: ${{ steps.plan.outputs.performance }}
       python_full: ${{ steps.plan.outputs.python_full }}
+      python_shards: ${{ steps.plan.outputs.python_shards }}
       edi: ${{ steps.plan.outputs.edi }}
       pr: ${{ steps.plan.outputs.pr }}
     steps:
@@ -61,7 +63,13 @@ jobs:
         env:
           EDI: ${{ github.event.pull_request.head.sha || github.sha }}
           BASE: ${{ github.event.pull_request.base.sha }}
-        run: python3 tools/ci/crysta_inputs.py --event "$GITHUB_EVENT_NAME" --head "$EDI" ${BASE:+--base "$BASE"} >> "$GITHUB_OUTPUT"
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF" = refs/heads/dev ]; then
+            python3 tools/ci/crysta_inputs.py --event dev-push --head "$EDI" --base "$BEFORE" >> "$GITHUB_OUTPUT"
+          else
+            python3 tools/ci/crysta_inputs.py --event "$GITHUB_EVENT_NAME" --head "$EDI" ${BASE:+--base "$BASE"} >> "$GITHUB_OUTPUT"
+          fi
       - name: Whether this is the final round
         id: final
         shell: bash
@@ -78,6 +86,7 @@ jobs:
           EDI: ${{ github.event.pull_request.head.sha || github.sha }}
           PR: ${{ github.event.pull_request.number }}
           FINAL: ${{ steps.final.outputs.final }}
+          BASE_REF: ${{ github.base_ref }}
           INPUTS_CHANGED: ${{ steps.inputs.outputs.run }}
           SCHEDULE: ${{ github.event.schedule }}
           LINUX_ONLY: ${{ inputs.linux-only }}
@@ -91,7 +100,8 @@ jobs:
             set_="$SET"
           else
             case "$EVENT" in
-              pull_request) if [ "$FINAL" = true ]; then set_=final; else set_=round; fi ;;
+              # A pull request into main is the release from dev: the full set the release guard proves.
+              pull_request) if [ "$FINAL" = true ] || [ "$BASE_REF" = main ]; then set_=final; else set_=round; fi ;;
               push) set_=main ;;
               # The Sunday run beside the daily one is edi's weekly round; crysta's night is the daily one.
               schedule) if [ "$SCHEDULE" = '15 2 * * 0' ]; then set_=none; else set_=night; fi ;;
@@ -105,13 +115,13 @@ jobs:
           if [ "$INPUTS_CHANGED" = false ] && { [ "$set_" = round ] || [ "$set_" = main ]; }; then skip=true; fi
           # `seeded` is not a job: it runs the seeded series, which crysta runs at night only.
           case "$set_" in
-            round) rows='checks tidy python audit edi-verification' ;;
-            final) rows='checks tidy python-full audit edi-verification cpp-full full-macos cppcheck asan release performance' ;;
-            main) rows='checks tidy python-full audit cpp-full full-macos cppcheck asan release performance coverage' ;;
-            night | release) rows='checks tidy python-full audit cpp-full full-macos cppcheck asan release performance coverage seeded' ;;
+            round) rows='checks tidy python edi-verification' ;;
+            final) rows='checks tidy python-full edi-verification cpp-full full-macos cppcheck asan release performance' ;;
+            main) rows='checks tidy python-full cpp-full full-macos cppcheck asan release performance coverage' ;;
+            night | release) rows='checks tidy python-full cpp-full full-macos cppcheck asan release performance coverage seeded' ;;
             coverage) rows='coverage' ;;
             wheels) rows='wheels' ;;
-            probe) rows='checks tidy python python-full audit edi-verification cpp-full full-macos cppcheck asan release performance coverage wheels seeded' ;;
+            probe) rows='checks tidy python python-full edi-verification cpp-full full-macos cppcheck asan release performance coverage wheels seeded' ;;
             none) rows='' ;;
             *) echo "unknown set '$set_'" >&2; exit 1 ;;
           esac
@@ -129,6 +139,8 @@ jobs:
           nightly='{"group":"nightly","select":"nightly","part":"1/4"},{"group":"nightly","select":"nightly","part":"2/4"},{"group":"nightly","select":"nightly","part":"3/4"},{"group":"nightly","select":"nightly","part":"4/4"}'
           case "$set_" in night | release | probe) python_full="[$nightly,$others]" ;; *) python_full="[$others]" ;; esac
           json=$(python3 -c 'import json, sys; print(json.dumps(sys.argv[1].split()))' "$rows")
+          # The Linux shard count of the one committed table (ADR-0121).
+          python_shards=$(python3 -c 'import json; n = json.load(open("tools/ci/ci-shards.json"))["shards"]["Linux"]; print(json.dumps([f"{k}/{n}" for k in range(1, n + 1)]))')
           echo "crysta rows ($set_): ${rows:-none}; inputs changed: $INPUTS_CHANGED"
           {
             echo "rows=$json"
@@ -136,13 +148,15 @@ jobs:
             echo "probe=$([ "$set_" = probe ] && echo true || echo false)"
             echo "performance=$performance"
             echo "python_full=$python_full"
+            echo "python_shards=$python_shards"
             echo "edi=$EDI"
             echo "pr=$PR"
           } >> "$GITHUB_OUTPUT"
 
   checks:
+    timeout-minutes: 297
     needs: plan
-    if: github.repository == 'enhantica/edi' && github.event.pull_request.head.repo.fork == false && contains(fromJSON(needs.plan.outputs.rows), 'checks')
+    if: github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && contains(fromJSON(needs.plan.outputs.rows), 'checks')
     name: checks · ${{ matrix.platform }}
     environment: crysta-sdk
     strategy:
@@ -150,7 +164,6 @@ jobs:
       matrix:
         include: ${{ fromJSON(inputs.linux-only && '[{"platform":"Linux","runner":"ubuntu-24.04","sdk":"linux-64","environments":"cpp-ci lint lint-docs-ci"}]' || '[{"platform":"Linux","runner":"ubuntu-24.04","sdk":"linux-64","environments":"cpp-ci lint lint-docs-ci"},{"platform":"macOS","runner":"macos-15","sdk":"osx-arm64","environments":"cpp-ci lint"}]') }}
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 150
     defaults:
       run:
         shell: python3 tools/ci/public_log.py {0}
@@ -174,6 +187,7 @@ jobs:
             !/docs/
             !/website/
       - name: This run's crysta SDK, for the consumer smoke
+        timeout-minutes: 160
         if: needs.plan.outputs.skip != 'true'
         uses: ./.github/actions/crysta-sdk
         with:
@@ -378,6 +392,12 @@ jobs:
               pixi run -e cpp-ci "$task" || status=1
           done
           exit "$status"
+      - name: Runtime-manifest equality audit
+        if: ${{ needs.plan.outputs.skip != 'true' && (!cancelled() && matrix.platform == 'Linux') }}
+        run: |
+          cd "$RUNNER_TEMP/crysta"
+          python3 "$GITHUB_WORKSPACE/tools/ci/crysta_findings.py" --root "$RUNNER_TEMP/crysta" run check "$RUNNER_TEMP/findings/per-pr-audit.log" -- \
+            pixi run -e cpp-ci per-pr-audit
       - name: Python-surface coverage of the unit tier
         if: ${{ needs.plan.outputs.skip != 'true' && (!cancelled() && matrix.platform == 'Linux') }}
         run: |
@@ -423,13 +443,11 @@ jobs:
 
   tidy:
     needs: plan
-    if: github.repository == 'enhantica/edi' && github.event.pull_request.head.repo.fork == false && contains(fromJSON(needs.plan.outputs.rows), 'tidy')
-    name: tidy · Linux · ${{ matrix.part }}
+    if: github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && contains(fromJSON(needs.plan.outputs.rows), 'tidy')
+    # One run over every file: run-clang-tidy takes all the runner's cores. In parts each runner
+    # spent most of its time installing and building, not checking.
+    name: tidy · Linux
     environment: crysta-sdk
-    strategy:
-      fail-fast: false
-      matrix:
-        part: [1/4, 2/4, 3/4, 4/4]
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     defaults:
@@ -471,19 +489,19 @@ jobs:
         if: needs.plan.outputs.skip != 'true'
         run: |
           cd "$RUNNER_TEMP/crysta"
-          pixi run -e cpp-ci python "$GITHUB_WORKSPACE/tools/ci/crysta_tidy_part.py" '${{ matrix.part }}' . --list
           python3 "$GITHUB_WORKSPACE/tools/ci/crysta_findings.py" --root "$RUNNER_TEMP/crysta" run clang-tidy "$RUNNER_TEMP/findings/tidy.log" -- \
-            pixi run -e lint python "$GITHUB_WORKSPACE/tools/ci/crysta_tidy_part.py" '${{ matrix.part }}' .
+            pixi run -e lint python "$GITHUB_WORKSPACE/tools/ci/crysta_tidy_part.py" 1/1 .
 
   python:
     needs: plan
-    if: github.repository == 'enhantica/edi' && github.event.pull_request.head.repo.fork == false && contains(fromJSON(needs.plan.outputs.rows), 'python')
-    name: python · Linux · ${{ matrix.part }}
+    if: github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && contains(fromJSON(needs.plan.outputs.rows), 'python')
+    # Shards balanced by crysta's committed test times (tools/ci/crysta_pytest.py, ADR-0121).
+    name: python · Linux · ${{ matrix.shard }}
     environment: crysta-sdk
     strategy:
       fail-fast: false
       matrix:
-        part: [1/2, 2/2]
+        shard: ${{ fromJSON(needs.plan.outputs.python_shards) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     defaults:
@@ -529,7 +547,7 @@ jobs:
         if: needs.plan.outputs.skip != 'true'
         env:
           COVERAGE_CORE: sysmon
-          CRYSTA_PYTEST_PART: ${{ matrix.part }}
+          CRYSTA_PYTEST_SHARD: ${{ matrix.shard }}
           CRYSTA_PYTEST_RECORD: ${{ runner.temp }}/findings/pytest.jsonl
           # A failed test's message and traceback can quote crysta's tests or corpus. The temp root sits
           # outside /tmp/pytest-of-*, which a crysta workflow step its tests run empties.
@@ -540,8 +558,9 @@ jobs:
           python3 "$GITHUB_WORKSPACE/tools/ci/crysta_findings.py" run pytest "$CRYSTA_PYTEST_RECORD" -- pixi run -e cpp-ci suite-pr
 
   python-full:
+    timeout-minutes: 344
     needs: plan
-    if: github.repository == 'enhantica/edi' && github.event.pull_request.head.repo.fork == false && contains(fromJSON(needs.plan.outputs.rows), 'python-full')
+    if: github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && contains(fromJSON(needs.plan.outputs.rows), 'python-full')
     name: python full · Linux · ${{ matrix.group }} ${{ matrix.part }}
     environment: crysta-sdk
     strategy:
@@ -553,7 +572,6 @@ jobs:
         include: ${{ fromJSON(needs.plan.outputs.python_full) }}
     # Ubuntu 22.04, as crysta's own runners: its byte pins were taken with that release's C library.
     runs-on: ubuntu-22.04
-    timeout-minutes: 180
     defaults:
       run:
         shell: python3 tools/ci/public_log.py {0}
@@ -595,6 +613,7 @@ jobs:
             sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           fi
       - name: Hidden numerical suite with coverage (Python tiers)
+        timeout-minutes: 323
         if: needs.plan.outputs.skip != 'true'
         env:
           COVERAGE_CORE: sysmon
@@ -629,37 +648,9 @@ jobs:
           path: ${{ runner.temp }}/crysta-ccache
           key: ccache2-crysta-python-full-${{ runner.os }}-${{ steps.ccache.outputs.lock }}-${{ inputs.crysta-sha }}-${{ github.run_id }}-${{ github.run_attempt }}
 
-  audit:
-    needs: plan
-    if: github.repository == 'enhantica/edi' && github.event.pull_request.head.repo.fork == false && contains(fromJSON(needs.plan.outputs.rows), 'audit')
-    name: audit
-    environment: crysta-sdk
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    defaults:
-      run:
-        shell: python3 tools/ci/public_log.py {0}
-    env:
-      CRYSTA_SHA: ${{ inputs.crysta-sha }}
-    steps:
-      - *marker
-      - *checkout
-      - *source
-      - *subject
-      - *pixi-cpp
-      - *install-cpp
-      - *ccache-env
-      - *ccache-restore
-      - name: Runtime-manifest equality audit
-        if: needs.plan.outputs.skip != 'true'
-        run: |
-          cd "$RUNNER_TEMP/crysta"
-          python3 "$GITHUB_WORKSPACE/tools/ci/crysta_findings.py" --root "$RUNNER_TEMP/crysta" run check "$RUNNER_TEMP/findings/per-pr-audit.log" -- \
-            pixi run -e cpp-ci per-pr-audit
-
   edi-verification:
     needs: plan
-    if: github.repository == 'enhantica/edi' && github.event.pull_request.head.repo.fork == false && contains(fromJSON(needs.plan.outputs.rows), 'edi-verification')
+    if: github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && contains(fromJSON(needs.plan.outputs.rows), 'edi-verification')
     name: edi verification
     environment: crysta-sdk
     runs-on: ubuntu-24.04
@@ -733,7 +724,7 @@ jobs:
 
   cpp-full:
     needs: plan
-    if: github.repository == 'enhantica/edi' && github.event.pull_request.head.repo.fork == false && contains(fromJSON(needs.plan.outputs.rows), 'cpp-full')
+    if: github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && contains(fromJSON(needs.plan.outputs.rows), 'cpp-full')
     name: cpp full · Linux
     environment: crysta-sdk
     runs-on: ubuntu-24.04
@@ -781,8 +772,9 @@ jobs:
             pixi run -e cpp-ci bash tools/ci/_lto_correctness.sh
 
   full-macos:
+    timeout-minutes: 317
     needs: plan
-    if: github.repository == 'enhantica/edi' && github.event.pull_request.head.repo.fork == false && contains(fromJSON(needs.plan.outputs.rows), 'full-macos')
+    if: github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && contains(fromJSON(needs.plan.outputs.rows), 'full-macos')
     name: full · macOS · ${{ matrix.part }}
     environment: crysta-sdk
     strategy:
@@ -792,7 +784,6 @@ jobs:
       matrix:
         part: [1/2, 2/2]
     runs-on: macos-15
-    timeout-minutes: 240
     defaults:
       run:
         shell: python3 tools/ci/public_log.py {0}
@@ -822,6 +813,7 @@ jobs:
           cd "$RUNNER_TEMP/crysta"
           python3 "$GITHUB_WORKSPACE/tools/ci/crysta_findings.py" run doctest "$RUNNER_TEMP/crysta/build" -- pixi run -e cpp-ci cpp-test-merge
       - name: Hidden numerical suite with coverage (Python tiers)
+        timeout-minutes: 323
         if: ${{ needs.plan.outputs.skip != 'true' && (!cancelled()) }}
         env:
           COVERAGE_CORE: sysmon
@@ -850,7 +842,7 @@ jobs:
 
   cppcheck:
     needs: plan
-    if: github.repository == 'enhantica/edi' && github.event.pull_request.head.repo.fork == false && contains(fromJSON(needs.plan.outputs.rows), 'cppcheck')
+    if: github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && contains(fromJSON(needs.plan.outputs.rows), 'cppcheck')
     name: cppcheck · Linux
     environment: crysta-sdk
     runs-on: ubuntu-24.04
@@ -875,7 +867,7 @@ jobs:
 
   asan:
     needs: plan
-    if: github.repository == 'enhantica/edi' && github.event.pull_request.head.repo.fork == false && contains(fromJSON(needs.plan.outputs.rows), 'asan')
+    if: github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && contains(fromJSON(needs.plan.outputs.rows), 'asan')
     name: ${{ matrix.name }}
     environment: crysta-sdk
     strategy:
@@ -912,7 +904,7 @@ jobs:
 
   release:
     needs: plan
-    if: github.repository == 'enhantica/edi' && github.event.pull_request.head.repo.fork == false && contains(fromJSON(needs.plan.outputs.rows), 'release')
+    if: github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && contains(fromJSON(needs.plan.outputs.rows), 'release')
     name: release · Linux
     environment: crysta-sdk
     runs-on: ubuntu-24.04
@@ -937,7 +929,7 @@ jobs:
 
   performance:
     needs: plan
-    if: github.repository == 'enhantica/edi' && github.event.pull_request.head.repo.fork == false && contains(fromJSON(needs.plan.outputs.rows), 'performance')
+    if: github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && contains(fromJSON(needs.plan.outputs.rows), 'performance')
     name: performance · ${{ matrix.platform }}${{ matrix.part && format(' · A/A {0}', matrix.part) || '' }}
     environment: crysta-sdk
     strategy:
@@ -1014,7 +1006,7 @@ jobs:
 
   coverage:
     needs: plan
-    if: github.repository == 'enhantica/edi' && github.event.pull_request.head.repo.fork == false && contains(fromJSON(needs.plan.outputs.rows), 'coverage')
+    if: github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && contains(fromJSON(needs.plan.outputs.rows), 'coverage')
     name: coverage
     environment: crysta-sdk
     runs-on: ubuntu-24.04
@@ -1056,7 +1048,7 @@ jobs:
 
   wheels:
     needs: plan
-    if: github.repository == 'enhantica/edi' && github.event.pull_request.head.repo.fork == false && contains(fromJSON(needs.plan.outputs.rows), 'wheels')
+    if: github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && contains(fromJSON(needs.plan.outputs.rows), 'wheels')
     name: wheels · Linux
     environment: crysta-sdk
     runs-on: ubuntu-24.04

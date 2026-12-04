@@ -359,7 +359,7 @@ AppDialog {
                             anchors.right: parent.right
                             anchors.verticalCenter: parent.verticalCenter
                             enabled: !dialog.sending
-                            fontIcon: "paperclip"
+                            fontIcon: "ed:attach-files"
                             text: qsTr("Attach files")
                             ToolTip.text: qsTr("Any files: screenshots and videos show in the message, other files arrive as one zip; up to 5 files, 5 MB each, 10 MB in total. Files can also be dropped on the form.")
                             // In a browser the page's own file chooser copies the files into memory (WebFiles).
@@ -406,7 +406,7 @@ AppDialog {
                                     objectName: "feedback.files.remove." + fileRow.index
                                     anchors.verticalCenter: parent.verticalCenter
                                     enabled: !dialog.sending
-                                    fontIcon: "times"
+                                    fontIcon: "ed:close"
                                     text: qsTr("Remove")
                                     onClicked: dialog.attachedFiles = dialog.attachedFiles.filter((file, at) => at !== fileRow.index)
                                 }
@@ -442,7 +442,7 @@ AppDialog {
                         property bool shown: false
 
                         objectName: "feedback.preview"
-                        fontIcon: shown ? "eye-slash" : "eye"
+                        fontIcon: shown ? "ed:assistant-activity-hidden" : "ed:assistant-activity-shown"
                         text: shown ? qsTr("Hide what will be sent") : qsTr("Show what will be sent")
                         onClicked: shown = !shown
                     }
@@ -496,25 +496,25 @@ AppDialog {
         IconLink {
             objectName: "feedback.copyReport"
             visible: !dialog.sending && dialog.lastStatus >= 0 && !dialog.sent
-            fontIcon: "copy"
+            fontIcon: "ed:copy-to-clipboard"
             text: qsTr("Copy report")
             onClicked: ApplicationInfo.copyText(dialog.reportText)
         }
         Row {
             id: actions
 
-            anchors.right: parent.right
+            x: parent.width - width
             spacing: EaStyle.Sizes.fontPixelSize
 
             EaElements.Button {
                 objectName: "feedback.cancel"
-                fontIcon: "times"
+                fontIcon: "ed:close"
                 text: dialog.sent ? qsTr("Close") : qsTr("Cancel")
                 onClicked: dialog.close()
             }
             EaElements.Button {
                 objectName: "feedback.send"
-                fontIcon: "paper-plane"
+                fontIcon: "ed:send"
                 visible: !dialog.sent
                 enabled: dialog.endpoint !== "" && textArea.text.trim() !== "" && !dialog.sending && dialog.attachmentError === ""
                 text: qsTr("Send")

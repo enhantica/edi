@@ -1,0 +1,125 @@
+{
+  "pages": [
+    {
+      "page": "project",
+      "steps": [
+        {
+          "title": "Start on the Project page",
+          "text": "Before this: lessons 3.3 and 3.6. This lesson opens the silicon SEPD example, so it needs nothing saved from them. Click **Start** to begin on the Project page.",
+          "page": "home",
+          "target": "home.start",
+          "check": "page:project"
+        },
+        {
+          "title": "Search the examples",
+          "text": "In **Examples** on the Project page, replace any text in the search with **pd-neut-tof_si-sepd**.",
+          "page": "project",
+          "target": "examples.search",
+          "check": "examples-search:pd-neut-tof_si-sepd"
+        },
+        {
+          "title": "Open the silicon example",
+          "text": "Click **Silicon [Fd-3m] · SEPD @ Argonne** to open it: the example with its structure and measured data already set up.",
+          "page": "project",
+          "target": "examples.open.pd-neut-tof_si-sepd",
+          "check": "example:pd-neut-tof_si-sepd"
+        },
+        {
+          "title": "Open the Experiment page",
+          "text": "Open the **Experiment** page.",
+          "page": "project",
+          "target": "appBar.tab.experiment",
+          "check": "page:experiment"
+        },
+        {
+          "title": "Read the time-of-flight axis",
+          "text": "The **Pattern** view plots the measured and calculated intensity against time of flight (TOF), in µs: the time each neutron takes from the source to the detector. Reflections from planes far apart, with a long d spacing, arrive late, on the right: the tallest peak, Si 111, sits near 2.3×10⁴ µs.",
+          "page": "experiment",
+          "target": "chart.view.main"
+        },
+        {
+          "title": "Switch the x-axis to d spacing",
+          "text": "Choose **x: d-spacing** in the x-axis box above the chart. It starts at **x: TOF**.",
+          "page": "experiment",
+          "target": "chart.toolbar.xaxis",
+          "check": "pick:chart.toolbar.xaxis=x: d"
+        },
+        {
+          "title": "Read the pattern against d",
+          "text": "The same pattern is now plotted against d spacing, in Å. The tallest peak, Si 111, sits at about 3.14 Å.",
+          "page": "experiment",
+          "target": "chart.view.main"
+        },
+        {
+          "title": "Switch the x-axis back to TOF",
+          "text": "Choose **x: TOF** in the x-axis box, the choice it had at the start.",
+          "page": "experiment",
+          "target": "chart.toolbar.xaxis",
+          "check": "pick:chart.toolbar.xaxis=TOF"
+        },
+        {
+          "title": "Read the d-to-TOF coefficients",
+          "text": "The four fields convert d to time of flight: TOF = **TOF offset** + **TOF linear** · d + **TOF quadratic** · d² + **TOF reciprocal** / d. Here they read 0 µs, 7.48×10³ µs/Å, −1.54 µs/Å² and 0 µs·Å, so the linear term carries most of it: Si 111 at 3.14 Å lands near 2.3×10⁴ µs.",
+          "page": "experiment",
+          "tab": "basic",
+          "target": "group.instrument"
+        },
+        {
+          "title": "Read the peak profile",
+          "text": "**Profile** names the peak shape: **Jorgensen-Von Dreele**, a time-of-flight profile with a sharp rise and a slower decay.",
+          "page": "experiment",
+          "target": "peak.type",
+          "tab": "basic"
+        },
+        {
+          "title": "Open the Analysis page",
+          "text": "Open the **Analysis** page to see the fitted pattern.",
+          "page": "experiment",
+          "target": "appBar.tab.analysis",
+          "check": "page:analysis"
+        },
+        {
+          "title": "Run the fit",
+          "text": "Press **Fit** in the status bar.",
+          "page": "analysis",
+          "target": "statusBar.fit.button",
+          "check": "fit-done"
+        },
+        {
+          "title": "Read the fit result",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 3.61.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the fit results",
+          "text": "Close the results with **OK** in the dialog.",
+          "page": "analysis",
+          "target": "fit.results.ok",
+          "check": "results-closed"
+        },
+        {
+          "title": "Return to the Experiment page",
+          "text": "Open **Experiment** to check the fitted instrument settings.",
+          "page": "analysis",
+          "target": "appBar.tab.experiment",
+          "check": "page:experiment"
+        },
+        {
+          "title": "Read the fitted TOF offset",
+          "text": "**TOF offset** has moved from 0 to about −8.416 µs, the value the fit found. On the TOF axis it moves every calculated peak 8.4 µs earlier, the same at every d. On the d-spacing axis, converted from TOF with these coefficients, the measured points move by 8.4 µs ÷ 7.48×10³ µs/Å, about 0.001 Å.",
+          "page": "experiment",
+          "target": "instrument.calib_d_to_tof_offset",
+          "tab": "basic"
+        },
+        {
+          "title": "Read the fixed TOF linear",
+          "text": "**TOF linear** was held fixed, so it still reads 7.48×10³ µs/Å. Next: lesson 3.9, **3.9. Calibrate with a standard**, in **Home › Tutorials**.",
+          "page": "experiment",
+          "target": "instrument.calib_d_to_tof_linear",
+          "tab": "basic"
+        }
+      ]
+    }
+  ]
+}

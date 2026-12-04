@@ -31,7 +31,7 @@ I'm also happy to discuss your data analysis needs or ideas for collaboration. I
 ## Where to start
 
 - [<span class="ed-interface-icons" aria-hidden="true">:fa5-book-open:</span> <span class="ed-icon-text">User guide</span>](../user-guide/index.md){ .ed-interface-link .ed-icon-label }: the ideas and the analysis workflow.
-- [<span class="ed-interface-icons" aria-hidden="true">:fa5-desktop:</span> <span class="ed-icon-text">Application</span>](../application/index.md){ .ed-interface-link .ed-icon-label }, [<span class="ed-interface-icons" aria-hidden="true">:simple-python:</span> <span class="ed-icon-text">Python</span>](../python/index.md){ .ed-interface-link .ed-icon-label } and [<span class="ed-interface-icons" aria-hidden="true">:fa5-terminal:</span> <span class="ed-icon-text">Command line</span>](../cli/index.md){ .ed-interface-link .ed-icon-label }: how to work in each one.
+- [<span class="ed-interface-icons" aria-hidden="true">:ed-graphics:</span> <span class="ed-icon-text">Application</span>](../application/index.md){ .ed-interface-link .ed-icon-label }, [<span class="ed-interface-icons" aria-hidden="true">:simple-python:</span> <span class="ed-icon-text">Python</span>](../python/index.md){ .ed-interface-link .ed-icon-label } and [<span class="ed-interface-icons" aria-hidden="true">:fa5-terminal:</span> <span class="ed-icon-text">Command line</span>](../cli/index.md){ .ed-interface-link .ed-icon-label }: how to work in each one.
 - [<span class="ed-interface-icons" aria-hidden="true">:fa5-atom:</span> <span class="ed-icon-text">Physics</span>](../physics/index.md){ .ed-interface-link .ed-icon-label }: the models and equations behind the calculations.
 
 ## More about the project
