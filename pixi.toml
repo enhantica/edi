@@ -362,6 +362,7 @@ format-check = "ruff format --check ."
 # The icon set is built in enhantica/motif (ADR-0127): `motif-sync <commit>` copies that commit's build and pins it
 # in tools/motif/pin.json; `motif-check` fails when a copy differs from motif's build at the pinned commit
 # (`motif-check --offline`, for a fork's pull request, compares with the pin's hashes only).
+motif-sync = { cmd = ["python", "tools/motif/sync.py"] }
 motif-check = { cmd = ["python", "tools/motif/sync.py", "--check"] }
 format = "ruff format ."
 # The CI lint job's checks, every one reported (tools/ci/lint.sh); the pre-push hook in .githooks runs it.

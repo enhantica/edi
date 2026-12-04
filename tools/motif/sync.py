@@ -21,6 +21,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -57,10 +58,10 @@ def digest(data: bytes) -> str:
 
 def report_block(text: str) -> tuple[str, str, str]:
     """Split report.js around its generated icon block."""
+    if text.count(BEGIN) != 1 or text.count(END) != 1 or text.index(BEGIN) > text.index(END):
+        raise RefusedError(f'{REPORT.relative_to(ROOT)}: needs exactly one generated icon block')
     before, begin, rest = text.partition(BEGIN)
     block, end, after = rest.partition(END)
-    if not begin or not end or BEGIN in after:
-        raise RefusedError(f'{REPORT.relative_to(ROOT)}: needs exactly one generated icon block')
     return before, begin + block + end, after
 
 
@@ -142,6 +143,42 @@ def check(*, offline: bool) -> None:
     print(f'motif icons equal motif {pin["commit"][:12]}')
 
 
+def stage(contents: dict[Path, bytes]) -> dict[Path, Path]:
+    """Write each new file beside its target under a name no other run shares."""
+    staged: dict[Path, Path] = {}
+    try:
+        for target, data in contents.items():
+            target.parent.mkdir(parents=True, exist_ok=True)
+            handle, name = tempfile.mkstemp(prefix=f'.{target.name}.', dir=target.parent)
+            staged[target] = Path(name)
+            with os.fdopen(handle, 'wb') as file:
+                file.write(data)
+    except OSError as error:
+        for temporary in staged.values():
+            temporary.unlink(missing_ok=True)
+        raise RefusedError(f'cannot stage the new files: {error}') from None
+    return staged
+
+
+def publish(staged: dict[Path, Path]) -> None:
+    """Rename every staged file onto its target; on any failure put back what was there before."""
+    previous = {target: target.read_bytes() if target.exists() else None for target in staged}
+    done: list[Path] = []
+    try:
+        for target, temporary in staged.items():
+            temporary.replace(target)
+            done.append(target)
+    except OSError as error:
+        for target in done:
+            if previous[target] is None:
+                target.unlink(missing_ok=True)
+            else:
+                target.write_bytes(previous[target])
+        for temporary in staged.values():
+            temporary.unlink(missing_ok=True)
+        raise RefusedError(f'cannot replace the copies, put back as they were: {error}') from None
+
+
 def sync(commit: str) -> None:
     """Replace every copy and the pin, or none: all is read and checked before a write."""
     build = motif(commit)
@@ -154,20 +191,15 @@ def sync(commit: str) -> None:
             contents[target] = (before + data.decode() + after).encode()
     files = {s: digest(build[s]) for s in sorted(FILES)}
     contents[PIN] = (json.dumps({'commit': commit, 'files': files}, indent=2) + '\n').encode()
-    staged = []
-    try:
-        for target, data in contents.items():
-            target.parent.mkdir(parents=True, exist_ok=True)
-            temporary = target.with_name(f'.{target.name}.motif-sync')
-            temporary.write_bytes(data)
-            staged.append((temporary, target))
-    except OSError:
-        for temporary, _ in staged:
-            temporary.unlink(missing_ok=True)
-        raise
+    odd = [
+        str(t.relative_to(ROOT))
+        for t in contents
+        if t.is_symlink() or (t.exists() and not t.is_file())
+    ]
+    if odd:
+        raise RefusedError('not a regular file: ' + ', '.join(odd))
     # The pin goes last: an interrupted run leaves a pin that no longer matches, and lint says so.
-    for temporary, target in staged:
-        temporary.replace(target)
+    publish(stage(contents))
     print(f'synced motif {commit[:12]}')
 
 
