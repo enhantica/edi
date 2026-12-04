@@ -258,6 +258,14 @@
           "tab": "basic"
         },
         {
+          "title": "Select background point 4",
+          "text": "Select row 4 in **Background**. Scroll the table if the row is below the visible area.",
+          "page": "experiment",
+          "target": "background.list",
+          "check": "current:background.list=3",
+          "tab": "basic"
+        },
+        {
           "title": "Place it at 110°",
           "text": "Enter `110` under **2θ** for background point 4. Its intensity is 160 counts, as before.",
           "page": "experiment",
@@ -271,6 +279,14 @@
           "page": "experiment",
           "target": "background.append",
           "check": "rows:background.append=5",
+          "tab": "basic"
+        },
+        {
+          "title": "Select background point 5",
+          "text": "Select row 5 in **Background**. Scroll the table if needed.",
+          "page": "experiment",
+          "target": "background.list",
+          "check": "current:background.list=4",
           "tab": "basic"
         },
         {
