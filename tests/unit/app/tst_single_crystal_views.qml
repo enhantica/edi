@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls
 import QtTest
 import edi.app
 import EdiAcceptance 1.0
@@ -44,6 +45,10 @@ TestCase {
     SignalSpy {
         id: recalculated
         signalName: "recalculated"
+    }
+    SignalSpy {
+        id: loadSettlements
+        signalName: "dataLoadSettled"
     }
     Component {
         id: application
@@ -842,6 +847,46 @@ TestCase {
         tryVerify(() => SettingsProof.tooltipObjects(control).some(tip => tip.visible && tip.text === reason), 3000,
                   "ADR-0054: hovering the disabled single-choice selector explains that it has no alternative");
     }
+    function loadReflectionFile(chooser, extension) {
+        const project = Session.project;
+        const askOptions = Preferences.askDataLoadOptions;
+        loadSettlements.target = project;
+        loadSettlements.clear();
+        Preferences.askDataLoadOptions = true;
+        try {
+            const file = Probe.referenceUrl("fullprof/sc-neut-cwl_tbti_basic/tbti." + extension);
+            verify(SettingsProof.chooseProjectLocation(chooser, file, false), "The real reflection chooser delivers the committed measurement file");
+            const loadId = project.startedDataLoad();
+            verify(loadId > 0, "ADR-0110: the chooser starts a numbered measured-data load");
+
+            const options = findChild(appWindow, "dataLoad.options");
+            verify(options !== null, "ADR-0126: the main window owns the measured-data options dialog");
+            tryCompare(options, "opened", true, 5000, "ADR-0126: the reflection read reaches the real options dialog");
+            const wavelength = "instrument.setup_wavelength";
+            compare(options.essentials.map(value => value.item), extension === "dat" ? [wavelength] : [],
+                    "ADR-0126: only the plain reflection fixture needs a wavelength");
+            if (extension === "dat") {
+                const field = findChild(options.contentItem, "dataLoad.essential." + wavelength);
+                verify(field !== null, "ADR-0126: the options dialog exposes the required wavelength field");
+                mouseClick(field, field.width / 2, field.height / 2);
+                tryCompare(field, "activeFocus", true, 2000, "The wavelength field receives focus before typing");
+                // The paired FullProf .int header supplies this wavelength for the same observations.
+                verify(SettingsProof.type(field, "0.7930"), "The plain file uses the independently recorded FullProf wavelength");
+            }
+            const ok = options.standardButton(Dialog.Ok);
+            verify(ok !== null && ok.visible, "ADR-0126: the measured-data options expose OK");
+            tryCompare(ok, "enabled", true, 2000, "ADR-0126: the supplied essentials permit the load to proceed");
+            mouseClick(ok, ok.width / 2, ok.height / 2);
+            tryCompare(loadSettlements, "count", 1, 15000, "ADR-0110: the measured-data load reaches its terminal outcome");
+            const settlement = loadSettlements.signalArguments[0];
+            compare(settlement[0], loadId, "ADR-0110: settlement belongs to the chooser's own load");
+            compare(settlement[1], true, "ADR-0110: the chooser's load settles successfully: " + project.lastError);
+            compare(Session.project, project, "The measured file is published to the original project");
+        } finally {
+            loadSettlements.target = null;
+            Preferences.askDataLoadOptions = askOptions;
+        }
+    }
     function test_create_single_crystal_then_load_reflections_data() {
         let cases = [];
         for (const extension of ["int", "dat"])
@@ -916,12 +961,12 @@ TestCase {
             return dialog !== undefined;
         }, 2000, "The real measured-data menu action must open the reflection-file chooser");
         verify(dialog.nameFilters.some(filter => filter.includes("*.int") && filter.includes("*.dat")), "The reflection chooser must offer FullProf int and plain reflection dat files");
-        const file = Probe.referenceUrl("fullprof/sc-neut-cwl_tbti_basic/tbti." + data.extension);
-        verify(SettingsProof.chooseProjectLocation(dialog, file, false), "The real reflection chooser delivers the committed measurement file");
+        loadReflectionFile(dialog, data.extension);
         const expected = JSON.parse(Probe.readReferenceFile("fullprof.json")).cases["sc-neut-cwl_tbti_basic"].input_rows;
-        tryCompare(Session.project.currentExperiment.singleCrystalReflections, "count", expected.length, 5000,
-                   "Completing the real chooser must load every reflection into the created single crystal");
-        const rows = Probe.rows(Session.project.currentExperiment.singleCrystalReflections);
+        const reflections = Session.project.currentExperiment.singleCrystalReflections;
+        tryCompare(reflections, "count", expected.length, 5000,
+                   "The successfully loaded experiment must publish every measured reflection");
+        const rows = Probe.rows(reflections);
         verify(rows.every((row, i) => row.h === expected[i][0] && row.k === expected[i][1] && row.l === expected[i][2] && row.intensityMeas === expected[i][3] && row.intensityMeasSu === expected[i][4]), "Both reflection file formats must preserve the independent signed indices, measured values and uncertainties");
         const fixedForm = Ui.find(Ui.page(appWindow), "experimentType.sampleForm", true);
         verify(fixedForm !== null && !fixedForm.enabled && fixedForm.token === "single crystal", "Loading reflections must fix the created experiment's sample form");
