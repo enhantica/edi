@@ -23,29 +23,55 @@ FIT_OUTPUTS = {'analysis/results.csv', 'analysis/results_experiments.csv'}
 CAPTURE_RUNTIME_SHA256 = '655bd2929df7731b065db1b9c2e6ecbf9acff22fac882f4239fab303757ac8c7'
 
 
-def compare(expected, received):
+def peak_members(peak, path):
+    positions, phases = peak['positions'], peak['phase_ids']
+    assert (
+        isinstance(positions, list) and isinstance(phases, list) and len(positions) == len(phases)
+    ), f'Every reflection in a combined peak must have a matching phase at {path}'
+    assert all(
+        type(position) in {int, float} and math.isfinite(position) for position in positions
+    ), f'Combined peak members must have finite numeric positions at {path}'
+    assert all(isinstance(phase, str) for phase in phases), (
+        f'Combined peak members must identify their phases at {path}'
+    )
+    # Overlapping reflections with equal support can arrive in either order.
+    return [
+        {'phase_id': phase, 'position': position}
+        for phase, position in sorted(zip(phases, positions, strict=True))
+    ]
+
+
+def compare(expected, received, path='report'):
     if isinstance(expected, dict):
         assert isinstance(received, dict) and expected.keys() == received.keys(), (
-            'Each provider must return the same complete structured report'
+            f'Each provider must return the same complete structured report at {path}'
         )
-        for field in expected:
-            compare(expected[field], received[field])
+        member_fields = {'positions', 'phase_ids'}
+        fields = list(expected)
+        if expected.get('combined') is True and member_fields <= expected.keys():
+            compare(peak_members(expected, path), peak_members(received, path), f'{path}.members')
+            fields = [field for field in fields if field not in member_fields]
+        for field in fields:
+            compare(expected[field], received[field], f'{path}.{field}')
     elif isinstance(expected, list):
         assert isinstance(received, list) and len(expected) == len(received), (
-            'A provider must preserve the order and number of report rows'
+            f'A provider must preserve the order and number of report rows at {path}'
         )
-        for left, right in zip(expected, received, strict=True):
-            compare(left, right)
+        for index, (left, right) in enumerate(zip(expected, received, strict=True)):
+            compare(left, right, f'{path}[{index}]')
     elif type(expected) in {float, int}:
         assert (
             type(received) in {float, int}
             and math.isfinite(expected)
             and math.isfinite(received)
             and abs(expected - received) <= 1e-10 + 1e-8 * max(abs(expected), abs(received))
-        ), 'Provider results must agree within the parity bound in canonical units'
+        ), (
+            f'Provider results must agree within the parity bound in canonical units at {path}: '
+            f'{expected!r} versus {received!r}'
+        )
     else:
         assert type(expected) is type(received) and expected == received, (
-            'Provider results must preserve each unit, status, reason and identity'
+            f'Provider results must preserve each unit, status, reason and identity at {path}'
         )
 
 

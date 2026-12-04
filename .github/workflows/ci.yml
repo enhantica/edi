@@ -244,7 +244,7 @@ jobs:
 
   motif-check:
     timeout-minutes: 4
-    name: test · Linux · motif
+    name: motif · Linux
     if: inputs.core_only != true && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))
     environment: crysta-sdk
     runs-on: *linux
@@ -792,6 +792,10 @@ jobs:
             build/app/watchdog/runs/*/app.log
             build/app/watchdog/runs/manifest.json
           if-no-files-found: ignore
+      # The portrait menu checks render the site theme's icons, which are generated from the icon set.
+      - name: Make the site icon templates
+        if: ${{ steps.shard.outputs.app_tiers == 'true' && (runner.os != 'Windows' && (!cancelled() && (github.event_name == 'push' || github.event_name == 'schedule' || inputs.release == true) && steps.onboarding.outcome == 'success')) }}
+        run: pixi run -e app --skip-deps icon-templates
       # About 9 minutes on each platform, so main pushes, the nightly and manual runs only.
       - name: The app group's Python tests (tests/integration/app)
         timeout-minutes: 147

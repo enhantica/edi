@@ -92,8 +92,9 @@ TestCase {
                     verify(actual.includes("geom"), context + " retains the Bond settings input");
                 // Within each kind the dictionary still supplies the order. The sidebar lists
                 // the crystal inputs before the magnetic inputs.
-                const magnetic = new Set(["space_group_magn", "parent_propagation_vector", "atom_site_moment",
-                    "magnetic_form_factor", "parent_space_group", "space_group_magn_transforms", "atom_type_scat"]);
+                const magnetic = new Set(["space_group_magn", "parent_propagation_vector", "iso_magneticmode",
+                    "atom_site_moment", "magnetic_form_factor", "parent_space_group", "space_group_magn_transforms",
+                    "atom_type_scat"]);
                 const listedRanks = actual.map(id => Number(magnetic.has(id)));
                 if (page === "structure" && listedRanks.join(",") !== listedRanks.slice().sort().join(","))
                     differences.push(context + " interleaves crystal and magnetic groups");
@@ -147,12 +148,19 @@ TestCase {
         }
     }
     function test_main_order_all_sites_ids_ions_and_symmetry_form() {
-        const shown = groups("structure", "basic");
+        click("appBar.tab.structure");
+        const pane = Ui.selectSidebarTab(test, Ui.page(appWindow), "basic");
+        const shown = Render.descendants(pane)
+            .filter(item => item.categoryId !== undefined && item.shown && Ui.inPane(Ui.target(item)))
+            .sort((left, right) => left.mapToItem(pane, 0, 0).y - right.mapToItem(pane, 0, 0).y);
         const ids = shown.map(item => item.categoryId);
-        const firstMagnetic = ids.findIndex(id => id === "space_group_magn");
-        verify(firstMagnetic >= 0, "Main exposes the magnetic space group");
-        for (const id of ["space_group", "cell", "atom_site", "atom_site_aniso"])
-            verify(ids.indexOf(id) >= 0 && ids.indexOf(id) < firstMagnetic, "Magnetic Main groups follow each crystal group: " + id);
+        compare(ids.slice(0, 3), ["cell", "atom_site", "atom_site_aniso"],
+                "ADR-0118: crystal inputs precede every magnetic group, including Symmetry modes");
+        compare(ids.filter(id => id === "iso_magneticmode").length, 1,
+                "ADR-0078: the admitted CoSiO4 modes have one Main group");
+        compare(ids.filter(id => id !== "iso_magneticmode"),
+                ["cell", "atom_site", "atom_site_aniso", "space_group_magn", "parent_propagation_vector", "atom_site_moment"],
+                "Magnetic Main substitutes the magnetic space group and preserves the remaining group order");
         const moments = group("atom_site_moment");
         const table = Render.descendants(moments).find(item => item.sourceModel !== undefined && typeof item.itemAtIndex === "function");
         verify(table !== undefined, "Moments uses the shared row table");

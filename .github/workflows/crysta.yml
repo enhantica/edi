@@ -49,7 +49,10 @@ jobs:
       probe: ${{ steps.plan.outputs.probe }}
       performance: ${{ steps.plan.outputs.performance }}
       python_full: ${{ steps.plan.outputs.python_full }}
+      macos_full: ${{ steps.plan.outputs.macos_full }}
+      linux_native: ${{ steps.plan.outputs.linux_native }}
       python_shards: ${{ steps.plan.outputs.python_shards }}
+      macos_python_task: ${{ steps.plan.outputs.macos_python_task }}
       edi: ${{ steps.plan.outputs.edi }}
       pr: ${{ steps.plan.outputs.pr }}
     steps:
@@ -134,11 +137,26 @@ jobs:
             # As crysta's own CI: macOS performance on main and at night, not on pull requests.
             performance='[{"platform":"Linux","runner":"ubuntu-24.04","part":""}]'
           fi
-          # crysta's nightly group runs at night and in the release run only; elsewhere the full tier is its other files.
-          others='{"group":"others","select":"!nightly","part":"1/2","skip":"--skip web-parallel-observers --skip web-simd-witness"},{"group":"others","select":"!nightly","part":"2/2","skip":"--skip web-parallel-observers --skip web-simd-witness"}'
-          nightly='{"group":"nightly","select":"nightly","part":"1/4"},{"group":"nightly","select":"nightly","part":"2/4"},{"group":"nightly","select":"nightly","part":"3/4"},{"group":"nightly","select":"nightly","part":"4/4"}'
+          # Linux runs the nightly group only at night and for releases.
+          others=$(python3 tools/ci/ci_shard.py crysta Linux others)
+          nightly=$(python3 tools/ci/ci_shard.py crysta Linux nightly)
+          others=${others:1:${#others}-2}
+          nightly=${nightly:1:${#nightly}-2}
           case "$set_" in night | release | probe) python_full="[$nightly,$others]" ;; *) python_full="[$others]" ;; esac
+          # Dev pushes use the full macOS test inventory without coverage instrumentation.
+          macos_python_task=suite-coverage
+          if [ "$EVENT" = push ] && [ "$GITHUB_REF" = refs/heads/dev ] && [ "$set_" = main ]; then
+            macos_python_task=test
+          fi
           json=$(python3 -c 'import json, sys; print(json.dumps(sys.argv[1].split()))' "$rows")
+          linux_native='["cpp","scalar","lto"]'
+          macos_native='[{"check":"cpp"},{"check":"lto"}]'
+          if [[ " $rows " == *' seeded '* ]]; then
+            linux_native='["cpp","scalar","lto","seeded"]'
+            macos_native='[{"check":"cpp"},{"check":"lto"},{"check":"seeded"}]'
+          fi
+          macos_python=$(python3 tools/ci/ci_shard.py crysta macOS nightly others)
+          macos_full="[${macos_python:1:${#macos_python}-2},${macos_native:1:${#macos_native}-2}]"
           # The Linux shard count of the one committed table (ADR-0121).
           python_shards=$(python3 -c 'import json; n = json.load(open("tools/ci/ci-shards.json"))["shards"]["Linux"]; print(json.dumps([f"{k}/{n}" for k in range(1, n + 1)]))')
           echo "crysta rows ($set_): ${rows:-none}; inputs changed: $INPUTS_CHANGED"
@@ -148,7 +166,10 @@ jobs:
             echo "probe=$([ "$set_" = probe ] && echo true || echo false)"
             echo "performance=$performance"
             echo "python_full=$python_full"
+            echo "macos_full=$macos_full"
+            echo "linux_native=$linux_native"
             echo "python_shards=$python_shards"
+            echo "macos_python_task=$macos_python_task"
             echo "edi=$EDI"
             echo "pr=$PR"
           } >> "$GITHUB_OUTPUT"
@@ -558,10 +579,10 @@ jobs:
           python3 "$GITHUB_WORKSPACE/tools/ci/crysta_findings.py" run pytest "$CRYSTA_PYTEST_RECORD" -- pixi run -e cpp-ci suite-pr
 
   python-full:
-    timeout-minutes: 344
+    timeout-minutes: 90
     needs: plan
     if: github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && contains(fromJSON(needs.plan.outputs.rows), 'python-full')
-    name: python full · Linux · ${{ matrix.group }} ${{ matrix.part }}
+    name: python full · Linux · ${{ matrix.group }} ${{ matrix.shard }}
     environment: crysta-sdk
     strategy:
       fail-fast: false
@@ -597,6 +618,7 @@ jobs:
         with:
           path: ${{ runner.temp }}/crysta-ccache
           key: ccache2-crysta-python-full-${{ runner.os }}-${{ steps.ccache.outputs.lock }}-${{ inputs.crysta-sha }}
+          restore-keys: ccache2-crysta-python-full-${{ runner.os }}-${{ steps.ccache.outputs.lock }}-
       - name: Build C++ extension + CLI
         if: needs.plan.outputs.skip != 'true'
         env:
@@ -613,35 +635,28 @@ jobs:
             sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           fi
       - name: Hidden numerical suite with coverage (Python tiers)
-        timeout-minutes: 323
+        timeout-minutes: 75
         if: needs.plan.outputs.skip != 'true'
         env:
           COVERAGE_CORE: sysmon
           CRYSTA_PYTEST_GROUP: ${{ matrix.select }}
-          CRYSTA_PYTEST_PART: ${{ matrix.part }}
+          CRYSTA_PYTEST_SHARD: ${{ matrix.shard }}
           CRYSTA_PYTEST_RECORD: ${{ runner.temp }}/findings/pytest.jsonl
           # A failed test's message and traceback can quote crysta's tests or corpus. The temp root sits
           # outside /tmp/pytest-of-*, which a crysta workflow step its tests run empties.
           PYTEST_ADDOPTS: -p crysta_pytest --tb=no -rN --disable-warnings --basetemp=${{ runner.temp }}/crysta-pytest
-          SKIP: ${{ matrix.skip }}
         run: |
           cd "$RUNNER_TEMP/crysta"
           export PYTHONPATH="$GITHUB_WORKSPACE/tools/ci${PYTHONPATH:+:$PYTHONPATH}"
           python3 "$GITHUB_WORKSPACE/tools/ci/crysta_tasks.py" --root "$RUNNER_TEMP/crysta" --findings "$RUNNER_TEMP/findings" \
-            --record "$CRYSTA_PYTEST_RECORD" $SKIP cpp-ci suite-coverage
-      - name: Seeded series (slow cadence)
-        if: ${{ needs.plan.outputs.skip != 'true' && (!cancelled() && matrix.group == 'others' && matrix.part == '1/2' && contains(fromJSON(needs.plan.outputs.rows), 'seeded')) }}
-        run: |
-          cd "$RUNNER_TEMP/crysta"
-          python3 "$GITHUB_WORKSPACE/tools/ci/crysta_findings.py" --root "$RUNNER_TEMP/crysta" run check "$RUNNER_TEMP/findings/slow-seeded-series.log" -- \
-            pixi run -e cpp-ci --skip-deps slow-seeded-series
+            --record "$CRYSTA_PYTEST_RECORD" cpp-ci suite-coverage
       - name: Compiler cache statistics
         if: ${{ needs.plan.outputs.skip != 'true' && (!cancelled()) }}
         run: cd "$RUNNER_TEMP/crysta" && pixi run -e cpp-ci --skip-deps ccache --show-stats
       # The first nightly part, which builds every dependency, keeps it on main pushes, at night and once
       # in the measuring round, as the checks do.
       - name: Keep the crysta compiler cache of the full Python tier
-        if: ${{ needs.plan.outputs.skip != 'true' && (!cancelled() && matrix.group == 'nightly' && matrix.part == '1/4' && !inputs.diagnostic && steps.ccache.outcome == 'success' && (github.event_name != 'pull_request' || needs.plan.outputs.probe == 'true' && github.run_attempt == '1')) }}
+        if: ${{ needs.plan.outputs.skip != 'true' && (!cancelled() && matrix.group == 'nightly' && startsWith(matrix.shard, '1/') && !inputs.diagnostic && steps.ccache.outcome == 'success' && (github.event_name != 'pull_request' || needs.plan.outputs.probe == 'true' && github.run_attempt == '1')) }}
         uses: ./.github/actions/store
         with:
           ccache: pixi run --manifest-path "$RUNNER_TEMP/crysta/pixi.toml" -e cpp-ci --skip-deps python
@@ -725,10 +740,14 @@ jobs:
   cpp-full:
     needs: plan
     if: github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && contains(fromJSON(needs.plan.outputs.rows), 'cpp-full')
-    name: cpp full · Linux
+    name: cpp full · Linux · ${{ matrix.check }}
+    strategy:
+      fail-fast: false
+      matrix:
+        check: ${{ fromJSON(needs.plan.outputs.linux_native) }}
     environment: crysta-sdk
     runs-on: ubuntu-24.04
-    timeout-minutes: 180
+    timeout-minutes: 60
     defaults:
       run:
         shell: python3 tools/ci/public_log.py {0}
@@ -752,37 +771,41 @@ jobs:
           python3 "$GITHUB_WORKSPACE/tools/ci/crysta_findings.py" --root "$RUNNER_TEMP/crysta" run build "$RUNNER_TEMP/findings/cpp-build.log" -- \
             pixi run -e cpp-ci cpp-build
       - name: Hidden numerical suite (cpp surface)
-        if: needs.plan.outputs.skip != 'true'
+        if: ${{ needs.plan.outputs.skip != 'true' && matrix.check == 'cpp' && !cancelled() }}
         env:
           COVERAGE_CORE: sysmon
         run: |
           cd "$RUNNER_TEMP/crysta"
           python3 "$GITHUB_WORKSPACE/tools/ci/crysta_findings.py" run doctest "$RUNNER_TEMP/crysta/build" -- pixi run -e cpp-ci cpp-test-merge
       - name: Scalar fallback (CRYSTA_SLEEF=OFF) -Werror build + parity
-        if: ${{ needs.plan.outputs.skip != 'true' && (!cancelled()) }}
+        if: ${{ needs.plan.outputs.skip != 'true' && matrix.check == 'scalar' && (!cancelled()) }}
         run: |
           cd "$RUNNER_TEMP/crysta"
           python3 "$GITHUB_WORKSPACE/tools/ci/crysta_findings.py" --root "$RUNNER_TEMP/crysta" run build "$RUNNER_TEMP/findings/scalar-fallback.log" -- \
             pixi run -e cpp-ci bash tools/ci/_scalar_fallback.sh
       - name: LTO correctness (-DCRYSTA_LTO=ON byte-identical build + parity)
-        if: ${{ needs.plan.outputs.skip != 'true' && (!cancelled()) }}
+        if: ${{ needs.plan.outputs.skip != 'true' && matrix.check == 'lto' && (!cancelled()) }}
         run: |
           cd "$RUNNER_TEMP/crysta"
           python3 "$GITHUB_WORKSPACE/tools/ci/crysta_findings.py" --root "$RUNNER_TEMP/crysta" run build "$RUNNER_TEMP/findings/lto-correctness.log" -- \
             pixi run -e cpp-ci bash tools/ci/_lto_correctness.sh
+      - name: Seeded series (slow cadence)
+        if: ${{ needs.plan.outputs.skip != 'true' && (!cancelled() && matrix.check == 'seeded') }}
+        run: |
+          cd "$RUNNER_TEMP/crysta"
+          python3 "$GITHUB_WORKSPACE/tools/ci/crysta_findings.py" --root "$RUNNER_TEMP/crysta" run check "$RUNNER_TEMP/findings/slow-seeded-series.log" -- \
+            pixi run -e cpp-ci --skip-deps slow-seeded-series
 
   full-macos:
-    timeout-minutes: 317
+    timeout-minutes: 90
     needs: plan
     if: github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && contains(fromJSON(needs.plan.outputs.rows), 'full-macos')
-    name: full · macOS · ${{ matrix.part }}
+    name: full · macOS · ${{ matrix.check || format('{0} {1}', matrix.group, matrix.shard) }}
     environment: crysta-sdk
     strategy:
       fail-fast: false
-      # Part 1 runs the C++ tier in full, part 2 the LTO build and the seeded series; each runs half
-      # of the Python test files.
       matrix:
-        part: [1/2, 2/2]
+        include: ${{ fromJSON(needs.plan.outputs.macos_full) }}
     runs-on: macos-15
     defaults:
       run:
@@ -790,6 +813,8 @@ jobs:
     env:
       CRYSTA_SHA: ${{ inputs.crysta-sha }}
       CMAKE_GENERATOR: Ninja
+      CRYSTA_PYTEST_GROUP: ${{ matrix.select }}
+      CRYSTA_PYTEST_SHARD: ${{ matrix.shard }}
     steps:
       - *marker
       - *checkout
@@ -808,15 +833,17 @@ jobs:
           python3 "$GITHUB_WORKSPACE/tools/ci/crysta_findings.py" --root "$RUNNER_TEMP/crysta" run build "$RUNNER_TEMP/findings/cpp-build.log" -- \
             pixi run -e cpp-ci cpp-build
       - name: Hidden numerical suite (cpp surface)
-        if: ${{ needs.plan.outputs.skip != 'true' && matrix.part == '1/2' }}
+        if: ${{ needs.plan.outputs.skip != 'true' && matrix.check == 'cpp' }}
         run: |
           cd "$RUNNER_TEMP/crysta"
           python3 "$GITHUB_WORKSPACE/tools/ci/crysta_findings.py" run doctest "$RUNNER_TEMP/crysta/build" -- pixi run -e cpp-ci cpp-test-merge
-      - name: Hidden numerical suite with coverage (Python tiers)
+      - name: >-
+          ${{ needs.plan.outputs.macos_python_task == 'test' &&
+              'Hidden numerical suite (Python tiers)' || 'Hidden numerical suite with coverage (Python tiers)' }}
         timeout-minutes: 323
-        if: ${{ needs.plan.outputs.skip != 'true' && (!cancelled()) }}
+        if: ${{ needs.plan.outputs.skip != 'true' && matrix.shard != '' && !cancelled() }}
         env:
-          COVERAGE_CORE: sysmon
+          SUITE_TASK: ${{ needs.plan.outputs.macos_python_task }}
           CRYSTA_PYTEST_PART: ${{ matrix.part }}
           CRYSTA_PYTEST_RECORD: ${{ runner.temp }}/findings/pytest.jsonl
           # A failed test's message and traceback can quote crysta's tests or corpus. The temp root sits
@@ -826,15 +853,15 @@ jobs:
           cd "$RUNNER_TEMP/crysta"
           export PYTHONPATH="$GITHUB_WORKSPACE/tools/ci${PYTHONPATH:+:$PYTHONPATH}"
           python3 "$GITHUB_WORKSPACE/tools/ci/crysta_tasks.py" --root "$RUNNER_TEMP/crysta" --findings "$RUNNER_TEMP/findings" \
-            --record "$CRYSTA_PYTEST_RECORD" cpp-ci suite-coverage
+            --record "$CRYSTA_PYTEST_RECORD" cpp-ci "$SUITE_TASK"
       - name: LTO correctness (-DCRYSTA_LTO=ON byte-identical build + parity)
-        if: ${{ needs.plan.outputs.skip != 'true' && (!cancelled() && matrix.part == '2/2') }}
+        if: ${{ needs.plan.outputs.skip != 'true' && (!cancelled() && matrix.check == 'lto') }}
         run: |
           cd "$RUNNER_TEMP/crysta"
           python3 "$GITHUB_WORKSPACE/tools/ci/crysta_findings.py" --root "$RUNNER_TEMP/crysta" run build "$RUNNER_TEMP/findings/lto-correctness.log" -- \
             pixi run -e cpp-ci bash tools/ci/_lto_correctness.sh
       - name: Seeded series (slow cadence)
-        if: ${{ needs.plan.outputs.skip != 'true' && (!cancelled() && matrix.part == '2/2' && contains(fromJSON(needs.plan.outputs.rows), 'seeded')) }}
+        if: ${{ needs.plan.outputs.skip != 'true' && (!cancelled() && matrix.check == 'seeded') }}
         run: |
           cd "$RUNNER_TEMP/crysta"
           python3 "$GITHUB_WORKSPACE/tools/ci/crysta_findings.py" --root "$RUNNER_TEMP/crysta" run check "$RUNNER_TEMP/findings/slow-seeded-series.log" -- \

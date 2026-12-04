@@ -10,11 +10,11 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-04T21:10:36Z
+# measured_utc = 2026-12-04T15:19:40Z
 #
-# Recorded from: Serial Linux replay of the two popup-aware documentation import cases
-# Collected tests: 276054; with a reported duration: 94805
-# Module-scoped fixture costs recorded: 244
+# Recorded from: serial portrait navigation replay on 651191e20
+# Collected tests: 276071; with a reported duration: 94804
+# Module-scoped fixture costs recorded: 243
 #
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
@@ -567,7 +567,7 @@ UNMEASURED:failed-in-this-run	tests/integration/app/test_magnetic_preview.py::te
 0.220	tests/integration/app/test_measured_data_options.py::test_popup_refuses_xray_ratio_without_second_wavelength
 0.620	tests/integration/app/test_measured_data_options.py::test_popup_wavelength_refusal_names_the_unreachable_reflection
 0.330	tests/integration/app/test_measured_data_options.py::test_refused_options_preserve_measured_data_and_undo
-0.480	tests/integration/app/test_measured_data_options.py::test_region_suggestions_have_no_inputs_and_can_be_declined
+0.420	tests/integration/app/test_measured_data_options.py::test_region_suggestions_have_no_inputs_and_can_be_declined
 0.130	tests/integration/app/test_measured_data_options.py::test_registered_types_get_their_own_essential_fields[crystal-cwl]
 0.120	tests/integration/app/test_measured_data_options.py::test_registered_types_get_their_own_essential_fields[crystal-tof]
 0.170	tests/integration/app/test_measured_data_options.py::test_registered_types_get_their_own_essential_fields[powder-cwl]
@@ -187125,7 +187125,7 @@ UNMEASURED:not-completed-in-this-run	tests/integration/py/test_e04_t1_app_contra
 0.010	tests/integration/py/test_e04_t2_build_contract.py::test_analysis_inputs_have_no_calculator_category
 0.510	tests/integration/py/test_e04_t2_build_contract.py::test_app_run_launches_existing_binary_without_build_or_network
 0.040	tests/integration/py/test_e04_t2_build_contract.py::test_app_run_missing_binary_is_one_line_hint
-0.140	tests/integration/py/test_e04_t2_build_contract.py::test_ci_job_names_state_area_and_platform_and_share_matrices
+0.610	tests/integration/py/test_e04_t2_build_contract.py::test_ci_job_names_state_area_and_platform_and_share_matrices
 0.100	tests/integration/py/test_e04_t2_build_contract.py::test_crysta_build_and_prefix_are_isolated_by_environment
 0.080	tests/integration/py/test_e04_t2_build_contract.py::test_desktop_ci_builds_once_and_recovery_is_change_scoped
 0.460	tests/integration/py/test_e04_t2_build_contract.py::test_desktop_ci_sequence_builds_once_before_checks[pull_request-False-Linux]
@@ -194618,11 +194618,11 @@ UNMEASURED:not-completed-in-this-run	tests/system/app/test_magnetic_structure_ty
 0.000	tests/system/app/test_monoclinic_sidebar.py::test_candidate_groups_follow_the_info_and_extra_order
 0.000	tests/system/app/test_monoclinic_sidebar.py::test_candidate_has_the_tabulated_and_operator_derived_symbols
 0.004	tests/system/app/test_monoclinic_sidebar.py::test_candidate_settings_are_right_handed_and_monoclinic
-0.070	tests/system/app/test_portrait_navigation_icons.py::test_section_icon_is_present_in_portrait_menu[About-/about/-True]
-0.090	tests/system/app/test_portrait_navigation_icons.py::test_section_icon_is_present_in_portrait_menu[Application-/application/-True]
-0.090	tests/system/app/test_portrait_navigation_icons.py::test_section_icon_is_present_in_portrait_menu[Home-/-False]
-0.070	tests/system/app/test_portrait_navigation_icons.py::test_section_icon_is_present_in_portrait_menu[Physics-/physics/-True]
-0.070	tests/system/app/test_portrait_navigation_icons.py::test_section_icon_is_present_in_portrait_menu[User guide-/user-guide/-True]
+0.080	tests/system/app/test_portrait_navigation_icons.py::test_section_icon_is_present_in_portrait_menu[About-/about/-True]
+0.080	tests/system/app/test_portrait_navigation_icons.py::test_section_icon_is_present_in_portrait_menu[Application-/application/-True]
+0.080	tests/system/app/test_portrait_navigation_icons.py::test_section_icon_is_present_in_portrait_menu[Home-/-False]
+0.080	tests/system/app/test_portrait_navigation_icons.py::test_section_icon_is_present_in_portrait_menu[Physics-/physics/-True]
+0.080	tests/system/app/test_portrait_navigation_icons.py::test_section_icon_is_present_in_portrait_menu[User guide-/user-guide/-True]
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_post_release_stability.py::test_user_stability[a_series_survive_hover_and_analysis_switch]
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_post_release_stability.py::test_user_stability[b_broken_relation_is_a_reportable_popup]
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_post_release_stability.py::test_user_stability[d_asymmetric_unit_keeps_cobalt_sites]
@@ -276131,7 +276131,6 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 22.933	tests/integration/app/test_background_estimate_settings_action.py
 # module-cost: 0.591	tests/integration/app/test_c06_t8_descent_options.py
 # module-cost: 43.513	tests/integration/app/test_c13_t2_gui.py
-# module-cost: 98.456	tests/integration/app/test_capture_data_import.py
 # module-cost: 57.438	tests/integration/app/test_e04_t1_projects.py
 # module-cost: 2.449	tests/integration/app/test_e04_t1_runtime_escapes.py
 # module-cost: 0.592	tests/integration/app/test_feedback_completion.py
