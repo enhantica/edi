@@ -39,14 +39,7 @@ EaComponents.ApplicationWindow {
     property real trafficLightsLeft: -1
     function setUpAppBar() {
         for (const row of [appBar.children[0], appBar.children[2]]) {
-            row.anchors.verticalCenterOffset = Qt.binding(() => {
-                // In the merged title bar the buttons sit clear of the system buttons.
-                const normal = window.mergedTitleBar ? 4 : 0;
-                if (!tutorialPanel.opened || !tutorialPanel.isWithin(tutorialPanel.placedTarget, row))
-                    return normal;
-                // Bring the button within reach of the arrow while leaving the card below the bar.
-                return Math.max(normal, (appBar.height - row.height) / 2 - tutorialPanel.arrowReach + 1);
-            });
+            row.anchors.verticalCenterOffset = Qt.binding(() => window.mergedTitleBar ? 4 : 0);
         }
         if (!mergedTitleBar || Qt.platform.os !== "osx")
             return;
@@ -552,13 +545,6 @@ EaComponents.ApplicationWindow {
             }
         }
     ]
-
-    // A compact app-bar target can need room just under the bar to keep the project heading or controls visible.
-    Binding {
-        target: homePage.SwipeView.view?.anchors ?? null
-        property: "topMargin"
-        value: AppState.tutorialSpaceFor("appBar")
-    }
 
     statusBar: StatusBar {
         id: appStatusBar

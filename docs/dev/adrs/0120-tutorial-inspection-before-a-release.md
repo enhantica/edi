@@ -39,36 +39,18 @@ same class kept coming back in lessons not yet looked at.
    the sidebar sits below the chart, controls above it are outside the sidebar. A chart tab can use either side
    when a card below it would hide the toolbar. When a preferred side has no room, try the other facing edges.
    The card stays anchored to the same midpoint as its rendered height changes when text reflows. The learner can move the card by its header grip.
-   Try a wider or narrower card with the same font. If a target in the app bar, main tabs or sidebar tabs still has
-   no clear facing edge, make room for the card below the bar and keep the page's controls visible. Make room above the
-   parameter pickers or below the chart's datablock, point and bank selectors if the card cannot fit around them.
-   Release the space at the next step or when the tutorial ends. If the fixed arrow still cannot reach without covering a
-   protected control, leave the card clear and keep the target outline.
-   The walk records the missing arrow as a placement failure.
+   Try a wider or narrower card with the same font. The card floats over the current layout. Its placement never
+   reserves space, moves or resizes a widget, changes padding, or scrolls a page. A named page or tab can still open
+   as part of the lesson. If a target is out of view, the learner can open its group or scroll to it.
+   The walk measures the settled page before and after the card appears, without taking any lesson action between
+   the two measurements. The app bar, page, sidebar, status bar and any open dialog must have identical widget
+   geometry in both frames.
    Beside a dialog, the card wraps to fit the free side of the window when at least 12 em are available.
-   If a control near the dialog's edge lacks room for the card, shift the dialog sideways when both fit in the
-   window and the card stays clear of the controls the step names. A dialog can move its leading form or action row
-   closer to the edge for a targeted step. This makes the Create project fields and the leading action in Help and
-   feedback reachable with the fixed arrow. Restore the original alignment and padding when the step ends.
-   The account list and propagation-vector rows can narrow the trailing padding when the fixed arrow needs
-   to reach them. Restore the padding when the step ends.
-   When the target is a standard dialog footer button, reduce the footer's side padding for that step so the
-   fixed arrow reaches the full button from outside the dialog.
-   The **Free** and **Fixed** options are clickable across the popup. The text keeps its side padding inside
-   the row so the fixed arrow can reach its edge from outside the popup.
-   In magnetic symmetry analysis, blank space can hold the card. The group boxes and list rows stay clear.
-   If a toolbar or footer control still has no clear facing edge, leave space beside its row until the step ends.
-   A card pointing at a magnetic result row can use a gap beneath the list. Keep the pointed row in view.
-   Fit results keep the entire summary visible and let the agreement table scroll horizontally if the card needs the space.
-   When the card targets a summary value and needs more room, reduce the dialog's trailing padding so the
-   fixed arrow can reach the value cell from outside. Restore the padding when the step ends.
-   The workflow can also reserve a gap beside a chart toolbar, Text viewport or assistant header.
-   Keep automatic parameter controls clear where they remain visible beside the assistant pane.
-   The modeless online search can place the card in blank space inside its window or reserve a gap above the
-   first filter row, below Search or between the results and the footer. Its title, controls, labels and populated
-   results stay clear. Keep the pointed result row in view if the gap changes the table height.
-   Preferences can use its blank space between fields or reserve room below the tab bar when the current tab still
-   fits. Its labels, buttons, colour strips and footer stay clear.
+   When no fixed arrow fits, the card stays clear of the protected controls and keeps the target outline. The walk
+   records the missing arrow as a placement failure.
+   The **Free** and **Fixed** options are clickable across the popup, with the text inset inside the row.
+   Empty space inside a modeless tool can hold the card if the tool's title, controls, labels and populated results
+   stay clear. Keep automatic parameter controls clear where they remain visible beside the assistant pane.
    A card dragged away loses its arrow. The outline pulses once on release, and Next places the card by the new target.
    The walk also fails a card that points at a group in place of the control its step names, and
    `tools/docs/card_targets.py --check` refuses a card whose target is a group while its step asks for an action.

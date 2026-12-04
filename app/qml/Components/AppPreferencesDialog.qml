@@ -183,8 +183,7 @@ AppDialog {
 
     objectName: "preferences"
     tutorialAllowsEmptyArea: true
-    // Keep the outside controls within arrow reach while a card points into Preferences.
-    leftPadding: EaStyle.Sizes.fontPixelSize * (AppState.tutorialRunning ? 1 : 2)
+    leftPadding: EaStyle.Sizes.fontPixelSize * 2
     rightPadding: leftPadding
     visible: Preferences.dialogShown
     onClosed: ApplicationInfo.preferencesClosed()
@@ -215,27 +214,6 @@ AppDialog {
     width: 720
     // As tall as the tallest tab's rows need, so no tab's last row is cut.
     contentHeight: ApplicationInfo.preferenceContentHeight()
-
-    property real tutorialSpaceBelowTabs: 0
-
-    function makeTutorialSpace(target, space) {
-        for (let item = target; item; item = item.parent) {
-            if (item === bar) {
-                // The selected page stays usable while the card points into the tab bar.
-                const content = pages.currentItem;
-                const room = pages.availableHeight + tutorialSpaceBelowTabs;
-                if (!content || content.implicitHeight + space > room)
-                    return false;
-                tutorialSpaceBelowTabs = space;
-                return true;
-            }
-        }
-        return false;
-    }
-
-    function clearTutorialSpace() {
-        tutorialSpaceBelowTabs = 0;
-    }
 
     EaElements.TabBar {
         id: bar
@@ -301,7 +279,6 @@ AppDialog {
         id: pages
 
         anchors.top: bar.bottom
-        anchors.topMargin: dialog.tutorialSpaceBelowTabs
         anchors.bottom: parent.bottom
         anchors.left: parent.left
         anchors.right: parent.right

@@ -90,39 +90,6 @@ AppDialog {
     // Centred on whole pixels by AppDialog, as the app's other dialogs are, so its text is sharp (owner, Retina).
     onClosed: destroy()
 
-    property real tutorialSpaceAboveToolbar: 0
-    property real tutorialSpaceBelowToolbar: 0
-    property real tutorialSpaceAboveFooter: 0
-    property int tutorialListRow: -1
-
-    function makeTutorialSpace(target, space) {
-        let row = -1;
-        for (let item = target; item; item = item.parent) {
-            if (item instanceof TableRow)
-                row = (item as TableRow).index;
-            if (item === toolbar) {
-                if (target.mapToItem(toolbar, 0, 0).y < EaStyle.Sizes.fontPixelSize)
-                    tutorialSpaceAboveToolbar = space;
-                else
-                    tutorialSpaceBelowToolbar = space;
-                return true;
-            }
-            if (item === footerArea || (item === listLoader.item && groupRoom - space >= groupViews.Layout.minimumHeight)) {
-                tutorialListRow = row;
-                tutorialSpaceAboveFooter = space;
-                return true;
-            }
-        }
-        return false;
-    }
-
-    function clearTutorialSpace() {
-        tutorialListRow = -1;
-        tutorialSpaceAboveToolbar = 0;
-        tutorialSpaceBelowToolbar = 0;
-        tutorialSpaceAboveFooter = 0;
-    }
-
     // The chosen k's place in the list (a preset, or presets.length for Other): the one owner of the choice, which the
     // box shows, the fields follow and every search reads.
     property int kIndex: 0
@@ -306,11 +273,6 @@ AppDialog {
         id: content
         anchors.fill: parent
         spacing: AppSizes.groupContentSpacing
-
-        Item {
-            visible: popup.tutorialSpaceAboveToolbar > 0
-            implicitHeight: popup.tutorialSpaceAboveToolbar
-        }
 
         // One toolbar row of the charts' own boxes and buttons (owner, 2026-11-28, header design B), in groups the
         // charts' group gap apart: what is analysed (k with its magnetic cell, the sites), which groups are shown
@@ -561,11 +523,6 @@ AppDialog {
             }
         }
 
-        Item {
-            visible: popup.tutorialSpaceBelowToolbar > 0
-            implicitHeight: popup.tutorialSpaceBelowToolbar
-        }
-
         EaElements.Label {
             Layout.fillWidth: true
             wrapMode: Text.Wrap
@@ -628,22 +585,6 @@ AppDialog {
                         // All its rows, or whole rows and half the next where the dialog's height runs out (the app's
                         // tables, DataTable.roomHeight): the tallest the dialog may be less what it holds besides the list.
                         roomHeight: popup.groupRoom
-                        // Making room below the list changes its viewport after the callout has tried to reveal the
-                        // row. Bring the row back once the new height takes effect, against the space for the card.
-                        function revealTutorialRow() {
-                            const row = popup.tutorialListRow;
-                            if (row >= 0 && row < count) {
-                                positionViewAtIndex(row, ListView.End);
-                                forceLayout();
-                            }
-                        }
-                        Connections {
-                            target: listView
-                            enabled: popup.tutorialListRow >= 0
-                            function onHeightChanged() {
-                                Qt.callLater(listView.revealTutorialRow);
-                            }
-                        }
                         // Each site's name, from the first group's moments (`Co1 0,0,0 · Co2 Mx,0,Mz`).
                         readonly property var sites: popup.nodes.length > 0 ? String(popup.nodes[0].moments).split(" · ").map(m => m.split(" ")[0]) : []
                         function siteColumns(n) {
@@ -763,10 +704,6 @@ AppDialog {
                     }
                 }
             }
-        }
-        Item {
-            visible: popup.tutorialSpaceAboveFooter > 0
-            implicitHeight: popup.tutorialSpaceAboveFooter
         }
     }
 
