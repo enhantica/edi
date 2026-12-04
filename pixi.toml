@@ -524,7 +524,9 @@ group-nightly-only = { depends-on = ["nightly-only-tests"] }
 group-weekly-only = { depends-on = ["weekly-only-tests"] }
 # Build dependencies keep their own activation. The Python checker needs the app environment for
 # Qt and the headless display tools, including when a CI shard supplies the builds with --skip-deps.
-group-app = { cmd = ["pixi", "run", "-e", "app", "--skip-deps", "python", "-m", "pytest", "tests/integration/app", "tests/system/app", "-q"], depends-on = ["core-build", { task = "app-build", environment = "app" }, { task = "onboarding-probes", environment = "app" }, { task = "onboarding-capture", environment = "app" }] }
+# The site theme's icon templates, which the portrait menu checks render (website/icon_fonts.py).
+icon-templates = "python website/icon_fonts.py"
+group-app = { cmd = ["pixi", "run", "-e", "app", "--skip-deps", "python", "-m", "pytest", "tests/integration/app", "tests/system/app", "-q"], depends-on = ["core-build", "icon-templates", { task = "app-build", environment = "app" }, { task = "onboarding-probes", environment = "app" }, { task = "onboarding-capture", environment = "app" }] }
 # The packed web app (wasm-build's zip): the given pytest files and the browser driver in each case, in this
 # environment (the tests import edi): tools/ci/wasm-check.sh.
 wasm-check = { cmd = ["bash", "tools/ci/wasm-check.sh"] }
