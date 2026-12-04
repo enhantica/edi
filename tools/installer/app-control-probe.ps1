@@ -23,7 +23,9 @@ $publisher | Format-List | Out-String | Write-Host
 Merge-CIPolicy -PolicyPaths $template -Rules $publisher -OutputFilePath $policy | Out-Null
 Set-CIPolicyIdInfo -FilePath $policy -PolicyName 'EDI installer probe' -ResetPolicyID | Out-Null
 Set-RuleOption -FilePath $policy -Option 0
-Set-RuleOption -FilePath $policy -Option 3 -Delete
+if (([xml](Get-Content $policy -Raw)).SiPolicy.Rules.Rule.Option -contains 'Enabled:Audit Mode') {
+    Set-RuleOption -FilePath $policy -Option 3 -Delete
+}
 Set-RuleOption -FilePath $policy -Option 6
 Set-RuleOption -FilePath $policy -Option 11
 Set-RuleOption -FilePath $policy -Option 16
@@ -39,12 +41,19 @@ if ((Get-AuthenticodeSignature (Join-Path $root 'unsigned-probe.exe')).Status -n
 }
 
 function Invoke-StandardUserProbe($mode) {
-    $user = "EdiProbe$mode"
-    $password = ConvertTo-SecureString (([guid]::NewGuid().ToString()) + 'aA1!') -AsPlainText -Force
-    New-LocalUser -Name $user -Password $password | Out-Null
-    $usersGroup = Get-LocalGroup -SID 'S-1-5-32-545'
-    if ((Get-LocalGroupMember -Group $usersGroup).Name -notcontains "$env:COMPUTERNAME\$user") {
-        Add-LocalGroupMember -Group $usersGroup -Member $user
+    if ($mode -eq 'repaired') {
+        $credential = $script:enforcedCredential
+        $user = 'EdiProbeenforced'
+    } else {
+        $user = "EdiProbe$mode"
+        $password = ConvertTo-SecureString (([guid]::NewGuid().ToString()) + 'aA1!') -AsPlainText -Force
+        New-LocalUser -Name $user -Password $password | Out-Null
+        $usersGroup = Get-LocalGroup -SID 'S-1-5-32-545'
+        if ((Get-LocalGroupMember -Group $usersGroup).Name -notcontains "$env:COMPUTERNAME\$user") {
+            Add-LocalGroupMember -Group $usersGroup -Member $user
+        }
+        $credential = New-Object System.Management.Automation.PSCredential("$env:COMPUTERNAME\$user", $password)
+        if ($mode -eq 'enforced') { $script:enforcedCredential = $credential }
     }
     $admins = Get-LocalGroupMember -SID 'S-1-5-32-544'
     if ($admins.Name -contains "$env:COMPUTERNAME\$user") { throw "$user is an administrator" }
@@ -56,23 +65,28 @@ function Invoke-StandardUserProbe($mode) {
     $batch = Join-Path $output 'probe.cmd'
     @'
 @echo off
+call :probe > "{3}\probe.log" 2>&1
+exit /b %errorlevel%
+:probe
 setlocal
 set "PATH=%SystemRoot%\System32;%SystemRoot%"
 set QT_QPA_PLATFORM=offscreen
 set QT_QUICK_BACKEND=software
 whoami /all
 whoami | findstr /i /l "\{0}" >nul || exit /b 210
+whoami /groups | findstr /l "S-1-5-32-544" >nul && exit /b 215
 if /i not "%USERNAME%"=="{0}" exit /b 214
 set "target=%LOCALAPPDATA%\Programs\EasyDiffraction"
 echo Target: %target%
-if exist "%target%" exit /b 211
-
 "{1}\unsigned-probe.exe"
 echo Unsigned control exit: %errorlevel%
+if /i "{4}"=="repaired" goto launch
+if exist "%target%" exit /b 211
 "{1}\{2}" --accept-licenses --default-answer --confirm-command install org.easydiffraction.app.assistant org.easydiffraction.app.voice
 set code=%errorlevel%
 echo Installer exit: %code%
 if not "%code%"=="0" exit /b %code%
+:launch
 if not exist "%target%\bin\EasyDiffraction.exe" exit /b 212
 if not exist "%target%\MaintenanceTool.exe" exit /b 213
 
@@ -84,20 +98,23 @@ if not "%code%"=="0" exit /b %code%
 set code=%errorlevel%
 echo Maintenance tool exit: %code%
 exit /b %code%
-'@ -f $user, $root, $name, $output | Set-Content -LiteralPath $batch -Encoding Ascii
+'@ -f $user, $root, $name, $output, $mode | Set-Content -LiteralPath $batch -Encoding Ascii
 
-    $credential = New-Object System.Management.Automation.PSCredential("$env:COMPUTERNAME\$user", $password)
     $log = Join-Path $evidence "$mode.log"
-    $err = Join-Path $evidence "$mode.stderr.log"
+    $probeLog = Join-Path $output 'probe.log'
     $process = Start-Process -FilePath "$env:SystemRoot\System32\cmd.exe" -ArgumentList '/d', '/c', $batch `
-        -Credential $credential -LoadUserProfile -WorkingDirectory $output -PassThru `
-        -RedirectStandardOutput $log -RedirectStandardError $err
+        -Credential $credential -LoadUserProfile -WorkingDirectory $output -PassThru
     if (-not $process.WaitForExit(300000)) {
-        & taskkill.exe /t /f /pid $process.Id
-        throw "$mode standard-user probe timed out"
+        & taskkill.exe /t /f /pid $process.Id | Write-Host
+        if (Test-Path $probeLog) {
+            Copy-Item $probeLog $log
+            Get-Content $log | Write-Host
+        }
+        Write-Host "$mode standard-user probe timed out"
+        return 124
     }
+    Copy-Item $probeLog $log
     Get-Content $log | Write-Host
-    Get-Content $err | Write-Host
     $process.Refresh()
     $smoke = Join-Path $output 'smoke\result.json'
     if (Test-Path $smoke) {
@@ -115,29 +132,64 @@ $channel = 'Microsoft-Windows-CodeIntegrity/Operational'
 & wevtutil.exe sl $channel /e:true
 if ($LASTEXITCODE) { throw 'Cannot enable the Code Integrity event log' }
 if ((Invoke-StandardUserProbe 'baseline') -ne 0) { throw 'Install or launch without App Control failed' }
-$start = Get-Date
 $citool = Join-Path $env:SystemRoot 'System32\CiTool.exe'
-try {
-    & $citool --update-policy $binary --json
-    if ($LASTEXITCODE) { throw 'App Control policy deployment failed' }
-    $active = & $citool --list-policies --json
-    $active | Set-Content (Join-Path $evidence 'active-policies.json')
-    $live = ($active | ConvertFrom-Json).Policies | Where-Object {
-        $_.PolicyID.Trim('{}') -eq $policyId.Trim('{}') -and $_.IsEnforced
+function Invoke-EnforcedProbe($mode, $cip, $id) {
+    $start = Get-Date
+    try {
+        & $citool --update-policy $cip --json | Write-Host
+        if ($LASTEXITCODE) { throw 'App Control policy deployment failed' }
+        $active = & $citool --list-policies --json
+        if ($LASTEXITCODE) { throw 'Cannot list active policies' }
+        $active | Set-Content (Join-Path $evidence "$mode-policies.json")
+        $live = ($active | ConvertFrom-Json).Policies | Where-Object {
+            ([guid]$_.PolicyID) -eq ([guid]$id) -and $_.IsEnforced -eq 'True'
+        }
+        if (-not $live) { throw 'The probe policy is not enforced' }
+        $result = Invoke-StandardUserProbe $mode
+    } finally {
+        $events = @(Get-WinEvent -FilterHashtable @{
+            LogName = $channel; StartTime = $start; ID = 3033, 3077, 3089, 3099
+        } -ErrorAction SilentlyContinue)
+        $events | ForEach-Object { $_.ToXml() } | Set-Content (Join-Path $evidence "$mode-code-integrity.xml")
+        $events | Where-Object { $_.Message -match 'EdiAppControl|EasyDiffraction' } |
+            Format-List TimeCreated, Id, ActivityId, Message | Out-String | Write-Host
+        & $citool --remove-policy $id --json | Write-Host
+        if ($LASTEXITCODE) { throw 'App Control policy removal failed' }
     }
-    if ($LASTEXITCODE -or -not $live) { throw 'The probe policy is not enforced' }
-    $result = Invoke-StandardUserProbe 'enforced'
-} finally {
-    $events = @(Get-WinEvent -FilterHashtable @{
-        LogName = $channel; StartTime = $start; ID = 3033, 3077, 3089, 3099
-    } -ErrorAction SilentlyContinue)
-    $events | ForEach-Object { $_.ToXml() } | Set-Content (Join-Path $evidence 'code-integrity.xml')
-    $events | Where-Object { $_.Message -match 'EdiAppControl|EasyDiffraction' } |
-        Format-List TimeCreated, Id, ActivityId, Message | Out-String | Write-Host
-    & $citool --remove-policy $policyId --json
-    if ($LASTEXITCODE) { throw 'App Control policy removal failed' }
+    if (-not ($events | Where-Object { $_.Id -eq 3077 -and $_.Message -match 'unsigned-probe.exe' })) {
+        throw 'The policy did not produce the expected block for the unsigned control'
+    }
+    $appBlocks = @($events | Where-Object {
+        $_.Id -eq 3077 -and $_.Message -match 'EasyDiffraction.exe'
+    })
+    if ($mode -eq 'enforced' -and -not $appBlocks) { throw 'No App Control block for the published app' }
+    if ($mode -eq 'repaired' -and $appBlocks) { throw 'App Control still blocks part of the repaired app' }
+    return $result
 }
-if (-not ($events | Where-Object { $_.Id -eq 3077 -and $_.Message -match 'unsigned-probe.exe' })) {
-    throw 'The policy did not produce the expected block for the unsigned control'
+
+$result = Invoke-EnforcedProbe 'enforced' $binary $policyId
+if ($result -eq 0) { throw 'The published payload did not reproduce the block' }
+$target = (Select-String -Path (Join-Path $evidence 'enforced.log') -Pattern '^Target: (.+)$').Matches.Groups[1].Value
+if (-not $target -or -not (Test-Path (Join-Path $target 'bin\EasyDiffraction.exe'))) {
+    throw 'The installer did not leave an application to recheck'
 }
-if ($result -ne 0) { throw 'Install or launch failed with App Control enforced' }
+
+$certificate = New-SelfSignedCertificate -Type CodeSigningCert -Subject 'CN=EDI App Control test signer' `
+    -CertStoreLocation 'Cert:\CurrentUser\My' -KeyAlgorithm RSA -KeyLength 3072
+$publicCert = Join-Path $root 'test-signer.cer'
+Export-Certificate -Cert $certificate -FilePath $publicCert | Out-Null
+Import-Certificate -FilePath $publicCert -CertStoreLocation 'Cert:\LocalMachine\Root' | Out-Null
+python "$PSScriptRoot/app-control-probe.py" $target $certificate.Thumbprint
+if ($LASTEXITCODE) { throw 'Signing the probe payload failed' }
+
+$repairPolicy = Join-Path $evidence 'repaired-policy.xml'
+$repairSigner = New-CIPolicyRule -DriverFilePath (Join-Path $target 'bin\Qt6Core.dll') -Level LeafCertificate
+if (-not $repairSigner) { throw 'Could not create the test signer rule' }
+Merge-CIPolicy -PolicyPaths $policy -Rules $repairSigner -OutputFilePath $repairPolicy | Out-Null
+Set-CIPolicyIdInfo -FilePath $repairPolicy -PolicyName 'EDI installer probe repair' -ResetPolicyID | Out-Null
+$repairId = ([xml](Get-Content $repairPolicy -Raw)).SiPolicy.PolicyID
+$repairBinary = Join-Path $root "$repairId.cip"
+ConvertFrom-CIPolicy -XmlFilePath $repairPolicy -BinaryFilePath $repairBinary | Out-Null
+if ((Invoke-EnforcedProbe 'repaired' $repairBinary $repairId) -ne 0) {
+    throw 'The repaired payload failed with App Control enforced'
+}
