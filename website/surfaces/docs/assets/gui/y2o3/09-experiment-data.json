@@ -10,7 +10,7 @@
     ],
     "id": "09-experiment-data",
     "image": "09-experiment-data.webp",
-    "image_sha256": "a74051f1924786264bf25d16434478fdccee47ce96cb641bf99a92a7e7ed0609",
+    "image_sha256": "edd19f812538839f4482e63caee6aea12032c211f2d7a1c4b89b479116ad25ed",
     "items": {
         "ApplicationWindow": {
             "bounds": [

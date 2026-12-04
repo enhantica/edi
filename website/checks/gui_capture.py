@@ -14,7 +14,7 @@ from pathlib import Path
 SIZE = [1480, 800]
 PAGES = ['project', 'structure', 'experiment', 'analysis', 'report']
 HOME_PATH = re.compile(
-    r'(?<![\w./\\-])(?:file:/+)?(?:[/\\](?:home|users|root)(?:[/\\]|$)|~[/\\])',
+    r'(?<![\w./\\-])(?:file:/+)?(?:[/\\]+(?:home|users|root)(?:[/\\]|$)|~[/\\])',
     re.IGNORECASE,
 )
 

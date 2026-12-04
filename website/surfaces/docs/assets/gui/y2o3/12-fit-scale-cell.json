@@ -8,7 +8,7 @@
     ],
     "id": "12-fit-scale-cell",
     "image": "12-fit-scale-cell.webp",
-    "image_sha256": "c50652e7c90251a0a246f50272d4b4c42c92ed13f4a298884ae527bda05eda41",
+    "image_sha256": "5c342e7349aed15a3e8acc7c30db3c551550ce870727a160407096b86de0f879",
     "items": {
         "ApplicationWindow": {
             "bounds": [
@@ -2791,17 +2791,17 @@
         },
         "statusBar.fit": {
             "bounds": [
-                1055,
+                1047,
                 769,
-                411,
+                419,
                 19
             ],
             "enabled": true,
             "label": "",
             "visible_bounds": [
-                1055,
+                1047,
                 769,
-                411,
+                419,
                 19
             ]
         },
@@ -2840,7 +2840,7 @@
         },
         "statusBar.fit.outcome": {
             "bounds": [
-                1073,
+                1065,
                 769,
                 87,
                 19
@@ -2849,7 +2849,7 @@
             "icon": "ed:fit-converged",
             "label": "",
             "visible_bounds": [
-                1073,
+                1065,
                 769,
                 87,
                 19
@@ -2860,17 +2860,17 @@
         },
         "statusBar.fit.values": {
             "bounds": [
-                1177,
+                1169,
                 769,
-                218,
+                226,
                 19
             ],
             "enabled": true,
-            "label": "1 0.12s 8.01→6.20",
+            "label": "1 0.092s 8.01→6.20",
             "visible_bounds": [
-                1177,
+                1169,
                 769,
-                218,
+                226,
                 19
             ]
         },

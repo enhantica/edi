@@ -15,7 +15,7 @@ from itertools import starmap
 from pathlib import Path
 
 import yaml
-from checks.gui_capture import validate_bundle
+from checks.gui_capture import local_file, read_json, validate_bundle
 from icon_fonts import STYLES
 from render_interfaces import screenshot_radius
 
@@ -1088,13 +1088,14 @@ def load_scenes(folder: str) -> list[dict]:
 
 def copy_dark(bundle: Path, folder: str) -> None:
     """Keep only a dark bundle's images, with hashes for cache-busting and checks."""
-    manifest = json.loads((bundle / 'manifest.json').read_text())
+    manifest = read_json(bundle / 'manifest.json')
+    scenes = [scene for scene in manifest['scenes'] if scene['status'] == 'captured']
+    for scene in scenes:
+        read_json(local_file(bundle, scene['metadata']))
     target = DOCS / 'assets/gui' / folder / 'dark'
     target.mkdir(parents=True, exist_ok=True)
     hashes = {}
-    for scene in manifest['scenes']:
-        if scene['status'] != 'captured':
-            continue
+    for scene in scenes:
         data = (bundle / scene['image']).read_bytes()
         (target / scene['image']).write_bytes(data)
         hashes[scene['image']] = hashlib.sha256(data).hexdigest()

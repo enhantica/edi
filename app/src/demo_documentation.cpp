@@ -39,7 +39,7 @@ namespace edi_app {
 namespace {
 bool contains_home_path(const QString& text) {
     static const QRegularExpression path(
-        R"((?<![\w./\\-])(?:file:/+)?(?:[/\\](?:home|users|root)(?:[/\\]|$)|~[/\\]))",
+        R"((?<![\w./\\-])(?:file:/+)?(?:[/\\]+(?:home|users|root)(?:[/\\]|$)|~[/\\]))",
         QRegularExpression::CaseInsensitiveOption);
     return path.match(text).hasMatch();
 }

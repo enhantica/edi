@@ -7,7 +7,7 @@
     ],
     "id": "09-experiment-import",
     "image": "09-experiment-import.webp",
-    "image_sha256": "9f026a7f049346f58cc3ac45255a3452704d6dd8d463d843973a5dae75b3a926",
+    "image_sha256": "a4443c2418633096c76c6c8a07039c8ea52bac771d8bd62cdc24b1619202b362",
     "items": {
         "ApplicationWindow": {
             "bounds": [

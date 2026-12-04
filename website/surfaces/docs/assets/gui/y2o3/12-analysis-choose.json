@@ -8,7 +8,7 @@
     ],
     "id": "12-analysis-choose",
     "image": "12-analysis-choose.webp",
-    "image_sha256": "0073f01d45e3fa9fd0da11682dd88305562baf01fb1681a079a4bcfe3349f645",
+    "image_sha256": "8aebfb767eeefcb4d7452ec50c993e69abe74bd2f6976a1463e0aa9ce3bdc80f",
     "items": {
         "ApplicationWindow": {
             "bounds": [

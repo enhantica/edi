@@ -10,7 +10,7 @@
     ],
     "id": "14-report-basic",
     "image": "14-report-basic.webp",
-    "image_sha256": "f65740f8cdbd0f9438985b7775d8ea3229087d852ccae4eba29fbc134e1f05c4",
+    "image_sha256": "ec42a018fd9e95f2b6d9b332bc2f27e556a353604195af981740c217946ee8e1",
     "items": {
         "ApplicationWindow": {
             "bounds": [
@@ -739,7 +739,7 @@
                 19
             ],
             "enabled": true,
-            "label": "1 0.21s 2.49→1.34",
+            "label": "1 0.13s 2.49→1.34",
             "visible_bounds": [
                 1177,
                 769,
