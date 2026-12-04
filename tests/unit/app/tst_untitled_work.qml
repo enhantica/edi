@@ -205,10 +205,29 @@ TestCase {
     }
     function linkedPolicy(p) {
         const file = Probe.repoUrl("tests/fixtures/report_evolution/project/scan/point1.dat");
-        verify(p.loadDatasets(p.currentExperiment, [file], false, false, []),
-               "The original project admits a measured file that remains linked outside it");
-        tryCompare(p, "calculating", false, 5000, "The linked data finishes loading before the Save question");
+        const loads = [];
+        const loaded = (operation, success) => loads.push([operation, success]);
+        const previousOptions = Preferences.askDataLoadOptions;
+        Preferences.askDataLoadOptions = true;
+        p.dataLoadSettled.connect(loaded);
+        try {
+            verify(p.loadDatasets(p.currentExperiment, [file], false, false, []),
+                   "The original project starts loading a measured file that stays linked outside it");
+            const operation = p.startedDataLoad();
+            verify(operation > 0, "The measured file has its own native load operation");
+            tryVerify(() => p.dataLoadQuestion.active, 5000, "The native read reaches its measured-data options");
+            compare(loads.length, 0, "The linked file is still unpublished while options are pending");
+            verify(p.applyDataLoadDefaults(false), "Confirming the load options starts publication of the linked file");
+            tryVerify(() => loads.length > 0, 10000, "The native loader settles before First Save begins");
+            compare(loads, [[operation, true]], "The owning load publishes the measured linked file exactly once");
+        } finally {
+            p.dataLoadSettled.disconnect(loaded);
+            Preferences.askDataLoadOptions = previousOptions;
+        }
+        tryCompare(p, "calculating", false, 5000, "Calculation settles after the linked data is loaded");
         p.includeDataOnSave = "ask";
+        const plan = p.saveDataPlan(true);
+        verify(plan.linked && plan.ask, "The loaded external data and Ask policy require a First Save question");
         const parent = SettingsProof.emptyDirectory();
         const folder = SettingsProof.childUrl(parent, "linked-naming");
         const path = SettingsProof.localPath(folder);

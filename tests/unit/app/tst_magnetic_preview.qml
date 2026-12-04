@@ -151,8 +151,9 @@ TestCase {
         const ids = shown.map(item => item.categoryId);
         const firstMagnetic = ids.findIndex(id => id === "space_group_magn");
         verify(firstMagnetic >= 0, "Main exposes the magnetic space group");
-        for (const id of ["space_group", "cell", "atom_site", "atom_site_aniso"])
-            verify(ids.indexOf(id) >= 0 && ids.indexOf(id) < firstMagnetic, "Magnetic Main groups follow each crystal group: " + id);
+        verify(!ids.includes("space_group"), "The Magnetic space group replaces the Crystal space group on Main");
+        for (const id of ["cell", "atom_site", "atom_site_aniso"])
+            verify(ids.indexOf(id) >= 0 && ids.indexOf(id) < firstMagnetic, "Magnetic Main groups follow each retained crystal group: " + id);
         const moments = group("atom_site_moment");
         const table = Render.descendants(moments).find(item => item.sourceModel !== undefined && typeof item.itemAtIndex === "function");
         verify(table !== undefined, "Moments uses the shared row table");

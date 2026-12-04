@@ -70,8 +70,8 @@ TestCase {
                   "owner amendments: expanded category exposes its fields: " + field);
     }
     function tokens(model) { return Probe.rows(model).map(r => r.token); }
-    function renderedCategories(basic, extras) {
-        [{tier: "basic", expected: basic}, {tier: "extras", expected: extras}].forEach(step => {
+    function renderedCategories(basic, extras, info) {
+        [{tier: "basic", expected: basic}, {tier: "extras", expected: extras}, {tier: "info", expected: info}].forEach(step => {
             click("sideBar.tab." + step.tier);
             // Wait on the selected pane's actual contents, not the checked button:
             // SwipeView's animation starts after its currentIndex changes.
@@ -235,9 +235,13 @@ TestCase {
         //  admits both polynomial forms; exact equality still hides every reserved family.
         same(tokens(background.model), ["line-segment", "chebyshev", "polynomial"],
              ": exactly the computable background families are offered; reserved families stay hidden");
-        same(Probe.rows(e.categories).map(r => r.categoryId),
-             ["data", "background", "instrument", "peak", "excluded_region", "linked_structure", "absorption", "preferred_orientation", "scattering_source"],
-             "Experiment categories retain the admitted scientific groups after type selectors move to the explorer");
+        // Category order comes from crysta's dictionary. ADR-0118 puts measured data on Info.
+        same(Probe.rows(e.categories).map(row => [row.categoryId, row.tier]),
+             [["instrument", "Basic"], ["excluded_region", "Basic"], ["background", "Basic"],
+              ["background_estimate", "Extras"], ["linked_structure", "Basic"], ["peak", "Basic"],
+              ["absorption", "Extras"], ["preferred_orientation", "Extras"],
+              ["scattering_source", "Extras"], ["data", "Info"]],
+             "The measured experiment admits exactly its scientific categories in dictionary order and the required tiers");
         e.peakType = "cwl-tch-pseudo-voigt-fcj";
         reveal("peak", "peak.asym_fcj_1");
         const peak = visibleControl("group.peak");
@@ -247,15 +251,18 @@ TestCase {
         click("appBar.tab.structure");
         click("sideBar.tab.basic");
         same(Probe.rows(p.currentStructure.categories).map(r => r.categoryId),
-             ["space_group", "cell", "atom_site", "atom_site_aniso", "scattering_length"],
+             ["space_group", "cell", "atom_site", "atom_site_aniso", "scattering_length", "geom", "geom_bond"],
              "owner 2026-10-06: Atomic displacement is a separate category");
         reveal("atom_site_aniso", "atomSiteAdp.iso.0");
         const atoms = visibleControl("group.atom_site_aniso");
         verify(Ui.find(atoms, "atomSiteAdp.iso.0") !== null,
                "owner 2026-10-06: ADP is visibly inside Atomic displacement");
-        renderedCategories(["space_group", "cell", "atom_site", "atom_site_aniso"], ["scattering_length"]);
+        renderedCategories(["space_group", "cell", "atom_site", "atom_site_aniso"],
+                           ["scattering_length", "geom"], ["geom_bond"]);
         click("appBar.tab.experiment");
         renderedCategories(["background", "instrument", "peak", "excluded_region", "linked_structure"],
-                           ["data", "absorption", "preferred_orientation", "scattering_source", "peak"]);
+                           ["absorption", "preferred_orientation", "scattering_source", "peak"], ["data"]);
+        click("sideBar.tab.tools");
+        reveal("background_estimate", "background_estimate.n_points");
     }
 }
