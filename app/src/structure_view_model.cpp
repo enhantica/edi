@@ -1238,6 +1238,8 @@ QStringList StructureViewModel::magneticGroupNamesBns() {
 
 bool StructureViewModel::magnetic() const { return edi::structure_magnetic(structure_); }
 
+bool StructureViewModel::modeBased() const { return edi::structure_mode_based(structure_); }
+
 namespace {
 // Why the magnetic group gives no propagation vector; empty when it gives k = 0,0,0: no operation is a translation
 // with time reversal (an anti-translation) and the magnetic cell is the parent's.
@@ -1480,6 +1482,7 @@ void StructureViewModel::sync() {
     symmetry_modes_->sync();
     scattering_lengths_->sync();
     emit magneticChanged();
+    emit modeBasedChanged();
     emit derivedPropagationVectorChanged();
     emit propagationNotDerivedChanged();
     emit magneticSettingsChanged();
