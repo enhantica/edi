@@ -177,7 +177,7 @@ def test_native_platform_omission_or_sibling_sdk_cannot_pass(name, damage):
         changed[key]['needs'] = ['changes', SDK_JOBS['linux-64']]
         with pytest.raises(
             AssertionError,
-            match='same-platform producer',
+            match='Native jobs depend only on source and their own build or SDK prerequisites',
         ):
             public_build_boundary(changed, name, 'win-64')
 
