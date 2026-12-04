@@ -13,6 +13,7 @@ from tests.fixtures.e09_t75_workflow import (
     ci_jobs,
     ci_route,
     download_attempts,
+    expression_value,
     reached,
     require_reporting_step,
 )
@@ -117,8 +118,11 @@ def require_public_job(job, name, platform, data):
     needs = job.get('needs')
     needs = [needs] if isinstance(needs, str) else needs
     producer = SDK_JOBS[platform] if name in DESKTOP else APP_JOBS[platform]
-    assert set(needs or []) == {'changes', producer}, (
-        'Only source resolution and the same-platform producer are job prerequisites'
+    expected_needs = {'changes', producer}
+    if name == 'audit':
+        expected_needs.add(SDK_JOBS[platform])
+    assert set(needs or []) == expected_needs, (
+        'Native jobs depend only on source and their own build or SDK prerequisites'
     )
     for core_only in (False, True):
         assert not active(
@@ -178,6 +182,8 @@ def require_public_steps(job, name, platform):
             assert all(selects_sdk(step, platform) for step in matching), (
                 'Every transfer selects the SDK or native artifact for its platform'
             )
+            if name == 'audit' and action == 'crysta-sdk':
+                require_audit_sdk_wait(matching[0], SDK_JOBS[platform])
     if name in NIGHTLY_MARKERS:
         require_nightly_work(job, NIGHTLY_MARKERS[name])
     builds = [
@@ -209,6 +215,31 @@ def require_public_steps(job, name, platform):
         'Each native build or restore finishes before the first public native use'
     )
     assert_first_public_use(name, build, steps[uses[0]], expected_condition)
+
+
+def require_audit_sdk_wait(transfer, readiness):
+    options = transfer['with']
+    assert set(options) == {'platform', 'already-ready'} and not transfer.get(
+        'continue-on-error'
+    ), 'The audit must still download the same-run SDK and propagate transfer failures'
+    action = yaml.safe_load((ROOT / '.github/actions/crysta-sdk/action.yml').read_text())
+    assert action['inputs']['already-ready']['default'] == 'false', (
+        'Consumers without a successful readiness prerequisite keep the SDK waiter'
+    )
+    steps = action['runs']['steps']
+    waiter = next(step for step in steps if 'crysta_sdk_wait.py' in step.get('run', ''))
+    downloads = download_attempts(steps)
+    assert steps.index(waiter) < steps.index(downloads[0]) and not waiter.get(
+        'continue-on-error'
+    ), 'The fallback readiness wait precedes download and propagates failures'
+    for outcome in ('success', 'failure', 'skipped', 'cancelled'):
+        ready = expression_value(options['already-ready'], 'push', states={readiness: outcome})
+        assert ready is (outcome == 'success'), (
+            'Only a successful SDK prerequisite for the audit platform can skip the duplicate wait'
+        )
+        assert active(waiter, 'push', bindings={'inputs.already-ready': str(ready).lower()}) is (
+            not ready
+        ), 'The SDK action runs the fallback wait for every other readiness outcome'
 
 
 def require_desktop_build(job, platform):
@@ -464,6 +495,15 @@ def test_public_sdk_boundary_rejects_guard_and_core_only_escapes(condition):
     damaged = copy.deepcopy(data)
     damaged['audit']['if'] = condition
     with pytest.raises(AssertionError):
+        public_build_boundary(damaged, 'audit')
+    damaged = copy.deepcopy(data)
+    transfer = next(
+        step
+        for step in damaged['audit']['steps']
+        if step.get('uses') == './.github/actions/crysta-sdk'
+    )
+    transfer['with']['already-ready'] = '${{ true }}'
+    with pytest.raises(AssertionError, match='successful SDK prerequisite'):
         public_build_boundary(damaged, 'audit')
 
 

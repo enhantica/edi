@@ -3250,7 +3250,7 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(root.data(), "useDarkTheme", Q_ARG(QVariant, dark)));
         auto* link = root->findChild<QQuickItem*>("assistant.desktopOnly.download");
         QVERIFY(link);
-        QCOMPARE(link->property("fontIcon").toString(), QString("external-link-alt"));
+        QCOMPARE(link->property("fontIcon").toString(), QString("ed:external-link"));
         QCOMPARE(link->property("text").toString(), QString("Open the desktop download page"));
         QCOMPARE(root->property("linkColor"), root->property("referenceColor"));
         const auto normal = root->property("linkColor");
