@@ -152,6 +152,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     const QString experiment = QStringLiteral("appBar.tab.experiment");
     const QString basic = QStringLiteral("sideBar.tab.basic");
     const QString extras = QStringLiteral("sideBar.tab.extras");
+    const QString settings = QStringLiteral("sideBar.tab.settings");
     // The read-only output groups (edi ADR-0118): measured data, a powder's reflections, the symmetry operators, the
     // atoms in the cell, the fit's start values and results.
     const QString info = QStringLiteral("sideBar.tab.info");
@@ -265,7 +266,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                                                         + QStringList{"appBar.tab.structure", basic,
                                                                       "group.atom_site_aniso"}});
     steps_.push_back({"c13-02-adp-uani", {"atomSiteAdp.type.1", "choose:Uani"}});
-    steps_.push_back({"c13-03-adp-view", {extras, "group.appearance", "structure.appearance.atomView", "choose:adp"}});
+    steps_.push_back({"c13-03-adp-view", {settings, "expand:group.appearance", "structure.appearance.atomView", "choose:adp"}});
     steps_.push_back({"c13-04-space-group-name", {basic, "group.space_group", "spaceGroup.nameHM"}});
     // A name typed into the search field: red while it matches nothing, then a whole space group, whose
     // structure the view redraws.
@@ -855,7 +856,6 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     // The sidebar's pins, empty tabs and Performance row, the structure view's atom view names, in both themes (the
     // owner, 2026-11-10). Run only when asked (`--demo-only sidebar-`).
     if (only.startsWith(QLatin1String("sidebar-"))) {
-        const QString settings = QStringLiteral("sideBar.tab.settings");
         for (const QString& theme : {QStringLiteral("light"), QStringLiteral("dark")}) {
             const QString name = QStringLiteral("sidebar-") + theme + QStringLiteral("-");
             const QStringList open = theme == QLatin1String("light")
