@@ -321,6 +321,15 @@ TestCase {
         }
         control.destroy();
     }
+    function visibleSelectorPopups(group) {
+        // A hover creates its popup on demand and a prior popup may still be fading out.
+        for (let frame = 0; frame < 2; ++frame) {
+            wait(0);
+            verify(SettingsProof.stepAnimationClock(1000), "Selector popup transitions advance on the test clock");
+        }
+        wait(0);
+        return SettingsProof.tooltipObjects(group).filter(t => TooltipClock.isTooltip(t) && t.visible);
+    }
     function test_experiment_selector_owners_data() {
         return ["powder", "single crystal"].map(sample => ({
                     tag: sample,
@@ -341,11 +350,7 @@ TestCase {
         group.y = 200;
         group.z = 1000;
         verify(waitForPolish(group), "The real ExperimentType selectors and reason wrappers finish layout");
-        const tips = SettingsProof.tooltipObjects(group).filter(t => TooltipClock.isTooltip(t));
-        for (const tip of tips) {
-            tip.enterAnimationDuration = 0;
-            tip.exitAnimationDuration = 0;
-        }
+        verify(SettingsProof.beginAnimationClock(), "Selector ownership is observed after popup transitions settle");
         const failures = [];
         for (const level of ["Off", "Important", "All"]) {
             setLevel(level);
@@ -357,8 +362,7 @@ TestCase {
                     const refusal = "This choice is blocked. Choose a supported value";
                     control.refusal = refused ? refusal : "";
                     verify(TooltipClock.movePointer(control, control.width / 2, control.height / 2), "Pointer hover reaches the actual selector through its reason wrapper");
-                    wait(0);
-                    const visible = tips.filter(t => t.visible);
+                    const visible = visibleSelectorPopups(group);
                     if (visible.length !== (level === "Off" ? 0 : 1))
                         failures.push(name + " refused=" + refused + " popup count=" + visible.length);
                     if (level !== "Off" && refused && !visible.every(t => t.text === refusal))
@@ -403,26 +407,26 @@ TestCase {
         group.y = 200;
         group.z = 1000;
         verify(waitForPolish(group), "The actual supported-only selectors finish layout before hover");
-        const tips = SettingsProof.tooltipObjects(group).filter(t => TooltipClock.isTooltip(t));
-        for (const tip of tips) {
-            tip.enterAnimationDuration = 0;
-            tip.exitAnimationDuration = 0;
-        }
+        const form = findChild(group, "experimentType.sampleForm");
+        verify(form !== null && form.enabled, "The calculation-only sample-form selector has an available alternative");
+        compare(Probe.rows(form.options).filter(row => row.enabled).map(row => row.token).sort(), ["powder", "single crystal"], "Both supported sample forms remain available in the real option model");
+        verify(SettingsProof.beginAnimationClock(), "Selector reasons are observed after popup transitions settle");
         const failures = [];
         for (const name of ["scatteringType", "dimensionality", "polarisation"]) {
             const control = findChild(group, "experimentType." + name);
             verify(control !== null, "The real ExperimentType group exposes its supported-only selector " + name);
             verify(!control.enabled, "A supported-only selector remains disabled while there is no alternative value");
+            if (name === "scatteringType")
+                compare(Probe.rows(control.options).filter(row => row.enabled).map(row => row.token), ["bragg"], "Bragg is the only enabled scattering choice in the real option model");
             for (const level of ["Off", "Important", "All"]) {
                 verify(TooltipClock.movePointer(app.contentItem, 1100, 500), "The pointer leaves the prior supported-only selector");
                 setLevel(level);
                 verify(TooltipClock.movePointer(control, control.width / 2, control.height / 2), "The pointer enters the disabled supported-only selector through its production hover route");
-                wait(0);
-                const visible = tips.filter(t => t.visible);
+                const visible = visibleSelectorPopups(group);
                 if (visible.length !== (level === "Off" ? 0 : 1))
                     failures.push(name + " " + level + " count=" + visible.length);
                 for (const tip of visible) {
-                    const reason = name === "scatteringType" ? /only.*bragg.*support/i : /only.*one.*support/i;
+                    const reason = name === "scatteringType" ? /no other value is available/i : /only.*one.*support/i;
                     if (!reason.test(tip.text))
                         failures.push(name + " " + level + " missing restriction in " + tip.text);
                 }

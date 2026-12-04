@@ -989,14 +989,9 @@ def test_type_selectors_live_in_explorer_and_follow_selected_row():
 def test_data_free_experiment_type_has_a_write_boundary(axis):
     text = source('qml/Pages/Experiment/ExperimentTypeGroup.qml')
     control = item(text, 'experimentType.' + axis)
-    assert property_value(control, 'enabled') == 'row.editable', (
-        'Type wiring: every admitted axis is editable before measured data is loaded'
-    )
-    require(
-        text,
-        r'property bool editable:\s*experiment !== null && experiment\.calculationOnly',
-        'Type wiring: measured data locks every type selector',
-    )
+    enabled = property_value(control, 'enabled')
+    editable = property_value(text, 'editable')
+    availability = block(text, 'function canChoose(')
     require(
         control,
         r'onSelected:\s*token => row\.choose\("' + axis + r'",\s*token\)',
@@ -1007,6 +1002,26 @@ def test_data_free_experiment_type_has_a_write_boundary(axis):
     program = (
         """const Qt={binding:f=>f()}; let calls=[];
 const row={experimentIndex:3,project:{setExperimentType:(...args)=>calls.push(args)}};
+function canChoose(options, token) AVAILABILITY
+row.canChoose=canChoose;
+const empty={calculationOnly:true}, measured={calculationOnly:false};
+const states=[
+    [empty, [true], 1],
+    [empty, [true, false], 1],
+    [empty, [true, true], 2],
+    [measured, [true, true], 2],
+    [null, [true, true], 2],
+    [empty, null, 0],
+    [empty, [true, true], 0],
+];
+const availability=states.map(([experiment, choices, revision])=>{
+    row.editable=(EDITABLE);
+    const token='old';
+    const tokens=['old','chosen'];
+    const options=choices===null?null:{revision,count:choices.length,
+        tokenAt:index=>tokens[index],isEnabled:value=>choices[tokens.indexOf(value)]};
+    return (ENABLED);
+});
 const options={revision:0,isEnabled:()=>true,tokenAt:index=>['old','chosen','other'][index],
                indexOf:value=>['old','chosen','other'].indexOf(value)};
 const editorLife={alive:true}; let activation=null;
@@ -1016,12 +1031,20 @@ const Session={project:{lastError:''}};
 CHOOSER
 const selected=token=>choose(AXIS,token);
 (ACTIVATION)(1);
-console.log(JSON.stringify([calls,currentIndex]));"""
+console.log(JSON.stringify([availability,calls,currentIndex]));"""
+        .replace('AVAILABILITY', availability[availability.index('{') :])
+        .replace('EDITABLE', editable)
+        .replace('ENABLED', enabled)
         .replace('CHOOSER', chooser)
         .replace('AXIS', json.dumps(axis))
         .replace('ACTIVATION', activation)
     )
-    assert javascript(program) == [[[3, axis, 'chosen']], 0], (
+    observed, calls, current_index = javascript(program)
+    assert observed == [False, False, True, False, False, False, False], (
+        'ADR-0054: a data-free selector enables only with an available alternative in a ready '
+        'option model, and measured data locks the selector'
+    )
+    assert [calls, current_index] == [[[3, axis, 'chosen']], 0], (
         'Type wiring: activation forwards the selected experiment, axis '
         'and option token and restores its stored index'
     )
