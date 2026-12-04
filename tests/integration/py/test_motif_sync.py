@@ -13,6 +13,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.fixtures.e09_t75_workflow import active, expression_value, load_workflow
+
 ROOT = Path(__file__).resolve().parents[3]
 ORACLE = json.loads((ROOT / 'tests/fixtures/icon_set/reference.json').read_text(encoding='utf-8'))
 FONTS = {
@@ -138,6 +140,69 @@ def lint_policy(root, env):
             *pixi_task('motif-check'),
         ],
     )
+
+
+def workflow_lint(event, repository, fork):
+    workflow = load_workflow(ROOT / '.github/workflows/ci.yml')
+    lint = workflow['jobs']['lint']
+    context = {'repository': repository, 'fork': fork}
+    (token,) = [
+        step
+        for step in lint['steps']
+        if step.get('with', {}).get('repositories') == 'motif'
+        and step.get('uses', '').startswith('actions/create-github-app-token@')
+    ]
+    (policy,) = [
+        step for step in lint['steps'] if step.get('run') == 'bash tools/ci/lint.sh policy'
+    ]
+    assert active(lint, event, **context) and active(policy, event, **context), (
+        'Eligible GitHub events must still run the Motif policy lint'
+    )
+    mints_token = active(token, event, **context)
+    outputs = {(token['id'], 'token'): 'available-token' if mints_token else ''}
+    env = {
+        key: str(expression_value(policy['env'].get(key, "''"), event, outputs=outputs, **context))
+        for key in ('MOTIF_TOKEN', 'MOTIF_OFFLINE')
+    }
+    return mints_token, env
+
+
+@pytest.mark.parametrize(
+    ('event', 'repository', 'fork', 'has_token'),
+    [
+        ('pull_request', 'enhantica/edi', False, True),
+        ('push', 'enhantica/edi', False, True),
+        ('workflow_dispatch', 'enhantica/edi', False, True),
+        ('pull_request', 'enhantica/edi', True, False),
+        ('push', 'contributor/edi', False, False),
+        ('workflow_dispatch', 'contributor/edi', False, False),
+    ],
+)
+def test_motif_lint_workflow_respects_token_boundary(event, repository, fork, has_token):
+    mints_token, env = workflow_lint(event, repository, fork)
+    assert mints_token == has_token, 'Only trusted upstream events may mint a Motif token'
+    assert bool(env['MOTIF_TOKEN']) == has_token, (
+        'The policy step must receive the token on the trusted route only'
+    )
+    assert bool(env['MOTIF_OFFLINE']) != has_token, (
+        'The policy step must select offline lint whenever the token route is unavailable'
+    )
+
+
+def test_fork_lint_checks_local_hashes_without_motif_access(icon_trees):
+    product, motif, env = icon_trees
+    _, workflow_env = workflow_lint('push', 'contributor/edi', False)
+    env.update(workflow_env, MOTIF_REPO=str(motif.with_name('unreachable-motif')))
+    control = lint_policy(product, env)
+    print(control.stdout + control.stderr)
+    assert 'motif policy invoked' in control.stdout and control.returncode == 0, (
+        'Tokenless fork lint must verify matching local hashes without fetching Motif'
+    )
+
+    table = product / COPIES['dist/icons.json']
+    table.write_bytes(table.read_bytes() + b'\n')
+    result = lint_policy(product, env)
+    assert result.returncode != 0, 'Offline lint must still reject a changed local copy'
 
 
 @pytest.mark.parametrize('source', COPIES)

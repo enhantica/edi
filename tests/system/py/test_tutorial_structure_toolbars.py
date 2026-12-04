@@ -2,14 +2,16 @@
 
 import json
 import re
+import subprocess
 
 import pytest
 from bs4 import BeautifulSoup
 
+from tests.fixtures.node_runtime import environment_node
 from tests.fixtures.tutorial_cases.browser import observe_html
 from tests.fixtures.tutorial_cases.contract import ROOT
 from tests.fixtures.tutorial_cases.presentation import svg_documents, svg_identity
-from tests.integration.py.test_scan_app_contract import block
+from tests.integration.py.test_scan_app_contract import block, lexical_mask
 from tests.integration.py.test_tutorial_empty_project import api
 from tests.integration.py.test_tutorial_report_basis import Scripts
 from tests.system.py.test_tutorial_delivered_views import (
@@ -123,6 +125,39 @@ def test_each_structure_view_has_the_separate_rightmost_save_image_group(surface
     check_save_group('report', {'report': structure_views[surface]})
 
 
+def route_choices(expression, targets):
+    result = subprocess.run(
+        [
+            str(environment_node()),
+            '-e',
+            """
+            const [expression, targets] = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
+            const select = new Function(
+                'view', 'measCalcTab', ...targets, 'return (' + expression + ');'
+            );
+            const items = targets.map(imageItem => ({ imageItem }));
+            const choices = [];
+            for (const available of [true, false]) {
+                for (const singleCrystal of [true, false]) {
+                    for (const singleCrystals of [true, false]) {
+                        choices.push(select(
+                            { singleCrystals }, { available, singleCrystal }, ...items
+                        ));
+                    }
+                }
+            }
+            process.stdout.write(JSON.stringify(choices));
+            """,
+        ],
+        input=json.dumps([expression, list(targets)]),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, 'The live Save image route must evaluate for both crystal types'
+    return json.loads(result.stdout)
+
+
 @pytest.mark.parametrize(
     'component',
     [
@@ -153,7 +188,7 @@ def test_every_app_view_reaches_a_save_image_control(component):
     }
     folder = ROOT / 'app/qml/Components'
     main_view = (folder / 'MainView.qml').read_text(encoding='utf-8')
-    shared = block(main_view, 'SaveImageButton {')
+    shared = lexical_mask(block(main_view, 'SaveImageButton {'))
     button = block(
         (folder / 'SaveImageButton.qml').read_text(encoding='utf-8'), 'ChartToolButton {'
     )
@@ -182,6 +217,15 @@ def test_every_app_view_reaches_a_save_image_control(component):
         assert targets == variants.keys(), (
             'Each Save image route must capture its actual tab views'
         )
+        branch_targets = {
+            'meascalc': ['measCalcCrystal'] * 2 + ['measCalcPowder'] * 2 + [None] * 4,
+            'stacked': ['stackedCrystals', 'stackedChart'] * 4,
+        }
+        if tab in branch_targets:
+            expression = route[1].strip().removesuffix(',')
+            assert route_choices(expression, variants) == branch_targets[tab], (
+                'Save image must select the designated single-crystal and powder views in order'
+            )
         for target, view_type in variants.items():
             assert re.search(rf'\b{view_type}\s*\{{\s*id:\s*{target}\b', main_view), (
                 'Each Save image target must be an instance of the expected tab view'
