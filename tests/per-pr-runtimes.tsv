@@ -10,10 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-04T04:07:25Z
+# measured_utc = 2026-12-04T07:04:18Z
 #
-# Recorded from: Prior rows retained with a focused serial run of the load API inventories
-# Collected tests: 271877; with a reported duration: 90692
+# Recorded from: focused Motif workflow and badge replay on fbd3c7b88
+# Collected tests: 271894; with a reported duration: 90692
 # Module-scoped fixture costs recorded: 242
 #
 # Breaches are decided PER TIER against the table
@@ -187076,22 +187076,22 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_model_concept_limits.py:
 0.390	tests/integration/py/test_motif_sync.py::test_failed_motif_sync_preserves_every_copy_and_the_pin[report-destination]
 0.670	tests/integration/py/test_motif_sync.py::test_failed_motif_sync_preserves_every_copy_and_the_pin[report-source]
 0.390	tests/integration/py/test_motif_sync.py::test_failed_restore_still_restores_other_outputs_and_cleans_staging
-0.460	tests/integration/py/test_motif_sync.py::test_fork_lint_checks_local_hashes_without_motif_access
-0.570	tests/integration/py/test_motif_sync.py::test_motif_lint_rejects_modified_copy_with_refreshed_pin_hash[dist/IconGlyphs.js]
-0.610	tests/integration/py/test_motif_sync.py::test_motif_lint_rejects_modified_copy_with_refreshed_pin_hash[dist/ed-light.ttf]
-0.600	tests/integration/py/test_motif_sync.py::test_motif_lint_rejects_modified_copy_with_refreshed_pin_hash[dist/ed-light.woff2]
-0.590	tests/integration/py/test_motif_sync.py::test_motif_lint_rejects_modified_copy_with_refreshed_pin_hash[dist/ed-solid.ttf]
-0.600	tests/integration/py/test_motif_sync.py::test_motif_lint_rejects_modified_copy_with_refreshed_pin_hash[dist/ed-solid.woff2]
-0.600	tests/integration/py/test_motif_sync.py::test_motif_lint_rejects_modified_copy_with_refreshed_pin_hash[dist/ed-tech.ttf]
-0.600	tests/integration/py/test_motif_sync.py::test_motif_lint_rejects_modified_copy_with_refreshed_pin_hash[dist/ed-tech.woff2]
-0.580	tests/integration/py/test_motif_sync.py::test_motif_lint_rejects_modified_copy_with_refreshed_pin_hash[dist/icons.json]
-0.600	tests/integration/py/test_motif_sync.py::test_motif_lint_rejects_modified_copy_with_refreshed_pin_hash[dist/report-icons.js]
+0.870	tests/integration/py/test_motif_sync.py::test_fork_lint_checks_local_hashes_without_motif_access
+0.890	tests/integration/py/test_motif_sync.py::test_motif_lint_rejects_modified_copy_with_refreshed_pin_hash[dist/IconGlyphs.js]
+0.920	tests/integration/py/test_motif_sync.py::test_motif_lint_rejects_modified_copy_with_refreshed_pin_hash[dist/ed-light.ttf]
+0.880	tests/integration/py/test_motif_sync.py::test_motif_lint_rejects_modified_copy_with_refreshed_pin_hash[dist/ed-light.woff2]
+0.970	tests/integration/py/test_motif_sync.py::test_motif_lint_rejects_modified_copy_with_refreshed_pin_hash[dist/ed-solid.ttf]
+0.990	tests/integration/py/test_motif_sync.py::test_motif_lint_rejects_modified_copy_with_refreshed_pin_hash[dist/ed-solid.woff2]
+0.880	tests/integration/py/test_motif_sync.py::test_motif_lint_rejects_modified_copy_with_refreshed_pin_hash[dist/ed-tech.ttf]
+0.870	tests/integration/py/test_motif_sync.py::test_motif_lint_rejects_modified_copy_with_refreshed_pin_hash[dist/ed-tech.woff2]
+0.930	tests/integration/py/test_motif_sync.py::test_motif_lint_rejects_modified_copy_with_refreshed_pin_hash[dist/icons.json]
+0.890	tests/integration/py/test_motif_sync.py::test_motif_lint_rejects_modified_copy_with_refreshed_pin_hash[dist/report-icons.js]
 0.020	tests/integration/py/test_motif_sync.py::test_motif_lint_workflow_respects_token_boundary[pull_request-enhantica/edi-False-True]
 0.010	tests/integration/py/test_motif_sync.py::test_motif_lint_workflow_respects_token_boundary[pull_request-enhantica/edi-True-False]
 0.010	tests/integration/py/test_motif_sync.py::test_motif_lint_workflow_respects_token_boundary[push-contributor/edi-False-False]
 0.010	tests/integration/py/test_motif_sync.py::test_motif_lint_workflow_respects_token_boundary[push-enhantica/edi-False-True]
 0.010	tests/integration/py/test_motif_sync.py::test_motif_lint_workflow_respects_token_boundary[workflow_dispatch-contributor/edi-False-False]
-0.020	tests/integration/py/test_motif_sync.py::test_motif_lint_workflow_respects_token_boundary[workflow_dispatch-enhantica/edi-False-True]
+0.010	tests/integration/py/test_motif_sync.py::test_motif_lint_workflow_respects_token_boundary[workflow_dispatch-enhantica/edi-False-True]
 0.360	tests/integration/py/test_motif_sync.py::test_motif_sync_updates_copies_and_pin_together
 0.000	tests/integration/py/test_multiphase_app_contract.py::test_linked_structure_rows_use_available_names_and_add_remove_disable_actions
 0.000	tests/integration/py/test_multiphase_app_contract.py::test_phase_capture_requires_real_shared_grouping[comment]

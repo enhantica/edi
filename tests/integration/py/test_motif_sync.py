@@ -155,29 +155,59 @@ def lint_policy(root, env):
     )
 
 
-def workflow_lint(event, repository, fork):
+def motif_env(workflow, job, step, event, context, outputs=None):
+    env = workflow.get('env', {}) | job.get('env', {}) | step.get('env', {})
+    return {
+        key: str(expression_value(env.get(key, "''"), event, outputs=outputs, **context))
+        for key in ('MOTIF_TOKEN', 'MOTIF_OFFLINE')
+    }
+
+
+def workflow_routes(event, repository, fork):
     workflow = load_workflow(ROOT / '.github/workflows/ci.yml')
     lint = workflow['jobs']['lint']
+    online = workflow['jobs']['motif-check']
     context = {'repository': repository, 'fork': fork}
-    (token,) = [
+    mint_action = 'actions/create-github-app-token@'
+    tokens = [
         step
-        for step in lint['steps']
+        for step in online['steps']
         if step.get('with', {}).get('repositories') == 'motif'
-        and step.get('uses', '').startswith('actions/create-github-app-token@')
+        and step.get('uses', '').startswith(mint_action)
+    ]
+    assert len(tokens) == 1, 'The protected Motif job must mint one repository-scoped token'
+    (token,) = tokens
+    (compare,) = [
+        step for step in online['steps'] if step.get('run') == 'pixi run --skip-deps motif-check'
     ]
     (policy,) = [
         step for step in lint['steps'] if step.get('run') == 'bash tools/ci/lint.sh policy'
     ]
-    assert active(lint, event, **context) and active(policy, event, **context), (
-        'Eligible GitHub events must still run the Motif policy lint'
+    assert online.get('environment') == 'crysta-sdk' and 'environment' not in lint, (
+        'Motif credentials must stay in the reviewed environment while lint stays public'
     )
-    mints_token = active(token, event, **context)
+    assert all(not step.get('uses', '').startswith(mint_action) for step in lint['steps']), (
+        'Offline lint must never mint an app token'
+    )
+    assert active(lint, event, **context) and active(policy, event, **context), (
+        'Eligible GitHub events must still run the offline Motif policy lint'
+    )
+    assert online['steps'].index(token) < online['steps'].index(compare), (
+        'The protected job must mint the token before comparing the pinned build'
+    )
+    assert all(not node.get('continue-on-error') for node in (online, token, compare)), (
+        'A failed token mint or pinned-build comparison must fail the protected job'
+    )
+    enabled = active(online, event, **context)
+    mints_token = enabled and active(token, event, **context)
     outputs = {(token['id'], 'token'): 'available-token' if mints_token else ''}
-    env = {
-        key: str(expression_value(policy['env'].get(key, "''"), event, outputs=outputs, **context))
-        for key in ('MOTIF_TOKEN', 'MOTIF_OFFLINE')
-    }
-    return mints_token, env
+    compares = enabled and active(compare, event, outputs=outputs, **context)
+    assert enabled == mints_token == compares, (
+        'The protected job, token mint and comparison must select the same trusted route'
+    )
+    offline_env = motif_env(workflow, lint, policy, event, context, outputs)
+    online_env = motif_env(workflow, online, compare, event, context, outputs)
+    return mints_token, offline_env, online_env
 
 
 @pytest.mark.parametrize(
@@ -192,24 +222,33 @@ def workflow_lint(event, repository, fork):
     ],
 )
 def test_motif_lint_workflow_respects_token_boundary(event, repository, fork, has_token):
-    mints_token, env = workflow_lint(event, repository, fork)
+    mints_token, offline_env, online_env = workflow_routes(event, repository, fork)
     assert mints_token == has_token, 'Only trusted upstream events may mint a Motif token'
-    assert bool(env['MOTIF_TOKEN']) == has_token, (
-        'The policy step must receive the token on the trusted route only'
+    assert not offline_env['MOTIF_TOKEN'] and offline_env['MOTIF_OFFLINE'], (
+        'Lint must remain tokenless and offline for every route'
     )
-    assert bool(env['MOTIF_OFFLINE']) != has_token, (
-        'The policy step must select offline lint whenever the token route is unavailable'
+    assert online_env['MOTIF_TOKEN'] == ('available-token' if has_token else ''), (
+        'The protected check must receive the minted token only on the trusted route'
+    )
+    assert not online_env['MOTIF_OFFLINE'], (
+        'The protected check must compare the pinned build without an offline fallback'
     )
 
 
 def test_fork_lint_checks_local_hashes_without_motif_access(icon_trees):
     product, motif, env = icon_trees
-    _, workflow_env = workflow_lint('push', 'contributor/edi', False)
+    _, workflow_env, _ = workflow_routes('push', 'contributor/edi', False)
     env.update(workflow_env, MOTIF_REPO=str(motif.with_name('unreachable-motif')))
     control = lint_policy(product, env)
     print(control.stdout + control.stderr)
     assert 'motif policy invoked' in control.stdout and control.returncode == 0, (
         'Tokenless fork lint must verify matching local hashes without fetching Motif'
+    )
+
+    _, _, online_env = workflow_routes('push', 'enhantica/edi', False)
+    failed = run(product, env | online_env, pixi_task('motif-check'))
+    assert failed.returncode != 0 and 'cannot fetch motif' in failed.stderr, (
+        'The protected route must refuse an unavailable pinned build even when local hashes match'
     )
 
     table = product / COPIES['dist/icons.json']
@@ -221,9 +260,12 @@ def test_fork_lint_checks_local_hashes_without_motif_access(icon_trees):
 @pytest.mark.parametrize('source', COPIES)
 def test_motif_lint_rejects_modified_copy_with_refreshed_pin_hash(icon_trees, source):
     product, motif, env = icon_trees
-    control = lint_policy(product, env)
-    assert 'motif policy invoked' in control.stdout, 'Policy lint must run the Motif check'
-    assert control.returncode == 0, 'Lint must accept the identical pinned Motif build'
+    _, _, online_env = workflow_routes('push', 'enhantica/edi', False)
+    command = pixi_task('motif-check')
+    control = run(product, env | online_env, command)
+    assert control.returncode == 0 and 'icons equal motif' in control.stdout, (
+        'The protected job must accept the identical pinned Motif build'
+    )
 
     path = product / COPIES[source]
     build = (motif / source).read_bytes()
@@ -238,10 +280,9 @@ def test_motif_lint_rejects_modified_copy_with_refreshed_pin_hash(icon_trees, so
     pin['files'][source] = digest(changed)
     pin_path.write_text(json.dumps(pin), encoding='utf-8')
 
-    result = lint_policy(product, env)
-    print(result.stdout + result.stderr)
-    assert result.returncode != 0, (
-        'Default lint must refuse a changed copy with an updated local hash'
+    result = run(product, env | online_env, command)
+    assert result.returncode != 0 and 'differs from motif' in result.stderr, (
+        'The protected job must refuse a changed copy with an updated local hash'
     )
 
 
