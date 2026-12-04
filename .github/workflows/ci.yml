@@ -220,8 +220,6 @@ jobs:
     timeout-minutes: 4
     name: lint
     if: inputs.core_only != true
-    # The motif token step below uses the crysta app key, so lint runs in the same reviewed environment.
-    environment: crysta-sdk
     runs-on: *linux
     steps:
       - uses: actions/checkout@v5
