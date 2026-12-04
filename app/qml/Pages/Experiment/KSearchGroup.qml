@@ -144,8 +144,9 @@ SideBarGroup {
                             "": qsTr("not indexed")
                         };
                         // The roles follow the marks' order; none until the k dialog selects a row.
-                        const at = group.chart.peakMarks.indexOf(row.modelData.index);
-                        const role = at >= 0 && at < group.chart.peakRoles.length ? group.chart.peakRoles[at] : undefined;
+                        const chart = group.chart;
+                        const at = chart ? chart.peakMarks.indexOf(row.modelData.index) : -1;
+                        const role = at >= 0 && at < chart.peakRoles.length ? chart.peakRoles[at] : undefined;
                         // Before a search: why the peak is marked, a suggestion's reason or the user's own mark.
                         const peak = row.modelData.peak;
                         if (role === undefined)
