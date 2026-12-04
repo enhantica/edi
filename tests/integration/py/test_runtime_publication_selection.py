@@ -35,6 +35,9 @@ def test_core_entrypoint_retains_the_actual_publication_workflows_after_retierin
         """import json, subprocess, sys
 if sys.argv[1:2] == ['-c']:
     raise SystemExit(subprocess.call([sys.executable, *sys.argv[1:]]))
+if sys.argv[1:2] == ['tools/ci/core_durations.py']:
+    assert sys.argv[2] == 'build/test-durations-core-1.json', 'The selected shard owns its timings'
+    raise SystemExit(0)
 print('PYTEST_ARGV ' + json.dumps(sys.argv[1:]))
 """,
     )
@@ -55,7 +58,12 @@ print('PYTEST_ARGV ' + json.dumps(sys.argv[1:]))
             fixture_shell(binary, 'core_subject="$1"; shift; . "$core_subject"')
             + [script.as_posix()],
             cwd=checkout,
-            env={**os.environ, 'EDI_RUN_NIGHTLY_ONLY': 'false', 'EDI_RUN_WEEKLY_ONLY': 'false'},
+            env={
+                **os.environ,
+                'EDI_RUN_NIGHTLY_ONLY': 'false',
+                'EDI_RUN_WEEKLY_ONLY': 'false',
+                'EDI_TEST_SHARD': '1/2',
+            },
             capture_output=True,
             text=True,
             timeout=5,
@@ -73,7 +81,12 @@ print('PYTEST_ARGV ' + json.dumps(sys.argv[1:]))
         assert len(records) == 1, (
             'The real core entrypoint executes one selected pytest invocation'
         )
-        observed.append(json.loads(records[0]))
+        invocation = json.loads(records[0])
+        split = invocation.index('--splits')
+        assert invocation[split : split + 4] == ['--splits', '2', '--group', '1'], (
+            'The core publication checks run through the selected CI shard'
+        )
+        observed.append(invocation)
     assert_selection(observed[0])
     with pytest.raises(AssertionError, match='PR core job'):
         assert_selection(observed[1])

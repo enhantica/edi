@@ -1,0 +1,27 @@
+{
+  "about": "Test shards per platform for ci.yml and crysta.yml (ADR-0121): each platform builds once and runs this many test and static shards. Seconds are measured step times (run 46715590229); tools/ci/ci_shard.py balances the units over the shards.",
+  "shards": {
+    "Linux": 4,
+    "Windows": 3,
+    "macOS": 2,
+    "WebAssembly": 1
+  },
+  "static": ["Linux", "macOS", "Windows", "WebAssembly"],
+  "core_tests": {"Linux": 1024, "macOS": 1362, "Windows": 2680},
+  "units": {
+    "cpp_unit": {"seconds": {"Linux": 83, "macOS": 84, "Windows": 99}},
+    "fit_agree": {"seconds": {"Linux": 3, "macOS": 3, "Windows": 3}},
+    "consumer": {"seconds": {"Linux": 5, "macOS": 22, "Windows": 23}},
+    "surface_checks": {"seconds": {"Linux": 6, "macOS": 11, "Windows": 15}},
+    "tsan": {"when": "push", "seconds": {"Linux": 480}},
+    "cli_projects": {"seconds": {"Linux": 105, "macOS": 284, "Windows": 390}},
+    "assistant": {"app": true, "seconds": {"Linux": 585, "macOS": 562}},
+    "wiring": {"app": true, "seconds": {"Linux": 69, "macOS": 111}},
+    "voice": {"app": true, "seconds": {"Linux": 71, "macOS": 57}},
+    "qml": {"app": true, "seconds": {"Linux": 13, "macOS": 19}},
+    "replay": {"app": true, "seconds": {"Linux": 160}},
+    "surfaces": {"app": true, "seconds": {"Linux": 7}},
+    "app_tiers": {"app": true, "when": "push", "seconds": {"Linux": 540, "macOS": 540}},
+    "windows_cases": {"app": true, "seconds": {"Windows": 9}}
+  }
+}

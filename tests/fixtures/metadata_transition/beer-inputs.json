@@ -1,0 +1,10 @@
+{
+  "files": {
+    "docs/user/cli/pd-neut-tof_ferrite-austenite-beer_joint/project/experiments/expt_n2.edi": {
+      "before_sha256": "d84cd84412536191aeaad9ebe50d3bfdbb7976fcc55840a9d4d89e92e5d0f8f9",
+      "after_sha256": "820f461f88e7e99fe4ccbc3b5db07babf241933dff46a74b3ffeb67b9a7b8584",
+      "source_commit": "f1f8cd3e86a96e718cfe795c10f4daaf64d05b09",
+      "reason": "Exclude the original zero-uncertainty BEER observation"
+    }
+  }
+}

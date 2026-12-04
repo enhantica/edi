@@ -1,9 +1,9 @@
 ---
-category_glyph: "\uf7a4"
+category_glyph: "\ue25c"
 template: gui.html
 ---
 
-# <span class="ed-reference-icon" data-reference-category="geom" aria-hidden="true">&#63396;</span> Bonds
+# <span class="ed-reference-icon" data-reference-category="geom" aria-hidden="true">&#57948;</span> Bonds
 
 <!-- group-tags -->
 <p class="ed-group-tags"><a class="ed-tag ed-tag--technique" data-ed-tag="sampleForm" data-ed-token="powder" href="../../user-guide/glossary/#powder-diffraction" title="Powder diffraction">pd</a> <a class="ed-tag ed-tag--neutral" data-ed-tag="sampleForm" data-ed-token="single crystal" href="../../user-guide/glossary/#single-crystal-diffraction" title="Single-crystal diffraction">sc</a> <a class="ed-tag ed-tag--neutral" data-ed-tag="beamMode" data-ed-token="constant wavelength" href="../../user-guide/glossary/#constant-wavelength" title="Constant wavelength">cwl</a> <a class="ed-tag ed-tag--technique" data-ed-tag="beamMode" data-ed-token="time-of-flight" href="../../user-guide/glossary/#time-of-flight" title="Time of flight">tof</a> <a class="ed-tag ed-tag--technique" data-ed-tag="probe" data-ed-token="neutron" href="../../user-guide/glossary/#neutron-diffraction" title="Neutron diffraction">neut</a> <a class="ed-tag ed-tag--neutral" data-ed-tag="probe" data-ed-token="x-ray" href="../../user-guide/glossary/#x-ray-diffraction" title="X-ray diffraction">xray</a></p>
@@ -11,7 +11,7 @@ template: gui.html
 
 ## Use this group
 
-On **Structure → Extra**, expand **Bond settings**. Set the minimum bond distance and the increment over the sites’ covalent radii, then inspect the computed bonds in the read-only table. See [Bond settings](../../physics/parameters.md#geom) and [Bonds](../../physics/parameters.md#geom-bond) in the parameter reference.
+On **Structure → Extra**, expand **Bond settings**. Set the minimum bond distance and the increment over the sites’ covalent radii. The bonds they give are on **Structure → Info**, in the read-only **Bonds** table. See [Bond settings](../../physics/parameters.md#geom) and [Bonds](../../physics/parameters.md#geom-bond) in the parameter reference.
 
 <!-- gui-guide:use-this-group -->
 <div class="gui-viewer" markdown="1">

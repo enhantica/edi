@@ -11,24 +11,22 @@ import json
 import re
 import shutil
 import subprocess
-import sys
 from itertools import starmap
 from pathlib import Path
 
 import yaml
+from icon_fonts import glyphs as edi_icon_glyphs
 
 ROOT = Path(__file__).resolve().parent
 DOCS = ROOT / 'surfaces/docs'
 ASSETS = DOCS / 'assets/reference'
 
-sys.path.insert(0, str(ROOT.parent / 'tools/checks'))
-from case_records import SECTIONS  # noqa: E402 - the sections, in the navigation's order
-
 
 def badge(family: str, token: str, *, prefix: str = '../') -> str:
     definitions = json.loads((ASSETS / 'experiment-tags.json').read_text())
     item = definitions['tags'][family][token]
-    glyph = item.get('glyph', '')
+    icon = item.get('icon', '')
+    glyph = chr(edi_icon_glyphs()[icon[3:]]) if icon.startswith('ed:') else item.get('glyph', '')
     symbol = (
         f'<span class="ed-reference-icon" aria-hidden="true">{html.escape(glyph)}</span>'
         if glyph
@@ -437,243 +435,6 @@ def _filter_bar(selects: list, kind: str, label: str, placeholder: str) -> list[
         f'aria-label="Clear all filters">{reset}</button></div>'
     )
     return controls
-
-
-def _catalogue_controls(registry: dict, metadata: dict) -> list[str]:
-    # Five selectors, then the search field and a square reset; rows stay readable without JS.
-    selects = []
-    for family, title in [
-        ('purpose', 'Purpose'),
-        ('fittingMode', 'Fitting mode'),
-        ('sampleForm', 'Sample form'),
-        ('probe', 'Probe'),
-        ('beamMode', 'Beam mode'),
-    ]:
-        values = sorted({
-            v for entry in metadata.values() for v in entry['values'].get(family, [])
-        })
-        labels = [
-            (token, registry['tags'].get(family, {}).get(token, {}).get('meaning', token))
-            for token in values
-        ]
-        selects.append((family, title, labels))
-    controls = _filter_bar(
-        selects, 'example', 'Search tutorials', 'Search sample, instrument or label'
-    )
-    controls.extend(('</div><p data-example-count aria-live="polite"></p>',))
-    return controls
-
-
-# The interfaces' link columns (the owner, 2026-11-08): each header an icon and the full name,
-# each cell an icon-only link named for its tutorial.
-INTERFACES = {
-    'application': ('Application', 'fa5/desktop'),
-    'python': ('Python', 'simple/python'),
-    'cli': ('Command line', 'fa5/terminal'),
-}
-
-
-def _icon(name: str) -> str:
-    """An icon as inline SVG: the site's own set, else Zensical's."""
-    import zensical  # noqa: PLC0415 - only the site build has it
-
-    for folder in (
-        ROOT / 'surfaces/overrides/.icons',
-        Path(zensical.__file__).parent / 'templates/.icons',
-    ):
-        path = folder / f'{name}.svg'
-        if path.is_file():
-            svg = re.sub(r'<!--.*?-->', '', path.read_text(encoding='utf-8')).strip()
-            return f'<span class="twemoji">{svg}</span>'
-    raise SystemExit(f'render_experiments: no icon {name}')
-
-
-# The record's names for the interfaces (projects.yml `interfaces:`), by this table's columns.
-RECORD_INTERFACES = {'app': 'application', 'python': 'python', 'cli': 'cli'}
-
-# Tutorials that are no project case, listed under Getting started after the cases. The built-in
-# assistant is the app's alone; one's own assistant is driven from Python or the command line
-# (owner record 2026-11-09).
-ASSISTANT_ROWS = (
-    {
-        'id': 'assistant-built-in',
-        'title': 'Built-in assistant: La₀.₅Ba₀.₅CoO₃ on HRPT',
-        'pages': {'application': 'application/tutorials/assistant.md'},
-    },
-    {
-        'id': 'assistant-own',
-        'title': 'Your own assistant: La₀.₅Ba₀.₅CoO₃ on HRPT',
-        'pages': {'python': 'python/tutorials/assistant.md', 'cli': 'cli/tutorials/assistant.md'},
-    },
-)
-
-
-# The case both assistant tutorials fit: their tags and filter values are its own, plus the AI
-# assistant tag (owner record 2026-11-09).
-ASSISTANT_CASE = 'pd-neut-cwl_lbco-hrpt'
-ASSISTANT_TAG = {'facet': 'interface', 'value': 'assistant', 'label': 'AI assistant'}
-
-
-def _assistant_records(records: list[dict]) -> list[dict]:
-    section = 'Getting started'
-    case = next((record for record in records if record['id'] == ASSISTANT_CASE), None)
-    if case is None:
-        return []
-    return [
-        {
-            **row,
-            'case': ASSISTANT_CASE,
-            'tags': [*case['tags'], ASSISTANT_TAG],
-            'section': section,
-            'section_icon': SECTIONS[section],
-        }
-        for row in ASSISTANT_ROWS
-        if all((DOCS / page).is_file() for page in row['pages'].values())
-    ]
-
-
-def _tutorial_links(record: dict, python_pages: set[str]) -> dict[str, str | None]:
-    """Each interface's tutorial of a case, as a link from a Tutorials page, or None.
-
-    An interface the case record does not declare has none, by design (owner record 2026-11-09).
-    """
-    if 'pages' in record:
-        return {
-            key: f'../../{record["pages"][key]}' if key in record['pages'] else None
-            for key in INTERFACES
-        }
-    declared = {RECORD_INTERFACES[name] for name in record.get('interfaces', RECORD_INTERFACES)}
-    links = _case_links(record, python_pages)
-    return {key: link if key in declared else None for key, link in links.items()}
-
-
-def _case_links(record: dict, python_pages: set[str]) -> dict[str, str | None]:
-    case = record['id']
-    page = f'python/tutorials/cases/{case}.md'
-    # The case's own Application tutorial (render_app_tutorials.py); a dash until it has one.
-    application = f'application/tutorials/cases/{case}.md'
-    if not (DOCS / application).is_file():
-        application = None
-    cli = f'cli/tutorials/cases/{case}.md'
-    return {
-        'application': f'../../{application}' if application else None,
-        'python': f'../../{page}' if page in python_pages else None,
-        # The command line's own tutorial pages (render_cli_tutorials.py), never the developer
-        # docs (the owner, 2026-11-09); a dash until a case has one.
-        'cli': f'../../{cli}' if (DOCS / cli).is_file() else None,
-    }
-
-
-def _tutorial_rows(
-    metadata: dict,
-    records: list[dict],
-    columns: list[str],
-    python_pages: set[str],
-    own_interface: str | None = None,
-) -> list[str]:
-    """The table's rows, with a link column for each of ``columns``.
-
-    On an interface's own page (``own_interface``) there is no link column; each title links to
-    that interface's tutorial.
-    """
-    # Every page starts at its first section heading, with no header row (the owner, 2026-11-09);
-    # an interface column is its linked icon alone, named by its tooltip.
-    rows = ['<table><tbody>']
-    # The sections in the navigation's order (case_records.SECTIONS), each with its cases.
-    sections: dict[str, list[dict]] = {name: [] for name in SECTIONS}
-    for record in records:
-        sections.setdefault(record['section'], []).append(record)
-    for section, members in sections.items():
-        if not members:
-            continue
-        icon = members[0]['section_icon']
-        rows.append(
-            f'<tr class="ed-tutorial-section" data-tutorial-section="{html.escape(section)}">'
-            f'<th colspan="{1 + len(columns)}">{_icon("fa5/" + icon)} '
-            f'{html.escape(section)}</th></tr>'
-        )
-        for record in members:
-            entry = metadata.get(
-                record.get('case', record['id']),
-                {'samples': [record['id']], 'origin': '', 'detail': '', 'values': {}},
-            )
-            values = entry['values']
-            attrs = ' '.join(
-                f'data-{key.lower()}="{html.escape(json.dumps(tokens), quote=True)}"'
-                for key, tokens in values.items()
-            )
-            # The case record's title, as the tutorials and the navigation name the case.
-            title = record['title'] or ' / '.join(entry['samples'])
-            declared = record.get('interfaces', list(RECORD_INTERFACES))
-            if 'pages' not in record and set(declared) != set(RECORD_INTERFACES):
-                names = [
-                    INTERFACES[RECORD_INTERFACES[key]][0]
-                    for key in RECORD_INTERFACES
-                    if key in declared
-                ]
-                title = ' + '.join(names) + ' only: ' + title
-            labels = ' '.join(
-                badge(tag['facet'], tag['value'], prefix='../../') for tag in record['tags'] or []
-            )
-            links = _tutorial_links(record, python_pages)
-            own = links.get(own_interface) if own_interface else None
-            if own_interface and not own:
-                continue  # an interface's own page lists only its tutorials
-            name = f'<a href="{own}">{html.escape(title)}</a>' if own else html.escape(title)
-            search = html.escape(
-                (
-                    record['id'] + ' ' + title + ' ' + entry['detail'] + ' ' + json.dumps(values)
-                ).lower(),
-                quote=True,
-            )
-            cells = ''.join(
-                '<td class="ed-tutorial-link">'
-                + (
-                    f'<a href="{links[key]}" title="{INTERFACES[key][0]}" '
-                    f'aria-label="{INTERFACES[key][0]}">'
-                    f'{_icon(INTERFACES[key][1])}</a>'
-                    if links[key]
-                    else '—'
-                )
-                + '</td>'
-                for key in INTERFACES
-                if key in columns
-            )
-            rows.append(
-                f'<tr data-example-row data-search="{search}" {attrs}>'
-                f'<td><span class="ed-example-name">{name}</span>'
-                f'{html.escape(entry["detail"])}<span class="ed-example-tags">{labels}</span></td>'
-                f'{cells}</tr>'
-            )
-    rows.append('</tbody></table>')
-    return rows
-
-
-def write_tutorial_tables(records: list[dict], python_pages: set[str]) -> list[Path]:
-    """Write the one tutorial table into the Tutorials pages, and return those pages.
-
-    The user guide's page has every interface's link column; each interface's overview has none,
-    its titles linking to its own tutorials (the owner, 2026-11-08 and 2026-11-09).
-    """
-    registry = json.loads((ASSETS / 'experiment-tags.json').read_text())
-    metadata = json.loads((ASSETS / 'examples.json').read_text())['examples']
-    controls = _catalogue_controls(registry, metadata)
-    written = []
-    for page, interface in (
-        ('user-guide/tutorials/index.md', None),
-        ('application/tutorials/index.md', 'application'),
-        ('python/tutorials/index.md', 'python'),
-        ('cli/tutorials/index.md', 'cli'),
-    ):
-        # The all-tutorials page has a link column per interface; an interface's own page none.
-        columns = [] if interface else list(INTERFACES)
-        rows = _tutorial_rows(
-            metadata, [*records, *_assistant_records(records)], columns, python_pages, interface
-        )
-        content = '<div data-example-catalogue>\n' + '\n'.join(controls + rows) + '\n</div>'
-        replace(DOCS / page, 'tutorial-table', content)
-        written.append(DOCS / page)
-    return written
 
 
 def render() -> None:

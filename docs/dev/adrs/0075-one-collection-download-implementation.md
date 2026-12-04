@@ -111,3 +111,14 @@ the required asset identities; unused downloads, changed variables, duplicate ma
 keys, indirect paths and unreachable download calls refuse. Execution exclusions
 remain governed by their explicit shared declaration rather than obsolete embedded
 warnings in portable notebooks.
+
+### Learning path download feeds
+
+Current clients read `tutorials/lessons/index.json`. Its IDs are the Python-capable lesson IDs,
+prefixed by `lesson-` and ordered by the lesson sections. The site validates the ordered roster,
+the source and notebook contents against each lesson record, and the size and SHA-256 of both files.
+A published notebook takes its setup cell from the verified wheel receipt for that lesson.
+
+The original `tutorials/index.json` lists the same lessons for previously installed binaries and
+points to the files in the lesson feed. Public case pages and their bookmarks lead to the relevant
+lesson or guide. The example-data collection continues to serve the case projects and data.

@@ -4,13 +4,23 @@
 # directory's build tree. `root` is edi's source root; the list is returned in `out`.
 function(edi_core_sources root out)
     include(${root}/cmake/embed_text.cmake)
+    # Core consumers need the revision even when they link no application or Python module.
+    set(build_commit_cpp "${CMAKE_CURRENT_BINARY_DIR}/edi_core_build_commit.cpp")
+    add_custom_target(edi_core_build_commit
+        COMMAND "${CMAKE_COMMAND}" "-DSOURCE_DIR=${root}" "-DOUT=${build_commit_cpp}"
+                -P "${root}/cmake/build_commit.cmake"
+        BYPRODUCTS "${build_commit_cpp}"
+        COMMENT "Embedding the source commit in the core"
+        VERBATIM)
     set(sources
+        ${build_commit_cpp}
         ${root}/core/src/version.cpp
         ${root}/core/src/adapter.cpp
         ${root}/core/src/canonical_encoding.cpp
         ${root}/core/src/parameter_paths.cpp
         ${root}/core/src/fit_policy.cpp
         ${root}/core/src/io.cpp
+        ${root}/core/src/data_load.cpp
         ${root}/core/src/fullprof_import.cpp
         ${root}/core/src/fullprof_export.cpp
         ${root}/core/src/gpx_records.cpp
@@ -27,11 +37,16 @@ function(edi_core_sources root out)
         ${root}/core/src/online_fetch.cpp
         ${root}/core/src/online_index.cpp
         ${root}/core/src/safe_names.cpp
+        ${root}/core/src/fit_sequence.cpp
+        ${root}/core/src/research.cpp
         ${root}/core/src/assistant.cpp
         ${root}/core/src/assistant_skills.cpp
         ${root}/core/src/assistant_stream.cpp
         ${CMAKE_CURRENT_BINARY_DIR}/assistant_skills_data.cpp
         ${CMAKE_CURRENT_BINARY_DIR}/openai_capabilities_data.cpp
+        ${CMAKE_CURRENT_BINARY_DIR}/assistant_instructions_data.cpp
+        ${CMAKE_CURRENT_BINARY_DIR}/assistant_model_defaults_data.cpp
+        ${CMAKE_CURRENT_BINARY_DIR}/research_data.cpp
         ${root}/core/src/report_model.cpp
         ${root}/core/src/report_json.cpp
         ${root}/core/src/report_html.cpp
@@ -107,6 +122,50 @@ function(edi_core_sources root out)
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${EDI_OPENAI_CAPABILITIES_FILE})
     edi_embed_text(edi_openai_capabilities FILE "${EDI_OPENAI_CAPABILITIES_FILE}")
     configure_file(${root}/core/src/openai_capabilities_data.cpp.in ${CMAKE_CURRENT_BINARY_DIR}/openai_capabilities_data.cpp @ONLY)
+
+    # The assistant's instructions: one text every provider receives (ADR-0118).
+    set(EDI_ASSISTANT_INSTRUCTIONS_FILE ${root}/data/assistant/instructions.md)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${EDI_ASSISTANT_INSTRUCTIONS_FILE})
+    edi_embed_text(edi_assistant_instructions FILE "${EDI_ASSISTANT_INSTRUCTIONS_FILE}")
+    configure_file(${root}/core/src/assistant_instructions_data.cpp.in ${CMAKE_CURRENT_BINARY_DIR}/assistant_instructions_data.cpp
+                   @ONLY)
+    # The model and effort each provider's composer opens on when nothing is saved (ADR-0118).
+    set(EDI_ASSISTANT_MODEL_DEFAULTS_FILE ${root}/data/assistant/model-defaults.json)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${EDI_ASSISTANT_MODEL_DEFAULTS_FILE})
+    edi_embed_text(edi_assistant_model_defaults FILE "${EDI_ASSISTANT_MODEL_DEFAULTS_FILE}")
+    configure_file(${root}/core/src/assistant_model_defaults_data.cpp.in
+                   ${CMAKE_CURRENT_BINARY_DIR}/assistant_model_defaults_data.cpp @ONLY)
+
+    # The research tool's catalogue and the pages it serves from this build (ADR-0118 §2): every Markdown page under
+    # each bundled root, so a fetch of edi's own docs or the physics reference needs no network.
+    set(EDI_RESEARCH_CATALOG_FILE ${root}/data/assistant/research/catalog.json)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${EDI_RESEARCH_CATALOG_FILE})
+    file(READ ${EDI_RESEARCH_CATALOG_FILE} EDI_RESEARCH_CATALOG)
+    edi_embed_text(edi_research_catalog FILE "${EDI_RESEARCH_CATALOG_FILE}")
+    string(JSON EDI_RESEARCH_ROOTS LENGTH "${EDI_RESEARCH_CATALOG}" bundled)
+    math(EXPR EDI_RESEARCH_LAST_ROOT "${EDI_RESEARCH_ROOTS} - 1")
+    set(EDI_RESEARCH_PAGES "")
+    set(EDI_RESEARCH_DECLARATIONS "")
+    set(EDI_RESEARCH_N 0)
+    foreach(EDI_RESEARCH_R RANGE ${EDI_RESEARCH_LAST_ROOT})
+        string(JSON EDI_RESEARCH_GROUP GET "${EDI_RESEARCH_CATALOG}" bundled ${EDI_RESEARCH_R} group)
+        string(JSON EDI_RESEARCH_ROOT GET "${EDI_RESEARCH_CATALOG}" bundled ${EDI_RESEARCH_R} root)
+        file(GLOB_RECURSE EDI_RESEARCH_FILES CONFIGURE_DEPENDS RELATIVE ${root}/${EDI_RESEARCH_ROOT}
+             ${root}/${EDI_RESEARCH_ROOT}/*.md)
+        list(SORT EDI_RESEARCH_FILES)
+        if(NOT EDI_RESEARCH_FILES)
+            message(FATAL_ERROR "The research root ${EDI_RESEARCH_ROOT} holds no pages")
+        endif()
+        foreach(EDI_RESEARCH_FILE IN LISTS EDI_RESEARCH_FILES)
+            set(name edi_research_page_${EDI_RESEARCH_N})
+            edi_embed_text(${name} FILE "${root}/${EDI_RESEARCH_ROOT}/${EDI_RESEARCH_FILE}")
+            string(APPEND EDI_RESEARCH_DECLARATIONS "${${name}_declaration}")
+            string(APPEND EDI_RESEARCH_PAGES
+                   "        {\"${EDI_RESEARCH_GROUP}\", \"${EDI_RESEARCH_FILE}\", std::string_view{${name}, ${${name}_size}}},\n")
+            math(EXPR EDI_RESEARCH_N "${EDI_RESEARCH_N} + 1")
+        endforeach()
+    endforeach()
+    configure_file(${root}/core/src/research_data.cpp.in ${CMAKE_CURRENT_BINARY_DIR}/research_data.cpp @ONLY)
 
     # ADR0058: package-relative skills are immutable product resources, not runtime paths.
     set(EDI_SKILL_ROOT ${root}/data/assistant/skills)

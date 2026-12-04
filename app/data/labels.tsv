@@ -21,7 +21,7 @@ appBar.tab.experiment	Experiment		microscope
 appBar.tab.home	Home		home
 appBar.tab.project	Project		archive
 appBar.tab.report	Report		clipboard-list
-appBar.tab.structure	Structure		layer-group
+appBar.tab.structure	Structure		gem
 assistant.accountDialog	Account		
 assistant.acknowledgeManagedSettings	I understand		check
 assistant.addAccount	Add account		plus-circle
@@ -216,7 +216,7 @@ cell.length_c	c		ruler
 change.error	The change was not made		
 chart.findK.addedDialog	Magnetic structures added		
 chart.findK.addedDialog.close	Close		times
-chart.findK.openStructure	Open in Structure page		layer-group
+chart.findK.openStructure	Open in Structure page		gem
 chart.kVectorPopup	Possible propagation vectors		
 chart.kVectorPopup.analyse	Analyse		magnet
 chart.kVectorPopup.cancel	Cancel		times
@@ -247,6 +247,12 @@ data.intensity_meas	Meas		mountain
 data.intensity_meas_su	s.u.		mountain
 data.time_of_flight	TOF		
 data.two_theta	2θ		
+dataLoad.background	Automatic background		
+dataLoad.background.note	Estimates the background from the new data and keeps it estimated. You can remove, re-estimate or adjust it in the sidebar's Background group.		
+dataLoad.excludedRegions	Automatic excluded regions		
+dataLoad.options	Load measured data		
+dataLoad.scale	Automatic scale		
+dataLoad.scale.note	Matches the calculated peak heights to the data. You can re-estimate or adjust it in the sidebar's Linked structures group.		
 data_calc	Calculated pattern		chart-area
 data_calc.point_id	Point		
 data_range	Calculation range		arrows-alt-h
@@ -280,6 +286,7 @@ evolution_chart.range	Range
 evolution_chart.range=values	Values		
 evolution_chart.range=values_su	Values ± s.u.		
 excludedRegions.append	Append new region		plus-circle
+excludedRegions.estimate	Estimate		magic
 excluded_reflection	Excluded reflections		eraser
 excluded_reflection.id	ID		
 excluded_reflection.index_h	h		
@@ -343,10 +350,10 @@ experiments.create	Create experiment	Create	plus-circle
 experiments.downloadData	Download		
 experiments.duplicate	Duplicate experiment	Duplicate	clone
 experiments.load	Load		upload
-experiments.load.dataFile	File…		file
+experiments.load.dataFile	From file…		file
 experiments.load.dataFolder	Folder as a series…		folder-open
 experiments.load.dataSeries	Several files as a series…		clone
-experiments.load.dataWeb	From the web…		globe
+experiments.load.dataWeb	From web…		globe
 experiments.load.experimentFile	From file…		file
 experiments.load.experimentWeb	From web…		globe
 experiments.locateFile	Locate file…		
@@ -491,6 +498,7 @@ header.group	Group
 header.h_k_l	h k l		
 header.id	ID		
 header.indexed	Indexed		
+header.irrep	Irrep		
 header.last_modified	Last modified		
 header.level	Level		
 header.licence	Licence		
@@ -500,10 +508,11 @@ header.min	Min
 header.name	Name		
 header.name_description	Name / description		
 header.net_moment	Net moment		
-header.resid	Resid		
+header.residual	Residual		
 header.role	Role		
 header.s_u	s.u.		
 header.session	Session		
+header.site	Site		
 header.source	Source		
 header.special_point	Special point		
 header.start	Start		
@@ -541,17 +550,34 @@ instrument.setup_wavelength	Wavelength		radiation
 instrument.setup_wavelength@doublet	Wavelength 1		radiation
 instrument.setup_wavelength_2	Wavelength 2		radiation
 instrument.setup_wavelength_2_to_1_ratio	Intensity ratio 2/1		radiation
+iso_deltamoment	Deltamoments		wave-square
+iso_deltamoment.id	ID		
+iso_deltamoment.label	Component		
+iso_deltamoment.value	Deltamoment		
+iso_magneticmode	Symmetry modes		wave-square
+iso_magneticmode.id	ID		
+iso_magneticmode.label	Mode		
+iso_magneticmode.value	Amplitude		
+iso_magneticmodematrix	Mode matrix		wave-square
+iso_magneticmodematrix.col	Column		
+iso_magneticmodematrix.row	Row		
+iso_magneticmodematrix.value	Value		
+iso_magneticmodenorm	Mode norms		wave-square
+iso_magneticmodenorm.id	ID		
+iso_magneticmodenorm.value	Norm		
+iso_moment	Moment formulas		wave-square
+iso_moment.formula	Formula		
+iso_moment.label	Component		
 joint_fit	Joint-fit weights		link
 joint_fit.weight	Weight		
 kSearch.findK	Find k		search
-likes.never	Don't ask again		
 likes.no	Not really		thumbs-down
 likes.unsure	Not sure		question
 likes.yes	Yes		thumbs-up
 linkedStructure.append	Add linked structure		plus-circle
 linkedStructure.estimate	Estimate		magic
-linkedStructure.phaseRatiosShared	Phase ratios shared		
-linked_structure	Linked structures		layer-group
+linkedStructure.phaseRatiosShared	Share phase ratios		
+linked_structure	Linked structures		link
 linked_structure.enabled	Enabled		
 linked_structure.scale	Scale		weight
 linked_structure.structure_id	Structure		
@@ -573,15 +599,15 @@ magnetic_form_factor.j2_coefficient	C₂
 magnetic_form_factor.j4_coefficient	C₄		
 magnetic_form_factor.j6_coefficient	C₆		
 magnetic_form_factor.type_symbol	Type		
-mainArea.project.tab.description	Project		
-mainArea.report.tab.report	Report		
-mainArea.tab.correlations	Correlations		
-mainArea.tab.evolution	Evolution		
-mainArea.tab.map	Map		
-mainArea.tab.measCalc	Meas vs calc		
-mainArea.tab.pattern	Pattern		
-mainArea.tab.stacked	Stacked		
-mainArea.tab.structure	Structure		
+mainArea.project.tab.description	Project		archive
+mainArea.report.tab.report	Report		clipboard-list
+mainArea.tab.correlations	Correlations		th
+mainArea.tab.evolution	Evolution		chart-line
+mainArea.tab.map	Map		th-large
+mainArea.tab.measCalc	Meas vs calc		braille
+mainArea.tab.pattern	Pattern		chart-area
+mainArea.tab.stacked	Stacked		grip-lines
+mainArea.tab.structure	Structure		cube
 metadata	Project		archive
 metadata.authors	Authors		
 metadata.created	Created		
@@ -683,6 +709,7 @@ preferences.ai.sources.add	Add skill source		plus-circle
 preferences.ai.sources.folder	Choose a skill folder or collection		
 preferences.ai.sources.webDialog	Add skills from web		
 preferences.diagnostics	Show diagnostics		info-circle
+preferences.includeTestBuilds	Include test builds		
 preferences.online.sources.add	Add online source		plus-circle
 preferences.openMaintenanceTool	Open Maintenance Tool		cogs
 preferences.openSettingsFolder	Open folder		folder-open
@@ -711,6 +738,8 @@ project.load	Load project	Load	upload
 project.load.folder	Open project folder…		folder-open
 project.load.url	Open project from URL…		link
 project.load.zip	Open project zip…		archive
+project.openFolderChooser	Open an edi project folder		
+project.openZipChooser	Open an edi project archive		
 project.saveAs	Save project as		file-export
 project.saveAs.copy	Save a copy		
 project.saveAs.folder	As project folder…		folder-open
@@ -811,11 +840,12 @@ sequential_fit_extract.required	Required
 sequential_fit_extract.target	Target		
 sideBar.note.invite	Nothing here yet. What would you like this tab to hold? <a href="idea">Share your idea</a>		
 sideBar.note.waiting	Nothing to show yet: start in the Main tab		
-sideBar.tab.basic	Main		
-sideBar.tab.extras	Extra		
-sideBar.tab.settings	Settings		
-sideBar.tab.text	Text		
-sideBar.tab.tools	Tools		
+sideBar.tab.basic	Main		sliders-h
+sideBar.tab.extras	Extra		plus-square
+sideBar.tab.info	Info		info-circle
+sideBar.tab.settings	Settings		cog
+sideBar.tab.text	Text		file-alt
+sideBar.tab.tools	Tools		wrench
 sideBar.width.auto	Auto		
 sideBar.width.bounds	No change		
 sideBar.width.compact	Compact		
@@ -914,6 +944,8 @@ su_format.rule=iucr_99	Always 2 digits, 10 to 99
 survey.later	Not now		
 survey.never	Don't ask again		
 survey.take	Take the survey		external-link-alt
+table.copyRow	Copy row		
+table.copyValue	Copy value		
 text.discard	Discard changes?		
 tutorials	Tutorials		
 warnings	Messages		

@@ -91,6 +91,10 @@ LetterSource letter_source(const Structure& structure);
 // the exact family, k, the moment ties, the anisotropic refusal, the metric). Throws
 // std::invalid_argument naming what refuses; changes nothing.
 void check_magnetic_acceptance(const Structure& structure);
+// Checks a read structure's symmetry-mode family once against the file's moments, as crysta's read
+// does, and records the verdict: an accepted family is the mode basis from then on. Returns why a
+// refused family was refused.
+std::optional<std::string> check_mode_family(Structure& structure);
 
 // The moments as crysta's load completes them (its acceptance rule): each component the site
 // symmetry ties or fixes set from the free ones, and the symmetry form crysta derives; crysta
@@ -174,6 +178,17 @@ void identify_declared_magnetic_family(Structure& structure);
 // The tabulated settings of a Magnetic structure's own space group (time reversal ignored), each as its transform from
 // the BNS standard, `a,b,c;0,0,0` first (the owner, 2026-11-19).
 std::vector<std::string> magnetic_setting_transforms(const Structure& structure);
+// What crysta's table gives for a magnetic group a file may leave out: the OG number and symbol, the transform from the
+// BNS to the OG setting, and the point group's UNI symbol. All empty for a BNS number the table does not have.
+struct TableMagneticSymbols {
+    std::string number_og, name_og, og_setting, point_group_name_uni;
+};
+TableMagneticSymbols table_magnetic_symbols(const std::string& number_bns);
+// The UNI symbol of a magnetic structure's point group from its operators, where its BNS number names none: the point
+// group of crysta's table groups with the same elements, counted by kind (each rotation's determinant and trace, and
+// whether it reverses time, none of which a setting changes). Empty where no table group, or table groups of more than
+// one point-group symbol, match.
+std::string point_group_from_operators(const Structure& structure);
 // The setting the Setting field shows: the BNS transform a file or an edit gave, else the held table setting's own
 // transform; empty for an operators-only structure without one.
 std::string held_magnetic_setting(const Structure& structure);

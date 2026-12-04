@@ -16,7 +16,7 @@ SideBarGroup {
     last: SideBarGroups.isLast(group)
     objectName: "group.examples"
     title: qsTr("Examples")
-    icon: "database"
+    icon: "ed:examples"
 
     Column {
         // Hidden while collapsed, so each row's accessible box is placed when it shows: the web platform does

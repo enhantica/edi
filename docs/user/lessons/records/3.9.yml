@@ -1,0 +1,284 @@
+id: '3.9'
+section: 3
+title: Calibrate with a standard
+summary: Calibrate the instrument against a known standard
+level: Intermediate
+purpose:
+- refinement
+tags:
+  fittingMode:
+  - single
+  sampleForm:
+  - powder
+  probe:
+  - neutron
+  beamMode:
+  - time-of-flight
+minutes: 20
+prerequisites:
+- '3.8'
+before: Recognise the TOF axis and coefficients (3.8).
+interfaces:
+- app
+- python
+- cli
+interfaces_note: App, Python and CLI. Use the Python package for `python -m edi` commands. Read saved tables or text for graphical
+  views in CLI.
+learn:
+- Use a known cell as a calibration standard.
+- Fit instrument coefficients against it.
+start:
+  note: The CeO₂ example measured on PEARL. Its cell is fixed at the known value, and its prepared fit already frees the calibration
+    coefficients.
+  cases:
+  - case: pd-neut-tof_ceo2-pearl
+    files:
+    - analysis/analysis.edi
+    - experiments/pearl.edi
+    - project.edi
+    - structures/ceo2.edi
+steps:
+- id: step-01
+  action: Open the CeO₂ standard example.
+  interfaces:
+  - app
+  - python
+  - cli
+  page: project
+  app:
+  - platform:light
+  - theme:light
+  - home.start
+  - sideBar.tab.basic
+  - reveal:group.examples
+  - expand:group.examples
+  - reveal:examples.search
+  - fill:examples.search=pd-neut-tof_ceo2-pearl
+  - reveal:examples.open.pd-neut-tof_ceo2-pearl
+  - examples.open.pd-neut-tof_ceo2-pearl
+  python: 'path = edi.download_data(''pd-neut-tof_ceo2-pearl'', destination=''data'')
+
+    project = edi.Project.load(path)
+
+    structure = project.structures[''ceo2'']
+
+    experiment = project.experiments[''pearl'']'
+  cli: '# Run the commands in bash, in a new empty folder, with the python that has edi installed (lesson 1.1).
+
+    python -m edi download-data pd-neut-tof_ceo2-pearl -d downloads
+
+    mv downloads/*/pd-neut-tof_ceo2-pearl ceo2'
+  callouts:
+  - title: Start on the Project page
+    text: 'Before this: lesson 3.8. This lesson opens the CeO₂ PEARL example, so it needs nothing saved from lesson 3.8. Click
+      **Start** to begin on the Project page.'
+    page: home
+    target: home.start
+    check: page:project
+  - title: Search the examples
+    text: In **Examples** on the Project page, replace any text in the search with **pd-neut-tof_ceo2-pearl**.
+    page: project
+    target: examples.search
+    check: examples-search:pd-neut-tof_ceo2-pearl
+  - title: Open the CeO₂ example
+    text: 'Click **CeO₂ [Fm-3m] · PEARL @ ISIS** to open it: CeO₂, a calibration standard whose cell is known precisely, with
+      its structure and measured data already set up.'
+    page: project
+    target: examples.open.pd-neut-tof_ceo2-pearl
+    check: example:pd-neut-tof_ceo2-pearl
+- id: step-02
+  action: Read the fixed cell value.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: print(structure.cell.length_a)
+  cli: '# The cell length in Å; no () after the value: it is fixed
+
+    grep ''^_cell.length_a'' ceo2/structures/ceo2.edi'
+  callouts:
+  - title: Open the Structure page
+    text: Open the **Structure** page.
+    page: project
+    target: appBar.tab.structure
+    check: page:structure
+  - title: Read the fixed cell length
+    text: Cell length **a** reads `5.4105` Å, the known value of the standard. It stays fixed, so the fit moves the calibration
+      instead.
+    page: structure
+    target: cell.length_a
+    tab: basic
+  explain: Cell length a is 5.4105 Å, the known value of the standard, and it is fixed. The fit then moves the calibration
+    instead. The case file stores 5.410495, which edi shows and saves as 5.4105.
+- id: step-03
+  action: Check the instrument calibration parameters.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: 'instrument = experiment.instrument
+
+    # The four d-to-TOF coefficients; free=True marks the three the fit calibrates
+
+    print(instrument.calib_d_to_tof_offset)
+
+    print(instrument.calib_d_to_tof_linear)
+
+    print(instrument.calib_d_to_tof_quadratic)
+
+    print(instrument.calib_d_to_tof_reciprocal)
+
+    # Every free parameter of the prepared fit, 19 rows; the table shows in a notebook front end
+
+    # that renders HTML, such as JupyterLab or VS Code.
+
+    project.display.parameters.free()'
+  cli: '# offset in µs, linear in µs/Å, quadratic in µs/Å², reciprocal in µs·Å; () marks a free value.
+
+    # The case already frees offset, linear and quadratic; reciprocal stays fixed.
+
+    grep ''^_instrument.calib_d_to_tof'' ceo2/experiments/pearl.edi'
+  callouts:
+  - title: Open the Analysis page
+    text: Open the **Analysis** page.
+    page: structure
+    target: appBar.tab.analysis
+    check: page:analysis
+  - title: Show the Instrument parameters
+    text: Choose **Instrument** as the category filter above the **Parameters** table.
+    page: analysis
+    target: parameters.category
+    check: pick:parameters.category=Instrument
+    tab: basic
+  - title: Check which terms are free
+    text: 'The example already frees exactly the terms this lesson calibrates: **Free** is ticked for **TOF offset**, **TOF
+      linear** and **TOF quadratic**. **TOF reciprocal** stays fixed, and so does cell length a.'
+    page: analysis
+    target: parameters.list
+    tab: basic
+  explain: 'The case already frees the offset, linear and quadratic coefficients. The reciprocal coefficient stays fixed.
+    The prepared fit has 19 free parameters: these 3, the scale, 6 background points, 6 peak-shape terms, 2 displacement parameters
+    and 1 absorption term.'
+- id: step-04
+  action: Run the prepared calibration fit.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: 'project.analysis.fit()
+
+    project.display.fit.results()'
+  cli: python -m edi fit ceo2
+  callouts:
+  - title: Run the calibration fit
+    text: Press **Fit** in the status bar.
+    page: analysis
+    target: statusBar.fit.button
+    check: fit-done
+  - title: Read the fit result
+    text: In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 3.88.
+    page: analysis
+    target: fit.results.list
+  - title: Close the fit results
+    text: Close the results with **OK** in the dialog.
+    page: analysis
+    target: fit.results.ok
+    check: results-closed
+  explain: The fit varies 19 free parameters and ends with **Success** at a reduced χ² of about 3.88.
+- id: step-05
+  action: Inspect the fitted coefficients.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: 'print(instrument.calib_d_to_tof_offset)
+
+    print(instrument.calib_d_to_tof_linear)
+
+    print(instrument.calib_d_to_tof_quadratic)'
+  cli: '# offset in µs, linear in µs/Å, quadratic in µs/Å²; the s.u. is in ()
+
+    grep -E ''^_instrument.calib_d_to_tof_(offset|linear|quadratic)'' ceo2/experiments/pearl.edi'
+  callouts:
+  - title: Read the fitted TOF offset
+    text: '**TOF offset** now reads about 3.05 µs, with an s.u. (standard uncertainty: how precisely the data fix the value)
+      of 0.22 µs. It started at 0.'
+    page: analysis
+    tab: basic
+    target: parameters.value@experiment.instrument.calib_d_to_tof_offset
+  - title: Read the fitted TOF linear
+    text: '**TOF linear** now reads about 4677.88 µs/Å, with an s.u. of 0.56 µs/Å. It started at 4680.'
+    page: analysis
+    tab: basic
+    target: parameters.value@experiment.instrument.calib_d_to_tof_linear
+  - title: Read the fitted TOF quadratic
+    text: '**TOF quadratic** now reads about 1.76 µs/Å², with an s.u. of 0.16 µs/Å². It started at 1.7621.'
+    page: analysis
+    tab: basic
+    target: parameters.value@experiment.instrument.calib_d_to_tof_quadratic
+  explain: The offset moved from 0 to 3.05 µs, s.u. 0.22 µs. The linear coefficient moved from 4680 to 4677.88 µs/Å, s.u.
+    0.56 µs/Å. The quadratic coefficient moved from 1.7621 to 1.76 µs/Å², s.u. 0.16 µs/Å².
+- id: step-06
+  action: Save the calibrated project as `ceo2_calibrated`.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: 'project.save_as(''ceo2_calibrated'')
+
+    # Read the saved project back and check the cell and the calibration
+
+    saved = edi.Project.load(''ceo2_calibrated'')
+
+    print(saved.structures[''ceo2''].cell.length_a)
+
+    saved_instrument = saved.experiments[''pearl''].instrument
+
+    print(saved_instrument.calib_d_to_tof_offset)
+
+    print(saved_instrument.calib_d_to_tof_linear)
+
+    print(saved_instrument.calib_d_to_tof_quadratic)'
+  cli: '# Save as: copy the project folder under its new name
+
+    cp -r ceo2 ceo2_calibrated
+
+    # The saved cell length (Å) and calibration coefficients
+
+    grep ''^_cell.length_a'' ceo2_calibrated/structures/ceo2.edi
+
+    grep -E ''^_instrument.calib_d_to_tof_(offset|linear|quadratic)'' ceo2_calibrated/experiments/pearl.edi'
+  callouts:
+  - title: Open the Project page
+    text: Open the **Project** page.
+    page: analysis
+    target: appBar.tab.project
+    check: page:project
+  - title: Open the Save project as menu
+    text: Click **Save project as**. The button opens a menu.
+    page: project
+    tab: basic
+    target: project.saveAs
+    check: menu:project.saveAs.folder
+  - title: Save as ceo2_calibrated
+    text: Choose **As project folder…** and, in the file dialog, save the calibrated project in a new folder named `ceo2_calibrated`.
+    page: project
+    tab: basic
+    target: project.saveAs.folder
+    check: menu-closed:project.saveAs.folder;saved-as:ceo2_calibrated
+  - title: Check the new location
+    text: '**Location** now ends in `ceo2_calibrated`: the calibrated project is saved there and stays on disk after the tutorial
+      ends. Next: lesson 3.10, **3.10. X-ray data**, in **Home › Tutorials**.'
+    page: project
+    target: project.location
+  explain: The saved folder keeps the fixed cell, written as 5.4105 Å, and the three fitted coefficients. Read them back from
+    the saved files to check.
+results:
+- The saved project is the folder `ceo2_calibrated`.
+- 'The held standard cell: `_cell.length_a 5.4105` (Å) in `ceo2_calibrated/structures/ceo2.edi`.'
+- 'The saved calibration in `ceo2_calibrated/experiments/pearl.edi`: `_instrument.calib_d_to_tof_offset 3.05(22)` (µs), `_instrument.calib_d_to_tof_linear
+  4677.88(56)` (µs/Å) and `_instrument.calib_d_to_tof_quadratic 1.76(16)` (µs/Å²).'
+- A rerun on another computer can differ by 1 in the last digit shown. Numbers of parameters, points and rows match exactly.
+data:
+- Catalogue project `pd-neut-tof_ceo2-pearl` → `projects/pd-neut-tof_ceo2-pearl.zip`, 33 kB. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+next: '3.10'

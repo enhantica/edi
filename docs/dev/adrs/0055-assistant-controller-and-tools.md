@@ -2636,8 +2636,9 @@ refuse reentrant writers, even within an assistant operation. Rollback uses the
 owner captured by Stop, and a transport failure prevents a still-running fit from
 becoming the accepted baseline.
 
-Assistant control preparation and Save carry their own edit identity before
-checking admission. Retirement clears that identity on its original project.
+Assistant control preparation carries its own edit identity before checking
+admission. Assistant Save checks for an open trial before acquiring its edit
+identity for publication. Retirement clears that identity on its original project.
 Structure view changes and report export obey the same lock. Between turns they
 notify the ordinary project-edit owner, ending any candidate before changing saved
 view state or writing durable reports. A later Stop cannot undo that manual work
@@ -2657,8 +2658,9 @@ proofs still gate the actual write.
 Normal structure, experiment and file preparations, and position-derived
 background naming follow the same admission order. Their existing scope guards
 release the identity on refusal, exceptions and owner replacement. A recorded
-sequence retains the preceding fit and relation state, then frees, fits, fixes and
-saves the independent mixed-site displacement group in both display modes.
+sequence retains the preceding fit and relation state, then frees, fits and fixes
+the independent mixed-site displacement group in both display modes. It checks
+that the trial refuses Save, then fits again and saves after that fit is accepted.
 
 
 ## Completed callback ownership

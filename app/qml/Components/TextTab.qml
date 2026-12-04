@@ -129,7 +129,7 @@ EaComponents.SideBarColumn {
                 objectName: "text.apply"
                 enabled: tab.editable && tab.dirty
                 alert: true
-                fontIcon: "check"
+                fontIcon: "ed:files-whose-fit-converged"
                 // What it does, or why it cannot: one text, which the button shows disabled too.
                 toolTip: tab.everything ? qsTr("Switch Show to Editable to edit the text") : !tab.dirty ? qsTr("Edit the text to apply it") : qsTr("Apply the edited text to the project")
                 onClicked: tab.applyEdit()
@@ -162,12 +162,17 @@ EaComponents.SideBarColumn {
         }
 
         // The controls float over the text's top right corner; no row is kept for them (the owner, 2026-11-22).
+        Item {
+            id: textFrame
+            anchors.fill: parent
+        }
         Flickable {
             id: textView
-            anchors.fill: parent
+            anchors.fill: textFrame
             anchors.topMargin: AppSizes.textViewPadding
             anchors.bottomMargin: AppSizes.textViewPadding
             anchors.leftMargin: AppSizes.textViewPadding
+            anchors.rightMargin: AppSizes.textViewPadding
             contentWidth: textEdit.contentWidth
             contentHeight: textEdit.contentHeight
             // Under a line wider than the view the sideways scroll bar shows: the last line stays above it.
@@ -181,12 +186,14 @@ EaComponents.SideBarColumn {
             ScrollBar.horizontal: EaElements.ScrollBar {
                 // Off while the text fits: the style draws the track for AsNeeded too.
                 policy: textView.contentWidth > textView.width ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
-                interactive: false
+                interactive: true
             }
 
             TextEdit {
                 id: textEdit
                 objectName: "text.view"
+                readonly property Item tutorialFrame: textFrame
+                readonly property Item tutorialContent: textView
                 readOnly: !tab.editable
                 selectByMouse: true
                 font.family: tab.source && tab.source.error !== "" ? EaStyle.Fonts.fontFamily : EaStyle.Fonts.monoFontFamily

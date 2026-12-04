@@ -1,0 +1,127 @@
+{
+  "pages": [
+    {
+      "page": "project",
+      "steps": [
+        {
+          "title": "Begin on the Project page",
+          "text": "This lesson follows lessons 2.2 and 3.3. Click **Start** to begin on the Project page.",
+          "page": "home",
+          "target": "home.start",
+          "check": "page:project"
+        },
+        {
+          "title": "Search the examples",
+          "text": "In **Examples** on the Project page, replace any text in the search with **pd-neut-cwl_cosio-d20_2k**.",
+          "page": "project",
+          "target": "examples.search",
+          "check": "examples-search:pd-neut-cwl_cosio-d20_2k"
+        },
+        {
+          "title": "Open the CoSiO example at 2.3 K",
+          "text": "Click **Co₂SiO₄ [Pnma.1] · D20 @ ILL** to open it: Co₂SiO₄ with its magnetic model and the pattern measured at 2.3 K. Neutrons are scattered by the atoms' nuclei, which gives the nuclear peaks, and by the magnetic moments of unpaired electrons, which gives the magnetic peaks.",
+          "page": "project",
+          "target": "examples.open.pd-neut-cwl_cosio-d20_2k",
+          "check": "example:pd-neut-cwl_cosio-d20_2k"
+        },
+        {
+          "title": "Open the Structure page",
+          "text": "Open the **Structure** page.",
+          "page": "project",
+          "target": "appBar.tab.structure",
+          "check": "page:structure"
+        },
+        {
+          "title": "Read the magnetic space group",
+          "text": "**Name BNS** shows the magnetic space group: the symmetry of the atoms together with the directions of their magnetic moments. BNS (Belov–Neronova–Smirnova) is one of the two standard ways to name these groups.",
+          "page": "structure",
+          "target": "magneticSpaceGroup.nameBns",
+          "tab": "basic"
+        },
+        {
+          "title": "Read the propagation vector",
+          "text": "The **Propagation vectors** table gives k, which says how the magnetic order repeats from one crystal cell to the next. Here it is `0,0,0`: every cell has the same moments, so the magnetic cell is the same as the crystal cell.",
+          "page": "structure",
+          "target": "propagationVector.vector.0",
+          "tab": "basic"
+        },
+        {
+          "title": "Read the allowed moment directions",
+          "text": "Each row gives one Co site's moment components along the crystal axes. The **Symmetry** column shows what the magnetic group allows: Co1 may point in any direction, Co2 only along b.",
+          "page": "structure",
+          "target": "atomSiteMoments.list",
+          "tab": "basic"
+        },
+        {
+          "title": "Open the Analysis page",
+          "text": "Open the **Analysis** page.",
+          "page": "structure",
+          "target": "appBar.tab.analysis",
+          "check": "page:analysis"
+        },
+        {
+          "title": "Run the fit",
+          "text": "Press **Fit** in the status bar.",
+          "page": "analysis",
+          "target": "statusBar.fit.button",
+          "check": "fit-done"
+        },
+        {
+          "title": "Read the fit results",
+          "text": "The fit results open. Find **Success** in **Overall status** and the reduced χ², about 6.69 (it was 36.23 before this fit). Then close the results with **OK** in the dialog.",
+          "page": "analysis",
+          "target": "fit.results.list",
+          "check": "results-closed"
+        },
+        {
+          "title": "Show the Magnetic moments parameters",
+          "text": "Choose **Magnetic moments** as the category filter above the **Parameters** table.",
+          "page": "analysis",
+          "target": "parameters.category",
+          "check": "pick:parameters.category=Magnetic moments",
+          "tab": "basic"
+        },
+        {
+          "title": "Read the fitted Co2 moment",
+          "text": "**Co2 My**, the moment of Co2 along b, is about 2.59 μB with an s.u. of about 0.04 μB; it started at 2.0 μB.",
+          "page": "analysis",
+          "target": "parameters.value@structure.atom_site_moment.Co2.crystalaxis_y",
+          "tab": "basic"
+        },
+        {
+          "title": "Find the two tick rows",
+          "text": "Under the pattern are two rows of reflection ticks: the nuclear reflections of **cosio** and, beside the magnet icon, its magnetic ones.",
+          "page": "analysis",
+          "target": "chart.view.bragg"
+        },
+        {
+          "title": "Find a purely magnetic peak",
+          "text": "A peak with only a magnetic tick under it is purely magnetic. The first peak, at 2θ about 10.8°, is one: compare it with the two tick rows below the pattern.",
+          "page": "analysis",
+          "target": "chart.view.main"
+        },
+        {
+          "title": "Open the Experiment page",
+          "text": "Open the **Experiment** page.",
+          "page": "analysis",
+          "target": "appBar.tab.experiment",
+          "check": "page:experiment"
+        },
+        {
+          "title": "Read the two calculated intensities",
+          "text": "The **Reflections** table gives each reflection two calculated intensities. **F² calc** is the nuclear one, the squared structure factor of the atoms. **|F_M⊥|² calc** is the magnetic one: neutrons see only the part of the magnetic moments perpendicular to the scattering vector, M⊥.",
+          "page": "experiment",
+          "target": "reflections.list",
+          "tab": "info"
+        },
+        {
+          "title": "Read a purely magnetic reflection",
+          "text": "A reflection with **F² calc** near zero and a large **|F_M⊥|² calc** is purely magnetic: the first row, 1 0 0 at 2θ about 10.8°, has F² calc 0.000 and |F_M⊥|² calc about 7.0. Next: lesson 5.2, Find k, looks for the propagation vector when no magnetic model is known.",
+          "page": "experiment",
+          "target": "reflections.list",
+          "tab": "info"
+        }
+      ]
+    }
+  ]
+}

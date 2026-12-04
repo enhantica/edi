@@ -1,5 +1,5 @@
 {
-  "source": "Font Awesome Free Solid 5.15.4, shared app/site font; glyph outlines are the reference, not a regression capture",
+  "source": "EasyDiffraction Solid and Font Awesome Free Solid 5.15.4; glyph outlines are the reference, not a regression capture",
   "font_sha256": "7bdee169eb7f04b3e08de629fb530ec7fed8f1d1b4a9827d702331d227e24240",
   "glyphs": {
     "61760": {
@@ -56,168 +56,305 @@
         512
       ]
     },
-    "62973": {
-      "path_sha256": "9ebe7b6c2f2dc3f63fdd33fb87ce5087d111a5320c62bdaa91963230b04849fe",
+    "62788": {
+      "path_sha256": "0efb088c4761d4a336eda66bb04f82329a7affd1b437738464acb9ea592a8246",
       "viewBox": [
         0,
         0,
-        512,
-        512
-      ]
-    },
-    "61558": {
-      "path_sha256": "7092d147e40f1a134e7fac58291362b27c9ae17fc197bbbc672629dac5344a3b",
-      "viewBox": [
-        0,
-        0,
-        512,
+        640,
         512
       ]
     }
   },
+  "motif_glyphs": {
+    "ed:structure": {
+      "path_sha256": "afc0b9c561126373efb249971c958add38d0a9468e581767d7ee06932eb2c6b8",
+      "viewBox": [
+        0,
+        0,
+        1024,
+        1024
+      ]
+    },
+    "ed:magnetic-form-factors": {
+      "path_sha256": "b5b64859f1db272bf8e6f635f4261578ee8cfb31530ec73b953689709a47c404",
+      "viewBox": [
+        0,
+        0,
+        1024,
+        1024
+      ]
+    }
+  },
   "toolbar": {
-    "align-left": {
-      "path_sha256": "cfa6e0c14d36c11aa51ed4909b6771a4b96514eb42ac4ba3d27c5d0cdfe34038",
+    "ed:aliases": {
+      "path_sha256": "8e09b51cf03a2ebab53fe004e4e096af2c5c7c0c303904f0ad9e58da5e7df08f",
       "viewBox": [
         0,
         0,
-        448,
-        512
+        1024,
+        1024
       ]
     },
-    "arrows-alt": {
-      "path_sha256": "26fd2c567c9c3db47e2f82487fa0afecdcb37361afba0e45e5dfec050090c2db",
+    "ed:atom-sites": {
+      "path_sha256": "91371c5cf8d559f8e5f59c832c0ef8db42023d904b958277b0ad8d09de014f36",
       "viewBox": [
         0,
         0,
-        512,
-        512
+        1024,
+        1024
       ]
     },
-    "camera": {
-      "path_sha256": "09e4115b4460938e112a9a5969f6072ddd8003f8d11aad0dad819cc61f27e316",
+    "ed:background": {
+      "path_sha256": "1c06cb138d521f3c0bb589eb22a9f61ca24ab4cabead6694bed9519b79e8690c",
       "viewBox": [
         0,
         0,
-        512,
-        512
+        1024,
+        1024
       ]
     },
-    "chart-area": {
-      "path_sha256": "c12e631ccf7c44ebcdadaad315e28d0e536fbff606d0bdcb6333d69165161c62",
+    "ed:background-subtracted": {
+      "path_sha256": "f4d39881a8fd3d23b8f7991c95ec4e778678a1ee78ecd48a1c5543c04af5a739",
       "viewBox": [
         0,
         0,
-        512,
-        512
+        1024,
+        1024
       ]
     },
-    "comment-alt": {
-      "path_sha256": "6862a3fa2d8d8183328103c5510c6f167cd107060a87af255a7b9ff842d7a6b0",
+    "ed:bonds": {
+      "path_sha256": "de6406ea57fbff997da28d1a5155dece9a81ee156e3d946c85b89a909349a125",
       "viewBox": [
         0,
         0,
-        512,
-        512
+        1024,
+        1024
       ]
     },
-    "cube": {
-      "path_sha256": "74b956cf52415e3b561e25929b80dc83289885cf8c54b140c8e1a5928dd2a05a",
+    "ed:cell": {
+      "path_sha256": "9538a702f7d831a29206d52bd3d75325b6922219bcf691243a2a2a2ffc70f0c7",
       "viewBox": [
         0,
         0,
-        512,
-        512
+        1024,
+        1024
       ]
     },
-    "eraser": {
-      "path_sha256": "c042a788946750279ee2e3c4ab60141e9f72ffb89dcedbc45a2c161b261296c6",
+    "ed:coordinate-axes-hidden": {
+      "path_sha256": "720b89268dc3d8aaff4dc444eb42c21faf76cbae4b47bc8a378e32d082d70bbc",
       "viewBox": [
         0,
         0,
-        512,
-        512
+        1024,
+        1024
       ]
     },
-    "expand": {
-      "path_sha256": "07960d8422d848f6138d69058dd25a378d613527ca48fa5272ceea140c0959cc",
+    "ed:coordinate-axes-shown": {
+      "path_sha256": "846ed7ee61f3309fa2a88106d75d1486553f3f7dd4b78028009a7d86e613ad7a",
       "viewBox": [
         0,
         0,
-        448,
-        512
+        1024,
+        1024
       ]
     },
-    "home": {
-      "path_sha256": "a67bcbf9328bf2e593a57295b63ee415799a2415df455b2ef8bca1c2c56bc7c6",
+    "ed:curve-highlight-off": {
+      "path_sha256": "c698077e9ba44ab69c902a1c003f34f24deafffefc8596bd059c6accdbe4d143",
       "viewBox": [
         0,
         0,
-        576,
-        512
+        1024,
+        1024
       ]
     },
-    "layer-group": {
-      "path_sha256": "9ebe7b6c2f2dc3f63fdd33fb87ce5087d111a5320c62bdaa91963230b04849fe",
+    "ed:curve-highlight-on": {
+      "path_sha256": "36c3c4752a1b8e7fbb997494294310434ee0ac8c1499944d5fc63d50aa838939",
       "viewBox": [
         0,
         0,
-        512,
-        512
+        1024,
+        1024
       ]
     },
-    "link": {
-      "path_sha256": "b6e7990605d782c50acc85066ec387dbc1b3158af62e3da8eed17826e4300778",
+    "ed:expand-or-zoom": {
+      "path_sha256": "67249cbd38bead46ee553e5e8994451600fb3a576f3a2938f26becec9139ab37",
       "viewBox": [
         0,
         0,
-        512,
-        512
+        1024,
+        1024
       ]
     },
-    "location-arrow": {
-      "path_sha256": "27bae0bd3e1170ddbc1a9c2c06dab04b3fa1a846a850a7097fda2504c2e90c94",
+    "ed:full-range": {
+      "path_sha256": "0744839c31fc97f869752655c9a20e10639c57047bcaa3eef941f695ab5ad7e3",
       "viewBox": [
         0,
         0,
-        512,
-        512
+        1024,
+        1024
       ]
     },
-    "long-arrow-alt-up": {
-      "path_sha256": "3287f1efe362694e692c74de0cdc82d13dd946299afb56c229015e7c7aaf40ee",
+    "ed:home": {
+      "path_sha256": "f959595f195421bc1d1044863da71f4c63f7be33575459981f024b10396e24f4",
       "viewBox": [
         0,
         0,
-        256,
-        512
+        1024,
+        1024
       ]
     },
-    "magnet": {
-      "path_sha256": "7092d147e40f1a134e7fac58291362b27c9ae17fc197bbbc672629dac5344a3b",
+    "ed:hover-details-hidden": {
+      "path_sha256": "742e229687192b237e5126fd9161ab8f4583246d8a197124d3a8e97f13abb62b",
       "viewBox": [
         0,
         0,
-        512,
-        512
+        1024,
+        1024
       ]
     },
-    "tag": {
-      "path_sha256": "09f00a617fb26ab26d0f6886493c886d519b0667d8e954e88482c6a481cc01d2",
+    "ed:hover-details-shown": {
+      "path_sha256": "b0466341ed37438cd7d9e502158f3eaf91724fd7b1d417c1a0694cc7444712a5",
       "viewBox": [
         0,
         0,
-        512,
-        512
+        1024,
+        1024
       ]
     },
-    "vector-square": {
-      "path_sha256": "32226f58ef9da22164f6aab926eef21bdd98a3c7541723a8a061e0fb6f666c44",
+    "ed:included-range": {
+      "path_sha256": "a32a1443bc31cc3dbffc4678ec3587fb80f8b0f772d833b8b36129c8c0d9d0ce",
       "viewBox": [
         0,
         0,
-        512,
-        512
+        1024,
+        1024
+      ]
+    },
+    "ed:legend-hidden": {
+      "path_sha256": "81755261ded1195c0aab0af1e3b98563f728983c64cee9992f2eb4ea9d2b1256",
+      "viewBox": [
+        0,
+        0,
+        1024,
+        1024
+      ]
+    },
+    "ed:legend-shown": {
+      "path_sha256": "6e4e95973e3c17e6d48879004fc681faaec702cfe17f763c9bed8fdf4f8dd1fa",
+      "viewBox": [
+        0,
+        0,
+        1024,
+        1024
+      ]
+    },
+    "ed:magnetic-form-factors": {
+      "path_sha256": "b5b64859f1db272bf8e6f635f4261578ee8cfb31530ec73b953689709a47c404",
+      "viewBox": [
+        0,
+        0,
+        1024,
+        1024
+      ]
+    },
+    "ed:magnetic-moments": {
+      "path_sha256": "b54587aab5b9540fb240eaa90dade3467370d1b5fc6942afce502ef5ba585887",
+      "viewBox": [
+        0,
+        0,
+        1024,
+        1024
+      ]
+    },
+    "ed:magnetic-moments-hidden": {
+      "path_sha256": "45e8b9b011b1bbd537e26cd9def434e5074490f573151a060fc3553d9b3b4cdf",
+      "viewBox": [
+        0,
+        0,
+        1024,
+        1024
+      ]
+    },
+    "ed:pan-chart": {
+      "path_sha256": "659854dc4930eabbe11f051ea438cdd7c1fad36a300e245cbda680e01ff0142a",
+      "viewBox": [
+        0,
+        0,
+        1024,
+        1024
+      ]
+    },
+    "ed:perspective-projection": {
+      "path_sha256": "345d853734eb266998c1d73d86091485c4024acbd8c9ca19d81d8d5bf6fd7676",
+      "viewBox": [
+        0,
+        0,
+        1024,
+        1024
+      ]
+    },
+    "ed:polyhedra": {
+      "path_sha256": "8c4e64414aa8de8b2173db75e1fd7207b8ea68c037f703581a8e7d5300d19667",
+      "viewBox": [
+        0,
+        0,
+        1024,
+        1024
+      ]
+    },
+    "ed:polyhedra-hidden": {
+      "path_sha256": "645b8effbfd3245a4d9bb1a0a2bd7786e908f379e7728f3d60ff7d1cbf56efe7",
+      "viewBox": [
+        0,
+        0,
+        1024,
+        1024
+      ]
+    },
+    "ed:save-an-image": {
+      "path_sha256": "3629ced17e2277adad740c06729a5406c280ad820cd5ea96a888407fc98b3e46",
+      "viewBox": [
+        0,
+        0,
+        1024,
+        1024
+      ]
+    },
+    "ed:structure": {
+      "path_sha256": "afc0b9c561126373efb249971c958add38d0a9468e581767d7ee06932eb2c6b8",
+      "viewBox": [
+        0,
+        0,
+        1024,
+        1024
+      ]
+    },
+    "ed:structure-bonds-hidden": {
+      "path_sha256": "601aada1dd11059862a997c41551c7bf0b98635e769f03a22f38748cedff0f8b",
+      "viewBox": [
+        0,
+        0,
+        1024,
+        1024
+      ]
+    },
+    "ed:structure-curves-hidden": {
+      "path_sha256": "89c1ff38d9a0539bdffaa895c07d5bf771f7b44f159f6c561d5075fb8bfaa19e",
+      "viewBox": [
+        0,
+        0,
+        1024,
+        1024
+      ]
+    },
+    "ed:structure-labels-hidden": {
+      "path_sha256": "2f94dc3cd495679a684130bdead00dfe060646856bf248b12f36870df130d7d5",
+      "viewBox": [
+        0,
+        0,
+        1024,
+        1024
       ]
     }
   }

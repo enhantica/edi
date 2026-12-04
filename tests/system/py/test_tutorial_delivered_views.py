@@ -8,7 +8,7 @@ from bs4 import BeautifulSoup
 
 from tests.fixtures.tutorial_cases.browser import observe_html
 from tests.fixtures.tutorial_cases.contract import ROOT
-from tests.fixtures.tutorial_cases.pipeline import convert, executed_inputs, stage
+from tests.fixtures.tutorial_cases.pipeline import render_lesson_pages, stage
 from tests.fixtures.tutorial_cases.presentation import svg_documents, svg_identity
 from tests.integration.py.test_tutorial_empty_project import api
 from tests.system.py.test_tutorial_pattern_toolbar import app_buttons, assert_app_toolbar
@@ -24,31 +24,36 @@ def delivered_views(tmp_path_factory):
     project.report.html_offline = True
     report = project.report.as_html(offline=True, excluded=['data', 'reflections'])
     root = stage(folder / 'conversion')
-    executed_inputs(root)
-    notebook = json.loads((root / 'docs/user/tutorials/pd-neut-cwl_lbco-hrpt.ipynb').read_text())
-    # These are real public display outputs from this exact same calculated project.
-    # No fit answer is authored, and the converter must preserve the report's drawing.
-    for cell, view in zip(
-        notebook['cells'][1:],
-        [project.display.pattern(), project.display.parameters.free()],
-        strict=True,
+    lesson = '3.2'
+    notebook = {'nbformat': 4, 'nbformat_minor': 5, 'metadata': {}, 'cells': []}
+    for index, (expression, view) in enumerate(
+        (
+            ('project.display.pattern()', project.display.pattern()),
+            ('project.display.parameters.free()', project.display.parameters.free()),
+        ),
+        start=1,
     ):
-        cell['metadata'] = {}
-        cell['outputs'] = [
-            {
-                'output_type': 'display_data',
-                'metadata': {},
-                'data': {'text/html': view._repr_html_()},
-            }
-        ]
-    (root / 'docs/user/tutorials/pd-neut-cwl_lbco-hrpt.ipynb').write_text(json.dumps(notebook))
-    conversion = convert(root)
+        notebook['cells'].append({
+            'cell_type': 'code',
+            'execution_count': index,
+            'metadata': {},
+            'source': expression,
+            'outputs': [
+                {
+                    'output_type': 'display_data',
+                    'metadata': {},
+                    'data': {'text/html': view._repr_html_()},
+                }
+            ],
+        })
+    (root / f'docs/user/tutorials/lesson-{lesson}.ipynb').write_text(json.dumps(notebook))
+    conversion = render_lesson_pages(root)
     assert conversion.returncode == 0, (
         'Gate 9: native notebook conversion preserves the actual report outputs: '
         + conversion.stdout
         + conversion.stderr
     )
-    page = root / 'website/surfaces/docs/python/tutorials/cases/pd-neut-cwl_lbco-hrpt.md'
+    page = root / f'website/surfaces/docs/python/tutorials/lessons/{lesson}.md'
     assert page.is_file(), 'Gate 9: comparison uses a native converted notebook page'
     from bs4 import BeautifulSoup  # noqa: PLC0415 - parse the actual converted page
 
@@ -135,7 +140,7 @@ def test_bragg_structure_labels_have_the_app_structure_icon_and_colour(surface, 
     references = json.loads((ROOT / 'tests/fixtures/tutorial_cases/glyphs.json').read_text())[
         'toolbar'
     ]
-    reference = references['layer-group']
+    reference = references['ed:structure']
     expected_icon = (reference['path_sha256'], reference['viewBox'])
     colour = next(
         row['light'] for row in REFERENCE['styles'] if row['key'] == REFERENCE['tick']['style']
@@ -263,7 +268,7 @@ def test_every_delivered_view_places_save_image_rightmost_in_its_own_group(
         )
         reference = json.loads((ROOT / 'tests/fixtures/tutorial_cases/glyphs.json').read_text())[
             'toolbar'
-        ]['camera']
+        ]['ed:save-an-image']
         icons = svg_documents(BeautifulSoup(save['html'], 'html.parser'))
         assert len(icons) == 1 and svg_identity(icons[0]) == (
             reference['path_sha256'],

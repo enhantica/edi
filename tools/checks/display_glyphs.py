@@ -9,20 +9,12 @@ the subscripts; see engine_setup.cpp), and icons in Font Awesome Solid. A charac
 of the chain has sends Qt to the system's fonts; on macOS that search goes through FreeType and
 logs "Failed to create FreeType font engine". Legend marks are drawn shapes, not characters.
 
-The census reads the string literals of the app's QML and C++ and of the core (whose messages
-and units the app shows), with their escapes decoded: \u and \U, UTF-8 bytes written as \x,
-and HTML numeric references, and every name crysta's dictionary gives the pages (edi ADR-0051),
-read from crysta's source: CRYSTA_CONSUMER_SRC when set, else the pinned fetch in build/crysta-src.
-For each character it records where it is used, the font chain that draws it and the font of
-that chain that has it. --write regenerates
-data/display-glyphs.json from the sources and the fonts, failing on a character no font of its
-chain has. --check scans the sources again and fails when a character or a site is not in the
-census, or when a character is in no font of its chain. Each character's row also records the
-weight of the face that draws it. The census lists too the QML TextMetrics and FontMetrics that
-measure an icon; each must copy its font from the item drawing the icon, since a font built from
-the family alone can resolve a face without the glyph. The fonts are read when present (the
-base's come with the app's build); without them the check compares the sources with the census
-only, and says so.
+The census reads app and core string literals, the app's authored text resources, and display
+names from the linked crysta dictionary. --write regenerates data/display-glyphs.json from those
+sources and the font files. --check also checks the census against both sources and font files
+(edi ADR-0125).
+Each row records the character's source sites, font chain, and the face that has the glyph.
+An icon measure must use the font from the item drawing it, including an invisible Text measure.
 """
 
 from __future__ import annotations
@@ -33,6 +25,9 @@ import os
 import re
 import struct
 import sys
+from collections.abc import Iterator
+from html import unescape
+from html.entities import html5
 from pathlib import Path
 
 import yaml
@@ -41,19 +36,35 @@ ROOT = Path(__file__).resolve().parents[2]
 CENSUS = ROOT / 'data' / 'display-glyphs.json'
 SOURCES = [
     ('app/qml', ('.qml', '.js')),
+    ('app/docs', ('.js',)),
     ('app/src', ('.cpp', '.hpp')),
     ('core/src', ('.cpp', '.hpp')),
     ('core/include', ('.hpp',)),
 ]
-BASE_FONTS = ROOT / 'build/app/_deps/gui_components-src/src/EasyApplication/Gui/Resources/Fonts'
+REPORT_SCRIPT = 'data/report/report.js'
+JSON_RESOURCES = (
+    'app/examples/metadata.json',
+    'app/examples/tags.json',
+    'data/distribution.json',
+    'data/releases.json',
+)
+TEXT_RESOURCES = ('app/data/labels.tsv', 'data/changelog.md', 'CITATION.cff')
+GUI_COMPONENTS = Path('src/EasyApplication/Gui/Resources/Fonts')
+BASE_FONTS = ROOT / 'build/app/_deps/gui_components-src' / GUI_COMPONENTS
 FONTS = {
     'PT Sans': [
         BASE_FONTS / 'PT_Sans/PTSans-Regular.ttf',
         BASE_FONTS / 'PT_Sans/PTSans-Bold.ttf',
+        BASE_FONTS / 'PT_Sans/PTSans-Italic.ttf',
     ],
     'PT Mono': [BASE_FONTS / 'PT_Mono/PTMono-Regular.ttf'],
     'Noto Sans': [ROOT / 'app/resources/fonts/Noto_Sans/NotoSans-Regular.ttf'],
+    'Noto Sans Light': [ROOT / 'app/resources/fonts/Noto_Sans/NotoSans-Light.ttf'],
     'Noto Sans Mono': [ROOT / 'app/resources/fonts/Noto_Sans_Mono/NotoSansMono-Regular.ttf'],
+    'Baloo 2': [
+        ROOT / 'app/resources/fonts/Baloo_2/Baloo2-Regular.ttf',
+        ROOT / 'app/resources/fonts/Baloo_2/Baloo2-SemiBold.ttf',
+    ],
     'Encode Sans': [BASE_FONTS / 'Encode_Sans/EncodeSans-Regular.ttf'],
     'Font Awesome': [BASE_FONTS / 'FontAwesome/Font Awesome 5 Free-Solid-900.otf'],
 }
@@ -63,11 +74,19 @@ CHAINS = {
     'PT Sans': ['PT Sans', 'Noto Sans', 'Noto Sans Mono'],
     'PT Mono': ['PT Mono', 'Noto Sans Mono'],
     'Noto Sans': ['Noto Sans'],
+    'Noto Sans Light': ['Noto Sans Light'],
+    'Baloo 2': ['Baloo 2'],
     'Encode Sans': ['Encode Sans'],
     'Font Awesome': ['Font Awesome'],
 }
 # The sites drawn in other families than PT Sans alone: a path, or a path and one character in it.
 SITE_FONTS = {
+    # These literals are drawn by labels that set the icon family.
+    ('app/qml/Base/Gui/Elements/CheckIndicator.qml', '\uf00c'): ('Font Awesome',),
+    ('app/qml/Base/Gui/Elements/ComboBox.qml', '\uf0d7'): ('Font Awesome',),
+    ('app/qml/Pages/Analysis/ParametersGroup.qml', '\uf0d7'): ('Font Awesome',),
+    'app/qml/Components/HomeIntro.qml': ('Baloo 2',),
+    'app/qml/Components/Wordmark.qml': ('Baloo 2',),
     # The Wyckoff list, drawn in Noto Sans (AtomSitesGroup).
     'app/src/structure_view_model.cpp': ('Noto Sans',),
     # The fit's status, its values drawn in PT Mono and its names and tooltips in PT Sans.
@@ -89,24 +108,37 @@ DICTIONARY_SITE = f'crysta:{DICTIONARY}'
 # and the JSON writer, whose line separators are escapes, never shown.
 NOT_SHOWN = {'core/src/report.cpp', 'core/src/json.cpp'}
 
-LITERAL = re.compile(r'"(?:[^"\\\n]|\\.)*"' + r"|'(?:[^'\\\n]|\\.)*'" + r'|`(?:[^`\\]|\\.)*`')
-ESCAPE = re.compile(r'\\u([0-9a-fA-F]{4})|\\U([0-9a-fA-F]{8})')
-BYTES = re.compile(r'(?:\\x[0-9a-fA-F]{2})+')
-ENTITY = re.compile(r'&#(?:x([0-9a-fA-F]+)|([0-9]+));')
+LITERAL = re.compile(
+    r'"(?:[^"\\\n]|\\[\s\S])*"'
+    r"|'(?:[^'\\\n]|\\[\s\S])*'"
+    r'|`(?:[^`\\]|\\[\s\S])*`'
+)
+JS_ESCAPE = re.compile(r'\\(?:\\|u\{([0-9a-fA-F]+)\}|u([0-9a-fA-F]{4})|x([0-9a-fA-F]{2}))')
+CPP_LITERAL = re.compile(
+    r'''(?:u8|[uUL])?(?:R"(?P<delimiter>[^\s()\\]{0,16})\((?P<raw>.*?)\)(?P=delimiter)"'''
+    r"""|"(?P<string>(?:[^"\\\n]|\\.)*)"|'(?P<character>(?:[^'\\\n]|\\.)*)')""",
+    re.DOTALL,
+)
+CPP_ESCAPE = re.compile(
+    r'\\(?:\\|u([0-9a-fA-F]{4})|U([0-9a-fA-F]{8})|x([0-9a-fA-F]+)|([0-7]{1,3}))'
+)
+ENTITY = re.compile(r'&(?:#[xX][0-9a-fA-F]+|#[0-9]+|[a-zA-Z][a-zA-Z0-9]+);')
 QCHAR = re.compile(r'QChar\(\s*0x([0-9a-fA-F]+)\s*\)')
-METRICS = re.compile(r'\b(?:TextMetrics|FontMetrics)\s*\{')
+METRICS = re.compile(r'\b(?P<kind>TextMetrics|FontMetrics|Text)\s*\{')
+HIDDEN_TEXT = re.compile(r'^\s*(?:visible:\s*false|opacity:\s*0)\s*$', re.MULTILINE)
 COPIED_FONT = re.compile(r'^\s*font:\s*([\w.]+\.font)\s*$', re.MULTILINE)
 
 
-def strip_comments(text: str) -> str:
+def strip_comments(text: str, *, cpp: bool = False) -> str:
     """The text with // and /* */ comments blanked, string literals kept (lines stay)."""
     out = []
     i = 0
     n = len(text)
     while i < n:
         c = text[i]
-        if c in '"\'`':
-            match = LITERAL.match(text, i)
+        literal = CPP_LITERAL.match(text, i) if cpp and c in '"RuUL' else None
+        if c in '"\'`' or literal:
+            match = literal or LITERAL.match(text, i)
             end = match.end() if match else i + 1
             out.append(text[i:end])
             i = end
@@ -126,24 +158,67 @@ def strip_comments(text: str) -> str:
     return ''.join(out)
 
 
-def utf8(run: str) -> str:
-    r"""A run of \x escapes as the UTF-8 bytes the compiler stores; as written if not UTF-8."""
-    try:
-        return bytes(int(run[i + 2 : i + 4], 16) for i in range(0, len(run), 4)).decode('utf-8')
-    except UnicodeDecodeError:
-        return run
+def rich_text(text: str) -> str:
+    """Decode named and numeric HTML references once."""
+
+    def entity(match: re.Match[str]) -> str:
+        spelling = match[0]
+        if spelling.startswith('&#') or spelling[1:] in html5:
+            return unescape(spelling)
+        return spelling
+
+    return ENTITY.sub(entity, text)
 
 
 def decoded(literal: str) -> str:
-    r"""A literal's characters, its \u, \U and \x escapes and HTML numeric references decoded."""
-    text = ESCAPE.sub(lambda m: chr(int(m.group(1) or m.group(2), 16)), literal)
-    text = BYTES.sub(lambda m: utf8(m.group(0)), text)
-    return ENTITY.sub(lambda m: chr(int(m.group(1), 16) if m.group(1) else int(m.group(2))), text)
+    """Decode JavaScript escapes and join UTF-16 surrogate pairs."""
+
+    def character(match: re.Match[str]) -> str:
+        code = match[1] or match[2] or match[3]
+        return chr(int(code, 16)) if code else '\\'
+
+    text = JS_ESCAPE.sub(character, literal).encode('utf-16-le', 'surrogatepass')
+    return rich_text(text.decode('utf-16-le', 'surrogatepass'))
+
+
+def cpp_bytes(literal: re.Match[str]) -> bytes:
+    """Decode a C++ token before concatenation, so hex digits stop at the token boundary."""
+    if literal['raw'] is not None:
+        return literal['raw'].encode('utf-8')
+    text = literal['string'] if literal['string'] is not None else literal['character']
+    token = bytearray()
+    end = 0
+    for escaped in CPP_ESCAPE.finditer(text):
+        token.extend(text[end : escaped.start()].encode('utf-8'))
+        if escaped[3] or escaped[4]:
+            value = int(escaped[3], 16) if escaped[3] else int(escaped[4], 8)
+            wide = literal[0].startswith(('u"', 'U"', 'L"', "u'", "U'", "L'"))
+            token.extend(chr(value).encode('utf-8') if wide else bytes([value]))
+        elif escaped[1] or escaped[2]:
+            token.extend(chr(int(escaped[1] or escaped[2], 16)).encode('utf-8'))
+        else:
+            token.extend(b'\\')
+        end = escaped.end()
+    token.extend(text[end:].encode('utf-8'))
+    return bytes(token)
+
+
+def cpp_strings(text: str) -> Iterator[str]:
+    """Decode adjacent string tokens together, including UTF-8 split across tokens."""
+    end = 0
+    parts = []
+    for literal in CPP_LITERAL.finditer(text):
+        if parts and text[end : literal.start()].strip():
+            yield rich_text(b''.join(parts).decode('utf-8', 'ignore'))
+            parts.clear()
+        parts.append(cpp_bytes(literal))
+        end = literal.end()
+    if parts:
+        yield rich_text(b''.join(parts).decode('utf-8', 'ignore'))
 
 
 def fonts_of(relative: str, ch: str) -> tuple[str, ...]:
-    if 0xE000 <= ord(ch) <= 0xF8FF:
-        return ('Font Awesome',)
+    """Return the bundled families used at a source site."""
     return SITE_FONTS.get((relative, ch), SITE_FONTS.get(relative, ('PT Sans',)))
 
 
@@ -169,35 +244,74 @@ def dictionary_characters() -> set[str]:
         for variant in (entry.get('variants') or {}).values():
             if isinstance(variant, dict):
                 texts += [variant.get('display_name'), variant.get('display_units')]
-    return {ch for text in texts if text for ch in str(text) if ord(ch) >= 128}
+    return {ch for text in texts if text for ch in rich_text(str(text)) if ord(ch) >= 128}
+
+
+def declarations() -> Iterator[tuple[str, str, str]]:
+    """Yield the source sites with non-ASCII text and their drawing fonts."""
+    for ch in dictionary_characters():
+        yield DICTIONARY_SITE, ch, 'PT Sans'
+    sources = [ROOT / REPORT_SCRIPT]
+    sources.extend(
+        path
+        for directory, suffixes in SOURCES
+        for path in sorted((ROOT / directory).rglob('*'))
+        if path.suffix in suffixes and path.is_file()
+    )
+    for path in sources:
+        relative = path.relative_to(ROOT).as_posix()
+        if relative in NOT_SHOWN:
+            continue
+        cpp = path.suffix in {'.cpp', '.hpp'}
+        text = strip_comments(path.read_text(encoding='utf-8'), cpp=cpp)
+        strings = (
+            cpp_strings(text) if cpp else (decoded(match[0]) for match in LITERAL.finditer(text))
+        )
+        characters = {ch for string in strings for ch in string}
+        characters |= {chr(int(match[1], 16)) for match in QCHAR.finditer(text)}
+        for ch in characters:
+            if ord(ch) >= 128:
+                for font in fonts_of(relative, ch):
+                    yield relative, ch, font
+    resources = [ROOT / path for path in JSON_RESOURCES]
+    resources.extend((ROOT / 'app/tutorials').rglob('*.json'))
+    for path in resources:
+        relative = path.relative_to(ROOT).as_posix()
+        resource = json.loads(path.read_text(encoding='utf-8'))
+        yield from json_characters(resource, relative)
+    for relative in TEXT_RESOURCES:
+        text = rich_text((ROOT / relative).read_text(encoding='utf-8'))
+        yield from ((relative, ch, 'PT Sans') for ch in set(text) if ord(ch) >= 128)
+
+
+def json_characters(
+    value: object, relative: str, font: str = 'PT Sans'
+) -> Iterator[tuple[str, str, str]]:
+    """Yield the characters of resource strings after JSON escapes have been decoded."""
+    if isinstance(value, dict):
+        for key, child in value.items():
+            is_icon = relative == 'app/examples/tags.json' and key == 'glyph'
+            family = 'Font Awesome' if is_icon else font
+            yield from json_characters(child, relative, family)
+    elif isinstance(value, list):
+        for child in value:
+            yield from json_characters(child, relative, font)
+    elif isinstance(value, str):
+        for ch in set(rich_text(value)):
+            if font == 'Font Awesome' or ord(ch) >= 128:
+                yield relative, ch, font
 
 
 def scan() -> dict[str, dict]:
-    """Each non-ASCII displayed character, by its drawing font, with the files using it."""
+    """Each displayed character, by its drawing font, with the files using it."""
     found: dict[str, dict] = {}
-    for ch in sorted(dictionary_characters()):
+    sites = sorted(set(declarations()), key=lambda site: (site[0] != DICTIONARY_SITE, *site))
+    for relative, ch, font in sites:
         code = f'U+{ord(ch):04X}'
-        found[f'{code} PT Sans'] = {
-            'char': ch,
-            'code': code,
-            'font': 'PT Sans',
-            'sites': [DICTIONARY_SITE],
-        }
-    for directory, suffixes in SOURCES:
-        for path in sorted((ROOT / directory).rglob('*')):
-            relative = path.relative_to(ROOT).as_posix()
-            if path.suffix not in suffixes or not path.is_file() or relative in NOT_SHOWN:
-                continue
-            text = strip_comments(path.read_text(encoding='utf-8'))
-            characters = {ch for m in LITERAL.finditer(text) for ch in decoded(m.group(0))}
-            characters |= {chr(int(m.group(1), 16)) for m in QCHAR.finditer(text)}
-            for ch in sorted(c for c in characters if ord(c) >= 128):
-                code = f'U+{ord(ch):04X}'
-                for font in fonts_of(relative, ch):
-                    entry = found.setdefault(
-                        f'{code} {font}', {'char': ch, 'code': code, 'font': font, 'sites': []}
-                    )
-                    entry['sites'].append(relative)
+        entry = found.setdefault(
+            f'{code} {font}', {'char': ch, 'code': code, 'font': font, 'sites': []}
+        )
+        entry['sites'].append(relative)
     return found
 
 
@@ -267,15 +381,38 @@ def cmap_codepoints(path: Path) -> set[int]:
     raise ValueError(f'{path}: no format 4 or 12 cmap')
 
 
-def coverage() -> dict[str, dict] | None:
-    """Each font's code points (in all its faces) and its first face's weight, or None."""
+def coverage(gui_components: Path | None = None) -> dict[str, dict]:
+    """Each bundled family's shared code points and its first face's weight."""
     fonts = {}
-    for name, paths in FONTS.items():
-        if not all(p.is_file() for p in paths):
-            return None
+    for name, bundled in FONTS.items():
+        paths = [
+            gui_components / GUI_COMPONENTS / path.relative_to(BASE_FONTS)
+            if gui_components is not None and path.is_relative_to(BASE_FONTS)
+            else path
+            for path in bundled
+        ]
         codes = set.intersection(*[cmap_codepoints(p) for p in paths])
+        missing_ascii = set(range(32, 127)) - codes
+        if name != 'Font Awesome' and missing_ascii:
+            missing = ''.join(map(chr, sorted(missing_ascii)))
+            raise ValueError(f'{name} lacks printable ASCII: {missing!r}')
         fonts[name] = {'codes': codes, 'weight': weight(paths[0])}
     return fonts
+
+
+def configured_gui_components() -> Path | None:
+    """Read an offline source override from the existing app build."""
+    cache = ROOT / 'build/app/CMakeCache.txt'
+    if cache.is_file():
+        override = re.search(
+            r'^FETCHCONTENT_SOURCE_DIR_GUI_COMPONENTS:\w+=(.+)$',
+            cache.read_text(encoding='utf-8'),
+            re.MULTILINE,
+        )
+        if override:
+            return Path(override[1])
+    named = os.environ.get('EDI_GUI_COMPONENTS_SRC')
+    return Path(named) if named else None
 
 
 def drawn_by(ch: str, font: str, fonts: dict[str, dict]) -> str | None:
@@ -300,7 +437,7 @@ def block(text: str, start: int) -> str:
 
 
 def icon_metrics() -> list[dict]:
-    """The QML TextMetrics and FontMetrics that measure an icon, and where their font comes from.
+    """The QML objects that measure an icon and the source of their font.
 
     An icon is measured in the font it is drawn in, copied from the drawn item (`font: x.font`); a
     font built from the family alone can resolve another face of it, one without the glyph, and the
@@ -312,6 +449,8 @@ def icon_metrics() -> list[dict]:
         text = strip_comments(path.read_text(encoding='utf-8'))
         for match in METRICS.finditer(text):
             body = block(text, match.start())
+            if match['kind'] == 'Text' and not HIDDEN_TEXT.search(body):
+                continue
             icon = 'iconsFamily' in body or any(
                 0xE000 <= ord(ch) <= 0xF8FF for m in LITERAL.finditer(body) for ch in decoded(m[0])
             )
@@ -321,35 +460,101 @@ def icon_metrics() -> list[dict]:
     return rows
 
 
+def icon_size_findings() -> list[str]:
+    """Keep icon labels on the three shared sizes, including font overrides."""
+    labels = re.compile(r'\b(?:Text|Label|IconLabel)\s*\{')
+    icon_family = re.compile(
+        r'^\s*font\.family:[^\n]*(?:\.iconsFamily|resolvedIcon\.family)', re.MULTILINE
+    )
+    size_binding = re.compile(r'^\s*font\.pixelSize:[ \t]*(\S[^\n]*)', re.MULTILINE)
+    tier = r'EaStyle\.Sizes\.(?:small|medium|large)IconPixelSize'
+    shared_size = re.compile(rf'(?:[\w.]+ \? {tier} : )?{tier}')
+    line_icon_size = re.compile(r'\breadonly property int iconPixelSize: ([^\n]+)')
+    findings = []
+    for path in sorted((ROOT / 'app/qml').rglob('*.qml')):
+        text = strip_comments(path.read_text(encoding='utf-8'))
+        rows = [
+            (row.start(), row.start() + len(block(text, row.start())))
+            for row in re.finditer(r'\b(?:TableRow|ListViewDelegate)\s*\{', text)
+        ]
+        for match in labels.finditer(text):
+            body = block(text, match.start())
+            if not icon_family.search(body):
+                continue
+            size = size_binding.search(body)
+            if size and shared_size.fullmatch(size[1].strip()):
+                in_table_row = any(start < match.start() < end for start, end in rows)
+                disclosure = 'Fonts.icon("fa-solid:caret-down")' in body
+                table_icon = (in_table_row and not disclosure) or path.name == 'TagChip.qml'
+                if table_icon and size[1].strip() != 'EaStyle.Sizes.mediumIconPixelSize':
+                    line = text.count('\n', 0, match.start()) + 1
+                    findings.append(
+                        f'{path.relative_to(ROOT)}:{line}: use Medium for a table icon'
+                    )
+                continue
+            if (
+                path.name == 'IconLine.qml'
+                and size
+                and size[1] == 'isIcon ? line.iconPixelSize : line.pixelSize'
+                and (line_size := line_icon_size.search(text))
+                and line_size[1] == 'EaStyle.Sizes.mediumIconPixelSize'
+            ):
+                continue
+            line = text.count('\n', 0, match.start()) + 1
+            findings.append(f'{path.relative_to(ROOT)}:{line}: use a shared icon pixel size')
+    return findings
+
+
 def write(found: dict[str, dict], fonts: dict[str, dict]) -> int:
     rows = [
         {**found[key], **resolved(found[key], fonts)}
         for key in sorted(found, key=lambda k: (ord(found[k]['char']), found[k]['font']))
     ]
     metrics = icon_metrics()
+    if print_font_findings(rows, metrics):
+        return 1
     census = {'characters': rows, 'icon_metrics': metrics}
     CENSUS.write_text(json.dumps(census, indent=1, ensure_ascii=False) + '\n', encoding='utf-8')
-    missing = sum(row['drawn_by'] is None for row in rows)
-    built = sum(row['font'] is None for row in metrics)
-    print(
-        f'display_glyphs: {len(rows)} characters written, {missing} in no font of their chain;'
-        f' {len(metrics)} icon metrics, {built} with a font not copied from the drawn item'
+    print(f'display_glyphs: wrote {len(rows)} character/font pairs, {len(metrics)} icon metrics')
+    return 0
+
+
+def print_font_findings(rows: list[dict], metrics: list[dict]) -> int:
+    """Report each missing glyph or copied icon font and count the findings."""
+    findings = [
+        f'{row["code"]} {row["char"]!r} in no font of the {row["font"]} chain'
+        f' at {", ".join(row["sites"])}'
+        for row in rows
+        if row['drawn_by'] is None
+    ]
+    findings.extend(
+        f'{site}: use the PT Sans separator \u203a or words in tutorial text'
+        for row in rows
+        if row['char'] == '→' and row['font'] == 'PT Sans' and row['drawn_by'] != 'PT Sans'
+        for site in row['sites']
+        if site == 'app/qml/Components/TutorialPanel.qml' or site.startswith('app/tutorials/')
     )
-    return 1 if missing or built else 0
-
-
-def check(found: dict[str, dict], fonts: dict[str, dict] | None) -> int:
-    census = json.loads(CENSUS.read_text(encoding='utf-8'))
-    by_key = {f'{row["code"]} {row["font"]}': row for row in census['characters']}
-    findings = []
-    metrics = icon_metrics()
-    if metrics != census['icon_metrics']:
-        findings.append('the icon metrics changed (run --write)')
-    findings += [
+    findings.extend(
         f'{row["site"]}: an icon is measured in a font not copied from the item drawing it'
         for row in metrics
         if row['font'] is None
-    ]
+    )
+    for finding in findings:
+        print(f'display_glyphs: {finding}', file=sys.stderr)
+    return len(findings)
+
+
+def check(found: dict[str, dict], fonts: dict[str, dict]) -> int:
+    """Check real glyph coverage and compare the current sources with the census."""
+    census = json.loads(CENSUS.read_text(encoding='utf-8'))
+    by_key = {f'{row["code"]} {row["font"]}': row for row in census['characters']}
+    findings = icon_size_findings()
+    metrics = icon_metrics()
+    font_findings = print_font_findings(
+        [{**entry, **resolved(entry, fonts)} for entry in found.values()], metrics
+    )
+    if metrics != census['icon_metrics']:
+        findings.append('the icon metrics changed (run --write)')
     for key, entry in found.items():
         name = f'{entry["code"]} {entry["char"]!r}'
         row = by_key.get(key)
@@ -357,7 +562,7 @@ def check(found: dict[str, dict], fonts: dict[str, dict] | None) -> int:
             findings.append(f'{name} in {entry["font"]} at {entry["sites"][0]} is not recorded')
         elif sorted(row['sites']) != sorted(entry['sites']):
             findings.append(f'{name}: its sites changed (run --write)')
-        if row is not None and fonts is not None:
+        if row is not None:
             now = resolved(entry, fonts)
             if (row['drawn_by'], row['weight']) != (now['drawn_by'], now['weight']):
                 findings.append(f'{name}: recorded {row["drawn_by"]}, fonts say {now["drawn_by"]}')
@@ -365,13 +570,11 @@ def check(found: dict[str, dict], fonts: dict[str, dict] | None) -> int:
         name = f'{row["code"]} {row["char"]!r}'
         if key not in found:
             findings.append(f'{name} is recorded but no longer in the sources (run --write)')
-        if row['drawn_by'] is None:
-            findings.append(f'{name} at {row["sites"][0]} in no font of the {row["font"]} chain')
     for finding in findings:
         print(f'display_glyphs: {finding}', file=sys.stderr)
-    note = '' if fonts is not None else ' (no fonts: sources compared with the census only)'
-    print(f'display_glyphs: {len(found)} characters, {len(findings)} findings{note}')
-    return 1 if findings else 0
+    total = len(findings) + font_findings
+    print(f'display_glyphs: {len(found)} character/font pairs, {total} findings')
+    return int(bool(total))
 
 
 def main() -> int:
@@ -379,14 +582,20 @@ def main() -> int:
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument('--write', action='store_true')
     mode.add_argument('--check', action='store_true')
+    parser.add_argument(
+        '--gui-components-src',
+        type=Path,
+        help='the pinned gui-components source used by the app build',
+    )
     args = parser.parse_args()
+    try:
+        fonts = coverage(args.gui_components_src or configured_gui_components())
+    except (OSError, ValueError, struct.error) as error:
+        print(f'display_glyphs: cannot check bundled fonts: {error}', file=sys.stderr)
+        return 1
     found = scan()
-    fonts = coverage()
     if args.check:
         return check(found, fonts)
-    if fonts is None:
-        print('display_glyphs: a bundled font is missing (build the app first)', file=sys.stderr)
-        return 1
     return write(found, fonts)
 
 

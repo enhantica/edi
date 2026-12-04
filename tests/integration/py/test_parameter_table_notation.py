@@ -59,28 +59,26 @@ def cells(loaded, surface):
         soup = document(loaded.display.parameters.all())
     else:
         soup = BeautifulSoup(loaded.report.as_html(offline=False), 'html.parser')
-        for table in soup.find_all('table'):
-            headings = [
-                cell.get_text(' ', strip=True).casefold() for cell in table.select('thead th')
+        # A CWL report names the background coordinate by its physical axis.
+        table = named_table(soup, ['2θ (deg)', 'intensity'])
+        for row in table.select('tbody tr'):
+            coordinate, token = [
+                cell.get_text('', strip=True) for cell in row.find_all('td', recursive=False)
             ]
-            if (
-                len(headings) == 2
-                and headings[0].startswith('position')
-                and headings[1] == 'intensity'
-            ):
-                token = table.select('tbody tr')[0].find_all('td')[1].get_text('', strip=True)
-                match = re.fullmatch(r'([^()]+)\(([^()]+)\)(.*)', token)
-                if not match:
-                    return token, '', None
-                mantissa, power = parse(match[1] + match[3])
-                error = match[2]
-                error_value = Decimal(error)
-                if not any(char in error.lower() for char in '.e'):
-                    error_value *= Decimal(1).scaleb(mantissa.as_tuple().exponent)
-                suffix = '' if power is None else 'e' + str(power)
-                return match[1] + match[3], str(error_value) + suffix, None
+            if coordinate != '10.011':  # pA in the authored line-segment fixture
+                continue
+            match = re.fullmatch(r'([^()]+)\(([^()]+)\)(.*)', token)
+            if not match:
+                return token, '', None
+            mantissa, power = parse(match[1] + match[3])
+            error = match[2]
+            error_value = Decimal(error)
+            if not any(char in error.lower() for char in '.e'):
+                error_value *= Decimal(1).scaleb(mantissa.as_tuple().exponent)
+            suffix = '' if power is None else 'e' + str(power)
+            return match[1] + match[3], str(error_value) + suffix, None
         raise AssertionError(
-            'Parameter notation: HTML report contains its actual background parameter table'
+            'Parameter notation: HTML report contains the authored background point at 10.011°'
         )
     table = named_table(soup, HEADERS)
     for row in table.select('tbody tr'):

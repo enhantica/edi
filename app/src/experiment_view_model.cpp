@@ -682,6 +682,12 @@ void ExperimentViewModel::toggleExcludedReflection(int h, int k, int l) {
     setLastError(editor_.apply_unread(edi::Edit::toggle_excluded_reflection(project_, experiment, h, k, l)));
 }
 
+bool ExperimentViewModel::reflectionExcluded(int h, int k, int l) const {
+    return std::ranges::any_of(experiment_.excluded_reflections, [&](const auto& held) {
+        return held->index_h.get() == h && held->index_k.get() == k && held->index_l.get() == l;
+    });
+}
+
 // The admission is crysta's, computed again on each change: it reads the exclusions, the merge mode, the
 // absences, the structure's space group and the fit's cutoff, any of which an edit may have changed.
 void ExperimentViewModel::syncAdmission() {

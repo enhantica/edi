@@ -99,6 +99,7 @@ def test_native_result_controls_reject_foreign_failed_skipped_or_absent_rows(tmp
 
 def test_native_lifecycle_controls_reject_wrong_ack_totals_and_crashes(tmp_path):
     actor = NativeActor.__new__(NativeActor)
+    actor.timeout = 20
     actor.reader = io.StringIO('QDEBUG : NATIVE_OWNER_READY foreign\n')
     actor.process = SimpleNamespace(poll=lambda: None)
     with pytest.raises(AssertionError, match='ADR-0076'):
@@ -239,14 +240,14 @@ def test_streamed_actor_integrity_rejects_startup_and_request_escapes(name, esca
     )
 
 
-# Regression pins of the reviewed request/result protocol. Runtime controls above
-# independently reject foreign acknowledgements, absent/skipped/failed rows and crashes.
+# Windows permit paths and the portable runner/log reader extend the same protocol.
+# The controls above still reject foreign acknowledgements, missing rows and crashes.
 NATIVE_PROTOCOL_REGRESSION = {
     'tests/unit/app/NativeTurn.js': (
-        '460292a88882d539759a26c1e1254dd3166247eb0ec0013879f9897e67eac248'
+        'd1a7e5e140d37710508e7efe86fd2a7d5afd820748ae51db56d2167383568b68'
     ),
     'tests/integration/app/native_actor.py': (
-        'a23f130e37f19925b7f9928c81dc6c9873063a5e6b1eb7e23cd67449f2311605'
+        '1e620078319eaa40da86905be9c08c2d423e025b3f75f0535c694eae9ef78645'
     ),
 }
 

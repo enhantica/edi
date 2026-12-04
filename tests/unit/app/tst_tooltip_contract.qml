@@ -142,6 +142,12 @@ TestCase {
         settleAnimations();
         compare(JSON.stringify(shown()), JSON.stringify(wanted.slice().sort()), "ADR-0076: exactly the independently expected ordinary or warning text is shown: " + context);
     }
+    function expectData(wanted, context) {
+        verify(waitForPolish(control), "ADR-0102: layout completes before checking the data owner");
+        settleAnimations();
+        compare(JSON.stringify(shown()), JSON.stringify(wanted), "ADR-0102: exactly the expected immediate data tooltip is visible: " + context);
+        verify(popups().filter(tip => tip.visible).every(tip => tip.delay === 0), "ADR-0102: visible data tooltips have zero delay");
+    }
     function compositionRows() {
         const title = "A complete descriptive cell label";
         return [
@@ -265,7 +271,10 @@ TestCase {
         if (data.overflow)
             compare(control.overflows, true, "ADR-0076: the input witness really overflows");
         hover(false);
-        expect(data.level === "Off" ? [] : data.wanted, data.tag);
+        if (data.spec === "elided-label-no-help")
+            expectData(data.wanted, data.tag);
+        else
+            expect(data.level === "Off" ? [] : data.wanted, data.tag);
     }
     function test_explicit_full_text_data() {
         return Matrix.cases.explicit_full_text;
@@ -277,7 +286,10 @@ TestCase {
         control.ToolTip.text = data.withHelp ? help : "";
         hover(false);
         const text = [data.shortened ? data.fullText : "", data.withHelp ? help : ""].filter(x => x !== "").join("\n");
-        expect(text === "" ? [] : [text], data.tag);
+        if (data.kind === "C.ListViewLabel" && data.shortened && !data.withHelp)
+            expectData(text === "" ? [] : [text], data.tag);
+        else
+            expect(text === "" ? [] : [text], data.tag);
     }
     function test_number_label_data() {
         return Matrix.cases.number_label;
@@ -289,9 +301,9 @@ TestCase {
         Preferences.toolTipLevel = data.level;
         verify(waitForPolish(control), "ADR-0076: the number label completes its actual compaction layout");
         compare(control.shown !== control.number, data.width < 600, "ADR-0076: compact and unchanged number witnesses are distinguishable");
-        compare(control.truncated, data.width === 18, "ADR-0076: compact witnesses cover both fitting and elided display");
+        compare(control.elide, Text.ElideNone, "Numeric labels keep their complete numeric token without an ellipsis");
         hover(false);
-        expect(data.level === "Off" || data.width === 600 ? [] : ["123456789.123456"], data.tag);
+        expectData(data.width === 600 ? [] : ["123456789.123456"], data.tag);
     }
     function test_classification_data() {
         return Matrix.cases.classification;
@@ -306,7 +318,10 @@ TestCase {
         Preferences.toolTipLevel = data.level;
         hover(false);
         const wanted = data.level !== "Off" && (data.level === "All" || !data.self || !data.enabled);
-        expect(wanted ? [data.kind === "E.Slider" && data.enabled ? "Caller slider value" : data.enabled ? help : reason] : [], data.tag);
+        if (data.kind === "E.Slider" && data.enabled)
+            expectData(["Caller slider value"], data.tag);
+        else
+            expect(wanted ? [data.enabled ? help : reason] : [], data.tag);
     }
     function test_fixed_and_standalone_data() {
         return Matrix.cases.fixed_and_standalone;
@@ -386,7 +401,10 @@ TestCase {
         Preferences.toolTipLevel = data.level;
         hover(false);
         const text = !data.enabled ? reason : data.alias === "empty" ? "" : data.alias === "caller" ? "Caller slider value" : "3.25";
-        expect(data.level === "Off" || text === "" ? [] : [text], data.tag);
+        if (data.enabled)
+            expectData(text === "" ? [] : [text], data.tag);
+        else
+            expect(data.level === "Off" ? [] : [text], data.tag);
     }
     function test_value_field_data() {
         return Matrix.cases.value_field;

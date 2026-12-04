@@ -1,0 +1,178 @@
+{
+  "pages": [
+    {
+      "page": "project",
+      "steps": [
+        {
+          "title": "Begin on the Project page",
+          "text": "This lesson follows lessons 4.2 and 5.1. Click **Start** to begin on the Project page.",
+          "page": "home",
+          "target": "home.start",
+          "check": "page:project"
+        },
+        {
+          "title": "Search the examples",
+          "text": "In **Examples**, enter `sc-neut-cwl_cosio-heidi` in the search field.",
+          "page": "project",
+          "target": "examples.search",
+          "check": "examples-search:sc-neut-cwl_cosio-heidi"
+        },
+        {
+          "title": "Open the HEiDi example",
+          "text": "Click **Co₂SiO₄ [Pnma] at 300 K, 55 K and 2.5 K · HEiDi @ MLZ (FRM II)**.",
+          "page": "project",
+          "target": "examples.open.sc-neut-cwl_cosio-heidi",
+          "check": "example:sc-neut-cwl_cosio-heidi"
+        },
+        {
+          "title": "Open the Experiment page",
+          "text": "Open **Experiment**.",
+          "page": "project",
+          "target": "appBar.tab.experiment",
+          "check": "page:experiment"
+        },
+        {
+          "title": "Read the three datasets",
+          "text": "Find `heidi_2k5`, `heidi_300k` and `heidi_55k` in **Experiments**. The first row, at 2.5 K, is selected.",
+          "page": "experiment",
+          "target": "experiments.name.0",
+          "reads": [
+            "experiments.name.1",
+            "experiments.name.2"
+          ],
+          "tab": "basic"
+        },
+        {
+          "title": "Read the structure link",
+          "text": "In **Linked structures**, the 2.5 K dataset links to `cosio_2k5`. Each temperature has its own structure and scale.",
+          "page": "experiment",
+          "target": "linkedStructure.structureId.0",
+          "tab": "basic"
+        },
+        {
+          "title": "Open the Extra tab",
+          "text": "Open **Extra** on the **Experiment** page.",
+          "page": "experiment",
+          "target": "sideBar.tab.extras",
+          "check": "open:sideBar.tab.extras"
+        },
+        {
+          "title": "Find a purely magnetic reflection",
+          "text": "In **Reflections**, the first row is 1 0 0 with measured F² about 131. The atomic arrangement forbids this reflection. Its intensity comes from magnetic order, so the zero-moment starting model gives zero.",
+          "page": "experiment",
+          "target": "singleCrystal.reflections.sort.intensityMeas",
+          "tab": "extras"
+        },
+        {
+          "title": "Open the Structure page",
+          "text": "Open **Structure** to inspect the moment model at 2.5 K.",
+          "page": "experiment",
+          "target": "appBar.tab.structure",
+          "check": "page:structure"
+        },
+        {
+          "title": "Read the permitted directions",
+          "text": "In **Magnetic moments**, Co1 shows **Mx,My,Mz** under **Symmetry**. Co2 shows **0,My,0**, so only its b-axis component can vary. Both moments start at zero.",
+          "page": "structure",
+          "target": "atomSiteMoment.symmform.0",
+          "reads": [
+            "atomSiteMoment.symmform.1"
+          ],
+          "tab": "basic"
+        },
+        {
+          "title": "Open the Analysis page",
+          "text": "Open **Analysis**.",
+          "page": "structure",
+          "target": "appBar.tab.analysis",
+          "check": "page:analysis"
+        },
+        {
+          "title": "Open the Extra tab",
+          "text": "Open **Extra** on the **Analysis** page.",
+          "page": "analysis",
+          "target": "sideBar.tab.extras",
+          "check": "open:sideBar.tab.extras"
+        },
+        {
+          "title": "Read the fitting mode",
+          "text": "**Mode** reads **Independent: each from the same start**. Each temperature starts from the values supplied for it. No fit takes values from another temperature.",
+          "page": "analysis",
+          "target": "fittingMode.type",
+          "tab": "extras"
+        },
+        {
+          "title": "Run the fit",
+          "text": "Press **Fit** in the status bar to fit all three temperatures independently.",
+          "page": "analysis",
+          "target": "statusBar.fit.button",
+          "check": "fit-done"
+        },
+        {
+          "title": "Check the overall result",
+          "expectChi2": 0.62,
+          "text": "Check **Overall status** for **Success**. The pooled reduced χ² is about 0.62 across the three fits.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Compare the dataset results",
+          "text": "In the **Dataset** table, compare **wR(F²)** for `heidi_2k5`, `heidi_55k` and `heidi_300k`. Expect about 3.77%, 3.79% and 6.15%, respectively.",
+          "page": "analysis",
+          "target": "fit.results.agreement"
+        },
+        {
+          "title": "Return to the analysis",
+          "text": "Close the fit results with **OK**.",
+          "page": "analysis",
+          "target": "fit.results.ok",
+          "check": "results-closed"
+        },
+        {
+          "title": "Read the fitted Pattern",
+          "text": "In **Pattern**, find the 2.5 K reflection 1 0 0 near 0.611 Å⁻¹ with **x: Q**, or 0.0486 Å⁻¹ with **x: sin θ/λ**. The calculated value has risen from 0 to about 11.6 with **y: F**, or about 134 with **y: F²**.",
+          "page": "analysis",
+          "target": "chart.view.main"
+        },
+        {
+          "title": "Open the measured versus calculated view",
+          "text": "Open **Meas vs calc**.",
+          "page": "analysis",
+          "target": "mainArea.tab.measCalc",
+          "check": "open:mainArea.tab.measCalc"
+        },
+        {
+          "title": "Read the overall intensity agreement",
+          "text": "In **Meas vs calc**, each point is one reflection. The x axis is calculated and the y axis is measured. Read F or F² on the axes. Points off the diagonal show a difference. Use **Pattern** to locate it along Q.",
+          "page": "analysis",
+          "target": "singleCrystal.points"
+        },
+        {
+          "title": "Return to the Structure page",
+          "text": "Open **Structure**. The 2.5 K structure contains the fitted magnetic moments.",
+          "page": "analysis",
+          "target": "appBar.tab.structure",
+          "check": "page:structure"
+        },
+        {
+          "title": "Compare the Co1 moment",
+          "text": "Read **Mx**, **My** and **Mz** for Co1. The fit gives about (1.20, 3.55, 0.75) μB. The published values from the same crystal at 2.5 K are (1.20, 3.64, 0.57) μB.",
+          "page": "structure",
+          "target": "atomSiteMoment.mx.0",
+          "reads": [
+            "atomSiteMoment.my.0",
+            "atomSiteMoment.mz.0"
+          ],
+          "tab": "basic"
+        },
+        {
+          "title": "Compare the Co2 moment",
+          "text": "Read **My** for Co2. The fit gives 3.31(5) μB and the published value is 3.35(2) μB. At 2.5 K, the standard uncertainties of the measured intensities are estimated from higher-temperature data. The standard uncertainties of the fitted moments depend on those estimates. Next is lesson 6.1, Two phases in one pattern.",
+          "page": "structure",
+          "target": "atomSiteMoment.my.1",
+          "tab": "basic"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,88 @@
+{
+  "pages": [
+    {
+      "page": "home",
+      "steps": [
+        {
+          "title": "Preferences",
+          "text": "The cog opens **Preferences**, the settings for the whole app. It is open now on its first tab, **Appearance**, where **Theme** chooses Light, Dark or the system's colours.",
+          "page": "home",
+          "target": "appBar.button.preferences",
+          "open": true
+        },
+        {
+          "title": "Appearance",
+          "text": "**Appearance** also holds the colours of the charts: **Palette** colours their curves. Press Next to open the **Interface** tab.",
+          "page": "home",
+          "target": "preferences.colours",
+          "check": "open:preferences.tab.interface"
+        },
+        {
+          "title": "Tooltips",
+          "text": "On **Interface**, **Show tooltips for** chooses which controls have a tooltip and **Tooltip delay (ms)** how soon it opens. This switch in the app bar turns tooltips off and on; right-click it to come back here. Press Next to open **Updates**.",
+          "page": "home",
+          "target": "appBar.button.toolTips",
+          "check": "open:preferences.tab.updates",
+          "reads": [
+            "preferences.toolTipLevel",
+            "preferences.toolTipDelay"
+          ]
+        },
+        {
+          "title": "Updates",
+          "text": "**Updates** looks for a new version with **Check now**. In an installed desktop release, **Open Maintenance Tool** shows here too: it adds the optional components, the AI assistants and voice input.",
+          "page": "home",
+          "target": "preferences.checkUpdateNow",
+          "reads": [
+            "preferences.updateStatus"
+          ]
+        },
+        {
+          "title": "AI assistance",
+          "text": "**AI assistance** holds the assistant's sources and support details. It is grey where the assistant is not available; lesson 7.1 sets up an account.",
+          "page": "home",
+          "target": "preferences.tab.aiAssistance"
+        },
+        {
+          "title": "AI assistant",
+          "text": "The robot opens the AI assistant panel. It works on the project pages, Project to Report, and is grey on Home. The panel answers questions and can work in the app for you; its microphone button gives voice input where it is installed. Lesson 7.1 connects an AI account.",
+          "page": "home",
+          "target": "assistant.toggle"
+        },
+        {
+          "title": "Close Preferences",
+          "text": "Click **OK** to close **Preferences** and return to **Home**.",
+          "page": "home",
+          "target": "preferences.ok",
+          "check": "menu-closed:preferences.ok"
+        },
+        {
+          "title": "Open Help and feedback",
+          "text": "Click **Help and feedback** to open the form for questions, suggestions and problem reports.",
+          "page": "home",
+          "target": "home.feedback",
+          "check": "shown:feedback.cancel"
+        },
+        {
+          "title": "Close the feedback form",
+          "text": "Click **Cancel** to close the form without sending a message.",
+          "page": "home",
+          "target": "feedback.cancel",
+          "check": "menu-closed:feedback.cancel"
+        },
+        {
+          "title": "Open the user guide",
+          "text": "Click **Documentation** to open the user guide in your browser. Return to edi to finish the tour.",
+          "page": "home",
+          "target": "home.documentation"
+        },
+        {
+          "title": "End of the tour",
+          "text": "The cog reopens **Preferences**. For the learning path, open **Home › Tutorials** and choose **1.1. Open, save and find your way**.",
+          "page": "home",
+          "target": "home.tutorials"
+        }
+      ]
+    }
+  ]
+}

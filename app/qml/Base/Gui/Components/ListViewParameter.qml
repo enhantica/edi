@@ -3,6 +3,7 @@
 // App-owned pinned ListViewParameter overlay: its menu shows the parameter's full name with the link icon.
 pragma ComponentBehavior: Bound
 import QtQuick
+import QtQuick.Controls
 
 import EasyApplication.Gui.Style as EaStyle
 import EasyApplication.Gui.Elements as EaElements
@@ -78,6 +79,13 @@ EaElements.TextInput {
         font.pixelSize: EaStyle.Sizes.fontPixelSize
     }
 
+    // The popup that edits (ADR-0061): its top line's coloured short name, and the Shared toggle, shown in a joint fit.
+    property var nameSegments: []
+    property bool sharedShown: false
+    property bool sharedChecked: false
+    property string shareReason: ""
+    signal sharedToggled(bool checked)
+
     property EaElements.Menu contextMenu: null
     // The menu's fit toggle, once the menu is made.
     property EaElements.CheckBox fitCheckBox: null
@@ -141,7 +149,7 @@ EaElements.TextInput {
             EaElements.Menu {
                 id: parameterMenu
                 objectName: control.objectName + ".popup"
-                width: layout.implicitWidth
+                width: control.editorComponent !== null ? editLayout.implicitWidth : layout.implicitWidth
                 // Inside the sidebar, a cell margin from its edges; one wider than that gives up the side the main view is on.
                 readonly property bool fitsSideBar: width <= EaStyle.Sizes.sideBarWidth - 2 * AppSizes.tableCellMargin + 0.5
                 readonly property real beside: fitsSideBar && !EaStyle.Sizes.sideBarBelow ? Math.max(0, AppSizes.appWidth - EaStyle.Sizes.sideBarWidth) : 0
@@ -169,8 +177,12 @@ EaElements.TextInput {
                 }
 
                 // Layout
+                // The plain menu, of a cell that does not edit.
                 Grid {
                     id: layout
+                    visible: control.editorComponent === null
+                    // The menu lists its items one under another, a hidden one at its height too.
+                    height: visible ? implicitHeight : 0
 
                     leftPadding: 1.25 * EaStyle.Sizes.fontPixelSize
                     rightPadding: 1.25 * EaStyle.Sizes.fontPixelSize
@@ -190,121 +202,259 @@ EaElements.TextInput {
                         color: EaStyle.Colors.themeForegroundMinor
                         text: qsTr('Full name')
                     }
-                    // With an editor (the edited value, its unit inside it) the value column has no header, and there
-                    // is no units column (the owner, 2026-11-22). The empty header keeps the editor's width: the grid
-                    // skips an item without width, which moved every later header a column left.
                     EaElements.Label {
-                        width: control.editorComponent !== null ? editorLoader.width : implicitWidth
                         color: EaStyle.Colors.themeForegroundMinor
-                        text: control.editorComponent !== null ? qsTr('Value') : 'value'
+                        text: 'value'
                     }
                     EaElements.Label {
-                        visible: control.units !== '' && control.editorComponent === null
+                        visible: control.units !== ''
                         color: EaStyle.Colors.themeForegroundMinor
                         text: 'units'
                     }
-                    // With an editor the s.u. is a disabled input of a fixed width, there before a fit too, so the popup's
-                    // layout and width do not change with a fit (the owner, 2026-11-23, "a Value header and a fixed-width
-                    // s.u. field").
                     EaElements.Label {
-                        id: errorHeader
-                        visible: control.editorComponent !== null || ((control.fittable || control.readOnly) && control.error !== '')
-                        width: control.editorComponent !== null ? control.menuNumberWidth : implicitWidth
-                        horizontalAlignment: control.editorComponent !== null ? Text.AlignRight : Text.AlignLeft
+                        visible: (control.fittable || control.readOnly) && control.error !== ''
                         color: EaStyle.Colors.themeForegroundMinor
                         text: control.errorTitle
                     }
                     EaElements.Label {
-                        visible: control.editorComponent !== null
-                        width: control.menuNumberWidth
-                        horizontalAlignment: Text.AlignRight
-                        color: EaStyle.Colors.themeForegroundMinor
-                        text: qsTr('Min')
-                    }
-                    EaElements.Label {
-                        visible: control.editorComponent !== null
-                        width: control.menuNumberWidth
-                        horizontalAlignment: Text.AlignRight
-                        color: EaStyle.Colors.themeForegroundMinor
-                        text: qsTr('Max')
-                    }
-                    EaElements.Label {
-                        visible: control.fittable && (!control.readOnly || control.editorComponent !== null)
+                        visible: control.fittable && !control.readOnly
                         color: EaStyle.Colors.themeForegroundMinor
                         text: control.fitTitle
                     }
 
                     // Content
                     EaElements.Button {
-                        objectName: control.objectName + ".popup.docs"
                         enabled: control.url !== ''
-                        fontIcon: "external-link-alt"  // opens the parameter's documentation
+                        fontIcon: "ed:external-link"  // opens the parameter's documentation
                         text: control.fullName !== '' ? control.fullName : `${control.category}.${control.name}`
                         checked: true
                         onClicked: Qt.openUrlExternally(control.url)
                     }
                     EaElements.Label {
-                        visible: control.editorComponent === null
                         text: control.menuValue
                         font.bold: control.fit
                     }
-                    Loader {
-                        id: editorLoader
-                        active: control.editorComponent !== null
-                        visible: active
-                        width: 7 * EaStyle.Sizes.fontPixelSize
-                        sourceComponent: control.editorComponent
-                    }
                     EaElements.Label {
-                        visible: control.units !== '' && control.editorComponent === null
+                        visible: control.units !== ''
                         text: control.units
                         color: EaStyle.Colors.themeForegroundMinor
                     }
                     EaElements.Label {
-                        visible: control.editorComponent === null && (control.fittable || control.readOnly) && control.error !== ''
+                        visible: (control.fittable || control.readOnly) && control.error !== ''
                         text: control.error
                     }
-                    EaElements.TextField {
-                        objectName: control.objectName + ".popup.su"
-                        visible: control.editorComponent !== null
-                        enabled: false
-                        width: control.menuNumberWidth
-                        horizontalAlignment: Text.AlignRight
-                        text: control.menuNumber(control.error)
-                        fullText: control.error
-                        shortened: text !== fullText
-                    }
-                    // The range as text inputs, not editable yet (the owner, 2026-11-22).
-                    EaElements.TextField {
-                        visible: control.editorComponent !== null
-                        enabled: false
-                        width: control.menuNumberWidth
-                        horizontalAlignment: Text.AlignRight
-                        text: control.menuNumber(control.minimumText)
-                        fullText: control.minimumText
-                        shortened: text !== fullText
-                    }
-                    EaElements.TextField {
-                        visible: control.editorComponent !== null
-                        enabled: false
-                        width: control.menuNumberWidth
-                        horizontalAlignment: Text.AlignRight
-                        text: control.menuNumber(control.maximumText)
-                        fullText: control.maximumText
-                        shortened: text !== fullText
-                    }
                     EaElements.CheckBox {
-                        id: fitBox
-                        objectName: control.objectName + ".popup.free"
-                        visible: control.fittable && (!control.readOnly || control.editorComponent !== null)
+                        id: plainFitBox
+                        visible: control.fittable && !control.readOnly
                         padding: 0
                         checked: control.fit
                         onToggled: control.fitToggled(checked)
-                        Component.onCompleted: control.fitCheckBox = fitBox
+                        Component.onCompleted: if (control.editorComponent === null)
+                            control.fitCheckBox = plainFitBox
                     }
                     // Content
                 }
                 // Layout
+
+                // The popup that edits, as the sidebar's groups (the owner, 2026-11-30; ADR-0061): a top line naming the
+                // parameter, its short name in colour with its icons, its full name and its reference; under it the
+                // inputs with their titles above, the value, its s.u. and range, read-only, then Free and, in a joint
+                // fit, Shared, each in a field-high frame.
+                Column {
+                    id: editLayout
+                    visible: control.editorComponent !== null
+                    height: visible ? implicitHeight : 0
+
+                    readonly property real fieldHeight: suField.height
+
+                    leftPadding: 1.25 * EaStyle.Sizes.fontPixelSize
+                    rightPadding: 1.25 * EaStyle.Sizes.fontPixelSize
+                    topPadding: 0.75 * EaStyle.Sizes.fontPixelSize
+                    bottomPadding: 0.75 * EaStyle.Sizes.fontPixelSize
+                    spacing: AppSizes.groupContentSpacing
+
+                    Row {
+                        spacing: 0.5 * EaStyle.Sizes.fontPixelSize
+
+                        IconLine {
+                            anchors.verticalCenter: parent.verticalCenter
+                            segments: control.nameSegments
+                        }
+                        EaElements.Label {
+                            anchors.verticalCenter: parent.verticalCenter
+                            color: EaStyle.Colors.themeForegroundMinor
+                            text: "·"
+                        }
+                        EaElements.Label {
+                            anchors.verticalCenter: parent.verticalCenter
+                            color: EaStyle.Colors.themeForegroundMinor
+                            text: control.fullName !== '' ? control.fullName : `${control.category}.${control.name}`
+                        }
+                        EaElements.Label {
+                            anchors.verticalCenter: parent.verticalCenter
+                            color: EaStyle.Colors.themeForegroundMinor
+                            text: "·"
+                        }
+                        // The parameter's reference (ADR-0061), a link.
+                        Row {
+                            objectName: control.objectName + ".popup.docs"
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 0.3 * EaStyle.Sizes.fontPixelSize
+                            enabled: control.url !== ''
+                            readonly property color linkColor: !enabled ? EaStyle.Colors.themeForegroundDisabled : docsHover.hovered ? EaStyle.Colors.themeForegroundHovered : EaStyle.Colors.themeAccent
+
+                            EaElements.Label {
+                                anchors.verticalCenter: parent.verticalCenter
+                                font.family: EaStyle.Fonts.iconsFamily
+                                font.pixelSize: EaStyle.Sizes.smallIconPixelSize
+                                color: parent.linkColor
+                                text: "external-link-alt"
+                            }
+                            EaElements.Label {
+                                anchors.verticalCenter: parent.verticalCenter
+                                color: parent.linkColor
+                                text: qsTr("docs")
+                            }
+                            HoverHandler {
+                                id: docsHover
+                                cursorShape: Qt.PointingHandCursor
+                            }
+                            TapHandler {
+                                onTapped: Qt.openUrlExternally(control.url)
+                            }
+                        }
+                    }
+
+                    Row {
+                        spacing: AppSizes.inputSpacing
+
+                        Column {
+                            EaElements.Label {
+                                leftPadding: FieldTitles.inset
+                                color: EaStyle.Colors.themeForegroundMinor
+                                text: qsTr("Value")
+                            }
+                            Loader {
+                                id: editorLoader
+                                active: control.editorComponent !== null
+                                width: 7 * EaStyle.Sizes.fontPixelSize
+                                sourceComponent: control.editorComponent
+                            }
+                        }
+                        // The s.u. and the range, read-only inputs of one width, there before a fit too, so the popup
+                        // keeps its layout (the owner, 2026-11-22, 2026-11-23).
+                        Column {
+                            EaElements.Label {
+                                leftPadding: FieldTitles.inset
+                                color: EaStyle.Colors.themeForegroundMinor
+                                text: control.errorTitle
+                            }
+                            EaElements.TextField {
+                                id: suField
+                                objectName: control.objectName + ".popup.su"
+                                enabled: false
+                                width: control.menuNumberWidth
+                                horizontalAlignment: Text.AlignRight
+                                text: control.menuNumber(control.error)
+                                fullText: control.error
+                                shortened: text !== fullText
+                            }
+                        }
+                        Column {
+                            EaElements.Label {
+                                leftPadding: FieldTitles.inset
+                                color: EaStyle.Colors.themeForegroundMinor
+                                text: qsTr("Min")
+                            }
+                            EaElements.TextField {
+                                enabled: false
+                                width: control.menuNumberWidth
+                                horizontalAlignment: Text.AlignRight
+                                text: control.menuNumber(control.minimumText)
+                                fullText: control.minimumText
+                                shortened: text !== fullText
+                            }
+                        }
+                        Column {
+                            EaElements.Label {
+                                leftPadding: FieldTitles.inset
+                                color: EaStyle.Colors.themeForegroundMinor
+                                text: qsTr("Max")
+                            }
+                            EaElements.TextField {
+                                enabled: false
+                                width: control.menuNumberWidth
+                                horizontalAlignment: Text.AlignRight
+                                text: control.menuNumber(control.maximumText)
+                                fullText: control.maximumText
+                                shortened: text !== fullText
+                            }
+                        }
+                        Column {
+                            visible: control.fittable
+                            EaElements.Label {
+                                leftPadding: FieldTitles.inset
+                                color: EaStyle.Colors.themeForegroundMinor
+                                text: control.fitTitle
+                            }
+                            Rectangle {
+                                width: Math.max(fitBox.implicitWidth, freeTitleMetrics.advanceWidth + FieldTitles.inset) + EaStyle.Sizes.fontPixelSize
+                                height: editLayout.fieldHeight
+                                color: EaStyle.Colors.appBarComboBoxBackground
+                                border.color: EaStyle.Colors.appBarComboBoxBorder
+                                TextMetrics {
+                                    id: freeTitleMetrics
+                                    font.family: EaStyle.Fonts.fontFamily
+                                    font.pixelSize: EaStyle.Sizes.fontPixelSize
+                                    text: control.fitTitle
+                                }
+                                EaElements.CheckBox {
+                                    id: fitBox
+                                    objectName: control.objectName + ".popup.free"
+                                    anchors.centerIn: parent
+                                    padding: 0
+                                    checked: control.fit
+                                    onToggled: control.fitToggled(checked)
+                                    Component.onCompleted: if (control.editorComponent !== null)
+                                        control.fitCheckBox = fitBox
+                                }
+                            }
+                        }
+                        Column {
+                            visible: control.sharedShown
+                            EaElements.Label {
+                                leftPadding: FieldTitles.inset
+                                color: EaStyle.Colors.themeForegroundMinor
+                                text: qsTr("Shared")
+                            }
+                            Rectangle {
+                                width: Math.max(sharedBox.implicitWidth, sharedTitleMetrics.advanceWidth + FieldTitles.inset) + EaStyle.Sizes.fontPixelSize
+                                height: editLayout.fieldHeight
+                                color: EaStyle.Colors.appBarComboBoxBackground
+                                border.color: EaStyle.Colors.appBarComboBoxBorder
+                                TextMetrics {
+                                    id: sharedTitleMetrics
+                                    font.family: EaStyle.Fonts.fontFamily
+                                    font.pixelSize: EaStyle.Sizes.fontPixelSize
+                                    text: qsTr("Shared")
+                                }
+                                EaElements.CheckBox {
+                                    id: sharedBox
+                                    objectName: control.objectName + ".popup.shared"
+                                    anchors.centerIn: parent
+                                    padding: 0
+                                    enabled: control.shareReason === "" || control.sharedChecked
+                                    checked: control.sharedChecked
+                                    onToggled: {
+                                        control.sharedToggled(checked);
+                                        checked = Qt.binding(() => control.sharedChecked);
+                                    }
+                                    ToolTip.text: control.shareReason !== "" ? qsTr("Cannot be shared: %1").arg(control.shareReason) : ""
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
         // Menu

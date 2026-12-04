@@ -88,7 +88,7 @@ AppDialog {
                         required property int index
 
                         objectName: "about.licence." + modelData
-                        fontIcon: "balance-scale"
+                        fontIcon: "ed:open-licence-information"
                         text: modelData
                         onClicked: ApplicationInfo.aboutOpenLicence()
                     }
@@ -97,7 +97,7 @@ AppDialog {
             IconLink {
                 objectName: "about.thirdParty"
                 anchors.horizontalCenter: parent.horizontalCenter
-                fontIcon: "balance-scale"
+                fontIcon: "ed:open-licence-information"
                 text: qsTr("Third-party licences")
                 onClicked: thirdPartyPopup.open()
             }
@@ -164,7 +164,8 @@ AppDialog {
             // the window and stays centred in it; the rest scroll.
             maxRowCountShow: Math.max(3, Math.floor(((thirdPartyPopup.parent ? thirdPartyPopup.parent.height : 0) - EaStyle.Sizes.fontPixelSize * 14) / tableRowHeight) - 1)
             defaultInfoText: ""
-            selectable: false
+            // Its rows are read, not chosen: a click marks the row, as every dialog table's (edi ADR-0017 §11).
+            clickMarksRow: true
             sourceModel: componentRows
 
             columns: naturalWidths

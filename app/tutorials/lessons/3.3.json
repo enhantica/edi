@@ -1,0 +1,308 @@
+{
+  "pages": [
+    {
+      "page": "project",
+      "steps": [
+        {
+          "title": "Start on the Project page",
+          "text": "Before this: lessons 3.1 and 3.2. This lesson opens the HRPT fitting example, so it needs nothing saved from them. Click **Start** to begin on the Project page.",
+          "page": "home",
+          "target": "home.start",
+          "check": "page:project"
+        },
+        {
+          "title": "Search the examples",
+          "text": "In **Examples** on the Project page, replace any text in the search with **pd-neut-cwl_lbco-hrpt**.",
+          "page": "project",
+          "target": "examples.search",
+          "check": "examples-search:pd-neut-cwl_lbco-hrpt"
+        },
+        {
+          "title": "Open the LBCO fitting example",
+          "text": "Click the **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI** row tagged **Fitting** to open it: the example with its structure and measured data already set up.",
+          "page": "project",
+          "target": "examples.open.pd-neut-cwl_lbco-hrpt",
+          "check": "example:pd-neut-cwl_lbco-hrpt"
+        },
+        {
+          "title": "Open the Analysis page",
+          "text": "Open the **Analysis** page.",
+          "page": "project",
+          "target": "appBar.tab.analysis",
+          "check": "page:analysis"
+        },
+        {
+          "title": "Open the Free column menu",
+          "text": "The example comes with some parameters already free. This lesson frees them in stages, so start from a baseline with nothing free: click the **Free** column header of the **Parameters** table.",
+          "page": "analysis",
+          "target": "parameters.freeHeader",
+          "check": "free-menu",
+          "tab": "basic"
+        },
+        {
+          "title": "Fix every parameter",
+          "text": "Choose **Fixed · all**. Every parameter is now fixed; each stage below frees its own.",
+          "page": "analysis",
+          "target": "parameters.freeHeader.fixed",
+          "check": "free-choice:fixed:All categories",
+          "tab": "basic"
+        },
+        {
+          "title": "Show the Linked structures parameters",
+          "text": "Choose **Linked structures** as the category filter above the **Parameters** table.",
+          "page": "analysis",
+          "target": "parameters.category",
+          "check": "pick:parameters.category=Linked structures",
+          "tab": "basic"
+        },
+        {
+          "title": "Free the scale",
+          "text": "Tick **Free** for **lbco Scale**.",
+          "page": "analysis",
+          "target": "parameters.free@experiment.linked_structures.lbco.scale",
+          "check": "tick:experiment.linked_structures.lbco.scale",
+          "tab": "basic"
+        },
+        {
+          "title": "Show the Instrument parameters",
+          "text": "Choose **Instrument** as the category filter above the **Parameters** table.",
+          "page": "analysis",
+          "target": "parameters.category",
+          "check": "pick:parameters.category=Instrument",
+          "tab": "basic"
+        },
+        {
+          "title": "Free the 2θ offset",
+          "text": "Tick **Free** for **2θ offset**, a constant shift of the whole pattern in 2θ.",
+          "page": "analysis",
+          "target": "parameters.free@experiment.instrument.calib_twotheta_offset",
+          "check": "tick:experiment.instrument.calib_twotheta_offset",
+          "tab": "basic"
+        },
+        {
+          "title": "Show the Cell parameters",
+          "text": "Choose **Cell** as the category filter above the **Parameters** table.",
+          "page": "analysis",
+          "target": "parameters.category",
+          "check": "pick:parameters.category=Cell",
+          "tab": "basic"
+        },
+        {
+          "title": "Free the cell length a",
+          "text": "Tick **Free** for **a**.",
+          "page": "analysis",
+          "target": "parameters.free@structure.cell.length_a",
+          "check": "tick:structure.cell.length_a",
+          "tab": "basic"
+        },
+        {
+          "title": "Fit the first stage",
+          "text": "Press **Fit** in the status bar.",
+          "page": "analysis",
+          "target": "statusBar.fit.button",
+          "check": "fit-done"
+        },
+        {
+          "title": "Read the first-stage result",
+          "expectChi2": 3.87,
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 3.87. It was 71.20 before: the scale, 2θ offset and cell length a, free in this stage, place the peaks.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the fit results",
+          "text": "Close the results with **OK** in the dialog.",
+          "page": "analysis",
+          "target": "fit.results.ok",
+          "check": "results-closed"
+        },
+        {
+          "title": "Show the Background parameters",
+          "text": "Choose **Background** as the category filter above the **Parameters** table.",
+          "page": "analysis",
+          "target": "parameters.category",
+          "check": "pick:parameters.category=Background",
+          "tab": "basic"
+        },
+        {
+          "title": "Open the Free column menu",
+          "text": "Click the **Free** column header of the **Parameters** table.",
+          "page": "analysis",
+          "target": "parameters.freeHeader",
+          "check": "free-menu",
+          "tab": "basic"
+        },
+        {
+          "title": "Free all background points",
+          "text": "Choose **Free · all**.",
+          "page": "analysis",
+          "target": "parameters.freeHeader.free",
+          "check": "free-choice:free:Background",
+          "tab": "basic"
+        },
+        {
+          "title": "Fit the background stage",
+          "text": "Press **Fit** in the status bar.",
+          "page": "analysis",
+          "target": "statusBar.fit.button",
+          "check": "fit-done"
+        },
+        {
+          "title": "Read the background-stage result",
+          "expectChi2": 2.95,
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.95. It was 3.87: the five background intensities, added to the free set, lower the base line.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the fit results",
+          "text": "Close the results with **OK** in the dialog.",
+          "page": "analysis",
+          "target": "fit.results.ok",
+          "check": "results-closed"
+        },
+        {
+          "title": "Show the Peak profile parameters",
+          "text": "Choose **Peak profile** as the category filter above the **Parameters** table.",
+          "page": "analysis",
+          "target": "parameters.category",
+          "check": "pick:parameters.category=Peak profile",
+          "tab": "basic"
+        },
+        {
+          "title": "Free U",
+          "text": "Tick **Free** for **U**. U, V and W set the width of the bell-shaped (Gaussian) part of each peak and how it changes with 2θ.",
+          "page": "analysis",
+          "target": "parameters.free@experiment.peak.broad_gauss_u",
+          "check": "tick:experiment.peak.broad_gauss_u",
+          "tab": "basic"
+        },
+        {
+          "title": "Free V",
+          "text": "Tick **Free** for **V**.",
+          "page": "analysis",
+          "target": "parameters.free@experiment.peak.broad_gauss_v",
+          "check": "tick:experiment.peak.broad_gauss_v",
+          "tab": "basic"
+        },
+        {
+          "title": "Free W",
+          "text": "Tick **Free** for **W**.",
+          "page": "analysis",
+          "target": "parameters.free@experiment.peak.broad_gauss_w",
+          "check": "tick:experiment.peak.broad_gauss_w",
+          "tab": "basic"
+        },
+        {
+          "title": "Free Y",
+          "text": "Tick **Free** for **Y**. Y widens the long-tailed (Lorentzian) part of the peaks, the broadening that small crystallites give; keep it fixed when the pattern shows no such tails or the fit becomes unstable.",
+          "page": "analysis",
+          "target": "parameters.free@experiment.peak.broad_lorentz_y",
+          "check": "tick:experiment.peak.broad_lorentz_y",
+          "tab": "basic"
+        },
+        {
+          "title": "Fit the peak-width stage",
+          "text": "Press **Fit** in the status bar.",
+          "page": "analysis",
+          "target": "statusBar.fit.button",
+          "check": "fit-done"
+        },
+        {
+          "title": "Read the peak-width result",
+          "expectChi2": 2.86,
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.86. It was 2.95: the peak widths U, V, W and Y improve the peak shapes, a smaller gain.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the fit results",
+          "text": "Close the results with **OK** in the dialog.",
+          "page": "analysis",
+          "target": "fit.results.ok",
+          "check": "results-closed"
+        },
+        {
+          "title": "Show the Atomic displacement parameters",
+          "text": "Choose **Atomic displacement** as the category filter above the **Parameters** table.",
+          "page": "analysis",
+          "target": "parameters.category",
+          "check": "pick:parameters.category=Atomic displacement",
+          "tab": "basic"
+        },
+        {
+          "title": "Open the Free column menu",
+          "text": "Click the **Free** column header of the **Parameters** table.",
+          "page": "analysis",
+          "target": "parameters.freeHeader",
+          "check": "free-menu",
+          "tab": "basic"
+        },
+        {
+          "title": "Free all displacements",
+          "text": "Choose **Free · all**. **Ba** stays fixed: the constraint sets its B iso equal to that of La.",
+          "page": "analysis",
+          "target": "parameters.freeHeader.free",
+          "check": "free-choice:free:Atomic displacement",
+          "tab": "basic"
+        },
+        {
+          "title": "Fit the displacement stage",
+          "text": "Press **Fit** in the status bar.",
+          "page": "analysis",
+          "target": "statusBar.fit.button",
+          "check": "fit-done"
+        },
+        {
+          "title": "Read the displacement-stage result",
+          "expectChi2": 1.3,
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 1.30. It was 2.86: the isotropic displacements fix the intensities at high angle, a far larger drop than the peak widths gave. Stop adding parameters when a new stage no longer lowers reduced χ² clearly, the residual shows no more structure, or the new values come out with an s.u. (standard uncertainty: how precisely the data fix the value) as large as the value (lesson 3.5).",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the fit results",
+          "text": "Close the results with **OK** in the dialog.",
+          "page": "analysis",
+          "target": "fit.results.ok",
+          "check": "results-closed"
+        },
+        {
+          "title": "Inspect the residual",
+          "text": "The lower panel of the **Pattern** view shows the residual, measured minus calculated. After the last stage it stays flat and within about ±250 of zero, with small spikes at the tallest peaks. The line above the chart reads Rwp 7.23 % and reduced χ² 1.30.",
+          "page": "analysis",
+          "target": "chart.view.residual"
+        },
+        {
+          "title": "Open the Project page",
+          "text": "Open the **Project** page.",
+          "page": "analysis",
+          "target": "appBar.tab.project",
+          "check": "page:project"
+        },
+        {
+          "title": "Open the Save project as menu",
+          "text": "Click **Save project as**. The button opens a menu.",
+          "page": "project",
+          "tab": "basic",
+          "target": "project.saveAs",
+          "check": "menu:project.saveAs.folder"
+        },
+        {
+          "title": "Save as lbco_hrpt_fitted",
+          "text": "Choose **As project folder…** and, in the file dialog, save the project in a new folder named `lbco_hrpt_fitted`.",
+          "page": "project",
+          "tab": "basic",
+          "target": "project.saveAs.folder",
+          "check": "menu-closed:project.saveAs.folder;saved-as:lbco_hrpt_fitted"
+        },
+        {
+          "title": "Check the new location",
+          "text": "**Location** now ends in `lbco_hrpt_fitted`. Keep that folder. Lesson 3.4 opens it to read the fitted result, and lesson 3.5 uses it to compare fits with and without the La/Ba tie. Next: **3.4. Fit quality and the report** in **Home › Tutorials**.",
+          "page": "project",
+          "target": "project.location"
+        }
+      ]
+    }
+  ]
+}

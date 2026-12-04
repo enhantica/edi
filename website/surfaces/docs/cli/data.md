@@ -15,7 +15,7 @@ executable) and `python -m edi`.
     edi list-data --kind project
     edi download-data pd-neut-cwl_lbco-hrpt -d data
     edi list-tutorials
-    edi download-tutorial pd-neut-cwl_lbco-hrpt -d tutorials
+    edi download-tutorial lesson-1.1 -d tutorials
     edi download-tutorial 1 --py
     edi download-all-tutorials -d tutorials
     ```
@@ -27,15 +27,18 @@ executable) and `python -m edi`.
     python -m edi list-data --kind project
     python -m edi download-data pd-neut-cwl_lbco-hrpt -d data
     python -m edi list-tutorials
-    python -m edi download-tutorial pd-neut-cwl_lbco-hrpt -d tutorials
+    python -m edi download-tutorial lesson-1.1 -d tutorials
     python -m edi download-tutorial 1 --py
     python -m edi download-all-tutorials -d tutorials
     ```
 
 A name is an entry's id or its number in the listing; use the id in scripts. A project archive is
 unpacked into its own folder, and the command prints where. Sizes and SHA-256 digests are checked,
-and `-o`/`--overwrite` replaces what is already there. `--source` reads another collection; so does
-`EDI_COLLECTION`.
+and `-o`/`--overwrite` replaces what is already there. `--source` reads another collection.
+Set `EDI_COLLECTION` to choose another data source.
+
+`list-tutorials` lists the Python notebooks in [learning-path order](tutorials/lessons/index.md).
+Tutorial IDs start with `lesson-`. Add `--py` to download a Python script.
 
 The standalone executable uses the operating system's secure connections: built in on Windows and
 macOS, and the libcurl library on Linux, which most systems have. Without it, the download commands

@@ -25,7 +25,20 @@ Grid {
     // reflections loaded yet.
     readonly property bool editable: experiment !== null && experiment.calculationOnly
     readonly property string fixedReason: experiment === null ? qsTr("Add an experiment first") : qsTr("Fixed by the measured data: an experiment without data can change its type")
+    readonly property string noAlternativeReason: qsTr("No other value is available for this experiment type")
     readonly property real cellWidth: (EaStyle.Sizes.sideBarContentWidth - (row.columns - 1) * row.columnSpacing) / row.columns
+
+    function canChoose(options: OptionListModel, token: string): bool {
+        // The revision changes when availability changes without a new row count.
+        if (!row.editable || options === null || options.revision === 0)
+            return false;
+        for (let i = 0; i < options.count; ++i) {
+            const candidate = options.tokenAt(i);
+            if (candidate !== token && options.isEnabled(candidate))
+                return true;
+        }
+        return false;
+    }
 
     // A choice on one axis makes the experiment anew; the selector returns to the stored value otherwise.
     function choose(axis, token) {
@@ -44,8 +57,8 @@ Grid {
         uid: "experiment_type.sample_form"
         options: row.experiment ? row.experiment.sampleFormOptions : null
         token: row.experiment ? row.experiment.sampleFormToken : ""
-        enabled: row.editable
-        disabledReason: row.fixedReason
+        enabled: row.canChoose(options, token)
+        disabledReason: row.editable ? row.noAlternativeReason : row.fixedReason
         onSelected: token => row.choose("sampleForm", token)
     }
     SelectorField {
@@ -55,8 +68,8 @@ Grid {
         uid: "experiment_type.beam_mode"
         options: row.experiment ? row.experiment.beamModeOptions : null
         token: row.experiment ? row.experiment.beamModeToken : ""
-        enabled: row.editable
-        disabledReason: row.fixedReason
+        enabled: row.canChoose(options, token)
+        disabledReason: row.editable ? row.noAlternativeReason : row.fixedReason
         onSelected: token => row.choose("beamMode", token)
     }
     SelectorField {
@@ -66,8 +79,8 @@ Grid {
         uid: "experiment_type.radiation_probe"
         options: row.experiment ? row.experiment.radiationProbeOptions : null
         token: row.experiment ? row.experiment.radiationProbeToken : ""
-        enabled: row.editable
-        disabledReason: row.fixedReason
+        enabled: row.canChoose(options, token)
+        disabledReason: row.editable ? row.noAlternativeReason : row.fixedReason
         onSelected: token => row.choose("radiationProbe", token)
     }
     SelectorField {
@@ -77,8 +90,8 @@ Grid {
         uid: "experiment_type.scattering_type"
         options: row.experiment ? row.experiment.scatteringTypeOptions : null
         token: row.experiment ? row.experiment.scatteringTypeToken : ""
-        enabled: row.editable
-        disabledReason: row.fixedReason
+        enabled: row.canChoose(options, token)
+        disabledReason: row.editable ? row.noAlternativeReason : row.fixedReason
         onSelected: token => row.choose("scatteringType", token)
     }
     // One admitted value each, so the boxes show it and take no choice: the dimensionality, and the polarisation of

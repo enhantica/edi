@@ -4,6 +4,7 @@
     python -m edi fit <project-dir> [--dry] [--verbosity ...] [--report ...] [--stream]
     python -m edi calc <project-dir> [--dry] [--verbosity ...] [--report machine|human]
     python -m edi undo <project-dir> [--dry] [--verbosity ...] [--report machine|human]
+    python -m edi magnetic {peaks,find-k,groups,add} ...
     python -m edi report <project-dir> [--check] [--output PATH] [--offline|--online]
                          [--x-axis ...] [--correlation-threshold X]
                          [--exclude KEY ... | --include-all]
@@ -60,8 +61,32 @@ _VERBOSITY = {
 }
 
 
-def _add_download_commands(subcommands: argparse._SubParsersAction) -> None:
-    """diffraction-lib's download commands and options, over EasyDiffraction's collection."""
+def _add_collection_commands(subcommands: argparse._SubParsersAction) -> None:
+    """The data collection and the download commands that use it."""
+    collection = subcommands.add_parser(
+        'collection',
+        help="list, find or fetch entries of EasyDiffraction's data collection (edi ADR-0068)",
+    )
+    collection.add_argument(
+        '--source',
+        metavar='URL_OR_FOLDER',
+        default=None,
+        help='the collection: a base URL or a folder holding index.json (default: '
+        "EDI_COLLECTION, else EasyDiffraction's collection on GitHub)",
+    )
+    actions = collection.add_subparsers(dest='action', required=True)
+    listing = actions.add_parser('list', help='list the entries, one line each')
+    listing.add_argument(
+        '--kind', choices=('structure', 'experiment', 'data', 'project'), default=None
+    )
+    finding = actions.add_parser('find', help='print one entry as JSON')
+    finding.add_argument('id')
+    fetching = actions.add_parser('fetch', help="copy or download an entry's file into a folder")
+    fetching.add_argument('id')
+    fetching.add_argument(
+        '--into', metavar='DIR', default='.', help='the folder to write into (default: .)'
+    )
+
     source_help = (
         "a collection's base URL or folder (default: EDI_COLLECTION, else EasyDiffraction's)"
     )
@@ -131,6 +156,13 @@ def _thread_count(value: str) -> int:
     return 0 if value == 'auto' else _positive_count(value)
 
 
+def _magnetic_index(value: str) -> int:
+    index = int(value)
+    if not 0 <= index <= sys.maxsize:
+        raise argparse.ArgumentTypeError('enter a non-negative row index')
+    return index
+
+
 def _add_performance_options(fit: argparse.ArgumentParser, calc: argparse.ArgumentParser) -> None:
     for parser in (fit, calc):
         parser.add_argument(
@@ -156,6 +188,46 @@ def _add_performance_options(fit: argparse.ArgumentParser, calc: argparse.Argume
         help="cores for fitting, spent as the fitting mode needs them, as the app's Cores for "
         'fitting does (auto: every core); given, it replaces --threads and --parallel-fits',
     )
+
+
+def _add_magnetic_commands(subcommands: argparse._SubParsersAction) -> None:
+    magnetic = subcommands.add_parser('magnetic', help='find k and analyse magnetic symmetry')
+    actions = magnetic.add_subparsers(dest='action', required=True)
+    peaks = actions.add_parser('peaks', help='show the suggested marks on a powder pattern')
+    selection = peaks.add_mutually_exclusive_group()
+    selection.add_argument('--all', action='store_true', help='show every mark candidate')
+    selection.add_argument(
+        '--unexplained', action='store_true', help='show residual peaks, strongest first'
+    )
+    find_k = actions.add_parser('find-k', help='rank propagation vectors for marked peaks')
+    find_k.add_argument(
+        '--peak',
+        type=_magnetic_index,
+        action='append',
+        metavar='INDEX',
+        help='select a zero-based index from peaks --all, repeat for each mark',
+    )
+    find_k.add_argument('--limit', type=_positive_count, help='show only the first N ranks')
+    groups = actions.add_parser('groups', help='list the nodes and edges of the subgroup graph')
+    groups.add_argument('--maximal', action='store_true', help='show only level 1 candidates')
+    groups.add_argument('--moments', action='store_true', help='show allowed moment components')
+    add = actions.add_parser('add', help='add one or more graph candidates to a project')
+    add.add_argument(
+        '--node', type=_magnetic_index, action='append', required=True, help='graph node index'
+    )
+    add.add_argument('--zero-moments', action='store_true', help='start every moment at zero')
+    add.add_argument('--output', type=Path, help='save to this new project directory')
+    for action in (peaks, find_k, groups, add):
+        action.add_argument('project', help='project directory or .zip archive')
+        action.add_argument('--parent', required=True, help='name of the crystal structure')
+    for action in (peaks, find_k):
+        action.add_argument('--experiment', required=True, help='name of the powder experiment')
+    for action in (groups, add):
+        action.add_argument('--k', required=True, help='propagation vector, for example 0,0,0')
+        action.add_argument('--site', action='append', help='magnetic site ID, repeat to select')
+        action.add_argument(
+            '--include-zero', action='store_true', help='include groups that allow no moment'
+        )
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -286,30 +358,8 @@ def build_parser() -> argparse.ArgumentParser:
         help="which channel to print: 'machine' (the default) is the versioned key=value record "
         "byte-comparable with `crysta undo`; 'human' is the readable view",
     )
-    collection = subcommands.add_parser(
-        'collection',
-        help="list, find or fetch entries of EasyDiffraction's data collection (edi ADR-0068)",
-    )
-    collection.add_argument(
-        '--source',
-        metavar='URL_OR_FOLDER',
-        default=None,
-        help='the collection: a base URL or a folder holding index.json (default: '
-        "EDI_COLLECTION, else EasyDiffraction's collection on GitHub)",
-    )
-    actions = collection.add_subparsers(dest='action', required=True)
-    listing = actions.add_parser('list', help='list the entries, one line each')
-    listing.add_argument(
-        '--kind', choices=('structure', 'experiment', 'data', 'project'), default=None
-    )
-    finding = actions.add_parser('find', help='print one entry as JSON')
-    finding.add_argument('id')
-    fetching = actions.add_parser('fetch', help="copy or download an entry's file into a folder")
-    fetching.add_argument('id')
-    fetching.add_argument(
-        '--into', metavar='DIR', default='.', help='the folder to write into (default: .)'
-    )
-    _add_download_commands(subcommands)
+    _add_collection_commands(subcommands)
+    _add_magnetic_commands(subcommands)
     report = subcommands.add_parser(
         'report',
         help="save a project's report into its reports folder, as the app's Save report does",
@@ -828,6 +878,91 @@ def run_export(args: argparse.Namespace) -> int:
     return 0
 
 
+def run_magnetic(args: argparse.Namespace) -> int:
+    """Run the same peak detection, ranking and magnetic group analysis as the app."""
+    project = edi.Project.load(args.project)
+    if args.action in {'peaks', 'find-k'}:
+        _native._prepare_magnetic_bank(
+            project, args.experiment, args.parent, args.action == 'peaks' and args.unexplained
+        )
+        if args.action == 'peaks':
+            return _print_magnetic_peaks(project, args)
+        rows = edi.magnetic_k_search(project, args.experiment, args.parent, args.peak)
+        print('Rank\tk\tLabel\tIndexed\tParent cells\tWorst misfit\tVerdict\tPeak roles')
+        for rank, row in enumerate(rows[: args.limit], 1):
+            roles = ', '.join(role or 'unindexed' for role in row['roles'])
+            print(
+                f'{rank}\t{row["k"]}\t{row["label"]}\t{row["explained"]}\t'
+                f'{row["parent_cells"]}\t{row["worst_misfit"]:.2f}\t{row["verdict"]}\t{roles}'
+            )
+        return 0
+
+    graph = edi.magnetic_candidate_graph(
+        project, args.parent, args.k, args.site, args.include_zero
+    )
+    if args.action == 'groups':
+        return _print_magnetic_groups(graph, args)
+    if args.output is None and Path(args.project).suffix.lower() == '.zip':
+        raise ValueError('give --output DIR to add candidates to a copy of an archive')
+    if args.output is not None and (args.output.exists() or args.output.is_symlink()):
+        raise ValueError(f'output path already exists: {args.output}')
+    result = edi.add_magnetic_candidates(
+        project, args.parent, graph, args.node, not args.zero_moments
+    )
+    if args.output is None:
+        project.save()
+    else:
+        project.save_as(args.output)
+    for name in result['added']:
+        print(f'Added {name}')
+    for name in result['without_intensity']:
+        print(f'{name}: no magnetic intensity at the measured reflections', file=sys.stderr)
+    return 0
+
+
+def _print_magnetic_peaks(project: edi.Project, args: argparse.Namespace) -> int:
+    if args.unexplained:
+        rows = edi.magnetic_unexplained_peaks(project, args.experiment, args.parent)
+    else:
+        rows = edi.magnetic_mark_candidates(project, args.experiment, args.parent)
+        if not args.all:
+            rows = [row for row in rows if row['suggested']]
+    data = project.experiments[args.experiment].data
+    axis = '2θ (deg)' if isinstance(data, edi.PdCwlData) else 'TOF (μs)'
+    print(f'Index\t{axis}\td (Å)\tSignificance\tSuggested')
+    for row in rows:
+        mark = 'yes' if row['suggested'] else 'no'
+        print(f'{row["index"]}\t{row["x"]:.4f}\t{row["d"]:.4f}\t{row["significance"]:.2f}\t{mark}')
+    return 0
+
+
+def _print_magnetic_groups(graph: edi.MagneticCandidateGraph, args: argparse.Namespace) -> int:
+    print(f'Magnetic cell {graph.cell} ({graph.parent_cells} parent cells)')
+    print(f'Magnetic sites {", ".join(graph.sites)}')
+    if graph.parent['bns']:
+        print(f'Grey parent {graph.parent["bns"]} {graph.parent["name"]}')
+    header = 'Node\tBNS\tName\tType\tLevel\tEmbedding\tNet moment\tSubgroups'
+    print(f'{header}\tAllowed components' if args.moments else header)
+    for index, row in enumerate(graph.nodes):
+        if args.maximal and row['level'] != 1:
+            continue
+        edges = ','.join(str(node) for node in row['subgroups'])
+        net = 'yes' if row['net_moment'] else 'no'
+        line = (
+            f'{index}\t{row["bns"]}\t{row["name"]}\t{row["type"]}\t{row["level"]}\t'
+            f'{row["embedding"]}\t{net}\t{edges}'
+        )
+        if args.moments:
+            moments = (
+                edi.magnetic_candidate_moments(graph, index)
+                if row['moment_allowed'] and row['bns']
+                else ''
+            )
+            line += f'\t{moments}'
+        print(line)
+    return 0
+
+
 def _calc_target(directory: str, experiment) -> Path:
     """The experiment document a calc writes back into.
 
@@ -1069,7 +1204,12 @@ def main(argv: list[str] | None = None) -> int:
         if getattr(args, 'cores', None) is not None:
             _native._set_cores_for_fitting(args.cores)
     # The commands without a fit record: an error is one stderr line beside the non-zero exit.
-    plain = {'report': run_report, 'export': run_export, 'collection': run_collection}
+    plain = {
+        'report': run_report,
+        'export': run_export,
+        'collection': run_collection,
+        'magnetic': run_magnetic,
+    }
     plain.update(
         dict.fromkeys(
             (

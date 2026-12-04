@@ -9,7 +9,8 @@ can quote it, so a crysta job keeps the raw output on the runner and prints one 
 KIND is
 
     pytest      REPORT is the file tools/ci/crysta_pytest.py writes
-    doctest     REPORT is a folder searched for the C++ tier's XML reports
+    doctest     REPORT is a folder searched for the C++ tier's XML reports; `run` also
+                recognizes time limits and exceptions in console-only runs
     clang-tidy  REPORT is the command's own output (run writes it there), as for every kind below
     cppcheck
     build       compiler, linker and CMake errors and warnings: file:line and the -W flag
@@ -70,6 +71,14 @@ NUMBER = re.compile(
     r'(?:\b[a-z]+\()?\b[a-z]\w*=(?:\[[-+]?\d[\d.]*(?:, [-+]?\d[\d.]*)*\]|[-+]?\d[\d.]*)'
 )
 OUTPUT_KINDS = {'clang-tidy', 'cppcheck', 'build', 'check', 'ruff', 'perf', 'quiet'}
+DOCTEST_SEPARATOR = re.compile(r'^={79}\n', re.MULTILINE)
+DOCTEST_LOCATION = re.compile(r'^(?P<file>[^\n]+):(?P<line>\d+):\n')
+DOCTEST_TIMEOUT = re.compile(
+    r'^Test case exceeded time limit of (?P<limit>\d+\.\d+)!$', re.MULTILINE
+)
+DOCTEST_EXCEPTION = re.compile(
+    r'^.+:\d+: (?:ERROR|FATAL ERROR): test case (?P<kind>THREW exception|CRASHED):', re.MULTILINE
+)
 
 
 def relative(path: str, root: Path | None) -> str:
@@ -158,6 +167,21 @@ def doctest(folder: Path, since: float = 0.0) -> list[str]:
     return found
 
 
+def doctest_console(log: Path) -> list[str]:
+    """Report case-level failures from sanitizer runs that use doctest's console reporter."""
+    found = []
+    text = log.read_text(encoding='utf-8', errors='replace')
+    for block in DOCTEST_SEPARATOR.split(text)[1:]:
+        if not (case := DOCTEST_LOCATION.match(block)):
+            continue
+        where = f'{Path(case["file"]).name}:{case["line"]}'
+        if timeout := DOCTEST_TIMEOUT.search(block):
+            found.append(f'{where} time limit exceeded ({timeout["limit"]} s)')
+        if exception := DOCTEST_EXCEPTION.search(block):
+            found.append(f'{where} test case {exception["kind"].lower()}')
+    return found
+
+
 def pytest(report: Path) -> tuple[list[str], Counter]:
     """Each failed or erroring test by node id, with the outcome counts."""
     found, counts = [], Counter()
@@ -204,7 +228,12 @@ def times(report: Path, slowest: int = 15) -> None:
 
 
 def show(
-    kind: str, report: Path, root: Path | None, since: float = 0.0, name: str = 'check'
+    kind: str,
+    report: Path,
+    root: Path | None,
+    since: float = 0.0,
+    name: str = 'check',
+    console_log: Path | None = None,
 ) -> int:
     """Print the findings; the count of those that can explain a failure is the return value."""
     counts: Counter = Counter()
@@ -213,6 +242,8 @@ def show(
         times(report)
     elif kind == 'doctest':
         found = doctest(report, since)
+        if not found and console_log is not None:
+            found = doctest_console(console_log)
     elif kind in {'clang-tidy', 'cppcheck'}:
         found = checker(report, root) if report.is_file() else []
     elif kind in OUTPUT_KINDS:
@@ -241,7 +272,7 @@ def run(kind: str, report: Path, command: list[str], root: Path | None) -> int:
         status = subprocess.run(
             command, stdout=sink, stderr=subprocess.STDOUT, check=False
         ).returncode
-    show(kind, report, root, started, named(command))
+    show(kind, report, root, started, named(command), console_log=log if status else None)
     if status:
         print(f'{kind}: the command ended with exit {status}; the end of its output:')
         lines = log.read_text(encoding='utf-8', errors='replace').splitlines()

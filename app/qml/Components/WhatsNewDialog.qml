@@ -68,16 +68,16 @@ AppDialog {
     }
 
     objectName: "whatsNew"
-    title: updateMode ? qsTr("EasyDiffraction %1 is available").arg(DesktopUpdates.availableVersion) : qsTr("What's new")
+    title: updateMode ? (DesktopUpdates.availableTestBuild ? qsTr("Test build %1 is available") : qsTr("EasyDiffraction %1 is available")).arg(DesktopUpdates.availableVersion) : qsTr("What's new")
     standardButtons: Dialog.Close
     footer: EaElements.DialogButtonBox {
         buttonLayout: DialogButtonBox.WinLayout
 
         EaElements.Button {
             objectName: dialog.updateMode ? "whatsNew.update" : "whatsNew.showAll"
-            fontIcon: dialog.updateMode ? "download" : "list"
-            enabled: dialog.updateMode || !dialog.showAll && dialog.days.length > dialog.newDays.length
-            text: dialog.updateMode ? qsTr("Update") : qsTr("Show all changes")
+            fontIcon: dialog.updateMode ? "ed:download" : "ed:magnetic-list"
+            enabled: dialog.updateMode ? !DesktopUpdates.toolOpen : !dialog.showAll && dialog.days.length > dialog.newDays.length
+            text: dialog.updateMode ? (DesktopUpdates.toolOpen ? qsTr("Updater open") : qsTr("Update")) : qsTr("Show all changes")
             DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
             onClicked: {
                 if (dialog.updateMode) {
@@ -191,7 +191,7 @@ AppDialog {
             }
             IconLink {
                 objectName: "whatsNew.page"
-                fontIcon: "external-link-alt"
+                fontIcon: "ed:external-link"
                 text: qsTr("The full page on the website")
                 onClicked: Qt.openUrlExternally(ApplicationInfo.changesUrl)
             }

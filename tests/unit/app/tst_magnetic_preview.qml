@@ -75,7 +75,8 @@ TestCase {
                 const context = page + " " + tier;
                 const shownTier = tier === "basic" ? "Basic" : "Extras";
                 const listed = groups(page, tier).filter(item => item.visible &&
-                    item.shownTier === shownTier && item.objectName === "group." + item.categoryId);
+                    item.shownTier === shownTier && item.objectName === "group." + item.categoryId &&
+                    Ui.inPane(Ui.target(item)));
                 verify(listed.length >= 2, context + " renders multiple dictionary categories");
                 const laidOut = listed.map(item => ({
                     id: item.categoryId, y: item.mapToItem(appWindow.contentItem, 0, 0).y
@@ -87,40 +88,50 @@ TestCase {
                     if (i > 0)
                         verify(laidOut[i].y > laidOut[i - 1].y, context + " gives each category a distinct position");
                 }
-                if (page === "structure" && tier === "extras") {
-                    for (const id of ["geom_bond", "space_group_symop_magn_operation",
-                                      "space_group_symop_magn_centering", "expanded_atom_site_moment"])
-                        verify(actual.includes(id), context + " reaches the category whose order matters: " + id);
+                if (page === "structure" && tier === "extras")
+                    verify(actual.includes("geom"), context + " retains the Bond settings input");
+                // Within each kind the dictionary still supplies the order. The sidebar lists
+                // the crystal inputs before the magnetic inputs.
+                const magnetic = new Set(["space_group_magn", "parent_propagation_vector", "atom_site_moment",
+                    "magnetic_form_factor", "parent_space_group", "space_group_magn_transforms", "atom_type_scat"]);
+                const listedRanks = actual.map(id => Number(magnetic.has(id)));
+                if (page === "structure" && listedRanks.join(",") !== listedRanks.slice().sort().join(","))
+                    differences.push(context + " interleaves crystal and magnetic groups");
+                if (page !== "structure") {
+                    const expected = actual.slice().sort((a, b) => ranks[a] - ranks[b]);
+                    if (actual.join(",") !== expected.join(","))
+                        differences.push(context + " actual [" + actual.join(", ") + "] expected [" + expected.join(", ") + "]");
                 }
-                const expected = actual.slice().sort((a, b) => ranks[a] - ranks[b]);
-                if (actual.join(",") !== expected.join(","))
-                    differences.push(context + " actual [" + actual.join(", ") + "] expected [" + expected.join(", ") + "]");
+
             }
         }
-        compare(differences.length, 0, "All four sidebars use crysta's category order: " + differences.join("; "));
+        compare(differences.length, 0, "Experiment uses the dictionary order and Structure groups crystal before magnetic: " + differences.join("; "));
     }
     function test_extra_groups_are_single_ordered_and_human_readable() {
         Session.closeProject();
         scratch = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/pd-neut-cwl_cosio-d20_2k/project"));
         verify(Session.openProject(scratch), "The published 2.3 K example opens for the Extra sidebar check");
         tryCompare(Session.project, "calculating", false, 15000, "The example's computed Extra groups finish calculating");
-        const shown = groups("structure", "extras").filter(item => item.visible &&
-            (item.shownTier === "Extras" && item.listed));
-        shown.sort((a, b) => a.mapToItem(appWindow.contentItem, 0, 0).y -
-                             b.mapToItem(appWindow.contentItem, 0, 0).y);
-        const titles = shown.map(item => item.title.replace(/\s*\(\d+\)$/, ""));
-        compare(titles, ["Scattering lengths", "Magnetic form factors", "Symmetry operators", "Atoms in the cell",
-                         "Bonds", "Magnetic operators", "Moments in the cell"],
-                "The rendered 2.3 K Extra groups use the approved names and order");
+        const titles = tier => groups("structure", tier)
+            .filter(item => item.visible && item.listed && Ui.inPane(Ui.target(item)))
+            .sort((a, b) => a.mapToItem(appWindow.contentItem, 0, 0).y -
+                            b.mapToItem(appWindow.contentItem, 0, 0).y)
+            .map(item => item.title.replace(/\s*\(\d+\)$/, ""));
+        compare(titles("extras"), ["Scattering lengths", "Bond settings", "Magnetic form factors", "Parent space group"],
+                "The 2.3 K Extra pane lists its crystal and magnetic inputs");
+        compare(titles("info"), ["Symmetry operators", "Atoms in the cell", "Bonds", "Magnetic operators",
+            "Moments in the cell", "Magnetic group symbols"],
+                "The 2.3 K Info pane keeps calculated bonds and magnetic symbols with its other readouts");
+
     }
     function test_magnetic_operators_are_read_only() {
-        const operators = group("space_group_symop_magn_operation", "structure", "extras");
+        const operators = group("space_group_symop_magn_operation", "structure", "info");
         let table = null;
         tryVerify(() => {
             table = Render.descendants(operators).find(item => item.visible && item.count > 1 &&
                 typeof item.itemAtIndex === "function");
             return table !== undefined;
-        }, 3000, "The real Extra table lists the magnetic operators");
+        }, 3000, "The real Info table lists the magnetic operators");
         for (let i = 0; i < table.count; ++i) {
             table.positionViewAtIndex(i, ListView.Contain);
             table.forceLayout();
@@ -1081,8 +1092,8 @@ TestCase {
                   5000, "Both tick series and their labels are populated");
         const rows = tickRows(chart);
         const labels = tickLabels(chart);
-        const magneticLabel = labels.find(item => item.segments.some(part => part.icon === "magnet"));
-        const nuclearLabel = labels.find(item => item.segments.some(part => part.icon === "layer-group"));
+        const magneticLabel = labels.find(item => item.segments.some(part => part.icon === "ed:magnetic-form-factors"));
+        const nuclearLabel = labels.find(item => item.segments.some(part => part.icon === "ed:structure"));
         verify(magneticLabel && nuclearLabel, "Each tick series has its own visible structure or magnet icon");
         const magnetic = tickRowFor(rows, magneticLabel);
         const nuclear = tickRowFor(rows, nuclearLabel);
@@ -1126,8 +1137,8 @@ TestCase {
         }
         compare(magneticLabel.segments.find(part => part.text !== undefined)?.text, "cosio", "The magnetic tick row shows the phase name without a magnetic suffix");
         compare(nuclearLabel.segments.find(part => part.text !== undefined)?.text, "cosio", "The nuclear tick row shows the same phase name");
-        const magnet = magneticLabel.segments.find(part => part.icon === "magnet");
-        const structure = nuclearLabel.segments.find(part => part.icon === "layer-group");
+        const magnet = magneticLabel.segments.find(part => part.icon === "ed:magnetic-form-factors");
+        const structure = nuclearLabel.segments.find(part => part.icon === "ed:structure");
         compare(String(magnet.color), String(magnetic.color), "The magnet icon matches its own magnetic tick shade");
         compare(String(structure.color), String(nuclear.color), "The structure icon matches its own nuclear tick shade");
         chart.destroy();
@@ -1184,7 +1195,7 @@ TestCase {
                 area.outline.count > 0 && area.upperSeries.count > 0 && area.lowerSeries.count > 0 &&
                 area.outline.color.a > 0 && area.color.a > 0);
             compare(areas.length, 2 * expected.length, "Both visible contributions of every enabled phase have populated curves and fills");
-            for (const icon of ["layer-group", "magnet"]) {
+            for (const icon of ["ed:structure", "ed:magnetic-form-factors"]) {
                 const matching = labels.filter(label => label.segments.some(part => part.icon === icon));
                 compare(matching.map(phase).sort(), expected, "Only the enabled phases have the expected " + icon + " tick label");
             }
@@ -1194,7 +1205,7 @@ TestCase {
             const column = angle => Math.floor((angle - controller.xMin) * columns / width);
             const seen = new Set();
             for (const name of expected) {
-                const label = labels.find(item => phase(item) === name && item.segments.some(part => part.icon === "magnet"));
+                const label = labels.find(item => phase(item) === name && item.segments.some(part => part.icon === "ed:magnetic-form-factors"));
                 const row = tickRowFor(rows, label);
                 verify(row && !seen.has(row), "The magnetic label resolves to a distinct nonempty rendered series for " + name);
                 seen.add(row);
@@ -1203,7 +1214,7 @@ TestCase {
                 verify(controller.xMin < angle && angle < controller.xMax, "The independently placed 100 satellite is on screen for " + name);
                 verify(row.points.some(point => Number.isFinite(point.x) && point.y < label.modelData.centre &&
                     Math.abs(column(point.x) - column(angle)) <= 1), "The actual magnetic row draws its own independently positioned 100 satellite for " + name);
-                for (const glyph of ["layer-group", "magnet"]) {
+                for (const glyph of ["ed:structure", "ed:magnetic-form-factors"]) {
                     const tickLabel = labels.find(item => phase(item) === name && item.segments.some(part => part.icon === glyph));
                     const tick = tickRowFor(rows, tickLabel);
                     const entry = entries.find(item => item.segments.some(part => part.text === name) &&
@@ -1216,7 +1227,7 @@ TestCase {
                     verify(areas.some(area => String(area.outline.color) === shade), "The legend shade identifies a populated contribution curve for " + name);
                 }
             }
-            return labels.filter(item => item.segments.some(part => part.icon === "magnet")).map(item => String(item.segments.find(part => part.icon === "magnet").color));
+            return labels.filter(item => item.segments.some(part => part.icon === "ed:magnetic-form-factors")).map(item => String(item.segments.find(part => part.icon === "ed:magnetic-form-factors").color));
         }
         const both = Object.keys(activeLengths);
         priorChartPalette = Preferences.colourScheme;
@@ -1347,7 +1358,7 @@ TestCase {
         const labels = tickLabels(chart);
         const actualPalette = [];
         const rgb = colour => [colour.r, colour.g, colour.b];
-        for (const glyph of ["layer-group", "magnet"]) {
+        for (const glyph of ["ed:structure", "ed:magnetic-form-factors"]) {
             const label = labels.find(item => item.segments.some(part => part.icon === glyph));
             const entry = rows.find(item => item.segments.some(part => part.icon === glyph));
             verify(label && entry, "The contribution and its tick row share the approved icon: " + glyph);
@@ -1362,8 +1373,8 @@ TestCase {
         }
         compare(actualPalette, expectedPalette, "Nuclear and magnetic contributions take consecutive approved phase palette colours");
         const magneticControl = () => Render.descendants(legend).find(item => item.objectName === "chart.legend.entry" &&
-            item.bragg && item.visible && item.segments.some(part => part.icon === "magnet"));
-        const nuclear = rows.find(item => item.segments.some(part => part.icon === "layer-group"));
+            item.bragg && item.visible && item.segments.some(part => part.icon === "ed:magnetic-form-factors"));
+        const nuclear = rows.find(item => item.segments.some(part => part.icon === "ed:structure"));
         const visibleShades = () => areas().filter(area => area.outline.color.a > 0 && area.color.a > 0 &&
             area.outline.count > 0 && area.upperSeries.count > 0 && area.lowerSeries.count > 0 &&
             Number.isFinite(area.outline.at(0).y) && Number.isFinite(area.upperSeries.at(0).y))
@@ -1401,7 +1412,12 @@ TestCase {
         const original = SettingsProof.text(path, "structures/cosio.edi");
         verify(original.includes("Co Co2+ dipole 0()"), "The independent FullProf comparison starts from the declared dipole input before selecting its j0 variant");
         verify(SettingsProof.write(path, "structures/cosio.edi", original.replace("Co Co2+ dipole 0()", "Co Co2+ j0 0")), "The private reference copy uses FullProf's j0 form factor with C2 fixed");
-        const pattern = SettingsProof.text(path, "experiments/d20.edi");
+        const livePattern = SettingsProof.text(path, "experiments/d20.edi");
+        const archived = Probe.repoUrl("tests/fixtures/metadata_transition");
+        const pattern = SettingsProof.text(archived, "d20-manual-experiment.edi");
+        const autoMode = "_background_estimate.mode auto\n";
+        compare(livePattern.replace(autoMode, ""), pattern,
+                "The manual FullProf comparison retains the complete experiment before the automatic rerun");
         const apertures = pattern.match(/^_peak\.asym_fcj_[12] .*$/gm);
         compare(apertures.length, 2, "The reference variant identifies both independently specified FCJ apertures");
         verify(SettingsProof.write(path, "experiments/d20.edi", pattern.replace(/^(_peak\.asym_fcj_[12]) .*$/gm, "$1 0.0619")), "The private reference copy holds both apertures at FullProf's declared 0.0619");

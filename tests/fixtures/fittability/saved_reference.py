@@ -38,7 +38,10 @@ def staged(source, target, rule, *, link_data=False):
     analysis = target / 'analysis/analysis.edi'
     if analysis.is_file() and source.is_relative_to(ROOT):
         name = (source / 'analysis/analysis.edi').relative_to(ROOT).as_posix()
-        analysis.write_bytes(example_inputs.composed_bytes(name, analysis.read_bytes()))
+        # Both BEER writer pins already cover the current Shared relations.
+        # The older descriptive-input witnesses still use the archival projection.
+        if name != example_inputs.BEER_ANALYSIS:
+            analysis.write_bytes(example_inputs.composed_bytes(name, analysis.read_bytes()))
     record = (
         (source / 'project.edi').read_text()
         if (source / 'project.edi').is_file()

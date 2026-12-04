@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 #include "edi/edit.hpp"
+#include "edi/fit_sequence.hpp"
 namespace edi_app {
 // These concrete actions form the default official-agent advertisement.
 // Strict compatibility dispatch is separate from this names/specification list.
@@ -25,6 +26,8 @@ std::optional<edi::Edit> assistant_native_edit(edi::Project& project, const QStr
 struct NativeBackgroundInput { edi::ExperimentBase* experiment = nullptr; edi::BackgroundPointInput input; bool names=false; };
 NativeBackgroundInput assistant_native_background(edi::Project&, const QJsonObject&);
 void assistant_native_arguments(const QString& name, const QJsonObject& arguments);
+// run_fit_sequence's scope and givens as the core reads them (edi ADR-0124); refuses a malformed one.
+edi::FitSequenceOptions assistant_fit_sequence_options(const QJsonObject& arguments);
 /// The catalogue of a Codex `thread/start` (its `dynamicTools`) as MCP tools for edi's tool server, plus
 /// `request_user_input`. A root oneOf, anyOf or allOf becomes one object schema. Throws when a description
 /// is longer than 4096 characters or an entry is malformed.

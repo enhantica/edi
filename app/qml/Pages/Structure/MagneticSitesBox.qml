@@ -40,8 +40,10 @@ BoundedToolbarComboBox {
     popup.objectName: "magnetic.sites.popup"
     // Never wider than the width the toolbar gives the box, as every box's list (BoundedToolbarComboBox), nor the
     // window: a wider table scrolls sideways, so every column stays reachable (DataTable).
-    popup.width: Math.min(Math.max((tableLoader.item as DataTable)?.naturalWidth > 0 ? (tableLoader.item as DataTable).naturalWidth : EaStyle.Sizes.fontPixelSize * 44, box.width), Math.floor(box.allocatedWidth), box.Window.window ? box.Window.window.width - 2 * EaStyle.Sizes.fontPixelSize : Number.MAX_VALUE)
-    popup.height: Math.min(tableLoader.item ? (tableLoader.item as DataTable).contentHeight : EaStyle.Sizes.tableRowHeight, EaStyle.Sizes.tableRowHeight * 12)
+    // The loaded table by its own type, so its measured width and height are known to the lint.
+    readonly property DataTable table: tableLoader.item as DataTable
+    popup.width: Math.min(Math.max(box.table && box.table.naturalWidth > 0 ? box.table.naturalWidth : EaStyle.Sizes.fontPixelSize * 44, box.width), Math.floor(box.allocatedWidth), box.Window.window ? box.Window.window.width - 2 * EaStyle.Sizes.fontPixelSize : Number.MAX_VALUE)
+    popup.height: Math.min(box.table ? box.table.contentHeight : EaStyle.Sizes.tableRowHeight, EaStyle.Sizes.tableRowHeight * 12)
     popup.padding: 0
     // The table is made when the list is opened: built with the dialog, it fitted its columns again on every change
     // there, most of the dialog's opening time (measured 2026-11-29).
@@ -52,6 +54,8 @@ BoundedToolbarComboBox {
             DataTable {
                 id: table
                 objectName: "magnetic.sites.list"
+                // A click marks the row, as every dialog table's (edi ADR-0017 §11).
+                clickMarksRow: true
                 clip: true
                 // Opened on the first chosen site (the parent's sites are in the table's order), so a long table never
                 // opens with its choice out of view.
@@ -143,7 +147,7 @@ BoundedToolbarComboBox {
                             anchors.verticalCenter: parent.verticalCenter
                             segments: [
                                 {
-                                    "icon": row.fractX ? row.fractX.categoryIcon : "",
+                                    "icon": row.fractX ? ParameterNames.categoryIcon(row.fractX.category, row.fractX.categoryIcon) : "",
                                     "color": AppColors.element(row.typeSymbol)
                                 },
                                 {

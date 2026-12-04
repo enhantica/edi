@@ -90,7 +90,7 @@ Selecting a structure or experiment changes the model being inspected. The statu
 
 Choose **Overview** for the whole page. <span class="gui-area-icon" data-gui-area="main" aria-hidden="true">:fa5-desktop:</span> marks a main-view tab; <span class="gui-area-icon" data-gui-area="sidebar" aria-hidden="true">:fa5-columns:</span> marks a sidebar tab. Only enabled tabs are shown. Analysis and Report show the completed fit.
 
-### :fa5-home: Home
+### :ed-home: Home
 
 Start an analysis, learn the interface through built-in tutorials, read about EasyDiffraction, open the documentation or get in touch.
 
@@ -99,7 +99,7 @@ Start an analysis, learn the interface through built-in tutorials, read about Ea
 
 </figure>
 
-### :fa5-archive: Project
+### :ed-project: Project
 <div class="gui-viewer" markdown="1">
 
 
@@ -153,7 +153,7 @@ Start an analysis, learn the interface through built-in tutorials, read about Ea
 
 </div>
 
-### :fa5-layer-group: Structure
+### :ed-structure: Structure
 <div class="gui-viewer" markdown="1">
 
 
@@ -199,7 +199,7 @@ Start an analysis, learn the interface through built-in tutorials, read about Ea
 
 </div>
 
-### :fa5-microscope: Experiment
+### :ed-experiment: Experiment
 <div class="gui-viewer" markdown="1">
 
 
@@ -245,7 +245,7 @@ Start an analysis, learn the interface through built-in tutorials, read about Ea
 
 </div>
 
-### :fa5-calculator: Analysis
+### :ed-calculate: Analysis
 <div class="gui-viewer" markdown="1">
 
 
@@ -291,7 +291,7 @@ Start an analysis, learn the interface through built-in tutorials, read about Ea
 
 </div>
 
-### :fa5-clipboard-list: Report
+### :ed-report: Report
 <div class="gui-viewer" markdown="1">
 
 

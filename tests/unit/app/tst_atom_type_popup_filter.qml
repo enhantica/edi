@@ -18,12 +18,16 @@ TestCase {
     Component { id: windowFactory; Main {} }
 
     function init() {
-        app = windowFactory.createObject(null);
+        const checksBindings = qtest_results.functionName === "test_search_has_no_binding_loop";
+        if (checksBindings)
+            failOnWarning(/SearchableComboBox\.qml.*binding loop/i);
+        app = windowFactory.createObject(null, checksBindings ? {width: 1280, height: 800} : {});
         verify(app !== null, "The Type search needs the actual Structure page");
         app.requestActivate();
         tryCompare(app, "active", true, 2000, "The Type search receives keyboard input in its own window");
-        verify(Session.openProject(Probe.repoUrl("docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project")),
-               "Open a real neutron project whose Type list contains prefix and substring matches");
+        const source = checksBindings ? "../../fixtures/e04_t1/editable-project"
+                                      : "../../../docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project";
+        verify(Session.openProject(Qt.resolvedUrl(source)), "Open a real neutron project with a searchable Type list");
         Ui.click(test, Probe, app, "appBar.tab.structure");
         Ui.click(test, Probe, app, "sideBar.tab.basic");
         Ui.expandGroup(test, Probe, app, "group.atom_site");
@@ -61,6 +65,18 @@ TestCase {
         search("Co");
         tryVerify(() => box.popup.height < fullHeight, 1500,
                   "The Type popup shrinks when only a few types match the search");
+    }
+
+    function test_search_has_no_binding_loop() {
+        const header = box.popup.contentItem.headerItem;
+        const unfilteredHeight = header.height;
+        verify(unfilteredHeight > 0, "The open selector lays out its search header");
+        search("zzzunknownatom");
+        tryVerify(() => !box.anyMatch && header.height > unfilteredHeight, 1500,
+                  "No matches adds an explanation to the open search header");
+        field.clear();
+        tryVerify(() => box.anyMatch && header.height === unfilteredHeight, 1500,
+                  "Clearing the query restores the open search header");
     }
 
     function test_prefix_precedes_substrings_and_selects_existing_type() {

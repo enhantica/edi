@@ -255,7 +255,7 @@ project.display.pattern('heidi_55k')
 # %% [markdown]
 # ### 2.5 K: scale
 #
-# The nuclear structure first, with every moment still at zero, in the order 55 K needed.
+# The structure without the moments first, every moment still at zero, in the order 55 K needed.
 
 # %%
 experiment_2k5.linked_structures['cosio_2k5'].scale.free = True
@@ -324,8 +324,9 @@ project.display.fit.results()
 
 # %% [markdown]
 # Some reflections stay far from their measured intensity: (1 0 0), (0 0 1) and (1 1 0) among
-# them. Pnma forbids them for nuclear scattering, so with the moments at zero their calculated
-# intensity is zero; at 2.5 K they are magnetic.
+# them. Pnma forbids them for nuclear scattering, the scattering by the atoms' nuclei, so with
+# the moments at zero their calculated intensity is zero; at 2.5 K they come from the ordered
+# magnetic moments.
 
 # %%
 project.display.pattern('heidi_2k5')

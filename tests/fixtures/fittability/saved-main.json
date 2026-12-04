@@ -1815,16 +1815,16 @@
     },
     "docs/user/cli/pd-neut-tof_ferrite-austenite-beer/project": {
       "iucr_19": {
-        "analysis/analysis.edi": "c2768345fad994eaf5abb548fe5089f63bed51f8788b2958ca6a971ee59391b8",
-        "experiments/expt_n2.edi": "01a97059bde70c225402799f30efd496cf922c7ae848e81b10c102bfe43da193",
+        "analysis/analysis.edi": "3941cb5d80c948d19cdcd4198775aa4aac3b04f3b2fad675d5f8de2936aec9ba",
+        "experiments/expt_n2.edi": "d5efbc12f8dd6625c975f6d11361ff4d4dc1eafca415007f3361e0acf86d492b",
         "experiments/expt_s2.edi": "34383bc561d9ae01dda1f4dd4a961a6beafa5efed60b3f3554facce5277eca28",
         "project.edi": "c0f633de0f24e58cf011aff323b709af1413417d72b7a9aa635ab69927187c88",
         "structures/austenite.edi": "1b5dce10fcb7270ac0f1105b628f9340ef9b433776265068200fc5477ee563ad",
         "structures/ferrite.edi": "9d7fcfd95b410695c8e798b451211a9247caaa5d18f7795b7ad21aef443e1481"
       },
       "iucr_99": {
-        "analysis/analysis.edi": "c2768345fad994eaf5abb548fe5089f63bed51f8788b2958ca6a971ee59391b8",
-        "experiments/expt_n2.edi": "01a97059bde70c225402799f30efd496cf922c7ae848e81b10c102bfe43da193",
+        "analysis/analysis.edi": "3941cb5d80c948d19cdcd4198775aa4aac3b04f3b2fad675d5f8de2936aec9ba",
+        "experiments/expt_n2.edi": "d5efbc12f8dd6625c975f6d11361ff4d4dc1eafca415007f3361e0acf86d492b",
         "experiments/expt_s2.edi": "34383bc561d9ae01dda1f4dd4a961a6beafa5efed60b3f3554facce5277eca28",
         "project.edi": "79815decdcdb2d9595660c48a92c46d4d5274c00544f2da14c8ef8a5e021eab8",
         "structures/austenite.edi": "1b5dce10fcb7270ac0f1105b628f9340ef9b433776265068200fc5477ee563ad",
@@ -2203,8 +2203,8 @@
         "experiments/bm01_scan/latp_312.dat": "cd3dc944fa035058af4caba8773f4247c955d5e5c29bfaef1504d70aacc05794",
         "project.edi": "8993ab8efde69a4f0b14f8cecbf99224d68cd1e609a95d6684d6eced38bc8c10",
         "structures/alpo4_c2221.edi": "5bcc576c82da91e6c65344e89e44df568e5261fca97a8d2965196da04875aafa",
-        "structures/alpo4_p63mc.edi": "16c901dbdf63d047326c25eb0846fdfc9ca869446a45c1656ff2482cb8580398",
-        "structures/latp.edi": "c8a48ebfe7c5fa11157117ea034ccf629ef8e1fa31263e8b63725edae833f7c0"
+        "structures/alpo4_p63mc.edi": "da927b1eb8cf02cf0a1eb8a458b635f9b6f3d8021466a085fdeb3b95a439f1dd",
+        "structures/latp.edi": "07395dccef8e1c6b634a1df6a5e816062e4b1410c823837c4ab03c2d368ad1bc"
       }
     },
     "docs/user/cli/pd-xray-cwl_latp_scan-4f/project": {
@@ -2229,8 +2229,8 @@
         "experiments/bm01_scan/latp_312.dat": "cd3dc944fa035058af4caba8773f4247c955d5e5c29bfaef1504d70aacc05794",
         "project.edi": "ce2cce68a314b7281e77270f67ab4c2899a8fabc63f9e83e8bb19d953449f751",
         "structures/alpo4_c2221.edi": "5bcc576c82da91e6c65344e89e44df568e5261fca97a8d2965196da04875aafa",
-        "structures/alpo4_p63mc.edi": "16c901dbdf63d047326c25eb0846fdfc9ca869446a45c1656ff2482cb8580398",
-        "structures/latp.edi": "c8a48ebfe7c5fa11157117ea034ccf629ef8e1fa31263e8b63725edae833f7c0"
+        "structures/alpo4_p63mc.edi": "da927b1eb8cf02cf0a1eb8a458b635f9b6f3d8021466a085fdeb3b95a439f1dd",
+        "structures/latp.edi": "07395dccef8e1c6b634a1df6a5e816062e4b1410c823837c4ab03c2d368ad1bc"
       }
     },
     "docs/user/cli/pd-xray-cwl_lif_single/project": {
@@ -2784,7 +2784,7 @@
         "analysis/analysis.edi": "db6b3a6fb7b62313ff036e56efa6badd2f2d2953a0547ff5711048487cf799ab",
         "experiments/wish_5_6.edi": "5d249c3fae7e4d4692ae68f9395343b202a5b5e429b8ace13e3baa702eb50af1",
         "project.edi": "654a0c59c2bbf6686b404f01dec7d7a24778e0bb46bd81815a51fe88556a5533",
-        "structures/ncaf.edi": "da93cf66a299a5a07e6f671651c8248ec72988d78235fe862d17bb9f52607c8d"
+        "structures/ncaf.edi": "6ed5f46f72626547b0580664ced24291c26fe4be4394617926eee0202e8fc5ec"
       }
     },
     "tests/fixtures/c09_t6_ncaf_5bank_absorption/expected/desired_writer/no_code_type_none": {
@@ -2798,7 +2798,7 @@
         "analysis/analysis.edi": "db6b3a6fb7b62313ff036e56efa6badd2f2d2953a0547ff5711048487cf799ab",
         "experiments/wish_5_6.edi": "da072cb00c083ae35aba2b91c2714c35fb0e798dc1eb879bcbff1222a1215bb5",
         "project.edi": "654a0c59c2bbf6686b404f01dec7d7a24778e0bb46bd81815a51fe88556a5533",
-        "structures/ncaf.edi": "2a02ab5d840351e109bed3b3d26e08c7762ead12ddcc2842dd3fb4cfcfcf57bf"
+        "structures/ncaf.edi": "c81a4485984d99ad1924f2dce140da16836bb2a67db9bf0b6f76c895b4cf3b6f"
       }
     },
     "tests/fixtures/c09_t6_ncaf_5bank_absorption/expected/desired_writer/type_none": {
@@ -2812,7 +2812,7 @@
         "analysis/analysis.edi": "db6b3a6fb7b62313ff036e56efa6badd2f2d2953a0547ff5711048487cf799ab",
         "experiments/wish_5_6.edi": "5d249c3fae7e4d4692ae68f9395343b202a5b5e429b8ace13e3baa702eb50af1",
         "project.edi": "654a0c59c2bbf6686b404f01dec7d7a24778e0bb46bd81815a51fe88556a5533",
-        "structures/ncaf.edi": "da93cf66a299a5a07e6f671651c8248ec72988d78235fe862d17bb9f52607c8d"
+        "structures/ncaf.edi": "6ed5f46f72626547b0580664ced24291c26fe4be4394617926eee0202e8fc5ec"
       }
     },
     "tests/fixtures/c09_t6_ncaf_5bank_absorption/key_absent_project": {
@@ -2826,7 +2826,7 @@
         "analysis/analysis.edi": "db6b3a6fb7b62313ff036e56efa6badd2f2d2953a0547ff5711048487cf799ab",
         "experiments/wish_5_6.edi": "5d249c3fae7e4d4692ae68f9395343b202a5b5e429b8ace13e3baa702eb50af1",
         "project.edi": "654a0c59c2bbf6686b404f01dec7d7a24778e0bb46bd81815a51fe88556a5533",
-        "structures/ncaf.edi": "da93cf66a299a5a07e6f671651c8248ec72988d78235fe862d17bb9f52607c8d"
+        "structures/ncaf.edi": "6ed5f46f72626547b0580664ced24291c26fe4be4394617926eee0202e8fc5ec"
       }
     },
     "tests/fixtures/c09_t6_ncaf_5bank_absorption/type_none_project": {
@@ -2840,7 +2840,7 @@
         "analysis/analysis.edi": "db6b3a6fb7b62313ff036e56efa6badd2f2d2953a0547ff5711048487cf799ab",
         "experiments/wish_5_6.edi": "5d249c3fae7e4d4692ae68f9395343b202a5b5e429b8ace13e3baa702eb50af1",
         "project.edi": "654a0c59c2bbf6686b404f01dec7d7a24778e0bb46bd81815a51fe88556a5533",
-        "structures/ncaf.edi": "da93cf66a299a5a07e6f671651c8248ec72988d78235fe862d17bb9f52607c8d"
+        "structures/ncaf.edi": "6ed5f46f72626547b0580664ced24291c26fe4be4394617926eee0202e8fc5ec"
       }
     },
     "tests/fixtures/c34_t28_baseline/freshness-input": {
@@ -3512,7 +3512,7 @@
         "experiments/wish_4_7.edi": "3f25907c633a78aa6bc8f621c143bc4df05d6858462ff10957e44fef39834171",
         "experiments/wish_5_6.edi": "9339034018cb05e54264fea56704315606dd5efee47f95b2c3d9d7a9deef6744",
         "project.edi": "f4183fe2b4becf08ec69d7959b3f928eec1f431902daa265db78303f27eede00",
-        "structures/ncaf.edi": "6a672f31d4c94181235650eb94dc92c4c4c9c0d3a6b7c3fd0c9bc598ba2459aa"
+        "structures/ncaf.edi": "7c3934ea50c86074199e24dbff5fd1e168cefcb5806a16de75379afd9a254f9d"
       },
       "iucr_99": {
         "analysis/analysis.edi": "b7190a6d7d339b9b58380c1bb8c14f0e5660c93ec9b4e233530819071e891682",
@@ -3522,7 +3522,7 @@
         "experiments/wish_4_7.edi": "daf64d454cd40452d228df87cb6266f9a7e544210e8304a4da939d5e0572d8f8",
         "experiments/wish_5_6.edi": "e0c16e21569f7008b649ddc99019772866a6a200545e2029c51350b7d074f45b",
         "project.edi": "990ff29bb3d572b0373839d3f58935946867a4414262f351868d84721249f059",
-        "structures/ncaf.edi": "f7e1d7d8c1c9370d81705d3a84b06c72bc4689a7ad92d146f8ac23512635a8d6"
+        "structures/ncaf.edi": "1d6220d4fff7ae20001bee2efc10c5f85ac8cbc825c753190d5f3c7678a2bae4"
       }
     },
     "tests/fixtures/fit_tables/one": {
@@ -3530,13 +3530,13 @@
         "analysis/analysis.edi": "23ea08623650011931fb36e629c5fa7355e38947f43d8bacdfba57dab07af120",
         "experiments/wish_1_10.edi": "82fe196006da9875a086d1e97a59dffc4004795172214e74a6cd84ee8752cd0a",
         "project.edi": "f4183fe2b4becf08ec69d7959b3f928eec1f431902daa265db78303f27eede00",
-        "structures/ncaf.edi": "6a672f31d4c94181235650eb94dc92c4c4c9c0d3a6b7c3fd0c9bc598ba2459aa"
+        "structures/ncaf.edi": "7c3934ea50c86074199e24dbff5fd1e168cefcb5806a16de75379afd9a254f9d"
       },
       "iucr_99": {
         "analysis/analysis.edi": "23ea08623650011931fb36e629c5fa7355e38947f43d8bacdfba57dab07af120",
         "experiments/wish_1_10.edi": "32832d0b3b3c72189033daa5553142da3a4882816fef93d934bbdbe83a6608f7",
         "project.edi": "990ff29bb3d572b0373839d3f58935946867a4414262f351868d84721249f059",
-        "structures/ncaf.edi": "f7e1d7d8c1c9370d81705d3a84b06c72bc4689a7ad92d146f8ac23512635a8d6"
+        "structures/ncaf.edi": "1d6220d4fff7ae20001bee2efc10c5f85ac8cbc825c753190d5f3c7678a2bae4"
       }
     },
     "tests/fixtures/legacy_project_load/chebyshev": {
@@ -4120,7 +4120,7 @@
         "metadata-inputs.json": "c18e4f72a76cc4687fb2e36ec874693151a7f76fca9329498743669565d1bbe5",
         "metadata-inputs.zip": "9b92e5d8d7762e56d7b2523ad97560c7fa4d3fa259fc905cb572b5c98c3d346e",
         "metadata_bytes.py": "9afdb46a130cf835eaed3d3b143b81536ee8d58e36b70e2bb93893570d6622cb",
-        "notices.json": "4e735528b95eb2520fcb6d1e77884f9043d1174ad0d3a64110f2969651651aa1",
+        "notices.json": "d5b8770dd019034fc1f1f3ad050f97320cc2739ab8ae82a30639b783f80923e4",
         "project.edi": "447d3b5315dc96f85ebb6a28db5c056d2e2c4cbd503e003af7bbc0d608242283",
         "regression-inputs.json": "460131cd2ab663e8908dfb05ab842d6c82ea076b3db34f42793d58870dce0a41",
         "regression-inputs.zip": "55741b49e2fe4c2adb064e5141a54425150c3031430d2498198e8dbc847e9d2c",
@@ -4147,7 +4147,7 @@
         "metadata-inputs.json": "c18e4f72a76cc4687fb2e36ec874693151a7f76fca9329498743669565d1bbe5",
         "metadata-inputs.zip": "9b92e5d8d7762e56d7b2523ad97560c7fa4d3fa259fc905cb572b5c98c3d346e",
         "metadata_bytes.py": "9afdb46a130cf835eaed3d3b143b81536ee8d58e36b70e2bb93893570d6622cb",
-        "notices.json": "4e735528b95eb2520fcb6d1e77884f9043d1174ad0d3a64110f2969651651aa1",
+        "notices.json": "d5b8770dd019034fc1f1f3ad050f97320cc2739ab8ae82a30639b783f80923e4",
         "project.edi": "7178b1548db0ff5a8d5b146b45acb7522a36a1b139170fc047ada271c2f2d86f",
         "regression-inputs.json": "460131cd2ab663e8908dfb05ab842d6c82ea076b3db34f42793d58870dce0a41",
         "regression-inputs.zip": "55741b49e2fe4c2adb064e5141a54425150c3031430d2498198e8dbc847e9d2c",

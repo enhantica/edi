@@ -50,6 +50,11 @@ std::string share_refusal(const Project& project, const Parameter& parameter);
 /// flag is left as it is. Refuses (std::invalid_argument) a dependent and a parameter the project does not name.
 void set_parametric_shared(Project& project, Parameter& parameter, bool shared);
 
+/// ADR-0116: shares every parameter of `parameters` in one action. The whole action is checked before anything changes
+/// (edi ADR-0126): each parameter's entry rules, and every value a new group writes to its copies, together. A refusal
+/// throws std::invalid_argument and nothing has changed. Returns the copies new groups take their value from, in order.
+std::vector<Parameter*> share_parameters(Project& project, const std::vector<Parameter*>& parameters);
+
 /// ADR-0116: the parameters sharing one value with `parameter`: in a joint fit (no scan declared) the same path in every
 /// experiment, when shared; otherwise the parameter alone.
 std::vector<Parameter*> shared_group(Project& project, Parameter& parameter);
@@ -61,8 +66,12 @@ const Parameter* shared_leader(const Project& project, const Parameter& paramete
 /// ADR-0116: one free flag per shared group: sets it on every member. Returns false when a member is a dependent.
 bool set_group_free(Project& project, Parameter& parameter, bool free);
 
-/// ADR-0116: one value per shared group: writes it to every member, each under its range.
+/// ADR-0116: one value per shared group: writes it to every member through write_values.
 void set_group_value(Project& project, Parameter& parameter, double value);
+
+/// The app's value writer (edi ADR-0126): checks every write together (value_write_refusal), then assigns each under
+/// its range (assign_value, which marks it supplied). A refusal throws before the first write.
+void write_values(Project& project, const std::vector<std::pair<Parameter*, double>>& writes);
 
 /// ADR-0089 point 1: the experiment parameters an enabled equality constraint ties across experiments (`<member alias> =
 /// <leader alias>`, both aliases naming the same path, as "Same for all experiments" writes them), each once: its path

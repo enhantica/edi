@@ -1,0 +1,126 @@
+{
+  "pages": [
+    {
+      "page": "project",
+      "steps": [
+        {
+          "title": "Start on the Project page",
+          "text": "This lesson follows **2.1. Build a structure by hand** and **2.2. Load from CIF and check it against the hand-built model**. Click **Start** to begin on the Project page.",
+          "page": "home",
+          "target": "home.start",
+          "check": "page:project"
+        },
+        {
+          "title": "Search the examples",
+          "text": "In **Examples** on the Project page, replace any text in the search with **pd-neut-cwl_cosio-d20**.",
+          "page": "project",
+          "target": "examples.search",
+          "check": "examples-search:pd-neut-cwl_cosio-d20"
+        },
+        {
+          "title": "Open the Co₂SiO₄ example",
+          "text": "Click **Co₂SiO₄ [Pnma] · D20 @ ILL** to open it: the olivine Co₂SiO₄ with its D20 pattern, ready to fit.",
+          "page": "project",
+          "target": "examples.open.pd-neut-cwl_cosio-d20",
+          "check": "example:pd-neut-cwl_cosio-d20"
+        },
+        {
+          "title": "Open the Structure page",
+          "text": "Open the **Structure** page.",
+          "page": "project",
+          "target": "appBar.tab.structure",
+          "check": "page:structure"
+        },
+        {
+          "title": "Find an editable coordinate",
+          "text": "In **Atom sites**, the **x** of **O1** can be edited: nothing in the symmetry fixes it. Whether a fit may change it is a separate setting, its **Free** box on the Analysis page.",
+          "page": "structure",
+          "target": "atomSite.fractX.3",
+          "tab": "basic"
+        },
+        {
+          "title": "Find a coordinate held by symmetry",
+          "text": "The **y** of **O1** reads 0.25 and cannot be edited. O1 sits on Wyckoff position c, the **WP** column. A Wyckoff position is a set of places in the cell that the symmetry repeats onto each other, named by a letter. The places of c lie on mirror planes, which hold y at 0.25.",
+          "page": "structure",
+          "target": "atomSite.fractY.3",
+          "tab": "basic"
+        },
+        {
+          "title": "Read the oxygen occupancies",
+          "text": "The **Occ** column gives each site's occupancy. O1, O2 and O3 all start at 1, full sites.",
+          "page": "structure",
+          "target": "atomSite.occupancy.3",
+          "reads": [
+            "atomSite.occupancy.4",
+            "atomSite.occupancy.5",
+            "atomSite.label.3",
+            "atomSite.label.4",
+            "atomSite.label.5"
+          ],
+          "tab": "basic"
+        },
+        {
+          "title": "Compare with a shared site",
+          "text": "A site that two elements share has two rows on one position, each with part of the occupancy. In the LBCO example of lessons 1.2 and 2.1, La and Ba both sit on Wyckoff position a at 0, 0, 0 with **Occ** 0.5 each: together they fill the site. Co₂SiO₄ has no shared site, so it stays open for the fit.",
+          "page": "structure",
+          "target": ""
+        },
+        {
+          "title": "Open the Analysis page",
+          "text": "Open the **Analysis** page. Before the fit, check what it may change.",
+          "page": "structure",
+          "target": "appBar.tab.analysis",
+          "check": "page:analysis"
+        },
+        {
+          "title": "Find the free O1 parameters",
+          "text": "The list shows each parameter once, with **Free** ticked when the fit may change it. The **x**, **z** and **Occ** of O1 are free. O1 has no **y** row: the mirror plane holds y at 0.25, so the fit cannot change it.",
+          "page": "analysis",
+          "target": "parameters.free@structure.atom_sites.O1.occupancy",
+          "tab": "basic"
+        },
+        {
+          "title": "Find the fixed occupancies",
+          "text": "**Occ** of Co1, Co2 and Si is not free: it stays at 1. If every occupancy were free, the occupancies and the scale could change together and the fit could not tell them apart. Full cation sites give the scale a reference, so the fit can test the oxygen sites for vacancies.",
+          "page": "analysis",
+          "target": "parameters.free@structure.atom_sites.Co1.occupancy",
+          "tab": "basic"
+        },
+        {
+          "title": "Run the fit",
+          "text": "Press **Fit** in the status bar.",
+          "page": "analysis",
+          "target": "statusBar.fit.button",
+          "check": "fit-done"
+        },
+        {
+          "title": "Read the fit result",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** reads **4.45**, down from 464.20 before the fit. Reduced χ² compares the misfit with the measurement uncertainties; a value near 1 means they agree. Here 4.45 means the model still misses features larger than the noise; the residual under the pattern shows where.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the fit results",
+          "text": "Close the results with **OK** in the dialog.",
+          "page": "analysis",
+          "target": "fit.results.ok",
+          "check": "results-closed"
+        },
+        {
+          "title": "Open the Structure page",
+          "text": "Open the **Structure** page.",
+          "page": "analysis",
+          "target": "appBar.tab.structure",
+          "check": "page:structure"
+        },
+        {
+          "title": "Compare the oxygen occupancies",
+          "text": "The **Occ** of O1, O2 and O3 now reads 0.916, 0.959 and 0.954, each a little below the starting 1. The **y** of O1 and O2 still reads 0.25: the symmetry holds it during the fit. Next: lesson **2.4. Displacement parameters** in **Home › Tutorials**.",
+          "page": "structure",
+          "target": "atomSite.occupancy.3",
+          "tab": "basic"
+        }
+      ]
+    }
+  ]
+}

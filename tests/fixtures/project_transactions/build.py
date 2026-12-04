@@ -92,7 +92,8 @@ def observe_fallible_core(prefix, output, core_observed, probe_defined):
                 role = ''
                 if spelling == 'load_project' and '15ProjectLoadModeE' in symbol:
                     signature = run([str(prefix / 'bin/llvm-cxxfilt'), symbol]).strip()
-                    callback = signature.partition('std::function<void (')[2]
+                    # libc++ demangles with an inline namespace between std and function.
+                    callback = signature.partition('function<void (')[2]
                     role = '_sourced_mode' if ' const&, ' in callback else '_mode'
                 alias = (
                     ('_' if sys.platform == 'darwin' else '')
@@ -146,7 +147,8 @@ def observe_fallible_core(prefix, output, core_observed, probe_defined):
 
 def observe_file_writes(prefix, observed, observer):
     """Bind each Qt call to the actual relocation made by its compiled typed delegate."""
-    undefined = run([str(prefix / 'bin/llvm-nm'), '--undefined-only', str(observed)])
+    # With --undefined-only, llvm-nm omits the U marker from Mach-O output.
+    symbols = run([str(prefix / 'bin/llvm-nm'), str(observed)])
     actual = set()
     for scope, name in [
         ('QFile', 'open'),
@@ -155,7 +157,7 @@ def observe_file_writes(prefix, observed, observer):
         ('QFile', 'rename'),
         ('QDir', 'rename'),
     ]:
-        actual.update(global_function_symbols(undefined, scope, name, kind='U'))
+        actual.update(global_function_symbols(symbols, scope, name, kind='U'))
     names = {}
     for scope, method, receiver in [
         ('QFile', 'open', 'operation_file_open'),
@@ -189,10 +191,18 @@ def observe_file_writes(prefix, observed, observer):
     if not actual or set(names) != actual:
         missing = sorted(actual - set(names))
         extra = sorted(set(names) - actual)
+        # When nothing matched, show the file-call imports as this platform's nm spells them.
+        seen = sorted({
+            line.strip()
+            for line in symbols.splitlines()
+            if line.split()[-2:-1] == ['U']
+            and any(word in line for word in ('5QFile', '9QIODevice', '4QDir6rename'))
+        })[:20]
         raise RuntimeError(
             'Every app file-call overload requires a complete typed observer; '
             f'imported without one: {missing or "none"}; '
-            f'observer without an import: {extra or "none"}'
+            f'observer without an import: {extra or "none"}; '
+            f'nm lines naming QFile, QIODevice or QDir::rename: {seen or "none"}'
         )
     subprocess.run(
         [
@@ -203,6 +213,18 @@ def observe_file_writes(prefix, observed, observer):
         check=True,
     )
     return names
+
+
+def filesystem_calls(trace, method):
+    """Calls to std::filesystem `method`: the plain name, the exported __ name or its inline."""
+    return set(
+        re.findall(
+            r'_+ZN[A-Za-z0-9_]*filesystem[A-Za-z0-9_]*'
+            f'(?:{len(method)}{method}|{len(method) + 2}__{method})'
+            r'(?:B\d+[a-z0-9]+)?E[A-Za-z0-9_]+',
+            trace,
+        )
+    )
 
 
 def observe_publication_files(prefix, command, output, observer, native):
@@ -221,17 +243,23 @@ def observe_publication_files(prefix, command, output, observer, native):
             '--disassemble-symbols=' + alias,
             str(observer),
         ])
-        typed = set(
-            re.findall(
-                r'_+ZN[A-Za-z0-9_]*filesystem[A-Za-z0-9_]*'
-                + str(len(method))
-                + method
-                + r'E[A-Za-z0-9_]+',
-                trace,
-            )
-        )
+        typed = filesystem_calls(trace, method)
+        tagged = {symbol for symbol in typed if re.search(r'B\d+[a-z0-9]+E', symbol)}
+        if len(typed) == 1 and tagged:
+            # libc++ (macOS) inlines the call into a hidden wrapper; follow it to the exported one.
+            inner = run([
+                str(prefix / 'bin/llvm-objdump'),
+                '-dr',
+                '--disassemble-symbols=' + next(iter(tagged)),
+                str(observer),
+            ])
+            typed = {s for s in filesystem_calls(inner, method) if f'__{method}E' in s}
         if len(typed) != 1:
-            raise RuntimeError('Every filesystem observer has exactly its compiler-typed delegate')
+            seen = sorted(set(re.findall(r'_+ZN[A-Za-z0-9_]*filesystem[A-Za-z0-9_]*', trace)))
+            raise RuntimeError(
+                'Every filesystem observer has exactly its compiler-typed delegate: '
+                f'{alias} calls {seen}'
+            )
         names[next(iter(typed))] = alias
     actual = set()
     originals = {}
@@ -248,7 +276,8 @@ def observe_publication_files(prefix, command, output, observer, native):
         used = set(
             re.findall(
                 r'_+ZN[A-Za-z0-9_]*filesystem[A-Za-z0-9_]*'
-                r'(?:4copy|9copy_file|6rename|16create_hard_link)E[A-Za-z0-9_]+',
+                r'(?:4copy|9copy_file|6rename|16create_hard_link'
+                r'|6__copy|11__copy_file|8__rename|18__create_hard_link)E[A-Za-z0-9_]+',
                 undefined,
             )
         )

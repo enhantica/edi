@@ -1,0 +1,409 @@
+id: '4.2'
+section: 4
+title: Your first single-crystal fit
+summary: Fit a single crystal and read its intensity statistics
+level: Intermediate
+purpose:
+- refinement
+tags:
+  fittingMode:
+  - single
+  sampleForm:
+  - single crystal
+  probe:
+  - neutron
+  beamMode:
+  - constant wavelength
+  structure:
+  - crystal
+minutes: 20
+prerequisites:
+- '4.1'
+- '2.4'
+before: Load reflections (4.1) and read anisotropic ADPs (2.4).
+interfaces:
+- app
+- python
+- cli
+interfaces_note: App, Python and CLI. Use the Python package for `python -m edi` commands. Read saved tables or text for graphical
+  views in CLI.
+learn:
+- Fit scale, an independent coordinate, ADPs and extinction.
+- Read intensity-based fit statistics.
+start:
+  note: Open a fresh HEiDi example with all 220 reflections available to the fit. The exclusions from lesson 4.1 stay in that
+    exercise. Fix every parameter, then free them again in four stages.
+  cases:
+  - case: sc-neut-cwl_tb2ti2o7-heidi
+    files:
+    - analysis/analysis.edi
+    - experiments/heidi.edi
+    - project.edi
+    - structures/tb2ti2o7.edi
+steps:
+- id: step-01
+  action: Open the HEiDi fit start and fix every parameter.
+  interfaces:
+  - app
+  - python
+  - cli
+  page: project
+  app:
+  - platform:light
+  - theme:light
+  - home.start
+  - sideBar.tab.basic
+  - reveal:group.examples
+  - expand:group.examples
+  - reveal:examples.search
+  - fill:examples.search=sc-neut-cwl_tb2ti2o7-heidi
+  - reveal:examples.open.sc-neut-cwl_tb2ti2o7-heidi
+  - examples.open.sc-neut-cwl_tb2ti2o7-heidi
+  python: "path = edi.download_data('sc-neut-cwl_tb2ti2o7-heidi', destination='data')\nproject = edi.Project.load(path)\n\
+    structure = project.structures['tb2ti2o7']\nexperiment = project.experiments['heidi']\n# The lesson frees the parameters\
+    \ itself, stage by stage.\nfor parameter in project.free_parameters:\n    parameter.free = False\nprint(len(project.free_parameters),\
+    \ 'free parameters')"
+  cli: '# In a new empty folder, as in lesson 1.1.
+
+    python -m edi download-data sc-neut-cwl_tb2ti2o7-heidi -d downloads && mv downloads/*/sc-neut-cwl_tb2ti2o7-heidi tb
+
+    # Fix every parameter: drop the brackets after each free value
+
+    perl -pi -e ''s/\([0-9]*\)//g'' tb/structures/tb2ti2o7.edi tb/experiments/heidi.edi
+
+    grep -E ''[0-9]\('' tb/structures/tb2ti2o7.edi tb/experiments/heidi.edi || echo ''no free parameters''
+
+    '
+  callouts:
+  - title: Begin on the Project page
+    text: This lesson follows lessons 4.1 and 2.4. Click **Start** to begin on the Project page.
+    page: home
+    target: home.start
+    check: page:project
+  - title: Search the examples
+    text: In **Examples** on the Project page, replace any text in the search with **sc-neut-cwl_tb2ti2o7-heidi**.
+    page: project
+    target: examples.search
+    check: examples-search:sc-neut-cwl_tb2ti2o7-heidi
+  - title: Open the HEiDi fitting example
+    text: Click **Tb₂Ti₂O₇ [Fd-3m] · HEiDi @ MLZ (FRM II)** (the **Fitting** one). This copy uses all 220 reflections. The
+      exclusions from lesson 4.1 stay in that exercise.
+    page: project
+    target: examples.open.sc-neut-cwl_tb2ti2o7-heidi
+    check: example:sc-neut-cwl_tb2ti2o7-heidi
+  - title: Open the Analysis page
+    text: Open the **Analysis** page.
+    page: project
+    target: appBar.tab.analysis
+    check: page:analysis
+  - title: Open the Free column menu
+    text: 'The example comes with its parameters already free. This lesson fits in four stages, each adding to the one before,
+      so it starts from nothing free. Click the **Free** column header of the **Parameters** table: it opens a menu.'
+    page: analysis
+    target: parameters.freeHeader
+    check: free-menu
+    tab: basic
+  - title: Fix every parameter
+    text: 'Choose **Fixed · all**: the status bar now counts 0 free parameters.'
+    page: analysis
+    target: parameters.freeHeader.fixed
+    check: free-choice:fixed:All categories
+    tab: basic
+  explain: 'The example comes with 12 parameters free. The lesson frees them again in four stages, each adding to the one
+    before: 1, 2, 10 and then 12 free parameters. This copy starts with all 220 reflections available to the fit.'
+- id: step-02
+  action: Free the scale.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: experiment.linked_structures['tb2ti2o7'].scale.free = True
+  cli: '# Free the scale of the linked structure
+
+    perl -pi -e ''s/^tb2ti2o7 4$/tb2ti2o7 4()/'' tb/experiments/heidi.edi
+
+    grep ''^tb2ti2o7 '' tb/experiments/heidi.edi
+
+    '
+  callouts:
+  - title: Show the Linked structures parameters
+    text: Choose **Linked structures** as the category filter above the **Parameters** table.
+    page: analysis
+    target: parameters.category
+    check: pick:parameters.category=Linked structures
+    tab: basic
+  - title: Free the scale
+    text: Tick **Free** for **tb2ti2o7 Scale**.
+    page: analysis
+    target: parameters.free@experiment.linked_structures.tb2ti2o7.scale
+    check: tick:experiment.linked_structures.tb2ti2o7.scale
+    tab: basic
+  explain: 'This is 1 free parameter: the scale of `tb2ti2o7`.'
+- id: step-03
+  action: Fit the scale stage.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: 'project.analysis.fit()
+
+    # The results show in a notebook front end that renders HTML, such as JupyterLab or VS Code.
+
+    # Its charts load their libraries from the web, so they need an internet connection.
+
+    project.display.fit.results()'
+  cli: 'python -m edi fit tb
+
+    '
+  callouts:
+  - title: Run the fit
+    text: Press **Fit** in the status bar.
+    page: analysis
+    target: statusBar.fit.button
+    check: fit-done
+  - title: Read the fit results
+    text: The fit results open. Find **Success** in **Overall status** and the reduced χ², about 58.90 (it was 75.58 before
+      this fit). Then close the results with **OK** in the dialog.
+    page: analysis
+    target: fit.results.list
+    check: results-closed
+  explain: The reduced χ² drops from 75.58 to 58.90.
+- id: step-04
+  action: Free the x coordinate of O1.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: structure.atom_sites['O1'].fract_x.free = True
+  cli: '# Free x of O1
+
+    perl -pi -e ''s/^O1 O 0.33 /O1 O 0.33() /'' tb/structures/tb2ti2o7.edi
+
+    grep ''^O1 O '' tb/structures/tb2ti2o7.edi
+
+    '
+  callouts:
+  - title: Show the Atomic coordinates parameters
+    text: Choose **Atomic coordinates** as the category filter above the **Parameters** table.
+    page: analysis
+    target: parameters.category
+    check: pick:parameters.category=Atomic coordinates
+    tab: basic
+  - title: Free x of O1
+    text: Tick **Free** for **O1 x**.
+    page: analysis
+    target: parameters.free@structure.atom_sites.O1.fract_x
+    check: tick:structure.atom_sites.O1.fract_x
+    tab: basic
+  explain: O1 sits at x, 1/8, 1/8 in Fd-3m, and every other atom sits on a fixed position, so x of O1 is the only coordinate
+    to fit. This makes 2 free parameters.
+- id: step-05
+  action: Fit the coordinate stage.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: 'project.analysis.fit()
+
+    project.display.fit.results()'
+  cli: 'python -m edi fit tb
+
+    '
+  callouts:
+  - title: Run the fit
+    text: Press **Fit** in the status bar.
+    page: analysis
+    target: statusBar.fit.button
+    check: fit-done
+  - title: Read the fit results
+    text: The fit results open. Find **Success** in **Overall status** and the reduced χ², about 33.42 (58.90 after the scale
+      stage). Then close the results with **OK** in the dialog.
+    page: analysis
+    target: fit.results.list
+    check: results-closed
+  explain: 'The fit starts at 59.17, not 58.90: the reduced χ² divides χ² by the reflections minus the free parameters, and
+    there is one more free parameter now. It ends at 33.42.'
+- id: step-06
+  action: Free every displacement component the site symmetry allows.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: "for tensor in structure.atom_site_aniso:\n    for component in (\n        tensor.adp_11,\n        tensor.adp_22,\n\
+    \        tensor.adp_33,\n        tensor.adp_12,\n        tensor.adp_13,\n        tensor.adp_23,\n    ):\n        component.free\
+    \ = not component.symmetry_constrained"
+  cli: "# Free every U component the site symmetry allows: U11 and U12 of Tb and Ti, U11, U22 and U23 of O1, U11 of O2\nperl\
+    \ -pi -e 's/^Tb 0.0026 0.0026 0.0026 0 0 0$/Tb 0.0026() 0.0026 0.0026 0() 0 0/;' \\\n  -e 's/^Ti 0.0026 0.0026 0.0026\
+    \ 0 0 0$/Ti 0.0026() 0.0026 0.0026 0() 0 0/;' \\\n  -e 's/^O1 0.0026 0.0026 0.0026 0 0 0$/O1 0.0026() 0.0026() 0.0026\
+    \ 0 0 0()/;' \\\n  -e 's/^O2 0.0026 0.0026 0.0026 0 0 0$/O2 0.0026() 0.0026 0.0026 0 0 0/' tb/structures/tb2ti2o7.edi\n\
+    grep -A 4 '^_atom_site_aniso.adp_23' tb/structures/tb2ti2o7.edi\n"
+  callouts:
+  - title: Show the Atomic displacement parameters
+    text: Choose **Atomic displacement** as the category filter above the **Parameters** table.
+    page: analysis
+    target: parameters.category
+    check: pick:parameters.category=Atomic displacement
+    tab: basic
+  - title: Open the Free column menu
+    text: 'Click the **Free** column header of the **Parameters** table: it opens a menu.'
+    page: analysis
+    target: parameters.freeHeader
+    check: free-menu
+    tab: basic
+  - title: Free every displacement component
+    text: 'Choose **Free · all**: all 8 rows of the **Atomic displacement** category become free, the U components of Tb,
+      Ti, O1 and O2, which describe how far each atom vibrates about its position. Every **Free** box in the table is now
+      ticked.'
+    page: analysis
+    target: parameters.freeHeader.free
+    check: free-choice:free:Atomic displacement
+    tab: basic
+  explain: 'These are 8 U components: U11 and U12 of Tb and Ti, U11, U22 and U23 of O1, and U11 of O2. This makes 10 free
+    parameters.'
+- id: step-07
+  action: Fit the displacement stage.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: 'project.analysis.fit()
+
+    project.display.fit.results()'
+  cli: 'python -m edi fit tb
+
+    '
+  callouts:
+  - title: Run the fit
+    text: Press **Fit** in the status bar.
+    page: analysis
+    target: statusBar.fit.button
+    check: fit-done
+  - title: Read the fit results
+    text: The fit results open. Find **Success** in **Overall status** and the reduced χ², about 5.93 (33.42 after the coordinate
+      stage). Then close the results with **OK** in the dialog.
+    page: analysis
+    target: fit.results.list
+    check: results-closed
+  explain: The fit starts at 34.69 and ends at 5.93.
+- id: step-08
+  action: Free the extinction domain radius and mosaic spread.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: 'experiment.extinction.domain_radius.free = True
+
+    experiment.extinction.mosaic_spread.free = True
+
+    print(''Extinction model:'', experiment.extinction.type)'
+  cli: "# Free the domain radius and the mosaic spread\nperl -pi -e 's/^_extinction.domain_radius 25$/_extinction.domain_radius\
+    \ 25()/;' \\\n  -e 's/^_extinction.mosaic_spread 0$/_extinction.mosaic_spread 0()/' tb/experiments/heidi.edi\ngrep _extinction\
+    \ tb/experiments/heidi.edi\n"
+  callouts:
+  - title: Show the Extinction parameters
+    text: Choose **Extinction** as the category filter above the **Parameters** table.
+    page: analysis
+    target: parameters.category
+    check: pick:parameters.category=Extinction
+    tab: basic
+  - title: Free the domain radius
+    text: Tick **Free** for **Domain radius**. Extinction weakens the strongest reflections in a large crystal; its domain
+      radius and mosaic spread describe the crystal's blocks and how they are tilted.
+    page: analysis
+    target: parameters.free@experiment.extinction.domain_radius
+    check: tick:experiment.extinction.domain_radius
+    tab: basic
+  - title: Free the mosaic spread
+    text: Tick **Free** for **Mosaic spread**.
+    page: analysis
+    target: parameters.free@experiment.extinction.mosaic_spread
+    check: tick:experiment.extinction.mosaic_spread
+    tab: basic
+  explain: '`_extinction.domain_radius` is in μm and `_extinction.mosaic_spread` in rad⁻¹. The extinction model stays `becker-coppens-mixed`,
+    isotropic Becker-Coppens mixed. This makes 12 free parameters.'
+- id: step-09
+  action: Fit the extinction stage.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: |-
+    result = project.analysis.fit()
+    project.display.fit.results()
+    print(f"{len(result.values)} free parameters, reduced χ² {result.reduced_chi_square:.2f}, "
+          f"wR(F²) {result.rwp:.2%}")
+  cli: 'python -m edi fit tb
+
+    '
+  callouts:
+  - title: Run the fit
+    text: Press **Fit** in the status bar.
+    page: analysis
+    target: statusBar.fit.button
+    check: fit-done
+  - title: Read the fit results
+    text: The fit results open. Find **Success** in **Overall status** and the reduced χ², about 1.33 (5.93 after the displacement
+      stage). Then close the results with **OK** in the dialog.
+    page: analysis
+    target: fit.results.list
+    check: results-closed
+  explain: 'The fit starts at 5.98 and converges after 3 iterations: reduced χ² 1.33 and wR(F²) 2.88 %. The results table
+    also gives R(F²) 2.42 %.'
+- id: step-10
+  action: Inspect the misfit along Q and the agreement of measured and calculated F².
+  interfaces:
+  - app
+  - python
+  - cli
+  python: "import math\n\n# The Pattern view along Q is in the app only. The same reading here: the misfit of each\n# reflection,\
+    \ (F² meas − F² calc) / s.u., at its Q = 4π sinθ/λ, largest first\nreflections = experiment.refln\nrows = []\nfor row\
+    \ in range(len(reflections.index_h)):\n    misfit = (reflections.intensity_meas[row] - reflections.intensity_calc[row])\
+    \ / reflections.intensity_meas_su[row]\n    q = 4 * math.pi * reflections.sin_theta_over_lambda[row]\n    hkl = reflections.index_h[row],\
+    \ reflections.index_k[row], reflections.index_l[row]\n    measured = reflections.intensity_meas[row]\n    calculated =\
+    \ reflections.intensity_calc[row]\n    rows.append((abs(misfit), q, misfit, hkl, measured, calculated))\nprint('Q (1/Å)\
+    \  misfit  h k l  F² measured  F² calculated')\nfor _, q, misfit, hkl, measured, calculated in sorted(rows, reverse=True)[:5]:\n\
+    \    print(f'{q:7.2f} {misfit:7.2f}  ', *hkl, f'{measured:10.2f} {calculated:13.2f}')\n\n# The measured-against-calculated\
+    \ chart\nproject.display.pattern('heidi')"
+  cli: "# The Pattern view along Q is in the app only. The same reading from the saved reflections:\n# the misfit, (F² meas\
+    \ − F² calc) / s.u., at Q = 4π sinθ/λ, the five largest first\necho 'Q (1/Å)  misfit  h k l'\nawk '/^_refln.include_status/\
+    \ {on = 1; next} on && NF == 10 {\n       m = ($5 - $9) / $6; printf \"%6.2f %7.2f %7.2f   %s %s %s\\n\", (m < 0 ? -m\
+    \ : m), 4 * 3.14159265 * $8, m, $2, $3, $4 }' \\\n  tb/experiments/heidi.edi | sort -gr | awk 'NR <= 5 {print substr($0,\
+    \ 8)}'\n# Reduced chi-square, R(F²) and wR(F²) of the last fit, then the report with the measured-against-calculated chart\n\
+    grep -E '_fit_result.(reduced_chi_square|prof_r_factor|prof_wr_factor) ' tb/analysis/analysis.edi\npython -m edi report\
+    \ tb --offline --output tb-report.html\n"
+  callouts:
+  - title: Read the Pattern chart
+    text: 'The lower part of **Pattern** shows measured minus calculated F or F², as named by the y selector.
+      Find 2 2 0 near 1.75 Å⁻¹ with **x: Q**, or 0.139 Å⁻¹ with **x: sin θ/λ**. The notebook and command line
+      show that it has the largest difference when expressed in standard uncertainties.'
+    page: analysis
+    target: chart.view.main
+  - title: Open the Meas vs calc view
+    text: Open the **Meas vs calc** view.
+    page: analysis
+    target: mainArea.tab.measCalc
+    check: open:mainArea.tab.measCalc
+  - title: Read the overall agreement
+    text: 'Each point compares the measured and calculated quantity shown on both axes: F or F². This view shows the
+      agreement of all reflections at a glance: after the four stages the points lie close to the diagonal line, with reduced χ² about 1.33
+      and R(F²) about 2.4 %. Next: lesson 4.3, Time-of-flight single crystal, fits reflections measured at many wavelengths.'
+    page: analysis
+    target: singleCrystal.points
+  explain: 'The Pattern chart shows the misfit reflection by reflection along Q; Meas vs calc shows all reflections against
+    the diagonal at once. The app shows both charts. The notebook and the command line give the Pattern reading as a list
+    instead: the misfit of each reflection, (F² meas − F² calc) divided by its s.u., at its Q. The largest is 2 2 0 at Q 1.75
+    1/Å, about 8.6 s.u. above the calculated F²; the next four lie between 3 and 4.3 s.u. The **Meas vs calc** chart plots
+    calculated values horizontally and measured values vertically. Read F or F² in the App, and F² in the notebook and
+    command-line report. Points on the diagonal agree; after the four stages they lie close to it.
+    R(F²) is 2.42 % and wR(F²) 2.88 %. The command line prints them as fractions, 0.0242 and 0.0288,
+    and the report it writes holds the Meas vs calc chart.'
+results:
+- 'After the four stages: 12 free parameters, reduced χ² 1.33, R(F²) 2.42 % and wR(F²) 2.88 %.'
+- The extinction model is `becker-coppens-mixed`, with the domain radius and the mosaic spread fitted.
+- On the command line, `tb/analysis/analysis.edi` holds `_fit_result.reduced_chi_square`, `_fit_result.prof_r_factor` (0.0242)
+  and `_fit_result.prof_wr_factor` (0.0288); the report is `tb-report.html`.
+- Whole numbers, such as numbers of parameters, points and rows, match exactly. Fitted values and fit statistics match within
+  1 in the last digit shown.
+data:
+- Catalogue project `sc-neut-cwl_tb2ti2o7-heidi` → `projects/sc-neut-cwl_tb2ti2o7-heidi.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+next: '4.3'

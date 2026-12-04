@@ -334,9 +334,11 @@ std::optional<bool> DemoDriver::documentationAction(const QString& action) {
     if (action.startsWith("import-data:")) {
         auto* session = session_for(window_);
         const auto file = action.mid(12);
-        // The load reads off the GUI thread (edi ADR-0110): the step goes on once it has ended, as the user would.
+        // The load reads off the GUI thread (edi ADR-0110): the step goes on once it has ended, as the user would, or
+        // once the load's options popup is open (edi ADR-0126), which the next step answers (choose:OK).
         if (!session || !session->project() || !QFileInfo(file).isFile() ||
-            !wait_for_load(*session->project(), session->project()->loadData(0, QUrl::fromLocalFile(file)))) {
+            wait_for_load_question(*session->project(), session->project()->loadData(0, QUrl::fromLocalFile(file))) ==
+                LoadWait::refused) {
             fail("cannot load the tutorial measured data: " + file +
                  (session && session->project() ? ": " + session->project()->lastError() : QString()));
             return false;
@@ -351,8 +353,9 @@ std::optional<bool> DemoDriver::documentationAction(const QString& action) {
         QList<QUrl> files;
         for (const QString& name : folder.entryList(QDir::Files, QDir::Name)) files.append(QUrl::fromLocalFile(folder.filePath(name)));
         if (!session || !session->project() || session->project()->experimentModels().isEmpty() || files.size() < 2 ||
-            !wait_for_load(*session->project(), session->project()->loadDatasets(
-                                                    session->project()->experimentModels().front(), files, true, true))) {
+            wait_for_load_question(*session->project(), session->project()->loadDatasets(
+                                                            session->project()->experimentModels().front(), files, true, true)) ==
+                LoadWait::refused) {
             fail("cannot load the scan's files from " + folder.path() +
                  (session && session->project() ? ": " + session->project()->lastError() : QString()));
             return false;
@@ -493,7 +496,7 @@ bool DemoDriver::saveDocumentationFrame(const QString& path, QString* error) {
             return refuse("required annotation target is missing or ambiguous: " + target);
     }
     QJsonArray tabs;
-    for (const auto& name : {"basic", "extras", "text", "settings"}) {
+    for (const auto& name : {"basic", "extras", "info", "text", "tools", "settings"}) {
         auto* item = find(QString("sideBar.tab.") + name, false);
         if (item && on_screen(item))
             tabs.append(QJsonObject{{"id", QString("sideBar.tab.") + name}, {"label", item->property("text").toString()},

@@ -1,6 +1,6 @@
 [package]
 name = "edi-assistant-runtime"
-version = "0.162.1"
+version = "0.172.0"
 
 [package.build]
 backend = { name = "pixi-build-rattler-build", version = "==0.4.5", channels = ["https://conda.anaconda.org/conda-forge"] }

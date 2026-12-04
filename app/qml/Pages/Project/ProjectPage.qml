@@ -40,7 +40,8 @@ WorkflowPage {
     mainTabs: [
         IconTabButton {
             objectName: "mainArea.project.tab.description"
-            // The view's name, text only (edi ADR-0017 §2).
+            // The view's icon, as the page's in the app bar, and its name (ADR-0118).
+            fontIcon: "ed:project"
             text: qsTr("Project")
         }
     ]
@@ -88,6 +89,21 @@ WorkflowPage {
                     shownTier: "Extras"
                     textSource: page.project ? page.project.metadataText : null
                     admitted: categoryId !== "su_format" && categoryId !== "report"
+                }
+            }
+        }
+    }
+    // Info: what the program writes in `project.edi`, its times and location, to read (edi ADR-0118).
+    infoItem: Component {
+        EaComponents.SideBarColumn {
+            Repeater {
+                model: page.project ? page.project.categories : null
+                delegate: CategoryGroup {
+                    shownTier: "Info"
+                    textSource: page.project ? page.project.metadataText : null
+                    admitted: categoryId === "metadata"
+                    alsoShown: true
+                    programItemsOnly: true
                 }
             }
         }

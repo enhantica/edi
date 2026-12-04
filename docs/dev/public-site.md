@@ -15,10 +15,21 @@ treat them:
 
 The repository keeps the notebooks without outputs: a run notebook can pass GitHub's 100 MB file limit, and
 `pixi run notebook-outputs` (in CI's lint job) refuses a committed notebook with outputs. Strip a run notebook
-with `pixi run notebook-strip` before committing it. The Pages workflow (`.github/workflows/pages.yml`) and CI's
-docs job therefore run every notebook (`pixi run notebooks-run`) and then build with `--require-outputs`, so the
-published site never shows a tutorial without its results. `--require-outputs` and `--no-notebooks` exclude each
-other.
+with `pixi run notebook-strip` before committing it. The Pages workflow runs the notebooks with the release's Python extension, then builds with
+`--require-outputs`. The two options `--require-outputs` and `--no-notebooks` exclude each other.
+
+## Publishing a stable release
+
+The release workflow dispatches `pages.yml` at the published tag. A release published directly on GitHub starts
+the same workflow through the release event. The workflow renders the site's release notes and download links,
+checks the contributor docs with strict MkDocs, and updates edi-sites' `deploy-docs` branch through the
+`public-site` environment. It verifies the tag and commit served at <https://easydiffraction.org/docs-version.json>.
+
+To retry publication, dispatch `pages.yml` with `component=docs` at the latest stable release tag.
+
+For a release readiness check, run `python3 tools/ci/docs_release.py audit` with an authenticated
+GitHub CLI. It reads the latest stable tag and commit from GitHub and checks the public host once.
+A missing or mismatched version stamp returns a failure.
 
 On the development machine (2026-11-09, other jobs running alongside), the full build with every notebook run
 took 53 s and the quick build 36 s; the time saved is converting the notebooks and their report views, and grows

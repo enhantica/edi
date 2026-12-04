@@ -166,16 +166,26 @@ def test_declaration_defined_empty_sidebar_still_completes_with_its_rendered_not
 
 
 def test_a_data_bearing_view_cannot_claim_the_empty_sidebar_exception():
-    trace = content_trace()
-    for row in trace:
-        if row['event'] == 'content-publication' and row['kind'] == 'EvolutionChart':
-            row.update(mode='empty', count=0, reason='no-groups')
-        if row['event'] == 'render':
-            for item in row['contents']:
-                if item['kind'] == 'EvolutionChart':
-                    item.update(mode='empty', count=0, reason='no-groups')
-    with pytest.raises(AssertionError):
+    for root in ('analysis/main/evolution', 'structure/sidebar/info'):
+        trace = content_trace()
         tab_actions(trace, INVENTORY)
+        [published] = [
+            row for row in trace if row['event'] == 'content-publication' and row['root'] == root
+        ]
+        rendered = [
+            item
+            for frame in trace
+            if frame['event'] == 'render'
+            for item in frame['contents']
+            if item['root'] == root
+        ]
+        assert rendered and published['mode'] == 'data' and published['count'] > 0, (
+            'Each counterexample reaches a populated view and its consuming render'
+        )
+        for witness in [published, *rendered]:
+            witness.update(mode='empty', count=0, reason='no-groups')
+        with pytest.raises(AssertionError):
+            tab_actions(trace, INVENTORY)
 
 
 @pytest.mark.parametrize(

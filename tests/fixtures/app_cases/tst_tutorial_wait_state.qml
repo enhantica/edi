@@ -1,0 +1,361 @@
+// SPDX-License-Identifier: BSD-3-Clause
+import QtQuick
+import QtTest
+
+import edi.app
+
+TestCase {
+    name: "TutorialWaitState"
+    when: windowShown
+
+    property var window: null
+    property var panel: null
+
+    Component {
+        id: chooserMarker
+
+        Item {
+            objectName: "test.tutorialChooser"
+            width: 18
+            height: 18
+        }
+    }
+
+    Component {
+        id: narrowToolbar
+
+        ToolbarLines {
+            objectName: "test.chartToolbar"
+            x: 8
+            y: 180
+            width: 65
+            sharesSelectorRow: false
+
+            ChartToolButton {
+                objectName: "test.chart.names"
+                fontIcon: "font"
+            }
+            ChartToolButton {
+                objectName: "test.chart.layout"
+                fontIcon: "th"
+            }
+            ChartToolButton {
+                objectName: "test.chart.export"
+                fontIcon: "camera"
+            }
+        }
+    }
+
+    function initTestCase() {
+        const component = Qt.createComponent("qrc:/qt/qml/edi/app/qml/Main.qml");
+        verify(component.status === Component.Ready, component.errorString());
+        window = component.createObject(null);
+        window.visible = true;
+        panel = findChild(window, "tutorialPanel");
+        verify(panel);
+    }
+
+    function cleanupTestCase() {
+        window?.destroy();
+    }
+
+    function cleanup() {
+        panel.stop();
+        tryVerify(() => !panel.opened);
+    }
+
+    function beginLesson(check, target = "", text = "Record the present state.") {
+        panel.begin({
+            id: "fixture-wait-state",
+            title: "Test save and reopen",
+            steps: [
+                {
+                    page: "home",
+                    target: "",
+                    files: false,
+                    text: "Read this note."
+                },
+                {
+                    page: "home",
+                    target: target,
+                    files: false,
+                    text: text,
+                    check: check
+                },
+                {
+                    page: "home",
+                    target: "",
+                    files: false,
+                    text: "Continue the lesson."
+                }
+            ]
+        }, false);
+        tryVerify(() => panel.opened);
+        panel.forward();
+        compare(panel.step, 1);
+    }
+
+    function stagingRequest(request) {
+        return {
+            request: request,
+            run: panel.run,
+            step: panel.step,
+            project: Session.project,
+            check: ""
+        };
+    }
+
+    function test_browser_chooser_expires_after_its_cards() {
+        panel.begin({
+            id: "fixture-browser-chooser",
+            title: "Test chooser ownership",
+            completion: [],
+            steps: [
+                {
+                    page: "home",
+                    target: "project.load.zip",
+                    check: "menu-closed:project.load.zip"
+                },
+                {
+                    page: "home",
+                    target: "",
+                    check: "opened:project.zip"
+                },
+                {
+                    page: "home",
+                    target: "project.load.zip",
+                    check: "menu-closed:project.load.zip"
+                }
+            ]
+        }, true);
+        tryVerify(() => panel.opened);
+        const abandoned = panel.browserChooserGuard(true);
+        verify(abandoned());
+        panel.step = 1;
+        panel.show();
+        verify(!abandoned(), "a direct jump does not carry the chooser");
+        panel.step = 0;
+        panel.show();
+        panel.savedProjects = {
+            "project.zip": {
+                name: "project.zip",
+                fingerprint: "saved-project"
+            }
+        };
+        const owns = panel.browserChooserGuard(true);
+        panel.forward();
+        compare(panel.step, 1);
+        verify(owns(), "the paired chooser card accepts the pending ZIP");
+        verify(!owns("project.zip", "different-project"), "a same-name project with different content cannot replace it");
+        verify(!owns("other.zip", "saved-project"), "a different name cannot satisfy the authored route");
+        verify(owns("project.zip", "saved-project"), "the actual saved project can replace it");
+        panel.step = 2;
+        verify(!owns(), "a later eligible card rejects the previous choice");
+        panel.step = 0;
+        verify(!owns(), "returning to the original card does not revive its choice");
+    }
+
+    function test_browser_save_receipt_belongs_to_the_requesting_card() {
+        panel.begin({
+            id: "fixture-browser-save",
+            title: "Test save ownership",
+            completion: [],
+            steps: [
+                {
+                    page: "home",
+                    target: "project.saveAs.zip",
+                    check: "menu-closed:project.saveAs.zip"
+                },
+                {
+                    page: "home",
+                    target: "",
+                    check: "saved-as:project.zip"
+                },
+                {
+                    page: "home",
+                    target: "",
+                    check: "saved-as:project.zip"
+                }
+            ]
+        }, true);
+        tryVerify(() => panel.opened);
+        const request = panel.browserSaveRequest();
+        compare(request.downloadName, "project.zip");
+        const abandoned = request.ownsSave;
+        verify(abandoned());
+        panel.step = 1;
+        panel.show();
+        verify(!abandoned(), "a direct jump does not carry the Save As receipt");
+        panel.step = 0;
+        panel.show();
+        const owns = panel.browserSaveRequest().ownsSave;
+        panel.forward();
+        compare(panel.step, 1);
+        verify(owns(), "the paired naming card accepts its Save As receipt");
+        panel.step = 2;
+        panel.show();
+        verify(!owns(), "a later card in the same project cannot consume the old result");
+    }
+
+    function test_resolves_the_visible_toolbar_copy() {
+        const host = ItemLocator.findAnywhere(window, "workflow.home.sidebarHost");
+        verify(host?.parent);
+        const toolbar = narrowToolbar.createObject(host.parent);
+        verify(toolbar);
+        tryVerify(() => toolbar.overflow.length > 0);
+        const original = toolbar.overflow[0];
+        verify(!ItemLocator.shown(original));
+        panel.tutorial = {
+            id: "fixture-toolbar-copy",
+            title: "Test overflow target",
+            completion: [],
+            steps: [
+                {
+                    page: "home",
+                    title: "Turn on an option",
+                    text: "Click the icon.",
+                    target: original.objectName
+                }
+            ]
+        };
+        verify(toolbar.revealTutorialControl(original));
+        panel.open();
+        tryVerify(() => panel.opened);
+        const copyName = original.objectName + ".overflow";
+        tryVerify(() => panel.locate(original.objectName)?.objectName === copyName);
+        verify(ItemLocator.shown(panel.locate(original.objectName)));
+        toolbar.closeTutorialControl();
+        tryVerify(() => !ItemLocator.find(window, copyName));
+        toolbar.destroy();
+    }
+
+    function test_stale_staging_cannot_publish_or_clear_current_request() {
+        beginLesson("");
+        const oldRun = stagingRequest(100);
+        panel.afterStaging = oldRun;
+        panel.stop();
+        tryVerify(() => !panel.opened);
+        beginLesson("");
+        const live = stagingRequest(101);
+        compare(live.step, oldRun.step);
+        verify(live.run !== oldRun.run);
+        panel.afterStaging = live;
+        Session.tutorialFilesStaged(oldRun.request, "file:///discarded");
+        compare(panel.afterStaging.request, live.request);
+        compare(panel.stagedFolder, "");
+
+        panel.back();
+        compare(panel.afterStaging, null);
+        panel.forward();
+        compare(panel.step, live.step);
+        Session.tutorialFilesStaged(live.request, "file:///discarded");
+        compare(panel.stagedFolder, "");
+
+        // A delivered callback with the original request record must still check its run.
+        panel.afterStaging = oldRun;
+        Session.tutorialFilesStaged(oldRun.request, "file:///discarded");
+        compare(panel.stagedFolder, "");
+
+        const current = stagingRequest(102);
+        panel.afterStaging = current;
+        Session.tutorialFilesStaged(current.request, "file:///current");
+        compare(panel.afterStaging, null);
+        compare(panel.stagedFolder, "file:///current");
+    }
+
+    function test_wait_explains_the_next_unsatisfied_check_and_clears_on_back() {
+        const marker = chooserMarker.createObject(window.contentItem);
+        beginLesson("menu-closed:test.tutorialChooser;files-saved");
+        verify(!panel.waiting);
+        panel.waitStep = panel.step;
+        panel.updateWait();
+        compare(panel.waitText, panel.waitReason("menu-closed:test.tutorialChooser"));
+        marker.visible = false;
+        tryCompare(panel, "waitText", panel.waitReason("files-saved"));
+
+        panel.back();
+        panel.forward();
+        compare(panel.step, 1);
+        compare(panel.waitText, "");
+        verify(!panel.waiting);
+        marker.destroy();
+    }
+
+    function test_hint_names_the_action_on_the_card_data() {
+        return [
+            {
+                tag: "apply-text",
+                target: "text.apply",
+                check: "field:project.title=My project",
+                hint: "Click the check mark above the Text editor to apply your edit."
+            },
+            {
+                tag: "undo-title",
+                target: "appBar.button.undo",
+                check: "field:project.title=Original",
+                hint: "Click Undo in the app bar first."
+            },
+            {
+                tag: "graph-box",
+                target: "magnetic.node.15.card",
+                check: "checked:magnetic.node.15.card=true",
+                hint: "Click the highlighted magnetic group in the graph first."
+            },
+            {
+                tag: "list-toggle",
+                target: "magnetic.listView",
+                check: "checked:magnetic.listView=true",
+                hint: "Click the list button in the magnetic symmetry dialog first."
+            },
+            {
+                tag: "shared-checkbox",
+                target: "parameters.shared@experiments.senju_1.extinction.coefficient_11",
+                check: "share:experiments.senju_1.extinction.coefficient_11",
+                hint: "Tick the highlighted Shared box first."
+            },
+            {
+                tag: "preference-tab",
+                target: "appBar.button.toolTips",
+                check: "open:preferences.tab.updates",
+                hint: "Open the Updates tab in Preferences first."
+            },
+            {
+                tag: "source-id",
+                target: "onlineLoad.field.id",
+                check: "field:onlineLoad.field.id=cosio",
+                hint: "Enter cosio in the ID field first."
+            },
+            {
+                tag: "load-data-source",
+                target: "experiments.load.dataWeb",
+                check: "web-dialog:data",
+                hint: "Choose From the web… in the Load data menu first."
+            }
+        ];
+    }
+
+    function test_hint_names_the_action_on_the_card(data) {
+        beginLesson(data.check, data.target);
+        compare(panel.waitReason(data.check), data.hint);
+    }
+
+    function test_blocked_next_places_the_grown_card_and_keeps_it_opaque() {
+        beginLesson("opened-local:lbco_ai");
+        tryVerify(() => !panel.settling && panel.shownStep === 1);
+        const height = panel.height;
+        compare(panel.waitText, "");
+        panel.forward();
+        tryCompare(panel, "waitText", "Open lbco_ai in the file dialog first.");
+        tryVerify(() => panel.height > height);
+        const rect = ItemLocator.sceneRect(panel.background);
+        compare(panel.opacity, 1);
+        compare(panel.step, 1);
+        verify(rect.x >= 0 && rect.x + rect.width <= window.width);
+        verify(rect.y >= 0 && rect.y + rect.height <= window.height);
+    }
+
+    function test_result_close_does_not_repeat_the_card() {
+        beginLesson("results-closed", "fit.results.ok", "Close the fit results with **OK**.");
+        verify(panel.repeatsInstruction("results-closed", panel.waitReason("results-closed")));
+    }
+}

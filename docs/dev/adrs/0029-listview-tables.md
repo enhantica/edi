@@ -59,8 +59,8 @@ category filtering, recent/example project tables and About's dependency table.
 The original scope left the Text tab and persisted `.edi` vocabulary unchanged;
 the identifier extension below adds persistent IDs to the existing background
 and excluded-region loops.
-ADP headers distinguish B/U isotropic and equivalent values, including B eq for
-beta tensors. ADP conversion and chart/reflection physics remain separate concerns.
+ADP headers distinguish B/U isotropic and Bani/Uani equivalent values. Beta rows leave
+Iso/eq empty. ADR-0027 describes ADP conversion.
 
 ## Consequences
 

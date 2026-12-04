@@ -56,7 +56,6 @@ Item {
     function layout() {
         ToolbarRow.place(lines, moreButton);
     }
-
     onMeasureChanged: Qt.callLater(lines.layout)
     Component.onCompleted: Qt.callLater(lines.collect)
 
@@ -65,7 +64,7 @@ Item {
 
         objectName: lines.objectName !== "" ? lines.objectName + ".more" : "toolbar.more"
         visible: false
-        fontIcon: "ellipsis-h"
+        fontIcon: "ed:more-actions"
         toolTip: qsTr("More chart options")
         checked: morePopup.opened
         onClicked: morePopup.opened ? morePopup.close() : morePopup.open()

@@ -29,10 +29,12 @@ TestCase {
         Session.closeProject();
         app = application.createObject(null);
         verify(app !== null, "Tutorial acceptance opens the production window");
+        app.width = 1200;
+        app.height = 800;
         AppState.open(AppState.Page.Home);
         verify(waitForRendering(app.contentItem), "Tutorial input starts on the rendered Home page");
         const named = Probe.objectsWithProperty(app, "objectName");
-        const panels = named.filter(item => item.objectName === "tutorial");
+        const panels = named.filter(item => item.objectName === "tutorialPanel");
         const choosers = named.filter(item => item.objectName === "tutorials");
         compare(panels.length, 1, "The window owns exactly one written tutorial panel");
         compare(choosers.length, 1, "The window owns exactly one Tutorials chooser");
@@ -87,13 +89,20 @@ TestCase {
         activate(control(name), name);
     }
     function introButton(label) {
-        return Probe.objectsWithProperty(panel, "text").find(item =>
-            item.text === label && typeof item.clicked === "function" && Ui.exposed(item));
+        const name = "tutorial." + label.toLowerCase();
+        return Render.descendants(panel.contentItem).find(item =>
+            item.objectName === name && typeof item.clicked === "function" && Ui.exposed(item));
     }
 
     function openIntroduction(id) {
-
-        clickControl("tutorials.row." + id);
+        const row = control("tutorials.row." + id);
+        const table = control("tutorials.list");
+        for (let attempt = 0; attempt < table.count * 4 && !Ui.exposed(row); ++attempt) {
+            const direction = row.mapToItem(table, 0, 0).y < 0 ? 360 : -360;
+            mouseWheel(table, table.width / 2, table.height / 2, 0, direction);
+            verify(waitForPolish(table), "The wheel input lays out the current tutorial rows");
+        }
+        activate(row, "Tutorial row " + id);
         tryCompare(control("tutorials"), "visible", false, 2000, "The Tutorials chooser closes before the written-step controls receive input");
         tryCompare(control("tutorial"), "opened", true, 2000, "The written tutorial panel finishes opening before its steps are used");
         tryVerify(() => introButton("Start") !== undefined && introButton("Close") !== undefined,
@@ -105,7 +114,7 @@ TestCase {
         activate(introButton("Start"), "Start the tutorial from its introduction");
         if (id !== "interface") {
             compare(Session.project, null, "Scientific tutorials wait for the learner to create a project");
-            const steps = JSON.parse(OnboardingProbe.sourceText("app/tutorials/manifest.json")).tutorials.find(entry => entry.id === id).steps;
+            const steps = tutorialEntries().find(entry => entry.id === id).steps;
             const createStep = steps.findIndex(step => step.target === "project.create");
             verify(createStep >= 0, "A scientific tutorial begins with the user's Create project action");
             compare(app.appBarCentralTabs.currentIndex, AppState.Page.Home, "The scientific lesson begins at Home Start");
@@ -118,31 +127,37 @@ TestCase {
             tryCompare(dialog, "opened", true, 2000, "The creation form opens before the learner enters its name");
             dialog.projectParentDirectory = String(SettingsProof.emptyDirectory());
             const field = findChild(dialog, "createProject.name");
-            verify(field !== null && SettingsProof.type(field, "owned_" + id), "The ownership witness supplies a real learner-entered project name");
+            const name = "owned_" + id.replace(/[^\w]/g, "_");
+            verify(field !== null && SettingsProof.type(field, name), "The ownership witness supplies a real learner-entered project name");
             activate(dialog.standardButton(Dialog.Ok), "Create learner project");
-            tryVerify(() => Session.project !== null && Session.project.name === "owned_" + id, 3000, "The learner's project exists before its ownership is exercised");
+            tryVerify(() => Session.project !== null && Session.project.name === name, 3000, "The learner's project exists before its ownership is exercised");
         }
     }
     function nextStep(index, total) {
         clickControl("tutorial.next");
         tryCompare(control("tutorial.progress"), "text", "Step " + (index + 1) + " of " + total, 2000, "Next advances to the requested written step before another action");
     }
-    function tutorials() {
-        activate(launchButton, "Home Tutorials");
-        tryCompare(control("tutorials"), "opened", true, 2000, "The Tutorials chooser finishes opening before a script is selected");
+    function tutorialEntries() {
         const entries = JSON.parse(OnboardingProbe.sourceText("app/tutorials/manifest.json")).tutorials;
         for (const entry of entries) {
             if (!entry.steps && entry.tour) {
                 const pages = JSON.parse(OnboardingProbe.sourceText("app/tutorials/" + entry.tour)).pages;
-                entry.steps = pages.reduce((steps, page) => steps.concat(page.steps.map(step => Object.assign({}, step, {
+                entry.steps = pages.reduce((steps, page) => steps.concat(page.steps.map(step => Object.assign({
                             page: page.page
-                        }))), []);
+                        }, step))), []);
             }
         }
-        const expected = JSON.parse(OnboardingProbe.sourceText("tests/fixtures/tutorial_cases/app-tutorials.json")).required;
-        compare(entries.map(entry => entry.id).sort().join(","), expected.slice().sort().join(","), "The popup lists exactly the Interface tour and one guide per case");
-        compare(Probe.rows(chooser.catalogue).map(row => row.exampleId).sort().join(","), expected.slice().sort().join(","), "The real dialog has no missing, duplicate or extra case guides");
         return entries;
+    }
+    function tutorials() {
+        activate(launchButton, "Home Tutorials");
+        tryCompare(control("tutorials"), "opened", true, 2000, "The Tutorials chooser finishes opening before a script is selected");
+        const entries = tutorialEntries();
+        const expected = JSON.parse(OnboardingProbe.sourceText("tests/fixtures/tutorial_cases/app-tutorials.json")).required;
+        const available = expected.filter(id => ApplicationInfo.assistantBuilt || !id.startsWith("lesson-7."));
+        compare(entries.map(entry => entry.id).sort().join(","), expected.slice().sort().join(","), "The manifest has the three tours and numbered lessons");
+        compare(Probe.rows(chooser.catalogue).map(row => row.exampleId).sort().join(","), available.slice().sort().join(","), "The live dialog has exactly the available tours and lessons");
+        return entries.filter(entry => available.includes(entry.id));
     }
     function test_each_tutorial_begins_with_the_shared_introduction() {
         const entries = tutorials();
@@ -153,8 +168,9 @@ TestCase {
                    "The introduction has neither a page target nor an action check");
             compare(Session.project, original, "Showing the introduction leaves the user's project untouched");
             const copy = control("tutorial.text").text;
-            verify(/example project/i.test(copy) && /your own project/i.test(copy),
-                   "The introduction distinguishes the tutorial's example from the learner's own project");
+            const expected = entry.id === "tour-preferences" ? /opens no project/i :
+                entry.id.startsWith("lesson-") ? /new, empty project/i : /example projects/i;
+            verify(expected.test(copy), "The introduction explains whether this entry opens an example, begins empty or uses the current project");
             activate(introButton("Start"), "Start the selected tutorial");
             tryVerify(() => panel.shown && panel.shown.target === entry.steps[0].target,
                       3000, "Start reaches that tutorial's original first step");
@@ -190,12 +206,12 @@ TestCase {
     function test_scientific_tutorial_does_not_modify_the_user_project_data() {
         return [
             {
-                tag: "pd-neut-cwl_lbco_simulation",
-                id: "pd-neut-cwl_lbco_simulation"
+                tag: "lesson-2.1",
+                id: "lesson-2.1"
             },
             {
-                tag: "pd-neut-cwl_lbco-hrpt",
-                id: "pd-neut-cwl_lbco-hrpt"
+                tag: "lesson-3.2",
+                id: "lesson-3.2"
             }
         ];
     }
@@ -228,8 +244,8 @@ TestCase {
         retainedProject();
         const original = Session.project;
         const entries = tutorials();
-        const entry = entries.find(item => item.id === "pd-neut-cwl_lbco_simulation");
-        startTutorial("pd-neut-cwl_lbco_simulation");
+        const entry = entries.find(item => item.id === "lesson-2.1");
+        startTutorial("lesson-2.1");
         const temporary = Session.project;
         verify(temporary !== null && temporary !== original, "Completion choices refer to the tutorial's temporary project");
         // Scientific progression has its own actor; this case exercises the real
@@ -238,8 +254,9 @@ TestCase {
         panel.show();
         tryCompare(control("tutorial"), "atEnd", true, 2000, "The completion choices replace Next only at the final written step");
         const keep = control("tutorial.keep"), discard = control("tutorial.discard");
-        compare(keep.text, "Keep working on " + temporary.name, "The keep choice names the actual tutorial project");
-        compare(discard.text, "Return to my project", "The return choice describes restoring the prior user project");
+        compare(keep.ToolTip.text, "Keep working in this project", "The keep icon explains its action");
+        compare(discard.ToolTip.text, "Close the tutorial and its project", "The close icon explains its action");
+        verify(control("tutorial.end").text.includes("return to yours"), "The final callout explains that closing restores the user's prior project");
         activate(data.keep ? keep : discard, data.keep ? "tutorial.keep" : "tutorial.discard");
         tryCompare(control("tutorial"), "visible", false, 2000, "The chosen completion action closes the written tutorial panel");
         compare(Session.project, data.keep ? temporary : original, "Keep retains the tutorial project and Discard restores the user's project");
@@ -285,8 +302,8 @@ TestCase {
     }
     function test_home_reentry_cannot_replace_the_user_project_data() {
         const rows = [];
-        for (const first of ["pd-neut-cwl_lbco_simulation", "pd-neut-cwl_lbco-hrpt"])
-            for (const second of ["pd-neut-cwl_lbco_simulation", "pd-neut-cwl_lbco-hrpt", "interface"])
+        for (const first of ["lesson-2.1", "lesson-3.2"])
+            for (const second of ["lesson-2.1", "lesson-3.2", "interface"])
                 rows.push({
                     tag: first + "-then-" + second,
                     first: first,
@@ -344,7 +361,7 @@ TestCase {
         // Accident: Fitting is an unmodified example; Quit/Open checks only that active example.
         const before = userProject();
         tutorials();
-        startTutorial("pd-neut-cwl_lbco-hrpt");
+        startTutorial("interface");
         verify(!Session.project.modified, "The accident reaches an unmodified tutorial over a modified user project");
         let ran = false;
         if (data.quit)
@@ -388,7 +405,7 @@ TestCase {
             return;
         }
         tutorials();
-        clickControl("tutorials.row.pd-neut-cwl_lbco-hrpt");
+        openIntroduction("lesson-3.2");
         verify(waitForPolish(app), "Tutorial entry finishes before pending edit ownership is inspected");
         verify(AppState.textEdit === pending && pending.dirty, "Tutorial entry cannot destroy or detach an unapplied Text edit without consent");
         compare(editor.text, text, "An unapplied Text edit survives tutorial entry byte for byte");
