@@ -817,17 +817,13 @@ Co1 Co a .13 .23 .31 1 .17 Biso
             settingsFailures.push("The Setting field still appends operators only");
         const page = Ui.page(app);
         const paneCategories = tier => {
-            const name = "sideBar.tab." + tier;
-            const tab = Ui.control(Probe, app, name);
-            verify(tab && tab.enabled, "The added structure exposes its " + tier + " sidebar tab");
-            if (!tab.checked)
-                Ui.click(test, Probe, app, name);
+            const pane = Ui.selectSidebarTab(test, page, tier);
             let visible = [];
             tryVerify(() => {
-                visible = Render.descendants(page)
+                visible = Render.descendants(pane)
                     .filter(item => item.categoryId !== undefined && item.shown && Ui.inPane(Ui.target(item)));
-                return tab.checked && visible.length > 0;
-            }, 2000, "The selected " + tier + " pane displays real sidebar categories");
+                return visible.length > 0;
+            }, 2000, "The settled " + tier + " pane displays its own real sidebar categories");
             return visible.sort((left, right) => left.mapToItem(app.contentItem, 0, 0).y -
                 right.mapToItem(app.contentItem, 0, 0).y);
         };

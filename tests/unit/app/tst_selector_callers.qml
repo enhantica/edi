@@ -9,6 +9,7 @@ import ReportAcceptance 1.0
 import TooltipAcceptance 1.0
 import "SelectorCallers.js" as Inventory
 import "RenderedTable.js" as Render
+import "UiInteraction.js" as Ui
 import "ExampleProjects.js" as Examples
 
 TestCase {
@@ -18,11 +19,16 @@ TestCase {
     when: windowShown
     property var app
     property var group
+    property var appearanceWindow
     property var factories: ({})
     property url magneticSource
     Component {
         id: application
         Window {}
+    }
+    Component {
+        id: production
+        Main {}
     }
     function test_caller_policy_data() {
         const data = [];
@@ -68,8 +74,11 @@ TestCase {
         Preferences.toolTipLevel = "All";
     }
     function cleanup() {
-        if (group)
+        if (appearanceWindow)
+            appearanceWindow.destroy();
+        else if (group)
             group.destroy();
+        appearanceWindow = null;
         group = null;
         SettingsProof.endAnimationClock();
         Session.closeProject();
@@ -84,6 +93,20 @@ TestCase {
         } else {
             verify(Session.openExample("pd-neut-cwl_lbco_simulation"), "Real caller models come from the bundled calculation-only project");
             Examples.waitForOpen(test, Session, "pd-neut-cwl_lbco_simulation");
+        }
+        if (data.name === "structure.appearance.momentView") {
+            appearanceWindow = production.createObject(null, {width: 1280, height: 900, visible: true});
+            verify(appearanceWindow && waitForRendering(appearanceWindow.contentItem),
+                   "Moment View is exercised in the rendered production window");
+            appearanceWindow.requestActivate();
+            tryCompare(appearanceWindow, "active", true, 2000, "The production window receives sidebar input");
+            Ui.click(test, Probe, appearanceWindow, "appBar.tab.structure");
+            Ui.selectSidebarTab(test, Ui.page(appearanceWindow), "settings");
+            Ui.expandGroup(test, Probe, appearanceWindow, "group.appearance");
+            group = Ui.control(Probe, appearanceWindow, "group.appearance");
+            verify(group !== null, "Structure Settings exposes the real Appearance group");
+            Preferences.toolTipLevel = data.level;
+            return;
         }
         verify(SettingsProof.beginAnimationClock(), "The public animation clock settles exposed caller layouts");
         group = factories[record.component].createObject(app.contentItem);
@@ -198,13 +221,24 @@ TestCase {
         owner[data.choice.property] = start;
         tryCompare(control, "token", start, 2000, "ADR-0017/0070: each selection starts from a different real owner token");
         verify(waitForPolish(control.parent), "ADR-0017/0070: the declared selector finishes layout before real pointer input");
-        const at = control.mapToItem(app.contentItem, 0, 0);
-        group.x += 400 - at.x;
-        group.y += 180 - at.y;
-        SettingsProof.endAnimationClock();
+        if (appearanceWindow) {
+            Ui.scrollIntoView(control);
+            tryVerify(() => Ui.exposed(control), 2000, "Moment View is reachable inside Structure Settings");
+        } else {
+            const at = control.mapToItem(app.contentItem, 0, 0);
+            group.x += 400 - at.x;
+            group.y += 180 - at.y;
+            SettingsProof.endAnimationClock();
+        }
         control.popup.enter = null;
         control.popup.exit = null;
-        mouseClick(control, control.width / 2, control.height - 8);
+        if (appearanceWindow) {
+            const point = Ui.clickPoint(control);
+            verify(point !== null, "Moment View has an exposed pointer target");
+            mouseClick(control, point.x, point.y);
+        } else {
+            mouseClick(control, control.width / 2, control.height - 8);
+        }
         tryCompare(control.popup, "opened", true, 2000, "ADR-0017/0070: pointer input opens the actual declared selector list: " + data.name);
         const index = control.options.indexOf(data.token), list = control.popup.contentItem;
         list.positionViewAtIndex(index, ListView.Contain);
