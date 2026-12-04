@@ -10,7 +10,9 @@
                 highlights: highlights || [], sidebar: sidebar || "", capture: captureImage !== false});
         }
         function tabs(page) {
-            [["basic", "Main"], ["extras", "Extra"], ["text", "Text"], ["settings", "Settings"]].forEach(function (mode) {
+            const modes = [["basic", "Main"], ["extras", "Extra"], ["info", "Info"],
+                ["text", "Text"], ["tools", "Tools"], ["settings", "Settings"]];
+            modes.forEach(function (mode) {
                 shot(prefix + "-" + page + "-" + mode[0], page, "Inspect the project's " + page + " controls",
                     ["appBar.tab." + page, "if-enabled:sideBar.tab." + mode[0], "sideBar.tab." + mode[0]],
                     ["workflow." + page + ".mainContent", "workflow." + page + ".manualSidebar"], mode[1]);
