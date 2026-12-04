@@ -52,6 +52,10 @@ AppDialog {
     property int netMoment: 0
     property bool startMoments: true
     property bool listMode: false
+    // The lines (owner, 2026-11-29 decision on the offline irreps): the covering edges of a group's lineage, or one
+    // line from the parent grey card to each group that is the isotropy subgroup of a single irrep on the arm ±k.
+    // The toolbar's isotropy filter (the owner, 2026-11-30): Only shows the isotropy subgroups of one irrep alone.
+    property bool isotropyOnly: false
 
     readonly property var nodes: found ? found.nodes : []
 
@@ -130,7 +134,23 @@ AppDialog {
 
     function selectable(i) {
         const n = nodes[i];
-        return n !== undefined && n.bns !== "" && n.momentAllowed && (!maximalOnly || Math.max(1, n.row) === 1) && netShown(n);
+        return n !== undefined && n.bns !== "" && n.momentAllowed && (!maximalOnly || Math.max(1, n.row) === 1) && netShown(n) && isotropyShown(n);
+    }
+    // The irreps a group is the isotropy subgroup of; none for every group when crysta could not compute them.
+    function isotropyOf(n) {
+        return found !== null && (found.isotropyRefusal ?? "") === "" && n !== undefined && n.isotropy !== undefined ? n.isotropy : [];
+    }
+    // The isotropy filter: every group, or the isotropy subgroups of one irrep on the arm ±k alone.
+    function isotropyShown(n) {
+        return !isotropyOnly || isotropyOf(n).length > 0;
+    }
+    // The filter's tooltip (the owner, 2026-11-30: the rule lives here, not in a note): what each choice keeps and
+    // why lower levels need a larger irrep, or why no irrep is shown. An empty level explains the rest.
+    readonly property string isotropyToolTip: {
+        const refused = found ? (found.isotropyRefusal ?? "") : "";
+        if (refused !== "")
+            return qsTr("The irreps were not computed: %1").arg(refused);
+        return [qsTr("Any: every magnetic group"), qsTr("Only: isotropy subgroups of one irrep on \u00b1k"), qsTr("One-dimensional irreps give maximal groups only; lower levels need a 2D or larger irrep")].join("\n");
     }
     // The net-moment filter: ferromagnetic groups (FM on the cards), or the others.
     function netShown(n) {
@@ -527,6 +547,22 @@ AppDialog {
                         popup.selected = popup.selected.filter(i => popup.selectable(i));
                     }
                 }
+                BoundedToolbarComboBox {
+                    objectName: "magnetic.isotropy"
+                    allocatedWidth: popup.availableWidth
+                    baseToolTip: popup.isotropyToolTip
+                    // The shown choice, then the rule in three short lines (the owner, 2026-12-03, edi-feedback #155).
+                    toolTip: displayText + "\n" + baseToolTip
+                    model: [qsTr("Any"), qsTr("Only")]
+                    closedTexts: [qsTr("isotropy: Any"), qsTr("isotropy: Only")]
+                    fitShown: true
+                    enabled: !popup.found || (popup.found.isotropyRefusal ?? "") === ""
+                    shownIndex: popup.isotropyOnly ? 1 : 0
+                    onActivated: index => {
+                        popup.isotropyOnly = index === 1;
+                        popup.selected = popup.selected.filter(i => popup.selectable(i));
+                    }
+                }
                 Item {
                     width: toolbar.groupGap
                     height: 1
@@ -608,6 +644,10 @@ AppDialog {
                     selected: popup.selected
                     maximalOnly: popup.maximalOnly
                     netMoment: popup.netMoment
+                    isotropyOnly: popup.isotropyOnly
+                    isotropyRefusal: popup.found ? (popup.found.isotropyRefusal ?? "") : ""
+                    irrepPoint: popup.found ? (popup.found.irrepPoint ?? "") : ""
+                    irrepDimension: popup.found ? (popup.found.irrepDimension ?? 0) : 0
                     parentCell: popup.found ? popup.found.cell : ""
                     onShownNodeChanged: popup.hovered = shownNode
                     onToggled: index => popup.toggle(index)
@@ -665,13 +705,13 @@ AppDialog {
                         sourceModel: {
                             const rows = [];
                             for (let i = 0; i < popup.nodes.length; ++i)
-                                if ((!popup.maximalOnly || Math.max(1, popup.nodes[i].row) === 1) && popup.netShown(popup.nodes[i]))
+                                if ((!popup.maximalOnly || Math.max(1, popup.nodes[i].row) === 1) && popup.netShown(popup.nodes[i]) && popup.isotropyShown(popup.nodes[i]))
                                     rows.push(i);
                             rows.sort((a, b) => Math.max(1, popup.nodes[a].row) - Math.max(1, popup.nodes[b].row) || a - b);
                             return rows;
                         }
                         defaultInfoText: qsTr("No magnetic group")
-                        columnKinds: ["index", "control", "name", "short", "short", "short", "short"].concat(sites.map(() => "short"))
+                        columnKinds: ["index", "control", "name", "short", "short", "short", "short"].concat(["short"]).concat(sites.map(() => "short"))
                         header: EaComponents.ListViewHeader {
                             EaComponents.ListViewLabel {}
                             EaComponents.ListViewLabel {}
@@ -694,6 +734,10 @@ AppDialog {
                             EaComponents.ListViewLabel {
                                 horizontalAlignment: Text.AlignHCenter
                                 text: qsTr("Net moment")
+                            }
+                            EaComponents.ListViewLabel {
+                                horizontalAlignment: Text.AlignLeft
+                                text: qsTr("Irrep")
                             }
                             Repeater {
                                 model: listView.sites
@@ -751,6 +795,16 @@ AppDialog {
                             EaComponents.ListViewLabel {
                                 horizontalAlignment: Text.AlignHCenter
                                 text: listRow.data_.netMoment ? qsTr("yes") : qsTr("no")
+                            }
+                            // The irrep line as the card shows it, greyed when the group is no irrep's isotropy subgroup.
+                            EaComponents.ListViewLabel {
+                                horizontalAlignment: Text.AlignLeft
+                                elide: Text.ElideRight
+                                color: graphView.isIsotropy(listRow.data_) ? EaStyle.Colors.themeForeground : EaStyle.Colors.themeForegroundDisabled
+                                text: graphView.irrepLineOf(listRow.data_)
+                                ToolTip.text: graphView.irrepToolTipOf(listRow.data_)
+                                ToolTip.visible: hovered && text !== ""
+                                ToolTip.delay: 300
                             }
                             Repeater {
                                 model: listView.siteColumns(listRow.data_)

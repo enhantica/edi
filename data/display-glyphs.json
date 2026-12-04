@@ -59,6 +59,8 @@
    "sites": [
     "crysta:data/dictionary/parameters.yaml",
     "app/data/labels.tsv",
+    "app/qml/Pages/Structure/MagneticPopup.qml",
+    "app/qml/Pages/Structure/MagneticSubgroupGraph.qml",
     "app/src/assistant_native_tools.cpp",
     "app/tutorials/lessons/3.10.json",
     "app/tutorials/lessons/3.3.json",
@@ -440,6 +442,7 @@
    "code": "U+0393",
    "font": "PT Sans",
    "sites": [
+    "app/qml/Globals/IrrepLabels.qml",
     "app/src/project_view_model.cpp",
     "app/tutorials/lessons/5.2.json",
     "app/tutorials/lessons/5.3.json"
@@ -452,7 +455,38 @@
    "code": "U+0394",
    "font": "PT Sans",
    "sites": [
-    "app/qml/Components/SingleCrystalTable.qml"
+    "app/qml/Components/SingleCrystalTable.qml",
+    "app/qml/Globals/IrrepLabels.qml"
+   ],
+   "drawn_by": "PT Sans",
+   "weight": 400
+  },
+  {
+   "char": "Λ",
+   "code": "U+039B",
+   "font": "PT Sans",
+   "sites": [
+    "app/qml/Globals/IrrepLabels.qml"
+   ],
+   "drawn_by": "Noto Sans",
+   "weight": 400
+  },
+  {
+   "char": "Σ",
+   "code": "U+03A3",
+   "font": "PT Sans",
+   "sites": [
+    "app/qml/Globals/IrrepLabels.qml"
+   ],
+   "drawn_by": "Noto Sans",
+   "weight": 400
+  },
+  {
+   "char": "Ω",
+   "code": "U+03A9",
+   "font": "PT Sans",
+   "sites": [
+    "app/qml/Globals/IrrepLabels.qml"
    ],
    "drawn_by": "PT Sans",
    "weight": 400
@@ -558,6 +592,7 @@
     "app/data/labels.tsv",
     "app/qml/Pages/Structure/AppearanceGroup.qml",
     "app/qml/Pages/Structure/MagneticPopup.qml",
+    "app/qml/Pages/Structure/SymmetryModesGroup.qml",
     "app/src/app_info.cpp",
     "app/tutorials/lessons/5.1.json",
     "app/tutorials/lessons/5.4.json",
@@ -673,6 +708,16 @@
    "weight": 400
   },
   {
+   "char": " ",
+   "code": "U+2003",
+   "font": "PT Sans",
+   "sites": [
+    "app/qml/Pages/Structure/SymmetryModesGroup.qml"
+   ],
+   "drawn_by": "Noto Sans",
+   "weight": 400
+  },
+  {
    "char": "–",
    "code": "U+2013",
    "font": "PT Mono",
@@ -691,6 +736,7 @@
     "app/qml/Components/AppPreferencesDialog.qml",
     "app/qml/Components/SurveyBar.qml",
     "app/qml/Pages/Home/HomePage.qml",
+    "app/qml/Pages/Structure/MagneticSubgroupGraph.qml",
     "app/src/app_info.cpp",
     "app/src/assistant_native_create.cpp",
     "app/src/assistant_native_tools.cpp",
@@ -974,11 +1020,23 @@
    "weight": 400
   },
   {
+   "char": "⁺",
+   "code": "U+207A",
+   "font": "PT Sans",
+   "sites": [
+    "app/qml/Globals/IrrepLabels.qml",
+    "app/tutorials/lessons/5.3.json"
+   ],
+   "drawn_by": "Noto Sans",
+   "weight": 400
+  },
+  {
    "char": "⁻",
    "code": "U+207B",
    "font": "PT Sans",
    "sites": [
     "crysta:data/dictionary/parameters.yaml",
+    "app/qml/Globals/IrrepLabels.qml",
     "app/src/app_info.cpp",
     "app/src/demo_driver.cpp",
     "app/src/pattern_chart_controller.cpp",
@@ -1360,6 +1418,16 @@
     "app/src/project_view_model.cpp"
    ],
    "drawn_by": "PT Sans",
+   "weight": 400
+  },
+  {
+   "char": "⊕",
+   "code": "U+2295",
+   "font": "PT Sans",
+   "sites": [
+    "app/qml/Pages/Structure/MagneticSubgroupGraph.qml"
+   ],
+   "drawn_by": "Noto Sans Mono",
    "weight": 400
   },
   {

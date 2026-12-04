@@ -5107,8 +5107,13 @@ int ProjectViewModel::findMagneticGroups(int index, const QString& k, const QStr
             node.transform = QString::fromStdString(n.transform_to_bns);
             node.moments = QString::fromStdString(n.moments);
             for (const std::size_t s : n.subgroups) node.subgroups.push_back(static_cast<int>(s));
+            for (const std::string& label : n.isotropy) node.isotropy.push_back(QString::fromStdString(label));
+            for (const std::string& label : n.needs) node.needs.push_back(QString::fromStdString(label));
             graph.nodes.push_back(std::move(node));
         }
+        graph.isotropyRefusal = QString::fromStdString(magnetic_graph_->isotropy_refusal);
+        graph.irrepPoint = QString::fromStdString(magnetic_graph_->irrep_point);
+        graph.irrepDimension = magnetic_graph_->irrep_real_dimension;
         emit magneticGroupsFound(graph);
     });
     watcher->setFuture(QtConcurrent::run(magneticPool(), [parent, k = searched.toStdString(), ticked, withZeroMomentGroups]() -> Result {

@@ -2908,6 +2908,10 @@ struct MagneticDescription {
     std::vector<std::pair<std::string, std::string>> propagation_vectors;
     // An imported magCIF's `_iso_*` declarations, read-only: crysta writes them back unchanged.
     std::vector<crysta::KeptDeclaration> kept_iso;
+    // Whether the symmetry-mode family in `kept_iso` failed crysta's checks when the file was read.
+    // A family that passed is the structure's mode basis from then on, through every edit and fit;
+    // one that failed stays text. Decided once, at reading, and never saved.
+    bool mode_family_refused = false;
     // The <jn> coefficients a file gives per atom type (`_atom_type_scat`, edi ADR-0078), held as written; crysta
     // takes a type's whole <j0> in place of its ion's table.
     std::vector<std::pair<std::string, MagneticRadialCoefficients>> radial_coefficients;

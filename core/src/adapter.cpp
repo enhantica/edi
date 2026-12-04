@@ -53,6 +53,8 @@
 #include "identity_bridge.hpp"  // The loader's reach into crysta's identity rules
 #include "crysta/derived_values.hpp"
 #include "crysta/magnetic.hpp"
+#include "crysta/magnetic_irreps.hpp"
+#include "crysta/magnetic_modes.hpp"
 #include "crysta/magnetic_subgroups.hpp"
 #include "crysta/k_search.hpp"
 #include "crysta/magnetic_type_iv.hpp"
@@ -283,13 +285,13 @@ crysta::CellFreedom structure_freedom(const Structure& s, const crysta::SpaceGro
                : crysta::cell_freedom(space_group);
 }
 
-crysta::Structure to_crysta_structure(const Structure& s) {
+crysta::Structure to_crysta_structure(const Structure& s, bool type_mode_family = true) {
     crysta::SpaceGroup space_group = resolve_group(s);
     const crysta::CellFreedom freedom = structure_freedom(s, space_group);
     // Built in place: a crysta structure never moves.
     return crysta::Structure(to_completed_crysta_cell(s.cell, freedom), std::move(space_group),
                              detail::to_crysta_atom_sites(s.atom_sites),
-                             [&s](crysta::Structure& built) {
+                             [&s, type_mode_family](crysta::Structure& built) {
                                  // Crysta proves a texture row's key against this identity
                                  built.name = s.name;
                                  // A calculation of this structure (a fit's quality) reads the declared
@@ -329,6 +331,12 @@ crysta::Structure to_crysta_structure(const Structure& s) {
                                  }
                                  if (!stated.empty()) built.kept_sites = std::move(stated);
                                  crysta::keep_type_iv_symmetry(built);
+                                 // The mode family accepted when the file was read is typed here, so the
+                                 // modes shown, an amplitude edit and a save all use the file's basis,
+                                 // whatever the moments are now. A refused family stays text.
+                                 if (type_mode_family && !s.magnetic->mode_family_refused) {
+                                     (void)crysta::type_kept_symmetry_mode_family(built, false);
+                                 }
                              });
 }
 
@@ -673,6 +681,14 @@ double coordinate_at_origin(const std::string& expression) {
 
 void check_magnetic_acceptance(const Structure& structure) {
     crysta::check_magnetic_acceptance(to_crysta_structure(structure));
+}
+
+std::optional<std::string> check_mode_family(Structure& structure) {
+    if (structure.magnetic->kept_iso.empty()) return std::nullopt;
+    crysta::Structure built = to_crysta_structure(structure, false);
+    std::optional<std::string> why = crysta::type_kept_symmetry_mode_family(built);
+    structure.magnetic.modify([&why](MagneticDescription& magnetic) { magnetic.mode_family_refused = why.has_value(); });
+    return why;
 }
 
 // The fields crysta's completion owns (coordinates, letters, moments and their forms, tensors), copied from a completed
@@ -11985,6 +12001,30 @@ std::vector<MagneticPreset> magnetic_presets(const Structure& parent) {
     return out;
 }
 
+std::vector<SymmetryModeRow> symmetry_modes(const Structure& structure) {
+    const crysta::SymmetryModes modes = crysta::magnetic_modes(to_crysta_structure(structure));
+    std::vector<SymmetryModeRow> out;
+    out.reserve(modes.modes.size());
+    for (const crysta::SymmetryMode& mode : modes.modes) {
+        out.push_back({mode.name, mode.irrep, mode.direction, mode.k_text, mode.orbit, mode.primary,
+                       mode.amplitude_as, mode.amplitude_ap, mode.uncertainty_as, mode.norm});
+    }
+    return out;
+}
+
+std::vector<SymmetryModeMoment> symmetry_mode_moments(const Structure& structure,
+                                                      const std::vector<double>& amplitudes_as) {
+    const crysta::Structure native = to_crysta_structure(structure);
+    const std::vector<std::array<double, 3>> moments = crysta::moments_from_amplitudes(native, amplitudes_as);
+    std::vector<SymmetryModeMoment> out;
+    out.reserve(moments.size());
+    std::size_t r = 0;
+    for (const crysta::AtomSiteMoment& row : native.atom_site_moment) {
+        out.push_back({row.site_id.value(), moments[r++]});
+    }
+    return out;
+}
+
 std::vector<std::string> magnetic_default_sites(const Structure& parent) {
     std::vector<std::string> out;
     for (const auto& site : parent.atom_sites) {
@@ -12078,6 +12118,36 @@ MagneticCandidateGraph magnetic_candidate_graph(const Structure& parent, const s
         } catch (const std::exception& refusal) {
             out.nodes[i].moments = refusal.what();
         }
+    }
+    // A second call after the graph, so a refusal here leaves the graph itself intact: only the popup's
+    // Isotropy mode reads it.
+    try {
+        const crysta::MagneticIrreps irreps = crysta::magnetic_irreps(engine->parent, engine->graph, sites);
+        std::set<std::string> inactive;
+        for (const crysta::MagneticIrrep& irrep : irreps.irreps) {
+            if (std::all_of(irrep.modes_per_orbit.begin(), irrep.modes_per_orbit.end(),
+                            [](std::size_t modes) { return modes == 0; })) {
+                inactive.insert(irrep.label);
+            }
+        }
+        out.irrep_point = irreps.k_label;
+        for (const crysta::MagneticIrrep& irrep : irreps.irreps) {
+            out.irrep_real_dimension = std::max(out.irrep_real_dimension, irrep.real_dimension);
+        }
+        for (std::size_t i = 0; i < out.nodes.size() && i < irreps.needs.size(); ++i) {
+            out.nodes[i].needs = irreps.needs[i];
+        }
+        for (std::size_t i = 0; i < out.nodes.size() && i < irreps.isotropy.size(); ++i) {
+            for (const crysta::IsotropyEntry& entry : irreps.isotropy[i]) {
+                std::string text = entry.irrep + " " + entry.direction;
+                if (inactive.count(entry.irrep) != 0) {
+                    text += " · inactive";
+                }
+                out.nodes[i].isotropy.push_back(std::move(text));
+            }
+        }
+    } catch (const std::exception& refusal) {
+        out.isotropy_refusal = refusal.what();
     }
     return out;
 }
