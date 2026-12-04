@@ -6,13 +6,13 @@ import math
 import re
 import shutil
 
-import edi
 import pytest
 
 from tests.fixtures.assistant_sequence.oracles import CASES, FAMILIES, ROOT
-from tools.assistant_matrix import crysta_revision, runtime_pin
+from tools.assistant_matrix import runtime_pin
 
 CAPTURES = ROOT / 'tests/fixtures/assistant_sequence'
+CAPTURE_MANIFEST = CAPTURES / 'capture-manifest.json'
 PROVIDERS = ('chatgpt', 'claude', 'copilot')
 ADR = ROOT / 'docs/dev/adrs/0124-assistant-fitting-sequence-research-and-instructions.md'
 ADR_TITLE = "# 0124. The assistant's fitting sequence, research and instructions"
@@ -96,8 +96,9 @@ def assert_capture_exchange(record):
     assert isinstance(revision, str) and re.fullmatch(r'[0-9a-f]{40}', revision), (
         'The capture must retain the running app revision'
     )
-    assert record.get('crysta_revision') == crysta_revision(), (
-        'The capture must identify the pinned crysta source'
+    sdk = json.loads(CAPTURE_MANIFEST.read_text(encoding='utf-8'))['chatgpt']['crysta_revision']
+    assert re.fullmatch(r'[0-9a-f]{40}', sdk) and record.get('crysta_revision') == sdk, (
+        'The capture must identify the crysta source used by the recorded build'
     )
     assert record.get('sdk_source_kind') in {'manifest', 'local_without_manifest'}, (
         'The capture must record how the SDK source was identified'
@@ -181,8 +182,12 @@ def load_chatgpt_recording(case):
 
 
 def test_capture_manifest_accounts_for_every_prep_case_and_provider():
-    manifest = json.loads((CAPTURES / 'capture-manifest.json').read_text(encoding='utf-8'))
-    assert manifest.get('chatgpt') == {
+    manifest = json.loads(CAPTURE_MANIFEST.read_text(encoding='utf-8'))
+    chatgpt = manifest['chatgpt']
+    assert re.fullmatch(r'[0-9a-f]{40}', chatgpt.get('crysta_revision', '')), (
+        'The manifest must record the crysta source used by the recorded build'
+    )
+    assert {key: value for key, value in chatgpt.items() if key != 'crysta_revision'} == {
         'model': 'gpt-6.2-sol',
         'effort': 'medium',
         'capture_site': 'task VM',
@@ -219,6 +224,8 @@ def test_adr_records_provider_as_not_yet_captured(provider):
 
 @pytest.fixture(scope='module')
 def captured_engine_fits(tmp_path_factory):
+    import edi  # noqa: PLC0415 - The provenance checks run without the native engine.
+
     results = {}
     for case in FAMILIES:
         record, _, table = load_chatgpt_recording(case)
@@ -248,7 +255,7 @@ def test_chatgpt_recording_matches_engine_table(case, captured_engine_fits):
     ('field', 'value', 'requirement'),
     [
         ('edi_revision', '', 'running app revision'),
-        ('crysta_revision', '', 'pinned crysta source'),
+        ('crysta_revision', '0' * 40, 'crysta source used by the recorded build'),
         ('sdk_source_kind', '', 'how the SDK source was identified'),
         ('runtime_pin', 'codex 0.162.1', 'verified VM Codex executable and version'),
         ('runtime.sha256', '0' * 64, 'verified VM Codex executable and version'),

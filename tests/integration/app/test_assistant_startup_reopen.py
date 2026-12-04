@@ -226,18 +226,24 @@ def connect_offer(actor, *, acknowledge_open_failure):
     def disclosure():
         return native.qml(
             actor,
-            '(function(){const dialog=testAppObjects.snapshot().find(x=>'
-            'x&&typeof x.beginOffer==="function"&&x.opened&&x.assistant===Session.assistant);'
-            'return dialog?{title:dialog.title,offer:!!dialog.approvalOwner,'
-            'identity:dialog.disclosedContextIdentity,current:Session.assistant.contextConsentIdentity'
-            '}:null;})()',
+            '(function(){const objects=testAppObjects.snapshot(),vm=Session.assistant;'
+            'const dialog=objects.find(x=>x&&x.objectName==="assistant.accountDialog"&&x.opened);'
+            'const destination=objects.find(x=>x&&x.objectName==="assistant.accountDestination"'
+            '&&x.visible);'
+            'const selected=dialog?.selectedAccount,current=vm.accounts.find(x=>x.active);'
+            'return selected&&destination?{title:dialog.title,recipient:destination.text,'
+            'provider:selected.provider,account:selected.id,current:current?.id}:null;})()',
         )
 
     actor.until(
         lambda row: (
             row['ui']['state'] == 'connecting'
             or row['ui']['connected']
-            or (native._original_context_disclosure_present(row) and disclosure() is not None)
+            or (
+                native._unique_input_control(row, 'assistant.connectAccount', fully=True)
+                is not None
+                and disclosure() is not None
+            )
         )
     )
     return disclosure()
@@ -508,14 +514,15 @@ def assert_connect_requires_new_consent(receipt, *, reads=1):
     ), 'Required: only the correlated reopen reads precede explicit new connection consent.'
     offer = receipt.get('offer') or {}
     assert (
-        offer.get('title') == 'Connect assistant'
-        and offer.get('offer')
-        and offer.get('identity')
-        and offer['identity'] == offer.get('current')
+        offer.get('title') == 'Account'
+        and offer.get('provider') == 'chatgpt'
+        and 'Messages and project data go to OpenAI' in offer.get('recipient', '')
+        and offer.get('account')
+        and offer['account'] == offer.get('current')
         and receipt['offer_reads'] == receipt['preconsent_reads']
         and not receipt['offer_threads']
         and not receipt['offer_turns']
-    ), 'Required: the genuine Connect assistant dialog offers exact scope before any new thread.'
+    ), 'Required: the Account table discloses the selected recipient before any new thread.'
 
 
 def test_unavailable_startup_project_reports_reopen_cause_and_connects_a_new_thread(
