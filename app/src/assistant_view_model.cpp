@@ -11982,6 +11982,11 @@ struct AssistantViewModel::State {
     }
     bool native_execute_save(const std::shared_ptr<NativeSave>& task,const QUrl& destination={},bool zip=false,bool copy=false) {
         if(!native_save_current(task)){native_pending_save_cancelled(task);return false;}
+        // Check the trial before the Save takes ownership of its publication notifications.
+        if (const auto refusal = task->project->trialLockRefusal(); !refusal.isEmpty()) {
+            native_save_refused(task, refusal.toUtf8().constData());
+            return false;
+        }
         const QPointer<AssistantViewModel> receiver(&owner);const QPointer<Session> session(result_session());
         task->destination=task->ordinary_current?task->source_directory:destination.toLocalFile();
         if(!task->ordinary_current && (!destination.isLocalFile() || destination.toLocalFile().isEmpty())) {
