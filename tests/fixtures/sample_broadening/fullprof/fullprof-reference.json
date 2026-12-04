@@ -1,0 +1,107 @@
+[
+  {
+    "case": "lamn_pol_size",
+    "fullprof_version": "8.50 - Jun2026-ILL JRC",
+    "fp2k": "/home/andrewsazonov/Applications/fullprof/fp2k",
+    "fp2k_sha256": "ef0905f7b4a5b1f8d4ab3ee3eb0d79addb880db2fe7ee25a057fb67a35fcb9d6",
+    "stdin": "lamn_pol_size\nlamn_pol\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n",
+    "inputs": {
+      "lamn_pol_size.pcr": "082c9bdf64991129c5a700619faa87d8130fa860e7db8cbbfa959b75635f8694",
+      "lamn_pol.dat": "8228dc184ac516b78a71f858ec6a503f4fba33cc1726d6cbd60dcb97ac841c4b",
+      "respol.irf": "e4da5f9ae6c00cdcc37e215a27db0d5c43fae7fd8287fd0642d55de040345099"
+    },
+    "prf_sha256": "fc734682ebf1e28c79902432346db7e066594bc2ca66e7f5c96a4803e2a8f210",
+    "profile_sha256": "68281db9a8f289bda26e19894761ed53d1bb507db0385717b88ab88b9d88fd71"
+  },
+  {
+    "case": "highpress",
+    "fullprof_version": "8.50 - Jun2026-ILL JRC",
+    "fp2k": "/home/andrewsazonov/Applications/fullprof/fp2k",
+    "fp2k_sha256": "ef0905f7b4a5b1f8d4ab3ee3eb0d79addb880db2fe7ee25a057fb67a35fcb9d6",
+    "stdin": "highpress\nhighpress\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n",
+    "inputs": {
+      "highpress.pcr": "66353864cfc9f615d4b25750680994f73c8bc1f4feeb87938ec1849d40c17b81",
+      "highpress.dat": "086b5b760c060842bae30199ac4caac9df5cf8cde44ed6e6b8f69c1f2bcfa565"
+    },
+    "prf_sha256": "9d9eee45516630dc6c38f04c318a172366f89f8e75f8da557c10f4c4e1b2b670",
+    "profile_sha256": "8fd5b49e0577f9fbbe69a3a1267271cdf95d60685d3841b9f14bbd7aafffa3bc"
+  },
+  {
+    "case": "prba10k",
+    "fullprof_version": "8.50 - Jun2026-ILL JRC",
+    "fp2k": "/home/andrewsazonov/Applications/fullprof/fp2k",
+    "fp2k_sha256": "ef0905f7b4a5b1f8d4ab3ee3eb0d79addb880db2fe7ee25a057fb67a35fcb9d6",
+    "stdin": "prba10k\nprbaco10k\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n",
+    "inputs": {
+      "prba10k.pcr": "63706680e9d8bc9d25945e025d7dab12725fbd8cdde2b78b3afd8d7330815188",
+      "prbaco10k.dat": "8213da8eaaba683dacb790352072d6f11be848577227298cde6847940dd4dce3"
+    },
+    "prf_sha256": "e469319c559cee98511156dd4375cd2e84172195b1c17be3b0413f6fa7bd49d1",
+    "profile_sha256": "5c432d8c06a93b0a5b3c5123410fe5af2a0df665715b185340d37c5cc4b3a060"
+  },
+  {
+    "case": "harmonic",
+    "fullprof_version": "8.50 - Jun2026-ILL JRC",
+    "fp2k": "/home/andrewsazonov/Applications/fullprof/fp2k",
+    "fp2k_sha256": "ef0905f7b4a5b1f8d4ab3ee3eb0d79addb880db2fe7ee25a057fb67a35fcb9d6",
+    "stdin": "harmonic\npbso4\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n",
+    "inputs": {
+      "harmonic.pcr": "65856599b03fca4acb0cf32843da7eacc63508ec3c99ebf6458728849afcb8b7",
+      "pbso4.dat": "637bfde3bb1adb24045fb688c2a0cdfd424bf7bc9956f267a11053ba82a944e2"
+    },
+    "prf_sha256": "dc1e01d06b49e6be14cbba320f73e3ebda5e49df3c6c1251276814751f6c6f65",
+    "profile_sha256": "5629dfe5698fdb8f7f009d19779621fa1aba94d543f866db5b9e0637283a6c25"
+  },
+  {
+    "case": "platelet",
+    "fullprof_version": "8.50 - Jun2026-ILL JRC",
+    "fp2k": "/home/andrewsazonov/Applications/fullprof/fp2k",
+    "fp2k_sha256": "ef0905f7b4a5b1f8d4ab3ee3eb0d79addb880db2fe7ee25a057fb67a35fcb9d6",
+    "stdin": "platelet\npbso4\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n",
+    "inputs": {
+      "platelet.pcr": "05ac134429a2bc5889880b1cca61b74209066be95ac7fada4961786fb5c35075",
+      "pbso4.dat": "637bfde3bb1adb24045fb688c2a0cdfd424bf7bc9956f267a11053ba82a944e2"
+    },
+    "prf_sha256": "669d8885fe6dadb2e90c7a1cd9e2204418c4f6b10d1543297eb53fedee17b5bf",
+    "profile_sha256": "dfe00fbcc702fb5317d6e9c79fb24268eb8a754b932b8c0f4d84a6a18b49e2aa"
+  },
+  {
+    "case": "needle",
+    "fullprof_version": "8.50 - Jun2026-ILL JRC",
+    "fp2k": "/home/andrewsazonov/Applications/fullprof/fp2k",
+    "fp2k_sha256": "ef0905f7b4a5b1f8d4ab3ee3eb0d79addb880db2fe7ee25a057fb67a35fcb9d6",
+    "stdin": "needle\npbso4\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n",
+    "inputs": {
+      "needle.pcr": "9584ae2217cc73d437bcf344f0f627b97bcf5c253b184145dba05a26f448fcdd",
+      "pbso4.dat": "637bfde3bb1adb24045fb688c2a0cdfd424bf7bc9956f267a11053ba82a944e2"
+    },
+    "prf_sha256": "c0e77c022a777eaa9063dbf524c4e925d121a7228242f0968cb61e157e36738b",
+    "profile_sha256": "1fe00f420c922c0c96d19c06e66a4cd28acd25ef24d37cb7276c965cf77b18f6"
+  },
+  {
+    "case": "quadratic",
+    "fullprof_version": "8.50 - Jun2026-ILL JRC",
+    "fp2k": "/home/andrewsazonov/Applications/fullprof/fp2k",
+    "fp2k_sha256": "ef0905f7b4a5b1f8d4ab3ee3eb0d79addb880db2fe7ee25a057fb67a35fcb9d6",
+    "stdin": "quadratic\npbso4\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n",
+    "inputs": {
+      "quadratic.pcr": "90eca77f4a7310e7c8a77e09616106c2af400064d35e754ab3ae44e49706a5bb",
+      "pbso4.dat": "637bfde3bb1adb24045fb688c2a0cdfd424bf7bc9956f267a11053ba82a944e2"
+    },
+    "prf_sha256": "a60a57442dc395c78a91c9a20664acee4d2a4eb57b2191fa8c3622c9533704df",
+    "profile_sha256": "11d7e97a6da5b816c7c800f54e77d3d05e06d72db3d4dabea4c2838d1fd6279c"
+  },
+  {
+    "case": "stephens",
+    "fullprof_version": "8.50 - Jun2026-ILL JRC",
+    "fp2k": "/home/andrewsazonov/Applications/fullprof/fp2k",
+    "fp2k_sha256": "ef0905f7b4a5b1f8d4ab3ee3eb0d79addb880db2fe7ee25a057fb67a35fcb9d6",
+    "stdin": "stephens\npbso4\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n",
+    "inputs": {
+      "stephens.pcr": "819b1e05e49c857ccde2a7372e10003746d0501253787c8bee7402ff08202126",
+      "pbso4.dat": "637bfde3bb1adb24045fb688c2a0cdfd424bf7bc9956f267a11053ba82a944e2"
+    },
+    "prf_sha256": "ff5b9432de1d4f9bf91936e2ca421d971e2f37bb82c789aed306207e78b1b6cc",
+    "profile_sha256": "ea374f9b462448262f7e57da3aa5ad79ecf572b390d6c7df67edd65339c5477f"
+  }
+]
