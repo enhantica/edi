@@ -4384,6 +4384,42 @@ NB_MODULE(_edi, m) {
                 self.refln.clear();
             },
             nb::for_getter(nb::keep_alive<0, 1>()))
+        // crysta ADR-0144: each reflection's apparent sizes and strain, of one structure or all: its structure, hkl
+        // and d, LVol and LArea (nm), FullProf's apparent size 1/β_V (Å) and the apparent strain (10⁻⁶). Read from
+        // `refln`, so it calculates first when needed; NaN where a phase models no size or strain.
+        .def(
+            "apparent_sizes",
+            [](nb::handle self_object, std::optional<std::string> structure_id) -> nb::dict {
+                const edi::ExperimentBase& self = nb::cast<const edi::ExperimentBase&>(self_object);
+                if (self.reflections) {
+                    throw std::invalid_argument("apparent sizes are a powder experiment's; '" + self.name +
+                                                "' is a single crystal");
+                }
+                nb::module_ np = nb::module_::import_("numpy");
+                nb::object refln = self_object.attr("refln");
+                nb::object ids = np.attr("asarray")(refln.attr("structure_id"));
+                const std::size_t count = nb::len(ids);
+                const auto column = [&](const char* name) -> nb::object {
+                    nb::object values = np.attr("asarray")(refln.attr(name), "float64");
+                    return nb::len(values) == count ? values : np.attr("full")(count, np.attr("nan"));
+                };
+                nb::object keep = structure_id ? ids.attr("__eq__")(*structure_id)
+                                               : np.attr("ones")(count, "bool");
+                nb::object lvol = column("size_lvol");
+                nb::dict out;
+                out["structure_id"] = ids[keep];
+                out["index_h"] = np.attr("asarray")(refln.attr("index_h"))[keep];
+                out["index_k"] = np.attr("asarray")(refln.attr("index_k"))[keep];
+                out["index_l"] = np.attr("asarray")(refln.attr("index_l"))[keep];
+                out["d_spacing"] = column("d_spacing")[keep];
+                out["size_lvol"] = lvol[keep];
+                out["size_larea"] = column("size_larea")[keep];
+                out["apparent_size"] = (lvol * nb::int_(10))[keep];
+                out["strain"] = column("strain")[keep];
+                return out;
+            },
+            nb::arg("structure_id") = nb::none(),
+            "Each reflection's apparent sizes and strain, of one structure or all (crysta ADR-0144).")
         // The reflections crysta computed, as the leaf matching the beam mode. The getter itself
         // never calculates; a column read does (live_refln).
         .def_prop_ro("refln",
@@ -5000,7 +5036,15 @@ NB_MODULE(_edi, m) {
         })
         .def_prop_ro("f_squared_total_calc", [live_refln](const edi::PowderReflnDataBase& r) {
             return readonly_array(live_refln(r).f_squared_total_calc);
-        });
+        })
+        // crysta ADR-0144: each reflection's LVol and LArea (nm) and apparent strain (10⁻⁶), NaN for a part its phase
+        // does not model; empty when no phase has a size or strain model.
+        .def_prop_ro("size_lvol",
+                     [live_refln](const edi::PowderReflnDataBase& r) { return readonly_array(live_refln(r).size_lvol); })
+        .def_prop_ro("size_larea",
+                     [live_refln](const edi::PowderReflnDataBase& r) { return readonly_array(live_refln(r).size_larea); })
+        .def_prop_ro("strain",
+                     [live_refln](const edi::PowderReflnDataBase& r) { return readonly_array(live_refln(r).strain); });
     nb::class_<edi::PowderCwlReflnData, edi::PowderReflnDataBase>(m, "PowderCwlReflnData")
         .def_prop_ro("two_theta",
                      [live_refln](const edi::PowderReflnDataBase& r) { return readonly_array(live_refln(r).position); });

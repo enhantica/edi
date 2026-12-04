@@ -913,6 +913,14 @@ ReportExperiment experiment_of(const BraggPdExperiment& experiment, const std::s
             next.table.columns.push_back(header("refln.f_squared_total_calc"));
         }
         next.table.columns.push_back(header(position_uid));
+        // crysta ADR-0144: a phase's apparent sizes and strain after the position, when some phase models them.
+        const bool sized = refln.size_lvol.size() == refln.size() && refln.size_larea.size() == refln.size() &&
+                           refln.strain.size() == refln.size();
+        if (sized) {
+            next.table.columns.push_back(header("refln.size_lvol"));
+            next.table.columns.push_back(header("refln.size_larea"));
+            next.table.columns.push_back(header("refln.strain"));
+        }
         for (std::size_t row = 0; row < refln.size(); ++row) {
             std::vector<std::string> cells{refln.structure_id[row],
                                            formatted("refln.d_spacing", refln.d_spacing[row]),
@@ -927,6 +935,11 @@ ReportExperiment experiment_of(const BraggPdExperiment& experiment, const std::s
                 cells.push_back(formatted("refln.f_squared_total_calc", refln.f_squared_total_calc[row]));
             }
             cells.push_back(formatted(position_uid, refln.position[row]));
+            if (sized) {
+                cells.push_back(formatted("refln.size_lvol", refln.size_lvol[row]));
+                cells.push_back(formatted("refln.size_larea", refln.size_larea[row]));
+                cells.push_back(formatted("refln.strain", refln.strain[row]));
+            }
             next.table.rows.push_back(std::move(cells));
         }
         out.categories.push_back(std::move(next));

@@ -3532,6 +3532,27 @@
           ]
         },
         {
+          "member": "PowderReflnDataBase::size_lvol",
+          "type": "ComputedColumn<double>",
+          "items": [
+            "size_lvol"
+          ]
+        },
+        {
+          "member": "PowderReflnDataBase::size_larea",
+          "type": "ComputedColumn<double>",
+          "items": [
+            "size_larea"
+          ]
+        },
+        {
+          "member": "PowderReflnDataBase::strain",
+          "type": "ComputedColumn<double>",
+          "items": [
+            "strain"
+          ]
+        },
+        {
           "member": "ReflnDataBase::index_h",
           "type": "detail::Written<std::vector<std::int32_t>>",
           "items": [
@@ -5796,6 +5817,21 @@
     },
     {
       "member": "PowderReflnDataBase::position",
+      "type": "ComputedColumn<double>",
+      "category": "_refln"
+    },
+    {
+      "member": "PowderReflnDataBase::size_lvol",
+      "type": "ComputedColumn<double>",
+      "category": "_refln"
+    },
+    {
+      "member": "PowderReflnDataBase::size_larea",
+      "type": "ComputedColumn<double>",
+      "category": "_refln"
+    },
+    {
+      "member": "PowderReflnDataBase::strain",
       "type": "ComputedColumn<double>",
       "category": "_refln"
     },

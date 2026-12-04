@@ -809,6 +809,15 @@
      "reason": "C",
      "verdict": "public"
     },
+    "apparent_sizes": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
     "background": {
      "need": {
       "by": "counterpart",
@@ -4137,6 +4146,15 @@
     }
    },
    "PdExperimentBase": {
+    "apparent_sizes": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
     "data": {
      "need": {
       "by": "counterpart",
@@ -4743,6 +4761,33 @@
      "reason": "C",
      "verdict": "public"
     },
+    "size_larea": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "size_lvol": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "strain": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
     "structure_id": {
      "need": {
       "by": "counterpart",
@@ -4853,6 +4898,33 @@
      "reason": "C",
      "verdict": "public"
     },
+    "size_larea": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "size_lvol": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "strain": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
     "structure_id": {
      "need": {
       "by": "counterpart",
@@ -4949,6 +5021,33 @@
      "need": {
       "by": "counterpart",
       "ref": "PowderReflnDataBase.sin_theta_over_lambda",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "size_larea": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "size_lvol": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "strain": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
       "verdict": "keep"
      },
      "reason": "C",
@@ -8875,6 +8974,7 @@
    "kind": "class",
    "members": [
     "absorption",
+    "apparent_sizes",
     "background",
     "background_estimate",
     "background_origin",
@@ -9466,6 +9566,7 @@
   "PdExperimentBase": {
    "kind": "class",
    "members": [
+    "apparent_sizes",
     "data",
     "data_range",
     "dataset_weight",
@@ -9563,6 +9664,9 @@
     "index_k",
     "index_l",
     "sin_theta_over_lambda",
+    "size_larea",
+    "size_lvol",
+    "strain",
     "structure_id",
     "two_theta"
    ]
@@ -9580,6 +9684,9 @@
     "index_k",
     "index_l",
     "sin_theta_over_lambda",
+    "size_larea",
+    "size_lvol",
+    "strain",
     "structure_id"
    ]
   },
@@ -9596,6 +9703,9 @@
     "index_k",
     "index_l",
     "sin_theta_over_lambda",
+    "size_larea",
+    "size_lvol",
+    "strain",
     "structure_id",
     "time_of_flight"
    ]
