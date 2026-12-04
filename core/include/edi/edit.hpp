@@ -899,6 +899,23 @@ class Edit {
     static Edit peak_profile(ExperimentBase& experiment, std::string token) {
         return Edit([&experiment, token = std::move(token)] { select_peak_profile(experiment, token); });
     }
+    // crysta ADR-0144 (edi ADR-0128): a linked structure's size model, strain model and crystallite shape
+    // (select_sample_broadening, which refuses what the structure's Laue class does not offer).
+    static Edit size_model(ExperimentBase& experiment, Structure& structure, std::string token) {
+        return Edit([&experiment, &structure, token = std::move(token)] {
+            select_sample_broadening(experiment, structure, "size_model", token);
+        });
+    }
+    static Edit strain_model(ExperimentBase& experiment, Structure& structure, std::string token) {
+        return Edit([&experiment, &structure, token = std::move(token)] {
+            select_sample_broadening(experiment, structure, "strain_model", token);
+        });
+    }
+    static Edit crystallite_shape(ExperimentBase& experiment, Structure& structure, std::string token) {
+        return Edit([&experiment, &structure, token = std::move(token)] {
+            select_sample_broadening(experiment, structure, "shape", token);
+        });
+    }
     static Edit absorption(ExperimentBase& experiment, std::string token) {
         return Edit([&experiment, token = std::move(token)] { select_absorption(experiment, token); });
     }
@@ -1432,6 +1449,7 @@ class Edit {
             assign_space_group_setting(group, setting, declare_number);
             if (group.holder.structure != nullptr) {
                 rekey_extracted_intensities(*group.holder.structure);
+                rekey_sample_broadening(*group.holder.structure);
             }
         });
     }

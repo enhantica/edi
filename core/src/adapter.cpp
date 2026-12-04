@@ -100,6 +100,7 @@
 #include "crysta/single_crystal.hpp"
 #include "crysta/structure_geometry.hpp"
 #include "crysta/symmetry.hpp"
+#include "crysta/sample_broadening.hpp"
 #include "crysta/weight_fraction.hpp"
 #include "crysta/threading.hpp"
 #include "crysta/tokens.hpp"
@@ -8477,6 +8478,119 @@ void rekey_extracted_intensities(Structure& structure) {
     }
 }
 
+namespace {
+
+// The labels crysta's size and strain models need for `row` on `structure` (crysta ADR-0144); throws crysta's
+// reason when the structure's Laue class does not offer the row's model, shape or axis.
+std::pair<std::vector<std::string>, std::vector<std::string>> broadening_labels_of(const Structure& structure,
+                                                                                   const SampleBroadening& row) {
+    const auto value = [](const Parameter& parameter, const char* name) {
+        return crysta::Parameter(parameter.value, crysta::PROFILE, crysta::ParameterLabel(name));
+    };
+    crysta::PhaseBroadening built(
+        row.structure_id.value(),
+        {value(row.length_1, "length_1"), value(row.length_2, "length_2"), value(row.length_3, "length_3")},
+        {value(row.angle_1, "angle_1"), value(row.angle_2, "angle_2"), value(row.angle_3, "angle_3")},
+        value(row.size_tau, "size_tau"), value(row.size_mixing, "size_mixing"),
+        value(row.strain_mixing, "strain_mixing"));
+    built.size_model = row.size_model.value();
+    built.shape = row.shape.value();
+    built.shape_axis = row.shape_axis.value();
+    built.ellipsoidal_form = row.ellipsoidal_form.value();
+    built.axial_form = row.axial_form.value();
+    built.axis = std::array<int, 3>{row.axis_h.get(), row.axis_k.get(), row.axis_l.get()};
+    built.strain_model = row.strain_model.value();
+    return crysta::sample_broadening_labels(to_crysta_structure(structure), built);
+}
+
+// The structure's coefficient rows in `rows` made `labels`, in their order: a kept label keeps its row.
+template <typename Row>
+void conform_coefficients(ItemVec<Row>& rows, const std::string& structure_id, const std::vector<std::string>& labels) {
+    const std::string key = datablock_key(structure_id, "structure");
+    const auto mine = [&key](const Row& row) { return datablock_key(row.structure_id.value(), "structure") == key; };
+    for (std::size_t i = rows.size(); i-- > 0;) {
+        if (mine(*rows[i]) && std::find(labels.begin(), labels.end(), rows[i]->label.value()) == labels.end()) {
+            rows.erase_at(i);
+        }
+    }
+    for (const std::string& label : labels) {
+        const bool held = std::any_of(rows.begin(), rows.end(), [&](const std::shared_ptr<Row>& row) {
+            return mine(*row) && row->label.value() == label;
+        });
+        if (!held) {
+            rows.push_back(std::make_shared<Row>(structure_id, label));
+        }
+    }
+}
+
+}  // namespace
+
+void select_sample_broadening(ExperimentBase& experiment, Structure& structure, const std::string& item,
+                              const std::string& token) {
+    const std::set<std::string>* tokens = sample_broadening_tokens(item);
+    if (tokens == nullptr) {
+        throw std::invalid_argument("'" + item + "' is not a size or strain choice");
+    }
+    if (!tokens->contains(token)) {
+        throw std::invalid_argument("_sample_broadening." + item + " '" + token + "' is not one of its tokens");
+    }
+    const std::string key = datablock_key(structure.name, "structure");
+    const bool linked = std::any_of(experiment.linked_structures.begin(), experiment.linked_structures.end(),
+                                    [&key](const auto& link) {
+                                        return datablock_key(link->structure_id.value(), "structure") == key;
+                                    });
+    if (!linked) {
+        throw std::invalid_argument("experiment '" + experiment.name + "' does not link structure '" + structure.name +
+                                    "'");
+    }
+    std::shared_ptr<SampleBroadening> held;
+    for (const auto& row : experiment.sample_broadening) {
+        if (datablock_key(row->structure_id.value(), "structure") == key) {
+            held = row;
+        }
+    }
+    SampleBroadening next = held ? *held : SampleBroadening();
+    next.structure_id = structure.name;
+    const std::map<std::string, detail::WrittenText SampleBroadening::*> fields{
+        {"size_model", &SampleBroadening::size_model},   {"strain_model", &SampleBroadening::strain_model},
+        {"shape", &SampleBroadening::shape},             {"shape_axis", &SampleBroadening::shape_axis},
+        {"ellipsoidal_form", &SampleBroadening::ellipsoidal_form}, {"axial_form", &SampleBroadening::axial_form}};
+    next.*fields.at(item) = token;
+    // Throws before any change when the structure's class does not offer the choice.
+    const auto [size_labels, strain_labels] = broadening_labels_of(structure, next);
+    if (held) {
+        (*held).*fields.at(item) = token;
+    } else {
+        auto row = std::make_shared<SampleBroadening>();
+        row->structure_id = structure.name;
+        (*row).*fields.at(item) = token;
+        experiment.sample_broadening.push_back(row);
+    }
+    conform_coefficients(experiment.size_coefficients, structure.name, size_labels);
+    conform_coefficients(experiment.strain_coefficients, structure.name, strain_labels);
+}
+
+void rekey_sample_broadening(Structure& structure) {
+    Project* project = project_holding(structure);
+    if (project == nullptr) {
+        return;
+    }
+    const std::string key = datablock_key(structure.name, "structure");
+    for (const auto& experiment : project->experiments) {
+        for (const auto& row : experiment->sample_broadening) {
+            if (datablock_key(row->structure_id.value(), "structure") != key) {
+                continue;
+            }
+            try {
+                const auto [size_labels, strain_labels] = broadening_labels_of(structure, *row);
+                conform_coefficients(experiment->size_coefficients, structure.name, size_labels);
+                conform_coefficients(experiment->strain_coefficients, structure.name, strain_labels);
+            } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch) — the calculation names the record
+            }
+        }
+    }
+}
+
 void set_reflns_threshold_sigma(ExperimentBase& experiment, std::optional<double> sigma) {
     experiment.reflns_threshold_sigma =
         sigma ? std::optional<double>(crysta::check_threshold_sigma(*sigma, "_reflns.threshold_sigma"))
@@ -8702,6 +8816,9 @@ void Project::publish_calculation(DueEstimates due) {
         rows.f_squared_meas = shared_column(refln.f_squared_meas);
         rows.f_squared_meas_su = shared_column(refln.f_squared_meas_su);
         rows.position = shared_column(refln.position);
+        rows.size_lvol = shared_column(refln.size_lvol);
+        rows.size_larea = shared_column(refln.size_larea);
+        rows.strain = shared_column(refln.strain);
         reflections.push_back(std::move(rows));
     }
     for (std::size_t index = 0; index < experiments.size(); ++index) {

@@ -280,6 +280,17 @@ CalcMethodOutcome select_calc_method(Structure& structure, const std::string& to
 // rekey (rows that land on one orbit merge). Nothing without a project or rows. It never refuses, so the symmetry
 // edit that calls it stays whole: when crysta cannot read the project the rows stay, and its calculation says why.
 void rekey_extracted_intensities(Structure& structure);
+// crysta ADR-0144 (edi ADR-0128): set one token of the size and strain row of `structure` in `experiment` (`item` one
+// of size_model, strain_model, shape, shape_axis, ellipsoidal_form, axial_form), creating the row when the structure
+// has none. Refuses, before any change, a token crysta does not know, a structure the experiment does not link, and a
+// model, shape or axis the structure's Laue class does not offer, with crysta's reason. Then the coefficient rows are
+// made the new models' labels: a label both models have keeps its value, a new one starts at 0, the rest go.
+void select_sample_broadening(ExperimentBase& experiment, Structure& structure, const std::string& item,
+                              const std::string& token);
+// After a change of the structure's space group: its coefficient rows in every experiment move to the labels of the
+// new Laue class the same way. Like rekey_extracted_intensities it never refuses: a record the new class cannot take
+// stays, and crysta's calculation names it.
+void rekey_sample_broadening(Structure& structure);
 // Why the structure cannot be linked to the experiment as it is (a Le Bail or Pawley structure on a single crystal or a
 // total-scattering experiment), crysta's reason; empty when it can.
 std::string calc_method_link_refusal(const Project& project, const ExperimentBase& experiment,
