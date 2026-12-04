@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from tests.fixtures.example_catalogue.current_selection import current_cases
+from tests.fixtures.example_catalogue.current_selection import public_case_ids
 
 ROOT = Path(__file__).resolve().parents[3]
 APP = ROOT / 'app'
@@ -104,8 +104,7 @@ def test_preview_projects_cannot_be_bundled_as_application_resources():
     cmake = (ROOT / 'app/CMakeLists.txt').read_text()
     registry = yaml.safe_load((ROOT / 'docs/user/cli/projects.yml').read_text())['projects']
     selected_ids = [row['id'] for row in registry if row.get('user-facing') is True]
-    selected = current_cases()
-    assert selected_ids == [row['id'] for row in selected], (
+    assert selected_ids == public_case_ids(), (
         'The collection catalogue retains the independent owner selection in order'
     )
     assert 'file(STRINGS ${_cli}/projects.yml' in cmake and 'user-facing:' in cmake, (
