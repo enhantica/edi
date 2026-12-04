@@ -15,6 +15,7 @@ token in MOTIF_TOKEN when one is set (CI) or the caller's own git credentials.
 from __future__ import annotations
 
 import base64
+import contextlib
 import hashlib
 import json
 import os
@@ -22,6 +23,7 @@ import re
 import subprocess
 import sys
 import tempfile
+from collections.abc import Iterator
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -143,6 +145,27 @@ def check(*, offline: bool) -> None:
     print(f'motif icons equal motif {pin["commit"][:12]}')
 
 
+@contextlib.contextmanager
+def locked() -> Iterator[None]:
+    """Hold the checkout's sync lock, so two syncs never interleave; a second one refuses."""
+    path = ROOT / 'build/motif-sync.lock'
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open('a+b') as file:
+        if os.name == 'nt':
+            import msvcrt  # noqa: PLC0415 - Windows only
+
+            take = lambda: msvcrt.locking(file.fileno(), msvcrt.LK_NBLCK, 1)  # noqa: E731
+        else:
+            import fcntl  # noqa: PLC0415 - POSIX only
+
+            take = lambda: fcntl.flock(file.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)  # noqa: E731
+        try:
+            take()
+        except OSError:
+            raise RefusedError('another motif sync is running in this checkout') from None
+        yield
+
+
 def stage(contents: dict[Path, bytes]) -> dict[Path, Path]:
     """Write each new file beside its target under a name no other run shares."""
     staged: dict[Path, Path] = {}
@@ -160,46 +183,57 @@ def stage(contents: dict[Path, bytes]) -> dict[Path, Path]:
     return staged
 
 
-def publish(staged: dict[Path, Path]) -> None:
-    """Rename every staged file onto its target; on any failure put back what was there before."""
-    previous = {target: target.read_bytes() if target.exists() else None for target in staged}
+def publish(staged: dict[Path, Path], previous: dict[Path, bytes | None]) -> None:
+    """Rename every staged file onto its target; on a failure put back every replaced one."""
     done: list[Path] = []
     try:
         for target, temporary in staged.items():
             temporary.replace(target)
             done.append(target)
     except OSError as error:
+        lost = []
         for target in done:
-            if previous[target] is None:
-                target.unlink(missing_ok=True)
-            else:
-                target.write_bytes(previous[target])
+            try:
+                if previous[target] is None:
+                    target.unlink(missing_ok=True)
+                else:
+                    target.write_bytes(previous[target])
+            except OSError:
+                lost.append(str(target.relative_to(ROOT)))
         for temporary in staged.values():
-            temporary.unlink(missing_ok=True)
+            with contextlib.suppress(OSError):
+                temporary.unlink(missing_ok=True)
+        if lost:
+            raise RefusedError(
+                f'cannot replace the copies ({error}); NOT restored: ' + ', '.join(lost)
+            ) from None
         raise RefusedError(f'cannot replace the copies, put back as they were: {error}') from None
 
 
 def sync(commit: str) -> None:
     """Replace every copy and the pin, or none: all is read and checked before a write."""
     build = motif(commit)
-    contents = {}
-    for source, data in build.items():
-        target = ROOT / FILES[source]
-        contents[target] = data
-        if source == 'dist/report-icons.js':
-            before, _, after = report_block(target.read_text(encoding='utf-8'))
-            contents[target] = (before + data.decode() + after).encode()
-    files = {s: digest(build[s]) for s in sorted(FILES)}
-    contents[PIN] = (json.dumps({'commit': commit, 'files': files}, indent=2) + '\n').encode()
-    odd = [
-        str(t.relative_to(ROOT))
-        for t in contents
-        if t.is_symlink() or (t.exists() and not t.is_file())
-    ]
-    if odd:
-        raise RefusedError('not a regular file: ' + ', '.join(odd))
-    # The pin goes last: an interrupted run leaves a pin that no longer matches, and lint says so.
-    publish(stage(contents))
+    with locked():
+        contents = {}
+        for source, data in build.items():
+            target = ROOT / FILES[source]
+            contents[target] = data
+            if source == 'dist/report-icons.js':
+                before, _, after = report_block(target.read_text(encoding='utf-8'))
+                contents[target] = (before + data.decode() + after).encode()
+        files = {s: digest(build[s]) for s in sorted(FILES)}
+        contents[PIN] = (json.dumps({'commit': commit, 'files': files}, indent=2) + '\n').encode()
+        odd = [
+            str(t.relative_to(ROOT))
+            for t in contents
+            if t.is_symlink() or (t.exists() and not t.is_file())
+        ]
+        if odd:
+            raise RefusedError('not a regular file: ' + ', '.join(odd))
+        # What a rollback restores, read before anything is written.
+        previous = {t: t.read_bytes() if t.exists() else None for t in contents}
+        # The pin goes last: an interrupted run leaves a pin that no longer matches; lint says so.
+        publish(stage(contents), previous)
     print(f'synced motif {commit[:12]}')
 
 
