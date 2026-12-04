@@ -27,6 +27,28 @@ Item {
         function control(name) {
             return Render.descendants(group).find(item => item.objectName === name);
         }
+        function tensorText(cell, value) {
+            const glyphs = {"⁻":"-", "⁺":"+", "⁰":"0", "¹":"1", "²":"2", "³":"3", "⁴":"4",
+                            "⁵":"5", "⁶":"6", "⁷":"7", "⁸":"8", "⁹":"9"};
+            const raw = String(cell.text).replace(/−/g, "-");
+            const parts = raw.split("×10");
+            if (value !== 0 && Math.abs(value) < 0.001) {
+                compare(parts.length, 2, "Scientific beta displays the complete exponent");
+                const exponent = [...parts[1]].map(glyph => glyphs[glyph]).join("");
+                verify(/^[-+]?[0-9]+$/.test(exponent), "The exponent contains only its sign and digits");
+                const [coefficient, targetExponent] = value.toExponential(2).split("e");
+                compare(parts[0], coefficient, "Scientific beta keeps three significant digits, including trailing zeros");
+                compare(Number(exponent), Number(targetExponent), "Scientific beta renders the signed exponent");
+            }
+            const numeric = parts.length === 2
+                ? Number(parts[0] + "e" + [...parts[1]].map(glyph => glyphs[glyph]).join(""))
+                : Number(raw);
+            metrics.font = cell.font;
+            metrics.text = String(cell.text);
+            verify(metrics.advanceWidth <= cell.width - (cell.leftPadding || 0) - (cell.rightPadding || 0) + 0.01,
+                   "The exact displayed beta value fits within the cell padding");
+            return numeric;
+        }
         function values(row) {
             return ["11", "22", "33", "12", "13", "23"].map(suffix => row["ani" + suffix].value);
         }
@@ -52,14 +74,16 @@ Item {
             const iso = actual.reduce((sum, value, i) => sum + value*Oracle.frozen.weights[name][kind][i], 0);
             close(row.adpIso.value, iso, "The displayed Beq/Ueq uses every tensor term and the cell metric");
             const shownIso = parseFloat(String(control("atomSiteAdp.iso." + index).text).replace(/−/g, "-"));
-            verify(Number.isFinite(shownIso) && Math.abs(shownIso-iso) <= Math.max(2e-12,Math.abs(iso)*0.01), "The rendered equivalent follows the full physical tensor");
+            if (kind === "beta")
+                compare(String(control("atomSiteAdp.iso." + index).text), "", "A beta row leaves its equivalent cell empty");
+            else verify(Number.isFinite(shownIso) && Math.abs(shownIso-iso) <= Math.max(2e-12,Math.abs(iso)*0.01), "The rendered equivalent follows the full physical tensor");
             for (let i = 0; i < 6; ++i) {
                 const suffix = ["11", "22", "33", "12", "13", "23"][i];
                 const item = row["ani" + suffix];
 
                 const cell = control("atomSiteAdp.ani" + suffix + "." + index);
                 verify(cell !== undefined, "Every real tensor field is rendered");
-                const shown = parseFloat(String(cell.text).replace(/−/g, "-"));
+                const shown = kind === "beta" ? tensorText(cell, actual[i]) : parseFloat(String(cell.text).replace(/−/g, "-"));
                 verify(Number.isFinite(shown) && Math.abs(shown-actual[i]) <= Math.max(2e-12,Math.abs(actual[i])*0.01), "Actual tensor text follows its live physical value");
 
             }
@@ -83,6 +107,8 @@ Item {
                 verify(waitForPolish(group), "The selected site's rendered tensor row settles before input");
                 const expected = Oracle.frozen.sites[name].types[kind].positive.map(value => value*(label === "La" ? 1 : 1.7));
                 const allowed = inspect(name, kind, atom, expected);
+                if (name === "general" && kind === "beta" && label === "La")
+                    checkGeneralBetaWidening(table, atom, expected[5]);
                 tracked[label] = expected;
                 for (const previous of Object.keys(tracked))
                     inspect(name, kind, Probe.rows(group.adps).findIndex(row => row.label === previous), tracked[previous]);
@@ -131,9 +157,13 @@ Item {
                 const row = Probe.rows(group.adps)[index], actual = values(row);
             const isoCell = control("atomSiteAdp.iso." + index);
             verify(isoCell !== undefined, "The real equivalent cell is rendered");
+            if (kind === "beta") {
+                compare(String(isoCell.text), "", "A beta label row leaves its equivalent value empty");
+            } else {
             verify(String(isoCell.ToolTip.text).includes(kind === "Uani" ? "U eq" : "B eq"), "The equivalent tooltip names its exact quantity");
             verify(String(isoCell.ToolTip.text).includes("Å²"), "The equivalent tooltip gives its square-angstrom unit");
             verify(String(isoCell.ToolTip.text).includes("_atom_site.adp_iso"), "The equivalent tooltip names the persisted EDI item");
+            }
                 for (let i = 0; i < 6; ++i) {
                     const suffix = ["11", "22", "33", "12", "13", "23"][i];
                     const cell = control("atomSiteAdp.ani" + suffix + "." + index);
@@ -142,18 +172,36 @@ Item {
                 verify(tooltip.includes(kind === "beta" ? "β" : kind[0]), "The full component tooltip follows the row type");
                 verify(tooltip.includes(kind === "beta" ? "dimensionless" : "Å²"), "The component tooltip gives its exact unit");
                 if (kind === "beta" && actual[i] !== 0) {
-                    const shown = Number(String(cell.text));
-                    verify(Math.abs(shown - actual[i]) <= Math.abs(actual[i])*6e-5, "Small beta values retain useful significant digits");
-                    metrics.font = cell.font; metrics.text = String(cell.text);
-                    verify(metrics.advanceWidth <= cell.width - (cell.leftPadding || 0) - (cell.rightPadding || 0), "Beta precision must fit the actual cell");
+                    const shown = tensorText(cell, actual[i]);
+                    verify(Math.abs(shown - actual[i]) <= Math.abs(actual[i])*0.01, "Rendered beta follows the live physical tensor");
+
                 }
                 }
             }
             const table = control("atomSiteAdps.list");
             const headers = Render.texts(table.headerItem).map(item => String(item.text));
-            verify(headers.includes("iso/eq"), "The owner-approved common equivalent header is iso/eq");
+            verify(headers.includes("Iso/eq"), "The full-width equivalent header is Iso/eq");
             for (const suffix of ["11", "22", "33", "12", "13", "23"])
                 verify(headers.includes(suffix), "Tensor headers are component indices independent of row type");
+        }
+        function checkGeneralBetaWidening(table, atom, value) {
+            const name = "atomSiteAdp.ani23." + atom;
+            const narrow = control(name);
+            const expected = "4.40×10⁻⁴";
+            compare(String(narrow.text), expected, "The narrow cell retains the full rounded token");
+            tensorText(narrow, value);
+            const width = narrow.width;
+            const initialWidth = group.width;
+            group.width += 400;
+            table.width = group.width;
+            table.forceLayout();
+            tryVerify(() => control(name).width > width, 2000, "The widened table gives the actual beta field more space");
+            const wide = control(name);
+            compare(String(wide.text), expected, "Widening preserves the complete rounded token");
+            tensorText(wide, value);
+            group.width = initialWidth;
+            table.width = initialWidth;
+            table.forceLayout();
         }
         function test_cubic_Uani() { checkSite("cubic", "Uani"); }
         function test_cubic_Bani() { checkSite("cubic", "Bani"); }

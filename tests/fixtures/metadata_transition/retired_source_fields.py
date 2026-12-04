@@ -16,9 +16,6 @@ from tests.fixtures.table_display.source_uncertainties import previous_bytes as 
 HERE = Path(__file__).parent
 ROOT = HERE.resolve().parents[2]
 REVISION = 'ec587609746b50823c048463f353b1767cbfa5f9'
-BEER_ANALYSIS = 'docs/user/cli/pd-neut-tof_ferrite-austenite-beer/project/analysis/analysis.edi'
-BEER_SHARED_HASH = 'cafe1d09f75e0c207ed710cc3a318494739069cf459dcc3fb79d536a9e89e78c'
-BEER_ALIAS_HASH = 'a57e9cbd6f004250b5afcf93c012a03268f0371414110f76f5f2047980f39aa8'
 
 
 @functools.cache
@@ -27,18 +24,6 @@ def rows():
 
 
 def previous_bytes(name, data):
-    # 74ebaeb605 moved just the two BEER scale relations into Shared.
-    # Recover their archived declarations before the older source checks.
-    if (
-        repository_key(name) == BEER_ANALYSIS
-        and hashlib.sha256(data).hexdigest() == BEER_SHARED_HASH
-    ):
-        former = example_inputs.rows()[BEER_ANALYSIS]
-        old = former['before_text'].encode().replace(b'_minimizer.max_iterations 1000\n', b'', 1)
-        assert hashlib.sha256(old).hexdigest() == BEER_ALIAS_HASH, (
-            'The BEER scale conversion retains the complete independently archived source'
-        )
-        data = old
     data = shared_taurine.previous_bytes(name, data)
     data = example_inputs.composed_bytes(name, data)
     row = rows().get(repository_key(name))

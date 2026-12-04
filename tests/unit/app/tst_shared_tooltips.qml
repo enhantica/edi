@@ -170,11 +170,11 @@ TestCase {
         compare(typeof button.toolTipSelfExplanatory, "boolean", "ADR-0076: the owner exposes the caller classification input");
         button.toolTipSelfExplanatory = data.self;
         verify(waitForPolish(button), "ADR-0076: classification input and button geometry settle before physical hover");
-        const tips = SettingsProof.tooltipObjects(button).filter(t => TooltipClock.isTooltip(t) && t.text === button.ToolTip.text);
-        verify(tips.length > 0, "The real shared control owns an actual tooltip");
         verify(TooltipClock.movePointer(button, 40, 20), "Pointer input reaches the actual control window");
         wait(0);
         const shown = data.level !== "Off" && (data.level === "All" || !data.self || !data.enabled);
+        const tips = SettingsProof.tooltipObjects(button).filter(t => TooltipClock.isTooltip(t) && t.text === button.ToolTip.text);
+        verify(tips.filter(t => t.requested).length <= 1, "Help classification requests at most one real tooltip owner");
         compare(tips.some(t => t.visible), shown, "ADR-0076: Off hides all, Important includes unexplained and disabled controls, All includes every control: " + JSON.stringify({
             level: Preferences.toolTipLevel,
             sharedLevel: Globals.Vars.toolTipLevel,
