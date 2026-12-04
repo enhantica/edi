@@ -33,7 +33,7 @@
             "scene": "03-project-details"
         },
         {
-            "action": "fill:createProject.location=/home/andrewsazonov/runs/E04-T73/round-20-tests/capture-native.xOuiA2/EasyDiffraction-KDCHPb/pd-neut-cwl_y2o3-spodi",
+            "action": "fill:createProject.location=capture-projects/pd-neut-cwl_y2o3-spodi",
             "scene": "03-project-details"
         },
         {
