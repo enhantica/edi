@@ -186,7 +186,6 @@ AppDialog {
     // binding loop on a window resize.
     implicitWidth: contentWidth + leftPadding + rightPadding
     contentHeight: column.implicitHeight
-    tutorialLeadingContent: actions
     // The window never grows past the app's: what is left once the title, the status, the buttons and a margin around
     // the window are taken.
     readonly property real bodyRoom: Math.max(EaStyle.Sizes.fontPixelSize * 8, (parent ? parent.height : 600) - actions.height - EaStyle.Sizes.fontPixelSize * 12)
@@ -504,7 +503,7 @@ AppDialog {
         Row {
             id: actions
 
-            x: dialog.tutorialLeadingContentAtEdge ? 0 : parent.width - width
+            x: parent.width - width
             spacing: EaStyle.Sizes.fontPixelSize
 
             EaElements.Button {

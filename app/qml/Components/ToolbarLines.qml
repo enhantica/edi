@@ -56,18 +56,6 @@ Item {
     function layout() {
         ToolbarRow.place(lines, moreButton);
     }
-    // Reveal the normal More copy of an overflowed control for a tutorial.
-    function revealTutorialControl(control: Item): bool {
-        if (morePopup.visible || !lines.overflow.includes(control))
-            return false;
-        morePopup.open();
-        return true;
-    }
-
-    function closeTutorialControl() {
-        morePopup.close();
-    }
-
     onMeasureChanged: Qt.callLater(lines.layout)
     Component.onCompleted: Qt.callLater(lines.collect)
 

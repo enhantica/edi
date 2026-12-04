@@ -17,6 +17,7 @@
 #include <QFontMetricsF>
 #include <QClipboard>
 #include <QGuiApplication>
+#include <QHash>
 #include <QJSValue>
 #include <QRegularExpression>
 #include <QJsonArray>
@@ -3064,6 +3065,13 @@ void DemoDriver::start() {
         fail(QStringLiteral("documentation output must not contain an earlier capture"));
         return;
     }
+    if (only_.startsWith(QLatin1String("tutorials-")) && !qEnvironmentVariableIsSet("EDI_DEMO_CHECK_LESSON_RESULTS")) {
+        QObject* panel = window_.findChild<QObject*>(QStringLiteral("tutorialPanel"));
+        if (panel == nullptr || !panel->setProperty("inspectLayout", true)) {
+            fail(QStringLiteral("cannot enable tutorial layout inspection"));
+            return;
+        }
+    }
     park_pointer();
     QTimer::singleShot(0, this, [this] { run_step(); });
 }
@@ -5020,6 +5028,54 @@ bool DemoDriver::tutorial_fit_check(QObject* panel, int step) {
     return true;
 }
 
+namespace {
+struct TutorialWidgetGeometry {
+    QString name;
+    QRectF rect;
+};
+
+using TutorialLayout = QHash<const QQuickItem*, TutorialWidgetGeometry>;
+
+TutorialLayout tutorial_layout(QQuickWindow& window, const QObject& panel) {
+    const auto* content = panel.property("contentItem").value<QQuickItem*>();
+    const auto* popup = content ? content->parentItem() : nullptr;
+    const auto* outline = panel.property("outlineBox").value<QQuickItem*>();
+    TutorialLayout layout;
+    const auto visit = [&](auto&& recurse, QQuickItem* item) -> void {
+        if (item == popup || item == outline || !item->isVisible()) return;
+        if (item->width() > 0 && item->height() > 0) {
+            QString name = item->objectName();
+            if (name.isEmpty()) name = QString::fromLatin1(item->metaObject()->className());
+            layout.insert(item, {name, item->mapRectToScene(QRectF(0, 0, item->width(), item->height()))});
+        }
+        for (auto* child : item->childItems()) recurse(recurse, child);
+    };
+    visit(visit, window.contentItem());
+    return layout;
+}
+
+QString tutorial_layout_difference(const TutorialLayout& hidden, const TutorialLayout& shown) {
+    for (auto it = hidden.cbegin(); it != hidden.cend(); ++it) {
+        const auto other = shown.constFind(it.key());
+        if (other == shown.cend()) return QStringLiteral("%1 disappeared when the card appeared").arg(it->name);
+        const QRectF& before = it->rect;
+        const QRectF& after = other->rect;
+        if (before.x() != after.x() || before.y() != after.y() ||
+            before.width() != after.width() || before.height() != after.height()) {
+            const auto describe = [](const QRectF& rect) {
+                return QStringLiteral("(%1, %2, %3 × %4)").arg(rect.x()).arg(rect.y()).arg(rect.width()).arg(rect.height());
+            };
+            return QStringLiteral("%1 changed geometry from %2 to %3 when the card appeared")
+                .arg(it->name, describe(before), describe(after));
+        }
+    }
+    for (auto it = shown.cbegin(); it != shown.cend(); ++it) {
+        if (!hidden.contains(it.key())) return QStringLiteral("%1 appeared along with the card").arg(it->name);
+    }
+    return {};
+}
+}  // namespace
+
 void DemoDriver::tutorial_next_then(const std::function<void()>& next, int step, int waited_ms, int clicked_ms) {
     // A step that waits for a fit, a download or a save keeps Next off meanwhile; one that stays off this long cannot
     // be left by Next alone.
@@ -5073,9 +5129,10 @@ void DemoDriver::tutorial_next_then(const std::function<void()>& next, int step,
         });
         return;
     }
+    const QString card = id + u'/' + QString::number(now);
     // Inspection measures the presented card. Result replay exercises the same controls
     // and checks the result without the additional time spent capturing every card.
-    if (!check_results && coverage_checked_ != id + u'/' + QString::number(now)) {
+    if (!check_results && coverage_checked_ != card) {
         const bool moving = panel->property("settling").toBool() || panel->property("revealing").toBool() ||
                             panel->property("starting").toBool();
         if (moving && waited_ms < 30000) {
@@ -5084,23 +5141,50 @@ void DemoDriver::tutorial_next_then(const std::function<void()>& next, int step,
             });
             return;
         }
-        coverage_checked_ = id + u'/' + QString::number(now);
+        coverage_checked_ = card;
         QVariant problem;
         QString what;
         if (moving) {
+            panel->setProperty("inspectionCardHidden", false);
             what = QStringLiteral("the card did not settle");
-        } else if (panel->property("opacity").toDouble() < 1.0) {
-            what = QStringLiteral("the card was not fully opaque after Next");
         } else if (waited_ms < 1500) {
             coverage_checked_.clear();
             QTimer::singleShot(kPollMs, this, [this, next, step, waited_ms, clicked_ms] {
                 tutorial_next_then(next, step, waited_ms + kPollMs, clicked_ms);
             });
             return;
+        } else if (layout_checked_ != card) {
+            coverage_checked_.clear();
+            if (panel->property("opacity").toDouble() != 0.0) {
+                fail(QStringLiteral("the tutorial card appeared before its page geometry was measured"));
+                return;
+            }
+            const auto without_card = tutorial_layout(window_, *panel);
+            panel->setProperty("inspectionCardHidden", false);
+            QTimer::singleShot(kSettleIntervalMs, this, [this, next, step, waited_ms, clicked_ms, id, first, card,
+                                                       without_card, guard = QPointer<QObject>(panel)] {
+                QString difference = QStringLiteral("the step changed during its card geometry check");
+                if (guard && guard->property("step").toInt() == step)
+                    difference = tutorial_layout_difference(without_card, tutorial_layout(window_, *guard));
+                layout_checked_ = card;
+                layout_problem_ = difference;
+                std::fprintf(stderr, "edi_app --demo: card-layout %s %d %s\n", qPrintable(id), step + 1 - first,
+                             difference.isEmpty() ? "pass" : "fail");
+                if (!difference.isEmpty())
+                    std::fprintf(stderr, "edi_app --demo: card-layout difference: %s\n", qPrintable(difference));
+                tutorial_next_then(next, step, waited_ms + kSettleIntervalMs, clicked_ms);
+            });
+            return;
+        } else if (panel->property("opacity").toDouble() < 1.0) {
+            what = QStringLiteral("the card was not fully opaque after Next");
         } else if (!QMetaObject::invokeMethod(panel, "coverageProblem", Q_RETURN_ARG(QVariant, problem))) {
             what = QStringLiteral("could not check the card geometry");
         } else {
             what = problem.toString();
+            if (!layout_problem_.isEmpty()) {
+                if (!what.isEmpty()) what += QStringLiteral("; ");
+                what += layout_problem_;
+            }
             const auto measured = panel->property("inspectedControls").toString();
             std::fprintf(stderr, "edi_app --demo: card-protected %s %d %s\n", qPrintable(id), now + 1 - first,
                          qPrintable(measured));
@@ -5110,6 +5194,8 @@ void DemoDriver::tutorial_next_then(const std::function<void()>& next, int step,
                              qPrintable(clamp));
         }
         // Next-only replay measures geometry but cannot exercise real account or outside assistant actions.
+        if (layout_checked_ != card)
+            std::fprintf(stderr, "edi_app --demo: card-layout %s %d unverified\n", qPrintable(id), now + 1 - first);
         const bool needs_assistant = id.startsWith(QLatin1String("lesson-7."));
         const char* result = !what.isEmpty() ? "fail" : needs_assistant ? "unverified" : "pass";
         std::fprintf(stderr, "edi_app --demo: card-check %s %d %s\n", qPrintable(id), now + 1 - first, result);

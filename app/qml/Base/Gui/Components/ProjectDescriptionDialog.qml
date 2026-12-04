@@ -51,10 +51,9 @@ AppDialog {
     contentWidth: inputFieldWidth
     implicitWidth: contentWidth + leftPadding + rightPadding
     contentHeight: form.implicitHeight
-    readonly property real formSidePadding: EaStyle.Sizes.fontPixelSize * (AppState.tutorialRunning ? 1.5 : 2)
+    readonly property real formSidePadding: EaStyle.Sizes.fontPixelSize * 2
     leftPadding: formSidePadding
     rightPadding: formSidePadding
-    tutorialLeadingContent: form
 
     // Whether the user chose Replace for a project already at the location (replaceAsked); reset at every opening.
     property bool replaceExisting: false

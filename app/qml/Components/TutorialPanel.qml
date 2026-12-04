@@ -1679,6 +1679,7 @@ Popup {
     }
     // Opens the step's page, then reveals its control and places the callout once the page is laid out.
     function show() {
+        panel.inspectionCardHidden = panel.inspectLayout;
         panel.closeLeftMenus();
         panel.showFittedExperiment();
         panel.revealTries = 0;
@@ -1731,7 +1732,7 @@ Popup {
     // A step that asks for an action goes on by itself once the action is done (the owner, 2026-11-02); one that only
     // explains, and the Getting around tour, wait for Next.
     function advanceWhenDone() {
-        if (panel.revealing || panel.settling)
+        if (panel.revealing || panel.settling || panel.inspectionCardHidden)
             return;
         if (panel.revealedInPopup && !panel.revealing && !panel.settling && (panel.revealed === null || !panel.revealed.visible)) {
             panel.revealedInPopup = false;
@@ -1750,18 +1751,8 @@ Popup {
         if (panel.current && panel.current.check && !panel.heldAtStart && panel.holds(panel.current.check))
             panel.next();
     }
-    property ToolbarLines revealedToolbar: null
-    function closeRevealedToolbar() {
-        panel.revealedToolbar?.closeTutorialControl();
-        panel.revealedToolbar = null;
-    }
-
-    // Sets up the step's whole context, the same on Next, Back or a jump (ADR-0064): the step's page, the copy of its
-    // control on that page that has content (pages and tabs share names: each category has a group on Main and one on
-    // Extra), that copy's sidebar or main-view tab current, every folded group around it unfolded, a group step's own
-    // group unfolded too, and scrolled to. A control on a sidebar tab not built yet is looked for on each tab in turn.
-    // A step that describes a tab (`open`) opens it. Other controls are left as they are: a step asking to open a group
-    // or a tab is the user's to do.
+    // Set up the page and tab named by the step before placing its card. A target that is
+    // offscreen stays offscreen until the learner scrolls to it or opens its group.
     function reveal() {
         const window = Overlay.overlay ? Overlay.overlay.Window.window : null;
         if (!panel.opened || !panel.current || !window)
@@ -1796,45 +1787,17 @@ Popup {
         if (/(^|;)\s*(page|open):/.test(panel.current.check))
             panel.heldAtStart = panel.holds(panel.current.check) && !panel.doneAhead;
         const name = panel.current.target;
-        let item = panel.locate(name);
-        if (!ItemLocator.shown(item) && (panel.revealExampleRow(window, name) || panel.revealListRow(window, name)))
-            item = panel.locate(name);
-        if (item && !ItemLocator.shown(item)) {
-            const toolbar = panel.ancestors(item.parent).find(ancestor => ancestor instanceof ToolbarLines);
-            if (toolbar?.revealTutorialControl(item)) {
-                panel.revealedToolbar = toolbar;
-                item = panel.locate(name);
-            }
+        let item = panel.locate(name, false);
+        if ((!item || !panel.onCurrentTabs(item)) && panel.current.tab) {
+            (ItemLocator.find(window, `sideBar.tab.${panel.current.tab}`) as T.AbstractButton)?.click();
+            item = panel.locate(name, false);
         }
-        // A control on the step's sidebar tab not built yet: that tab opened. Never the tabs in turn: a control not on
-        // the page (a dialog's field, gone once it closed) left the sidebar on whichever tab was tried last.
-        for (const tab of panel.current.tab ? [`sideBar.tab.${panel.current.tab}`] : []) {
-            if (item)
-                break;
-            const button = ItemLocator.find(window, tab) as T.AbstractButton;
-            if (button) {
-                button.click();
-                item = panel.locate(name);
-            }
-        }
-        if (item) {
-            for (const ancestor of panel.ancestors(item.parent)) {
-                if (ancestor.SwipeView.view && !ancestor.SwipeView.isCurrentItem && panel.inSidebar(ancestor.SwipeView.view))
-                    (ItemLocator.find(window, panel.sidebarTabs[ancestor.SwipeView.index]) as T.AbstractButton)?.click();
-                if (ancestor.collapsible === true && ancestor.collapsed === true)
-                    ancestor.collapsed = false;
-            }
-            // A step on a group shows what the group holds, unless opening it is what the step asks.
-            if (item.collapsible === true && item.collapsed === true && panel.current.check !== `open:${name}`)
-                item.collapsed = false;
-            if (panel.current.open && ItemLocator.shown(item))
-                (item as T.AbstractButton)?.click();
-        }
+        if (item && panel.current.open && ItemLocator.shown(item))
+            (item as T.AbstractButton)?.click();
         panel.revealed = item;
         panel.revealedInPopup = item !== null && panel.popupOf(item) !== null;
         panel.revealing = false;
-        panel.scrollTo(item);
-        // Shown once everything has stopped moving (unfolded groups take their height as the base animates it).
+        // Wait for the named page or tab to settle before looking for the target again.
         settled.since = Date.now();
         settled.last = "";
         settled.start();
@@ -2155,54 +2118,6 @@ Popup {
         const counts = panel.shownCounts(filter);
         return `, datablock "${filter?.datablockFilter ?? "?"}", category "${box?.displayText ?? "?"}", name "${filter?.nameFilter ?? "?"}", free ${counts.fittableFree} of ${counts.fittable}, header enabled ${header?.interactionEnabled ?? "?"}`;
     }
-    // Each row control's list, by the control's name before its row number.
-    readonly property var rowLists: ({
-            "atomSite": "atomSites.list",
-            "atomSiteAdp": "atomSiteAdps.list",
-            "alias": "aliases.list",
-            "constraint": "constraints.list",
-            "background": "background.list",
-            "excludedRegion": "excludedRegions.list",
-            "singleCrystal.reflections": "singleCrystal.reflections",
-            "magnetic": "magnetic.list",
-            "onlineLoad": "onlineLoad.results"
-        })
-    // A table row's control below what its list shows ("background.intensity.4"), or a parameter's row
-    // ("parameters.name@La.adp_iso"): the list scrolled to the row, which builds it.
-    function revealListRow(window, name) {
-        if (name.includes("@")) {
-            const parameter = panel.parameterNamed(panel.dotted(name.split("@")[1]));
-            const table = ItemLocator.findAnywhere(window, "parameters.list");
-            if (table === null || parameter === null || !table.sourceModel || table.sourceModel.rowOf === undefined)
-                return false;
-            const row = table.sourceModel.rowOf(parameter);
-            return row >= 0 && table.revealRow !== undefined && table.revealRow(row);
-        }
-        const match = /^(.*)\.\w+\.(\d+)$/.exec(name);
-        const listName = match !== null ? panel.rowLists[match[1]] : undefined;
-        const table = listName !== undefined ? ItemLocator.findAnywhere(window, listName) : null;
-        return table !== null && table.revealRow !== undefined && table.revealRow(Number(match[2]));
-    }
-    // An example's row further down the list than it shows is not built until the list scrolls to it.
-    function revealExampleRow(window, name) {
-        if (!name.startsWith("examples.open."))
-            return false;
-        const table = ItemLocator.findAnywhere(window, "examples.list");
-        const model = table?.sourceModel ?? null;
-        if (!model)
-            return false;
-        const id = name.slice("examples.open.".length);
-        for (let row = 0; row < table.count; ++row) {
-            if (model.text(row, "exampleId") === id) {
-                const shown = table.revealRow(row);
-                if (!shown)
-                    RunLog.note(`tutorial: example ${id} is row ${row + 1} of ${table.count} but did not scroll into view`);
-                return shown;
-            }
-        }
-        RunLog.note(`tutorial: example ${id} is not among the ${table.count} listed`);
-        return false;
-    }
     // Each kind's From web… entry in its Load ▾ menu.
     readonly property var webEntries: ({
             structure: "structures.load.web",
@@ -2476,58 +2391,6 @@ Popup {
             chain.unshift(ancestor);
         return chain;
     }
-    // Scrolls every list or page holding `item` so that it is in view.
-    // Whether it moved a list.
-    function scrollTo(item) {
-        let moved = false;
-        if (!item)
-            return moved;
-        const margin = EaStyle.Sizes.fontPixelSize;
-        for (const ancestor of panel.ancestors(item)) {
-            if (!(ancestor instanceof Flickable) || ancestor === item)
-                continue;
-            const flickable = ancestor as Flickable;
-            // A table that scrolls sideways (DataTable.scrollsSideways) brings the cell into view across too.
-            if (flickable.scrollsSideways === true) {
-                const across = item.mapToItem(flickable.contentItem, 0, 0, item.width, item.height);
-                let left = flickable.contentX;
-                if (across.x + across.width > left + flickable.width)
-                    left = across.x + across.width - flickable.width + margin;
-                if (across.x < left)
-                    left = across.x - margin;
-                const widest = Math.max(flickable.originX, flickable.originX + flickable.contentWidth - flickable.width);
-                const placed = Math.max(flickable.originX, Math.min(widest, left));
-                if (placed !== flickable.contentX) {
-                    flickable.contentX = placed;
-                    moved = true;
-                }
-            }
-            // Only a list that scrolls up and down, and only when it has to move. A tab view's own list scrolls
-            // sideways; setting its position while it slides to a new tab stopped the slide half way, leaving the
-            // previous tab's place, emptied, on screen under the new tab's name.
-            if (flickable.contentHeight <= flickable.height)
-                continue;
-            // A list's header stays over its first rows: a row is shown below it, and a list starts above zero.
-            const list = flickable instanceof ListView ? flickable as ListView : null;
-            const covered = list && list.headerItem && list.headerPositioning !== ListView.InlineHeader ? list.headerItem.height : 0;
-            const edge = list ? 0 : margin;
-            const rect = item.mapToItem(flickable.contentItem, 0, 0, item.width, item.height);
-            const top = flickable.contentY;
-            let wanted = top;
-            if (rect.y + rect.height > top + flickable.height)
-                wanted = rect.y + rect.height - flickable.height + edge;
-            if (rect.y - covered < wanted)
-                wanted = rect.y - covered - edge;
-            const lowest = flickable.originY;
-            const clamped = Math.max(lowest, Math.min(Math.max(lowest, lowest + flickable.contentHeight - flickable.height), wanted));
-            if (clamped !== flickable.contentY) {
-                flickable.contentY = clamped;
-                moved = true;
-            }
-        }
-        return moved;
-    }
-    // Resolve the target again after a model replaces delegates or the learner returns to the page.
     function anchorItem(window) {
         const shown = item => item && ItemLocator.shown(item) && panel.onCurrentTabs(item);
         if (shown(panel.revealed) && !panel.current.target.includes("@"))
@@ -2951,18 +2814,6 @@ Popup {
     }
 
     property Item placedTarget: null
-    property AppDialog dockedDialog: null
-
-    function releaseDockedDialog() {
-        if (dockedDialog) {
-            dockedDialog.tutorialX = NaN;
-            dockedDialog.tutorialFooterAtEdge = false;
-            dockedDialog.tutorialLeadingContentAtEdge = false;
-            dockedDialog.tutorialTrailingContentAtEdge = false;
-            dockedDialog.clearTutorialSpace?.();
-        }
-        dockedDialog = null;
-    }
     property rect placedTargetRect
     property string targetHelp: ""
     property string inspectedControls: ""
@@ -3087,117 +2938,8 @@ Popup {
         return [...new Set(problems)].join("; ");
     }
 
-    function makeSpaceBesideDialog(popup, rect, dialogRect, controls, item = null) {
-        const owner = panel.dialogOwner(popup) as AppDialog;
-        const alreadyDocked = panel.dockedDialog === owner;
-        if (!owner || (alreadyDocked && (Number.isFinite(owner.tutorialX) || !(owner.tutorialFooterAtEdge || owner.tutorialLeadingContentAtEdge || owner.tutorialTrailingContentAtEdge))))
-            return false;
-        const gap = panel.arrowReach - 0.5;
-        const margin = 1;
-        const width = Overlay.overlay.width;
-        const leftInset = rect.x - dialogRect.x;
-        const rightInset = dialogRect.x + dialogRect.width - rect.x - rect.width;
-        const move = (r, dx) => Qt.rect(r.x + dx, r.y, r.width, r.height);
-        let bestDistance = Infinity;
-        let bestX = NaN;
-        for (const cardWidth of [26, 20, 16, 12].map(size => size * panel.instructionSize)) {
-            const cardHeight = panel.heightAtWidth(cardWidth);
-            const left = Math.ceil(cardWidth + margin + Math.max(0, gap - leftInset));
-            const right = Math.floor(width - cardWidth - margin - dialogRect.width - Math.max(0, gap - rightInset));
-            const trials = [];
-            if (leftInset <= gap + panel.arrowTipTolerance && dialogRect.x < left)
-                trials.push(["left", left], ["left", width - dialogRect.width - margin]);
-            if (rightInset <= gap + panel.arrowTipTolerance && dialogRect.x > right)
-                trials.push(["right", right], ["right", margin]);
-            for (const [side, x] of trials) {
-                if (x < margin || x + dialogRect.width > width - margin)
-                    continue;
-                const dx = x - dialogRect.x;
-                if (Math.abs(dx) >= bestDistance)
-                    continue;
-                const moved = controls.map(entry => entry.popup === popup ? {
-                        name: entry.name,
-                        rect: move(entry.rect, dx)
-                    } : entry);
-                if (panel.choosePlacement({
-                    rect: move(rect, dx)
-                }, [side], moved, [], [], cardWidth, cardHeight, false)?.side) {
-                    bestDistance = Math.abs(dx);
-                    bestX = x;
-                }
-            }
-        }
-        if (!Number.isFinite(bestX) && !owner.makeTutorialSpace?.(item, Math.ceil(panel.arrowReach + panel.heightAtWidth(26 * panel.instructionSize))) && !owner.makeTutorialFooterSpace(item) && !owner.makeTutorialLeadingSpace(item))
-            return false;
-        if (!alreadyDocked) {
-            panel.releaseDockedDialog();
-            panel.dockedDialog = owner;
-        }
-        owner.tutorialX = bestX;
-        return true;
-    }
-
-    function makeSpaceForTarget(target, item, rect, keepClear, cardWidth, window) {
-        let bar;
-        let edge;
-        let above = false;
-        if (target.startsWith("appBar.") || target === "assistant.toggle") {
-            bar = "appBar";
-            edge = keepClear.find(entry => entry.name === "appBar")?.rect;
-        } else if (target.startsWith("mainArea.tab.") || target.startsWith("mainArea.project.tab.")) {
-            bar = "mainTabs";
-            edge = ItemLocator.visibleRect(item.TabBar.tabBar);
-        } else if (target.startsWith("sideBar.tab.")) {
-            bar = "sidebarTabs";
-            edge = ItemLocator.visibleRect(item.TabBar.tabBar);
-        } else if (panel.isWithin(item, ItemLocator.find(window, "mainArea.blockSelectorRow"))) {
-            bar = "blockSelectors";
-        } else if (target.startsWith("chart.toolbar.") || target === "chart.view.main") {
-            const toolbar = ItemLocator.find(window, "chart.toolbar");
-            if (!toolbar)
-                return false;
-            bar = "chartToolbar";
-            edge = ItemLocator.visibleRect(toolbar);
-            above = target === "chart.view.main";
-        } else if (target === "text.show" || target === "text.view") {
-            bar = target === "text.show" ? "textShow" : "textView";
-            above = target === "text.view";
-        } else if (target === "assistant.connection") {
-            bar = "assistantHeader";
-            const header = ItemLocator.find(window, "assistant.header");
-            if (!header)
-                return false;
-            edge = ItemLocator.visibleRect(header);
-        } else if (target === "onlineLoad.source" || target === "onlineLoad.field.id" || target === "onlineLoad.search") {
-            above = target !== "onlineLoad.search";
-            bar = above ? "onlineFields" : "onlineResults";
-        } else {
-            const pickers = ItemLocator.find(window, "parameters.pickers");
-            if (!pickers || !panel.isWithin(item, pickers))
-                return false;
-            const needed = Math.ceil(panel.arrowReach + panel.heightAtWidth(cardWidth));
-            const existing = AppState.tutorialSpaceFor("parameterPickers");
-            const statusTop = keepClear.find(entry => entry.name === "statusBar")?.rect.y ?? Overlay.overlay.height;
-            if (needed <= existing || rect.y + rect.height + needed - existing + 4 * panel.instructionSize >= statusTop)
-                return false;
-            AppState.tutorialSpaceHeight = needed;
-            AppState.tutorialSpaceAt = "parameterPickers";
-            return true;
-        }
-        const targetBottom = rect.y + rect.height;
-        const barBottom = edge?.height > 0 ? edge.y + edge.height : above ? rect.y : targetBottom;
-        const offset = above ? 0 : targetBottom - barBottom;
-        const needed = Math.ceil(offset + panel.arrowReach - 0.5 + panel.heightAtWidth(cardWidth) + 1);
-        const statusTop = keepClear.find(entry => entry.name === "statusBar")?.rect.y ?? Overlay.overlay.height;
-        if (needed <= AppState.tutorialSpaceFor(bar) || barBottom + needed + 4 * panel.instructionSize >= statusTop)
-            return false;
-        AppState.tutorialSpaceHeight = needed;
-        AppState.tutorialSpaceAt = bar;
-        return true;
-    }
-
     function place() {
-        if (!panel.opened || !Overlay.overlay || !panel.current || panel.settling)
+        if (!panel.opened || !Overlay.overlay || !panel.current || panel.settling || panel.inspectionCardHidden)
             return;
         const window = Overlay.overlay.Window.window;
         const width = Overlay.overlay.width, height = Overlay.overlay.height;
@@ -3212,16 +2954,6 @@ Popup {
         panel.targetHelp = !target || item ? "" : label && EaGlobals.Vars.appBarCurrentIndex !== panel.pages[page] ? qsTr("Open the %1 page to find this control.").arg(label) : qsTr("Look for the control named in this step.");
         panel.hideOutline();
 
-        if (item && panel.current.showText !== "" && panel.textShownFor !== panel.step && item.positionToRectangle !== undefined) {
-            panel.textShownFor = panel.step;
-            const at = item.text.indexOf(panel.current.showText);
-            const flick = item.parent ? item.parent.parent : null;
-            if (at >= 0 && flick && flick.contentY !== undefined) {
-                const line = item.positionToRectangle(at);
-                flick.contentY = Math.max(0, Math.min(line.y, flick.contentHeight - flick.height));
-            }
-        }
-
         const geometry = item ? panel.targetGeometry(item) : {
             rect: Qt.rect(width / 2, height / 2, 0, 0),
             radius: 0
@@ -3229,8 +2961,6 @@ Popup {
         const r = geometry.rect;
         panel.placedTargetRect = r;
         const popup = item ? panel.popupOf(item) : null;
-        if (panel.dockedDialog && panel.dialogOwner(popup) !== panel.dockedDialog)
-            panel.releaseDockedDialog();
         const dialogRect = popup ? ItemLocator.visibleRect(popup) : null;
         const gap = panel.arrowReach - 0.5;
         const leftRail = dialogRect ? Math.min(dialogRect.x, r.x - gap) : Infinity;
@@ -3285,17 +3015,6 @@ Popup {
                     if (!candidate.targetCovered && candidate.covered === 0 && candidate.side && candidate.tier === 0)
                         break;
                 }
-            }
-        }
-        // Keep the fallback visible while the dialog or page makes room for the centred arrow.
-        if (item && panel.draggedStep !== panel.step && (!position?.side || position.covered > 0)) {
-            const room = (popup && panel.makeSpaceBesideDialog(popup, r, dialogRect, keepClear, item)) || panel.makeSpaceForTarget(target, item, r, keepClear, preferredWidth, window);
-            if (room) {
-                Qt.callLater(() => {
-                    if (popup && panel.current?.target === target)
-                        panel.revealListRow(window, target);
-                    panel.place();
-                });
             }
         }
         panel.placedWidth = cardWidth;
@@ -3356,7 +3075,14 @@ Popup {
     y: panel.cardOrigin.y
     // The card stays above menus and below modal dialogs.
     z: 1000
-    opacity: anchored && !starting ? 1 : 0
+    // Inspect the page after the step's setup and again after the card is placed.
+    property bool inspectLayout: false
+    property bool inspectionCardHidden: false
+    onInspectionCardHiddenChanged: {
+        if (!inspectionCardHidden)
+            panel.place();
+    }
+    opacity: anchored && !starting && !inspectionCardHidden ? 1 : 0
     // In the window's coordinates, as the control's rectangle is.
     parent: Overlay.overlay
     // The introduction dims the page as a dialog does and keeps it from input until Start or Close; the steps leave
@@ -3416,15 +3142,12 @@ Popup {
     onWidthChanged: Qt.callLater(panel.place)
     onStepChanged: {
         ++panel.projectChooserVisit;
-        panel.closeRevealedToolbar();
-        panel.releaseDockedDialog();
         panel.afterStaging = null;
         panel.clearWait();
         // A retry belongs to the step that asked for it. Completion can advance while a retry is still queued.
         readyAgain.stop();
         readyAgain.tries = 0;
         fitAgain.stop();
-        AppState.tutorialSpaceAt = "";
         panel.outlineBox?.endPulse();
         panel.draggedStep = -1;
         panel.dragOffset = Qt.point(0, 0);
@@ -3435,18 +3158,14 @@ Popup {
         if (panel.outlineBox !== null)
             panel.outlineBox.destroy();
         if (panel.tutorial !== null) {
-            AppState.tutorialSpaceAt = "";
             AppState.tutorialRunning = false;
         }
     }
     onClosed: {
         panel.anchored = false;
-        panel.closeRevealedToolbar();
-        panel.releaseDockedDialog();
         readyAgain.stop();
         readyAgain.tries = 0;
         fitAgain.stop();
-        AppState.tutorialSpaceAt = "";
         panel.retireFilesPicker();
         ++panel.run;
         Session.cancelTutorialFiles();
@@ -3457,7 +3176,6 @@ Popup {
         panel.clearWait();
         panel.savingRequest = 0;
         panel.hideOutline();
-        panel.textShownFor = -1;
         panel.tutorial = null;
         panel.temporary = false;
         panel.introducing = false;
@@ -3692,7 +3410,6 @@ Popup {
         interval: 250
         onTriggered: panel.reveal()
     }
-    // Unfolding a group animates its height; the control is scrolled to again once it has its place.
     // Next asked again once the project takes edits: up to ten seconds.
     Timer {
         id: readyAgain
@@ -3743,11 +3460,6 @@ Popup {
             const elapsed = Date.now() - since;
             if ((now !== last || elapsed < 250) && elapsed < 3000) {
                 last = now;
-                return;
-            }
-            // A group that has unfolded may want the list moved again.
-            if (panel.scrollTo(item) && elapsed < 3000) {
-                last = "";
                 return;
             }
             stop();
@@ -3824,8 +3536,6 @@ Popup {
 
     // The target outline belongs to the window overlay or to the dialog that contains the target.
     property Item outlineBox: null
-    // The step whose text view was last scrolled to its `showText` line.
-    property int textShownFor: -1
     Component {
         id: outlineComponent
 

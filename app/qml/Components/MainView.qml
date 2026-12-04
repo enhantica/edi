@@ -433,7 +433,6 @@ EaComponents.MainContent {
 
         visible: blocks !== null && blocks.count > 0
         areaWidth: view.width
-        tabBarHeight: EaStyle.Sizes.tabBarHeight + (view.shown ? AppState.tutorialSpaceFor("mainTabs") : 0)
         current: view.shown
         // The whole width with the standard padding on every view, the structure view's included; only the controls
         // row below is centred (the owner, 2026-11-17).
@@ -458,7 +457,7 @@ EaComponents.MainContent {
     Binding {
         target: view.children.length > 1 ? view.children[1].anchors : null
         property: "topMargin"
-        value: blockSelector.reservedHeight + (view.shown ? AppState.tutorialSpaceFor("mainTabs") : 0)
+        value: blockSelector.reservedHeight
     }
 
     // Save image for the shown tab, in the main view's bottom-left corner, inset as the toolbar buttons are spaced (the
