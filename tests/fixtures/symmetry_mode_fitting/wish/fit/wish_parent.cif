@@ -1,0 +1,178 @@
+##############################################################################
+###      FullProf-generated Simple CIF       (version: May 2019)           ###
+###      Simple CIF for structure visualization and exchange               ###
+##############################################################################
+#      Date: 04/12/2026  Time: 17:36:30.693
+ 
+#=============================================================================
+# If more than one structure is reported, the remaining sections should be 
+# completed per structure. For each data set, replace the '?' in the
+# data_? line below by a unique identifier.
+ 
+data_Ho2BaCuO5 
+_audit_creation_date  04/12/2026  
+_audit_creation_method  "FullProf Suite"
+ 
+#=============================================================================
+ 
+ 
+_symmetry_cell_setting                Monoclinic
+_symmetry_space_group_name_H-M       'Pnma'
+_symmetry_space_group_name_Hall      ''
+ 
+loop_
+    _symmetry_equiv_pos_as_xyz
+'x,y,z'
+'-x+1/2,-y,z+1/2'
+'-x,-y+1/2,-z'
+'x+1/2,y+1/2,-z+1/2'
+ 
+_cell_length_a                       12.1614(6)
+_cell_length_b                       11.3081(6)
+_cell_length_c                       7.1130(4)
+_cell_angle_alpha                    90.0000
+_cell_angle_beta                     90.0000
+_cell_angle_gamma                    90.0000
+_cell_volume                         978.19(8)
+_cell_formula_units_Z                ?
+_cell_measurement_temperature        ?
+_cell_special_details
+; ?
+;
+# 9. ATOMIC COORDINATES AND DISPLACEMENT PARAMETERS
+ 
+loop_
+    _atom_site_label
+    _atom_site_fract_x
+    _atom_site_fract_y
+    _atom_site_fract_z
+    _atom_site_U_iso_or_equiv
+    _atom_site_occupancy
+    _atom_site_adp_type
+    _atom_site_type_symbol
+ Ho1_1  0.28795  0.12500  0.11520  0.0073(8)  1.00000 Uiso Ho    
+ Ho1_2  0.28795  0.62500  0.11520  0.0073(8)  1.00000 Uiso Ho    
+ Ho2_1  0.07401  0.12500  0.39525  0.0120(8)  1.00000 Uiso Ho    
+ Ho2_2  0.07401  0.62500  0.39525  0.0120(8)  1.00000 Uiso Ho    
+ Cu_1  0.66008  0.12500  0.71110  0.0146(9)  1.00000 Uiso Cu    
+ Cu_2  0.66008  0.62500  0.71110  0.0146(9)  1.00000 Uiso Cu    
+ Ba_1  0.90572  0.12500  0.92870  0.0080(12)  1.00000 Uiso Ba    
+ Ba_2  0.90572  0.62500  0.92870  0.0080(12)  1.00000 Uiso Ba    
+ O1_1  0.43237  0.99625  0.16701  0.0155(8)  1.00000 Uiso O     
+ O1_2  0.43237  0.49625  0.16701  0.0155(8)  1.00000 Uiso O     
+ O1_3  0.93237  0.25375  0.33299  0.0155(8)  1.00000 Uiso O     
+ O1_4  0.93237  0.75375  0.33299  0.0155(8)  1.00000 Uiso O     
+ O2_1  0.22778  0.75305  0.35570  0.0161(9)  1.00000 Uiso O     
+ O2_2  0.22778  0.25305  0.35570  0.0161(9)  1.00000 Uiso O     
+ O2_3  0.72778  0.49695  0.14430  0.0161(9)  1.00000 Uiso O     
+ O2_4  0.72778  0.99695  0.14430  0.0161(9)  1.00000 Uiso O     
+ O3_1  0.10110  0.12500  0.08110  0.0154(12)  1.00000 Uiso O     
+ O3_2  0.10110  0.62500  0.08110  0.0154(12)  1.00000 Uiso O     
+ 
+#=============================================================================
+ 
+#=============================================================================
+# Additional structures (last six sections and associated data_? identifiers) 
+# may be added at this point.                                                 
+#=============================================================================
+ 
+data_Ho2O3 
+_audit_creation_date  04/12/2026  
+_audit_creation_method  "FullProf Suite"
+ 
+#=============================================================================
+ 
+ 
+_symmetry_cell_setting                Cubic
+_symmetry_space_group_name_H-M       'I a -3'
+_symmetry_space_group_name_Hall      '-I 2b 2c 3'
+ 
+loop_
+    _symmetry_equiv_pos_as_xyz
+'x,y,z'
+'x+1/2,-y+1/2,-z'
+'-x,y+1/2,-z+1/2'
+'-x+1/2,-y,z+1/2'
+'y,z,x'
+'-y+1/2,-z,x+1/2'
+'y+1/2,-z+1/2,-x'
+'-y,z+1/2,-x+1/2'
+'z,x,y'
+'-z,x+1/2,-y+1/2'
+'-z+1/2,-x,y+1/2'
+'z+1/2,-x+1/2,-y'
+'-x,-y,-z'
+'-x+1/2,y+1/2,z'
+'x,-y+1/2,z+1/2'
+'x+1/2,y,-z+1/2'
+'-y,-z,-x'
+'y+1/2,z,-x+1/2'
+'-y+1/2,z+1/2,x'
+'y,-z+1/2,x+1/2'
+'-z,-x,-y'
+'z,-x+1/2,y+1/2'
+'z+1/2,x,-y+1/2'
+'-z+1/2,x+1/2,y'
+'x+1/2,y+1/2,z+1/2'
+'x,-y,-z+1/2'
+'-x+1/2,y,-z'
+'-x,-y+1/2,z'
+'y+1/2,z+1/2,x+1/2'
+'-y,-z+1/2,x'
+'y,-z,-x+1/2'
+'-y+1/2,z,-x'
+'z+1/2,x+1/2,y+1/2'
+'-z+1/2,x,-y'
+'-z,-x+1/2,y'
+'z,-x,-y+1/2'
+'-x+1/2,-y+1/2,-z+1/2'
+'-x,y,z+1/2'
+'x+1/2,-y,z'
+'x,y+1/2,-z'
+'-y+1/2,-z+1/2,-x+1/2'
+'y,z+1/2,-x'
+'-y,z,x+1/2'
+'y+1/2,-z,x'
+'-z+1/2,-x+1/2,-y+1/2'
+'z+1/2,-x,y'
+'z,x+1/2,-y'
+'-z,x,y+1/2'
+ 
+_cell_length_a                       10.577(2)
+_cell_length_b                       10.577(2)
+_cell_length_c                       10.577(2)
+_cell_angle_alpha                    90.0000
+_cell_angle_beta                     90.0000
+_cell_angle_gamma                    90.0000
+_cell_volume                         1183.2(4)
+_cell_formula_units_Z                ?
+_cell_measurement_temperature        ?
+_cell_special_details
+; ?
+;
+# 9. ATOMIC COORDINATES AND DISPLACEMENT PARAMETERS
+ 
+loop_
+    _atom_site_label
+    _atom_site_fract_x
+    _atom_site_fract_y
+    _atom_site_fract_z
+    _atom_site_U_iso_or_equiv
+    _atom_site_occupancy
+    _atom_site_adp_type
+    _atom_site_type_symbol
+ Ho1  0.25000  0.25000  0.25000  0.00303  1.00000 Uiso Ho    
+ Ho2 -0.0325  0.00000  0.25000  0.00285  1.00000 Uiso Ho    
+ O  0.39074  0.15204  0.38012  0.00338  1.00000 Uiso O     
+ 
+#=============================================================================
+ 
+#=============================================================================
+# Additional structures (last six sections and associated data_? identifiers) 
+# may be added at this point.                                                 
+#=============================================================================
+ 
+# The following lines are used to test the character set of files sent by     
+# network email or other means. They are not part of the CIF data set.        
+# abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789              
+# !@#$%^&*()_+{}:"~<>?|\-=[];'`,./ 
