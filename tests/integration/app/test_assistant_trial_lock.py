@@ -42,10 +42,11 @@ def trial_reason(error):
 
 
 def save_attempt(actor, command, **arguments):
-    # Seed a different diagnostic so a silent refusal cannot reuse the trial reason.
-    assert native.qml(actor, 'Session.saveAs("https://invalid.example/edi")') is False and (
-        'only local directories' in native.qml(actor, 'Session.lastError')
-    ), 'Required: the non-local control produces its own harmless Save diagnostic.'
+    native.qml(actor, 'Session.clearError()')
+    error = native.qml(actor, 'Session.lastError')
+    assert isinstance(error, str) and not error, (
+        'Each held Save must produce its own diagnostic from a cleared error state'
+    )
     saved = actor.command(command, **arguments)['reply']['saved']
     return {'saved': saved, 'error': native.qml(actor, 'Session.lastError')}
 

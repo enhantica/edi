@@ -79,8 +79,9 @@ def test_fit_callback_preserves_accepted_state_across_a_real_failure(faults, end
         'Required: retirement or presentation failure cannot settle the provider call twice.'
     )
     if endpoint == 'disconnect':
-        assert fault['transport_failure'] and fault['running_after_transport_fault'], (
-            'Required: the owned transport fails while the native Fit is still running.'
+        assert fault.get('transport_failure') and fault.get('running_after_transport_fault'), (
+            'Required: the owned transport fails while the native Fit is still running. '
+            f'Observed: {fault}'
         )
         assert not result['connected'], 'Required: the actual assistant connection retires.'
     else:
