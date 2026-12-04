@@ -613,8 +613,10 @@ to `enhantica/edi` or `enhantica/edi-test-builds`) and is not uploaded again.
 **Publishing and pruning.** `installers.yml`'s existing testing path publishes a test build: `publish_components` (and
 `preview_run` to reuse a qualified run) on `dev`, all three platforms from one successful attempt, `channel =
 'testing'` in its delivery step and `repository_paths.testing`; no parallel path is added. The publisher uses the
-reviewed `crysta-sdk` environment to verify the uploads against the private Crysta source. It uploads the changed
-archives to the pre-release, then has the download site rebuilt with the testing index and feed. A test-build
+`testing-feed` environment, with a deployment branch rule for `dev` only. Its `TEST_BUILD_RELEASE_TOKEN` has
+Contents write access to `edi-test-builds`, and `TEST_BUILD_DOWNLOAD_TOKEN` has Actions write access to
+`edi-download`. The publisher verifies the uploads with the existing Crysta source check, attaches the changed
+archives to the pre-release, then dispatches the download site rebuild for the testing index and feed. A test-build
 retry checks the existing pre-release's source and asset digests before resuming the site rebuild. Recovery
 requires the Gatekeeper result from the same attempt as the recovered installers. After the download host readback
 and Pages deployment succeed, `edi-download` prunes older pre-releases inside the same serialized publication

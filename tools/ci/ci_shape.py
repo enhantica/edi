@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-3-Clause
-"""Check that each platform of tools/ci/ci-shards.json has one job shape in ci.yml (ADR-0121).
+"""Check the platform graph (ADR-0121) and the testing feed publisher (ADR-0071).
 
     python3 tools/ci/ci_shape.py [WORKFLOW]
 
@@ -21,6 +21,12 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 TABLE = ROOT / 'tools/ci/ci-shards.json'
+WORKFLOWS = ROOT / '.github/workflows'
+PUBLICATION_ENVIRONMENTS = {
+    'installers.yml': {'publish-installers': 'testing-feed'},
+    'pages.yml': {'publish-docs': 'public-site', 'publish-wasm': 'public-site'},
+    'release-publish.yml': {'publish-downloads': 'public-site'},
+}
 
 
 def needs(job: dict) -> set[str]:
@@ -70,6 +76,22 @@ def moc_handoff(spec: dict, static: str, moc: str) -> list[str]:
 def report_needs(jobs: dict, platform_jobs: list[str]) -> list[str]:
     missing = set(platform_jobs) - needs(jobs.get('report') or {})
     return [f'Report does not need {key}' for key in sorted(missing)]
+
+
+def publication_problems(filename: str, workflow: dict) -> list[str]:
+    """Keep the testing feed and public site publishers in their reviewed environments."""
+    jobs = workflow.get('jobs') or {}
+    expected = PUBLICATION_ENVIRONMENTS.get(filename, {})
+    found = []
+    for key, environment in expected.items():
+        if jobs.get(key, {}).get('environment') != environment:
+            found.append(f'{filename}: {key} must use the {environment} environment')
+    for key in sorted(jobs.keys() - expected.keys()):
+        assigned = jobs[key].get('environment')
+        name = assigned.get('name') if isinstance(assigned, dict) else assigned
+        if isinstance(name, str) and name.lower() == 'testing-feed':
+            found.append(f'{filename}: {key} cannot use the testing-feed environment')
+    return found
 
 
 def problems(workflow: dict, table: dict) -> list[str]:  # noqa: PLR0915
@@ -138,9 +160,14 @@ def problems(workflow: dict, table: dict) -> list[str]:  # noqa: PLR0915
 
 
 def main(argv: list[str]) -> int:
-    path = Path(argv[0]) if argv else ROOT / '.github/workflows/ci.yml'
+    path = Path(argv[0]) if argv else WORKFLOWS / 'ci.yml'
     table = json.loads(TABLE.read_text(encoding='utf-8'))
     found = problems(yaml.safe_load(path.read_text(encoding='utf-8')), table)
+    workflow_paths = set(WORKFLOWS.glob('*.yml')) | set(WORKFLOWS.glob('*.yaml'))
+    workflow_paths.update(WORKFLOWS / filename for filename in PUBLICATION_ENVIRONMENTS)
+    for publisher in sorted(workflow_paths):
+        workflow = yaml.safe_load(publisher.read_text(encoding='utf-8')) or {}
+        found += publication_problems(publisher.name, workflow)
     tasks = tomllib.loads((ROOT / 'pixi.toml').read_text(encoding='utf-8'))['tasks']
     task = tasks.get('group-app')
     command = task.get('cmd') if isinstance(task, dict) else None
