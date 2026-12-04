@@ -1,0 +1,179 @@
+  
+ =>         **********************************************************
+ =>         ** PROGRAM FullProf.2k (Version 8.50 - Jun2026-ILL JRC) **
+ =>         **********************************************************
+ =>                        M U L T I -- P A T T E R N
+ =>             Rietveld, Profile Matching & Integrated Intensity
+ =>                  Refinement of X-ray and/or Neutron Data
+ =>                      (Multi_Pattern: Linux-version)
+  
+  ==> Give the code of the files (xx for xx.pcr):   
+ => START Date:04/12/2026  Time => 17:37:22.458
+ => Reading control file *.PCR ... wish
+ => Reading intensity file of pattern  1  44565-5_6raw.gss
+ => Reading intensity file of pattern  2  44565-4_7raw.gss
+ => Reading intensity file of pattern  3  44565-3_8raw.gss
+ => Reading intensity file of pattern  4  44565-2_9raw.gss
+ => Generating reflections for pattern:       1
+ =>                       Phase number:       1
+ => Generating reflections for pattern:       2
+ =>                       Phase number:       1
+ => Generating reflections for pattern:       3
+ =>                       Phase number:       1
+ => Generating reflections for pattern:       4
+ =>                       Phase number:       1
+ => Generating reflections for pattern:       1
+ =>                       Phase number:       2
+ => Generating reflections for pattern:       2
+ =>                       Phase number:       2
+ => Generating reflections for pattern:       3
+ =>                       Phase number:       2
+ => Generating reflections for pattern:       4
+ =>                       Phase number:       2
+ => end of preliminary calculations !
+  
+    ===================>>> CYCLE:       1
+  
+ => Control file *.pcr: wish
+ => Pattern:   1  44565-5_6raw
+ => Pattern:   2  44565-4_7raw
+ => Pattern:   3  44565-3_8raw
+ => Pattern:   4  44565-2_9raw
+ => Ordering reflections contributing to each point for pattern:       1
+ => Ordering reflections contributing to each point for pattern:       2
+ => Ordering reflections contributing to each point for pattern:       3
+ => Ordering reflections contributing to each point for pattern:       4
+ => Calculation of Yi for all points + Normal Matrix & Vector...
+ => Calculation for pattern:       1
+ => Calculation for pattern:       2
+ => Calculation for pattern:       3
+ => Calculation for pattern:       4
+ => Writing results for cycle       1
+ => R-Factors:   2.64      2.77     Chi2:  17.9     DW-Stat.:  0.2833   Patt#:  1
+ => Expected :           0.654                                1.8904
+ => Conventional Rietveld R-factors for Pattern:       1
+ => Rp:  5.01     Rwp:  4.65     Rexp:    1.10                        Chi2:  17.9
+ => R-Factors:   3.02      3.21     Chi2:  23.7     DW-Stat.:  0.1998   Patt#:  2
+ => Expected :           0.660                                1.8908
+ => Conventional Rietveld R-factors for Pattern:       2
+ => Rp:  4.91     Rwp:  4.74     Rexp:    0.97                        Chi2:  23.7
+ => R-Factors:   4.12      3.46     Chi2:  25.8     DW-Stat.:  0.1307   Patt#:  3
+ => Expected :           0.682                                1.8983
+ => Conventional Rietveld R-factors for Pattern:       3
+ => Rp:  6.45     Rwp:  4.97     Rexp:    0.98                        Chi2:  25.8
+ => R-Factors:   3.44      3.15     Chi2:  22.5     DW-Stat.:  0.1284   Patt#:  4
+ => Expected :           0.665                                1.8908
+ => Conventional Rietveld R-factors for Pattern:       4
+ => Rp:  5.46     Rwp:  4.52     Rexp:    0.95                        Chi2:  22.5
+    => Global user-weigthed Chi2 (Bragg contrib.):   22.47
+    => ---------> Pattern#       1
+    => Phase:       1
+    =>    Bragg R-factor:   2.278
+    =>    RF-factor     :   2.854
+    =>      Nuclear  R-factor:   2.205
+    =>      Magnetic R-factor:   2.460
+    => Pure Magnetic R-factor:   5.760
+    => Phase:       2
+    =>    Bragg R-factor:   3.920
+    =>    RF-factor     :   3.719
+    => ---------> Pattern#       2
+    => Phase:       1
+    =>    Bragg R-factor:   2.345
+    =>    RF-factor     :   3.148
+    =>      Nuclear  R-factor:   2.322
+    =>      Magnetic R-factor:   2.204
+    => Pure Magnetic R-factor:   3.002
+    => Phase:       2
+    =>    Bragg R-factor:   12.13
+    =>    RF-factor     :   3.907
+    => ---------> Pattern#       3
+    => Phase:       1
+    =>    Bragg R-factor:   3.058
+    =>    RF-factor     :   8.243
+    =>      Nuclear  R-factor:   3.037
+    =>      Magnetic R-factor:   2.834
+    => Pure Magnetic R-factor:   3.937
+    => Phase:       2
+    =>    Bragg R-factor:   11.80
+    =>    RF-factor     :   11.46
+    => ---------> Pattern#       4
+    => Phase:       1
+    =>    Bragg R-factor:   3.355
+    =>    RF-factor     :   2.612
+    =>      Nuclear  R-factor:   1.805
+    =>      Magnetic R-factor:   3.498
+    => Pure Magnetic R-factor:   7.502
+    => Phase:       2
+    =>    Bragg R-factor:   5.800
+    =>    RF-factor     :   3.429
+  
+ => Convergence reached at this CYCLE !!!!: CYCLE No.       1
+ => R-Factors:   2.64      2.77     Chi2:  17.9     DW-Stat.:  0.2833   Patt#:  1
+ => Expected :           0.654                                1.8904
+ => Conventional Rietveld R-factors for Pattern:       1
+ => Rp:  5.01     Rwp:  4.65     Rexp:    1.10                        Chi2:  17.9
+ => R-Factors:   3.02      3.21     Chi2:  23.7     DW-Stat.:  0.1998   Patt#:  2
+ => Expected :           0.660                                1.8908
+ => Conventional Rietveld R-factors for Pattern:       2
+ => Rp:  4.91     Rwp:  4.74     Rexp:    0.97                        Chi2:  23.7
+ => R-Factors:   4.12      3.46     Chi2:  25.8     DW-Stat.:  0.1307   Patt#:  3
+ => Expected :           0.682                                1.8983
+ => Conventional Rietveld R-factors for Pattern:       3
+ => Rp:  6.45     Rwp:  4.97     Rexp:    0.98                        Chi2:  25.8
+ => R-Factors:   3.44      3.15     Chi2:  22.5     DW-Stat.:  0.1284   Patt#:  4
+ => Expected :           0.665                                1.8908
+ => Conventional Rietveld R-factors for Pattern:       4
+ => Rp:  5.46     Rwp:  4.52     Rexp:    0.95                        Chi2:  22.5
+    => Global user-weigthed Chi2 (Bragg contrib.):   22.47
+    => ---------> Pattern#       1
+    => Phase:       1
+    =>    Bragg R-factor:   2.278
+    =>    RF-factor     :   2.854
+    =>      Nuclear  R-factor:   2.205
+    =>      Magnetic R-factor:   2.460
+    => Pure Magnetic R-factor:   5.760
+    => Phase:       2
+    =>    Bragg R-factor:   3.920
+    =>    RF-factor     :   3.719
+    => ---------> Pattern#       2
+    => Phase:       1
+    =>    Bragg R-factor:   2.345
+    =>    RF-factor     :   3.148
+    =>      Nuclear  R-factor:   2.322
+    =>      Magnetic R-factor:   2.204
+    => Pure Magnetic R-factor:   3.002
+    => Phase:       2
+    =>    Bragg R-factor:   12.13
+    =>    RF-factor     :   3.907
+    => ---------> Pattern#       3
+    => Phase:       1
+    =>    Bragg R-factor:   3.058
+    =>    RF-factor     :   8.243
+    =>      Nuclear  R-factor:   3.037
+    =>      Magnetic R-factor:   2.834
+    => Pure Magnetic R-factor:   3.937
+    => Phase:       2
+    =>    Bragg R-factor:   11.80
+    =>    RF-factor     :   11.46
+    => ---------> Pattern#       4
+    => Phase:       1
+    =>    Bragg R-factor:   3.355
+    =>    RF-factor     :   2.612
+    =>      Nuclear  R-factor:   1.805
+    =>      Magnetic R-factor:   3.498
+    => Pure Magnetic R-factor:   7.502
+    => Phase:       2
+    =>    Bragg R-factor:   5.800
+    =>    RF-factor     :   3.429
+ => Normal end, final calculations and writing...
+forrtl: severe (174): SIGSEGV, segmentation fault occurred
+Image              PC                Routine            Line        Source             
+libc.so.6          00007F89EB2FC4B0  Unknown               Unknown  Unknown
+fp2k               000000000062F943  Unknown               Unknown  Unknown
+fp2k               0000000000656B5D  Unknown               Unknown  Unknown
+fp2k               0000000000686B0B  Unknown               Unknown  Unknown
+fp2k               00000000006912BC  Unknown               Unknown  Unknown
+fp2k               0000000000405B3D  Unknown               Unknown  Unknown
+libc.so.6          00007F89EB2E3D90  Unknown               Unknown  Unknown
+libc.so.6          00007F89EB2E3E40  __libc_start_main     Unknown  Unknown
+fp2k               0000000000405A55  Unknown               Unknown  Unknown
