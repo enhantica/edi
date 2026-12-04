@@ -12,7 +12,7 @@
 # measurement_source = local
 # measured_utc = 2026-12-03T19:50:49Z
 #
-# Recorded from: the C18-T5 branch's rows and origin/dev's rows (three-way merge;
+# Recorded from: the two branches' timing rows (three-way merge;
 # a node either side changed keeps that side's row). The merge measured nothing.
 #
 # Breaches are decided PER TIER against the table
