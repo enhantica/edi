@@ -50,6 +50,7 @@ jobs:
       performance: ${{ steps.plan.outputs.performance }}
       python_full: ${{ steps.plan.outputs.python_full }}
       python_shards: ${{ steps.plan.outputs.python_shards }}
+      macos_python_task: ${{ steps.plan.outputs.macos_python_task }}
       edi: ${{ steps.plan.outputs.edi }}
       pr: ${{ steps.plan.outputs.pr }}
     steps:
@@ -138,6 +139,11 @@ jobs:
           others='{"group":"others","select":"!nightly","part":"1/2","skip":"--skip web-parallel-observers --skip web-simd-witness"},{"group":"others","select":"!nightly","part":"2/2","skip":"--skip web-parallel-observers --skip web-simd-witness"}'
           nightly='{"group":"nightly","select":"nightly","part":"1/4"},{"group":"nightly","select":"nightly","part":"2/4"},{"group":"nightly","select":"nightly","part":"3/4"},{"group":"nightly","select":"nightly","part":"4/4"}'
           case "$set_" in night | release | probe) python_full="[$nightly,$others]" ;; *) python_full="[$others]" ;; esac
+          # Dev pushes use the full macOS test inventory without coverage instrumentation.
+          macos_python_task=suite-coverage
+          if [ "$EVENT" = push ] && [ "$GITHUB_REF" = refs/heads/dev ] && [ "$set_" = main ]; then
+            macos_python_task=test
+          fi
           json=$(python3 -c 'import json, sys; print(json.dumps(sys.argv[1].split()))' "$rows")
           # The Linux shard count of the one committed table (ADR-0121).
           python_shards=$(python3 -c 'import json; n = json.load(open("tools/ci/ci-shards.json"))["shards"]["Linux"]; print(json.dumps([f"{k}/{n}" for k in range(1, n + 1)]))')
@@ -149,6 +155,7 @@ jobs:
             echo "performance=$performance"
             echo "python_full=$python_full"
             echo "python_shards=$python_shards"
+            echo "macos_python_task=$macos_python_task"
             echo "edi=$EDI"
             echo "pr=$PR"
           } >> "$GITHUB_OUTPUT"
@@ -812,11 +819,13 @@ jobs:
         run: |
           cd "$RUNNER_TEMP/crysta"
           python3 "$GITHUB_WORKSPACE/tools/ci/crysta_findings.py" run doctest "$RUNNER_TEMP/crysta/build" -- pixi run -e cpp-ci cpp-test-merge
-      - name: Hidden numerical suite with coverage (Python tiers)
+      - name: >-
+          ${{ needs.plan.outputs.macos_python_task == 'test' &&
+              'Hidden numerical suite (Python tiers)' || 'Hidden numerical suite with coverage (Python tiers)' }}
         timeout-minutes: 323
         if: ${{ needs.plan.outputs.skip != 'true' && (!cancelled()) }}
         env:
-          COVERAGE_CORE: sysmon
+          SUITE_TASK: ${{ needs.plan.outputs.macos_python_task }}
           CRYSTA_PYTEST_PART: ${{ matrix.part }}
           CRYSTA_PYTEST_RECORD: ${{ runner.temp }}/findings/pytest.jsonl
           # A failed test's message and traceback can quote crysta's tests or corpus. The temp root sits
@@ -826,7 +835,7 @@ jobs:
           cd "$RUNNER_TEMP/crysta"
           export PYTHONPATH="$GITHUB_WORKSPACE/tools/ci${PYTHONPATH:+:$PYTHONPATH}"
           python3 "$GITHUB_WORKSPACE/tools/ci/crysta_tasks.py" --root "$RUNNER_TEMP/crysta" --findings "$RUNNER_TEMP/findings" \
-            --record "$CRYSTA_PYTEST_RECORD" cpp-ci suite-coverage
+            --record "$CRYSTA_PYTEST_RECORD" cpp-ci "$SUITE_TASK"
       - name: LTO correctness (-DCRYSTA_LTO=ON byte-identical build + parity)
         if: ${{ needs.plan.outputs.skip != 'true' && (!cancelled() && matrix.part == '2/2') }}
         run: |
