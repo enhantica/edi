@@ -87,6 +87,13 @@ TestCase {
     function cellTexts(item) {
         return Render.cells(item).map(cell => Render.texts(cell).map(label => label.text).join(" ").trim());
     }
+    function verifyChartCapture(name) {
+        const capture = PatternProof.capture(appWindow, name);
+        const api = appWindow.contentItem.GraphicsInfo.api;
+        const expectedApi = Qt.platform.os === "osx" ? GraphicsInfo.Metal : GraphicsInfo.OpenGL;
+        compare(api, expectedApi, "The chart capture uses the real desktop renderer for this platform");
+        verify(capture.saved, "The production window saves the rendered chart capture");
+    }
     function matchesDisplayed(raw, value, tolerance) {
         if (typeof raw !== "string")
             return false;
@@ -121,7 +128,8 @@ TestCase {
         Ui.click(test, Probe, appWindow, "appBar.tab." + data.page);
         tryVerify(() => Math.abs(Ui.page(appWindow).mapToItem(appWindow.contentItem, 0, 0).x) < 1, 3000, "The selected workflow page must be in the real viewport");
         verify(waitForPolish(appWindow.contentItem, 3000), "The single-crystal view must finish layout");
-        const expected = Probe.rows(Session.project.currentExperiment.singleCrystalReflections);
+        const reflections = Session.project.currentExperiment.singleCrystalReflections;
+        const expected = Probe.rows(reflections);
         const inputs = JSON.parse(Probe.readReferenceFile("fullprof.json")).cases[data.project].input_rows;
         compare(expected.length, inputs.length, "The app model must retain all project reflections");
         for (let i = 0; i < expected.length; ++i) {
@@ -159,8 +167,7 @@ TestCase {
         verify(Review.find(chart.parent.parent, "singleCrystal.reflections") === null, "The main chart area must leave the reflection table to the Experiment Extra sidebar");
         appWindow.update();
         verify(waitForRendering(chart), "Both themes and workflow pages must draw the single-crystal chart");
-        const frame = PatternProof.capture(appWindow, "single-crystal-chart-" + data.tag);
-        verify(frame.openGL && frame.saved, "The actual single-crystal chart must retain an OpenGL capture in each page and theme");
+        verifyChartCapture("single-crystal-chart-" + data.tag);
         if (data.page === "analysis")
             return;
         Ui.click(test, Probe, appWindow, "sideBar.tab.basic");
@@ -200,28 +207,32 @@ TestCase {
         }
         const sortHeader = Render.cells(table.headerItem)[columns[3]];
         const endpoints = [Math.min(...inputs.map(row => row[3])), Math.max(...inputs.map(row => row[3]))];
-        let firstOrder = null;
         for (let click = 0; click < 2; ++click) {
             mouseClick(sortHeader, sortHeader.width / 2, sortHeader.height / 2);
-            table.positionViewAtIndex(0, ListView.Beginning);
-            tryVerify(() => table.itemAtIndex(0) !== null, 2000, "Sorting must retain a rendered first reflection row");
-            tryVerify(() => {
-                const value = cellTexts(table.itemAtIndex(0))[columns[3]];
-                return endpoints.some(endpoint => matchesDisplayed(value, endpoint));
-            }, 2000, "Clicking the measured header must sort reflection values numerically");
-            const first = cellTexts(table.itemAtIndex(0))[columns[3]];
-            const ascending = matchesDisplayed(first, endpoints[0]);
-            if (firstOrder !== null)
-                verify(ascending !== firstOrder, "Clicking the same reflection header again must reverse the sort direction");
-            firstOrder = ascending;
-            table.positionViewAtIndex(expected.length - 1, ListView.End);
-            tryVerify(() => table.itemAtIndex(expected.length - 1) !== null, 2000, "Sorting must retain the rendered final reflection row");
-            verify(matchesDisplayed(cellTexts(table.itemAtIndex(expected.length - 1))[columns[3]], endpoints[ascending ? 1 : 0]), "The final sorted reflection must be the opposite numeric endpoint");
+            tryCompare(reflections, "sortRole", "intensityMeas", 2000, "Clicking the measured header sorts by measured intensity");
+            tryCompare(reflections, "sortAscending", click === 0, 2000, "Clicking the same measured header again reverses sort direction");
+            for (const [index, position, endpoint] of [
+                [0, ListView.Beginning, endpoints[click]],
+                [expected.length - 1, ListView.End, endpoints[1 - click]]
+            ]) {
+                table.positionViewAtIndex(index, position);
+                tryVerify(() => {
+                    const row = table.itemAtIndex(index);
+                    return row !== null && Render.cells(row)[columns[3]] !== undefined;
+                }, 2000, "Sorting must render each endpoint row");
+                const row = table.itemAtIndex(index);
+                const cell = Render.cells(row)[columns[3]];
+                compare(Number(cell.full.replace("−", "-")), endpoint, "The sorted endpoint cell retains its exact measured intensity");
+                const shown = cellTexts(row)[columns[3]];
+                // ADR-0103 allows a fitted label to show fewer significant digits.
+                verify(matchesDisplayed(shown, endpoint) ||
+                       [2, 3, 4, 5, 6].some(digits => matchesDisplayed(shown, Number(endpoint.toPrecision(digits)))),
+                       "The rendered endpoint label must show its measured intensity at an allowed precision");
+            }
         }
         appWindow.update();
         verify(waitForRendering(appWindow.contentItem), "Both themes must reach a populated production frame");
-        const capture = PatternProof.capture(appWindow, "single-crystal-" + data.tag);
-        verify(capture.openGL && capture.saved, "The actual single-crystal view must retain an OpenGL capture in each theme");
+        verifyChartCapture("single-crystal-" + data.tag);
         if (data.page === "experiment") {
             for (const tier of ["basic", "extras"]) {
                 Ui.click(test, Probe, appWindow, "sideBar.tab." + tier);
@@ -669,8 +680,7 @@ TestCase {
             verify(waitForRendering(chart), "The held selection rectangle must reach a rendered frame before release");
             const after = PatternProof.pixel(appWindow, pointer, x0, edgeY);
             verify(Math.abs(after.r - before.r) + Math.abs(after.g - before.g) + Math.abs(after.b - before.b) > .02, "The box border must change actual rendered pixels while the pointer is held down");
-            const capture = PatternProof.capture(appWindow, "single-crystal-selection-" + data.tag);
-            verify(capture.openGL && capture.saved, "The visible zoom selection must retain a real OpenGL capture in each theme and page");
+            verifyChartCapture("single-crystal-selection-" + data.tag);
         } finally {
             mouseRelease(pointer, x1, y1, Qt.LeftButton, Qt.NoModifier, 20);
         }
