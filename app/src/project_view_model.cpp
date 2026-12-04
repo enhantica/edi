@@ -1105,11 +1105,14 @@ void ProjectViewModel::noteLoaded(const LoadNotes& notes) {
 // the background estimate, and the common scale factor's own notes.
 void ProjectViewModel::noteLoaded(const QString& name, const edi::DataLoadOutcome& outcome) {
     for (const edi::EssentialValue& value : outcome.essentials)
-        emit information(tr("%1 of %2 set to %3 %4").arg(QString::fromStdString(value.label), name,
-                                                        QString::number(value.value, 'g', 10), QString::fromStdString(value.unit)));
+        emit information(tr("%1 of %2 set to %3")
+                             .arg(QString::fromStdString(value.label), name,
+                                  QString::fromStdString(edi::statistic_text(value.item, value.value))));
     // A constant-wavelength pattern's region is its direct beam; a time-of-flight pattern's are its noisy ends.
+    const char* variant = outcome.noisy_ends ? "time-of-flight" : "";
     for (const auto& [start, end] : outcome.regions) {
-        const QString from = QString::number(start, 'g', 6), to = QString::number(end, 'g', 6);
+        const QString from = QString::fromStdString(edi::display_text("excluded_region.start", start, variant));
+        const QString to = QString::fromStdString(edi::display_text("excluded_region.end", end, variant));
         const int replaced = static_cast<int>(outcome.regions_replaced);
         if (outcome.noisy_ends)
             emit information(replaced == 0 ? tr("Excluded region %1 to %2 added to %3 for a noisy end").arg(from, to, name)
