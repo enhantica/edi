@@ -249,6 +249,9 @@ def test_sdk_producer_rejects_missing_empty_changed_and_misdirected_outputs(  # 
         },
         timeout=5,
     )
+    assert result.returncode != 97, (
+        'The source filter must open its fixture lists before checking the SDK output'
+    )
     assert (result.returncode == 0) == (name is None), (
         'The actual producer must reject missing, empty, corrupt or wrong-file '
         f'checksum transport: {platform} {name}'
