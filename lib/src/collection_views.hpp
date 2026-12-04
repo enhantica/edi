@@ -86,6 +86,9 @@ using AtomSiteAnisoView = KeyedView<Structure, AtomSiteAniso, AtomSiteAniso>;
 using AtomSiteMomentView = KeyedView<Structure, AtomSiteMoment, AtomSiteMoment>;
 using MagneticFormFactorView = KeyedView<Structure, MagneticFormFactor, MagneticFormFactor>;
 using PrefOrientsView = KeyedView<ExperimentBase, PrefOrient, PrefOrient>;
+using SampleBroadeningView = KeyedView<ExperimentBase, SampleBroadening, SampleBroadening>;
+using SizeCoefficientsView = KeyedView<ExperimentBase, SizeCoefficient, SizeCoefficient>;
+using StrainCoefficientsView = KeyedView<ExperimentBase, StrainCoefficient, StrainCoefficient>;
 using LinkedStructuresView = KeyedView<ExperimentBase, LinkedStructure, LinkedStructure>;
 using AliasesView = KeyedView<Project, ParameterAlias, ParameterAlias>;
 using ConstraintsView = KeyedView<Project, ParameterConstraint, ParameterConstraint>;
@@ -130,6 +133,29 @@ inline void validate_insert(const PrefOrientsView& view, const PrefOrient& row) 
     }
 }
 
+// A size and strain row, or a coefficient, is admitted only when its structure is one the experiment links (the
+// loader's rule, crysta ADR-0144).
+inline void require_broadening_link(const ExperimentBase& experiment, const std::string& id, const char* tag) {
+    const bool named = std::any_of(experiment.linked_structures.begin(), experiment.linked_structures.end(),
+                                   [&](const auto& link) {
+                                       return datablock_key(link->structure_id.value(), "structure") ==
+                                              datablock_key(id, "structure");
+                                   });
+    if (!named) {
+        fail_domain("experiment '" + experiment.name + "'", "sample-broadening-structure",
+                    std::string(tag) + " '" + id + "' is not a structure the experiment links");
+    }
+}
+inline void validate_insert(const SampleBroadeningView& view, const SampleBroadening& row) {
+    require_broadening_link(*view.owner, row.structure_id.value(), "_sample_broadening.structure_id");
+}
+inline void validate_insert(const SizeCoefficientsView& view, const SizeCoefficient& row) {
+    require_broadening_link(*view.owner, row.structure_id.value(), "_size_coefficient.structure_id");
+}
+inline void validate_insert(const StrainCoefficientsView& view, const StrainCoefficient& row) {
+    require_broadening_link(*view.owner, row.structure_id.value(), "_strain_coefficient.structure_id");
+}
+
 // Lazy query iterator over the live storage (plan seam row 5): index-based and bounds-checked at
 // every step, so it is well-defined under mutation like upstream's generators and never
 // dereferences a stale position. Carries no Python state — the keep_alive chain to the view is
@@ -150,6 +176,9 @@ using AtomSiteAnisoIter = KeyedIter<Structure, AtomSiteAniso, AtomSiteAniso>;
 using AtomSiteMomentIter = KeyedIter<Structure, AtomSiteMoment, AtomSiteMoment>;
 using MagneticFormFactorIter = KeyedIter<Structure, MagneticFormFactor, MagneticFormFactor>;
 using PrefOrientsIter = KeyedIter<ExperimentBase, PrefOrient, PrefOrient>;
+using SampleBroadeningIter = KeyedIter<ExperimentBase, SampleBroadening, SampleBroadening>;
+using SizeCoefficientsIter = KeyedIter<ExperimentBase, SizeCoefficient, SizeCoefficient>;
+using StrainCoefficientsIter = KeyedIter<ExperimentBase, StrainCoefficient, StrainCoefficient>;
 using LinkedStructuresIter = KeyedIter<ExperimentBase, LinkedStructure, LinkedStructure>;
 using AliasesIter = KeyedIter<Project, ParameterAlias, ParameterAlias>;
 using ConstraintsIter = KeyedIter<Project, ParameterConstraint, ParameterConstraint>;
