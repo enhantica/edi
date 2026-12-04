@@ -250,6 +250,7 @@ installer-check = "pixi run --manifest-path tools/installer/pixi.toml python -m 
 # and runs each step on that build: app-verify (and the verify chains that include it) through pixi's shared
 # dependency, each CI app job through `pixi run --skip-deps` (as the owner corrected it on 2026-09-29).
 app-build = { cmd = ["bash", "tools/ci/app-build.sh"]  }
+app-configure = { cmd = "EDI_APP_CONFIGURE_ONLY=1 bash tools/ci/app-build.sh" }
 # moc for every app target, so clang-tidy can read each source that includes its own .moc (cpp-tidy).
 app-moc = { cmd = ["bash", "tools/ci/app-moc.sh"] }
 app-test-assistant-groups = { cmd = "bash tools/ci/app-test-target.sh assistant_real_owner_probe assistant-ui-probe/assistant_real_owner_probe && python -m pytest tests/fixtures/assistant_fixes/check_grouped_flags.py --noconftest -o addopts= -q", depends-on = ["app-build"] }
