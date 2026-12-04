@@ -1757,7 +1757,7 @@ jobs:
           platform: win-64
       - *crysta-source
       - name: Build the native code once (core-build, then edi_tests in the same tree)
-        timeout-minutes: 31
+        timeout-minutes: 45
         id: build
         run: pixi run core-build
         env:
