@@ -5838,8 +5838,8 @@
    "SampleBroadeningCollection": {
     "add": {
      "need": {
-      "by": "counterpart",
-      "ref": "CategoryCollection.add",
+      "by": "deviation",
+      "ref": "D104",
       "verdict": "keep"
      },
      "reason": "C",
@@ -5847,8 +5847,8 @@
     },
     "clear": {
      "need": {
-      "by": "counterpart",
-      "ref": "CategoryCollection.clear",
+      "by": "deviation",
+      "ref": "D104",
       "verdict": "keep"
      },
      "reason": "C",
@@ -5856,8 +5856,8 @@
     },
     "create": {
      "need": {
-      "by": "counterpart",
-      "ref": "CategoryCollection.create",
+      "by": "deviation",
+      "ref": "D104",
       "verdict": "keep"
      },
      "reason": "C",
@@ -5865,8 +5865,8 @@
     },
     "items": {
      "need": {
-      "by": "counterpart",
-      "ref": "CollectionBase.items",
+      "by": "deviation",
+      "ref": "D104",
       "verdict": "keep"
      },
      "reason": "C",
@@ -5874,8 +5874,8 @@
     },
     "keys": {
      "need": {
-      "by": "counterpart",
-      "ref": "CollectionBase.keys",
+      "by": "deviation",
+      "ref": "D104",
       "verdict": "keep"
      },
      "reason": "C",
@@ -5883,8 +5883,8 @@
     },
     "names": {
      "need": {
-      "by": "counterpart",
-      "ref": "CollectionBase.names",
+      "by": "deviation",
+      "ref": "D104",
       "verdict": "keep"
      },
      "reason": "C",
@@ -5892,8 +5892,8 @@
     },
     "remove": {
      "need": {
-      "by": "counterpart",
-      "ref": "CollectionBase.remove",
+      "by": "deviation",
+      "ref": "D104",
       "verdict": "keep"
      },
      "reason": "C",
@@ -5901,8 +5901,8 @@
     },
     "values": {
      "need": {
-      "by": "counterpart",
-      "ref": "CollectionBase.values",
+      "by": "deviation",
+      "ref": "D104",
       "verdict": "keep"
      },
      "reason": "C",
@@ -6246,8 +6246,8 @@
    "SizeCoefficientCollection": {
     "add": {
      "need": {
-      "by": "counterpart",
-      "ref": "CategoryCollection.add",
+      "by": "deviation",
+      "ref": "D104",
       "verdict": "keep"
      },
      "reason": "C",
@@ -6255,8 +6255,8 @@
     },
     "clear": {
      "need": {
-      "by": "counterpart",
-      "ref": "CategoryCollection.clear",
+      "by": "deviation",
+      "ref": "D104",
       "verdict": "keep"
      },
      "reason": "C",
@@ -6264,8 +6264,8 @@
     },
     "items": {
      "need": {
-      "by": "counterpart",
-      "ref": "CollectionBase.items",
+      "by": "deviation",
+      "ref": "D104",
       "verdict": "keep"
      },
      "reason": "C",
@@ -6273,8 +6273,8 @@
     },
     "keys": {
      "need": {
-      "by": "counterpart",
-      "ref": "CollectionBase.keys",
+      "by": "deviation",
+      "ref": "D104",
       "verdict": "keep"
      },
      "reason": "C",
@@ -6282,8 +6282,8 @@
     },
     "names": {
      "need": {
-      "by": "counterpart",
-      "ref": "CollectionBase.names",
+      "by": "deviation",
+      "ref": "D104",
       "verdict": "keep"
      },
      "reason": "C",
@@ -6291,8 +6291,8 @@
     },
     "remove": {
      "need": {
-      "by": "counterpart",
-      "ref": "CollectionBase.remove",
+      "by": "deviation",
+      "ref": "D104",
       "verdict": "keep"
      },
      "reason": "C",
@@ -6300,8 +6300,8 @@
     },
     "values": {
      "need": {
-      "by": "counterpart",
-      "ref": "CollectionBase.values",
+      "by": "deviation",
+      "ref": "D104",
       "verdict": "keep"
      },
      "reason": "C",
@@ -6436,8 +6436,8 @@
    "StrainCoefficientCollection": {
     "add": {
      "need": {
-      "by": "counterpart",
-      "ref": "CategoryCollection.add",
+      "by": "deviation",
+      "ref": "D104",
       "verdict": "keep"
      },
      "reason": "C",
@@ -6445,8 +6445,8 @@
     },
     "clear": {
      "need": {
-      "by": "counterpart",
-      "ref": "CategoryCollection.clear",
+      "by": "deviation",
+      "ref": "D104",
       "verdict": "keep"
      },
      "reason": "C",
@@ -6454,8 +6454,8 @@
     },
     "items": {
      "need": {
-      "by": "counterpart",
-      "ref": "CollectionBase.items",
+      "by": "deviation",
+      "ref": "D104",
       "verdict": "keep"
      },
      "reason": "C",
@@ -6463,8 +6463,8 @@
     },
     "keys": {
      "need": {
-      "by": "counterpart",
-      "ref": "CollectionBase.keys",
+      "by": "deviation",
+      "ref": "D104",
       "verdict": "keep"
      },
      "reason": "C",
@@ -6472,8 +6472,8 @@
     },
     "names": {
      "need": {
-      "by": "counterpart",
-      "ref": "CollectionBase.names",
+      "by": "deviation",
+      "ref": "D104",
       "verdict": "keep"
      },
      "reason": "C",
@@ -6481,8 +6481,8 @@
     },
     "remove": {
      "need": {
-      "by": "counterpart",
-      "ref": "CollectionBase.remove",
+      "by": "deviation",
+      "ref": "D104",
       "verdict": "keep"
      },
      "reason": "C",
@@ -6490,8 +6490,8 @@
     },
     "values": {
      "need": {
-      "by": "counterpart",
-      "ref": "CollectionBase.values",
+      "by": "deviation",
+      "ref": "D104",
       "verdict": "keep"
      },
      "reason": "C",
