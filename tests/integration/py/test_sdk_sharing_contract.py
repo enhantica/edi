@@ -54,9 +54,10 @@ def current_run_download(action):
     assert (
         wait.get('env', {}).get('GH_TOKEN') == '${{ github.token }}'
         and f'crysta_sdk_wait.py "{selected["name"]}" "{platform}"' in wait.get('run', '')
-        and 'if' not in wait
+        and wait.get('if') == "inputs.already-ready != 'true'"
+        and action['inputs']['already-ready']['default'] == 'false'
         and not wait.get('continue-on-error')
-    ), 'SDK downloads wait for the same run and platform they select'
+    ), 'SDK downloads wait for the same run and platform unless readiness was already proved'
     assert not any('cache' in step.get('uses', '') for step in steps), (
         'A consumer uses its producer artifact rather than cache availability'
     )
@@ -248,6 +249,9 @@ def test_sdk_producer_rejects_missing_empty_changed_and_misdirected_outputs(  # 
             'CRYSTA_SDK_PLATFORM': platform,
         },
         timeout=5,
+    )
+    assert result.returncode != 97, (
+        'The source filter must open its fixture lists before checking the SDK output'
     )
     assert (result.returncode == 0) == (name is None), (
         'The actual producer must reject missing, empty, corrupt or wrong-file '

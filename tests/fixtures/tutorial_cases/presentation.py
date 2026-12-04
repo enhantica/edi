@@ -130,7 +130,7 @@ def assert_tag_cell(cell, record, root=ROOT):
         'Gate 3/4: the tags cell has exactly the record tags in order; no missing or renamed label'
     )
     registry = json.loads((root / 'app/examples/tags.json').read_text())
-    glyphs = json.loads(Path(__file__).with_name('glyphs.json').read_text())['glyphs']
+    reference = json.loads(Path(__file__).with_name('glyphs.json').read_text())
     for chip, tag in zip(actual, record['tags'], strict=True):
         definition = registry['tags'][tag['facet']][tag['value']]
         images = svg_documents(chip)
@@ -159,7 +159,12 @@ def assert_tag_cell(cell, record, root=ROOT):
         if definition['glyph']:
             assert len(images) == 1, 'Gate 3/4: every app glyph has one embedded SVG in its tag'
             digest, box = svg_identity(images[0])
-            expected = glyphs[str(ord(definition['glyph']))]
+            icon = definition['icon']
+            expected = (
+                reference['motif_glyphs'][icon]
+                if icon.startswith('ed:')
+                else reference['glyphs'][str(ord(definition['glyph']))]
+            )
             assert digest == expected['path_sha256'] and box == expected['viewBox'], (
                 'Gate 3/4: each embedded symbol is the exact glyph from the shared app font'
             )

@@ -2,13 +2,16 @@
 
 import json
 import re
+import subprocess
 
 import pytest
 from bs4 import BeautifulSoup
 
+from tests.fixtures.node_runtime import environment_node
 from tests.fixtures.tutorial_cases.browser import observe_html
 from tests.fixtures.tutorial_cases.contract import ROOT
 from tests.fixtures.tutorial_cases.presentation import svg_documents, svg_identity
+from tests.integration.py.test_scan_app_contract import block, lexical_mask
 from tests.integration.py.test_tutorial_empty_project import api
 from tests.integration.py.test_tutorial_report_basis import Scripts
 from tests.system.py.test_tutorial_delivered_views import (
@@ -17,6 +20,7 @@ from tests.system.py.test_tutorial_delivered_views import (
 from tests.system.py.test_tutorial_delivered_views import (
     test_every_delivered_view_places_save_image_rightmost_in_its_own_group as check_save_group,
 )
+from tests.system.py.test_tutorial_pattern_toolbar import control_icons, expected_control_icon
 
 
 @pytest.fixture(scope='module')
@@ -49,15 +53,24 @@ def structure_buttons(magnetic):
     for match in re.finditer(r'ChartToolButton\s*\{(.*?)\n\s*\}', source, re.DOTALL):
         body = match[1]
         identity = re.search(r'objectName:\s*"structure.toolbar.([^"]+)"', body)
-        icon = re.search(r'fontIcon:\s*"([^"]+)"', body)
+        icons = control_icons(body)
         tips = re.findall(r'qsTr\("([^"]+)"\)', body)
-        if not identity or not icon or not tips or identity[1] in {'save', 'saveImage'}:
+        if re.search(r'toolTip:\s*Session\.categoryTitle\("atom_site_moment"\)', body):
+            tips = ['Magnetic moments']
+        if (
+            not identity
+            or not icons
+            or not tips
+            or identity[1] in {'polyhedra', 'save', 'saveImage'}
+        ):
             continue
         if identity[1] == 'moments' and not magnetic:
             continue
         if identity[1] == 'reset':
             result.extend({'icon': None, 'tips': ['View along ' + axis]} for axis in 'abc')
-        result.append({'icon': icon[1], 'tips': tips})
+        if identity[1] == 'projection':
+            icons.reverse()
+        result.append({'icons': icons, 'tips': tips})
     assert result, 'Gate 9: the structure toolbar is read from the independent app QML'
     return result
 
@@ -96,13 +109,13 @@ def test_structure_controls_order_icons_and_magnetic_controls_match_qml(surface,
         assert actual['title'] in expected['tips'], (
             'Gate 9: structure tooltips and control order match the app QML'
         )
-        if expected['icon'] is None:
+        if expected.get('icon', '') is None:
             assert actual['text'].strip() == expected['tips'][0][-1], (
                 'Gate 9: the app axis controls draw their a, b and c letters'
             )
         else:
             icons = svg_documents(BeautifulSoup(actual['html'], 'html.parser'))
-            reference = references[expected['icon']]
+            reference = references[expected_control_icon(actual, expected)]
             assert len(icons) == 1 and svg_identity(icons[0]) == (
                 reference['path_sha256'],
                 reference['viewBox'],
@@ -112,6 +125,39 @@ def test_structure_controls_order_icons_and_magnetic_controls_match_qml(surface,
 @pytest.mark.parametrize('surface', ['notebook-crystal', 'report-magnetic', 'notebook-magnetic'])
 def test_each_structure_view_has_the_separate_rightmost_save_image_group(surface, structure_views):
     check_save_group('report', {'report': structure_views[surface]})
+
+
+def route_choices(expression, targets):
+    result = subprocess.run(
+        [
+            str(environment_node()),
+            '-e',
+            """
+            const [expression, targets] = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
+            const select = new Function(
+                'view', 'measCalcTab', ...targets, 'return (' + expression + ');'
+            );
+            const items = targets.map(imageItem => ({ imageItem }));
+            const choices = [];
+            for (const available of [true, false]) {
+                for (const singleCrystal of [true, false]) {
+                    for (const singleCrystals of [true, false]) {
+                        choices.push(select(
+                            { singleCrystals }, { available, singleCrystal }, ...items
+                        ));
+                    }
+                }
+            }
+            process.stdout.write(JSON.stringify(choices));
+            """,
+        ],
+        input=json.dumps([expression, list(targets)]),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, 'The live Save image route must evaluate for both crystal types'
+    return json.loads(result.stdout)
 
 
 @pytest.mark.parametrize(
@@ -126,22 +172,63 @@ def test_each_structure_view_has_the_separate_rightmost_save_image_group(surface
     ],
 )
 def test_every_app_view_reaches_a_save_image_control(component):
+    routes = {
+        'PatternChart': {'pattern': {'chartView': 'ProjectPatternChart'}},
+        'SingleCrystalChart': {
+            'meascalc': {
+                'measCalcCrystal': 'SingleCrystalChart',
+                'measCalcPowder': 'MeasCalcChart',
+            },
+        },
+        'CorrelationChart': {'correlations': {'correlationChart': 'CorrelationChart'}},
+        'ScanViewChart': {
+            'stacked': {'stackedCrystals': 'SingleCrystalChart', 'stackedChart': 'ScanViewChart'},
+            'map': {'mapChart': 'ScanViewChart'},
+        },
+        'EvolutionChart': {'evolution': {'evolutionChart': 'EvolutionChart'}},
+        'StructureView': {'structure': {'structureView': 'StructureView'}},
+    }
     folder = ROOT / 'app/qml/Components'
-    seen = set()
-
-    def closure(name):
-        if name in seen or not (folder / (name + '.qml')).is_file():
-            return ''
-        seen.add(name)
-        source = (folder / (name + '.qml')).read_text()
-        return (
-            source
-            + '\n'
-            + '\n'.join(closure(child) for child in re.findall(r'\b([A-Z]\w*)\s*\{', source))
-        )
-
-    source = closure(component)
-    assert 'Save image' in source and 'camera' in source, (
-        'Gate 9: each app chart and structure view reaches its own Save image toolbar control: '
-        + component
+    main_view = (folder / 'MainView.qml').read_text(encoding='utf-8')
+    shared = lexical_mask(block(main_view, 'SaveImageButton {'))
+    button = block(
+        (folder / 'SaveImageButton.qml').read_text(encoding='utf-8'), 'ChartToolButton {'
     )
+    assert all(
+        binding in shared
+        for binding in (
+            '[view.currentKey]',
+            'target: source',
+            'anchors.left: parent.left',
+            'anchors.bottom: parent.bottom',
+        )
+    ), 'The shared lower-left Save image button must capture the active tab'
+    assert all(
+        binding in button
+        for binding in (
+            'fontIcon: "ed:save-an-image"',
+            'toolTip: qsTr("Save image")',
+            'enabled: save.target !== null',
+            'onClicked: save.grab()',
+        )
+    ), 'The actual Save image control must use the shared glyph and trigger the capture'
+    for tab, variants in routes[component].items():
+        route = re.search(rf'^\s*"{tab}":([^\n]+)', shared, re.MULTILINE)
+        assert route, 'Each supported tab must declare a Save image route'
+        targets = set(re.findall(r'(\w+)\.imageItem\b', route[1]))
+        assert targets == variants.keys(), (
+            'Each Save image route must capture its actual tab views'
+        )
+        branch_targets = {
+            'meascalc': ['measCalcCrystal'] * 2 + ['measCalcPowder'] * 2 + [None] * 4,
+            'stacked': ['stackedCrystals', 'stackedChart'] * 4,
+        }
+        if tab in branch_targets:
+            expression = route[1].strip().removesuffix(',')
+            assert route_choices(expression, variants) == branch_targets[tab], (
+                'Save image must select the designated single-crystal and powder views in order'
+            )
+        for target, view_type in variants.items():
+            assert re.search(rf'\b{view_type}\s*\{{\s*id:\s*{target}\b', main_view), (
+                'Each Save image target must be an instance of the expected tab view'
+            )

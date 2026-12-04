@@ -87,7 +87,7 @@ AppDialog {
         });
     }
     // A phase factor's structure header: its icon and the gap before the name.
-    readonly property real structureIconWidth: EaStyle.Sizes.fontPixelSize * 1.2
+    readonly property real structureIconWidth: EaStyle.Sizes.mediumIconPixelSize
     readonly property real structureIconSpacing: EaStyle.Sizes.fontPixelSize * 0.25
     function columnWidth(index) {
         return index >= 0 && index < columnWidths.length ? columnWidths[index] : 0;
@@ -140,7 +140,7 @@ AppDialog {
         EaElements.Button {
             objectName: "fit.results.evolution"
             visible: dialog.scan
-            fontIcon: "chart-line"
+            fontIcon: "ed:evolution"
             text: qsTr("Show evolution")
             DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
             onClicked: ApplicationInfo.fitResultsShowEvolution()
@@ -166,9 +166,12 @@ AppDialog {
             EaElements.Label {
                 id: outdatedIcon
                 anchors.verticalCenter: parent.verticalCenter
-                font.family: EaStyle.Fonts.iconsFamily
+                readonly property var resolvedIcon: EaStyle.Fonts.icon("ed:outdated-fit-result")
+                font.family: resolvedIcon.family
+                font.styleName: resolvedIcon.style
+                font.pixelSize: EaStyle.Sizes.mediumIconPixelSize
                 color: EaStyle.Colors.orange
-                text: "history"
+                text: resolvedIcon.text
             }
             EaElements.Label {
                 id: outdatedText
@@ -409,7 +412,7 @@ AppDialog {
 
                                 IconCell {
                                     width: dialog.structureIconWidth
-                                    icon: "layer-group"
+                                    icon: "ed:structure"
                                     iconColor: factorHeader.modelData.place >= 0 ? AppColors.structure(factorHeader.modelData.place) : ""
                                 }
                                 EaComponents.ListViewLabel {
@@ -439,7 +442,7 @@ AppDialog {
                     // The global row keeps an empty icon cell, so its cells stay in the dataset rows' columns.
                     IconCell {
                         horizontalAlignment: Text.AlignHCenter
-                        icon: datasetRow.place >= 0 ? "microscope" : ""
+                        icon: datasetRow.place >= 0 ? "ed:experiment" : ""
                         iconColor: datasetRow.place >= 0 ? AppColors.experiment(datasetRow.place) : ""
                     }
                     EaComponents.ListViewLabel {

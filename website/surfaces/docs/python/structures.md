@@ -1,4 +1,4 @@
-# :fa5-layer-group: Structures and parameters
+# :ed-structure: Structures and parameters
 
 A structure describes the crystal: its symmetry, unit-cell geometry and atom sites. Experiments link the structures that contribute to their calculated data.
 

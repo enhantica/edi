@@ -228,8 +228,10 @@ jobs:
       # The same checks as `pixi run lint` and the pre-push hook (tools/ci/lint.sh).
       - name: Ruff lint + format, entity-path convention
         run: bash tools/ci/lint.sh style
-      - name: Static policy checks (weakref, tutorial exclusions, generated regions)
+      - name: Static policy checks (weakref, tutorial exclusions, generated regions, motif icons)
         if: ${{ !cancelled() }}
+        env:
+          MOTIF_OFFLINE: '1'
         run: bash tools/ci/lint.sh policy
       # The installer workflow's offline release and installer checks, here too so a pull request cannot merge with
       # them red: installers.yml runs only on main and when dispatched.
@@ -239,6 +241,29 @@ jobs:
       - name: Installer boundary checks offline
         if: ${{ !cancelled() }}
         run: pixi run --manifest-path tools/installer/pixi.toml python -m pytest tests/fixtures/installer --noconftest -o addopts= -o python_files="check_*.py" -q
+
+  motif-check:
+    timeout-minutes: 4
+    name: Verify the pinned motif build
+    if: inputs.core_only != true && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))
+    environment: crysta-sdk
+    runs-on: *linux
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup-pixi
+      - name: Mint a motif read token
+        id: motif
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ vars.ENHANTICA_APP_ID }}
+          private-key: ${{ secrets.CRYSTA_READ_KEY }}
+          owner: enhantica
+          repositories: motif
+          permission-contents: read
+      - name: Compare the icon copies with motif's build
+        env:
+          MOTIF_TOKEN: ${{ steps.motif.outputs.token }}
+        run: pixi run --skip-deps motif-check
 
   # Each platform builds once, then runs its test shards and static parts beside each other, then one report of
   # every red of the platform (ADR-0121; the shard counts are tools/ci/ci-shards.json). audit, docs, notebooks and
@@ -558,9 +583,14 @@ jobs:
         with:
           name: edi-app-test-${{ env.APP_PLATFORM }}-${{ env.APP_ATTEMPT }}
           path: build/edi-app-artifact
+      # Some app-group checks inspect the configured Qt and GUI source paths.
+      - name: Configure the app group before restoring its executables
+        id: app-group-configure
+        if: ${{ !cancelled() && steps.app-artifact.outcome == 'success' && steps.shard.outputs.app_tiers == 'true' }}
+        run: pixi run -e app --skip-deps app-configure
       - name: Verify the restored app executable set
         id: apphost
-        if: ${{ !cancelled() && steps.app-artifact.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.app-artifact.outcome == 'success' && (steps.shard.outputs.app_tiers != 'true' || steps.app-group-configure.outcome == 'success') }}
         run: |
           pixi run -e app --skip-deps bash tools/ci/build-crysta.sh
           pixi run -e app --skip-deps python tools/ci/app_test_artifact.py restore --attempt "$APP_ATTEMPT"
@@ -569,10 +599,9 @@ jobs:
         continue-on-error: true
         timeout-minutes: 3
         run: *assistant-artifact-witnesses
-      # The voice input tests and the assistant's microphone tests read the tiny Whisper model and the Silero speech
-      # detector from build/voice-models; both are downloaded and checked here, never inside a test (ADR-0107).
+      # The voice journeys also run inside the app group. Stage both models before either entry point (ADR-0107).
       - name: Fetch the tiny speech model for the voice input tests
-        if: ${{ (steps.shard.outputs.voice == 'true' || steps.shard.outputs.assistant == 'true') && (!cancelled() && (runner.os != 'Windows' && (steps.inputs.outputs.run == 'true'))) }}
+        if: ${{ !cancelled() && steps.apphost.outcome == 'success' && (steps.shard.outputs.voice == 'true' || steps.shard.outputs.assistant == 'true' || steps.shard.outputs.app_tiers == 'true') }}
         run: pixi run --skip-deps voice-models --test
       # The tests need only the build, so each runs even when the step before it failed.
       - name: C++ unit tests
@@ -1229,7 +1258,7 @@ jobs:
     environment: crysta-sdk
     # After this platform's native build, which it restores. It runs even when the native tests or core fail,
     # so one round lists every failure.
-    needs: [changes, build-linux]
+    needs: [changes, sdk-linux, build-linux]
     defaults:
       run:
         shell: python3 tools/ci/public_log.py {0}
@@ -1255,7 +1284,8 @@ jobs:
             ccache2-core-${{ runner.os }}-${{ runner.arch }}-
       - uses: ./.github/actions/crysta-sdk
         with:
-          platform: ${{ runner.os == 'macOS' && 'osx-arm64' || 'linux-64' }}
+          platform: linux-64
+          already-ready: ${{ needs.sdk-linux.result == 'success' }}
       - uses: ./.github/actions/edi-native
         with:
           platform: ${{ runner.os == 'macOS' && 'osx-arm64' || 'linux-64' }}
@@ -2013,6 +2043,7 @@ jobs:
       - uses: ./.github/actions/crysta-sdk
         with:
           platform: win-64
+          already-ready: 'true'
       - uses: ./.github/actions/edi-native
         with:
           platform: win-64
@@ -2396,7 +2427,7 @@ jobs:
   report:
     timeout-minutes: 2
     name: Report
-    needs: [changes, moc-linux, moc-macos, moc-windows, crysta-sdk, crysta, sdk-linux, sdk-macos, sdk-windows, lint, build-linux, test-linux, static-linux, report-linux, build-macos, test-macos, static-macos, report-macos, audit, system, system-macos, system-time, system-durations, notebooks, cli-native, docs, build-windows, test-windows, static-windows, report-windows, build-webassembly, test-webassembly, static-webassembly, report-webassembly]
+    needs: [changes, moc-linux, moc-macos, moc-windows, crysta-sdk, crysta, sdk-linux, sdk-macos, sdk-windows, lint, motif-check, build-linux, test-linux, static-linux, report-linux, build-macos, test-macos, static-macos, report-macos, audit, system, system-macos, system-time, system-durations, notebooks, cli-native, docs, build-windows, test-windows, static-windows, report-windows, build-webassembly, test-webassembly, static-webassembly, report-webassembly]
     if: always()
     runs-on: ubuntu-24.04
     steps:

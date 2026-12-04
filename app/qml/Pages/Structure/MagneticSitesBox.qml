@@ -147,7 +147,7 @@ BoundedToolbarComboBox {
                             anchors.verticalCenter: parent.verticalCenter
                             segments: [
                                 {
-                                    "icon": row.fractX ? row.fractX.categoryIcon : "",
+                                    "icon": row.fractX ? ParameterNames.categoryIcon(row.fractX.category, row.fractX.categoryIcon) : "",
                                     "color": AppColors.element(row.typeSymbol)
                                 },
                                 {

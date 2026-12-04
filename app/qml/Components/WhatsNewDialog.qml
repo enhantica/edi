@@ -75,7 +75,7 @@ AppDialog {
 
         EaElements.Button {
             objectName: dialog.updateMode ? "whatsNew.update" : "whatsNew.showAll"
-            fontIcon: dialog.updateMode ? "download" : "list"
+            fontIcon: dialog.updateMode ? "ed:download" : "ed:magnetic-list"
             enabled: dialog.updateMode ? !DesktopUpdates.toolOpen : !dialog.showAll && dialog.days.length > dialog.newDays.length
             text: dialog.updateMode ? (DesktopUpdates.toolOpen ? qsTr("Updater open") : qsTr("Update")) : qsTr("Show all changes")
             DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
@@ -191,7 +191,7 @@ AppDialog {
             }
             IconLink {
                 objectName: "whatsNew.page"
-                fontIcon: "external-link-alt"
+                fontIcon: "ed:external-link"
                 text: qsTr("The full page on the website")
                 onClicked: Qt.openUrlExternally(ApplicationInfo.changesUrl)
             }

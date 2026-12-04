@@ -70,9 +70,8 @@ Popup {
     property var pendingStart: null
     // The tutorial's files staged from the collection, as a folder URL string; empty until staged.
     property string stagedFolder: ""
-    // The step action to do again once the files are staged, if one waits for them.
-    // The action waiting for the tutorial's files, owned by the tutorial run, step and project that asked
-    // (`{run, step, project, check}`): an answer arriving after any of them changed is dropped.
+    property string projectSaveFolder: ""
+    // The action waiting for a folder, owned by the tutorial run, step and project that asked for it.
     property var afterStaging: null
     // A new run on every start, Stop and close, so a late answer finds its owner gone.
     property int run: 0
@@ -206,6 +205,7 @@ Popup {
         Session.cancelTutorialFiles();
         panel.afterStaging = null;
         panel.stagedFolder = "";
+        panel.projectSaveFolder = "";
         panel.savedProjects = ({});
         panel.clearWait();
         panel.savingRequest = 0;
@@ -370,11 +370,11 @@ Popup {
     function tutorialFolder() {
         return panel.stagedFolder;
     }
-    // Whether a step action reads the staged files, so it waits for them.
+    // Whether the action needs inputs from the collection.
     function needsFiles(name) {
         if (name === "files-saved")
             return !WebFiles.available;
-        return name === "structure-file" || name === "data" || name === "saved-as";
+        return name === "structure-file" || name === "data";
     }
     // A parameter path with its keys as dotted parts, as a step names it: atom_sites[La].adp_iso is atom_sites.La.adp_iso.
     function dotted(path) {
@@ -503,17 +503,18 @@ Popup {
         const colon = check.indexOf(":");
         const name = colon < 0 ? check : check.slice(0, colon);
         const argument = colon < 0 ? "" : check.slice(colon + 1);
-        // The files come from the collection: staged once, the action goes on when they have arrived.
-        if (panel.needsFiles(name) && panel.stagedFolder === "") {
+        const savingProject = name === "saved-as";
+        if ((savingProject && panel.projectSaveFolder === "") || (panel.needsFiles(name) && panel.stagedFolder === "")) {
             if (panel.afterStaging !== null)
                 return;
             const waiting = {
                 run: panel.run,
                 step: panel.step,
                 project: Session.project,
-                check: check
+                check: check,
+                savingProject: savingProject
             };
-            waiting.request = Session.stageTutorialFiles();
+            waiting.request = Session.stageTutorialFiles(!savingProject);
             panel.afterStaging = waiting;
             return;
         }
@@ -546,7 +547,7 @@ Popup {
                 // "lbco_copy" or "lbco.zip": saved as a user saves it in the file dialog, into the tutorial's own
                 // folder, which a later "opened" step reads back (the dialog itself Next cannot fill in).
                 const zip = argument.endsWith(".zip");
-                Session.saveProjectAs(panel.tutorialFolder() + "/" + argument, zip, false);
+                Session.saveProjectAs(panel.projectSaveFolder + "/" + argument, zip, false);
                 return;
             }
         case "opened-local":
@@ -3451,6 +3452,7 @@ Popup {
         Session.cancelTutorialFiles();
         panel.afterStaging = null;
         panel.stagedFolder = "";
+        panel.projectSaveFolder = "";
         panel.savedProjects = ({});
         panel.clearWait();
         panel.savingRequest = 0;
@@ -3540,7 +3542,10 @@ Popup {
                 RunLog.note("tutorial files arrived after the tutorial moved on; nothing done with them");
                 return;
             }
-            panel.stagedFolder = folder.toString();
+            if (waiting.savingProject)
+                panel.projectSaveFolder = folder.toString();
+            else
+                panel.stagedFolder = folder.toString();
             panel.perform(waiting.check);
         }
         function onTutorialFilesSaved(request) {
@@ -3944,7 +3949,7 @@ Popup {
                 anchors.verticalCenter: parent.verticalCenter
                 visible: !panel.introShown
                 font.family: EaStyle.Fonts.iconsFamily
-                font.pixelSize: panel.headerSize
+                font.pixelSize: EaStyle.Sizes.smallIconPixelSize
                 color: panel.progressColor
                 text: "grip-vertical"
                 Accessible.name: qsTr("Drag tutorial card")
@@ -4039,6 +4044,7 @@ Popup {
             spacing: EaStyle.Sizes.fontPixelSize * 0.5
             EaElements.Label {
                 font.family: EaStyle.Fonts.iconsFamily
+                font.pixelSize: EaStyle.Sizes.smallIconPixelSize
                 text: "hand-point-right"
             }
             EaElements.Label {
@@ -4052,7 +4058,7 @@ Popup {
         IconLink {
             objectName: "tutorial.saveFiles"
             visible: Boolean(panel.shown?.files)
-            fontIcon: "download"
+            fontIcon: "ed:download"
             text: qsTr("Save tutorial files")
             onClicked: WebFiles.available ? panel.saveFiles("") : panel.openFilesPicker()
         }

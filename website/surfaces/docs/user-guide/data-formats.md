@@ -197,11 +197,11 @@ A structure is read from the one block that gives a cell, and an experiment from
 
 ### Structure files {#structure-edi}
 
-A saved structure — `.edi` or CIF — adds one crystal structure to the current project. It imports the structure model only; it does not open a complete project. The [:fa5-layer-group: Structure](analysis-workflow/structure.md) stage shows the file contents.
+A saved structure — `.edi` or CIF — adds one crystal structure to the current project. It imports the structure model only; it does not open a complete project. The [:ed-structure: Structure](analysis-workflow/structure.md) stage shows the file contents.
 
 ### Experiment files {#experiment-edi}
 
-A saved experiment — `.edi` or CIF — adds one experiment with its measurement settings and any stored data. Check its linked structures after import. A measured-data text file such as `.xye` instead supplies observations to an existing experiment. The [:fa5-microscope: Experiment](analysis-workflow/experiment.md) stage shows the file contents.
+A saved experiment — `.edi` or CIF — adds one experiment with its measurement settings and any stored data. Check its linked structures after import. A measured-data text file such as `.xye` instead supplies observations to an existing experiment. The [:ed-experiment: Experiment](analysis-workflow/experiment.md) stage shows the file contents.
 
 ## Measured-pattern text files
 
@@ -231,4 +231,4 @@ The exact file dialogs, import messages and write-back behaviour are interface-s
 - [Python: experiment input](../python/experiments.md) and [project loading and saving](../python/projects.md).
 - [Command line: accepted project inputs and output destinations](../cli/files.md).
 
-See the shared [:fa5-clipboard-list: Report](analysis-workflow/report.md) stage for document formats and provenance.
+See the shared [:ed-report: Report](analysis-workflow/report.md) stage for document formats and provenance.

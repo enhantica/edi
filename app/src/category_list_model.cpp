@@ -69,7 +69,7 @@ CategoryPresentation category_presentation(const QString& id) {
     const bool symbols = id == QStringLiteral("space_group_magn_symbols");
     return {place.tier,
             symbols ? QObject::tr("Magnetic group symbols") : QString::fromStdString(edi::category_label(key)),
-            symbols ? QStringLiteral("hashtag") : icon.isEmpty() ? QStringLiteral("question") : icon,
+            symbols ? QStringLiteral("ed:magnetic-group-symbols") : icon.isEmpty() ? QStringLiteral("question") : icon,
             place.extras_part,
             QString::fromStdString(edi::category_tooltip(key)),
             place.needs_data,

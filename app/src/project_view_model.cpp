@@ -1105,11 +1105,14 @@ void ProjectViewModel::noteLoaded(const LoadNotes& notes) {
 // the background estimate, and the common scale factor's own notes.
 void ProjectViewModel::noteLoaded(const QString& name, const edi::DataLoadOutcome& outcome) {
     for (const edi::EssentialValue& value : outcome.essentials)
-        emit information(tr("%1 of %2 set to %3 %4").arg(QString::fromStdString(value.label), name,
-                                                        QString::number(value.value, 'g', 10), QString::fromStdString(value.unit)));
+        emit information(tr("%1 of %2 set to %3")
+                             .arg(QString::fromStdString(value.label), name,
+                                  QString::fromStdString(edi::statistic_text(value.item, value.value))));
     // A constant-wavelength pattern's region is its direct beam; a time-of-flight pattern's are its noisy ends.
+    const char* variant = outcome.noisy_ends ? "time-of-flight" : "";
     for (const auto& [start, end] : outcome.regions) {
-        const QString from = QString::number(start, 'g', 6), to = QString::number(end, 'g', 6);
+        const QString from = QString::fromStdString(edi::display_text("excluded_region.start", start, variant));
+        const QString to = QString::fromStdString(edi::display_text("excluded_region.end", end, variant));
         const int replaced = static_cast<int>(outcome.regions_replaced);
         if (outcome.noisy_ends)
             emit information(replaced == 0 ? tr("Excluded region %1 to %2 added to %3 for a noisy end").arg(from, to, name)
@@ -2838,10 +2841,11 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
                     produced.push_back(g);
                     const std::string path = (std::filesystem::path(from.toStdString()) / groups[g].files.front()).string();
                     firsts.push_back(path);
-                    ReadPreview preview{path, edi::BraggPdExperiment(*next->experiments[g]), {}, {}};
-                    for (const edi::DetectedRegion& found : edi::detect_excluded_regions(preview.experiment))
+                    auto snapshot = std::make_shared<const edi::BraggPdExperiment>(*next->experiments[g]);
+                    ReadPreview preview{path, std::move(snapshot), {}, {}};
+                    for (const edi::DetectedRegion& found : edi::detect_excluded_regions(*preview.experiment))
                         preview.regions.emplace_back(found.start, found.end);
-                    preview.missing = edi::missing_essential_values(preview.experiment);
+                    preview.missing = edi::missing_essential_values(*preview.experiment);
                     previews.push_back(std::move(preview));
                 }
             } catch (const std::exception& problem) {
@@ -4213,11 +4217,12 @@ bool ProjectViewModel::startDataLoad(DataLoadOrder order) {
                 try {
                     edi::PlainDataLoad load =
                         edi::experiment_with_read(*wanted.base, edi::DataFileRead(*outcome.read), wanted.take_file_name);
-                    const auto add = [&outcome, &wanted](edi::BraggPdExperiment experiment) {
-                        ReadPreview preview{wanted.reader, std::move(experiment), {}, {}};
-                        for (const edi::DetectedRegion& found : edi::detect_excluded_regions(preview.experiment))
+                    const auto add = [&outcome, &wanted](edi::BraggPdExperiment&& experiment) {
+                        auto snapshot = std::make_shared<const edi::BraggPdExperiment>(std::move(experiment));
+                        ReadPreview preview{wanted.reader, std::move(snapshot), {}, {}};
+                        for (const edi::DetectedRegion& found : edi::detect_excluded_regions(*preview.experiment))
                             preview.regions.emplace_back(found.start, found.end);
-                        preview.missing = edi::missing_essential_values(preview.experiment);
+                        preview.missing = edi::missing_essential_values(*preview.experiment);
                         outcome.previews.push_back(std::move(preview));
                     };
                     add(std::move(load.experiment));
@@ -4369,14 +4374,15 @@ void ProjectViewModel::prepareLoadPlan(PendingLoad pending, LoadPlan plan, std::
     pending.text = tr("Preparing %1").arg(plan.files.empty() ? QString() : QFileInfo(QString::fromStdString(plan.files.front())).fileName());
     const auto cancelled = pending.cancelled;
     std::shared_ptr<edi::Project> next = plan.next;
-    const std::vector<std::size_t> produced = plan.produced;
-    const std::vector<std::string> files = plan.files;
+    std::vector<std::size_t> produced = plan.produced;
+    std::vector<std::string> files = plan.files;
     pending.plan = std::move(plan);
     pending_load_ = std::move(pending);
     emit readingDataChanged();
     const QPointer<ProjectViewModel> self(this);
     if (!self || retired_) return;
-    run_in_background([self, id, cancelled, next, produced, files, choices = std::move(choices)]() mutable {
+    run_in_background([self, id, cancelled, next, produced = std::move(produced), files = std::move(files),
+                       choices = std::move(choices)] {
         LoadNotes notes;
         QString error;
         try {
@@ -4393,15 +4399,16 @@ void ProjectViewModel::prepareLoadPlan(PendingLoad pending, LoadPlan plan, std::
         }
         QMetaObject::invokeMethod(
             QCoreApplication::instance(),
-            [self, id, notes = std::move(notes), error]() mutable {
-                if (self && !self->retired_) self->publishLoadPlan(id, std::move(notes), error);
+            [self, id, notes = std::move(notes), error]() {
+                if (self && !self->retired_) self->publishLoadPlan(id, notes, error);
             },
             Qt::QueuedConnection);
     });
 }
 
-void ProjectViewModel::publishLoadPlan(int id, LoadNotes notes, const QString& error) {
+void ProjectViewModel::publishLoadPlan(int id, const LoadNotes& notes, const QString& error) {
     if (!pending_load_ || pending_load_->id != id || !pending_load_->plan) return;  // dropped meanwhile: cleaned up then
+    const LoadPlan plan = std::move(*pending_load_->plan);
     PendingLoad pending = std::move(*pending_load_);
     pending_load_.reset();
     disconnect(pending.watch);
@@ -4414,11 +4421,11 @@ void ProjectViewModel::publishLoadPlan(int id, LoadNotes notes, const QString& e
     // refusals remove it before they are announced.
     settling_loads_[id].copy = std::move(pending.copy);
     QString refusal = error;
-    if (refusal.isEmpty() && revision_ != pending.plan->revision)
+    if (refusal.isEmpty() && revision_ != plan.revision)
         refusal = tr("The project changed while the data was prepared, so nothing was loaded. Load it again.");
     // Save As moves the folder a copied scan or series is recorded against, and a whole-project publication would
     // bring the old path back: refused, and the copy in the old folder goes.
-    if (refusal.isEmpty() && project_->path != pending.plan->path)
+    if (refusal.isEmpty() && project_->path != plan.path)
         refusal = tr("The project was saved to another folder while the data was prepared, so nothing was loaded. "
                      "Load it again.");
     if (!refusal.isEmpty()) {
@@ -4429,7 +4436,7 @@ void ProjectViewModel::publishLoadPlan(int id, LoadNotes notes, const QString& e
         try {
             const int outer = std::exchange(publishing_load_, id);
             const auto done = qScopeGuard([self, outer] { if (self) self->publishing_load_ = outer; });
-            if (pending.plan->publish) (void)pending.plan->publish(*pending.plan, notes);
+            if (plan.publish) (void)plan.publish(plan, notes);
         } catch (const std::exception& problem) {
             releaseLoadCopy(id);  // nothing if the publication had applied: the project holds it then
             if (self && !retired_) {
@@ -4559,12 +4566,12 @@ QList<DataLoadRefusal> ProjectViewModel::essentialDraftRefusals(const QList<Data
         try {
             edi::Project copy(*project_);
             std::vector<edi::ItemVec<edi::BraggPdExperiment>::Ptr> held(copy.experiments.begin(), copy.experiments.end());
-            const std::string key = edi::KeyTraits<edi::BraggPdExperiment>::canonical(preview.experiment.name);
+            const std::string key = edi::KeyTraits<edi::BraggPdExperiment>::canonical(preview.experiment->name);
             std::size_t at = held.size();
             for (std::size_t i = 0; i < held.size(); ++i)
                 if (edi::KeyTraits<edi::BraggPdExperiment>::canonical(held[i]->name) == key) at = i;
-            if (at == held.size()) held.push_back(std::make_shared<edi::BraggPdExperiment>(preview.experiment));
-            else held[at] = std::make_shared<edi::BraggPdExperiment>(preview.experiment);
+            if (at == held.size()) held.push_back(std::make_shared<edi::BraggPdExperiment>(*preview.experiment));
+            else held[at] = std::make_shared<edi::BraggPdExperiment>(*preview.experiment);
             copy.experiments.assign(std::move(held));
             copy.adopt_experiments();
             for (const auto& [item, refusal] : edi::load_option_refusals(copy, at, options)) {
@@ -4602,7 +4609,7 @@ DataLoadQuestion ProjectViewModel::dataLoadQuestionFor(const std::vector<ReadPre
             seen.insert(item);
             question.essentials.append(DataLoadEssential{item, value.value, value.present, value.optional});
         }
-        const edi::BraggPdExperiment& experiment = preview.experiment;
+        const edi::BraggPdExperiment& experiment = *preview.experiment;
         const bool powder = experiment.experiment_type.effective_sample_form() == edi::SampleFormEnum::POWDER;
         const bool constant_wavelength = experiment.effective_beam_mode() == edi::BeamModeEnum::CONSTANT_WAVELENGTH;
         question.detector = question.detector || (powder && !experiment.reflections);

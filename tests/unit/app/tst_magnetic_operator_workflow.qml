@@ -1009,11 +1009,13 @@ Co1 Co a .13 .23 .31 1 .17 Biso
         const find = sidebarControl("findK");
         verify(toggle.checkable && toggle.enabled && !toggle.checked, "The search starts with marking off");
         compare(toggle.text, "Mark peaks", "The inactive button offers Mark peaks");
+        compare(toggle.fontIcon, "ed:mark-peaks-off", "The inactive state uses the crossed flag");
         compare(table.count, 0, "The search table starts empty");
         verify(!table.enabled && !find.enabled, "The visible empty table and Find k start disabled");
         press(toggle);
         tryCompare(toggle, "checked", true, 2000, "The Extra group starts chart marking");
         compare(toggle.text, "Stop marking", "The active button offers Stop marking");
+        compare(toggle.fontIcon, "ed:fit-start-values", "The active state uses the flag");
         compare(find.text, "Find k", "The search uses its visible Find k label");
         return sidebar;
     }
@@ -1247,7 +1249,7 @@ Co1 Co a .13 .23 .31 1 .17 Biso
             const text = position.toFixed(2) + "° " + role;
             const match = roles.find(item => Ui.text(item).includes(text));
             verify(match, "The rendered Indexed tooltip lists " + text);
-            verify(Render.descendants(match).some(item => item.icon === (indexed ? "check-circle" : "times-circle")), "The row carries the matching app status icon for " + text);
+            verify(Render.descendants(match).some(item => item.icon === (indexed ? "ed:fit-converged" : "ed:fit-failed-or-was-refused")), "The row carries the matching app status icon for " + text);
         }
     }
     function test_find_k_gamma_labels_forbidden_and_allowed_marks() {

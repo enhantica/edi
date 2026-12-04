@@ -173,21 +173,21 @@ Rectangle {
         }
         BarButton {
             objectName: "likes.yes"
-            fontIcon: "thumbs-up"
+            iconName: "thumbs-up"
             iconColor: EaStyle.Colors.green
             text: qsTr("Yes")
             onClicked: bar.answer("yes")
         }
         BarButton {
             objectName: "likes.no"
-            fontIcon: "thumbs-down"
+            iconName: "thumbs-down"
             iconColor: EaStyle.Colors.red
             text: qsTr("Not really")
             onClicked: bar.answer("no")
         }
         BarButton {
             objectName: "likes.unsure"
-            fontIcon: "question"
+            iconName: "question"
             iconColor: EaStyle.Colors.orange
             text: qsTr("Not sure")
             onClicked: bar.answer("unsure")
@@ -202,7 +202,7 @@ Rectangle {
 
         BarButton {
             objectName: "likes.close"
-            fontIcon: "times"
+            iconName: "close"
             text: ""
             ToolTip.text: qsTr("Close")
             onClicked: bar.close()

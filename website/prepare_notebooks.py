@@ -162,15 +162,20 @@ def chip_icon(icon: str, color: str, x: float, height: int, size: int) -> tuple[
     """A tag's icon as a nested SVG at `x`, vertically centred, and its width; none for no icon."""
     if not icon:
         return '', 0
-    svg = (ICONS / f'{icon}.svg').read_text(encoding='utf-8')
+    if icon.startswith('ed:'):
+        table = json.loads((ROOT / 'website/icons.json').read_text(encoding='utf-8'))
+        path = table[icon[3:]]['solid']
+        svg = f'<svg viewBox="0 0 1024 1024"><path d="{path}"/></svg>'
+    else:
+        svg = (ICONS / f'{icon}.svg').read_text(encoding='utf-8')
     box = re.search(r'viewBox="([\d. ]+)"', svg)
     view = box.group(1) if box else '0 0 512 512'
     _, _, view_width, view_height = (float(value) for value in view.split())
     width = round(size * view_width / view_height)
-    paths = ''.join(re.findall(r'<path[^>]*/>', svg))
+    artwork = ''.join(re.findall(r'<path[^>]*/>', svg))
     nested = (
         f'<svg x="{x}" y="{(height - size) / 2}" width="{width}" height="{size}" '
-        f'viewBox="{view}" fill="{color}">{paths}</svg>'
+        f'viewBox="{view}" fill="{color}" color="{color}">{artwork}</svg>'
     )
     return nested, width
 

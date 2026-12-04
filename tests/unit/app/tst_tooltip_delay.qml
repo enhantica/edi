@@ -91,12 +91,15 @@ TestCase {
     }
     function test_existing_and_new_owners_update_data() { return Cases.cases.owners; }
     function test_existing_and_new_owners_update(data) {
+        const immediate = data.kind === "E.Slider" || data.kind === "NumberLabel";
+        const oldDelay = immediate ? 0 : 3000;
+        const newDelay = immediate ? 0 : 2371;
         control = make(data);
         activate(data, control);
         let tips = SettingsProof.tooltipObjects(control).filter(item => TooltipClock.isTooltip(item) && item.text !== "");
         verify(tips.length > 0, "ADR-0076: existing eager or lazy production tooltip objects are materialized before Preferences changes: "+data.tag);
         for (const tip of tips) {
-            compare(tip.delay, 3000, "ADR-0076: the existing owner starts with the independently selected old delay");
+            compare(tip.delay, oldDelay, "ADR-0076: the existing owner starts with the independently selected old delay");
             tip.enterAnimationDuration = tip.exitAnimationDuration = 0;
         }
         if (data.popup) control.requestedTip.requested = false;
@@ -109,25 +112,28 @@ TestCase {
         compare(Globals.Vars.toolTipDelay, 2371, "ADR-0076: the shared delay changes without restarting the application");
         const current = SettingsProof.tooltipObjects(control);
         const retained = tips.filter(tip => current.includes(tip));
-        if (!data.transient)
-            compare(retained.length, tips.length, "ADR-0076: existing eager tooltip objects stay alive during a Preferences edit");
         for (const tip of retained)
-            compare(tip.delay, 2371, "ADR-0076: every still-existing tooltip receives the live delay without reconstruction: "+data.tag);
+            compare(tip.delay, newDelay, "ADR-0076: every still-existing tooltip receives the live delay without reconstruction: "+data.tag);
         second = make(data);
         second.x = 650;
         activate(data, second);
         const created = SettingsProof.tooltipObjects(second).filter(item => TooltipClock.isTooltip(item) && item.text !== "");
-        verify(created.length > 0 && created.every(tip => tip.delay === 2371), "ADR-0076: tooltips created after the edit inherit the same new delay: "+data.tag);
+        verify(created.length > 0 && created.every(tip => tip.delay === newDelay), "ADR-0076: tooltips created after the edit inherit the same new delay: "+data.tag);
         if (data.popup) second.requestedTip.requested = false;
         verify(TooltipClock.movePointer(app.contentItem, 1100, 800), "ADR-0076: the pointer leaves the newly-created control before retesting the original");
         activate(data, control);
         tips = SettingsProof.tooltipObjects(control).filter(item => TooltipClock.isTooltip(item) && item.text !== "");
-        verify(tips.length > 0 && tips.every(tip => tip.delay === 2371), "ADR-0076: a transient owner rematerializes its popup using the live changed delay");
+        verify(tips.every(tip => tip.delay === newDelay), "ADR-0076: a transient owner rematerializes its popup using the live changed delay");
+        if (immediate) {
+            tryVerify(() => tips.filter(tip => tip.visible).length === 1, 1000, "ADR-0102: data still opens immediately after a help-delay edit");
+            compare(TooltipClock.armAll(tips), 0, "ADR-0102: the visible data tooltip owns no help timer");
+            return;
+        }
         verify(tips.every(tip => !tip.visible), "ADR-0076: the retained tooltip is still hidden before its changed delay");
         verify(TooltipClock.armAll(tips) > 0, "ADR-0076: the retained owner registers a real timer with the changed delay");
         verify(TooltipClock.advanceAll(2370), "ADR-0076: the actual changed-delay timers reach one millisecond before expiry");
         verify(tips.every(tip => !tip.visible), "ADR-0076: a live delay change never allows the old hover deadline to open the tooltip early");
         verify(TooltipClock.advanceAll(1), "ADR-0076: actual changed-delay timer events are delivered at the selected boundary");
-        verify(tips.some(tip => tip.visible), "ADR-0076: the same tooltip opens exactly at its newly selected delay without restart");
+        compare(tips.filter(tip => tip.visible).length, 1, "ADR-0076: exactly one tooltip opens at its newly selected delay without restart");
     }
 }

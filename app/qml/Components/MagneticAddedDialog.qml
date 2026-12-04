@@ -60,13 +60,13 @@ AppDialog {
     footer: EaElements.DialogButtonBox {
         EaElements.Button {
             objectName: "chart.findK.addedDialog.close"
-            fontIcon: "times"
+            fontIcon: "ed:close"
             text: qsTr("Close")
             DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
         }
         EaElements.Button {
             objectName: "chart.findK.openStructure"
-            fontIcon: "layer-group"
+            fontIcon: "ed:structure"
             text: qsTr("Open in Structure page")
             DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole
             onClicked: {

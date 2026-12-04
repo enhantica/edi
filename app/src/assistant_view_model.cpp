@@ -5030,6 +5030,19 @@ struct AssistantViewModel::State {
             if (item->objectName() == name && widget_input->usableTarget(*item,visualOnlySave)) return item;
         return nullptr;
     }
+    QQuickItem* widget_fit_control(const NativeWidget& run) const {
+        if (!run.project || !run.window) return nullptr;
+        for (auto* item : widget_items()) {
+            if (item->window() == run.window && item->objectName() == QLatin1StringView("statusBar.fit.button") &&
+                item->property("fit").value<QObject*>() == run.project->fit()) return item;
+        }
+        return nullptr;
+    }
+    static bool widget_fit_enabled(const QQuickItem& control) {
+        // The status bar leaves the item enabled for hover and disables its tap handler via clickable.
+        const auto clickable = control.property("clickable");
+        return control.isEnabled() && (!clickable.isValid() || clickable.toBool());
+    }
     bool manual_request_current() const noexcept {
         if (!show_actions || !generic_mode || !generic_busy || !action_window ||
             !generic_authenticated || generic_retiring || generic_revoke_pending || generic_clear_pending ||
@@ -5785,6 +5798,8 @@ struct AssistantViewModel::State {
                 },[this,run] {native_finish(true,{{"status","completed"},{"applied",true},{"published",run->call.record->estimate_receipt->published},{"complete",true},{"steps_completed",1}});});
             if(run->tool=="run_fit")
                 return step_fail(message,[this] {return native_fit && native_fit->nativeRunning();},[this,run]() -> QString {
+                    if (const auto* control = widget_fit_control(*run); control && !widget_fit_enabled(*control))
+                        return QObject::tr("The current status-bar Fit button is disabled.");
                     const auto receiver=run->receiver;const auto record=run->call.record;
                     if(run->fit_token && run->project)run->project->fit()->discardNativePreparation(run->fit_token);
                     native_fit.clear();
@@ -7041,8 +7056,7 @@ struct AssistantViewModel::State {
         const bool free_input=run->tool=="set_free" || (run->tool=="edit_background" && run->background_step==4);
         QQuickItem* target = nullptr;
         if (run->tool == "run_fit") {
-            target = widget_named("statusBar.fit.button");
-            if(target && target->property("fit").value<QObject*>()!=run->project->fit())target=nullptr;
+            target = widget_fit_control(*run);
         }
         else if (action_window && action_window->contentItem()) {
             for (auto* item : widget_items()) {
@@ -7084,15 +7098,18 @@ struct AssistantViewModel::State {
                 : QObject::tr("This exact native parameter/control is not exposed by the current page, selection or filters")); return;
         }
         if(run->tool=="run_fit") {
-            if(!widget_input || widget_input->manualDraftPresent() || !widget_input->usableTarget(*target) ||
-                target->property("fit").value<QObject*>()!=run->project->fit() || !run->project->fit()->available()) {
+            if(!widget_input || widget_input->manualDraftPresent() || !widget_fit_enabled(*target) ||
+                !widget_input->usableTarget(*target) || !run->project->fit()->available()) {
                 control_failure(run,ControlCause::Unavailable);widget_refuse(run,QObject::tr("The current status-bar Fit owner is unavailable, busy or has a manual draft."));return;
             }
         } else if (!widget_reveal_parameter(run, target)) return;
         AssistantWidgetInput::Request request;
         request.kind = run->tool == "run_fit" ? AssistantWidgetInput::Kind::Fit : AssistantWidgetInput::Kind::FileLoadCue;
         request.target = target;
-        request.current = [this, run, entry] { return widget_entry_current(run, entry); };
+        request.current = [this, run, entry, control = QPointer<QQuickItem>(target)] {
+            return widget_entry_current(run, entry) &&
+                (run->tool != "run_fit" || (control && widget_fit_enabled(*control)));
+        };
         request.restoreCurrent = [this, run, entry] { return run->receiver && run->receiver->state_.get()==this && widget_parameter_entry(run)==entry && publishing && run->project && project == run->project && run->parameter && action_window == run->window; };
         request.prepareCommit = [this, run, entry] {
             if(!widget_entry_current(run,entry))return false;
@@ -11982,6 +11999,11 @@ struct AssistantViewModel::State {
     }
     bool native_execute_save(const std::shared_ptr<NativeSave>& task,const QUrl& destination={},bool zip=false,bool copy=false) {
         if(!native_save_current(task)){native_pending_save_cancelled(task);return false;}
+        // Check the trial before the Save takes ownership of its publication notifications.
+        if (const auto refusal = task->project->trialLockRefusal(); !refusal.isEmpty()) {
+            native_save_refused(task, refusal.toUtf8().constData());
+            return false;
+        }
         const QPointer<AssistantViewModel> receiver(&owner);const QPointer<Session> session(result_session());
         task->destination=task->ordinary_current?task->source_directory:destination.toLocalFile();
         if(!task->ordinary_current && (!destination.isLocalFile() || destination.toLocalFile().isEmpty())) {
