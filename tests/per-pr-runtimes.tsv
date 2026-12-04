@@ -10,10 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-04T15:19:40Z
+# measured_utc = 2026-12-04T21:06:03Z
 #
-# Recorded from: serial portrait navigation replay on 651191e20
-# Collected tests: 276071; with a reported duration: 94804
+# Recorded from: carried bank; edi-red-cross.log adds 27 completed baseline-red nodes
+# Collected tests: 276081; with a reported duration: 94804
 # Module-scoped fixture costs recorded: 243
 #
 # Breaches are decided PER TIER against the table
@@ -29,12 +29,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 276054
+# inventory_python = 276081
 # inventory_cpp = 17
 # inventory_measured = 196986
-# inventory_unmeasured = 79085
+# inventory_unmeasured = 79112
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 94146
+# inventory_pr_python = 94173
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -191901,6 +191901,33 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_report_storage.py::test_
 0.000	tests/integration/py/test_runtime_update_index.py::test_indexed_update_preserves_measurements_holes_foreign_rows_and_stale_removal[False]
 0.000	tests/integration/py/test_runtime_update_index.py::test_indexed_update_preserves_measurements_holes_foreign_rows_and_stale_removal[True]
 0.000	tests/integration/py/test_runtime_update_index.py::test_unknown_remeasurement_still_refuses_before_writing
+UNMEASURED:failed-in-this-run	tests/integration/py/test_sample_broadening_import.py::test_fullprof_sample_broadening_matches_source_pattern[harmonic-size]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_sample_broadening_import.py::test_fullprof_sample_broadening_matches_source_pattern[needle-size]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_sample_broadening_import.py::test_fullprof_sample_broadening_matches_source_pattern[platelet-size]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_sample_broadening_import.py::test_fullprof_sample_broadening_matches_source_pattern[quadratic-size]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_sample_broadening_import.py::test_fullprof_sample_broadening_matches_source_pattern[quadratic_cross-size]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_sample_broadening_import.py::test_fullprof_sample_broadening_matches_source_pattern[stephens-strain]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_sample_broadening_import.py::test_fullprof_tof_harmonics_and_stephens_match_source_pattern
+UNMEASURED:failed-in-this-run	tests/integration/py/test_sample_broadening_import.py::test_gsas_sample_broadening_matches_source_pattern[ellipsoidal-generalized-0.5-cw]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_sample_broadening_import.py::test_gsas_sample_broadening_matches_source_pattern[ellipsoidal-generalized-0.5-tof]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_sample_broadening_import.py::test_gsas_sample_broadening_matches_source_pattern[ellipsoidal-generalized-1-cw]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_sample_broadening_import.py::test_gsas_sample_broadening_matches_source_pattern[ellipsoidal-generalized-1-tof]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_sample_broadening_import.py::test_gsas_sample_broadening_matches_source_pattern[ellipsoidal-isotropic-0.5-cw]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_sample_broadening_import.py::test_gsas_sample_broadening_matches_source_pattern[ellipsoidal-isotropic-0.5-tof]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_sample_broadening_import.py::test_gsas_sample_broadening_matches_source_pattern[ellipsoidal-isotropic-1-cw]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_sample_broadening_import.py::test_gsas_sample_broadening_matches_source_pattern[ellipsoidal-isotropic-1-tof]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_sample_broadening_import.py::test_gsas_sample_broadening_matches_source_pattern[isotropic-generalized-0.5-cw]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_sample_broadening_import.py::test_gsas_sample_broadening_matches_source_pattern[isotropic-generalized-0.5-tof]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_sample_broadening_import.py::test_gsas_sample_broadening_matches_source_pattern[isotropic-generalized-1-cw]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_sample_broadening_import.py::test_gsas_sample_broadening_matches_source_pattern[isotropic-generalized-1-tof]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_sample_broadening_import.py::test_gsas_sample_broadening_matches_source_pattern[isotropic-isotropic-0.5-cw]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_sample_broadening_import.py::test_gsas_sample_broadening_matches_source_pattern[isotropic-isotropic-0.5-tof]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_sample_broadening_import.py::test_gsas_sample_broadening_matches_source_pattern[isotropic-isotropic-1-cw]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_sample_broadening_import.py::test_gsas_sample_broadening_matches_source_pattern[isotropic-isotropic-1-tof]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_sample_broadening_import.py::test_gsas_sample_broadening_matches_source_pattern[uniaxial-isotropic-0.5-cw]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_sample_broadening_import.py::test_gsas_sample_broadening_matches_source_pattern[uniaxial-isotropic-0.5-tof]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_sample_broadening_import.py::test_gsas_sample_broadening_matches_source_pattern[uniaxial-isotropic-1-cw]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_sample_broadening_import.py::test_gsas_sample_broadening_matches_source_pattern[uniaxial-isotropic-1-tof]
 0.000	tests/integration/py/test_saved_stop_rule_adaptations.py::test_saved_stop_set_projection_refuses_changed_or_ambiguous_choices[changed]
 0.000	tests/integration/py/test_saved_stop_rule_adaptations.py::test_saved_stop_set_projection_refuses_changed_or_ambiguous_choices[duplicate-input]
 0.000	tests/integration/py/test_saved_stop_rule_adaptations.py::test_saved_stop_set_projection_refuses_changed_or_ambiguous_choices[duplicate-save]

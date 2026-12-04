@@ -106,6 +106,19 @@
     "profile_sha256": "11d7e97a6da5b816c7c800f54e77d3d05e06d72db3d4dabea4c2838d1fd6279c"
   },
   {
+    "case": "quadratic_cross",
+    "fullprof_version": "8.50 - Jun2026-ILL JRC",
+    "fp2k": "/home/andrewsazonov/Applications/fullprof/fp2k",
+    "fp2k_sha256": "ef0905f7b4a5b1f8d4ab3ee3eb0d79addb880db2fe7ee25a057fb67a35fcb9d6",
+    "stdin": "quadratic_cross\npbso4\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n",
+    "inputs": {
+      "quadratic_cross.pcr": "4384bb79c66ed2830f35533f70fed829698fffdeaf5ba90800af13e6abe62d7a",
+      "pbso4.dat": "637bfde3bb1adb24045fb688c2a0cdfd424bf7bc9956f267a11053ba82a944e2"
+    },
+    "prf_sha256": "8551b0a20c32e279f7fa5b0e11c646f923e1498b4faa6b1b596613e08034ab97",
+    "profile_sha256": "f877d25bc48e778deb16aef75a2d204b5f38ba39b8dea4a50dea9d751f3365cf"
+  },
+  {
     "case": "stephens",
     "fullprof_version": "8.50 - Jun2026-ILL JRC",
     "fp2k": "/home/andrewsazonov/Applications/fullprof/fp2k",

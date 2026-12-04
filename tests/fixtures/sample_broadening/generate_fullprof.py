@@ -53,9 +53,15 @@ def constructed(case):
         set_field(lines, '!       U ', -1, 1 if case == 'platelet' else -1)
         set_field(lines, '!       U ', -2, 1.47)
         new_block = ['0.0000 0.0000 1.0000   Platelet-Needle vector (Size)']
-    elif case == 'quadratic':
+    elif case in {'quadratic', 'quadratic_cross'}:
         set_field(lines, '!Nat Dis Ang ', 9, 2)
-        new_block = ['! SZ1 SZ2 SZ3 SZ4 SZ5 SZ6', '2.8 5.2 1.9 0 0 0', '0 0 0 0 0 0']
+        coefficients = '2.8 5.2 1.9 0 0 0'
+        if case == 'quadratic_cross':
+            symmetry = next(i for i, line in enumerate(lines) if '<--Space group symbol' in line)
+            lines[symmetry] = 'P -1                     <--Space group symbol'
+            set_field(lines, '!     a          b', 4, 101.2)
+            coefficients = '2.8 5.2 1.9 1.4 0 0'
+        new_block = ['! SZ1 SZ2 SZ3 SZ4 SZ5 SZ6', coefficients, '0 0 0 0 0 0']
     elif case == 'stephens':
         set_field(lines, '!Nat Dis Ang ', 9, 1)
         set_field(lines, '!  Scale ', -1, 3)
@@ -167,7 +173,7 @@ def main():
     )
     records.extend(
         calculate(binary, output, case, constructed(case), BASE / 'pbso4.dat')
-        for case in ('harmonic', 'platelet', 'needle', 'quadratic', 'stephens')
+        for case in ('harmonic', 'platelet', 'needle', 'quadratic', 'quadratic_cross', 'stephens')
     )
     (output / 'fullprof-reference.json').write_text(json.dumps(records, indent=2) + '\n')
 
