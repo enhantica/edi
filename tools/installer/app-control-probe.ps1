@@ -15,12 +15,40 @@ if ($signature.Status -ne 'Valid' -or -not $signature.TimeStamperCertificate) {
 }
 Set-Content -LiteralPath "${installer}:Zone.Identifier" -Value "[ZoneTransfer]`r`nZoneId=3`r`nHostUrl=$url"
 
+$historic = 'EasyDiffraction-2026.11.14-windows-x86_64-online'
+$historicZip = Join-Path $root "$historic.zip"
+& curl.exe --fail --location --retry 2 --max-time 120 --output $historicZip `
+    "https://github.com/enhantica/edi/releases/download/v2026.11.14/$historic.zip"
+if ($LASTEXITCODE) { throw 'Earlier installer download failed' }
+Expand-Archive -LiteralPath $historicZip -DestinationPath $root
+if ((Get-AuthenticodeSignature (Join-Path $root "$historic.exe")).Status -ne 'NotSigned') {
+    throw 'The earlier installer did not match the unsigned release'
+}
+
 $template = Join-Path $env:SystemRoot 'schemas\CodeIntegrity\ExamplePolicies\AllowMicrosoft.xml'
 $policy = Join-Path $evidence 'policy.xml'
-$publisher = New-CIPolicyRule -DriverFilePath $installer -Level Publisher
-if (-not $publisher) { throw 'Could not create an installer publisher rule' }
-$publisher | Format-List | Out-String | Write-Host
-Merge-CIPolicy -PolicyPaths $template -Rules $publisher -OutputFilePath $policy | Out-Null
+# ConfigCI's Publisher rule for the v26.18 installer, using the intermediate's TBS hash.
+$document = [xml](Get-Content -LiteralPath $template -Raw)
+$namespace = $document.DocumentElement.NamespaceURI
+$signerId = 'ID_SIGNER_ESS_RELEASE'
+$signer = $document.CreateElement('Signer', $namespace)
+$signer.SetAttribute('ID', $signerId)
+$signer.SetAttribute('Name', 'DigiCert Trusted G4 Code Signing RSA4096 SHA384 2021 CA1')
+$rootCert = $document.CreateElement('CertRoot', $namespace)
+$rootCert.SetAttribute('Type', 'TBS')
+$rootCert.SetAttribute('Value', '65B1D4076A89AE273F57E6EEEDECB3EAE129B4168F76FA7671914CDF461D542255C59D9B85B916AE0CA6FC0FCF7A8E64')
+$signer.AppendChild($rootCert) | Out-Null
+$publisher = $document.CreateElement('CertPublisher', $namespace)
+$publisher.SetAttribute('Value', 'European Spallation Source ERIC')
+$signer.AppendChild($publisher) | Out-Null
+$document.DocumentElement.Signers.AppendChild($signer) | Out-Null
+$userSigners = $document.SelectSingleNode(
+    "//*[local-name()='SigningScenario' and @Value='12']/*[local-name()='ProductSigners']/*[local-name()='AllowedSigners']"
+)
+$allowedSigner = $document.CreateElement('AllowedSigner', $namespace)
+$allowedSigner.SetAttribute('SignerId', $signerId)
+$userSigners.AppendChild($allowedSigner) | Out-Null
+$document.Save($policy)
 Set-CIPolicyIdInfo -FilePath $policy -PolicyName 'EDI installer probe' -ResetPolicyID | Out-Null
 Set-RuleOption -FilePath $policy -Option 0
 if (([xml](Get-Content $policy -Raw)).SiPolicy.Rules.Rule.Option -contains 'Enabled:Audit Mode') {
@@ -80,6 +108,7 @@ set "target=%LOCALAPPDATA%\Programs\EasyDiffraction"
 echo Target: %target%
 "{1}\unsigned-probe.exe"
 echo Unsigned control exit: %errorlevel%
+if /i "{4}"=="enforced" "{1}\{5}.exe" --help
 if /i "{4}"=="repaired" goto launch
 if exist "%target%" exit /b 211
 "{1}\{2}" --accept-licenses --default-answer --confirm-command install org.easydiffraction.app.assistant org.easydiffraction.app.voice
@@ -98,7 +127,7 @@ if not "%code%"=="0" exit /b %code%
 set code=%errorlevel%
 echo Maintenance tool exit: %code%
 exit /b %code%
-'@ -f $user, $root, $name, $output, $mode | Set-Content -LiteralPath $batch -Encoding Ascii
+'@ -f $user, $root, $name, $output, $mode, $historic | Set-Content -LiteralPath $batch -Encoding Ascii
 
     $log = Join-Path $evidence "$mode.log"
     $probeLog = Join-Path $output 'probe.log'
@@ -159,6 +188,11 @@ function Invoke-EnforcedProbe($mode, $cip, $id) {
     if (-not ($events | Where-Object { $_.Id -eq 3077 -and $_.Message -match 'unsigned-probe.exe' })) {
         throw 'The policy did not produce the expected block for the unsigned control'
     }
+    if ($mode -eq 'enforced' -and -not ($events | Where-Object {
+        $_.Id -eq 3077 -and $_.Message -like "*$historic.exe*"
+    })) {
+        throw 'No App Control block for the unsigned earlier installer'
+    }
     $appBlocks = @($events | Where-Object {
         $_.Id -eq 3077 -and $_.Message -match 'EasyDiffraction.exe'
     })
@@ -183,9 +217,8 @@ python "$PSScriptRoot/app-control-probe.py" $target $certificate.Thumbprint
 if ($LASTEXITCODE) { throw 'Signing the probe payload failed' }
 
 $repairPolicy = Join-Path $evidence 'repaired-policy.xml'
-$repairSigner = New-CIPolicyRule -DriverFilePath (Join-Path $target 'bin\Qt6Core.dll') -Level LeafCertificate
-if (-not $repairSigner) { throw 'Could not create the test signer rule' }
-Merge-CIPolicy -PolicyPaths $policy -Rules $repairSigner -OutputFilePath $repairPolicy | Out-Null
+Copy-Item $policy $repairPolicy
+Add-SignerRule -FilePath $repairPolicy -CertificatePath $publicCert -User
 Set-CIPolicyIdInfo -FilePath $repairPolicy -PolicyName 'EDI installer probe repair' -ResetPolicyID | Out-Null
 $repairId = ([xml](Get-Content $repairPolicy -Raw)).SiPolicy.PolicyID
 $repairBinary = Join-Path $root "$repairId.cip"
