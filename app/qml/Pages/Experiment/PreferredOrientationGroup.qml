@@ -141,7 +141,7 @@ Column {
             EaComponents.ListViewButton {
                 horizontalAlignment: Text.AlignHCenter
                 objectName: `preferredOrientation.remove.${row.index}`
-                fontIcon: "minus-circle"
+                fontIcon: "ed:fit-skipped-or-superseded"
                 ToolTip.text: qsTr("Remove this row")
                 onClicked: group.rows.remove(row.index)
             }
@@ -152,7 +152,7 @@ Column {
         objectName: "preferredOrientation.append"
         wide: true  // the row to itself, as the original's append actions fill theirs
         enabled: group.rows !== null && group.rows.canAppend
-        fontIcon: "plus-circle"
+        fontIcon: "ed:add-an-item"
         text: qsTr("Add preferred orientation")
         ToolTip.text: enabled ? "" : qsTr("Every linked structure has its preferred orientation already: link another structure first")
         onClicked: group.rows.append()

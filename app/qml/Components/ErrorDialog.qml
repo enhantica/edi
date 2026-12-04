@@ -37,7 +37,7 @@ AppDialog {
     footer: EaElements.DialogButtonBox {
         EaElements.Button {
             objectName: dialog.objectName + ".send"
-            fontIcon: "paper-plane"
+            fontIcon: "ed:send"
             text: qsTr("Send to developers")
             DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
             onClicked: {

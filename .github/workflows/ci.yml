@@ -228,8 +228,24 @@ jobs:
       # The same checks as `pixi run lint` and the pre-push hook (tools/ci/lint.sh).
       - name: Ruff lint + format, entity-path convention
         run: bash tools/ci/lint.sh style
-      - name: Static policy checks (weakref, tutorial exclusions, generated regions)
+      # The icon copies are compared with motif's build at the pinned commit (ADR-0127), read with the same app
+      # key as crysta, wherever the crysta jobs run (the same boundary). Anywhere else, a fork's pull request or a
+      # fork's own push or dispatch, there is no key and the copies are compared with the pin's hashes only.
+      - name: Mint a motif read token
+        id: motif
+        if: ${{ !cancelled() && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ vars.ENHANTICA_APP_ID }}
+          private-key: ${{ secrets.CRYSTA_READ_KEY }}
+          owner: enhantica
+          repositories: motif
+          permission-contents: read
+      - name: Static policy checks (weakref, tutorial exclusions, generated regions, motif icons)
         if: ${{ !cancelled() }}
+        env:
+          MOTIF_TOKEN: ${{ steps.motif.outputs.token }}
+          MOTIF_OFFLINE: ${{ !(github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))) && '1' || '' }}
         run: bash tools/ci/lint.sh policy
       # The installer workflow's offline release and installer checks, here too so a pull request cannot merge with
       # them red: installers.yml runs only on main and when dispatched.

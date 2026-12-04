@@ -1,9 +1,9 @@
 ---
-category_glyph: "\uf5fd"
+category_glyph: "\ue20b"
 template: gui.html
 ---
 
-# <span class="ed-reference-icon" aria-hidden="true">&#62973;</span> Structures
+# <span class="ed-reference-icon" aria-hidden="true">&#57867;</span> Structures
 
 <!-- group-tags -->
 <p class="ed-group-tags"><a class="ed-tag ed-tag--technique" data-ed-tag="sampleForm" data-ed-token="powder" href="../../user-guide/glossary/#powder-diffraction" title="Powder diffraction">pd</a> <a class="ed-tag ed-tag--neutral" data-ed-tag="sampleForm" data-ed-token="single crystal" href="../../user-guide/glossary/#single-crystal-diffraction" title="Single-crystal diffraction">sc</a> <a class="ed-tag ed-tag--neutral" data-ed-tag="beamMode" data-ed-token="constant wavelength" href="../../user-guide/glossary/#constant-wavelength" title="Constant wavelength">cwl</a> <a class="ed-tag ed-tag--technique" data-ed-tag="beamMode" data-ed-token="time-of-flight" href="../../user-guide/glossary/#time-of-flight" title="Time of flight">tof</a> <a class="ed-tag ed-tag--technique" data-ed-tag="probe" data-ed-token="neutron" href="../../user-guide/glossary/#neutron-diffraction" title="Neutron diffraction">neut</a> <a class="ed-tag ed-tag--neutral" data-ed-tag="probe" data-ed-token="x-ray" href="../../user-guide/glossary/#x-ray-diffraction" title="X-ray diffraction">xray</a></p>
@@ -27,7 +27,7 @@ Edit the name in the list or use the row's remove control. Removing a structure 
 <div class="gui-viewer" markdown="1">
 
 
-=== "<span class='gui-fa' aria-hidden='true'>&#61587;</span>Load structure"
+=== ":ed-upload: Load structure"
 
     <figure class="gui-figure" data-gui-figure>
     <p class="gui-view-description">Import the structure file for this example.</p>
@@ -35,7 +35,7 @@ Edit the name in the list or use the row's remove control. Removing a structure 
 
     </figure>
 
-=== "<span class='gui-fa' aria-hidden='true'>&#61525;</span>Create structure"
+=== ":ed-add-an-item: Create structure"
 
     <figure class="gui-figure" data-gui-figure>
     <p class="gui-view-description">Add a starting structure to edit.</p>
@@ -43,7 +43,7 @@ Edit the name in the list or use the row's remove control. Removing a structure 
 
     </figure>
 
-=== "<span class='gui-fa' aria-hidden='true'>&#62029;</span>Duplicate structure"
+=== ":ed-duplicate-an-item: Duplicate structure"
 
     <figure class="gui-figure" data-gui-figure>
     <p class="gui-view-description">Copy the selected structure.</p>

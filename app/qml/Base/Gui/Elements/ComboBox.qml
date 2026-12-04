@@ -97,7 +97,7 @@ T.ComboBox {
         text: "\uf0d7"
 
         font.family: EaStyle.Fonts.iconsFamily
-        font.pixelSize: EaStyle.Sizes.fontPixelSize
+        font.pixelSize: EaStyle.Sizes.smallIconPixelSize
 
         ///color: control.enabled ? control.Material.foreground : control.Material.hintTextColor
         color: control.foregroundColor

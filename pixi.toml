@@ -360,6 +360,13 @@ zensical = "==0.0.73"
 # --- lint / format -----------------------------------------------------------------
 check = "ruff check ."
 format-check = "ruff format --check ."
+# The icon set is built in enhantica/motif (ADR-0127): `motif-sync <commit>` copies that commit's build and pins it
+# in tools/motif/pin.json; `motif-check` fails when a copy differs from motif's build at the pinned commit
+# (`motif-check --offline`, for a fork's pull request, compares with the pin's hashes only).
+motif-sync = { cmd = ["python", "tools/motif/sync.py"] }
+motif-check = { cmd = ["python", "tools/motif/sync.py", "--check"] }
+# Without the root conftest: its fit-policy plugin imports edi, which lint never builds.
+motif-sync-test = { cmd = ["python", "-m", "pytest", "--noconftest", "-o", "addopts=", "-p", "no:cacheprovider", "-q", "tools/motif/test_sync.py"] }
 format = "ruff format ."
 # The CI lint job's checks, every one reported (tools/ci/lint.sh); the pre-push hook in .githooks runs it.
 lint = { cmd = ["bash", "tools/ci/lint.sh"] }

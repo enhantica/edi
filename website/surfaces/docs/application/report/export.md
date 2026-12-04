@@ -1,9 +1,9 @@
 ---
-category_glyph: "\uf019"
+category_glyph: "\ue278"
 template: gui.html
 ---
 
-# <span class="ed-reference-icon" aria-hidden="true">&#61465;</span> Export
+# <span class="ed-reference-icon" aria-hidden="true">&#57976;</span> Export
 
 <!-- group-tags -->
 <p class="ed-group-tags"><a class="ed-tag ed-tag--technique" data-ed-tag="sampleForm" data-ed-token="powder" href="../../user-guide/glossary/#powder-diffraction" title="Powder diffraction">pd</a> <a class="ed-tag ed-tag--neutral" data-ed-tag="sampleForm" data-ed-token="single crystal" href="../../user-guide/glossary/#single-crystal-diffraction" title="Single-crystal diffraction">sc</a> <a class="ed-tag ed-tag--neutral" data-ed-tag="beamMode" data-ed-token="constant wavelength" href="../../user-guide/glossary/#constant-wavelength" title="Constant wavelength">cwl</a> <a class="ed-tag ed-tag--technique" data-ed-tag="beamMode" data-ed-token="time-of-flight" href="../../user-guide/glossary/#time-of-flight" title="Time of flight">tof</a> <a class="ed-tag ed-tag--technique" data-ed-tag="probe" data-ed-token="neutron" href="../../user-guide/glossary/#neutron-diffraction" title="Neutron diffraction">neut</a> <a class="ed-tag ed-tag--neutral" data-ed-tag="probe" data-ed-token="x-ray" href="../../user-guide/glossary/#x-ray-diffraction" title="X-ray diffraction">xray</a></p>
@@ -49,7 +49,7 @@ The PDF uses A4 pages and light-colour figures. The application writes PDF; Pyth
 
     </figure>
 
-=== "<span class='gui-fa' aria-hidden='true'>&#61465;</span>Save report"
+=== ":ed-download: Save report"
 
     <figure class="gui-figure" data-gui-figure>
     <p class="gui-view-description">Write the selected report formats.</p>

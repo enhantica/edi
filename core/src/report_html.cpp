@@ -182,8 +182,8 @@ table.correlations td {
 }
 .structure-legend .atom-mark {
   display: inline-block;
-  width: 12px;
-  height: 13px;
+  width: 16px;
+  height: 16px;
   margin-right: 7px;
   vertical-align: middle;
 }
@@ -220,7 +220,7 @@ table.correlations td {
 .viewer-button:hover { background: #e9e9e9; }
 .viewer-button[aria-pressed="true"] { color: #00a3e3; }
 .viewer-button:disabled { opacity: 0.4; cursor: default; }
-.viewer-button svg { width: 15px; height: 15px; fill: currentColor; }
+.viewer-button svg { width: 19px; height: 19px; fill: currentColor; }
 .viewer-toolbar select {
   height: 30px;
   padding: 0 4px;
@@ -244,7 +244,7 @@ table.correlations td {
   white-space: nowrap;
   pointer-events: none;
 }
-.pattern-row-label svg { width: 12px; height: 12px; fill: currentColor; }
+.pattern-row-label svg { width: 16px; height: 16px; fill: currentColor; }
 @media (max-width: 700px) {
   html, body { background: var(--paper); }
   body { padding: 0; }

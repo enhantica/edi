@@ -88,7 +88,7 @@ AppDialog {
                         required property int index
 
                         objectName: "about.licence." + modelData
-                        fontIcon: "balance-scale"
+                        fontIcon: "ed:open-licence-information"
                         text: modelData
                         onClicked: ApplicationInfo.aboutOpenLicence()
                     }
@@ -97,7 +97,7 @@ AppDialog {
             IconLink {
                 objectName: "about.thirdParty"
                 anchors.horizontalCenter: parent.horizontalCenter
-                fontIcon: "balance-scale"
+                fontIcon: "ed:open-licence-information"
                 text: qsTr("Third-party licences")
                 onClicked: thirdPartyPopup.open()
             }

@@ -73,7 +73,9 @@ TagChip tagChip(const QString& family, const QString& value, const QString& fall
     const auto definition = tagDefinition(family, value);
     const auto tones = tagRegistry().value("tones").toObject();
     const auto tone = tones.value(definition.value("tone").toString("neutral")).toObject();
-    return {definition.value("label").toString(fallback), definition.value("glyph").toString(),
+    const QString icon = definition.value("icon").toString();
+    return {definition.value("label").toString(fallback),
+            icon.startsWith(QLatin1String("ed:")) ? icon : definition.value("glyph").toString(),
             tone.value("light").toString(), tone.value("dark").toString()};
 }
 

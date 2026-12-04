@@ -40,7 +40,7 @@ AppDialog {
 
             EaElements.Button {
                 objectName: "crash.dismiss"
-                fontIcon: "check"
+                fontIcon: "ed:files-whose-fit-converged"
                 text: qsTr("OK")
                 onClicked: {
                     RunLog.dismissCrash();
@@ -49,7 +49,7 @@ AppDialog {
             }
             EaElements.Button {
                 objectName: "crash.report"
-                fontIcon: "paper-plane"
+                fontIcon: "ed:send"
                 text: qsTr("Send to developers")
                 onClicked: {
                     AppState.crashReported(RunLog.crashedLogText(), qsTr("%1 closed unexpectedly.").arg(ApplicationInfo.name) + (RunLog.crashedDiagnostic() !== "" ? "\n" + RunLog.crashedDiagnostic() : ""));
