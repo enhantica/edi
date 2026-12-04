@@ -4402,6 +4402,7 @@ void ProjectViewModel::prepareLoadPlan(PendingLoad pending, LoadPlan plan, std::
 
 void ProjectViewModel::publishLoadPlan(int id, LoadNotes notes, const QString& error) {
     if (!pending_load_ || pending_load_->id != id || !pending_load_->plan) return;  // dropped meanwhile: cleaned up then
+    const LoadPlan plan = std::move(*pending_load_->plan);
     PendingLoad pending = std::move(*pending_load_);
     pending_load_.reset();
     disconnect(pending.watch);
@@ -4414,11 +4415,11 @@ void ProjectViewModel::publishLoadPlan(int id, LoadNotes notes, const QString& e
     // refusals remove it before they are announced.
     settling_loads_[id].copy = std::move(pending.copy);
     QString refusal = error;
-    if (refusal.isEmpty() && revision_ != pending.plan->revision)
+    if (refusal.isEmpty() && revision_ != plan.revision)
         refusal = tr("The project changed while the data was prepared, so nothing was loaded. Load it again.");
     // Save As moves the folder a copied scan or series is recorded against, and a whole-project publication would
     // bring the old path back: refused, and the copy in the old folder goes.
-    if (refusal.isEmpty() && project_->path != pending.plan->path)
+    if (refusal.isEmpty() && project_->path != plan.path)
         refusal = tr("The project was saved to another folder while the data was prepared, so nothing was loaded. "
                      "Load it again.");
     if (!refusal.isEmpty()) {
@@ -4429,7 +4430,7 @@ void ProjectViewModel::publishLoadPlan(int id, LoadNotes notes, const QString& e
         try {
             const int outer = std::exchange(publishing_load_, id);
             const auto done = qScopeGuard([self, outer] { if (self) self->publishing_load_ = outer; });
-            if (pending.plan->publish) (void)pending.plan->publish(*pending.plan, notes);
+            if (plan.publish) (void)plan.publish(plan, notes);
         } catch (const std::exception& problem) {
             releaseLoadCopy(id);  // nothing if the publication had applied: the project holds it then
             if (self && !retired_) {
