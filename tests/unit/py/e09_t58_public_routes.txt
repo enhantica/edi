@@ -50,6 +50,7 @@ BraggPdExperiment.background	other-public
 BraggPdExperiment.background_estimate	other-public
 BraggPdExperiment.data	other-public
 BraggPdExperiment.dataset_weight	other-public
+BraggPdExperiment.essential_values	other-public
 BraggPdExperiment.excluded_region_ids	other-public
 BraggPdExperiment.excluded_regions	other-public
 BraggPdExperiment.extinction	other-public
@@ -236,6 +237,7 @@ PdDataBase.intensity_meas_su	other-public
 PdExperimentBase	other-public
 PdExperimentBase.data	other-public
 PdExperimentBase.dataset_weight	other-public
+PdExperimentBase.essential_values	other-public
 PdExperimentBase.excluded_region_ids	other-public
 PdExperimentBase.excluded_regions	other-public
 PdExperimentBase.extinction	other-public
