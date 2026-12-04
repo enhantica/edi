@@ -821,7 +821,7 @@ TestCase {
     }
     function chooseTypeToken(name, token) {
         const box = Ui.find(Ui.page(appWindow), name, true);
-        verify(box !== null && box.enabled, "An experiment without loaded data must expose an enabled type selector");
+        verify(box !== null && box.enabled, "A type selector with an available alternative must allow choice before measured data");
         Ui.scrollIntoView(box);
         verify(waitForPolish(appWindow.contentItem), "The type selector must finish layout before real input");
         const index = box.options.indexOf(token);
@@ -834,6 +834,13 @@ TestCase {
         const item = list.itemAtIndex(index);
         mouseClick(item, item.width / 2, item.height / 2);
         tryCompare(box.popup, "visible", false, 2000, "The real choice popup must close before the next pointer input");
+    }
+    function verifyUnavailableTypeChoice(control) {
+        Ui.scrollIntoView(control);
+        mouseMove(control, control.width / 2, control.height / 2);
+        const reason = "No other value is available for this experiment type";
+        tryVerify(() => SettingsProof.tooltipObjects(control).some(tip => tip.visible && tip.text === reason), 3000,
+                  "ADR-0054: hovering the disabled single-choice selector explains that it has no alternative");
     }
     function test_create_single_crystal_then_load_reflections_data() {
         let cases = [];
@@ -882,36 +889,38 @@ TestCase {
         const probe = Ui.find(Ui.page(appWindow), "experimentType.radiationProbe", true);
         const beam = Ui.find(Ui.page(appWindow), "experimentType.beamMode", true);
         verify(probe !== null && !probe.enabled && probe.token === "neutron", "Single crystal must fix the probe to neutron and disable the unavailable X-ray choice; enabled=" + (probe ? probe.enabled : "absent") + ", value=" + (probe ? probe.token : "absent") + ", model=" + Session.project.currentExperiment.radiationProbeToken);
+        compare(Probe.rows(probe.options).filter(row => row.enabled).map(row => row.token), ["neutron"], "Only neutron is supported in the single-crystal probe model");
+        verify(beam !== null, "The single-crystal experiment exposes its beam selector");
         const expectedModes = tofAvailable ? ["constant wavelength", "time-of-flight"] : ["constant wavelength"];
-        compare(JSON.stringify(Probe.rows(beam.options).map(row => row.token)), JSON.stringify(expectedModes), "The single-crystal beam selector must offer only independently working beam modes");
+        compare(Probe.rows(beam.options).filter(row => row.enabled).map(row => row.token), expectedModes, "The single-crystal beam selector enables only independently working beam modes");
         compare(beam.enabled, expectedModes.length > 1, "The beam selector must be disabled exactly while only one single-crystal mode works");
-        Ui.scrollIntoView(probe.parent);
-        mouseMove(probe.parent, probe.parent.width / 2, probe.parent.height / 2);
-        tryVerify(() => Probe.objectsWithProperty(probe.parent, "enterAnimationDuration").some(tip => tip.visible && /neutron|single crystal/i.test(tip.text)), 3000, "Hovering the unavailable single-crystal probe must explain its supported choice");
-        if (!tofAvailable) {
-            Ui.scrollIntoView(beam.parent);
-            mouseMove(beam.parent, beam.parent.width / 2, beam.parent.height / 2);
-            tryVerify(() => Probe.objectsWithProperty(beam.parent, "enterAnimationDuration").some(tip => tip.visible && /constant wavelength|not.*implement/i.test(tip.text)), 3000, "An unavailable beam-mode choice must explain why it is fixed");
-        }
+        verifyUnavailableTypeChoice(probe);
+        if (!tofAvailable)
+            verifyUnavailableTypeChoice(beam);
         chooseTypeToken("experimentType.sampleForm", "powder");
         tryCompare(Session.project.currentExperiment, "sampleFormToken", "powder", 2000, "The created experiment must switch back to powder while still empty");
         chooseTypeToken("experimentType.sampleForm", "single crystal");
         tryCompare(Session.project.currentExperiment, "sampleFormToken", "single crystal", 2000, "The final pre-data choice must again be single crystal");
-        Ui.click(test, Probe, appWindow, "experiments.load");
-        const menu = findChild(Ui.page(appWindow), "experiments.load.menu");
-        verify(menu !== null, "The experiment page owns the Load menu");
-        tryCompare(menu, "opened", true, 2000, "The actual Load menu opens");
-        const action = Ui.find(Ui.windowRoot(appWindow), "experiments.load.dataFile");
+        Ui.click(test, Probe, appWindow, "experiments.loadData." + Session.project.currentExperimentIndex);
+        let action;
+        tryVerify(() => {
+            action = Probe.objectsWithProperty(appWindow, "objectName")
+                .find(item => item.objectName === "experiments.load.dataFile" && item.enabled && Ui.exposed(item));
+            return action !== undefined;
+        }, 2000, "The created experiment's data cell opens an enabled From file action");
         const point = Ui.clickPoint(action);
-        verify(point !== null && action.enabled, "The selected single crystal admits the measured-data file action");
         mouseClick(action, point.x, point.y);
-        const dialog = Probe.objectsWithProperty(appWindow, "selectedFile").find(item => item.visible && /reflection/i.test(item.title));
-        verify(dialog !== undefined, "The real measured-data menu action must open the reflection-file chooser");
+        let dialog;
+        tryVerify(() => {
+            dialog = SettingsProof.projectFileDialogs(appWindow, false).find(item => /reflection/i.test(item.title));
+            return dialog !== undefined;
+        }, 2000, "The real measured-data menu action must open the reflection-file chooser");
         verify(dialog.nameFilters.some(filter => filter.includes("*.int") && filter.includes("*.dat")), "The reflection chooser must offer FullProf int and plain reflection dat files");
-        dialog.selectedFile = Probe.referenceUrl("fullprof/sc-neut-cwl_tbti_basic/tbti." + data.extension);
-        dialog.accept();
+        const file = Probe.referenceUrl("fullprof/sc-neut-cwl_tbti_basic/tbti." + data.extension);
+        verify(SettingsProof.chooseProjectLocation(dialog, file, false), "The real reflection chooser delivers the committed measurement file");
         const expected = JSON.parse(Probe.readReferenceFile("fullprof.json")).cases["sc-neut-cwl_tbti_basic"].input_rows;
-        tryVerify(() => Session.project.currentExperiment.singleCrystalReflections.count === expected.length, 5000, "Completing the real chooser must load every reflection into the created single crystal");
+        tryCompare(Session.project.currentExperiment.singleCrystalReflections, "count", expected.length, 5000,
+                   "Completing the real chooser must load every reflection into the created single crystal");
         const rows = Probe.rows(Session.project.currentExperiment.singleCrystalReflections);
         verify(rows.every((row, i) => row.h === expected[i][0] && row.k === expected[i][1] && row.l === expected[i][2] && row.intensityMeas === expected[i][3] && row.intensityMeasSu === expected[i][4]), "Both reflection file formats must preserve the independent signed indices, measured values and uncertainties");
         const fixedForm = Ui.find(Ui.page(appWindow), "experimentType.sampleForm", true);
