@@ -9,6 +9,7 @@ from bs4 import BeautifulSoup
 from tests.fixtures.tutorial_cases.browser import observe_html
 from tests.fixtures.tutorial_cases.contract import ROOT
 from tests.fixtures.tutorial_cases.presentation import svg_documents, svg_identity
+from tests.integration.py.test_scan_app_contract import block
 from tests.integration.py.test_tutorial_empty_project import api
 from tests.integration.py.test_tutorial_report_basis import Scripts
 from tests.system.py.test_tutorial_delivered_views import (
@@ -134,22 +135,54 @@ def test_each_structure_view_has_the_separate_rightmost_save_image_group(surface
     ],
 )
 def test_every_app_view_reaches_a_save_image_control(component):
+    routes = {
+        'PatternChart': {'pattern': {'chartView': 'ProjectPatternChart'}},
+        'SingleCrystalChart': {
+            'meascalc': {
+                'measCalcCrystal': 'SingleCrystalChart',
+                'measCalcPowder': 'MeasCalcChart',
+            },
+        },
+        'CorrelationChart': {'correlations': {'correlationChart': 'CorrelationChart'}},
+        'ScanViewChart': {
+            'stacked': {'stackedCrystals': 'SingleCrystalChart', 'stackedChart': 'ScanViewChart'},
+            'map': {'mapChart': 'ScanViewChart'},
+        },
+        'EvolutionChart': {'evolution': {'evolutionChart': 'EvolutionChart'}},
+        'StructureView': {'structure': {'structureView': 'StructureView'}},
+    }
     folder = ROOT / 'app/qml/Components'
-    seen = set()
-
-    def closure(name):
-        if name in seen or not (folder / (name + '.qml')).is_file():
-            return ''
-        seen.add(name)
-        source = (folder / (name + '.qml')).read_text()
-        return (
-            source
-            + '\n'
-            + '\n'.join(closure(child) for child in re.findall(r'\b([A-Z]\w*)\s*\{', source))
-        )
-
-    source = closure(component)
-    assert 'Save image' in source and 'camera' in source, (
-        'Gate 9: each app chart and structure view reaches its own Save image toolbar control: '
-        + component
+    main_view = (folder / 'MainView.qml').read_text(encoding='utf-8')
+    shared = block(main_view, 'SaveImageButton {')
+    button = block(
+        (folder / 'SaveImageButton.qml').read_text(encoding='utf-8'), 'ChartToolButton {'
     )
+    assert all(
+        binding in shared
+        for binding in (
+            '[view.currentKey]',
+            'target: source',
+            'anchors.left: parent.left',
+            'anchors.bottom: parent.bottom',
+        )
+    ), 'The shared lower-left Save image button must capture the active tab'
+    assert all(
+        binding in button
+        for binding in (
+            'fontIcon: "ed:save-an-image"',
+            'toolTip: qsTr("Save image")',
+            'enabled: save.target !== null',
+            'onClicked: save.grab()',
+        )
+    ), 'The actual Save image control must use the shared glyph and trigger the capture'
+    for tab, variants in routes[component].items():
+        route = re.search(rf'^\s*"{tab}":([^\n]+)', shared, re.MULTILINE)
+        assert route, 'Each supported tab must declare a Save image route'
+        targets = set(re.findall(r'(\w+)\.imageItem\b', route[1]))
+        assert targets == variants.keys(), (
+            'Each Save image route must capture its actual tab views'
+        )
+        for target, view_type in variants.items():
+            assert re.search(rf'\b{view_type}\s*\{{\s*id:\s*{target}\b', main_view), (
+                'Each Save image target must be an instance of the expected tab view'
+            )

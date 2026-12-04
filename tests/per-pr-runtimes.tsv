@@ -10,9 +10,9 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-04T00:13:50Z
+# measured_utc = 2026-12-04T00:16:02Z
 #
-# Recorded from: measured test run (21 node(s) measured once, 192805 banked, 11 stale row(s) dropped)
+# Recorded from: committed inventory plus focused replay of the Save image routes
 # Collected tests: 271867; with a reported duration: 90685
 # Module-scoped fixture costs recorded: 241
 #
@@ -31,8 +31,8 @@
 # measurement nobody took and which passes every tier threshold.
 # inventory_python = 271867
 # inventory_cpp = 17
-# inventory_measured = 192805
-# inventory_unmeasured = 79079
+# inventory_measured = 192811
+# inventory_unmeasured = 79073
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
 # inventory_pr_python = 93079
 
@@ -268176,12 +268176,12 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_screenshot_pages.py:
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_structure_toolbars.py::test_each_structure_view_has_the_separate_rightmost_save_image_group[notebook-crystal]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_structure_toolbars.py::test_each_structure_view_has_the_separate_rightmost_save_image_group[notebook-magnetic]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_structure_toolbars.py::test_each_structure_view_has_the_separate_rightmost_save_image_group[report-magnetic]
-UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_structure_toolbars.py::test_every_app_view_reaches_a_save_image_control[CorrelationChart]
-UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_structure_toolbars.py::test_every_app_view_reaches_a_save_image_control[EvolutionChart]
-UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_structure_toolbars.py::test_every_app_view_reaches_a_save_image_control[PatternChart]
-UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_structure_toolbars.py::test_every_app_view_reaches_a_save_image_control[ScanViewChart]
-UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_structure_toolbars.py::test_every_app_view_reaches_a_save_image_control[SingleCrystalChart]
-UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_structure_toolbars.py::test_every_app_view_reaches_a_save_image_control[StructureView]
+0.000	tests/system/py/test_tutorial_structure_toolbars.py::test_every_app_view_reaches_a_save_image_control[CorrelationChart]
+0.000	tests/system/py/test_tutorial_structure_toolbars.py::test_every_app_view_reaches_a_save_image_control[EvolutionChart]
+0.000	tests/system/py/test_tutorial_structure_toolbars.py::test_every_app_view_reaches_a_save_image_control[PatternChart]
+0.000	tests/system/py/test_tutorial_structure_toolbars.py::test_every_app_view_reaches_a_save_image_control[ScanViewChart]
+0.000	tests/system/py/test_tutorial_structure_toolbars.py::test_every_app_view_reaches_a_save_image_control[SingleCrystalChart]
+0.000	tests/system/py/test_tutorial_structure_toolbars.py::test_every_app_view_reaches_a_save_image_control[StructureView]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_structure_toolbars.py::test_structure_controls_order_icons_and_magnetic_controls_match_qml[notebook-crystal]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_structure_toolbars.py::test_structure_controls_order_icons_and_magnetic_controls_match_qml[notebook-magnetic]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_structure_toolbars.py::test_structure_controls_order_icons_and_magnetic_controls_match_qml[report-crystal]
