@@ -1,0 +1,237 @@
+data_wish_modes
+_edi.schema_version 3
+_cell.length_a 12.161358
+_cell.length_b 11.308135999999999
+_cell.length_c 7.1129740000000004
+_cell.angle_alpha 90
+_cell.angle_beta 90
+_cell.angle_gamma 90
+_parent_space_group.name_H-M_alt 'P n m a'
+_parent_space_group.IT_number 62
+_parent_space_group.transform_Pp_abc 'a,b,c;0,0,0'
+_parent_space_group.child_transform_Pp_abc 'a,2b,c;0,2,0'
+_parent_space_group.reference_setting standard
+_parent_space_group.derived false
+loop_
+_parent_propagation_vector.id
+_parent_propagation_vector.kxkykz
+1 0,1/2,0
+loop_
+_space_group_symop_magn_operation.id
+_space_group_symop_magn_operation.xyz
+1 x,y,z,+1
+2 -x+1/2,-y,z+1/2,-1
+3 -x,-y+1/2,-z,-1
+4 x+1/2,y+1/2,-z+1/2,+1
+loop_
+_space_group_symop_magn_centering.id
+_space_group_symop_magn_centering.xyz
+1 x,y,z,+1
+loop_
+_atom_site.id
+_atom_site.type_symbol
+_atom_site.wyckoff_letter
+_atom_site.fract_x
+_atom_site.fract_y
+_atom_site.fract_z
+_atom_site.occupancy
+_atom_site.adp_iso
+_atom_site.adp_type
+Ho1_1 Ho . 0.28794999999999998 0.125 0.1152 1 0.57847000000000004 Biso
+Ho1_2 Ho . 0.28794999999999998 0.625 0.1152 1 0.57847000000000004 Biso
+Ho2_1 Ho . 0.074010000000000006 0.125 0.39524999999999999 1 0.94584000000000001 Biso
+Ho2_2 Ho . 0.074010000000000006 0.625 0.39524999999999999 1 0.94584000000000001 Biso
+Cu_1 Cu . 0.66008 0.125 0.71109999999999995 1 1.1508499999999999 Biso
+Cu_2 Cu . 0.66008 0.625 0.71109999999999995 1 1.1508499999999999 Biso
+Ba_1 Ba . 0.90571999999999997 0.125 0.92869999999999997 1 0.62895999999999996 Biso
+Ba_2 Ba . 0.90571999999999997 0.625 0.92869999999999997 1 0.62895999999999996 Biso
+O1_1 O . 0.43236999999999998 0.99624999999999997 0.16700999999999999 1 1.22234 Biso
+O1_2 O . 0.43236999999999998 0.49625000000000002 0.16700999999999999 1 1.22234 Biso
+O1_3 O . 0.93237000000000003 0.25374999999999998 0.33299000000000001 1 1.22234 Biso
+O1_4 O . 0.93237000000000003 0.75375000000000003 0.33299000000000001 1 1.22234 Biso
+O2_1 O . 0.22778000000000001 0.75305 0.35570000000000002 1 1.27308 Biso
+O2_2 O . 0.22778000000000001 0.25305 0.35570000000000002 1 1.27308 Biso
+O2_3 O . 0.72777999999999998 0.49695 0.14430000000000001 1 1.27308 Biso
+O2_4 O . 0.72777999999999998 0.99695 0.14430000000000001 1 1.27308 Biso
+O3_1 O . 0.1011 0.125 0.081100000000000005 1 1.2170700000000001 Biso
+O3_2 O . 0.1011 0.625 0.081100000000000005 1 1.2170700000000001 Biso
+loop_
+_atom_site_moment.label
+_atom_site_moment.crystalaxis_x
+_atom_site_moment.crystalaxis_y
+_atom_site_moment.crystalaxis_z
+Ho1_1 7.4564986572441168 0.53582524570862733 0.83976989953862335
+Ho1_2 -2.5918315116884614 -0.53582524570862733 3.0901594846295071
+Ho2_1 0.8998187454783958 0.052592540284688696 -8.637042296098123
+Ho2_2 0.96891439451289163 -0.052592540284688696 -8.7585473108779084
+Cu_1 -0.61257891848931911 0 0.51616882963632527
+Cu_2 0.55552997781584157 0 0.3827146984862585
+loop_
+_magnetic_form_factor.type_symbol
+_magnetic_form_factor.ion
+_magnetic_form_factor.j2_coefficient
+Ho Ho3+ .6
+Cu Cu2+ 0
+_iso_magneticmode_number 18
+loop_
+_iso_magneticmode_ID
+_iso_magneticmode_label
+_iso_magneticmode_value
+1 Pnma[0,1/2,0]mY1(a)[Ho1:c:mag]m1(a) 1.5155426590860737
+2 Pnma[0,1/2,0]mY1(a)[Ho1:c:mag]m2(a) 14.210484804107185
+3 Pnma[0,1/2,0]mY1(a)[Ho1:c:mag]m3(a) -3.1825314718586899
+4 Pnma[0,1/2,0]mY1(a)[Ho2:c:mag]m4(a) 0.14875416750052023
+5 Pnma[0,1/2,0]mY1(a)[Ho2:c:mag]m5(a) -0.097716003965555409
+6 Pnma[0,1/2,0]mY1(a)[Ho2:c:mag]m6(a) 0.1718340397979152
+7 Pnma[0,1/2,0]mY1(a)[Cu:c:mag]m7(a) 0
+8 Pnma[0,1/2,0]mY1(a)[Cu:c:mag]m8(a) -1.6519554434834256
+9 Pnma[0,1/2,0]mY1(a)[Cu:c:mag]m9(a) 0.18873264222714217
+10 Pnma[0,0,0]mGM3-(a)[Ho1:c:mag]m10(a) 0
+11 Pnma[0,0,0]mGM3-(a)[Ho2:c:mag]m11(a) 0
+12 Pnma[0,0,0]mGM3-(a)[Cu:c:mag]m12(a) 0
+13 Pnma[0,0,0]mGM4-(a)[Ho1:c:mag]m13(a) 6.8796782536756194
+14 Pnma[0,0,0]mGM4-(a)[Ho1:c:mag]m14(a) 5.5577594342591157
+15 Pnma[0,0,0]mGM4-(a)[Ho2:c:mag]m15(a) 2.6427877510317384
+16 Pnma[0,0,0]mGM4-(a)[Ho2:c:mag]m16(a) -24.601078747661962
+17 Pnma[0,0,0]mGM4-(a)[Cu:c:mag]m17(a) -0.080679385619450122
+18 Pnma[0,0,0]mGM4-(a)[Cu:c:mag]m18(a) 1.2712132764647355
+loop_
+_iso_magneticmodenorm_ID
+_iso_magneticmodenorm_value
+1 0.031265399584270451
+2 0.029071867680671333
+3 0.049705424284311142
+4 0.031265399584270451
+5 0.029071867680671333
+6 0.049705424284311142
+7 0.031265399584270451
+8 0.029071867680671333
+9 0.049705424284311142
+10 0.031265399584270451
+11 0.031265399584270451
+12 0.031265399584270451
+13 0.029071867680671333
+14 0.049705424284311142
+15 0.029071867680671333
+16 0.049705424284311142
+17 0.029071867680671333
+18 0.049705424284311142
+loop_
+_iso_deltamoment_ID
+_iso_deltamoment_label
+_iso_deltamoment_value
+1 Ho1_1_dmx 0.61313042977964438
+2 Ho1_1_dmy 0.047384046823333865
+3 Ho1_1_dmz 0.11806171364307297
+4 Ho1_2_dmx -0.21312023802674515
+5 Ho1_2_dmy -0.047384046823333865
+6 Ho1_2_dmz 0.43443986785689176
+7 Ho2_1_dmx 0.073989989068523082
+8 Ho2_1_dmy 0.0046508584867292627
+9 Ho2_1_dmz -1.214265973149645
+10 Ho2_2_dmx 0.079671562543664254
+11 Ho2_2_dmy -0.0046508584867292627
+12 Ho2_2_dmz -1.2313481408589302
+13 Cu_1_dmx -0.050370930490601387
+14 Cu_1_dmy 0
+15 Cu_1_dmz 0.07256723132072819
+16 Cu_2_dmx 0.045679929644028373
+17 Cu_2_dmy 0
+18 Cu_2_dmz 0.053805159204329787
+loop_
+_iso_moment_label
+_iso_moment_formula
+Ho1_1_mx "0 + Ho1_1_dmx"
+Ho1_1_my "0 + Ho1_1_dmy"
+Ho1_1_mz "0 + Ho1_1_dmz"
+Ho1_2_mx "0 + Ho1_2_dmx"
+Ho1_2_my "0 + Ho1_2_dmy"
+Ho1_2_mz "0 + Ho1_2_dmz"
+Ho2_1_mx "0 + Ho2_1_dmx"
+Ho2_1_my "0 + Ho2_1_dmy"
+Ho2_1_mz "0 + Ho2_1_dmz"
+Ho2_2_mx "0 + Ho2_2_dmx"
+Ho2_2_my "0 + Ho2_2_dmy"
+Ho2_2_mz "0 + Ho2_2_dmz"
+Cu_1_mx "0 + Cu_1_dmx"
+Cu_1_my "0 + Cu_1_dmy"
+Cu_1_mz "0 + Cu_1_dmz"
+Cu_2_mx "0 + Cu_2_dmx"
+Cu_2_my "0 + Cu_2_dmy"
+Cu_2_mz "0 + Cu_2_dmz"
+Ba_1_mx "0"
+Ba_1_my "0"
+Ba_1_mz "0"
+Ba_2_mx "0"
+Ba_2_my "0"
+Ba_2_mz "0"
+O1_1_mx "0"
+O1_1_my "0"
+O1_1_mz "0"
+O1_2_mx "0"
+O1_2_my "0"
+O1_2_mz "0"
+O1_3_mx "0"
+O1_3_my "0"
+O1_3_mz "0"
+O1_4_mx "0"
+O1_4_my "0"
+O1_4_mz "0"
+O2_1_mx "0"
+O2_1_my "0"
+O2_1_mz "0"
+O2_2_mx "0"
+O2_2_my "0"
+O2_2_mz "0"
+O2_3_mx "0"
+O2_3_my "0"
+O2_3_mz "0"
+O2_4_mx "0"
+O2_4_my "0"
+O2_4_mz "0"
+O3_1_mx "0"
+O3_1_my "0"
+O3_1_mz "0"
+O3_2_mx "0"
+O3_2_my "0"
+O3_2_mz "0"
+loop_
+_iso_magneticmodematrix_row
+_iso_magneticmodematrix_col
+_iso_magneticmodematrix_value
+2 1 1
+5 1 -1
+1 2 1
+4 2 -1
+3 3 1
+6 3 -1
+8 4 1
+11 4 -1
+7 5 1
+10 5 -1
+9 6 1
+12 6 -1
+14 7 1
+17 7 -1
+13 8 1
+16 8 -1
+15 9 1
+18 9 -1
+2 10 1
+5 10 1
+8 11 1
+11 11 1
+14 12 1
+17 12 1
+1 13 1
+4 13 1
+3 14 1
+6 14 1
+7 15 1
+10 15 1
+9 16 1
+12 16 1
+13 17 1
+16 17 1
+15 18 1
+18 18 1
