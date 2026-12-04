@@ -1260,7 +1260,7 @@ jobs:
       - uses: ./.github/actions/crysta-sdk
         with:
           platform: linux-64
-          skip-wait: ${{ needs.sdk-linux.result == 'success' }}
+          already-ready: ${{ needs.sdk-linux.result == 'success' }}
       - uses: ./.github/actions/edi-native
         with:
           platform: ${{ runner.os == 'macOS' && 'osx-arm64' || 'linux-64' }}
