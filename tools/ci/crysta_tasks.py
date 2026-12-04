@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import subprocess
 import sys
 import time
@@ -73,11 +74,14 @@ def main(argv: list[str]) -> int:
             text=True,
         ).stdout
     )
+    skipped = set(args.skip)
+    if os.environ.get('CRYSTA_PYTEST_GROUP') == '!nightly':
+        skipped.update(('web-parallel-observers', 'web-simd-witness'))
     status = 0
     steps = [
         (f'dependency {name} ({env})', 'check', args.findings / f'{name}.log', env, name)
         for env, name in order(graph(listing), args.environment, args.task)
-        if name not in args.skip
+        if name not in skipped
     ]
     steps.append((f'task {args.task}', 'pytest', args.record, args.environment, args.task))
     for label, kind, report, env, name in steps:

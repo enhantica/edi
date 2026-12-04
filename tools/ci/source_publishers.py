@@ -145,8 +145,6 @@ CACHES = {
         'crysta-sdk-archives': 'crysta-sdk-v5-',
         '${{ runner.temp }}/crysta-ccache': 'ccache2-crysta-sdk-',
     },
-    # It restores the cached SDKs, saved across systems, to hand them on without a platform runner.
-    'crysta-sdk.yml/resolve': {'crysta-sdk-archives': 'crysta-sdk-v5-'},
     'installers.yml/installers': {'${{ runner.temp }}/edi-ccache': 'ccache2-installer-'},
     **dict.fromkeys(
         [

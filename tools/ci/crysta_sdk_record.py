@@ -156,11 +156,12 @@ def checked(args: argparse.Namespace) -> dict:
     return record
 
 
-def show(args: argparse.Namespace) -> list[str]:
-    """Print the record's line; what keeps the SDK from counting, after it."""
+def show(args: argparse.Namespace, *, receipt: bool = True) -> list[str]:
+    """Verify a reusable SDK. Print its receipt only when handing it to consumers."""
     record = checked(args)
-    compact = json.dumps(record, separators=(',', ':'))
-    print(f'crysta-ci sdk platform={args.platform} record={compact} run={run_of()}')
+    if receipt:
+        compact = json.dumps(record, separators=(',', ':'))
+        print(f'crysta-ci sdk platform={args.platform} record={compact} run={run_of()}')
     return [
         f'{key} is {record[key]}: not every test ran and passed'
         for key in ('cpp_tests', 'corpus_cases')
@@ -172,7 +173,7 @@ def show(args: argparse.Namespace) -> list[str]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('command', choices=('write', 'show'))
+    parser.add_argument('command', choices=('write', 'verify', 'show'))
     parser.add_argument('--archives', required=True, type=Path)
     parser.add_argument('--sha', required=True)
     parser.add_argument('--platform', required=True, choices=PLATFORMS)
@@ -182,7 +183,7 @@ def main() -> int:
         if args.command == 'write':
             print(f'crysta-sdk-record: wrote {write(args).name}')
             return 0
-        problems = show(args)
+        problems = show(args, receipt=args.command == 'show')
     except (RefusedError, OSError, ValueError, KeyError, tarfile.TarError) as refusal:
         print(f'crysta-sdk-record: REFUSED: {refusal}', file=sys.stderr)
         return 1

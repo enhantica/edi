@@ -6,6 +6,10 @@
     "macOS": 2,
     "WebAssembly": 1
   },
+  "crysta_python_full": {
+    "Linux": {"others": 4, "nightly": 24},
+    "macOS": {"others": 6, "nightly": 12}
+  },
   "static": ["Linux", "macOS", "Windows", "WebAssembly"],
   "core_tests": {"Linux": 1024, "macOS": 1362, "Windows": 2680},
   "units": {
