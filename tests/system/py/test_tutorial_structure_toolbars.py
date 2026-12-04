@@ -55,6 +55,8 @@ def structure_buttons(magnetic):
         identity = re.search(r'objectName:\s*"structure.toolbar.([^"]+)"', body)
         icons = control_icons(body)
         tips = re.findall(r'qsTr\("([^"]+)"\)', body)
+        if re.search(r'toolTip:\s*Session\.categoryTitle\("atom_site_moment"\)', body):
+            tips = ['Magnetic moments']
         if (
             not identity
             or not icons

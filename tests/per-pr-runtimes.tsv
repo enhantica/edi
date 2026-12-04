@@ -10,11 +10,11 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-03T22:36:30Z
+# measured_utc = 2026-12-04T02:53:34Z
 #
-# Recorded from: dev and the icon set merged: each side's banked rows kept (dev's where both changed a node); totals recounted from the rows
+# Recorded from: committed inventory plus focused replay of the recovered structure toolbar cases
 # Collected tests: 271877; with a reported duration: 90712
-# Module-scoped fixture costs recorded: 241
+# Module-scoped fixture costs recorded: 242
 #
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
@@ -31,8 +31,8 @@
 # measurement nobody took and which passes every tier threshold.
 # inventory_python = 271877
 # inventory_cpp = 17
-# inventory_measured = 192835
-# inventory_unmeasured = 79059
+# inventory_measured = 192842
+# inventory_unmeasured = 79052
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
 # inventory_pr_python = 93089
 
@@ -268183,19 +268183,19 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_screenshot_pages.py:
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_screenshot_pages.py::test_every_built_tutorial_image_resolves_to_webp[python/tutorials/cases/sc-neut-cwl_tb2ti2o7-heidi_simulation/index.html]
 0.080	tests/system/py/test_tutorial_screenshot_pages.py::test_every_built_tutorial_image_resolves_to_webp[python/tutorials/cases/sc-neut-tof_taurine-senju/index.html]
 0.110	tests/system/py/test_tutorial_screenshot_pages.py::test_every_built_tutorial_image_resolves_to_webp[python/tutorials/index.html]
-UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_structure_toolbars.py::test_each_structure_view_has_the_separate_rightmost_save_image_group[notebook-crystal]
-UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_structure_toolbars.py::test_each_structure_view_has_the_separate_rightmost_save_image_group[notebook-magnetic]
-UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_structure_toolbars.py::test_each_structure_view_has_the_separate_rightmost_save_image_group[report-magnetic]
+0.000	tests/system/py/test_tutorial_structure_toolbars.py::test_each_structure_view_has_the_separate_rightmost_save_image_group[notebook-crystal]
+0.000	tests/system/py/test_tutorial_structure_toolbars.py::test_each_structure_view_has_the_separate_rightmost_save_image_group[notebook-magnetic]
+0.000	tests/system/py/test_tutorial_structure_toolbars.py::test_each_structure_view_has_the_separate_rightmost_save_image_group[report-magnetic]
 0.010	tests/system/py/test_tutorial_structure_toolbars.py::test_every_app_view_reaches_a_save_image_control[CorrelationChart]
 0.000	tests/system/py/test_tutorial_structure_toolbars.py::test_every_app_view_reaches_a_save_image_control[EvolutionChart]
 0.000	tests/system/py/test_tutorial_structure_toolbars.py::test_every_app_view_reaches_a_save_image_control[PatternChart]
 0.150	tests/system/py/test_tutorial_structure_toolbars.py::test_every_app_view_reaches_a_save_image_control[ScanViewChart]
 0.160	tests/system/py/test_tutorial_structure_toolbars.py::test_every_app_view_reaches_a_save_image_control[SingleCrystalChart]
 0.000	tests/system/py/test_tutorial_structure_toolbars.py::test_every_app_view_reaches_a_save_image_control[StructureView]
-UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_structure_toolbars.py::test_structure_controls_order_icons_and_magnetic_controls_match_qml[notebook-crystal]
-UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_structure_toolbars.py::test_structure_controls_order_icons_and_magnetic_controls_match_qml[notebook-magnetic]
-UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_structure_toolbars.py::test_structure_controls_order_icons_and_magnetic_controls_match_qml[report-crystal]
-UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_structure_toolbars.py::test_structure_controls_order_icons_and_magnetic_controls_match_qml[report-magnetic]
+0.000	tests/system/py/test_tutorial_structure_toolbars.py::test_structure_controls_order_icons_and_magnetic_controls_match_qml[notebook-crystal]
+0.000	tests/system/py/test_tutorial_structure_toolbars.py::test_structure_controls_order_icons_and_magnetic_controls_match_qml[notebook-magnetic]
+0.000	tests/system/py/test_tutorial_structure_toolbars.py::test_structure_controls_order_icons_and_magnetic_controls_match_qml[report-crystal]
+0.000	tests/system/py/test_tutorial_structure_toolbars.py::test_structure_controls_order_icons_and_magnetic_controls_match_qml[report-magnetic]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_subset_catalogue.py::test_built_assistant_catalogue_rows_declare_their_distinct_interface_subsets[built-in]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_subset_catalogue.py::test_built_assistant_catalogue_rows_declare_their_distinct_interface_subsets[own]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_subset_catalogue.py::test_built_case_catalogue_uses_declared_interfaces_for_prefixes_and_dashes
@@ -272167,6 +272167,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 5.339	tests/system/py/test_tutorial_project_ownership.py
 # module-cost: 63.733	tests/system/py/test_tutorial_recipe_preservation.py
 # module-cost: 85.543	tests/system/py/test_tutorial_screenshot_pages.py
+# module-cost: 23.062	tests/system/py/test_tutorial_structure_toolbars.py
 # module-cost: 77.682	tests/system/py/test_tutorial_subset_catalogue.py
 # module-cost: 14.812	tests/system/py/test_user_action_logging.py
 # module-cost: 3.795	tests/system/py/test_visible_web_controls.py
