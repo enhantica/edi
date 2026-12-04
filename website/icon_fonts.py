@@ -39,3 +39,7 @@ def write_icon_templates() -> None:
             (folder / f'{name}.svg').write_text(
                 icon_svg(codepoint, style) + '\n', encoding='utf-8'
             )
+
+
+if __name__ == '__main__':
+    write_icon_templates()
