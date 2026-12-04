@@ -57,7 +57,8 @@ def sites(root: Path) -> list[str]:
                 continue
             for number, line in enumerate(lines, 1):
                 if PATTERN.search(line):
-                    found.append(f'{path.relative_to(root)}:{number}: {line.strip()[:120]}')
+                    relative = path.relative_to(root).as_posix()
+                    found.append(f'{relative}:{number}: {line.strip()[:120]}')
     return found
 
 
