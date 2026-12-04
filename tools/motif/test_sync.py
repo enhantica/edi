@@ -43,7 +43,7 @@ def checkout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 def snapshot(root: Path) -> dict[str, bytes]:
     # build/ holds only the lock file.
     files = (p for p in root.rglob('*') if p.is_file() and p.parts[len(root.parts)] != 'build')
-    return {str(p.relative_to(root)): p.read_bytes() for p in files}
+    return {p.relative_to(root).as_posix(): p.read_bytes() for p in files}
 
 
 def test_a_second_sync_refuses_while_one_holds_the_lock(checkout: Path) -> None:

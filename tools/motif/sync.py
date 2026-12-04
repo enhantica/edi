@@ -199,7 +199,7 @@ def publish(staged: dict[Path, Path], previous: dict[Path, bytes | None]) -> Non
                 else:
                     target.write_bytes(previous[target])
             except OSError:
-                lost.append(str(target.relative_to(ROOT)))
+                lost.append(target.relative_to(ROOT).as_posix())
         for temporary in staged.values():
             with contextlib.suppress(OSError):
                 temporary.unlink(missing_ok=True)
