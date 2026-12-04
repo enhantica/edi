@@ -94,7 +94,9 @@ function Invoke-StandardUserProbe($mode) {
     @'
 @echo off
 call :probe > "{3}\probe.log" 2>&1
-exit /b %errorlevel%
+set probeExit=%errorlevel%
+> "{3}\exit.txt" echo %probeExit%
+exit /b %probeExit%
 :probe
 setlocal
 set "PATH=%SystemRoot%\System32;%SystemRoot%"
@@ -142,8 +144,8 @@ exit /b %code%
     }
     Copy-Item $probeLog $log
     Get-Content $log | Write-Host
-    $process.Refresh()
-    if ($mode -eq 'baseline' -and $process.ExitCode -eq 0) {
+    $probeExit = [int](Get-Content -LiteralPath (Join-Path $output 'exit.txt') -Raw)
+    if ($mode -eq 'baseline' -and $probeExit -eq 0) {
         $target = (Select-String -Path $log -Pattern '^Target: (.+)$').Matches.Groups[1].Value
         $maintenance = Join-Path $target 'MaintenanceTool.exe'
         if ((Get-FileHash -LiteralPath $maintenance).Hash -ne '1bb772421859100690f6540256f7b4a4103f851c2d0db92177ca3bb9cad97934') {
@@ -165,11 +167,11 @@ exit /b %code%
         Copy-Item $smoke (Join-Path $evidence "$mode-smoke.json")
         Get-Content $smoke | Write-Host
     }
-    if ($process.ExitCode -eq 0 -and (-not (Test-Path $smoke) -or -not (Get-Content $smoke -Raw | ConvertFrom-Json).passed)) {
+    if ($probeExit -eq 0 -and (-not (Test-Path $smoke) -or -not (Get-Content $smoke -Raw | ConvertFrom-Json).passed)) {
         throw "$mode did not produce a passing application smoke receipt"
     }
-    Write-Host "$mode exit: $($process.ExitCode)"
-    return $process.ExitCode
+    Write-Host "$mode exit: $probeExit"
+    return $probeExit
 }
 
 $channel = 'Microsoft-Windows-CodeIntegrity/Operational'
