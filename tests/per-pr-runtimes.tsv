@@ -10,10 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-04T06:09:39Z
+# measured_utc = 2026-12-04T04:07:25Z
 #
-# Recorded from: focused round-7 Motif, QML and tutorial tests at a87924e70
-# Collected tests: 271894; with a reported duration: 90692
+# Recorded from: Prior rows retained with a focused serial run of the load API inventories
+# Collected tests: 271877; with a reported duration: 90692
 # Module-scoped fixture costs recorded: 242
 #
 # Breaches are decided PER TIER against the table
@@ -271081,13 +271081,13 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_e11_t5_runtime_publicati
 0.000	tests/unit/py/test_operation_entry_census.py::test_public_entries_cannot_appear_outside_the_ownership_inventory[OnlineSearch]
 0.000	tests/unit/py/test_operation_entry_census.py::test_public_entries_cannot_appear_outside_the_ownership_inventory[OnlineSourcesModel]
 0.000	tests/unit/py/test_operation_entry_census.py::test_public_entries_cannot_appear_outside_the_ownership_inventory[ParameterItem]
-0.000	tests/unit/py/test_operation_entry_census.py::test_public_entries_cannot_appear_outside_the_ownership_inventory[ProjectViewModel]
+0.010	tests/unit/py/test_operation_entry_census.py::test_public_entries_cannot_appear_outside_the_ownership_inventory[ProjectViewModel]
 0.000	tests/unit/py/test_operation_entry_census.py::test_public_entries_cannot_appear_outside_the_ownership_inventory[Session]
 0.000	tests/unit/py/test_operation_entry_census.py::test_writable_properties_cannot_bypass_the_ownership_inventory[FitViewModel]
 0.000	tests/unit/py/test_operation_entry_census.py::test_writable_properties_cannot_bypass_the_ownership_inventory[OnlineSearch]
 0.000	tests/unit/py/test_operation_entry_census.py::test_writable_properties_cannot_bypass_the_ownership_inventory[OnlineSourcesModel]
 0.000	tests/unit/py/test_operation_entry_census.py::test_writable_properties_cannot_bypass_the_ownership_inventory[ParameterItem]
-0.090	tests/unit/py/test_operation_entry_census.py::test_writable_properties_cannot_bypass_the_ownership_inventory[ProjectViewModel]
+0.000	tests/unit/py/test_operation_entry_census.py::test_writable_properties_cannot_bypass_the_ownership_inventory[ProjectViewModel]
 0.000	tests/unit/py/test_operation_entry_census.py::test_writable_properties_cannot_bypass_the_ownership_inventory[Session]
 0.000	tests/unit/py/test_project_copy_reflection_status.py::test_copy_status_retains_both_thresholds[amplitude-cut-above]
 0.000	tests/unit/py/test_project_copy_reflection_status.py::test_copy_status_retains_both_thresholds[amplitude-observed-above]
