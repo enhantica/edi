@@ -1233,7 +1233,7 @@ jobs:
     environment: crysta-sdk
     # After this platform's native build, which it restores. It runs even when the native tests or core fail,
     # so one round lists every failure.
-    needs: [changes, build-linux]
+    needs: [changes, sdk-linux, build-linux]
     defaults:
       run:
         shell: python3 tools/ci/public_log.py {0}
@@ -1259,7 +1259,8 @@ jobs:
             ccache2-core-${{ runner.os }}-${{ runner.arch }}-
       - uses: ./.github/actions/crysta-sdk
         with:
-          platform: ${{ runner.os == 'macOS' && 'osx-arm64' || 'linux-64' }}
+          platform: linux-64
+          skip-wait: ${{ needs.sdk-linux.result == 'success' }}
       - uses: ./.github/actions/edi-native
         with:
           platform: ${{ runner.os == 'macOS' && 'osx-arm64' || 'linux-64' }}
