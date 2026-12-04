@@ -2017,6 +2017,7 @@ jobs:
       - uses: ./.github/actions/crysta-sdk
         with:
           platform: win-64
+          already-ready: 'true'
       - uses: ./.github/actions/edi-native
         with:
           platform: win-64
