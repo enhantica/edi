@@ -39,9 +39,10 @@ SideBarGroup {
             onRowActivated: row => ApplicationInfo.activateFormBlock(row, true)
 
             // The Type column, right after the name, says how the structure is described. It is fixed by where the
-            // structure comes from, so it is shown disabled (the owner, 2026-11-15). Every structure is atom-based
-            // until mode-based ones can be loaded.
+            // structure comes from, so it is shown disabled (the owner, 2026-11-15): Mode-based for a structure whose
+            // file holds a symmetry-mode family with fitted amplitudes, else Atom-based.
             readonly property string atomBased: qsTr("Atom-based")
+            readonly property string modeBased: qsTr("Mode-based")
             // After Type, Crystal or Magnetic for an atom-based structure (edi ADR-0078; the owner, 2026-11-18).
             readonly property var kinds: [qsTr("Crystal"), qsTr("Magnetic")]
             // The calculation methods crysta offers, by their dictionary names.
@@ -134,7 +135,7 @@ SideBarGroup {
                     objectName: `structures.type.${row.index}`
                     readOnly: true
                     enabled: false
-                    value: table.atomBased
+                    value: row.structure && row.structure.modeBased ? table.modeBased : table.atomBased
                 }
                 // Magnetic sets the grey group of the space group; Crystal sets the family space group and drops the
                 // moments, after asking.

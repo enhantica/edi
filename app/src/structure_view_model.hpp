@@ -450,6 +450,8 @@ class StructureViewModel : public QObject {
     Q_PROPERTY(edi_app::ParentGroupView parentGroup READ parentGroup NOTIFY parentGroupChanged)
     // Whether any site carries a moment.
     Q_PROPERTY(bool magnetic READ magnetic NOTIFY magneticChanged)
+    // Mode-based (a symmetry-mode family whose amplitudes are fitted) or atom-based: the Structures table's Type.
+    Q_PROPERTY(bool modeBased READ modeBased NOTIFY modeBasedChanged)
     // The propagation vector a Magnetic structure without one has from its magnetic group: k = 0,0,0 for a group in
     // its parent's cell (types I-III, table-resolved); empty when the file gives vectors or none can be derived.
     Q_PROPERTY(QString derivedPropagationVector READ derivedPropagationVector NOTIFY derivedPropagationVectorChanged)
@@ -513,6 +515,7 @@ class StructureViewModel : public QObject {
     // admits them with the cell and the propagation vectors, else nothing changes and the refusal is kept.
     Q_INVOKABLE bool setMagneticGroup(int index);
     bool magnetic() const;
+    bool modeBased() const;
     QString derivedPropagationVector() const;
     QString propagationNotDerived() const;
     QStringList atomTypes() const { return atom_types_; }
@@ -545,6 +548,7 @@ class StructureViewModel : public QObject {
 
    signals:
     void nameChanged();
+    void modeBasedChanged();
     void magneticChanged();
     void derivedPropagationVectorChanged();
     void propagationNotDerivedChanged();

@@ -2124,6 +2124,25 @@ bool structure_magnetic(const Structure& s) {
     return !s.magnetic->operations.empty() || !s.atom_site_moment.empty();
 }
 
+bool structure_mode_based(const Structure& s) {
+    // crysta names each family's loops; its mode loop is the one whose ID column ends in `mode_ID`.
+    const auto ends_mode_id = [](const std::string& name) {
+        static const std::string kSuffix = "mode_id";
+        if (name.size() < kSuffix.size()) return false;
+        return std::equal(kSuffix.begin(), kSuffix.end(), name.end() - static_cast<std::ptrdiff_t>(kSuffix.size()),
+                          [](char a, char b) { return a == std::tolower(static_cast<unsigned char>(b)); });
+    };
+    for (const crysta::KeptDeclaration& declaration : s.magnetic->kept_iso) {
+        if (!declaration.loop || declaration.rows.empty()) continue;
+        for (const char* family : {"displacive", "occupancy", "strain"}) {
+            for (const std::string& name : declaration.names) {
+                if (crysta::is_distortion_family_name(family, name) && ends_mode_id(name)) return true;
+            }
+        }
+    }
+    return false;
+}
+
 namespace {
 // The transform from a setting of an IT number to its standard one, when the two differ by a signed permutation of
 // the axes and no origin shift (the orthorhombic and monoclinic settings): the basis of the standard setting in the

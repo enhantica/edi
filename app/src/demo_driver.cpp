@@ -753,6 +753,14 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         steps_.push_back({"importsave-3-save-menu", {"key:Escape", "project.saveAs"}});
         steps_.push_back({"importsave-4-save-menu-dark", {"key:Escape", "theme:dark", "project.saveAs"}});
     }
+    // A structure described by symmetry modes, in the project EDI_DEMO_IMPORT_PROJECT names: the Structures table's
+    // Type reads Mode-based. Run only when asked (`--demo-only modes-`).
+    if (only.startsWith(QLatin1String("modes-"))) {
+        const QString imported = "open-project:" + qEnvironmentVariable("EDI_DEMO_IMPORT_PROJECT");
+        steps_.push_back({"modes-1-type", QStringList{"resize:1480x800", "theme:light"} + start +
+                                              QStringList{imported, "appBar.tab.structure", basic,
+                                                          "reveal:group.structures"}});
+    }
     // The one main view on a new empty project, its first visits and its kept tab, and after an example loads; then
     // frames taken while the pages slide,
     // where the divider beside the sidebar stays put (the owner, 2026-11-11). The new project is written under the
