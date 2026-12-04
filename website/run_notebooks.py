@@ -82,6 +82,10 @@ def run(
         cell if index in hidden else next(ran) for index, cell in enumerate(notebook.cells)
     ]
     if source.stem.startswith('lesson-'):
+        sys.path.insert(0, str(ROOT / 'tools/docs'))
+        import lesson_execution  # noqa: PLC0415 - case notebooks need no lesson declarations
+
+        lesson_execution.check_notebook(source.stem.removeprefix('lesson-'), notebook)
         notebook.metadata['edi_execution'] = wheel or {'mode': 'source'}
     target = source.with_suffix('.ipynb')
     target.write_text(json.dumps(notebook, ensure_ascii=False, indent=1) + '\n', encoding='utf-8')

@@ -13,6 +13,11 @@ This ADR extends ADR-0055 (the provider transport behind the controller), ADR-00
 (the panel, the Codex runtime and its account card), ADR-0058 (product skills), ADR-0071 (installers) and ADR-0091
 (code signing). It keeps every rule they set except the clauses named under "What this replaces".
 
+**Amended 2026-12-01 by ADR-0124:** the instructions come from one file, `data/assistant/instructions.md`; Codex takes
+them as base instructions and Claude through `--system-prompt-file`, which replaces Claude Code's own prompt (section 4).
+Section 6 changes when ADR-0124's research work lands: each runtime's own web reading is turned on, while its file,
+command and agent tools stay off.
+
 ## Context
 
 The desktop assistant speaks one runtime, OpenAI's Codex app-server, so only ChatGPT users can use it. The owner
@@ -243,7 +248,7 @@ claude -p --input-format stream-json --output-format stream-json --verbose --inc
   --tools "Skill" --allowedTools "mcp__edi__*,Skill"
   --setting-sources local --plugin-dir <workspace>/.edi/claude-plugin
   --model <id> [--effort <level>] (--session-id <new uuid> | --resume <uuid>)
-  --append-system-prompt-file <workspace>/.edi/instructions.md --system-prompt-snapshot off
+  --system-prompt-file <workspace>/.edi/instructions.md --system-prompt-snapshot off
 ```
 
 - **Tools.** `--tools "Skill"` leaves one built-in tool, the skill loader the bundled skills need; command, file,
@@ -505,6 +510,12 @@ prepared workspace. A runtime writes only inside its config home, its cache and 
 ChatGPT account keeps ADR-0057's caveat: its runtime runs in the user's default Codex home and reads the user's own
 Codex configuration there, which edi does not claim to confine.
 
+**Amended 2026-12-01 by ADR-0124:** web reading is on for every provider. Claude runs with `--tools
+"Skill,WebSearch,WebFetch"` and the same names allowed, and its startup check expects them in `system/init`; Copilot has
+its `web_fetch` with `--allow-all-urls`, and GitHub's `web_search` joins once a signed-in session shows the name it is
+offered under. Tools that read or write files, run commands or start agents stay off, and every provider also has edi's
+`research` tool.
+
 ### 7. Skills per provider
 
 The approved skill bytes of ADR-0058 are staged once into `<workspace>/.agents/skills` and verified against their
@@ -566,6 +577,9 @@ edi keeps the account list; a runtime only says who is signed in.
 - **Switching** retires the current process as sign-out does, without logging out, advances the usage epoch every
   queued reply already checks, starts the other account's runtime and opens an empty conversation. It is refused while
   a turn or trial runs, with Clear's rule and wording.
+- **Model and effort preferences.** Desktop saves the choice under its provider and account identity. Earlier
+  provider-wide settings stay in their existing entries without an account assignment. The desktop restores a saved
+  preference from the selected account's own settings entry.
 - **Private roots.** Beside today's roots, the file tools refuse the new runtimes' credential stores: `~/.claude`,
   `~/.claude.json`, `$CLAUDE_CONFIG_DIR`, the Anthropic profile folder (`~/.config/anthropic`, `%APPDATA%\Anthropic` or
   `$ANTHROPIC_CONFIG_DIR`), `~/.copilot`, `$COPILOT_HOME`, and the `gh` folder (`~/.config/gh`, `$XDG_CONFIG_HOME/gh`,
@@ -576,10 +590,22 @@ edi keeps the account list; a runtime only says who is signed in.
 
 The account button (`connectionButton`) keeps its place, size and states, and opens the Account dialog
 (`accountDialog`, ADR-0057's account card) while connected, and also while not connected, so Connect always opens it
-(with no accounts yet only Add account, which leads to the provider choice): a click on a row connects that account,
-within that account's remembered approval when what it would send is unchanged, else through the connect dialog for
-that account alone, with neither provider nor account to change there. Approval is remembered per account: switching
-accounts drops the session's approval, so another account's never stands in for the one connecting. It stays the one account surface.
+(with no accounts yet only Add account, which leads to the provider choice): a click on a row selects that account,
+and the dialog's primary Connect, beside Close, connects it, with no second dialog.
+Under the table one sentence says, for the selected account, whose login it uses and which company receives the data,
+in the connect dialog's words. Connect reconnects within the account's remembered approval when what it would send is
+unchanged, else that click is the approval of what the sentence names, for that account alone. For the connected
+account the button is Disconnect, which ends the connection without signing out. Approval is remembered per account:
+switching accounts drops the session's approval, so another account's never stands in for the one connecting. It stays the one account surface.
+
+A verified GitHub Enterprise Cloud Copilot account shows `Work account · <host>` in the assistant panel. The panel
+shows one notice for that account and host when it connects. “Messages, attachments and project data go to your
+organisation's GitHub Copilot at <host>, under its policies.” The notice stays visible until the panel closes.
+Reopening the panel on the same connection shows the host label. On Send the work-account policy approves the
+exact current context and continues through the ordinary Send path. The current draft, account and context must still match
+when that Send is admitted. ChatGPT, Claude and personal GitHub Copilot retain the `Approve project information`
+dialog when they send changed context. Connect retains its existing disclosure.
+
 It lists every account once, all providers in one table drawn as the Tutorials list draws its rows (the owner's
 layout H of 2026-11-28): a radio circle, filled in the accent for the active account; a click on the row or its circle
 makes that account active, with the conversation question when it applies, and connects it (disabled with a tooltip
@@ -654,7 +680,8 @@ reports its own, and the app offers Add account only for installed ones.
 ### 11. Installer components
 
 "Also install the AI assistant" becomes three checkboxes, ChatGPT, Claude and GitHub Copilot, each its own optional
-component with its size, depending on the app. ChatGPT keeps `org.easydiffraction.app.assistant`, so no `Replaces`
+component with its size, depending on the app. Since 2026-12-02 (edi-feedback 164) they read "AI assistant: ChatGPT",
+"AI assistant: Claude" and "AI assistant: GitHub Copilot", and voice input reads "Voice input for AI assistants". ChatGPT keeps `org.easydiffraction.app.assistant`, so no `Replaces`
 step is needed; the new ones are its siblings `org.easydiffraction.app.claude` and `org.easydiffraction.app.copilot`.
 ChatGPT is ticked and the two new ones are not. The Maintenance Tool page lists all three and adds or removes each
 without touching the others. On macOS every runtime stays outside the signed `.app`. Offline installers bundle every

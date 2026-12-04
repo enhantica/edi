@@ -1,0 +1,6 @@
+// SPDX-License-Identifier: BSD-3-Clause
+#include <string_view>
+namespace edi::assistant::detail {
+@edi_assistant_model_defaults_declaration@
+std::string_view model_defaults_data() { return {edi_assistant_model_defaults, @edi_assistant_model_defaults_size@}; }
+}

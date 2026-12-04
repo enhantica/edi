@@ -27,6 +27,10 @@ checks the contributor docs with strict MkDocs, and updates edi-sites' `deploy-d
 
 To retry publication, dispatch `pages.yml` with `component=docs` at the latest stable release tag.
 
+For a release readiness check, run `python3 tools/ci/docs_release.py audit` with an authenticated
+GitHub CLI. It reads the latest stable tag and commit from GitHub and checks the public host once.
+A missing or mismatched version stamp returns a failure.
+
 On the development machine (2026-11-09, other jobs running alongside), the full build with every notebook run
 took 53 s and the quick build 36 s; the time saved is converting the notebooks and their report views, and grows
 with them.

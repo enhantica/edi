@@ -79,6 +79,11 @@ Column {
             // The whole Parameter column, and a list as wide as its widest entry with its icons, within the window (the
             // owner, 2026-11-17).
             ComboCell {
+                id: parameterCell
+
+                // Use the cell's leading padding for the box frame, keeping its value aligned with the column.
+                leadingInset: parameterBox.padding
+                leftPadding: leadingInset
 
                 SearchableComboBox {
                     id: parameterBox
@@ -91,6 +96,8 @@ Column {
                     readonly property var searchNames: parameterBox.names.map(name => parameterBox.itemOf(name)?.fullName ?? name)
 
                     inTable: true
+                    padding: Math.max(4, Math.ceil(EaStyle.Sizes.fontPixelSize / 4))
+                    readonly property list<Item> tutorialContents: [closedLine, indicator]
                     horizontalAlignment: Text.AlignLeft
                     objectName: `alias.parameter.${row.index}`
                     anchors.verticalCenter: parent.verticalCenter
@@ -114,8 +121,9 @@ Column {
                         IconLine {
                             id: closedLine
                             anchors.verticalCenter: parent.verticalCenter
-                            width: Math.max(1, parent.width - parent.arrowRoom)
-                            maximumWidth: Math.max(1, parent.width - parent.arrowRoom)
+                            x: parameterCell.leadingRoom
+                            width: Math.max(1, parent.width - parent.arrowRoom - x)
+                            maximumWidth: width
                             elide: Text.ElideMiddle
                             // The leading icons give way before the name is cut to its ellipsis.
                             minimumTextWidth: EaStyle.Sizes.fontPixelSize * 3

@@ -13,7 +13,7 @@ ParallelAnimation {
     required property Translate lift
 
     function play() {
-        if (ApplicationInfo.reducedMotion) {
+        if (ApplicationInfo.reducedMotion()) {
             entrance.stop();
             lift.y = 0;
             target.opacity = 1;

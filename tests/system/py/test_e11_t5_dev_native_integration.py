@@ -46,7 +46,7 @@ class MainActor:
         self.gate = folder / 'release-final'
         config_path = folder / 'peer.json'
         config_path.write_text(
-            json.dumps({**config, 'trace': str(self.trace), 'final_text': FINAL})
+            json.dumps({'final_text': FINAL, **config, 'trace': str(self.trace)})
         )
         executable = folder / 'codex'
         executable.write_text(f'#!{sys.executable}\n' + (SUPPORT / 'codex_peer.py').read_text())
@@ -382,6 +382,10 @@ class MainActor:
                     lambda row: _unique_input_control(row, 'assistant.switchAccount') is not None
                 )
                 self.command('click', name='assistant.switchAccount')
+                self.until(
+                    lambda row: _unique_input_control(row, 'assistant.connectAccount') is not None
+                )
+                self.command('click', name='assistant.connectAccount')
             else:
                 self.command('click', name='assistant.addAccount')
             connection = self.until(
@@ -9025,14 +9029,15 @@ def _session_request_with_original_disclosure(actor, text):
         )
 
 
-def _session_completed(actor, count):
+def _session_completed(actor, count, *, seconds=10):
     actor.until(
         lambda value: (
             value['ui']['state'] == 'idle'
             and len(_session_state(actor)['inputs']) == count
             and sum(len(row['turns']) for row in _session_state(actor)['threads'].values())
             == count
-        )
+        ),
+        seconds=seconds,
     )
 
 

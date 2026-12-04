@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Templates as T
 
 import EasyApplication.Gui.Elements as EaElements
+import EasyApplication.Gui.Style as EaStyle
 
 import edi.app
 
@@ -16,6 +18,12 @@ EaElements.Dialog {
     // of their own, where Enter has nothing else to do.
     property bool enterAccepts: false
     property real tutorialX: NaN
+    property bool tutorialFooterAtEdge: false
+    // A full-width form or a row that can align to the left when its leading control is targeted.
+    property Item tutorialLeadingContent: null
+    property bool tutorialLeadingContentAtEdge: false
+    // A summary value can be brought closer to the trailing edge before the card is placed again.
+    property bool tutorialTrailingContentAtEdge: false
     // A modeless tool can designate its empty interior as available for a tutorial card.
     property bool tutorialAllowsEmptyArea: false
 
@@ -34,6 +42,47 @@ EaElements.Dialog {
         objectName: "tutorial.dialogOwner"
         visible: false
         readonly property QtObject owner: dialog
+    }
+
+    // A fixed tutorial arrow can reach a footer button from outside the dialog when the footer has less inset.
+    function makeTutorialFooterSpace(item) {
+        if (tutorialFooterAtEdge || !(item instanceof T.AbstractButton) || !(footer instanceof T.DialogButtonBox))
+            return false;
+        for (let ancestor = item.parent; ancestor; ancestor = ancestor.parent) {
+            if (ancestor === footer) {
+                tutorialFooterAtEdge = true;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    Binding {
+        target: dialog.footer as T.DialogButtonBox
+        property: "rightPadding"
+        value: EaStyle.Sizes.fontPixelSize / 2
+        when: dialog.tutorialFooterAtEdge && target !== null
+    }
+
+    function makeTutorialLeadingSpace(item: Item): bool {
+        const content = dialog.tutorialLeadingContent;
+        if (dialog.tutorialLeadingContentAtEdge || !content || !item)
+            return false;
+        // Moving the row only helps controls already aligned to its leading edge.
+        if (Math.abs(ItemLocator.sceneRect(content).x - ItemLocator.sceneRect(item).x) > 1)
+            return false;
+        for (let ancestor = item.parent; ancestor; ancestor = ancestor.parent) {
+            if (ancestor === content) {
+                dialog.tutorialLeadingContentAtEdge = true;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    Binding on leftPadding {
+        value: EaStyle.Sizes.fontPixelSize / 2
+        when: dialog.tutorialLeadingContentAtEdge
     }
 
     Shortcut {

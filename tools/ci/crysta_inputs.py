@@ -2,9 +2,9 @@
 """Decide whether crysta's jobs may run only their marker step (edi ADR-0083).
 
 They may when every path of tools/ci/crysta-inputs.txt has the same Git object id at the head and
-at the event's comparison commit: a pull request's base tip, which has to be an ancestor of the
-head, or a main push's first parent. The nightly and manual runs always run them, as does any other
-event, and so does a run whose comparison commit is not in the checkout.
+at the event's comparison commit: a pull request's base tip, a dev push's before commit, or a main
+push's first parent. The comparison commit must be in the checkout and an ancestor of the head.
+The nightly and manual runs always run the checks, as do unknown events and unobservable bases.
 
     python3 tools/ci/crysta_inputs.py --event EVENT --head SHA [--base SHA]
         prints `run=true` or `run=false`, then `compare=<sha>` (empty without one); the reason
@@ -80,7 +80,7 @@ def comparison(event: str, head: str, base: str) -> tuple[str, str]:
         if COMMIT.fullmatch(parent):
             return parent, ''
         return '', 'the first parent of the head is not in the checkout'
-    if event != 'pull_request':
+    if event not in {'pull_request', 'dev-push'}:
         return '', f'a {event} run always runs them'
     if not COMMIT.fullmatch(base) or not known(base):
         reason = f'the base {base!r} is not a commit of the checkout'

@@ -6,9 +6,12 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
+import shutil
 import subprocess
 import sys
 import tempfile
+import zipfile
 from pathlib import Path
 
 from render_package_index import REPOSITORY, WHEEL, gh_download, listed_wheels, sha256, versions
@@ -16,6 +19,10 @@ from render_package_index import REPOSITORY, WHEEL, gh_download, listed_wheels, 
 ROOT = Path(__file__).resolve().parents[1]
 # Both qualification and public Pages run on the Linux x86-64 platform used by Colab.
 TAG = 'linux_x86_64'
+ARTIFACT_LIMIT = 2_000_000_000
+QUALIFICATION_LIMIT = 8192
+WHEEL_LIMIT = 128 * 1024 * 1024
+DIGEST = re.compile(r'sha256:([0-9a-f]{64})')
 KERNEL_DEPENDENCIES = ('ipykernel', 'jupytext', 'nbclient', 'nbformat', 'pyyaml')
 SOURCE_SETTINGS = {
     'PYTHONPATH',
@@ -54,6 +61,100 @@ def staged(folder: Path) -> tuple[dict, Path]:
     }
     asset = folder / 'assets' / wheel_name(release['version'])
     return {**release, 'mode': 'candidate-wheel', 'wheels': releases}, asset
+
+
+def installer_artifact(run_id: int, head: str) -> tuple[dict, str]:
+    """Resolve the Linux delivery from the latest successful attempt of this dev candidate."""
+    from promote import api  # noqa: PLC0415 - GitHub installer evidence, not used by Pages
+
+    endpoint = f'actions/runs/{run_id}'
+    run = api(REPOSITORY, endpoint)
+    attempt = run.get('run_attempt')
+    expected = {
+        'id': run_id,
+        'path': '.github/workflows/installers.yml',
+        'head_branch': 'dev',
+        'head_sha': head,
+        'status': 'completed',
+        'conclusion': 'success',
+        'event': 'workflow_dispatch',
+    }
+    if (
+        any(run.get(key) != value for key, value in expected.items())
+        or (run.get('head_repository') or {}).get('full_name') != REPOSITORY
+        or type(attempt) is not int
+        or attempt < 1
+    ):
+        raise ValueError('The installer run is not successful for this exact dev candidate')
+    jobs = api(REPOSITORY, f'{endpoint}/attempts/{attempt}/jobs?per_page=100')
+    linux = [job for job in jobs['jobs'] if job['name'] == 'installer · Linux']
+    if (
+        jobs['total_count'] != len(jobs['jobs'])
+        or [job['conclusion'] for job in linux] != ['success']
+        or linux[0].get('head_sha') != head
+    ):
+        raise ValueError('The candidate attempt lacks a unique successful Linux installer job')
+    listing = api(REPOSITORY, f'{endpoint}/artifacts?per_page=100')
+    artifacts = [
+        item
+        for item in listing['artifacts']
+        if item['name'] == f'installer-Linux-{attempt}' and item['expired'] is False
+    ]
+    if listing['total_count'] != len(listing['artifacts']) or len(artifacts) != 1:
+        raise ValueError('The candidate attempt lacks a unique retained Linux delivery')
+    item = artifacts[0]
+    digest = DIGEST.fullmatch(item.get('digest') or '')
+    size = item.get('size_in_bytes')
+    if not digest or type(size) is not int or not 1 <= size <= ARTIFACT_LIMIT:
+        raise ValueError('The candidate Linux delivery lacks a bounded, digest-verified archive')
+    artifact = item['id']
+    return {
+        'run': run_id,
+        'attempt': attempt,
+        'artifact': artifact,
+        'sha256': digest[1],
+        'location': f'https://github.com/{REPOSITORY}/actions/runs/{run_id}/artifacts/{artifact}',
+    }, f'repos/{REPOSITORY}/actions/artifacts/{artifact}/zip'
+
+
+def installer_wheel(run_id: int, work: Path) -> tuple[dict, Path]:
+    """Read the installer-qualified wheel directly, without staging for publication."""
+    from promote import validate_wheel  # noqa: PLC0415 - reuse installer package validation
+
+    head = checkout()
+    provenance, endpoint = installer_artifact(run_id, head)
+    archive = work / 'installer-Linux.zip'
+    with archive.open('wb') as stream:
+        subprocess.run(['gh', 'api', endpoint], stdout=stream, check=True, timeout=300)
+    if archive.stat().st_size > ARTIFACT_LIMIT or sha256(archive) != provenance['sha256']:
+        raise ValueError('The downloaded candidate Linux delivery does not match GitHub')
+    proof_name = 'wheel-qualification.json'
+    with zipfile.ZipFile(archive) as source:
+        members = source.namelist()
+        if len(set(members)) != len(members) or proof_name not in members:
+            raise ValueError('The candidate Linux delivery has no unique wheel qualification')
+        if source.getinfo(proof_name).file_size > QUALIFICATION_LIMIT:
+            raise ValueError('The wheel qualification exceeds the receipt size limit')
+        proof = source.read(proof_name)
+        qualification = json.loads(proof)
+        version = qualification['version']
+        if not versions.is_version(version):
+            raise ValueError('The qualified Linux wheel lacks a release version')
+        name = wheel_name(version)
+        if name not in members or not 1 <= source.getinfo(name).file_size <= WHEEL_LIMIT:
+            raise ValueError('The candidate Linux delivery lacks the qualified wheel bytes')
+        (work / proof_name).write_bytes(proof)
+        with source.open(name) as contents, (work / name).open('xb') as target:
+            shutil.copyfileobj(contents, target)
+    archive.unlink()
+    wheel = validate_wheel(work, version, head, 'linux-x86_64')
+    return {
+        'commit': head,
+        'mode': 'candidate-wheel',
+        'version': version,
+        'wheels': {name: qualification['sha256']},
+        'installer': provenance,
+    }, wheel
 
 
 def published(listing: Path, folder: Path) -> tuple[dict, Path]:
@@ -104,6 +205,8 @@ def install_and_run(receipt: dict, wheel: Path, work: Path) -> None:
         'wheel': wheel.name,
         'lesson_commit': checkout(),
     }
+    if 'installer' in receipt:
+        recorded['installer'] = receipt['installer']
     proof = work / 'wheel.json'
     proof.write_text(json.dumps(recorded), encoding='utf-8')
     env = {key: value for key, value in os.environ.items() if key not in SOURCE_SETTINGS}
@@ -136,12 +239,20 @@ def main() -> None:
     """Select a staged candidate or public wheel and qualify the lesson notebooks."""
     parser = argparse.ArgumentParser(description=__doc__)
     source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument('--installer-run', type=int, help='successful versioned dev installer run')
     source.add_argument('--staged', type=Path)
     source.add_argument('--published', type=Path)
     args = parser.parse_args()
+    if args.installer_run is not None and args.installer_run < 1:
+        parser.error('--installer-run requires a positive run ID')
     with tempfile.TemporaryDirectory(prefix='edi-notebook-wheel-') as scratch:
         work = Path(scratch)
-        receipt, wheel = staged(args.staged) if args.staged else published(args.published, work)
+        if args.installer_run is not None:
+            receipt, wheel = installer_wheel(args.installer_run, work)
+        elif args.staged:
+            receipt, wheel = staged(args.staged)
+        else:
+            receipt, wheel = published(args.published, work)
         install_and_run(receipt, wheel, work)
 
 

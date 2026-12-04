@@ -265,7 +265,10 @@ steps:
 
     # The NiO scale and the Gaussian width term W (degrees squared)
 
-    awk ''/^_linked_structure.scale/ {getline; print "Scale:", $2; exit}'' nio/experiments/d20.edi
+    awk ''/^_linked_structure\.scale$/ {in_scale=1; next}
+    in_scale && $1 == "nio" {print "Scale:", $2; found=1; exit}
+    END {if (!found) exit 1}''
+    nio/experiments/d20.edi
 
     grep ''^_peak.broad_gauss_w '' nio/experiments/d20.edi
 

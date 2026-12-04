@@ -230,7 +230,11 @@ def replay_lesson_results(
                 cards,
                 prepared.name if prepared is not None else None,
             )
-        except ValueError as exc:
+            if outside_project is not None:
+                from verify_outside_lesson import verify_outside_project  # noqa: PLC0415
+
+                verify_outside_project(prepared)
+        except (ValueError, subprocess.CalledProcessError) as exc:
             print(f'{exc}; see {log}', file=sys.stderr)
             return False
     message = f'replay_plans: {tutorial} completed {len(cards)} cards'

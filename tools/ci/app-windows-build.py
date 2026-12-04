@@ -29,6 +29,7 @@ def main() -> None:
     parser.add_argument('--crysta-source', type=Path, required=True)
     parser.add_argument('--work', type=Path, required=True)
     parser.add_argument('--artifact', type=Path)
+    parser.add_argument('--configure-only', action='store_true')
     args = parser.parse_args()
     if not (args.crysta_source / 'include/crysta/model.hpp').is_file():
         raise SystemExit('app-windows-build: the crysta source checkout is missing')
@@ -52,6 +53,8 @@ def main() -> None:
         '-DEDI_BUILD_BINDINGS=OFF',
         f'-DCMAKE_PREFIX_PATH={prefix.as_posix()};{qt.as_posix()}',
     ])
+    if args.configure_only:
+        return
     # Every file compiles even after one fails, so one run lists every warning made an error.
     targets = ['--target', 'edi_app', 'easydiffraction', 'edi_app_tests']
     build.run(['cmake', '--build', app, *targets, '--parallel', '4', '--', '-k', '0'])

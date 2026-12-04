@@ -68,6 +68,17 @@ Item {
         wordmarkPlace.restart()
     onHeightChanged: if (reportWordmark)
         wordmarkPlace.restart()
+    Connections {
+        target: home.reportWordmark ? home.Window.window : null
+
+        function onWidthChanged() {
+            wordmarkPlace.restart();
+        }
+
+        function onHeightChanged() {
+            wordmarkPlace.restart();
+        }
+    }
     Timer {
         id: wordmarkPlace
 

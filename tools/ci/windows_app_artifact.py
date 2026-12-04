@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-3-Clause
-"""Transfer the Windows app build to test shards in the same CI run (ADR-0121).
+"""Transfer the Windows app build to test shards and matching CI runs (ADR-0121).
 
 The app and its QML modules are linked into the executables. Both jobs use the same frozen
 installer environment for Qt and its plugins. The handoff includes the app, Qt test runner,
@@ -29,9 +29,9 @@ PROGRAMS = (
 )
 
 
-def identity(sdk: Path, attempt: str) -> dict:
+def identity(sdk: Path, attempt: str, run: str | None = None) -> dict:
     """Observe the run, checkout and runtime inputs independently in both jobs."""
-    run = os.environ.get('GITHUB_RUN_ID', '')
+    run = run if run is not None else os.environ.get('GITHUB_RUN_ID', '')
     workspace = os.environ.get('GITHUB_WORKSPACE', '')
     if not run.isdecimal() or not attempt.isdecimal() or int(attempt) < 1:
         raise ValueError('Windows app artifacts require the producer run and attempt')
@@ -55,6 +55,7 @@ def identity(sdk: Path, attempt: str) -> dict:
         'workspace': str(ROOT.resolve()),
         'source': git('rev-parse', 'HEAD'),
         'tree': git('rev-parse', 'HEAD^{tree}'),
+        'version': git('describe', '--tags', '--always'),
         'installer_lock_sha256': sha256(LOCK),
         'packages': packages,
         'crysta_sha': pin,
@@ -94,10 +95,11 @@ def pack(source: Path, out: Path, sdk: Path) -> None:
     print(f'Windows app artifact: packed {record["source"]} from attempt {attempt}')
 
 
-def restore(artifact: Path, target: Path, sdk: Path, attempt: str) -> None:
+def restore(artifact: Path, target: Path, sdk: Path, attempt: str, run: str | None = None) -> None:
     """Refuse foreign, incomplete or changed artifacts before copying any executable."""
     recorded = json.loads((artifact / MANIFEST).read_text(encoding='utf-8'))
-    expected = identity(sdk, attempt) | {'programs': program_digests(artifact)}
+    expected = identity(sdk, attempt) if run is None else identity(sdk, attempt, run)
+    expected |= {'programs': program_digests(artifact)}
     if not isinstance(recorded, dict):
         raise TypeError('The Windows app artifact manifest is not an object')
     if recorded != expected:
@@ -115,10 +117,20 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split('\n\n', 1)[0])
     parser.add_argument('--artifact', type=Path, required=True)
     parser.add_argument('--work', type=Path, required=True)
-    parser.add_argument('--attempt', required=True)
+    parser.add_argument('--attempt')
+    parser.add_argument('--run')
+    parser.add_argument('--pack', action='store_true')
     args = parser.parse_args()
+    if args.pack and (args.run or args.attempt):
+        parser.error('Packing records only the current run and attempt')
+    if not args.pack and not args.attempt:
+        parser.error('Restoring requires the producer attempt')
     try:
-        restore(args.artifact, args.work, crysta_sdk.fetch('win-64'), args.attempt)
+        sdk = crysta_sdk.fetch('win-64')
+        if args.pack:
+            pack(args.work, args.artifact, sdk)
+        else:
+            restore(args.artifact, args.work, sdk, args.attempt, args.run)
     except (OSError, TypeError, ValueError) as error:
         raise SystemExit(f'Windows app artifact: {error}') from error
 

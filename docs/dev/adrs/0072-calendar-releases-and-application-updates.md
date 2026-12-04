@@ -116,6 +116,17 @@ first runs the existing project/text/tutorial save-or-discard guard. Cancellatio
 a maintenance-tool launch failure also leaves it open with an explanation. Only a successful launch
 allows the existing application shutdown and assistant lifetime guard to finish.
 
+Each installation has one launch owner in the user's local application data. On Linux and macOS,
+the detached launch inherits the short launch lock and takes a process-owned file lock before exec.
+The launch lock closes on exec and the tool's lock ends when the tool exits. On Windows, process
+creation puts the tool into a named job that stays alive until the tool exits. The job lets the tool's
+children start outside it, just as child processes on Linux and macOS do not inherit the tool's lock.
+
+A reopened app can see this ownership even if the app that started the tool was interrupted. New
+launches need no PID receipt, and no launcher remains running from the app executable while the
+updater replaces it. The app still honours live PID and creation-identity receipts from older
+versions. Once the tool exits, both launch actions are available again.
+
 Release preparation supplies the bundled version history through `EDI_RELEASE_HISTORY`. The existing
 What's new viewer uses a numeric release cursor for that history, retains its dated cursor for legacy
 builds, and includes skipped releases through the running version. The first numbered upgrade from a

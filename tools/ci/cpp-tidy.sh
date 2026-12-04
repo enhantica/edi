@@ -13,7 +13,11 @@
 # build/static-capture), and `list` writes build/static/list/clang-tidy.txt; CI's `static · <platform>` joins them.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-root="$(pwd)"
+root="$(python3 -c 'from pathlib import Path; print(Path.cwd().as_posix())' | tr -d '\r')"
+app_tree="${EDI_STATIC_APP_TREE:-build/app}"
+if [ "${RUNNER_OS:-}" = Windows ]; then
+    export MSYS2_ARG_CONV_EXCL='*'
+fi
 own="^$root/(core|cli|lib|app|assistant)/"
 # The files tools/ci/static-checks-deferred.txt lists are skipped, as sources and as headers. A list of comments only
 # skips nothing; a list that cannot be read stops the check rather than checking with no list.
@@ -22,7 +26,7 @@ list=tools/ci/static-checks-deferred.txt
 deferred="$({ grep -v '^#' "$list" || [ $? -eq 1 ]; } | sed 's/[.]/\\./g' | paste -sd '|' -)"
 skip="^$root/(${deferred:-^})$"
 status=0
-for tree in build/app build/ci; do
+for tree in "$app_tree" build/ci; do
     if [ ! -f "$tree/compile_commands.json" ]; then
         echo "cpp-tidy: $tree/compile_commands.json is missing; build that tree first (app-build, core-build)" >&2
         exit 1
@@ -55,19 +59,41 @@ tidy() {
         list) static_checks units "$root" clang-tidy "$call" "$tree" <<<"$selected" >>"$report" || return 1; return 0 ;;
         all | capture) ;;
         *)
-            mapfile -t patterns < <(static_checks part "$mode" "$taken" <<<"$selected" | static_checks regexes)
+            if [ -n "${EDI_STATIC_BASE:-}" ]; then
+                selected="$(python3 tools/ci/static_scope.py <<<"$selected")" || return 1
+            fi
+            patterns_text="$(static_checks part "$mode" "$taken" <<<"$selected" | static_checks regexes | tr -d '\r')" || return 1
             taken=$((taken + $(grep -c . <<<"$selected" || true)))
-            [ "${#patterns[@]}" -gt 0 ] || return 0
+            [ -n "$patterns_text" ] || return 0
+            mapfile -t patterns <<<"$patterns_text"
             ;;
     esac
+    local tidy_runner=(run-clang-tidy)
+    local header_filter="$own" exclude_filter="$skip"
+    local warnings_as_errors='*'
+    if [ "${RUNNER_OS:-}" = Windows ]; then
+        # Pass a native script path to Pixi's Python, avoiding the MSYS shebang launcher.
+        tidy_runner=(python "${CONDA_PREFIX:?run this in the cpp-lint pixi environment}/Library/bin/run-clang-tidy")
+        # run-clang-tidy matches against native absolute paths.
+        patterns=("${patterns[@]//\//[/\\\\]}")
+        header_filter="${header_filter//\//[/\\\\]}"
+        exclude_filter="${exclude_filter//\//[/\\\\]}"
+        # Clang-tidy can report diagnostics in dependency headers when their notes reach edi code.
+        # Check these warnings against their primary locations after the run.
+        warnings_as_errors+=',-clang-analyzer-cplusplus.NewDelete,-clang-analyzer-optin.core.EnumCastOutOfRange'
+    fi
     log="$out/clang-tidy-$call.log"
-    run-clang-tidy -quiet -p "$tree" -j "${EDI_TIDY_JOBS:-4}" -header-filter="$own" -exclude-header-filter="$skip" \
-        -warnings-as-errors='*' -extra-arg=-Wno-unknown-warning-option "${patterns[@]}" 2>&1 | tee "$log" || s=$?
+    "${tidy_runner[@]}" -quiet -p "$tree" -j "${EDI_TIDY_JOBS:-4}" \
+        -header-filter="$header_filter" -exclude-header-filter="$exclude_filter" \
+        -warnings-as-errors="$warnings_as_errors" -extra-arg=-Wno-unknown-warning-option "${patterns[@]}" 2>&1 | tee "$log" || s=$?
     static_checks processed "$root" clang-tidy "$call" "$tree" "$log" >>"$report" || return 1
+    if [ "${RUNNER_OS:-}" = Windows ] && [ "$s" -eq 0 ]; then
+        static_checks tidy-warnings "$root" "$log" || return 1
+    fi
     return "$s"
 }
 # Each file once: the bindings from the core's tree, everything else from the app's.
-tidy app build/app "^$root/(?!(${deferred:-^})$)(core/src|cli|app|assistant/native)/.*\.cpp$" || status=$?
+tidy app "$app_tree" "^$root/(?!(${deferred:-^})$)(core/src|cli|app|assistant/native)/.*\.cpp$" || status=$?
 tidy bindings build/ci "^$root/lib/src/.*\.cpp$" || status=$?
 if [ "$mode" = list ]; then
     cat "$report"
@@ -75,7 +101,7 @@ else
     echo "cpp-tidy: $(grep -c '^clang-tidy ' "$report" || true) compile commands of the files it ran, in $report"
 fi
 if [ "$mode" = capture ]; then
-    for tree in build/app build/ci; do
+    for tree in "$app_tree" build/ci; do
         mkdir -p "$out/databases/$tree"
         cp "$tree/compile_commands.json" "$out/databases/$tree/"
     done

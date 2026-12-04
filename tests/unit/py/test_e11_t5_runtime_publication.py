@@ -25,6 +25,9 @@ TARGETS = {'Linux': 'x86_64-unknown-linux-musl', 'Darwin': 'aarch64-apple-darwin
 EXE = '.exe' if os.name == 'nt' else ''
 ENTRYPOINT = 'bin/codex-app-server' + EXE
 CODE_HOST = 'bin/codex-code-mode-host' + EXE
+EXEC_SERVER = 'bin/codex-exec-server' + EXE
+OFFICIAL_VERSION = '0.172.0'
+DEDICATED_VERSION = '0.162.1'
 REQUIRED = (
     ENTRYPOINT,
     CODE_HOST,
@@ -35,7 +38,7 @@ REQUIRED = (
             'codex-resources/codex-windows-sandbox-setup.exe',
         )
         if os.name == 'nt'
-        else ('codex-resources/zsh/bin/zsh',)
+        else ()
     ),
 )
 
@@ -137,7 +140,15 @@ class RuntimeFixture:
         self.project = root / 'project'
         self.build = root / 'build'
         self.prefix = root / 'installed-prefix'
-        self.package = self.prefix / 'share/edi/assistant/runtime/0.162.1'
+        self.version = DEDICATED_VERSION if dedicated else OFFICIAL_VERSION
+        self.package = self.prefix / 'share/edi/assistant/runtime' / self.version
+        self.required = list(REQUIRED)
+        if system == 'Linux':
+            self.required.append('codex-resources/bwrap')
+        if not dedicated:
+            self.required.append(EXEC_SERVER)
+        elif os.name != 'nt':
+            self.required.append('codex-resources/zsh/bin/zsh')
         self.payload = self.package / 'payload'
         self.manifest = self.package / 'input.json'
         self.module = Path(
@@ -149,7 +160,7 @@ class RuntimeFixture:
             'are not a passing or skipped reuse witness'
         )
         self.project.mkdir(parents=True)
-        for name in (*REQUIRED, *(['codex-resources/bwrap'] if system == 'Linux' else [])):
+        for name in self.required:
             path = self.payload / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(
@@ -158,7 +169,7 @@ class RuntimeFixture:
             path.chmod(0o755)
         metadata = {
             'layoutVersion': 1,
-            'version': '0.162.1',
+            'version': self.version,
             'target': self.target,
             'variant': 'codex-app-server',
             'entrypoint': ENTRYPOINT,
@@ -177,6 +188,7 @@ class RuntimeFixture:
             )
             self.legal = self.project / 'data/assistant/runtime'
         else:
+            metadata['execServer'] = EXEC_SERVER
             self.legal = self.payload / 'edi-licenses'
         self.legal.mkdir(parents=True)
         (self.legal / 'LICENSE').write_bytes(b'Independent original legal-closure fixture.\n')
@@ -219,7 +231,7 @@ file(WRITE "${CMAKE_BINARY_DIR}/accepted" "original function returned")
             if self.dedicated
             else 'edi.assistant.runtime-package/1',
             'root': str(self.payload) if self.dedicated else 'payload',
-            'version': '0.162.1',
+            'version': self.version,
             'target': self.target,
             'archive_sha256': self.archive,
             'dedicated': self.dedicated,
@@ -488,7 +500,7 @@ def check_real_runtime_configure_reuses_verified_publication_without_stage_copy(
     assert actual == expected, (
         'The complete original source/resource/legal closure survives publication exactly'
     )
-    for name in REQUIRED:
+    for name in fixture.required:
         assert stat.S_IMODE((published / name).stat().st_mode) == stat.S_IMODE(
             (fixture.payload / name).stat().st_mode
         ), (

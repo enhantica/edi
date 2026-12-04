@@ -47,7 +47,21 @@ Create or select an experiment first. Open **Load ▾** and choose **From file�
 | Constant wavelength | 2θ in degrees |
 | Time of flight | Time in microseconds |
 
-Check the import message for skipped or adjusted rows. After loading, the measured points define the range and the experiment type is fixed. Instrument, profile, background and exclusions are retained. Use the same **Load ▾ → Measured data → From file…** route to replace the data; **Undo** restores the preceding state.
+Once the file is read, one popup asks only what the file cannot say and offers the automatic starting steps. A
+constant-wavelength experiment that still has the starting wavelength is asked for it, and a time-of-flight experiment
+for its d-to-TOF conversion (DIFC); an experiment that already has the value is not asked. Three check boxes follow,
+each checked: **Automatic excluded regions** lists the low-angle direct-beam region found in a constant-wavelength
+powder pattern as an editable suggestion, **Automatic background** sets the background to automatic estimation and
+estimates it from the data outside the excluded regions, and **Automatic scale** brings the calculated pattern to the
+data's level. A checked step computes its result for the new data in place of what the experiment had for earlier data;
+unchecking it keeps the existing values. **OK** loads the data and applies the checked steps as one
+step, so **Undo** restores the experiment as it was; **Cancel** loads nothing. The popup can be skipped for loads that
+ask no value with **Preferences → Projects → Loading measured data: Apply the defaults**.
+
+Check the import message for skipped or adjusted rows and for what the automatic steps did. After loading, the measured
+points define the range and the experiment type is fixed. Instrument, profile, background and exclusions are retained
+unless a checked step replaced them. Use the same **Load ▾ → Measured data → From file…** route to replace the data;
+**Undo** restores the preceding state.
 
 <!-- gui-guide:load-a-powder-pattern -->
 <div class="gui-viewer" markdown="1">

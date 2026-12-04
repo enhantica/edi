@@ -41,11 +41,13 @@
 #include "edi/online_fetch.hpp"
 #include "edi/online_index.hpp"
 #include "edi/background_estimate.hpp"
+#include "edi/data_load.hpp"
 #include "edi/categories.hpp"
 #include "edi/display.hpp"
 #include "edi/edit.hpp"
 #include "edi/edits.hpp"
 #include "edi/fittability.hpp"
+#include "edi/fit_sequence.hpp"
 #include "edi/io.hpp"
 #include "edi/magnetic_cell.hpp"
 #include "edi/model.hpp"
@@ -429,6 +431,22 @@ static void refuse_estimated(const edi::detail::RowLink* link) {
     }
 }
 
+// The calibration items' one check (edi::calibration_refusals, edi ADR-0126) for a write of `value` (nullopt clears)
+// into `field` of `experiment`; a field that is no calibration item passes.
+static void check_calibration_write(const edi::ExperimentBase* experiment, const void* field,
+                                    std::optional<double> value) {
+    if (experiment == nullptr) return;
+    const std::string item = edi::calibration_item(*experiment, field);
+    if (item.empty()) return;
+    if (const auto refusals = edi::calibration_refusals(*experiment, {{item, value}}); !refusals.empty())
+        throw std::invalid_argument(refusals.front().second);
+}
+static std::optional<double> incoming_value(const std::optional<ParameterOrNumber>& incoming) {
+    if (!incoming) return std::nullopt;
+    if (const edi::Parameter* parameter = std::get_if<edi::Parameter>(&*incoming)) return parameter->value.get();
+    return std::get<double>(*incoming);
+}
+
 static void assign_parameter_slot(edi::Parameter& field, const ParameterOrNumber& incoming,
                                   const char* name) {
     if (const edi::Parameter* parameter = std::get_if<edi::Parameter>(&incoming)) {
@@ -441,6 +459,7 @@ static void assign_parameter_slot(edi::Parameter& field, const ParameterOrNumber
     const double value = std::get<double>(incoming);
     check_range(field.spec, value, name);
     field.value = value;
+    field.placeholder = false;  // supplied: somebody set it, whatever the value
 }
 
 // The optional twin: None disengages (unchanged); a number on an ENGAGED field updates its value
@@ -463,6 +482,7 @@ static void assign_optional_parameter_slot(edi::OptionalParameter& field,
     check_range(&spec, value, name);
     if (field) {
         field->value = value;
+        field->placeholder = false;  // supplied, as above
     } else {
         edi::Parameter engaged(value);
         engaged.spec = &spec;
@@ -560,6 +580,8 @@ static void def_view_parameter_field(nb::class_<View, Extra...>& cls, const char
         },
         [member, name](View& self, const ParameterOrNumber& incoming) {
             refuse_detached(self.storage().row.detached(), name);
+            if constexpr (std::is_base_of_v<edi::views::InstrumentNode, View>)
+                check_calibration_write(self.experiment, &(self.storage().*member), incoming_value(incoming));
             assign_parameter_slot(self.storage().*member, incoming, name);
         },
         nb::rv_policy::reference_internal);
@@ -582,6 +604,8 @@ static void def_view_optional_parameter_field(nb::class_<View, Extra...>& cls, c
         },
         [member, &spec, name](View& self, std::optional<ParameterOrNumber> incoming) {
             refuse_detached(self.storage().row.detached(), name);
+            if constexpr (std::is_base_of_v<edi::views::InstrumentNode, View>)
+                check_calibration_write(self.experiment, &(self.storage().*member), incoming_value(incoming));
             assign_optional_parameter_slot(self.storage().*member, std::move(incoming), spec,
                                            name);
         },
@@ -2821,8 +2845,21 @@ NB_MODULE(_edi, m) {
                 refuse_detached(p);
                 refuse_estimated(p.category.get());
                 check_range(p.spec, value, p.spec ? p.spec->name : "value");
+                // The calibration items' one check (edi ADR-0126), for this parameter and every member of its shared
+                // group that the value is forwarded to, before anything is written; outside a project, against the
+                // experiment the handle came from.
+                edi::Project* owner = project_of(p);
+                edi::ValueWrites writes;
+                if (owner != nullptr) {
+                    for (const edi::Parameter* member : edi::shared_group(*owner, p)) writes.emplace_back(member, value);
+                } else {
+                    writes.emplace_back(&p, value);
+                }
+                if (const std::string refusal = edi::value_write_refusal(owner, writes); !refusal.empty())
+                    throw std::invalid_argument(refusal);
                 const double before = p.value.get();
                 p.value = value;
+                p.placeholder = false;
                 try {
                     check_cell_metric_of(p);
                 } catch (...) {
@@ -2831,9 +2868,11 @@ NB_MODULE(_edi, m) {
                 }
                 complete_tensors_of(p.category.get());
                 // ADR-0116: a shared group has one value.
-                if (edi::Project* owner = project_of(p); owner != nullptr) {
+                if (owner != nullptr) {
                     for (edi::Parameter* member : edi::shared_group(*owner, p)) {
-                        if (member != &p) member->value = value;
+                        if (member == &p) continue;
+                        member->value = value;
+                        member->placeholder = false;  // supplied, as the addressed one
                     }
                 }
             })
@@ -3230,23 +3269,25 @@ NB_MODULE(_edi, m) {
             nb::rv_policy::reference_internal)
         .def_prop_ro(
             "space_group_symop",
+            // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks): the view owns the shared snapshot.
             [](edi::Structure& self) { return SymopView{{&self, stored_geometry(self)}}; },
             nb::keep_alive<0, 1>())
         .def_prop_ro(
             "expanded_atom_sites",
             [](edi::Structure& self) {
                 return ExpandedAtomSitesView{{&self, stored_geometry(self)}};
-            },
+            },  // NOLINT(clang-analyzer-cplusplus.NewDeleteLeaks): the view owns the shared snapshot.
             nb::keep_alive<0, 1>())
         .def_prop_ro(
             "geom_bond",
+            // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks): the view owns the shared snapshot.
             [](edi::Structure& self) { return GeomBondView{{&self, stored_geometry(self)}}; },
             nb::keep_alive<0, 1>())
         .def_prop_ro(
             "expanded_atom_site_moment",
             [](edi::Structure& self) {
                 return ExpandedAtomSiteMomentsView{{&self, stored_geometry(self)}};
-            },
+            },  // NOLINT(clang-analyzer-cplusplus.NewDeleteLeaks): the view owns the shared snapshot.
             nb::keep_alive<0, 1>())
         // The magnetic description besides the moments (edi ADR-0078), read as written: the
         // group's names, the signed operations and centring vectors, the parent group, the
@@ -3365,7 +3406,7 @@ NB_MODULE(_edi, m) {
             "atom_sites_cartn_transform",
             [](edi::Structure& self) {
                 return CartnTransformView{{&self, stored_geometry(self)}};
-            },
+            },  // NOLINT(clang-analyzer-cplusplus.NewDeleteLeaks): the view owns the shared snapshot.
             nb::keep_alive<0, 1>())
         .def(
             "geometry",
@@ -4302,6 +4343,38 @@ NB_MODULE(_edi, m) {
             }
             return nb::tuple(ids);
         })
+        // The regions crysta detects in a measured powder pattern (edi ADR-0126 §4): a
+        // constant-wavelength pattern's direct beam, a time-of-flight pattern's unreliable ends, as (start, end)
+        // rows; excluded_regions.auto_detect() writes them.
+        .def("_detected_regions", [](const edi::ExperimentBase& self) {
+            nb::list out;
+            for (const edi::DetectedRegion& found : edi::detect_excluded_regions(self))
+                out.append(nb::make_tuple(found.start, found.end));
+            return nb::tuple(out);
+        })
+        .def(
+            "essential_values",
+            [](const edi::ExperimentBase& self) {
+                nb::list out;
+                for (const edi::EssentialValue& value : edi::essential_values(self)) {
+                    nb::dict row;
+                    row["item"] = value.item;
+                    row["label"] = value.label;
+                    row["unit"] = value.unit;
+                    row["value"] = value.value;
+                    row["known"] = value.known;
+                    row["present"] = value.present;
+                    row["optional"] = value.optional;
+                    out.append(row);
+                }
+                return nb::tuple(out);
+            },
+            "The values this experiment's type needs that a measured-data file cannot supply (edi ADR-0126): the "
+            "wavelength of constant-wavelength data (with the second line and its ratio for X-ray powder data), the "
+            "d-to-TOF conversion of time-of-flight powder data (offset, linear DIFC, quadratic DIFA); each a dict of "
+            "item, label, unit, value, known (set by the user, a file or a project, so not the start value a new "
+            "experiment is built with; a value asked with another is known with it), present (the experiment holds "
+            "a value) and optional (may stay empty). The app's load popup asks the ones not known.")
         // A single crystal's reflections left out of the fit by their indices, as (h, k, l) rows; under a
         // merge mode the indices name their equivalents too. Assigning a list of rows replaces them all.
         .def_prop_rw(
@@ -5973,6 +6046,40 @@ NB_MODULE(_edi, m) {
             "hand-assembled experiment (impossible for a fit-ready load). `should_cancel` is polled between iterations; true, or a "
             "KeyboardInterrupt raised in any callback, stops the fit cleanly with a CANCELLED "
             "result.")
+        .def(
+            "fit_sequence",
+            [](edi::Project& self, const std::optional<nb::dict>& scope, const std::optional<nb::dict>& givens,
+               const std::optional<nb::callable>& on_iteration, const std::optional<nb::callable>& should_cancel) {
+                const auto json = nb::module_::import_("json");
+                const auto text = [&](const std::optional<nb::dict>& value) {
+                    return value ? nb::cast<std::string>(json.attr("dumps")(*value)) : std::string();
+                };
+                const auto options = edi::fit_sequence_options(text(scope), text(givens));
+                std::shared_ptr<nb::callable> it_anchor = make_callback_anchor(on_iteration);
+                std::shared_ptr<nb::callable> cn_anchor = make_callback_anchor(should_cancel);
+                auto cancel = std::make_shared<CancelState>();
+                edi::FitSequenceCallbacks callbacks;
+                callbacks.on_iteration = iteration_trampoline(it_anchor, cancel);
+                callbacks.should_cancel = cancel_trampoline(cn_anchor, cancel);
+                edi::FitSequenceReport report;
+                {
+                    nb::gil_scoped_release release;
+                    report = edi::run_fit_sequence(self, options, callbacks);
+                }
+                nb::object result = json.attr("loads")(edi::fit_sequence_report_json(report));
+                result["table"] = edi::fit_sequence_report_text(report);
+                return result;
+            },
+            "scope"_a = nb::none(), "givens"_a = nb::none(), "on_iteration"_a = nb::none(),
+            "should_cancel"_a = nb::none(),
+            "Runs edi's standard fitting sequence (ADR-0124), the one the assistant runs: fixed stages for the "
+            "project's experiment type, each adding a group of parameters; an absolute correlation above 0.99 undoes the stage "
+            "and refits a smaller set once; physical checks; a hand-back when it cannot go on. `scope` is "
+            "{'experiments': [...]}; `givens` is {'fixed': [...], 'subset': [...], 'anchors': [...], "
+            "'keep_distinct_adp': bool}, parameter paths as fit results name them. Returns the report as a dict, "
+            "with its plain-text table under 'table'. A completed sequence or a hand-back leaves the last accepted "
+            "state on the project; a cancellation or a refusal leaves it unchanged. Raises ValueError for an unknown "
+            "scope member or given.")
         .def(
             "fit_sequential",
             [](edi::Project& self, const std::optional<nb::callable>& on_iteration,

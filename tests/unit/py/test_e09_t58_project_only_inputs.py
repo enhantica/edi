@@ -226,6 +226,9 @@ def _assert_model_operation_overloads(classifications: dict[str, str]) -> None:
                 # The product facade alone may choose report emission; no numerical
                 # model option is accepted again at this call boundary.
                 unexpected -= {'verbosity'}
+            if route == 'Project.fit_sequence':
+                # The standard fit selects datasets and directions from its bound project.
+                unexpected -= {'scope', 'givens'}
             assert not unexpected, (
                 f'{route} must read model state from its bound project; public overload '
                 f'{overload!r} re-accepts {sorted(unexpected)!r}'
@@ -334,6 +337,20 @@ def test_survey_is_complete_and_model_state_cannot_reenter_signatures() -> None:
     )
     _assert_model_operation_overloads(classifications)
     _assert_packet_module_routes()
+    # ADR-0122 exposes model operations at module level. These arguments
+    # select candidates in the Project or address a previously read graph.
+    for route, arguments in {
+        'add_magnetic_candidates': {'project', 'parent', 'graph', 'nodes', 'start_moments'},
+        'magnetic_candidate_graph': {'project', 'parent', 'k', 'sites', 'with_zero_moment_groups'},
+        'magnetic_candidate_moments': {'graph', 'node'},
+        'magnetic_k_search': {'project', 'experiment', 'parent', 'indices'},
+        'magnetic_mark_candidates': {'project', 'experiment', 'parent'},
+        'magnetic_unexplained_peaks': {'project', 'experiment', 'parent'},
+    }.items():
+        signature = _signatures(getattr(LIB, route))
+        assert signature and all(
+            _overload_parameters(overload) == arguments for overload in signature.splitlines()
+        ), f'{route} exposes only the reviewed project and graph selectors'
 
 
 def test_declared_grid_is_the_grid_that_is_calculated(tmp_path: Path) -> None:

@@ -142,8 +142,8 @@ def test_source_sweep_catches_a_new_consumer_bypassing_resolution():
     # Independent positive control plus a future-reader escape: the sweep must
     # discover a newly added fetching job, not only today's named consumers.
     producer = {
-        'outputs': {'sha': '${{ steps.resolve.outputs.sha }}'},
-        'steps': [{'run': 'resolve-crysta-source'}],
+        'outputs': {'sha': '${{ steps.crysta-source.outputs.sha }}'},
+        'steps': [{'id': 'crysta-source', 'run': 'resolve-crysta-source'}],
     }
     consumer = {
         'needs': ['source'],
