@@ -355,18 +355,31 @@ def vendor_runtime(stage: Path, path: Path) -> bool:
     return any(relative == root or relative.startswith(root + '/') for root in VENDOR_RUNTIMES)
 
 
-def release_executables(stage: Path) -> list[Path]:
-    """The programs a release signs outside the macOS app bundle (edi ADR-0091).
+def is_windows_image(path: Path) -> bool:
+    """Check the PE header without loading any of the staged code."""
+    with path.open('rb') as stream:
+        header = stream.read(64)
+        if len(header) != 64 or header[:2] != b'MZ':
+            return False
+        stream.seek(struct.unpack_from('<I', header, 60)[0])
+        return stream.read(4) == b'PE\0\0'
 
-    Windows: every .exe in the stage (the app, the assistant guard and the Codex runtime's
-    helpers). macOS: every Mach-O file of the Codex runtime, which lives beside the app.
+
+def release_executables(stage: Path) -> list[Path]:
+    """The executable images covered by release signing outside the macOS app bundle.
+
+    Windows: staged PE images, including DLLs and plugins. macOS: the Codex runtime's Mach-O
+    files, which live beside the app.
     Claude's and Copilot's binaries are left out.
     """
     if SYSTEM == 'windows':
         return sorted(
             path
-            for path in stage.rglob('*.exe')
-            if path.is_file() and not vendor_runtime(stage, path)
+            for path in stage.rglob('*')
+            if not path.is_symlink()
+            and path.is_file()
+            and not vendor_runtime(stage, path)
+            and is_windows_image(path)
         )
     if SYSTEM != 'macos':
         return []
@@ -389,7 +402,14 @@ def sign_release_executables(stage: Path) -> list[Path]:
         raise RuntimeError('Signing found no executables to sign in the stage')
     for path in executables:
         if SYSTEM == 'windows':
-            sign_windows(path)
+            # Keep signatures on libraries such as the Microsoft compiler runtime (ADR-0091).
+            if (
+                path.suffix.lower() == '.exe'
+                or subprocess.run(
+                    [signtool(), 'verify', '/pa', '/q', '/tw', path], check=False
+                ).returncode
+            ):
+                sign_windows(path)
         else:
             run(['codesign', '--force', *macos_signing_args(), path])
             run(['codesign', '--verify', '--strict', '--verbose=2', path])
