@@ -228,8 +228,23 @@ jobs:
       # The same checks as `pixi run lint` and the pre-push hook (tools/ci/lint.sh).
       - name: Ruff lint + format, entity-path convention
         run: bash tools/ci/lint.sh style
-      - name: Static policy checks (weakref, tutorial exclusions, generated regions)
+      # The icon copies are compared with motif's build at the pinned commit (ADR-0127), read with the same app
+      # key as crysta. A fork's pull request has no key and compares with the pin's hashes only.
+      - name: Mint a motif read token
+        id: motif
+        if: ${{ !cancelled() && github.event.pull_request.head.repo.fork != true }}
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ vars.ENHANTICA_APP_ID }}
+          private-key: ${{ secrets.CRYSTA_READ_KEY }}
+          owner: enhantica
+          repositories: motif
+          permission-contents: read
+      - name: Static policy checks (weakref, tutorial exclusions, generated regions, motif icons)
         if: ${{ !cancelled() }}
+        env:
+          MOTIF_TOKEN: ${{ steps.motif.outputs.token }}
+          MOTIF_OFFLINE: ${{ github.event.pull_request.head.repo.fork == true && '1' || '' }}
         run: bash tools/ci/lint.sh policy
       # The installer workflow's offline release and installer checks, here too so a pull request cannot merge with
       # them red: installers.yml runs only on main and when dispatched.

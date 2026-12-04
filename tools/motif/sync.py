@@ -3,15 +3,18 @@
 """Copy the icon set built in enhantica/motif into edi, or check the copies (ADR-0127).
 
   sync.py [<40-hex motif commit>]   copy that commit's build (default: the pinned one) and pin it
-  sync.py --check                   do edi's copies match the pin?
-  sync.py --check --against-motif   ...and does the pin match motif's build at that commit?
+  sync.py --check                   do edi's copies equal motif's build at the pinned commit?
+  sync.py --check --offline         do they match the pin's hashes? (a fork's pull request
+                                    cannot read motif; never the whole proof)
 
 The pin is tools/motif/pin.json: the motif commit and the SHA-256 of every file taken from it.
-motif is read from MOTIF_REPO (a URL or a local clone), by default its GitHub repository.
+motif is read from MOTIF_REPO (a URL or a local clone), by default its GitHub repository, with the
+token in MOTIF_TOKEN when one is set (CI) or the caller's own git credentials.
 """
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import os
@@ -87,8 +90,12 @@ def motif(commit: str) -> dict[str, bytes]:
     """Fetch one motif commit into a cache outside the tree and read its build."""
     if not CACHE.exists():
         subprocess.run(['git', 'init', '-q', '--bare', str(CACHE)], check=True)
+    auth = []
+    if os.environ.get('MOTIF_TOKEN'):
+        basic = base64.b64encode(f'x-access-token:{os.environ["MOTIF_TOKEN"]}'.encode()).decode()
+        auth = ['-c', f'http.extraheader=AUTHORIZATION: basic {basic}']
     fetched = subprocess.run(
-        ['git', '-C', str(CACHE), 'fetch', '-q', '--depth', '1', REPOSITORY, commit],
+        ['git', '-C', str(CACHE), *auth, 'fetch', '-q', '--depth', '1', REPOSITORY, commit],
         capture_output=True,
         check=False,
     )
@@ -104,44 +111,70 @@ def motif(commit: str) -> dict[str, bytes]:
         if shown.returncode:
             raise RefusedError(f'motif {commit} has no {source}')
         build[source] = shown.stdout
+    block = build['dist/report-icons.js'].decode()
+    if (
+        not block.startswith(BEGIN)
+        or not block.endswith(END)
+        or block.count(BEGIN) + block.count(END) != 2
+    ):
+        raise RefusedError(f'motif {commit}: dist/report-icons.js is not one marked block')
     return build
 
 
-def check(*, against_motif: bool) -> None:
+def check(*, offline: bool) -> None:
     pin = read_pin()
-    stale = [FILES[s] for s, h in sorted(pin['files'].items()) if digest(local(s)) != h]
-    if stale:
-        raise RefusedError('differs from the pinned motif build: ' + ', '.join(stale))
     left = [s for s in SOURCES if (ROOT / s).exists()]
     if left:
         raise RefusedError('icon sources belong in motif, not edi: ' + ', '.join(left))
-    if against_motif:
-        build = motif(pin['commit'])
-        wrong = [s for s in FILES if digest(build[s]) != pin['files'][s]]
-        if wrong:
-            raise RefusedError(f'pin does not match motif {pin["commit"]}: ' + ', '.join(wrong))
-    print(f'motif icons match {pin["commit"][:12]}' + (' and its build' if against_motif else ''))
+    stale = [FILES[s] for s, h in sorted(pin['files'].items()) if digest(local(s)) != h]
+    if stale:
+        raise RefusedError('differs from the pin: ' + ', '.join(stale))
+    if offline:
+        print(f'motif icons match the pin {pin["commit"][:12]} (motif itself not read)')
+        return
+    # The pin's hashes are edi's own file; only motif's build proves what the copies should be.
+    build = motif(pin['commit'])
+    wrong = [
+        FILES[s] for s in FILES if local(s) != build[s] or digest(build[s]) != pin['files'][s]
+    ]
+    if wrong:
+        raise RefusedError(f'differs from motif {pin["commit"][:12]}: ' + ', '.join(wrong))
+    print(f'motif icons equal motif {pin["commit"][:12]}')
 
 
 def sync(commit: str) -> None:
+    """Replace every copy and the pin, or none: all is read and checked before a write."""
     build = motif(commit)
+    contents = {}
     for source, data in build.items():
         target = ROOT / FILES[source]
+        contents[target] = data
         if source == 'dist/report-icons.js':
             before, _, after = report_block(target.read_text(encoding='utf-8'))
-            target.write_text(before + data.decode() + after, encoding='utf-8')
-        else:
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(data)
+            contents[target] = (before + data.decode() + after).encode()
     files = {s: digest(build[s]) for s in sorted(FILES)}
-    PIN.write_text(json.dumps({'commit': commit, 'files': files}, indent=2) + '\n')
+    contents[PIN] = (json.dumps({'commit': commit, 'files': files}, indent=2) + '\n').encode()
+    staged = []
+    try:
+        for target, data in contents.items():
+            target.parent.mkdir(parents=True, exist_ok=True)
+            temporary = target.with_name(f'.{target.name}.motif-sync')
+            temporary.write_bytes(data)
+            staged.append((temporary, target))
+    except OSError:
+        for temporary, _ in staged:
+            temporary.unlink(missing_ok=True)
+        raise
+    # The pin goes last: an interrupted run leaves a pin that no longer matches, and lint says so.
+    for temporary, target in staged:
+        temporary.replace(target)
     print(f'synced motif {commit[:12]}')
 
 
 def run(argv: list[str]) -> bool:
     """Do what the arguments ask; False for arguments it does not take."""
-    if argv[:1] == ['--check'] and argv[1:] in ([], ['--against-motif']):
-        check(against_motif=argv[1:] == ['--against-motif'])
+    if argv[:1] == ['--check'] and argv[1:] in ([], ['--offline']):
+        check(offline=argv[1:] == ['--offline'])
     elif not argv:
         sync(read_pin()['commit'])
     elif len(argv) == 1 and re.fullmatch(r'[0-9a-f]{40}', argv[0]):
