@@ -332,6 +332,24 @@ function includeTestBuilds(on) {
     useTestingRepositories(on);
 }
 
+var skippedOlderUpdates = false;
+
+function keepInstalledVersions(updates) {
+    // IFW can offer a lower version when the content checksum changes (ADR-0106).
+    var releaseVersion = /^[1-9]\d\.[1-9]\d*(?:\.[1-9]\d*)?$/;
+    skippedOlderUpdates = false;
+    for (var i = 0; i < updates.length; ++i) {
+        var update = updates[i];
+        var installed = update.value("InstalledVersion");
+        var candidate = update.value("Version");
+        if (releaseVersion.test(installed) && releaseVersion.test(candidate)
+            && installer.versionMatches(candidate, "<" + installed)) {
+            update.setUpdateAvailable(false);
+            skippedOlderUpdates = true;
+        }
+    }
+}
+
 // Store the choice; an installation made as administrator asks for those rights first. False when it could not.
 function storeTestBuilds(on) {
     var channel = on ? "testing" : "stable";
@@ -405,8 +423,10 @@ function Controller() {
     installer.setMessageBoxAutomaticAnswer("TargetDirectoryInUse", QMessageBox.Ok);
     // No Settings button: the system proxy is used by default, and nobody needs to edit repositories here.
     gui.showSettingsButton(false);
-    if (!installer.isInstaller())
+    if (!installer.isInstaller()) {
+        installer.finishUpdaterComponentsReset.connect(keepInstalledVersions);
         includeTestBuilds(testBuildsStored());
+    }
     // The licence was accepted when installing; the maintenance tool does not ask again.
     if (!installer.isInstaller())
         installer.setDefaultPageVisible(QInstaller.LicenseCheck, false);
@@ -1130,6 +1150,8 @@ function writeSummary(page) {
     var adding = summaryRows(false, neededBytes, installer.isUpdater() || changing, first);
     var dropping = removing ? summaryRows(true, 0, false, first)
         : (changing ? summaryRows(true, 0, true, adding === "" ? first : 0, true) : "");
+    if (installer.isUpdater() && skippedOlderUpdates && adding === "" && neededBytes === 0)
+        text = logo() + PARA + "No updates available.</p>";
     if (changing && adding + dropping !== "")
         text += summaryTable(adding + dropping);
     else {
@@ -1574,6 +1596,13 @@ function showRemoval(page, bar, label) {
     }
 }
 
+// Shows the first of the page's forms by that name and hides any other: a restart in the same window adds them again.
+function onlyFirst(page, name) {
+    var forms = gui.findChildren(page, name) || [];
+    for (var i = 1; i < forms.length; ++i)
+        forms[i].visible = false;
+}
+
 // The done page's box one group gap under its sentence (what was done, then what to do next): on macOS a box's frame
 // sits below where its row starts, so the page's spacing (that page's only gap) takes up the difference once shown.
 function settleDone(page) {
@@ -1915,9 +1944,15 @@ function headerWordmark() {
             // Removing loads no component, so there is no form of ours to show.
             if (bar && label && !ours)
                 showRemoval(page, bar, label);
-            if (bar && label && ours && status && !progressHooked) {
+            // "Make more changes" restarts the tool in the same window and its component script runs again: one form
+            // shows (the first, which is the one fed), and the Framework's bar stays hidden however often the page
+            // opens.
+            onlyFirst(page, "ProgressForm");
+            if (bar && label && ours) {
                 bar.visible = false;
                 label.visible = false;
+            }
+            if (bar && label && ours && status && !progressHooked) {
                 if (mark) {
                     mark.textFormat = 1;  // Qt.RichText
                     mark.text = headerWordmark();
@@ -1937,6 +1972,7 @@ function headerWordmark() {
             // The Maintenance Tool's last page offers to start it again for another change (the Framework's Restart).
             if (!installer.isInstaller())
                 gui.setWizardPageButtonText(QInstaller.InstallationFinished, buttons.CommitButton, "Make more changes");
+            onlyFirst(page, "DoneForm");
             var done = gui.findChild(page, "MessageLabel");
             // Where it really is: the shortcuts made, and the folder when it is not the usual one.
             var shortcut = installer.value("EdiDesktopShortcut") !== "false";

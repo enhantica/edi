@@ -37,13 +37,18 @@ EaComponents.ApplicationWindow {
     // macOS: the red traffic light's left edge, set from C++ (mac_titlebar.mm); the first app bar button lines up
     // with it. The bar keeps its height.
     property real trafficLightsLeft: -1
-    function setUpMergedTitleBar() {
-        if (!mergedTitleBar)
-            return;
-        // Our left and right buttons sit 4 px lower, clear of the system buttons; the page tabs stay.
-        appBar.children[0].anchors.verticalCenterOffset = 4;
-        appBar.children[2].anchors.verticalCenterOffset = 4;
-        if (Qt.platform.os !== "osx")
+    function setUpAppBar() {
+        for (const row of [appBar.children[0], appBar.children[2]]) {
+            row.anchors.verticalCenterOffset = Qt.binding(() => {
+                // In the merged title bar the buttons sit clear of the system buttons.
+                const normal = window.mergedTitleBar ? 4 : 0;
+                if (!tutorialPanel.opened || !tutorialPanel.isWithin(tutorialPanel.placedTarget, row))
+                    return normal;
+                // Bring the button within reach of the arrow while leaving the card below the bar.
+                return Math.max(normal, (appBar.height - row.height) / 2 - tutorialPanel.arrowReach + 1);
+            });
+        }
+        if (!mergedTitleBar || Qt.platform.os !== "osx")
             return;
         const left = appBar.children[0];
         const base = left.anchors.leftMargin;
@@ -890,9 +895,14 @@ EaComponents.ApplicationWindow {
         // project and the page that asked is rebuilt. In the browser, its own chooser.
         function onOpenProjectRequested(zip) {
             const tutorialRun = tutorialPanel.ownsProjectChooser(zip) ? tutorialPanel.run : -1;
+            const browserGuard = WebFiles.available ? tutorialPanel.browserChooserGuard(zip) : null;
             const choose = () => {
                 if (WebFiles.available) {
-                    Session.openWebProject(zip ? "file" : "folder");
+                    const kind = zip ? "file" : "folder";
+                    if (browserGuard !== null)
+                        Session.openWebProject(kind, browserGuard);
+                    else
+                        Session.openWebProject(kind);
                 } else {
                     const dialog = zip ? openZipDialog : openFolderDialog;
                     dialog.tutorialRun = tutorialRun;
@@ -1066,7 +1076,8 @@ EaComponents.ApplicationWindow {
         }
         onAccepted: {
             Session.setNextSaveData(linkedData ? dataChoice : "");
-            ApplicationInfo.acceptProjectSaveChoice();
+            const request = WebFiles.available ? tutorialPanel.browserSaveRequest() : null;
+            ApplicationInfo.acceptProjectSaveChoice(request?.ownsSave, request?.downloadName ?? "");
         }
         // The format and copy chosen from Get started's Save menu: the same save as this dialog's OK, without asking
         // again. Linked measured data follows Data on save's preset.
@@ -1158,7 +1169,8 @@ EaComponents.ApplicationWindow {
     // project read replaces the current one on the next turn.
     function openChosenProject(location, tutorialRun, zip) {
         if (tutorialRun < 0 || (tutorialPanel.run === tutorialRun && tutorialPanel.ownsProjectChooser(zip)))
-            Session.openProject(location);
+            return Session.openProject(location);
+        return false;
     }
 
     FolderDialog {
@@ -1476,6 +1488,10 @@ EaComponents.ApplicationWindow {
     FitResultsDialog {
         id: fitResults
     }
+    // Loading measured data: the values the file cannot supply and the automatic starting steps (edi ADR-0126).
+    DataLoadOptionsDialog {
+        id: dataLoadOptions
+    }
     ErrorDialog {
         id: fitError
         objectName: "fit.error"
@@ -1558,7 +1574,7 @@ EaComponents.ApplicationWindow {
     // (Preferences.apply).
     Component.onCompleted: {
         restoreSideBarSteps();
-        setUpMergedTitleBar();
+        setUpAppBar();
         ApplicationInfo.applyColorScheme(EaStyle.Colors.theme);
         ApplicationInfo.windowCompleted();
     }

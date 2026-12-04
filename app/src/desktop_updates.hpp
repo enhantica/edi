@@ -85,8 +85,8 @@ public:
     bool testBuildsWritable() const { return test_builds_writable_; }
     /// Watch the shared choice beside the legacy marker at `path` and read it immediately.
     void setChannelFile(const QString& path);
-    /// Whether the Maintenance Tool this app started is still running: a second start would find its cache locked.
-    bool toolOpen() const { return tool_pid_ != 0; }
+    /// Whether the Maintenance Tool launched for this installation is still running.
+    bool toolOpen() const { return tool_open_; }
     /// Check metadata independently of optional notification preferences; ignore overlapping requests.
     Q_INVOKABLE void checkNow(bool manual = false);
     /// Launch the fixed installed updater; call only after the existing unsaved-work guard succeeds.
@@ -114,8 +114,9 @@ signals:
 private:
     bool refreshChannel();
     void fetchNext();
-    bool startTool(const QStringList& arguments);
-    void watchTool();
+    bool startTool(bool updater);
+    void refreshTool();
+    void setToolOpen(bool open);
     QNetworkAccessManager network_;
     QNetworkReply* pending_reply_ = nullptr;
 #ifndef __EMSCRIPTEN__
@@ -135,7 +136,8 @@ private:
     QString channel_path_;
     bool test_builds_ = false;
     bool test_builds_writable_ = false;
-    qint64 tool_pid_ = 0;
+    QString tool_run_path_;
+    bool tool_open_ = false;
     QTimer* tool_watch_ = nullptr;
 };
 

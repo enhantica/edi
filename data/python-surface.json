@@ -899,6 +899,15 @@
      "reason": "C",
      "verdict": "public"
     },
+    "essential_values": {
+     "need": {
+      "by": "deviation",
+      "ref": "D101",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
     "excluded_reflections": {
      "need": {
       "by": "deviation",
@@ -4128,6 +4137,15 @@
      "reason": "C",
      "verdict": "public"
     },
+    "essential_values": {
+     "need": {
+      "by": "deviation",
+      "ref": "D101",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
     "excluded_reflections": {
      "need": {
       "by": "deviation",
@@ -5171,6 +5189,15 @@
      "need": {
       "by": "deviation",
       "ref": "D101",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "fit_sequence": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
       "verdict": "keep"
      },
      "reason": "C",
@@ -8297,6 +8324,7 @@
     "data",
     "data_range",
     "dataset_weight",
+    "essential_values",
     "excluded_reflections",
     "excluded_region_ids",
     "excluded_regions",
@@ -8877,6 +8905,7 @@
     "data",
     "data_range",
     "dataset_weight",
+    "essential_values",
     "excluded_reflections",
     "excluded_region_ids",
     "excluded_regions",
@@ -9047,6 +9076,7 @@
     "fit_independent",
     "fit_joint",
     "fit_joint_scan",
+    "fit_sequence",
     "fit_sequential",
     "fitting_mode",
     "free_parameters",

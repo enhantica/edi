@@ -36,6 +36,7 @@ if(EDI_APP_ASSISTANT)
         qml/Components/AssistantPlan.qml
         qml/Components/AssistantQuestion.qml
         qml/Components/AssistantTrial.qml
+        qml/Components/AssistantFitReport.qml
         qml/Components/AssistantSkillsDialog.qml
         qml/Components/AssistantConnectionDialog.qml
         qml/Components/AssistantAccountList.qml)
@@ -123,6 +124,7 @@ qt_add_qml_module(edi_app_module
         src/assistant_message_presentation.hpp
         src/assistant_step_folds.hpp
         src/assistant_values.hpp
+        src/data_load_values.hpp
         src/magnetic_values.hpp
         src/assistant_panel_presentation.hpp
         src/assistant_data.hpp
@@ -222,6 +224,7 @@ qt_add_qml_module(edi_app_module
         qml/Components/InfoDialog.qml
         qml/Components/TagChip.qml
         qml/Components/TagRowsWidth.qml
+        qml/Components/DataLoadOptionsDialog.qml
         qml/Components/FeedbackDialog.qml
         qml/Components/EmptyStateLabel.qml
         qml/Components/DataTable.qml
@@ -562,6 +565,8 @@ endif()
 
 qt_add_executable(edi_app main.cpp)
 if(APPLE)
+    target_sources(edi_app_module PRIVATE mac_motion.mm)
+    target_link_libraries(edi_app_module PRIVATE "-framework AppKit")
     target_sources(edi_app PRIVATE mac_titlebar.mm)
     target_link_libraries(edi_app PRIVATE "-framework AppKit")
 endif()
@@ -669,7 +674,8 @@ set_target_properties(edi_app_ui_compare PROPERTIES WIN32_EXECUTABLE FALSE MACOS
 # lane's; a glob keeps the two lanes off one file. Never linked into edi_app.
 file(GLOB EDI_APP_TEST_SUPPORT CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/tests/unit/app/test_*.cpp)
 # The implementation's own support for its visible cases in tests/fixtures/app_cases (`edi_app_tests -input tests/fixtures/app_cases`).
-list(APPEND EDI_APP_TEST_SUPPORT ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_drop_events.cpp)
+list(APPEND EDI_APP_TEST_SUPPORT ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_drop_events.cpp
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_files.cpp)
 # The runner prints the commit it was built from (`<sha>-dirty` when tracked files differed), so the latency
 # bank attributes the frame times it prints to a revision; regenerated on every build, as lib's.
 set(EDI_APP_BUILD_COMMIT_CPP "${CMAKE_BINARY_DIR}/edi_app_build_commit.cpp")
@@ -831,6 +837,7 @@ if(NOT EMSCRIPTEN)
         src/assistant_runtime_session.hpp src/claude_session.hpp src/claude_session.cpp
         src/assistant_tool_server.hpp src/assistant_tool_server.cpp
         src/assistant_native_tools.hpp src/assistant_native_tools.cpp
+        src/research_transport.hpp src/research_transport.cpp
         src/assistant_native_create.hpp src/assistant_native_create.cpp)
     target_sources(edi_app_module PRIVATE src/copilot_session.hpp src/copilot_session.cpp)
     file(GLOB_RECURSE EDI_RUNTIME_SKILL_FILES CONFIGURE_DEPENDS
@@ -918,6 +925,12 @@ if(TARGET edi_assistant_native AND EDI_APP_ASSISTANT AND NOT EMSCRIPTEN)
                                                          edi_assistant_native Qt6::Svg)
     add_dependencies(edi_app_assistant_demo edi_app_build_commit)
     set_target_properties(edi_app_assistant_demo PROPERTIES WIN32_EXECUTABLE FALSE MACOSX_BUNDLE FALSE)
+    # One run of the assistant example matrix with a real, signed-in provider (tools/assistant_matrix.py).
+    qt_add_executable(edi_app_assistant_matrix EXCLUDE_FROM_ALL tools/assistant_matrix.cpp "${EDI_APP_BUILD_COMMIT_CPP}")
+    target_link_libraries(edi_app_assistant_matrix PRIVATE edi_app_module edi_app_moduleplugin ${EDI_GUI_BASE_TARGETS}
+                                                           edi_assistant_native Qt6::Svg)
+    add_dependencies(edi_app_assistant_matrix edi_app_build_commit)
+    set_target_properties(edi_app_assistant_matrix PROPERTIES WIN32_EXECUTABLE FALSE MACOSX_BUNDLE FALSE)
 endif()
 
 if(NOT EMSCRIPTEN)

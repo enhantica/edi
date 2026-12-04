@@ -53,11 +53,18 @@ AppDialog {
     contentWidth: Math.max(listArea.width, agreementArea.width)
     // As wide as its tables and an em on each side (D1).
     leftPadding: EaStyle.Sizes.fontPixelSize
-    rightPadding: EaStyle.Sizes.fontPixelSize
+    rightPadding: tutorialTrailingContentAtEdge ? EaStyle.Sizes.fontPixelSize / 2 : EaStyle.Sizes.fontPixelSize
     // From the content alone. The base also takes the title's and the buttons' widths, which follow the dialog's own
     // width, so a content width that changes as results arrive was a binding loop. Both are narrower than the tables.
     implicitWidth: contentWidth + leftPadding + rightPadding
     contentHeight: agreementArea.y + agreementArea.height
+
+    function makeTutorialSpace(target: Item, space: real): bool {
+        if (dialog.tutorialTrailingContentAtEdge || !target?.objectName.startsWith("fit.results.value."))
+            return false;
+        dialog.tutorialTrailingContentAtEdge = true;
+        return true;
+    }
 
     // The agreement factors (edi ADR-0045), below the summary: one column per factor, one row per dataset.
     readonly property FitAgreementModel agreement: dialog.results ? dialog.results.agreement : null

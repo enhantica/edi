@@ -1,4 +1,4 @@
-"""Preserve the timing bank and add the completed C18-T5 gate cohort canonically."""
+"""Preserve the timing bank and add the newly measured isotropy tests canonically."""
 
 import argparse
 import re

@@ -45,21 +45,21 @@ ASSISTANT_RUNTIME = Path('libexec/edi/codex')
 ASSISTANT_COMPONENTS = {
     ASSISTANT_COMPONENT: {
         'runtime': ASSISTANT_RUNTIME,
-        'name': 'ChatGPT',
+        'name': 'AI assistant: ChatGPT',
         'description': 'Optional runtime for the ChatGPT assistant in EasyDiffraction.',
         'manifest': 'assistant-payload-manifest.json',
         'priority': '100',
     },
     CLAUDE_COMPONENT: {
         'runtime': Path('libexec/edi/claude'),
-        'name': 'Claude',
+        'name': 'AI assistant: Claude',
         'description': 'Optional runtime for the Claude assistant in EasyDiffraction.',
         'manifest': 'claude-payload-manifest.json',
         'priority': '90',
     },
     COPILOT_COMPONENT: {
         'runtime': Path('libexec/edi/copilot'),
-        'name': 'GitHub Copilot',
+        'name': 'AI assistant: GitHub Copilot',
         'description': 'Optional runtime for the GitHub Copilot assistant in EasyDiffraction.',
         'manifest': 'copilot-payload-manifest.json',
         'priority': '80',
@@ -453,15 +453,17 @@ def write_metadata(  # noqa: PLR0913 - installer transport and its initial chann
             # (InstallerChrome.qss), the logo heading each page's content (Installer.qs).
             'WizardStyle': 'Modern',
             'WizardDefaultWidth': '640',
-            # The tallest page is the install page with an installation already in the folder: the
-            # two-line warning and all four component rows. At 14 px text: the logo 44 and its 32
-            # px step, the warning's two lines and 24, "Install to", 8, the folder 39, 8, the space
-            # line, 24, four check box rows with 8 between, 24, the licence and shortcut rows. Qt's
-            # margins and its buttons add about 100. Windows (Segoe UI, 19 px lines and rows):
-            # 425 + 101 = 526. Linux (DejaVu Sans, 17 px): 405 + 100 = 505, measured. macOS draws
-            # check box rows 24 high, has no shortcut row and larger margins: 419 + 118 = 537,
-            # measured. A few pixels spare on each.
-            'WizardDefaultHeight': {'macos': '540', 'windows': '530'}.get(SYSTEM, '510'),
+            # The tallest page is the install page with an installation already in the folder:
+            # the two-line warning and all six component rows (EasyDiffraction, the Maintenance
+            # Tool, the three assistants and voice input). At 14 px text: the logo 44 and its
+            # 32 px step, the warning's two lines and 24, "Install to", 8, the folder 39, 8, the
+            # space line, 24, six check box rows with 8 between, 24, the licence and shortcut
+            # rows. Qt's margins and its buttons add about 100. Four rows measured 526 on
+            # Windows (Segoe UI, 19 px rows), 505 on Linux (DejaVu Sans, 17 px) and 537 on macOS
+            # (24 px rows, no shortcut row, larger margins); each of the two rows added since
+            # takes its height and a gap. A few pixels spare on each, so the warning never
+            # pushes the space line over the folder.
+            'WizardDefaultHeight': {'macos': '604', 'windows': '584'}.get(SYSTEM, '560'),
             # One centred column, no step list (the owner's three-page design, edi ADR-0071).
             'WizardShowPageList': 'false',
             'ControlScript': 'Installer.qs',
@@ -572,7 +574,7 @@ def write_voice_metadata(meta: Path, version: str) -> None:
         meta / 'package.xml',
         'Package',
         {
-            'DisplayName': 'Voice input for AI assistant',
+            'DisplayName': 'Voice input for AI assistants',
             # The row's tooltip, as every row's; the row itself shows only the name and size.
             'Description': 'Speech recognition on this computer for the AI assistant.',
             'Version': version,

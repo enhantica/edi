@@ -103,7 +103,7 @@ Column {
                 fullValue: String(row.amplitude)
                 uncertainty: row.uncertainty > 0 ? String(row.uncertainty) : ""
                 uid: "iso_magneticmode.value"
-                derivedName: row.irrepRow ? qsTr("total amplitude") : qsTr("amplitude")
+                derivedName: row.irrepRow ? qsTr("total amplitude") : Session.label("iso_magneticmode.value")
                 derivedUnits: "μB"
                 editable: !row.irrepRow
                 editText: String(row.amplitude)

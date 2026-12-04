@@ -112,7 +112,7 @@
         },
         {
           "title": "Check that the fit still stands",
-          "text": "The fit made at the start still stands: the status bar shows reduced χ² 122.19→2.15. So the second estimate subtracts the same fitted peaks the first one ignored.",
+          "text": "The fit made at the start still stands: the status bar shows reduced χ² falling from 122.19 to 2.15. So the second estimate subtracts the same fitted peaks the first one ignored.",
           "page": "experiment",
           "target": "statusBar.fit.values"
         },
@@ -199,7 +199,7 @@
         },
         {
           "title": "Read the background type",
-          "text": "On **Main**, **Background → Type** is set to **Chebyshev**. Keep this choice for the supplied coefficient table.",
+          "text": "On **Main**, **Background › Type** is set to **Chebyshev**. Keep this choice for the supplied coefficient table.",
           "page": "experiment",
           "target": "background.type",
           "tab": "basic"
@@ -283,7 +283,7 @@
         },
         {
           "title": "Check the fitted constant",
-          "text": "The new **Coefficient** for order 0 is about 26,760 counts. The fit adjusted several coefficients, so the background varies with time of flight. Next, open **3.8. Time-of-flight data** in **Home → Tutorials**.",
+          "text": "The new **Coefficient** for order 0 is about 26,760 counts. The fit adjusted several coefficients, so the background varies with time of flight. Next, open **3.8. Time-of-flight data** in **Home › Tutorials**.",
           "page": "experiment",
           "target": "background.coef.0",
           "tab": "basic"

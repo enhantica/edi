@@ -972,6 +972,6 @@ def test_voice_row_sorts_after_the_assistant(tmp_path):
     assert int(voice.findtext('SortingPriority')) < 100, (
         'Voice input sorts below the AI assistant (100)'
     )
-    assert voice.findtext('DisplayName') == 'Voice input for AI assistant', (
+    assert voice.findtext('DisplayName') == 'Voice input for AI assistants', (
         'The row names voice input'
     )

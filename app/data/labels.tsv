@@ -247,6 +247,12 @@ data.intensity_meas	Meas		mountain
 data.intensity_meas_su	s.u.		mountain
 data.time_of_flight	TOF		
 data.two_theta	2θ		
+dataLoad.background	Automatic background		
+dataLoad.background.note	Estimates the background from the new data and keeps it estimated. You can remove, re-estimate or adjust it in the sidebar's Background group.		
+dataLoad.excludedRegions	Automatic excluded regions		
+dataLoad.options	Load measured data		
+dataLoad.scale	Automatic scale		
+dataLoad.scale.note	Matches the calculated peak heights to the data. You can re-estimate or adjust it in the sidebar's Linked structures group.		
 data_calc	Calculated pattern		chart-area
 data_calc.point_id	Point		
 data_range	Calculation range		arrows-alt-h
@@ -280,6 +286,7 @@ evolution_chart.range	Range
 evolution_chart.range=values	Values		
 evolution_chart.range=values_su	Values ± s.u.		
 excludedRegions.append	Append new region		plus-circle
+excludedRegions.estimate	Estimate		magic
 excluded_reflection	Excluded reflections		eraser
 excluded_reflection.id	ID		
 excluded_reflection.index_h	h		
@@ -343,10 +350,10 @@ experiments.create	Create experiment	Create	plus-circle
 experiments.downloadData	Download		
 experiments.duplicate	Duplicate experiment	Duplicate	clone
 experiments.load	Load		upload
-experiments.load.dataFile	File…		file
+experiments.load.dataFile	From file…		file
 experiments.load.dataFolder	Folder as a series…		folder-open
 experiments.load.dataSeries	Several files as a series…		clone
-experiments.load.dataWeb	From the web…		globe
+experiments.load.dataWeb	From web…		globe
 experiments.load.experimentFile	From file…		file
 experiments.load.experimentWeb	From web…		globe
 experiments.locateFile	Locate file…		

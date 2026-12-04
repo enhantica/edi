@@ -195,7 +195,7 @@ steps:
   callouts:
   - title: Find its Report view
     text: The **Report** tab collects the structure, the experiment and the fit into one report. The tour **Getting around**
-      in **Home → Tutorials** shows each page in full.
+      in **Home › Tutorials** shows each page in full.
     page: project
     target: appBar.tab.report
   explain: The report collects the structure, the experiment and the fit. The example is not fitted yet, so the report reads
@@ -279,7 +279,6 @@ steps:
     text: In the file dialog that opens, save the project as a new folder named `lbco_hrpt_copy`. If a `lbco_hrpt_copy` from
       an earlier run is there, save it in another folder or delete the old copy first.
     page: project
-    target: project.saveAs
     tab: basic
     check: saved-as:lbco_hrpt_copy
   - title: Check the new location
@@ -309,7 +308,7 @@ steps:
   - title: End the lesson
     text: 'End the lesson with **Close the tutorial and its project** below: it closes the copy and brings back the project you had open, if any. **Keep working in this project** keeps
       the copy open instead. Either way the **lbco_hrpt_copy** folder stays on disk where you saved it. If **Show** read **Everything**
-      before the lesson, choose it again. Next: lesson **1.2. Your first calculated pattern** in **Home → Tutorials**, where
+      before the lesson, choose it again. Next: lesson **1.2. Your first calculated pattern** in **Home › Tutorials**, where
       the tour **Getting around** shows each page in full.'
   explain: Python and the command line open no project of their own before the lesson, so there is nothing to restore.
 results:

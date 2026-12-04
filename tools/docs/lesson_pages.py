@@ -156,6 +156,10 @@ def check(sections: list[dict], records: dict[str, dict]) -> list[str]:
     )
     for lesson, record in records.items():
         problems.extend(check_record(lesson, record, sections, records))
+    if not problems:
+        import lesson_execution  # noqa: PLC0415 - only validation needs the execution inventory
+
+        problems.extend(lesson_execution.check(records))
     return problems
 
 

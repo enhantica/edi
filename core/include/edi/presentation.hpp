@@ -99,6 +99,9 @@ PatternSource pattern_on_axis(PatternSource on_d, PatternAxis axis);
 // the columns are reversed again, so x still ascends. Without a current d column the pattern stays on its own axis.
 PatternSource capture_pattern(const Project& project, std::size_t experiment_index,
                               PatternAxis axis = PatternAxis::Native);
+// Residual windows over included samples, quiet background and the largest measured peak discrepancies.
+std::string pattern_misfit_json(const PatternSource& source, const std::string& dataset_id,
+                                std::size_t regions, std::size_t peaks, const char* coverage);
 // Whether the d projection of an experiment's pattern reverses its samples (its d falls as its native axis rises): the
 // order capture_pattern takes, so a caller placing native samples on d puts each where the projection does.
 bool d_projection_reversed(const Project& project, std::size_t experiment_index);

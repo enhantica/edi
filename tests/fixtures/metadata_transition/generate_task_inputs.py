@@ -1,5 +1,6 @@
 """Archive the exact committed C18 input edits without replacing older byte oracles."""
 
+import argparse
 import hashlib
 import json
 import subprocess
@@ -10,6 +11,9 @@ ROOT = Path(__file__).resolve().parents[3]
 HERE = Path(__file__).parent
 # f0c571c13 / e49ae39ac: one owner-declared exception, exact scalar replacement.
 YALO3 = 'docs/user/cli/pd-neut-cwl_yalo3-al2o3-spodi/project/analysis/analysis.edi'
+BEER_N2 = 'docs/user/cli/pd-neut-tof_ferrite-austenite-beer_joint/project/experiments/expt_n2.edi'
+BEER_BEFORE = '176a71d2ed30a7fdd98abc3243f9b1393e62fbfe'
+BEER_SOURCE = 'f1f8cd3e86a96e718cfe795c10f4daaf64d05b09'
 DECISIONS = {
     '3f7ec02e4': ('docs/user/cli/*/project/analysis/analysis.edi', 'declared Shift/s.u. start'),
     'b9bdbf9a2': ('docs/user/cli/*/project/experiments/d20.edi', 'declared fixed scan Y'),
@@ -68,14 +72,40 @@ def main():
                 'reason': source_reason,
             }
             content.update(zip(hashes, (before, after), strict=True))
-    with zipfile.ZipFile(HERE / 'task-inputs.zip', 'w', zipfile.ZIP_DEFLATED) as archive:
+    write_archive(rows, content)
+
+
+def write_archive(rows, content, stem='task-inputs'):
+    with zipfile.ZipFile(HERE / f'{stem}.zip', 'w', zipfile.ZIP_DEFLATED) as archive:
         for digest, data in sorted(content.items()):
             info = zipfile.ZipInfo(digest, date_time=(1980, 1, 1, 0, 0, 0))
             info.compress_type = zipfile.ZIP_DEFLATED
             archive.writestr(info, data)
-    (HERE / 'task-inputs.json').write_text(json.dumps({'files': rows}, indent=2) + '\n')
+    (HERE / f'{stem}.json').write_text(json.dumps({'files': rows}, indent=2) + '\n')
     print('Archived exact committed input transitions:', len(rows))
 
 
+def add_beer_observation():
+    before, after = (committed(ref, BEER_N2) for ref in (BEER_BEFORE, BEER_SOURCE))
+    previous = b'2 130000.00 180000.00\n'
+    exclusion = b'3 40221.938961890162 40221.938961890162\n'
+    assert (
+        before.count(previous) == 1 and before.replace(previous, previous + exclusion, 1) == after
+    ), 'The BEER transition adds only the matched observation exclusion'
+    assert (ROOT / BEER_N2).read_bytes() == after, (
+        'The live BEER example must match the complete committed replacement'
+    )
+    old_hash, new_hash = (hashlib.sha256(data).hexdigest() for data in (before, after))
+    row = {
+        'before_sha256': old_hash,
+        'after_sha256': new_hash,
+        'source_commit': BEER_SOURCE,
+        'reason': 'Exclude the original zero-uncertainty BEER observation',
+    }
+    write_archive({BEER_N2: row}, {old_hash: before, new_hash: after}, 'beer-inputs')
+
+
 if __name__ == '__main__':
-    main()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--beer-observation', action='store_true')
+    (add_beer_observation if parser.parse_args().beer_observation else main)()

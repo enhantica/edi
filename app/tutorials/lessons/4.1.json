@@ -72,6 +72,13 @@
           "text": "Click the row named **Tb₂Ti₂O₇ [Fd-3m]** with instrument **HEiDi** to load its reflections into `heidi`.",
           "page": "experiment",
           "target": "onlineLoad.row.0",
+          "check": "load-options:data:sc-neut-cwl_tb2ti2o7-heidi-heidi-data"
+        },
+        {
+          "title": "Load with the proposed options",
+          "text": "When **Load measured data** opens, keep the defaults and click **OK**.",
+          "page": "experiment",
+          "target": "dataLoad.options.ok",
           "check": "web-row:data:sc-neut-cwl_tb2ti2o7-heidi-heidi-data=heidi"
         },
         {
@@ -90,7 +97,7 @@
         },
         {
           "title": "Read the Pattern chart",
-          "text": "Read the y selector in **Pattern**. With **y: F** the points and bars show measured and calculated F. With **y: F²** they show their squares. The lower trace gives the difference. Q (Å⁻¹) is the magnitude of the scattering vector. Lesson 4.2 shows the agreement without the Q axis.",
+          "text": "Read the axes in **Pattern**. The traces show measured and calculated F or F² as named by the y selector, with their difference below. The x selector shows Q, the magnitude of the scattering vector, or sin θ/λ. Both x quantities use Å⁻¹. Lesson 4.2 compares the values without this axis.",
           "page": "experiment",
           "target": "chart.view.main"
         },
@@ -184,13 +191,17 @@
           "tab": "extras"
         },
         {
-          "title": "Find the excluded marks",
-          "text": "In **Reflections**, 1 1 1 and 4 0 0 show an eraser in **Fit**. Lesson 4.2 opens a fresh copy and fits all 220 reflections.",
+          "title": "Check the eraser for 1 1 1",
+          "text": "In **Reflections**, check that **1 1 1** shows an eraser in the **Fit** column.",
           "page": "experiment",
           "target": "singleCrystal.reflections.fitUse:1 1 1",
-          "reads": [
-            "singleCrystal.reflections.fitUse:4 0 0"
-          ],
+          "tab": "extras"
+        },
+        {
+          "title": "Check the eraser for 4 0 0",
+          "text": "In **Reflections**, scroll to **4 0 0** and check for the eraser in **Fit**. Lesson 4.2 opens a fresh copy and fits all 220 reflections.",
+          "page": "experiment",
+          "target": "singleCrystal.reflections.fitUse:4 0 0",
           "tab": "extras"
         }
       ]

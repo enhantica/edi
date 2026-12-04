@@ -226,6 +226,10 @@ steps:
   - wait-online
   - onlineLoad.row.0
   - wait-online
+  - wait-control:dataLoad.options.ok
+  - dataLoad.excludedRegions
+  - dataLoad.background
+  - choose:OK
   python: 'data_path = edi.download_data(''pd-neut-cwl_lbco-hrpt-hrpt-data'', destination=''data'')
 
     project.experiments.add_from_data_path(data_path=data_path, **settings)
@@ -267,6 +271,21 @@ steps:
     text: Click the row named **La₀.₅Ba₀.₅CoO₃ [Pm-3m]** with instrument **HRPT** to load its data into `hrpt`.
     page: experiment
     target: onlineLoad.row.0
+    check: load-options:data:pd-neut-cwl_lbco-hrpt-hrpt-data
+  - title: Leave the regions to this lesson
+    text: '**Load measured data** opens. This lesson excludes regions by hand, so clear **Excluded regions**.'
+    page: experiment
+    target: dataLoad.excludedRegions
+    check: checked:dataLoad.excludedRegions=false
+  - title: Leave the background to this lesson
+    text: The background is placed by hand too, so clear **Automatic background**. Keep **Automatic scale**.
+    page: experiment
+    target: dataLoad.background
+    check: checked:dataLoad.background=false
+  - title: Load the data
+    text: Click **OK** to load the data into `hrpt`.
+    page: experiment
+    target: dataLoad.options.ok
     check: web-row:data:pd-neut-cwl_lbco-hrpt-hrpt-data=hrpt
   explain: In Python this step creates `hrpt`. The data have 3098 points, from 10° to 164.85° in 2θ.
 - id: step-05
@@ -388,7 +407,7 @@ steps:
     target: background.type
     tab: basic
 - id: step-08
-  action: Set the background point at 10° to 160 counts.
+  action: Add a background point at 10° with 160 counts.
   interfaces:
   - app
   - python
@@ -411,20 +430,26 @@ steps:
 
     EOF'
   callouts:
-  - title: Find the first background point
-    text: The data came with one background point, at 10° in 2θ, with an intensity of 158 counts. Its **Position** is already
-      10.
+  - title: Add the first background point
+    text: The background starts empty, as you cleared **Automatic background**. Click **Add point** under **Background**.
+    page: experiment
+    target: background.append
+    tab: basic
+    check: rows:background.append=1
+  - title: Place it at 10°
+    text: Enter `10` under **2θ** for background point 1.
     page: experiment
     target: background.position.0
     tab: basic
+    check: field:background.position.0=10
   - title: Set the 10° point to 160
     text: Enter `160` as the **Intensity** of background point 1, in counts.
     page: experiment
     target: background.intensity.0
     tab: basic
     check: field:background.intensity.0=160
-  explain: In the app the loaded data come with one background point at 10°, with an intensity of 158 counts, and you change
-    its intensity. In Python and on the command line the experiment has no background point, so you create this one.
+  explain: The experiment has no background point yet, so you create this one, in the app, in Python and on the command
+    line alike.
 - id: step-09
   action: Add a background point at 30° with 160 counts.
   interfaces:
@@ -443,7 +468,7 @@ steps:
     check: rows:background.append=2
     tab: basic
   - title: Place it at 30°
-    text: Enter `30` as the **Position** of background point 2, in degrees 2θ. A new point takes the intensity of the one
+    text: Enter `30` under **2θ** for background point 2. A new point takes the intensity of the one
       before, so it is already 160.
     page: experiment
     target: background.position.1
@@ -465,7 +490,7 @@ steps:
     check: rows:background.append=3
     tab: basic
   - title: Place it at 50°
-    text: Enter `50` as the **Position** of background point 3, in degrees 2θ. Its intensity is 160, as before.
+    text: Enter `50` under **2θ** for background point 3. Its intensity is 160 counts, as before.
     page: experiment
     target: background.position.2
     check: field:background.position.2=50
@@ -486,7 +511,7 @@ steps:
     check: rows:background.append=4
     tab: basic
   - title: Place it at 110°
-    text: Enter `110` as the **Position** of background point 4, in degrees 2θ. Its intensity is 160, as before.
+    text: Enter `110` under **2θ** for background point 4. Its intensity is 160 counts, as before.
     page: experiment
     target: background.position.3
     check: field:background.position.3=110
@@ -509,7 +534,7 @@ steps:
     check: rows:background.append=5
     tab: basic
   - title: Place it at 165°
-    text: Enter `165` as the **Position** of background point 5, in degrees 2θ. Its intensity is 160 counts, as before.
+    text: Enter `165` under **2θ** for background point 5. Its intensity is 160 counts, as before.
     page: experiment
     target: background.position.4
     check: field:background.position.4=165
@@ -652,7 +677,7 @@ steps:
   - title: Count the excluded points
     text: 'The **Excluded regions** table holds 0° to 12° and 165° to 180°. The first leaves out the 41 measured points from
       10° to 12°, the grey band at the left edge of the chart: the fit does not use them. The second lies above the last measured
-      point, at 164.85°, and holds none. Next: lesson 3.3, **3.3. Your first fit**, in **Home → Tutorials**.'
+      point, at 164.85°, and holds none. Next: lesson 3.3, **3.3. Your first fit**, in **Home › Tutorials**.'
     page: experiment
     tab: basic
     target: excludedRegions.list

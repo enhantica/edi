@@ -41,6 +41,8 @@ REPOSITORY = 'enhantica/crysta'
 COLLECTION = 'enhantica/edi-data'
 SITE_PINS = 'crysta-commits.json'
 PIN = re.compile(rb'^CRYSTA_COMMIT *= *"([0-9a-f]{40})"', re.MULTILINE)
+CATEGORY_CENSUS = 'data/category-census.json'
+CENSUS_IDENTIFIER = re.compile(rb'"[A-Za-z_][A-Za-z_0-9]*",?')
 
 
 class RefusedError(Exception):
@@ -211,11 +213,17 @@ def members(home: Path, sha: str, files: dict[str, str]) -> set[str]:
 
 def lists(home: Path, pins: set[str], public: list[tuple[Path, str]]) -> Lists:
     """The source of these commits without what edi publishes, and that one's blob ids."""
-    blobs, written, configs, carried = set(), set(), set(), set()
+    blobs, written, configs, censuses, carried = set(), set(), set(), set(), set()
     for sha in pins:
         files = tree(home, sha)
         blobs |= set(files.values())
-        written |= {blob for path, blob in files.items() if source_lists.written(path)}
+        if census := files.get(CATEGORY_CENSUS):
+            censuses.add(census)
+        written |= {
+            blob
+            for path, blob in files.items()
+            if path != CATEGORY_CENSUS and source_lists.written(path)
+        }
         configs |= {
             blob
             for path, blob in files.items()
@@ -224,6 +232,9 @@ def lists(home: Path, pins: set[str], public: list[tuple[Path, str]]) -> Lists:
         carried |= members(home, sha, files)
     lines = set().union(*map(bare, contents(home, written - configs)))
     lines |= set().union(*(bare(data, settings=True) for data in contents(home, configs)))
+    # Qt moc also emits public dictionary names as standalone quoted identifiers.
+    for data in contents(home, censuses):
+        lines.update(line for line in bare(data) if not CENSUS_IDENTIFIER.fullmatch(line))
     known: set[str] = set()
     for where, commit in public:
         shown = set(tree(where, commit).values())

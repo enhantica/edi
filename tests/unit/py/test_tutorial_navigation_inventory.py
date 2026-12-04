@@ -24,10 +24,7 @@ def test_analysis_context_modules_preserve_every_original_native_row_once():
         'Separating shared scientific project setup preserves every original native row '
         'exactly once, including creation and download contexts in their original owner'
     )
-    for module, lesson in (
-        (ncaf, 'pd-neut-tof_ncaf-wish'),
-        (ferrite, 'pd-neut-tof_ferrite-austenite-beer'),
-    ):
+    for module, lesson in zip((ncaf, ferrite), navigation.SHARED_FIELD_LESSONS, strict=True):
         assert module.CASES and all(
             navigation.analysis_field_case(case, lesson) for case in module.CASES
         ), 'Each shared scientific project owns only its declared Analysis field context'

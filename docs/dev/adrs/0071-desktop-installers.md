@@ -335,7 +335,7 @@ description), each with its size on the right, as the
 update summary lists them; then the licence and, on Windows and Linux, the desktop shortcut boxes.
 Every page and list orders the components EasyDiffraction, Maintenance Tool, AI assistant (their
 sorting priorities 200, 150, 100). The optional voice input component (ADR-0107) follows as the last row,
-"Voice input for AI assistant", on the same page and in the same Change components page, unticked, with sorting
+"Voice input for AI assistants", on the same page and in the same Change components page, unticked, with sorting
 priority 70. Every row is built the same way: a box named after its component (`<Row>Box`, `<Row>CheckBox`, its size
 label), whose name and tooltip are the component's own `DisplayName` and `Description` from `package.py`;
 `Installer.qs` lists the rows in their order (`componentRows`), and `assistantscript.qs` lists the optional ones with
@@ -596,7 +596,9 @@ repository options, so the installer transport check can supply a local reposito
 
 **No downgrade.** Unticking only stops reading the testing repository and feed. Previews add a sequence to the
 latest published stable version ([ADR-0106](0106-versions-and-checksum-updates.md)). For example, 26.18.1 follows
-26.18 and the next stable release, 26.19, supersedes it. The framework never installs a lower version.
+26.18 and the next stable release, 26.19, supersedes it. Qt IFW can offer an older component when its content
+checksum differs. Before the graphical updater resolves dependencies, its controller excludes candidates with a
+lower version in the current numbering scheme. The checksum-based upgrade from `2026.11.x` still applies.
 
 **Where test builds live.** A test build's changed component archives are assets of a **pre-release** in the public
 repository `enhantica/edi-test-builds` (tag `v<version>`), named as stable assets are
@@ -610,13 +612,15 @@ to `enhantica/edi` or `enhantica/edi-test-builds`) and is not uploaded again.
 
 **Publishing and pruning.** `installers.yml`'s existing testing path publishes a test build: `publish_components` (and
 `preview_run` to reuse a qualified run) on `dev`, all three platforms from one successful attempt, `channel =
-'testing'` in its delivery step and `repository_paths.testing`; no parallel path is added. It uploads the changed
+'testing'` in its delivery step and `repository_paths.testing`; no parallel path is added. The publisher uses the
+reviewed `crysta-sdk` environment to verify the uploads against the private Crysta source. It uploads the changed
 archives to the pre-release, then has the download site rebuilt with the testing index and feed. A test-build
 retry checks the existing pre-release's source and asset digests before resuming the site rebuild. Recovery
-requires the Gatekeeper result from the same attempt as the recovered installers. The workflow retains older
-pre-releases so the active indexes and the deployment rollback can still resolve their archives. Pruning requires
-proof that the live indexes and the rollback target no longer refer to the archives, and that two newer test
-builds exist.
+requires the Gatekeeper result from the same attempt as the recovered installers. After the download host readback
+and Pages deployment succeed, `edi-download` prunes older pre-releases inside the same serialized publication
+workflow. It verifies the active indexes and archive redirects over HTTPS and reads the immediate rollback indexes
+from the parent deployment commit. It keeps both of their referenced releases, the two newest test builds, and
+those builds’ recorded archive dependencies. It deletes eligible releases by ID and keeps their version tags.
 
 **Signing during qualification.** Test builds on macOS use the release Developer ID and are notarised while the update
 route is being qualified. Windows signing uses the release signer when sufficient capacity is confirmed. See

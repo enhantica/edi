@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import QtQuick
-import QtCore
 import QtQuick.Controls
 import QtQuick.Dialogs
 import QtQuick.Shapes
@@ -78,6 +77,7 @@ Popup {
     // A new run on every start, Stop and close, so a late answer finds its owner gone.
     property int run: 0
     property double projectAtStep: 0
+    property var savedProjects: ({})
     // The request number of the newest Save files, whose reply alone says the files were saved.
     property int savingRequest: 0
     // The fits and background estimates made before the step showed: a step asking for one waits for one more.
@@ -103,10 +103,11 @@ Popup {
     property point arrowAnchor: Qt.point(0, 0)
     readonly property real pointerAt: panel.side === "above" || panel.side === "below" ? panel.arrowAnchor.x - panel.x : panel.arrowAnchor.y - panel.y
     // Reaches the compact buttons inset in the app bar and dialog footer at this scale.
-    readonly property real arrowReach: EaStyle.Sizes.fontPixelSize * 1.8
+    readonly property real arrowReach: EaStyle.Sizes.fontPixelSize * 0.9
     readonly property real arrowHalfBase: EaStyle.Sizes.fontPixelSize * 0.6
     readonly property real cardRadius: 4
     readonly property real arrowMargin: panel.cardRadius + 0.5 + panel.arrowHalfBase
+    readonly property real arrowTipTolerance: 2
     property real placedWidth: 0
     // The header row's small text and the instruction's larger one.
     readonly property real headerSize: Math.round(EaStyle.Sizes.fontPixelSize * 0.86)
@@ -118,16 +119,14 @@ Popup {
     readonly property color progressColor: AppColors.calloutHeader
     // The step's control as revealed, shown or not.
     property Item revealed: null
-    // Whether the callout has its control to point at; without one it is not shown.
+    // Whether the callout has been placed, with or without a target.
     property bool anchored: false
     // The step's control is in a dialog or popup, which can close under it.
     property bool revealedInPopup: false
     // The pointer's point stops this short of its control.
     // From a step's start until its reveal has run: the callout stays where it was meanwhile.
     property bool revealing: false
-    // From Next or Back until the new step's page, tab, groups and list have stopped moving: the callout fades out,
-    // the step's changes run, and it fades in at its final place with the new step, so it never moves with its control
-    // (the owner, 2026-11-02).
+    // Keep the previous card in place while the next step's page and controls settle.
     property bool settling: false
     // The step the callout and the status bar's strip show: the step until the callout fades in with it.
     property int shownStep: 0
@@ -207,6 +206,7 @@ Popup {
         Session.cancelTutorialFiles();
         panel.afterStaging = null;
         panel.stagedFolder = "";
+        panel.savedProjects = ({});
         panel.clearWait();
         panel.savingRequest = 0;
         panel.temporary = temporary;
@@ -306,12 +306,61 @@ Popup {
             return false;
         if (panel.current.target === (zip ? "project.load.zip" : "project.load.folder"))
             return true;
-        return panel.checkClauses(panel.current.check).some(clause => clause.startsWith("opened:") && clause.endsWith(".zip") === zip);
+        return panel.checkClauses(panel.current.check).some(clause => {
+            if (WebFiles.available && clause.startsWith("opened-local:"))
+                return true;
+            if (!clause.startsWith("opened:"))
+                return false;
+            const name = clause.slice("opened:".length);
+            const browserName = WebFiles.available ? panel.savedProjects[name]?.name : null;
+            return (browserName ?? name).endsWith(".zip") === zip;
+        });
     }
 
-    function projectAtName(name) {
-        const location = Session.projectLocation.replace(/\/+$/, "");
-        return location.endsWith("/" + name) ? location : "";
+    // The browser chooser may outlive the card that opened it. Only the exact visit and
+    // its paired menu-to-chooser card may accept the result.
+    property int projectChooserVisit: 0
+    property int projectChooserContinuation: -1
+    property int projectSaveContinuation: -1
+    function browserChooserGuard(zip) {
+        if (!panel.ownsProjectChooser(zip))
+            return null;
+        const run = panel.run;
+        const step = panel.step;
+        const visit = panel.projectChooserVisit;
+        const kind = zip ? "zip" : "folder";
+        const paired = panel.current.check === "menu-closed:project.load." + kind && panel.checkClauses(panel.steps[step + 1]?.check).some(clause => clause.startsWith("opened:"));
+        const checks = panel.checkClauses(paired ? panel.steps[step + 1]?.check : panel.current.check);
+        const reopened = checks.find(clause => clause.startsWith("opened:"))?.slice("opened:".length);
+        const local = checks.find(clause => clause.startsWith("opened-local:"))?.slice("opened-local:".length);
+        const saved = panel.savedProjects[reopened];
+        return (name, fingerprint) => {
+            const current = panel.run === run && panel.ownsProjectChooser(zip) && (panel.projectChooserVisit === visit || (paired && panel.projectChooserContinuation === visit + 1 && panel.projectChooserVisit === visit + 1 && panel.step === step + 1));
+            if (!current || name === undefined)
+                return current;
+            if (!fingerprint)
+                return false;
+            if (reopened !== undefined)
+                return name === saved?.name && fingerprint === saved?.fingerprint;
+            return local !== undefined && (name === local || (!local.endsWith(".zip") && name === local + ".zip"));
+        };
+    }
+
+    function browserSaveRequest() {
+        if (!panel.opened || !panel.temporary || !panel.current)
+            return null;
+        const run = panel.run;
+        const step = panel.step;
+        const visit = panel.projectChooserVisit;
+        const paired = /^menu-closed:project\.saveAs\.(folder|zip)$/.test(panel.current.check ?? "") && panel.checkClauses(panel.steps[step + 1]?.check).some(clause => clause.startsWith("saved-as:"));
+        const checks = panel.checkClauses(paired ? panel.steps[step + 1]?.check : panel.current.check);
+        const name = checks.find(clause => clause.startsWith("saved-as:"))?.slice("saved-as:".length);
+        if (!name)
+            return null;
+        return {
+            downloadName: name.endsWith(".zip") ? name : name + ".zip",
+            ownsSave: () => panel.opened && panel.run === run && (panel.projectChooserVisit === visit || (paired && panel.projectSaveContinuation === visit + 1 && panel.projectChooserVisit === visit + 1 && panel.step === step + 1))
+        };
     }
 
     // The tutorial's files, fetched from the collection into a temporary folder of their own, for Next on a step that
@@ -325,9 +374,7 @@ Popup {
     function needsFiles(name) {
         if (name === "files-saved")
             return !WebFiles.available;
-        if (name === "structure")
-            return panel.current.target === "structures.load";
-        return name === "data" || name === "saved-as" || name === "opened";
+        return name === "structure-file" || name === "data" || name === "saved-as";
     }
     // A parameter path with its keys as dotted parts, as a step names it: atom_sites[La].adp_iso is atom_sites.La.adp_iso.
     function dotted(path) {
@@ -457,7 +504,7 @@ Popup {
         const name = colon < 0 ? check : check.slice(0, colon);
         const argument = colon < 0 ? "" : check.slice(colon + 1);
         // The files come from the collection: staged once, the action goes on when they have arrived.
-        if (panel.needsFiles(name) && panel.stagedFolder === "" && !(name === "opened" && panel.projectAtName(argument))) {
+        if (panel.needsFiles(name) && panel.stagedFolder === "") {
             if (panel.afterStaging !== null)
                 return;
             const waiting = {
@@ -506,10 +553,10 @@ Popup {
             // The learner chooses an outside result. A staged file cannot satisfy this action.
             return;
         case "opened":
-            // Reopen the current saved location when the learner saved it through the chooser.
             {
-                const saved = panel.projectAtName(argument);
-                Session.openProject(saved ? Session.projectDirectoryUrl(saved) : panel.tutorialFile(argument));
+                const saved = panel.savedProjects[argument];
+                if (saved)
+                    Session.openProject(Session.projectDirectoryUrl(saved.path));
             }
             return;
         case "files-saved":
@@ -522,14 +569,16 @@ Popup {
         case "structures":
             while (project !== null && project.structures.rowCount() < Number(argument) && project.createStructure()) {}
             return;
-        case "structure":
-            if (panel.current.target === "structures.load") {
+        case "structure-file":
+            {
                 const file = panel.tutorialFile(`${argument}.cif`);
                 if (project !== null && file !== "")
                     project.loadStructure(file);
-            } else if (structure !== null) {
-                structure.name = argument;
+                return;
             }
+        case "structure":
+            if (structure !== null)
+                structure.name = argument;
             return;
         case "space-group":
             if (structure !== null)
@@ -756,7 +805,15 @@ Popup {
         case "download":
         case "web-row":
         case "web-search":
+        case "load-options":
             {
+                // Measured data wait in the load popup for the user's options: OK, with what it proposes, loads them.
+                if ((name === "web-row" || name === "download") && argument.startsWith("data:") && panel.loadOptionsShown()) {
+                    const ok = panel.loadOptionsOk();
+                    if (ok !== null && ok.enabled)
+                        panel.press(ok);
+                    return;
+                }
                 // `structure:<entry>=<name>`: the entry's first result loaded, as a click on its row loads it; a search
                 // step (`web-search`) searches the entry by its id and stops there. Whatever the earlier steps left
                 // undone (the Load menu, From web…) is done first.
@@ -869,9 +926,9 @@ Popup {
                     button.click();
                 return;
             }
+        case "magnetic-group":
         case "shown":
             {
-                // "chart.kVectorPopup": the card's own button pressed, which opens it.
                 const button = panel.locate(panel.current.target);
                 if (button !== null && button.enabled && !panel.holds(check))
                     panel.press(button);
@@ -1125,10 +1182,25 @@ Popup {
         case "files-saved":
             return panel.filesSaved;
         case "saved-as":
-            return panel.projectAtName(argument) !== "";
+            return panel.savedProjects[argument]?.generation === Session.projectGeneration();
         case "opened":
+            {
+                if (Session.projectGeneration() <= panel.projectAtStep)
+                    return false;
+                const saved = panel.savedProjects[argument];
+                if (!WebFiles.available)
+                    return Session.openedProjectLocation() === saved?.path;
+                return !!saved?.fingerprint && Session.openedWebProjectName() === saved.name && Session.openedWebProjectFingerprint() === saved.fingerprint;
+            }
         case "opened-local":
-            return Session.projectGeneration() > panel.projectAtStep && panel.projectAtName(argument) !== "";
+            {
+                if (Session.projectGeneration() <= panel.projectAtStep)
+                    return false;
+                if (!WebFiles.available)
+                    return Session.openedProjectLocation().endsWith("/" + argument);
+                const name = Session.openedWebProjectName();
+                return !!Session.openedWebProjectFingerprint() && (name === argument || (!argument.endsWith(".zip") && name === argument + ".zip"));
+            }
         case "page":
             return EaGlobals.Vars.appBarCurrentIndex === panel.pages[argument];
         case "creating":
@@ -1139,10 +1211,13 @@ Popup {
             return project !== null && (argument === "" || project.name.toLowerCase() === argument);
         case "structures":
             return project !== null && project.structures.rowCount() >= Number(argument);
+        case "structure-file":
         case "structure":
             return structure !== null && structure.name.toLowerCase() === argument;
         case "space-group":
             return structure !== null && structure.spaceGroup.itNumber === Number(argument);
+        case "magnetic-group":
+            return structure?.magneticGroup.number_bns === argument;
         case "cell-a":
             return structure !== null && near(structure.cell.lengthA, argument);
         case "cell-a-not":
@@ -1363,6 +1438,9 @@ Popup {
             }
         case "free-choice":
             return panel.holds("group:" + argument);
+        case "load-options":
+            // `data:<entry>`: its row clicked, and the popup asking how to load the data open, or the data already loaded.
+            return panel.loadOptionsShown() || (panel.loadedEntries.includes(argument) && project !== null && project.fit.measured);
         case "download":
         case "web-row":
             {
@@ -1612,6 +1690,9 @@ Popup {
         panel.estimatesAtStep = panel.backgroundEstimates;
         const previous = panel.steps[panel.step - 1];
         const fromChooser = panel.arrivedForward && /^menu-closed:project\.load\.(folder|zip)$/.test(previous?.check ?? "") && panel.checkClauses(panel.current?.check).some(clause => clause.startsWith("opened:"));
+        panel.projectChooserContinuation = fromChooser ? panel.projectChooserVisit : -1;
+        const fromSave = panel.arrivedForward && /^menu-closed:project\.saveAs\.(folder|zip)$/.test(previous?.check ?? "") && panel.checkClauses(panel.current?.check).some(clause => clause.startsWith("saved-as:"));
+        panel.projectSaveContinuation = fromSave ? panel.projectChooserVisit : -1;
         if (!fromChooser)
             panel.projectAtStep = Session.projectGeneration();
         // An action step goes on only for what is done after it shows, never because it already held on arrival
@@ -1634,11 +1715,13 @@ Popup {
         panel.settling = true;
         settled.stop();
         // The last step's control is not this one's: nothing to point at until the reveal has found it.
+        panel.hideOutline();
+        panel.side = "";
         panel.revealed = null;
         panel.revealing = true;
-        fadedOut.restart();
+        changePageLater.restart();
     }
-    // Once the callout has faded out: the step's page, then its control revealed.
+    // Open the step's page and reveal its control when the layout is ready.
     function change() {
         if (panel.current && panel.current.page in panel.pages)
             AppState.open(panel.pages[panel.current.page]);
@@ -1658,18 +1741,20 @@ Popup {
                     panel.step += 2;
                     panel.arrivedForward = true;
                     panel.show();
-                } else {
-                    // Its popup closed before the step was done (the status bar's Next closes a menu): stay on the
-                    // step and show it again, so Next does it, as it reopens the menu first. Never back to an
-                    // earlier step: Next alone must only go forward (the owner, 2026-11-11).
-                    panel.show();
+                    return;
                 }
-                return;
+                // The user may have left the page or closed the popup. Keep this card and its pending check.
             }
         }
         if (panel.current && panel.current.check && !panel.heldAtStart && panel.holds(panel.current.check))
             panel.next();
     }
+    property ToolbarLines revealedToolbar: null
+    function closeRevealedToolbar() {
+        panel.revealedToolbar?.closeTutorialControl();
+        panel.revealedToolbar = null;
+    }
+
     // Sets up the step's whole context, the same on Next, Back or a jump (ADR-0064): the step's page, the copy of its
     // control on that page that has content (pages and tabs share names: each category has a group on Main and one on
     // Extra), that copy's sidebar or main-view tab current, every folded group around it unfolded, a group step's own
@@ -1713,6 +1798,13 @@ Popup {
         let item = panel.locate(name);
         if (!ItemLocator.shown(item) && (panel.revealExampleRow(window, name) || panel.revealListRow(window, name)))
             item = panel.locate(name);
+        if (item && !ItemLocator.shown(item)) {
+            const toolbar = panel.ancestors(item.parent).find(ancestor => ancestor instanceof ToolbarLines);
+            if (toolbar?.revealTutorialControl(item)) {
+                panel.revealedToolbar = toolbar;
+                item = panel.locate(name);
+            }
+        }
         // A control on the step's sidebar tab not built yet: that tab opened. Never the tabs in turn: a control not on
         // the page (a dialog's field, gone once it closed) left the sidebar on whichever tab was tried last.
         for (const tab of panel.current.tab ? [`sideBar.tab.${panel.current.tab}`] : []) {
@@ -1782,29 +1874,35 @@ Popup {
     }
 
     function waitReason(check) {
-        const first = check;
-        const colon = first.indexOf(":");
-        const kind = colon < 0 ? first : first.slice(0, colon);
-        const argument = colon < 0 ? "" : first.slice(colon + 1);
+        const colon = check.indexOf(":");
+        const kind = colon < 0 ? check : check.slice(0, colon);
+        const argument = colon < 0 ? "" : check.slice(colon + 1);
         const equals = argument.indexOf("=");
+        const subject = equals < 0 ? argument : argument.slice(0, equals);
         const value = equals < 0 ? argument : argument.slice(equals + 1);
+        const target = panel.current.target;
         switch (kind) {
         case "page":
             {
-                // The page by the name its tab shows (the label registry's).
-                const tab = ItemLocator.find(Overlay.overlay.Window.window, "appBar.tab." + argument);
-                return qsTr("Open the %1 page first.").arg(tab ? tab.text : argument);
+                const label = panel.pageLabel(Overlay.overlay.Window.window, argument) || argument;
+                return target === "home.start" && ItemLocator.shown(panel.locate(target, false)) ? qsTr("Click Start to open the %1 page first.").arg(label) : qsTr("Open the %1 page first.").arg(label);
             }
         case "fit-done":
-            return AppState.fitResultsOpen ? qsTr("Close the fit results with OK first.") : qsTr("Press Fit in the status bar first and wait until it finishes.");
+        case "fitted":
+            if (Session.project?.fit.running)
+                return qsTr("Wait for the fit to finish.");
+            if (AppState.fitResultsOpen)
+                return qsTr("Close the fit results with OK first.");
+            return qsTr("Press Fit in the status bar and wait until it finishes.");
         case "fit-running":
             return qsTr("Press Fit in the status bar first.");
         case "fit-stopped":
-            return qsTr("Press Stop in the status bar first.");
-        case "fitted":
-            return qsTr("Run a fit first and wait until it finishes.");
+            return Session.project?.fit.running ? qsTr("Press Stop in the status bar first.") : qsTr("Press Fit in the status bar, then press Stop while it is running.");
         case "results-open":
-            return qsTr("Open the saved fit results from the status bar first.");
+            {
+                const result = panel.locate("statusBar.fit.outcome", false) as FitStatusItem;
+                return result?.clickable && !result.outdated ? qsTr("Click %1 in the status bar to open the saved fit results.").arg(result.valueText) : qsTr("Open the project with a saved fit, then click its fit status in the status bar.");
+            }
         case "results-closed":
             return qsTr("Close the fit results with OK first.");
         case "undo":
@@ -1821,8 +1919,7 @@ Popup {
                     return datablock ? qsTr("Choose %1 as the datablock filter of the Parameters table first.").arg(datablock) : qsTr("Choose all datablocks in the datablock filter of the Parameters table first.");
                 if (shownFilter !== null && shownFilter.nameFilter !== (word ?? ""))
                     return word ? qsTr("Enter %1 in the Parameters name filter first.").arg(word) : qsTr("Clear the Parameters name filter first.");
-                const counts = panel.shownCounts(shownFilter);
-                return state === "free" ? qsTr("Free all %1 parameters shown first: %2 of them are free.").arg(counts.fittable).arg(counts.fittableFree) : qsTr("Fix all parameters shown first: %1 of them are free.").arg(counts.free);
+                return state === "free" ? qsTr("Choose Free · all from the Free column header.") : qsTr("Choose Fixed · all from the Free column header.");
             }
         case "free-menu":
             return qsTr("Click the Free column header of the Parameters table first.");
@@ -1837,9 +1934,26 @@ Popup {
         case "unshare":
             return qsTr("Clear the highlighted Shared box first.");
         case "pick":
+            if (subject === "parameters.category")
+                return qsTr("Choose %1 in the category filter above Parameters.").arg(value);
+            if (subject === "parameters.datablock")
+                return qsTr("Choose %1 in the experiment filter above Parameters.").arg(value);
+            if (subject === "chart.toolbar.xaxis") {
+                const box = panel.locate(subject, false) as T.ComboBox;
+                const index = box ? panel.optionIndex(box, value) : -1;
+                return qsTr("Choose %1 in the x-axis box above the chart.").arg(index >= 0 ? box.textAt(index) : value);
+            }
+            return qsTr("Choose %1 in the highlighted list first.").arg(value);
         case "token":
-            return qsTr("Choose %1 first.").arg(value);
+            return qsTr("Choose %1 in the highlighted list first.").arg(panel.optionLabel(subject, value));
         case "field":
+            if (target === "text.apply")
+                return qsTr("Click the check mark above the Text editor to apply your edit.");
+            if (target === "appBar.button.undo")
+                return qsTr("Click Undo in the app bar first.");
+            if (subject === "onlineLoad.field.id")
+                return qsTr("Enter %1 in the ID field first.").arg(value);
+            return value === "" ? qsTr("Clear the highlighted field first.") : qsTr("Enter %1 in the highlighted field first.").arg(value);
         case "text":
         case "value":
         case "param":
@@ -1865,7 +1979,15 @@ Popup {
         case "background-named":
             return qsTr("Name the background points by their positions first.");
         case "background-estimated":
-            return qsTr("Press Estimate in Background estimation first.");
+            {
+                const experiment = Session.project?.currentExperiment;
+                const settings = Object.fromEntries(argument.split(",").filter(Boolean).map(entry => entry.split("=")));
+                if (experiment && settings.points && experiment.backgroundEstimatePoints !== Number(settings.points))
+                    return qsTr("Enter %1 in Anchor points on the Tools tab before pressing Estimate.").arg(settings.points);
+                if (experiment && settings.model && experiment.backgroundEstimateUseModel !== settings.model)
+                    return qsTr("Choose %1 for Calculated peaks on the Tools tab before pressing Estimate.").arg(panel.optionLabel("background_estimate.use_model", settings.model));
+                return qsTr("Press Estimate in the Background group first.");
+            }
         case "excluded":
             return qsTr("Add the excluded regions this step lists first.");
         case "reflection-excluded":
@@ -1875,13 +1997,18 @@ Popup {
         case "constraint":
             return qsTr("Add the constraint this step gives first.");
         case "rows":
-            return qsTr("Press the highlighted button to add a row first.");
+            {
+                const button = panel.locate(subject, false) as T.AbstractButton;
+                return button?.text ? qsTr("Click %1 to add the row first.").arg(button.text) : qsTr("Click the highlighted button to add the row first.");
+            }
         case "rows-at-most":
             return qsTr("Remove the row this step names first.");
         case "structures":
             return qsTr("Add the structure this step names first.");
+        case "structure-file":
+            return qsTr("Open %1.cif in the file dialog first.").arg(argument);
         case "structure":
-            return qsTr("Load the structure this step names first.");
+            return qsTr("Enter %1 as the highlighted structure name first.").arg(argument);
         case "experiment":
             return qsTr("Name the experiment as this step says first.");
         case "data":
@@ -1897,6 +2024,8 @@ Popup {
         case "example":
             {
                 const title = Session.examples.titleOf(argument);
+                if (title !== "" && argument.endsWith("_simulation"))
+                    return qsTr("Open %1, the row tagged Simulation in Examples.").arg(title);
                 return title !== "" ? qsTr("Open %1 from Examples first.").arg(title) : qsTr("Open the highlighted example from Examples first.");
             }
         case "examples-search":
@@ -1906,37 +2035,87 @@ Popup {
         case "project":
             return qsTr("Create the project with OK first.");
         case "web-dialog":
-            return qsTr("Open From the web… first.");
+            return argument === "data" ? qsTr("Choose From the web… in the Load data menu first.") : qsTr("Choose From web… in the Load menu first.");
         case "web-search":
-            return qsTr("Search for %1 in the dialog first.").arg(argument.slice(argument.indexOf(":") + 1));
+            {
+                const id = argument.slice(argument.indexOf(":") + 1);
+                const dialog = panel.onlineDialog();
+                if (!dialog)
+                    return panel.waitReason("web-dialog:" + argument.split(":")[0]);
+                if (dialog.search.busy)
+                    return qsTr("Wait for the search to finish.");
+                if (dialog.search.sourceId !== "easydiffraction")
+                    return qsTr("Choose EasyDiffraction Database in Source first.");
+                if (dialog.search.field("id") !== id)
+                    return qsTr("Enter %1 in ID, then click Search.").arg(id);
+                return qsTr("Click Search and wait for the results.");
+            }
+        case "load-options":
         case "web-row":
-            return qsTr("Click the row of %1 to load it first.").arg(argument.slice(argument.indexOf(":") + 1).split("=")[0]);
+            {
+                if (kind === "web-row" && panel.loadOptionsShown())
+                    return qsTr("Click OK to load the data with these options.");
+                const [sourceKind, id] = subject.split(":");
+                if (panel.searchedFor(sourceKind, id))
+                    return qsTr("Click the highlighted result row to load it.");
+                const dialog = panel.onlineDialog();
+                if (!dialog)
+                    return panel.waitReason("web-dialog:" + sourceKind);
+                return dialog.search.busy ? qsTr("Wait for the search to finish.") : qsTr("Search for the entry named in this step first.");
+            }
         case "menu":
-            return qsTr("Open the highlighted menu first.");
+            {
+                const button = panel.locate(target, false) as T.AbstractButton;
+                return button?.text ? qsTr("Click %1 to open its menu.").arg(button.text) : qsTr("Click the highlighted button to open its menu.");
+            }
         case "menu-closed":
-            return panel.locate(argument)?.menu ? qsTr("Choose an entry in the open menu first.") : qsTr("Close the highlighted dialog first.");
+            {
+                const entry = panel.locate(argument, false);
+                const button = entry as T.AbstractButton;
+                if (entry?.menu)
+                    return button?.text ? qsTr("Choose %1 from the open menu first.").arg(button.text) : qsTr("Choose the highlighted entry in the open menu first.");
+                return button?.text ? qsTr("Click %1 to close the dialog first.").arg(button.text) : qsTr("Click the highlighted button to close the dialog first.");
+            }
         case "open":
-            return qsTr("Open the highlighted group or tab first.");
+            {
+                const control = panel.locate(argument, false);
+                if (argument === "preferences.tab.interface")
+                    return qsTr("Open the Interface tab in Preferences first.");
+                if (argument === "preferences.tab.updates")
+                    return qsTr("Open the Updates tab in Preferences first.");
+                const button = control as T.AbstractButton;
+                if (button?.text)
+                    return qsTr("Click %1 first.").arg(button.text);
+                return control?.collapsible ? qsTr("Expand the highlighted group first.") : qsTr("Click the highlighted control first.");
+            }
+        case "magnetic-group":
         case "shown":
         case "hidden":
             {
-                const control = panel.locate(panel.current.target);
+                const control = panel.locate(target, false);
                 if (control instanceof T.CheckBox)
                     return control.checked ? qsTr("Clear the highlighted box first.") : qsTr("Tick the highlighted box first.");
-                if (control instanceof T.AbstractButton)
-                    return qsTr("Press the highlighted button first.");
-                return qsTr("Use the highlighted control as this step describes.");
+                if (target === "assistant.toggle")
+                    return kind === "shown" ? qsTr("Click the robot button in the app bar first.") : qsTr("Click the columns button in the app bar first.");
+                const button = control as T.AbstractButton;
+                return button?.text ? qsTr("Click %1 first.").arg(button.text) : qsTr("Click the highlighted button first.");
             }
         case "current":
             return qsTr("Click the highlighted row first.");
         case "checked":
-            if (panel.current.target.startsWith("parameters.shared"))
+            if (subject.startsWith("parameters.shared"))
                 return value === "true" ? qsTr("Tick the highlighted Shared box first.") : qsTr("Clear the highlighted Shared box first.");
+            if (subject.startsWith("magnetic.node."))
+                return qsTr("Click the highlighted magnetic group in the graph first.");
+            if (subject === "magnetic.listView")
+                return qsTr("Click the list button in the magnetic symmetry dialog first.");
+            if (subject === "magnetic.graphView")
+                return qsTr("Click the graph button in the magnetic symmetry dialog first.");
             return value === "true" ? qsTr("Tick the highlighted box first.") : qsTr("Clear the highlighted box first.");
         case "selected":
             return qsTr("Click the parameter's row in the Parameters table first.");
         case "filters-clear":
-            return qsTr("Clear the Parameters table's filters first.");
+            return qsTr("Click the eraser above the Parameters table to clear its filters.");
         case "name-filter":
             return qsTr("Type %1 in the Parameters table's name filter first.").arg(argument);
         case "datablock":
@@ -1944,7 +2123,7 @@ Popup {
         case "category":
             return qsTr("Choose %1 as the category filter first.").arg(argument);
         case "fitting-mode":
-            return qsTr("Choose the %1 fitting mode first.").arg(argument);
+            return qsTr("Choose %1 in the Mode list under Fitting mode.").arg(panel.optionLabel("fittingMode.type", argument));
         case "max-iterations":
             return qsTr("Enter %1 as the iteration limit first.").arg(argument);
         case "stop-rule":
@@ -1955,6 +2134,15 @@ Popup {
         default:
             return qsTr("Do what this step asks first.");
         }
+    }
+
+    function optionLabel(name, value) {
+        const selector = panel.locate(name, false) as SelectorField;
+        const index = selector ? selector.indexOfValue(value) : -1;
+        if (index >= 0)
+            return selector.textAt(index);
+        const uid = selector?.uid || (name === "fittingMode.type" ? "fitting_mode.type" : name);
+        return Session.optionLabel(uid, value) || value;
     }
     // What a group step's check reads, for the run log when the step stays put.
     function groupState() {
@@ -2115,6 +2303,12 @@ Popup {
         }
         if (name.includes("@"))
             return panel.locateByParameter(window, name, revealParameter);
+        const visibleControl = ItemLocator.find(window, name);
+        if (!visibleControl) {
+            const menuControl = ItemLocator.find(window, name + ".overflow");
+            if (menuControl)
+                return menuControl;
+        }
         const host = panel.current ? ItemLocator.findAnywhere(window, `workflow.${panel.current.page}.sidebarHost`) : null;
         if (host && host.parent) {
             // On the step's sidebar tab when it has one (Peak and Background are on Main and on Extra).
@@ -2124,7 +2318,7 @@ Popup {
             if (current || copies.length > 0)
                 return current ?? copies[0];
         }
-        return ItemLocator.find(window, name) ?? (host && host.parent ? ItemLocator.findUnder(host.parent, name) : ItemLocator.findAnywhere(window, name));
+        return visibleControl ?? (host && host.parent ? ItemLocator.findUnder(host.parent, name) : ItemLocator.findAnywhere(window, name));
     }
     // The dialog or popup `item` is in (the item under the overlay holding it), or null; never the callout itself.
     function popupOf(item) {
@@ -2201,7 +2395,7 @@ Popup {
         walk(host ? host.parent : window.contentItem);
         let built = null;
         for (const row of rows) {
-            const cell = panel.named(row, `${base}.${row.objectName.split(".").pop()}`)[0];
+            const cell = base === "parameters.row" ? row : panel.named(row, `${base}.${row.objectName.split(".").pop()}`)[0];
             if (cell && ItemLocator.shown(cell))
                 return cell;
             built = built ?? cell ?? null;
@@ -2222,7 +2416,7 @@ Popup {
         rows.length = 0;
         walk(host ? host.parent : window.contentItem);
         for (const row of rows) {
-            const cell = panel.named(row, `${base}.${row.objectName.split(".").pop()}`)[0];
+            const cell = base === "parameters.row" ? row : panel.named(row, `${base}.${row.objectName.split(".").pop()}`)[0];
             if (cell)
                 return cell;
         }
@@ -2230,6 +2424,13 @@ Popup {
     }
     // Every item named `name` under `root`, in the order they are drawn.
     // The open From web… dialog, or null: found by its content, the dialog itself being no item.
+    // The OK of the popup that asks how measured data are loaded, while it is open and waiting; null otherwise.
+    function loadOptionsOk() {
+        return Overlay.overlay ? panel.named(Overlay.overlay, "dataLoad.options.ok").find(item => item.visible && ItemLocator.shown(item)) ?? null : null;
+    }
+    function loadOptionsShown() {
+        return panel.loadOptionsOk() !== null;
+    }
     function onlineDialog() {
         return Overlay.overlay ? panel.named(Overlay.overlay, "onlineLoad.content").find(item => item.visible)?.owner ?? null : null;
     }
@@ -2325,31 +2526,26 @@ Popup {
         }
         return moved;
     }
-    // What the callout points at: the step's control when it can be seen, else the nearest group holding it that can
-    // (its header), else the step's `via` control.
+    // Resolve the target again after a model replaces delegates or the learner returns to the page.
     function anchorItem(window) {
-        const target = panel.revealed && ItemLocator.shown(panel.revealed) && panel.onCurrentTabs(panel.revealed) ? panel.revealed : null;
-        if (target)
-            return target;
-        // The step's control was let go of while the step shows (a table's row scrolled away and destroyed), or a named
-        // parameter's cell scrolled out of sight: found again by what the step names, not by the item it had.
-        if (!panel.revealing && !panel.settling && (panel.revealed === null || panel.current.target.includes("@"))) {
-            const again = panel.locate(panel.current.target);
-            if (again !== null && ItemLocator.shown(again) && panel.onCurrentTabs(again)) {
-                panel.revealed = again;
-                return again;
-            }
-        }
-        if (panel.revealed) {
-            for (let ancestor = panel.revealed.parent; ancestor !== null; ancestor = ancestor.parent) {
-                if ((ancestor as EaElements.GroupBox) !== null && ItemLocator.shown(ancestor))
-                    return ancestor;
-            }
+        const shown = item => item && ItemLocator.shown(item) && panel.onCurrentTabs(item);
+        if (shown(panel.revealed) && !panel.current.target.includes("@"))
+            return panel.revealed;
+        const again = panel.locate(panel.current.target, false);
+        if (shown(again)) {
+            panel.revealed = again;
+            panel.revealedInPopup = panel.popupOf(again) !== null;
+            return again;
         }
         // An entry of the Free menu once the menu has closed (chosen by hand, or closed): the menu's header, which
         // opens it again, so the step keeps its callout.
         const via = panel.current.via || (panel.current.target.startsWith("parameters.freeHeader.") ? "parameters.freeHeader" : "");
-        return via ? ItemLocator.find(window, via) : null;
+        const opener = via ? ItemLocator.find(window, via) : null;
+        return shown(opener) ? opener : null;
+    }
+
+    function pageLabel(window, page) {
+        return (ItemLocator.findAnywhere(window, `appBar.tab.${page}`) as T.AbstractButton)?.text ?? "";
     }
     // The input a labelled control holds (its text field or combo box), which the pointer aims at; the control itself
     // when it holds none.
@@ -2380,13 +2576,22 @@ Popup {
         return null;
     }
     function visualTarget(item) {
+        if (item.objectName.startsWith("parameters.row."))
+            return item;
         if (item.tutorialFrame && ItemLocator.shown(item.tutorialFrame))
             return item.tutorialFrame;
+        if (item instanceof T.CheckBox || item instanceof T.Switch)
+            return ItemLocator.shown(item.indicator) ? item.indicator : item;
+        if (item instanceof T.ToolButton || (item instanceof T.AbstractButton && item.fontIcon && !item.text))
+            return panel.boxOf(item) ?? item;
         if ((item as T.AbstractButton) !== null)
             return item;
         if ((item as EaElements.GroupBox) !== null)
             return panel.boxOf(item) ?? item;
         const input = panel.inputOf(item);
+        // A table combo has a transparent background. Its fitted width includes the value and both sets of icons.
+        if (input instanceof T.ComboBox && input.inTable)
+            return input;
         return panel.boxOf(input) ?? (ItemLocator.shown(input) ? input : item);
     }
 
@@ -2424,6 +2629,16 @@ Popup {
                 rect: ItemLocator.visibleRect(dialog),
                 popup: dialog
             });
+        const picker = item as T.ComboBox;
+        if (picker?.popup?.visible) {
+            const listPopup = panel.popupOf(picker.popup.contentItem);
+            if (listPopup && listPopup !== dialog)
+                controls.push({
+                    name: qsTr("the open list"),
+                    rect: ItemLocator.visibleRect(listPopup),
+                    popup: listPopup
+                });
+        }
         const disclosure = ItemLocator.find(window, "assistant.contextDisclosureScroll");
         const connectionDialog = disclosure ? panel.popupOf(disclosure) : null;
         if (connectionDialog && (!item || panel.popupOf(item) !== connectionDialog))
@@ -2449,15 +2664,23 @@ Popup {
                 rect: Qt.rect(rect.x, rect.y, usedWidth, rect.height)
             });
         }
+        // The assistant replaces the visible sidebar, but the workflow below it remains laid out.
+        // Only automatic parameter obstacles fully behind that pane disappear from placement.
+        const assistant = ItemLocator.find(window, "assistant.panel");
+        const assistantRect = assistant ? ItemLocator.visibleRect(assistant) : null;
+        const coveredByAssistant = rect => assistantRect && rect.width > 0 && rect.height > 0 && rect.x >= assistantRect.x && rect.y >= assistantRect.y && rect.x + rect.width <= assistantRect.x + assistantRect.width && rect.y + rect.height <= assistantRect.y + assistantRect.height;
         for (const name of ["chart.toolbar", "parameters.filters"]) {
             const group = ItemLocator.find(window, name);
             const parts = [];
             panel.placementItems(group, [], parts);
-            for (const rect of parts)
+            for (const rect of parts) {
+                if (name === "parameters.filters" && coveredByAssistant(rect))
+                    continue;
                 controls.push({
                     name,
                     rect
                 });
+            }
         }
         const header = ItemLocator.find(window, "parameters.header");
         if (header) {
@@ -2465,10 +2688,12 @@ Popup {
                 const label = child as T.Label;
                 if (!label || !label.text || !ItemLocator.shown(label))
                     continue;
-                controls.push({
-                    name: label.objectName || label.text,
-                    rect: panel.labelInkRect(label)
-                });
+                const rect = panel.labelInkRect(label);
+                if (!coveredByAssistant(rect))
+                    controls.push({
+                        name: label.objectName || label.text,
+                        rect
+                    });
             }
         }
         const next = panel.steps[panel.step + 1];
@@ -2579,16 +2804,22 @@ Popup {
         const minY = Math.max(margin, appBar ? appBar.y + appBar.height : 0);
         const maxY = Math.min(Overlay.overlay.height - margin, statusBar ? statusBar.y : Infinity) - cardHeight;
         const keepClear = protectedControls.map(entry => entry.rect);
+        const plotRects = plots.map(plot => ItemLocator.visibleRect(plot));
+        const obstacles = keepClear.concat(controls, plotRects);
+        if (minX > maxX || minY > maxY)
+            return null;
         const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
         const cx = rect.x + rect.width / 2, cy = rect.y + rect.height / 2;
         const candidates = [];
-        const add = (side, x, y, travel) => {
-            if (x >= minX && x <= maxX && y >= minY && y <= maxY)
+        const add = (side, origin, offset, shift, anchor) => {
+            if (origin.x >= minX && origin.x <= maxX && origin.y >= minY && origin.y <= maxY)
                 candidates.push({
                     side,
-                    x,
-                    y,
-                    travel
+                    x: origin.x,
+                    y: origin.y,
+                    offset,
+                    shift,
+                    anchor
                 });
         };
         for (const side of sides) {
@@ -2601,42 +2832,70 @@ Popup {
             const maximum = Math.min(vertical ? maxX : maxY, middle - panel.arrowMargin);
             if (minimum > maximum)
                 continue;
-            const positions = [clamp(centre, minimum, maximum), minimum, maximum];
-            for (const r of keepClear) {
+            const firstOrigin = panel.originAtEdge(side, anchor, minimum, cardWidth, cardHeight);
+            const strip = vertical ? Qt.rect(minimum, firstOrigin.y, maximum - minimum + cardWidth, cardHeight) : Qt.rect(firstOrigin.x, minimum, cardWidth, maximum - minimum + cardHeight);
+            const positions = new Set([clamp(centre, minimum, maximum), minimum, maximum]);
+            const cross = vertical ? firstOrigin.y : firstOrigin.x;
+            const depth = vertical ? cardHeight : cardWidth;
+            for (const r of obstacles) {
+                if (!panel.intersects(r, strip))
+                    continue;
                 const start = vertical ? r.x : r.y;
                 const end = start + (vertical ? r.width : r.height);
-                positions.push(clamp(start - size - 1, minimum, maximum), clamp(end + 1, minimum, maximum));
+                positions.add(clamp(start - size - 1, minimum, maximum));
+                positions.add(clamp(end + 1, minimum, maximum));
             }
             for (const pos of positions) {
-                const origin = panel.originAtEdge(side, anchor, pos, cardWidth, cardHeight);
-                add(side, origin.x, origin.y, Math.abs(pos - centre));
+                const ideal = panel.originAtEdge(side, anchor, pos, cardWidth, cardHeight);
+                const outer = Qt.rect(ideal.x, ideal.y, cardWidth, cardHeight);
+                add(side, ideal, centre - pos, 0, anchor);
+                // A small gap at the tip lets the card clear a neighbouring frame within the inspection tolerance.
+                const before = side === "above" || side === "left";
+                let shift = before ? Math.max(0, cross - (vertical ? maxY : maxX)) : Math.max(0, (vertical ? minY : minX) - cross);
+                for (const r of keepClear) {
+                    if (panel.intersects(r, outer)) {
+                        const near = vertical ? r.y : r.x;
+                        const far = near + (vertical ? r.height : r.width);
+                        shift = Math.max(shift, before ? cross + depth - near : far - cross);
+                    }
+                }
+                if (shift > 0 && shift <= panel.arrowTipTolerance) {
+                    const delta = before ? -shift : shift;
+                    const shiftedAnchor = Qt.point(anchor.x + (vertical ? 0 : delta), anchor.y + (vertical ? delta : 0));
+                    add(side, panel.originAtEdge(side, shiftedAnchor, pos, cardWidth, cardHeight), centre - pos, shift, shiftedAnchor);
+                }
             }
         }
-        let best = null, bestScore = Infinity;
+        let best = null, bestRank = [];
         const scoreCandidate = candidate => {
             const outer = Qt.rect(candidate.x, candidate.y, cardWidth, cardHeight);
+            const targetCovered = panel.intersects(rect, outer);
             const covered = keepClear.filter(r => panel.intersects(r, outer)).length;
-            if (covered * 10000000 > bestScore)
+            if (best && (targetCovered > best.targetCovered || (targetCovered === best.targetCovered && covered > best.covered)))
                 return;
             const overControls = controls.filter(r => panel.intersects(r, outer)).length;
-            const overPlot = plots.some(plot => panel.intersects(ItemLocator.visibleRect(plot), outer));
-            const overData = overPlot && plots.some(plot => plot.tutorialPlotted(outer));
+            const overPlot = plotRects.some(r => panel.intersects(r, outer));
+            const overData = plots.some((plot, i) => panel.intersects(plotRects[i], outer) && plot.tutorialPlotted(outer));
             const tier = overData ? 3 : overControls > 0 ? 2 : overPlot ? 1 : 0;
-            const score = covered * 10000000 + tier * 100000 + overControls * 1000 + Math.max(0, sides.indexOf(candidate.side)) * 300 + candidate.travel;
-            if (score < bestScore) {
+            const travel = Math.abs(candidate.offset ?? candidate.travel);
+            const rank = [Number(targetCovered), covered, tier, travel > 0.5 ? 1 : 0, overControls, sides.indexOf(candidate.side), travel, candidate.shift ?? 0];
+            const difference = rank.findIndex((value, i) => value !== bestRank[i]);
+            if (!best || (difference >= 0 && rank[difference] < bestRank[difference])) {
+                candidate.targetCovered = targetCovered;
                 candidate.covered = covered;
+                candidate.tier = tier;
                 best = candidate;
-                bestScore = score;
+                bestRank = rank;
             }
         };
         for (const candidate of candidates)
             scoreCandidate(candidate);
-        if (allowFallback && bestScore >= 10000000) {
+        if (allowFallback && (!best || best.targetCovered || best.covered > 0)) {
             // A fixed arrow may leave no clear position next to the target. Find room away from it and
             // leave the outline in place so the card and the named controls both remain readable.
             const columns = new Set([minX, maxX, clamp(cx - cardWidth / 2, minX, maxX)]);
             const rows = new Set([minY, maxY, clamp(cy - cardHeight / 2, minY, maxY)]);
-            for (const r of keepClear) {
+            for (const r of keepClear.concat(rect)) {
                 columns.add(clamp(r.x - cardWidth - 1, minX, maxX));
                 columns.add(clamp(r.x + r.width + 1, minX, maxX));
                 rows.add(clamp(r.y - cardHeight - 1, minY, maxY));
@@ -2644,17 +2903,50 @@ Popup {
             }
             for (const x of columns) {
                 for (const y of rows) {
-                    if (x >= minX && x <= maxX && y >= minY && y <= maxY)
+                    scoreCandidate({
+                        side: "",
+                        x,
+                        y,
+                        travel: Math.hypot(x + cardWidth / 2 - cx, y + cardHeight / 2 - cy)
+                    });
+                }
+            }
+            if (best?.tier > 0) {
+                // Try the edges of occupied rows for an empty position away from the target.
+                const occupied = obstacles.concat(rect).filter(r => r.width > 0 && r.height > 0);
+                for (const r of occupied) {
+                    rows.add(clamp(r.y - cardHeight, minY, maxY));
+                    rows.add(clamp(r.y + r.height, minY, maxY));
+                }
+                for (const y of rows) {
+                    const row = occupied.filter(r => y < r.y + r.height && r.y < y + cardHeight).sort((a, b) => a.x - b.x);
+                    let left = minX;
+                    for (const r of row) {
+                        const right = Math.min(maxX, r.x - cardWidth);
+                        if (left <= right) {
+                            const x = clamp(cx - cardWidth / 2, left, right);
+                            scoreCandidate({
+                                side: "",
+                                x,
+                                y,
+                                travel: Math.hypot(x + cardWidth / 2 - cx, y + cardHeight / 2 - cy)
+                            });
+                        }
+                        left = Math.max(left, r.x + r.width);
+                    }
+                    if (left <= maxX) {
+                        const x = clamp(cx - cardWidth / 2, left, maxX);
                         scoreCandidate({
                             side: "",
                             x,
                             y,
                             travel: Math.hypot(x + cardWidth / 2 - cx, y + cardHeight / 2 - cy)
                         });
+                    }
                 }
             }
         }
-        return allowFallback || best?.covered === 0 ? best : null;
+        return allowFallback || (best && !best.targetCovered && best.covered === 0) ? best : null;
     }
 
     property Item placedTarget: null
@@ -2663,6 +2955,9 @@ Popup {
     function releaseDockedDialog() {
         if (dockedDialog) {
             dockedDialog.tutorialX = NaN;
+            dockedDialog.tutorialFooterAtEdge = false;
+            dockedDialog.tutorialLeadingContentAtEdge = false;
+            dockedDialog.tutorialTrailingContentAtEdge = false;
             dockedDialog.clearTutorialSpace?.();
         }
         dockedDialog = null;
@@ -2670,6 +2965,7 @@ Popup {
     property rect placedTargetRect
     property string targetHelp: ""
     property string inspectedControls: ""
+    property string inspectedArrowClamp: ""
     property int draggedStep: -1
     property point dragOffset: Qt.point(0, 0)
 
@@ -2705,10 +3001,15 @@ Popup {
         };
     }
 
+    function paintedArrow() {
+        return cardShape.visible ? panel.drawnArrow(cardSvg.path, cardShape.width, cardShape.height) : null;
+    }
+
     // Inspect the painted outline and the path's tip in the same scene as the resolved control.
     function coverageProblem() {
         panel.inspectedControls = "";
-        if (!panel.opened || !panel.current)
+        panel.inspectedArrowClamp = "";
+        if (!panel.opened || !panel.current || panel.opacity < 1)
             return "the card was not shown";
         const outer = ItemLocator.sceneRect(pointer.parent);
         const window = Overlay.overlay.Window.window;
@@ -2730,7 +3031,7 @@ Popup {
             else if (view.currentKey !== view.defaultKey || view.displayedKey !== view.defaultKey)
                 covered.push(`${view.pageKey} opened on ${view.displayedKey || view.currentKey}, expected ${view.defaultKey}`);
         }
-        const arrow = cardShape.visible ? panel.drawnArrow(cardSvg.path, cardShape.width, cardShape.height) : null;
+        const arrow = panel.paintedArrow();
         if (!panel.stepTarget()) {
             if (arrow || (panel.outlineBox && panel.outlineBox.visible))
                 covered.push("an untargeted card has an outline or arrow");
@@ -2747,8 +3048,9 @@ Popup {
         const problems = covered;
         if (past(o.x, r.x + 2) || past(o.y, r.y + 2) || past(o.width, r.width - 4) || past(o.height, r.height - 4) || past(panel.outlineBox.radius, Math.min(geometry.radius, o.width / 2, o.height / 2)))
             problems.push(`the outline does not match ${panel.current.target}`);
-        const content = panel.placedTarget.tutorialContent;
-        if (content) {
+        for (const content of panel.placedTarget.tutorialContents ?? [panel.placedTarget.tutorialContent]) {
+            if (!content)
+                continue;
             const c = ItemLocator.visibleRect(content);
             const border = panel.outlineBox.border.width;
             if (c.x < o.x + border || c.y < o.y + border || c.x + c.width > o.x + o.width - border || c.y + c.height > o.y + o.height - border)
@@ -2762,7 +3064,7 @@ Popup {
             const inScene = point => cardShape.mapToItem(Overlay.overlay, point);
             const tip = inScene(arrow.tip);
             const expected = panel.edgeMidpoint(r, panel.side);
-            if (Math.hypot(tip.x - expected.x, tip.y - expected.y) > 2)
+            if (Math.hypot(tip.x - expected.x, tip.y - expected.y) > panel.arrowTipTolerance + 0.001)
                 problems.push(`the arrow misses the edge midpoint of ${panel.current.target}`);
             const horizontal = panel.side === "above" || panel.side === "below";
             const a = inScene(arrow.base0), b = inScene(arrow.base1);
@@ -2770,6 +3072,14 @@ Popup {
             const base = horizontal ? b.x - a.x : b.y - a.y;
             if (past(Math.abs(reach), panel.arrowReach) || past(Math.abs(base), panel.arrowHalfBase * 2) || past(horizontal ? a.y : a.x, horizontal ? b.y : b.x))
                 problems.push("the arrow is the wrong size");
+            const edge = panel.side === "above" ? outer.y + outer.height - 0.5 : panel.side === "below" ? outer.y + 0.5 : panel.side === "left" ? outer.x + outer.width - 0.5 : outer.x + 0.5;
+            if (past(horizontal ? a.y : a.x, edge) || (reach > 0) !== (panel.side === "above" || panel.side === "left"))
+                problems.push(`the arrow does not come from the facing edge for ${panel.current.target}`);
+            const offset = horizontal ? (a.x + b.x) / 2 - outer.x - outer.width / 2 : (a.y + b.y) / 2 - outer.y - outer.height / 2;
+            if (past(offset, panel.arrowOffset))
+                problems.push(`the arrow is displaced from its planned position on the card for ${panel.current.target}`);
+            if (Math.abs(offset) > 0.5)
+                panel.inspectedArrowClamp = `${panel.current.target} ${panel.side} ${offset}`;
         }
         if (panel.intersects(r, outer))
             problems.push(`the card covers ${panel.current.target}`);
@@ -2778,7 +3088,8 @@ Popup {
 
     function makeSpaceBesideDialog(popup, rect, dialogRect, controls, item = null) {
         const owner = panel.dialogOwner(popup) as AppDialog;
-        if (!owner || panel.dockedDialog === owner)
+        const alreadyDocked = panel.dockedDialog === owner;
+        if (!owner || (alreadyDocked && (Number.isFinite(owner.tutorialX) || !(owner.tutorialFooterAtEdge || owner.tutorialLeadingContentAtEdge || owner.tutorialTrailingContentAtEdge))))
             return false;
         const gap = panel.arrowReach - 0.5;
         const margin = 1;
@@ -2790,12 +3101,12 @@ Popup {
         let bestX = NaN;
         for (const cardWidth of [26, 20, 16, 12].map(size => size * panel.instructionSize)) {
             const cardHeight = panel.heightAtWidth(cardWidth);
-            const left = Math.ceil(cardWidth + gap + margin - leftInset);
-            const right = Math.floor(width - cardWidth - gap - margin - dialogRect.width + rightInset);
+            const left = Math.ceil(cardWidth + margin + Math.max(0, gap - leftInset));
+            const right = Math.floor(width - cardWidth - margin - dialogRect.width - Math.max(0, gap - rightInset));
             const trials = [];
-            if (leftInset <= gap && dialogRect.x < left)
+            if (leftInset <= gap + panel.arrowTipTolerance && dialogRect.x < left)
                 trials.push(["left", left], ["left", width - dialogRect.width - margin]);
-            if (rightInset <= gap && dialogRect.x > right)
+            if (rightInset <= gap + panel.arrowTipTolerance && dialogRect.x > right)
                 trials.push(["right", right], ["right", margin]);
             for (const [side, x] of trials) {
                 if (x < margin || x + dialogRect.width > width - margin)
@@ -2815,10 +3126,12 @@ Popup {
                 }
             }
         }
-        if (!Number.isFinite(bestX) && !owner.makeTutorialSpace?.(item, Math.ceil(panel.arrowReach + panel.heightAtWidth(26 * panel.instructionSize))))
+        if (!Number.isFinite(bestX) && !owner.makeTutorialSpace?.(item, Math.ceil(panel.arrowReach + panel.heightAtWidth(26 * panel.instructionSize))) && !owner.makeTutorialFooterSpace(item) && !owner.makeTutorialLeadingSpace(item))
             return false;
-        panel.releaseDockedDialog();
-        panel.dockedDialog = owner;
+        if (!alreadyDocked) {
+            panel.releaseDockedDialog();
+            panel.dockedDialog = owner;
+        }
         owner.tutorialX = bestX;
         return true;
     }
@@ -2883,7 +3196,7 @@ Popup {
     }
 
     function place() {
-        if (!panel.opened || !Overlay.overlay || !panel.current)
+        if (!panel.opened || !Overlay.overlay || !panel.current || panel.settling)
             return;
         const window = Overlay.overlay.Window.window;
         const width = Overlay.overlay.width, height = Overlay.overlay.height;
@@ -2893,9 +3206,9 @@ Popup {
             return;
         panel.anchored = true;
         panel.placedTarget = item;
-        const labels = [qsTr("Home"), qsTr("Project"), qsTr("Structure"), qsTr("Experiment"), qsTr("Analysis"), qsTr("Report")];
-        const page = panel.pages[panel.current.page];
-        panel.targetHelp = !target || item ? "" : page !== undefined && EaGlobals.Vars.appBarCurrentIndex !== page ? qsTr("Open %1 to find this control.").arg(labels[page]) : qsTr("Look for the control named in this step.");
+        const page = panel.current.page;
+        const label = target && !item ? panel.pageLabel(window, page) : "";
+        panel.targetHelp = !target || item ? "" : label && EaGlobals.Vars.appBarCurrentIndex !== panel.pages[page] ? qsTr("Open the %1 page to find this control.").arg(label) : qsTr("Look for the control named in this step.");
         panel.hideOutline();
 
         if (item && panel.current.showText !== "" && panel.textShownFor !== panel.step && item.positionToRectangle !== undefined) {
@@ -2915,6 +3228,8 @@ Popup {
         const r = geometry.rect;
         panel.placedTargetRect = r;
         const popup = item ? panel.popupOf(item) : null;
+        if (panel.dockedDialog && panel.dialogOwner(popup) !== panel.dockedDialog)
+            panel.releaseDockedDialog();
         const dialogRect = popup ? ItemLocator.visibleRect(popup) : null;
         const gap = panel.arrowReach - 0.5;
         const leftRail = dialogRect ? Math.min(dialogRect.x, r.x - gap) : Infinity;
@@ -2957,24 +3272,22 @@ Popup {
             });
         let cardWidth = preferredWidth;
         let position = panel.introducing ? null : panel.choosePlacement(geometry, sides, keepClear, plots, controls, cardWidth, panel.heightAtWidth(cardWidth));
-        if (item && panel.draggedStep !== panel.step && (!position?.side || position.covered > 0)) {
+        if (!panel.introducing && panel.draggedStep !== panel.step && (!position || position.targetCovered || position.covered > 0 || (item && (!position.side || position.tier > 0)))) {
             // Try a taller or shorter card before giving up the fixed arrow. Keep the original font and padding.
             for (const candidateWidth of [32, 20, 36, 16, 12].map(size => size * em)) {
                 if (Math.abs(candidateWidth - preferredWidth) < 1)
                     continue;
-                const overlaps = position?.covered ?? Infinity;
-                const candidate = panel.choosePlacement(geometry, sides, keepClear, plots, controls, candidateWidth, panel.heightAtWidth(candidateWidth), overlaps > 0);
-                const clearArrow = candidate?.covered === 0 && candidate.side !== "";
-                if (candidate && (candidate.covered < overlaps || clearArrow)) {
+                const candidate = panel.choosePlacement(geometry, sides, keepClear, plots, controls, candidateWidth, panel.heightAtWidth(candidateWidth), !position?.side || position.covered > 0);
+                if (candidate && panel.betterPlacement(candidate, position)) {
                     position = candidate;
                     cardWidth = candidateWidth;
-                    if (clearArrow)
+                    if (!candidate.targetCovered && candidate.covered === 0 && candidate.side && candidate.tier === 0)
                         break;
                 }
             }
         }
         // Keep the fallback visible while the dialog or page makes room for the centred arrow.
-        if (!panel.settling && item && panel.draggedStep !== panel.step && (!position?.side || position.covered > 0)) {
+        if (item && panel.draggedStep !== panel.step && (!position?.side || position.covered > 0)) {
             const room = (popup && panel.makeSpaceBesideDialog(popup, r, dialogRect, keepClear, item)) || panel.makeSpaceForTarget(target, item, r, keepClear, preferredWidth, window);
             if (room) {
                 Qt.callLater(() => {
@@ -2985,10 +3298,12 @@ Popup {
             }
         }
         panel.placedWidth = cardWidth;
-        panel.placedOrigin = position ? Qt.point(position.x, position.y) : Qt.point((width - panel.width) / 2, (height - panel.height) / 2);
+        panel.placedOrigin = position ? Qt.point(position.x, position.y) : Qt.point(Math.max(0, (width - cardWidth) / 2), Math.max(0, (height - panel.heightAtWidth(cardWidth)) / 2));
         panel.side = position?.covered === 0 && item && r.width > 4 && r.height > 4 && !panel.cardMoved ? position.side : "";
-        if (panel.side !== "")
-            panel.arrowAnchor = panel.edgeMidpoint(r, panel.side);
+        if (panel.side !== "") {
+            panel.arrowAnchor = position.anchor;
+            panel.arrowOffset = position.offset;
+        }
         if (!item || r.width <= 4 || r.height <= 4)
             return;
         const parent = popup ?? Overlay.overlay;
@@ -3005,13 +3320,26 @@ Popup {
         panel.outlineBox.visible = true;
     }
 
+    function betterPlacement(candidate, current) {
+        if (!current)
+            return true;
+        if (candidate.targetCovered !== current.targetCovered)
+            return !candidate.targetCovered;
+        if (candidate.covered !== current.covered)
+            return candidate.covered < current.covered;
+        if (Boolean(candidate.side) !== Boolean(current.side))
+            return candidate.side !== "";
+        return candidate.tier < current.tier;
+    }
+
     property point placedOrigin
+    property real arrowOffset: 0
     readonly property bool cardMoved: panel.draggedStep === panel.step && (panel.dragOffset.x !== 0 || panel.dragOffset.y !== 0)
     // Width changes can reflow the instructions after placement. Keep the drawn edge fixed during that reflow.
     readonly property point cardOrigin: {
         const placed = panel.placedOrigin;
         if (panel.side !== "") {
-            const along = panel.side === "above" || panel.side === "below" ? placed.x : placed.y;
+            const along = panel.side === "above" || panel.side === "below" ? panel.arrowAnchor.x - panel.width / 2 - panel.arrowOffset : panel.arrowAnchor.y - panel.height / 2 - panel.arrowOffset;
             return panel.originAtEdge(panel.side, panel.arrowAnchor, along, panel.width, panel.height);
         }
         if (!panel.cardMoved || !Overlay.overlay)
@@ -3027,7 +3355,7 @@ Popup {
     y: panel.cardOrigin.y
     // The card stays above menus and below modal dialogs.
     z: 1000
-    opacity: anchored && !settling && !starting ? 1 : 0
+    opacity: anchored && !starting ? 1 : 0
     // In the window's coordinates, as the control's rectangle is.
     parent: Overlay.overlay
     // The introduction dims the page as a dialog does and keeps it from input until Start or Close; the steps leave
@@ -3086,6 +3414,8 @@ Popup {
     onHeightChanged: Qt.callLater(panel.place)
     onWidthChanged: Qt.callLater(panel.place)
     onStepChanged: {
+        ++panel.projectChooserVisit;
+        panel.closeRevealedToolbar();
         panel.releaseDockedDialog();
         panel.afterStaging = null;
         panel.clearWait();
@@ -3109,6 +3439,8 @@ Popup {
         }
     }
     onClosed: {
+        panel.anchored = false;
+        panel.closeRevealedToolbar();
         panel.releaseDockedDialog();
         readyAgain.stop();
         readyAgain.tries = 0;
@@ -3119,6 +3451,7 @@ Popup {
         Session.cancelTutorialFiles();
         panel.afterStaging = null;
         panel.stagedFolder = "";
+        panel.savedProjects = ({});
         panel.clearWait();
         panel.savingRequest = 0;
         panel.hideOutline();
@@ -3142,6 +3475,36 @@ Popup {
     // The example a tutorial starts from has opened aside, or not; the files a step needs have arrived, or not.
     Connections {
         target: Session
+        function onLocalProjectSaved(path) {
+            if (!panel.opened || !panel.current)
+                return;
+            const name = path.slice(path.lastIndexOf("/") + 1);
+            const check = "saved-as:" + name;
+            if (panel.checkClauses(panel.current.check).includes(check) || panel.checkClauses(panel.steps[panel.step + 1]?.check).includes(check)) {
+                panel.savedProjects = Object.assign({}, panel.savedProjects, {
+                    [name]: {
+                        path: path,
+                        generation: Session.projectGeneration()
+                    }
+                });
+            }
+        }
+        function onWebProjectSaved(name, fingerprint, generation) {
+            if (!panel.opened || !panel.current || !fingerprint || Session.projectGeneration() !== generation)
+                return;
+            const checks = panel.checkClauses(panel.current.check).concat(panel.checkClauses(panel.steps[panel.step + 1]?.check));
+            const candidates = name.endsWith(".zip") ? [name, name.slice(0, -4)] : [name];
+            const chosen = candidates.find(candidate => checks.includes("saved-as:" + candidate));
+            if (chosen) {
+                panel.savedProjects = Object.assign({}, panel.savedProjects, {
+                    [chosen]: {
+                        name: name,
+                        fingerprint: fingerprint,
+                        generation: generation
+                    }
+                });
+            }
+        }
         // The files chooser belongs to the project it was opened over: it goes before another one shows.
         function onProjectReplacing() {
             panel.retireFilesPicker();
@@ -3353,7 +3716,7 @@ Popup {
         }
     }
     Timer {
-        id: fadedOut
+        id: changePageLater
 
         interval: 150
         onTriggered: panel.change()
@@ -3658,10 +4021,6 @@ Popup {
             // The steps are written in Markdown: bold controls, italics and code show as such.
             textFormat: Text.MarkdownText
             text: panel.shown ? panel.shown.text : ""
-            onLinkActivated: link => {
-                if (/^https?:\/\//i.test(link))
-                    Qt.openUrlExternally(link);
-            }
         }
         EaElements.Label {
             id: helpLabel
@@ -3692,7 +4051,7 @@ Popup {
         // The tutorial's own files, for a step that works with them.
         IconLink {
             objectName: "tutorial.saveFiles"
-            visible: panel.shown !== null && panel.shown.files
+            visible: Boolean(panel.shown?.files)
             fontIcon: "download"
             text: qsTr("Save tutorial files")
             onClicked: WebFiles.available ? panel.saveFiles("") : panel.openFilesPicker()

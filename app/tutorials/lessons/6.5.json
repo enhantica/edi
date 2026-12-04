@@ -33,9 +33,9 @@
         },
         {
           "title": "Find the scan selector",
-          "text": "The example comes with its scan loaded: the selector above the chart picks one of its 73 files. For your own scan, use **Load ▾** → **Folder as a series…** in **Experiments** on the Experiment page.",
+          "text": "The example comes with its scan loaded: the selector above the chart picks one of its 73 files. For your own scan, open **Load** and choose **Folder as a series…** in **Experiments** on the Experiment page.",
           "page": "analysis",
-          "target": "mainArea.blocks"
+          "target": "mainArea.blocks.box"
         },
         {
           "title": "Find the template",
@@ -151,9 +151,9 @@
           "title": "Save the project as latp_scan",
           "text": "In the file dialog that opens, save the project with its scan results as a new folder named `latp_scan`. If a `latp_scan` folder is there from an earlier run, go to another folder first and save it there, still named `latp_scan`, so the earlier results stay as they are.",
           "page": "project",
-          "target": "project.saveAs",
           "tab": "basic",
-          "check": "saved-as:latp_scan"
+          "check": "saved-as:latp_scan",
+          "target": ""
         },
         {
           "title": "Check the location",

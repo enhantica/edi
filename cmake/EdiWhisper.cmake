@@ -12,6 +12,7 @@ set(EDI_WHISPER_ARCHIVE_SHA256 7ab15dc88022d2425ad94dcffd8abbf1b6d7018089b4e48d6
 
 FetchContent_Declare(whisper
     URL https://github.com/ggml-org/whisper.cpp/archive/refs/tags/v${EDI_WHISPER_VERSION}.tar.gz
+        https://codeload.github.com/ggml-org/whisper.cpp/tar.gz/refs/tags/v${EDI_WHISPER_VERSION}
     URL_HASH SHA256=${EDI_WHISPER_ARCHIVE_SHA256}
     DOWNLOAD_EXTRACT_TIMESTAMP FALSE
     INACTIVITY_TIMEOUT 60

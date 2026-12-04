@@ -150,15 +150,20 @@ def test_sdk_cold_and_warm_producers_publish_required_artifacts_only_after_succe
         store.index(check) < store.index(action) and action['with']['path'] == '${{ inputs.path }}'
     ), 'Cold and warm SDK publishers check the files delivered by the store action'
     for hit, packed in [('false', True), ('true', False)]:
-        outputs = {('cache', 'cache-hit'): hit}
-        assert active(package, 'workflow_dispatch', outputs=outputs) is packed, (
-            'Only a cold cache requires the SDK packaging step'
-        )
-        assert active(upload, 'workflow_dispatch', outputs=outputs), (
+        outputs = {('cache', 'cache-hit'): hit, ('have', 'sdk'): hit}
+        bindings = {'inputs.diagnostic': False}
+        assert (
+            active(package, 'workflow_dispatch', outputs=outputs, bindings=bindings) is packed
+        ), 'Only a cold cache requires the SDK packaging step'
+        assert active(upload, 'workflow_dispatch', outputs=outputs, bindings=bindings), (
             'A warm producer still exports qualified bytes for its own consumers'
         )
         assert not active(
-            upload, 'workflow_dispatch', outputs=outputs, states={'qualification': 'failure'}
+            upload,
+            'workflow_dispatch',
+            outputs=outputs,
+            bindings=bindings,
+            states={'qualification': 'failure'},
         ), 'A failed qualification cannot publish an SDK artifact'
 
 
@@ -293,7 +298,7 @@ def test_sdk_recipe_invalidates_every_local_producer_build_input(tmp_path, chang
 
 def test_sdk_consumers_bind_same_run_artifacts_and_refuse_foreign_transport():
     for filename, routes in (
-        ('installers.yml', {'installers': {'preview-version', 'crysta-sdk'}}),
+        ('installers.yml', {'installers': {'pin', 'preview-version', 'crysta-sdk'}}),
         ('pages.yml', {'docs': {'pin', 'crysta-sdk'}, 'wasm': {'pin', 'crysta-sdk'}}),
         ('coverage.yml', {'coverage': {'pin', 'crysta-sdk'}}),
     ):

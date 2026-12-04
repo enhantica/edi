@@ -35,6 +35,7 @@ EXPECTED = {
     'pd-neut-cwl_hs-hrpt': 'tutorial-runner',
     'pd-neut-cwl_cosio-d20': 'tutorial-runner',
     'pd-neut-cwl_cosio-d20_2k': 'tutorial-runner',
+    'pd-neut-cwl_nio-d20_synthetic': 'tutorial-runner',
     'pd-neut-cwl_lmo-echidna': 'tutorial-runner',
     'pd-neut-cwl_y2o3-spodi': 'tutorial-runner',
     'pd-neut-cwl_yalo3-al2o3-spodi': 'tutorial-runner',
