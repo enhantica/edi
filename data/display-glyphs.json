@@ -1027,7 +1027,8 @@
    "code": "U+207A",
    "font": "PT Sans",
    "sites": [
-    "app/qml/Globals/IrrepLabels.qml"
+    "app/qml/Globals/IrrepLabels.qml",
+    "app/tutorials/lessons/5.3.json"
    ],
    "drawn_by": "Noto Sans",
    "weight": 400
