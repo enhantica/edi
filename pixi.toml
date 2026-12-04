@@ -40,6 +40,12 @@ RUFF_CACHE_DIR = '$PIXI_PROJECT_ROOT/build/.ruff_cache'
 PYTHONPYCACHEPREFIX = '$PIXI_PROJECT_ROOT/build/pycache'
 COVERAGE_FILE = '$PIXI_PROJECT_ROOT/build/.coverage'
 
+[target.win-64.activation.env]
+# Pixi activates under cmd.exe on Windows, where $PIXI_PROJECT_ROOT stays literal.
+RUFF_CACHE_DIR = '%PIXI_PROJECT_ROOT%\build\.ruff_cache'
+PYTHONPYCACHEPREFIX = '%PIXI_PROJECT_ROOT%\build\pycache'
+COVERAGE_FILE = '%PIXI_PROJECT_ROOT%\build\.coverage'
+
 [dependencies]
 python = "3.14.*"
 # Pinned to the version the committed pixi.lock already resolves (an unpinned linter makes lint
