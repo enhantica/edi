@@ -391,6 +391,72 @@ def test_desktop_ci_builds_once_and_recovery_is_change_scoped():
         assert re.search(r'\b' + check + r'\s*$', commands, re.MULTILINE), (
             f'Each Linux test shard has an independently guarded {check} route'
         )
+    assert_app_group_prerequisites(checks['steps'])
+    targets = subprocess.check_output(
+        [sys.executable, str(ROOT / 'tools/ci/app_test_artifact.py'), 'targets'],
+        text=True,
+        timeout=5,
+    ).split()
+    assert {
+        'assistant_independent_lock',
+        'assistant_misfit_probe',
+        'assistant_research_probe',
+    } <= set(targets), (
+        'The transferred app must provide the assistant probes the app group executes'
+    )
+
+
+def assert_app_group_prerequisites(steps):
+    fetch, configure, restore = (
+        next((step for step in steps if step.get('id') == name), None)
+        for name in ('app-artifact', 'app-group-configure', 'apphost')
+    )
+    assert fetch is not None and configure is not None and restore is not None, (
+        'The app group must configure its consumer cache between download and restore'
+    )
+    voice = next(
+        step for step in steps if step.get('run') == 'pixi run --skip-deps voice-models --test'
+    )
+    group = next(step for step in steps if step.get('run') == 'pixi run --skip-deps group-app')
+    positions = [steps.index(step) for step in (fetch, configure, restore, voice, group)]
+    assert positions == sorted(positions), (
+        'The app group configures then verifies the transferred app and stages voice models'
+    )
+    assert (
+        configure['run'] == 'pixi run -e app --skip-deps app-configure'
+        and command('app-configure') == 'EDI_APP_CONFIGURE_ONLY=1 bash tools/ci/app-build.sh'
+    ), 'The consumer configures the app without building its own test executables'
+    bindings = {
+        'steps.shard.outputs.voice': 'false',
+        'steps.shard.outputs.assistant': 'false',
+    }
+    for selected in (False, True):
+        bindings['steps.shard.outputs.app_tiers'] = str(selected).lower()
+        for outcome in ('success', 'failure', 'skipped'):
+            assert active(
+                configure,
+                'push',
+                outputs={('app-artifact', 'outcome'): outcome},
+                bindings=bindings,
+            ) is (selected and outcome == 'success'), (
+                'Configuration is owed only by the app group after downloading its artifact'
+            )
+            assert active(
+                restore,
+                'push',
+                outputs={
+                    ('app-artifact', 'outcome'): 'success',
+                    ('app-group-configure', 'outcome'): outcome,
+                },
+                bindings=bindings,
+            ) is (not selected or outcome == 'success'), (
+                'Only the app-group restore requires successful configuration'
+            )
+            assert active(
+                voice, 'push', outputs={('apphost', 'outcome'): outcome}, bindings=bindings
+            ) is (selected and outcome == 'success'), (
+                'The app group gets voice fixtures even when no standalone voice check is assigned'
+            )
 
 
 def test_crysta_build_and_prefix_are_isolated_by_environment(tmp_path):
