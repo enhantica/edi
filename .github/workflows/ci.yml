@@ -2264,9 +2264,11 @@ jobs:
         id: toolchain
         shell: bash
         run: pixi run -e app wasm-toolchain
+      # The WebAssembly build already used this run's Linux SDK.
       - uses: ./.github/actions/crysta-sdk
         with:
           platform: linux-64
+          already-ready: 'true'
       - *crysta-source
       - name: Unpack the crysta SDK and its source
         if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
