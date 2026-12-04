@@ -244,7 +244,7 @@ jobs:
 
   motif-check:
     timeout-minutes: 4
-    name: Verify the pinned motif build
+    name: test · Linux · motif
     if: inputs.core_only != true && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))
     environment: crysta-sdk
     runs-on: *linux
