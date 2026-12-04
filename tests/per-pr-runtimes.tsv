@@ -10,10 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-03T23:20:51Z
+# measured_utc = 2026-12-04T00:08:27Z
 #
-# Recorded from: committed inventory plus focused measurement of the pinned icon font check
-# Collected tests: 271838; with a reported duration: 90673
+# Recorded from: committed inventory plus focused display-font and Motif sync replay
+# Collected tests: 271857; with a reported duration: 90685
 # Module-scoped fixture costs recorded: 241
 #
 # Breaches are decided PER TIER against the table
@@ -29,12 +29,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 271838
+# inventory_python = 271857
 # inventory_cpp = 17
-# inventory_measured = 192790
-# inventory_unmeasured = 79065
+# inventory_measured = 192805
+# inventory_unmeasured = 79069
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 93050
+# inventory_pr_python = 93069
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -1993,6 +1993,9 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_background_term_ids.py::
 0.000	tests/integration/py/test_browser_warning_confirmation.py::test_warning_confirmation_uses_supported_visual_observers[popup-hidden]
 0.000	tests/integration/py/test_browser_warning_confirmation.py::test_warning_confirmation_uses_supported_visual_observers[popup-native]
 0.000	tests/integration/py/test_browser_warning_confirmation.py::test_warning_confirmation_uses_supported_visual_observers[visual-observations]
+0.000	tests/integration/py/test_bundled_display_fonts.py::test_chart_icons_use_the_pattern_axis_outline[ed-light]
+0.000	tests/integration/py/test_bundled_display_fonts.py::test_chart_icons_use_the_pattern_axis_outline[ed-solid]
+0.000	tests/integration/py/test_bundled_display_fonts.py::test_chart_icons_use_the_pattern_axis_outline[ed-tech]
 0.000	tests/integration/py/test_bundled_display_fonts.py::test_cpp_adjacent_tokens_do_not_extend_hex_escapes_or_redecode_backslashes
 0.060	tests/integration/py/test_bundled_display_fonts.py::test_default_label_formatter_alphabet_has_no_missing_glyphs
 0.060	tests/integration/py/test_bundled_display_fonts.py::test_display_census_includes_literals_escapes_and_formatter_domain
@@ -2006,6 +2009,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_background_term_ids.py::
 0.000	tests/integration/py/test_bundled_display_fonts.py::test_each_recorded_display_site_has_a_real_glyph_in_its_rendering_face[PT Sans]
 0.020	tests/integration/py/test_bundled_display_fonts.py::test_font_reference_is_bound_to_packaged_bytes_and_archive
 0.000	tests/integration/py/test_bundled_display_fonts.py::test_legend_marks_are_geometry_not_displayed_characters
+0.030	tests/integration/py/test_bundled_display_fonts.py::test_profile_background_and_absorption_fields_have_distinct_icons
 0.000	tests/integration/py/test_bundled_display_fonts.py::test_structure_legend_uses_the_atom_table_icon_pipeline
 0.000	tests/integration/py/test_bundled_display_fonts.py::test_wyckoff_fraction_font_selection_reaches_the_actual_delegate
 0.000	tests/integration/py/test_c06_t8_descents.py::test_a_missing_surface_cannot_pass
@@ -187065,6 +187069,21 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_magnetic_token_readers.p
 0.000	tests/integration/py/test_metadata_transition_path_spelling.py::test_retained_seed_identity_and_byte_refusal_are_independent_of_host_paths[windows-string-si-sepd-s2]
 0.000	tests/integration/py/test_metadata_transition_path_spelling.py::test_retained_seed_identity_and_byte_refusal_are_independent_of_host_paths[windows-string-si-sepd-s5]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_model_concept_limits.py::test_user_concept_navigation_explains_model_preconditions_and_search_limits
+UNMEASURED:failed-in-this-run	tests/integration/py/test_motif_sync.py::test_failed_motif_sync_preserves_every_copy_and_the_pin[copy-destination]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_motif_sync.py::test_failed_motif_sync_preserves_every_copy_and_the_pin[pin]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_motif_sync.py::test_failed_motif_sync_preserves_every_copy_and_the_pin[publish-replace]
+0.430	tests/integration/py/test_motif_sync.py::test_failed_motif_sync_preserves_every_copy_and_the_pin[report-destination]
+0.450	tests/integration/py/test_motif_sync.py::test_failed_motif_sync_preserves_every_copy_and_the_pin[report-source]
+0.640	tests/integration/py/test_motif_sync.py::test_motif_lint_rejects_modified_copy_with_refreshed_pin_hash[dist/IconGlyphs.js]
+0.680	tests/integration/py/test_motif_sync.py::test_motif_lint_rejects_modified_copy_with_refreshed_pin_hash[dist/ed-light.ttf]
+0.710	tests/integration/py/test_motif_sync.py::test_motif_lint_rejects_modified_copy_with_refreshed_pin_hash[dist/ed-light.woff2]
+0.710	tests/integration/py/test_motif_sync.py::test_motif_lint_rejects_modified_copy_with_refreshed_pin_hash[dist/ed-solid.ttf]
+0.640	tests/integration/py/test_motif_sync.py::test_motif_lint_rejects_modified_copy_with_refreshed_pin_hash[dist/ed-solid.woff2]
+0.690	tests/integration/py/test_motif_sync.py::test_motif_lint_rejects_modified_copy_with_refreshed_pin_hash[dist/ed-tech.ttf]
+0.820	tests/integration/py/test_motif_sync.py::test_motif_lint_rejects_modified_copy_with_refreshed_pin_hash[dist/ed-tech.woff2]
+0.690	tests/integration/py/test_motif_sync.py::test_motif_lint_rejects_modified_copy_with_refreshed_pin_hash[dist/icons.json]
+0.640	tests/integration/py/test_motif_sync.py::test_motif_lint_rejects_modified_copy_with_refreshed_pin_hash[dist/report-icons.js]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_motif_sync.py::test_motif_sync_updates_copies_and_pin_together
 0.000	tests/integration/py/test_multiphase_app_contract.py::test_linked_structure_rows_use_available_names_and_add_remove_disable_actions
 0.000	tests/integration/py/test_multiphase_app_contract.py::test_phase_capture_requires_real_shared_grouping[comment]
 0.000	tests/integration/py/test_multiphase_app_contract.py::test_phase_capture_requires_real_shared_grouping[quoted]
