@@ -566,6 +566,8 @@ notebook-outputs = { cmd = ["python", "tools/checks/notebook_outputs.py"] }
 # ADR-0101: edi's issue forms set only labels of its closed table, in GitHub's form schema; --live, run by hand,
 # also compares the table with the repository's labels.
 issue-forms = { cmd = ["python", "tools/checks/issue_forms.py"] }
+# The app never reaches ISODISTORT; crysta computes the magnetic symmetry offline.
+no-isodistort-check = { cmd = "python tools/checks/no_isodistort_access.py && python tools/checks/no_isodistort_access.py --self-test" }
 skill-ui-ids = { cmd = ["python", "tools/checks/skill_ui_ids.py"] }
 # The published wheel's top-level package is easydiffraction, the name a notebook imports (ADR-0079).
 wheel-packages = { cmd = ["python", "tools/checks/wheel_packages.py"] }
