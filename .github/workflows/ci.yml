@@ -532,9 +532,11 @@ jobs:
       - name: Keep the selected Bash available to test subprocesses
         shell: bash
         run: python tools/ci/native_shell.py "$BASH"
+      # The required platform build already used this run's SDK.
       - uses: ./.github/actions/crysta-sdk
         with:
           platform: ${{ env.PLATFORM_SDK }}
+          already-ready: 'true'
       - uses: ./.github/actions/edi-native
         with:
           platform: ${{ env.PLATFORM_SDK }}
