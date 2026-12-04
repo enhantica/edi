@@ -792,10 +792,14 @@ jobs:
             build/app/watchdog/runs/*/app.log
             build/app/watchdog/runs/manifest.json
           if-no-files-found: ignore
+      - name: Prepare the website icon templates for App tests
+        id: app-site-icons
+        if: ${{ steps.shard.outputs.app_tiers == 'true' && (runner.os != 'Windows' && (!cancelled() && (github.event_name == 'push' || github.event_name == 'schedule' || inputs.release == true) && steps.onboarding.outcome == 'success')) }}
+        run: pixi run --skip-deps site-icon-templates
       # About 9 minutes on each platform, so main pushes, the nightly and manual runs only.
       - name: The app group's Python tests (tests/integration/app)
         timeout-minutes: 147
-        if: ${{ steps.shard.outputs.app_tiers == 'true' && (runner.os != 'Windows' && (!cancelled() && (github.event_name == 'push' || github.event_name == 'schedule' || inputs.release == true) && steps.onboarding.outcome == 'success')) }}
+        if: ${{ !cancelled() && steps.app-site-icons.outcome == 'success' }}
         run: pixi run --skip-deps group-app
         env:
           # Name every test over a second, so a slow one shows in the log.
