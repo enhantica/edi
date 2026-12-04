@@ -9254,7 +9254,8 @@ void ProjectViewModel::reportFileWarnings(const QString& file) {
 
 QString ProjectViewModel::restoreProject(const edi::Project& accepted) {
     const PublicationScope publication(*this);
-    if (const QString pending = editReadinessRefusal(true); !pending.isEmpty()) return pending;
+    // Automatic rollback must leave a failed publication for Undo to recover.
+    if (const QString pending = editReadinessRefusal(false, true); !pending.isEmpty()) return pending;
     auto before = std::make_shared<const edi::Project>(*project_);
     // Where the project is saved, and what its last Save recorded, stay as they are: a restore is scientific state.
     edi::Project restored(accepted);

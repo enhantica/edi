@@ -448,6 +448,52 @@ private slots:
         fit->ended(edi::FitReport{});
         QCOMPARE(project.assistantProject()->structures[0]->cell.length_a.value.get(), 8.0);
     }
+    void stopPreservesUndoAfterFailedPublication_data() {
+        QTest::addColumn<bool>("running");
+        QTest::newRow("idle") << false;
+        QTest::newRow("finishing-fit") << true;
+    }
+    void stopPreservesUndoAfterFailedPublication() {
+        QFETCH(bool, running);
+        ProjectViewModel project(model(), nullptr);
+        candidate(project);
+        auto* fit = project.fit();
+        const auto value = [&project] { return project.assistantProject()->structures[0]->cell.length_a.value.get(); };
+        const double before = value();
+        const double edited = before + 1.0;
+        {
+            ProjectViewModel::AssistantEditScope edit(&project, 7);
+            auto& length = project.assistantProject()->structures[0]->cell.length_a;
+            const auto outcome = project.applyRecordedEdit(project.valueEdit(length, edited), false);
+            QVERIFY2(outcome.applied && outcome.published, qPrintable(outcome.message));
+        }
+        QCOMPARE(value(), edited);
+        const auto undo_depth = project.undo_history_.size();
+        QVERIFY(project.canUndo());
+        project.holdPublicationFailure(QStringLiteral("The trial edit could not be shown"));
+        QVERIFY(project.editRefusalPersistent());
+
+        if (running) {
+            fit->submitted_attempt_ = fit->latest_attempt_ = 1;
+            fit->running_ = true;
+        }
+        fit->restoreAcceptedOnStop(11);
+        if (running) {
+            QVERIFY(fit->stop_rollback_);
+            fit->ended(edi::FitReport{});
+        }
+
+        QCOMPARE(value(), edited);
+        QCOMPARE(project.undo_history_.size(), undo_depth);
+        QVERIFY(fit->candidate_);
+        QVERIFY(project.editRefusalPersistent());
+        fit->setAssistantBusy(false);
+        QVERIFY(project.editRefusal().contains(QStringLiteral("Undo or reopen")));
+        project.undo();
+        QCOMPARE(value(), before);
+        QCOMPARE(project.undo_history_.size(), undo_depth - 1);
+        QVERIFY(!project.editRefusalPersistent());
+    }
     void viewSettingsRefusedDuringTrial() {
         ProjectViewModel project(model(), nullptr);
         candidate(project);
