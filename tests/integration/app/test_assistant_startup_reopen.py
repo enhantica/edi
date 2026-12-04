@@ -120,6 +120,9 @@ def startup_receipt(actor, thread):
         'browser': browser_report(actor),
         'stderr': (actor.folder / 'host.stderr').read_text(encoding='utf-8', errors='replace'),
         'association': project_association(Path(actor.last['test_settings']['path']), thread),
+        'startup_methods': [
+            row['method'] for row in native._session_wire(actor) if 'method' in row
+        ],
         'new_threads': native._session_wire(actor, 'thread/start'),
         'resume_requests': native._session_wire(actor, 'thread/resume'),
     }
@@ -425,12 +428,20 @@ def legacy_startup_observation(startup_capture):
 
 
 @pytest.fixture(scope='module')
-def startup_observations(startup_capture, legacy_startup_observation):
-    # Before the failure scenarios move the original project away from its saved path.
-    folder, (project, _, _, sources) = startup_capture
-    thread, expected, _ = legacy_startup_observation
-    receipts = {'success': observe_reopen(folder, sources, thread)}
+def successful_startup_observation(startup_capture, legacy_startup_observation):
+    folder, (_, _, _, sources) = startup_capture
+    thread, _, _ = legacy_startup_observation
+    result = observe_reopen(folder, sources, thread)
     (folder / 'original-fixture-restart').rename(folder / 'successful-restart')
+    return thread, result
+
+
+@pytest.fixture(scope='module')
+def startup_observations(startup_capture, successful_startup_observation):
+    # Failure scenarios can replace the original directory and change its physical identity.
+    folder, (project, _, expected, sources) = startup_capture
+    thread, success = successful_startup_observation
+    receipts = {'success': success}
     project_file = project / 'project.edi'
     project_bytes = project_file.read_bytes()
     for scenario in (
@@ -801,11 +812,15 @@ def test_fallback_refusal_settles_the_original_startup_selection(fallback_observ
     assert_connect_requires_new_consent(result)
 
 
-def test_resumed_codex_session_refreshes_the_entire_base_instruction_text(startup_capture):
-    folder, (_, thread, _, sources) = startup_capture
-    result = observe_reopen(folder, sources, thread)
+def test_resumed_codex_session_refreshes_the_entire_base_instruction_text(
+    successful_startup_observation,
+):
+    thread, result = successful_startup_observation
     assert result['connected'] and not result['new_threads'], (
-        'The test must keep the original conversation and take the actual resume path'
+        'The test must keep the original conversation and take the actual resume path. '
+        f'Startup methods: {result["startup_methods"]!r}. '
+        f'Transition: {result["browser"].get("startup_transition")!r}. '
+        f'Errors: {result["sessions_error"]!r}, {result["last_error"]!r}.'
     )
     params = [row['params'] for row in result['resume_requests']]
     assert params and all(request['threadId'] == thread for request in params), (
