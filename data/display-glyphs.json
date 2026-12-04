@@ -131,7 +131,6 @@
     "app/tutorials/tour-sidebar.json",
     "app/tutorials/tour-texts.json",
     "app/tutorials/tour.json",
-    "core/src/data_load.cpp",
     "core/src/display.cpp",
     "core/src/fit_sequence.cpp",
     "core/src/report_html.cpp",
@@ -171,8 +170,7 @@
     "app/tutorials/lessons/3.7.json",
     "app/tutorials/lessons/3.8.json",
     "app/tutorials/lessons/3.9.json",
-    "core/src/assistant.cpp",
-    "core/src/data_load.cpp"
+    "core/src/assistant.cpp"
    ],
    "drawn_by": "PT Sans",
    "weight": 400
@@ -359,7 +357,6 @@
     "app/tutorials/lessons/7.3.json",
     "core/include/edi/parameter_spec.hpp",
     "core/src/adapter.cpp",
-    "core/src/data_load.cpp",
     "core/src/presentation.cpp"
    ],
    "drawn_by": "PT Sans",
