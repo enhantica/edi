@@ -45,7 +45,7 @@ TestCase {
     function test_six_links_have_icons_and_two_columns() {
         const labels = ["Tutorials", "Documentation", "What's new", "How to cite", "Help and feedback", "Enjoying EasyDiffraction?", "Take the user survey", "About " + ApplicationInfo.name];
         const controls = labels.map(label => button(label));
-        verify(/^(external-link(?:-alt)?|arrow-up-right-from-square|square-arrow-up-right|up-right-from-square)$/.test(controls[1].fontIcon), "Documentation carries the app's external-resource icon, not a book or internal-action icon");
+        compare(controls[1].fontIcon, "ed:external-link", "Documentation carries the Motif external-resource icon");
         const points = controls.map(control => control.mapToItem(app.contentItem, 0, 0));
         for (const control of controls) {
             verify(typeof control.fontIcon === "string" && control.fontIcon.length > 0, "Each Home link has its own leading icon");

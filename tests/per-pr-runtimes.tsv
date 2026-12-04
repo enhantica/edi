@@ -10,10 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-04T15:19:40Z
+# measured_utc = 2026-12-04T20:40:47Z
 #
-# Recorded from: serial portrait navigation replay on 651191e20
-# Collected tests: 276071; with a reported duration: 94804
+# Recorded from: serial Linux CI artifact replay of Motif icon cases on f197294a6
+# Collected tests: 276054; with a reported duration: 94805
 # Module-scoped fixture costs recorded: 243
 #
 # Breaches are decided PER TIER against the table
@@ -31,8 +31,8 @@
 # measurement nobody took and which passes every tier threshold.
 # inventory_python = 276054
 # inventory_cpp = 17
-# inventory_measured = 196986
-# inventory_unmeasured = 79085
+# inventory_measured = 196987
+# inventory_unmeasured = 79084
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
 # inventory_pr_python = 94146
 
@@ -1286,7 +1286,7 @@ UNMEASURED:failed-in-this-run	tests/integration/app/test_tooltip_contract.py::te
 UNMEASURED:failed-in-this-run	tests/integration/app/test_tooltip_contract.py::test_retained_owner_contract[slider_value-untouched-true-All]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_tooltip_contract.py::test_retained_owner_contract[slider_value-untouched-true-Important]
 0.330	tests/integration/app/test_tooltip_contract.py::test_retained_owner_contract[slider_value-untouched-true-Off]
-0.310	tests/integration/app/test_tooltip_contract.py::test_retained_owner_contract[standard_footer_icons-all-standard-roles]
+0.466	tests/integration/app/test_tooltip_contract.py::test_retained_owner_contract[standard_footer_icons-all-standard-roles]
 0.340	tests/integration/app/test_tooltip_contract.py::test_retained_owner_contract[value_field-clean-focused-All]
 0.350	tests/integration/app/test_tooltip_contract.py::test_retained_owner_contract[value_field-clean-focused-Important]
 0.320	tests/integration/app/test_tooltip_contract.py::test_retained_owner_contract[value_field-clean-focused-Off]
@@ -194664,8 +194664,8 @@ UNMEASURED:failed-in-this-run	tests/system/app/test_shown_press_hits.py::test_sh
 3.400	tests/system/app/test_stability_feedback.py::test_error_feedback_actions[c_unreadable_input_shows_location_and_attaches_file:experiment]
 3.400	tests/system/app/test_stability_feedback.py::test_error_feedback_actions[c_unreadable_input_shows_location_and_attaches_file:structure]
 2.050	tests/system/app/test_stability_feedback.py::test_error_feedback_actions[d_non_ascii_datablock_survives_load_save_and_reopen]
-UNMEASURED:failed-in-this-run	tests/system/app/test_stability_feedback.py::test_error_feedback_actions[e_survey_is_permanently_available]
-UNMEASURED:not-completed-in-this-run	tests/system/app/test_stability_feedback.py::test_error_feedback_actions[e_user_can_open_likes_from_home_despite_timing]
+1.738	tests/system/app/test_stability_feedback.py::test_error_feedback_actions[e_survey_is_permanently_available]
+UNMEASURED:failed-in-this-run	tests/system/app/test_stability_feedback.py::test_error_feedback_actions[e_user_can_open_likes_from_home_despite_timing]
 3.440	tests/system/app/test_stability_feedback.py::test_error_feedback_actions[f_failed_send_offers_a_plain_text_report:no-answer]
 3.460	tests/system/app/test_stability_feedback.py::test_error_feedback_actions[f_failed_send_offers_a_plain_text_report:other-success-code]
 3.890	tests/system/app/test_stability_feedback.py::test_error_feedback_actions[f_failed_send_offers_a_plain_text_report:rate-limit]
@@ -276190,7 +276190,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 84.777	tests/system/app/test_replaced_data_drawn.py
 # module-cost: 52.130	tests/system/app/test_shown_assistant_create_draft.py
 # module-cost: 1.215	tests/system/app/test_shown_press_hits.py
-# module-cost: 0.603	tests/system/app/test_stability_feedback.py
+# module-cost: 0.763	tests/system/app/test_stability_feedback.py
 # module-cost: 0.781	tests/system/app/test_untitled_work.py
 # module-cost: 39.055	tests/system/app/test_work_report_export.py
 # module-cost: 2.769	tests/system/py/test_adoption_listener_boundaries.py

@@ -275,7 +275,7 @@ TestCase {
     function nativeAtomGlyph(root) {
         if (!root || !root.visible)
             return null;
-        if (root.isIcon && root.modelData.icon === "atom" && Probe.nativeText(root) && Ui.rendered(root))
+        if (root.isIcon && root.modelData.icon === "ed:atom-sites" && Probe.nativeText(root) && Ui.rendered(root))
             return root;
         for (const child of root.children || []) {
             const found = nativeAtomGlyph(child);

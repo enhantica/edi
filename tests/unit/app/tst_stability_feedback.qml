@@ -162,7 +162,7 @@ TestCase {
         const home = named("home.survey");
         tryVerify(() => Ui.rendered(home), 1000, "ADR-0063: Home exposes its permanent survey action");
         verify(home.enabled && home.text === "Take the user survey", "2026-11-17 Home ruling: the survey retains its approved Home label");
-        verify(/^(external-link(?:-alt)?|arrow-up-right-from-square|square-arrow-up-right|up-right-from-square)$/.test(home.fontIcon), "2026-11-17 Home ruling: the survey carries the external-link icon");
+        compare(home.fontIcon, "ed:external-link", "2026-11-17 Home ruling: the survey carries the Motif external-link icon");
         compare(home.ToolTip.text, "About 10–15 minutes", "2026-11-17 Home ruling: the survey names its duration in the tooltip");
         const column = named("home.contact");
         const links = Probe.objectsWithProperty(column, "text").filter(item => typeof item.clicked === "function" && Ui.rendered(item)).sort((left, right) => left.mapToItem(app.contentItem, 0, 0).y - right.mapToItem(app.contentItem, 0, 0).y);
@@ -174,7 +174,7 @@ TestCase {
     function test_e_user_can_open_likes_from_home_despite_timing() {
         AppState.open(AppState.Page.Home);
         const trigger = textControl("Enjoying EasyDiffraction?");
-        compare(trigger.fontIcon, "heart", "2026-11-17 Home ruling: the on-demand likes action uses a heart icon");
+        compare(trigger.fontIcon, "ed:enjoying-easydiffraction", "2026-11-17 Home ruling: the on-demand likes action uses the Motif likes icon");
         const bar = named("likes.bar");
         const stores = Probe.objectsWithProperty(bar, "category").filter(item => item.category === "Likes");
         compare(stores.length, 1, "ADR-0063: on-demand likes is exercised against the real persisted timing settings");
