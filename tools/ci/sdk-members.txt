@@ -58,6 +58,8 @@ header include/crysta/k_search.hpp
 header include/crysta/keyed.hpp
 header include/crysta/legacy_metadata.hpp
 header include/crysta/magnetic.hpp
+header include/crysta/magnetic_irreps.hpp
+header include/crysta/magnetic_modes.hpp
 header include/crysta/magnetic_subgroups.hpp
 header include/crysta/magnetic_type_iv.hpp
 header include/crysta/magnetic_types.hpp
