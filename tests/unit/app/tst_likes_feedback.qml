@@ -130,6 +130,7 @@ TestCase {
         seed();
         fitWitness.finished();
         tryCompare(bar, "visible", true, 1000, "ADR-0063: a successful fit signal shows the eligible production likes bar");
+        tryCompare(bar, "entering", false, 2000, "The prompt is actionable after the entrance settles");
     }
     function cleanup() {
         OnboardingProbe.releaseUrls();
@@ -153,6 +154,7 @@ TestCase {
         const status = find(app, "statusBar");
         verify(!status.visible, "ADR-0063: Home never shows the status bar");
         const root = Ui.windowRoot(app);
+        tryCompare(bar, "entering", false, 2000, "ADR-0063: the Home likes bar finishes its entrance");
         verify(waitForPolish(bar), "ADR-0063: the Home likes bar finishes layout");
         verify(Math.abs(bar.mapToItem(root, 0, bar.height).y - root.height) <= 1, "ADR-0063: Home's likes bar sits at the window bottom");
         compare(Probe.objectsWithProperty(bar, "cursorPosition").filter(item => Ui.rendered(item)).length, 0, "ADR-0063: the question bar has no inline text editor");
@@ -163,7 +165,35 @@ TestCase {
             compare(Math.round(button.height), 32, "ADR-0063: likes choices use 32 pixel controls");
             compare(button.font.pixelSize, 14, "ADR-0063: likes choices use one 14 pixel text size");
         }
-        action("Don't ask again");
+        verify(Ui.exposed(find(bar, "likes.close")), "ADR-0063: the prompt has a visible dismiss control");
+        verify(!Probe.objectsWithProperty(bar, "text").some(item => item.text === "Don't ask again" && Ui.rendered(item)),
+               "ADR-0063: disabling future prompts belongs in Preferences");
+
+        AppState.open(AppState.Page.Project);
+        try {
+            tryCompare(status, "visible", true, 2000, "ADR-0063: the Project page shows its status bar");
+            const animated = !ApplicationInfo.reducedMotion();
+            seed();
+            fitWitness.finished();
+            tryCompare(bar, "visible", true, 1000, "ADR-0063: a successful fit shows the Project prompt");
+            const statusTop = status.mapToItem(root, 0, 0).y;
+            const bottom = () => bar.mapToItem(root, 0, bar.height).y;
+            if (animated)
+                tryVerify(() => bar.entering && bottom() > statusTop + 1, 1000,
+                          "The sampled entrance frame would overlap the status strip without clipping");
+            let visibleBottom = bottom();
+            for (let ancestor = bar.parent; ancestor; ancestor = ancestor.parent) {
+                if (ancestor.clip)
+                    visibleBottom = Math.min(visibleBottom, ancestor.mapToItem(root, 0, ancestor.height).y);
+            }
+            verify(Math.abs(visibleBottom - statusTop) <= 1,
+                   "The exposed prompt ends at the top of the status strip during entry");
+            tryCompare(bar, "entering", false, 2000, "The Project prompt completes the entrance");
+            verify(Math.abs(bottom() - statusTop) <= 1,
+                   "The settled prompt stands immediately above the status strip");
+        } finally {
+            AppState.open(AppState.Page.Home);
+        }
     }
     function test_b_activity_blocks_an_offer_data() {
         return [
@@ -280,25 +310,24 @@ TestCase {
         verify(!form.visible, "ADR-0063: a late answer completion never reopens the cancelled follow-up");
     }
     function test_e_opt_out_and_close_are_dismissible_data() {
-        return [
-            {
-                tag: "opt-out",
-                object: "",
-                text: "Don't ask again"
-            },
-            {
-                tag: "close",
-                object: "likes.close",
-                text: ""
-            }
-        ];
+        return [{ tag: "opt-out" }, { tag: "close" }];
     }
     function test_e_opt_out_and_close_are_dismissible(data) {
-        press(data.object === "" ? action(data.text) : find(bar, data.object));
-        tryCompare(bar, "visible", false, 1000, "ADR-0063: opt-out and close dismiss the production bar");
+        press(find(bar, "likes.close"));
+        tryCompare(bar, "visible", false, 1000, "ADR-0063: the close cross dismisses the production bar");
         compare(sent.length, 0, "ADR-0063: dismissing the initial question never sends feedback");
+        verify(Preferences.askLikes, "ADR-0063: the close cross leaves future prompts enabled");
+
+        seed({lastPrompt: clockNow - 100 * 86400000});
         if (data.tag === "opt-out")
-            verify(!Preferences.askLikes, "ADR-0063: Don't ask again turns off the persisted preference");
+            Preferences.askLikes = false;
+        fitWitness.finished();
+        // Drain the production signal's queued offer before checking the independently seeded next turn.
+        wait(0);
+        if (data.tag === "opt-out")
+            verify(!bar.visible, "ADR-0063: Preferences disables even an otherwise eligible next prompt");
+        else
+            tryCompare(bar, "visible", true, 1000, "ADR-0063: closing lets the prompt return after its cooldown");
     }
     function test_f_another_fit_does_not_repeat_a_recent_prompt() {
         press(find(bar, "likes.close"));
@@ -324,7 +353,9 @@ TestCase {
         tryCompare(bar, "visible", false, 1000, "ADR-0063: a stopped or unconverged fit is not a successful fit for prompting");
     }
     function test_h_opt_out_survives_a_new_bar_instance() {
-        press(action("Don't ask again"));
+        Preferences.askLikes = false;
+        press(find(bar, "likes.close"));
+        tryCompare(bar, "visible", false, 1000, "The current prompt dismisses with the close cross");
         const sessions = history.sessions;
         const firstSession = history.firstSession;
         const lastPrompt = history.lastPrompt;
@@ -335,10 +366,10 @@ TestCase {
         previous.destroy();
         tryVerify(() => !Qt.isQtObject(previous), 2000, "ADR-0063: the original bar and its settings are destroyed before re-creation");
         app = application.createObject(null);
-        verify(app !== null && waitForRendering(app.contentItem), "ADR-0063: another real window loads the stored opt-out");
+        verify(app !== null && waitForRendering(app.contentItem), "ADR-0063: another real window loads the stored prompt preference");
         bar = find(app, "likes.bar");
         history = locateHistory(bar);
-        verify(!Preferences.askLikes, "ADR-0063: Don't ask again survives destruction and re-creation of the bar");
+        verify(!Preferences.askLikes, "ADR-0063: the disabled Preference survives destruction and re-creation of the bar");
         Preferences.feedbackSettings.sync();
         compare(String(Preferences.feedbackSettings.value("askLikes", true)), "false", "ADR-0063: the opt-out is written to the real Feedback settings group");
         compare(history.sessions, sessions + 1, "ADR-0063: the next application window counts exactly one persisted new session");
