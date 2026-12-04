@@ -136,7 +136,7 @@ TestCase {
         compare(project.fit.continuable, expected.resume, "A partially processed scan offers Continue");
         project.fit.start();
         tryVerify(() => running.count >= 2 && !project.fit.running, 3000, "The real app worker enters and completes the entire scan");
-        verify(!project.fit.available, "Fitted and skipped files together disable Start on completion");
+        verify(project.fit.available, "A completed scan offers Fit again, including when every file was skipped");
         verify(!project.fit.continuable, "A scan with every file processed offers no Continue");
         verify(project.fit.canReset, "A completed scan, including an all-skipped scan, permits Reset");
         compare(project.fit.scanProgress, 1, "All processed files contribute to completed progress");
@@ -163,7 +163,8 @@ TestCase {
         verify(Session.saveAs(Probe.referenceUrl("saved")), "The app saves completed multiphase results");
         Session.closeProject();
         verify(Session.openProject(Probe.referenceUrl("saved")), "Saved multiphase scan results reopen in the app");
-        verify(!project.fit.available && !project.fit.continuable && project.fit.canReset, "Reopen preserves completed fitted-plus-skipped control state");
+        tryVerify(() => !project.calculating && Probe.datasetReady(project), 3000, "The reopened dataset finishes projecting before checking Fit");
+        verify(project.fit.available && !project.fit.continuable && project.fit.canReset, "Reopened completed scans allow Fit again and Reset without offering Continue");
         project.fit.reset();
         verify(project.fit.available && !project.fit.continuable && !project.fit.canReset, "Reset clears fitted and rowless skipped completion state together");
         compare(project.fit.scanProgress, 0, "Reset returns processed progress to zero");

@@ -348,8 +348,8 @@ def test_fit_presentation_refuses_observer_edit_until_acceptance_settles(lock_ev
     assert not witness['running'] and attempt['before'] == attempt['value'] != MANUAL_VALUE, (
         'Required: the presentation observer cannot edit after running ends but before acceptance.'
     )
-    assert trial_reason(attempt['error']), (
-        'Required: the observer write is refused with the same actionable trial reason.'
+    assert attempt['error'] == 'The current project change is still being published', (
+        'Required: the observer write reports the fit presentation refusal.'
     )
     assert value(observed['accepted'], TRIAL_PATH) == attempt['before'], (
         'Required: the accepted project contains the actual Fit value.'
