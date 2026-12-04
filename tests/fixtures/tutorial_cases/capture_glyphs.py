@@ -18,6 +18,11 @@ def main():
     path = ROOT / 'website/surfaces/docs/assets/gui-icons/fontawesome-5-solid.otf'
     edi_path = ROOT / 'app/resources/fonts/Icons/ed-solid.ttf'
     stock, edi = TTFont(path), TTFont(edi_path)
+    motif = json.loads((ROOT / 'tests/fixtures/icon_set/reference.json').read_text())
+    if hashlib.sha256(edi_path.read_bytes()).hexdigest() != motif['sha256']['ed-solid.ttf']:
+        raise ValueError(
+            'Tutorial Edi glyphs must be captured from the independently pinned Motif font'
+        )
     registry = json.loads((ROOT / 'app/examples/tags.json').read_text())['tags']
 
     def reference(font, name):
@@ -30,14 +35,17 @@ def main():
         }
 
     glyphs = {}
+    motif_glyphs = {}
     edi_map, stock_map = edi.getBestCmap(), stock.getBestCmap()
     for values in registry.values():
         for tag in values.values():
-            if not tag['glyph']:
-                continue
-            codepoint = ord(tag['glyph'])
-            font, cmap = (edi, edi_map) if codepoint in edi_map else (stock, stock_map)
-            glyphs[str(codepoint)] = reference(font, cmap[codepoint])
+            icon = tag['icon']
+            if icon.startswith('ed:'):
+                codepoint = motif['glyphs'][icon.removeprefix('ed:')]
+                motif_glyphs[icon] = reference(edi, edi_map[codepoint])
+            elif tag['glyph']:
+                codepoint = ord(tag['glyph'])
+                glyphs[str(codepoint)] = reference(stock, stock_map[codepoint])
     toolbar = '\n'.join(
         (ROOT / 'app/qml/Components' / name).read_text()
         for name in ['ChartToolbar.qml', 'StructureToolbar.qml', 'SaveImageButton.qml']
@@ -55,6 +63,7 @@ def main():
                 ),
                 'font_sha256': hashlib.sha256(path.read_bytes()).hexdigest(),
                 'glyphs': glyphs,
+                'motif_glyphs': motif_glyphs,
                 'toolbar': {
                     name: reference(edi, name.replace(':', '.')) for name in toolbar_names
                 },

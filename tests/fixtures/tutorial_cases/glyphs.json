@@ -56,24 +56,6 @@
         512
       ]
     },
-    "62373": {
-      "path_sha256": "c64c774472d34fae6f47a0043d595eb3edd14e81f0293de11ae09a4e63ebde85",
-      "viewBox": [
-        0,
-        0,
-        576,
-        512
-      ]
-    },
-    "61558": {
-      "path_sha256": "7092d147e40f1a134e7fac58291362b27c9ae17fc197bbbc672629dac5344a3b",
-      "viewBox": [
-        0,
-        0,
-        512,
-        512
-      ]
-    },
     "62788": {
       "path_sha256": "0efb088c4761d4a336eda66bb04f82329a7affd1b437738464acb9ea592a8246",
       "viewBox": [
@@ -81,6 +63,26 @@
         0,
         640,
         512
+      ]
+    }
+  },
+  "motif_glyphs": {
+    "ed:structure": {
+      "path_sha256": "afc0b9c561126373efb249971c958add38d0a9468e581767d7ee06932eb2c6b8",
+      "viewBox": [
+        0,
+        0,
+        1024,
+        1024
+      ]
+    },
+    "ed:magnetic-form-factors": {
+      "path_sha256": "b5b64859f1db272bf8e6f635f4261578ee8cfb31530ec73b953689709a47c404",
+      "viewBox": [
+        0,
+        0,
+        1024,
+        1024
       ]
     }
   },
