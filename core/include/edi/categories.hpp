@@ -293,6 +293,38 @@ inline std::vector<Category> experiment_categories(ExperimentBase& experiment, b
         }
         categories.push_back(texture);
     }
+    // crysta ADR-0144: each structure's size and strain model, the fields its models read, then the models'
+    // coefficients. A field no model reads is shown only while it is free.
+    if (!experiment.sample_broadening.empty()) {
+        Category broadening{"sample_broadening", true, experiment.sample_broadening.size()};
+        for (const auto& row : experiment.sample_broadening) {
+            const bool shape = row->size_model.value() == "shape";
+            const bool size = row->size_model.value() != "none";
+            const bool strain = row->strain_model.value() != "none";
+            const std::pair<const char*, Parameter*> fields[9] = {
+                {"length_1", &row->length_1}, {"length_2", &row->length_2}, {"length_3", &row->length_3},
+                {"angle_1", &row->angle_1},   {"angle_2", &row->angle_2},   {"angle_3", &row->angle_3},
+                {"size_tau", &row->size_tau}, {"size_mixing", &row->size_mixing},
+                {"strain_mixing", &row->strain_mixing}};
+            for (std::size_t i = 0; i < 9; ++i) {
+                const bool used = i < 7 ? shape : (i == 7 ? size : strain);
+                if (used || fields[i].second->free.get()) {
+                    broadening.fields.push_back({fields[i].first, fields[i].second, used});
+                }
+            }
+        }
+        categories.push_back(broadening);
+    }
+    if (!experiment.size_coefficients.empty()) {
+        Category size{"size_coefficient", true, experiment.size_coefficients.size()};
+        for (const auto& row : experiment.size_coefficients) size.fields.push_back({"value", &row->value, true});
+        categories.push_back(size);
+    }
+    if (!experiment.strain_coefficients.empty()) {
+        Category strain{"strain_coefficient", true, experiment.strain_coefficients.size()};
+        for (const auto& row : experiment.strain_coefficients) strain.fields.push_back({"value", &row->value, true});
+        categories.push_back(strain);
+    }
     categories.push_back({"scattering_source"});
     // The file's reflections, read-only: the calculation's while a save writes it, else those the file carried.
     if (detail::writes_calculation(experiment)) {

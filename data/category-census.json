@@ -789,6 +789,337 @@
       ]
     },
     {
+      "name": "_sample_broadening",
+      "form": "loop",
+      "columns": [
+        {
+          "member": "SampleBroadening::structure_id",
+          "type": "ItemKey",
+          "items": [
+            "structure_id"
+          ],
+          "storage": [
+            "crysta::Column<std::string>"
+          ]
+        },
+        {
+          "member": "SampleBroadening::size_model",
+          "type": "detail::WrittenText",
+          "items": [
+            "size_model"
+          ],
+          "storage": [
+            "crysta::Column<std::string>"
+          ]
+        },
+        {
+          "member": "SampleBroadening::shape",
+          "type": "detail::WrittenText",
+          "items": [
+            "shape"
+          ],
+          "storage": [
+            "crysta::Column<std::string>"
+          ]
+        },
+        {
+          "member": "SampleBroadening::shape_axis",
+          "type": "detail::WrittenText",
+          "items": [
+            "shape_axis"
+          ],
+          "storage": [
+            "crysta::Column<std::string>"
+          ]
+        },
+        {
+          "member": "SampleBroadening::ellipsoidal_form",
+          "type": "detail::WrittenText",
+          "items": [
+            "ellipsoidal_form"
+          ],
+          "storage": [
+            "crysta::Column<std::string>"
+          ]
+        },
+        {
+          "member": "SampleBroadening::axial_form",
+          "type": "detail::WrittenText",
+          "items": [
+            "axial_form"
+          ],
+          "storage": [
+            "crysta::Column<std::string>"
+          ]
+        },
+        {
+          "member": "SampleBroadening::axis_h",
+          "type": "detail::Written<int>",
+          "items": [
+            "axis_h"
+          ],
+          "storage": [
+            "crysta::Column<int>"
+          ]
+        },
+        {
+          "member": "SampleBroadening::axis_k",
+          "type": "detail::Written<int>",
+          "items": [
+            "axis_k"
+          ],
+          "storage": [
+            "crysta::Column<int>"
+          ]
+        },
+        {
+          "member": "SampleBroadening::axis_l",
+          "type": "detail::Written<int>",
+          "items": [
+            "axis_l"
+          ],
+          "storage": [
+            "crysta::Column<int>"
+          ]
+        },
+        {
+          "member": "SampleBroadening::length_1",
+          "type": "Parameter",
+          "items": [
+            "length_1"
+          ],
+          "storage": [
+            "value: crysta::Column<double>",
+            "uncertainty: crysta::Column<std::optional<double>>",
+            "free: crysta::Column<std::uint8_t>",
+            "start_value: crysta::Column<std::optional<double>>",
+            "start_uncertainty: crysta::Column<std::optional<double>>"
+          ]
+        },
+        {
+          "member": "SampleBroadening::length_2",
+          "type": "Parameter",
+          "items": [
+            "length_2"
+          ],
+          "storage": [
+            "value: crysta::Column<double>",
+            "uncertainty: crysta::Column<std::optional<double>>",
+            "free: crysta::Column<std::uint8_t>",
+            "start_value: crysta::Column<std::optional<double>>",
+            "start_uncertainty: crysta::Column<std::optional<double>>"
+          ]
+        },
+        {
+          "member": "SampleBroadening::length_3",
+          "type": "Parameter",
+          "items": [
+            "length_3"
+          ],
+          "storage": [
+            "value: crysta::Column<double>",
+            "uncertainty: crysta::Column<std::optional<double>>",
+            "free: crysta::Column<std::uint8_t>",
+            "start_value: crysta::Column<std::optional<double>>",
+            "start_uncertainty: crysta::Column<std::optional<double>>"
+          ]
+        },
+        {
+          "member": "SampleBroadening::angle_1",
+          "type": "Parameter",
+          "items": [
+            "angle_1"
+          ],
+          "storage": [
+            "value: crysta::Column<double>",
+            "uncertainty: crysta::Column<std::optional<double>>",
+            "free: crysta::Column<std::uint8_t>",
+            "start_value: crysta::Column<std::optional<double>>",
+            "start_uncertainty: crysta::Column<std::optional<double>>"
+          ]
+        },
+        {
+          "member": "SampleBroadening::angle_2",
+          "type": "Parameter",
+          "items": [
+            "angle_2"
+          ],
+          "storage": [
+            "value: crysta::Column<double>",
+            "uncertainty: crysta::Column<std::optional<double>>",
+            "free: crysta::Column<std::uint8_t>",
+            "start_value: crysta::Column<std::optional<double>>",
+            "start_uncertainty: crysta::Column<std::optional<double>>"
+          ]
+        },
+        {
+          "member": "SampleBroadening::angle_3",
+          "type": "Parameter",
+          "items": [
+            "angle_3"
+          ],
+          "storage": [
+            "value: crysta::Column<double>",
+            "uncertainty: crysta::Column<std::optional<double>>",
+            "free: crysta::Column<std::uint8_t>",
+            "start_value: crysta::Column<std::optional<double>>",
+            "start_uncertainty: crysta::Column<std::optional<double>>"
+          ]
+        },
+        {
+          "member": "SampleBroadening::size_tau",
+          "type": "Parameter",
+          "items": [
+            "size_tau"
+          ],
+          "storage": [
+            "value: crysta::Column<double>",
+            "uncertainty: crysta::Column<std::optional<double>>",
+            "free: crysta::Column<std::uint8_t>",
+            "start_value: crysta::Column<std::optional<double>>",
+            "start_uncertainty: crysta::Column<std::optional<double>>"
+          ]
+        },
+        {
+          "member": "SampleBroadening::size_mixing",
+          "type": "Parameter",
+          "items": [
+            "size_mixing"
+          ],
+          "storage": [
+            "value: crysta::Column<double>",
+            "uncertainty: crysta::Column<std::optional<double>>",
+            "free: crysta::Column<std::uint8_t>",
+            "start_value: crysta::Column<std::optional<double>>",
+            "start_uncertainty: crysta::Column<std::optional<double>>"
+          ]
+        },
+        {
+          "member": "SampleBroadening::strain_model",
+          "type": "detail::WrittenText",
+          "items": [
+            "strain_model"
+          ],
+          "storage": [
+            "crysta::Column<std::string>"
+          ]
+        },
+        {
+          "member": "SampleBroadening::strain_mixing",
+          "type": "Parameter",
+          "items": [
+            "strain_mixing"
+          ],
+          "storage": [
+            "value: crysta::Column<double>",
+            "uncertainty: crysta::Column<std::optional<double>>",
+            "free: crysta::Column<std::uint8_t>",
+            "start_value: crysta::Column<std::optional<double>>",
+            "start_uncertainty: crysta::Column<std::optional<double>>"
+          ]
+        }
+      ],
+      "row": "SampleBroadening"
+    },
+    {
+      "name": "_size_coefficient",
+      "form": "loop",
+      "columns": [
+        {
+          "member": "SizeCoefficient::id",
+          "type": "ItemKey",
+          "items": [],
+          "storage": [
+            "crysta::Column<std::string>"
+          ]
+        },
+        {
+          "member": "SizeCoefficient::structure_id",
+          "type": "detail::WrittenText",
+          "items": [
+            "structure_id"
+          ],
+          "storage": [
+            "crysta::Column<std::string>"
+          ]
+        },
+        {
+          "member": "SizeCoefficient::label",
+          "type": "detail::WrittenText",
+          "items": [
+            "label"
+          ],
+          "storage": [
+            "crysta::Column<std::string>"
+          ]
+        },
+        {
+          "member": "SizeCoefficient::value",
+          "type": "Parameter",
+          "items": [
+            "value"
+          ],
+          "storage": [
+            "value: crysta::Column<double>",
+            "uncertainty: crysta::Column<std::optional<double>>",
+            "free: crysta::Column<std::uint8_t>",
+            "start_value: crysta::Column<std::optional<double>>",
+            "start_uncertainty: crysta::Column<std::optional<double>>"
+          ]
+        }
+      ],
+      "row": "SizeCoefficient"
+    },
+    {
+      "name": "_strain_coefficient",
+      "form": "loop",
+      "columns": [
+        {
+          "member": "StrainCoefficient::id",
+          "type": "ItemKey",
+          "items": [],
+          "storage": [
+            "crysta::Column<std::string>"
+          ]
+        },
+        {
+          "member": "StrainCoefficient::structure_id",
+          "type": "detail::WrittenText",
+          "items": [
+            "structure_id"
+          ],
+          "storage": [
+            "crysta::Column<std::string>"
+          ]
+        },
+        {
+          "member": "StrainCoefficient::label",
+          "type": "detail::WrittenText",
+          "items": [
+            "label"
+          ],
+          "storage": [
+            "crysta::Column<std::string>"
+          ]
+        },
+        {
+          "member": "StrainCoefficient::value",
+          "type": "Parameter",
+          "items": [
+            "value"
+          ],
+          "storage": [
+            "value: crysta::Column<double>",
+            "uncertainty: crysta::Column<std::optional<double>>",
+            "free: crysta::Column<std::uint8_t>",
+            "start_value: crysta::Column<std::optional<double>>",
+            "start_uncertainty: crysta::Column<std::optional<double>>"
+          ]
+        }
+      ],
+      "row": "StrainCoefficient"
+    },
+    {
       "name": "experiment",
       "form": "loop",
       "columns": [
@@ -5239,6 +5570,171 @@
       "category": "carried_refln"
     },
     {
+      "member": "SampleBroadening::structure_id",
+      "type": "ItemKey",
+      "category": "_sample_broadening"
+    },
+    {
+      "member": "SampleBroadening::size_model",
+      "type": "detail::WrittenText",
+      "category": "_sample_broadening"
+    },
+    {
+      "member": "SampleBroadening::shape",
+      "type": "detail::WrittenText",
+      "category": "_sample_broadening"
+    },
+    {
+      "member": "SampleBroadening::shape_axis",
+      "type": "detail::WrittenText",
+      "category": "_sample_broadening"
+    },
+    {
+      "member": "SampleBroadening::ellipsoidal_form",
+      "type": "detail::WrittenText",
+      "category": "_sample_broadening"
+    },
+    {
+      "member": "SampleBroadening::axial_form",
+      "type": "detail::WrittenText",
+      "category": "_sample_broadening"
+    },
+    {
+      "member": "SampleBroadening::axis_h",
+      "type": "detail::Written<int>",
+      "category": "_sample_broadening"
+    },
+    {
+      "member": "SampleBroadening::axis_k",
+      "type": "detail::Written<int>",
+      "category": "_sample_broadening"
+    },
+    {
+      "member": "SampleBroadening::axis_l",
+      "type": "detail::Written<int>",
+      "category": "_sample_broadening"
+    },
+    {
+      "member": "SampleBroadening::strain_model",
+      "type": "detail::WrittenText",
+      "category": "_sample_broadening"
+    },
+    {
+      "member": "SampleBroadening::length_1",
+      "type": "Parameter",
+      "category": "_sample_broadening"
+    },
+    {
+      "member": "SampleBroadening::length_2",
+      "type": "Parameter",
+      "category": "_sample_broadening"
+    },
+    {
+      "member": "SampleBroadening::length_3",
+      "type": "Parameter",
+      "category": "_sample_broadening"
+    },
+    {
+      "member": "SampleBroadening::angle_1",
+      "type": "Parameter",
+      "category": "_sample_broadening"
+    },
+    {
+      "member": "SampleBroadening::angle_2",
+      "type": "Parameter",
+      "category": "_sample_broadening"
+    },
+    {
+      "member": "SampleBroadening::angle_3",
+      "type": "Parameter",
+      "category": "_sample_broadening"
+    },
+    {
+      "member": "SampleBroadening::size_tau",
+      "type": "Parameter",
+      "category": "_sample_broadening"
+    },
+    {
+      "member": "SampleBroadening::size_mixing",
+      "type": "Parameter",
+      "category": "_sample_broadening"
+    },
+    {
+      "member": "SampleBroadening::strain_mixing",
+      "type": "Parameter",
+      "category": "_sample_broadening"
+    },
+    {
+      "member": "SampleBroadening::row",
+      "type": "detail::RowLink",
+      "part": "the row's link to its collection"
+    },
+    {
+      "member": "SampleBroadening::epoch",
+      "type": "detail::Epoch",
+      "part": "the row's identity as a calculation input"
+    },
+    {
+      "member": "SizeCoefficient::id",
+      "type": "ItemKey",
+      "category": "_size_coefficient"
+    },
+    {
+      "member": "SizeCoefficient::structure_id",
+      "type": "detail::WrittenText",
+      "category": "_size_coefficient"
+    },
+    {
+      "member": "SizeCoefficient::label",
+      "type": "detail::WrittenText",
+      "category": "_size_coefficient"
+    },
+    {
+      "member": "SizeCoefficient::value",
+      "type": "Parameter",
+      "category": "_size_coefficient"
+    },
+    {
+      "member": "SizeCoefficient::row",
+      "type": "detail::RowLink",
+      "part": "the row's link to its collection"
+    },
+    {
+      "member": "SizeCoefficient::epoch",
+      "type": "detail::Epoch",
+      "part": "the row's identity as a calculation input"
+    },
+    {
+      "member": "StrainCoefficient::id",
+      "type": "ItemKey",
+      "category": "_strain_coefficient"
+    },
+    {
+      "member": "StrainCoefficient::structure_id",
+      "type": "detail::WrittenText",
+      "category": "_strain_coefficient"
+    },
+    {
+      "member": "StrainCoefficient::label",
+      "type": "detail::WrittenText",
+      "category": "_strain_coefficient"
+    },
+    {
+      "member": "StrainCoefficient::value",
+      "type": "Parameter",
+      "category": "_strain_coefficient"
+    },
+    {
+      "member": "StrainCoefficient::row",
+      "type": "detail::RowLink",
+      "part": "the row's link to its collection"
+    },
+    {
+      "member": "StrainCoefficient::epoch",
+      "type": "detail::Epoch",
+      "part": "the row's identity as a calculation input"
+    },
+    {
       "member": "PowderReflnDataBase::structure_id",
       "type": "ComputedColumn<std::string>",
       "category": "_refln"
@@ -5448,6 +5944,27 @@
       "type": "ItemVec<PrefOrient>",
       "holds": [
         "_preferred_orientation"
+      ]
+    },
+    {
+      "member": "ExperimentBase::sample_broadening",
+      "type": "ItemVec<SampleBroadening>",
+      "holds": [
+        "_sample_broadening"
+      ]
+    },
+    {
+      "member": "ExperimentBase::size_coefficients",
+      "type": "ItemVec<SizeCoefficient>",
+      "holds": [
+        "_size_coefficient"
+      ]
+    },
+    {
+      "member": "ExperimentBase::strain_coefficients",
+      "type": "ItemVec<StrainCoefficient>",
+      "holds": [
+        "_strain_coefficient"
       ]
     },
     {
@@ -6973,6 +7490,9 @@
     "_report_file": [
       "_report_file"
     ],
+    "_sample_broadening": [
+      "_sample_broadening"
+    ],
     "_sc_crystal_block": [
       "_linked_structure"
     ],
@@ -6991,6 +7511,9 @@
     "_sequential_fit_extract": [
       "_sequential_fit_extract"
     ],
+    "_size_coefficient": [
+      "_size_coefficient"
+    ],
     "_space_group": [
       "_space_group"
     ],
@@ -7005,6 +7528,9 @@
     ],
     "_space_group_symop_magn_operation": [
       "_space_group_symop_magn_operation"
+    ],
+    "_strain_coefficient": [
+      "_strain_coefficient"
     ],
     "_structure": [
       "_structure"

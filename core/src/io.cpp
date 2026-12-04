@@ -806,6 +806,7 @@ const std::set<std::string>& covered_categories() {
                                                   "cell",       "data_range",       "experiment_type",
                                                   "instrument",  "linked_structure",
                                                   "fit_parameter", "peak", "preferred_orientation",
+                                                  "sample_broadening", "size_coefficient", "strain_coefficient",
                                                   "scattering_length", "scattering_source", "structure",
                                                   "extracted_intensity"};
     return categories;
@@ -876,6 +877,21 @@ const std::set<std::string>& known_covered_tags() {
         "_preferred_orientation.index_h", "_preferred_orientation.index_k",
         "_preferred_orientation.index_l", "_preferred_orientation.march_r",
         "_preferred_orientation.march_random_fract", "_preferred_orientation.structure_id",
+        // _sample_broadening, _size_coefficient, _strain_coefficient (crysta ADR-0144); the
+        // crystallite columns are derived values crysta writes and are never read back.
+        "_sample_broadening.structure_id", "_sample_broadening.size_model", "_sample_broadening.shape",
+        "_sample_broadening.shape_axis", "_sample_broadening.ellipsoidal_form",
+        "_sample_broadening.axial_form", "_sample_broadening.axis_h", "_sample_broadening.axis_k",
+        "_sample_broadening.axis_l", "_sample_broadening.length_1", "_sample_broadening.length_2",
+        "_sample_broadening.length_3", "_sample_broadening.angle_1", "_sample_broadening.angle_2",
+        "_sample_broadening.angle_3", "_sample_broadening.size_tau", "_sample_broadening.size_mixing",
+        "_sample_broadening.strain_model", "_sample_broadening.strain_mixing",
+        "_sample_broadening.crystallite_volume", "_sample_broadening.crystallite_diameter",
+        "_sample_broadening.crystallite_lvol_1", "_sample_broadening.crystallite_larea_1",
+        "_sample_broadening.crystallite_lvol_2", "_sample_broadening.crystallite_larea_2",
+        "_sample_broadening.crystallite_lvol_3", "_sample_broadening.crystallite_larea_3",
+        "_size_coefficient.structure_id", "_size_coefficient.label", "_size_coefficient.value",
+        "_strain_coefficient.structure_id", "_strain_coefficient.label", "_strain_coefficient.value",
         // _scattering_source (the X-ray source selectors;,
         // crysta: the neutron one)
         "_scattering_source.neutron_scattering_length",
@@ -2900,6 +2916,106 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
         }
     }
 
+    // crysta ADR-0144: each linked structure's size and strain model, and the models' coefficients.
+    // The tokens are checked here; the basis labels against the structure's Laue class are checked
+    // by crysta when the experiment is calculated.
+    {
+        const std::string sb = "_sample_broadening.";
+        const auto linked = [&](const std::string& id) {
+            return std::any_of(experiment.linked_structures.begin(), experiment.linked_structures.end(),
+                               [&](const std::shared_ptr<LinkedStructure>& link) {
+                                   return datablock_key(link->structure_id.value(), "structure") ==
+                                          datablock_key(id, "structure");
+                               });
+        };
+        if (const Loop* loop = block.loop_with(sb + "structure_id")) {
+            const auto has = [&](const std::string& item) { return loop->column(sb + item) >= 0; };
+            for (const std::vector<std::string>& row : loop->rows) {
+                auto item = std::make_shared<SampleBroadening>();
+                item->structure_id = loop_cell(*loop, row, sb + "structure_id", where);
+                if (!linked(item->structure_id.value())) {
+                    fail_domain(where, "sample-broadening-structure",
+                                "_sample_broadening.structure_id '" + item->structure_id.value() +
+                                    "' is not a structure the experiment links");
+                }
+                const auto token = [&](detail::WrittenText& field, const std::string& name) {
+                    if (!has(name)) return;
+                    const std::string value = loop_cell(*loop, row, sb + name, where);
+                    if (!sample_broadening_tokens(name)->contains(value)) {
+                        fail_domain(where, "sample-broadening-token",
+                                    sb + name + " '" + value + "' is not one of its tokens");
+                    }
+                    field = value;
+                };
+                token(item->size_model, "size_model");
+                token(item->shape, "shape");
+                token(item->shape_axis, "shape_axis");
+                token(item->ellipsoidal_form, "ellipsoidal_form");
+                token(item->axial_form, "axial_form");
+                token(item->strain_model, "strain_model");
+                detail::Written<int>* const axis[3] = {&item->axis_h, &item->axis_k, &item->axis_l};
+                static const char* const kAxisItems[3] = {"axis_h", "axis_k", "axis_l"};
+                for (std::size_t i = 0; i < 3; ++i) {
+                    if (!has(kAxisItems[i])) continue;
+                    const double value = to_double(loop_cell(*loop, row, sb + kAxisItems[i], where), where);
+                    if (value != std::round(value) ||
+                        std::abs(value) > static_cast<double>(kPreferredOrientationAxisBound)) {
+                        fail_domain(where, "sample-broadening-axis",
+                                    sb + kAxisItems[i] + " is not an integer Miller index");
+                    }
+                    *axis[i] = static_cast<int>(value);
+                }
+                static const char* const kParameterItems[9] = {"length_1", "length_2", "length_3", "angle_1", "angle_2",
+                                                               "angle_3", "size_tau", "size_mixing", "strain_mixing"};
+                const std::vector<Parameter*> parameters = item->parameters();
+                for (std::size_t i = 0; i < 9; ++i) {
+                    if (has(kParameterItems[i])) {
+                        read_into(*parameters[i],
+                                  parse_parameter(loop_cell(*loop, row, sb + kParameterItems[i], where), where), where);
+                    }
+                }
+                try {
+                    experiment.sample_broadening.push_back(std::move(item));
+                } catch (const std::invalid_argument& error) {
+                    fail_domain(where, "duplicate-id", error.what());
+                }
+            }
+        }
+        const auto read_coefficients = [&](auto& rows, const std::string& category) {
+            using Row = typename std::remove_reference_t<decltype(rows)>::Ptr::element_type;
+            const Loop* loop = block.loop_with(category + ".structure_id");
+            if (loop == nullptr) return;
+            std::set<std::pair<std::string, std::string>> seen;
+            for (const std::vector<std::string>& row : loop->rows) {
+                auto item = std::make_shared<Row>();
+                item->structure_id = loop_cell(*loop, row, category + ".structure_id", where);
+                item->label = loop_cell(*loop, row, category + ".label", where);
+                const bool modelled = std::any_of(
+                    experiment.sample_broadening.begin(), experiment.sample_broadening.end(),
+                    [&](const std::shared_ptr<SampleBroadening>& model) {
+                        return datablock_key(model->structure_id.value(), "structure") ==
+                               datablock_key(item->structure_id.value(), "structure");
+                    });
+                if (!modelled) {
+                    fail_domain(where, "broadening-coefficient-structure",
+                                category + ".structure_id '" + item->structure_id.value() +
+                                    "' has no _sample_broadening row");
+                }
+                if (!seen.insert({datablock_key(item->structure_id.value(), "structure"), item->label.value()})
+                         .second) {
+                    fail_domain(where, "duplicate-id",
+                                category + " '" + item->label.value() + "' is given twice for structure '" +
+                                    item->structure_id.value() + "'");
+                }
+                read_into(item->value, parse_parameter(loop_cell(*loop, row, category + ".value", where), where),
+                          where);
+                rows.push_back(std::move(item));
+            }
+        };
+        read_coefficients(experiment.size_coefficients, "_size_coefficient");
+        read_coefficients(experiment.strain_coefficients, "_strain_coefficient");
+    }
+
     // A powder's regions are on its pattern's axis, and it leaves out no reflection by its indices.
     if (block_has_tag(block, "_excluded_reflection.index_h") || block_has_tag(block, "_excluded_reflection.id")) {
         fail_schema(where, "single-crystal-category-on-powder",
@@ -3423,6 +3539,31 @@ auto parameter_slots(ProjectT& project, const KeyRename* rename = nullptr, const
             add(&row->march_r,[&] {return std::pair<std::string,std::string>{phase_prefix(row->structure_id) + "march_r",texture() + "march_r"};});
             add(&row->march_random_fract,[&] {return std::pair<std::string,std::string>{phase_prefix(row->structure_id) + "march_random_fract",texture() + "march_random_fract"};});
         }
+        // crysta ADR-0144: each phase's broadening row, then each coefficient by its label (fit_state.hpp's order).
+        for (auto& row : experiment.sample_broadening) {
+            const std::string id = row->structure_id.value();
+            const auto broadening = [&](ParameterPtr parameter, const char* name) {
+                add(parameter,[&] {return std::pair<std::string,std::string>{phase_prefix(id) + name,prefix() + "sample_broadening." + entry_of(id) + "." + name};});
+            };
+            broadening(&row->length_1, "length_1");
+            broadening(&row->angle_1, "angle_1");
+            broadening(&row->length_2, "length_2");
+            broadening(&row->angle_2, "angle_2");
+            broadening(&row->length_3, "length_3");
+            broadening(&row->angle_3, "angle_3");
+            broadening(&row->size_tau, "size_tau");
+            broadening(&row->size_mixing, "size_mixing");
+            broadening(&row->strain_mixing, "strain_mixing");
+        }
+        const auto coefficients = [&](auto& rows, const std::string& category) {
+            for (auto& row : rows) {
+                const std::string id = row->structure_id.value();
+                const std::string label = row->label.value();
+                add(&row->value,[&] {return std::pair<std::string,std::string>{phase_prefix(id) + category + "." + source(label),prefix() + category + "." + entry_of(id) + "." + source(label) + ".value"};});
+            }
+        };
+        coefficients(experiment.size_coefficients, "size_coefficient");
+        coefficients(experiment.strain_coefficients, "strain_coefficient");
         // The declared model's parameters by row (crysta fit_state.hpp) — the line-segment
         // intensities, or a polynomial or Chebyshev model's coefficients.
         // Each row by its id, never its position (the owner, 2026-10-11), as `<experiment>.background.<id>`. An older
@@ -3877,6 +4018,15 @@ static void link_savable_names(BraggPdExperiment& experiment) {
         link->structure_id = savable_name(link->structure_id.value());
     }
     for (const auto& row : experiment.preferred_orientation) {
+        row->structure_id = savable_name(row->structure_id.value());
+    }
+    for (const auto& row : experiment.sample_broadening) {
+        row->structure_id = savable_name(row->structure_id.value());
+    }
+    for (const auto& row : experiment.size_coefficients) {
+        row->structure_id = savable_name(row->structure_id.value());
+    }
+    for (const auto& row : experiment.strain_coefficients) {
         row->structure_id = savable_name(row->structure_id.value());
     }
 }

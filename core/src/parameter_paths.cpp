@@ -67,6 +67,41 @@ std::optional<std::size_t> cell_path_slot(const std::string& path) {
 // `experiments[<bank>].` for a joint one), so both entry points share ONE label table and cannot
 // drift apart. Returns nullopt if `label` is not an instrument label at all (the caller then tries
 // the structural half) or names a field this experiment does not carry.
+// crysta ADR-0144: a broadening label of the structure `key` names (`sample_broadening.<name>`,
+// `size_coefficient.<label>`, `strain_coefficient.<label>`); its path is the structure's row,
+// `sample_broadening[<structure>].<name>` or `.size_coefficient.<label>`.
+std::optional<ResolvedParameter> resolve_broadening_label(ExperimentBase& experiment, const std::string& key,
+                                                          const std::string& rest, const std::string& root) {
+    const auto row_path = [&](const std::string& structure) { return root + "sample_broadening[" + structure + "]."; };
+    if (rest.rfind("sample_broadening.", 0) == 0) {
+        const std::string name = rest.substr(18);
+        for (const auto& row : experiment.sample_broadening) {
+            if (datablock_key(row->structure_id, "structure") != key) continue;
+            static const char* const kNames[9] = {"length_1", "length_2", "length_3", "angle_1",      "angle_2",
+                                                  "angle_3",  "size_tau", "size_mixing", "strain_mixing"};
+            const std::vector<Parameter*> parameters = row->parameters();
+            for (std::size_t i = 0; i < 9; ++i) {
+                if (name == kNames[i]) return ResolvedParameter{parameters[i], row_path(row->structure_id.value()) + name};
+            }
+        }
+        return std::nullopt;
+    }
+    const auto coefficient = [&](auto& rows, const std::string& category) -> std::optional<ResolvedParameter> {
+        const std::string label = rest.substr(category.size() + 1);
+        for (const auto& row : rows) {
+            if (datablock_key(row->structure_id.value(), "structure") == key && row->label.value() == label) {
+                return ResolvedParameter{&row->value, row_path(row->structure_id.value()) + category + "." + label};
+            }
+        }
+        return std::nullopt;
+    };
+    if (rest.rfind("size_coefficient.", 0) == 0) return coefficient(experiment.size_coefficients, "size_coefficient");
+    if (rest.rfind("strain_coefficient.", 0) == 0) {
+        return coefficient(experiment.strain_coefficients, "strain_coefficient");
+    }
+    return std::nullopt;
+}
+
 std::optional<ResolvedParameter> resolve_instrument_label(ExperimentBase& experiment,
                                                           const std::string& label,
                                                           const std::string& path_prefix) {
@@ -108,6 +143,13 @@ std::optional<ResolvedParameter> resolve_instrument_label(ExperimentBase& experi
         PrefOrient& row = *experiment.preferred_orientation[0];
         return ResolvedParameter{label == "march_r" ? &row.march_r : &row.march_random_fract,
                                  path_prefix + "preferred_orientation[" + row.structure_id.value() + "]." + label};
+    }
+    // A single-phase bank's broadening labels name its one link's row.
+    if (label.rfind("sample_broadening.", 0) == 0 || label.rfind("size_coefficient.", 0) == 0 ||
+        label.rfind("strain_coefficient.", 0) == 0) {
+        if (experiment.linked_structures.size() != 1) return std::nullopt;
+        return resolve_broadening_label(
+            experiment, datablock_key(experiment.linked_structure().structure_id, "structure"), label, path_prefix);
     }
     // ONE flat label table: the seam rename made the TOF and CW label sets disjoint (crysta's CW 2θ
     // zero-shift is now "calib_twotheta_offset", its TOF calibration zero "calib_d_to_tof_offset"),
@@ -402,6 +444,9 @@ std::optional<ResolvedParameter> resolve_phase_label(Project& project, Experimen
             }
         }
     }
+    if (auto broadening = resolve_broadening_label(experiment, key, rest, root)) {
+        return broadening;
+    }
     if (rest == "march_r" || rest == "march_random_fract") {
         for (const auto& texture : experiment.preferred_orientation) {
             if (datablock_key(texture->structure_id, "structure") == key) {
@@ -665,6 +710,34 @@ std::vector<ParameterEntry> parameter_entries(Project& project) {
                 } else if (category.id == "preferred_orientation") {
                     entry.row_label = experiment->preferred_orientation[i / 2]->structure_id.value();
                     spelled = prefix + "preferred_orientation[" + entry.row_label + "]." + field.name;
+                } else if (category.id == "sample_broadening" || category.id == "size_coefficient" ||
+                           category.id == "strain_coefficient") {
+                    // crysta ADR-0144: a field of a structure's broadening row, or one of its coefficients, named by
+                    // the structure, and a coefficient by its label too.
+                    std::string structure;
+                    std::string leaf = field.name;
+                    if (category.id == "sample_broadening") {
+                        for (const auto& row : experiment->sample_broadening) {
+                            for (Parameter* parameter : row->parameters()) {
+                                if (parameter == field.parameter) structure = row->structure_id.value();
+                            }
+                        }
+                    } else {
+                        const auto find = [&](const auto& rows) {
+                            for (const auto& row : rows) {
+                                if (&row->value == field.parameter) {
+                                    structure = row->structure_id.value();
+                                    leaf = category.id + "." + row->label.value();
+                                }
+                            }
+                        };
+                        if (category.id == "size_coefficient") find(experiment->size_coefficients);
+                        else find(experiment->strain_coefficients);
+                    }
+                    entry.row_label = structure;
+                    entry.path = prefix + "sample_broadening[" + structure + "]." + leaf;
+                    entries.push_back(entry);
+                    continue;
                 } else if (category.id == "linked_structure") {
                     // A loop category as the two above: its one field per row is that row's scale, named by
                     // its structure (the app names a loop row's parameter by its row, edi ADR-0017 §8).
@@ -735,6 +808,11 @@ std::vector<DescriptorEntry> model_descriptors(Project& project) {
             add("preferred_orientation", row->structure_id.value(), "index_h", row->index_h.get());
             add("preferred_orientation", row->structure_id.value(), "index_k", row->index_k.get());
             add("preferred_orientation", row->structure_id.value(), "index_l", row->index_l.get());
+        }
+        for (const auto& row : experiment->sample_broadening) {
+            add("sample_broadening", row->structure_id.value(), "axis_h", row->axis_h.get());
+            add("sample_broadening", row->structure_id.value(), "axis_k", row->axis_k.get());
+            add("sample_broadening", row->structure_id.value(), "axis_l", row->axis_l.get());
         }
     }
     return entries;

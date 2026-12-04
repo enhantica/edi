@@ -147,6 +147,11 @@ void admit_experiment(const BraggPdExperiment& experiment, const Project& projec
         refuse("cryspy has no absorption correction");
     }
     if (!experiment.preferred_orientation.empty()) refuse("cryspy's powder experiment has no preferred orientation");
+    for (const auto& row : experiment.sample_broadening) {
+        if (row->size_model.value() != "none" || row->strain_model.value() != "none") {
+            refuse("cryspy has no per-phase size or strain model");
+        }
+    }
     if (experiment.extinction.type.value_or("none") != "none") refuse("cryspy's powder experiment has no extinction");
     if (project.experiments.size() > 1 && experiment.dataset_weight != 1.0) {
         refuse("cryspy weighs every experiment of a joint fit equally");

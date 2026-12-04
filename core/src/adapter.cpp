@@ -3095,6 +3095,34 @@ Index build_index(Project& model, crysta::Project& cproject) {
         index.emplace(texture + "march_random_fract",
                       Slot{cexperiment.texture()->march.data() + 1, &row.march_random_fract});
     }
+    // crysta ADR-0144: the broadening rows and coefficients, built one to one in this order, under the paths
+    // parameter_paths gives them.
+    if (experiment.sample_broadening.size() == cexperiment.sample_broadening.size()) {
+        static const char* const kNames[9] = {"length_1", "length_2", "length_3",    "angle_1",      "angle_2",
+                                              "angle_3",  "size_tau", "size_mixing", "strain_mixing"};
+        for (std::size_t i = 0; i < experiment.sample_broadening.size(); ++i) {
+            SampleBroadening& row = *experiment.sample_broadening[i];
+            crysta::PhaseBroadening& crow = cexperiment.sample_broadening[i];
+            const std::vector<Parameter*> parameters = row.parameters();
+            crysta::Parameter* const engine[9] = {&crow.lengths[0], &crow.lengths[1], &crow.lengths[2],
+                                                  &crow.angles[0],  &crow.angles[1],  &crow.angles[2],
+                                                  &crow.tau,        &crow.size_mixing, &crow.strain_mixing};
+            const std::string base = "experiment.sample_broadening[" + row.structure_id.value() + "].";
+            for (std::size_t k = 0; k < 9; ++k) {
+                index.emplace(base + kNames[k], Slot{engine[k], parameters[k]});
+            }
+        }
+    }
+    const auto coefficients = [&](auto& rows, auto& engine, const std::string& category) {
+        for (std::size_t i = 0; i < rows.size() && i < engine.size(); ++i) {
+            auto& row = *rows[i];
+            index.emplace("experiment.sample_broadening[" + row.structure_id.value() + "]." + category + "." +
+                              row.label.value(),
+                          Slot{&engine[i].value, &row.value});
+        }
+    };
+    coefficients(experiment.size_coefficients, cexperiment.size_coefficients, "size_coefficient");
+    coefficients(experiment.strain_coefficients, cexperiment.strain_coefficients, "strain_coefficient");
     return index;
 }
 
@@ -6506,6 +6534,57 @@ void apply_post_build_fields(const ExperimentBase& e, crysta::ExperimentBase& bu
                               std::array<int, 3>{row.index_h, row.index_k, row.index_l});
     }
     built.preferred_orientations.assign(textures);
+    // crysta ADR-0144: each structure's size and strain model and the models' coefficients. A row or a
+    // coefficient must name a structure the experiment links; crysta checks the rest.
+    {
+        const auto linked = [&](const std::string& id) {
+            return std::any_of(e.linked_structures.begin(), e.linked_structures.end(), [&](const auto& link) {
+                return datablock_key(link->structure_id.value(), "structure") == datablock_key(id, "structure");
+            });
+        };
+        std::vector<crysta::PhaseBroadening> rows;
+        for (const auto& item : e.sample_broadening) {
+            const SampleBroadening& row = *item;
+            if (!linked(row.structure_id.value())) {
+                fail_domain("experiment '" + e.name + "'", "sample-broadening-structure",
+                            "_sample_broadening.structure_id '" + row.structure_id.value() +
+                                "' is not a structure the experiment links");
+            }
+            crysta::PhaseBroadening built_row(
+                row.structure_id.value(),
+                {param(row.length_1, crysta::PROFILE, "length_1"), param(row.length_2, crysta::PROFILE, "length_2"),
+                 param(row.length_3, crysta::PROFILE, "length_3")},
+                {param(row.angle_1, crysta::PROFILE, "angle_1"), param(row.angle_2, crysta::PROFILE, "angle_2"),
+                 param(row.angle_3, crysta::PROFILE, "angle_3")},
+                param(row.size_tau, crysta::PROFILE, "size_tau"), param(row.size_mixing, crysta::PROFILE, "size_mixing"),
+                param(row.strain_mixing, crysta::PROFILE, "strain_mixing"));
+            built_row.size_model = row.size_model.value();
+            built_row.shape = row.shape.value();
+            built_row.shape_axis = row.shape_axis.value();
+            built_row.ellipsoidal_form = row.ellipsoidal_form.value();
+            built_row.axial_form = row.axial_form.value();
+            built_row.axis = std::array<int, 3>{row.axis_h.get(), row.axis_k.get(), row.axis_l.get()};
+            built_row.strain_model = row.strain_model.value();
+            rows.push_back(std::move(built_row));
+        }
+        built.sample_broadening.assign(rows);
+        const auto coefficients = [&](const auto& from, auto& to, const char* category) {
+            using Built = typename std::remove_reference_t<decltype(to)>::value_type;
+            std::vector<Built> out;
+            for (const auto& item : from) {
+                if (!linked(item->structure_id.value())) {
+                    fail_domain("experiment '" + e.name + "'", "broadening-coefficient-structure",
+                                std::string(category) + ".structure_id '" + item->structure_id.value() +
+                                    "' is not a structure the experiment links");
+                }
+                out.emplace_back(item->structure_id.value(), item->label.value(),
+                                 param(item->value, crysta::PROFILE, "value"));
+            }
+            to.assign(out);
+        };
+        coefficients(e.size_coefficients, built.size_coefficients, "_size_coefficient");
+        coefficients(e.strain_coefficients, built.strain_coefficients, "_strain_coefficient");
+    }
     // The intensities a Le Bail or Pawley fit holds (edi ADR-0114), row by row; crysta decides which rows it
     // reads. A project whose structures are all Rietveld has none.
     if (!e.extracted_intensities.empty()) {
@@ -12239,6 +12318,18 @@ std::shared_ptr<const PreparedMagneticCandidates> prepare_magnetic_candidates(
     for (const auto& s : project.structures) {
         names.insert(s->name.value());
     }
+    // A size or strain model's coefficients belong to the parent's Laue class; a candidate's class differs, so they are
+    // not carried (crysta ADR-0144).
+    for (const auto& experiment : project.experiments) {
+        for (const auto& row : experiment->sample_broadening) {
+            if (names_structure(project, row->structure_id.value(), parent_name) &&
+                (row->size_model.value() != "none" || row->strain_model.value() != "none")) {
+                throw std::invalid_argument("'" + parent_name + "' has a size or strain model in experiment '" +
+                                            experiment->name.value() +
+                                            "'; set both models to none before finding its magnetic structure");
+            }
+        }
+    }
     const std::array<long long, 3> m = graph.cell.multipliers;
     const double n = static_cast<double>(graph.cell.parent_cells);
     for (std::size_t i = 0; i < nodes.size(); ++i) {
@@ -12490,6 +12581,22 @@ namespace {
 // Bound to `phase`, each experiment keeps only that phase's link, enabled or not, and its texture row, and no relation
 // (their values are already applied): crysta's bank context reads one link, so a valid bank that also enables other
 // phases is searched as the phase's own. The other phases stay in the edi-side veto, which reads the edi project.
+// Keeps an experiment's broadening rows and coefficients (crysta ADR-0144) of the structures `keep` names, as the
+// texture rows are kept.
+template <class Keep>
+void keep_broadening(BraggPdExperiment& experiment, const Keep& keep) {
+    const auto filter = [&](auto& loop, const auto& id_of) {
+        using Ptr = typename std::remove_reference_t<decltype(loop)>::Ptr;
+        std::vector<Ptr> rows;
+        for (const auto& row : loop)
+            if (keep(id_of(*row))) rows.push_back(row);
+        loop.assign(std::move(rows));
+    };
+    filter(experiment.sample_broadening, [](const SampleBroadening& row) { return row.structure_id.value(); });
+    filter(experiment.size_coefficients, [](const auto& row) { return row.structure_id.value(); });
+    filter(experiment.strain_coefficients, [](const auto& row) { return row.structure_id.value(); });
+}
+
 Project participating(const Project& project, const std::string& phase = {}) {
     Project out(project);
     if (!phase.empty()) {
@@ -12504,6 +12611,7 @@ Project participating(const Project& project, const std::string& phase = {}) {
                 if (names_structure(project, row->structure_id.value(), phase)) texture.push_back(row);
             experiment->linked_structures.assign(std::move(links));
             experiment->preferred_orientation.assign(std::move(texture));
+            keep_broadening(*experiment, [&](const std::string& id) { return names_structure(project, id, phase); });
         }
         return out;
     }
@@ -12529,6 +12637,12 @@ Project participating(const Project& project, const std::string& phase = {}) {
         }
         experiment->linked_structures.assign(std::move(links));
         experiment->preferred_orientation.assign(std::move(texture));
+        const auto& kept = experiment->linked_structures;
+        keep_broadening(*experiment, [&](const std::string& id) {
+            return std::any_of(kept.begin(), kept.end(), [&](const auto& link) {
+                return link->structure_id.value() == id;
+            });
+        });
     }
     return out;
 }

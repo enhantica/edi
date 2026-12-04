@@ -4197,6 +4197,149 @@ struct RowTraits<PrefOrient> {
     static const detail::RowLink* primary(const PrefOrient& row) noexcept { return &row.row; }
 };
 
+// The tokens of a `_sample_broadening` token item (crysta's dictionary options), or null for another item.
+inline const std::set<std::string>* sample_broadening_tokens(const std::string& item) {
+    static const std::map<std::string, std::set<std::string>> kTokens{
+        {"size_model", {"none", "shape", "harmonic", "quadratic", "ellipsoidal", "axial"}},
+        {"strain_model", {"none", "isotropic", "stephens"}},
+        {"shape", {"ellipsoid", "cylinder", "prism"}},
+        {"shape_axis", {"a", "b", "c"}},
+        {"ellipsoidal_form", {"isotropic", "uniaxial", "general"}},
+        {"axial_form", {"platelet", "needle"}}};
+    const auto found = kTokens.find(item);
+    return found == kTokens.end() ? nullptr : &found->second;
+}
+
+// crysta ADR-0144: the size and strain model of the structure `structure_id` names. The tokens
+// choose the models and their forms; the lengths (nm), angles (degrees), tau and the two Lorentzian
+// fractions are parameters. The models' coefficients are rows of `size_coefficients` and
+// `strain_coefficients`.
+struct SampleBroadening : std::enable_shared_from_this<SampleBroadening> {
+    ItemKey structure_id;  // Owned by the experiment's sample_broadening
+    detail::WrittenText size_model{"none"};
+    detail::WrittenText shape{"ellipsoid"};
+    detail::WrittenText shape_axis{"c"};
+    detail::WrittenText ellipsoidal_form{"isotropic"};
+    detail::WrittenText axial_form{"platelet"};
+    detail::Written<int> axis_h{0};
+    detail::Written<int> axis_k{0};
+    detail::Written<int> axis_l{1};
+    detail::WrittenText strain_model{"none"};
+    Parameter length_1{100.0};
+    Parameter length_2{100.0};
+    Parameter length_3{100.0};
+    Parameter angle_1{0.0};
+    Parameter angle_2{0.0};
+    Parameter angle_3{0.0};
+    Parameter size_tau{1.0};
+    Parameter size_mixing{1.0};
+    Parameter strain_mixing{0.0};
+
+    SampleBroadening() {
+        length_1.spec = &spec::sample_broadening_length_1;
+        length_2.spec = &spec::sample_broadening_length_2;
+        length_3.spec = &spec::sample_broadening_length_3;
+        angle_1.spec = &spec::sample_broadening_angle_1;
+        angle_2.spec = &spec::sample_broadening_angle_2;
+        angle_3.spec = &spec::sample_broadening_angle_3;
+        size_tau.spec = &spec::sample_broadening_size_tau;
+        size_mixing.spec = &spec::sample_broadening_size_mixing;
+        strain_mixing.spec = &spec::sample_broadening_strain_mixing;
+    }
+
+    std::vector<Parameter*> parameters() {
+        return {&length_1, &length_2, &length_3, &angle_1, &angle_2, &angle_3, &size_tau, &size_mixing, &strain_mixing};
+    }
+    detail::RowLink row;
+    detail::Epoch epoch;
+};
+
+// One coefficient of a structure's size or strain model, named by its basis label (S400, Y20, b11,
+// D, ...). The id is the row's ordinal and is never written: in a file a row is named by its
+// structure and label. The two loops are two types so each keeps its own spec.
+struct SizeCoefficient : std::enable_shared_from_this<SizeCoefficient> {
+    ItemKey id;
+    detail::WrittenText structure_id;
+    detail::WrittenText label;
+    Parameter value{0.0};
+
+    SizeCoefficient() { value.spec = &spec::size_coefficient_value; }
+    SizeCoefficient(std::string structure, std::string name, double start = 0.0)
+        : structure_id(std::move(structure)), label(std::move(name)), value(start) {
+        value.spec = &spec::size_coefficient_value;
+    }
+    std::vector<Parameter*> parameters() { return {&value}; }
+    detail::RowLink row;
+    detail::Epoch epoch;
+};
+
+// A strain model's coefficient, as SizeCoefficient.
+struct StrainCoefficient : std::enable_shared_from_this<StrainCoefficient> {
+    ItemKey id;
+    detail::WrittenText structure_id;
+    detail::WrittenText label;
+    Parameter value{0.0};
+
+    StrainCoefficient() { value.spec = &spec::strain_coefficient_value; }
+    StrainCoefficient(std::string structure, std::string name, double start = 0.0)
+        : structure_id(std::move(structure)), label(std::move(name)), value(start) {
+        value.spec = &spec::strain_coefficient_value;
+    }
+    std::vector<Parameter*> parameters() { return {&value}; }
+    detail::RowLink row;
+    detail::Epoch epoch;
+};
+
+template <>
+struct KeyTraits<SampleBroadening> {
+    static ItemKey& key(SampleBroadening& row) { return row.structure_id; }
+    static const ItemKey& key(const SampleBroadening& row) { return row.structure_id; }
+    static std::string canonical(const std::string& id) { return id; }
+    static const char* category() { return "sample broadening"; }
+};
+template <>
+struct RowTraits<SampleBroadening> {
+    static void link(SampleBroadening& row, const std::shared_ptr<detail::Membership>& record) noexcept {
+        row.row.link(record);
+    }
+    static void unlink(SampleBroadening& row) noexcept { row.row.unlink(); }
+    static const detail::RowLink* primary(const SampleBroadening& row) noexcept { return &row.row; }
+};
+template <>
+struct KeyTraits<SizeCoefficient> {
+    static constexpr bool ordinal_defaults = true;
+    static ItemKey& key(SizeCoefficient& row) { return row.id; }
+    static const ItemKey& key(const SizeCoefficient& row) { return row.id; }
+    static std::string canonical(const std::string& id) {
+        if (id.empty()) throw std::invalid_argument("broadening coefficient id must not be empty");
+        return id;
+    }
+    static const char* category() { return "broadening coefficient"; }
+};
+template <>
+struct RowTraits<SizeCoefficient> {
+    static void link(SizeCoefficient& row, const std::shared_ptr<detail::Membership>& record) noexcept { row.row.link(record); }
+    static void unlink(SizeCoefficient& row) noexcept { row.row.unlink(); }
+    static const detail::RowLink* primary(const SizeCoefficient& row) noexcept { return &row.row; }
+};
+template <>
+struct KeyTraits<StrainCoefficient> {
+    static constexpr bool ordinal_defaults = true;
+    static ItemKey& key(StrainCoefficient& row) { return row.id; }
+    static const ItemKey& key(const StrainCoefficient& row) { return row.id; }
+    static std::string canonical(const std::string& id) {
+        if (id.empty()) throw std::invalid_argument("broadening coefficient id must not be empty");
+        return id;
+    }
+    static const char* category() { return "broadening coefficient"; }
+};
+template <>
+struct RowTraits<StrainCoefficient> {
+    static void link(StrainCoefficient& row, const std::shared_ptr<detail::Membership>& record) noexcept { row.row.link(record); }
+    static void unlink(StrainCoefficient& row) noexcept { row.row.unlink(); }
+    static const detail::RowLink* primary(const StrainCoefficient& row) noexcept { return &row.row; }
+};
+
 }  // namespace edi
 
 // ADR-0018: the columns of the `_linked_structure` table.
@@ -4218,6 +4361,41 @@ struct RowSchema<edi::PrefOrient> {
     static constexpr auto fields = std::tuple{&edi::PrefOrient::structure_id, &edi::PrefOrient::march_r, &edi::PrefOrient::march_random_fract, &edi::PrefOrient::index_h, &edi::PrefOrient::index_k, &edi::PrefOrient::index_l};
     static constexpr std::array items{"structure_id", "march_r", "march_random_fract", "index_h", "index_k", "index_l"};
     static constexpr std::array legacy{"_pd_pref_orient_March_Dollase", "_pref_orient", "_easydiffraction_pref_orient"};
+};
+}  // namespace crysta
+
+// crysta ADR-0144: the columns of the `_sample_broadening`, `_size_coefficient` and
+// `_strain_coefficient` tables.
+namespace crysta {
+template <>
+struct RowSchema<edi::SampleBroadening> {
+    static constexpr const char* name = "_sample_broadening";
+    static constexpr auto fields = std::tuple{
+        &edi::SampleBroadening::structure_id, &edi::SampleBroadening::size_model, &edi::SampleBroadening::shape,
+        &edi::SampleBroadening::shape_axis, &edi::SampleBroadening::ellipsoidal_form,
+        &edi::SampleBroadening::axial_form, &edi::SampleBroadening::axis_h, &edi::SampleBroadening::axis_k,
+        &edi::SampleBroadening::axis_l, &edi::SampleBroadening::length_1, &edi::SampleBroadening::length_2,
+        &edi::SampleBroadening::length_3, &edi::SampleBroadening::angle_1, &edi::SampleBroadening::angle_2,
+        &edi::SampleBroadening::angle_3, &edi::SampleBroadening::size_tau, &edi::SampleBroadening::size_mixing,
+        &edi::SampleBroadening::strain_model, &edi::SampleBroadening::strain_mixing};
+    static constexpr std::array items{"structure_id", "size_model", "shape", "shape_axis", "ellipsoidal_form",
+                                      "axial_form", "axis_h", "axis_k", "axis_l", "length_1", "length_2",
+                                      "length_3", "angle_1", "angle_2", "angle_3", "size_tau", "size_mixing",
+                                      "strain_model", "strain_mixing"};
+};
+template <>
+struct RowSchema<edi::SizeCoefficient> {
+    static constexpr const char* name = "_size_coefficient";
+    static constexpr auto fields = std::tuple{&edi::SizeCoefficient::id, &edi::SizeCoefficient::structure_id,
+                                              &edi::SizeCoefficient::label, &edi::SizeCoefficient::value};
+    static constexpr std::array items{"", "structure_id", "label", "value"};
+};
+template <>
+struct RowSchema<edi::StrainCoefficient> {
+    static constexpr const char* name = "_strain_coefficient";
+    static constexpr auto fields = std::tuple{&edi::StrainCoefficient::id, &edi::StrainCoefficient::structure_id,
+                                              &edi::StrainCoefficient::label, &edi::StrainCoefficient::value};
+    static constexpr std::array items{"", "structure_id", "label", "value"};
 };
 }  // namespace crysta
 
@@ -4390,6 +4568,11 @@ struct ExperimentBase : std::enable_shared_from_this<ExperimentBase> {
     const LinkedStructure& linked_structure() const;
     AbsorptionBase absorption;
     ItemVec<PrefOrient> preferred_orientation;  // One row per textured linked structure
+    // crysta ADR-0144: one row per linked structure with a size or strain model, and the models'
+    // coefficients.
+    ItemVec<SampleBroadening> sample_broadening;
+    ItemVec<SizeCoefficient> size_coefficients;
+    ItemVec<StrainCoefficient> strain_coefficients;
     ItemVec<LineSegment> background;  // Shared items, deep-copied with the experiment
     // The declared background model (`_background.type`), the one selector: `line-segment`
     // computes from `background`, `chebyshev` (FullProf Nba -5) and
@@ -4541,6 +4724,8 @@ struct ExperimentBase : std::enable_shared_from_this<ExperimentBase> {
     // field order, engaged optionals only; and the free subset.
     std::vector<Parameter*> parameters();
     std::vector<Parameter*> free_parameters();
+    // crysta ADR-0144: the broadening row's parameters and the coefficients of one structure.
+    std::vector<Parameter*> broadening_parameters(const std::string& structure_id);
     // ADR-0018: the row of this object's non-loop categories.
     detail::CategoryRow table_row;
 };
@@ -5852,6 +6037,7 @@ inline void link_nested(Structure& structure, const std::shared_ptr<const Projec
 inline void link_nested(ExperimentBase& experiment, const std::shared_ptr<const ProjectLink>& link) noexcept {
     for (KeyedBase* collection : std::initializer_list<KeyedBase*>{
              &experiment.background, &experiment.background_terms, &experiment.preferred_orientation,
+             &experiment.sample_broadening, &experiment.size_coefficients, &experiment.strain_coefficients,
              &experiment.linked_structures}) {
         collection->host_link_ = link;
     }
@@ -6073,6 +6259,11 @@ inline void rename_structure_links(Project& project, const std::string& from, co
             }
         }
         for (const auto& row : experiment->preferred_orientation) {
+            if (KeyTraits<Structure>::canonical(row->structure_id.value()) == named) {
+                keys.push_back(&row->structure_id);
+            }
+        }
+        for (const auto& row : experiment->sample_broadening) {
             if (KeyTraits<Structure>::canonical(row->structure_id.value()) == named) {
                 keys.push_back(&row->structure_id);
             }
@@ -6749,6 +6940,22 @@ inline std::vector<Parameter*> ExtinctionBase::parameters() {
     }
     return out;
 }
+inline std::vector<Parameter*> ExperimentBase::broadening_parameters(const std::string& structure_id) {
+    const std::string key = datablock_key(structure_id, "structure");
+    std::vector<Parameter*> out;
+    for (const std::shared_ptr<SampleBroadening>& row : sample_broadening) {
+        if (datablock_key(row->structure_id, "structure") == key) {
+            for (Parameter* parameter : row->parameters()) out.push_back(parameter);
+        }
+    }
+    for (const std::shared_ptr<SizeCoefficient>& row : size_coefficients) {
+        if (datablock_key(row->structure_id.value(), "structure") == key) out.push_back(&row->value);
+    }
+    for (const std::shared_ptr<StrainCoefficient>& row : strain_coefficients) {
+        if (datablock_key(row->structure_id.value(), "structure") == key) out.push_back(&row->value);
+    }
+    return out;
+}
 inline std::vector<Parameter*> AbsorptionBase::parameters() {
     std::vector<Parameter*> out;
     // Same FIRST field order, also used by the narrow prepared family transfer.
@@ -6775,6 +6982,17 @@ inline std::vector<Parameter*> ExperimentBase::parameters() {
         for (Parameter* parameter : row->parameters()) {
             out.push_back(parameter);
         }
+    }
+    for (const std::shared_ptr<SampleBroadening>& row : sample_broadening) {
+        for (Parameter* parameter : row->parameters()) {
+            out.push_back(parameter);
+        }
+    }
+    for (const std::shared_ptr<SizeCoefficient>& row : size_coefficients) {
+        out.push_back(&row->value);
+    }
+    for (const std::shared_ptr<StrainCoefficient>& row : strain_coefficients) {
+        out.push_back(&row->value);
     }
     for (const std::shared_ptr<LineSegment>& point : background) {
         out.push_back(&point->intensity);
@@ -6963,6 +7181,9 @@ inline std::vector<const Parameter*> Project::hidden_parameters() {
                     hidden.push_back(&row->march_random_fract);
                 }
             }
+            for (Parameter* parameter : experiment->broadening_parameters(link->structure_id.value())) {
+                hidden.push_back(parameter);
+            }
         }
     }
     for (const std::shared_ptr<Structure>& structure : structures) {
@@ -6995,6 +7216,9 @@ inline std::vector<Parameter*> Project::free_parameters() {
                     idle.push_back(&row->march_r);
                     idle.push_back(&row->march_random_fract);
                 }
+            }
+            for (Parameter* parameter : experiment->broadening_parameters(link->structure_id.value())) {
+                idle.push_back(parameter);
             }
         }
     }
@@ -7070,6 +7294,9 @@ inline void point_parameters(MagneticFormFactor& row) { point_at_row(row); }
 inline void point_parameters(LineSegment& point) { point_at_row(point); }
 inline void point_parameters(PolynomialTerm& term) { point_at_row(term); }
 inline void point_parameters(PrefOrient& row) { point_at_row(row); }
+inline void point_parameters(SampleBroadening& row) { point_at_row(row); }
+inline void point_parameters(SizeCoefficient& row) { point_at_row(row); }
+inline void point_parameters(StrainCoefficient& row) { point_at_row(row); }
 inline void point_parameters(LinkedStructure& link) { point_at_row(link); }
 inline void point_parameters(ExtractedIntensity& row) { point_at_row(row); }
 inline void point_parameters(PeakBase& peak) { point_at_row(peak); }
@@ -7103,6 +7330,15 @@ inline void point_parameters(ExperimentBase& experiment) {
     point_parameters(experiment.absorption);
     point_parameters(experiment.extinction);
     for (const std::shared_ptr<PrefOrient>& row : experiment.preferred_orientation) {
+        point_parameters(*row);
+    }
+    for (const std::shared_ptr<SampleBroadening>& row : experiment.sample_broadening) {
+        point_parameters(*row);
+    }
+    for (const std::shared_ptr<SizeCoefficient>& row : experiment.size_coefficients) {
+        point_parameters(*row);
+    }
+    for (const std::shared_ptr<StrainCoefficient>& row : experiment.strain_coefficients) {
         point_parameters(*row);
     }
     for (const std::shared_ptr<LineSegment>& point : experiment.background) {

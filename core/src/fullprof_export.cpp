@@ -270,6 +270,11 @@ Bank bank_for(const BraggPdExperiment& experiment, std::size_t index) {
     } else if (peak != "cwl-gaussian") {
         unsupported(prefix + "peak profile " + peak);
     }
+    for (const auto& row : experiment.sample_broadening) {
+        if (row->size_model.value() != "none" || row->strain_model.value() != "none") {
+            unsupported(prefix + "sample broadening of structure '" + row->structure_id.value() + "'");
+        }
+    }
 
     const int job = simulation ? (tof ? -3 : xray ? 2 : 3) : (tof ? -1 : xray ? 0 : 1);
     Bank bank{&experiment, "pattern_" + std::to_string(index) + ".dat", job, npr, 0,

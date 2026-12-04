@@ -818,6 +818,38 @@ ReportExperiment experiment_of(const BraggPdExperiment& experiment, const std::s
                 next.table.rows.push_back({row->structure_id.value(), value_of(row->march_r, rule).text,
                                            value_of(row->march_random_fract, rule).text});
             }
+        } else if (listed.id == "sample_broadening") {
+            // crysta ADR-0144: one row per field a structure's models read, or a free one, as the page shows them.
+            next.table.columns = {header("sample_broadening.structure_id"), "Parameter", "Value"};
+            for (const auto& row : experiment.sample_broadening) {
+                next.table.rows.push_back(
+                    {row->structure_id.value(), label("sample_broadening.size_model"),
+                     option_label("sample_broadening.size_model", row->size_model.value())});
+                next.table.rows.push_back(
+                    {row->structure_id.value(), label("sample_broadening.strain_model"),
+                     option_label("sample_broadening.strain_model", row->strain_model.value())});
+            }
+            for (const CategoryField& field : listed.fields) {
+                if (field.parameter == nullptr || (!field.used_by_profile && !field.parameter->free.get())) continue;
+                for (const auto& row : experiment.sample_broadening) {
+                    const std::vector<Parameter*> owned = row->parameters();
+                    if (std::find(owned.begin(), owned.end(), field.parameter) == owned.end()) continue;
+                    const std::string uid = "sample_broadening." + std::string(field.name);
+                    next.table.rows.push_back({row->structure_id.value(), header(uid), value_of(*field.parameter, rule).text});
+                }
+            }
+        } else if (listed.id == "size_coefficient" || listed.id == "strain_coefficient") {
+            const std::string category_id(listed.id);
+            next.table.columns = {header(category_id + ".structure_id"), header(category_id + ".label"),
+                                  header(category_id + ".value")};
+            const auto rows = [&](const auto& loop) {
+                for (const auto& row : loop) {
+                    next.table.rows.push_back(
+                        {row->structure_id.value(), row->label.value(), value_of(row->value, rule).text});
+                }
+            };
+            if (listed.id == "size_coefficient") rows(experiment.size_coefficients);
+            else rows(experiment.strain_coefficients);
         } else if (listed.id == "scattering_source") {
             const std::pair<const char*, const std::optional<std::string>*> sources[] = {
                 {"scattering_source.xray_form_factor", &experiment.xray_form_factor},

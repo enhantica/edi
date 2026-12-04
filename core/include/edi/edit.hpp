@@ -169,6 +169,10 @@ struct StructuresUndo {
         std::vector<PrefOrient> texture;
         // The structures' extracted intensities (edi ADR-0114), which a switch of method or a removal changes.
         std::vector<ExtractedIntensity> extracted{};
+        // Each structure's size and strain rows (crysta ADR-0144), which a removal changes.
+        std::vector<SampleBroadening> broadening{};
+        std::vector<SizeCoefficient> size{};
+        std::vector<StrainCoefficient> strain{};
     };
     std::vector<Structure> structures;
     std::vector<ExperimentRows> experiments;
@@ -194,6 +198,9 @@ inline StructuresUndo capture_structures(const Project& project) {
         for (const auto& row : experiment->extracted_intensities) {
             rows.extracted.push_back(*row);
         }
+        for (const auto& row : experiment->sample_broadening) rows.broadening.push_back(*row);
+        for (const auto& row : experiment->size_coefficients) rows.size.push_back(*row);
+        for (const auto& row : experiment->strain_coefficients) rows.strain.push_back(*row);
         before.experiments.push_back(std::move(rows));
     }
     return before;
@@ -214,6 +221,10 @@ inline StructuresUndo capture_structure_edit(Project& project) {
         for (const auto& link : experiment->linked_structures) replaced.insert(&link->scale);
         for (const auto& row : experiment->preferred_orientation)
             for (const auto* parameter : row->parameters()) replaced.insert(parameter);
+        for (const auto& row : experiment->sample_broadening)
+            for (const auto* parameter : row->parameters()) replaced.insert(parameter);
+        for (const auto& row : experiment->size_coefficients) replaced.insert(&row->value);
+        for (const auto& row : experiment->strain_coefficients) replaced.insert(&row->value);
     }
     std::set<std::string> retained;
     for (const auto& slot : named_slots(project))
@@ -1212,6 +1223,10 @@ class Edit {
     static Edit append(ItemVec<LineSegment>& rows, const LineSegment& row) { return appending(rows, row); }
     static Edit append(ItemVec<PrefOrient>& rows, const PrefOrient& row) { return appending(rows, row); }
     static Edit append(ItemVec<LinkedStructure>& rows, const LinkedStructure& row) { return appending(rows, row); }
+    // A structure's size and strain row and its models' coefficients (crysta ADR-0144); the tokens are assign edits.
+    static Edit append(ItemVec<SampleBroadening>& rows, const SampleBroadening& row) { return appending(rows, row); }
+    static Edit append(ItemVec<SizeCoefficient>& rows, const SizeCoefficient& row) { return appending(rows, row); }
+    static Edit append(ItemVec<StrainCoefficient>& rows, const StrainCoefficient& row) { return appending(rows, row); }
     static Edit append(ItemVec<ParameterAlias>& rows, const ParameterAlias& row) { return appending(rows, row); }
     static Edit append(ItemVec<ParameterConstraint>& rows, const ParameterConstraint& row) {
         return appending(rows, row);
@@ -1278,6 +1293,9 @@ class Edit {
     static Edit erase(ItemVec<LineSegment>& rows, std::size_t index) { return erasing(rows, index); }
     static Edit erase(ItemVec<PolynomialTerm>& rows, std::size_t index) { return erasing(rows, index); }
     static Edit erase(ItemVec<PrefOrient>& rows, std::size_t index) { return erasing(rows, index); }
+    static Edit erase(ItemVec<SampleBroadening>& rows, std::size_t index) { return erasing(rows, index); }
+    static Edit erase(ItemVec<SizeCoefficient>& rows, std::size_t index) { return erasing(rows, index); }
+    static Edit erase(ItemVec<StrainCoefficient>& rows, std::size_t index) { return erasing(rows, index); }
     static Edit erase(ItemVec<LinkedStructure>& rows, std::size_t index) { return erasing(rows, index); }
     static Edit erase(ItemVec<ParameterAlias>& rows, std::size_t index) { return erasing(rows, index); }
     static Edit erase(ItemVec<ParameterConstraint>& rows, std::size_t index) { return erasing(rows, index); }
@@ -1775,6 +1793,9 @@ class Edit {
             std::vector<std::vector<ItemVec<LinkedStructure>::Ptr>> links;
             std::vector<std::vector<ItemVec<PrefOrient>::Ptr>> texture;
             std::vector<std::vector<ItemVec<ExtractedIntensity>::Ptr>> extracted;
+            std::vector<std::vector<ItemVec<SampleBroadening>::Ptr>> broadening;
+            std::vector<std::vector<ItemVec<SizeCoefficient>::Ptr>> size;
+            std::vector<std::vector<ItemVec<StrainCoefficient>::Ptr>> strain;
             for (const auto& experiment : project.experiments) {
                 auto& kept_links = links.emplace_back();
                 for (const auto& link : experiment->linked_structures) {
@@ -1795,10 +1816,26 @@ class Edit {
                         kept_rows.push_back(row);
                     }
                 }
+                // So do its size and strain rows.
+                auto& kept_broadening = broadening.emplace_back();
+                for (const auto& row : experiment->sample_broadening)
+                    if (spelled_structure(row->structure_id.value()) != name) kept_broadening.push_back(row);
+                auto& kept_size = size.emplace_back();
+                for (const auto& row : experiment->size_coefficients)
+                    if (spelled_structure(row->structure_id.value()) != name) kept_size.push_back(row);
+                auto& kept_strain = strain.emplace_back();
+                for (const auto& row : experiment->strain_coefficients)
+                    if (spelled_structure(row->structure_id.value()) != name) kept_strain.push_back(row);
             }
             for (std::size_t i = 0; i < project.experiments.size(); ++i) {
                 project.experiments[i]->linked_structures.assign(std::move(links[i]));
                 project.experiments[i]->preferred_orientation.assign(std::move(texture[i]));
+                if (broadening[i].size() != project.experiments[i]->sample_broadening.size())
+                    project.experiments[i]->sample_broadening.assign(std::move(broadening[i]));
+                if (size[i].size() != project.experiments[i]->size_coefficients.size())
+                    project.experiments[i]->size_coefficients.assign(std::move(size[i]));
+                if (strain[i].size() != project.experiments[i]->strain_coefficients.size())
+                    project.experiments[i]->strain_coefficients.assign(std::move(strain[i]));
                 if (extracted[i].size() != project.experiments[i]->extracted_intensities.size()) {
                     project.experiments[i]->extracted_intensities.assign(std::move(extracted[i]));
                 }
@@ -1895,7 +1932,11 @@ class Edit {
             std::vector<ItemVec<LinkedStructure>> links;
             std::vector<ItemVec<PrefOrient>> textures;
             std::vector<ItemVec<ExtractedIntensity>> extracted;
+            std::vector<ItemVec<SampleBroadening>> broadenings;
+            std::vector<ItemVec<SizeCoefficient>> sizes;
+            std::vector<ItemVec<StrainCoefficient>> strains;
             links.reserve(experiments.size()); textures.reserve(experiments.size()); extracted.reserve(experiments.size());
+            broadenings.reserve(experiments.size()); sizes.reserve(experiments.size()); strains.reserve(experiments.size());
             for (const auto& rows : before->experiments) {
                 std::vector<ItemVec<LinkedStructure>::Ptr> linked;
                 linked.reserve(rows.links.size());
@@ -1909,6 +1950,16 @@ class Edit {
                 intensities.reserve(rows.extracted.size());
                 for (const auto& row : rows.extracted) intensities.push_back(std::make_shared<ExtractedIntensity>(row));
                 extracted.emplace_back(std::move(intensities));
+                const auto copied = [](const auto& held, auto& into) {
+                    using Row = typename std::decay_t<decltype(held)>::value_type;
+                    std::vector<std::shared_ptr<Row>> out;
+                    out.reserve(held.size());
+                    for (const auto& row : held) out.push_back(std::make_shared<Row>(row));
+                    into.emplace_back(std::move(out));
+                };
+                copied(rows.broadening, broadenings);
+                copied(rows.size, sizes);
+                copied(rows.strain, strains);
             }
             std::vector<std::pair<Parameter*,const RelationsUndo::ParameterState*>> targets;
             ItemVec<ParameterAlias> aliases;
@@ -1924,6 +1975,10 @@ class Edit {
                     for (const auto& link : experiment->linked_structures) replaced.insert(&link->scale);
                     for (const auto& row : experiment->preferred_orientation)
                         for (const auto* parameter : row->parameters()) replaced.insert(parameter);
+                    for (const auto& row : experiment->sample_broadening)
+                        for (const auto* parameter : row->parameters()) replaced.insert(parameter);
+                    for (const auto& row : experiment->size_coefficients) replaced.insert(&row->value);
+                    for (const auto& row : experiment->strain_coefficients) replaced.insert(&row->value);
                 }
                 std::set<const Parameter*> admitted;
                 for (auto* experiment : experiments)
@@ -1952,6 +2007,9 @@ class Edit {
                 experiments[i]->linked_structures=std::move(links[i]);
                 experiments[i]->preferred_orientation=std::move(textures[i]);
                 experiments[i]->extracted_intensities=std::move(extracted[i]);
+                experiments[i]->sample_broadening=std::move(broadenings[i]);
+                experiments[i]->size_coefficients=std::move(sizes[i]);
+                experiments[i]->strain_coefficients=std::move(strains[i]);
             }
             if (before->related) {
                 project.aliases=std::move(aliases);project.constraints=std::move(constraints);

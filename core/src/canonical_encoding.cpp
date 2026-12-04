@@ -186,6 +186,32 @@ void put_experiment(Output& out, const ExperimentBase& experiment, Scope scope) 
         put_u64(out, static_cast<std::uint64_t>(static_cast<std::int64_t>(row->index_k)));
         put_u64(out, static_cast<std::uint64_t>(static_cast<std::int64_t>(row->index_l)));
     }
+    // crysta ADR-0144: each phase's broadening row, its model tokens and axis select the model; then the
+    // coefficients by structure and label.
+    put_u64(out, experiment.sample_broadening.size());
+    for (const auto& row : experiment.sample_broadening) {
+        put_text(out, row->structure_id.value());
+        for (const auto* token : {&row->size_model, &row->shape, &row->shape_axis, &row->ellipsoidal_form,
+                                  &row->axial_form, &row->strain_model}) {
+            put_text(out, token->value());
+        }
+        for (const int index : {row->axis_h.get(), row->axis_k.get(), row->axis_l.get()}) {
+            put_u64(out, static_cast<std::uint64_t>(static_cast<std::int64_t>(index)));
+        }
+        for (const Parameter* parameter : row->parameters()) {
+            put_parameter(out, *parameter, scope);
+        }
+    }
+    const auto coefficients = [&](const auto& rows) {
+        put_u64(out, rows.size());
+        for (const auto& row : rows) {
+            put_text(out, row->structure_id.value());
+            put_text(out, row->label.value());
+            put_parameter(out, row->value, scope);
+        }
+    };
+    coefficients(experiment.size_coefficients);
+    coefficients(experiment.strain_coefficients);
     out += experiment.absorption.type ? 'T' : '-';
     if (experiment.absorption.type) put_text(out, *experiment.absorption.type);
     put_text(out, experiment.name.value());
@@ -671,6 +697,15 @@ void calculation_inputs_write(Output& out, const ItemVec<Structure>& structures,
         put_u64(out, term->epoch.value());
     }
     for (const auto& row : experiment.preferred_orientation) {
+        put_u64(out, row->epoch.value());
+    }
+    for (const auto& row : experiment.sample_broadening) {
+        put_u64(out, row->epoch.value());
+    }
+    for (const auto& row : experiment.size_coefficients) {
+        put_u64(out, row->epoch.value());
+    }
+    for (const auto& row : experiment.strain_coefficients) {
         put_u64(out, row->epoch.value());
     }
     if (experiment.data) {
