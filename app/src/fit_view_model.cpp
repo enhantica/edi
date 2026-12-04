@@ -784,7 +784,7 @@ void FitViewModel::startImpl(std::uint64_t attempt) {
         if (owner_.retired_) return;
         setRunning(true);
         if (owner_.retired_) return;
-        setProgress(QString(), QString(), tr("Running"));
+        if (!scan) setProgress(QString(), QString(), tr("Running"));
         if (owner_.retired_) return;
     }
 }
@@ -1474,21 +1474,17 @@ void FitViewModel::scanEnded(const ScanEnding& ending, const QString& projection
         --finishing_;
         presenting_ = was_presenting;
     });
-    const ScanSession* session = owner_.scanSession();
-    const bool refused_view = !projection_refusal.isEmpty() || (session && !session->index().error.empty());
-    std::exception_ptr refusal_failure;
-    if (refused_view) {
-        // A stop observer must see the refusal even when the previous scan had a result.
-        try { owner_.scanEnded(ending.status, ending.seconds, projection_refusal); }
-        catch (...) { refusal_failure = std::current_exception(); }
-    }
+    // The scan's summary and counts describe the same run when the progress bar closes.
+    bool shown = false;
+    std::exception_ptr summary_failure;
+    try { shown = owner_.scanEnded(ending.status, ending.seconds, projection_refusal); }
+    catch (...) { summary_failure = std::current_exception(); }
     setRunning(false);
     if (owner_.retired_) return;
     setScanning(false);
     if (owner_.retired_) return;
-    if (refusal_failure) std::rethrow_exception(refusal_failure);
-    // The owner reads the rows on disk again and shows the run's summary, its own end and time included.
-    const bool shown = !refused_view && owner_.scanEnded(ending.status, ending.seconds, projection_refusal);
+    if (summary_failure) std::rethrow_exception(summary_failure);
+    if (owner_.out_of_date_held_) owner_.syncOutOfDate();
     if (owner_.retired_) return;
     if (ending.status == edi::FitStatus::ERROR) {
         emit refused(ending.refusal);
@@ -1664,6 +1660,9 @@ void FitViewModel::setRunning(bool running) {
         running_ = running;
         if (!running) {
             qCInfo(lcApp, "fit finished");
+        } else if (scanning_) {
+            setProgress(QString(), QString(), tr("Running"));
+            if (owner_.retired_) return;
         }
         // canUndo is settled before the change is announced, so a listener reading both sees one state:
         // when a fit ends, the start state it can undo is already back.
