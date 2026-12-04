@@ -57,9 +57,6 @@ Item {
     }
     // The whole line uncut, which a table fits its column to.
     readonly property real fullWidth: built >= 0 && elidedIndex >= 0 && elidedIndex < pieces.count && pieces.itemAt(elidedIndex) ? otherWidth + pieces.itemAt(elidedIndex).implicitWidth : row.implicitWidth
-    // Measure a leading icon from its actual delegate, in the same font that draws it.
-    readonly property real leadingIconWidth: built >= 0 && segments[0]?.icon !== undefined ? pieces.itemAt(0)?.implicitWidth ?? 0 : 0
-
     // The piece that gives way when the line is too long.
     readonly property int elidedIndex: ApplicationInfo.iconElidedIndex()
     // A piece's width uncut. otherWidth sums these, never the pieces' `width`, so the elided piece's cut cannot feed

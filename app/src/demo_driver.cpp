@@ -6779,11 +6779,23 @@ void DemoDriver::settle_then(const std::function<void()>& next) {
         replay_settle_then(next, 0, 0);
         return;
     }
+    QString page_tab;
+    QString sidebar_tab;
+    if (documentation_ && action_ > 0 && action_ < steps_[current_].actions.size()) {
+        const auto& actions = steps_[current_].actions;
+        const auto& previous = actions.at(action_ - 1);
+        const auto& upcoming = actions.at(action_);
+        const auto target = upcoming.startsWith(QLatin1String("if-enabled:")) ? upcoming.mid(11) : upcoming;
+        if (previous.startsWith(QLatin1String("appBar.tab.")) && target.startsWith(QLatin1String("sideBar.tab."))) {
+            page_tab = previous;
+            sidebar_tab = target;
+        }
+    }
     settle_attempts_ = 0;
     preparing_attempts_ = 0;
     previous_frame_ = QImage();
     auto poll = std::make_shared<std::function<void()>>();
-    *poll = [this, next, poll] {
+    *poll = [this, next, poll, page_tab, sidebar_tab] {
         // A calculation in flight will change the page when it is published (edi ADR-0020): the frame is
         // settled only once the project has no calculation in flight or owed.
         QQmlEngine* engine = qmlEngine(window_.contentItem());
@@ -6811,7 +6823,15 @@ void DemoDriver::settle_then(const std::function<void()>& next) {
 #if EDI_UI_INSTRUMENTATION
         trace_measurement(false, compare, QStringLiteral("compare-images"));
 #endif
-        if (!calculating && !opening && !preparing && same) {
+        // The workflow view can still clip the new sidebar when two grabs match.
+        bool sidebar_ready = sidebar_tab.isEmpty();
+        if (!sidebar_ready && same) {
+            const auto* page = find(page_tab, false);
+            auto* control = find(sidebar_tab, false);
+            sidebar_ready = page && page->property("checked").toBool() &&
+                            control && control->isVisible() && on_screen(control);
+        }
+        if (!calculating && !opening && !preparing && same && sidebar_ready) {
             next();
             return;
         }
@@ -6831,6 +6851,7 @@ void DemoDriver::settle_then(const std::function<void()>& next) {
                      .arg(calculating ? QStringLiteral("a calculation is in flight")
                           : opening   ? QStringLiteral("an example is being fetched")
                           : preparing ? QStringLiteral("a workflow page is preparing")
+                          : same && !sidebar_ready ? sidebar_tab + QStringLiteral(" is outside the visible page")
                                       : QStringLiteral("the window kept changing")));
             return;
         }
