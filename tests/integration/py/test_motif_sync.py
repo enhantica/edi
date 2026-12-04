@@ -75,6 +75,9 @@ def icon_trees(tmp_path):
     lint.parent.mkdir(parents=True)
     shutil.copyfile(ROOT / 'tools/ci/lint.sh', lint)
     (product / '.github').mkdir()
+    # The persistent lock belongs to the build directory, outside the synced outputs.
+    (product / 'build').mkdir()
+    (product / 'build/motif-sync.lock').write_bytes(b'\0')
     for source, relative in COPIES.items():
         data = (ROOT / relative).read_bytes()
         destination = product / relative
@@ -239,6 +242,14 @@ def snapshot(product):
     }
 
 
+def changed_paths(before, after):
+    return sorted(
+        path
+        for path in before.keys() | after.keys()
+        if before.get(path, False) != after.get(path, False)
+    )
+
+
 def sync_command(commit, *, fail_replace=False):
     if not fail_replace:
         return [sys.executable, 'tools/motif/sync.py', commit]
@@ -315,10 +326,60 @@ def test_failed_motif_sync_preserves_every_copy_and_the_pin(icon_trees, failure)
         )
     print(result.stdout + result.stderr)
     assert result.returncode != 0, 'Sync must refuse the invalid source or destination'
-    after = snapshot(product)
-    changed = sorted(
-        path
-        for path in before.keys() | after.keys()
-        if before.get(path, False) != after.get(path, False)
-    )
+    changed = changed_paths(before, snapshot(product))
     assert not changed, 'A refused Motif sync must preserve all outputs and the pin'
+
+
+def changed_build(motif):
+    files = {}
+    for source in COPIES:
+        path = motif / source
+        data = path.read_bytes()
+        data = data.replace(BEGIN, BEGIN + b'\n', 1) if source == REPORT_BLOB else data + b'\n'
+        path.write_bytes(data)
+        files[source] = digest(data)
+    return {'commit': commit_build(motif), 'files': files}
+
+
+def probe_command(probe, revision):
+    driver = ROOT / 'tests/fixtures/icon_set/sync_probe.py'
+    return [sys.executable, str(driver), probe, revision]
+
+
+def test_failed_backup_read_leaves_no_staging_or_changes(icon_trees):
+    product, motif, env = icon_trees
+    build = changed_build(motif)
+    before = snapshot(product)
+    result = run(product, env, probe_command('backup-read', build['commit']))
+
+    assert 'injected backup read refusal' in result.stdout, (
+        'The injected read fault must reach the previous bytes of a real output'
+    )
+    assert result.returncode != 0, 'Sync must refuse when a rollback input cannot be read'
+    changed = changed_paths(before, snapshot(product))
+    assert not changed, (
+        'An unreadable rollback input must leave every file and staging path unchanged'
+    )
+
+
+def test_failed_restore_still_restores_other_outputs_and_cleans_staging(icon_trees):
+    product, motif, env = icon_trees
+    build = changed_build(motif)
+    failed = Path(COPIES['dist/ed-solid.ttf'])
+    before = snapshot(product)
+    result = run(product, env, probe_command('restore', build['commit']))
+
+    assert 'injected late publish refusal' in result.stdout, (
+        'The injected publish fault must reach a stage after multiple replacements'
+    )
+    assert 'injected restore refusal' in result.stdout, (
+        'The injected restore fault must reach restoration of the first replaced file'
+    )
+    assert result.returncode != 0, 'An incomplete rollback must fail the sync'
+    remaining = changed_paths(before, snapshot(product))
+    assert remaining == [failed], (
+        'Rollback must restore all other outputs and the pin and remove every staging file'
+    )
+    assert failed.as_posix() in result.stdout + result.stderr, (
+        'A partial rollback must report the relative path that could not be restored'
+    )
