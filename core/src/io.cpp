@@ -1437,6 +1437,12 @@ Structure structure_from_block(const Block& block, const std::string& where) {
             }
         }
     }
+    // A displacive, occupancy or strain family in the `_iso_` text gives the structure its amplitude rows.
+    try {
+        sync_mode_amplitudes(structure);
+    } catch (const std::invalid_argument& error) {
+        fail_schema(where, "mode-family-refused", error.what());
+    }
 
     // The optional declared scattering-length map (`Structure.scattering_lengths_fm`). Absent
     // means "not set" — the built-in table applies by element lookup; there is no other route
@@ -3278,6 +3284,12 @@ auto parameter_slots(ProjectT& project, const KeyRename* rename = nullptr, const
             add(&row.j2_coefficient,[&] {return std::pair<std::string,std::string>{prefix() + "j2_coefficient",unique() + "j2_coefficient"};});
             add(&row.j4_coefficient,[&] {return std::pair<std::string,std::string>{prefix() + "j4_coefficient",unique() + "j4_coefficient"};});
             add(&row.j6_coefficient,[&] {return std::pair<std::string,std::string>{prefix() + "j6_coefficient",unique() + "j6_coefficient"};});
+        }
+        // A Mode-based structure's amplitudes, `iso_<type>mode.<number>.value`, after every form factor (crysta's order).
+        for (auto& row_item : structure.mode_amplitudes) {
+            auto& row = *row_item;
+            const std::string name = "iso_" + row.type() + "mode." + row.number() + ".value";
+            add(&row.value,[&, name] {return std::pair<std::string,std::string>{base() + name,block() + "." + name};});
         }
     }
     for (auto& experiment_item : project.experiments) {
@@ -6049,6 +6061,19 @@ bool adopt_values(Project& project, const Project& saved) {
         }
         if (parameter.uncertainty != found->second->uncertainty.get()) {
             parameter.uncertainty = found->second->uncertainty.get();
+            changed = true;
+        }
+    }
+    // A Mode-based structure's values come with the family text that gives them (follow_mode_amplitudes): the file's
+    // is taken with them, so the two still agree.
+    for (const auto& structure : project.structures) {
+        if (structure->mode_amplitudes.empty()) continue;
+        for (const auto& stored : saved.structures) {
+            if (stored->name.value() != structure->name.value() || stored->magnetic->kept_iso == structure->magnetic->kept_iso) {
+                continue;
+            }
+            const auto kept = stored->magnetic->kept_iso;
+            structure->magnetic.modify([&kept](MagneticDescription& magnetic) { magnetic.kept_iso = kept; });
             changed = true;
         }
     }

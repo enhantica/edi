@@ -14,6 +14,7 @@
 #include "edi/categories.hpp"
 #include "edi/model.hpp"
 #include "edi/parameter_walk.hpp"
+#include "edi/symmetry.hpp"
 
 // Lifted verbatim out of adapter.cpp; see the header for what this file is.
 
@@ -350,6 +351,15 @@ std::optional<ResolvedParameter> resolve_structural_label(Structure& structure,
                 if (field == names[k]) return ResolvedParameter{components[k], base + names[k]};
             }
         }
+        // A symmetry-mode amplitude, `iso_<type>mode.<number>.value`, as crysta's fit labels it.
+        if (field == "value") {
+            for (auto& row_item : structure.mode_amplitudes) {
+                ModeAmplitude& row = *row_item;
+                const std::string category = "iso_" + row.type() + "mode";
+                if (site != category + "." + row.number()) continue;
+                return ResolvedParameter{&row.value, root + category + "[" + row.number() + "].value"};
+            }
+        }
         // A magnetic atom type's form-factor coefficient, `<type>.j<n>_coefficient`.
         for (auto& row_item : structure.magnetic_form_factors) {
             MagneticFormFactor& row = *row_item;
@@ -617,6 +627,16 @@ std::vector<ParameterEntry> parameter_entries(Project& project) {
                     entry.path = path_of(
                         detail::resolve_structural_label(*structure, entry.row_label + "." + field.name, root),
                         field.parameter, root + "magnetic_form_factor[" + entry.row_label + "]." + field.name);
+                } else if (category.id.starts_with("iso_") && category.id.ends_with("mode")) {
+                    // A Mode-based structure's amplitudes, after its other values, each row a mode by its number.
+                    std::size_t row = 0;
+                    for (const auto& amplitude : structure->mode_amplitudes) {
+                        if ("iso_" + amplitude->type() + "mode" != category.id) continue;
+                        if (row++ == i) entry.row_label = amplitude->number();
+                    }
+                    entry.path = path_of(
+                        detail::resolve_structural_label(*structure, category.id + "." + entry.row_label + ".value", root),
+                        field.parameter, root + category.id + "[" + entry.row_label + "].value");
                 } else {
                     entry.path = path_of(
                         detail::resolve_structural_label(*structure, category.id + "_" + field.name, root),
@@ -842,6 +862,19 @@ bool copy_parameter_states(Project& to, Project& from) {
         }
         if (target.start_uncertainty.get() != source.start_uncertainty.get()) {
             target.start_uncertainty = source.start_uncertainty.get();
+        }
+    }
+    // A Mode-based structure's values follow its amplitudes, with the family text that goes with them.
+    for (std::size_t i = 0; i < to.structures.size() && i < from.structures.size(); ++i) {
+        Structure& structure = *to.structures[i];
+        if (structure.mode_amplitudes.empty()) continue;
+        if (structure.magnetic->kept_iso != from.structures[i]->magnetic->kept_iso) {
+            const auto kept = from.structures[i]->magnetic->kept_iso;
+            structure.magnetic.modify([&kept](MagneticDescription& magnetic) { magnetic.kept_iso = kept; });
+        }
+        try {
+            (void)follow_mode_amplitudes(structure);
+        } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch) the calculation reports a family it refuses
         }
     }
     return true;

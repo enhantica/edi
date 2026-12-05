@@ -442,6 +442,14 @@ void put_structure(Output& out, const Structure& structure, Scope scope) {
             }
         }
     }
+    // A Mode-based structure's amplitudes, which move its values; none adds nothing.
+    if (!structure.mode_amplitudes.empty()) {
+        put_u64(out, structure.mode_amplitudes.size());
+        for (const auto& row_item : structure.mode_amplitudes) {
+            put_text(out, row_item->id.value());
+            put_parameter(out, row_item->value, scope);
+        }
+    }
     put_u64(out, structure.scattering_lengths_fm.size());
     for (const auto& entry : structure.scattering_lengths_fm) {  // std::map: key-ordered
         put_text(out, entry.first);
@@ -585,6 +593,16 @@ void geometry_inputs_write(Output& out, const Structure& structure) {
             for (const Parameter* coefficient : row.parameters()) {
                 put_written(out, coefficient->value);
             }
+        }
+    }
+    // The amplitudes move the atoms and the cell.
+    if (!structure.mode_amplitudes.empty()) {
+        put_u64(out, structure.mode_amplitudes.size());
+        put_u64(out, structure.mode_amplitudes.generation());
+        for (const auto& row_item : structure.mode_amplitudes) {
+            put_text(out, row_item->id.value());
+            put_u64(out, row_item->id.written());
+            put_written(out, row_item->value.value);
         }
     }
     put_geom(out, structure.geom);

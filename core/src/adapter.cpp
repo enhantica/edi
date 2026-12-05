@@ -155,6 +155,29 @@ crysta::Parameter param(const Parameter& p, const crysta::ParameterType& type, c
     return built;
 }
 
+// A displacive, occupancy or strain family kept as `_iso_` text becomes the copy's mode basis. Its reference is what
+// the host's values give with the text's amplitudes (follow_mode_amplitudes keeps the two together); the copy's
+// values then follow the amplitudes the host's rows hold, so every calculation, fit and save uses them. A family
+// whose sites no longer match the structure's stays text, and so is saved unchanged.
+void type_mode_amplitudes(const Structure& s, crysta::Structure& built) {
+    if (built.kept_iso.empty()) return;
+    const crysta::Structure before = built;
+    try {
+        crysta::type_kept_distortion_families(built);
+        if (built.distortion_amplitudes.empty()) return;
+        for (crysta::SymmetryModeAmplitude& row : built.distortion_amplitudes) {
+            for (const auto& item : s.mode_amplitudes) {
+                if (item->id.value() == row.id.value()) {
+                    row.value = param(item->value, crysta::MODE_AMPLITUDE, "value");
+                }
+            }
+        }
+        crysta::apply_distortion_modes(built);
+    } catch (const std::exception&) {
+        built = before;
+    }
+}
+
 crysta::ParameterState state(const Parameter& p) {
     return {p.value, p.free, p.uncertainty, p.start_value, p.start_uncertainty};
 }
@@ -337,6 +360,7 @@ crysta::Structure to_crysta_structure(const Structure& s, bool type_mode_family 
                                  if (type_mode_family && !s.magnetic->mode_family_refused) {
                                      (void)crysta::type_kept_symmetry_mode_family(built, false);
                                  }
+                                 if (type_mode_family) type_mode_amplitudes(s, built);
                              });
 }
 
@@ -2122,6 +2146,161 @@ void fix_unusable_coefficients(Structure& s, const std::string& type_symbol) {
 bool structure_magnetic(const Structure& s) {
     // A file holding moments without magnetic operators is shown as Magnetic too, so its moments stay visible.
     return !s.magnetic->operations.empty() || !s.atom_site_moment.empty();
+}
+
+namespace {
+
+crysta::ModeType mode_type_of(const std::string& type) {
+    if (type == "displacive") return crysta::ModeType::Displacive;
+    if (type == "occupancy") return crysta::ModeType::Occupational;
+    if (type == "strain") return crysta::ModeType::Strain;
+    throw std::invalid_argument("no mode type '" + type + "': displacive, occupancy or strain");
+}
+
+const ParameterSpec* amplitude_spec_of(const std::string& type) {
+    if (type == "occupancy") return &spec::iso_occupancymode_value;
+    if (type == "strain") return &spec::iso_strainmode_value;
+    return &spec::iso_displacivemode_value;
+}
+
+bool distortion_declaration(const crysta::KeptDeclaration& declaration) {
+    for (const std::string& name : declaration.names) {
+        for (const std::string& type : distortion_mode_types()) {
+            if (crysta::is_distortion_family_name(type, name)) return true;
+        }
+    }
+    return false;
+}
+
+// The host's amplitude rows from the typed copy's, keeping a row's parameter state where its id stays.
+void adopt_amplitude_rows(Structure& s, const crysta::Structure& built) {
+    bool same = s.mode_amplitudes.size() == built.distortion_amplitudes.size();
+    for (std::size_t i = 0; same && i < s.mode_amplitudes.size(); ++i) {
+        same = s.mode_amplitudes[i]->id.value() == built.distortion_amplitudes[i].id.value();
+    }
+    if (!same) {
+        while (!s.mode_amplitudes.empty()) s.mode_amplitudes.erase_at(s.mode_amplitudes.size() - 1);
+        for (const crysta::SymmetryModeAmplitude& row : built.distortion_amplitudes) {
+            ModeAmplitude added;
+            added.id = row.id.value();
+            added.value.spec = amplitude_spec_of(added.type());
+            s.mode_amplitudes.push_back(added);
+        }
+    }
+    for (std::size_t i = 0; i < built.distortion_amplitudes.size(); ++i) {
+        const crysta::Parameter& from = built.distortion_amplitudes[i].value;
+        Parameter& to = s.mode_amplitudes[i]->value;
+        if (to.value.get() != from.value()) to.value = from.value();
+        if (to.uncertainty.get() != from.uncertainty()) to.uncertainty = from.uncertainty();
+        if (to.free.get() != from.free()) to.free = from.free();
+    }
+}
+
+// The host's family text replaced by the copy's typed families, every other `_iso_` declaration kept.
+void adopt_family_text(Structure& s, const crysta::Structure& built) {
+    std::vector<crysta::KeptDeclaration> kept;
+    for (const crysta::KeptDeclaration& declaration : s.magnetic->kept_iso) {
+        if (!distortion_declaration(declaration)) kept.push_back(declaration);
+    }
+    const std::string text = crysta::distortion_family_text(built);
+    if (!text.empty()) {
+        for (crysta::KeptDeclaration& declaration : crysta::kept_iso_declarations_of("data_modes\n" + text)) {
+            kept.push_back(std::move(declaration));
+        }
+    }
+    if (kept != s.magnetic->kept_iso) {
+        s.magnetic.modify([&kept](MagneticDescription& magnetic) { magnetic.kept_iso = std::move(kept); });
+    }
+}
+
+}  // namespace
+
+const std::vector<std::string>& distortion_mode_types() {
+    static const std::vector<std::string> kTypes{"displacive", "occupancy", "strain"};
+    return kTypes;
+}
+
+void sync_mode_amplitudes(Structure& s) {
+    if (s.magnetic->kept_iso.empty() && s.mode_amplitudes.empty()) return;
+    while (!s.mode_amplitudes.empty()) s.mode_amplitudes.erase_at(s.mode_amplitudes.size() - 1);
+    adopt_amplitude_rows(s, to_crysta_structure(s));
+}
+
+bool follow_mode_amplitudes(Structure& s) {
+    if (s.mode_amplitudes.empty()) return false;
+    const crysta::Structure built = to_crysta_structure(s);
+    if (built.distortion_amplitudes.empty()) return false;
+    bool changed = false;
+    const auto take = [&changed](Parameter& to, const crysta::Parameter& from) {
+        if (to.value.get() != from.value()) {
+            to.value = from.value();
+            changed = true;
+        }
+    };
+    for (const crysta::AtomSite& site : built.atom_sites) {
+        for (const auto& item : s.atom_sites) {
+            if (item->id.value() != site.site_id.value()) continue;
+            take(item->fract_x, site.fract[0]);
+            take(item->fract_y, site.fract[1]);
+            take(item->fract_z, site.fract[2]);
+            take(item->occupancy, site.occupancy);
+        }
+    }
+    Parameter* const cell[6] = {&s.cell.length_a,    &s.cell.length_b,   &s.cell.length_c,
+                                &s.cell.angle_alpha, &s.cell.angle_beta, &s.cell.angle_gamma};
+    for (std::size_t k = 0; k < 6 && k < built.cell.parameters.size(); ++k) take(*cell[k], built.cell.parameters[k]);
+    const auto before = s.magnetic->kept_iso;
+    adopt_family_text(s, built);
+    return changed || before != s.magnetic->kept_iso;
+}
+
+std::vector<DistortionModeRow> distortion_mode_rows(const Structure& s) {
+    std::vector<DistortionModeRow> out;
+    if (s.mode_amplitudes.empty()) return out;
+    const crysta::Structure built = to_crysta_structure(s);
+    for (const auto& [type, family] : built.distortion_modes.get()) {
+        const auto& labels = type == "displacive"  ? built.iso_displacive_modes.get()
+                             : type == "occupancy" ? built.iso_occupancy_modes.get()
+                                                   : built.iso_strain_modes.get();
+        for (std::size_t p = 0; p < family.columns.size(); ++p) {
+            DistortionModeRow row;
+            row.type = type;
+            row.number = std::to_string(p + 1);
+            row.id = type + "." + row.number;
+            row.label = p < labels.size() ? labels[p].second.label : std::string();
+            for (std::size_t t = 0; t < family.targets.size() && t < family.columns[p].size(); ++t) {
+                const std::string& site = family.targets[t].first;
+                if (site.empty() || std::abs(family.columns[p][t]) < 1e-12) continue;
+                if (std::find(row.sites.begin(), row.sites.end(), site) == row.sites.end()) row.sites.push_back(site);
+            }
+            for (const auto& item : s.mode_amplitudes) {
+                if (item->id.value() == row.id) row.amplitude = &item->value;
+            }
+            out.push_back(std::move(row));
+        }
+    }
+    return out;
+}
+
+void convert_to_mode_based(Structure& s, const std::string& type, const Structure* parent) {
+    const crysta::ModeType mode = mode_type_of(type);
+    crysta::Structure built = to_crysta_structure(s);
+    if (parent != nullptr) {
+        const crysta::Structure reference = to_crysta_structure(*parent);
+        crysta::decompose_distortion(built, mode, &reference);
+    } else {
+        crysta::set_distortion_modes(built, mode);
+    }
+    adopt_family_text(s, built);
+    adopt_amplitude_rows(s, built);
+}
+
+void convert_to_atom_based(Structure& s, const std::string& type) {
+    const crysta::ModeType mode = mode_type_of(type);
+    crysta::Structure built = to_crysta_structure(s);
+    crysta::clear_distortion_modes(built, mode);
+    adopt_family_text(s, built);
+    adopt_amplitude_rows(s, built);
 }
 
 bool structure_mode_based(const Structure& s) {
@@ -7507,6 +7686,11 @@ std::set<const Parameter*> copy_dependents(crysta::Project& converted, Project& 
                 target.uncertainty = relation.target->uncertainty();
             }
         }
+    }
+    // A Mode-based structure's values just written are the ones its amplitudes give: the family text written with
+    // them names those amplitudes, so the two still agree (follow_mode_amplitudes).
+    for (std::size_t i = 0; i < model.structures.size() && i < converted.structures.size(); ++i) {
+        if (!model.structures[i]->mode_amplitudes.empty()) adopt_family_text(*model.structures[i], converted.structures.at(i));
     }
     return dependents;
 }
