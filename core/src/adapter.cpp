@@ -1075,6 +1075,135 @@ crysta::NativeForm detail::native_broadening_tensor(const Structure& structure,
     return crysta::native_tensor(to_crysta_structure(structure), tensor);
 }
 
+std::vector<std::array<double, 6>> detail::native_broadening_tensor_basis(const Structure& structure) {
+    return crysta::native_tensor_basis(to_crysta_structure(structure));
+}
+
+namespace {
+// The rank of a set of vectors, by elimination with a tolerance relative to their largest entry.
+std::size_t vector_rank(std::vector<std::vector<double>> rows) {
+    double scale = 0.0;
+    for (const auto& row : rows)
+        for (double entry : row) scale = std::max(scale, std::abs(entry));
+    if (scale == 0.0) return 0;
+    const double tolerance = 1e-9 * scale;
+    std::size_t rank = 0;
+    const std::size_t columns = rows.empty() ? 0 : rows.front().size();
+    for (std::size_t c = 0; c < columns && rank < rows.size(); ++c) {
+        std::size_t pivot = rank;
+        for (std::size_t r = rank + 1; r < rows.size(); ++r)
+            if (std::abs(rows[r][c]) > std::abs(rows[pivot][c])) pivot = r;
+        if (std::abs(rows[pivot][c]) <= tolerance) continue;
+        std::swap(rows[pivot], rows[rank]);
+        for (std::size_t r = 0; r < rows.size(); ++r) {
+            if (r == rank) continue;
+            const double factor = rows[r][c] / rows[rank][c];
+            for (std::size_t k = c; k < columns; ++k) rows[r][k] -= factor * rows[rank][k];
+        }
+        ++rank;
+    }
+    return rank;
+}
+}  // namespace
+
+detail::NativeFree detail::native_free_set(const std::vector<std::vector<double>>& source,
+                                           const std::vector<bool>& free,
+                                           const std::vector<std::vector<double>>& native,
+                                           const std::function<void(std::size_t)>& refuse) {
+    std::vector<std::vector<double>> spanned;
+    for (std::size_t j = 0; j < source.size(); ++j)
+        if (free[j]) spanned.push_back(source[j]);
+    // A native coefficient is free when the source's free directions reach it whole.
+    const std::size_t rank = vector_rank(spanned);
+    NativeFree out;
+    out.free.assign(native.size(), false);
+    out.weights.assign(source.size(), std::vector<double>(native.size(), 0.0));
+    std::vector<std::size_t> chosen;
+    for (std::size_t i = 0; i < native.size(); ++i) {
+        std::vector<std::vector<double>> with = spanned;
+        with.push_back(native[i]);
+        if (vector_rank(with) == rank) {
+            out.free[i] = true;
+            chosen.push_back(i);
+        }
+    }
+    const std::size_t n = chosen.size();
+    const auto dot = [](const std::vector<double>& a, const std::vector<double>& b) {
+        double sum = 0.0;
+        for (std::size_t k = 0; k < a.size(); ++k) sum += a[k] * b[k];
+        return sum;
+    };
+    // An orthonormal basis of the class's span, to split each free source direction into the part the class keeps and
+    // the part it holds at zero. The kept part must be one the chosen coefficients vary; the rest the class forbids.
+    std::vector<std::vector<double>> basis;
+    for (const auto& vector : native) {
+        std::vector<double> v = vector;
+        for (const auto& b : basis) {
+            const double along = dot(v, b);
+            for (std::size_t k = 0; k < v.size(); ++k) v[k] -= along * b[k];
+        }
+        const double norm = std::sqrt(dot(v, v));
+        if (norm <= 1e-9) continue;
+        for (double& entry : v) entry /= norm;
+        basis.push_back(std::move(v));
+    }
+    for (std::size_t j = 0; j < source.size(); ++j) {
+        if (!free[j]) continue;
+        std::vector<double> kept(source[j].size(), 0.0);
+        for (const auto& b : basis) {
+            const double along = dot(source[j], b);
+            for (std::size_t k = 0; k < b.size(); ++k) kept[k] += along * b[k];
+        }
+        if (vector_rank({kept}) == 0) continue;
+        // kept = sum of weights times the chosen coefficients' vectors, by the normal equations.
+        std::vector<std::vector<double>> system(n, std::vector<double>(n + 1, 0.0));
+        for (std::size_t a = 0; a < n; ++a) {
+            for (std::size_t b = 0; b < n; ++b) system[a][b] = dot(native[chosen[a]], native[chosen[b]]);
+            system[a][n] = dot(native[chosen[a]], kept);
+        }
+        for (std::size_t c = 0; c < n; ++c) {
+            std::size_t pivot = c;
+            for (std::size_t r = c + 1; r < n; ++r)
+                if (std::abs(system[r][c]) > std::abs(system[pivot][c])) pivot = r;
+            std::swap(system[c], system[pivot]);
+            for (std::size_t r = 0; r < n; ++r) {
+                if (r == c || system[c][c] == 0.0) continue;
+                const double factor = system[r][c] / system[c][c];
+                for (std::size_t k = c; k <= n; ++k) system[r][k] -= factor * system[c][k];
+            }
+        }
+        std::vector<double> rebuilt(kept.size(), 0.0);
+        for (std::size_t a = 0; a < n; ++a) {
+            const double weight = system[a][a] != 0.0 ? system[a][n] / system[a][a] : 0.0;
+            out.weights[j][chosen[a]] = weight;
+            for (std::size_t k = 0; k < rebuilt.size(); ++k) rebuilt[k] += weight * native[chosen[a]][k];
+        }
+        double miss = 0.0, size = 0.0;
+        for (std::size_t k = 0; k < kept.size(); ++k) {
+            miss = std::max(miss, std::abs(rebuilt[k] - kept[k]));
+            size = std::max(size, std::abs(kept[k]));
+        }
+        if (miss > 1e-9 * size) refuse(j);
+    }
+    return out;
+}
+
+std::vector<double> detail::monomial_vector(int degree, const std::vector<crysta::HklTerm>& form) {
+    std::vector<double> out(static_cast<std::size_t>((degree + 1) * (degree + 2) / 2), 0.0);
+    for (const crysta::HklTerm& term : form) {
+        // Index of (i, j, m) with i + j + m = degree, by i descending then j descending.
+        const int i = term.powers[0], j = term.powers[1];
+        std::size_t index = 0;
+        for (int a = degree; a > i; --a) index += static_cast<std::size_t>(degree - a + 1);
+        index += static_cast<std::size_t>(degree - i - j);
+        if (i + j + term.powers[2] != degree || index >= out.size()) {
+            throw std::invalid_argument("a term of another degree in a broadening form");
+        }
+        out[index] += term.coefficient;
+    }
+    return out;
+}
+
 std::string detail::laue_class_name_of(const Structure& structure) {
     return crysta::native_form(to_crysta_structure(structure), 2, {}).laue_class;
 }

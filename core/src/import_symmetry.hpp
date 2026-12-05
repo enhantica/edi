@@ -35,5 +35,21 @@ std::string laue_class_name_of(const Structure& structure);
 std::vector<std::string> sample_broadening_size_labels(const Structure& structure, const SampleBroadening& row);
 std::vector<crysta::HklTerm> engine_broadening_form(const Structure& structure, int degree,
                                                     const std::vector<double>& native);
+// The general ellipsoid's native basis tensors, in label order.
+std::vector<std::array<double, 6>> native_broadening_tensor_basis(const Structure& structure);
+// Which native coefficients a fit frees so that it varies what the source program's fit varied: each source term and
+// each native coefficient as a vector in one space, and the source's refinement flags. A native coefficient is free
+// when the source's free directions reach it whole. A free source direction's part the class keeps must be one those
+// coefficients vary, else the source's fit cannot be repeated and the import refuses naming it (`refuse` gets its
+// index and does not return); its part the class forbids stays at zero, as the class holds it.
+struct NativeFree {
+    std::vector<bool> free;                    // per native coefficient
+    std::vector<std::vector<double>> weights;  // per source direction, its kept part over the native coefficients
+};
+NativeFree native_free_set(const std::vector<std::vector<double>>& source, const std::vector<bool>& free,
+                                  const std::vector<std::vector<double>>& native,
+                                  const std::function<void(std::size_t)>& refuse);
+// A form as a vector over its monomials, h^i k^j l^m with i + j + m = degree, in a fixed order.
+std::vector<double> monomial_vector(int degree, const std::vector<crysta::HklTerm>& form);
 }  // namespace detail
 }  // namespace edi

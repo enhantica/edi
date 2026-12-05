@@ -546,10 +546,23 @@ void phase_broadening(BraggPdExperiment& experiment, const Structure& structure,
                 structure, {terms[0], terms[1], terms[2], terms[3], terms[4], terms[5]});
             if (!form.invariant) refusal("size ellipsoid", form);
             static const std::array<const char*, 6> kNames{"S11", "S22", "S33", "S12", "S13", "S23"};
+            // The fit varies what GSAS-II's did: each source entry against the class's basis tensors.
+            std::vector<std::vector<double>> source(6, std::vector<double>(6, 0.0));
+            for (std::size_t j = 0; j < 6; ++j) source[j][j] = 1.0;
+            std::vector<std::vector<double>> native;
+            for (const auto& tensor : detail::native_broadening_tensor_basis(structure))
+                native.emplace_back(tensor.begin(), tensor.end());
+            const std::vector<bool> free = detail::native_free_set(
+                source, {terms_refine.begin(), terms_refine.end()}, native, [&](std::size_t j) {
+                    refuse(where + ": GSAS-II refines the size ellipsoid's " +
+                           std::string(kNames[j]) +
+                           " in a way the Laue class " + form.laue_class +
+                           " cannot repeat (it ties that entry to others or holds it at zero); refine the tied "
+                           "entries together, or fix it, in GSAS-II");
+                }).free;
             for (std::size_t i = 0; i < form.labels.size(); ++i) {
                 auto coefficient = std::make_shared<SizeCoefficient>(id, form.labels[i], form.coefficients[i]);
-                const auto name = std::find(kNames.begin(), kNames.end(), form.labels[i]);
-                coefficient->value.free = name != kNames.end() && terms_refine[static_cast<std::size_t>(name - kNames.begin())];
+                coefficient->value.free = free[i];
                 experiment.size_coefficients.push_back(coefficient);
             }
         }
@@ -601,14 +614,25 @@ void phase_broadening(BraggPdExperiment& experiment, const Structure& structure,
                 }
                 refusal("mustrain", form);
             }
-            const bool any_free = std::find(terms_refine.begin(), terms_refine.end(), true) != terms_refine.end();
+            // The fit varies what GSAS-II's did: each GSAS-II term and each native coefficient as a quartic form.
+            std::vector<std::vector<double>> source;
+            for (const auto& entry : names) source.push_back(detail::monomial_vector(4, entry.second));
+            std::vector<std::vector<double>> native;
+            for (std::size_t i = 0; i < form.labels.size(); ++i) {
+                std::vector<double> unit(form.labels.size(), 0.0);
+                unit[i] = 1.0;
+                native.push_back(detail::monomial_vector(4, detail::engine_broadening_form(structure, 4, unit)));
+            }
+            const std::vector<bool> free = detail::native_free_set(
+                source, {terms_refine.begin(), terms_refine.end()}, native, [&](std::size_t j) {
+                    refuse(where + ": GSAS-II refines the mustrain term " +
+                           names[j].first + " in a way the Laue class " +
+                           form.laue_class + " cannot repeat in its own terms; refine the terms it combines with "
+                           "together, or fix it, in GSAS-II");
+                }).free;
             for (std::size_t i = 0; i < form.labels.size(); ++i) {
                 auto coefficient = std::make_shared<StrainCoefficient>(id, form.labels[i], form.coefficients[i]);
-                const auto name = std::find_if(names.begin(), names.end(),
-                                               [&](const auto& entry) { return entry.first == form.labels[i]; });
-                coefficient->value.free = name != names.end()
-                                              ? static_cast<bool>(terms_refine[static_cast<std::size_t>(name - names.begin())])
-                                              : any_free;
+                coefficient->value.free = free[i];
                 experiment.strain_coefficients.push_back(coefficient);
             }
         }
