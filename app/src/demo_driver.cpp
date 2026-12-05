@@ -744,13 +744,18 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         for (const QString& theme : {QStringLiteral("light"), QStringLiteral("dark")}) {
             for (const QString& style : {QStringLiteral("ed-solid"), QStringLiteral("ed-light"), QStringLiteral("ed-tech")}) {
                 const QString name = QStringLiteral("instrument-") + theme + QLatin1Char('-') + style.mid(3) + QLatin1Char('-');
-                steps_.push_back({name + "1-table", {"theme:" + theme, "preference:iconStyle=" + style, experiment, basic}});
+                steps_.push_back({name + "1-table", {"theme:" + theme, "preference:iconStyle=" + style, experiment, basic,
+                                                     "unfold:group.experiments", "wait-settled"}});
                 steps_.push_back({name + "2-menu", {"experiments.instrument.0"}});
                 steps_.push_back({name + "3-instrument", {"key:Escape", "expand:group.instrument"}});
                 steps_.push_back({name + "4-background", {"expand:group.background"}});
                 steps_.push_back({name + "5-peak-locked", {"expand:group.peak"}});
                 steps_.push_back({name + "6-peak-unlocked", {"peak.instrumentLock", "choose:Unlocked"}});
-                steps_.push_back({name + "x-restore", {"peak.instrumentLock", "choose:Locked"}, {}, {}, {}, {}, false});
+                // Folded again, so the next style's table is on screen.
+                steps_.push_back({name + "x-restore",
+                                  {"peak.instrumentLock", "choose:Locked", "fold:group.peak", "fold:group.background",
+                                   "fold:group.instrument", "wait-settled"},
+                                  {}, {}, {}, {}, false});
             }
         }
         // Time of flight: σ, γ and α β rows under a locked FullProf Res=5 file.
@@ -758,6 +763,8 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                                                   open_cli_project("pd-neut-tof_si-sepd") +
                                                   QStringList{experiment, basic, "load-instrument:" + irf + "/respol.irf",
                                                               "expand:group.peak"}});
+        // A look-up table in place of the width laws: the table shows, the law rows do not.
+        steps_.push_back({"instrument-z-table", {"load-instrument:" + irf + "/TOF_irf_LookUpTable.irf", "expand:group.peak"}});
     }
     // The one main view (the owner, 2026-11-10): its tabs kept from page to page, the sidebar changing beside it.
     // Run only when asked (`--demo-only mainview-`).
