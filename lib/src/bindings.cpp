@@ -4500,10 +4500,44 @@ NB_MODULE(_edi, m) {
                 out["size_larea"] = column("size_larea")[keep];
                 out["apparent_size"] = (lvol * nb::int_(10))[keep];
                 out["strain"] = column("strain")[keep];
+                // Their s.u. from the held fit's covariance, per structure (crysta ADR-0144 §2.5).
+                std::vector<double> su_lvol(count), su_larea(count), su_apparent(count), su_strain(count);
+                const auto h = nb::cast<std::vector<int>>(np.attr("asarray")(refln.attr("index_h"), "int64").attr("tolist")());
+                const auto k = nb::cast<std::vector<int>>(np.attr("asarray")(refln.attr("index_k"), "int64").attr("tolist")());
+                const auto l = nb::cast<std::vector<int>>(np.attr("asarray")(refln.attr("index_l"), "int64").attr("tolist")());
+                const auto names = nb::cast<std::vector<std::string>>(ids.attr("tolist")());
+                const auto& links = static_cast<const edi::detail::KeyedBase&>(self.linked_structures);
+                const edi::Project* project = links.host();
+                std::map<std::string, std::vector<std::size_t>> rows;
+                for (std::size_t r = 0; r < count && r < names.size(); ++r) rows[names[r]].push_back(r);
+                const double nan = std::numeric_limits<double>::quiet_NaN();
+                for (std::size_t r = 0; r < count; ++r) su_lvol[r] = su_larea[r] = su_apparent[r] = su_strain[r] = nan;
+                for (const auto& [name, at] : rows) {
+                    if (project == nullptr || h.size() != count || k.size() != count || l.size() != count) break;
+                    std::vector<std::array<int, 3>> hkl;
+                    for (std::size_t r : at) hkl.push_back({h[r], k[r], l[r]});
+                    const auto su = edi::apparent_size_uncertainties(*project, self, name, hkl);
+                    for (std::size_t i = 0; i < at.size() && i < su.size(); ++i) {
+                        su_lvol[at[i]] = su[i][0];
+                        su_larea[at[i]] = su[i][1];
+                        su_apparent[at[i]] = su[i][0] * 10.;  // apparent_size is LVol in angstrom
+                        su_strain[at[i]] = su[i][3];
+                    }
+                }
+                // An nb::object, not the item accessor, which would outlive the array it indexes.
+                const auto array = [&](const std::vector<double>& values) -> nb::object {
+                    nb::object all = np.attr("asarray")(nb::cast(values), "float64");
+                    return all[keep];
+                };
+                out["size_lvol_su"] = array(su_lvol);
+                out["size_larea_su"] = array(su_larea);
+                out["apparent_size_su"] = array(su_apparent);
+                out["strain_su"] = array(su_strain);
                 return out;
             },
             nb::arg("structure_id") = nb::none(),
-            "Each reflection's apparent sizes and strain, of one structure or all (crysta ADR-0144).")
+            "Each reflection's apparent sizes and strain, of one structure or all, with their s.u. from the held fit "
+            "(crysta ADR-0144).")
         .def(
             "crystallite",
             [](const edi::ExperimentBase& self, const std::string& structure_id) -> nb::dict {

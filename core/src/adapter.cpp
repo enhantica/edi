@@ -7682,6 +7682,25 @@ std::vector<CrystalliteQuantity> crystallite_values(const Project& project, cons
     return out;
 }
 
+std::vector<std::array<double, 4>> apparent_size_uncertainties(const Project& project, const ExperimentBase& experiment,
+                                                               const std::string& structure_id,
+                                                               const std::vector<std::array<int, 3>>& hkl) {
+    std::size_t index = 0;
+    for (const auto& held : project.experiments) {
+        if (held.get() == &experiment) break;
+        ++index;
+    }
+    std::vector<std::array<double, 4>> out;
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    if (index >= project.experiments.size()) return std::vector<std::array<double, 4>>(hkl.size(), {nan, nan, nan, nan});
+    RelationProject converted = relation_project_with_fit(project);
+    for (const crysta::ApparentSize& su :
+         crysta::apparent_size_uncertainties(*converted.project, index, structure_id, hkl)) {
+        out.push_back({su.lvol, su.larea, su.apparent, su.strain});
+    }
+    return out;
+}
+
 std::array<double, 81> moment_input_covariance(const Project& model, std::size_t structure,
                                                const std::string& site) {
     RelationProject converted = relation_project_with_fit(model);

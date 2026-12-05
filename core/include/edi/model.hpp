@@ -5264,6 +5264,12 @@ struct CrystalliteQuantity {
 /// The crystallite of the phase `structure_id` in `experiment`; empty unless that phase takes part with a shape model.
 std::vector<CrystalliteQuantity> crystallite_values(const Project& project, const ExperimentBase& experiment,
                                                     const std::string& structure_id);
+/// The standard uncertainties of the reported LVol, LArea, apparent size and strain of each of `hkl` for the phase
+/// `structure_id` (crysta ADR-0144 §2.5, crysta::apparent_size_uncertainties): from the held fit's covariance; NaN where
+/// no broadening parameter carries one.
+std::vector<std::array<double, 4>> apparent_size_uncertainties(const Project& project, const ExperimentBase& experiment,
+                                                               const std::string& structure_id,
+                                                               const std::vector<std::array<int, 3>>& hkl);
 /// A derived value and its standard uncertainty, absent when nothing determines one.
 struct DerivedQuantity {
     double value = 0.0;
