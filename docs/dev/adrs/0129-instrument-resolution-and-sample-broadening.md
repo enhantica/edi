@@ -52,12 +52,19 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    table and no law fields. An old project's TCH X and Y move to each phase's Isotropic terms when it loads, and
    its instrument X, Y and Z are then 0. Both groups lay out as the other sidebar groups do (ADR-0017): the same
    selector rows, field grid, captions and states, and no extra notes.
+7. **Instrument sources.** There is no separate instrument file of edi's own and no "Save as instrument file". A
+   project is its own instrument source: "Instrument file ▾" accepts a `.edi` project, a `.edi` experiment or a CIF
+   with an instrument block, besides other programs' files, and takes only the chosen experiment's instrument part
+   (its beam mode and probe must match; the peak type, laws, `role: instrument` items, table and calibration law),
+   never its sample terms, corrections, data or structures. Those items are recorded and locked as in item 3. So a
+   standard is fitted in one project, and another project takes that project's `.edi` as its instrument file and
+   fits only the sample. "Export instrument as…" writes FullProf `.irf` and GSAS-II `.instprm` for other programs.
 
 ## Consequences
 
 - A project without an instrument file reads, calculates and saves as before.
 - An imported FullProf or GSAS-II project keeps the instrument and sample parts apart, so its windows and fits
-  follow the source program more closely, and an instrument file can be reused for another sample.
+  follow the source program more closely, and a calibrated standard's project can be reused for another sample.
 - Every surface that edits a parameter checks the lock through core.
 
 ## Alternatives considered
