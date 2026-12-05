@@ -116,11 +116,13 @@ can restore a cache of main. CI therefore keeps built crysta only.
 ## Shared production and exact artifact transfer
 
 The producer is only called, with the crysta commit as its input; a person runs it by hand through
-`crysta-diagnostic.yml`, for any crysta commit, and such a run saves no cache. Its resolving job records the immutable engine pin and
-SDK/setup-action recipe hash before platform jobs queue by that identity. Identical requests serialize
-with a non-cancelling multi-entry concurrency queue, then inspect the cache after admission. The archive
-cache is versioned and includes platform, engine pin and recipe; changes to the producer cannot
-reuse an older packing policy. The pin identifies Crysta's compiler lock and packer source.
+`crysta-diagnostic.yml`, for any crysta commit, and such a run saves no cache. Its resolving job records the engine pin and hashes the workflow, SDK record and packing helpers, source checkout
+action and Pixi launcher before the platform jobs queue. Identical platform, pin and recipe requests serialize, then
+look for a qualified archive. The pin identifies Crysta's source tree, pack options, Pixi launcher version, frozen
+package lock and qualification code. Each platform job adds its runner image revision to the recipe, including the
+selected Xcode and macOS SDK build or MSVC toolset and Windows SDK where applicable. These are native inputs outside
+Crysta's lock. The exact platform, pin and resulting recipe identify both the archive cache and the artifact index.
+Changes in edi's consumer locks require a fresh ABI check on the qualified SDK, including cache and artifact hits.
 
 Every consumer within a workflow downloads that run's uploaded SDK artifact through the existing
 crysta-sdk action. A cache eviction after production therefore cannot break inter-job transfer. Release
@@ -135,8 +137,8 @@ builds. The diagnostic entry produces SDK artifacts; it does not itself publish 
 `main` rebuilt the SDK a `dev` run had built for the same commit an hour earlier (about 25 minutes per platform, release
 26.18). Each SDK build therefore also uploads `edi-crysta-sdk-index-<platform>-<commit>-<recipe>`, the producer record
 alone; on a cache miss the build job looks that name up across the repository's runs (`tools/ci/crysta_sdk_reuse.py`),
-downloads that run's SDK artifact and checks its record as it does a restored one, building only when none is found or
-the download fails. The index artifact is kept and deleted with its SDK (`tools/ci/branch_artifacts.py`).
+downloads that run's SDK artifact and verifies the commit, platform, recipe, archive digest and qualification counts
+before it skips the build. A missing or invalid archive goes through the normal build. The index artifact is kept and deleted with its SDK (`tools/ci/branch_artifacts.py`).
 
 The owner chose one native SDK variant per platform for desktop, CLI and Python. The existing standalone
 builder's separate lean engine compilation is retired: native consumers align link/CRT settings and package

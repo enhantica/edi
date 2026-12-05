@@ -783,9 +783,12 @@ Co1 Co a .13 .23 .31 1 .17 Biso
         compare(Session.project.currentStructure.magneticGroup.number_bns, "14.82",
             "The selected child has the independently known BNS identity");
         tryCompare(Session.project, "calculating", false, 5000, "The added structure publishes its sidebar output");
+        Ui.click(test, Probe, app, "appBar.tab.structure");
+        const page = Ui.page(app);
+        const main = Ui.selectSidebarTab(test, page, "basic");
         let settingsGroup;
         tryVerify(() => {
-            settingsGroup = Render.descendants(Ui.page(app)).find(item =>
+            settingsGroup = Render.descendants(main).find(item =>
                 item.categoryId === "space_group_magn" && item.shown && Ui.inPane(Ui.target(item)));
             return !!settingsGroup;
         }, 3000, "The selected magnetic child's settings group reaches the Main pane");
@@ -815,7 +818,6 @@ Co1 Co a .13 .23 .31 1 .17 Biso
         }
         if (setting.displayText.includes("operators only"))
             settingsFailures.push("The Setting field still appends operators only");
-        const page = Ui.page(app);
         const paneCategories = tier => {
             const pane = Ui.selectSidebarTab(test, page, tier);
             let visible = [];
@@ -846,7 +848,13 @@ Co1 Co a .13 .23 .31 1 .17 Biso
             }
             const readout = field => symbolGroup && findChild(symbolGroup, "magneticSymbols." + field);
             // OG identity and transform come from crysta's magnetic_space_groups.tsv row for 14.82.
-            const symbols = {numberOg: "11.7.65", nameOg: "P_2c2_1/m'", ogSetting: "a,b,2c;0,0,1/2"};
+            const symbols = {
+                numberOg: "11.7.65",
+                nameOg: "P_2c2_1/m'",
+                // This candidate holds a transformed BNS basis. The tabulated
+                // transform starts in the reference basis and must say so.
+                ogSetting: "BNSreferencetoOG(a,b,2c;0,0,1/2)"
+            };
             for (const [field, expected] of Object.entries(symbols)) {
                 const value = readout(field);
                 const shown = String(value?.fieldValue ?? value?.text ?? "").replace(/\s/g, "");

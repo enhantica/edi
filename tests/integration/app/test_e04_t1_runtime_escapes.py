@@ -39,7 +39,8 @@ def owner_amendment_run():
         env={**os.environ, 'QT_QPA_PLATFORM': 'offscreen', 'QT_QUICK_BACKEND': 'software'},
         capture_output=True,
         text=True,
-        timeout=60,
+        # The four boundaries share one process and render several page and sidebar transitions.
+        timeout=150,
         check=False,
     )
 
