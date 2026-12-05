@@ -5,16 +5,15 @@
 #include "demo_driver.hpp"
 
 #include <QFile>
-#include <QJsonDocument>
 #include <QQmlEngine>
 #include <QQuickItem>
 #include <QQuickWindow>
-#include <QSaveFile>
 #include <QThreadPool>
 #include <QTimer>
 #include <QtCore/private/qabstractanimation_p.h>
 #include <algorithm>
 
+#include "parameter_table_model.hpp"
 #include "project_view_model.hpp"
 #include "session.hpp"
 
@@ -95,6 +94,15 @@ void DemoDriver::replay_settle_then(const std::function<void()>& next, int polls
     bool busy = session != nullptr && ((session->project() != nullptr && session->project()->calculating()) || session->openingExample());
     busy = busy || QThreadPool::globalInstance()->activeThreadCount() > 0;
     busy = busy || (session != nullptr && session->project() != nullptr && session->project()->magneticSearchRunning());
+    // The name field debounces edits. The Free menu acts on the filtered rows, so wait for the model to catch up.
+    constexpr QLatin1StringView kNameFilterFill("fill:parameters.nameFilter=");
+    const auto action = replay_current_.value("action").toString();
+    if (action.startsWith(kNameFilterFill)) {
+        const auto* table = find(QStringLiteral("parameters.list"), false);
+        const auto* filter = table ? qobject_cast<ParameterFilterModel*>(table->property("sourceModel").value<QObject*>())
+                                   : nullptr;
+        busy = busy || !filter || filter->nameFilter() != action.sliced(kNameFilterFill.size());
+    }
     static const QString kTabs[] = {QStringLiteral("appBar.tab.structure"), QStringLiteral("appBar.tab.experiment"),
                                     QStringLiteral("appBar.tab.analysis"), QStringLiteral("appBar.tab.report")};
     for (const QString& tab : kTabs) {
@@ -124,9 +132,7 @@ bool DemoDriver::save_replay() {
                               {"inputs", documentation_inputs_},
                               {"elapsed_ms", replay_clock_.elapsed()},
                               {"steps", replay_steps_}};
-    QSaveFile file(output_dir_.filePath(QStringLiteral("replay.json")));
-    const QByteArray bytes = QJsonDocument(receipt).toJson(QJsonDocument::Indented);
-    return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size() && file.commit();
+    return writeDocumentationJson(QStringLiteral("replay.json"), receipt);
 }
 
 }  // namespace edi_app

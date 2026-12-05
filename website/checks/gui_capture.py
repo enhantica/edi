@@ -13,6 +13,10 @@ from pathlib import Path
 
 SIZE = [1480, 800]
 PAGES = ['project', 'structure', 'experiment', 'analysis', 'report']
+HOME_PATH = re.compile(
+    r'(?<![\w./\\-])(?:file:/+)?(?:[/\\]+(?:home|users|root)(?:[/\\]|$)|~[/\\])',
+    re.IGNORECASE,
+)
 
 
 def require(condition: object, message: str) -> None:
@@ -30,7 +34,18 @@ def local_file(root: Path, value: object) -> Path:
 def read_json(path: Path) -> dict:
     value = json.loads(path.read_text(encoding='utf-8'))
     require(isinstance(value, dict), f'Expected an object in {path.name}')
+    require(not has_home_path(value), f'{path.name} contains a personal path')
     return value
+
+
+def has_home_path(value: object) -> bool:
+    if isinstance(value, str):
+        return HOME_PATH.search(value) is not None
+    if isinstance(value, list):
+        return any(has_home_path(item) for item in value)
+    if isinstance(value, dict):
+        return any(has_home_path(key) or has_home_path(item) for key, item in value.items())
+    return False
 
 
 def sha256(path: Path) -> str:
@@ -103,9 +118,11 @@ def _check_identity(root: Path, manifest: dict, workflow: str, *, groups: bool =
         bool(re.fullmatch(r'[0-9a-f]{64}', manifest.get('binary_sha256', ''))),
         'Missing app identity',
     )
+    script = local_file(root, 'walkthrough.js')
+    require(sha256(script) == manifest.get('script_sha256'), 'Walkthrough script changed')
     require(
-        sha256(local_file(root, 'walkthrough.js')) == manifest.get('script_sha256'),
-        'Walkthrough script changed',
+        not has_home_path(script.read_text(encoding='utf-8')),
+        'Walkthrough script contains a personal path',
     )
     return reference_kind
 

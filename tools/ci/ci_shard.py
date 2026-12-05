@@ -3,6 +3,7 @@
 
     ci_shard.py matrix PLATFORM             the shard names, ["1/4", ..., "4/4"]
     ci_shard.py static PLATFORM             its static part count, 0 without static checks
+    ci_shard.py crysta PLATFORM GROUP...    the full Crysta Python shard matrix
     ci_shard.py steps PLATFORM K/N CADENCE  key=true|false lines for $GITHUB_OUTPUT
     ci_shard.py plan PLATFORM CADENCE       every shard's steps and seconds
 
@@ -65,6 +66,17 @@ def plan(data: dict, platform: str, cadence: str) -> list[dict]:
     return shards
 
 
+def crysta_matrix(data: dict, platform: str, groups: list[str]) -> list[dict[str, str]]:
+    """One runtime-balanced Crysta shard per group and slot."""
+    counts = data['crysta_python_full'][platform]
+    return [
+        {'group': group, 'select': '!nightly' if group == 'others' else group, 'shard': f'{k}/{n}'}
+        for group in groups
+        for n in (counts[group],)
+        for k in range(1, n + 1)
+    ]
+
+
 def shard_index(name: str, n: int) -> int:
     """The 0-based index of shard 'k/n', refusing another count."""
     k, _, of = name.partition('/')
@@ -79,6 +91,9 @@ def main(argv: list[str]) -> int:
     if len(argv) == 2 and argv[0] == 'matrix':
         n = count(data, argv[1])
         print(json.dumps([f'{k}/{n}' for k in range(1, n + 1)]))
+        return 0
+    if len(argv) >= 3 and argv[0] == 'crysta':
+        print(json.dumps(crysta_matrix(data, argv[1], argv[2:])))
         return 0
     if len(argv) == 2 and argv[0] == 'static':
         print(count(data, argv[1]) if argv[1] in data.get('static', []) else 0)

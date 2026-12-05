@@ -173,6 +173,8 @@ class DemoDriver : public QObject {
     std::optional<bool> documentationAction(const QString& action);
     bool saveDocumentationFrame(const QString& path, QString* error);
     bool saveDocumentationManifest(const QString& status, const QString& error = {});
+    QString documentationText(QString text) const;
+    bool writeDocumentationJson(const QString& filename, const QJsonObject& value) const;
 
     QQuickWindow& window_;
     QDir output_dir_;

@@ -137,10 +137,53 @@ def problems(workflow: dict, table: dict) -> list[str]:  # noqa: PLR0915
     return found
 
 
+def crysta_full_shape(workflow: dict, table: dict) -> list[str]:
+    """The full Crysta cohorts read their own matrices and select runtime shards."""
+    found = []
+    counts = table['crysta_python_full']
+    if set(counts) != {'Linux', 'macOS'} or any(
+        set(groups) != {'others', 'nightly'}
+        or any(type(n) is not int or n < 1 for n in groups.values())
+        for groups in counts.values()
+    ):
+        found.append('the Crysta Python shard table needs positive counts per platform and group')
+    python_jobs = (
+        (
+            'python-full',
+            'python full · Linux · ${{ matrix.group }} ${{ matrix.shard }}',
+            'python_full',
+        ),
+        (
+            'full-macos',
+            "full · macOS · ${{ matrix.check || format('{0} {1}', matrix.group, matrix.shard) }}",
+            'macos_full',
+        ),
+    )
+    jobs = workflow['jobs']
+    for key, title, output in python_jobs:
+        job = jobs[key]
+        matrix = job['strategy']['matrix']
+        if (
+            job['name'] != title
+            or matrix.get('include') != f'${{{{ fromJSON(needs.plan.outputs.{output}) }}}}'
+        ):
+            found.append(f'{key} must name each shard and use its matrix from {output}')
+        suites = [step for step in job['steps'] if 'crysta_tasks.py' in step.get('run', '')]
+        if (
+            len(suites) != 1
+            or (job.get('env', {}) | suites[0].get('env', {})).get('CRYSTA_PYTEST_SHARD')
+            != '${{ matrix.shard }}'
+        ):
+            found.append(f'{key} must pass its shard to Crysta pytest')
+    return found
+
+
 def main(argv: list[str]) -> int:
     path = Path(argv[0]) if argv else ROOT / '.github/workflows/ci.yml'
     table = json.loads(TABLE.read_text(encoding='utf-8'))
     found = problems(yaml.safe_load(path.read_text(encoding='utf-8')), table)
+    crysta = ROOT / '.github/workflows/crysta.yml'
+    found += crysta_full_shape(yaml.safe_load(crysta.read_text(encoding='utf-8')), table)
     tasks = tomllib.loads((ROOT / 'pixi.toml').read_text(encoding='utf-8'))['tasks']
     task = tasks.get('group-app')
     command = task.get('cmd') if isinstance(task, dict) else None

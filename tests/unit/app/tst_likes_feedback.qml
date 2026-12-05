@@ -353,9 +353,13 @@ TestCase {
         tryCompare(bar, "visible", false, 1000, "ADR-0063: a stopped or unconverged fit is not a successful fit for prompting");
     }
     function test_h_opt_out_survives_a_new_bar_instance() {
-        Preferences.askLikes = false;
         press(find(bar, "likes.close"));
         tryCompare(bar, "visible", false, 1000, "The current prompt dismisses with the close cross");
+        const dialog = feedbackPreferences();
+        const choice = find(dialog, "preferences.askLikes");
+        Ui.scrollIntoView(choice);
+        chooseFeedbackPreference(choice, "Off");
+        tryVerify(() => !Preferences.askLikes, 1000, "The visible Feedback choice disables future Likes prompts");
         const sessions = history.sessions;
         const firstSession = history.firstSession;
         const lastPrompt = history.lastPrompt;
@@ -392,25 +396,32 @@ TestCase {
             }
         ];
     }
-    function test_i_preferences_offer_both_feedback_switches(row) {
-        Preferences[row.property] = true;
-        tryVerify(() => String(Preferences.feedbackSettings.value(row.property)) === "true", 1500, "ADR-0063: each preference starts persisted On so Off must perform a real change");
+    function feedbackPreferences() {
         press(find(app, "appBar.button.preferences"));
         const dialog = find(app, "preferences");
         tryCompare(dialog, "opened", true, 1000, "ADR-0063: the actual Preferences dialog opens");
         press(find(dialog, "preferences.tab.interface"));
+        return dialog;
+    }
+    function chooseFeedbackPreference(combo, option) {
+        press(combo);
+        tryCompare(combo.popup, "opened", true, 1000, "ADR-0063: the setting opens its actual choice popup");
+        const choices = () => Render.descendants(combo.popup.contentItem).filter(item => item.text === option && typeof item.clicked === "function" && Ui.rendered(item));
+        tryVerify(() => choices().length === 1, 1000, "ADR-0063: the requested On/Off choice is rendered and selectable");
+        press(choices()[0]);
+        tryCompare(combo.popup, "visible", false, 1000, "ADR-0063: the selected settings popup closes before the next input");
+    }
+    function test_i_preferences_offer_both_feedback_switches(row) {
+        Preferences[row.property] = true;
+        tryVerify(() => String(Preferences.feedbackSettings.value(row.property)) === "true", 1500, "ADR-0063: each preference starts persisted On so Off must perform a real change");
+        const dialog = feedbackPreferences();
         const combo = find(dialog, row.name);
         Ui.scrollIntoView(combo);
         verify(waitForPolish(combo) && waitForRendering(combo), "ADR-0063: the Feedback preference row is rendered before inspection");
         verify(Probe.objectsWithProperty(dialog, "text").some(item => item.text === row.label && Ui.rendered(item)), "ADR-0063: Interface Feedback names each prompt setting");
         compare([combo.textAt(0), combo.textAt(1)], ["On", "Off"], "ADR-0063: each Feedback setting is an On/Off choice");
         for (const option of ["Off", "On"]) {
-            press(combo);
-            tryCompare(combo.popup, "opened", true, 1000, "ADR-0063: the setting opens its actual choice popup");
-            const choices = () => Render.descendants(combo.popup.contentItem).filter(item => item.text === option && typeof item.clicked === "function" && Ui.rendered(item));
-            tryVerify(() => choices().length === 1, 1000, "ADR-0063: the requested On/Off choice is rendered and selectable");
-            press(choices()[0]);
-            tryCompare(combo.popup, "visible", false, 1000, "ADR-0063: the selected settings popup closes before the next input");
+            chooseFeedbackPreference(combo, option);
             compare(Preferences[row.property], option === "On", "ADR-0063: the chosen prompt setting reaches persisted Preferences");
             tryVerify(() => String(Preferences.feedbackSettings.value(row.property)) === String(option === "On"), 1500, "ADR-0063: each On/Off choice is stored in the real Feedback settings group");
         }

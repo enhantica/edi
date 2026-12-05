@@ -473,6 +473,7 @@ ExperimentWorkflowSession {
     function check_region_suggestion_unchecked() {
         const project = restoreD20("regions");
         const previous = valueOfStep(project.currentExperiment, "regions");
+        compare(previous.length, 2, "The D20 witness starts with two authored exclusions");
         loadD20(project);
         const panel = options();
         verify(panel.question.hasRegions, "The D20 read detects a region before confirmation");
@@ -480,7 +481,16 @@ ExperimentWorkflowSession {
             const field = findChild(panel.contentItem, "dataLoad.region.0." + edge);
             verify(!field || !field.visible, "A detected region has no editable " + edge + " input in the dialog");
         }
-        click(stepControl(panel, "regions"));
+        const regions = stepControl(panel, "regions");
+        tryVerify(() => {
+            settle();
+            return panel.opened && !isPolishScheduled(panel.contentItem) && Ui.exposed(regions.indicator);
+        }, 2000, "The open options dialog lays out the actual excluded-regions checkbox indicator");
+        app.update();
+        verify(waitForRendering(app.contentItem), "The checkbox position comes from the rendered popup");
+        click(regions.indicator);
+        compare(steps.map(step => stepControl(panel, step).checked), [false, true, true],
+                "Pointer input declines only automatic excluded regions before confirmation");
         answer(panel, "OK");
         waitForD20(project);
         compare(valueOfStep(project.currentExperiment, "regions"), previous,
