@@ -8,7 +8,7 @@
     ],
     "id": "02-project-start",
     "image": "02-project-start.webp",
-    "image_sha256": "e2b9a47291f36883cc0415f3a7a282f4e5534a7ee39684b92b9caefb1eebddfc",
+    "image_sha256": "79eb35aa6f6845120c90caf0677d8400ec83dce4e8e0aa23aaddec872905d760",
     "items": {
         "ApplicationWindow": {
             "bounds": [

@@ -10,7 +10,7 @@
     ],
     "id": "05-project-text",
     "image": "05-project-text.webp",
-    "image_sha256": "782d536381e20455387354e466331d37bd42a58cdadaa47092e9b13a33ffcf00",
+    "image_sha256": "0f9a812863a4ff24f0c514a3499b47b374f1b9ecd128ee05f30ae6ff7e42fbcd",
     "items": {
         "ApplicationWindow": {
             "bounds": [
@@ -373,7 +373,7 @@
                 19
             ],
             "enabled": true,
-            "label": "/home/andrewsazonov/runs/E04-T73/round-20-tests/capture-native.xOuiA2/EasyDiffraction-KDCHPb/pd-neut-cwl_y2o3-spodi/pd-neut-cwl_y2o3-spodi",
+            "label": "capture-projects/pd-neut-cwl_y2o3-spodi/pd-neut-cwl_y2o3-spodi",
             "visible_bounds": [
                 183.4,
                 329.40000000000003,

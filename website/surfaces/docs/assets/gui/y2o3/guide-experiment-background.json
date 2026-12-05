@@ -8,7 +8,7 @@
     ],
     "id": "guide-experiment-background",
     "image": "guide-experiment-background.webp",
-    "image_sha256": "94640cc86e94e1148aeb40e423d8c539134d50c21042904caa7211e883c37294",
+    "image_sha256": "f455f7565f64ecb3f65ca09967b77fc530c72750b5aab07f322dc1110b395434",
     "items": {
         "ApplicationWindow": {
             "bounds": [
@@ -1849,7 +1849,7 @@
                 19
             ],
             "enabled": true,
-            "label": "1 0.21s 2.49→1.34",
+            "label": "1 0.13s 2.49→1.34",
             "visible_bounds": [
                 1177,
                 769,

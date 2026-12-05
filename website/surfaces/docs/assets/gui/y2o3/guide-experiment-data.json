@@ -8,7 +8,7 @@
     ],
     "id": "guide-experiment-data",
     "image": "guide-experiment-data.webp",
-    "image_sha256": "3629bd8d31ae35ba7f1634c7307dbadb95f7cc01bc26d135bb827aed47e4ab29",
+    "image_sha256": "956fc223aabe82a61967f4b6bc96aee05673300a792e255158220e35aaad424d",
     "items": {
         "ApplicationWindow": {
             "bounds": [
@@ -1759,7 +1759,7 @@
                 19
             ],
             "enabled": true,
-            "label": "1 0.21s 2.49→1.34",
+            "label": "1 0.13s 2.49→1.34",
             "visible_bounds": [
                 1177,
                 769,

@@ -10,7 +10,7 @@
     ],
     "id": "11-experiment-settings",
     "image": "11-experiment-settings.webp",
-    "image_sha256": "344d7150053247adeed62c387f5817efeb92db2c87613bdfc417f40bd8ee768a",
+    "image_sha256": "8827b4795aac4ad6ee92a5a6e09ecd160c030d82616b6068fd8d36c8aed137b3",
     "items": {
         "ApplicationWindow": {
             "bounds": [

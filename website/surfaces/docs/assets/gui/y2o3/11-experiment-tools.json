@@ -10,7 +10,7 @@
     ],
     "id": "11-experiment-tools",
     "image": "11-experiment-tools.webp",
-    "image_sha256": "4464aa5956a6529e8e26893c5dd2a902cb4689e434d303103100dafe3b32973a",
+    "image_sha256": "d6e9598e3494ab1dde7abb112bda3bf38ff0181e150d3310267c434386f22638",
     "items": {
         "ApplicationWindow": {
             "bounds": [

@@ -7,7 +7,7 @@
     ],
     "id": "guide-experiment-scattering",
     "image": "guide-experiment-scattering.webp",
-    "image_sha256": "cb9def941bb2e4a407ae4a414f5608fd75bcf88d43adddb47e935b9ce2f6ed11",
+    "image_sha256": "6e123ca434c41822246c417cce191d700a1be2da45e1e50c4d59a03ccb06452d",
     "items": {
         "ApplicationWindow": {
             "bounds": [
@@ -1326,7 +1326,7 @@
                 19
             ],
             "enabled": true,
-            "label": "1 0.21s 2.49→1.34",
+            "label": "1 0.13s 2.49→1.34",
             "visible_bounds": [
                 1177,
                 769,
