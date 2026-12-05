@@ -57,7 +57,7 @@ Rectangle {
     component Letter: EaElements.Label {
         property Axis axis
         property View3D scene
-        readonly property vector3d place: scene.width > 0 && scene.height > 0 ? scene.mapFrom3DScene(axis.mapPositionToScene(axis.tip.times(1.18))) : Qt.vector3d(0, 0, 0)
+        readonly property vector3d place: scene.camera && scene.width > 0 && scene.height > 0 ? scene.mapFrom3DScene(axis.mapPositionToScene(axis.tip.times(1.18))) : Qt.vector3d(0, 0, 0)
 
         x: place.x - width / 2
         y: place.y - height / 2
