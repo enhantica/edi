@@ -170,11 +170,12 @@
   },
   {
    "attempt": 1,
+   "compared": 0,
    "created_day": "2026-12-05",
-   "final": false,
+   "final": true,
    "host": "visa-prod-2937",
    "run": "local",
-   "sent": 12,
+   "sent": 11,
    "started": "2026-12-05T19:27:28Z"
   }
  ],
