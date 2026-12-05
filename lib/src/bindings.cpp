@@ -3655,7 +3655,8 @@ NB_MODULE(_edi, m) {
         .value("CWL_PSEUDO_VOIGT_BERAR_BALDINOZZI", edi::PeakProfileTypeEnum::CWL_PSEUDO_VOIGT_BERAR_BALDINOZZI)
         .value("CWL_TCH_PSEUDO_VOIGT", edi::PeakProfileTypeEnum::CWL_TCH_PSEUDO_VOIGT)
         .value("CWL_TCH_PSEUDO_VOIGT_FCJ", edi::PeakProfileTypeEnum::CWL_TCH_PSEUDO_VOIGT_FCJ)
-        .value("TOF_PSEUDO_VOIGT", edi::PeakProfileTypeEnum::TOF_PSEUDO_VOIGT);
+        .value("TOF_PSEUDO_VOIGT", edi::PeakProfileTypeEnum::TOF_PSEUDO_VOIGT)
+        .value("TOF_IKEDA_CARPENTER", edi::PeakProfileTypeEnum::TOF_IKEDA_CARPENTER);
 
     // The experiment-type category: presence-tracked axes read as their EFFECTIVE value (the
     // declared edi defaults) and engage on assignment; the writer round-trips presence.
@@ -3741,7 +3742,8 @@ NB_MODULE(_edi, m) {
                       edi::PeakProfileTypeEnum::CWL_PSEUDO_VOIGT_BERAR_BALDINOZZI,
                       edi::PeakProfileTypeEnum::CWL_TCH_PSEUDO_VOIGT,
                       edi::PeakProfileTypeEnum::CWL_TCH_PSEUDO_VOIGT_FCJ,
-                      edi::PeakProfileTypeEnum::TOF_PSEUDO_VOIGT}) {
+                      edi::PeakProfileTypeEnum::TOF_PSEUDO_VOIGT,
+                      edi::PeakProfileTypeEnum::TOF_IKEDA_CARPENTER}) {
                     if (stored == edi::token(profile)) {
                         return nb::cast(profile);
                     }
@@ -3899,6 +3901,30 @@ NB_MODULE(_edi, m) {
     def_view_parameter_field(tof_pseudo_voigt, "broad_lorentz_size", &edi::PeakBase::broad_lorentz_size);
     def_view_parameter_field(tof_pseudo_voigt, "broad_lorentz_strain",
                              &edi::PeakBase::broad_lorentz_strain);
+
+    // Ikeda-Carpenter: FullProf's alph0, alph1, beta0 and kappa, then the JvD widths.
+    nb::class_<edi::views::TofIkedaCarpenter, edi::views::PeakNode> tof_ikeda_carpenter(
+        m, "TofIkedaCarpenter");
+    tof_ikeda_carpenter.def(nb::init<edi::ExperimentBase*>(), "experiment"_a,
+                            nb::keep_alive<1, 2>());
+    def_view_parameter_field(tof_ikeda_carpenter, "rise_alpha_0", &edi::PeakBase::rise_alpha_0);
+    def_view_parameter_field(tof_ikeda_carpenter, "rise_alpha_1", &edi::PeakBase::rise_alpha_1);
+    def_view_parameter_field(tof_ikeda_carpenter, "decay_beta_0", &edi::PeakBase::decay_beta_0);
+    def_view_optional_parameter_field(tof_ikeda_carpenter, "storage_kappa",
+                                      &edi::PeakBase::storage_kappa, edi::spec::peak_storage_kappa);
+    for (const auto& [name, member] :
+         {std::pair{"broad_gauss_sigma_0", &edi::PeakBase::broad_gauss_sigma_0},
+          std::pair{"broad_gauss_sigma_1", &edi::PeakBase::broad_gauss_sigma_1},
+          std::pair{"broad_gauss_sigma_2", &edi::PeakBase::broad_gauss_sigma_2},
+          std::pair{"broad_gauss_size", &edi::PeakBase::broad_gauss_size},
+          std::pair{"broad_gauss_strain", &edi::PeakBase::broad_gauss_strain},
+          std::pair{"broad_lorentz_gamma_0", &edi::PeakBase::broad_lorentz_gamma_0},
+          std::pair{"broad_lorentz_gamma_1", &edi::PeakBase::broad_lorentz_gamma_1},
+          std::pair{"broad_lorentz_gamma_2", &edi::PeakBase::broad_lorentz_gamma_2},
+          std::pair{"broad_lorentz_size", &edi::PeakBase::broad_lorentz_size},
+          std::pair{"broad_lorentz_strain", &edi::PeakBase::broad_lorentz_strain}}) {
+        def_view_parameter_field(tof_ikeda_carpenter, name, member);
+    }
 
     // The instrument category: the d<->TOF calibration + bank take-off angle, CW pair
     // presence-tracked.
@@ -4699,6 +4725,7 @@ NB_MODULE(_edi, m) {
     (*g_peak_registry)["cwl-tch-pseudo-voigt"] = m.attr("CwlTchPseudoVoigt");
     (*g_peak_registry)["cwl-tch-pseudo-voigt-fcj"] = m.attr("CwlTchPseudoVoigtFcj");
     (*g_peak_registry)["tof-pseudo-voigt"] = m.attr("TofPseudoVoigt");
+    (*g_peak_registry)["tof-ikeda-carpenter"] = m.attr("TofIkedaCarpenter");
     g_instrument_registry = new nb::object(nb::dict());
     (*g_instrument_registry)["tof-pd"] = m.attr("TofPdInstrument");
     (*g_instrument_registry)["cwl-pd-neutron"] = m.attr("CwlPdNeutronInstrument");

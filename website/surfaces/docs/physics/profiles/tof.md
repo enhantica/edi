@@ -55,9 +55,20 @@ $E_1$ is the exponential integral. At zero Lorentzian width the profile reduces 
 
 ## Ikeda–Carpenter {#ikeda-carpenter}
 
-**Planned.** Ikeda–Carpenter is planned for TOF pulse modelling. It is not a selectable profile in this reference snapshot. See [Time-of-flight peak profiles](../../user-guide/features.md#time-of-flight-peak-profiles) for the availability of this and the implemented profiles.
+`tof-ikeda-carpenter` is FullProf's `Npr 13`: the moderator pulse of Ikeda and Carpenter convolved with the pseudo-Voigt of [Jorgensen–Von Dreele](#eq-jorgensen-von-dreele), with the same widths and mixing. The pulse rates depend on the wavelength $\lambda=2d\sin\theta_{\mathrm{bank}}$:
+
+$$\alpha=\frac{1}{\alpha_0+\lambda\alpha_1},\qquad \beta=\frac{1}{\beta_0},\qquad R=\exp\!\left(-\frac{81.799}{\kappa\lambda^2}\right).$$
+
+Here $\alpha_0,\alpha_1,\beta_0$ are in microseconds, not inverse microseconds as for Jorgensen, and $\kappa$ (`storage_kappa`) sets the fraction $R$ of neutrons held in the moderator. With $k=0.05$ the slowing-down part becomes three exponentials, so the profile is a sum over four rates $a\in\{\alpha(1-k),\alpha(1+k),\alpha,\beta\}$ with weights $N_a$ that depend on $R$:
+
+$$\Omega=N\sum_a N_a\big[(1-\eta)\,e^{v_a}\operatorname{erfc}(y_a)-\eta\,\tfrac{2}{\pi}\operatorname{Im}[e^{z_a}E_1(z_a)]\big],\qquad N=\frac{\alpha(1-k^2)}{4k^2},$$
+
+$$v_a=\tfrac12 a(a\sigma^2-2\delta),\qquad y_a=\frac{a\sigma^2-\delta}{\sqrt2\,\sigma},\qquad z_a=-a\delta+\tfrac{i}{2}aH.$$
+
+As $\kappa\to0$ the storage term vanishes and the profile is the bare slowing-down pulse convolved with the pseudo-Voigt.
 
 ## References
 
 1. Von Dreele, R. B., Jorgensen, J. D. & Windsor, C. G. (1982). **Journal of Applied Crystallography**, 15, 581–589. Time-of-flight profile modelling.
 2. Thompson, P., Cox, D. E. & Hastings, J. B. (1987). **Journal of Applied Crystallography**, 20, 79–83. [DOI](https://doi.org/10.1107/S0021889887087090). Width and mixing convention.
+3. Ikeda, S. & Carpenter, J. M. (1985). **Nuclear Instruments and Methods in Physics Research A**, 239, 536–544. [DOI](https://doi.org/10.1016/0168-9002(85)90033-9). Moderator pulse shape.

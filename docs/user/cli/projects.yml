@@ -180,6 +180,13 @@ projects:
     diffraction-lib: refine-si-sepd
     executing: true
     user-facing: true
+  - id: pd-neut-tof_si-sepd_ikeda-carpenter
+    title: "Si on SEPD, Ikeda-Carpenter"
+    short-name: "Si Ikeda-Carpenter"
+    # The Ikeda-Carpenter profile on the same data, its four pulse terms fixed as FullProf fixes them.
+    follows-diffraction-lib: refine-si-sepd
+    executing: true
+    user-facing: true
   - id: pd-neut-tof_cecoal-polaris
     title: "CeCoAl₃ on POLARIS"
     short-name: "CeCoAl₃"

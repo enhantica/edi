@@ -258,6 +258,8 @@ Bank bank_for(const BraggPdExperiment& experiment, std::size_t index) {
             npr = 7;
         } else if (peak == "tof-jorgensen" || peak == "tof-jorgensen-von-dreele") {
             npr = 9;
+        } else if (peak == "tof-ikeda-carpenter") {
+            npr = 13;
         } else {
             unsupported(prefix + "peak profile " + peak);
         }
@@ -517,11 +519,16 @@ void write_profile(std::ostream& out, Structure& structure, const Bank& bank, st
     }
     pair_rows(out, "a b c alpha beta gamma", cell);
     if (bank.tof()) {
-        pair_rows(out, "Pref1 Pref2 alph0 beta0 alph1 beta1 alphQ betaQ",
-                  {{0.}, {0.}, bank.npr == 9 ? field(peak.rise_alpha_0) : Field{0.},
-                   bank.npr == 9 ? field(peak.decay_beta_0) : Field{0.},
-                   bank.npr == 9 ? field(peak.rise_alpha_1) : Field{0.},
-                   bank.npr == 9 ? field(peak.decay_beta_1) : Field{0.}, {0.}, {0.}});
+        // Npr 13 (Ikeda-Carpenter) writes kappa where Npr 9 writes beta1.
+        const bool rates = bank.npr == 9 || bank.npr == 13;
+        const Field fourth = bank.npr == 13 ? field(peak.storage_kappa)
+                             : bank.npr == 9 ? field(peak.decay_beta_1)
+                                             : Field{0.};
+        pair_rows(out, bank.npr == 13 ? "Pref1 Pref2 alph0 beta0 alph1 Kappa alphQ betaQ"
+                                      : "Pref1 Pref2 alph0 beta0 alph1 beta1 alphQ betaQ",
+                  {{0.}, {0.}, rates ? field(peak.rise_alpha_0) : Field{0.},
+                   rates ? field(peak.decay_beta_0) : Field{0.},
+                   rates ? field(peak.rise_alpha_1) : Field{0.}, fourth, {0.}, {0.}});
         const auto absorption = field(bank.model->absorption.abscor1);
         out << "!Absorption correction parameters\n" << absorption.value << ' ' << absorption.code
             << " 0 0 ABS: ABSCOR1 ABSCOR2\n";
