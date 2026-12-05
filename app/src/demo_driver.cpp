@@ -778,6 +778,42 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                                                        open_cli_project("pd-neut-tof_lamn-pol-str") +
                                                        QStringList{experiment, basic, "expand:group.peak", "wait-settled"}});
     }
+    // The parameter popup with a negative, a long and a large-exponent value, in a field row and in the Analysis table,
+    // every theme and style, then at the smallest window; each input whole (`--demo-only popupnum-`).
+    if (only.startsWith(QLatin1String("popupnum-"))) {
+        const QString field = QStringLiteral("peak.broad_gauss_v");
+        const QString editor = field + QStringLiteral(".menu.popup.value");
+        const QString cell = QStringLiteral("parameters.value.0");
+        steps_.push_back({"popupnum-0-open", QStringList{"resize:1480x1100", "theme:light"} + start +
+                                                 open_cli_project("pd-neut-cwl_lbco-hrpt") +
+                                                 QStringList{experiment, basic, "expand:group.peak", "wait-settled"}});
+        const QList<QPair<QString, QString>> values = {{"negative", "-0.1342"},
+                                                       {"long", "-0.134215678912345"},
+                                                       {"exponent", "-1.2345678e-25"}};
+        for (const QString& theme : {QStringLiteral("light"), QStringLiteral("dark")}) {
+            for (const QString& style : {QStringLiteral("ed-solid"), QStringLiteral("ed-light"), QStringLiteral("ed-tech")}) {
+                const QString name = QStringLiteral("popupnum-") + theme + QLatin1Char('-') + style.mid(3) + QLatin1Char('-');
+                for (const auto& [kind, value] : values) {
+                    steps_.push_back({name + "field-" + kind,
+                                      {"theme:" + theme, "preference:iconStyle=" + style, experiment, basic,
+                                       "reveal:group.peak", field, "wait-settled", "key:Ctrl+A", "type:" + value,
+                                       "key:Return", "wait-settled", "key:Escape", "wait-settled", field, "wait-settled",
+                                       "check-popup-full:" + editor}});
+                    steps_.push_back({name + "table-" + kind,
+                                      {"key:Escape", "wait-settled", analysis, basic, "parameters.nameFilter",
+                                       "key:Ctrl+A", "type:broad_gauss_v", "wait-settled", cell, "wait-settled",
+                                       "check-popup-full:" + cell + ".popup.value"}});
+                    steps_.push_back({name + "table-" + kind + "-closed",
+                                      {"key:Escape", "wait-settled", "parameters.nameFilter", "key:Ctrl+A",
+                                       "key:Backspace"}});
+                }
+            }
+        }
+        steps_.push_back({"popupnum-small-window", {"theme:light", "preference:iconStyle=ed-solid", "resize:360x760",
+                                                    experiment, basic, "reveal:group.peak", field, "wait-settled",
+                                                    "check-popup-full:" + editor}});
+        steps_.push_back({"popupnum-small-window-closed", {"key:Escape", "wait-settled", "resize:1480x1100"}});
+    }
     if (only.startsWith(QLatin1String("mainview-"))) {
         steps_.push_back({"mainview-1-structure", QStringList{"resize:1480x900", "theme:light"} + start +
                                                       open_cli_project("pd-neut-cwl_cosio-d20_2k") +
@@ -6429,6 +6465,51 @@ bool DemoDriver::perform(const QString& action) {
                      .arg(shown.top(), 0, 'f', 0)
                      .arg(shown.bottom(), 0, 'f', 0)
                      .arg(height, 0, 'f', 0));
+        return true;
+    }
+    // `check-popup-full:<editor>`: every input of the open parameter popup shows its whole text (no crop, no scroll),
+    // and the popup lies inside the window (the owner, 2026-12-05). A miss goes to the sweep summary.
+    if (action.startsWith(QLatin1String("check-popup-full:"))) {
+        const QString name = action.mid(17);
+        QQuickItem* editor = nullptr;
+        std::function<void(QQuickItem*)> look = [&](QQuickItem* item) {
+            for (QQuickItem* child : item->childItems()) {
+                if (editor != nullptr) return;
+                if (child->objectName() == name) editor = child;
+                else look(child);
+            }
+        };
+        look(window_.contentItem());
+        QStringList misses;
+        if (editor == nullptr) {
+            misses << "no popup";
+        } else {
+            QQuickItem* top = editor;
+            while (top->parentItem() != nullptr && top->parentItem() != window_.contentItem() &&
+                   !top->parentItem()->inherits("QQuickOverlay"))
+                top = top->parentItem();
+            const QRectF box = top->mapRectToScene(QRectF(0, 0, top->width(), top->height()));
+            if (box.left() < -0.5 || box.right() > window_.width() + 0.5)
+                misses << QStringLiteral("popup %1..%2 outside 0..%3").arg(box.left()).arg(box.right()).arg(window_.width());
+            for (QQuickItem* child : visual_items(top)) {
+                if (!child->inherits("QQuickTextField") || !child->isVisible()) continue;
+                const double room = child->width() - child->property("leftPadding").toDouble() -
+                                    child->property("rightPadding").toDouble();
+                const double content = child->property("contentWidth").toDouble();
+                const QString text = child->property("text").toString();
+                const QString full = child->property("fullText").toString();
+                qWarning("check-popup-full %s: '%s' content %.1f room %.1f", qPrintable(child->objectName()), qPrintable(text),
+                         content, room);
+                if (content > room + 0.5 || (!full.isEmpty() && full != text && !child->hasActiveFocus()))
+                    misses << QStringLiteral("'%1' content %2 room %3").arg(text).arg(content).arg(room);
+            }
+        }
+        qWarning("check-popup-full %s: %s", qPrintable(name), misses.isEmpty() ? "whole" : qPrintable(misses.join("; ")));
+        if (!misses.isEmpty()) {
+            QFile summary(qEnvironmentVariable("EDI_SWEEP_SUMMARY"));
+            if (summary.open(QIODevice::Append))
+                QTextStream(&summary) << steps_[current_].image << "\tpopup-full\t" << name << '\t' << misses.join("; ") << '\n';
+        }
         return true;
     }
     if (action.startsWith(QLatin1String("check-popup:"))) {
