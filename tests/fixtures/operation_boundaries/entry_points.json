@@ -64,6 +64,11 @@
           "proof": null,
           "overloads": 1
         },
+        "irrepLabel": {
+          "domain": "read-only query",
+          "proof": null,
+          "overloads": 1
+        },
         "label": {
           "domain": "read-only query",
           "proof": null,

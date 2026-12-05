@@ -6,6 +6,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.fixtures.magnetic_pnma import reference
+
 ROOT = Path(__file__).resolve().parents[3]
 REFERENCE = ROOT / 'tests/fixtures/magnetic_modes/cosio-nonzero-algebraic.mcif'
 API = 'edi'
@@ -69,15 +71,19 @@ def test_nonfinite_amplitude_edit_preserves_the_model():
 
 def test_imported_mode_amplitudes_survive_project_save_and_reopen(tmp_path):
     api = importlib.import_module(API)
-    project = api.Project()
-    project.structures.add(load_structure())
-    parameters = amplitudes(project.structures[0])
+    structure_name = 'isodistort-output'
+    experiment = (
+        (reference.ROOT / 'experiment.edi').read_text().replace('\ncosio ', f'\n{structure_name} ')
+    )
+    source = reference.project(tmp_path / 'input', REFERENCE.read_text(), experiment)
+    project = api.Project.load(source)
+    parameters = amplitudes(project.structures[structure_name])
     parameters[1].value = -2.5
     parameters[1].free = True
     destination = tmp_path / 'mode-project'
     project.save_as(destination)
     reopened = api.Project.load(destination)
-    restored = amplitudes(reopened.structures[0])
+    restored = amplitudes(reopened.structures[structure_name])
     assert [parameter.value for parameter in restored] == pytest.approx([0, -2.5, 0, 2]), (
         'A saved mode-based project retains the edited amplitudes in its imported basis'
     )
