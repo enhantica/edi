@@ -4199,7 +4199,7 @@ struct RowTraits<PrefOrient> {
 // The tokens of a `_sample_broadening` token item (crysta's dictionary options), or null for another item.
 inline const std::set<std::string>* sample_broadening_tokens(const std::string& item) {
     static const std::map<std::string, std::set<std::string>> kTokens{
-        {"size_model", {"none", "shape", "harmonic", "quadratic", "ellipsoidal", "axial"}},
+        {"size_model", {"none", "isotropic", "shape", "harmonic", "quadratic", "ellipsoidal", "axial"}},
         {"strain_model", {"none", "isotropic", "stephens"}},
         {"shape", {"ellipsoid", "cylinder", "prism"}},
         {"shape_axis", {"a", "b", "c"}},

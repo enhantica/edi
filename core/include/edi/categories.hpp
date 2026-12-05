@@ -294,25 +294,39 @@ inline std::vector<Category> experiment_categories(ExperimentBase& experiment, b
     if (!experiment.sample_broadening.empty()) {
         Category broadening{"sample_broadening", true, experiment.sample_broadening.size()};
         for (const auto& row : experiment.sample_broadening) {
-            const bool shape = row->size_model.value() == "shape";
-            const bool size = row->size_model.value() != "none";
-            const bool strain = row->strain_model.value() != "none";
-            const std::pair<const char*, Parameter*> fields[9] = {
-                {"length_1", &row->length_1}, {"length_2", &row->length_2}, {"length_3", &row->length_3},
-                {"angle_1", &row->angle_1},   {"angle_2", &row->angle_2},   {"angle_3", &row->angle_3},
-                {"size_tau", &row->size_tau}, {"size_mixing", &row->size_mixing},
-                {"strain_mixing", &row->strain_mixing}};
-            for (std::size_t i = 0; i < 9; ++i) {
-                const bool used = i < 7 ? shape : (i == 7 ? size : strain);
+            // A kind's isotropic terms are its Isotropic model; with none they read as it (an older file's terms).
+            const auto set = [](const Parameter& term) { return term.value.get() != 0. || term.free.get(); };
+            const auto isotropic = [](const std::string& model, bool held) {
+                return model == "isotropic" || (model == "none" && held);
+            };
+            const std::string& size_model = row->size_model.value();
+            const std::string& strain_model = row->strain_model.value();
+            const bool size_iso = isotropic(size_model, set(row->broad_gauss_size) || set(row->broad_lorentz_size));
+            const bool strain_iso =
+                isotropic(strain_model, set(row->broad_gauss_strain) || set(row->broad_lorentz_strain));
+            const bool shape = size_model == "shape";
+            const bool size = size_model != "none" && size_model != "isotropic" && !shape;
+            const bool strain = strain_model != "none" && strain_model != "isotropic";
+            const std::pair<const char*, Parameter*> fields[13] = {
+                {"length_1", &row->length_1},
+                {"length_2", &row->length_2},
+                {"length_3", &row->length_3},
+                {"angle_1", &row->angle_1},
+                {"angle_2", &row->angle_2},
+                {"angle_3", &row->angle_3},
+                {"size_tau", &row->size_tau},
+                {"size_mixing", &row->size_mixing},
+                {"broad_gauss_size", &row->broad_gauss_size},
+                {"broad_lorentz_size", &row->broad_lorentz_size},
+                {"strain_mixing", &row->strain_mixing},
+                {"broad_gauss_strain", &row->broad_gauss_strain},
+                {"broad_lorentz_strain", &row->broad_lorentz_strain}};
+            for (std::size_t i = 0; i < 13; ++i) {
+                const bool used = i < 7 ? shape : i == 7 ? size : i < 10 ? size_iso : i == 10 ? strain : strain_iso;
                 if (used || fields[i].second->free.get()) {
                     broadening.fields.push_back({fields[i].first, fields[i].second, used});
                 }
             }
-            // The phase's isotropic size and strain terms are read whatever its models.
-            broadening.fields.push_back({"broad_gauss_size", &row->broad_gauss_size, true});
-            broadening.fields.push_back({"broad_gauss_strain", &row->broad_gauss_strain, true});
-            broadening.fields.push_back({"broad_lorentz_size", &row->broad_lorentz_size, true});
-            broadening.fields.push_back({"broad_lorentz_strain", &row->broad_lorentz_strain, true});
         }
         categories.push_back(broadening);
     }

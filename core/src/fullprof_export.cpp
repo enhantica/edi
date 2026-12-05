@@ -499,7 +499,7 @@ SizeModelLines size_model_lines(const Bank& bank, const Structure& structure, co
     if (broadening == nullptr) return out;
     const std::string where = "structure '" + structure.name.value() + "'";
     const std::string& model = broadening->size_model.value();
-    if (model == "none") return out;
+    if (model == "none" || model == "isotropic") return out;  // the isotropic terms go with the profile
     if (model != "harmonic" && model != "axial") {
         unsupported("FullProf has no " + model + " size model (" + where + ")");
     }
@@ -585,7 +585,10 @@ struct StrainLines {
 StrainLines strain_lines(const Bank& bank, const Structure& structure, const SampleBroadening* broadening,
                          Codes& codes) {
     StrainLines out;
-    if (broadening == nullptr || broadening->strain_model.value() == "none") return out;
+    if (broadening == nullptr || broadening->strain_model.value() == "none" ||
+        broadening->strain_model.value() == "isotropic") {
+        return out;  // the isotropic terms go with the profile
+    }
     const std::string where = "structure '" + structure.name.value() + "'";
     if (broadening->strain_model.value() != "stephens") {
         unsupported("FullProf export of the " + broadening->strain_model.value() + " strain model of " + where);

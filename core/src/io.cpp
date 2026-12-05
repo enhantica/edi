@@ -3211,6 +3211,11 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
         };
         read_coefficients(experiment.size_coefficients, "_size_coefficient");
         read_coefficients(experiment.strain_coefficients, "_strain_coefficient");
+        try {
+            settle_isotropic_models(experiment);
+        } catch (const std::invalid_argument& error) {
+            fail_domain(where, "sample-broadening-isotropic", error.what());
+        }
     }
 
     // A powder's regions are on its pattern's axis, and it leaves out no reflection by its indices.

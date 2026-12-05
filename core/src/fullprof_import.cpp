@@ -3536,6 +3536,13 @@ Project import_fullprof_project(const std::string& path, const WarningSink& on_w
                 } else {
                     powder_data(pcr, pattern);
                 }
+                try {
+                    settle_isotropic_models(*pattern.model);
+                } catch (const std::invalid_argument& error) {
+                    pcr.fail(std::string("FullProf adds isotropic and anisotropic broadening of one kind, which EDI "
+                                         "keeps apart: ") +
+                             error.what());
+                }
                 project.experiments.push_back(pattern.model);
             }
         }

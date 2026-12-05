@@ -112,8 +112,8 @@
 #include "edi/model.hpp"
 #include "edi/parameter_walk.hpp"
 #include "edi/selectors.hpp"
-#include "edi/sharing.hpp"
 #include "edi/crystallite_mesh.hpp"
+#include "edi/sharing.hpp"
 #include "edi/data_load.hpp"
 #include "edi/structure_scene.hpp"
 #include "edi/symmetry.hpp"
@@ -8782,19 +8782,102 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
         {"size_model", &SampleBroadening::size_model},   {"strain_model", &SampleBroadening::strain_model},
         {"shape", &SampleBroadening::shape},             {"shape_axis", &SampleBroadening::shape_axis},
         {"ellipsoidal_form", &SampleBroadening::ellipsoidal_form}, {"axial_form", &SampleBroadening::axial_form}};
-    next.*fields.at(item) = token;
+    // A kind's isotropic terms are its Isotropic model (crysta ADR-0144): another model is chosen only once they are
+    // 0 and fixed, so no term is dropped unseen.
+    if ((item == "size_model" || item == "strain_model") && token != "isotropic") {
+        const bool size = item == "size_model";
+        const std::array<const Parameter*, 2> terms =
+            size ? std::array<const Parameter*, 2>{&next.broad_gauss_size, &next.broad_lorentz_size}
+                 : std::array<const Parameter*, 2>{&next.broad_gauss_strain, &next.broad_lorentz_strain};
+        if (std::any_of(terms.begin(), terms.end(),
+                        [](const Parameter* term) { return term->value.get() != 0. || term->free.get(); })) {
+            const std::string kind = size ? "size" : "strain";
+            throw std::invalid_argument("structure '" + structure.name + "' has isotropic " + kind +
+                                        " broadening; set its terms to 0 and fixed before choosing another " + kind +
+                                        " model");
+        }
+    }
+    // A new shape starts from unequal lengths, so each length the class allows shows its own effect.
+    const bool new_shape = item == "size_model" && token == "shape" && (!held || held->size_model.value() != "shape");
+    if (new_shape) {
+        next.length_1.value = 50.;
+        next.length_2.value = 80.;
+        next.length_3.value = 120.;
+    }
     // Throws before any change when the structure's class does not offer the choice.
     const auto [size_labels, strain_labels] = broadening_labels_of(structure, next);
-    if (held) {
-        (*held).*fields.at(item) = token;
-    } else {
-        auto row = std::make_shared<SampleBroadening>();
+    std::shared_ptr<SampleBroadening> row = held;
+    if (!row) {
+        row = std::make_shared<SampleBroadening>();
         row->structure_id = structure.name;
-        (*row).*fields.at(item) = token;
+    }
+    (*row).*fields.at(item) = token;
+    if (new_shape) {
+        row->length_1.value = next.length_1.value.get();
+        row->length_2.value = next.length_2.value.get();
+        row->length_3.value = next.length_3.value.get();
+    }
+    if (!held) {
         experiment.sample_broadening.push_back(row);
     }
     conform_coefficients(experiment.size_coefficients, structure.name, size_labels);
     conform_coefficients(experiment.strain_coefficients, structure.name, strain_labels);
+}
+
+std::array<int, 2> crystallite_shape_fields(const Structure& structure, const std::string& shape) {
+    return crysta::shape_field_counts(to_crysta_structure(structure), shape);
+}
+
+void settle_isotropic_models(ExperimentBase& experiment) {
+    const bool tof = experiment.effective_beam_mode() == BeamModeEnum::TIME_OF_FLIGHT;
+    for (const auto& row : experiment.sample_broadening) {
+        const std::string id = row->structure_id.value();
+        const std::string key = datablock_key(id, "structure");
+        const auto mu = std::find_if(
+            experiment.strain_coefficients.begin(), experiment.strain_coefficients.end(), [&](const auto& coefficient) {
+                return datablock_key(coefficient->structure_id.value(), "structure") == key &&
+                       coefficient->label.value() == "mu";
+            });
+        if (row->strain_model.value() == "isotropic" && mu != experiment.strain_coefficients.end()) {
+            const double xi = row->strain_mixing.value.get();
+            const bool mu_free = (*mu)->value.free.get(), xi_free = row->strain_mixing.free.get();
+            // One free value moves both terms along one curve, which two free terms cannot repeat.
+            if ((mu_free && !xi_free && xi > 0 && xi < 1) || (xi_free && !mu_free)) {
+                throw std::invalid_argument("structure '" + id +
+                                            "' fits only one of its microstrain mu and its Lorentzian fraction, which "
+                                            "the isotropic Gaussian and Lorentzian strain terms cannot repeat; free "
+                                            "both or fix both");
+            }
+            const auto terms = crysta::isotropic_strain_terms((*mu)->value.value.get(), xi, tof,
+                                                              experiment.instrument.calib_d_to_tof_linear.value.get());
+            const bool free = mu_free || xi_free;
+            row->broad_gauss_strain.value = terms[0];
+            row->broad_gauss_strain.free = free && (xi_free || xi < 1);
+            row->broad_lorentz_strain.value = terms[1];
+            row->broad_lorentz_strain.free = free && (xi_free || xi > 0);
+            row->strain_mixing.value = 0.;
+            row->strain_mixing.free = false;
+            experiment.strain_coefficients.erase_at(
+                static_cast<std::size_t>(std::distance(experiment.strain_coefficients.begin(), mu)));
+        }
+        const auto settle = [&](const std::string& kind, auto& model, const Parameter& gauss, const Parameter& lorentz,
+                                const char* gauss_name, const char* lorentz_name) {
+            const auto set = [](const Parameter& term) { return term.value.get() != 0. || term.free.get(); };
+            if (!(set(gauss) || set(lorentz)) || model.value() == "isotropic") return;
+            if (model.value() == "none") {
+                model = std::string("isotropic");
+                return;
+            }
+            throw std::invalid_argument("structure '" + id + "' sets _sample_broadening." +
+                                        (set(gauss) ? gauss_name : lorentz_name) + " beside the " + kind + " model '" +
+                                        model.value() + "'; an isotropic and an anisotropic " + kind +
+                                        " model are not set together");
+        };
+        settle("size", row->size_model, row->broad_gauss_size, row->broad_lorentz_size, "broad_gauss_size",
+               "broad_lorentz_size");
+        settle("strain", row->strain_model, row->broad_gauss_strain, row->broad_lorentz_strain, "broad_gauss_strain",
+               "broad_lorentz_strain");
+    }
 }
 
 void rekey_sample_broadening(Structure& structure) {
@@ -12668,8 +12751,9 @@ std::shared_ptr<const PreparedMagneticCandidates> prepare_magnetic_candidates(
     // not carried (crysta ADR-0144).
     for (const auto& experiment : project.experiments) {
         for (const auto& row : experiment->sample_broadening) {
+            const auto anisotropic = [](const std::string& model) { return model != "none" && model != "isotropic"; };
             if (names_structure(project, row->structure_id.value(), parent_name) &&
-                (row->size_model.value() != "none" || row->strain_model.value() != "none")) {
+                (anisotropic(row->size_model.value()) || anisotropic(row->strain_model.value()))) {
                 throw std::invalid_argument("'" + parent_name + "' has a size or strain model in experiment '" +
                                             experiment->name.value() +
                                             "'; set both models to none before finding its magnetic structure");

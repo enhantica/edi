@@ -287,6 +287,15 @@ void rekey_extracted_intensities(Structure& structure);
 // made the new models' labels: a label both models have keeps its value, a new one starts at 0, the rest go.
 void select_sample_broadening(ExperimentBase& experiment, Structure& structure, const std::string& item,
                               const std::string& token);
+// crysta ADR-0144: on reading, a kind's isotropic terms are its Isotropic model. A row declaring none with such a term
+// set reads as Isotropic, an anisotropic model beside one refuses, and an older strain row's one-microstrain coefficient
+// `mu` becomes the same isotropic terms with its fit freedom (crysta::isotropic_strain_terms), refusing a freedom the
+// two terms cannot repeat. Throws std::invalid_argument naming the structure.
+void settle_isotropic_models(ExperimentBase& experiment);
+// The lengths and orientation angles a crystallite shape has in the structure's Laue class, {lengths, angles}: one
+// length is length_1, two are length_1 and length_3 (crysta::shape_field_counts). Throws std::invalid_argument for a
+// shape the class does not offer.
+std::array<int, 2> crystallite_shape_fields(const Structure& structure, const std::string& shape);
 // After a change of the structure's space group: its coefficient rows in every experiment move to the labels of the
 // new Laue class the same way. Like rekey_extracted_intensities it never refuses: a record the new class cannot take
 // stays, and crysta's calculation names it.

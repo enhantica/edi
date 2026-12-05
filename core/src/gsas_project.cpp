@@ -575,10 +575,24 @@ void phase_broadening(BraggPdExperiment& experiment, const Structure& structure,
         const double scale = tof ? 1. : 0.25;
         mixing(row->strain_mixing, strain);
         if (model == "isotropic") {
+            // The phase's two isotropic strain terms. One free value (the microstrain or mx alone)
+            // moves both along one curve, which two free terms cannot repeat.
+            const double xi = row->strain_mixing.value.get();
+            const bool mu_free = refine[0], xi_free = refine[2];
+            if ((mu_free && !xi_free && xi > 0 && xi < 1) || (xi_free && !mu_free))
+                refuse(where + ": GSAS-II refines only one of the microstrain and its mx, which the isotropic "
+                               "Gaussian and Lorentzian strain terms cannot repeat; refine both or neither in GSAS-II");
+            const auto terms = crysta::isotropic_strain_terms(
+                tof ? values[0] : values[0] / 2, xi, tof,
+                tof ? experiment.instrument.calib_d_to_tof_linear.value.get() : 0.);
+            const bool free = mu_free || xi_free;
             row->strain_model = "isotropic";
-            auto coefficient = std::make_shared<StrainCoefficient>(id, "mu", tof ? values[0] : values[0] / 2);
-            coefficient->value.free = refine[0];
-            experiment.strain_coefficients.push_back(coefficient);
+            row->broad_gauss_strain.value = terms[0];
+            row->broad_gauss_strain.free = free && (xi_free || xi < 1);
+            row->broad_lorentz_strain.value = terms[1];
+            row->broad_lorentz_strain.free = free && (xi_free || xi > 0);
+            row->strain_mixing.value = 0.;
+            row->strain_mixing.free = false;
         } else {
             require(model == "generalized", where + ": GSAS-II " + model + " mustrain has no EasyDiffraction model");
             row->strain_model = "stephens";
