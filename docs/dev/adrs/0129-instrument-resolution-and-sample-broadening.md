@@ -38,7 +38,8 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    locked) and `_instrument_file_item` lists exactly the items it supplied. While `locked` is `yes`, a listed item
    cannot be edited or freed: core refuses the edit, `Parameter.free = True` raises in Python, the app draws it
    locked, and a fit refuses it. Zero offsets are never listed. Unlocking sets `locked` to `no` and keeps the file
-   name. The lock lives in core, never in a host.
+   name. Lock also works without a file, on the experiment's own instrument terms: it lists every
+   `role: instrument` item the experiment holds, with no file name. The lock lives in core, never in a host.
 4. **No folding.** A file's part is kept as the file gave it, on its own law or table. A project-local change to the
    instrument is a correction, added by crysta as FullProf adds pcr and IRF values, and exists only beside a file.
 5. **Adapter.** The adapter passes the instrument items, the laws, the table, the corrections, the crossover items
@@ -52,19 +53,18 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    table and no law fields. An old project's TCH X and Y move to each phase's Isotropic terms when it loads, and
    its instrument X, Y and Z are then 0. Both groups lay out as the other sidebar groups do (ADR-0017): the same
    selector rows, field grid, captions and states, and no extra notes.
-7. **Instrument sources.** There is no separate instrument file of edi's own and no "Save as instrument file". A
-   project is its own instrument source: "Instrument file ▾" accepts a `.edi` project, a `.edi` experiment or a CIF
-   with an instrument block, besides other programs' files, and takes only the chosen experiment's instrument part
+7. **Instrument sources.** There is no instrument file of edi's own and no "Save as instrument file". A user with
+   the standard's `.edi` loads it as an experiment in the new project and replaces its data with "Data file ▾"; Lock
+   then fixes every instrument parameter and the fit refines only the sample. "Instrument file ▾" is for users without
+   `.edi` files: other programs' files and a CIF with an instrument block, of which it takes only the instrument part
    (its beam mode and probe must match; the peak type, laws, `role: instrument` items, table and calibration law),
-   never its sample terms, corrections, data or structures. Those items are recorded and locked as in item 3. So a
-   standard is fitted in one project, and another project takes that project's `.edi` as its instrument file and
-   fits only the sample. "Export instrument as…" writes FullProf `.irf` and GSAS-II `.instprm` for other programs.
+   recorded and locked as in item 3. "Export instrument as…" writes FullProf `.irf` and GSAS-II `.instprm`.
 
 ## Consequences
 
 - A project without an instrument file reads, calculates and saves as before.
 - An imported FullProf or GSAS-II project keeps the instrument and sample parts apart, so its windows and fits
-  follow the source program more closely, and a calibrated standard's project can be reused for another sample.
+  follow the source program more closely, and a calibrated standard can be reused for another sample.
 - Every surface that edits a parameter checks the lock through core.
 
 ## Alternatives considered
