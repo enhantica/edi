@@ -26,7 +26,8 @@
         "Y": 0.0,
         "Z": 0.0,
         "SH/L": 0.09
-      }
+      },
+      "kernel_control_sha256": "8b2618fa50bd78e7e48d8f24be929ce9de153d48d4e718facb1914b1a3cf4b25"
     },
     {
       "input": "isishrpd.prm",
@@ -56,7 +57,8 @@
         "Z": 0.0,
         "Azimuth": 0.0,
         "Bank": 1
-      }
+      },
+      "kernel_control_sha256": "2bd488523541cddb17cc54c4974cb63671626313befe6e92706ec6fb520b0711"
     },
     {
       "input": "isishrpd.prm",
@@ -86,7 +88,8 @@
         "Z": 0.0,
         "Azimuth": 0.0,
         "Bank": 1
-      }
+      },
+      "kernel_control_sha256": "7f7d5f5064300e275995a28b88a9feacebbce25700b3d0a433ac6807e2130d46"
     }
   ]
 }

@@ -48,3 +48,10 @@ Rietveld sizes in Table 4. The gate uses a 10% relative tolerance for its
 single-line comparison with those whole-pattern sizes.
 
 [Balzar et al. (2004), tables 1 and 4](https://doi.org/10.1107/S0021889804022551).
+
+`generate_gsas_kernel_controls.py` runs the same pinned GSAS-II model and grid.
+It replaces the CW FCJ quadrature with the FCJ integral in axial-displacement
+coordinates. For TOF it evaluates the two sides of the exponential convolution
+with opposite signs in the Lorentzian integrals. The original `ycalc.npy`
+files are retained. The kernel control hashes in `gsas-reference.json` cover
+the separate `kernel-control.npy` files.

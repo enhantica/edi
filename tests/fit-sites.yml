@@ -5,6 +5,11 @@ schema: 1
 sites:
   # ADR-0080 gate 2: a declared example is itself a fitting case. Admit only this
   # exact gate file and a whole canonical example tree; never arbitrary scratch models.
+  - file: tests/integration/py/test_instrument_resolution.py
+    catalogue: true
+    executing_projects: [pd-xray-cwl_ceo2-round-robin_sample]
+    why: The CLI fits a disposable byte-identical copy of the measured Le Mans example.
+    assertion_feed: The locked calibration and the published volume-weighted sample size.
   - file: tests/system/py/test_case_regression_pins.py
     catalogue: true
   - file: tests/system/py/test_powder_calculation_cli.py

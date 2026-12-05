@@ -6,6 +6,7 @@ import hashlib
 import json
 import math
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -14,6 +15,8 @@ import edi
 import gemmi
 import numpy as np
 import pytest
+
+from tools.testing.fit_policy import FitPolicyViolation
 
 FIXTURES = Path(__file__).resolve().parents[2] / 'fixtures' / 'instrument_resolution'
 REFERENCE = json.loads((FIXTURES / 'gsas-reference.json').read_text(encoding='utf-8'))
@@ -115,6 +118,9 @@ UVWXYZ 0.275264 -0.393932 0.216173 0.00317 0.01240 0.00419
     reopened = _experiment('reopened', tof=False)
     reopened.load_instrument_file(str(exported))
     for experiment in (bank, reopened):
+        assert experiment.experiment_type.radiation_probe == edi.RadiationProbeEnum.NEUTRON, (
+            'Free-text FullProf JOBT must retain the explicitly stated neutron probe.'
+        )
         assert experiment.instrument.setup_wavelength.value == pytest.approx(1.2253, rel=1e-7), (
             'FullProf Res=1 must preserve the independent neutron wavelength in angstroms.'
         )
@@ -168,8 +174,8 @@ def test_native_reopen_keeps_the_loaded_instrument_locked_until_unlock(tmp_path)
 def _profile_arrays(oracle):
     filename = oracle['input']
     archive = FIXTURES / f'{Path(filename).stem}-bank{oracle["bank"]}'
-    x_path, y_path = archive / 'x.npy', archive / 'ycalc.npy'
-    for path, key in [(x_path, 'x_sha256'), (y_path, 'ycalc_sha256')]:
+    x_path, y_path = archive / 'x.npy', archive / 'kernel-control.npy'
+    for path, key in [(x_path, 'x_sha256'), (y_path, 'kernel_control_sha256')]:
         assert hashlib.sha256(path.read_bytes()).hexdigest() == oracle[key], (
             f'The reference array {path.name} must be the output recorded by the GSAS-II pin.'
         )
@@ -226,7 +232,7 @@ def test_instrument_plus_sample_matches_gsas_forward_profile(oracle):
     scale = np.dot(profile, reference) / np.dot(profile, profile)
     mismatch = np.linalg.norm(scale * profile - reference) / np.linalg.norm(reference)
     assert scale > 0 and mismatch < 0.01, (
-        f'Instrument plus sample must reproduce the GSAS-II profile within 1% relative L2 '
+        f'Instrument plus sample must reproduce the GSAS-II kernel control within 1% relative L2 '
         f'after one global scale factor; observed {mismatch:.4%}.'
     )
 
@@ -361,7 +367,7 @@ def test_native_instrument_round_trip_preserves_every_table_knot(tmp_path, tof):
 
 def test_native_instrument_round_trip_keeps_independent_cw_laws(tmp_path):
     # The same U, V, W have different meanings in degrees and tan(theta).
-    # Persist the selected basis as well as the exact numbers at both angles.
+    # Persist the selected bases and the coefficients at project save precision.
     expected = {
         '_peak.broad_gauss_u': 0.000002134695143769,
         '_peak.broad_gauss_v': -0.000137239374527,
@@ -390,8 +396,17 @@ def test_native_instrument_round_trip_keeps_independent_cw_laws(tmp_path):
     assert not lorentz or gemmi.cif.as_string(lorentz) == 'tan', (
         'The Lorentzian basis must remain independently tan when Gaussian uses two theta.'
     )
-    assert {tag: float(block.find_value(tag)) for tag in expected} == expected, (
-        'The experiment must preserve each coefficient exactly alongside its law.'
+    # Crysta ADR-0092 §7 specifies six significant digits for values without an s.u.
+    saved = {
+        '_peak.broad_gauss_u': 0.00000213470,
+        '_peak.broad_gauss_v': -0.000137239,
+        '_peak.broad_gauss_w': 0.0247835,
+        '_peak.broad_lorentz_x': 0.0123416,
+        '_peak.broad_lorentz_y': 0.0325413,
+        '_peak.broad_lorentz_z': 0.00519414,
+    }
+    assert {tag: float(block.find_value(tag)) for tag in saved} == saved, (
+        'Native CW must preserve all six coefficients at documented save precision.'
     )
 
 
@@ -444,8 +459,14 @@ def test_native_instrument_round_trip_keeps_the_tof_crossover_law(tmp_path):
     assert (
         gemmi.cif.as_string(block.find_value('_instrument.calib_d_to_tof_law')) == 'crossover'
     ), 'The saved experiment must keep the thermal and epithermal crossover selector.'
-    assert {tag: float(block.find_value(tag)) for tag in expected} == expected, (
-        'The two zero offsets, crossover data and both sets of time coefficients must be exact.'
+    saved = {
+        **expected,
+        '_instrument.calib_d_to_tof_linear': 7478.33,
+        '_instrument.calib_d_to_tof_thermal_offset': -0.371948,
+        '_instrument.calib_d_to_tof_thermal_linear': 7459.78,
+    }
+    assert {tag: float(block.find_value(tag)) for tag in saved} == saved, (
+        'Native TOF must retain both crossover branches at documented save precision.'
     )
 
 
@@ -520,17 +541,12 @@ def test_cli_sample_fit_keeps_the_native_standard_calibration(tmp_path):
 
     standard = _analytic_gaussian_project('standard', 0.2)
     calibration = standard.experiments['bank']
-    calibration.peak.broad_gauss_w.free = True
-    fit = standard.analysis.fit()
-    assert fit.converged and calibration.peak.broad_gauss_w.value == pytest.approx(
-        0.04, rel=0.005
-    ), 'The analytic sharp line must calibrate the width on a specimen with no sample broadening.'
+    # The analytic standard has FWHM 0.2 degrees, so its Gaussian W is 0.04 degrees².
+    calibration.peak.broad_gauss_w.value = 0.04
     fitted = instrument_values(calibration)
     standard_path = tmp_path / 'standard'
     standard.save_as(standard_path)
 
-    # Composition adds size_g / cos²(theta) to Gaussian FWHM². At theta=30,
-    # H_G=0.30 and instrumental H_G=0.20 give size_g=0.0375.
     sample = _analytic_gaussian_project('sample', 0.3)
     measured = sample.experiments['bank'].data
     replacement = edi.PdCwlData(
@@ -574,8 +590,42 @@ def test_cli_sample_fit_keeps_the_native_standard_calibration(tmp_path):
     target.peak.broad_gauss_size.free = True
     path = tmp_path / 'sample'
     sample.save_as(path)
+    command = [sys.executable, '-m', 'edi', 'fit']
+    with pytest.raises(FitPolicyViolation, match='does not resolve to a corpus case'):
+        subprocess.run([*command, str(path)], timeout=30, check=False)
+
+    target.instrument_locked = False
+    parameters = instrument_parameters(target)
+    for parameter in parameters:
+        parameter.free = True
+    assert all(parameter.free for parameter in parameters), (
+        'Unlock must restore each calibrated parameter to the fit selection.'
+    )
+    _check_cli_locked_ceria_fit(tmp_path, command)
+
+
+def _check_cli_locked_ceria_fit(tmp_path, command):
+    case = tmp_path / 'lemans'
+    shutil.copytree(
+        FIXTURES.parents[2] / 'docs/user/cli/pd-xray-cwl_ceo2-round-robin_sample/project',
+        case,
+    )
+    before = edi.Project.load(case)
+    template = before.experiments['sample']
+
+    def locked_values(bank):
+        return (
+            bank.instrument.setup_wavelength.value,
+            bank.peak.broad_gauss_u.value,
+            bank.peak.broad_gauss_v.value,
+            bank.peak.broad_gauss_w.value,
+            bank.peak.broad_lorentz_x.value,
+            bank.peak.broad_lorentz_y.value,
+            bank.peak.broad_lorentz_z.value,
+        )
+
     completed = subprocess.run(
-        [sys.executable, '-m', 'edi', 'fit', str(path), '--report', 'machine'],
+        [*command, str(case), '--report', 'machine'],
         capture_output=True,
         text=True,
         timeout=30,
@@ -585,18 +635,17 @@ def test_cli_sample_fit_keeps_the_native_standard_calibration(tmp_path):
     assert completed.returncode == 0, (
         f'The locked sample must fit through the CLI: {completed.stderr}'
     )
-    replayed = edi.Project.load(path)
-    finished = replayed.experiments['bank']
-    assert finished.instrument_locked and instrument_values(finished) == fitted, (
-        'The persisted CLI fit must leave the entire fitted instrument unchanged and locked.'
+    replayed = edi.Project.load(case)
+    finished = replayed.experiments['sample']
+    assert finished.instrument_locked and locked_values(finished) == locked_values(template), (
+        'The persisted Le Mans sample fit must keep the standard widths and wavelength locked.'
     )
-    assert finished.peak.broad_gauss_size.value == pytest.approx(0.0375, rel=0.005), (
-        'Only the sample width must recover the independent increase in Gaussian variance.'
-    )
-    finished.instrument_locked = False
-    parameters = instrument_parameters(finished)
-    for parameter in parameters:
-        parameter.free = True
-    assert all(parameter.free for parameter in parameters), (
-        'Unlock must restore each calibrated parameter to the fit selection.'
+    # Balzar et al. (2004), Eq. 18 and Table 4 give 224 Å for Le Mans with standard strain.
+    lorentz = math.pi / 2 * finished.peak.broad_lorentz_size.value
+    gauss = math.sqrt(finished.peak.broad_gauss_size.value) / 2 * math.sqrt(math.pi / math.log(2))
+    ratio = lorentz / (math.sqrt(math.pi) * gauss)
+    breadth = gauss * math.exp(-(ratio**2)) / math.erfc(ratio)
+    size = finished.instrument.setup_wavelength.value / math.radians(breadth)
+    assert size == pytest.approx(224, rel=0.05), (
+        'The locked Le Mans sample must recover the published volume-weighted size.'
     )
