@@ -94,13 +94,16 @@ def test_nexus_histogram_axis_and_plain_data_error_parity(tmp_path, name, expect
 def test_local_series_open_defers_template_key_validation_until_use(tmp_path, key):
     destination = tmp_path / 'source'
     scan_project(destination, template=key)
-    # Omit the HDF5 file until after open. Reading it at open makes the distinction observable.
+    # Keep the recorded size while making an early HDF5 read fail.
     hdf5 = destination / SCAN / 'series.h5'
+    hdf5.parent.mkdir(parents=True)
+    series = (FIXTURE / 'series.h5').read_bytes()
+    hdf5.write_bytes(bytes(len(series)))
     link_experiment(
         destination,
         path=f'{SCAN}/series.h5',
         member='/entry/data/I',
-        digest=digest((FIXTURE / 'series.h5').read_bytes()),
+        digest=digest(series),
     )
     project = edi().Project.load(destination)
     saved = tmp_path / 'saved'

@@ -21,4 +21,4 @@ match the same three files in the SDK's `cosio-d20-scan-3f` corpus case.
 
 The ranged test pads the compact HDF5 fixture to the plan's 10,485,765-byte
 example at runtime. It computes the block-table header and hash lines from the
-transferred bytes using the header specified in edi ADR-0129.
+transferred bytes using the header documented in edi/online_link.hpp.

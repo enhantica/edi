@@ -40,6 +40,13 @@ def test_native_hdf5_save_has_lossless_project_and_plottable_data(tmp_path):
         assert extracted.read_bytes() == folder_record, (
             'Round-trip self-consistency: the archive dataset matches the saved project bytes'
         )
+        storage = h5dump(archive, '-pH', '-d', '/entry/edi_project/project.edi')
+        assert b'H5T_STD_U8' in storage and b'CHUNKED' in storage, (
+            'The native project record is a chunked unsigned byte dataset'
+        )
+        assert b'COMPRESSION DEFLATE' in storage and b'LEVEL 4' in storage, (
+            'Native project records use the declared compression level'
+        )
 
     layout = h5dump(archive, '-A')
     for value in (b'NXentry', b'NXcollection', b'NXdata', b'NXsample', b'NXinstrument'):
