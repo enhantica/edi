@@ -1,0 +1,284 @@
+// SPDX-License-Identifier: BSD-3-Clause
+#include "edi/instrument_file.hpp"
+
+#include <algorithm>
+#include <cctype>
+#include <charconv>
+#include <filesystem>
+#include <fstream>
+#include <map>
+#include <set>
+#include <sstream>
+#include <stdexcept>
+
+#include "crysta/dictionary_items.hpp"
+#include "edi/fullprof_irf.hpp"
+#include "edi/io.hpp"
+#include "edi/selectors.hpp"
+#include "edi/validation.hpp"
+
+namespace edi {
+namespace {
+
+std::string lower(std::string text) {
+    std::transform(text.begin(), text.end(), text.begin(), [](unsigned char c) { return char(std::tolower(c)); });
+    return text;
+}
+
+std::string read_text(const std::string& path) {
+    std::ifstream in(path, std::ios::binary);
+    if (!in) throw IoError("cannot read the instrument file " + path);
+    std::ostringstream text;
+    text << in.rdbuf();
+    return text.str();
+}
+
+// The file's base name without the suffix its format claims, as `_instrument_file.name` records it.
+std::string base_name(const std::string& path) { return std::filesystem::path(path).filename().string(); }
+
+// The shortest text that reads back as the same double.
+std::string number(double value) {
+    char buffer[32];
+    const auto [end, error] = std::to_chars(buffer, buffer + sizeof buffer, value);
+    if (error != std::errc{}) throw std::logic_error("a number could not be written");
+    std::string text(buffer, end);
+    if (text.find_first_of(".en") == std::string::npos) text += '.';
+    return text;
+}
+
+std::string quoted(const std::string& text) {
+    return text.find_first_of(" \t'\"") == std::string::npos && !text.empty() ? text : "'" + text + "'";
+}
+
+// Each data block of a CIF or `.edi` text, its name and text (with the schema line the reader expects when the file
+// did not carry one).
+std::vector<std::pair<std::string, std::string>> blocks_of(const std::string& text) {
+    std::vector<std::pair<std::string, std::string>> blocks;
+    std::string header;
+    std::istringstream lines(text);
+    std::string line;
+    while (std::getline(lines, line)) {
+        std::string trimmed = line.substr(0, line.find_last_not_of(" \t\r") + 1);
+        if (trimmed.rfind("data_", 0) == 0) {
+            blocks.emplace_back(trimmed.substr(5), header);
+        }
+        (blocks.empty() ? header : blocks.back().second) += line + "\n";
+    }
+    return blocks;
+}
+
+// The parameters of an experiment's instrument part: every peak and instrument parameter whose dictionary item is an
+// instrument term.
+std::vector<Parameter*> instrument_parameters(ExperimentBase& experiment) {
+    std::vector<Parameter*> out;
+    for (Parameter* parameter : experiment.peak.parameters()) {
+        if (parameter->spec != nullptr && is_instrument_item(*parameter->spec)) out.push_back(parameter);
+    }
+    for (Parameter* parameter : experiment.instrument.parameters()) {
+        if (parameter->spec != nullptr && is_instrument_item(*parameter->spec)) out.push_back(parameter);
+    }
+    return out;
+}
+
+std::string tag_of(const Parameter& parameter) { return parameter.spec->edi_names[0]; }
+
+// A zero offset is never locked: it belongs to each measurement.
+bool zero_offset(const std::string& tag) {
+    return tag == "_instrument.calib_twotheta_offset" || tag == "_instrument.calib_d_to_tof_offset" ||
+           tag == "_instrument.calib_d_to_tof_thermal_offset";
+}
+
+// A CIF with an instrument block: each data block a bank, read as an experiment of which only the instrument part is
+// taken.
+InstrumentFile read_cif(const std::string& path) {
+    InstrumentFile file;
+    file.name = base_name(path);
+    file.format = "cif";
+    for (const auto& [name, text] : blocks_of(read_text(path))) {
+        std::string block = text;
+        if (block.find("_edi.schema_version") == std::string::npos) block = "_edi.schema_version 3\n" + block;
+        file.banks.push_back({name, instrument_bank_experiment(block, path + " (block " + name + ")"), std::nullopt});
+    }
+    if (file.banks.empty()) throw IoError(path + " holds no data block");
+    return file;
+}
+
+}  // namespace
+
+BraggPdExperiment instrument_bank_experiment(std::string text, const std::string& where) {
+    const std::string prefix = "missing required tag ";
+    for (int attempt = 0;; ++attempt) {
+        try {
+            return experiment_from_edi_text(text, where);
+        } catch (const SchemaValidationError& error) {
+            const auto& diagnostics = error.diagnostics();
+            if (attempt > 32 || diagnostics.size() != 1 || diagnostics[0].code != "edi.schema.missing-required-tag") throw;
+            const std::string& message = diagnostics[0].message;
+            const auto at = message.find(prefix);
+            if (at == std::string::npos) throw;
+            const std::string tag = message.substr(at + prefix.size());
+            const crysta::DictionaryItem* item = crysta::find_dictionary_item(tag.substr(1));
+            // The peak cut-off is a calculation setting with a default; any other instrument item must come from the file.
+            if (tag != "_peak.cutoff_fwhm" && item != nullptr && item->role == "instrument") throw;
+            const std::string value = tag == "_peak.cutoff_fwhm" ? number(PeakBase{}.cutoff_fwhm) : "0";
+            // After the first data block's header line, so the item belongs to the bank.
+            const auto block = text.find("\ndata_");
+            const auto line_end = block == std::string::npos ? std::string::npos : text.find('\n', block + 1);
+            if (line_end == std::string::npos) throw;
+            text.insert(line_end + 1, tag + " " + value + "\n");
+        }
+    }
+}
+
+bool is_instrument_item(const ParameterSpec& spec) {
+    const std::string uid = std::string(spec.edi_names[0]).substr(1);
+    const crysta::DictionaryItem* item = crysta::find_dictionary_item(uid);
+    return item != nullptr && item->role == "instrument";
+}
+
+const std::vector<InstrumentFormat>& instrument_formats() {
+    static const std::vector<InstrumentFormat> formats{
+        {"fullprof-irf", "FullProf", {".irf"}, [](const std::string& path) { return read_irf(path); }, write_irf},
+        {"cif", "CIF", {".cif"}, read_cif, nullptr},
+    };
+    return formats;
+}
+
+std::optional<InstrumentFormat> instrument_format_for(const std::string& path) {
+    const std::string name = lower(std::filesystem::path(path).filename().string());
+    std::optional<InstrumentFormat> best;
+    std::size_t longest = 0;
+    for (const InstrumentFormat& format : instrument_formats()) {
+        for (const std::string& suffix : format.suffixes) {
+            if (suffix.size() > longest && name.size() > suffix.size() && name.ends_with(suffix)) {
+                best = format;
+                longest = suffix.size();
+            }
+        }
+    }
+    return best;
+}
+
+InstrumentFile read_instrument_file(const std::string& path) {
+    const std::optional<InstrumentFormat> format = instrument_format_for(path);
+    if (!format) throw IoError(path + " is not an instrument file edi reads");
+    InstrumentFile file = format->read(path);
+    file.format = format->key;
+    return file;
+}
+
+void apply_instrument_file(ExperimentBase& experiment, const InstrumentFile& file, const std::string& bank) {
+    const InstrumentBank* chosen = nullptr;
+    if (bank.empty()) {
+        if (file.banks.size() != 1) {
+            throw std::invalid_argument(file.name + " holds " + std::to_string(file.banks.size()) +
+                                        " banks; choose one");
+        }
+        chosen = &file.banks.front();
+    } else {
+        for (const InstrumentBank& candidate : file.banks) {
+            if (candidate.name == bank) chosen = &candidate;
+        }
+        if (chosen == nullptr) throw std::invalid_argument(file.name + " has no bank '" + bank + "'");
+    }
+    // Read only: the parameter walk is not const.
+    auto& source = const_cast<BraggPdExperiment&>(chosen->experiment);
+    if (source.effective_beam_mode() != experiment.effective_beam_mode()) {
+        throw std::invalid_argument(file.name + " is a " +
+                                    (source.effective_beam_mode() == BeamModeEnum::TIME_OF_FLIGHT
+                                         ? "time-of-flight"
+                                         : "constant-wavelength") +
+                                    " instrument; this experiment's beam mode differs");
+    }
+    // A file that does not say its probe (an `.irf` without JOBT) fits either.
+    if (source.experiment_type.radiation_probe &&
+        source.experiment_type.effective_radiation_probe() != experiment.experiment_type.effective_radiation_probe()) {
+        throw std::invalid_argument(file.name + " is an instrument for another radiation probe");
+    }
+    // The file's profile and laws, then its instrument items over the slots that profile carries.
+    const std::string type = effective_peak_type(source);
+    experiment.peak.type = type;
+    conform_peak_slots(experiment.peak, type);
+    experiment.peak.gauss_law = source.peak.gauss_law;
+    experiment.peak.lorentz_law = source.peak.lorentz_law;
+    experiment.peak.resolution_kind = source.peak.resolution_kind;
+    experiment.instrument.calib_d_to_tof_law = source.instrument.calib_d_to_tof_law;
+    for (const auto& slot : detail::peak_resolution_slots()) {
+        if (slot.family == detail::ResolutionFamily::LorentzZ || slot.family == detail::ResolutionFamily::Crossover) {
+            experiment.peak.*slot.field = source.peak.*slot.field;
+        }
+    }
+    for (const auto& slot : detail::instrument_resolution_slots()) {
+        if (slot.family == detail::ResolutionFamily::Crossover) {
+            experiment.instrument.*slot.field = source.instrument.*slot.field;
+        }
+    }
+    std::map<std::string, const Parameter*> supplied;
+    for (const Parameter* parameter : instrument_parameters(source)) {
+        if (!chosen->supplied || chosen->supplied->contains(tag_of(*parameter))) {
+            supplied.emplace(tag_of(*parameter), parameter);
+        }
+    }
+    std::vector<std::shared_ptr<InstrumentFileItem>> items;
+    for (Parameter* parameter : instrument_parameters(experiment)) {
+        const auto found = supplied.find(tag_of(*parameter));
+        if (found == supplied.end() || zero_offset(found->first)) continue;
+        parameter->value = found->second->value.get();
+        parameter->free = false;
+        parameter->uncertainty = std::nullopt;
+        auto row = std::make_shared<InstrumentFileItem>();
+        row->tag = found->first;
+        row->value = number(found->second->value.get());
+        items.push_back(std::move(row));
+    }
+    std::vector<std::shared_ptr<PeakTableRow>> table;
+    for (const auto& row : source.peak_table) {
+        auto copy = std::make_shared<PeakTableRow>();
+        copy->id = row->id;
+        for (auto member : {&PeakTableRow::two_theta, &PeakTableRow::d_spacing, &PeakTableRow::broad_gauss_fwhm,
+                            &PeakTableRow::broad_gauss_variance, &PeakTableRow::broad_lorentz_fwhm,
+                            &PeakTableRow::rise_alpha, &PeakTableRow::decay_beta, &PeakTableRow::centre_shift}) {
+            (*copy).*member = ((*row).*member).get();
+        }
+        table.push_back(std::move(copy));
+    }
+    experiment.peak_table.assign(std::move(table));
+    experiment.instrument_file_name = file.name;
+    experiment.instrument_file_format = file.format;
+    experiment.instrument_file_bank = file.banks.size() > 1 ? chosen->name : std::string();
+    experiment.instrument_file_locked = "yes";
+    experiment.instrument_file_items.assign(std::move(items));
+}
+
+void write_instrument_file(const ExperimentBase& experiment, const std::string& path, const std::string& format) {
+    for (const InstrumentFormat& candidate : instrument_formats()) {
+        if (candidate.key != format) continue;
+        if (!candidate.write) throw IoError(candidate.program + " instrument files are read, not written");
+        candidate.write(experiment, path);
+        return;
+    }
+    throw IoError("no instrument file format '" + format + "'");
+}
+
+void lock_instrument(ExperimentBase& experiment) {
+    std::set<std::string> listed;
+    for (const auto& row : experiment.instrument_file_items) listed.insert(row->tag.value());
+    // Without a file the lock lists the experiment's own instrument terms, refreshed at each lock.
+    const bool own = experiment.instrument_file_name.empty();
+    std::vector<std::shared_ptr<InstrumentFileItem>> items;
+    for (Parameter* parameter : instrument_parameters(experiment)) {
+        const std::string tag = tag_of(*parameter);
+        if (zero_offset(tag) || (!own && !listed.contains(tag))) continue;
+        parameter->free = false;
+        if (own) {
+            auto row = std::make_shared<InstrumentFileItem>();
+            row->tag = tag;
+            row->value = number(parameter->value.get());
+            items.push_back(std::move(row));
+        }
+    }
+    if (own) experiment.instrument_file_items.assign(std::move(items));
+    experiment.instrument_file_locked = "yes";
+}
+
+}  // namespace edi

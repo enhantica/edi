@@ -6925,15 +6925,24 @@ inline const InstrumentFileItem* locking_item(const ExperimentBase& experiment, 
 // Why an edit of `parameter` is refused by its experiment's instrument file; empty when it is not locked.
 inline std::string lock_refusal(const ExperimentBase& experiment, const Parameter& parameter) {
     if (const InstrumentFileItem* item = locking_item(experiment, parameter); item != nullptr) {
+        if (experiment.instrument_file_name.empty()) {
+            return item->tag.value() + " is locked with the instrument; unlock the instrument to change it";
+        }
         return item->tag.value() + " is locked by the instrument file " + experiment.instrument_file_name +
                "; unlock the file to change it";
     }
     return {};
 }
 
-// Unlocking keeps the file's name and its list of items, so the record still says where the values came from.
+// Unlocking keeps the file's name and its list of items, so the record still says where the values came from. A lock
+// of the experiment's own instrument terms (no file) leaves nothing behind.
 inline void unlock_instrument_file(ExperimentBase& experiment) {
-    if (!experiment.instrument_file_name.empty()) experiment.instrument_file_locked = "no";
+    if (!experiment.instrument_file_name.empty()) {
+        experiment.instrument_file_locked = "no";
+        return;
+    }
+    experiment.instrument_file_items.assign({});
+    experiment.instrument_file_locked.clear();
 }
 
 inline std::vector<Parameter*> ExperimentBase::parameters() {

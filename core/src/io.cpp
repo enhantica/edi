@@ -2168,9 +2168,14 @@ void read_instrument_resolution(const Block& block, ExperimentBase& experiment, 
     } else if (block_has_tag(block, "_instrument_file_item.tag")) {
         fail_schema(where, "file-items-not-a-loop", "_instrument_file_item is a loop of the file's items");
     }
+    // Without a file name the record is a lock of the experiment's own instrument terms: its items need the lock.
+    if (experiment.instrument_file_name.empty() && experiment.instrument_file_locked.empty() &&
+        !experiment.instrument_file_items.empty()) {
+        fail_schema(where, "missing-required-tag", "_instrument_file_item needs _instrument_file.name or _instrument_file.locked");
+    }
     if (experiment.instrument_file_name.empty() &&
-        (!experiment.instrument_file_items.empty() || !experiment.instrument_file_locked.empty())) {
-        fail_schema(where, "missing-required-tag", "_instrument_file_item and _instrument_file.locked need _instrument_file.name");
+        (!experiment.instrument_file_format.empty() || !experiment.instrument_file_bank.empty())) {
+        fail_schema(where, "missing-required-tag", "_instrument_file.format and .bank need _instrument_file.name");
     }
     read_resolution_items(block, experiment, tof, where);
 }

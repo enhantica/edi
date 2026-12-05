@@ -1,0 +1,72 @@
+// SPDX-License-Identifier: BSD-3-Clause
+#ifndef EDI_INSTRUMENT_FILE_HPP
+#define EDI_INSTRUMENT_FILE_HPP
+
+#include <functional>
+#include <optional>
+#include <set>
+#include <string>
+#include <vector>
+
+#include "edi/model.hpp"
+
+namespace edi {
+
+// An instrument file (ADR-0129): the instrument resolution of one or more banks, read from another program's file or a
+// CIF with an instrument block (a user with the standard's `.edi` loads it as an experiment instead). A bank is held as
+// an experiment carrying only its instrument part: the beam mode, probe and peak type, the width laws, the instrument
+// items and the resolution table.
+struct InstrumentBank {
+    std::string name;  // the bank's name in the file ("1", "lab6"); empty for a one-bank file
+    BraggPdExperiment experiment;
+    // The `.edi` tags the file gave a value; absent when every instrument item of the bank came from the file (a CIF).
+    std::optional<std::set<std::string>> supplied;
+};
+
+struct InstrumentFile {
+    std::string name;    // the file's base name, as the experiment records it
+    std::string format;  // the reading format's key
+    std::vector<InstrumentBank> banks;
+};
+
+// One instrument file format: its key (written to `_instrument_file.format`), the program as users see it, the
+// suffixes it claims (lower case, with the dot, the longest wins across formats), and its reader and writer. A
+// format without a writer is read only; the writers are the "Export instrument as…" formats.
+struct InstrumentFormat {
+    std::string key;
+    std::string program;
+    std::vector<std::string> suffixes;
+    std::function<InstrumentFile(const std::string& path)> read;
+    std::function<void(const ExperimentBase& experiment, const std::string& path)> write;
+};
+
+// The formats in the order the Load instrument file dialog lists them.
+const std::vector<InstrumentFormat>& instrument_formats();
+// The format whose suffix ends the file name (the longest that does), compared without case.
+std::optional<InstrumentFormat> instrument_format_for(const std::string& path);
+// Reads the file with its format. Throws IoError when no format reads it, and whatever the reader refuses.
+InstrumentFile read_instrument_file(const std::string& path);
+// Applies one bank of the file to the experiment: the peak type, laws, instrument items and table become the file's,
+// locked, and the file record names it. `bank` may be empty only for a one-bank file. Refuses a beam-mode or probe
+// mismatch and a bank the file does not hold.
+void apply_instrument_file(ExperimentBase& experiment, const InstrumentFile& file, const std::string& bank = {});
+// Writes the experiment's instrument part with the named format's writer: exactly the instrument items, without
+// standard uncertainties or free flags (a calibration, not a fit state).
+void write_instrument_file(const ExperimentBase& experiment, const std::string& path, const std::string& format);
+
+// Lock: every instrument parameter is fixed and cannot be edited or freed. With an instrument file the lock covers the
+// items it supplied; without one it lists every instrument item the experiment holds, with its value, except the zero
+// offsets, which are never locked. Unlock is unlock_instrument_file (model.hpp).
+void lock_instrument(ExperimentBase& experiment);
+
+// Reads one bank's `.edi` text as an experiment. An instrument file carries only the instrument part, so a tag the
+// experiment reader requires that is not an instrument item (the peak cut-off, say) takes its default; a missing
+// instrument item is still refused.
+BraggPdExperiment instrument_bank_experiment(std::string text, const std::string& where);
+
+// Whether a parameter's dictionary item belongs to the instrument resolution (crysta's `role`, ADR-0143).
+bool is_instrument_item(const ParameterSpec& spec);
+
+}  // namespace edi
+
+#endif

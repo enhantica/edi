@@ -36,6 +36,7 @@
 #include <variant>
 #include <vector>
 
+#include "edi/instrument_file.hpp"
 #include "edi/sharing.hpp"
 #include "scan_progress.hpp"
 #include "edi/online_fetch.hpp"
@@ -3835,6 +3836,8 @@ NB_MODULE(_edi, m) {
                                           edi::spec::peak_broad_lorentz_x);
         def_view_optional_parameter_field(cls, "broad_lorentz_y", &edi::PeakBase::broad_lorentz_y,
                                           edi::spec::peak_broad_lorentz_y);
+        def_view_optional_parameter_field(cls, "broad_lorentz_z", &edi::PeakBase::broad_lorentz_z,
+                                          edi::spec::peak_broad_lorentz_z);
     };
     const auto def_pseudo_voigt = [&def_caglioti](auto& cls) {
         def_caglioti(cls);
@@ -4346,6 +4349,19 @@ NB_MODULE(_edi, m) {
         // The regions crysta detects in a measured powder pattern (edi ADR-0126 §4): a
         // constant-wavelength pattern's direct beam, a time-of-flight pattern's unreliable ends, as (start, end)
         // rows; excluded_regions.auto_detect() writes them.
+        // ADR-0129: an instrument file and the instrument lock, reached from Python before their public names (U10).
+        .def("_load_instrument_file",
+             [](edi::ExperimentBase& self, const std::string& path, const std::string& bank) {
+                 edi::apply_instrument_file(self, edi::read_instrument_file(path), bank);
+             },
+             nb::arg("path"), nb::arg("bank") = "")
+        .def("_lock_instrument", [](edi::ExperimentBase& self) { edi::lock_instrument(self); })
+        .def("_export_instrument",
+             [](const edi::ExperimentBase& self, const std::string& path, const std::string& format) {
+                 edi::write_instrument_file(self, path, format);
+             },
+             nb::arg("path"), nb::arg("format"))
+        .def("_unlock_instrument", [](edi::ExperimentBase& self) { edi::unlock_instrument_file(self); })
         .def("_detected_regions", [](const edi::ExperimentBase& self) {
             nb::list out;
             for (const edi::DetectedRegion& found : edi::detect_excluded_regions(self))

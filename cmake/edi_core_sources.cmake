@@ -57,6 +57,8 @@ function(edi_core_sources root out)
         ${root}/core/src/correlation_matrix.cpp
         ${root}/core/src/su_text.cpp
         ${root}/core/src/selectors.cpp
+        ${root}/core/src/instrument_file.cpp
+        ${root}/core/src/fullprof_irf.cpp
         ${root}/core/src/worker.cpp
         ${root}/core/src/live_preview.cpp
         ${root}/core/src/fit_job.cpp
