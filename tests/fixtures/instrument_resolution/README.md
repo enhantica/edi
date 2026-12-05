@@ -12,8 +12,19 @@ with a purely Lorentzian contribution from each.
 `isishrpd.prm` is the ISIS HRPD `isishrpd.ins` from the ceria round robin,
 with the extension changed to exercise the GSAS parameter-file entry point.
 The fixture copies use LF lines. The HRPD copy omits the DOS end-of-file
-record and the padding after the last populated column. The manifest records the input and output hashes and the selected GSAS-II bank
-values. The `.npy` arrays are the simulated `x` and `ycalc`.
+record and the padding after the last populated column.
+
+The pinned GSAS-II legacy reader zeros some TOF profile 3 coefficients.
+Before calculation the generator restores `sig-0` and the three Lorentzian
+coefficients from the selected bank's `PRCF 1` through `PRCF 3` records.
+GSAS-II computes the Lorentzian contribution as `Z + X*d + Y*d**2`;
+`X` in the simulated HRPD banks is 3.88 and 23.67 µs/Å respectively.
+See the [GSAS profile term order](https://doi.org/10.1107/S0021889808025417),
+[GSAS-II legacy reader](https://github.com/AdvancedPhotonSource/GSAS-II/blob/46b3d7b541d344f9506848c37b35737b1a87ddac/GSASII/GSASIIfiles.py#L311-L322)
+and [GSAS-II TOF width law](https://github.com/AdvancedPhotonSource/GSAS-II/blob/46b3d7b541d344f9506848c37b35737b1a87ddac/GSASII/GSASIIstrMath.py#L3880-L3887).
+
+The manifest records the input and output hashes and the parameters
+used in each simulation. The `.npy` arrays are the simulated `x` and `ycalc`.
 
 From the repository root, regenerate into a separate directory and compare the
 manifest and arrays:

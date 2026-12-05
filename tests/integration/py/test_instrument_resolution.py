@@ -62,14 +62,14 @@ def test_instprm_export_preserves_gsas_instrument_values(tmp_path, oracle):
     )
     tof = instrument['Type'] == 'PNT'
     experiment = _experiment('bank', tof=tof)
-    experiment.load_instrument_file(source, bank=oracle['bank'])
+    experiment.load_instrument_file(str(source), bank=oracle['bank'] if tof else None)
 
     exported = tmp_path / 'instrument.instprm'
-    experiment.save_instrument_file(exported)
+    experiment.save_instrument_file(str(exported))
     reopened = _experiment('reopened', tof=tof)
-    reopened.load_instrument_file(exported)
+    reopened.load_instrument_file(str(exported))
     reexported = tmp_path / 'reopened.instprm'
-    reopened.save_instrument_file(reexported)
+    reopened.save_instrument_file(str(reexported))
 
     for path in (exported, reexported):
         actual = _instrument_values(path)
@@ -109,11 +109,11 @@ UVWXYZ 0.275264 -0.393932 0.216173 0.00317 0.01240 0.00419
         'broad_lorentz_z': 0.00419,
     }
     bank = _experiment('standard', tof=False)
-    bank.load_instrument_file(source)
+    bank.load_instrument_file(str(source))
     exported = tmp_path / 'calibrated.irf'
-    bank.save_instrument_file(exported)
+    bank.save_instrument_file(str(exported))
     reopened = _experiment('reopened', tof=False)
-    reopened.load_instrument_file(exported)
+    reopened.load_instrument_file(str(exported))
     for experiment in (bank, reopened):
         assert experiment.instrument.setup_wavelength.value == pytest.approx(1.2253, rel=1e-7), (
             'FullProf Res=1 must preserve the independent neutron wavelength in angstroms.'
@@ -129,7 +129,7 @@ def test_native_reopen_keeps_the_loaded_instrument_locked_until_unlock(tmp_path)
     project.experiments.clear()
     project.experiments.add(_experiment('bank', tof=False))
     original = project.experiments['bank']
-    original.load_instrument_file(FIXTURES / 'gsas2_hb2a.instprm')
+    original.load_instrument_file(str(FIXTURES / 'gsas2_hb2a.instprm'))
     target = tmp_path / 'native'
     project.save_as(target)
     reopened = edi.Project.load(target)
@@ -182,7 +182,9 @@ def test_instrument_plus_sample_matches_gsas_forward_profile(oracle):
     project.experiments.add(_experiment('bank', tof=tof))
     experiment = project.experiments['bank']
     experiment.linked_structures.create(structure_id=project.structures[0].name, scale=1.0)
-    experiment.load_instrument_file(FIXTURES / oracle['input'], bank=oracle['bank'])
+    experiment.load_instrument_file(
+        str(FIXTURES / oracle['input']), bank=oracle['bank'] if tof else None
+    )
     size, strain = REFERENCE['size_um'], REFERENCE['microstrain_ppm']
     if tof:
         difc = oracle['instrument']['difC']
@@ -338,7 +340,7 @@ def test_native_instrument_round_trip_preserves_every_table_knot(tmp_path, tof):
     cif.write_text(authored.read_text(encoding='utf-8'), encoding='utf-8')
     receiver = _experiment('other_sample', tof=tof)
     receiver.peak.broad_gauss_size.value = 0.375
-    receiver.load_instrument_file(cif)
+    receiver.load_instrument_file(str(cif))
     assert receiver.peak.broad_gauss_size.value == 0.375, (
         'The foreign CIF instrument selector must leave the receiving sample width intact.'
     )

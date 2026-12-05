@@ -20,6 +20,24 @@ def digest(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def restore_hrpd_profile(path: Path, bank: int, instrument: dict) -> None:
+    records = {
+        line[:12].strip(): line[12:].split()
+        for line in path.read_text(encoding='ascii').splitlines()
+        if line.startswith(f'INS {bank:2d}PRCF')
+    }
+    prefix = f'INS {bank:2d}PRCF'
+    if records[prefix][0] != '3':
+        raise ValueError(f'{path.name} bank {bank} must use GSAS TOF profile 3')
+
+    # GSASIIfiles.SetPowderInstParms zeros these legacy profile 3 fields.
+    sig0 = float(records[f'{prefix} 1'][3])
+    gam0, gam1 = map(float, records[f'{prefix} 2'][2:])
+    gam2 = float(records[f'{prefix} 3'][0])
+    for key, value in (('sig-0', sig0), ('Z', gam0), ('X', gam1), ('Y', gam2)):
+        instrument[key][:2] = [value, value]
+
+
 def simulate(
     output: Path, filename: str, bank: int, start: float, stop: float, points: int
 ) -> dict:
@@ -37,6 +55,9 @@ def simulate(
         ibank=bank,
         scale=1000.0,
     )
+    instrument = histogram.data['Instrument Parameters'][0]
+    if filename == 'isishrpd.prm':
+        restore_hrpd_profile(FIXTURES / filename, bank, instrument)
     hap = phase.data['Histograms'][histogram.name]
     hap['Size'][0] = 'isotropic'
     hap['Size'][1] = [0.12, 0.12, 1.0]
@@ -54,7 +75,6 @@ def simulate(
     x_path, y_path = run / 'x.npy', run / 'ycalc.npy'
     np.save(x_path, x, allow_pickle=False)
     np.save(y_path, y, allow_pickle=False)
-    instrument = histogram.data['Instrument Parameters'][0]
     return {
         'input': filename,
         'input_sha256': digest(FIXTURES / filename),
