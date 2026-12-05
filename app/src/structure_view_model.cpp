@@ -1385,7 +1385,13 @@ bool StructureViewModel::modeBased() const { return edi::structure_mode_based(st
 
 QString StructureViewModel::setModeBased(const QString& type, bool modeBased, StructureViewModel* parent) {
     const edi::Structure* reference = parent != nullptr && parent != this ? &parent->structure_ : nullptr;
-    return plain_refusal(editor_.apply(edi::Edit::mode_based(structure_, type.toStdString(), modeBased, reference), true));
+    // Recorded before the edit publishes, so the Mode types table reads the new parent; restored if it is refused.
+    const QString before = mode_parents_.value(type);
+    mode_parents_[type] = modeBased && reference != nullptr ? parent->name() : QString();
+    const QString refusal =
+        plain_refusal(editor_.apply(edi::Edit::mode_based(structure_, type.toStdString(), modeBased, reference), true));
+    if (!refusal.isEmpty()) mode_parents_[type] = before;
+    return refusal;
 }
 
 bool StructureViewModel::hasModes(const QString& type) const {

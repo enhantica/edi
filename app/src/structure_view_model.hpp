@@ -2,6 +2,7 @@
 #ifndef EDI_APP_STRUCTURE_VIEW_MODEL_HPP
 #define EDI_APP_STRUCTURE_VIEW_MODEL_HPP
 
+#include <QHash>
 #include <QObject>
 #include <QString>
 #include <QStringList>
@@ -544,6 +545,8 @@ class StructureViewModel : public QObject {
     Q_INVOKABLE QString setModeBased(const QString& type, bool modeBased, edi_app::StructureViewModel* parent = nullptr);
     // Whether the structure holds modes of `type`.
     Q_INVOKABLE bool hasModes(const QString& type) const;
+    // The structure a Mode-based type was decomposed from in this session, or empty for the parent record.
+    Q_INVOKABLE QString modeParent(const QString& type) const { return mode_parents_.value(type); }
     ScatteringLengthListModel* scatteringLengths() const { return scattering_lengths_; }
     CategoryListModel* categories() const { return categories_; }
     BlockText* text() const { return text_; }
@@ -638,6 +641,7 @@ class StructureViewModel : public QObject {
     DistortionModeListModel* displacive_modes_;
     DistortionModeListModel* occupancy_modes_;
     DistortionModeListModel* strain_modes_;
+    QHash<QString, QString> mode_parents_;
     ScatteringLengthListModel* scattering_lengths_;
     CategoryListModel* categories_;
     BlockText* text_;
