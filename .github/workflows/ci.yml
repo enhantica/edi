@@ -98,6 +98,7 @@ jobs:
       shards_macos: ${{ steps.shards.outputs.macOS }}
       shards_windows: ${{ steps.shards.outputs.Windows }}
       shards_webassembly: ${{ steps.shards.outputs.WebAssembly }}
+      static_shards_macos: ${{ steps.shards.outputs.static_shards_macOS }}
       static_linux: ${{ steps.shards.outputs.static_Linux }}
       static_macos: ${{ steps.shards.outputs.static_macOS }}
       static_windows: ${{ steps.shards.outputs.static_Windows }}
@@ -135,6 +136,7 @@ jobs:
             echo "$platform=$(python3 tools/ci/ci_shard.py matrix "$platform")" >> "$GITHUB_OUTPUT"
             echo "static_$platform=$(python3 tools/ci/ci_shard.py static "$platform")" >> "$GITHUB_OUTPUT"
           done
+          echo "static_shards_macOS=$(python3 tools/ci/ci_shard.py static-matrix macOS)" >> "$GITHUB_OUTPUT"
       - uses: dorny/paths-filter@v3
         id: paths
         with:
@@ -586,11 +588,11 @@ jobs:
       # Some app-group checks inspect the configured Qt and GUI source paths.
       - name: Configure the app group before restoring its executables
         id: app-group-configure
-        if: ${{ !cancelled() && steps.app-artifact.outcome == 'success' && steps.shard.outputs.app_tiers == 'true' }}
+        if: ${{ !cancelled() && steps.app-artifact.outcome == 'success' && steps.shard.outputs.app_python == 'true' }}
         run: pixi run -e app --skip-deps app-configure
       - name: Verify the restored app executable set
         id: apphost
-        if: ${{ !cancelled() && steps.app-artifact.outcome == 'success' && (steps.shard.outputs.app_tiers != 'true' || steps.app-group-configure.outcome == 'success') }}
+        if: ${{ !cancelled() && steps.app-artifact.outcome == 'success' && (steps.shard.outputs.app_python != 'true' || steps.app-group-configure.outcome == 'success') }}
         run: |
           pixi run -e app --skip-deps bash tools/ci/build-crysta.sh
           pixi run -e app --skip-deps python tools/ci/app_test_artifact.py restore --attempt "$APP_ATTEMPT"
@@ -601,7 +603,7 @@ jobs:
         run: *assistant-artifact-witnesses
       # The voice journeys also run inside the app group. Stage both models before either entry point (ADR-0107).
       - name: Fetch the tiny speech model for the voice input tests
-        if: ${{ !cancelled() && steps.apphost.outcome == 'success' && (steps.shard.outputs.voice == 'true' || steps.shard.outputs.assistant == 'true' || steps.shard.outputs.app_tiers == 'true') }}
+        if: ${{ !cancelled() && steps.apphost.outcome == 'success' && (steps.shard.outputs.voice == 'true' || steps.shard.outputs.assistant == 'true' || steps.shard.outputs.app_python == 'true') }}
         run: pixi run --skip-deps voice-models --test
       # The tests need only the build, so each runs even when the step before it failed.
       - name: C++ unit tests
@@ -730,31 +732,31 @@ jobs:
       # log, feedback and browser-geometry probes, plus a documentation capture from the app just built.
       - name: Prepare the onboarding test prerequisites
         id: onboarding
-        if: ${{ steps.shard.outputs.app_tiers == 'true' && (runner.os != 'Windows' && (!cancelled() && (github.event_name == 'push' || github.event_name == 'schedule' || inputs.release == true) && steps.apphost.outcome == 'success')) }}
+        if: ${{ steps.shard.outputs.app_python == 'true' && (runner.os != 'Windows' && (!cancelled() && (github.event_name == 'push' || github.event_name == 'schedule' || inputs.release == true) && steps.apphost.outcome == 'success')) }}
         run: pixi run -e app --skip-deps onboarding-capture
       # The Linux app contract consumes real traces on the runs that execute group-app.
       - name: Prepare the Linux app contract traces
-        if: ${{ steps.shard.outputs.app_tiers == 'true' && (runner.os != 'Windows' && !cancelled() && env.APP_PLATFORM == 'Linux' && github.event_name != 'pull_request' && github.event_name != 'schedule' && steps.onboarding.outcome == 'success') }}
+        if: ${{ steps.shard.outputs.app_python == 'true' && (runner.os != 'Windows' && !cancelled() && env.APP_PLATFORM == 'Linux' && github.event_name != 'pull_request' && github.event_name != 'schedule' && steps.onboarding.outcome == 'success') }}
         run: pixi run -e app --skip-deps app-watchdog --prepare-only
       # ADR-0102 R4: the nightly scenarios run on the owner's full scan archive, the asset 44k.zip of the release
       # large-datasets of enhantica/edi-data (large data stays out of git), checked and cached by the SHA-256 that
       # scan-source.json names.
       - name: Name the nightly scan archive
         id: scan-archive
-        if: ${{ steps.shard.outputs.app_tiers == 'true' && (runner.os != 'Windows' && !cancelled() && env.APP_PLATFORM == 'Linux' && github.event_name == 'schedule' && steps.apphost.outcome == 'success') }}
+        if: ${{ steps.shard.outputs.app_python == 'true' && (runner.os != 'Windows' && !cancelled() && env.APP_PLATFORM == 'Linux' && github.event_name == 'schedule' && steps.apphost.outcome == 'success') }}
         run: |
           sha256="$(python3 -c "import json; print(json.load(open('tests/fixtures/ui_responsiveness/scan-source.json'))['archive_sha256'])")"
           echo "sha256=$sha256" >>"$GITHUB_OUTPUT"
       - name: Restore the nightly scan archive
         id: scan-archive-cache
-        if: ${{ steps.shard.outputs.app_tiers == 'true' && (!cancelled() && steps.scan-archive.outcome == 'success') }}
+        if: ${{ steps.shard.outputs.app_python == 'true' && (!cancelled() && steps.scan-archive.outcome == 'success') }}
         uses: actions/cache/restore@v4
         with:
           path: ${{ runner.temp }}/scan-archive/44k.zip
           key: edi-scan-archive-${{ steps.scan-archive.outputs.sha256 }}
       - name: Fetch the nightly scan archive from edi-data
         id: scan-archive-fetch
-        if: ${{ steps.shard.outputs.app_tiers == 'true' && (!cancelled() && steps.scan-archive.outcome == 'success' && steps.scan-archive-cache.outputs.cache-hit != 'true') }}
+        if: ${{ steps.shard.outputs.app_python == 'true' && (!cancelled() && steps.scan-archive.outcome == 'success' && steps.scan-archive-cache.outputs.cache-hit != 'true') }}
         env:
           ARCHIVE: ${{ runner.temp }}/scan-archive/44k.zip
           SHA256: ${{ steps.scan-archive.outputs.sha256 }}
@@ -769,7 +771,7 @@ jobs:
           fi
           mv "$ARCHIVE.part" "$ARCHIVE"
       - name: Keep the nightly scan archive
-        if: ${{ steps.shard.outputs.app_tiers == 'true' && (!cancelled() && steps.scan-archive-fetch.outcome == 'success') }}
+        if: ${{ steps.shard.outputs.app_python == 'true' && (!cancelled() && steps.scan-archive-fetch.outcome == 'success') }}
         uses: ./.github/actions/store
         with:
           path: ${{ runner.temp }}/scan-archive/44k.zip
@@ -777,15 +779,15 @@ jobs:
       # R1 reports GUI pauses on the nightly schedule and still verifies the injected controls. Without the archive, or
       # with another one, the step ends red before any scenario starts.
       - name: Report the nightly GUI watchdog scenarios
-        if: ${{ steps.shard.outputs.app_tiers == 'true' && (runner.os != 'Windows' && !cancelled() && env.APP_PLATFORM == 'Linux' && github.event_name == 'schedule' && steps.apphost.outcome == 'success') }}
+        if: ${{ steps.shard.outputs.app_python == 'true' && (runner.os != 'Windows' && !cancelled() && env.APP_PLATFORM == 'Linux' && github.event_name == 'schedule' && steps.apphost.outcome == 'success') }}
         env:
           EDI_WATCHDOG_ARCHIVE: ${{ runner.temp }}/scan-archive/44k.zip
         run: pixi run -e app --skip-deps app-watchdog --nightly
       - name: Upload the GUI watchdog's records
-        if: ${{ steps.shard.outputs.app_tiers == 'true' && (runner.os != 'Windows' && !cancelled() && env.APP_PLATFORM == 'Linux' && github.event_name != 'pull_request' && steps.apphost.outcome == 'success') }}
+        if: ${{ steps.shard.outputs.app_python == 'true' && (runner.os != 'Windows' && !cancelled() && env.APP_PLATFORM == 'Linux' && github.event_name != 'pull_request' && steps.apphost.outcome == 'success') }}
         uses: ./.github/actions/store
         with:
-          artifact: app-watchdog-${{ env.APP_PLATFORM }}
+          artifact: app-watchdog-${{ env.APP_PLATFORM }}-${{ steps.shard.outputs.k }}
           withhold: 'true'
           path: |
             build/app/watchdog/runs/*/trace.jsonl
@@ -794,13 +796,16 @@ jobs:
           if-no-files-found: ignore
       # The portrait menu checks render the site theme's icons, which are generated from the icon set.
       - name: Make the site icon templates
-        if: ${{ steps.shard.outputs.app_tiers == 'true' && (runner.os != 'Windows' && (!cancelled() && (github.event_name == 'push' || github.event_name == 'schedule' || inputs.release == true) && steps.onboarding.outcome == 'success')) }}
+        if: ${{ steps.shard.outputs.app_python == 'true' && (runner.os != 'Windows' && (!cancelled() && (github.event_name == 'push' || github.event_name == 'schedule' || inputs.release == true) && steps.onboarding.outcome == 'success')) }}
         run: pixi run -e app --skip-deps icon-templates
-      # About 9 minutes on each platform, so main pushes, the nightly and manual runs only.
+      # Each shard takes its runtime-balanced slice in the locked app environment.
       - name: The app group's Python tests (tests/integration/app)
         timeout-minutes: 147
-        if: ${{ steps.shard.outputs.app_tiers == 'true' && (runner.os != 'Windows' && (!cancelled() && (github.event_name == 'push' || github.event_name == 'schedule' || inputs.release == true) && steps.onboarding.outcome == 'success')) }}
-        run: pixi run --skip-deps group-app
+        if: ${{ steps.shard.outputs.app_python == 'true' && (runner.os != 'Windows' && (!cancelled() && (github.event_name == 'push' || github.event_name == 'schedule' || inputs.release == true) && steps.onboarding.outcome == 'success')) }}
+        run: |
+          python3 tools/ci/ci_shard.py app-durations "$APP_PLATFORM" > build/test-durations-app.json
+          pixi run --skip-deps group-app --splits "${SHARD#*/}" --group "${SHARD%%/*}" \
+            --splitting-algorithm least_duration --durations-path build/test-durations-app.json
         env:
           # Name every test over a second, so a slow one shows in the log.
           PYTEST_ADDOPTS: --durations=0 --durations-min=1
@@ -1116,7 +1121,7 @@ jobs:
         if: ${{ !cancelled() && env.APP_PLATFORM != 'Windows' && (github.event_name == 'push' || github.event_name == 'schedule' || inputs.release == true) }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: python3 tools/ci/run_report.py --platform "$APP_PLATFORM" --ran 'The app group'"'"'s Python tests (tests/integration/app)' --app
+        run: python3 tools/ci/run_report.py --platform "$APP_PLATFORM" --ran 'The app group'"'"'s Python tests (tests/integration/app)' --app --all-test-shards
       - name: Every job's and step's result on this platform
         if: ${{ !cancelled() }}
         env:
@@ -1186,7 +1191,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: ${{ fromJSON(needs.changes.outputs.shards_macos) }}
+        shard: ${{ fromJSON(needs.changes.outputs.static_shards_macos) }}
     runs-on: *macos
     defaults:
       run:
@@ -2360,10 +2365,9 @@ jobs:
         run: >-
           pixi run --skip-deps wasm-check "$RUNNER_TEMP/edi-webapp-checks/first-click" tests/system/manual/e04_t11_browser.mjs
           --project-open-click-only
-      # The multithread kit's parallel fit: all three routes timed against each other (the speed ratio is in the log)
-      # and crysta's executed-body witness built from the same crysta source with the same options. It takes about
-      # 20 minutes, so it runs on main pushes, the nightly run and dispatch, not on pull requests.
+      # Time the multithread kit's parallel fit and run the witnesses against the same crysta source and options.
       - name: Check the parallel engine in the browser
+        timeout-minutes: 20
         if: ${{ !cancelled() && steps.site.outcome == 'success' && (github.event_name == 'push' || github.event_name == 'schedule' || inputs.release == true) }}
         run: pixi run --skip-deps wasm-parallel-check "$RUNNER_TEMP/edi-webapp-checks/parallel"
       - name: Upload the browser checks' screenshots and logs

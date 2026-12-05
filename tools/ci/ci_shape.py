@@ -44,9 +44,13 @@ def handoff(spec: dict, platform: str) -> list[str]:
         found.append(f'{platform}: a test shard does not verify its build artifact')
     app_group = ['pixi', 'run', '--skip-deps', 'group-app']
     if platform in {'Linux', 'macOS'} and not any(
-        step.get('run', '').split() == app_group for step in steps
+        line.split()[: len(app_group)] == app_group and '--splits' in line.split()
+        for step in steps
+        for line in step.get('run', '').splitlines()
     ):
-        found.append(f'{platform}: the test shard must run the app group on the retained build')
+        found.append(
+            f'{platform}: the test shard must run an app group slice on the retained build'
+        )
     return found
 
 
@@ -118,7 +122,12 @@ def problems(workflow: dict, table: dict) -> list[str]:  # noqa: PLR0915
         if test in jobs:
             found += handoff(jobs[test], platform)
         keys = [build, test, static]
-        job(static, f'static · {platform}', {'changes'}, shards)
+        static_shards = shards
+        if platform in table.get('static_shards', {}):
+            static_shards = f'static_shards_{p}'
+            if static_shards not in outputs:
+                found.append(f'the changes job has no output {static_shards}')
+        job(static, f'static · {platform}', {'changes'}, static_shards)
         bounded(static)
         if p != 'webassembly':
             moc = f'moc-{p}'
