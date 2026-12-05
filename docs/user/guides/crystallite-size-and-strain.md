@@ -15,6 +15,11 @@ any other width. Older projects still open with the same widths: terms kept with
 linked phase, terms set beside the model None read as Isotropic, and the earlier one-microstrain strain model becomes
 the same two strain terms.
 
+On constant wavelength the Thompson-Cox-Hastings X and Y were the instrument's Lorentzian X tan θ and Y / cos θ, which
+are exactly the Lorentzian strain and size terms. An older project's X and Y therefore open as each linked phase's
+Lorentzian strain and size, with their free flags, and the pattern and fit stay the same. They stay with the peak
+profile only when a phase already sets that term or has an anisotropic model of that kind.
+
 On constant wavelength, a Gaussian term needs a profile with a Gaussian part, and a Lorentzian term one with a
 Lorentzian part. A non-zero or free term the chosen profile cannot carry is refused with the reason.
 
@@ -48,11 +53,11 @@ sets it from the shape itself.
 
 ## In the app
 
-On the Experiment page the **Peak profile · Sample** group follows **Peak profile**. With several linked phases a phase
-selector at the top picks the one shown. Under it the **Size model** and **Strain model** selectors sit side by side,
-and the **Shape** selector appears below them when the size model is **Crystallite shape**. Then come the phase's
-numbers in the same grid as Peak profile: the Isotropic terms, a shape's lengths and the angles its Laue class has, or
-an anisotropic model's mixing, then the size and strain coefficients by label. A new shape starts from three unequal
+On the Experiment page the **Peak profile · Sample** group follows **Peak profile · Instrument**. With several linked phases a phase
+selector at the top picks the one shown. Under it the **Size model**, **Strain model** and **Shape** selectors share one
+row, the shape's place left empty unless the size model is **Crystallite shape**. Then come the phase's numbers, six
+to a row: the Isotropic terms, a shape's lengths and the angles its Laue class has, or an anisotropic model's mixing,
+then the size and strain coefficients by label, so the six Stephens terms fill one row. A new shape starts from three unequal
 lengths, so each length the class keeps has its own effect. Choosing another model while an Isotropic term is
 non-zero or free is refused until it is 0 and fixed, so no term is dropped unseen.
 

@@ -750,9 +750,12 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                 steps_.push_back({name + "2-background", {"expand:group.background"}});
                 steps_.push_back({name + "3-peak", {"expand:group.peak"}});
                 steps_.push_back({name + "4-sample", {"expand:group.sample_broadening"}});
-                steps_.push_back({name + "5-shape", {"sample_broadening.size_model", "choose:Crystallite shape"}});
+                // The pointer leaves the selector, so its tooltip covers no field.
+                steps_.push_back({name + "5-shape", {"sample_broadening.size_model", "choose:Crystallite shape",
+                                                     "hover:group.sample_broadening"}});
                 steps_.push_back({name + "6-isotropic", {"sample_broadening.size_model", "choose:Isotropic",
-                                                         "sample_broadening.strain_model", "choose:Isotropic"}});
+                                                         "sample_broadening.strain_model", "choose:Isotropic",
+                                                         "hover:group.sample_broadening"}});
                 steps_.push_back({name + "7-reflections", {info, "expand:group.refln"}});
                 steps_.push_back({name + "8-settings", {settings, "expand:group.reflectionColumns"}});
                 steps_.push_back({name + "9-analysis-settings", {analysis, settings, "expand:group.shownParameters"}});

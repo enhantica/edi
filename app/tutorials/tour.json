@@ -144,7 +144,7 @@
         },
         {
           "title": "Main tab",
-          "text": "Main holds Experiments, Instrument, Excluded regions, Background, Linked structures and Peak profile. **Load** in **Experiments** adds an experiment, or its measured data, from a file, a folder or the web (lesson 3.1). **Profile** in **Peak profile** sets the peak shape: Gaussian, pseudo-Voigt or Thompson-Cox-Hastings for constant wavelength, Jorgensen, Jorgensen-Von Dreele or pseudo-Voigt for time of flight (lessons 3.6 and 3.8).",
+          "text": "Main holds Experiments, Instrument, Excluded regions, Background, Linked structures and Peak profile · Instrument. **Load** in **Experiments** adds an experiment, or its measured data, from a file, a folder or the web (lesson 3.1). **Profile** in **Peak profile · Instrument** sets the peak shape: Gaussian, pseudo-Voigt or Thompson-Cox-Hastings for constant wavelength, Jorgensen, Jorgensen-Von Dreele or pseudo-Voigt for time of flight (lessons 3.6 and 3.8).",
           "page": "experiment",
           "target": "sideBar.tab.basic",
           "open": true

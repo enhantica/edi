@@ -148,7 +148,7 @@ LABELS.update({
         'Instrument',
         'Inspect the measurement conditions and calibration parameters.',
     ),
-    'group.peak': ('Peak profile', 'Choose the peak shape and edit its profile parameters.'),
+    'group.peak': ('Peak profile · Instrument', 'Choose the peak shape and edit its profile parameters.'),
     'group.data': ('Measured data', 'Inspect the measured range, intensities and uncertainties.'),
     'group.absorption': (
         'Absorption',

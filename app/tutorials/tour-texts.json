@@ -160,8 +160,8 @@
     "text": "The instrument, such as the wavelength and the zero shift."
   },
   "experiment|group.peak": {
-    "title": "Peak profile",
-    "text": "The peak profile: how the shape and width of the peaks change across the pattern."
+    "title": "Peak profile · Instrument",
+    "text": "The instrument's part of the peak profile: how the shape and width of the peaks change across the pattern."
   },
   "experiment|group.excluded_region": {
     "title": "Excluded regions",
@@ -413,7 +413,7 @@
   },
   "experiment|sideBar.tab.basic#more": {
     "title": "",
-    "text": "**Load** in **Experiments** adds an experiment, or its measured data, from a file, a folder or the web (lesson 3.1). **Profile** in **Peak profile** sets the peak shape: Gaussian, pseudo-Voigt or Thompson-Cox-Hastings for constant wavelength, Jorgensen, Jorgensen-Von Dreele or pseudo-Voigt for time of flight (lessons 3.6 and 3.8)."
+    "text": "**Load** in **Experiments** adds an experiment, or its measured data, from a file, a folder or the web (lesson 3.1). **Profile** in **Peak profile · Instrument** sets the peak shape: Gaussian, pseudo-Voigt or Thompson-Cox-Hastings for constant wavelength, Jorgensen, Jorgensen-Von Dreele or pseudo-Voigt for time of flight (lessons 3.6 and 3.8)."
   },
   "experiment|sideBar.tab.extras#more": {
     "title": "",

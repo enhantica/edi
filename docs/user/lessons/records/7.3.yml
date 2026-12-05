@@ -687,10 +687,12 @@ steps:
         ('U', e.peak.broad_gauss_u, f.peak.broad_gauss_u, 0.003),
         ('V', e.peak.broad_gauss_v, f.peak.broad_gauss_v, 0.007),
         ('W', e.peak.broad_gauss_w, f.peak.broad_gauss_w, 0.003),
-        ('X', e.peak.broad_lorentz_x, f.peak.broad_lorentz_x, 0),
-        ('Y', e.peak.broad_lorentz_y, f.peak.broad_lorentz_y, 0.002),
     ):
         near(f'peak {name}', actual.value, expected.value, tolerance)
+    # TCH X and Y open as the phase's Lorentzian strain and size
+    mine, theirs = e.sample_broadening['lbco'], f.sample_broadening['lbco']
+    near('Lorentzian strain', mine.broad_lorentz_strain.value, theirs.broad_lorentz_strain.value, 0)
+    near('Lorentzian size', mine.broad_lorentz_size.value, theirs.broad_lorentz_size.value, 0.002)
     check('linked structures and whether they are enabled',
           [(link.structure_id, link.enabled) for link in e.linked_structures]
           == [(link.structure_id, link.enabled) for link in f.linked_structures])
@@ -885,8 +887,22 @@ steps:
     near 'peak U' experiments/hrpt.edi _peak.broad_gauss_u 0.003
     near 'peak V' experiments/hrpt.edi _peak.broad_gauss_v 0.007
     near 'peak W' experiments/hrpt.edi _peak.broad_gauss_w 0.003
-    near 'peak X' experiments/hrpt.edi _peak.broad_lorentz_x 0
-    near 'peak Y' experiments/hrpt.edi _peak.broad_lorentz_y 0.002
+    # the Lorentzian strain and size: X and Y, or the phase's terms once edi has saved the file
+    lorentz() {
+      awk -v x="$2" -v t="$3" '
+        /^loop_/ {n = 0; loop = 1; next}
+        loop && /^_/ {col[++n] = $1; next}
+        loop && !NF {loop = 0; next}
+        $1 == "_peak.broad_lorentz_" x {v = $2; sub(/\(.*/, "", v); sum += v}
+        loop && n && col[1] ~ /^_sample_broadening\./ {
+          for (i = 1; i <= n; i++) if (col[i] == "_sample_broadening.broad_lorentz_" t) {v = $i; sub(/\(.*/, "", v); sum += v}
+        }
+        END {print "value", sum + 0}' "$1/experiments/hrpt.edi"
+    }
+    lorentz_strain() { lorentz "$1" x strain; }
+    lorentz_size() { lorentz "$1" y size; }
+    near_rows 'Lorentzian strain' lorentz_strain 0
+    near_rows 'Lorentzian size' lorentz_size 0.002
     # the scale of the linked structure, and the background: its positions exactly, each intensity within 1
     scale() { awk '/^_linked_structure\./ {on = 1; next} !NF {on = 0} on {sub(/\(.*/, "", $2); print $1, $2}' "$1/experiments/hrpt.edi"; }
     near_rows 'scale' scale 0.05

@@ -320,8 +320,8 @@ steps:
     by the number of points minus the number of free parameters, so it changes when the free set changes, before the fit moves
     anything.'
 - id: step-08
-  action: Free the peak widths U, V, W and Y.
-  explain: Y is the Lorentzian size broadening; keep it fixed when the pattern shows no Lorentzian tails or the fit becomes
+  action: Free the peak widths U, V, W and the Lorentzian size.
+  explain: Size L is the phase's Lorentzian size broadening; keep it fixed when the pattern shows no Lorentzian tails or the fit becomes
     unstable.
   interfaces:
   - app
@@ -333,23 +333,23 @@ steps:
   - fill:parameters.nameFilter=broad_gauss_
   - parameters.freeHeader
   - parameters.freeHeader.free
-  - fill:parameters.nameFilter=broad_lorentz_y
+  - fill:parameters.nameFilter=broad_lorentz_size
   - parameters.freeHeader
   - parameters.freeHeader.free
   - parameters.clearFilters
   python: "for parameter in (\n    experiment.peak.broad_gauss_u,\n    experiment.peak.broad_gauss_v,\n    experiment.peak.broad_gauss_w,\n\
-    \    experiment.peak.broad_lorentz_y,\n):\n    parameter.free = True"
+    \    experiment.sample_broadening['lbco'].broad_lorentz_size,\n):\n    parameter.free = True"
   cli: '# Free the peak widths U, V, W and Y
 
     perl -pi -e ''s/^_peak\.broad_(gauss_[uvw]|lorentz_y) \S+$/$&()/'' lbco/experiments/hrpt.edi
 
     grep ''^_peak.broad'' lbco/experiments/hrpt.edi'
   callouts:
-  - title: Show the Peak profile parameters
-    text: Choose **Peak profile** as the category filter above the **Parameters** table.
+  - title: Show the Peak profile · Instrument parameters
+    text: Choose **Peak profile · Instrument** as the category filter above the **Parameters** table.
     page: analysis
     target: parameters.category
-    check: pick:parameters.category=Peak profile
+    check: pick:parameters.category=Peak profile · Instrument
     tab: basic
   - title: Free U
     text: Tick **Free** for **U**. U, V and W set the width of the bell-shaped (Gaussian) part of each peak and how it changes
@@ -370,12 +370,18 @@ steps:
     target: parameters.free@experiment.peak.broad_gauss_w
     check: tick:experiment.peak.broad_gauss_w
     tab: basic
-  - title: Free Y
-    text: Tick **Free** for **Y**. Y widens the long-tailed (Lorentzian) part of the peaks, the broadening that small crystallites
-      give; keep it fixed when the pattern shows no such tails or the fit becomes unstable.
+  - title: Show the Peak profile · Sample parameters
+    text: Choose **Peak profile · Sample** as the category filter above the **Parameters** table.
     page: analysis
-    target: parameters.free@experiment.peak.broad_lorentz_y
-    check: tick:experiment.peak.broad_lorentz_y
+    target: parameters.category
+    check: pick:parameters.category=Peak profile · Sample
+    tab: basic
+  - title: Free Size L
+    text: Tick **Free** for **Size L**. It widens the long-tailed (Lorentzian) part of the peaks, the broadening that small
+      crystallites give; keep it fixed when the pattern shows no such tails or the fit becomes unstable.
+    page: analysis
+    target: parameters.free@experiment.sample_broadening.lbco.broad_lorentz_size
+    check: tick:experiment.sample_broadening.lbco.broad_lorentz_size
     tab: basic
 - id: step-09
   action: Fit the peak-width stage.
@@ -398,7 +404,7 @@ steps:
   - title: Read the peak-width result
     expectChi2: 2.86
     text: 'In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.86. It was
-      2.95: the peak widths U, V, W and Y improve the peak shapes, a smaller gain.'
+      2.95: the peak widths U, V, W and Size L improve the peak shapes, a smaller gain.'
     page: analysis
     target: fit.results.list
   - title: Close the fit results
