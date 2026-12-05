@@ -22,6 +22,7 @@
 
 namespace edi {
 namespace {
+using gpx::refuse;
 using gpx::require;
 using json::Value;
 namespace fs = std::filesystem;
