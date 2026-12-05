@@ -6559,7 +6559,7 @@
     "decay_beta_0": {
      "need": {
       "by": "deviation",
-      "ref": "D104",
+      "ref": "D106",
       "verdict": "keep"
      },
      "reason": "C",
@@ -6577,7 +6577,7 @@
     "rise_alpha_0": {
      "need": {
       "by": "deviation",
-      "ref": "D104",
+      "ref": "D106",
       "verdict": "keep"
      },
      "reason": "C",
@@ -6586,7 +6586,7 @@
     "rise_alpha_1": {
      "need": {
       "by": "deviation",
-      "ref": "D104",
+      "ref": "D106",
       "verdict": "keep"
      },
      "reason": "C",
@@ -6604,7 +6604,7 @@
     "storage_kappa": {
      "need": {
       "by": "deviation",
-      "ref": "D104",
+      "ref": "D106",
       "verdict": "keep"
      },
      "reason": "C",
@@ -8024,7 +8024,7 @@
    "TofIkedaCarpenter": {
     "need": {
      "by": "deviation",
-     "ref": "D104",
+     "ref": "D106",
      "verdict": "keep"
     },
     "reason": "C",
