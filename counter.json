@@ -129,12 +129,18 @@
    "started": "2026-12-05T16:41:00Z"
   }
  ],
- "blocked": true,
+ "blocked": false,
  "cleared": [
   {
    "reason": "ISODISTORT's 'puts the k point at R not E. Try again.' page refused one input; it was not a block from the service",
    "record": "relay decision-records 2026-12-05 'clear the false block flag and resume the capture day' (63fc4825e)",
    "utc": "2026-12-05T14:46:03Z",
+   "was": "blocked"
+  },
+  {
+   "reason": "ISODISTORT's 'Lattice parameters are not consistent with symmetry operators. Try again.' page on the Method 4 form refused one input (crysta's exported cell, gamma 89.9999999942, since fixed); it was not a block from the service",
+   "record": "relay decision-records 2026-12-05 'ask ISODISTORT the 34 re-asks now' (7999b6ff8) and 'the ISODISTORT request budget doubled' (654c91d5b)",
+   "utc": "2026-12-05T19:16:26Z",
    "was": "blocked"
   }
  ],
