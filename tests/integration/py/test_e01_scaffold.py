@@ -221,17 +221,17 @@ def test_ci_routes_surfaces_and_uses_strict_self_hosted_jobs() -> None:
             states={'changes': 'success', 'core': 'success'},
             **ci_route(jobs, event, base),
         )
-        == (not public or event != 'pull_request')
+        == (not public or (base != 'dev' and event != 'schedule'))
         for event, base in CI_ROUTES
-    ), 'WebAssembly runs on push, nightly and dispatch; unchanged public PRs skip'
+    ), 'WebAssembly runs on full events and stays outside ordinary PRs'
     if public:
-        assert active(
+        assert not active(
             jobs[browser_build],
-            'pull_request',
+            'push',
             wasm_build=True,
             states={'changes': 'success'},
-            **ci_route(jobs, 'pull_request', 'dev'),
-        ), 'Changed browser inputs still run on a trusted task PR'
+            **ci_route(jobs, 'push', ref='refs/heads/dev'),
+        ), 'Changed browser inputs leave dev pushes on the fast Linux route'
 
     assert 'wasm-build' in job_body(browser_build) and 'wasm-check' in job_body(
         'test-webassembly' if browser_build == 'build-webassembly' else browser_build

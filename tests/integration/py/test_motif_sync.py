@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.fixtures.e09_t75_workflow import active, expression_value, load_workflow
+from tests.fixtures.e09_t75_workflow import active, ci_route, expression_value, load_workflow
 
 ROOT = Path(__file__).resolve().parents[3]
 ORACLE = json.loads((ROOT / 'tests/fixtures/icon_set/reference.json').read_text(encoding='utf-8'))
@@ -163,11 +163,16 @@ def motif_env(workflow, job, step, event, context, outputs=None):
     }
 
 
-def workflow_routes(event, repository, fork):
+def workflow_routes(event, repository, fork, *, full=True):
     workflow = load_workflow(ROOT / '.github/workflows/ci.yml')
     lint = workflow['jobs']['lint']
     online = workflow['jobs']['motif-check']
-    context = {'repository': repository, 'fork': fork}
+    context = ci_route(
+        workflow['jobs'],
+        event,
+        ('main' if full else 'dev') if event == 'pull_request' else '',
+        ref=('refs/heads/main' if full else 'refs/heads/dev') if event == 'push' else None,
+    ) | {'repository': repository, 'fork': fork}
     mint_action = 'actions/create-github-app-token@'
     tokens = [
         step
@@ -211,18 +216,20 @@ def workflow_routes(event, repository, fork):
 
 
 @pytest.mark.parametrize(
-    ('event', 'repository', 'fork', 'has_token'),
+    ('event', 'repository', 'fork', 'has_token', 'full'),
     [
-        ('pull_request', 'enhantica/edi', False, True),
-        ('push', 'enhantica/edi', False, True),
-        ('workflow_dispatch', 'enhantica/edi', False, True),
-        ('pull_request', 'enhantica/edi', True, False),
-        ('push', 'contributor/edi', False, False),
-        ('workflow_dispatch', 'contributor/edi', False, False),
+        ('pull_request', 'enhantica/edi', False, True, True),
+        ('push', 'enhantica/edi', False, True, True),
+        ('workflow_dispatch', 'enhantica/edi', False, True, True),
+        ('pull_request', 'enhantica/edi', True, False, True),
+        ('push', 'contributor/edi', False, False, True),
+        ('workflow_dispatch', 'contributor/edi', False, False, True),
+        ('pull_request', 'enhantica/edi', False, False, False),
+        ('push', 'enhantica/edi', False, False, False),
     ],
 )
-def test_motif_lint_workflow_respects_token_boundary(event, repository, fork, has_token):
-    mints_token, offline_env, online_env = workflow_routes(event, repository, fork)
+def test_motif_lint_workflow_respects_token_boundary(event, repository, fork, has_token, full):
+    mints_token, offline_env, online_env = workflow_routes(event, repository, fork, full=full)
     assert mints_token == has_token, 'Only trusted upstream events may mint a Motif token'
     assert not offline_env['MOTIF_TOKEN'] and offline_env['MOTIF_OFFLINE'], (
         'Lint must remain tokenless and offline for every route'
