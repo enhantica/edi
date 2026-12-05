@@ -1,6 +1,6 @@
 {
   "program": "edi",
-  "crysta_sdk": "crysta 5e0d77d3a6e7f1b23edf5fa19b88beef9cc9b64c",
+  "crysta_sdk": "crysta 0c9ec4ed053d279ba1dc62042a5dd1fd510eb817",
   "banks": [
     "sepd"
   ],
