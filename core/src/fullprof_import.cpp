@@ -1278,6 +1278,23 @@ void correct(ExperimentBase& experiment, Refinement& refine, OptionalParameter& 
     refine.set(field, coded);
 }
 
+// A five-term row with its codes, in either of FullProf's spellings: value-code pairs on one line, or the values on
+// one line and the codes on the next.
+CodedRow crossover_row(const PCR& pcr, std::size_t header, std::size_t end) {
+    const auto first = pcr.next(header + 1, end);
+    const auto fields = words(pcr.lines[first].text);
+    if (fields.size() >= 10) {
+        const Row row = pcr.row(first, 10);
+        CodedRow out;
+        for (std::size_t i = 0; i < 5; ++i) {
+            out.values.push_back(row[2 * i]);
+            out.codes.push_back(pcr.refinement_enabled ? row[2 * i + 1] : 0.);
+        }
+        return out;
+    }
+    return pair_after(pcr, header, end, 5);
+}
+
 void configure_pattern(const PCR& pcr, Pattern& pattern, Refinement& refine,
                        std::size_t setup, std::size_t range, std::size_t calibration, std::size_t end,
                        bool combined_range) {
@@ -1332,12 +1349,40 @@ void configure_pattern(const PCR& pcr, Pattern& pattern, Refinement& refine,
             pcr.fail("Unexpected FullProf TOF calibration columns", calibration);
         }
         const Coded reciprocal{zero.size() == 9 ? zero[6] : 0., zero.size() == 9 ? zero[7] : 0.};
+        if (pattern.profile == 10) {
+            // FullProf's Npr 10 (TOF manual Panels 9-10): Zero and Dtt1 are the epithermal line, LINE 16 the thermal
+            // line and the crossover. Dtt2 and Dtt_1overD have no place in that law.
+            // Its line has seven fields (FullProf's `gabriela.pcr`): a ninth would put the bank angle elsewhere.
+            if (zero.size() != 7) pcr.fail("FullProf Npr 10's calibration line is Zero, Dtt1, Dtt2 and 2ThetaBank", calibration);
+            if (zero[4] != 0. || zero[5] != 0.) pcr.fail("FullProf Npr 10 takes no Dtt2", calibration);
+            const auto cross = crossover_row(pcr, pcr.require("zerot", calibration + 1, end), end);
+            instrument.calib_d_to_tof_law = "crossover";
+            refine.set(instrument.calib_d_to_tof_thermal_offset, spec::instrument_calib_d_to_tof_thermal_offset,
+                       cross.at(0));
+            if (pattern.resolution_bank() != nullptr) {
+                correct(exp, refine, instrument.correction_calib_d_to_tof_thermal_linear, cross.at(1));
+                correct(exp, refine, instrument.correction_calib_d_to_tof_thermal_reciprocal, cross.at(2));
+                correct(exp, refine, instrument.correction_calib_crossover_position, cross.at(3));
+                correct(exp, refine, instrument.correction_calib_crossover_width, cross.at(4));
+            } else {
+                refine.set(instrument.calib_d_to_tof_thermal_linear, spec::instrument_calib_d_to_tof_thermal_linear,
+                           cross.at(1));
+                refine.set(instrument.calib_d_to_tof_thermal_reciprocal,
+                           spec::instrument_calib_d_to_tof_thermal_reciprocal, cross.at(2));
+                refine.set(instrument.calib_crossover_position, spec::instrument_calib_crossover_position, cross.at(3));
+                refine.set(instrument.calib_crossover_width, spec::instrument_calib_crossover_width, cross.at(4));
+            }
+        }
         if (const InstrumentBank* file = pattern.resolution_bank()) {
             // FullProf adds the pcr's calibration to the file's. The zero is never the instrument's, so the two zeros
             // add; the file's Dtt1 and Dtt2 stay locked and the pcr's are the correction (ADR-0129).
             refine.set(instrument.calib_d_to_tof_offset,
                        {zero[0] + file->experiment.instrument.calib_d_to_tof_offset.value.get(), zero[1]});
-            correct(exp, refine, instrument.correction_calib_d_to_tof_linear, {zero[2], zero[3]});
+            // FullProf 8.50 ignores a Res=6 file's epithermal Dtt1 (measured with fp2k), so Npr 10's pcr Dtt1 is the
+            // whole value and the correction is what it adds to the file's.
+            const double file_linear = file->experiment.instrument.calib_d_to_tof_linear.value.get();
+            correct(exp, refine, instrument.correction_calib_d_to_tof_linear,
+                    {pattern.profile == 10 ? zero[2] - file_linear : zero[2], zero[3]});
             correct(exp, refine, instrument.correction_calib_d_to_tof_quadratic, {zero[4], zero[5]});
             if (reciprocal.value != 0. || reciprocal.code != 0.) {
                 pcr.fail("FullProf Dtt_1overD beside a resolution file has no correction in EDI", calibration);
@@ -1576,12 +1621,14 @@ void cw_profile(const PCR& pcr, Pattern& pattern, Refinement& refine, const Code
 }
 
 void tof_profile(const PCR& pcr, Pattern& pattern, Refinement& refine, const CodedRow& sigma,
-                 const CodedRow& gamma, const CodedRow& shape, const CodedRow& absorption) {
+                 const CodedRow& gamma, const CodedRow& shape, const CodedRow& thermal, const CodedRow& absorption) {
     auto& exp = *pattern.model;
     std::string profile;
     switch (pattern.profile) {
         case 7: profile = "tof-pseudo-voigt"; break;
         case 9: profile = "tof-jorgensen-von-dreele"; break;
+        // Npr 10 is the same profile with the thermal/epithermal crossover law (FullProf TOF manual, Panels 9-10).
+        case 10: profile = "tof-jorgensen-von-dreele"; break;
         default: pcr.fail("Unsupported FullProf TOF profile Npr=" + std::to_string(pattern.profile));
     }
     select_peak_profile(exp, profile);
@@ -1618,7 +1665,27 @@ void tof_profile(const PCR& pcr, Pattern& pattern, Refinement& refine, const Cod
     instrument_term(peak.correction_broad_lorentz_gamma_0, peak.broad_lorentz_gamma_0, gamma.at(2));
     refine.set(peak.broad_lorentz_strain, gamma1[1]);
     refine.set(peak.broad_lorentz_size, gamma2[1]);
-    if (pattern.profile != 7) {
+    if (pattern.profile == 10) {
+        // Times, reciprocal to Npr 9's rates: the crossover items, never the rate items (ADR-0129).
+        const auto rate = [&](OptionalParameter& correction, OptionalParameter& own, const ParameterSpec& spec,
+                              const Coded& coded) {
+            if (file != nullptr) {
+                correct(exp, refine, correction, coded);
+            } else {
+                refine.set(own, spec, coded);
+            }
+        };
+        rate(peak.correction_rise_epithermal_0, peak.rise_epithermal_0, spec::peak_rise_epithermal_0, shape.at(2));
+        rate(peak.correction_decay_epithermal_0, peak.decay_epithermal_0, spec::peak_decay_epithermal_0, shape.at(3));
+        rate(peak.correction_rise_epithermal_1, peak.rise_epithermal_1, spec::peak_rise_epithermal_1, shape.at(4));
+        rate(peak.correction_decay_epithermal_1, peak.decay_epithermal_1, spec::peak_decay_epithermal_1, shape.at(5));
+        rate(peak.correction_rise_thermal_0, peak.rise_thermal_0, spec::peak_rise_thermal_0, thermal.at(0));
+        rate(peak.correction_decay_thermal_0, peak.decay_thermal_0, spec::peak_decay_thermal_0, thermal.at(1));
+        rate(peak.correction_rise_thermal_1, peak.rise_thermal_1, spec::peak_rise_thermal_1, thermal.at(2));
+        rate(peak.correction_decay_thermal_1, peak.decay_thermal_1, spec::peak_decay_thermal_1, thermal.at(3));
+        pcr.zero(shape.values, 6, shape.values.size(), "TOF wavelength-dependent shape terms");
+        pcr.zero(shape.codes, 6, shape.codes.size(), "TOF wavelength-dependent shape code");
+    } else if (pattern.profile != 7) {
         instrument_term(peak.correction_rise_alpha_0, peak.rise_alpha_0, shape.at(2));
         instrument_term(peak.correction_decay_beta_0, peak.decay_beta_0, shape.at(3));
         instrument_term(peak.correction_rise_alpha_1, peak.rise_alpha_1, shape.at(4));
@@ -2515,7 +2582,15 @@ void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& pat
             const auto gamma = pair_after(pcr, pcr.require("gamma-2 ", begin, limit), limit, 5);
             auto signature = profile_signature(sigma, shape, gamma);
             const auto shape_start = pcr.require("pref1 ", begin, limit);
-            const auto shape_codes = pcr.next(pcr.next(shape_start + 1, limit) + 1, limit);
+            auto shape_codes = pcr.next(pcr.next(shape_start + 1, limit) + 1, limit);
+            CodedRow thermal;
+            if (pattern.profile == 10) {
+                const auto thermal_start = pcr.require("alph0t", shape_codes + 1, limit);
+                thermal = pair_after(pcr, thermal_start, limit, 4);
+                shape_codes = pcr.next(pcr.next(thermal_start + 1, limit) + 1, limit);
+                signature.push_back(thermal.values);
+                signature.push_back(thermal.codes);
+            }
             const auto last = pcr.lines.begin() + static_cast<std::ptrdiff_t>(limit);
             const auto absorption_line = std::find_if(
                 pcr.lines.begin() + static_cast<std::ptrdiff_t>(shape_codes + 1), last,
@@ -2534,7 +2609,7 @@ void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& pat
             }
             signature.push_back(absorption.values.empty() ? Row(4, 0.) : absorption.values);
             if (pattern.profile_rows.empty()) {
-                tof_profile(pcr, pattern, refine, sigma, gamma, shape, absorption);
+                tof_profile(pcr, pattern, refine, sigma, gamma, shape, thermal, absorption);
                 pattern.profile_rows = std::move(signature);
             } else if (pattern.profile_rows != signature) {
                 pcr.fail("EDI requires a common profile for the phases in a powder pattern", begin);
@@ -2937,8 +3012,9 @@ std::vector<Pattern> patterns_from_header(const PCR& pcr, const std::vector<std:
         const auto header = pcr.require("resolution file", resolution_row + 1, output_header);
         resolution_row = pcr.next(header + 1, output_header);
         const int res = pattern.resolution_format;
-        // Res=6 is FullProf's crossover, read with its own pcr profile (Npr 10), which EDI does not import.
-        if (pattern.tof() ? pattern.profile == 9 && res == 5 : pattern.profile == 7 && res >= 1 && res <= 4) {
+        // Res=6 is FullProf's crossover, read with its own pcr profile (Npr 10).
+        if (pattern.tof() ? (pattern.profile == 9 && res == 5) || (pattern.profile == 10 && res == 6)
+                          : pattern.profile == 7 && res >= 1 && res <= 4) {
             pattern.resolution = read_irf(resolution_path(pcr, resolution_row).string(), res);
             if (pattern.resolution->banks.size() != 1) {
                 pcr.fail("The FullProf resolution file " + pattern.resolution->name + " holds " +

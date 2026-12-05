@@ -270,7 +270,8 @@ Bank bank_for(const BraggPdExperiment& experiment, std::size_t index) {
         if (peak == "tof-pseudo-voigt") {
             npr = 7;
         } else if (peak == "tof-jorgensen" || peak == "tof-jorgensen-von-dreele") {
-            npr = 9;
+            // The crossover law is FullProf's Npr 10 (TOF manual, Panels 9-10).
+            npr = experiment.instrument.calib_d_to_tof_law == "crossover" ? 10 : 9;
         } else {
             unsupported(prefix + "peak profile " + peak);
         }
@@ -318,6 +319,11 @@ Bank bank_for(const BraggPdExperiment& experiment, std::size_t index) {
     } else {
         unsupported(prefix + "background basis or Chebyshev interval");
     }
+    if (bank.nba == 0 && bank.origin == 0.) {
+        // A line-segment background of fewer than two points is written as a constant: any origin gives it, and
+        // a Bkpos of 0 does not read back (a polynomial needs a non-zero origin).
+        bank.origin = 0.5 * (x.front() + x.back());
+    }
 
     const auto& instrument = experiment.instrument;
     if (xray && value(instrument.setup_polarization_coefficient) != 0.) {
@@ -340,10 +346,10 @@ Bank bank_for(const BraggPdExperiment& experiment, std::size_t index) {
     }
     if (!experiment.instrument_file_name.empty()) {
         if (tof) {
-            if (npr != 9 || instrument.calib_d_to_tof_law == "crossover") {
-                unsupported(prefix + "a FullProf resolution file here is the Jorgensen-Von Dreele profile (Res=5)");
+            if (npr != 9 && npr != 10) {
+                unsupported(prefix + "a FullProf resolution file here is the Jorgensen-Von Dreele profile (Res=5, 6)");
             }
-            bank.res = 5;
+            bank.res = npr == 10 ? 6 : 5;
         } else {
             if (npr != 7) unsupported(prefix + "a FullProf resolution file here is the TCH profile (PROF 7)");
             const bool g2 = experiment.peak.gauss_law == "two_theta", l2 = experiment.peak.lorentz_law == "two_theta";
@@ -500,13 +506,43 @@ void write_calibration(std::ostream& out, const Bank& bank, Codes& codes, std::s
     if (bank.tof()) {
         // Beside a resolution file the pcr's Dtt1 and Dtt2 are the corrections FullProf adds to the file's.
         const bool file = bank.res != 0;
-        out << "! Zero Code Dtt1 Code Dtt2 Code Dtt_1overd Code 2ThetaBank -> Patt# " << index << '\n';
+        // Npr 10's line has no Dtt_1overd pair, and its Dtt2 is 0: the crossover law is two straight lines (FullProf's
+        // `gabriela.pcr` example; a ninth field there is read as the bank angle).
+        const bool crossover = bank.npr == 10;
+        out << (crossover ? "! Zero Code Dtt1 Code Dtt2 Code 2ThetaBank -> Patt# "
+                          : "! Zero Code Dtt1 Code Dtt2 Code Dtt_1overd Code 2ThetaBank -> Patt# ")
+            << index << '\n';
         field(codes.field(instrument.calib_d_to_tof_offset));
-        field(file ? codes.field(instrument.correction_calib_d_to_tof_linear) : codes.field(instrument.calib_d_to_tof_linear));
-        field(file ? codes.field(instrument.correction_calib_d_to_tof_quadratic)
-                   : codes.field(instrument.calib_d_to_tof_quadratic));
-        field(file ? Field{0.} : codes.field(instrument.calib_d_to_tof_reciprocal));
+        if (file && crossover) {
+            // FullProf 8.50 ignores a Res=6 file's epithermal Dtt1 (measured with fp2k): the pcr holds the whole value.
+            Field linear = codes.field(instrument.correction_calib_d_to_tof_linear);
+            linear.value += instrument.calib_d_to_tof_linear.value.get();
+            field(linear);
+        } else {
+            field(file ? codes.field(instrument.correction_calib_d_to_tof_linear)
+                       : codes.field(instrument.calib_d_to_tof_linear));
+        }
+        if (crossover) {
+            field(Field{0.});
+        } else {
+            field(file ? codes.field(instrument.correction_calib_d_to_tof_quadratic)
+                       : codes.field(instrument.calib_d_to_tof_quadratic));
+            field(file ? Field{0.} : codes.field(instrument.calib_d_to_tof_reciprocal));
+        }
         out << ' ' << instrument.setup_twotheta_bank.value.get() << '\n';
+        if (bank.npr == 10) {
+            // LINE 16: the thermal line and the crossover; beside a resolution file all but Zerot are corrections.
+            const auto term = [&](const OptionalParameter& correction, const OptionalParameter& own) {
+                return file ? codes.field(correction) : codes.field(own);
+            };
+            pair_rows(out, "Zerot Dtt1t Dtt2t x-cross Width",
+                      {codes.field(instrument.calib_d_to_tof_thermal_offset),
+                       term(instrument.correction_calib_d_to_tof_thermal_linear, instrument.calib_d_to_tof_thermal_linear),
+                       term(instrument.correction_calib_d_to_tof_thermal_reciprocal,
+                            instrument.calib_d_to_tof_thermal_reciprocal),
+                       term(instrument.correction_calib_crossover_position, instrument.calib_crossover_position),
+                       term(instrument.correction_calib_crossover_width, instrument.calib_crossover_width)});
+        }
     } else {
         out << "! Zero Code SyCos Code SySin Code Lambda Code MORE -> Patt# " << index << '\n';
         field(codes.field(instrument.calib_twotheta_offset));
@@ -588,11 +624,28 @@ void write_profile(std::ostream& out, Structure& structure, const Bank& bank, st
         const auto rate = [&](const OptionalParameter& correction, const Parameter& own) {
             return bank.npr != 9 ? Field{0.} : file ? field(correction) : field(own);
         };
-        pair_rows(out, "Pref1 Pref2 alph0 beta0 alph1 beta1 alphQ betaQ",
-                  {{0.}, {0.}, rate(peak.correction_rise_alpha_0, peak.rise_alpha_0),
-                   rate(peak.correction_decay_beta_0, peak.decay_beta_0),
-                   rate(peak.correction_rise_alpha_1, peak.rise_alpha_1),
-                   rate(peak.correction_decay_beta_1, peak.decay_beta_1), {0.}, {0.}});
+        // Npr 10's alph0..beta1 are the epithermal times, and LINE 31 the thermal ones.
+        const auto time = [&](const OptionalParameter& correction, const OptionalParameter& own) {
+            return file ? field(correction) : field(own);
+        };
+        if (bank.npr == 10) {
+            pair_rows(out, "Pref1 Pref2 alph0 beta0 alph1 beta1 alphQ betaQ",
+                      {{0.}, {0.}, time(peak.correction_rise_epithermal_0, peak.rise_epithermal_0),
+                       time(peak.correction_decay_epithermal_0, peak.decay_epithermal_0),
+                       time(peak.correction_rise_epithermal_1, peak.rise_epithermal_1),
+                       time(peak.correction_decay_epithermal_1, peak.decay_epithermal_1), {0.}, {0.}});
+            pair_rows(out, "alph0t beta0t alph1t beta1t",
+                      {time(peak.correction_rise_thermal_0, peak.rise_thermal_0),
+                       time(peak.correction_decay_thermal_0, peak.decay_thermal_0),
+                       time(peak.correction_rise_thermal_1, peak.rise_thermal_1),
+                       time(peak.correction_decay_thermal_1, peak.decay_thermal_1)});
+        } else {
+            pair_rows(out, "Pref1 Pref2 alph0 beta0 alph1 beta1 alphQ betaQ",
+                      {{0.}, {0.}, rate(peak.correction_rise_alpha_0, peak.rise_alpha_0),
+                       rate(peak.correction_decay_beta_0, peak.decay_beta_0),
+                       rate(peak.correction_rise_alpha_1, peak.rise_alpha_1),
+                       rate(peak.correction_decay_beta_1, peak.decay_beta_1), {0.}, {0.}});
+        }
         const auto absorption = field(bank.model->absorption.abscor1);
         out << "!Absorption correction parameters\n" << absorption.value << ' ' << absorption.code
             << " 0 0 ABS: ABSCOR1 ABSCOR2\n";
@@ -958,8 +1011,11 @@ void write_data(const Bank& bank, const fs::path& folder) {
     out << "XYDATA " << title_text(bank.model->name.value())
         << "\n! Exported by EasyDiffraction\n! X Y sigma"
         << "\n! Final record is an unmeasured grid boundary outside the calculation range\nINTER 1 1 0 0\nTEMP 0\n";
+    // A simulated pattern has no measurement: its grid carries zeros with unit sigma.
+    const bool simulated = bank.simulation();
     for (std::size_t i = 0; i < x.size(); ++i) {
-        out << x[i] << ' ' << data.intensity_meas.get()[i] << ' ' << data.intensity_meas_su.get()[i] << '\n';
+        out << x[i] << ' ' << (simulated ? 0. : data.intensity_meas.get()[i]) << ' '
+            << (simulated ? 1. : data.intensity_meas_su.get()[i]) << '\n';
     }
     // FullProf's XYDATA reader needs a following grid coordinate to evaluate
     // the last measured channel fully. The PCR ends at the last observation.
@@ -1317,7 +1373,8 @@ void write_pcr(Project& project, const fs::path& folder, bool fixed) {
     codes.check_written();
     out.close();
     for (const auto& bank : banks) {
-        if (!bank.simulation()) {
+        // FullProf reads a simulated TOF pattern's grid from its data file (fp2k 8.50); a CW one's from the pcr.
+        if (!bank.simulation() || bank.tof()) {
             write_data(bank, folder);
         }
     }
