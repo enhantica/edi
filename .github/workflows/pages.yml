@@ -25,6 +25,7 @@ env:
 jobs:
   # The crysta commit this run builds and tests: pixi.toml's pin, read once and passed on (edi ADR-0083).
   pin:
+    timeout-minutes: 3
     if: github.event_name != 'release' || (!github.event.release.prerelease && startsWith(github.ref, 'refs/tags/v'))
     runs-on: ubuntu-24.04
     outputs:
@@ -46,6 +47,7 @@ jobs:
       linux-only: true
 
   docs:
+    timeout-minutes: 39
     needs: [pin, crysta-sdk]
     name: build documentation
     permissions:
@@ -145,6 +147,7 @@ jobs:
 
           retention-days: 1  # the publish job takes it in this run
   wasm:
+    timeout-minutes: 51
     needs: [pin, crysta-sdk]
     name: build WebAssembly
     if: github.event.pull_request.head.repo.fork == false && github.repository == 'enhantica/edi' && github.event_name != 'release' && github.ref_type == 'branch' && (github.event_name != 'workflow_dispatch' || inputs.component != 'docs')
@@ -210,6 +213,7 @@ jobs:
   # Each publish keeps the other half of the live site from edi-sites (the docs keep the web app and the web app the
   # docs), so the two jobs share one queue.
   publish-docs:
+    timeout-minutes: 11
     name: publish documentation
     needs: docs
     if: github.event.repository.private == false && github.repository == 'enhantica/edi' && github.event.pull_request.head.repo.fork == false && startsWith(github.ref, 'refs/tags/v')
@@ -278,6 +282,7 @@ jobs:
         run: python3 tools/ci/docs_release.py live
 
   publish-wasm:
+    timeout-minutes: 10
     name: publish WebAssembly
     needs: wasm
     if: github.event.repository.private == false && github.repository == 'enhantica/edi' && github.event.pull_request.head.repo.fork == false && github.ref == 'refs/heads/main'
