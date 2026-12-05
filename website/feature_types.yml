@@ -60,7 +60,7 @@ rows:
   Jorgensen–Von Dreele · mixed profile: {types: [pd, tof], code: {peak.type: tof-jorgensen-von-dreele}}
   Symmetric pseudo-Voigt: {types: [pd, tof], code: {peak.type: tof-pseudo-voigt}}
   Gaussian and Lorentzian width terms: [pd, tof]
-  Ikeda–Carpenter pulse profile: [pd, tof]
+  Ikeda–Carpenter pulse profile: {types: [pd, tof], code: {peak.type: tof-ikeda-carpenter}}
   Wavelength and CW zero offset: [cwl]
   CW displacement and transparency shifts: [pd, cwl]
   TOF zero, linear and quadratic calibration: [pd, tof]
