@@ -6766,6 +6766,26 @@
       "not_storage": "a derived result: a shape model's crystallite value with its s.u."
     },
     {
+      "member": "ReflectionWidth::gauss",
+      "type": "double",
+      "not_storage": "a reflection's composed peak widths, computed by crysta on each read"
+    },
+    {
+      "member": "ReflectionWidth::lorentz",
+      "type": "double",
+      "not_storage": "a reflection's composed peak widths, computed by crysta on each read"
+    },
+    {
+      "member": "ReflectionWidth::fwhm",
+      "type": "double",
+      "not_storage": "a reflection's composed peak widths, computed by crysta on each read"
+    },
+    {
+      "member": "ReflectionWidth::valid",
+      "type": "bool",
+      "not_storage": "a reflection's composed peak widths, computed by crysta on each read"
+    },
+    {
       "member": "DerivedQuantity::value",
       "type": "double",
       "not_storage": "a derived value with its s.u., computed from the model on each read"
