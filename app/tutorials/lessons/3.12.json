@@ -63,7 +63,7 @@
         },
         {
           "title": "Free Strain L",
-          "text": "Tick **Free** for **Strain L** in the **Parameters** table.",
+          "text": "Tick **Free** for **LaMnO3 Strain L** in the **Parameters** table.",
           "page": "analysis",
           "target": "parameters.free@experiment.sample_broadening.LaMnO3.broad_lorentz_strain",
           "check": "tick:experiment.sample_broadening.LaMnO3.broad_lorentz_strain",
@@ -92,7 +92,7 @@
         },
         {
           "title": "Fix Strain L",
-          "text": "Clear **Free** for **Strain L**.",
+          "text": "Clear **Free** for **LaMnO3 Strain L**.",
           "page": "analysis",
           "target": "parameters.free@experiment.sample_broadening.LaMnO3.broad_lorentz_strain",
           "check": "untick:experiment.sample_broadening.LaMnO3.broad_lorentz_strain",
@@ -130,7 +130,7 @@
         },
         {
           "title": "Free S040",
-          "text": "Tick **Free** for **S040**, the coefficient FullProf fits.",
+          "text": "Tick **Free** for **LaMnO3 S040**, the coefficient FullProf fits.",
           "page": "analysis",
           "target": "parameters.free@experiment.sample_broadening.LaMnO3.strain_coefficient.S040",
           "check": "tick:experiment.sample_broadening.LaMnO3.strain_coefficient.S040",
@@ -159,7 +159,7 @@
         },
         {
           "title": "Fix Size L",
-          "text": "Clear **Free** for **Size L**.",
+          "text": "Clear **Free** for **LaMnO3 Size L**.",
           "page": "analysis",
           "target": "parameters.free@experiment.sample_broadening.LaMnO3.broad_lorentz_size",
           "check": "untick:experiment.sample_broadening.LaMnO3.broad_lorentz_size",
@@ -197,7 +197,7 @@
         },
         {
           "title": "Free L₁",
-          "text": "Tick **Free** for **L₁**, the length along a.",
+          "text": "Tick **Free** for **LaMnO3 L₁**, the length along a.",
           "page": "analysis",
           "target": "parameters.free@experiment.sample_broadening.LaMnO3.length_1",
           "check": "tick:experiment.sample_broadening.LaMnO3.length_1",
@@ -205,7 +205,7 @@
         },
         {
           "title": "Free L₂",
-          "text": "Tick **Free** for **L₂**, the length along b.",
+          "text": "Tick **Free** for **LaMnO3 L₂**, the length along b.",
           "page": "analysis",
           "target": "parameters.free@experiment.sample_broadening.LaMnO3.length_2",
           "check": "tick:experiment.sample_broadening.LaMnO3.length_2",
@@ -213,7 +213,7 @@
         },
         {
           "title": "Free L₃",
-          "text": "Tick **Free** for **L₃**, the length along c.",
+          "text": "Tick **Free** for **LaMnO3 L₃**, the length along c.",
           "page": "analysis",
           "target": "parameters.free@experiment.sample_broadening.LaMnO3.length_3",
           "check": "tick:experiment.sample_broadening.LaMnO3.length_3",
@@ -256,17 +256,25 @@
         },
         {
           "title": "Show the sizes",
-          "text": "Tick **Sizes and strain** in **Reflection columns**.",
+          "text": "Make sure **Sizes and strain** is ticked in **Reflection columns**.",
           "page": "experiment",
           "target": "experiment.show.reflectionSizes",
           "check": "checked:experiment.show.reflectionSizes=true",
           "tab": "settings"
         },
         {
+          "title": "Open the Info tab",
+          "text": "Open the **Info** tab of the sidebar.",
+          "page": "experiment",
+          "target": "sideBar.tab.info",
+          "check": "open:sideBar.tab.info"
+        },
+        {
           "title": "Read the sizes per reflection",
           "text": "The **Reflections** table now gives each reflection **LVol** and **LArea**, the volume- and area-weighted sizes it sees in nm, and its apparent strain. 2 0 0, along a, sees about 116 nm LVol; 0 2 0, along b, about 60 nm; 0 0 2, along c, about 91 nm. Next: lesson 4.1, **4.1. Load reflections and set the experiment**, in **Home › Tutorials**.",
           "page": "experiment",
-          "target": "reflections.list"
+          "target": "reflections.list",
+          "tab": "info"
         }
       ]
     }
