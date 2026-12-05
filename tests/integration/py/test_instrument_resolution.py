@@ -235,6 +235,7 @@ _NATIVE_STANDARD = (
     '_edi.schema_version 3\n'
     '_experiment_type.sample_form powder\n'
     '_experiment_type.scattering_type bragg\n'
+    '_peak.cutoff_fwhm 12\n'
     '_experiment_type.radiation_probe neutron\n'
 )
 
