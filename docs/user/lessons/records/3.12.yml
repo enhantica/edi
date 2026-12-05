@@ -176,7 +176,7 @@ steps:
 
     _data_source.file_name pd-neut-cwl_lbco-hrpt-hrpt.xye
 
-    _data_source.url $url
+    _data_source.url https://raw.githubusercontent.com/enhantica/edi-data/6a93c460e8164a82c6ef02e92f025d9edb68fa1f/data/pd-neut-cwl_lbco-hrpt-hrpt.xye
 
     _data_source.digest $(sha256sum hrpt.xye | cut -d '' '' -f 1)
 
