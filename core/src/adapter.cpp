@@ -12078,8 +12078,26 @@ std::string magnetic_parent_key(const Structure& structure) {
 MagneticCandidateGraph magnetic_candidate_graph(const Structure& parent, const std::string& k,
                                                 const std::vector<std::string>& sites,
                                                 bool with_zero_moment_groups) {
+    return magnetic_candidate_graph(parent, std::vector<std::string>{k}, sites, with_zero_moment_groups);
+}
+
+MagneticCandidateGraph magnetic_candidate_graph(const Structure& parent, const std::vector<std::string>& ks,
+                                                const std::vector<std::string>& sites,
+                                                bool with_zero_moment_groups) {
+    if (ks.empty()) {
+        throw std::invalid_argument("no propagation vector is selected");
+    }
     auto engine = std::make_shared<MagneticEngineGraph>(parent);
-    engine->graph = crysta::magnetic_subgroups(engine->parent, k, sites, with_zero_moment_groups);
+    if (ks.size() == 1) {
+        engine->graph = crysta::magnetic_subgroups(engine->parent, ks.front(), sites, with_zero_moment_groups);
+    } else {
+        std::vector<std::pair<std::string, std::string>> rows;
+        for (const std::string& k : ks) {
+            rows.emplace_back("k" + std::to_string(rows.size() + 1), k);
+        }
+        const crysta::KSelection selection = crysta::select_k(engine->parent.space_group.get(), rows);
+        engine->graph = crysta::magnetic_subgroups(engine->parent, selection, sites, with_zero_moment_groups);
+    }
     MagneticCandidateGraph out;
     out.cell = engine->graph.cell.child_transform;
     out.parent_cells = engine->graph.cell.parent_cells;

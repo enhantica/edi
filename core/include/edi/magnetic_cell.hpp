@@ -75,6 +75,12 @@ std::string magnetic_parent_key(const Structure& structure);
 MagneticCandidateGraph magnetic_candidate_graph(const Structure& parent, const std::string& k,
                                                 const std::vector<std::string>& sites,
                                                 bool with_zero_moment_groups);
+/// The same over several arms of one star, `ks` in the toolbar's order; one entry is the call above. Throws
+/// std::invalid_argument with crysta's message for a set it does not build (another star, the same arm twice,
+/// a cell over 48 parent cells).
+MagneticCandidateGraph magnetic_candidate_graph(const Structure& parent, const std::vector<std::string>& ks,
+                                                const std::vector<std::string>& sites,
+                                                bool with_zero_moment_groups);
 
 /// One symmetry mode of a Magnetic structure (ADR-0078), its amplitude derived from the current
 /// moments.
