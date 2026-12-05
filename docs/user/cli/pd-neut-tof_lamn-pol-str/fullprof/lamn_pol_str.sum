@@ -1,0 +1,176 @@
+
+
+        **********************************************************
+        ** PROGRAM FullProf.2k (Version 8.50 - Jun2026-ILL JRC) **
+        **********************************************************
+                       M U L T I -- P A T T E R N                 
+            Rietveld, Profile Matching & Integrated Intensity     
+                 Refinement of X-ray and/or Neutron Data
+
+
+    Date: 05/12/2026  Time: 12:24:26.384                              
+
+ => PCR file code: lamn_pol_str
+ => DAT file code: lamn_pol             -> Relative contribution: 1.0000                                                            
+ => Title:  LaMnO3 (Pbnm) Polaris RT (Bank: backscattering)
+
+ ==> CONDITIONS OF THIS RUN FOR PATTERN No.:  1
+
+ => Global Refinement of neutron powder data                                                                                        
+ => Neutron Time-Of-Flight data                                                                                                     
+ => Abcisa variable is T.O.F. in microsecs
+ => The    9th default profile function was selected
+
+ => X-Y type of data: 2theta/TOF/E(Kev) Intens sigma for pattern:  1
+ => Absorption correction type: 2
+ => Base of peaks: 2.0*HW*    3.20
+ ==> T.O.F. range, and number of points:
+    TOFmin:    2007.959961  TOFmax:   19473.507812
+    No. of points:   3789
+ =>-------> Pattern#  1
+ => Crystal Structure Refinement for phase: 1
+ => The density (volumic mass) of phase 1 is:    6.561 g/cm3
+ => Scor: 4.2991
+
+ ==> RESULTS OF REFINEMENT:
+
+
+ => No. of fitted parameters:   29
+
+
+------------------------------------------------------------------------------
+ => Phase No.  1 LaMnO3                                               P b n m          
+------------------------------------------------------------------------------
+
+ =>  No. of reflections for pattern#:   1:   782  
+
+
+ ==> ATOM PARAMETERS:
+
+  Name      x     sx       y     sy       z      sz      B   sB   occ. socc.  Mult
+ La     -0.00862(  16)  0.04885(  13)  0.25000(   0)  0.551( 16)  0.500(  0)    4
+ Mn      0.50000(   0)  0.00000(   0)  0.00000(   0)  0.414( 22)  0.500(  0)    4
+ O1      0.07492(  17)  0.48734(  18)  0.25000(   0)  0.677( 23)  0.500(  0)    4
+ O2      0.72495(  13)  0.30661(  13)  0.03900(   9)  0.679( 17)  1.000(  0)    8
+
+ ==> PROFILE PARAMETERS FOR PATTERN#  1
+
+ => Cell parameters      :
+                              5.53740   0.00012
+                              5.74728   0.00013
+                              7.69419   0.00019
+                             90.00000   0.00000
+                             90.00000   0.00000
+                             90.00000   0.00000
+ 
+
+ => Overall scale factor       :    515.413757324     6.863171577
+ => T.O.F. Extinction parameter:     0.000000    0.000000
+ => Overall temperature  factor:     0.000000    0.000000
+ => T.O.F. Gaussian variances Sig-2, Sig-1, Sig-0: 
+         1.005998    0.273134
+        56.868942    1.712542
+         4.092000    0.000000
+
+ => T.O.F. Gaussian variance Sig-Q:     0.000000    0.000000
+ => T.O.F. Isotropic Gaussian Strain parameter (G-strain):      0.00000     0.00000
+ => T.O.F. Isotropic Gaussian Size   parameter (G-size)  :      0.00000     0.00000
+ => T.O.F. Anisotropic Lorentzian  Size  parameter (Ani-LorSize):      0.00000     0.00000
+ => T.O.F. Lorentzian FWHM Gam-2, Gam-1, Gam-0: 
+         0.000000    0.000000
+         4.367208    0.134841
+         0.000000    0.000000
+
+ => T.O.F. Lorentzian strain and size parameters (LStr,LSiz): 
+         0.000000    0.000000
+         0.000000    0.000000
+
+ => Direct cell parameters: 
+        5.537395    0.000122
+        5.747283    0.000135
+        7.694189    0.000191
+       90.000000    0.000000
+       90.000000    0.000000
+       90.000000    0.000000
+
+ => Preferred orientation parameters: 
+         0.000000    0.000000
+         0.000000    0.000000
+
+ => T.O.F. Peak shape parameter alpha0,beta0,beta1,alphaQ,betaQ: 
+        0.000000    0.000000    0.053580
+        0.000000    0.297100    0.000000
+        0.007770    0.000000    0.000000
+        0.000000    0.000000    0.000000
+
+
+ => Absorption parameters: 
+                             0.322509      0.732697E-02
+                              0.00000       0.00000    
+
+
+
+ => Generalized S_HKL strain parameters ==>
+
+ =>    S_400       S_040       S_004       S_220       S_202       S_022
+    0.000000    0.199739   -0.001488    0.000000    0.000000    0.214469
+    0.000000    0.055262    0.014175    0.000000    0.000000    0.072273
+
+ =>   Lorentzian-Anisotropic-Strain Mixing Parameter
+         0.000000    0.000000
+
+ ==> GLOBAL PARAMETERS FOR PATTERN#  1
+
+
+ => Zero-point:    -0.4431    0.1155
+ => Background Polynomial Parameters ==>
+                               208.53     0.76725    
+                               52.722      2.9589    
+                               123.27      7.6042    
+                              -391.77      10.433    
+                               279.37      18.513    
+                              -55.826      8.5685    
+ 
+
+ => T.O.F.- dtt1       (    TOFo=dtt1*dsp     ):   4570.60      0.00
+ => T.O.F.- dtt2       (TOF=TOFo+dtt2*dsp*dsp ):     -0.68      0.00
+ => T.O.F.- dtt_1OverD (TOF=TOF+dtt_1overD/dsp):      0.00      0.00
+
+ ==> RELIABILITY FACTORS WITH ALL NON-EXCLUDED POINTS FOR PATTERN:  1
+
+  => Cycle:  6 => MaxCycle: 30
+ => N-P+C:  3021
+ =>  R-factors (not corrected for background) for Pattern:  1
+ => Rp:  4.93     Rwp:  3.51     Rexp:    1.30 Chi2:  7.33      L.S. refinement
+ => Conventional Rietveld R-factors for Pattern:  1
+ => Rp:  8.62     Rwp:  5.69     Rexp:    2.10 Chi2:  7.33    
+ => Deviance:  0.103E+05     Dev*  :   3.424    
+ => DW-Stat.:    0.1778     DW-exp:     1.9067
+ => N-sigma of the GoF:      246.052
+
+ ==> RELIABILITY FACTORS FOR POINTS WITH BRAGG CONTRIBUTIONS FOR PATTERN:  1
+
+ => N-P+C:  2514
+ =>  R-factors (not corrected for background) for Pattern:  1
+ => Rp:  4.78     Rwp:  3.46     Rexp:    1.19 Chi2:  8.43      L.S. refinement
+ => Conventional Rietveld R-factors for Pattern:  1
+ => Rp:  7.76     Rwp:  5.56     Rexp:    1.92 Chi2:  8.43    
+ => Deviance:  0.941E+04     Dev*  :   3.741    
+ => DW-Stat.:    0.1858     DW-exp:     1.8998
+ => N-sigma of the GoF:      263.391
+
+ => Global user-weigthed Chi2 (Bragg contrib.):   8.81    
+
+     -----------------------------------------------------
+     BRAGG R-Factors and weight fractions for Pattern #  1
+     -----------------------------------------------------
+
+ => Phase:  1     LaMnO3
+ => Bragg R-factor:   8.65       Vol:  244.867( 0.010)  Fract(%):  100.00( 1.88)
+ => Rf-factor=  1.41             ATZ:         967.367   Brindley:  1.0000
+
+ 
+              CPU Time:     1.242 seconds
+                            0.021 minutes
+
+ => Run finished at:     Date: 05/12/2026  Time: 12:24:27.625                              
