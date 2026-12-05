@@ -8865,10 +8865,10 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
         {"ellipsoidal_form", &SampleBroadening::ellipsoidal_form}, {"axial_form", &SampleBroadening::axial_form}};
     const bool new_shape = item == "size_model" && token == "shape" && next.size_model.value() != "shape";
     // A new shape takes over an Isotropic size: its lengths start where an ellipsoid has that size (LVol is three
-    // quarters of the length), unequal as far as the class lets them be, free if a size term was, and the isotropic
-    // terms go to 0 and fixed, so the width moves to the shape rather than being dropped.
+    // quarters of the length), unequal as far as the class lets them be, and the isotropic terms go to 0 and fixed,
+    // so the width moves to the shape rather than being dropped. A switch adds its parameters fixed: what is fitted
+    // stays the user's choice.
     std::optional<double> start;
-    bool start_free = false;
     if (new_shape) {
         const auto set = [](const Parameter& term) { return term.value.get() != 0. || term.free.get(); };
         if (set(next.broad_gauss_size) || set(next.broad_lorentz_size)) {
@@ -8879,7 +8879,6 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
                                             "crystallite shape from; set its terms to 0 and fixed first");
             }
             start = 4. / 3. * lvol;
-            start_free = next.broad_gauss_size.free.get() || next.broad_lorentz_size.free.get();
             for (Parameter* term : {&next.broad_gauss_size, &next.broad_lorentz_size}) {
                 term->value = 0.;
                 term->free = false;
@@ -8892,7 +8891,20 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
         const std::array<double, 3> ratios{0.8, 1.0, 1.25};
         for (std::size_t i = 0; i < 3; ++i) {
             lengths[i]->value = *start * ratios[i];
-            lengths[i]->free = start_free;
+            lengths[i]->free = false;
+        }
+    }
+    // The lengths the class shares are one length (crysta ties them the same way): a cubic shape has one, a
+    // uniaxial one or a cylinder the first across and the third along.
+    if (next.size_model.value() == "shape" && (new_shape || item == "shape")) {
+        const int count = crystallite_shape_fields(structure, next.shape.value())[0];
+        if (count == 1) {
+            const double length = start ? *start : next.length_1.value.get();
+            for (Parameter* length_n : {&next.length_1, &next.length_2, &next.length_3}) {
+                length_n->value = length;
+            }
+        } else if (count == 2) {
+            next.length_2.value = next.length_1.value.get();
         }
     }
     // Throws before any change when the structure's class does not offer the choice.
@@ -8903,7 +8915,7 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
         row->structure_id = structure.name;
     }
     (*row).*fields.at(item) = token;
-    if (new_shape) {
+    if (new_shape || item == "shape") {
         for (Parameter SampleBroadening::*member :
              {&SampleBroadening::length_1, &SampleBroadening::length_2, &SampleBroadening::length_3,
               &SampleBroadening::broad_gauss_size, &SampleBroadening::broad_lorentz_size}) {
