@@ -3206,6 +3206,22 @@ NB_MODULE(_edi, m) {
                     throw std::invalid_argument("_sample_broadening." + item + " '" + value +
                                                 "' is not one of its tokens");
                 }
+                // In a project the row's coefficients follow the new model, as the app's selectors do.
+                const edi::detail::KeyedBase* owner = self.structure_id.owner();
+                edi::Project* project = owner != nullptr ? owner->host() : nullptr;
+                if (project != nullptr) {
+                    for (const auto& experiment : project->experiments) {
+                        if (static_cast<const edi::detail::KeyedBase*>(&experiment->sample_broadening) != owner) {
+                            continue;
+                        }
+                        for (const auto& structure : project->structures) {
+                            if (structure->name == self.structure_id.value()) {
+                                edi::select_sample_broadening(*experiment, *structure, item, value);
+                                return;
+                            }
+                        }
+                    }
+                }
                 edi::set_sample_broadening_token(self, item, value);
             });
     }
