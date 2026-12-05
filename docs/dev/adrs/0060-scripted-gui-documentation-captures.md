@@ -41,7 +41,8 @@ Each image gets a JSON sidecar: logical and pixel size, source commit, GUI base 
 page, sidebar and fit state, and every named visible item's bounds in image coordinates after clipping. Selectors add
 their option tokens, labels and the selected token from the native `OptionListModel`; controls with an icon add its
 Font Awesome name. Highlight targets must exist exactly once. The layout is read twice around the frame and must not
-change. `manifest.json` stays `running` or `failed` until every step completes.
+change. High-DPI frames are saved at the window's logical size so one image pixel matches one layout unit.
+`manifest.json` stays `running` or `failed` until every step completes.
 
 The app bar, status bar and the two file-choice columns get object names. That changes identification only.
 
