@@ -60,18 +60,18 @@ TestCase {
     }
     function openExample(id) {
         click("appBar.tab.project");
-        const main = visibleControl("sideBar.tab.basic");
-        verify(main !== null && main.enabled, "The catalogue's Main sidebar tab is exposed");
-        if (!main.checked)
-            click("sideBar.tab.basic");
-        tryCompare(main, "checked", true, 2000, "The Examples group is reached through the selected Main sidebar tab");
+        const pane = Ui.selectSidebarTab(test, Ui.page(appWindow), "basic");
         Ui.expandGroup(test, Probe, appWindow, "group.examples");
-        tryVerify(() => visibleControl("examples.list") !== null, 2000, "The unfiltered catalogue is exposed after group expansion");
-        const list = visibleControl("examples.list");
+        let list, search;
+        tryVerify(() => {
+            list = Ui.find(pane, "examples.list", true);
+            search = Ui.find(pane, "examples.search", true);
+            return list !== null && search !== null;
+        }, 2000, "The selected Main pane materializes the example list and search after expansion");
         compare(list.count, expectedAppIds().length, "Every catalogue and declared app-only example reaches its row");
         verify(Probe.rows(Session.examples).some(row => row.exampleId === id), "The requested example is in the unfiltered catalogue: " + id);
-        const search = visibleControl("examples.search");
-        verify(search !== null && search.enabled, "The catalogue's actual search field is exposed for input");
+        Ui.scrollIntoView(search);
+        tryVerify(() => search.enabled && visibleControl("examples.search") === search && Ui.exposed(search), 2000, "Scrolling exposes the actual catalogue search field for input");
         click("examples.search");
         verify(SettingsProof.type(search, id), "Actual input searches for the registered example ID: " + id);
         tryCompare(Session.examples, "searchText", id, 2000, "The catalogue applies the text typed into its search field");
