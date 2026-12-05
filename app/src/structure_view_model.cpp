@@ -810,8 +810,7 @@ QList<double> AtomSiteMomentListModel::components(int row, const QString& form) 
     const std::array<double, 4> derived = crysta::moment_form_su(cell, crystal, form.toStdString(), covariance);
     const std::array<double, 3> values_su{derived[0], derived[1], derived[2]};
     const std::array<double, 3> spherical_su{derived[3], 0.0, 0.0};
-    // The spherical values a moment does not determine: all three at a zero moment, the azimuth with no component
-    // across z. They show no s.u.
+    // A zero moment determines neither angle. A moment along z determines no azimuth.
     const std::array<double, 3> cartesian = crysta::moment_cartesian(cell, crystal);
     const double across = std::hypot(cartesian[0], cartesian[1]);
     const bool zero = std::hypot(across, cartesian[2]) < 1e-12;
@@ -830,9 +829,10 @@ QList<double> AtomSiteMomentListModel::components(int row, const QString& form) 
     out.append(spherical[0]);
     // A fitted zero moment keeps the bound on |M| in every form; without a fit's covariance it is NaN there.
     out.append(has_su ? spherical_su[0] : nan);
-    // How the s.u. were found, and which values the moment does not determine (bit k: value k).
+    // Keep unavailable uncertainties distinct from a project with no uncertainty inputs.
     out.append(fitted && has_su ? 1.0 : 0.0);
     out.append(undetermined);
+    out.append(has_su ? 1.0 : 0.0);
     return out;
 }
 
