@@ -11728,6 +11728,31 @@ crysta::MagneticGroupName detail::fullprof_magnetic_group(const std::string& bns
     return name;
 }
 
+std::vector<std::string> detail::fullprof_magnetic_operations(const std::string& bns, const std::string& pp_abc) {
+    return crysta::magnetic_group_in_setting(crysta::magnetic_space_group(bns), pp_abc);
+}
+
+std::string detail::fullprof_mode_k(const std::string& child_transform) {
+    const auto transform = crysta::parse_setting_transform(child_transform.empty() ? "a,b,c;0,0,0" : child_transform);
+    if (!transform) return "";
+    std::string found;
+    int candidates = 0;
+    for (int halves = 1; halves < 8; ++halves) {
+        const std::array<int, 3> half{halves & 1, (halves >> 1) & 1, (halves >> 2) & 1};
+        bool whole = true;
+        for (std::size_t column = 0; column < 3 && whole; ++column) {
+            double sum = 0.;
+            for (std::size_t row = 0; row < 3; ++row) sum += 0.5 * half[row] * transform->basis[row * 3 + column];
+            whole = std::abs(sum - std::round(sum)) < 1e-9;
+        }
+        if (!whole) continue;
+        ++candidates;
+        found = std::string(half[0] != 0 ? "1/2" : "0") + "," + (half[1] != 0 ? "1/2" : "0") + "," +
+                (half[2] != 0 ? "1/2" : "0");
+    }
+    return candidates == 1 ? found : "";
+}
+
 std::optional<double> detail::fullprof_default_neutron_length(const std::string& type) {
     static const auto sears = crysta::neutron_scattering("sears1992");
     const auto found = sears.b_c.find(crysta::ion_element(type));
