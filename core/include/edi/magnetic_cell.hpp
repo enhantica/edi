@@ -191,9 +191,15 @@ std::vector<std::string> magnetic_candidates_without_intensity(const Project& pr
 /// with its axis in the child's basis. Throws std::invalid_argument, naming the reason, when the
 /// parent is linked to a single-crystal experiment, a texture axis cannot be carried, or a child
 /// cannot be built. Nothing in `project` changes.
+/// A class with a single-irrep order parameter records it: alternative `primary_choice` (the first
+/// when it has fewer), its blocks as primary order rows (crysta's OrderChoice), when the class has
+/// several alternatives or `chosen_order_only` is set. `chosen_order_only` also restricts the
+/// structure to that order (`listed`) and starts its moments inside it; a class without a primary
+/// gets full order.
 std::shared_ptr<const PreparedMagneticCandidates> prepare_magnetic_candidates(
     const Project& project, std::size_t parent, const MagneticCandidateGraph& graph,
-    const std::vector<std::size_t>& nodes, bool start_moments);
+    const std::vector<std::size_t>& nodes, bool start_moments, bool chosen_order_only = false,
+    std::size_t primary_choice = 0);
 
 /// Reduce a disposable project to the named command's bank and its phases, then try the forward
 /// calculation there. Apply declared relations before dropping the banks they reference. With

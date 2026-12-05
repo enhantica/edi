@@ -12213,9 +12213,23 @@ bool names_structure(const Project& project, const std::string& id, const std::s
 // The parent's free flags on a candidate child (defined below, with its helpers).
 void carry_free_flags(const Structure& parent, Structure& child);
 
+namespace {
+// What Add records of a class's order parameter: nothing for a single alternative unless the user restricts to it.
+crysta::OrderChoice order_choice(const std::vector<std::vector<crysta::IsotropyEntry>>& isotropy, std::size_t node,
+                                 bool chosen_order_only, std::size_t primary_choice) {
+    crysta::OrderChoice out;
+    const std::size_t alternatives = node < isotropy.size() ? isotropy[node].size() : 0;
+    if (alternatives == 0 || (alternatives == 1 && !chosen_order_only)) return out;
+    out.primary_choice = primary_choice < alternatives ? primary_choice : 0;
+    if (chosen_order_only) out.admits = "listed";
+    return out;
+}
+}  // namespace
+
 std::shared_ptr<const PreparedMagneticCandidates> prepare_magnetic_candidates(
     const Project& project, std::size_t parent_index, const MagneticCandidateGraph& candidates,
-    const std::vector<std::size_t>& nodes, bool start_moments) {
+    const std::vector<std::size_t>& nodes, bool start_moments, bool chosen_order_only,
+    std::size_t primary_choice) {
     if (!candidates.engine) {
         throw std::invalid_argument("no magnetic groups have been found");
     }
@@ -12269,6 +12283,18 @@ std::shared_ptr<const PreparedMagneticCandidates> prepare_magnetic_candidates(
     }
     const std::array<long long, 3> m = graph.cell.multipliers;
     const double n = static_cast<double>(graph.cell.parent_cells);
+    // The irreps, computed once and only when an order is recorded.
+    std::optional<std::vector<std::vector<crysta::IsotropyEntry>>> isotropy;
+    const auto irreps_of = [&]() -> const std::vector<std::vector<crysta::IsotropyEntry>>& {
+        if (!isotropy) {
+            try {
+                isotropy = crysta::magnetic_irreps(engine, graph, sites).isotropy;
+            } catch (const std::invalid_argument&) {
+                isotropy.emplace();  // no irreps: every class is built with full order
+            }
+        }
+        return *isotropy;
+    };
     for (std::size_t i = 0; i < nodes.size(); ++i) {
         if (nodes[i] >= graph.classes.size()) {
             throw std::invalid_argument("no such magnetic group");
@@ -12284,7 +12310,8 @@ std::shared_ptr<const PreparedMagneticCandidates> prepare_magnetic_candidates(
         }
         names.insert(name);
         const std::string text =
-            crysta::magnetic_child_text(engine, graph, nodes[i], sites, start_moments, name);
+            crysta::magnetic_child_text(engine, graph, nodes[i], sites, start_moments, name,
+                                        order_choice(irreps_of(), nodes[i], chosen_order_only, primary_choice));
         Structure child = structure_from_edi_text(text, name);
         // The first child, the enabled one, takes the parent's free flags where its parameters are the parent's: each
         // site's occupancy and ADPs, and the cell when it is the parent's. The parent's link is disabled and its
