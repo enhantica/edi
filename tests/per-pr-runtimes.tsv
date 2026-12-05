@@ -10,10 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-04T15:19:40Z
+# measured_utc = 2026-12-05T15:36:34Z
 #
-# Recorded from: serial portrait navigation replay on 651191e20
-# Collected tests: 276071; with a reported duration: 94804
+# Recorded from: focused stop-rule replay (selector-full-final.log, 2026-12-05)
+# Collected tests: 276057; with a reported duration: 94809
 # Module-scoped fixture costs recorded: 243
 #
 # Breaches are decided PER TIER against the table
@@ -29,12 +29,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 276054
+# inventory_python = 276057
 # inventory_cpp = 17
-# inventory_measured = 196989
+# inventory_measured = 196992
 # inventory_unmeasured = 79082
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 94146
+# inventory_pr_python = 94149
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -792,6 +792,9 @@ UNMEASURED:failed-in-this-run	tests/integration/app/test_scan_view_content.py::t
 0.470	tests/integration/app/test_selector_callers.py::test_declared_choice_writeback[minimizer.momentsNearZero-try_exact_zero-All]
 0.520	tests/integration/app/test_selector_callers.py::test_declared_choice_writeback[minimizer.momentsNearZero-try_exact_zero-Important]
 0.520	tests/integration/app/test_selector_callers.py::test_declared_choice_writeback[minimizer.momentsNearZero-try_exact_zero-Off]
+0.440	tests/integration/app/test_selector_callers.py::test_declared_choice_writeback[minimizer.stopRule-chi_square_change shift_su-All]
+0.850	tests/integration/app/test_selector_callers.py::test_declared_choice_writeback[minimizer.stopRule-chi_square_change shift_su-Important]
+0.470	tests/integration/app/test_selector_callers.py::test_declared_choice_writeback[minimizer.stopRule-chi_square_change shift_su-Off]
 0.460	tests/integration/app/test_selector_callers.py::test_declared_choice_writeback[minimizer.stopRule-chi_square_change-All]
 0.570	tests/integration/app/test_selector_callers.py::test_declared_choice_writeback[minimizer.stopRule-chi_square_change-Important]
 0.270	tests/integration/app/test_selector_callers.py::test_declared_choice_writeback[minimizer.stopRule-chi_square_change-Off]

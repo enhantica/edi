@@ -33,9 +33,11 @@ unequal time, since a few files hold most of the run time.
   produce the test executables and the prerequisites those executables read. The store action checks
   the artifact for protected source before allowing an upload.
 - When a build of the exact checkout already exists, the producer looks it up through the repository's
-  Tests workflow across refs. It verifies the previous producer's run and attempt, checkout, SDK,
-  locked packages and executable bytes before using it. A missing or incompatible artifact takes the
-  fresh build route. The current producer binds the resulting artifact to its own attempt for its shards.
+  Tests workflow across refs. A successful producer can supply its artifact while its test shards
+  run. A retry can use an earlier attempt of its own run. It verifies the producer's run and attempt,
+  checkout, SDK, locked packages and executable bytes before using it. A missing or incompatible
+  artifact takes the fresh build route. The current producer binds the resulting artifact to its own
+  attempt for its shards.
   The Linux and macOS producers run QML lint with their generated modules. Reuse requires that lint
   passed on the earlier producer. The test shards receive the GUI-base fonts used by the glyph check.
 - `test · <platform> · k/N` restores the native and eligible app artifacts. The app test targets,
@@ -49,7 +51,8 @@ unequal time, since a few files hold most of the run time.
 - The app's Python group runs in the app environment for its Qt and headless display tools. It
   imports the default environment's core build. CI uses the builds retained by the producer.
   On pushes, nightlies and release dispatches, every Linux and macOS test shard runs a disjoint
-  slice of the group. The weights use the logged setup, call and teardown times from
+  slice of the group. Files stay whole so their tests share the same fixtures and run in
+  collection order. The weights use the logged setup, call and teardown times from
   [run 47481655802](https://github.com/enhantica/edi/actions/runs/47481655802) first, then the
   runtime bank for other tests. The platform report requires each slice to pass. The nightly
   Qt Quick Test and image comparison still run once per platform.

@@ -27,7 +27,7 @@
     "qml": {"app": true, "seconds": {"Linux": 13, "macOS": 19}},
     "replay": {"app": true, "seconds": {"Linux": 160}},
     "surfaces": {"app": true, "seconds": {"Linux": 7}},
-    "app_tiers": {"app": true, "when": "night", "seconds": {"Linux": 0, "macOS": 0}},
+    "app_nightly": {"app": true, "when": "night", "seconds": {"Linux": 0, "macOS": 0}},
     "windows_cases": {"app": true, "seconds": {"Windows": 9}}
   }
 }

@@ -537,7 +537,7 @@ bool DemoDriver::saveDocumentationFrame(const QString& path, QString* error) {
         return items;
     };
     const auto items = collect();
-    const auto frame = grab();
+    auto frame = grab();
     if (items != collect() || frame != previous_frame_)
         return refuse("the scene changed between its settled image and layout capture");
     if (visible_home_path) return refuse("capture shows a personal path; use the neutral capture workspace");
@@ -557,6 +557,12 @@ bool DemoDriver::saveDocumentationFrame(const QString& path, QString* error) {
         for (const auto& entry : tabs)
             if (entry.toObject().value("checked").toBool()) selected.append(entry.toObject().value("label").toString());
         if (selected != QStringList{step.sidebar}) return refuse("capture has the wrong sidebar selection");
+    }
+    // A window grab can contain device pixels even when its image reports a ratio of 1.
+    const auto logical_size = window_.size();
+    if (frame.size() != logical_size) {
+        frame = frame.scaled(logical_size, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+        frame.setDevicePixelRatio(1);
     }
     if (!frame.save(path, "WEBP", 85)) return refuse("cannot save the capture image");
     QJsonObject state{{"page", step.page}, {"sidebar", step.sidebar}, {"sidebar_tabs", tabs},

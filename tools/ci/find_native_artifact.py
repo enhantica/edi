@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-3-Clause
-"""Find a completed native producer at HEAD for documentation, without waiting for CI."""
+"""Find a qualified native or app producer for the exact checkout."""
 
 from __future__ import annotations
 
@@ -44,49 +44,51 @@ def find(repository: str, sha: str, platform: str) -> str:
 
 
 def find_app(repository: str, sha: str, platform: str) -> tuple[str, str, str]:
-    """Find a same-repo Tests build of the exact checkout, regardless of its ref."""
+    """Find a completed app producer job without waiting for its test shards."""
     current_run = os.environ.get('GITHUB_RUN_ID')
-    query = urlencode({'head_sha': sha, 'status': 'completed', 'per_page': 100})
+    current_attempt = os.environ.get('GITHUB_RUN_ATTEMPT', '')
+    query = urlencode({'head_sha': sha, 'per_page': 100})
     pages = api(f'repos/{repository}/actions/workflows/ci.yml/runs?{query}')
     runs = [
         run
         for page in pages
         for run in page['workflow_runs']
         if run['head_sha'] == sha
-        and run['status'] == 'completed'
-        and run['head_repository']['full_name'] == repository
-        and str(run['id']) != current_run
+        and (run.get('head_repository') or {}).get('full_name') == repository
     ]
     for run in sorted(runs, key=operator.itemgetter('id'), reverse=True):
-        ident, attempt = run['id'], run['run_attempt']
-        jobs = api(f'repos/{repository}/actions/runs/{ident}/attempts/{attempt}/jobs?per_page=100')
-        approved = [
-            job
-            for page in jobs
-            for job in page['jobs']
-            if job['name'] == f'build · {platform}'
-            and job['conclusion'] == 'success'
-            and (
-                platform == 'Windows'
-                or any(
-                    step['name'] == APP_LINT and step['conclusion'] == 'success'
-                    for step in job.get('steps') or []
-                )
-            )
-        ]
-        if len(approved) != 1:
+        ident, latest = run['id'], run['run_attempt']
+        if str(ident) == current_run:
+            latest = min(latest, int(current_attempt) - 1) if current_attempt.isdecimal() else 0
+        if latest < 1:
             continue
-        name = f'edi-app-test-{platform}-{attempt}'
-        artifacts = api(f'repos/{repository}/actions/runs/{ident}/artifacts?per_page=100')
-        matches = [
-            item
-            for page in artifacts
-            for item in page['artifacts']
-            if item['name'] == name and not item['expired']
+        pages = api(f'repos/{repository}/actions/runs/{ident}/artifacts?per_page=100')
+        artifacts = [
+            item['name'] for page in pages for item in page['artifacts'] if not item['expired']
         ]
-        if len(matches) == 1:
-            return str(ident), str(attempt), name
+        for attempt in range(latest, 0, -1):
+            name = f'edi-app-test-{platform}-{attempt}'
+            if artifacts.count(name) != 1:
+                continue
+            if approved_app_job(repository, sha, platform, ident, attempt):
+                return str(ident), str(attempt), name
     return '', '', ''
+
+
+def approved_app_job(repository: str, sha: str, platform: str, run: int, attempt: int) -> bool:
+    pages = api(f'repos/{repository}/actions/runs/{run}/attempts/{attempt}/jobs?per_page=100')
+    matches = [
+        job for page in pages for job in page['jobs'] if job['name'] == f'build · {platform}'
+    ]
+    if len(matches) != 1:
+        return False
+    job = matches[0]
+    identity = (job.get('head_sha'), job.get('run_id'), job.get('run_attempt'))
+    outcome = (job.get('status'), job.get('conclusion'))
+    if identity != (sha, run, attempt) or outcome != ('completed', 'success'):
+        return False
+    lint = [step['conclusion'] for step in job.get('steps') or [] if step['name'] == APP_LINT]
+    return platform == 'Windows' or lint == ['success']
 
 
 def main() -> None:

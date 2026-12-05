@@ -588,11 +588,11 @@ jobs:
       # Some app-group checks inspect the configured Qt and GUI source paths.
       - name: Configure the app group before restoring its executables
         id: app-group-configure
-        if: ${{ !cancelled() && steps.app-artifact.outcome == 'success' && steps.shard.outputs.app_python == 'true' }}
+        if: ${{ !cancelled() && steps.app-artifact.outcome == 'success' && steps.shard.outputs.app_tiers == 'true' }}
         run: pixi run -e app --skip-deps app-configure
       - name: Verify the restored app executable set
         id: apphost
-        if: ${{ !cancelled() && steps.app-artifact.outcome == 'success' && (steps.shard.outputs.app_python != 'true' || steps.app-group-configure.outcome == 'success') }}
+        if: ${{ !cancelled() && steps.app-artifact.outcome == 'success' && (steps.shard.outputs.app_tiers != 'true' || steps.app-group-configure.outcome == 'success') }}
         run: |
           pixi run -e app --skip-deps bash tools/ci/build-crysta.sh
           pixi run -e app --skip-deps python tools/ci/app_test_artifact.py restore --attempt "$APP_ATTEMPT"
@@ -603,7 +603,7 @@ jobs:
         run: *assistant-artifact-witnesses
       # The voice journeys also run inside the app group. Stage both models before either entry point (ADR-0107).
       - name: Fetch the tiny speech model for the voice input tests
-        if: ${{ !cancelled() && steps.apphost.outcome == 'success' && (steps.shard.outputs.voice == 'true' || steps.shard.outputs.assistant == 'true' || steps.shard.outputs.app_python == 'true') }}
+        if: ${{ !cancelled() && steps.apphost.outcome == 'success' && (steps.shard.outputs.voice == 'true' || steps.shard.outputs.assistant == 'true' || steps.shard.outputs.app_tiers == 'true') }}
         run: pixi run --skip-deps voice-models --test
       # The tests need only the build, so each runs even when the step before it failed.
       - name: C++ unit tests
@@ -732,31 +732,31 @@ jobs:
       # log, feedback and browser-geometry probes, plus a documentation capture from the app just built.
       - name: Prepare the onboarding test prerequisites
         id: onboarding
-        if: ${{ steps.shard.outputs.app_python == 'true' && (runner.os != 'Windows' && (!cancelled() && (github.event_name == 'push' || github.event_name == 'schedule' || inputs.release == true) && steps.apphost.outcome == 'success')) }}
+        if: ${{ steps.shard.outputs.app_tiers == 'true' && (runner.os != 'Windows' && (!cancelled() && (github.event_name == 'push' || github.event_name == 'schedule' || inputs.release == true) && steps.apphost.outcome == 'success')) }}
         run: pixi run -e app --skip-deps onboarding-capture
       # The Linux app contract consumes real traces on the runs that execute group-app.
       - name: Prepare the Linux app contract traces
-        if: ${{ steps.shard.outputs.app_python == 'true' && (runner.os != 'Windows' && !cancelled() && env.APP_PLATFORM == 'Linux' && github.event_name != 'pull_request' && github.event_name != 'schedule' && steps.onboarding.outcome == 'success') }}
+        if: ${{ steps.shard.outputs.app_tiers == 'true' && (runner.os != 'Windows' && !cancelled() && env.APP_PLATFORM == 'Linux' && github.event_name != 'pull_request' && github.event_name != 'schedule' && steps.onboarding.outcome == 'success') }}
         run: pixi run -e app --skip-deps app-watchdog --prepare-only
       # ADR-0102 R4: the nightly scenarios run on the owner's full scan archive, the asset 44k.zip of the release
       # large-datasets of enhantica/edi-data (large data stays out of git), checked and cached by the SHA-256 that
       # scan-source.json names.
       - name: Name the nightly scan archive
         id: scan-archive
-        if: ${{ steps.shard.outputs.app_python == 'true' && (runner.os != 'Windows' && !cancelled() && env.APP_PLATFORM == 'Linux' && github.event_name == 'schedule' && steps.apphost.outcome == 'success') }}
+        if: ${{ steps.shard.outputs.app_tiers == 'true' && (runner.os != 'Windows' && !cancelled() && env.APP_PLATFORM == 'Linux' && github.event_name == 'schedule' && steps.apphost.outcome == 'success') }}
         run: |
           sha256="$(python3 -c "import json; print(json.load(open('tests/fixtures/ui_responsiveness/scan-source.json'))['archive_sha256'])")"
           echo "sha256=$sha256" >>"$GITHUB_OUTPUT"
       - name: Restore the nightly scan archive
         id: scan-archive-cache
-        if: ${{ steps.shard.outputs.app_python == 'true' && (!cancelled() && steps.scan-archive.outcome == 'success') }}
+        if: ${{ steps.shard.outputs.app_tiers == 'true' && (!cancelled() && steps.scan-archive.outcome == 'success') }}
         uses: actions/cache/restore@v4
         with:
           path: ${{ runner.temp }}/scan-archive/44k.zip
           key: edi-scan-archive-${{ steps.scan-archive.outputs.sha256 }}
       - name: Fetch the nightly scan archive from edi-data
         id: scan-archive-fetch
-        if: ${{ steps.shard.outputs.app_python == 'true' && (!cancelled() && steps.scan-archive.outcome == 'success' && steps.scan-archive-cache.outputs.cache-hit != 'true') }}
+        if: ${{ steps.shard.outputs.app_tiers == 'true' && (!cancelled() && steps.scan-archive.outcome == 'success' && steps.scan-archive-cache.outputs.cache-hit != 'true') }}
         env:
           ARCHIVE: ${{ runner.temp }}/scan-archive/44k.zip
           SHA256: ${{ steps.scan-archive.outputs.sha256 }}
@@ -771,7 +771,7 @@ jobs:
           fi
           mv "$ARCHIVE.part" "$ARCHIVE"
       - name: Keep the nightly scan archive
-        if: ${{ steps.shard.outputs.app_python == 'true' && (!cancelled() && steps.scan-archive-fetch.outcome == 'success') }}
+        if: ${{ steps.shard.outputs.app_tiers == 'true' && (!cancelled() && steps.scan-archive-fetch.outcome == 'success') }}
         uses: ./.github/actions/store
         with:
           path: ${{ runner.temp }}/scan-archive/44k.zip
@@ -779,12 +779,12 @@ jobs:
       # R1 reports GUI pauses on the nightly schedule and still verifies the injected controls. Without the archive, or
       # with another one, the step ends red before any scenario starts.
       - name: Report the nightly GUI watchdog scenarios
-        if: ${{ steps.shard.outputs.app_python == 'true' && (runner.os != 'Windows' && !cancelled() && env.APP_PLATFORM == 'Linux' && github.event_name == 'schedule' && steps.apphost.outcome == 'success') }}
+        if: ${{ steps.shard.outputs.app_tiers == 'true' && (runner.os != 'Windows' && !cancelled() && env.APP_PLATFORM == 'Linux' && github.event_name == 'schedule' && steps.apphost.outcome == 'success') }}
         env:
           EDI_WATCHDOG_ARCHIVE: ${{ runner.temp }}/scan-archive/44k.zip
         run: pixi run -e app --skip-deps app-watchdog --nightly
       - name: Upload the GUI watchdog's records
-        if: ${{ steps.shard.outputs.app_python == 'true' && (runner.os != 'Windows' && !cancelled() && env.APP_PLATFORM == 'Linux' && github.event_name != 'pull_request' && steps.apphost.outcome == 'success') }}
+        if: ${{ steps.shard.outputs.app_tiers == 'true' && (runner.os != 'Windows' && !cancelled() && env.APP_PLATFORM == 'Linux' && github.event_name != 'pull_request' && steps.apphost.outcome == 'success') }}
         uses: ./.github/actions/store
         with:
           artifact: app-watchdog-${{ env.APP_PLATFORM }}-${{ steps.shard.outputs.k }}
@@ -796,34 +796,33 @@ jobs:
           if-no-files-found: ignore
       # The portrait menu checks render the site theme's icons, which are generated from the icon set.
       - name: Make the site icon templates
-        if: ${{ steps.shard.outputs.app_python == 'true' && (runner.os != 'Windows' && (!cancelled() && (github.event_name == 'push' || github.event_name == 'schedule' || inputs.release == true) && steps.onboarding.outcome == 'success')) }}
+        if: ${{ steps.shard.outputs.app_tiers == 'true' && (runner.os != 'Windows' && (!cancelled() && (github.event_name == 'push' || github.event_name == 'schedule' || inputs.release == true) && steps.onboarding.outcome == 'success')) }}
         run: pixi run -e app --skip-deps icon-templates
       # Each shard takes its runtime-balanced slice in the locked app environment.
       - name: The app group's Python tests (tests/integration/app)
         timeout-minutes: 147
-        if: ${{ steps.shard.outputs.app_python == 'true' && (runner.os != 'Windows' && (!cancelled() && (github.event_name == 'push' || github.event_name == 'schedule' || inputs.release == true) && steps.onboarding.outcome == 'success')) }}
-        run: |
-          python3 tools/ci/ci_shard.py app-durations "$APP_PLATFORM" > build/test-durations-app.json
-          pixi run --skip-deps group-app --splits "${SHARD#*/}" --group "${SHARD%%/*}" \
-            --splitting-algorithm least_duration --durations-path build/test-durations-app.json
+        if: ${{ steps.shard.outputs.app_tiers == 'true' && (runner.os != 'Windows' && (!cancelled() && (github.event_name == 'push' || github.event_name == 'schedule' || inputs.release == true) && steps.onboarding.outcome == 'success')) }}
+        run: pixi run --skip-deps group-app
         env:
           # Name every test over a second, so a slow one shows in the log.
-          PYTEST_ADDOPTS: --durations=0 --durations-min=1
+          PYTEST_ADDOPTS: --durations=0 --durations-min=1 -p tools.ci.app_test_shard
+          EDI_APP_TEST_SHARD: ${{ matrix.shard }}
+          EDI_APP_TEST_PLATFORM: ${{ env.APP_PLATFORM }}
           # The watchdog's fresh observations of this build, for the UI acceptance tests (Linux, where they are made).
           EDI_UI_EVIDENCE: ${{ github.workspace }}/build/app/watchdog/runs
       # The app's own tests run only at night and in the release run.
       - name: The app's Qt Quick Test tier
         timeout-minutes: 241
-        if: ${{ steps.shard.outputs.app_tiers == 'true' && (runner.os != 'Windows' && (!cancelled() && (github.event_name == 'schedule' || inputs.release == true) && steps.apphost.outcome == 'success')) }}
+        if: ${{ steps.shard.outputs.app_nightly == 'true' && (runner.os != 'Windows' && (!cancelled() && (github.event_name == 'schedule' || inputs.release == true) && steps.apphost.outcome == 'success')) }}
         # Qt Test's own per-function limit is 5 min; 4 min (the slowest data row seen took 83 s) names a hung test.
         env:
           QTEST_FUNCTION_TIMEOUT: '240000'
         run: pixi run -e app --skip-deps app-test
       - name: The UI test against the one committed image set
-        if: ${{ steps.shard.outputs.app_tiers == 'true' && (runner.os != 'Windows' && (!cancelled() && (github.event_name == 'schedule' || inputs.release == true) && steps.apphost.outcome == 'success')) }}
+        if: ${{ steps.shard.outputs.app_nightly == 'true' && (runner.os != 'Windows' && (!cancelled() && (github.event_name == 'schedule' || inputs.release == true) && steps.apphost.outcome == 'success')) }}
         run: pixi run -e app --skip-deps app-ui-test
       - name: Upload the UI test's images and similarity maps
-        if: ${{ steps.shard.outputs.app_tiers == 'true' && (runner.os != 'Windows' && (!cancelled() && (github.event_name == 'schedule' || inputs.release == true) && steps.apphost.outcome == 'success')) }}
+        if: ${{ steps.shard.outputs.app_nightly == 'true' && (runner.os != 'Windows' && (!cancelled() && (github.event_name == 'schedule' || inputs.release == true) && steps.apphost.outcome == 'success')) }}
         uses: ./.github/actions/store
         with:
           artifact: app-ui-${{ env.APP_PLATFORM }}
@@ -1014,6 +1013,7 @@ jobs:
     env:
       EDI_STATIC_BASE: ${{ github.event_name == 'pull_request' && github.base_ref == 'dev' && github.event.pull_request.base.sha || '' }}
       APP_PLATFORM: Linux
+      APP_TEST_SHARDS: ${{ needs.changes.outputs.shards_linux }}
       STATIC_PARTS: ${{ needs.changes.outputs.static_linux }}
       STATIC_RESULT: ${{ needs.static-linux.result }}
     steps: &report-steps
@@ -1121,7 +1121,7 @@ jobs:
         if: ${{ !cancelled() && env.APP_PLATFORM != 'Windows' && (github.event_name == 'push' || github.event_name == 'schedule' || inputs.release == true) }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: python3 tools/ci/run_report.py --platform "$APP_PLATFORM" --ran 'The app group'"'"'s Python tests (tests/integration/app)' --app --all-test-shards
+        run: python3 tools/ci/run_report.py --platform "$APP_PLATFORM" --ran 'The app group'"'"'s Python tests (tests/integration/app)' --app --test-shards "$APP_TEST_SHARDS"
       - name: Every job's and step's result on this platform
         if: ${{ !cancelled() }}
         env:
@@ -1256,6 +1256,7 @@ jobs:
     env:
       EDI_STATIC_BASE: ${{ github.event_name == 'pull_request' && github.base_ref == 'dev' && github.event.pull_request.base.sha || '' }}
       APP_PLATFORM: macOS
+      APP_TEST_SHARDS: ${{ needs.changes.outputs.shards_macos }}
       STATIC_PARTS: ${{ needs.changes.outputs.static_macos }}
       STATIC_RESULT: ${{ needs.static-macos.result }}
     steps: *report-steps

@@ -131,16 +131,25 @@ TestCase {
         verify(Session.createProject("Failure witness", ""), "ADR-0062: unreadable-file checks use a fresh real project");
         const project = Session.project;
         const url = Probe.repoUrl("tests/fixtures/stability_inputs/" + data.file);
-        let accepted;
-        if (data.tag === "structure")
-            accepted = project.loadStructure(url);
-        else if (data.tag === "experiment")
-            accepted = project.loadExperiments([url]);
-        else {
+        if (data.tag === "data") {
             verify(project.createExperiment(), "ADR-0062: unreadable data is loaded into a real experiment");
-            accepted = project.loadData(0, url);
+            const settlements = [];
+            const recordSettlement = (load, loaded) => settlements.push([load, loaded]);
+            project.dataLoadSettled.connect(recordSettlement);
+            try {
+                verify(project.loadData(0, url), "ADR-0110: the measured data read starts");
+                const load = project.startedDataLoad();
+                verify(load > 0, "ADR-0110: the read has a positive operation ID");
+                tryVerify(() => settlements.length > 0, 10000, "ADR-0110: the measured data read settles");
+                compare(settlements, [[load, false]], "ADR-0110: the started read settles as a refusal");
+                verify(project.lastError.includes("holds no data rows"), "ADR-0062: the measured data refusal identifies the missing rows");
+            } finally {
+                project.dataLoadSettled.disconnect(recordSettlement);
+            }
+        } else {
+            const accepted = data.tag === "structure" ? project.loadStructure(url) : project.loadExperiments([url]);
+            verify(!accepted, "ADR-0062: the independent malformed input must be refused");
         }
-        verify(!accepted, "ADR-0062: the independent malformed input must be refused");
         const message = project.lastError || Session.lastError;
         verify(message.length > 0 && /line|item|row|_atom_site|NOT_A_NUMBER/i.test(message), "ADR-0062: an unreadable file identifies a line, row or item");
         checkSendAndOk(message, data.file);

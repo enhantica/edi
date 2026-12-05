@@ -2,7 +2,7 @@
 """One table of every job and step of this CI run, and whether any of them failed.
 
     python3 tools/ci/run_report.py [--run ID] [--attempt N] [--summary FILE] [--advisory JOB ...]
-                                   [--platform NAME [--ran STEP [--app] [--all-test-shards]]]
+                                   [--platform NAME [--ran STEP [--app] [--test-shards JSON]]]
 
 Reads the run's jobs from GitHub (GITHUB_TOKEN, GITHUB_REPOSITORY, GITHUB_RUN_ID and
 GITHUB_RUN_ATTEMPT by default), writes a Markdown table to the job summary and prints the failures.
@@ -12,7 +12,7 @@ is still running and is left out by its name. The platform report reads its buil
 jobs (ADR-0121). With --ran the
 script checks one test step instead: green in at least one of the platform's jobs and red in none,
 since a shard runs it only when ci_shard.py gave it that step. An --app step may be skipped
-everywhere when the build job says no app input changed. --all-test-shards requires green in
+everywhere when the build job says no app input changed. --test-shards requires green in
 every planned test shard.
 """
 
@@ -24,8 +24,6 @@ import os
 import sys
 import urllib.request
 from pathlib import Path
-
-import ci_shard
 
 RED = {'failure', 'timed_out', 'cancelled', 'startup_failure', 'action_required'}
 SELF = 'Report'
@@ -136,10 +134,16 @@ def main() -> int:
     parser.add_argument('--platform', default='', help="only this platform's jobs")
     parser.add_argument('--ran', default='', help='check that this test step ran green')
     parser.add_argument('--app', action='store_true', help='--ran: an app step')
-    parser.add_argument('--all-test-shards', action='store_true')
+    parser.add_argument('--test-shards', type=json.loads, help='--ran: the required matrix names')
     args = parser.parse_args()
-    if args.all_test_shards and not (args.platform and args.ran):
-        parser.error('--all-test-shards requires --platform and --ran')
+    if args.test_shards is not None and not (
+        args.platform
+        and args.ran
+        and isinstance(args.test_shards, list)
+        and args.test_shards
+        and all(isinstance(name, str) for name in args.test_shards)
+    ):
+        parser.error('--test-shards requires --platform, --ran and a nonempty JSON string list')
     repo = os.environ.get('GITHUB_REPOSITORY', '')
     token = os.environ.get('GITHUB_TOKEN', '')
     if not (repo and args.run and token):
@@ -149,10 +153,7 @@ def main() -> int:
     if args.platform:
         found = [job for job in found if on_platform(job.get('name', ''), args.platform)]
     if args.ran:
-        shards = ()
-        if args.all_test_shards:
-            n = ci_shard.count(ci_shard.table(), args.platform)
-            shards = tuple(f'test · {args.platform} · {k}/{n}' for k in range(1, n + 1))
+        shards = tuple(f'test · {args.platform} · {name}' for name in args.test_shards or [])
         why = ran(found, args.ran, app=args.app, test_shards=shards)
         print(f'run-report: {why}' if why else f'run-report: {args.ran!r} ran green')
         return 1 if why else 0

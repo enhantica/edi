@@ -86,6 +86,82 @@ def test_absent_artifact_builds_without_waiting():
     assert not find_mocked([run(20)], {})[0]
 
 
+def app_job(number, attempt, platform, **changes):
+    return {
+        'name': f'build · {platform}',
+        'head_sha': 'a' * 40,
+        'run_id': number,
+        'run_attempt': attempt,
+        'status': 'completed',
+        'conclusion': 'success',
+        'steps': [{'name': finder.APP_LINT, 'conclusion': 'success'}],
+    } | changes
+
+
+def find_app(monkeypatch, platform, producer, candidates, *, reader='99', attempt='1'):
+    monkeypatch.setenv('GITHUB_RUN_ID', reader)
+    monkeypatch.setenv('GITHUB_RUN_ATTEMPT', attempt)
+    artifacts = [artifact(f'edi-app-test-{platform}-{a}') for a in candidates]
+
+    def api(path):
+        if '/workflows/ci.yml/' in path:
+            assert 'status=' not in path, 'A successful producer may precede its test shards'
+            return [{'workflow_runs': [producer]}]
+        if '/artifacts?' in path:
+            return [{'artifacts': artifacts}]
+        selected = int(path.split('/attempts/')[1].split('/')[0])
+        return [{'jobs': candidates[selected]}]
+
+    with patch.object(finder, 'api', api):
+        return finder.find_app('enhantica/edi', 'a' * 40, platform)
+
+
+@pytest.mark.parametrize('platform', ['Linux', 'macOS', 'Windows'])
+def test_app_reuse_admits_successful_producer_before_other_jobs_finish(monkeypatch, platform):
+    producer = run(20, run_attempt=1, status='in_progress')
+    job = app_job(20, 1, platform)
+    assert find_app(monkeypatch, platform, producer, {1: [job]}) == (
+        '20',
+        '1',
+        f'edi-app-test-{platform}-1',
+    ), 'An active workflow can already have an eligible finished platform build'
+
+
+def test_retry_selects_earlier_attempt_and_never_its_current_artifact(monkeypatch):
+    producer = run(20, run_attempt=2, status='in_progress')
+    candidates = {n: [app_job(20, n, 'Linux')] for n in (1, 2)}
+    assert find_app(monkeypatch, 'Linux', producer, candidates, reader='20', attempt='2') == (
+        '20',
+        '1',
+        'edi-app-test-Linux-1',
+    ), 'A retry may restore a previous attempt of its own run'
+    assert find_app(monkeypatch, 'Linux', producer, candidates, reader='20') == (
+        '',
+        '',
+        '',
+    ), 'The first attempt must never consume its own or a later artifact'
+
+
+@pytest.mark.parametrize(
+    'changes',
+    [
+        {'conclusion': 'cancelled'},
+        {'status': 'in_progress'},
+        {'head_sha': 'b' * 40},
+        {'run_attempt': 1},
+        {'run_id': 88},
+        {'steps': []},
+    ],
+)
+def test_app_reuse_rejects_bad_attempt_and_falls_back_to_qualified_one(monkeypatch, changes):
+    candidates = {1: [app_job(20, 1, 'Linux')], 2: [app_job(20, 2, 'Linux', **changes)]}
+    assert find_app(monkeypatch, 'Linux', run(20, run_attempt=2), candidates) == (
+        '20',
+        '1',
+        'edi-app-test-Linux-1',
+    ), 'The archive and job must both qualify for the same attempt before reuse'
+
+
 def test_api_failure_is_not_absence():
     with (
         patch.object(finder, 'api', side_effect=RuntimeError('API unavailable')),
