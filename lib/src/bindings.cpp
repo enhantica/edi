@@ -1416,6 +1416,11 @@ static std::optional<int> estimate_point_cap(const nb::object& n_points) {
 
 namespace edi::views {
 void after_change(const AliasesView& view) { relations_changed(*view.owner); }
+// A link added or removed: the rows of a structure no longer linked go with their shared names (edi::settle_phase_rows).
+void after_change(const LinkedStructuresView& view) {
+    const auto& links = static_cast<const edi::detail::KeyedBase&>(view.owner->linked_structures);
+    if (edi::Project* project = links.host()) edi::settle_phase_rows(*project, *view.owner);
+}
 void after_change(const ConstraintsView& view) { relations_changed(*view.owner); }
 // A site added, removed or replaced: the tensor rows follow the sites' types.
 void after_change(const AtomSitesView& view) { sync_atom_site_aniso(*view.owner); }
@@ -4113,7 +4118,21 @@ NB_MODULE(_edi, m) {
         // ADR-0016: assigning is a rename the owning experiment admits.
         .def_prop_rw(
             "structure_id", [](const edi::LinkedStructure& self) { return self.structure_id.value(); },
-            [](edi::LinkedStructure& self, std::string value) { self.structure_id = std::move(value); })
+            [](edi::LinkedStructure& self, std::string value) {
+                // Within a project the phase's size and strain go with it (edi::retarget_phase).
+                const edi::detail::Membership* membership = self.row.record();
+                const edi::detail::KeyedBase* owner = membership != nullptr ? membership->owner : nullptr;
+                edi::Project* project = owner != nullptr ? owner->host() : nullptr;
+                if (project != nullptr) {
+                    for (const auto& experiment : project->experiments) {
+                        if (static_cast<const edi::detail::KeyedBase*>(&experiment->linked_structures) == owner) {
+                            edi::retarget_phase(*project, *experiment, self, value);
+                            return;
+                        }
+                    }
+                }
+                self.structure_id = std::move(value);
+            })
         .def_prop_rw(
             "enabled", [](const edi::LinkedStructure& self) { return self.enabled.get(); },
             [](edi::LinkedStructure& self, bool value) { self.enabled = value; },

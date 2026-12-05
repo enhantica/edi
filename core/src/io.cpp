@@ -1587,13 +1587,29 @@ void group_legacy_isotropic(Project& project, const std::vector<std::string>& le
                     expression += text.substr(last, static_cast<std::size_t>(match->position()) - last);
                     std::string token = match->str();
                     if (const auto term = term_of.find(token); term != term_of.end()) {
-                        token += "_" + entries[p];
-                        const bool known = std::any_of(project.aliases.begin(), project.aliases.end(),
-                                                       [&token](const auto& alias) { return alias->id.value() == token; });
-                        if (!known) {
+                        // This phase's alias of the term: one already naming its copy, else a new one whose id no
+                        // other alias or constraint uses (an older project may own the plain spelling).
+                        const std::string copied = copy(entries[p], term->second);
+                        const auto existing = std::find_if(
+                            project.aliases.begin(), project.aliases.end(), [&](const auto& alias) {
+                                return alias->parameter_unique_name.value() == copied &&
+                                       alias->id.value().rfind(token + "_" + entries[p], 0) == 0;
+                            });
+                        if (existing != project.aliases.end()) {
+                            token = (*existing)->id.value();
+                        } else {
+                            const auto used = [&project](const std::string& id) {
+                                return std::any_of(project.aliases.begin(), project.aliases.end(),
+                                                   [&id](const auto& alias) { return alias->id.value() == id; }) ||
+                                       std::any_of(project.constraints.begin(), project.constraints.end(),
+                                                   [&id](const auto& row) { return row->id.value() == id; });
+                            };
+                            const std::string base = token + "_" + entries[p];
+                            token = base;
+                            for (int n = 2; used(token); ++n) token = base + "_" + std::to_string(n);
                             ParameterAlias alias;
                             alias.id = token;
-                            alias.parameter_unique_name = copy(entries[p], term->second);
+                            alias.parameter_unique_name = copied;
                             project.aliases.push_back(alias);
                         }
                     }
@@ -1602,7 +1618,16 @@ void group_legacy_isotropic(Project& project, const std::vector<std::string>& le
                 }
                 expression += text.substr(last);
                 ParameterConstraint constraint;
-                constraint.id = project.constraints[c]->id.value() + "_" + entries[p];
+                const std::string base = project.constraints[c]->id.value() + "_" + entries[p];
+                std::string id = base;
+                const auto taken = [&project](const std::string& candidate) {
+                    return std::any_of(project.constraints.begin(), project.constraints.end(),
+                                       [&candidate](const auto& row) { return row->id.value() == candidate; }) ||
+                           std::any_of(project.aliases.begin(), project.aliases.end(),
+                                       [&candidate](const auto& alias) { return alias->id.value() == candidate; });
+                };
+                for (int n = 2; taken(id); ++n) id = base + "_" + std::to_string(n);
+                constraint.id = id;
                 constraint.expression = expression;
                 constraint.enabled = project.constraints[c]->enabled.get();
                 project.constraints.push_back(constraint);

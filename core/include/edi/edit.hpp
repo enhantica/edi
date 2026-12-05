@@ -176,6 +176,9 @@ struct StructuresUndo {
     };
     std::vector<Structure> structures;
     std::vector<ExperimentRows> experiments;
+    // The aliases and shared names, which a removal moves to the next phase (remove_structure_phases).
+    std::vector<ParameterAlias> aliases{};
+    std::vector<std::string> shared{};
     // Present only for ordinary structure metadata/site edits. Their linked
     // aliases/results and still-live experiment dependents must follow Undo too.
     std::optional<RelationsUndo> related;
@@ -203,6 +206,8 @@ inline StructuresUndo capture_structures(const Project& project) {
         for (const auto& row : experiment->strain_coefficients) rows.strain.push_back(*row);
         before.experiments.push_back(std::move(rows));
     }
+    for (const auto& alias : project.aliases) before.aliases.push_back(*alias);
+    for (const auto& row : project.sequential_fit.shared) before.shared.push_back(row->parameter_unique_name.value());
     return before;
 }
 
@@ -241,6 +246,11 @@ struct ExperimentControlsUndo {
     std::optional<std::vector<LinkedStructure>> links;
     // With the links: the background rows, so a point the common scale started is undone with the phase change.
     std::optional<std::vector<LineSegment>> background;
+    // And the phases' size and strain rows and the shared names, which the change carries along (append_phase).
+    std::optional<std::vector<SampleBroadening>> broadening;
+    std::optional<std::vector<SizeCoefficient>> size;
+    std::optional<std::vector<StrainCoefficient>> strain;
+    std::optional<std::vector<std::string>> shared;
     std::optional<AbsorptionBase> absorption;
     std::optional<ExtinctionBase> extinction;
     std::optional<double> cutoff_fwhm, dataset_weight;
@@ -270,9 +280,17 @@ inline ExperimentControlsUndo capture_experiment_links(Project& project,Experime
     for(const auto& row:experiment.linked_structures)before.links->push_back(*row);
     before.background.emplace();
     for(const auto& row:experiment.background)before.background->push_back(*row);
+    before.broadening.emplace();before.size.emplace();before.strain.emplace();before.shared.emplace();
+    for(const auto& row:experiment.sample_broadening)before.broadening->push_back(*row);
+    for(const auto& row:experiment.size_coefficients)before.size->push_back(*row);
+    for(const auto& row:experiment.strain_coefficients)before.strain->push_back(*row);
+    for(const auto& row:project.sequential_fit.shared)before.shared->push_back(row->parameter_unique_name.value());
     before.related=capture_relations(project);before.fit_result=project.fit_result;
     std::set<const Parameter*> replaced;
     for(const auto& row:experiment.linked_structures)replaced.insert(&row->scale);
+    for(const auto& row:experiment.sample_broadening)for(const auto* parameter:row->parameters())replaced.insert(parameter);
+    for(const auto& row:experiment.size_coefficients)replaced.insert(&row->value);
+    for(const auto& row:experiment.strain_coefficients)replaced.insert(&row->value);
     std::set<std::string> retained;
     for(const auto& slot:named_slots(project))if(!replaced.contains(slot.parameter))retained.insert(slot.unique_name);
     std::erase_if(before.related->parameters,[&](const auto& state){return !retained.contains(state.unique_name);});
@@ -1158,6 +1176,22 @@ class Edit {
             row.structure_id = id;
         });
     }
+    // A link added, retargeted or removed with its phase's size and strain rows, shared groups and aliases
+    // (append_phase, retarget_phase, remove_phase).
+    static Edit append_phase(Project& project, ExperimentBase& experiment, LinkedStructure link) {
+        return Edit([&project, &experiment, link = std::make_shared<LinkedStructure>(std::move(link))] {
+            edi::append_phase(project, experiment, *link);
+        });
+    }
+    static Edit retarget_phase(Project& project, ExperimentBase& experiment, LinkedStructure& row, std::string id) {
+        return Edit([&project, &experiment, &row, id = std::move(id)] {
+            require_model_owner<LinkedStructure>(row.structure_id, "the linked structure");
+            edi::retarget_phase(project, experiment, row, id);
+        });
+    }
+    static Edit remove_phase(Project& project, ExperimentBase& experiment, std::size_t index) {
+        return Edit([&project, &experiment, index] { edi::remove_phase(project, experiment, index); });
+    }
     // An alias's or a constraint's id, which keys it in the project's collection.
     static Edit rename_alias(ParameterAlias& alias, std::string id) {
         return Edit([&alias, id = std::move(id)] {
@@ -1806,6 +1840,8 @@ class Edit {
                 throw std::out_of_range("the project has no structure " + std::to_string(index));
             }
             const std::string name = spelled_structure(project.structures[index]->name.value());
+            // Its phases' shared groups and the aliases reading them move to the next phase first (or it refuses).
+            remove_structure_phases(project, project.structures[index]->name.value());
             std::vector<ItemVec<Structure>::Ptr> structures(project.structures.begin(), project.structures.end());
             structures.erase(structures.begin() + static_cast<std::ptrdiff_t>(index));
             std::vector<std::vector<ItemVec<LinkedStructure>::Ptr>> links;
@@ -2016,11 +2052,23 @@ class Edit {
                 constraints=ItemVec<ParameterConstraint>(std::move(constraint_rows));
                 fit_result=before->fit_result;
             }
+            if (!before->related) {
+                std::vector<ItemVec<ParameterAlias>::Ptr> alias_rows;
+                for (const auto& row : before->aliases) alias_rows.push_back(std::make_shared<ParameterAlias>(row));
+                aliases=ItemVec<ParameterAlias>(std::move(alias_rows));
+            }
+            std::vector<ItemVec<ParametricSharedParameter>::Ptr> shared_rows;
+            for (const auto& name : before->shared) {
+                auto row=std::make_shared<ParametricSharedParameter>();row->parameter_unique_name=name;shared_rows.push_back(std::move(row));
+            }
+            ItemVec<ParametricSharedParameter> shared(std::move(shared_rows));
             // All owners, columns and target identities are prepared BEFORE the
             // first live replacement. ItemVec moves are its original noexcept
             // commit; remaining parameter writes are the original scalar roles.
             static_assert(std::is_nothrow_move_assignable_v<FitResultRecord>);
             project.structures=std::move(prepared_structures);
+            if (!before->related) project.aliases=std::move(aliases);
+            project.sequential_fit.shared=std::move(shared);
             for (std::size_t i=0;i<experiments.size();++i) {
                 experiments[i]->linked_structures=std::move(links[i]);
                 experiments[i]->preferred_orientation=std::move(textures[i]);
@@ -2054,6 +2102,8 @@ class Edit {
             std::unique_ptr<detail::PreparedAbsorptionRestore> absorption;
             std::unique_ptr<detail::PreparedExtinctionRestore> extinction;
             ItemVec<ExcludedRegion> regions;ItemVec<LinkedStructure> links;ItemVec<LineSegment> background;
+            std::optional<ItemVec<SampleBroadening>> broadening;std::optional<ItemVec<SizeCoefficient>> size;
+            std::optional<ItemVec<StrainCoefficient>> strain;std::optional<ItemVec<ParametricSharedParameter>> shared;
             std::vector<std::pair<Parameter*,const RelationsUndo::ParameterState*>> targets;
             ItemVec<ParameterAlias> aliases;ItemVec<ParameterConstraint> constraints;
             std::optional<FitResultRecord> fit_result;
@@ -2070,11 +2120,27 @@ class Edit {
                         for(const auto& row:*before->background)points.push_back(std::make_shared<LineSegment>(row));
                         background=ItemVec<LineSegment>(std::move(points));
                     }
+                    if(before->broadening) {
+                        const auto copied=[](const auto& held,auto& into) {
+                            using Row=typename std::decay_t<decltype(held)>::value_type;
+                            std::vector<std::shared_ptr<Row>> copies;for(const auto& row:held)copies.push_back(std::make_shared<Row>(row));
+                            into.emplace(std::move(copies));
+                        };
+                        copied(*before->broadening,broadening);copied(*before->size,size);copied(*before->strain,strain);
+                        std::vector<ItemVec<ParametricSharedParameter>::Ptr> names;
+                        for(const auto& name:*before->shared){auto row=std::make_shared<ParametricSharedParameter>();row->parameter_unique_name=name;names.push_back(std::move(row));}
+                        shared.emplace(std::move(names));
+                    }
                 }
                 std::map<std::string,Parameter*> named;
                 for(const auto& slot:named_slots(project))named.emplace(slot.unique_name,slot.parameter);
                 auto replaced=before->peak?experiment.peak.parameters():before->absorption?experiment.absorption.parameters():before->extinction?experiment.extinction.parameters():std::vector<Parameter*>{};
                 if(before->links)for(const auto& row:experiment.linked_structures)replaced.push_back(&row->scale);
+                if(before->broadening) {
+                    for(const auto& row:experiment.sample_broadening)for(auto* parameter:row->parameters())replaced.push_back(parameter);
+                    for(const auto& row:experiment.size_coefficients)replaced.push_back(&row->value);
+                    for(const auto& row:experiment.strain_coefficients)replaced.push_back(&row->value);
+                }
                 for(const auto& saved:before->related->parameters) {
                     const auto at=named.find(saved.unique_name);
                     if(at==named.end() || std::find(replaced.begin(),replaced.end(),at->second)!=replaced.end())
@@ -2094,7 +2160,11 @@ class Edit {
                 static_assert(std::is_nothrow_move_assignable_v<ItemVec<LinkedStructure>>);
                 static_assert(std::is_nothrow_move_assignable_v<ItemVec<LineSegment>>);
                 static_assert(std::is_nothrow_move_assignable_v<FitResultRecord>);
-                if(peak)peak->commit();else if(absorption)absorption->commit();else if(extinction)extinction->commit();else {experiment.linked_structures=std::move(links);if(before->background)experiment.background=std::move(background);}
+                if(peak)peak->commit();else if(absorption)absorption->commit();else if(extinction)extinction->commit();else {
+                    experiment.linked_structures=std::move(links);if(before->background)experiment.background=std::move(background);
+                    if(broadening){experiment.sample_broadening=std::move(*broadening);experiment.size_coefficients=std::move(*size);
+                        experiment.strain_coefficients=std::move(*strain);project.sequential_fit.shared=std::move(*shared);}
+                }
                 project.aliases=std::move(aliases);project.constraints=std::move(constraints);project.fit_result=std::move(*fit_result);
                 for(const auto& [parameter,saved]:targets){parameter->value=saved->value;parameter->uncertainty=saved->uncertainty;parameter->free=saved->free;}
             } else if(before->regions)experiment.excluded_regions=std::move(regions);

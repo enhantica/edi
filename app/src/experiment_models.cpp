@@ -821,7 +821,7 @@ bool LinkedStructureListModel::setStructureId(int row, const QString& id) {
     const auto key=keyAt(row);
     for(const auto& held:experiment_.linked_structures)if(held.get()==key) {
         if(!held->enabled.get())return false;
-        return editor_.apply_creation_control(edi::Edit::link_structure(*held,id.toStdString()),true,
+        return editor_.apply_creation_control(edi::Edit::retarget_phase(project_,experiment_,*held,id.toStdString()),true,
             {ProjectEditor::CreationAction::Kind::PhaseRetarget,held.get(),{},id}).isEmpty();
     }
     return false;
@@ -847,7 +847,7 @@ void LinkedStructureListModel::append() {
         return;
     }
     edi::LinkedStructure link;link.structure_id=name;
-    editor_.apply_creation_control(edi::Edit::append(experiment_.linked_structures,link),true,
+    editor_.apply_creation_control(edi::Edit::append_phase(project_,experiment_,link),true,
         {ProjectEditor::CreationAction::Kind::PhaseAppend,&experiment_,{},QString::fromStdString(name)});
 }
 
@@ -859,7 +859,7 @@ void LinkedStructureListModel::remove(int row) {
     const auto key=keyAt(row);
     if(experiment_.linked_structures.size()<=1)return;
     for(std::size_t i=0;i<experiment_.linked_structures.size();++i)if(experiment_.linked_structures[i].get()==key) {
-        editor_.apply_creation_control(edi::Edit::erase(experiment_.linked_structures,i),true,
+        editor_.apply_creation_control(edi::Edit::remove_phase(project_,experiment_,i),true,
             {ProjectEditor::CreationAction::Kind::PhaseRemove,key});
         return;
     }

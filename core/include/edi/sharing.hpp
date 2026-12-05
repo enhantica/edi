@@ -2,6 +2,7 @@
 #ifndef EDI_SHARING_HPP
 #define EDI_SHARING_HPP
 
+#include <map>
 #include <string>
 #include <vector>
 
@@ -82,6 +83,24 @@ std::vector<std::pair<std::string, std::size_t>> experiment_shared_paths(const P
 /// phases, as one fit ties it: the unique names of the members whose link takes part, the leader first. Only groups
 /// with more than one such member.
 std::vector<std::vector<std::string>> phase_ties(const Project& project);
+
+/// Each listed phase group's members whose link takes no part, mapped to the group's leader for that fit: a relation
+/// reading one of them reads the leader instead. Nothing for a group no member of which takes part.
+std::map<std::string, std::string> phase_redirects(const Project& project);
+
+/// crysta ADR-0144 §2.6, edi ADR-0128: a change of an experiment's links that keeps each phase's size and strain with it.
+/// Appending links `link`; a phase of an experiment whose terms are shared starts at the groups' values. Retargeting
+/// moves the phase's row to the new structure, its models back to none (the new class may not allow them). Removing
+/// drops the phase's rows. A listed group named after a copy that goes is renamed after the next phase's copy, and an
+/// alias reading it reads that copy; an alias reading any other parameter that goes refuses the change, naming it.
+void append_phase(Project& project, ExperimentBase& experiment, LinkedStructure link);
+void retarget_phase(Project& project, ExperimentBase& experiment, LinkedStructure& link, const std::string& id);
+void remove_phase(Project& project, ExperimentBase& experiment, std::size_t index);
+/// After links were changed by other means (the Python collection): the rows of a structure no longer linked go, as a
+/// removal takes them; an alias that only they held is left for the calculation to name.
+void settle_phase_rows(Project& project, ExperimentBase& experiment);
+/// The same for every experiment linking the structure `name`, before the structure is removed with its links.
+void remove_structure_phases(Project& project, const std::string& name);
 
 /// After a fit: every member of each such group takes its leader's value, a phase whose link took no part included.
 void equalize_phase_groups(Project& project);

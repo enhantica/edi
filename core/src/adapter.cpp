@@ -5474,8 +5474,14 @@ namespace {
 void fill_crysta_relations(const Project& model, crysta::Project& converted, bool ties = true) {
     converted.aliases.clear();
     converted.aliases.reserve(model.aliases.size());
+    // crysta ADR-0144 §2.6: in a fit or calculation, a relation reading a phase's copy of a shared term whose link takes
+    // no part reads the group's leader; a save keeps the alias as declared.
+    const std::map<std::string, std::string> redirects =
+        ties ? phase_redirects(model) : std::map<std::string, std::string>{};
     for (const auto& alias : model.aliases) {
-        converted.aliases.push_back({alias->id.value(), alias->parameter_unique_name.value()});
+        const auto to = redirects.find(alias->parameter_unique_name.value());
+        converted.aliases.push_back(
+            {alias->id.value(), to == redirects.end() ? alias->parameter_unique_name.value() : to->second});
     }
     converted.constraints.clear();
     converted.constraints.reserve(model.constraints.size());

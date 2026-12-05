@@ -97,6 +97,7 @@ void after_change(const AtomSitesView& view);
 void after_change(const AtomSiteAnisoView& view);
 void after_change(const AtomSiteMomentView& view);
 void after_change(const ConstraintsView& view);
+void after_change(const LinkedStructuresView& view);
 
 // A moment row is admitted only when its key names one of the structure's atom sites (the
 // loader's rule).

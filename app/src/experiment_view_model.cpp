@@ -905,7 +905,7 @@ void ExperimentViewModel::setLinkedStructureId(const QString& id) {
     const QPointer<ExperimentViewModel> self(this);
     auto& link=experiment.linked_structure();
     if(!link.enabled.get()){setLastError(tr("The linked structure is disabled"));return;}
-    const auto refusal=editor_.apply_creation_control(edi::Edit::link_structure(link,id.toStdString()),true,
+    const auto refusal=editor_.apply_creation_control(edi::Edit::retarget_phase(project_,experiment,link,id.toStdString()),true,
         {ProjectEditor::CreationAction::Kind::PhaseRetarget,&link,{},id});
     if(self)setLastError(refusal);
 }
