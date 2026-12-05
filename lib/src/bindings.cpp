@@ -1469,9 +1469,10 @@ static void change_collection_membership(View& view, const Change& change) {
         }
     }
     if constexpr (std::is_same_v<View, edi::views::LinkedStructuresView>) {
-        // In a project a link comes and goes as the app's does (edi::append_phase, edi::remove_phase), so its phase's
-        // size and strain, the shared groups and the aliases follow it, or the change is refused with nothing changed.
-        // The verb runs first to learn the new list; the old one is put back and the difference replayed.
+        // In a project a link comes and goes as the app's does (edi::append_phase, edi::retarget_phase,
+        // edi::remove_phase), so its phase's size and strain, the shared groups and the aliases follow it, or the change
+        // is refused with nothing changed. The verb runs first to learn the new list; the old one is put back and the
+        // difference replayed, first on a copy of the project, so a step refused late leaves no earlier step behind.
         auto& links = view.owner->linked_structures;
         edi::Project* project = static_cast<const edi::detail::KeyedBase&>(links).host();
         if (project != nullptr) {
@@ -1484,13 +1485,43 @@ static void change_collection_membership(View& view, const Change& change) {
             const auto holds = [&key](const std::vector<Ptr>& list, const Ptr& link) {
                 return std::any_of(list.begin(), list.end(), [&](const Ptr& other) { return key(other) == key(link); });
             };
-            try {
+            // A structure replaced in its place (the single-link setter, or a list of the same length) is a retarget,
+            // as the app's structure selector makes it: the phase's isotropic terms stay with the link.
+            std::vector<std::size_t> retargets;
+            if (before.size() == after.size()) {
+                for (std::size_t i = 0; i < before.size(); ++i) {
+                    if (!holds(after, before[i]) && !holds(before, after[i])) retargets.push_back(i);
+                }
+            }
+            const auto retargeted = [&retargets](std::size_t i) {
+                return std::find(retargets.begin(), retargets.end(), i) != retargets.end();
+            };
+            const auto replay = [&](edi::Project& target, edi::ExperimentBase& experiment) {
+                for (const std::size_t i : retargets) {
+                    edi::retarget_phase(target, experiment, *experiment.linked_structures[i],
+                                        after[i]->structure_id.value());
+                }
                 for (std::size_t i = before.size(); i-- > 0;) {
-                    if (!holds(after, before[i])) edi::remove_phase(*project, *view.owner, i);
+                    if (!retargeted(i) && !holds(after, before[i])) edi::remove_phase(target, experiment, i);
                 }
-                for (const Ptr& link : after) {
-                    if (!holds(before, link)) edi::append_phase(*project, *view.owner, *link);
+                for (std::size_t i = 0; i < after.size(); ++i) {
+                    if (!retargeted(i) && !holds(before, after[i])) edi::append_phase(target, experiment, *after[i]);
                 }
+            };
+            std::size_t index = 0;
+            while (index < project->experiments.size() && project->experiments[index].get() != view.owner) ++index;
+            if (index < project->experiments.size()) {
+                edi::Project trial = *project;
+                replay(trial, *trial.experiments[index]);
+            }
+            // A held link the verb dropped keeps its own structure: a retarget renames a copy in its place.
+            for (const std::size_t i : retargets) {
+                std::vector<Ptr> copied(links.begin(), links.end());
+                copied[i] = std::make_shared<edi::LinkedStructure>(*before[i]);
+                links.assign(std::move(copied));
+            }
+            try {
+                replay(*project, *view.owner);
             } catch (...) {
                 links.assign(before);
                 throw;
