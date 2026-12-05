@@ -6,6 +6,7 @@ import json
 import os
 import tempfile
 from pathlib import Path
+from subprocess import CompletedProcess
 from unittest.mock import patch
 
 import pytest
@@ -192,6 +193,19 @@ def test_api_failure_is_not_absence():
         pytest.raises(RuntimeError),
     ):
         finder.find('enhantica/edi', 'a' * 40, 'linux-64')
+
+
+def test_app_job_keeps_its_utf8_name_with_a_windows_code_page():
+    job = app_job(20, 1, 'Windows', steps=[])
+    raw = json.dumps([{'jobs': [job]}], ensure_ascii=False).encode('utf-8')
+
+    def run_gh(args, *, check, capture_output, text=False, encoding=None):
+        assert check and capture_output
+        output = raw.decode(encoding or 'cp1252') if text or encoding else raw
+        return CompletedProcess(args, 0, stdout=output)
+
+    with patch.object(finder.subprocess, 'run', side_effect=run_gh):
+        assert finder.approved_app_job('enhantica/edi', 'a' * 40, 'Windows', 20, 1)
 
 
 def test_restore_rejects_wrong_producer_or_source():

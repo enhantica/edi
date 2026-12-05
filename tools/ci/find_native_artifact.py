@@ -18,7 +18,10 @@ APP_LINT = 'The app producer passed QML lint'
 def api(path: str) -> list[dict]:
     """Read every page; an API failure is not proof that no artifact exists."""
     result = subprocess.run(
-        ['gh', 'api', '--paginate', '--slurp', path], check=True, capture_output=True, text=True
+        ['gh', 'api', '--paginate', '--slurp', path],
+        check=True,
+        capture_output=True,
+        encoding='utf-8',
     )
     return json.loads(result.stdout)
 
