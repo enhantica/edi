@@ -41,10 +41,10 @@ AppDialog {
     }
     // The chosen k; the chart opens the analysis with it.
     // The chosen row: its k, and its rank in the search, by which the analysis names it to the project.
-    // A multi row also gives its arms of k's star, k first, which the analysis shows as chips; empty for one k.
+    // A multi row also gives its members, possibly of several stars, which the analysis shows as chips; empty for one k.
     signal chosen(string k, int rank, var members)
-    // k search: single ranks single propagation vectors, as before; multi adds the sets of arms of each candidate's
-    // star after it (edi::magnetic_k_search).
+    // k search: single ranks single propagation vectors, as before; multi adds the sets of the candidates' arms,
+    // across stars, that index more peaks than their parts (edi::magnetic_k_search).
     property bool multi: false
     function search() {
         searching = true;
@@ -104,7 +104,7 @@ AppDialog {
             objectName: "kSearch.mode"
             enabled: !popup.searching
             allocatedWidth: popup.availableWidth
-            baseToolTip: qsTr("Single: one propagation vector per row. Multi: also several arms of each one's star, which index the same peaks")
+            baseToolTip: qsTr("Single: one propagation vector per row. Multi: also sets of several propagation vectors, from one star or several, that index more peaks together")
             model: [qsTr("single"), qsTr("multi")]
             closedTexts: [qsTr("k search: single"), qsTr("k search: multi")]
             fitShown: true
@@ -208,7 +208,7 @@ AppDialog {
                 EaComponents.ListViewLabel {
                     horizontalAlignment: Text.AlignLeft
                     elide: Text.ElideRight
-                    // A multi row: its arms, `;` between them (the cell's own tooltip gives them whole when cut).
+                    // A multi row: its members, `;` between them (the cell's own tooltip gives them whole when cut).
                     text: (row.modelData.members.length > 0 ? row.modelData.members : [row.modelData.k]).map(m => `(${m})`).join("; ")
                 }
                 EaComponents.ListViewLabel {

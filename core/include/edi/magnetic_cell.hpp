@@ -247,14 +247,14 @@ struct MagneticKRow {
     std::size_t undetermined = 0;
     std::string estimate;
     std::vector<std::string> roles;  ///< per input peak: satellite, forbidden, allowed or empty
-    /// A multi row's arms of k's star, k first; empty for a single k.
+    /// A multi row's members, possibly of several stars, in crysta's canonical spelling; empty for a single k.
     std::vector<std::string> members;
 };
 /// The ranked propagation vectors for `peaks` (crysta's search_propagation_vectors). Reads only its arguments'
 /// copies, so it runs off the GUI thread.
-/// With `multi`, each buildable row is followed in the ranking by the sets of 2, 3, … and all arms of its star: a
-/// powder pattern cannot tell the arms of one star apart, so a set explains the peaks its k explains, and the sets
-/// rank by peaks explained, then fewer arms, then a smaller cell; a set over the cell limit says so.
+/// With `multi`, sets of two or more of the arms of every buildable row's star join the ranking (crysta's
+/// search_propagation_sets): a set is offered when it indexes more peaks than each of its subsets and its cell is
+/// within the limit, and all rows rank by peaks explained, then fewer members, then a smaller cell.
 std::vector<MagneticKRow> magnetic_k_search(const Project& project, std::size_t experiment, std::size_t parent,
                                             const std::vector<MagneticPeak>& peaks, bool multi = false);
 

@@ -528,18 +528,23 @@ AppDialog {
                             id: chip
                             required property int index
                             readonly property string arm: popup.extraArms[index] ?? ""
+                            // The chip's own star: k's for an arm of it, another's for a member of a multi search row.
+                            readonly property var arms: {
+                                const own = popup.project !== null && popup.structureIndex >= 0 && arm !== "" ? popup.project.magneticArms(popup.structureIndex, arm) : [];
+                                return own.indexOf(arm) >= 0 ? own : [arm].concat(own);
+                            }
                             objectName: `magnetic.kChip.${index + 1}.row`
                             spacing: 0
                             BoundedToolbarComboBox {
                                 objectName: `magnetic.kChip.${chip.index + 1}`
                                 enabled: !popup.busy
                                 allocatedWidth: popup.availableWidth
-                                baseToolTip: qsTr("Another arm of k's star, searched with k")
-                                model: popup.starArms.map(a => `(${a.split(",").join(", ")})`)
-                                closedTexts: popup.starArms.map(a => qsTr("k: %1").arg(`(${a.split(",").join(", ")})`))
+                                baseToolTip: qsTr("Another propagation vector searched with k: an arm of its star")
+                                model: chip.arms.map(a => `(${a.split(",").join(", ")})`)
+                                closedTexts: chip.arms.map(a => qsTr("k: %1").arg(`(${a.split(",").join(", ")})`))
                                 fitShown: true
-                                shownIndex: popup.starArms.indexOf(chip.arm)
-                                onActivated: index => popup.setArm(chip.index, popup.starArms[index])
+                                shownIndex: chip.arms.indexOf(chip.arm)
+                                onActivated: index => popup.setArm(chip.index, chip.arms[index])
                             }
                             ChartToolButton {
                                 objectName: `magnetic.kChip.${chip.index + 1}.remove`

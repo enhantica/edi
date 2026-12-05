@@ -12927,40 +12927,35 @@ std::vector<MagneticKRow> magnetic_k_search(const Project& project, std::size_t 
         out.push_back(std::move(row));
     }
     if (!multi) return out;
-    // Each set counts its k's peaks once: the arms of one star give the same powder lines.
+    // The candidates are the arms of every buildable row's star; crysta walks their sets across stars and scores
+    // each by the peaks its allowed sectors index, each peak once.
     const crysta::SpaceGroup group = crysta::symmetry_group(structure);
-    std::vector<MagneticKRow> sets;
+    std::vector<std::string> candidates;
     for (const MagneticKRow& single : out) {
         if (single.verdict != "buildable") continue;
-        std::vector<std::string> arms;
         try {
-            arms = crysta::star_of(group, single.k);
+            for (const std::string& arm : crysta::star_of(group, single.k)) candidates.push_back(arm);
         } catch (const std::invalid_argument&) {
-            continue;
-        }
-        for (std::size_t n = 2; n <= arms.size(); ++n) {
-            MagneticKRow set = single;
-            set.members.assign(arms.begin(), arms.begin() + static_cast<std::ptrdiff_t>(n));
-            set.equally_good = false;
-            std::vector<std::pair<std::string, std::string>> rows;
-            for (const std::string& arm : set.members) rows.emplace_back("k" + std::to_string(rows.size() + 1), arm);
-            try {
-                set.parent_cells = crysta::select_k(group, rows).parent_cells;
-            } catch (const std::invalid_argument&) {
-                set.verdict = "over the limit";
-                set.parent_cells = 0;
-            }
-            sets.push_back(std::move(set));
+            candidates.push_back(single.k);
         }
     }
-    // A single k keeps the search's own order among its equals; a set over the limit goes last among its size.
+    if (candidates.empty()) return out;
+    std::vector<MagneticKRow> sets;
+    for (const crysta::PropagationSetRow& r : crysta::search_propagation_sets(structure, candidates, in).rows) {
+        if (r.members.size() < 2) continue;  // a single k is the single search's own row
+        MagneticKRow set;
+        set.k = r.members.front();
+        set.members = r.members;
+        set.explained = r.explained;
+        set.parent_cells = r.parent_cells;
+        set.verdict = "buildable";
+        sets.push_back(std::move(set));
+    }
     const auto key = [](const MagneticKRow& r) {
-        const long long cells = r.members.empty()   ? 0LL
-                                : r.parent_cells == 0 ? std::numeric_limits<long long>::max()
-                                                      : r.parent_cells;
-        return std::tuple(-static_cast<long long>(r.explained), r.members.size(), cells);
+        return std::tuple(-static_cast<long long>(r.explained), r.members.size(), r.members.empty() ? 0LL : r.parent_cells);
     };
     out.insert(out.end(), sets.begin(), sets.end());
+    // A single k keeps the search's own order among its equals.
     std::stable_sort(out.begin(), out.end(), [&key](const MagneticKRow& a, const MagneticKRow& b) { return key(a) < key(b); });
     // Sets alike in what they explain, their size and their cell are equally good.
     for (std::size_t i = 0; i < out.size(); ++i) {
