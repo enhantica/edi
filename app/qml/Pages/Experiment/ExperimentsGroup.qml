@@ -700,18 +700,21 @@ SideBarGroup {
             toolTip: qsTr("The instrument resolution from FullProf, GSAS, GSAS-II, MAUD or a CIF with an instrument block, locked")
             onTriggered: {
                 instrumentDialog.experiment = instrumentMenu.target;
-                instrumentDialog.open();
+                // In a browser the page's own file chooser copies the file into memory (WebFiles).
+                if (WebFiles.available) {
+                    group.instrumentRequest = WebFiles.openFiles(".irf,.prm,.iparm,.instprm,.par,.mdb,.cif", false);
+                    group.instrumentRequestProject = group.project;
+                } else {
+                    instrumentDialog.open();
+                }
             }
         }
+        // Any instrument exports, a fitted one as well as a loaded one: a standard's calibration is saved this way.
         LoadMenuHeader {
-            visible: instrumentMenu.loaded
-            height: visible ? implicitHeight : 0
             text: qsTr("Export instrument")
         }
         LoadMenuItem {
             objectName: "experiments.instrument.export"
-            visible: instrumentMenu.loaded
-            height: visible ? implicitHeight : 0
             labelWidth: dataMenu.labelWidth
             fontIcon: "ed:save"
             text: qsTr("Export instrument as…")
@@ -719,7 +722,14 @@ SideBarGroup {
             toolTip: qsTr("Write the instrument resolution as a FullProf or GSAS-II file")
             onTriggered: {
                 exportInstrumentDialog.experiment = instrumentMenu.target;
-                exportInstrumentDialog.open();
+                // In a browser the file downloads as <experiment>.irf: there is no save dialog to choose the name.
+                if (WebFiles.available) {
+                    const target = instrumentMenu.target;
+                    if (!target.exportInstrument(target.name + ".irf"))
+                        Session.reportRefusal(target.lastError);
+                } else {
+                    exportInstrumentDialog.open();
+                }
             }
         }
     }
@@ -757,10 +767,13 @@ SideBarGroup {
         currentFolder: DialogFolders.folder("loadInstrument", "")
         onAccepted: {
             DialogFolders.remember("loadInstrument", selectedFile);
+            instrumentDialog.load(ApplicationInfo.localPath(selectedFile));
+        }
+        // A chosen file, from the dialog or the browser's chooser: a file of several banks asks which first.
+        function load(path) {
             const target = experiment;
             if (target === null)
                 return;
-            const path = ApplicationInfo.localPath(selectedFile);
             const banks = target.instrumentFileBanks(path);
             if (banks.length > 1) {
                 bankMenu.target = target;
@@ -963,18 +976,31 @@ SideBarGroup {
     property int webRequest: 0
     property var webRequestProject: null
     property var webDataExperiment: null
+    // The browser's request for an instrument file and the project it was made for.
+    property int instrumentRequest: 0
+    property var instrumentRequestProject: null
     Connections {
         target: WebFiles
         function onFolderOpened(request, folder) {
             ApplicationInfo.formDatasetFolderOpened(request, folder);
         }
         function onFilesOpened(request, files) {
+            if (request !== 0 && request === group.instrumentRequest) {
+                group.instrumentRequest = 0;
+                if (group.instrumentRequestProject === group.project && files.length > 0)
+                    instrumentDialog.load(ApplicationInfo.localPath(files[0]));
+                return;
+            }
             ApplicationInfo.formFilesOpened(request, files, true);
         }
         function onFailed(request) {
+            if (request === group.instrumentRequest)
+                group.instrumentRequest = 0;
             ApplicationInfo.formFilesCancelled(request, true);
         }
         function onCancelled(request) {
+            if (request === group.instrumentRequest)
+                group.instrumentRequest = 0;
             ApplicationInfo.formFilesCancelled(request, true);
         }
     }

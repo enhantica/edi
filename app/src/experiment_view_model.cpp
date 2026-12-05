@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "experiment_view_model.hpp"
 #include "background.hpp"
-#include <QPointer>
 #include <QCoreApplication>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
 #include <QMetaMethod>
+#include <QPointer>
 #include <QScopeGuard>
 #include <string_view>
 
@@ -28,6 +31,7 @@
 #include "edi/selectors.hpp"
 #include "parameter_registry.hpp"
 #include "project_editor.hpp"
+#include "web_files.hpp"
 
 namespace edi_app {
 
@@ -1206,15 +1210,28 @@ bool ExperimentViewModel::loadInstrumentFile(const QString& path, const QString&
 }
 
 bool ExperimentViewModel::exportInstrument(const QString& path) {
+    // In a browser the file is written in memory, where it stays for a later load, and handed to the browser to
+    // download under its name.
+    const bool download = WebFiles::available();
+    const QString name = QFileInfo(path).fileName();
+    const QString memory = QDir::temp().filePath(QStringLiteral("edi-instrument-export"));
+    const QString target = download ? QDir(memory).filePath(name) : path;
+    if (download) QDir().mkpath(memory);
     try {
-        const std::optional<edi::InstrumentFormat> format = edi::instrument_format_for(path.toStdString());
+        const std::optional<edi::InstrumentFormat> format = edi::instrument_format_for(target.toStdString());
         if (!format || !format->write) throw edi::IoError(path.toStdString() + " is not an instrument file edi writes");
-        edi::write_instrument_file(experiment_, path.toStdString(), format->key);
+        edi::write_instrument_file(experiment_, target.toStdString(), format->key);
+        if (download) {
+            QFile written(target);
+            if (!written.open(QIODevice::ReadOnly) || !WebFiles::download(written.readAll(), name))
+                throw edi::IoError("cannot hand " + name.toStdString() + " to the browser");
+        }
     } catch (const std::exception& error) {
         setLastError(QString::fromStdString(error.what()));
         return false;
     }
     setLastError({});
+    emit instrumentExported(target);
     return true;
 }
 

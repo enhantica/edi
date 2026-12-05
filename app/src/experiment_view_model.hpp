@@ -476,6 +476,8 @@ class ExperimentViewModel : public QObject {
    signals:
     void calculationOnlyChanged();
     void instrumentFileChanged();
+    // An instrument file written, at `path` (in a browser, the in-memory copy it downloaded).
+    void instrumentExported(const QString& path);
     void nameChanged();
     void canLoadDataChanged();
     void fitOutcomeChanged();
