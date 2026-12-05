@@ -5,14 +5,14 @@ import QtQuick
 import QtQuick.Controls
 
 import EasyApplication.Gui.Style as EaStyle
-import EasyApplication.Gui.Elements as EaElements
+import EasyApplication.Gui.Components as EaComponents
 
 import edi.app
 
-// Atom-based or Mode-based, per mode type, for a structure with a parent record (edi ADR-0078). Mode-based describes
-// it by the parent's modes of that type, with the amplitudes that give it from a reference (ISODISTORT's method 4):
-// the parent record's undistorted positions and averaged cell, or another structure in the parent's cell and
-// group. Its values do not change either way; each type's own group goes back to atom-based.
+// How each mode type describes a structure with a parent record (edi ADR-0078), as a table like the Structures one: a
+// numbered row per type, its Description a dropdown cell (choosing the other value converts; the values do not change
+// either way) and, for a Mode-based row, the parent it was decomposed from in a dropdown cell (choosing another
+// decomposes from it). What converting does and where the parent comes from are the cells' tooltips.
 Column {
     id: group
 
@@ -20,9 +20,14 @@ Column {
     readonly property ProjectViewModel project: Session.project
     readonly property var types: ["displacive", "occupancy", "strain"]
     readonly property var typeNames: [qsTr("Displacive"), qsTr("Occupancy"), qsTr("Strain")]
-    // The other structures a structure can be decomposed from, after its own parent record.
+    readonly property var descriptions: [qsTr("Atom-based"), qsTr("Mode-based")]
+    // The parents a type can be decomposed from: the parent record, then the project's other structures.
+    readonly property string parentRecord: {
+        const parentGroup = structure ? structure.parentGroup.name_h_m_alt : "";
+        return parentGroup !== "" ? qsTr("%1 parent record").arg(parentGroup) : qsTr("Parent record");
+    }
     readonly property var parents: {
-        const out = [qsTr("Its parent record")];
+        const out = [parentRecord];
         const count = project ? project.structures.count : 0;
         for (let i = 0; i < count; ++i) {
             const other = project.structureAt(i);
@@ -31,70 +36,118 @@ Column {
         }
         return out;
     }
-    property string refusal: ""
+    function parentStructure(index: int): StructureViewModel {
+        return index > 0 ? group.project.structureAt(group.project.structureIndex(group.parents[index])) : null;
+    }
 
     spacing: AppSizes.groupContentSpacing
 
-    Repeater {
-        model: group.types
-        delegate: Row {
-            id: typeRow
+    DataTable {
+        id: table
+
+        objectName: "modeTypes.list"
+        sourceModel: group.types
+
+        // A selector column as wide as its widest option and the arrow, as the Structures table's.
+        function selectorWidth(options: var): real {
+            return Math.ceil(Math.max(0, ...options.map(option => selectorMetrics.advanceWidth(option)))) + EaStyle.Sizes.fontPixelSize * 2.5;
+        }
+        FontMetrics {
+            id: selectorMetrics
+            font.family: EaStyle.Fonts.fontFamily
+            font.pixelSize: EaStyle.Sizes.fontPixelSize
+        }
+        columnKinds: ["index", "text", selectorWidth(group.descriptions), selectorWidth(group.parents)]
+
+        header: EaComponents.ListViewHeader {
+            EaComponents.ListViewLabel {
+                elide: Text.ElideRight
+                horizontalAlignment: Text.AlignHCenter
+            }
+            EaComponents.ListViewLabel {
+                elide: Text.ElideRight
+                horizontalAlignment: Text.AlignLeft
+                text: qsTr("Type")
+            }
+            EaComponents.ListViewLabel {
+                elide: Text.ElideRight
+                horizontalAlignment: Text.AlignLeft
+                text: qsTr("Description")
+            }
+            EaComponents.ListViewLabel {
+                elide: Text.ElideRight
+                horizontalAlignment: Text.AlignLeft
+                text: qsTr("Parent")
+            }
+        }
+
+        delegate: TableRow {
+            id: row
 
             required property string modelData
-            required property int index
-            // Read again whenever the structure publishes, as its Type column is.
-            readonly property bool modeBased: {
-                if (!group.structure || !group.structure.modeBased)
-                    return false;
-                return group.structure.hasModes(modelData);
-            }
+            // Read again whenever the structure publishes, as the Structures table's Type is.
+            readonly property bool modeBased: group.structure !== null && group.structure.modeBased && group.structure.hasModes(modelData)
+            readonly property string parentName: modeBased ? group.structure.modeParent(modelData) : ""
+            readonly property int parentIndex: parentName === "" ? 0 : Math.max(0, group.parents.indexOf(parentName))
 
-            spacing: AppSizes.groupContentSpacing
-
-            EaElements.Label {
-                anchors.verticalCenter: parent.verticalCenter
-                width: EaStyle.Sizes.fontPixelSize * 7
-                text: group.typeNames[typeRow.index]
+            objectName: `modeTypes.row.${index}`
+            EaComponents.ListViewLabel {
+                elide: Text.ElideRight
+                horizontalAlignment: Text.AlignHCenter
+                marksCurrentRow: true
+                text: row.index + 1
             }
-            EaElements.Label {
-                anchors.verticalCenter: parent.verticalCenter
-                width: EaStyle.Sizes.fontPixelSize * 7
-                objectName: `modeTypes.${typeRow.modelData}.state`
-                text: typeRow.modeBased ? qsTr("Mode-based") : qsTr("Atom-based")
-                color: typeRow.modeBased ? EaStyle.Colors.themeForeground : EaStyle.Colors.themeForegroundDisabled
+            EaComponents.ListViewLabel {
+                elide: Text.ElideRight
+                horizontalAlignment: Text.AlignLeft
+                objectName: `modeTypes.${row.modelData}.type`
+                text: group.typeNames[row.index]
             }
-            EaElements.ComboBox {
-                id: parentBox
-
-                objectName: `modeTypes.${typeRow.modelData}.parent`
-                width: EaStyle.Sizes.fontPixelSize * 12
-                enabled: !typeRow.modeBased
-                model: group.parents
-                ToolTip.text: qsTr("Where the reference comes from: the parent record, or a parent structure to decompose this one from")
-                ToolTip.visible: hovered
-                ToolTip.delay: 300
+            // Choosing the other value converts: Mode-based decomposes the structure from its parent record into the
+            // type's modes and amplitudes, Atom-based drops the modes and keeps the values they give.
+            ComboCell {
+                SearchableComboBox {
+                    objectName: `modeTypes.${row.modelData}.description`
+                    horizontalAlignment: Text.AlignLeft
+                    inTable: true
+                    anchors.verticalCenter: parent.verticalCenter
+                    model: group.descriptions
+                    currentIndex: row.modeBased ? 1 : 0
+                    ToolTip.text: row.modeBased ? qsTr("Described by the parent's %1 modes and their amplitudes; Atom-based drops the modes and keeps the values they give").arg(row.modelData) : qsTr("Described by its atoms; Mode-based decomposes it from its parent record into the parent's %1 modes, keeping its values").arg(row.modelData)
+                    onActivated: index => {
+                        currentIndex = Qt.binding(() => row.modeBased ? 1 : 0);
+                        if (!group.structure || (index === 1) === row.modeBased)
+                            return;
+                        const refusal = group.structure.setModeBased(row.modelData, index === 1, null);
+                        if (refusal !== "")
+                            Session.reportRefusal(refusal);
+                    }
+                }
             }
-            // The sidebar's action button, as the Structures group's: the plain Button draws as bare text here.
-            EaElements.SideBarButton {
-                objectName: `modeTypes.${typeRow.modelData}.convert`
-                anchors.verticalCenter: parent.verticalCenter
-                width: EaStyle.Sizes.fontPixelSize * 10
-                fontIcon: "sync-alt"
-                text: typeRow.modeBased ? qsTr("Atom-based") : qsTr("Mode-based")
-                ToolTip.text: typeRow.modeBased ? qsTr("Drop the %1 modes: the structure keeps the values they give, as plain atom parameters").arg(typeRow.modelData) : qsTr("Describe the structure by the parent's %1 modes and their amplitudes").arg(typeRow.modelData)
-                onClicked: {
-                    const parentStructure = parentBox.currentIndex > 0 ? group.project.structureAt(group.project.structureIndex(group.parents[parentBox.currentIndex])) : null;
-                    group.refusal = group.structure.setModeBased(typeRow.modelData, !typeRow.modeBased, parentStructure);
+            // Only a Mode-based row has a parent: choosing another structure (in the parent's cell and group)
+            // decomposes the type from it instead.
+            ComboCell {
+                SearchableComboBox {
+                    objectName: `modeTypes.${row.modelData}.parent`
+                    visible: row.modeBased
+                    horizontalAlignment: Text.AlignLeft
+                    inTable: true
+                    anchors.verticalCenter: parent.verticalCenter
+                    model: group.parents
+                    currentIndex: row.parentIndex
+                    ToolTip.text: qsTr("The reference the amplitudes are measured from: the parent record's undistorted positions and averaged cell, or another structure in the parent's cell and group")
+                    onActivated: index => {
+                        currentIndex = Qt.binding(() => row.parentIndex);
+                        if (!group.structure || index === row.parentIndex)
+                            return;
+                        let refusal = group.structure.setModeBased(row.modelData, false, null);
+                        if (refusal === "")
+                            refusal = group.structure.setModeBased(row.modelData, true, group.parentStructure(index));
+                        if (refusal !== "")
+                            Session.reportRefusal(refusal);
+                    }
                 }
             }
         }
-    }
-
-    EaElements.Label {
-        visible: group.refusal !== ""
-        width: parent.width
-        wrapMode: Text.Wrap
-        text: group.refusal
-        color: EaStyle.Colors.red
     }
 }
