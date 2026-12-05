@@ -3404,6 +3404,8 @@ bool holds_measured_data(const BraggPdExperiment& experiment) {
 }
 
 void read_linked_file(BraggPdExperiment& experiment, const std::string& path) {
+    // An HDF5 series' template holds its template point, read once the project is whole (prepare_hdf5_series).
+    if (!experiment.data_member.empty()) return;
     PlainDataLoad read = reading_file(path, [&] { return experiment_with_plain_data(experiment, path, false); });
     if (!read.more.empty())
         throw IoError(path + " holds several datasets: copy it into the project, one experiment per dataset");
@@ -3416,7 +3418,89 @@ void read_linked_file(BraggPdExperiment& experiment, const std::string& path) {
     }
 }
 
+const BraggPdExperiment* hdf5_series_experiment(const Project& project) {
+    for (const auto& experiment : project.experiments)
+        if (!experiment->data_member.empty()) return experiment.get();
+    return nullptr;
+}
+
+namespace {
+
+// A NeXus pattern's x must be 2θ in degrees at constant wavelength, time of flight in µs at time of flight.
+void check_nexus_axis(const nexus::Layout& layout, BeamModeEnum beam_mode) {
+    const bool cw = beam_mode == BeamModeEnum::CONSTANT_WAVELENGTH;
+    if (layout.kind != (cw ? nexus::Axis::TwoTheta : nexus::Axis::TimeOfFlight))
+        throw std::invalid_argument(layout.axis + " is in " + layout.units + "; a " +
+                                    (cw ? std::string("constant-wavelength experiment reads 2θ in degrees")
+                                        : std::string("time-of-flight experiment reads time of flight in µs")));
+}
+
+struct SeriesFile {
+    std::string path;
+    nexus::Layout layout;
+};
+
+// The HDF5 file an HDF5 series reads, found as a linked data file is, and its layout, which must hold the saved
+// member as a series of patterns on the experiment's axis.
+SeriesFile series_file(const Project& project) {
+    const BraggPdExperiment* series = hdf5_series_experiment(project);
+    if (series == nullptr) throw std::invalid_argument("the project reads no HDF5 series");
+    if (series->data_path.empty())
+        throw std::invalid_argument("experiment '" + series->name + "' links an HDF5 series from " +
+                                    (series->collection_id.empty() ? "a web address" : "the data collection") +
+                                    ", which edi does not read yet");
+    SeriesFile found;
+    found.path = linked_data_file(project.path.empty() ? project.scan_data_root : project.path, series->data_path);
+    if (!std::filesystem::is_regular_file(found.path))
+        throw std::invalid_argument("experiment '" + series->name + "' reads its series from " + found.path +
+                                    ", which is not there");
+    found.layout = nexus::layout(found.path);
+    if (found.layout.signal != series->data_member)
+        throw std::invalid_argument(found.path + " holds its patterns in " + found.layout.signal + ", not in " +
+                                    series->data_member);
+    if (found.layout.shape.size() != 2)
+        throw std::invalid_argument(series->data_member + " in " + found.path + " is one pattern, not a series");
+    check_nexus_axis(found.layout, series->effective_beam_mode());
+    return found;
+}
+
+}  // namespace
+
+std::shared_ptr<const crysta::ScanPoints> hdf5_series_points(const Project& project) {
+    SeriesFile source = series_file(project);
+    auto points = std::make_shared<crysta::ScanPoints>();
+    const std::size_t count = source.layout.points();
+    points->keys.reserve(count);
+    for (std::size_t i = 0; i < count; ++i) points->keys.push_back(nexus::point_key(i, count));
+    points->read = [path = std::move(source.path), layout = std::move(source.layout)](const std::string& key) {
+        nexus::Rows rows = nexus::read_rows(path, layout, nexus::point_index(key, layout.points()));
+        return crysta::ScanPointRows{std::move(rows.x), std::move(rows.y), std::move(rows.sigma)};
+    };
+    return points;
+}
+
+void prepare_hdf5_series(Project& project) {
+    check_linked_scan_declaration(project);
+    BraggPdExperiment* series = nullptr;
+    for (auto& experiment : project.experiments)
+        if (!experiment->data_member.empty()) series = experiment.get();
+    if (series == nullptr || holds_measured_data(*series)) return;
+    const SeriesFile source = series_file(project);
+    std::string chosen = project.sequential_fit.template_file;
+    if (chosen.empty()) chosen = nexus::point_key(0, source.layout.points());
+    set_scan_template_file(project, chosen);
+}
+
 ScanDatasets scan_datasets(const Project& project) {
+    if (hdf5_series_experiment(project) != nullptr) {
+        // An HDF5 series: its points are the rows of one dataset, keyed by index; the file stands for the folder.
+        SeriesFile source = series_file(project);
+        ScanDatasets datasets{std::move(source.path), {}, {}, {}, {}};
+        const std::size_t count = source.layout.points();
+        for (std::size_t i = 0; i < count; ++i) datasets.files.push_back(nexus::point_key(i, count));
+        if (project.sequential_fit.reverse) std::reverse(datasets.files.begin(), datasets.files.end());
+        return datasets;
+    }
     crysta::SequentialFitConfig config;
     fill_crysta_sequential(scan_runtime_config(project), config);
     if (config.joint()) {
@@ -3459,7 +3543,16 @@ std::vector<std::string> scan_data_files(const ScanDatasets& datasets) {
 }
 
 PdDataBase read_scan_dataset(const std::string& directory, const std::string& file, BeamModeEnum mode) {
-    const crysta::PdDataBase read = crysta::read_sequential_scan_data((std::filesystem::path(directory) / file).string());
+    const crysta::PdDataBase read = [&] {
+        std::error_code ec;
+        if (!nexus::has_hdf5_extension(directory) || !std::filesystem::is_regular_file(directory, ec))
+            return crysta::read_sequential_scan_data((std::filesystem::path(directory) / file).string());
+        // A point of an HDF5 series: `directory` is its file and `file` the point's key.
+        const nexus::Layout layout = nexus::layout(directory);
+        check_nexus_axis(layout, mode);
+        nexus::Rows rows = nexus::read_rows(directory, layout, nexus::point_index(file, layout.points()));
+        return crysta::read_scan_point_data({std::move(rows.x), std::move(rows.y), std::move(rows.sigma)}, file);
+    }();
     PdDataBase data;
     std::vector<double> axis(read.grid.begin(), read.grid.end());
     (mode == BeamModeEnum::CONSTANT_WAVELENGTH ? data.two_theta : data.time_of_flight) = std::move(axis);
@@ -3553,11 +3646,7 @@ PlainDataRows plain_rows_of(const nexus::Rows& rows, const std::string& path) {
 PlainDataRows read_nexus_pattern(const std::string& path, BeamModeEnum beam_mode) {
     try {
         const nexus::Layout layout = nexus::layout(path);
-        const bool cw = beam_mode == BeamModeEnum::CONSTANT_WAVELENGTH;
-        if (layout.kind != (cw ? nexus::Axis::TwoTheta : nexus::Axis::TimeOfFlight))
-            throw IoError(layout.axis + " is in " + layout.units + "; a " +
-                          (cw ? std::string("constant-wavelength experiment reads 2θ in degrees")
-                              : std::string("time-of-flight experiment reads time of flight in µs")));
+        check_nexus_axis(layout, beam_mode);
         return plain_rows_of(nexus::read_rows(path, layout, 0), path);
     } catch (const std::invalid_argument& error) {
         throw IoError(error.what());
@@ -3720,6 +3809,8 @@ PlainDataLoad experiment_with_read(const BraggPdExperiment& experiment, DataFile
 
 std::vector<std::string> scan_extract_values(const Project& project, const std::string& directory,
                                              const std::string& file) {
+    if (hdf5_series_experiment(project) != nullptr)
+        throw std::invalid_argument("an HDF5 series has no data files for _sequential_fit extract rules to read");
     crysta::SequentialFitConfig config;
     fill_crysta_sequential(project.sequential_fit, config);
     return crysta::sequential_extract_values(config, (std::filesystem::path(directory) / file).string());
@@ -5555,8 +5646,11 @@ void set_scan_template_file(Project& project, const std::string& file) {
     // The data are read where the driver reads them (the scan data root of a project whose outputs go
     // elsewhere), and the template then holds measured data: no longer a range or a grid.
     const std::string directory =
-        crysta::resolve_sequential_scan_dir(project.scan_data_root.empty() ? project.path : project.scan_data_root,
-                                            scan_runtime_config(project).data_dir);
+        hdf5_series_experiment(project) != nullptr
+            ? series_file(project).path
+            : crysta::resolve_sequential_scan_dir(
+                  project.scan_data_root.empty() ? project.path : project.scan_data_root,
+                  scan_runtime_config(project).data_dir);
     PdDataBase data = read_scan_dataset(directory, file, project.experiment().effective_beam_mode());
     project.experiment().data = std::move(data);
     project.experiment().calculation_only = false;
@@ -10674,6 +10768,8 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
         if (const int budget = crysta::threading::thread_count_setting(); budget > 0)
             cproject.sequential_fit.parallel_fits = std::min(cproject.sequential_fit.parallel_fits.get(), budget);
         cproject.path = working_root;
+        // An HDF5 series is read point by point through the HDF5 reader, in place of the folder listing.
+        if (hdf5_series_experiment(*this) != nullptr) cproject.scan_points = hdf5_series_points(*this);
 
         // The scan's own preamble and per-file completion events. The walk mirrors
         // crysta's (the helpers above) and the resume rows come from results.csv, read ONCE, for
@@ -10703,7 +10799,9 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
         if (on_scan_start) {
             const std::optional<int> total_files =
                 joint ? count_series_points(*this, cproject.sequential_fit, working_root)
-                      : count_scan_files(data_root / runtime.data_dir, runtime.file_pattern);
+                : cproject.scan_points
+                    ? std::optional<int>(static_cast<int>(cproject.scan_points->keys.size()))
+                    : count_scan_files(data_root / runtime.data_dir, runtime.file_pattern);
             if (total_files.has_value()) {
                 ScanPreamble scan_preamble;
                 scan_preamble.total_files = *total_files;

@@ -67,6 +67,7 @@
 #include "edi/parameter_walk.hpp"
 #include "edi/presentation.hpp"
 #include "edi/report_model.hpp"
+#include "edi/nexus.hpp"
 #include "edi/scan.hpp"
 #include "edi/scan_views.hpp"
 #include "edi/selectors.hpp"
@@ -3216,6 +3217,59 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
         taken.insert(edi::KeyTraits<edi::BraggPdExperiment>::canonical(name));
         bank.name = name;
     };
+    // One NeXus file holding a series of patterns (a 2-D signal): one experiment whose scan reads the file's rows in
+    // place, linked by its path and the dataset (ADR-0130). Its template is the first point.
+    const std::optional<edi::nexus::Layout> series = [&]() -> std::optional<edi::nexus::Layout> {
+        if (files.size() != 1 || !origins.isEmpty() || !edi::nexus::has_hdf5_extension(files.front().toLocalFile().toStdString()))
+            return std::nullopt;
+        try {
+            edi::nexus::Layout layout = edi::nexus::layout(files.front().toLocalFile().toStdString());
+            if (layout.shape.size() == 2) return layout;
+        } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): the pattern route reads it and says why
+        }
+        return std::nullopt;
+    }();
+    if (series) {
+        if (copy)
+            return refuse(tr("%1 holds a series of %2 patterns, which a project keeps linked for now: choose Keep linked")
+                              .arg(fileName(files.front()))
+                              .arg(series->points()));
+        if (base.experiments.size() != 1)
+            return refuse(tr("A scan fits one experiment; this project holds %1. Keep only the template experiment to "
+                             "load a series").arg(base.experiments.size()));
+        QString scanFolder = QStringLiteral("scans/") + QString::fromStdString(source.name.value());
+        if (!project.path.empty()) {
+            const QDir root(QString::fromStdString(project.path));
+            for (int n = 2; root.exists(scanFolder); ++n)
+                scanFolder = QStringLiteral("scans/%1_%2").arg(QString::fromStdString(source.name.value())).arg(n);
+        }
+        edi::Project next(base);
+        const std::string path = files.front().toLocalFile().toStdString();
+        try {
+            attempt.reading(files.front().toLocalFile());
+            auto read = readDataFile(source, path, path, false);  // the first point
+            attempt.read();
+            read.experiment.data_path = declared_folder(project.path, files.front().toLocalFile()).toStdString();
+            read.experiment.data_member = series->signal;
+            std::vector<edi::ItemVec<edi::BraggPdExperiment>::Ptr> kept{std::make_shared<edi::BraggPdExperiment>(std::move(read.experiment))};
+            next.experiments.assign(std::move(kept));
+            next.adopt_experiments();
+            next.sequential_fit.data_dir = scanFolder.toStdString();
+            next.fitting_mode = "single";  // a single fit until the user switches (the owner, 2026-11-04)
+            next.sequential_fit.file_pattern = "*";
+            next.sequential_fit.reverse = false;
+            next.sequential_fit.template_file = edi::nexus::point_key(0, series->points());
+        } catch (const std::exception& problem) {
+            return refuse(tr("%1 could not be loaded: %2").arg(fileName(files.front()), QString::fromUtf8(problem.what())));
+        }
+        const auto count = static_cast<qlonglong>(series->points());
+        const QString name = fileName(files.front());
+        return stage(std::move(next), {0}, {path},
+                     [this, self, count, name] {
+                         if (self && !retired_) qCInfo(lcApp, "%lld patterns linked as a series from %s", count, qPrintable(name));
+                     },
+                     nullptr);
+    }
     if (replacing && files.size() == 1 && !asScan) {
         // One file in place of a scan: the template experiment takes its data, as Load data does elsewhere; further
         // datasets of the same file join it, fitted jointly.
@@ -6152,6 +6206,12 @@ void ProjectViewModel::loadScan() {
     // A linked scan whose files the data cache already holds is read from there, with no network (ADR-0130).
     if (const std::optional<QString> cached = prepareLinkedScanFromCache(); cached && !cached->isEmpty())
         setLastError(*cached);
+    // An HDF5 series' template holds its template point, read from the file the project links (ADR-0130).
+    try {
+        edi::prepare_hdf5_series(scan_template_ ? *scan_template_ : *project_);
+    } catch (const std::exception& refusal) {
+        setLastError(QString::fromUtf8(refusal.what()));
+    }
     const edi::Project& project = *project_;
     scan_declaration_ = scanDeclaration(project);
     // A dataset row a view shows gets its extract values read, if its results row has none: for every project, as a

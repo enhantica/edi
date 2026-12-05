@@ -32,6 +32,14 @@ only one), that group's `signal` dataset, the x axis its `axes` attribute names,
 constant wavelength, `us` for time of flight. Bin edges are read as their midpoints. The desktop
 app, the command line and Python read NeXus files; the web app does not yet.
 
+A NeXus file whose signal has two dimensions holds a series, one pattern per row. **Load data…**
+with **Keep linked** makes it the experiment's scan: the experiment links the file and the signal
+dataset (`_data_source.path` and `_data_source.member`), its points are the rows, keyed `0`, `1`, …
+(zero-padded to the same width, `00000` to `43801` for 43 802 rows), and the first point is the
+template. The scan reads only the rows it shows or fits, and nothing is copied. Copying a series
+into the project is not offered yet, and its scan has no extract rules: there are no data files
+for them to read.
+
 The reader:
 
 - skips every line that is not two or three numbers, such as headers and comments;

@@ -18,6 +18,10 @@
 #include "edi/model.hpp"
 #include "edi/scan_views.hpp"
 
+namespace crysta {
+struct ScanPoints;
+}  // namespace crysta
+
 namespace edi {
 
 /// A scan project's datasets, read for viewing one at a time: the files crysta's sequential driver fits, in its
@@ -356,6 +360,20 @@ void check_scan_template_file(const Project& project, const std::string& file);
 /// The experiment whose `_data_source` links a scan of several files (`file_count` above 1), or null for a scan read
 /// from a folder (ADR-0130).
 const BraggPdExperiment* linked_scan_experiment(const Project& project);
+
+/// The experiment whose `_data_source.member` names an HDF5 series, or null (ADR-0130).
+const BraggPdExperiment* hdf5_series_experiment(const Project& project);
+
+/// An HDF5 series' points for crysta's scan driver: one key per row of the member
+/// dataset, zero-padded to the width of the last index, each read through the HDF5 worker when the fit takes it.
+/// Throws std::invalid_argument when the file is missing, does not hold the member as a series on the experiment's
+/// axis, or is linked from the collection or a web address, which edi does not read yet.
+std::shared_ptr<const crysta::ScanPoints> hdf5_series_points(const Project& project);
+
+/// Makes an opened HDF5 series' template hold its template point (the saved key, else the first point), once the
+/// project is whole; nothing for a project without a series or a template that holds data. Throws as
+/// hdf5_series_points does, or naming a key that is not one of the points.
+void prepare_hdf5_series(Project& project);
 
 /// A linked scan's declaration, checked at open with no network or cache: `_sequential_fit` is declared and the
 /// project holds no folder of that name beside the link; an HDF5 series (`_data_source.member`) needs

@@ -137,6 +137,8 @@ void fill_linked_data(Project& project, const std::vector<std::string>& sources,
                 return reply;
             });
     }
+    // An HDF5 series' template point, from the file the project links.
+    prepare_hdf5_series(project);
 }
 
 }  // namespace edi::online
