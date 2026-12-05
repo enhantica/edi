@@ -48,11 +48,13 @@ def handoff(spec: dict, platform: str) -> list[str]:
         found.append(f'{platform}: a test shard runs {forbidden} instead of the build artifact')
     if not any(step.get('name') == verify and step.get('run') for step in steps):
         found.append(f'{platform}: a test shard does not verify its build artifact')
-    app_group = ['pixi', 'run', '--skip-deps', 'group-app']
+    app_group = 'pixi run --skip-deps group-app'
     if platform in {'Linux', 'macOS'} and not any(
-        line.split()[: len(app_group)] == app_group and '--splits' in line.split()
+        step.get('run') == app_group
+        and '-p tools.ci.app_test_shard' in step.get('env', {}).get('PYTEST_ADDOPTS', '')
+        and step['env'].get('EDI_APP_TEST_SHARD') == '${{ matrix.shard }}'
+        and step['env'].get('EDI_APP_TEST_PLATFORM') == '${{ env.APP_PLATFORM }}'
         for step in steps
-        for line in step.get('run', '').splitlines()
     ):
         found.append(
             f'{platform}: the test shard must run an app group slice on the retained build'

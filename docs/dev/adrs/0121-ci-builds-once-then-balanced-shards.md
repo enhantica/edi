@@ -51,7 +51,8 @@ unequal time, since a few files hold most of the run time.
 - The app's Python group runs in the app environment for its Qt and headless display tools. It
   imports the default environment's core build. CI uses the builds retained by the producer.
   On pushes, nightlies and release dispatches, every Linux and macOS test shard runs a disjoint
-  slice of the group. The weights use the logged setup, call and teardown times from
+  slice of the group. Files stay whole so their tests share the same fixtures and run in
+  collection order. The weights use the logged setup, call and teardown times from
   [run 47481655802](https://github.com/enhantica/edi/actions/runs/47481655802) first, then the
   runtime bank for other tests. The platform report requires each slice to pass. The nightly
   Qt Quick Test and image comparison still run once per platform.
