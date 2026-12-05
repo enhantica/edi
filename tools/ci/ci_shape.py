@@ -254,13 +254,71 @@ def crysta_full_shape(workflow: dict, table: dict) -> list[str]:
             != '${{ matrix.shard }}'
         ):
             found.append(f'{key} must pass its shard to Crysta pytest')
+    runner = jobs['full-macos']['runs-on']
+    guards = (
+        "vars.EDI_MAC_MINI_ENABLED == 'true'",
+        "github.repository == 'enhantica/edi'",
+        "matrix.check == 'cpp'",
+        'github.event.pull_request.head.repo.full_name == github.repository',
+        'github.event.pull_request.head.repo.fork == false',
+        '["self-hosted","macOS","mac-mini"]',
+        '["macos-15"]',
+    )
+    if not all(guard in runner for guard in guards):
+        found.append(
+            'Crysta macOS C++ runner needs the fixed trusted Mac mini route with hosted fallback'
+        )
+    return found
+
+
+def macos_reuse_shape(workflow: dict, table: dict, spec: dict) -> list[str]:
+    """The evidence manifest follows the macOS matrix and the gates it can reuse."""
+    jobs = workflow['jobs']
+    report = 'report · macOS'
+    expected = {
+        'build': {'build · macOS'},
+        'app': {
+            report,
+            *(
+                f'test · macOS · {n}/{table["shards"]["macOS"]}'
+                for n in range(1, table['shards']['macOS'] + 1)
+            ),
+        },
+        'static': {
+            report,
+            'moc · macOS',
+            *(
+                f'static · macOS · {n}/{table["static_shards"]["macOS"]}'
+                for n in range(1, table['static_shards']['macOS'] + 1)
+            ),
+        },
+    }
+    found = []
+    roles = {'build': ('build', 'sdk'), 'app': ('test',), 'static': ('moc', 'static')}
+    for group, names in expected.items():
+        required = spec['groups'][group]['steps']
+        if required.keys() != names:
+            found.append(f'macOS {group} receipt does not cover its whole job matrix')
+        found.extend(
+            f'{role}-macos does not consume the {group} plan'
+            for role in roles[group]
+            if f"needs.changes.outputs.macos_{group} != 'false'" not in jobs[f'{role}-macos']['if']
+        )
+        for name, gates in required.items():
+            role = name.split(' · ', 1)[0]
+            declared = {step.get('name') for step in jobs[f'{role}-macos']['steps']}
+            if not set(gates) <= declared:
+                found.append(f'macOS receipt for {name} has a step absent from the job')
     return found
 
 
 def main(argv: list[str]) -> int:
     path = Path(argv[0]) if argv else WORKFLOWS / 'ci.yml'
     table = json.loads(TABLE.read_text(encoding='utf-8'))
-    found = problems(yaml.safe_load(path.read_text(encoding='utf-8')), table)
+    workflow = yaml.safe_load(path.read_text(encoding='utf-8'))
+    found = problems(workflow, table)
+    macos = json.loads((TABLE.parent / 'macos-ci.json').read_text(encoding='utf-8'))
+    found += macos_reuse_shape(workflow, table, macos)
     workflow_paths = set(WORKFLOWS.glob('*.yml')) | set(WORKFLOWS.glob('*.yaml'))
     workflow_paths.update(WORKFLOWS / filename for filename in PUBLICATION_ENVIRONMENTS)
     for publisher in sorted(workflow_paths):
