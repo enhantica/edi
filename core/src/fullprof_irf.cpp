@@ -32,6 +32,31 @@ int res_note(const std::string& text) {
     return std::regex_search(text, found, note) ? std::stoi(found[1]) : 0;
 }
 
+// JOBT is free text in FullProf ("XRAY", "NEUT", "CW Neutrons", "TOF Neutrons"): the words name the probe and the
+// beam mode, in any order. A word that names neither is a comment.
+struct Job {
+    std::optional<std::string> probe;
+    bool tof = false;
+};
+
+Job job(const Source& file, const std::vector<std::string>& fields, std::size_t line) {
+    Job job;
+    bool cw = false;
+    for (std::size_t k = 1; k < fields.size(); ++k) {
+        const std::string word = lower(fields[k]);
+        std::optional<std::string> probe;
+        if (word.starts_with("neut")) probe = "neutron";
+        if (word.starts_with("xray") || word.starts_with("x-ray")) probe = "xray";
+        if (probe && job.probe && probe != job.probe) file.fail("JOBT names both X-rays and neutrons", line);
+        if (probe) job.probe = probe;
+        job.tof = job.tof || word == "tof";
+        cw = cw || word == "cw";
+    }
+    if (job.tof && cw) file.fail("JOBT names both CW and TOF", line);
+    if (job.tof && job.probe == "xray") file.fail("JOBT names TOF X-rays", line);
+    return job;
+}
+
 // ---- constant wavelength, Res=1 to 4 ----------------------------------------------------------------------------
 
 Bank cw_bank(const Source& file, int res) {
@@ -49,8 +74,9 @@ Bank cw_bank(const Source& file, int res) {
         if (label == "jobt" || label == "geom") {
             const std::string value = fields.size() > 1 ? lower(fields[1]) : "";
             if (label == "jobt") {
-                if (value != "xray" && value != "neut") file.fail("JOBT '" + value + "' is not XRAY or NEUT", i);
-                probe = value == "xray" ? "xray" : "neutron";
+                const Job named = job(file, fields, i);
+                if (named.tof) file.fail("JOBT names TOF in a constant-wavelength file", i);
+                probe = named.probe;
             } else if (value != "deby" && value != "bragg") {
                 file.fail("GEOM '" + value + "' is not a supported geometry", i);
             }
@@ -60,6 +86,9 @@ Bank cw_bank(const Source& file, int res) {
             const Row values = file.numbers(fields, 1, i);
             if (label == "wave" && values.size() == 3) {
                 wave = values;
+            } else if (label == "wave" && values.size() == 1) {
+                // One wavelength (CrysFML's IRF reader takes it so).
+                wave = Row{values[0], values[0], 0.};
             } else if (label == "prof" && !values.empty()) {
                 if (values[0] != 7.) file.fail("PROF " + number(values[0]) + ": only PROF 7 (TCH pseudo-Voigt) is read", i);
             } else if (label == "cthm" && values.size() == 1 && values[0] >= 0. && values[0] <= 1.) {
@@ -69,6 +98,14 @@ Bank cw_bank(const Source& file, int res) {
             } else if (label != "thrg" || values.size() != 3) {
                 file.fail("unsupported directive " + fields[0], i);
             }
+            continue;
+        }
+        // The widths may carry their keyword: UVWXYZ or UVWXYZ1, and UVWXYZ2 for the second wavelength (CrysFML).
+        if (res != 4 && (label == "uvwxyz" || label == "uvwxyz1" || label == "uvwxyz2")) {
+            const Row values = file.numbers(fields, 1, i);
+            if (values.size() != 6) file.fail("a width row is U V W X Y Z", i);
+            if (widths && values != *widths) file.fail("a second wavelength with its own width law is not read", i);
+            widths = values;
             continue;
         }
         if (!numeric(fields)) file.fail("unsupported record " + fields[0], i);
@@ -101,8 +138,13 @@ Bank cw_bank(const Source& file, int res) {
     }
     if (res != 4 && !widths) file.fail("no U V W X Y Z row", file.lines.empty() ? 0 : file.lines.size() - 1);
 
-    if (wave && (*wave)[2] != 0. && (*wave)[0] != (*wave)[1]) probe = "xray";
-    if (polarization) probe = "xray";
+    const bool doublet = wave && (*wave)[2] != 0. && (*wave)[0] != (*wave)[1];
+    if (probe == "neutron") {
+        if (doublet) file.fail("a neutron file has one wavelength", file.lines.size() - 1);
+        // FullProf applies CTHM to X-rays only; a neutron file may carry it as 0 (Studsvik.irf in CrysFML's examples).
+        polarization.reset();
+    }
+    if (doublet || polarization) probe = "xray";
     const bool fcj = asym && ((*asym)[0] != 0. || (*asym)[1] != 0.);
     bank.line("_experiment_type.sample_form powder");
     bank.line("_experiment_type.beam_mode 'constant wavelength'");
@@ -199,7 +241,8 @@ Bank tof_bank(const Source& file, std::size_t from, std::size_t to, int res) {
             continue;
         }
         if (label == "jobt") {
-            if (fields.size() < 2 || lower(fields[1]) != "tof") file.fail("JOBT of a TOF file is TOF", i);
+            const Job named = job(file, fields, i);
+            if (!named.tof) file.fail("JOBT of a TOF file names TOF", i);
             continue;
         }
         const Row values = file.numbers(fields, 1, i);
