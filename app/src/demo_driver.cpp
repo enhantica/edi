@@ -751,7 +751,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                 steps_.push_back({name + "3-settings", {settings, "expand:group.reflectionColumns"}});
                 steps_.push_back({name + "4-analysis-settings", {analysis, settings, "expand:group.shownParameters"}});
                 steps_.push_back({name + "5-shape", {experiment, basic, "expand:group.peak", "sample_broadening.size_model",
-                                                     "choose:shape"}});
+                                                     "choose:Crystallite shape"}});
                 steps_.push_back({name + "6-structure", {"appBar.tab.structure", basic}});
             }
         }
