@@ -64,6 +64,21 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    them back the same way, with the `.irf` beside it. The FullProf columns follow what `fp2k` computes, which in
    places differs from CrysFML's notes: the Res=2 and Res=3 polynomials are in 2θ degrees, a Res=4 table has
    three columns, and the Lorentzian size goes in Y, since `fp2k` does not compute LorSiz as Y/cos θ beside a table.
+   With Res=6 (Npr 10) `fp2k` ignores the file's epithermal Dtt1, so the pcr holds the whole value, while the
+   thermal Dtt1t, Dtt2t, crossover and width add to the file's; the calibration line has seven fields, as in
+   FullProf's own examples.
+   Y, LorSiz, the correction Y and the Lorentzian size share one law (Y/cos θ), so a pcr cannot keep them apart:
+   beside a file a correction Y comes back as Lorentzian size, and without one the size comes back inside Y. The
+   split changes and the pattern does not; the FullProf round trip checks that the re-imported pattern equals the
+   exported one.
+9. **GSAS, GSAS-II and MAUD.** GSAS-II `.instprm` is read and written, GSAS `.prm`/`.iparm` and MAUD's "Caglioti
+   PV" instruments (`.par`, `.mdb`, or a MAUD CIF) are read. Units follow ADR-0097; a term edi has no place for is
+   refused, never dropped. A zero offset the file states as the instrument's (GSAS, GSAS-II) is taken and left
+   free, while FullProf's is not the instrument's and is not taken. GSAS-II's own `.prm` reader drops terms (the
+   TOF γ and σ₀, CW type 3 X, Y and SH/L), so edi follows the GSAS manual and not that reader. MAUD's Caglioti loop
+   is FWHM² = W + V t + U t² on tan θ or on 2θ in degrees, its "gaussian" loop the Lorentzian fraction η₀ + η₁·2θ;
+   its asymmetry is an exponential tail over the pattern points with no edi equivalent, so a file with it on is
+   refused.
 
 ## Consequences
 

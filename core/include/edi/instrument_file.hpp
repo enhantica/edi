@@ -50,7 +50,8 @@ std::optional<InstrumentFormat> instrument_format_for(const std::string& path);
 // Reads the file with its format. Throws IoError when no format reads it, and whatever the reader refuses.
 InstrumentFile read_instrument_file(const std::string& path);
 // Applies one bank of the file to the experiment: the peak type, laws, instrument items and table become the file's,
-// locked, and the file record names it. `bank` may be empty only for a one-bank file. Refuses a beam-mode or probe
+// locked, and the file record names it. A zero offset the file states as the instrument's (GSAS, GSAS-II) is taken
+// and left free; FullProf's is not instrumental and is not taken. `bank` may be empty only for a one-bank file. Refuses a beam-mode or probe
 // mismatch and a bank the file does not hold.
 void apply_instrument_file(ExperimentBase& experiment, const InstrumentFile& file, const std::string& bank = {});
 // Writes the experiment's instrument part with the named format's writer: exactly the instrument items, without

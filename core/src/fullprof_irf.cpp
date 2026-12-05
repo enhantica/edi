@@ -19,76 +19,12 @@
 #include <vector>
 
 #include "edi/io.hpp"
+#include "instrument_text.hpp"
 
 namespace edi {
 namespace {
 
-using Row = std::vector<double>;
-
-std::string lower(std::string text) {
-    std::transform(text.begin(), text.end(), text.begin(), [](unsigned char c) { return char(std::tolower(c)); });
-    return text;
-}
-
-std::vector<std::string> words(const std::string& line) {
-    std::istringstream in(line.substr(0, line.find_first_of("!#")));
-    std::vector<std::string> out;
-    for (std::string word; in >> word;) out.push_back(word);
-    return out;
-}
-
-std::optional<double> parse_number(const std::string& word) {
-    double value = 0.;
-    const char* end = word.data() + word.size();
-    const auto [stop, error] = std::from_chars(word.data(), end, value);
-    if (error != std::errc{} || stop != end || !std::isfinite(value)) return std::nullopt;
-    return value;
-}
-
-bool numeric(const std::vector<std::string>& fields) {
-    return !fields.empty() && std::all_of(fields.begin(), fields.end(), [](const auto& w) { return bool(parse_number(w)); });
-}
-
-std::string number(double value) {
-    char buffer[32];
-    const auto [end, error] = std::to_chars(buffer, buffer + sizeof buffer, value);
-    if (error != std::errc{}) throw std::logic_error("a number could not be written");
-    std::string text(buffer, end);
-    if (text.find_first_of(".en") == std::string::npos) text += '.';
-    return text;
-}
-
-// The file's lines, and the error every refusal raises, naming the file and the line.
-struct Source {
-    std::string path;
-    std::vector<std::string> lines;
-
-    [[noreturn]] void fail(const std::string& what, std::size_t line) const {
-        throw IoError(path + ":" + std::to_string(line + 1) + ": " + what);
-    }
-    Row numbers(const std::vector<std::string>& fields, std::size_t from, std::size_t line) const {
-        Row out;
-        for (std::size_t i = from; i < fields.size(); ++i) {
-            const auto value = parse_number(fields[i]);
-            if (!value) fail("'" + fields[i] + "' is not a number", line);
-            out.push_back(*value);
-        }
-        return out;
-    }
-};
-
-// The `.edi` text of one bank and the tags the file gave.
-struct Bank {
-    std::string text;
-    std::set<std::string> supplied;
-    std::optional<std::array<double, 3>> range;
-
-    void item(const std::string& tag, double value, bool from_file = true) {
-        text += tag + " " + number(value) + "\n";
-        if (from_file) supplied.insert(tag);
-    }
-    void line(const std::string& text_line) { text += text_line + "\n"; }
-};
+using namespace instrument_text;
 
 int res_note(const std::string& text) {
     static const std::regex note(R"((?:ireso|res)\s*=?\s*([1-6])\b)", std::regex::icase);
@@ -384,15 +320,9 @@ Bank tof_bank(const Source& file, std::size_t from, std::size_t to, int res) {
 }  // namespace
 
 InstrumentFile read_irf(const std::string& path, int res) {
-    std::ifstream in(path, std::ios::binary);
-    if (!in) throw IoError("cannot read the instrument file " + path);
-    Source file{path, {}};
+    Source file(path);
     std::string text;
-    for (std::string line; std::getline(in, line);) {
-        if (!line.empty() && line.back() == '\r') line.pop_back();
-        file.lines.push_back(line);
-        text += line + "\n";
-    }
+    for (const auto& line : file.lines) text += line + "\n";
     // The first line is the file's title unless it is already a directive or a row (FullProf's own files title it).
     if (!file.lines.empty()) {
         static const std::set<std::string> directives{"jobt", "geom", "wave", "prof", "cthm", "thrg", "asym", "nprof",
@@ -443,22 +373,13 @@ InstrumentFile read_irf(const std::string& path, int res) {
         }
         for (const auto& [from, to] : parts) banks.push_back(tof_bank(file, from, to, res));
     }
-    InstrumentFile out;
-    out.name = std::filesystem::path(path).filename().string();
-    out.format = "fullprof-irf";
     for (std::size_t k = 0; k < banks.size(); ++k) {
-        const std::string name = banks.size() == 1 ? std::string() : std::to_string(k + 1);
-        const std::string block = "_edi.schema_version 3\n\ndata_bank" + std::to_string(k + 1) + "\n" + banks[k].text;
-        out.banks.push_back({name, instrument_bank_experiment(block, path + (name.empty() ? "" : " bank " + name)),
-                             banks[k].supplied, banks[k].range});
+        if (banks.size() > 1) banks[k].name = std::to_string(k + 1);
     }
-    return out;
+    return instrument_file(path, "fullprof-irf", banks);
 }
 
 namespace {
-double held(const OptionalParameter& parameter) { return parameter ? parameter->value.get() : 0.; }
-double held(const Parameter& parameter) { return parameter.value.get(); }
-
 std::string row(std::initializer_list<double> values) {
     std::string out;
     for (double value : values) out += "  " + number(value);
@@ -566,10 +487,7 @@ void write_irf(const ExperimentBase& experiment, const std::string& path) {
         }
         out << "END\n";
     }
-    std::ofstream file(path, std::ios::binary | std::ios::trunc);
-    if (!file) throw IoError("cannot write " + path);
-    file << out.str();
-    if (!file) throw IoError("cannot write " + path);
+    write_text(path, out.str());
 }
 
 }  // namespace edi

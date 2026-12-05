@@ -1,0 +1,528 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// GSAS-II's `.instprm` and GSAS's `.prm`/`.iparm` (ADR-0129). Each bank is written as `.edi` text and read by edi's own
+// reader, as FullProf's `.irf` is. The widths convert as edi's `.gpx` import does (ADR-0097): a Gaussian variance in
+// centidegrees² is a FWHM² in degrees² times 8 ln 2 / 10⁴, and GSAS-II's Lorentzian X (1/cos θ) and Y (tan θ) are edi's
+// Y and X in centidegrees.
+#include "edi/gsas_instrument.hpp"
+
+#include <algorithm>
+#include <cctype>
+#include <cmath>
+#include <map>
+#include <optional>
+#include <regex>
+#include <set>
+#include <numbers>
+#include <sstream>
+#include <string>
+#include <vector>
+
+#include "edi/io.hpp"
+#include "instrument_text.hpp"
+
+namespace edi {
+namespace {
+
+using namespace instrument_text;
+
+constexpr double kGaussian = 8. * std::numbers::ln2 / 10'000.;
+// GSAS-II's TOF difC = 252.816 · 2 sin θ · flight path (GSASIIlattice, µs/Å/m).
+constexpr double kDifcPerMetre = 2. * 252.816;
+
+double radians(double degrees) { return degrees * std::numbers::pi / 180.; }
+
+// GSAS-II's X-ray polarization at azimuth φ, written as crysta's K with no monochromator (ADR-0076): at φ = 0 the
+// factor is P + (1 − P) cos²2θ, crysta's 1 − K + K cos²2θ, so K = 1 − P; edi's `.gpx` import reads it so.
+double polarization_coefficient(double fraction, double azimuth) {
+    const double c = std::cos(radians(azimuth)) * std::cos(radians(azimuth));
+    return c + (1. - 2. * c) * fraction;
+}
+
+// The lines a constant-wavelength bank shares between the two GSAS formats.
+void cw_lines(Bank& bank, const std::string& probe) {
+    bank.line("_experiment_type.sample_form powder");
+    bank.line("_experiment_type.beam_mode 'constant wavelength'");
+    bank.line("_experiment_type.radiation_probe " + probe);
+    bank.line("_experiment_type.scattering_type bragg");
+}
+
+void tof_lines(Bank& bank, const std::string& peak_type) {
+    bank.line("_experiment_type.sample_form powder");
+    bank.line("_experiment_type.beam_mode time-of-flight");
+    bank.line("_experiment_type.radiation_probe neutron");
+    bank.line("_experiment_type.scattering_type bragg");
+    bank.line("_peak.type " + peak_type);
+}
+
+// A TCH bank: Gaussian variances (centidegrees²), Lorentzian X (1/cos θ) and Y (tan θ) and Z (centidegrees), the two
+// FCJ apertures.
+void cw_widths(Bank& bank, double u, double v, double w, double x, double y, double z, double s_l, double h_l) {
+    const bool fcj = s_l != 0. || h_l != 0.;
+    bank.line(std::string("_peak.type ") + (fcj ? "cwl-tch-pseudo-voigt-fcj" : "cwl-tch-pseudo-voigt"));
+    bank.line("_peak.gauss_law tan");
+    bank.line("_peak.lorentz_law tan");
+    bank.item("_peak.broad_gauss_u", u * kGaussian);
+    bank.item("_peak.broad_gauss_v", v * kGaussian);
+    bank.item("_peak.broad_gauss_w", w * kGaussian);
+    bank.item("_peak.broad_lorentz_x", y / 100.);
+    bank.item("_peak.broad_lorentz_y", x / 100.);
+    bank.item("_peak.broad_lorentz_z", z / 100.);
+    if (fcj) {
+        bank.item("_peak.asym_fcj_1", s_l);
+        bank.item("_peak.asym_fcj_2", h_l);
+    }
+}
+
+void sample_terms(Bank& bank) {
+    for (const char* tag : {"_peak.broad_gauss_size", "_peak.broad_gauss_strain", "_peak.broad_lorentz_size",
+                            "_peak.broad_lorentz_strain"}) {
+        bank.item(tag, 0., false);
+    }
+}
+
+// ---- GSAS-II `.instprm` -----------------------------------------------------------------------------------------
+
+struct Items {
+    std::map<std::string, std::string> values;
+    std::map<std::string, std::size_t> lines;
+};
+
+Bank instprm_bank(const Source& file, const Items& items, std::size_t at) {
+    const auto has = [&](const std::string& key) { return items.values.contains(key); };
+    const auto line_of = [&](const std::string& key) { return has(key) ? items.lines.at(key) : at; };
+    const auto value = [&](const std::string& key, std::optional<double> otherwise = std::nullopt) {
+        if (!has(key)) {
+            if (otherwise) return *otherwise;
+            file.fail("the bank has no " + key + " item", at);
+        }
+        const auto read = parse_number(items.values.at(key));
+        if (!read) file.fail(key + " '" + items.values.at(key) + "' is not a number", line_of(key));
+        return *read;
+    };
+    const auto zero = [&](const std::string& key) {
+        if (value(key, 0.) != 0.) file.fail("a non-zero " + key + " is not read", line_of(key));
+    };
+    if (!has("Type")) file.fail("the bank has no Type item", at);
+    const std::string type = items.values.at("Type");
+    static const std::set<std::string> cw_keys{"Type", "Bank", "Source", "Lam", "Lam1", "Lam2", "I(L2)/I(L1)", "Zero",
+                                               "Polariz.", "Azimuth", "U", "V", "W", "X", "Y", "Z", "SH/L",
+                                               "Diff-type", "Gonio.radius", "InstrName"};
+    static const std::set<std::string> tof_keys{"Type", "Bank", "fltPath", "2-theta", "difC", "difA", "difB", "Zero",
+                                                "alpha", "beta-0", "beta-1", "beta-q", "sig-0", "sig-1", "sig-2",
+                                                "sig-q", "X", "Y", "Z", "Azimuth", "Diff-type", "InstrName"};
+    if (type != "PXC" && type != "PNC" && type != "PNT") {
+        file.fail("Type " + type + " is not read (PXC, PNC and PNT are)", line_of("Type"));
+    }
+    const bool tof = type == "PNT";
+    for (const auto& [key, text] : items.values) {
+        if (!(tof ? tof_keys : cw_keys).contains(key)) file.fail("unknown " + type + " item " + key, items.lines.at(key));
+    }
+    Bank bank;
+    if (tof) {
+        zero("difB");
+        zero("beta-q");
+        zero("sig-q");
+        tof_lines(bank, "tof-jorgensen-von-dreele");
+        bank.item("_instrument.setup_twotheta_bank", std::abs(value("2-theta")));
+        bank.item("_instrument.calib_d_to_tof_linear", value("difC"));
+        bank.item("_instrument.calib_d_to_tof_quadratic", value("difA", 0.));
+        bank.item("_instrument.calib_d_to_tof_reciprocal", 0.);
+        // The zero is the instrument's in GSAS-II: taken on load, never locked (I7).
+        bank.item("_instrument.calib_d_to_tof_offset", value("Zero", 0.));
+        // GSAS-II's α is α₁/d alone (GSASIIpwd); edi's α₀ is then 0.
+        bank.item("_peak.rise_alpha_0", 0.);
+        bank.item("_peak.rise_alpha_1", value("alpha"));
+        bank.item("_peak.decay_beta_0", value("beta-0"));
+        bank.item("_peak.decay_beta_1", value("beta-1"));
+        bank.item("_peak.broad_gauss_sigma_0", value("sig-0"));
+        bank.item("_peak.broad_gauss_sigma_1", value("sig-1"));
+        bank.item("_peak.broad_gauss_sigma_2", value("sig-2"));
+        bank.item("_peak.broad_lorentz_gamma_0", value("Z", 0.));
+        bank.item("_peak.broad_lorentz_gamma_1", value("X"));
+        bank.item("_peak.broad_lorentz_gamma_2", value("Y"));
+        sample_terms(bank);
+        return bank;
+    }
+    const bool xray = type == "PXC";
+    cw_lines(bank, xray ? "xray" : "neutron");
+    const double sh_l = value("SH/L");
+    if (sh_l < 0.) file.fail("SH/L is negative", line_of("SH/L"));
+    // GSAS-II's SH/L is the sum of two equal apertures (edi's `.gpx` import, ADR-0097).
+    cw_widths(bank, value("U"), value("V"), value("W"), value("X"), value("Y"), value("Z", 0.), sh_l / 2., sh_l / 2.);
+    if (has("Lam2")) {
+        if (!xray) file.fail("a neutron bank has one wavelength", line_of("Lam2"));
+        bank.item("_instrument.setup_wavelength", value("Lam1"));
+        bank.item("_instrument.setup_wavelength_2", value("Lam2"));
+        bank.item("_instrument.setup_wavelength_2_to_1_ratio", value("I(L2)/I(L1)"));
+    } else {
+        bank.item("_instrument.setup_wavelength", value("Lam"));
+    }
+    bank.item("_instrument.calib_twotheta_offset", value("Zero", 0.));
+    if (xray) {
+        bank.item("_instrument.setup_polarization_coefficient",
+                  polarization_coefficient(value("Polariz.", 0.), value("Azimuth", 0.)));
+        bank.item("_instrument.setup_monochromator_twotheta", 0.);
+    }
+    sample_terms(bank);
+    return bank;
+}
+
+// ---- GSAS `.prm` / `.iparm` -------------------------------------------------------------------------------------
+
+// A record's text after its 12-character key: `INS`, the bank in three columns (blank for the file's own records),
+// and the six-character name (`HTYPE `, ` ICONS`, `PRCF11`).
+struct Records {
+    std::map<std::string, std::pair<std::string, std::size_t>> by_key;
+
+    const std::pair<std::string, std::size_t>* find(int bank, const std::string& name) const {
+        std::ostringstream key;
+        key << "INS";
+        if (bank == 0) {
+            key << "   ";
+        } else {
+            key.width(3);
+            key << bank;
+        }
+        key << name;
+        const auto found = by_key.find(key.str());
+        return found == by_key.end() ? nullptr : &found->second;
+    }
+};
+
+std::string field(const std::string& text, std::size_t from, std::size_t to) {
+    if (from >= text.size()) return {};
+    std::string part = text.substr(from, to - from);
+    const auto first = part.find_first_not_of(' ');
+    if (first == std::string::npos) return {};
+    return part.substr(first, part.find_last_not_of(' ') - first + 1);
+}
+
+// The coefficients of the bank's first profile set (`PRCF  ` or `PRCF1 `, as GSAS-II reads it).
+std::pair<int, Row> profile(const Source& file, const Records& records, int bank, std::size_t at) {
+    const auto* header = records.find(bank, "PRCF  ");
+    std::string set = " ";
+    if (header == nullptr) {
+        header = records.find(bank, "PRCF1 ");
+        set = "1";
+    }
+    if (header == nullptr) file.fail("bank " + std::to_string(bank) + " has no PRCF profile", at);
+    const auto head = words(header->first);
+    if (head.size() < 2) file.fail("a PRCF record is the profile type, its number of terms and the cut-off", header->second);
+    const Row numbers = file.numbers({head.begin(), head.begin() + 2}, 0, header->second);
+    const int type = static_cast<int>(numbers[0]);
+    const auto terms = static_cast<std::size_t>(numbers[1]);
+    if (numbers[0] != type || numbers[1] != double(terms) || terms == 0) {
+        file.fail("a PRCF record is the profile type, its number of terms and the cut-off", header->second);
+    }
+    Row out;
+    for (int k = 1; out.size() < terms; ++k) {
+        const auto* line = records.find(bank, "PRCF" + set + std::to_string(k));
+        if (line == nullptr) {
+            file.fail("profile " + std::to_string(type) + " of bank " + std::to_string(bank) + " states " +
+                          std::to_string(terms) + " terms and holds " + std::to_string(out.size()),
+                      header->second);
+        }
+        // Some files label each coefficient (`GU 1.163 GV -0.126`); the labels are dropped and the order kept.
+        std::vector<std::string> fields;
+        for (const auto& word : words(line->first)) {
+            if (!std::isalpha(static_cast<unsigned char>(word.front()))) fields.push_back(word);
+        }
+        const Row values = file.numbers(fields, 0, line->second);
+        out.insert(out.end(), values.begin(), values.end());
+    }
+    out.resize(terms);
+    return {type, out};
+}
+
+// Terms the edi profile has no place for must be zero.
+void zero_terms(const Source& file, const Row& terms, std::size_t from, const std::vector<std::string>& names,
+                std::size_t at) {
+    for (std::size_t i = from; i < terms.size(); ++i) {
+        if (terms[i] != 0.) {
+            const std::string name = i - from < names.size() ? names[i - from] : "term " + std::to_string(i + 1);
+            file.fail("a non-zero " + name + " is not read", at);
+        }
+    }
+}
+
+Bank prm_bank(const Source& file, const Records& records, const std::string& htype, int index) {
+    const auto* icons = records.find(index, " ICONS");
+    if (icons == nullptr) file.fail("bank " + std::to_string(index) + " has no ICONS record", 0);
+    const std::size_t at = icons->second;
+    Bank bank;
+    const auto [type, terms] = profile(file, records, index, at);
+    const auto number_at = [&](const std::string& text) {
+        if (text.empty()) return 0.;
+        const auto value = parse_number(text);
+        if (!value) file.fail("'" + text + "' is not a number", at);
+        return *value;
+    };
+    if (htype[2] == 'T') {
+        // ICONS: DIFC DIFA ZERO [DIFB].
+        const Row calibration = file.numbers(words(icons->first), 0, at);
+        if (calibration.size() < 3) file.fail("a TOF ICONS record is DIFC, DIFA and ZERO", at);
+        if (calibration.size() > 3 && calibration[3] != 0.) file.fail("a non-zero DIFB is not read", at);
+        const auto* bnkpar = records.find(index, "BNKPAR");
+        if (bnkpar == nullptr) file.fail("bank " + std::to_string(index) + " has no BNKPAR record", at);
+        const Row geometry = file.numbers(words(bnkpar->first), 0, bnkpar->second);
+        if (geometry.size() < 2) file.fail("a BNKPAR record starts with the flight path and the bank's 2θ", bnkpar->second);
+        // The GSAS manual's coefficient order: type 1 α₀ α₁ β₀ β₁ σ₀ σ₁ σ₂ (Gaussian), type 3 α β₀ β₁ σ₀ σ₁ σ₂ γ₀ γ₁ γ₂.
+        if (type != 1 && type != 3) {
+            file.fail("TOF profile function " + std::to_string(type) + " is not read (1 and 3 are)", at);
+        }
+        const std::size_t used = type == 1 ? 7 : 9;
+        if (terms.size() < used) file.fail("profile " + std::to_string(type) + " needs " + std::to_string(used) + " terms", at);
+        zero_terms(file, terms, used,
+                   type == 1 ? std::vector<std::string>{}
+                             : std::vector<std::string>{"g1ec", "g2ec", "gsf", "rstr", "rsta", "rsfc", "L11", "L22",
+                                                        "L33", "L12", "L13", "L23"},
+                   at);
+        tof_lines(bank, type == 1 ? "tof-jorgensen" : "tof-jorgensen-von-dreele");
+        bank.item("_instrument.setup_twotheta_bank", std::abs(geometry[1]));
+        bank.item("_instrument.calib_d_to_tof_linear", calibration[0]);
+        bank.item("_instrument.calib_d_to_tof_quadratic", calibration[1]);
+        bank.item("_instrument.calib_d_to_tof_reciprocal", 0.);
+        bank.item("_instrument.calib_d_to_tof_offset", calibration[2]);
+        const std::size_t s = type == 1 ? 4 : 3;
+        bank.item("_peak.rise_alpha_0", type == 1 ? terms[0] : 0.);
+        bank.item("_peak.rise_alpha_1", type == 1 ? terms[1] : terms[0]);
+        bank.item("_peak.decay_beta_0", terms[s - 2]);
+        bank.item("_peak.decay_beta_1", terms[s - 1]);
+        bank.item("_peak.broad_gauss_sigma_0", terms[s]);
+        bank.item("_peak.broad_gauss_sigma_1", terms[s + 1]);
+        bank.item("_peak.broad_gauss_sigma_2", terms[s + 2]);
+        if (type == 3) {
+            bank.item("_peak.broad_lorentz_gamma_0", terms[6]);
+            bank.item("_peak.broad_lorentz_gamma_1", terms[7]);
+            bank.item("_peak.broad_lorentz_gamma_2", terms[8]);
+        }
+        sample_terms(bank);
+        return bank;
+    }
+    // ICONS by column, as the GSAS manual and GSAS-II read it: LAM1 LAM2 ZERO (centidegrees), POLA IPOLA KRATIO.
+    const std::string& text = icons->first;
+    const double lam1 = number_at(field(text, 0, 10)), lam2 = number_at(field(text, 10, 20));
+    const double zero = number_at(field(text, 20, 30)) / 100., pola = number_at(field(text, 40, 50));
+    const double ipola = number_at(field(text, 50, 55)), kratio = number_at(field(text, 55, 65));
+    if (lam1 <= 0.) file.fail("ICONS states no wavelength", at);
+    const bool xray = htype[1] == 'X';
+    if (type != 2 && type != 3) file.fail("CW profile function " + std::to_string(type) + " is not read (2 and 3 are)", at);
+    cw_lines(bank, xray ? "xray" : "neutron");
+    if (type == 2) {
+        // GU GV GW LX LY trns asym shft GP stec ptec sfec L11 L22 L33 L12 L13 L23.
+        if (terms.size() < 5) file.fail("profile 2 needs 5 terms", at);
+        zero_terms(file, terms, 5,
+                   {"trns", "asym (Howard asymmetry)", "shft", "GP", "stec", "ptec", "sfec", "L11", "L22", "L33", "L12",
+                    "L13", "L23"},
+                   at);
+        cw_widths(bank, terms[0], terms[1], terms[2], terms[3], terms[4], 0., 0., 0.);
+    } else {
+        // GU GV GW GP LX LY S/L H/L trns shft stec ptec sfec L11 L22 L33 L12 L13 L23.
+        if (terms.size() < 8) file.fail("profile 3 needs 8 terms", at);
+        if (terms[3] != 0.) file.fail("a non-zero GP is not read", at);
+        zero_terms(file, terms, 8,
+                   {"trns", "shft", "stec", "ptec", "sfec", "L11", "L22", "L33", "L12", "L13", "L23"}, at);
+        cw_widths(bank, terms[0], terms[1], terms[2], terms[4], terms[5], 0., terms[6], terms[7]);
+    }
+    if (lam2 != 0. && lam2 != lam1) {
+        if (!xray) file.fail("a neutron bank has one wavelength", at);
+        if (kratio <= 0.) file.fail("a second wavelength needs its KRATIO", at);
+        bank.item("_instrument.setup_wavelength", lam1);
+        bank.item("_instrument.setup_wavelength_2", lam2);
+        bank.item("_instrument.setup_wavelength_2_to_1_ratio", kratio);
+    } else {
+        bank.item("_instrument.setup_wavelength", lam1);
+    }
+    bank.item("_instrument.calib_twotheta_offset", zero);
+    if (xray) {
+        if (ipola != 0.) file.fail("IPOLA " + number(ipola) + " is not read (0, a polarization fraction, is)", at);
+        double azimuth = 0.;
+        if (const auto* detazm = records.find(index, "DETAZM")) {
+            const Row a = file.numbers(words(detazm->first), 0, detazm->second);
+            if (!a.empty()) azimuth = a[0];
+        }
+        bank.item("_instrument.setup_polarization_coefficient", polarization_coefficient(pola, azimuth));
+        bank.item("_instrument.setup_monochromator_twotheta", 0.);
+    }
+    sample_terms(bank);
+    return bank;
+}
+
+}  // namespace
+
+InstrumentFile read_instprm(const std::string& path) {
+    Source file(path);
+    if (file.lines.empty() || file.lines.front().find("GSAS-II") == std::string::npos) {
+        file.fail("not a GSAS-II instrument parameter file", 0);
+    }
+    std::vector<std::pair<Items, std::size_t>> sections;
+    std::vector<std::string> names;
+    bool banked = false;
+    for (std::size_t i = 0; i < file.lines.size(); ++i) {
+        const std::string& raw = file.lines[i];
+        if (raw.empty()) continue;
+        if (raw.front() == '#') {
+            static const std::regex header(R"(^#\s*Bank\s+(\d+)\s*:)", std::regex::icase);
+            std::smatch found;
+            if (std::regex_search(raw, found, header)) {
+                banked = true;
+                names.push_back(found[1]);
+                sections.push_back({{}, i});
+            }
+            continue;
+        }
+        if (raw.find("\"\"\"") != std::string::npos || raw.find("'''") != std::string::npos) {
+            file.fail("a multi-line item (a pdabc look-up table) is not read", i);
+        }
+        if (sections.empty()) {
+            if (banked) file.fail("an item outside a #Bank section", i);
+            names.push_back("");
+            sections.push_back({{}, i});
+        }
+        // GSAS-II drops every space and splits on ';' (GSASIIfiles.ReadInstprm).
+        std::string line;
+        for (char c : raw) {
+            if (c != ' ' && c != '\t') line += c;
+        }
+        std::istringstream parts(line);
+        for (std::string part; std::getline(parts, part, ';');) {
+            if (part.empty()) continue;
+            const auto colon = part.find(':');
+            if (colon == std::string::npos) file.fail("an item is name:value", i);
+            const std::string key = part.substr(0, colon);
+            auto& items = sections.back().first;
+            if (items.values.contains(key)) file.fail("a repeated item " + key, i);
+            items.values[key] = part.substr(colon + 1);
+            items.lines[key] = i;
+        }
+    }
+    if (banked && !names.empty() && names.front().empty()) file.fail("an item outside a #Bank section", 0);
+    if (sections.empty()) file.fail("the file holds no items", 0);
+    std::vector<Bank> banks;
+    for (std::size_t k = 0; k < sections.size(); ++k) {
+        Bank bank = instprm_bank(file, sections[k].first, sections[k].second);
+        bank.name = sections.size() > 1 ? names[k] : std::string();
+        banks.push_back(std::move(bank));
+    }
+    return instrument_file(path, "gsas-ii-instprm", banks);
+}
+
+InstrumentFile read_gsas_prm(const std::string& path) {
+    Source file(path);
+    Records records;
+    for (std::size_t i = 0; i < file.lines.size(); ++i) {
+        const std::string& line = file.lines[i];
+        // GSAS-II skips any line holding '#', and reads records by their first twelve characters.
+        if (line.find('#') != std::string::npos || line.rfind("INS", 0) != 0) continue;
+        const std::string key = line.substr(0, std::min<std::size_t>(12, line.size()));
+        if (key.size() < 12) continue;
+        records.by_key[key] = {line.substr(12), i};
+    }
+    const auto* htype = records.find(0, "HTYPE ");
+    if (htype == nullptr) file.fail("not a GSAS instrument parameter file: no HTYPE record", 0);
+    const auto kind = words(htype->first);
+    const std::string type = kind.empty() ? std::string() : kind[0];
+    if (type.size() < 3 || type[0] != 'P' || (type[1] != 'X' && type[1] != 'N') || (type[2] != 'C' && type[2] != 'T') ||
+        (type[1] == 'X' && type[2] == 'T')) {
+        file.fail("HTYPE " + type + " is not read (PXC, PNC and PNT are)", htype->second);
+    }
+    int count = 1;
+    if (const auto* bank = records.find(0, "BANK  ")) {
+        const Row n = file.numbers(words(bank->first), 0, bank->second);
+        if (n.size() != 1 || n[0] < 1 || n[0] != std::floor(n[0]) || n[0] > 99) {
+            file.fail("BANK is the number of banks", bank->second);
+        }
+        count = static_cast<int>(n[0]);
+    }
+    std::vector<Bank> banks;
+    for (int k = 1; k <= count; ++k) {
+        Bank bank = prm_bank(file, records, type, k);
+        bank.name = count > 1 ? std::to_string(k) : std::string();
+        banks.push_back(std::move(bank));
+    }
+    return instrument_file(path, "gsas-prm", banks);
+}
+
+void write_instprm(const ExperimentBase& experiment, const std::string& path) {
+    const PeakBase& peak = experiment.peak;
+    const InstrumentBase& instrument = experiment.instrument;
+    // GSAS-II has no resolution table (I9).
+    if (peak.resolution_kind == "table") throw IoError("GSAS-II's .instprm holds no resolution table");
+    std::ostringstream out;
+    out << "#GSAS-II instrument parameter file; do not add/delete items!\n";
+    const auto put = [&](const std::string& key, double value) { out << key << ':' << number(value) << '\n'; };
+    if (experiment.effective_beam_mode() == BeamModeEnum::CONSTANT_WAVELENGTH) {
+        const std::string type = effective_peak_type(experiment);
+        if (type != "cwl-tch-pseudo-voigt" && type != "cwl-tch-pseudo-voigt-fcj") {
+            throw IoError("GSAS-II's CW profile is a TCH pseudo-Voigt; this experiment's is " + type);
+        }
+        if (peak.gauss_law == "two_theta" || peak.lorentz_law == "two_theta") {
+            throw IoError("GSAS-II's CW widths are tan θ laws; this experiment has a 2θ polynomial");
+        }
+        const bool fcj = type == "cwl-tch-pseudo-voigt-fcj";
+        if (fcj && held(peak.asym_fcj_1) != held(peak.asym_fcj_2)) {
+            throw IoError("GSAS-II's SH/L is two equal apertures; this experiment's S/L and D/L differ");
+        }
+        const bool xray = experiment.experiment_type.effective_radiation_probe() == RadiationProbeEnum::XRAY;
+        const bool doublet = xray && held(instrument.setup_wavelength_2_to_1_ratio) > 0.;
+        if (held(instrument.setup_monochromator_twotheta) != 0.) {
+            throw IoError("GSAS-II's polarization has no monochromator angle");
+        }
+        out << "Type:" << (xray ? "PXC" : "PNC") << "\nBank:1.0\n";
+        if (doublet) {
+            put("Lam1", held(instrument.setup_wavelength));
+            put("Lam2", held(instrument.setup_wavelength_2));
+            put("I(L2)/I(L1)", held(instrument.setup_wavelength_2_to_1_ratio));
+        } else {
+            put("Lam", held(instrument.setup_wavelength));
+        }
+        put("Zero", held(instrument.calib_twotheta_offset));
+        put("Polariz.", xray ? 1. - held(instrument.setup_polarization_coefficient) : 0.);
+        put("Azimuth", 0.);
+        put("U", held(peak.broad_gauss_u) / kGaussian);
+        put("V", held(peak.broad_gauss_v) / kGaussian);
+        put("W", held(peak.broad_gauss_w) / kGaussian);
+        put("X", 100. * held(peak.broad_lorentz_y));
+        put("Y", 100. * held(peak.broad_lorentz_x));
+        put("Z", 100. * held(peak.broad_lorentz_z));
+        put("SH/L", fcj ? held(peak.asym_fcj_1) + held(peak.asym_fcj_2) : 0.);
+    } else {
+        const std::string type = effective_peak_type(experiment);
+        if (type != "tof-jorgensen-von-dreele" && type != "tof-jorgensen") {
+            throw IoError("GSAS-II's TOF profile is Jorgensen–Von Dreele; this experiment's is " + type);
+        }
+        if (instrument.calib_d_to_tof_law == "crossover") throw IoError("GSAS-II has no thermal/epithermal crossover");
+        if (held(instrument.calib_d_to_tof_reciprocal) != 0.) {
+            throw IoError("GSAS-II's difB is not written (it is not read back)");
+        }
+        if (held(peak.rise_alpha_0) != 0.) throw IoError("GSAS-II's α has no constant term (α₀)");
+        const double twotheta = held(instrument.setup_twotheta_bank);
+        const double linear = held(instrument.calib_d_to_tof_linear);
+        const double sine = std::sin(radians(twotheta) / 2.);
+        if (sine <= 0.) throw IoError("the bank's 2θ is 0");
+        const bool lorentz = type == "tof-jorgensen-von-dreele";
+        out << "Type:PNT\nBank:1.0\n";
+        // GSAS-II needs a flight path; the one its difC law gives for this difC and bank angle.
+        put("fltPath", linear / (kDifcPerMetre * sine));
+        put("2-theta", twotheta);
+        put("difC", linear);
+        put("difA", held(instrument.calib_d_to_tof_quadratic));
+        put("difB", 0.);
+        put("Zero", held(instrument.calib_d_to_tof_offset));
+        put("alpha", held(peak.rise_alpha_1));
+        put("beta-0", held(peak.decay_beta_0));
+        put("beta-1", held(peak.decay_beta_1));
+        put("beta-q", 0.);
+        put("sig-0", held(peak.broad_gauss_sigma_0));
+        put("sig-1", held(peak.broad_gauss_sigma_1));
+        put("sig-2", held(peak.broad_gauss_sigma_2));
+        put("sig-q", 0.);
+        put("X", lorentz ? held(peak.broad_lorentz_gamma_1) : 0.);
+        put("Y", lorentz ? held(peak.broad_lorentz_gamma_2) : 0.);
+        put("Z", lorentz ? held(peak.broad_lorentz_gamma_0) : 0.);
+        put("Azimuth", 0.);
+    }
+    write_text(path, out.str());
+}
+
+}  // namespace edi

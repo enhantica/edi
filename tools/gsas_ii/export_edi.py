@@ -107,6 +107,20 @@ def _magnetic(structure) -> dict:
     }
 
 
+def _sample_terms(peak, wavelength: float) -> tuple[float, float, float]:
+    """GSAS-II's size (um) and microstrain from the sample's Lorentzian terms (ADR-0129).
+
+    GSAS-II needs a size: without one, 1 um is taken, and its width (the third value) leaves X.
+    """
+    for parameter in (peak.broad_gauss_size, peak.broad_gauss_strain):
+        require(_fixed(parameter, 'Gaussian sample term') == 0, 'Unexpected Gaussian sample term')
+    size_term = _fixed(peak.broad_lorentz_size, 'Lorentzian size')
+    microstrain = 100 * _fixed(peak.broad_lorentz_strain, 'Lorentzian strain') * math.pi / 0.018
+    if size_term > 0:
+        return 1.8 * wavelength / (math.pi * 100 * size_term), microstrain, 0.0
+    return 1.0, microstrain, 1.8 * wavelength / math.pi
+
+
 def _cw_settings(experiment, *, coupled_apertures: bool) -> tuple[dict, dict]:
     peak = experiment.peak
     instrument = experiment.instrument
@@ -124,14 +138,13 @@ def _cw_settings(experiment, *, coupled_apertures: bool) -> tuple[dict, dict]:
         and (not peak.asym_fcj_1.free or coupled_apertures),
         'Expected equal FCJ apertures with a single shared refine flag',
     )
-    # The merged Edi widths do not identify the original GSAS-II components.
-    size, microstrain = 1.0, 0.0
+    sample = _sample_terms(peak, wavelength)  # size, microstrain, the X it takes
     values = {
         'Lam': [wavelength, False],
         'Zero': [instrument.calib_twotheta_offset.value, instrument.calib_twotheta_offset.free],
         'SH/L': [a + b, peak.asym_fcj_1.free],
         'X': [
-            100 * peak.broad_lorentz_y.value - 1.8 * wavelength / (math.pi * size),
+            100 * peak.broad_lorentz_y.value - sample[2],
             peak.broad_lorentz_y.free,
         ],
         'Y': [100 * peak.broad_lorentz_x.value, peak.broad_lorentz_x.free],
@@ -163,8 +176,8 @@ def _cw_settings(experiment, *, coupled_apertures: bool) -> tuple[dict, dict]:
     return values, {
         'radius_mm': radius,
         **displacements,
-        'size_um': size,
-        'microstrain_ppm': microstrain,
+        'size_um': sample[0],
+        'microstrain_ppm': sample[1],
     }
 
 

@@ -371,16 +371,20 @@ void cw_profile(BraggPdExperiment& experiment, const Value& instrument, const Va
         value.value = value.value.get() * (8 * std::numbers::ln2 / 10'000.);
         return value;
     };
-    const auto lorentzian = [&](const char* name, double sample_width) {
+    const auto lorentzian = [&](const char* name) {
         auto value = parameter(instrument.at(name), name);
-        value.value = (value.value.get() + sample_width) / 100.;
+        value.value = value.value.get() / 100.;
         return value;
     };
     peak.broad_gauss_u = gaussian("U");
     peak.broad_gauss_v = gaussian("V");
     peak.broad_gauss_w = gaussian("W");
-    peak.broad_lorentz_x = lorentzian("Y", 0.018 * strain / std::numbers::pi);
-    peak.broad_lorentz_y = lorentzian("X", 1.8 * lam.value.get() / (std::numbers::pi * size));
+    peak.broad_lorentz_x = lorentzian("Y");
+    peak.broad_lorentz_y = lorentzian("X");
+    // GSAS-II's isotropic size and microstrain are the sample's Lorentzian terms on the same laws (ADR-0129; GSAS-II
+    // GetSampleSigGam: 1.8λ/(π·size)/cos θ and 0.018·µstrain/π·tan θ, centidegrees).
+    peak.broad_lorentz_size.value = 1.8 * lam.value.get() / (std::numbers::pi * size) / 100.;
+    peak.broad_lorentz_strain.value = 0.018 * strain / std::numbers::pi / 100.;
     canonicalize_peak_specs(peak);
 }
 
@@ -593,10 +597,6 @@ BraggPdExperiment experiment_model(const Value& histogram,
         note("GSAS-II SH/L is split into two equal FCJ apertures and calculated with EasyDiffraction's FCJ model; "
              "low-angle peaks differ");
     }
-    if (!links.empty()) {
-        note("GSAS-II crystallite size and microstrain are added into the profile widths; their separate values are "
-             "not kept");
-    }
 
     const auto refined = [](const Value& value) {
         return !value.is_null() && value.boolean("phase broadening refine flag");
@@ -604,15 +604,8 @@ BraggPdExperiment experiment_model(const Value& histogram,
     if (links.size() == 1) {
         const bool size_refine = refined(links.front().get("size_refine"));
         const bool strain_refine = refined(links.front().get("strain_refine"));
-        if (tof) {
-            experiment.peak.broad_lorentz_size.free = size_refine;
-            experiment.peak.broad_lorentz_strain.free = strain_refine;
-        } else {
-            auto& x = experiment.peak.broad_lorentz_x.value();
-            auto& y = experiment.peak.broad_lorentz_y.value();
-            x.free = x.free.get() || strain_refine;
-            y.free = y.free.get() || size_refine;
-        }
+        experiment.peak.broad_lorentz_size.free = size_refine;
+        experiment.peak.broad_lorentz_strain.free = strain_refine;
     }
     const auto scale = parameter(sample.at("scale"), "histogram scale");
     experiment.linked_structures.clear();

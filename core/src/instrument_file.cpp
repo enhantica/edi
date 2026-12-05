@@ -13,17 +13,18 @@
 
 #include "crysta/dictionary_items.hpp"
 #include "edi/fullprof_irf.hpp"
+#include "edi/gsas_instrument.hpp"
+#include "edi/maud_instrument.hpp"
 #include "edi/io.hpp"
 #include "edi/selectors.hpp"
 #include "edi/validation.hpp"
+#include "instrument_text.hpp"
 
 namespace edi {
 namespace {
 
-std::string lower(std::string text) {
-    std::transform(text.begin(), text.end(), text.begin(), [](unsigned char c) { return char(std::tolower(c)); });
-    return text;
-}
+using instrument_text::lower;
+using instrument_text::number;
 
 std::string read_text(const std::string& path) {
     std::ifstream in(path, std::ios::binary);
@@ -35,16 +36,6 @@ std::string read_text(const std::string& path) {
 
 // The file's base name without the suffix its format claims, as `_instrument_file.name` records it.
 std::string base_name(const std::string& path) { return std::filesystem::path(path).filename().string(); }
-
-// The shortest text that reads back as the same double.
-std::string number(double value) {
-    char buffer[32];
-    const auto [end, error] = std::to_chars(buffer, buffer + sizeof buffer, value);
-    if (error != std::errc{}) throw std::logic_error("a number could not be written");
-    std::string text(buffer, end);
-    if (text.find_first_of(".en") == std::string::npos) text += '.';
-    return text;
-}
 
 std::string quoted(const std::string& text) {
     return text.find_first_of(" \t'\"") == std::string::npos && !text.empty() ? text : "'" + text + "'";
@@ -91,6 +82,8 @@ bool zero_offset(const std::string& tag) {
 // A CIF with an instrument block: each data block a bank, read as an experiment of which only the instrument part is
 // taken.
 InstrumentFile read_cif(const std::string& path) {
+    // MAUD exports its instrument as CIF-like text of its own.
+    if (is_maud_instrument(read_text(path))) return read_maud(path);
     InstrumentFile file;
     file.name = base_name(path);
     file.format = "cif";
@@ -139,6 +132,9 @@ bool is_instrument_item(const ParameterSpec& spec) {
 const std::vector<InstrumentFormat>& instrument_formats() {
     static const std::vector<InstrumentFormat> formats{
         {"fullprof-irf", "FullProf", {".irf"}, [](const std::string& path) { return read_irf(path); }, write_irf},
+        {"gsas-ii-instprm", "GSAS-II", {".instprm"}, read_instprm, write_instprm},
+        {"gsas-prm", "GSAS", {".prm", ".iparm"}, read_gsas_prm, nullptr},
+        {"maud", "MAUD", {".par", ".mdb"}, read_maud, nullptr},
         {"cif", "CIF", {".cif"}, read_cif, nullptr},
     };
     return formats;
@@ -163,7 +159,8 @@ InstrumentFile read_instrument_file(const std::string& path) {
     const std::optional<InstrumentFormat> format = instrument_format_for(path);
     if (!format) throw IoError(path + " is not an instrument file edi reads");
     InstrumentFile file = format->read(path);
-    file.format = format->key;
+    // A reader that recognised another format inside the suffix (MAUD's CIF) keeps its own.
+    if (file.format.empty()) file.format = format->key;
     return file;
 }
 
@@ -241,8 +238,10 @@ void apply_instrument_file(ExperimentBase& experiment, const InstrumentFile& fil
     std::vector<std::shared_ptr<InstrumentFileItem>> items;
     for (Parameter* parameter : instrument_parameters(experiment)) {
         const auto found = supplied.find(tag_of(*parameter));
-        if (found == supplied.end() || zero_offset(found->first)) continue;
+        if (found == supplied.end()) continue;
         parameter->value = found->second->value.get();
+        // A zero offset the file states is taken and stays free: never locked, never listed (I7).
+        if (zero_offset(found->first)) continue;
         parameter->free = false;
         parameter->uncertainty = std::nullopt;
         auto row = std::make_shared<InstrumentFileItem>();
