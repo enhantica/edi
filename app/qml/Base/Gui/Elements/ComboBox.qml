@@ -44,13 +44,24 @@ T.ComboBox {
     // Made only while it can show (edi: ADR-0102 R1; one per combo box, most never shown, was thousands of objects).
     Loader {
         id: toolTipLoader
+        readonly property bool showsWarning: control.toolTipWarning !== ""
         readonly property string message: control.toolTipWarning || control.ToolTip.text
-        active: toolTipHover.hovered && !control.popup.visible && message !== ""
+        property bool restarting: false
+        active: toolTipHover.hovered && !control.popup.visible && message !== "" && !restarting
+        function finishRestart() {
+            restarting = false;
+        }
+        onShowsWarningChanged: {
+            if (active) {
+                restarting = true;
+                Qt.callLater(finishRestart);
+            }
+        }
         sourceComponent: EaElements.ToolTip {
             parent: control
             text: toolTipLoader.message
             requested: true
-            warning: control.toolTipWarning !== ""
+            warning: toolTipLoader.showsWarning
             selfExplanatory: !warning && control.toolTipSelfExplanatory
         }
     }
