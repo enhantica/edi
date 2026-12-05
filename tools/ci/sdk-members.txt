@@ -77,6 +77,7 @@ header include/crysta/peaks/cwl_pseudo_voigt.hpp
 header include/crysta/peaks/cwl_pseudo_voigt_berar_baldinozzi.hpp
 header include/crysta/peaks/cwl_tch_pseudo_voigt.hpp
 header include/crysta/peaks/cwl_tch_pseudo_voigt_fcj.hpp
+header include/crysta/peaks/tof_ikeda_carpenter.hpp
 header include/crysta/peaks/tof_jorgensen.hpp
 header include/crysta/peaks/tof_jorgensen_von_dreele.hpp
 header include/crysta/peaks/tof_pseudo_voigt.hpp
