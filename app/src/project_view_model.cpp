@@ -26,8 +26,6 @@
 #include <QTemporaryDir>
 #include <QDir>
 #include <QDirIterator>
-#include <QStandardPaths>
-#include <QSaveFile>
 #include <QCryptographicHash>
 #include <QSet>
 #include <QDateTime>
@@ -62,6 +60,8 @@
 #include "edi/display.hpp"
 #include "edi/edits.hpp"
 #include "edi/fittability.hpp"
+#include "edi/online_link.hpp"
+#include "edi/safe_names.hpp"
 #include "edi/io.hpp"
 #include "edi/parameter_walk.hpp"
 #include "edi/presentation.hpp"
@@ -221,13 +221,22 @@ namespace {
 // ADR-0040: a project opened in auto background mode estimates its points first, as its first calculation would
 // anywhere else, so the app shows the points the CLI and Python give. An estimate the engine refuses leaves the
 // points as saved; the calculation then reports it.
-// Where the app keeps a collection file it fetched: named by its digest, with the file's own name for its suffix.
+// The name a collection file is cached under: its own, or "data" when the project names none.
+std::string cached_name(const edi::ExperimentBase& experiment) {
+    const std::string own = QFileInfo(QString::fromStdString(experiment.data_file)).fileName().toStdString();
+    return edi::admitted_name(own) ? own : std::string("data");
+}
+
+// Where a collection file the app fetched is kept: the cache shared with the command line and Python, in the folder
+// of its digest (ADR-0129).
 QString collection_cache_file(const edi::ExperimentBase& experiment) {
-    if (experiment.data_digest.empty()) return {};
-    const QString name = QString::fromStdString(experiment.data_digest) + QLatin1Char('-') +
-                         QFileInfo(QString::fromStdString(experiment.data_file)).fileName();
-    return QDir(QStandardPaths::writableLocation(QStandardPaths::CacheLocation))
-        .filePath(QStringLiteral("collection/") + name);
+    if (!edi::online::is_digest(experiment.data_digest)) return {};
+    try {
+        return QDir(QString::fromStdString(edi::online::cache_entry(experiment.data_digest)))
+            .filePath(QString::fromStdString(cached_name(experiment)));
+    } catch (const std::exception&) {
+        return {};
+    }
 }
 
 // Whether `bytes` are the file the experiment names (its SHA-256 digest); an experiment naming none takes any.
@@ -251,10 +260,14 @@ bool fill_from_file(edi::BraggPdExperiment& experiment, const QString& file) {
 void fill_from_cache(edi::Project& project) {
     for (const auto& experiment : project.experiments) {
         if (experiment->collection_id.empty() || edi::holds_measured_data(*experiment)) continue;
-        QFile cached(collection_cache_file(*experiment));
-        if (!cached.open(QIODevice::ReadOnly) || !digest_matches(*experiment, cached.readAll())) continue;
-        cached.close();
-        fill_from_file(*experiment, cached.fileName());
+        if (!edi::online::is_digest(experiment->data_digest)) continue;
+        try {
+            const std::string name = cached_name(*experiment);
+            auto cached = edi::online::cached_file(experiment->data_digest, name, experiment->data_digest);
+            if (!cached) cached = edi::online::adopt_legacy(experiment->data_digest, name);
+            if (cached) fill_from_file(*experiment, QString::fromStdString(*cached));
+        } catch (const std::exception&) {
+        }
     }
 }
 
@@ -2598,11 +2611,14 @@ void ProjectViewModel::fetchCollectionFor(CollectionWaiter waiter) {
             if (!error.isEmpty()) return settle(tr("%1 could not be downloaded: %2").arg(next.id, error), *filledAny);
             if (!digest_matches(experiment, bytes))
                 return settle(tr("%1 is not the file the project names: its digest differs").arg(next.id), *filledAny);
-            const QString file = collectionCacheFile(experiment);
-            QDir().mkpath(QFileInfo(file).absolutePath());
-            QSaveFile cache(file);
-            if (!cache.open(QIODevice::WriteOnly) || cache.write(bytes) != bytes.size() || !cache.commit())
+            QString file;
+            try {
+                file = QString::fromStdString(edi::online::publish_file(experiment.data_digest, cached_name(experiment),
+                                                                        experiment.data_digest,
+                                                                        std::string_view(bytes.constData(), static_cast<std::size_t>(bytes.size()))));
+            } catch (const std::exception&) {
                 return settle(tr("%1 could not be kept in the app's cache").arg(next.id), *filledAny);
+            }
             if (!fillCollectionData(index, file)) return settle(tr("%1 could not be read").arg(next.id), *filledAny);
             *filledAny = true;
             (*step)();
