@@ -7,6 +7,7 @@ import argparse
 import json
 import operator
 import os
+import re
 import subprocess
 from pathlib import Path
 from urllib.parse import urlencode
@@ -43,7 +44,9 @@ def find(repository: str, sha: str, platform: str) -> str:
     return ''
 
 
-def find_app(repository: str, sha: str, platform: str) -> tuple[str, str, str]:
+def find_app(
+    repository: str, sha: str, platform: str, *, producer: tuple[int, int] | None = None
+) -> tuple[str, str, str]:
     """Find a completed app producer job without waiting for its test shards."""
     current_run = os.environ.get('GITHUB_RUN_ID')
     current_attempt = os.environ.get('GITHUB_RUN_ATTEMPT', '')
@@ -58,6 +61,13 @@ def find_app(repository: str, sha: str, platform: str) -> tuple[str, str, str]:
     ]
     for run in sorted(runs, key=operator.itemgetter('id'), reverse=True):
         ident, latest = run['id'], run['run_attempt']
+        if producer and (
+            ident != producer[0]
+            or str(ident) == current_run
+            or (run.get('head_branch'), run.get('event')) != ('dev', 'push')
+            or producer[1] > latest
+        ):
+            continue
         if str(ident) == current_run:
             latest = min(latest, int(current_attempt) - 1) if current_attempt.isdecimal() else 0
         if latest < 1:
@@ -66,7 +76,8 @@ def find_app(repository: str, sha: str, platform: str) -> tuple[str, str, str]:
         artifacts = [
             item['name'] for page in pages for item in page['artifacts'] if not item['expired']
         ]
-        for attempt in range(latest, 0, -1):
+        attempts = (producer[1],) if producer else range(latest, 0, -1)
+        for attempt in attempts:
             name = f'edi-app-test-{platform}-{attempt}'
             if artifacts.count(name) != 1:
                 continue
@@ -91,15 +102,27 @@ def approved_app_job(repository: str, sha: str, platform: str, run: int, attempt
     return platform == 'Windows' or lint == ['success']
 
 
+def run_attempt(value: str) -> tuple[int, int]:
+    match = re.fullmatch(r'([1-9][0-9]*)/([1-9][0-9]*)', value)
+    if not match:
+        raise argparse.ArgumentTypeError('expected a producer run and attempt as RUN/ATTEMPT')
+    return int(match[1]), int(match[2])
+
+
 def main() -> None:
     """Select only the checked-out commit and publish the optional producer run to Actions."""
     sha = subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--app', choices=['Linux', 'macOS', 'Windows'])
+    parser.add_argument('--from-run', metavar='RUN/ATTEMPT', type=run_attempt)
     args = parser.parse_args()
+    if args.from_run and not args.app:
+        parser.error('--from-run requires --app')
     repository = os.environ['GITHUB_REPOSITORY']
     if args.app:
-        run, attempt, artifact = find_app(repository, sha, args.app)
+        run, attempt, artifact = find_app(repository, sha, args.app, producer=args.from_run)
+        if args.from_run and not run:
+            raise SystemExit(f'No qualified {args.app} artifact in that dev push attempt at {sha}')
         with Path(os.environ['GITHUB_OUTPUT']).open('a', encoding='utf-8') as output:
             print(f'run-id={run}\nattempt={attempt}\nartifact={artifact}', file=output)
         print(f'App build at {sha}: reuse {run}/{attempt}' if run else 'No matching app build')

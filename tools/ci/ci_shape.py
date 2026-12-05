@@ -145,6 +145,42 @@ def publication_problems(filename: str, workflow: dict) -> list[str]:
     return found
 
 
+def app_replay_problems(jobs: dict) -> list[str]:
+    """Keep the exact-head desktop replay separate from the build graph."""
+    replay = jobs.get('replay-app') or {}
+    matrix = replay.get('strategy', {}).get('matrix', {}).get('include', [])
+    if {item.get('platform') for item in matrix} != {'Linux', 'macOS', 'Windows'} or needs(replay):
+        return ['the app replay must independently cover all three desktop platforms']
+    guards = {'report', *(name for name, job in jobs.items() if not needs(job))} - {'replay-app'}
+    found = [
+        f'{name} must skip the desktop replay dispatch'
+        for name in sorted(guards)
+        if "inputs.replay_app_from == ''" not in jobs.get(name, {}).get('if', '')
+    ]
+    steps = replay.get('steps') or []
+    downloads = [
+        step.get('with') or {} for step in steps if 'download-artifact' in step.get('uses', '')
+    ]
+    required = {
+        ('build/earlier-app', '${{ steps.producer.outputs.artifact }}'),
+        ('crysta-sdk-archives', 'edi-crysta-sdk-${{ matrix.sdk }}'),
+    }
+    if {(item.get('path'), item.get('name')) for item in downloads} != required or any(
+        item.get('run-id') != '${{ steps.producer.outputs.run-id }}' for item in downloads
+    ):
+        found.append('the desktop replay must fetch both archives from the selected producer run')
+    commands = '\n'.join(step.get('run', '') for step in steps)
+    if (
+        'workflow_dispatch' not in replay.get('if', '')
+        or '--from-run "$REPLAY_SOURCE"' not in commands
+        or 'app_test_artifact.py restore' not in commands
+        or 'windows_app_artifact.py' not in commands
+        or re.search(r'\b(?:core-build|app-build|app-windows-build\.py)\b', commands)
+    ):
+        found.append('the desktop replay must verify the selected artifact without building')
+    return found
+
+
 def problems(workflow: dict, table: dict) -> list[str]:  # noqa: PLR0915
     """Every way ci.yml departs from the shape the table asks for."""
     jobs = workflow.get('jobs') or {}
@@ -208,6 +244,7 @@ def problems(workflow: dict, table: dict) -> list[str]:  # noqa: PLR0915
         job(report, f'report · {platform}', set(keys))
         platform_jobs += [*keys, report]
     found += report_needs(jobs, platform_jobs)
+    found += app_replay_problems(jobs)
     for key in ('system', 'system-macos'):
         bounded(key)
     web_static = jobs.get('static-webassembly', {}).get('steps', [])

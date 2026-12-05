@@ -98,7 +98,9 @@ def app_job(number, attempt, platform, **changes):
     } | changes
 
 
-def find_app(monkeypatch, platform, producer, candidates, *, reader='99', attempt='1'):
+def find_app(
+    monkeypatch, platform, producer, candidates, *, reader='99', attempt='1', requested=None
+):
     monkeypatch.setenv('GITHUB_RUN_ID', reader)
     monkeypatch.setenv('GITHUB_RUN_ATTEMPT', attempt)
     artifacts = [artifact(f'edi-app-test-{platform}-{a}') for a in candidates]
@@ -113,7 +115,7 @@ def find_app(monkeypatch, platform, producer, candidates, *, reader='99', attemp
         return [{'jobs': candidates[selected]}]
 
     with patch.object(finder, 'api', api):
-        return finder.find_app('enhantica/edi', 'a' * 40, platform)
+        return finder.find_app('enhantica/edi', 'a' * 40, platform, producer=requested)
 
 
 @pytest.mark.parametrize('platform', ['Linux', 'macOS', 'Windows'])
@@ -140,6 +142,28 @@ def test_retry_selects_earlier_attempt_and_never_its_current_artifact(monkeypatc
         '',
         '',
     ), 'The first attempt must never consume its own or a later artifact'
+
+
+@pytest.mark.parametrize(
+    ('reader', 'branch', 'event', 'requested', 'expected'),
+    [
+        ('99', 'dev', 'push', (20, 1), ('20', '1', 'edi-app-test-Linux-1')),
+        ('99', 'dev', 'push', (20, 3), ('', '', '')),
+        ('99', 'dev', 'push', (21, 1), ('', '', '')),
+        ('20', 'dev', 'push', (20, 1), ('', '', '')),
+        ('99', 'main', 'push', (20, 1), ('', '', '')),
+        ('99', 'dev', 'workflow_dispatch', (20, 1), ('', '', '')),
+    ],
+)
+def test_replay_requires_its_exact_distinct_dev_producer(
+    monkeypatch, reader, branch, event, requested, expected
+):
+    producer = run(20, run_attempt=2, head_branch=branch, event=event)
+    candidates = {n: [app_job(20, n, 'Linux')] for n in (1, 2)}
+    assert (
+        find_app(monkeypatch, 'Linux', producer, candidates, reader=reader, requested=requested)
+        == expected
+    ), 'A replay must consume its declared dev push attempt without falling back'
 
 
 @pytest.mark.parametrize(

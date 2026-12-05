@@ -22,7 +22,7 @@
 name: Tests
 # A scheduled run names its cron, so a reader can tell the daily night from the Sunday round, and the release
 # dispatch says so, the evidence reader judging it by the full matrix; other runs keep GitHub's own title.
-run-name: ${{ github.event_name == 'schedule' && format('Tests at {0}', github.event.schedule) || inputs.release == true && inputs.core_only != true && 'Tests release' || ' ' }}
+run-name: ${{ inputs.replay_app_from && 'Verify desktop app reuse' || github.event_name == 'schedule' && format('Tests at {0}', github.event.schedule) || inputs.release == true && inputs.core_only != true && 'Tests release' || ' ' }}
 
 on:
   # A merge into dev runs every platform too, so a platform-only red shows within hours of the merge.
@@ -38,6 +38,10 @@ on:
     types: [ready_for_review]
   workflow_dispatch:
     inputs:
+      replay_app_from:
+        description: Verify desktop reuse from a dev Tests producer given as RUN/ATTEMPT
+        type: string
+        required: false
       # A repair round's fast signal: changes, pin currency, native and core (and the dispatch-only
       # cli-native placeholder). It skips required jobs, so its head is not merge evidence.
       core_only:
@@ -83,6 +87,7 @@ jobs:
   changes:
     timeout-minutes: 3
     name: changes
+    if: inputs.replay_app_from == ''
     runs-on: &linux ubuntu-24.04
     env:
       MACOS_RUNNER: &macos macos-15
@@ -221,7 +226,7 @@ jobs:
   lint:
     timeout-minutes: 4
     name: lint
-    if: inputs.core_only != true
+    if: inputs.core_only != true && inputs.replay_app_from == ''
     runs-on: *linux
     steps:
       - uses: actions/checkout@v5
@@ -247,7 +252,7 @@ jobs:
   motif-check:
     timeout-minutes: 4
     name: motif · Linux
-    if: inputs.core_only != true && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))
+    if: inputs.core_only != true && inputs.replay_app_from == '' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))
     environment: crysta-sdk
     runs-on: *linux
     steps:
@@ -2431,13 +2436,77 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: python3 tools/ci/run_report.py --platform WebAssembly
 
+  # A separate run at the same dev commit verifies the finished producers' artifacts without rebuilding.
+  replay-app:
+    name: Verify earlier app · ${{ matrix.platform }}
+    if: github.event_name == 'workflow_dispatch' && inputs.replay_app_from != '' && github.repository == 'enhantica/edi'
+    timeout-minutes: 45
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {platform: Linux, runner: *linux, sdk: linux-64}
+          - {platform: macOS, runner: *macos, sdk: osx-arm64}
+          - {platform: Windows, runner: windows-2022, sdk: win-64}
+    steps:
+      - name: Require a dev replay
+        shell: bash
+        run: test "$GITHUB_REF" = refs/heads/dev
+      - *windows-git
+      - *native-checkout
+      - uses: ./.github/actions/setup-pixi
+      - name: Select the qualified earlier app producer
+        id: producer
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPLAY_SOURCE: ${{ inputs.replay_app_from }}
+          APP_PLATFORM: ${{ matrix.platform }}
+        shell: bash
+        run: python3 tools/ci/find_native_artifact.py --app "$APP_PLATFORM" --from-run "$REPLAY_SOURCE"
+      - name: Read the crysta pin
+        id: pin
+        shell: bash
+        run: bash tools/ci/crysta-source.sh
+      - name: Fetch the earlier app from its producer run
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.producer.outputs.run-id }}
+          name: ${{ steps.producer.outputs.artifact }}
+          path: build/earlier-app
+      - name: Fetch the producer run's Crysta SDK
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.producer.outputs.run-id }}
+          name: edi-crysta-sdk-${{ matrix.sdk }}
+          path: crysta-sdk-archives
+      - name: Verify the earlier app and toolchain against this run
+        env:
+          APP_RUN: ${{ steps.producer.outputs.run-id }}
+          APP_ATTEMPT: ${{ steps.producer.outputs.attempt }}
+          CRYSTA_SOURCE_SHA: ${{ steps.pin.outputs.sha }}
+          CRYSTA_SDK_ARCHIVES: ${{ github.workspace }}/crysta-sdk-archives
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then
+            pixi install --manifest-path tools/installer/pixi.toml --frozen
+            pixi run --manifest-path tools/installer/pixi.toml python tools/ci/windows_app_artifact.py \
+              --artifact build/earlier-app --work build/app-windows --run "$APP_RUN" --attempt "$APP_ATTEMPT"
+          else
+            pixi run -e app --skip-deps bash tools/ci/build-crysta.sh
+            pixi run -e app --skip-deps python tools/ci/app_test_artifact.py restore \
+              --folder build/earlier-app --run "$APP_RUN" --attempt "$APP_ATTEMPT" --observer
+          fi
+
   # Always last: one table of every job's and step's result in the run summary, failing if any job failed, so one
   # run names every red at once.
   report:
     timeout-minutes: 2
     name: Report
     needs: [changes, moc-linux, moc-macos, moc-windows, crysta-sdk, crysta, sdk-linux, sdk-macos, sdk-windows, lint, motif-check, build-linux, test-linux, static-linux, report-linux, build-macos, test-macos, static-macos, report-macos, audit, system, system-macos, system-time, system-durations, notebooks, cli-native, docs, build-windows, test-windows, static-windows, report-windows, build-webassembly, test-webassembly, static-webassembly, report-webassembly]
-    if: always()
+    if: always() && inputs.replay_app_from == ''
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
