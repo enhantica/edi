@@ -104,17 +104,43 @@ def unwrap_expression(value):
     return str(value).strip().removeprefix('${{').removesuffix('}}').strip()
 
 
-def sdk_archive_outputs(steps, *, hit, reuse):
-    outputs = {('cache', 'cache-hit'): hit, ('reuse', 'outcome'): reuse}
+# Cache hit, verification outcome, download outcome, downloaded archive validity.
+SDK_ARCHIVE_CASES = (
+    ('true', 'success', 'skipped', False),
+    ('true', 'failure', 'skipped', False),
+    ('true', 'failure', 'success', True),
+    ('false', 'skipped', 'success', True),
+    ('false', 'skipped', 'success', False),
+    ('false', 'skipped', 'failure', False),
+)
+
+
+def sdk_archive_outputs(steps, case):
+    hit, cached, reuse, downloaded_valid = case
+    outputs = {
+        ('cache', 'cache-hit'): hit,
+        ('cached', 'outcome'): cached,
+        ('reuse', 'outcome'): reuse,
+    }
+    verify = next(step for step in steps if step.get('id') == 'cached')
     have = next(step for step in steps if step.get('id') == 'have')
-    assert have['run'] == 'echo "sdk=$HIT" >> "$GITHUB_OUTPUT"', (
-        'The SDK availability step must publish its observed inputs'
+    assert active(verify, 'pull_request', outputs=outputs) == (hit == 'true'), (
+        'A cache hit attempts archive verification before it can be reused'
     )
-    available = expression_value(have['env']['HIT'], 'pull_request', outputs=outputs)
-    assert available == (hit == 'true' or reuse == 'success'), (
-        'An SDK is available after a cache hit or a successful earlier artifact restore'
+    assert verify.get('continue-on-error') is True, (
+        'An invalid cache archive permits fallback instead of ending the SDK job'
     )
-    return {**outputs, ('have', 'sdk'): str(available).lower()}
+    cached_ok, downloaded = (
+        expression_value(have['env'][name], 'pull_request', outputs=outputs)
+        for name in ('CACHED', 'DOWNLOADED')
+    )
+    assert (cached_ok, downloaded) == (cached == 'success', reuse == 'success'), (
+        'Availability consumes cache verification and the download outcome'
+    )
+    return {
+        **outputs,
+        ('have', 'sdk'): str(cached_ok or (downloaded and downloaded_valid)).lower(),
+    }
 
 
 def expression_value(  # noqa: PLR0913 - each keyword is one workflow context input
@@ -310,7 +336,7 @@ def resolve_runner_matrix(job, producer, *, resolver=None, event='push', binding
         return {**job, 'strategy': {**job['strategy'], 'matrix': {**matrix, 'include': rows}}}
     if include == '${{ fromJSON(needs.resolve.outputs.build) }}':
         assert resolver and resolver['outputs']['build'] == '${{ steps.build.outputs.build }}', (
-            'SDK runner rows must come from the cache resolver'
+            'SDK runner rows must come from the requested platform planner'
         )
         step = next(step for step in resolver['steps'] if step.get('id') == 'build')
         script = re.fullmatch(r"python3 - <<'PYTHON'\n(.*)\nPYTHON\s*", step['run'], re.DOTALL)
@@ -318,12 +344,9 @@ def resolve_runner_matrix(job, producer, *, resolver=None, event='push', binding
         inputs = {
             'LINUX_ONLY': '${{ inputs.linux-only }}',
             'ONLY': '${{ inputs.only }}',
-            'HIT_linux_64': '${{ steps.linux-64.outputs.cache-hit }}',
-            'HIT_osx_arm64': '${{ steps.osx-arm64.outputs.cache-hit }}',
-            'HIT_win_64': '${{ steps.win-64.outputs.cache-hit }}',
         }
-        assert step['env'] == inputs, 'SDK resolver binds its platform choices and each cache hit'
-        values = bindings or {}
+        assert step['env'] == inputs, 'SDK resolver uses only the requested platform inputs'
+        values = {'inputs.linux-only': False, 'inputs.only': '', **(bindings or {})}
         env = {
             key: str(item).lower() if isinstance(item, bool) else str(item)
             for key, expression in inputs.items()
@@ -336,7 +359,6 @@ def resolve_runner_matrix(job, producer, *, resolver=None, event='push', binding
                 cwd=directory,
                 env={
                     **os.environ,
-                    **dict.fromkeys(inputs, ''),
                     **env,
                     'GITHUB_OUTPUT': str(output),
                 },
@@ -348,13 +370,16 @@ def resolve_runner_matrix(job, producer, *, resolver=None, event='push', binding
         assert key == 'build', 'The SDK planner publishes the matrix consumed by the build'
         rows = json.loads(content)
         return {**job, 'strategy': {**job['strategy'], 'matrix': {**matrix, 'include': rows}}}
-    if include == '${{ fromJSON(needs.plan.outputs.python_full) }}':
-        assert (
-            producer
-            and producer['outputs']['python_full'] == '${{ steps.plan.outputs.python_full }}'
-        ), 'Full Python shards must come from the workflow planner'
-        assert '${{ matrix.' not in str(job['runs-on']), (
-            'The full Python matrix selects shards and uses one fixed runner'
+    shard_matrix = re.fullmatch(
+        r'fromJSON\(needs\.plan\.outputs\.(python_full|macos_full)\)', unwrap_expression(include)
+    )
+    if shard_matrix:
+        output = shard_matrix[1]
+        assert producer and producer['outputs'][output] == (
+            '${{ steps.plan.outputs.' + output + ' }}'
+        ), 'Full test shards must come from the workflow planner'
+        assert isinstance(job.get('runs-on'), str) and '${{' not in job['runs-on'], (
+            'The full test matrix selects cases and uses one fixed runner'
         )
         return job
     assert include == '${{ fromJSON(needs.plan.outputs.performance) }}', (

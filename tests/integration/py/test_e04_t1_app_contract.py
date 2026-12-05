@@ -631,7 +631,7 @@ def assert_windows_app_build(job):
 def assert_nightly_app_steps(job):
     sharded = any(step.get('id') == 'shard' for step in job['steps'])
     condition = (
-        "${{ steps.shard.outputs.app_tiers == 'true' && ("
+        "${{ steps.shard.outputs.app_nightly == 'true' && ("
         + NIGHTLY_APP_CONDITION.removeprefix('${{ ').removesuffix(' }}')
         + ') }}'
         if sharded
@@ -679,18 +679,22 @@ def assert_nightly_app_steps(job):
     for event in APP_EVENTS:
         for release in (False, True) if event == 'workflow_dispatch' else (False,):
             for platform in APP_JOB_PLATFORMS.values():
-                assert active(
-                    groups[0],
-                    event,
-                    outputs=APP_OUTPUTS,
-                    bindings={
-                        'runner.os': platform,
-                        'inputs.release': release,
-                        'steps.shard.outputs.app_tiers': 'true',
-                    },
-                ) == (platform != 'Windows' and (event in {'push', 'schedule'} or release)), (
-                    'owner decision: Linux and macOS run group-app on push, nightly or release'
-                )
+                for selected in (False, True) if sharded else (True,):
+                    assert active(
+                        groups[0],
+                        event,
+                        outputs=APP_OUTPUTS,
+                        bindings={
+                            'runner.os': platform,
+                            'inputs.release': release,
+                            'steps.shard.outputs.app_tiers': str(selected).lower(),
+                            'steps.shard.outputs.app_nightly': 'false',
+                        },
+                    ) == (
+                        selected
+                        and platform != 'Windows'
+                        and (event in {'push', 'schedule'} or release)
+                    ), 'owner decision: the Python app group follows its own shard and cadence'
     titles = [step.get('name') for step in job['steps']]
     assert titles.index(APP_GROUP_TITLE) < titles.index(APP_TIER_STEPS[0][0]), (
         'owner decision: group-app runs before Qt Quick Test so a Qt Quick failure cannot skip '
@@ -700,12 +704,19 @@ def assert_nightly_app_steps(job):
 
 def assert_nightly_app_step_escape_controls():
     # Independent positive policy fixture: these values come from the workflow contract.
+    native_condition = (
+        "${{ steps.shard.outputs.app_nightly == 'true' && ("
+        + NIGHTLY_APP_CONDITION.removeprefix('${{ ').removesuffix(' }}')
+        + ') }}'
+    )
     job = {
         'steps': [
+            {'id': 'shard'},
             {
                 'name': APP_GROUP_TITLE,
                 'if': (
-                    "${{ runner.os != 'Windows' && (!cancelled() && "
+                    "${{ steps.shard.outputs.app_tiers == 'true' && runner.os != 'Windows' && "
+                    '(!cancelled() && '
                     "(github.event_name == 'push' || github.event_name == 'schedule' "
                     '|| inputs.release == true) '
                     "&& steps.onboarding.outcome == 'success') }}"
@@ -715,14 +726,14 @@ def assert_nightly_app_step_escape_controls():
             *[
                 {
                     'name': title,
-                    'if': NIGHTLY_APP_CONDITION,
+                    'if': native_condition,
                     'run': f'pixi run -e app --skip-deps {task}',
                 }
                 for title, task in APP_TIER_STEPS
             ],
             {
                 'name': APP_IMAGE_UPLOAD_TITLE,
-                'if': NIGHTLY_APP_CONDITION,
+                'if': native_condition,
                 'uses': './.github/actions/store',
                 'with': {
                     'artifact': 'app-ui-${{ env.APP_PLATFORM }}',
@@ -738,6 +749,8 @@ def assert_nightly_app_step_escape_controls():
     for title in [*(title for title, _ in APP_TIER_STEPS), APP_IMAGE_UPLOAD_TITLE]:
         for condition in (
             None,
+            NIGHTLY_APP_CONDITION,
+            native_condition.replace('app_nightly', 'app_tiers'),
             False,
             True,
             'false',
@@ -746,11 +759,11 @@ def assert_nightly_app_step_escape_controls():
             '${{ !cancelled() }}',
             "${{ github.event_name == 'push' }}",
             "${{ github.event_name == 'pull_request' }}",
-            NIGHTLY_APP_CONDITION.replace("runner.os != 'Windows' && ", ''),
-            NIGHTLY_APP_CONDITION.replace("runner.os != 'Windows'", "runner.os == 'Windows'"),
+            native_condition.replace("runner.os != 'Windows' && ", ''),
+            native_condition.replace("runner.os != 'Windows'", "runner.os == 'Windows'"),
         ):
             broken = copy.deepcopy(job)
-            step = next(step for step in broken['steps'] if step['name'] == title)
+            step = next(step for step in broken['steps'] if step.get('name') == title)
             if condition is None:
                 step.pop('if')
             else:
@@ -759,34 +772,39 @@ def assert_nightly_app_step_escape_controls():
                 assert_nightly_app_steps(broken)
         for duplicate in (False, True):
             broken = copy.deepcopy(job)
-            step = next(step for step in broken['steps'] if step['name'] == title)
+            step = next(step for step in broken['steps'] if step.get('name') == title)
             if duplicate:
                 broken['steps'].append(copy.deepcopy(step))
             else:
                 broken['steps'].remove(step)
             with pytest.raises(AssertionError, match='owner decision'):
                 assert_nightly_app_steps(broken)
+    group_index = 1
     for condition in (
         None,
+        job['steps'][group_index]['if'].replace('app_tiers', 'app_nightly'),
         False,
         True,
         "github.event_name != 'push'",
         "github.event_name != 'schedule'",
         "github.event_name != 'workflow_dispatch'",
-        job['steps'][0]['if'].replace("runner.os != 'Windows' && ", ''),
+        job['steps'][group_index]['if'].replace("runner.os != 'Windows' && ", ''),
     ):
         broken = copy.deepcopy(job)
         if condition is None:
-            broken['steps'][0].pop('if')
+            broken['steps'][group_index].pop('if')
         else:
-            broken['steps'][0]['if'] = condition
+            broken['steps'][group_index]['if'] = condition
         with pytest.raises(AssertionError, match='owner decision'):
             assert_nightly_app_steps(broken)
     broken = copy.deepcopy(job)
-    broken['steps'][0], broken['steps'][1] = broken['steps'][1], broken['steps'][0]
+    broken['steps'][group_index], broken['steps'][2] = (
+        broken['steps'][2],
+        broken['steps'][group_index],
+    )
     with pytest.raises(AssertionError, match='before Qt Quick Test'):
         assert_nightly_app_steps(broken)
-    for index in (0, 1, 2):
+    for index in (1, 2, 3):
         broken = copy.deepcopy(job)
         broken['steps'][index]['run'] = 'true'
         with pytest.raises(AssertionError, match='owner decision'):
