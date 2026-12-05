@@ -74,9 +74,14 @@ Column {
                 ToolTip.visible: hovered
                 ToolTip.delay: 300
             }
-            EaElements.Button {
+            // The sidebar's action button, as the Structures group's: the plain Button draws as bare text here.
+            EaElements.SideBarButton {
                 objectName: `modeTypes.${typeRow.modelData}.convert`
+                anchors.verticalCenter: parent.verticalCenter
+                width: EaStyle.Sizes.fontPixelSize * 10
+                fontIcon: "sync-alt"
                 text: typeRow.modeBased ? qsTr("Atom-based") : qsTr("Mode-based")
+                ToolTip.text: typeRow.modeBased ? qsTr("Drop the %1 modes: the structure keeps the values they give, as plain atom parameters").arg(typeRow.modelData) : qsTr("Describe the structure by the parent's %1 modes and their amplitudes").arg(typeRow.modelData)
                 onClicked: {
                     const parentStructure = parentBox.currentIndex > 0 ? group.project.structureAt(group.project.structureIndex(group.parents[parentBox.currentIndex])) : null;
                     group.refusal = group.structure.setModeBased(typeRow.modelData, !typeRow.modeBased, parentStructure);
