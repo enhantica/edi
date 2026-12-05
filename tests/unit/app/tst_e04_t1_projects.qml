@@ -65,15 +65,26 @@ TestCase {
         tryVerify(() => visibleControl("examples.list") !== null, 2000, "The unfiltered catalogue is exposed after group expansion");
         const list = visibleControl("examples.list");
         compare(list.count, expectedAppIds().length, "Every catalogue and declared app-only example reaches its row");
-        const index = Probe.rows(Session.examples).map(row => row.exampleId).indexOf(id);
-        verify(index >= 0, "The requested example retains its own catalogue identity: " + id);
+        verify(Probe.rows(Session.examples).some(row => row.exampleId === id), "The requested example is in the unfiltered catalogue: " + id);
+        const search = visibleControl("examples.search");
+        verify(search !== null && search.enabled, "The catalogue's actual search field is exposed for input");
+        click("examples.search");
+        verify(SettingsProof.type(search, id), "Actual input searches for the registered example ID: " + id);
+        tryCompare(Session.examples, "searchText", id, 2000, "The catalogue applies the text typed into its search field");
+        let index = -1;
+        tryVerify(() => {
+            index = Probe.rows(Session.examples).map(row => row.exampleId).indexOf(id);
+            return index >= 0;
+        }, 2000, "The filtered catalogue still contains the exact registered ID: " + id);
         list.positionViewAtIndex(index, ListView.Contain);
         list.forceLayout();
-        tryVerify(() => list.itemAtIndex(index) !== null, 2000, "Positioning materializes the row with the requested identity: " + id);
+        tryVerify(() => list.itemAtIndex(index)?.exampleId === id, 2000, "Positioning materializes the matching catalogue row: " + id);
         const row = list.itemAtIndex(index);
-        compare(row.exampleId, id, "The materialized catalogue row belongs to the requested example");
         Ui.scrollIntoView(row);
-        tryVerify(() => visibleControl("examples.open." + id) !== null, 2000, "The requested example's own row is visible for real input: " + id);
+        tryVerify(() => {
+            const target = visibleControl("examples.open." + id);
+            return target !== null && target.exampleId === id && target.enabled && Ui.exposed(target);
+        }, 2000, "The matching catalogue row is visible and enabled for real input: " + id);
         click("examples.open." + id);
         // Rendering a frame does not prove that a deferred row press opened its
         // project. Observe the result, including identity, before reading it.

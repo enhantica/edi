@@ -360,16 +360,23 @@ TestCase {
         return Matrix.cases.base_warning_clearance;
     }
     function test_base_warning_clearance(data) {
-        make(data.kind, (data.kind === "E.ComboBox" ? 'model: ["First", "Second"];' : 'text: "Value";') + ' ToolTip.text: ' + JSON.stringify(help));
-        input("warned", true, "boolean");
+        const combo = data.kind === "E.ComboBox";
+        make(data.kind, (combo ? 'model: ["First", "Second"];' : 'text: "Value";') + ' ToolTip.text: ' + JSON.stringify(help));
+        if (combo)
+            input("toolTipWarning", refusal, "string");
+        else
+            input("warned", true, "boolean");
         if (data.focus) {
             control.forceActiveFocus();
             compare(control.activeFocus, true, "ADR-0076: warning clearance retains actual editor focus");
         }
         if (data.hovering)
             hover(data.focus);
-        expect([], data.tag + " warned");
-        control.warned = false;
+        expect(combo && data.hovering ? [refusal] : [], data.tag + " warned");
+        if (combo)
+            control.toolTipWarning = "";
+        else
+            control.warned = false;
         wait(0);
         const eligible = data.hovering && !(data.kind === "C.ListViewTextInput" && data.focus);
         expect(eligible ? [help] : [], data.tag + " cleared without leaving hover or focus");
@@ -379,15 +386,15 @@ TestCase {
     }
     function test_combo_open(data) {
         make("E.ComboBox", 'model: ["First", "Second"]; ToolTip.text: ' + JSON.stringify(help));
-        input("warned", data.warned, "boolean");
+        input("toolTipWarning", data.warned ? refusal : "", "string");
         hover(false);
-        expect(data.warned ? [] : [help], "closed combo");
+        expect(data.warned ? [refusal] : [help], "closed combo");
         control.popup.open();
         verify(SettingsProof.stepAnimationClock(1000), "ADR-0076: the actual selector list opens through its public popup API");
         compare(control.popup.visible, true, "ADR-0076: the selector list is genuinely open");
         wait(0);
         settleAnimations();
-        compare(JSON.stringify(shown()), "[]", "ADR-0076: an open selector list suppresses every ordinary popup");
+        compare(JSON.stringify(shown()), "[]", "ADR-0076: an open selector list suppresses both refusal and ordinary help");
     }
     function test_slider_value_data() {
         return Matrix.cases.slider_value;

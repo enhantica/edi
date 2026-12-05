@@ -69,11 +69,15 @@ Item {
             tryVerify(() => !Ui.moving(app.contentItem), 2000, "Page navigation finishes moving before chart input");
             verify(waitForPolish(app), "The application completes layout before observing its chart");
             if (pattern) {
-                const tab = Array.from(current.mainTabs).find(item => item.text === "Pattern");
-                verify(tab !== undefined && tab.enabled, "Each page offers an enabled Pattern tab while an experiment exists");
+                const view = current.pageViewItem;
+                verify(view && view.shown, "The current workflow page exposes its active MainView");
+                const tab = Array.from(view.tabs).find(item => item.objectName === "mainArea.tab.pattern");
+                verify(tab !== undefined && tab.visible && tab.enabled, "Each page offers an enabled Pattern tab while an experiment exists");
                 if (!tab.checked)
                     click(tab);
                 tryCompare(tab, "checked", true, 1000, "Real input selects the Pattern main-area tab");
+                tryCompare(view, "displayedKey", "pattern", 2000, "The active MainView displays the selected Pattern pane");
+                compare(current.mainTabIndex, view.tabIndex, "WorkflowPage reports the selected index from its active MainView");
                 tryVerify(() => !Ui.moving(app.contentItem), 2000, "The Pattern pane finishes moving before chart input");
                 app.update();
                 verify(waitForRendering(app.contentItem), "The selected Pattern tab completes an explicitly requested application frame");
@@ -173,21 +177,31 @@ Item {
                 Session.project.removeExperiment(0);
             compare(Session.project.experiments.count, 0, "The disabled-tab witness really has no experiment");
             const current = showPage("structure", false);
-            const tabs = Array.from(current.mainTabs);
-            compare(tabs.length, 2, "Structure and Pattern are the Structure page's two main-area tabs");
-            compare(tabs[0].text, "Structure", "The existing Structure view remains the first tab");
-            compare(tabs[1].text, "Pattern", "Pattern is the second Structure main-area tab");
+            const view = current.pageViewItem;
+            verify(view && view.shown, "The Structure page exposes its active MainView");
+            const tabs = Array.from(view.tabs).filter(tab => tab.visible);
+            compare(tabs.map(tab => tab.text), ["Structure", "Pattern"], "Structure and Pattern are the ordered visible Structure tabs");
+            compare(tabs.map(tab => tab.enabled), [true, false], "Only Structure is enabled without an experiment");
+            const routedTabs = Array.from(current.mainTabs);
+            compare(routedTabs.length, view.tabs.length, "WorkflowPage exposes the complete active view tab model");
+            verify(routedTabs.every((tab, index) => tab === view.tabs[index]), "WorkflowPage routes each tab to the matching active view button");
             compare(tabs[1].enabled, false, "The Pattern tab is disabled without an experiment");
             verify(Session.project.createExperiment(), "Adding a real experiment changes the disabled-tab precondition");
             tryCompare(tabs[1], "enabled", true, 1000, "The same Pattern tab enables when an experiment is created");
             Session.project.removeExperiment(0);
             tryCompare(tabs[1], "enabled", false, 1000, "Removing the last experiment disables Pattern again");
+            verify(current.pageViewItem === view, "Experiment changes preserve the Structure page's MainView identity");
         }
         function test_all_hosts_follow_one_shared_view() {
             openExample();
             const original = shownChart("experiment");
+            const retained = {experiment: page("experiment").pageViewItem};
             for (const name of ["analysis", "structure", "experiment", "analysis", "structure"]) {
                 const shown = shownChart(name);
+                const view = page(name).pageViewItem;
+                if (retained[name] === undefined)
+                    retained[name] = view;
+                verify(view === retained[name], "Returning to a page preserves its active MainView identity: " + name);
                 verify(shown.experiment === Session.project.currentExperiment, "Every retained host shows the selected shared experiment");
                 const all = charts(app.contentItem);
                 verify(all.includes(original) && all.includes(shown), "The census includes the original and current chart without requiring reparenting");
