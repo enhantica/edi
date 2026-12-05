@@ -17,6 +17,7 @@ await page.evaluate(() => {
   window.reply = { status: 201, body: '{"number":1}' };
   window.fetch = async (address, options) => {
     window.sent.push(JSON.parse(options.body));
+    if (window.deferReply) await new Promise(resolve => { window.completeReply = resolve; });
     return new Response(window.reply.body, { status: window.reply.status });
   };
 });
@@ -118,6 +119,20 @@ const second = await page.evaluate(() => ({ text: document.querySelector('dialog
 check(second.text === 'The feedback service did not take the message (502): the message could not be stored (GitHub 422), try again later', `refusal: ${second.text}`);
 check((await buttons()).join('|') === 'Close', `only Close after a refusal: ${(await buttons()).join('|')}`);
 check((await state()).items.length === 1 && (await page.inputValue('textarea[name="message"]')) === 'Second try', 'a failed send keeps the text and files');
+await page.click('dialog.ed-contact-notice button:last-child');
+
+await page.evaluate(() => {
+  window.reply = { status: 201, body: '{"number":4,"attached":["lbco.cif"]}' };
+  window.deferReply = true;
+});
+await page.click('form.ed-contact-form button[type="submit"]');
+await page.waitForFunction(() => typeof window.completeReply === 'function');
+await drop(['lbco.cif'], 5);
+await page.waitForFunction(() => document.querySelectorAll('.ed-contact-file-list li').length === 2);
+check((await state()).sendDisabled, 'a drop does not re-enable Send while its reply is pending');
+await page.evaluate(() => window.completeReply());
+await page.waitForSelector('dialog.ed-contact-notice[open]');
+check((await state()).items.join('|') === 'lbco.cif · 5 B', 'success keeps a newer attachment with the same name');
 
 check(errors.length === 0, `no page errors: ${errors.join('; ')}`);
 await browser.close();

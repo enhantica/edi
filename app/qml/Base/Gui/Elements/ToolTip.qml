@@ -19,8 +19,9 @@ T.ToolTip {
     id: control
 
     property color textColor: EaStyle.Colors.themeForeground
-    property color backgroundColor: EaStyle.Colors.toolTipBackground
-    property color borderColor: EaStyle.Colors.toolTipBorder
+    property bool warning: false
+    property color backgroundColor: warning ? Qt.tint(EaStyle.Colors.toolTipBackground, Qt.alpha(EaStyle.Colors.red, 0.15)) : EaStyle.Colors.toolTipBackground
+    property color borderColor: warning ? EaStyle.Colors.red : EaStyle.Colors.toolTipBorder
     property real backgroundOpacity: 0.9
     property real arrowLength: EaStyle.Sizes.fontPixelSize * 0.707
     property int borderRadius: 0.25 * EaStyle.Sizes.fontPixelSize

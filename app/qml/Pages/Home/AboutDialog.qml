@@ -174,22 +174,22 @@ AppDialog {
                 EaComponents.ListViewLabel {
                     elide: Text.ElideRight
                     horizontalAlignment: Text.AlignLeft
-                    leftPadding: AppSizes.fieldSpacing
-                    rightPadding: AppSizes.fieldSpacing
+                    leftPadding: AppSizes.tableCellMargin
+                    rightPadding: AppSizes.tableCellMargin
                     text: qsTr("Component")
                 }
                 EaComponents.ListViewLabel {
                     elide: Text.ElideRight
                     horizontalAlignment: Text.AlignLeft
-                    leftPadding: AppSizes.fieldSpacing
-                    rightPadding: AppSizes.fieldSpacing
+                    leftPadding: AppSizes.tableCellMargin
+                    rightPadding: AppSizes.tableCellMargin
                     text: qsTr("Version")
                 }
                 EaComponents.ListViewLabel {
                     elide: Text.ElideRight
                     horizontalAlignment: Text.AlignLeft
-                    leftPadding: AppSizes.fieldSpacing
-                    rightPadding: AppSizes.fieldSpacing
+                    leftPadding: AppSizes.tableCellMargin
+                    rightPadding: AppSizes.tableCellMargin
                     text: qsTr("Licence")
                 }
             }
@@ -206,23 +206,23 @@ AppDialog {
                 EaComponents.ListViewLabel {
                     elide: Text.ElideRight
                     horizontalAlignment: Text.AlignLeft
-                    leftPadding: AppSizes.fieldSpacing
-                    rightPadding: AppSizes.fieldSpacing
+                    leftPadding: AppSizes.tableCellMargin
+                    rightPadding: AppSizes.tableCellMargin
                     text: row.component
                 }
                 EaComponents.ListViewLabel {
                     elide: Text.ElideRight
                     horizontalAlignment: Text.AlignLeft
-                    leftPadding: AppSizes.fieldSpacing
-                    rightPadding: AppSizes.fieldSpacing
+                    leftPadding: AppSizes.tableCellMargin
+                    rightPadding: AppSizes.tableCellMargin
                     color: EaStyle.Colors.themeForegroundMinor
                     text: row.version
                 }
                 EaComponents.ListViewLabel {
                     elide: Text.ElideRight
                     horizontalAlignment: Text.AlignLeft
-                    leftPadding: AppSizes.fieldSpacing
-                    rightPadding: AppSizes.fieldSpacing
+                    leftPadding: AppSizes.tableCellMargin
+                    rightPadding: AppSizes.tableCellMargin
                     text: row.licence
                 }
             }
