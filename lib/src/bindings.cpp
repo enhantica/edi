@@ -3829,6 +3829,11 @@ NB_MODULE(_edi, m) {
                                           edi::spec::peak_broad_gauss_v);
         def_view_optional_parameter_field(cls, "broad_gauss_w", &edi::PeakBase::broad_gauss_w,
                                           edi::spec::peak_broad_gauss_w);
+        // The sample's isotropic size and strain (ADR-0129), 0 unless set.
+        def_view_parameter_field(cls, "broad_gauss_size", &edi::PeakBase::broad_gauss_size);
+        def_view_parameter_field(cls, "broad_gauss_strain", &edi::PeakBase::broad_gauss_strain);
+        def_view_parameter_field(cls, "broad_lorentz_size", &edi::PeakBase::broad_lorentz_size);
+        def_view_parameter_field(cls, "broad_lorentz_strain", &edi::PeakBase::broad_lorentz_strain);
     };
     const auto def_tch = [&def_caglioti](auto& cls) {
         def_caglioti(cls);
@@ -4349,19 +4354,41 @@ NB_MODULE(_edi, m) {
         // The regions crysta detects in a measured powder pattern (edi ADR-0126 §4): a
         // constant-wavelength pattern's direct beam, a time-of-flight pattern's unreliable ends, as (start, end)
         // rows; excluded_regions.auto_detect() writes them.
-        // ADR-0129: an instrument file and the instrument lock, reached from Python before their public names (U10).
-        .def("_load_instrument_file",
-             [](edi::ExperimentBase& self, const std::string& path, const std::string& bank) {
-                 edi::apply_instrument_file(self, edi::read_instrument_file(path), bank);
-             },
-             nb::arg("path"), nb::arg("bank") = "")
-        .def("_lock_instrument", [](edi::ExperimentBase& self) { edi::lock_instrument(self); })
-        .def("_export_instrument",
-             [](const edi::ExperimentBase& self, const std::string& path, const std::string& format) {
-                 edi::write_instrument_file(self, path, format);
-             },
-             nb::arg("path"), nb::arg("format"))
-        .def("_unlock_instrument", [](edi::ExperimentBase& self) { edi::unlock_instrument_file(self); })
+        // ADR-0129: the instrument file and the instrument lock. The format of a file is its suffix's.
+        .def(
+            "load_instrument_file",
+            [](edi::ExperimentBase& self, const std::string& path, const nb::object& bank) {
+                const std::string chosen = bank.is_none() ? std::string() : nb::str(bank).c_str();
+                edi::apply_instrument_file(self, edi::read_instrument_file(path), chosen);
+            },
+            "path"_a, "bank"_a = nb::none(),
+            "Take the instrument part of an instrument file, locked; bank names one bank of a multi-bank file.")
+        .def(
+            "save_instrument_file",
+            [](const edi::ExperimentBase& self, const std::string& path) {
+                const std::optional<edi::InstrumentFormat> format = edi::instrument_format_for(path);
+                if (!format) throw edi::IoError(path + " is not an instrument file edi writes");
+                edi::write_instrument_file(self, path, format->key);
+            },
+            "path"_a, "Write the instrument part in the format of the file's suffix (.irf or .instprm).")
+        .def_prop_ro(
+            "instrument_file",
+            [](const edi::ExperimentBase& self) -> std::optional<std::string> {
+                if (self.instrument_file_name.empty()) return std::nullopt;
+                return self.instrument_file_name;
+            },
+            "The name of the instrument file the resolution came from, or None.")
+        .def_prop_rw(
+            "instrument_locked",
+            [](const edi::ExperimentBase& self) { return self.instrument_file_locked == "yes"; },
+            [](edi::ExperimentBase& self, bool locked) {
+                if (locked) {
+                    edi::lock_instrument(self);
+                } else {
+                    edi::unlock_instrument_file(self);
+                }
+            },
+            "Whether the instrument parameters are locked: fixed and not editable until unlocked.")
         .def("_detected_regions", [](const edi::ExperimentBase& self) {
             nb::list out;
             for (const edi::DetectedRegion& found : edi::detect_excluded_regions(self))
@@ -5302,6 +5329,22 @@ NB_MODULE(_edi, m) {
         .def_static(
             "from_json", [](const std::string& text) { return edi::report_from_json(text); }, "text"_a,
             "A model from its JSON; ValueError for malformed JSON, a missing field or another schema version.");
+
+    m.def(
+        "instrument_formats",
+        [] {
+            nb::list out;
+            for (const auto& format : edi::instrument_formats()) {
+                nb::dict row;
+                row["key"] = format.key;
+                row["program"] = format.program;
+                row["suffixes"] = nb::tuple(nb::cast(format.suffixes));
+                row["writes"] = static_cast<bool>(format.write);
+                out.append(row);
+            }
+            return out;
+        },
+        "The instrument file formats edi reads, in the Load instrument file dialog's order, and whether it writes each.");
 
     // Importing another program's project (ADR-0098): the importers, adding one, and the save-and-reopen check.
     m.def(

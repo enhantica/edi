@@ -318,6 +318,9 @@ from edi._edi import (  # noqa: E402 - after the __path__ resolution
     check_import_roundtrip as check_import_roundtrip,
 )
 from edi._edi import (  # noqa: E402 - after the __path__ resolution
+    instrument_formats as instrument_formats,
+)
+from edi._edi import (  # noqa: E402 - after the __path__ resolution
     log_level as log_level,
 )
 from edi._edi import (  # noqa: E402 - after the __path__ resolution
@@ -440,6 +443,7 @@ __all__ = [
     'download_data',
     'download_tutorial',
     'error_report',
+    'instrument_formats',
     'iteration_line',
     'list_data',
     'list_tutorials',
