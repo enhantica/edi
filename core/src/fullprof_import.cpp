@@ -311,6 +311,8 @@ struct Pattern {
     // The isotropic size and strain terms of the pattern's profile rows, given to each phase (crysta ADR-0144):
     // gauss size, gauss strain, Lorentz size, Lorentz strain.
     std::array<Coded, 4> isotropic_terms{};
+    // The phase whose Y and LorSiz beside a quadratic size went into this pattern's TCH Y (quadratic_size).
+    std::string instrument_y_phase;
     std::map<std::string, Coded> overall_displacements;
     std::vector<Coded> reflection_scales;
     std::vector<Coded> reflection_extinction;
@@ -1921,30 +1923,13 @@ void stephens_strain(const PCR& pcr, Pattern& pattern, Refinement& refine, const
     refine.set(row.strain_mixing, {xi[0], pcr.refinement_enabled ? xi[1] : 0.});
 }
 
-// The reciprocal metric G* of the structure's cell, as the quadratic monomials h², k², l², kl, hl, hk: d² h·G*·h = 1,
-// so a Lorentzian size Y / cos θ is the quadratic form along it (and the harmonic K00 or Y00 alone).
-std::vector<crysta::HklTerm> reciprocal_metric(const Structure& structure, double scale) {
-    const auto& cell = structure.cell;
-    const double a = cell.length_a.value.get(), b = cell.length_b.value.get(), c = cell.length_c.value.get();
-    const double rad = std::numbers::pi / 180.;
-    const double ca = std::cos(cell.angle_alpha.value.get() * rad), cb = std::cos(cell.angle_beta.value.get() * rad),
-                 cg = std::cos(cell.angle_gamma.value.get() * rad);
-    // The direct metric and its inverse.
-    const double g[3][3] = {{a * a, a * b * cg, a * c * cb}, {a * b * cg, b * b, b * c * ca}, {a * c * cb, b * c * ca, c * c}};
-    const double det = g[0][0] * (g[1][1] * g[2][2] - g[1][2] * g[2][1]) - g[0][1] * (g[1][0] * g[2][2] - g[1][2] * g[2][0]) +
-                       g[0][2] * (g[1][0] * g[2][1] - g[1][1] * g[2][0]);
-    const double i11 = (g[1][1] * g[2][2] - g[1][2] * g[2][1]) / det, i22 = (g[0][0] * g[2][2] - g[0][2] * g[2][0]) / det,
-                 i33 = (g[0][0] * g[1][1] - g[0][1] * g[1][0]) / det, i23 = -(g[0][0] * g[1][2] - g[0][2] * g[1][0]) / det,
-                 i13 = (g[0][1] * g[1][2] - g[0][2] * g[1][1]) / det, i12 = -(g[0][1] * g[2][2] - g[0][2] * g[2][1]) / det;
-    return {{{2, 0, 0}, scale * i11}, {{0, 2, 0}, scale * i22}, {{0, 0, 2}, scale * i33},
-            {{0, 1, 1}, 2. * scale * i23}, {{1, 0, 1}, 2. * scale * i13}, {{1, 1, 0}, 2. * scale * i12}};
-}
-
 // FullProf's quadratic size form (Str=2 or -1; LINE 37 SZ1-SZ6): H_L = ks d² (SZ1 h² + SZ2 k² + SZ3 l² + 2 SZ4 kl +
 // 2 SZ5 hl + 2 SZ6 hk) / cos θ (2θ) or d² times it (TOF), ks = 360/π² λ 10⁻³ or 2/π Dtt1 10⁻³. The manual writes the
 // cross terms without the 2; fp2k applies it. That is crysta's quadratic model, b = (2/π) 10⁻³ d² Σ (crysta ADR-0144),
 // read into the phase's native basis as Stephens' terms are. `isotropic`, a Lorentzian size in the pattern's width
-// units (Y + LorSiz), is the form along the reciprocal metric, so it is added there exactly.
+// units (Y + LorSiz), is a width over cos θ that does not depend on the cell. Folded into the quadratic form it would
+// keep the import's metric and wavelength through a later cell or wavelength fit, so it is kept as the pattern's TCH
+// Y, which holds it for every cell; a pattern with another phase is refused where the patterns are finished.
 void quadratic_size(const PCR& pcr, Pattern& pattern, Refinement& refine, const Structure& structure, std::size_t begin,
                     std::size_t limit, const Coded& isotropic) {
     const auto header = pcr.require("sz1", begin, limit);
@@ -1955,7 +1940,6 @@ void quadratic_size(const PCR& pcr, Pattern& pattern, Refinement& refine, const 
     if (!scale || !(scale->value.get() > 0.)) {
         pcr.fail("FullProf quadratic size needs the pattern's " + std::string(tof ? "Dtt1" : "wavelength"), begin);
     }
-    const double per_breadth = fullprof_broadening::width_per_breadth(tof, scale->value.get());
     static const std::array<std::array<int, 3>, 6> kPowers{{{2, 0, 0}, {0, 2, 0}, {0, 0, 2}, {0, 1, 1}, {1, 0, 1}, {1, 1, 0}}};
     std::vector<std::string> names;
     std::vector<std::vector<crysta::HklTerm>> unit;  // each source term's form per unit of its value
@@ -1967,9 +1951,21 @@ void quadratic_size(const PCR& pcr, Pattern& pattern, Refinement& refine, const 
         coded.push_back(values.at(i));
     }
     if (isotropic.value != 0. || isotropic.code != 0.) {
-        names.push_back(tof ? "the isotropic Lorentzian size" : "Y and LorSiz");
-        unit.push_back(reciprocal_metric(structure, 1. / per_breadth));
-        coded.push_back(isotropic);
+        auto& y = pattern.model->peak.broad_lorentz_y;
+        if (tof || !y) {
+            pcr.fail("FullProf phase '" + structure.name.value() + "' has " +
+                         (tof ? "an isotropic Lorentzian size" : "LorSiz") +
+                         " beside its quadratic size, which EDI keeps only as the TCH Y of a CW pattern",
+                     begin);
+        }
+        if (!pattern.instrument_y_phase.empty()) {
+            pcr.fail("FullProf phases '" + pattern.instrument_y_phase + "' and '" + structure.name.value() +
+                         "' each have Y or LorSiz beside a quadratic size; EDI keeps that width as the pattern's one "
+                         "TCH Y",
+                     begin);
+        }
+        refine.set(y, Coded{y->value.get() + isotropic.value, isotropic.code, isotropic.multiplier});
+        pattern.instrument_y_phase = structure.name.value();
     }
     std::vector<crysta::HklTerm> form;
     for (std::size_t i = 0; i < names.size(); ++i) {
@@ -3780,6 +3776,11 @@ Project import_fullprof_project(const std::string& path, const WarningSink& on_w
             auto& exp = *pattern.model;
             if (exp.linked_structures.empty()) {
                 pcr.fail("No FullProf phase contributes to " + exp.name.value());
+            }
+            if (!pattern.instrument_y_phase.empty() && exp.linked_structures.size() > 1) {
+                pcr.fail("FullProf phase '" + pattern.instrument_y_phase + "' has Y or LorSiz beside its quadratic "
+                         "size, which EDI keeps as the TCH Y of " + exp.name.value() +
+                         "; that Y would widen the pattern's other phases too");
             }
             if (pattern.single_crystal()) {
                 reflection_data(pcr, pattern, refine, project);
