@@ -155,7 +155,8 @@ jobs:
             linux_native='["cpp","scalar","lto","seeded"]'
             macos_native='[{"check":"cpp"},{"check":"lto"},{"check":"seeded"}]'
           fi
-          macos_python=$(python3 tools/ci/ci_shard.py crysta macOS nightly others)
+          # macOS, like Linux, runs the nightly group only at night and for releases.
+          case "$set_" in night | release | probe) macos_python=$(python3 tools/ci/ci_shard.py crysta macOS nightly others) ;; *) macos_python=$(python3 tools/ci/ci_shard.py crysta macOS others) ;; esac
           macos_full="[${macos_python:1:${#macos_python}-2},${macos_native:1:${#macos_native}-2}]"
           # The Linux shard count of the one committed table (ADR-0121).
           python_shards=$(python3 -c 'import json; n = json.load(open("tools/ci/ci-shards.json"))["shards"]["Linux"]; print(json.dumps([f"{k}/{n}" for k in range(1, n + 1)]))')
