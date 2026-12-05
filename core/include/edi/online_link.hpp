@@ -62,6 +62,11 @@ std::string file_list_text(const std::vector<ListedFile>& files);
 /// The SHA-256 of `file_list_text(files)`.
 std::string file_list_digest(const std::vector<ListedFile>& files);
 
+struct Entry;
+/// An index entry's files as a file list: each file's name and digest. Refuses files from more than one folder, or
+/// a list `check_file_list` refuses; an entry of several files is a scan its index must publish in that form.
+std::vector<ListedFile> entry_members(const Entry& entry);
+
 /// SHA-256 over bytes that arrive in pieces, for a download hashed as it is written.
 class Sha256Stream {
    public:

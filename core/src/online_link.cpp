@@ -177,6 +177,21 @@ std::string file_list_text(const std::vector<ListedFile>& files) {
 
 std::string file_list_digest(const std::vector<ListedFile>& files) { return sha256_hex(file_list_text(files)); }
 
+std::vector<ListedFile> entry_members(const Entry& entry) {
+    std::vector<ListedFile> members;
+    std::string folder;
+    for (std::size_t i = 0; i < entry.files.size(); ++i) {
+        const File& file = entry.files[i];
+        const auto slash = file.path.rfind('/');
+        const std::string parent = slash == std::string::npos ? std::string() : file.path.substr(0, slash);
+        if (i > 0 && parent != folder) throw std::invalid_argument("its files lie in more than one folder");
+        folder = parent;
+        members.push_back({file.path.substr(slash == std::string::npos ? 0 : slash + 1), file.sha256, file.bytes});
+    }
+    check_file_list(members);
+    return members;
+}
+
 std::string file_sha256(const std::string& path) {
     std::ifstream in(fs::path(path), std::ios::binary);
     if (!in) throw std::invalid_argument("cannot read " + path);
