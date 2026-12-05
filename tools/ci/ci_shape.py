@@ -21,6 +21,12 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 TABLE = ROOT / 'tools/ci/ci-shards.json'
+WORKFLOWS = ROOT / '.github/workflows'
+PUBLICATION_ENVIRONMENTS = {
+    'installers.yml': {'publish-installers': 'testing-feed'},
+    'pages.yml': {'publish-docs': 'public-site', 'publish-wasm': 'public-site'},
+    'release-publish.yml': {'publish-downloads': 'public-site'},
+}
 
 
 def needs(job: dict) -> set[str]:
@@ -42,11 +48,13 @@ def handoff(spec: dict, platform: str) -> list[str]:
         found.append(f'{platform}: a test shard runs {forbidden} instead of the build artifact')
     if not any(step.get('name') == verify and step.get('run') for step in steps):
         found.append(f'{platform}: a test shard does not verify its build artifact')
-    app_group = ['pixi', 'run', '--skip-deps', 'group-app']
+    app_group = 'pixi run --skip-deps group-app'
     if platform in {'Linux', 'macOS'} and not any(
-        line.split()[: len(app_group)] == app_group and '--splits' in line.split()
+        step.get('run') == app_group
+        and '-p tools.ci.app_test_shard' in step.get('env', {}).get('PYTEST_ADDOPTS', '')
+        and step['env'].get('EDI_APP_TEST_SHARD') == '${{ matrix.shard }}'
+        and step['env'].get('EDI_APP_TEST_PLATFORM') == '${{ env.APP_PLATFORM }}'
         for step in steps
-        for line in step.get('run', '').splitlines()
     ):
         found.append(
             f'{platform}: the test shard must run an app group slice on the retained build'
@@ -63,6 +71,51 @@ def sdk_build(spec: dict, platform: str) -> list[str]:
     return []
 
 
+def desktop_reuse(spec: dict, platform: str) -> list[str]:
+    """Keep fetch, verification and the fresh build decision on the same path."""
+    build = 'windows-build' if platform == 'Windows' else 'apphost'
+    order = ['previous-app', 'previous-app-fetch', 'previous-app-verify', build]
+    relevant = [step for step in spec.get('steps', []) if step.get('id') in order]
+    if [step['id'] for step in relevant] != order:
+        return [f'{platform}: find, fetch and verify the earlier app before choosing its build']
+    select, download, check, producer = relevant
+    gate = "${{ !cancelled() && steps.previous-app.outputs.run-id != '' }}"
+    verify_gate = "${{ !cancelled() && steps.previous-app-fetch.outcome == 'success' }}"
+    reuse = "${{ steps.previous-app-verify.outcome == 'success' }}"
+    loader = 'windows_app_artifact.py' if platform == 'Windows' else 'app_test_artifact.py restore'
+    inputs = download.get('with') or {}
+    found = []
+    if (
+        'find_native_artifact.py --app ' not in select.get('run', '')
+        or download.get('if') != gate
+        or download.get('uses') != 'actions/download-artifact@v4'
+        or inputs.get('run-id') != '${{ steps.previous-app.outputs.run-id }}'
+        or inputs.get('name') != '${{ steps.previous-app.outputs.artifact }}'
+    ):
+        found.append(f'{platform}: fetch the exact run and artifact selected by the app finder')
+    expected = {
+        'APP_RUN': '${{ steps.previous-app.outputs.run-id }}',
+        'APP_ATTEMPT': '${{ steps.previous-app.outputs.attempt }}',
+    }
+    if (
+        check.get('if') != verify_gate
+        or loader not in check.get('run', '')
+        or expected.items() - check.get('env', {}).items()
+        or inputs.get('path') != 'build/earlier-app'
+        or '--run "$APP_RUN" --attempt "$APP_ATTEMPT"' not in check.get('run', '')
+    ):
+        found.append(f'{platform}: verify the downloaded app against the recorded attempt')
+    if (
+        not all(step.get('continue-on-error') is True for step in relevant[:3])
+        or (producer.get('env') or {}).get('REUSED') != reuse
+        or 'if [ "$REUSED" = true ]; then' not in producer.get('run', '')
+    ):
+        found.append(
+            f'{platform}: reuse only the verified attempt and keep the fresh build fallback'
+        )
+    return found
+
+
 def moc_handoff(spec: dict, static: str, moc: str) -> list[str]:
     steps = spec.get('steps') or []
     verified = [step for step in steps if 'moc_artifact.py restore' in step.get('run', '')]
@@ -74,6 +127,22 @@ def moc_handoff(spec: dict, static: str, moc: str) -> list[str]:
 def report_needs(jobs: dict, platform_jobs: list[str]) -> list[str]:
     missing = set(platform_jobs) - needs(jobs.get('report') or {})
     return [f'Report does not need {key}' for key in sorted(missing)]
+
+
+def publication_problems(filename: str, workflow: dict) -> list[str]:
+    """Keep the testing feed and public site publishers in their reviewed environments."""
+    jobs = workflow.get('jobs') or {}
+    expected = PUBLICATION_ENVIRONMENTS.get(filename, {})
+    found = []
+    for key, environment in expected.items():
+        if jobs.get(key, {}).get('environment') != environment:
+            found.append(f'{filename}: {key} must use the {environment} environment')
+    for key in sorted(jobs.keys() - expected.keys()):
+        assigned = jobs[key].get('environment')
+        name = assigned.get('name') if isinstance(assigned, dict) else assigned
+        if isinstance(name, str) and name.lower() == 'testing-feed':
+            found.append(f'{filename}: {key} cannot use the testing-feed environment')
+    return found
 
 
 def problems(workflow: dict, table: dict) -> list[str]:  # noqa: PLR0915
@@ -117,6 +186,7 @@ def problems(workflow: dict, table: dict) -> list[str]:  # noqa: PLR0915
         job(build, f'build · {platform}', {'changes'})
         if p in {'linux', 'macos', 'windows'} and build in jobs:
             found += sdk_build(jobs[build], p)
+            found += desktop_reuse(jobs[build], platform)
         job(test, f'test · {platform}', {build}, shards)
         bounded(test)
         if test in jobs:
@@ -188,9 +258,14 @@ def crysta_full_shape(workflow: dict, table: dict) -> list[str]:
 
 
 def main(argv: list[str]) -> int:
-    path = Path(argv[0]) if argv else ROOT / '.github/workflows/ci.yml'
+    path = Path(argv[0]) if argv else WORKFLOWS / 'ci.yml'
     table = json.loads(TABLE.read_text(encoding='utf-8'))
     found = problems(yaml.safe_load(path.read_text(encoding='utf-8')), table)
+    workflow_paths = set(WORKFLOWS.glob('*.yml')) | set(WORKFLOWS.glob('*.yaml'))
+    workflow_paths.update(WORKFLOWS / filename for filename in PUBLICATION_ENVIRONMENTS)
+    for publisher in sorted(workflow_paths):
+        workflow = yaml.safe_load(publisher.read_text(encoding='utf-8')) or {}
+        found += publication_problems(publisher.name, workflow)
     crysta = ROOT / '.github/workflows/crysta.yml'
     found += crysta_full_shape(yaml.safe_load(crysta.read_text(encoding='utf-8')), table)
     tasks = tomllib.loads((ROOT / 'pixi.toml').read_text(encoding='utf-8'))['tasks']

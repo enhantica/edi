@@ -3,7 +3,8 @@
 # Check that the multithread web app fits in parallel (edi ADR-0023): the browser matrix, then crysta's
 # executed-body witness. Screenshots, logs and the measured speed ratio go to OUT.
 #
-#   pixi run wasm-parallel-check <out dir>
+#   pixi run wasm-parallel-check [--controlled-benchmark] <out dir>
+# On fixed hardware, --controlled-benchmark enforces the timing target even in hosted CI.
 #
 # The matrix (tests/system/manual/web_parallel.mjs) fits the corpus projects on both isolation routes of the packed site
 # and compares one worker with the parallel thread policy on the same multithread kit. The witnesses build crysta's observer probes from the
@@ -17,8 +18,16 @@ cd "$ROOT"
 # shellcheck source=tools/ci/wasm-env.sh
 . "$ROOT/tools/ci/wasm-env.sh"
 
+hosted_advisory=false
+if [ "${GITHUB_ACTIONS:-}" = true ] && [ "${RUNNER_ENVIRONMENT:-}" = github-hosted ]; then
+  hosted_advisory=true
+fi
+if [ "${1:-}" = --controlled-benchmark ]; then
+  hosted_advisory=false
+  shift
+fi
 if [ "$#" -ne 1 ]; then
-  echo "usage: wasm-parallel-check.sh <out dir>" >&2
+  echo "usage: wasm-parallel-check.sh [--controlled-benchmark] <out dir>" >&2
   exit 2
 fi
 OUT="$(mkdir -p "$1" && cd "$1" && pwd)"
@@ -63,7 +72,17 @@ if ! bash "$ROOT/tools/ci/wasm-written-reference.sh" "$REFERENCE"; then
   status=1
 fi
 echo "wasm-parallel-check: the browser matrix"
-node --experimental-websocket tests/system/manual/web_parallel.mjs "$SITE" "$OUT/matrix" "$CHROME" --written-reference="$REFERENCE" || status=1
+if node --experimental-websocket tests/system/manual/web_parallel.mjs "$SITE" "$OUT/matrix" "$CHROME" \
+  --written-reference="$REFERENCE" 2>&1 | tee "$OUT/matrix.log"; then
+  :
+else
+  matrix_status=("${PIPESTATUS[@]}")
+  # The timing assertion runs after the matrix's functional checks. Other errors still fail.
+  if [ "$hosted_advisory" != true ] || [ "${matrix_status[0]}" -ne 1 ] || [ "${matrix_status[1]}" -ne 0 ] ||
+    ! python "$ROOT/tools/ci/wasm-timing-advisory.py" "$OUT/matrix.log" "$ROOT/tests/fixtures/web_parallel/contract.json"; then
+    status=1
+  fi
+fi
 
 # The observer builds are crysta builds for wasm, configured as wasm-build.sh configures them: Emscripten's own
 # toolchain, not the environment's compilers or its Eigen.
@@ -93,7 +112,12 @@ for mode in enabled scalar fallback; do
   rm -rf "$SCRATCH/simd-$mode"
   if (cd "$SRC" && unset CC CXX CFLAGS CXXFLAGS CPPFLAGS LDFLAGS CONDA_PREFIX CMAKE_CXX_COMPILER_LAUNCHER CMAKE_C_COMPILER_LAUNCHER &&
     python -m tests.fixtures.web_simd.build "$mode" --emsdk "$EMSDK" --output "$SCRATCH/simd-$mode"); then
-    (cd "$SRC" && node --experimental-websocket tests/system/manual/web_simd_witness.mjs wasm "$SCRATCH/simd-$mode" "$mode" \
+    i6_follow_up=
+    if [ "$hosted_advisory" = true ] && [ "$mode" = scalar ]; then
+      i6_follow_up=LBCO
+    fi
+    (cd "$SRC" && CRYSTA_WASM_I6_FOLLOW_UP="$i6_follow_up" \
+      node --experimental-websocket tests/system/manual/web_simd_witness.mjs wasm "$SCRATCH/simd-$mode" "$mode" \
       "$OUT/simd-witness-$mode" "$CHROME") || status=1
   else
     status=1

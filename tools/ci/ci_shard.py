@@ -7,7 +7,6 @@
     ci_shard.py crysta PLATFORM GROUP...    the full Crysta Python shard matrix
     ci_shard.py steps PLATFORM K/N CADENCE  key=true|false lines for $GITHUB_OUTPUT
     ci_shard.py plan PLATFORM CADENCE       every shard's steps and seconds
-    ci_shard.py app-durations PLATFORM      pytest-split weights for the app Python group
 
 tools/ci/ci-shards.json holds the shard count of each platform and the measured seconds of each
 test unit (one or more workflow steps). Every shard runs its slice of the core tests (pytest-split
@@ -26,11 +25,7 @@ import json
 import sys
 from pathlib import Path
 
-from core_durations import weights
-
 TABLE = Path(__file__).resolve().parent / 'ci-shards.json'
-APP_TIMINGS = TABLE.with_name('app-durations.json')
-RUNTIME_SOURCE = TABLE.with_name('test-durations.json')
 CADENCES = ('pr', 'push', 'night')
 
 
@@ -49,17 +44,9 @@ def count(data: dict, platform: str) -> int:
 
 def static_count(data: dict, platform: str) -> int:
     """The static cohort can use a different number of runners from the tests."""
-    if platform not in data['static']:
+    if platform not in data.get('static', []):
         return 0
     return data.get('static_shards', {}).get(platform, count(data, platform))
-
-
-def app_weights(platform: str) -> dict[str, float]:
-    """Use hosted phase totals where available and the runtime bank elsewhere."""
-    config = json.loads(RUNTIME_SOURCE.read_text(encoding='utf-8'))
-    bank = TABLE.parents[2] / config['bank']
-    observed = json.loads(APP_TIMINGS.read_text(encoding='utf-8'))['seconds'][platform]
-    return weights(bank, ['tests/integration/app', 'tests/system/app']) | observed
 
 
 def runs(unit: dict, cadence: str) -> bool:
@@ -127,8 +114,6 @@ def main(argv: list[str]) -> int:
         print(json.dumps(crysta_matrix(data, argv[1], argv[2:])))
     elif len(argv) == 2 and argv[0] == 'static':
         print(static_count(data, argv[1]))
-    elif len(argv) == 2 and argv[0] == 'app-durations':
-        print(json.dumps(app_weights(argv[1]), separators=(',', ':')))
     elif len(argv) == 4 and argv[0] == 'steps':
         platform, name, cadence = argv[1:]
         shards = plan(data, platform, cadence)
@@ -136,7 +121,7 @@ def main(argv: list[str]) -> int:
         for unit in sorted(data['units']):
             print(f'{unit}={"true" if unit in mine["units"] else "false"}')
         print(f'app={"true" if mine["app"] else "false"}')
-        print(f'app_python={"true" if mine["app_python"] else "false"}')
+        print(f'app_tiers={"true" if mine["app_python"] else "false"}')
         units = mine['units'] + (['app Python'] if mine['app_python'] else [])
         print(
             f'ci-shard: {platform} {name} runs {", ".join(units) or "core tests only"}, '
