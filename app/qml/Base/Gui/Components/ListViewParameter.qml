@@ -66,9 +66,23 @@ EaElements.TextInput {
     // The value the popup shows: the cell's own, unless a cell shows a shortened form (a derived value in full).
     property string menuValue: value
     // The menu's number columns (s.u., Min, Max), header and value aligned as in a table: one width, enough for a whole
-    // s.u. in either of the forms it is written in (0.00021, 1.9×10⁻⁸⁸; the owner, 2026-11-24). A number longer than
-    // that is fitted as a cell's is, in full on hover.
-    readonly property real menuNumberWidth: Math.ceil(Math.max(...[NumberText.ownUncertainty(1.9e-88), "0.00021"].map(text => numberMetrics.advanceWidth(text)))) + 2 * EaStyle.Sizes.fontPixelSize
+    // s.u. in either of the forms it is written in (0.00021, 1.9×10⁻⁸⁸; the owner, 2026-11-24), and wider when this
+    // parameter's s.u. or range is, so each shows in full, never cropped or scrolled (the owner, 2026-12-05).
+    readonly property real menuNumberWidth: Math.ceil(Math.max(...[NumberText.ownUncertainty(1.9e-88), "0.00021", error, minimumText, maximumText].map(text => numberMetrics.advanceWidth(text)))) + 2 * EaStyle.Sizes.fontPixelSize
+    // The width a popup's rows may take: the window less the menu's margins and the layout's padding. A row wider than
+    // that wraps, so the popup stays on screen at the smallest window.
+    readonly property real menuRowRoom: AppSizes.appWidth - 2 * AppSizes.tableCellMargin - 2.5 * EaStyle.Sizes.fontPixelSize
+    function naturalRowWidth(row: Item, spacing: real): real {
+        let width = 0;
+        let shown = 0;
+        for (const child of row.children) {
+            if (!child.visible)
+                continue;
+            width += child.implicitWidth > 0 ? Math.max(child.width, child.implicitWidth) : child.width;
+            ++shown;
+        }
+        return width + Math.max(0, shown - 1) * spacing;
+    }
     readonly property real menuNumberRoom: menuNumberWidth - 2 * (EaStyle.Sizes.fontPixelSize * 0.5 + 1)
     function menuNumber(text: string): string {
         return text === "" ? "" : NumberText.fitted(text, menuNumberRoom, numberMetrics);
@@ -269,32 +283,29 @@ EaElements.TextInput {
                     bottomPadding: 0.75 * EaStyle.Sizes.fontPixelSize
                     spacing: AppSizes.groupContentSpacing
 
-                    Row {
+                    Flow {
+                        id: nameRow
                         spacing: 0.5 * EaStyle.Sizes.fontPixelSize
+                        width: Math.min(control.naturalRowWidth(nameRow, spacing), control.menuRowRoom)
 
                         IconLine {
-                            anchors.verticalCenter: parent.verticalCenter
                             segments: control.nameSegments
                         }
                         EaElements.Label {
-                            anchors.verticalCenter: parent.verticalCenter
                             color: EaStyle.Colors.themeForegroundMinor
                             text: "·"
                         }
                         EaElements.Label {
-                            anchors.verticalCenter: parent.verticalCenter
                             color: EaStyle.Colors.themeForegroundMinor
                             text: control.fullName !== '' ? control.fullName : `${control.category}.${control.name}`
                         }
                         EaElements.Label {
-                            anchors.verticalCenter: parent.verticalCenter
                             color: EaStyle.Colors.themeForegroundMinor
                             text: "·"
                         }
                         // The parameter's reference (ADR-0061), a link.
                         Row {
                             objectName: control.objectName + ".popup.docs"
-                            anchors.verticalCenter: parent.verticalCenter
                             spacing: 0.3 * EaStyle.Sizes.fontPixelSize
                             enabled: control.url !== ''
                             readonly property color linkColor: !enabled ? EaStyle.Colors.themeForegroundDisabled : docsHover.hovered ? EaStyle.Colors.themeForegroundHovered : EaStyle.Colors.themeAccent
@@ -321,8 +332,10 @@ EaElements.TextInput {
                         }
                     }
 
-                    Row {
+                    Flow {
+                        id: inputRow
                         spacing: AppSizes.inputSpacing
+                        width: Math.min(control.naturalRowWidth(inputRow, spacing), control.menuRowRoom)
 
                         Column {
                             EaElements.Label {
@@ -333,7 +346,11 @@ EaElements.TextInput {
                             Loader {
                                 id: editorLoader
                                 active: control.editorComponent !== null
-                                width: 7 * EaStyle.Sizes.fontPixelSize
+                                // At least seven characters, wider when the value is: a focused field scrolls to its
+                                // cursor, which would hide the value's start (a minus sign), and a number is never
+                                // cropped (owner records 2026-11-23).
+                                readonly property EaElements.TextField editor: item as EaElements.TextField
+                                width: Math.max(7 * EaStyle.Sizes.fontPixelSize, editor === null ? 0 : Math.ceil(editor.contentWidth + editor.leftPadding + editor.rightPadding + editor.cursorRectangle.width + 1))
                                 sourceComponent: control.editorComponent
                             }
                         }
