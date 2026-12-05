@@ -44,8 +44,7 @@ owner asked for levels, a delay and a switch in the app bar, and for the app bar
    owns it. A wrapper or a caller gives text and flags through the inputs below, never a popup of its own. A popup can
    carry three kinds of text, in this order of precedence:
    - **A warning** (a refused value, a value outside its range, a domain warning). A combo box uses its own popup for
-     `toolTipWarning`, which takes precedence over help. Changing between help and a warning starts the delay again,
-     even while the pointer stays over the combo box. For text and table inputs, the wrapper that knows why sets
+     `toolTipWarning`, which takes precedence over help. For text and table inputs, the wrapper that knows why sets
      the base's `warned` and shows its `WarningToolTip` with the warning's text. While `warned` is set, the base asks
      for nothing, so the warning is the one popup; once it clears, the base's popup is asked for again. A wrapper
      that sets `warned` always has a warning text: a typed text its rule refuses shows that rule. The warning owners
@@ -72,7 +71,8 @@ owner asked for levels, a delay and a switch in the app bar, and for the app bar
    classification. `ChartToolButton` and `StatusBarItem` keep their own popups, which set the classification directly.
 
    A control may create its popup on demand (ADR-0102, rule 1). When it requests a help or warning tooltip, the popup
-   uses the current level and delay. The slider's value is a data tip. Its disabled reason is a help tip.
+   uses the current level and delay. A combo box starts the delay again when a warning replaces help or clears while
+   the pointer stays over the control. The slider's value is a data tip. Its disabled reason is a help tip.
 
    | Base owner | Help | Full text | Warning | Wrappers and callers give |
    |---|---|---|---|---|

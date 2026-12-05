@@ -44,10 +44,10 @@ T.ComboBox {
     // Made only while it can show (edi: ADR-0102 R1; one per combo box, most never shown, was thousands of objects).
     Loader {
         id: toolTipLoader
-        readonly property bool hasWarning: control.toolTipWarning !== ""
-        active: toolTipHover.hovered && !control.popup.visible && (hasWarning || control.ToolTip.text !== "")
-        // A change of kind starts a fresh delay, even if the pointer has not moved (ADR-0076).
-        sourceComponent: hasWarning ? warningToolTip : helpToolTip
+        readonly property bool showsWarning: control.toolTipWarning !== ""
+        active: toolTipHover.hovered && !control.popup.visible && (showsWarning || control.ToolTip.text !== "")
+        // Recreate the popup to restart the delay when a refusal appears or clears under a stationary pointer (ADR-0076).
+        sourceComponent: showsWarning ? warningToolTip : helpToolTip
     }
     component ComboToolTip: EaElements.ToolTip {
         parent: control
