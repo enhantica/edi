@@ -67,7 +67,6 @@ experiment.instrument.facility = 'ILL'
 experiment.peak.broad_gauss_u = 0.273527
 experiment.peak.broad_gauss_v = -0.589718
 experiment.peak.broad_gauss_w = 0.413007
-experiment.peak.broad_lorentz_y = 0.017548
 experiment.peak.cutoff_fwhm = 8
 experiment.absorption.mu_r = 0.230
 experiment.instrument.setup_wavelength = 1.87
@@ -76,6 +75,7 @@ experiment.excluded_regions.create(start=0, end=6)
 experiment.excluded_regions.create(start=64.65, end=64.74)
 experiment.excluded_regions.create(start=150, end=180)
 experiment.linked_structures.create(structure_id='cosio', scale=1.817226)
+experiment.sample_broadening.create(structure_id='cosio', size_model='isotropic', broad_lorentz_size=0.017548)
 experiment.background.create(position=6, intensity=603.5)
 experiment.background.create(position=6.5, intensity=585.0)
 experiment.background.create(position=7, intensity=568.5)
@@ -192,14 +192,14 @@ project.display.pattern('d20')
 # %% [markdown]
 # ### Peak widths
 #
-# The fourth stage frees the peak profile: the Gaussian widths U, V and W and the Lorentzian Y.
+# The fourth stage frees the peak profile: the Gaussian widths U, V and W and the phase's Lorentzian size.
 
 # %%
 for parameter in (
     experiment.peak.broad_gauss_u,
     experiment.peak.broad_gauss_v,
     experiment.peak.broad_gauss_w,
-    experiment.peak.broad_lorentz_y,
+    experiment.sample_broadening['cosio'].broad_lorentz_size,
 ):
     parameter.free = True
 

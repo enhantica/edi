@@ -63,7 +63,6 @@ experiment.instrument.facility = 'ANSTO'
 experiment.peak.broad_gauss_u = 0.1
 experiment.peak.broad_gauss_v = -0.3
 experiment.peak.broad_gauss_w = 0.4
-experiment.peak.broad_lorentz_y = 0.1
 experiment.peak.asym_fcj_1 = 0.08
 experiment.peak.asym_fcj_2 = 0.08
 experiment.peak.cutoff_fwhm = 12
@@ -74,6 +73,7 @@ experiment.absorption.mu_r = 0.3
 experiment.excluded_regions.create(start=0, end=12)
 experiment.excluded_regions.create(start=162, end=180)
 experiment.linked_structures.create(structure_id='lmo', scale=10)
+experiment.sample_broadening.create(structure_id='lmo', size_model='isotropic', broad_lorentz_size=0.1)
 experiment.background.create(position=12, intensity=550.0)
 experiment.background.create(position=30, intensity=550.0)
 experiment.background.create(position=50, intensity=550.0)
@@ -176,7 +176,7 @@ for parameter in (
     experiment.peak.broad_gauss_u,
     experiment.peak.broad_gauss_v,
     experiment.peak.broad_gauss_w,
-    experiment.peak.broad_lorentz_y,
+    experiment.sample_broadening['lmo'].broad_lorentz_size,
 ):
     parameter.free = True
 

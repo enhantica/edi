@@ -62,12 +62,12 @@ experiment.instrument.facility = 'PETRA III'
 experiment.peak.broad_gauss_u = 0.04
 experiment.peak.broad_gauss_v = -0.01
 experiment.peak.broad_gauss_w = 0.001
-experiment.peak.broad_lorentz_x = 0.1
 experiment.peak.cutoff_fwhm = 30
 experiment.instrument.setup_wavelength = 0.207109
 experiment.excluded_regions.create(start=0, end=2)
 experiment.excluded_regions.create(start=15, end=20)
 experiment.linked_structures.create(structure_id='lam7o3', scale=0.000005)
+experiment.sample_broadening.create(structure_id='lam7o3', strain_model='isotropic', broad_lorentz_strain=0.1)
 experiment.background.create(id='2.0', position=2.0033379, intensity=300)
 experiment.background.create(id='2.3', position=2.297792, intensity=300)
 experiment.background.create(id='2.7', position=2.7079241, intensity=300)
@@ -160,14 +160,14 @@ project.display.pattern('p021')
 # %% [markdown]
 # ### Peak widths
 #
-# The Gaussian widths and the Lorentzian X.
+# The Gaussian widths and the phase's Lorentzian strain.
 
 # %%
 for parameter in (
     experiment.peak.broad_gauss_u,
     experiment.peak.broad_gauss_v,
     experiment.peak.broad_gauss_w,
-    experiment.peak.broad_lorentz_x,
+    experiment.sample_broadening['lam7o3'].broad_lorentz_strain,
 ):
     parameter.free = True
 

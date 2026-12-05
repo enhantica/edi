@@ -60,12 +60,12 @@ experiment.instrument.setup_wavelength = 1.494
 experiment.peak.broad_gauss_u = 0.1
 experiment.peak.broad_gauss_v = -0.1
 experiment.peak.broad_gauss_w = 0.1
-experiment.peak.broad_lorentz_y = 0.1
 experiment.peak.cutoff_fwhm = 30
 experiment.data_range.two_theta_min = 10
 experiment.data_range.two_theta_max = 160
 experiment.data_range.two_theta_inc = 0.05
 experiment.linked_structures.create(structure_id='lbco', scale=10.0)
+experiment.sample_broadening.create(structure_id='lbco', size_model='isotropic', broad_lorentz_size=0.1)
 experiment.background.create(position=10, intensity=20)
 experiment.background.create(position=160, intensity=20)
 

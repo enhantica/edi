@@ -107,7 +107,6 @@ experiment.instrument.calib_twotheta_offset = 0.3
 experiment.peak.broad_gauss_u = 0.08
 experiment.peak.broad_gauss_v = -0.1
 experiment.peak.broad_gauss_w = 0.1
-experiment.peak.broad_lorentz_y = 0.08
 experiment.peak.cutoff_fwhm = 30
 
 # %% [markdown]
@@ -124,6 +123,7 @@ experiment.excluded_regions.create(start=165, end=180)
 
 # %%
 experiment.linked_structures.create(structure_id='lbco', scale=9)
+experiment.sample_broadening.create(structure_id='lbco', size_model='isotropic', broad_lorentz_size=0.08)
 
 # %%
 project.display.pattern('hrpt')
@@ -180,7 +180,7 @@ for parameter in (
     experiment.peak.broad_gauss_u,
     experiment.peak.broad_gauss_v,
     experiment.peak.broad_gauss_w,
-    experiment.peak.broad_lorentz_y,
+    experiment.sample_broadening['lbco'].broad_lorentz_size,
 ):
     parameter.free = True
 
