@@ -549,6 +549,10 @@ def _cancel(cancel) -> dict:
 
 
 def _run_human(project: edi.Project, verbosity, project_name: str, *, clock=time.monotonic) -> int:
+    # Linked collection data first, from the cache or downloaded once (ADR-0129).
+    from edi._collection import _fill_linked  # noqa: PLC0415
+
+    _fill_linked(project)
     return _exit_code(human_fit(project, verbosity, project_name, clock=clock))
 
 

@@ -39,6 +39,7 @@
 #include "edi/sharing.hpp"
 #include "scan_progress.hpp"
 #include "edi/online_fetch.hpp"
+#include "edi/linked_data.hpp"
 #include "edi/online_index.hpp"
 #include "edi/background_estimate.hpp"
 #include "edi/data_load.hpp"
@@ -2734,6 +2735,10 @@ NB_MODULE(_edi, m) {
                                                       core_path_text(destination), overwrite,
                                                       python_transport(transport)));
     }, "sources"_a, "text"_a, "name"_a, "kind"_a, "format"_a, "destination"_a, "overwrite"_a, "transport"_a);
+    m.def("_fill_linked_data", [python_transport](edi::Project& project, const std::vector<std::string>& sources,
+                                                  const nb::callable& transport) {
+        edi::online::fill_linked_data(project, sources, python_transport(transport));
+    }, "project"_a, "sources"_a, "transport"_a);
     m.def("_sha256_hex", [](const nb::bytes& bytes) { return edi::online::sha256_hex(std::string_view(bytes.c_str(), bytes.size())); },
           "bytes"_a);
     m.def("_descent_ids", [] { return edi::descent_ids(); },
