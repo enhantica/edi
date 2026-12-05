@@ -1001,7 +1001,8 @@ QString SymmetryModeListModel::setAmplitude(int row, double value) {
 
 DistortionModeListModel::DistortionModeListModel(edi::Structure& structure, ProjectEditor& editor, QString type,
                                                  QObject* parent)
-    : RowTableModel({"modeId", "number", "label", "sites", "species", "amplitude", "uncertainty", "free", "refinable"},
+    : RowTableModel({"kind", "mode", "fullName", "irrep", "direction", "sites", "amplitude", "uncertainty", "free",
+                     "refinable", "modeIndex"},
                     parent),
       structure_(structure),
       editor_(editor),
@@ -1017,10 +1018,9 @@ void DistortionModeListModel::sync() {
         }
     } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch) the calculation reports a family crysta refuses
     }
-    QList<Row> rows;
     QStringList species;
     std::vector<QStringList> mode_species;
-    std::size_t key = 1;
+    std::vector<QString> mode_sites;
     for (const edi::DistortionModeRow& mode : modes) {
         QStringList sites;
         QStringList kinds;
@@ -1038,13 +1038,46 @@ void DistortionModeListModel::sync() {
             kinds.append(tr("cell"));
             if (!species.contains(kinds.front())) species.append(kinds.front());
         }
-        const edi::Parameter& amplitude = *mode.amplitude;
-        rows.append({reinterpret_cast<const void*>(key++),
-                     {QString::fromStdString(mode.id), QString::fromStdString(mode.number),
-                      QString::fromStdString(mode.label), sites.join(QStringLiteral(", ")), kinds.join(QStringLiteral(", ")),
-                      amplitude.value.get(), amplitude.uncertainty.get().value_or(0.0), amplitude.free.get(),
-                      amplitude.dependence == edi::Dependence::Independent}});
         mode_species.push_back(kinds);
+        mode_sites.push_back(sites.join(QStringLiteral(", ")));
+    }
+    // Grouped by (irrep, direction) in the order the modes first name them, as the magnetic modes are: an irrep row
+    // with the root of the sum of the squared amplitudes, then its modes by their short names.
+    std::vector<std::pair<std::string, std::string>> groups;
+    for (const edi::DistortionModeRow& mode : modes) {
+        const std::pair<std::string, std::string> key{mode.irrep, mode.direction};
+        if (std::find(groups.begin(), groups.end(), key) == groups.end()) groups.push_back(key);
+    }
+    QList<Row> rows;
+    std::size_t key = 1;
+    for (const auto& [irrep, direction] : groups) {
+        double sum = 0.0;
+        double variance = 0.0;
+        for (const edi::DistortionModeRow& mode : modes) {
+            if (mode.irrep != irrep || mode.direction != direction) continue;
+            const double value = mode.amplitude->value.get();
+            const double su = mode.amplitude->uncertainty.get().value_or(0.0);
+            sum += value * value;
+            variance += value * value * su * su;
+        }
+        const double total = std::sqrt(sum);
+        // A label crysta did not split has no irrep: its modes stand alone, without a row above them.
+        if (!irrep.empty()) {
+            rows.append({reinterpret_cast<const void*>(key++),
+                         {QStringLiteral("irrep"), QString(), QString(), QString::fromStdString(irrep),
+                          QString::fromStdString(direction), QString(), total, total > 0.0 ? std::sqrt(variance) / total : 0.0,
+                          false, false, -1}});
+        }
+        for (std::size_t p = 0; p < modes.size(); ++p) {
+            const edi::DistortionModeRow& mode = modes[p];
+            if (mode.irrep != irrep || mode.direction != direction) continue;
+            const edi::Parameter& amplitude = *mode.amplitude;
+            rows.append({reinterpret_cast<const void*>(key++),
+                         {QStringLiteral("mode"), QString::fromStdString(mode.short_name), QString::fromStdString(mode.label),
+                          QString::fromStdString(mode.irrep), QString::fromStdString(mode.direction), mode_sites[p],
+                          amplitude.value.get(), amplitude.uncertainty.get().value_or(0.0), amplitude.free.get(),
+                          amplitude.dependence == edi::Dependence::Independent, static_cast<int>(p)}});
+        }
     }
     modes_ = std::move(modes);
     mode_species_ = std::move(mode_species);
@@ -1063,20 +1096,20 @@ QString DistortionModeListModel::report(QString refusal) {
     return refusal;
 }
 
-QString DistortionModeListModel::setAmplitude(int row, double value) {
-    if (row < 0 || static_cast<std::size_t>(row) >= modes_.size()) return report(tr("This row has no amplitude to edit"));
+QString DistortionModeListModel::setAmplitude(int mode, double value) {
+    if (mode < 0 || static_cast<std::size_t>(mode) >= modes_.size()) return report(tr("This row has no amplitude to edit"));
     if (!std::isfinite(value)) return report(tr("Not a number"));
     for (const auto& item : structure_.mode_amplitudes) {
-        if (item->id.value() == modes_[static_cast<std::size_t>(row)].id) {
+        if (item->id.value() == modes_[static_cast<std::size_t>(mode)].id) {
             return report(editor_.apply(edi::Edit::mode_amplitude(structure_, *item, value), false));
         }
     }
     return report(tr("This row has no amplitude to edit"));
 }
 
-QString DistortionModeListModel::setFree(int row, bool free) {
-    if (row < 0 || static_cast<std::size_t>(row) >= modes_.size()) return report(tr("This row has no amplitude to fit"));
-    auto* amplitude = const_cast<edi::Parameter*>(modes_[static_cast<std::size_t>(row)].amplitude);
+QString DistortionModeListModel::setFree(int mode, bool free) {
+    if (mode < 0 || static_cast<std::size_t>(mode) >= modes_.size()) return report(tr("This row has no amplitude to fit"));
+    auto* amplitude = const_cast<edi::Parameter*>(modes_[static_cast<std::size_t>(mode)].amplitude);
     return report(editor_.assign_parameter_free(*amplitude, free));
 }
 

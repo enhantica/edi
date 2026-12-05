@@ -410,8 +410,9 @@ class DistortionModeListModel : public RowTableModel {
     QString modeType() const { return type_; }
     QStringList species() const { return species_; }
     QString refusal() const { return refusal_; }
-    Q_INVOKABLE QString setAmplitude(int row, double value);
-    Q_INVOKABLE QString setFree(int row, bool free);
+    // By the mode's index (the row's modeIndex), as the irrep rows put the modes out of their order.
+    Q_INVOKABLE QString setAmplitude(int mode, double value);
+    Q_INVOKABLE QString setFree(int mode, bool free);
     // 0: none of the species' modes is free, 1: some are, 2: all are.
     Q_INVOKABLE int speciesFree(const QString& species) const;
     Q_INVOKABLE QString setSpeciesFree(const QString& species, bool free);
