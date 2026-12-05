@@ -741,6 +741,12 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         steps_.push_back({"sizestrain-0-open", QStringList{"resize:1480x1100", "theme:light"} + start +
                                                    open_cli_project("pd-neut-cwl_lamn-3t2") +
                                                    QStringList{"preference:experimentReflectionSizes=true"}});
+        // Size L holds the instrument's old Y, so it goes to 0 and fixed before another size model can be chosen.
+        steps_.push_back({"sizestrain-0-size-zero", {experiment, basic, "expand:group.sample_broadening",
+                                                     "sample_broadening.broad_lorentz_size", "key:Ctrl+A", "type:0",
+                                                     "key:Return", analysis, basic, "parameters.nameFilter",
+                                                     "type:broad_lorentz_size", "parameters.free.0", "parameters.nameFilter",
+                                                     "key:Ctrl+A", "key:Backspace"}});
         // One group open at a time, so each is its own frame, for comparing them side by side.
         for (const QString& theme : {QStringLiteral("light"), QStringLiteral("dark")}) {
             for (const QString& style : {QStringLiteral("ed-solid"), QStringLiteral("ed-light"), QStringLiteral("ed-tech")}) {
@@ -750,12 +756,13 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                 steps_.push_back({name + "2-background", {"expand:group.background"}});
                 steps_.push_back({name + "3-peak", {"expand:group.peak"}});
                 steps_.push_back({name + "4-sample", {"expand:group.sample_broadening"}});
-                // The pointer leaves the selector, so its tooltip covers no field.
+                // One more action once the list has closed parks the pointer in the corner, off the fields the
+                // list covered, so no tooltip shows.
                 steps_.push_back({name + "5-shape", {"sample_broadening.size_model", "choose:Crystallite shape",
-                                                     "hover:group.sample_broadening"}});
+                                                     "reveal:group.sample_broadening"}});
                 steps_.push_back({name + "6-isotropic", {"sample_broadening.size_model", "choose:Isotropic",
                                                          "sample_broadening.strain_model", "choose:Isotropic",
-                                                         "hover:group.sample_broadening"}});
+                                                         "reveal:group.sample_broadening"}});
                 steps_.push_back({name + "7-reflections", {info, "expand:group.refln"}});
                 steps_.push_back({name + "8-settings", {settings, "expand:group.reflectionColumns"}});
                 steps_.push_back({name + "9-analysis-settings", {analysis, settings, "expand:group.shownParameters"}});
