@@ -1,19 +1,24 @@
 {
   "schema": 1,
   "source": {
-    "engine": "edi (regression pins); the round robin's lebailbr.xy (point count)",
-    "artifact": "PROVENANCE.md",
+    "pins": {
+      "commit": "5c1d1ed4a0fbc0157c47eaa18387bda80c975508",
+      "reason": "First fit of the new round-robin case, measured with python -m edi fit --dry --report machine. See PROVENANCE.md.",
+      "kind": "measured"
+    },
+    "engine": "edi (regression pins); the round robin's .xy files (point count)",
+    "artifact": "machine record (python -m edi fit --report machine)",
     "provenance": "PROVENANCE.md"
   },
   "quantities": {
     "n_free": {
-      "value": 11.0,
+      "value": 14.0,
       "kind": "reference",
       "tol_abs": 0.0,
       "tol_rel": null
     },
     "n_points_fitted": {
-      "value": 13001.0,
+      "value": 26002.0,
       "kind": "reference",
       "tol_abs": 0.0,
       "tol_rel": null
@@ -25,27 +30,15 @@
       "tol_rel": null
     },
     "reduced_chi_square": {
-      "value": 8.338345265,
+      "value": 16.79263271,
       "kind": "regression-pin",
       "tol_abs": 1e-06,
       "tol_rel": null
     },
     "rwp": {
-      "value": 0.1220507331,
+      "value": 0.1743117428,
       "kind": "regression-pin",
       "tol_abs": 1e-09,
-      "tol_rel": null
-    },
-    "param.broad_lorentz_size.value": {
-      "value": 0.1502228519,
-      "kind": "regression-pin",
-      "tol_abs": 1e-06,
-      "tol_rel": null
-    },
-    "param.broad_gauss_size.value": {
-      "value": 0.04178070951,
-      "kind": "regression-pin",
-      "tol_abs": 1e-06,
       "tol_rel": null
     }
   }

@@ -1,4 +1,4 @@
-data_lemans
+data_standard
 
 _experiment_type.sample_form "powder"
 _experiment_type.beam_mode "constant wavelength"
@@ -31,7 +31,7 @@ loop_
 _linked_structure.structure_id
 _linked_structure.scale
 _linked_structure.weight_fraction
-ceo2 1() 1.0
+annealed 1() 1.0
 
 _peak.broad_gauss_u 0.004()
 _peak.broad_gauss_v -0.002()

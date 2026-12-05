@@ -1,25 +1,38 @@
 # pd-xray-cwl_ceo2-round-robin — provenance
 
-**Built, not copied**, by `tools/cli_projects/build_ceo2_round_robin.py` from the round robin's `lebailbr.xy` (the
-broadened sample measured in Le Mans, SHA-256 `60f6d327…b4b3e3`, 13 001 points from 20° to 150° in steps of 0.01°),
-each uncertainty the square root of its count. The builder fits
-[the standard's project](../pd-xray-cwl_ceo2-round-robin_standard/PROVENANCE.md) and saves its instrument as
-`lemans.irf`, then loads that file into this experiment, locked: U, V, W, X and Y, the wavelengths, their ratio and
-the monochromator are the file's (the `_instrument_file` record lists them). The structure, its displacements and the
-radiation are the standard's.
+**Built, not copied**, by `tools/cli_projects/build_ceo2_round_robin.py` from two files of the round robin.
+
+## Sources
+
+| file | what | sha256 |
+| --- | --- | --- |
+| `lebailsh.xy` | the annealed standard measured in Le Mans: 13 001 points, 20° to 150° in steps of 0.01° | `68f40c766077489fc57f0a4de8f3e1ea689645bc8179ccbed8f56878e9722f5b` |
+| `lebailbr.xy` | the broadened sample measured in Le Mans, the same range and step | `60f6d32786d79b27600699619b2f98e80596a679bcdfab1bdf6c399d71b4b3e3` |
+
+The files are the round robin's "representative" patterns, published with D. Balzar et al., J. Appl. Cryst. 37, 911
+(2004). Each uncertainty is the square root of its count.
+
+## The model
+
+The structures are the round robin's: Fm-3m, a ≈ 5.41 Å, Ce on 4a and O on 8c, one structure per powder. The
+displacements are fixed at 0.3 and 0.6 Å²: fitted on these laboratory data without an absorption or roughness term,
+Ce's goes negative. The instrument is the paper's Table 1: Cu Kα1 and Kα2 at the ratio 0.5 and a graphite
+monochromator in the diffracted beam (2θ_M 26.57°). The profile is the TCH pseudo-Voigt; the background a 6-term
+Chebyshev polynomial.
+
+## The start
+
+The standard's U, V, W, X and Y, its scale, zero and background and the cell of **annealed** are free: 14
+parameters. The sample's parameters are fixed: its scale, zero, background and the cell of **broadened** at the values
+of the builder's fit of the sample with the instrument file, its widths at the defaults until the instrument file is
+loaded, Size L and Size G at 0.1° and 0.03°². The fitting mode is joint, the one the app offers for two experiments.
+
+## Expected values
 
 | quantity | kind | value | source |
 | --- | --- | --- | --- |
-| `n_points_fitted` | reference | 13001 | the points of `lebailbr.xy` |
-| `n_free` | reference | 11 | this project's declaration |
-| `iterations`, `reduced_chi_square`, `rwp` | regression pin | 3, 8.338345265, 0.1220507331 | edi `python -m edi fit --dry --report machine`, measured 2026-12-05 |
-| `param.broad_lorentz_size.value`, `param.broad_gauss_size.value` | regression pin | 0.1502228519°, 0.04178070951°² | the same run |
+| `n_points_fitted` | reference | 26002 | the points of the two files |
+| `n_free` | reference | 14 | this project's declaration |
+| `iterations`, `reduced_chi_square`, `rwp` | regression pin | 3, 16.79263271, 0.1743117428 | edi `python -m edi fit --dry --report machine`, measured 2026-12-05 |
 
-**The size against the round robin.** The size terms are the size profile's Lorentzian FWHM (Size L, in degrees of
-2θ, times 1/cos θ) and the square of its Gaussian FWHM (Size G, times 1/cos²θ). Their integral breadths combine as
-the paper's equation 18, β = β_G exp(−k²)/erfc(k) with k = β_L/(√π β_G), and the volume-weighted size is λ/β with β in
-radians at cos θ = 1 and λ = 1.54056 Å. This fit gives 228 Å, with an integral-breadth ratio β_G/β_L of 0.92. The
-paper's Table 4 gives, for Le Mans, D_R = 224 (1) Å with the strain set to the standard's (this project's model: the
-standard's own broadening is part of the instrument) and 235 (2) Å with a strain term free, β_G/β_L 1.01. The 2 %
-difference is within the spread of the instruments in that table (216 Å to 227 Å for the same model). Derived from
-the pinned values above by the paper's equations; nothing here is a reference value the check compares.
+The reduced chi-square includes the sample, whose widths are not yet the instrument's. The pins gate drift only.

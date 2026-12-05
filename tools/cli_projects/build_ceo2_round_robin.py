@@ -1,19 +1,24 @@
 # SPDX-License-Identifier: BSD-3-Clause
-"""Build the two CLI projects of the ceria size-strain round robin, Le Mans laboratory X-ray.
+"""Build the CLI projects of the ceria size-strain round robin, Le Mans laboratory X-ray.
 
 The round robin (D. Balzar et al., J. Appl. Cryst. 37, 911 (2004)) measured two CeO2 powders on
 the same instruments: an annealed one with narrow lines, used as the instrumental standard, and a
 nanocrystalline one with broadened lines. Le Mans recorded both with Cu K-alpha 1 and 2 and a
 graphite monochromator in the diffracted beam, 20 to 150 degrees in steps of 0.01 degree.
 
-``pd-xray-cwl_ceo2-round-robin_standard`` is the annealed pattern with the instrument's widths
-free: fitting it calibrates the instrument. ``pd-xray-cwl_ceo2-round-robin`` is the broadened
-pattern with that calibration loaded from ``lemans.irf``, locked, and only the sample's size terms,
-the scale, the zero, the cell and the background free.
+``pd-xray-cwl_ceo2-round-robin`` is the tutorial's start: the experiment ``standard`` (the annealed
+powder, structure ``annealed``) with the instrument's widths free, and the experiment ``sample``
+(the broadened powder, structure ``broadened``) with everything fixed, fitted jointly. Each powder
+has its own structure, so the two fits do not share a parameter. The tutorial fits the standard,
+exports its instrument as ``lemans.irf``, loads that file into the sample, locked, and fits the
+sample's size terms.
 
-The builder fits the standard once to write ``lemans.irf``, then saves the standard project at its
-starting values, so the command line fits it again. The patterns are the round robin's ``.xy``
-files, checked by their SHA-256; each uncertainty is the square root of the count.
+``pd-xray-cwl_ceo2-round-robin_sample`` is that end: the sample alone, its instrument from
+``lemans.irf`` and locked, its size terms, scale, zero, cell and background free.
+
+The builder fits the standard once to write ``lemans.irf`` and the sample once for the starting
+values of its scale, zero, cell and background. The patterns are the round robin's ``.xy`` files,
+checked by their SHA-256; each uncertainty is the square root of the count.
 
 Usage (writes both projects under ``docs/user/cli/``; neither directory may exist)::
 
@@ -31,8 +36,8 @@ from pathlib import Path
 import edi
 
 ROOT = Path(__file__).resolve().parents[2]
-SAMPLE_ID = 'pd-xray-cwl_ceo2-round-robin'
-STANDARD_ID = 'pd-xray-cwl_ceo2-round-robin_standard'
+CASE_ID = 'pd-xray-cwl_ceo2-round-robin'
+SAMPLE_ID = 'pd-xray-cwl_ceo2-round-robin_sample'
 FILES = {
     'lebailsh.xy': '68f40c766077489fc57f0a4de8f3e1ea689645bc8179ccbed8f56878e9722f5b',
     'lebailbr.xy': '60f6d32786d79b27600699619b2f98e80596a679bcdfab1bdf6c399d71b4b3e3',
@@ -56,10 +61,11 @@ def read_pattern(path: Path) -> edi.PdCwlData:
     )
 
 
-def structure() -> edi.Structure:
-    # Fm-3m, a about 5.41 A, Ce on 4a and O on 8c (the round robin's page).
+def structure(name: str) -> edi.Structure:
+    # Fm-3m, a about 5.41 A, Ce on 4a and O on 8c (the round robin's page). The displacements stay
+    # fixed: on these data, without an absorption or roughness term, Ce's goes negative.
     return edi.StructureFactory.from_dict({
-        'name': 'ceo2',
+        'name': name,
         'space_group': {'name_h_m': 'F m -3 m'},
         'cell': {'length_a': 5.411},
         'atom_sites': [
@@ -83,13 +89,12 @@ def structure() -> edi.Structure:
     })
 
 
-def experiment_text(*, free_instrument: bool) -> str:
-    """The Le Mans experiment as ``.edi`` text; ``()`` marks a free value."""
-    mark = '()' if free_instrument else ''
+def experiment(name: str, structure_id: str, pattern: edi.PdCwlData) -> edi.ExperimentBase:
+    """A Le Mans experiment with the widths, scale, zero and background free."""
     terms = '\n'.join(
         f'{order + 1} {order} {100.0 if order == 0 else 0.0}()' for order in range(CHEBYSHEV_TERMS)
     )
-    return f"""data_lemans
+    built = edi.ExperimentFactory.from_cif_str(f"""data_{name}
 _edi.schema_version 3
 _experiment_type.sample_form powder
 _experiment_type.radiation_probe xray
@@ -97,11 +102,11 @@ _experiment_type.scattering_type bragg
 _experiment_type.beam_mode "constant wavelength"
 _peak.type cwl-tch-pseudo-voigt
 _peak.cutoff_fwhm 30.0
-_peak.broad_gauss_u 0.004{mark}
-_peak.broad_gauss_v -0.002{mark}
-_peak.broad_gauss_w 0.002{mark}
-_peak.broad_lorentz_x 0.01{mark}
-_peak.broad_lorentz_y 0.02{mark}
+_peak.broad_gauss_u 0.004()
+_peak.broad_gauss_v -0.002()
+_peak.broad_gauss_w 0.002()
+_peak.broad_lorentz_x 0.01()
+_peak.broad_lorentz_y 0.02()
 _instrument.calib_twotheta_offset 0.0()
 _instrument.setup_wavelength 1.540560
 _instrument.setup_wavelength_2 1.544400
@@ -119,24 +124,27 @@ _background.coef
 loop_
 _linked_structure.structure_id
 _linked_structure.scale
-ceo2 1.0()
-"""
+{structure_id} 1.0()
+""")
+    built.data = pattern
+    return built
 
 
-def project(
-    name: str, title: str, pattern: edi.PdCwlData, *, free_instrument: bool
-) -> edi.Project:
+def project(name: str, title: str, description: str = '') -> edi.Project:
     built = edi.Project()
     built.metadata.name = name
     built.metadata.title = title
-    built.structure = structure()
-    experiment = edi.ExperimentFactory.from_cif_str(
-        experiment_text(free_instrument=free_instrument)
-    )
-    experiment.data = pattern
-    built.experiment = experiment
-    built.structures['ceo2'].cell.length_a.free = True
+    if description:
+        built.metadata.description = description
+    # A new project holds one unnamed structure and experiment; the builder adds its own.
+    built.structures.clear()
+    built.experiments.clear()
     return built
+
+
+def fix_all(experiment: edi.ExperimentBase) -> None:
+    for parameter in experiment.parameters:
+        parameter.free = False
 
 
 def main(argv: list[str]) -> int:
@@ -145,7 +153,7 @@ def main(argv: list[str]) -> int:
         return 2
     source = Path(argv[1])
     cli = ROOT / 'docs' / 'user' / 'cli'
-    targets = {key: cli / key / 'project' for key in (SAMPLE_ID, STANDARD_ID)}
+    targets = {key: cli / key / 'project' for key in (CASE_ID, SAMPLE_ID)}
     for target in targets.values():
         if target.exists():
             print(f'refusing: {target} exists; remove it to rebuild', file=sys.stderr)
@@ -153,34 +161,59 @@ def main(argv: list[str]) -> int:
     standard_data = read_pattern(source / 'lebailsh.xy')
     sample_data = read_pattern(source / 'lebailbr.xy')
 
-    def standard() -> edi.Project:
-        return project(
-            'pd_xray_cwl_ceo2_round_robin_standard',
-            'CeO2 size-strain round robin, annealed standard, Le Mans Cu K-alpha',
-            standard_data,
-            free_instrument=True,
-        )
+    # The calibration: the standard alone, its cell free with the instrument.
+    calibration = project('calibration', 'calibration')
+    calibration.structures.add(structure('annealed'))
+    calibration.experiments.add(experiment('standard', 'annealed', standard_data))
+    calibration.structures['annealed'].cell.length_a.free = True
+    calibration.analysis.fit()
 
-    calibrated = standard()
-    calibrated.analysis.fit()
+    # The end: the sample alone, the instrument from lemans.irf, the size terms free.
+    sample = project(
+        SAMPLE_ID,
+        'CeO₂ [Fm-3m] · Laboratory X-ray',
+        'Size-strain round robin · broadened sample, instrument file',
+    )
+    sample.structures.add(structure('broadened'))
+    sample.experiments.add(experiment('sample', 'broadened', sample_data))
     with tempfile.TemporaryDirectory() as folder:
         irf = Path(folder) / 'lemans.irf'
-        calibrated.experiments['lemans'].save_instrument_file(str(irf))
-        sample = project(
-            'pd_xray_cwl_ceo2_round_robin',
-            'CeO2 size-strain round robin, broadened sample, Le Mans instrument file',
-            sample_data,
-            free_instrument=False,
-        )
-        lemans = sample.experiments['lemans']
-        lemans.load_instrument_file(str(irf))
-        # The sample's size terms start near the broadened widths and are free.
-        lemans.peak.broad_lorentz_size = 0.1
-        lemans.peak.broad_gauss_size = 0.03
-        lemans.peak.broad_lorentz_size.free = True
-        lemans.peak.broad_gauss_size.free = True
-    standard().save_as(str(targets[STANDARD_ID]))
+        calibration.experiments['standard'].save_instrument_file(str(irf))
+        sample.experiments['sample'].load_instrument_file(str(irf))
+    fitted = sample.experiments['sample']
+    sample.structures['broadened'].cell.length_a.free = True
+    # The sample's size terms start near the broadened widths and are free.
+    fitted.peak.broad_lorentz_size = 0.1
+    fitted.peak.broad_gauss_size = 0.03
+    fitted.peak.broad_lorentz_size.free = True
+    fitted.peak.broad_gauss_size.free = True
     sample.save_as(str(targets[SAMPLE_ID]))
+
+    # The tutorial's start: the standard to calibrate, the sample fixed at the scale, zero, cell and
+    # background of its fit, its widths the defaults until the instrument file arrives.
+    start = edi.Project.load(str(targets[SAMPLE_ID]))
+    start.analysis.fit()
+    case = project(
+        CASE_ID,
+        'CeO₂ [Fm-3m] · Laboratory X-ray',
+        'Size-strain round robin · instrument from a standard',
+    )
+    case.structures.add(structure('annealed'))
+    case.structures.add(structure('broadened'))
+    case.experiments.add(experiment('standard', 'annealed', standard_data))
+    case.experiments.add(experiment('sample', 'broadened', sample_data))
+    case.structures['annealed'].cell.length_a.free = True
+    case.structures['broadened'].cell.length_a = start.structures['broadened'].cell.length_a.value
+    fitted, settled = case.experiments['sample'], start.experiments['sample']
+    fitted.linked_structures['broadened'].scale = settled.linked_structures['broadened'].scale.value
+    fitted.instrument.calib_twotheta_offset = settled.instrument.calib_twotheta_offset.value
+    for term, value in zip(fitted.background_terms, settled.background_terms, strict=True):
+        term.coef = value.coef.value
+    fitted.peak.broad_lorentz_size = 0.1
+    fitted.peak.broad_gauss_size = 0.03
+    fix_all(fitted)
+    case.analysis.fitting_mode = 'joint'
+    case.save_as(str(targets[CASE_ID]))
     return 0
 
 

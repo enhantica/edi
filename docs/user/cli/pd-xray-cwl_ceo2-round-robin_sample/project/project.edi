@@ -1,0 +1,13 @@
+_metadata.name             pd-xray-cwl_ceo2-round-robin_sample
+_metadata.title            "CeO₂ [Fm-3m] · Laboratory X-ray"
+_metadata.description
+;
+Size-strain round robin · broadened sample, instrument file
+;
+_metadata.created          "05 Dec 2026 20:50:35"
+_metadata.last_modified    "05 Dec 2026 20:50:36"
+_metadata.timestamp        ?
+
+_su_format.rule iucr_99
+
+_edi.schema_version 3

@@ -1,3 +1,9 @@
-_fitting_mode.type single
+_fitting_mode.type joint
+
+loop_
+_joint_fit.experiment_id
+_joint_fit.weight
+standard 1
+sample 1
 
 _edi.schema_version 3
