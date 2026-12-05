@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "fullprof_broadening.hpp"
 
+#include <algorithm>
+#include <cmath>
 #include <numbers>
 
 namespace edi::fullprof_broadening {
@@ -35,5 +37,36 @@ int harmonic_size_model(const std::string& laue_class) {
 double width_per_breadth(bool tof, double lambda_or_dtt1) {
     return tof ? 2e-3 / std::numbers::pi * lambda_or_dtt1 : 0.03647562611 * lambda_or_dtt1;
 }
+
+std::vector<StephensModel> stephens_models(const std::string& laue_class) {
+    const std::vector<std::string> first{"S400", "S040", "S004", "S220", "S202"};
+    if (laue_class == "2/m") {
+        return {{2, {first, {"S022", "S121", "S301", "S103"}}}, {-2, {first, {"S022", "S112", "S310", "S130"}}}};
+    }
+    if (laue_class == "mmm") return {{3, {{"S400", "S040", "S004", "S220", "S202", "S022"}}}};
+    if (laue_class == "4/m") return {{4, {{"S400", "S004", "S220", "S202"}}}};
+    if (laue_class == "4/mmm") return {{5, {{"S400", "S004", "S220", "S202"}}}};
+    if (laue_class == "m-3") return {{13, {{"S400", "S220"}}}};
+    if (laue_class == "m-3m") return {{14, {{"S400", "S220"}}}};
+    return {};
+}
+
+std::vector<std::array<int, 3>> stephens_monomials(const std::string& laue_class, const std::string& label) {
+    std::array<int, 3> powers{label.at(1) - '0', label.at(2) - '0', label.at(3) - '0'};
+    std::vector<std::array<int, 3>> out{powers};
+    const auto add = [&](std::array<int, 3> p) {
+        if (std::find(out.begin(), out.end(), p) == out.end()) out.push_back(p);
+    };
+    if (laue_class == "4/m" || laue_class == "4/mmm") {
+        add({powers[1], powers[0], powers[2]});
+    } else if (laue_class == "m-3" || laue_class == "m-3m") {
+        std::sort(powers.begin(), powers.end());
+        do add(powers);
+        while (std::next_permutation(powers.begin(), powers.end()));
+    }
+    return out;
+}
+
+double stephens_scale() { return 2. * std::log(2.) * 1e4; }
 
 }  // namespace edi::fullprof_broadening

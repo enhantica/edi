@@ -504,9 +504,6 @@ SizeModelLines size_model_lines(const Bank& bank, const Structure& structure, co
     SizeModelLines out;
     if (broadening == nullptr) return out;
     const std::string where = "structure '" + structure.name.value() + "'";
-    if (broadening->strain_model.value() != "none") {
-        unsupported("FullProf export of the " + broadening->strain_model.value() + " strain model of " + where);
-    }
     const std::string& model = broadening->size_model.value();
     if (model == "none") return out;
     if (model != "harmonic" && model != "axial") {
@@ -568,24 +565,101 @@ SizeModelLines size_model_lines(const Bank& bank, const Structure& structure, co
     return out;
 }
 
+const SampleBroadening* broadening_of(const Bank& bank, const Structure& structure) {
+    const SampleBroadening* found = nullptr;
+    for (const auto& row : bank.model->sample_broadening) {
+        if (datablock_key(row->structure_id.value(), "structure") == datablock_key(structure.name.value(), "structure")) {
+            found = row.get();
+        }
+    }
+    return found;
+}
+
+bool stephens_in(const Bank& bank, const Structure& structure) {
+    const SampleBroadening* row = broadening_of(bank, structure);
+    return row != nullptr && row->strain_model.value() == "stephens";
+}
+
+struct StrainLines {
+    int number = 0;     // Strain-Model on LINE 26
+    std::string lines;  // LINE 37 and 38
+};
+
+// A phase's strain model in FullProf's terms: Stephens as Str=1 with its class's Strain-Model, each S_HKL the native
+// coefficient it equals (FullProf's terms are crysta's native ones in these classes) over stephens_scale, and ξ as
+// the Lorentzian strain coefficient. Constant wavelength only; any other strain model is refused, naming it.
+StrainLines strain_lines(const Bank& bank, const Structure& structure, const SampleBroadening* broadening,
+                         Codes& codes) {
+    StrainLines out;
+    if (broadening == nullptr || broadening->strain_model.value() == "none") return out;
+    const std::string where = "structure '" + structure.name.value() + "'";
+    if (broadening->strain_model.value() != "stephens") {
+        unsupported("FullProf export of the " + broadening->strain_model.value() + " strain model of " + where);
+    }
+    if (bank.tof()) unsupported("FullProf export of time-of-flight Stephens strain (" + where + ")");
+    const std::string laue = detail::laue_class_name_of(structure);
+    const auto models = fullprof_broadening::stephens_models(laue);
+    if (models.empty()) {
+        unsupported("FullProf export of Stephens strain in the Laue class " + laue + " (" + where + ")");
+    }
+    const auto key = datablock_key(structure.name.value(), "structure");
+    std::map<std::string, const StrainCoefficient*> native;
+    for (const auto& row : bank.model->strain_coefficients) {
+        if (datablock_key(row->structure_id.value(), "structure") == key) native.emplace(row->label.value(), row.get());
+    }
+    // The setting decides between the two monoclinic models: the one listing every coefficient that moves.
+    const auto moves = [](const StrainCoefficient* row) { return row->value.value.get() != 0. || row->value.free.get(); };
+    const fullprof_broadening::StephensModel* chosen = nullptr;
+    std::string outside;
+    for (const auto& model : models) {
+        std::string missing;
+        for (const auto& [label, row] : native) {
+            bool listed = false;
+            for (const auto& line : model.lines) listed = listed || std::find(line.begin(), line.end(), label) != line.end();
+            if (!listed && moves(row) && missing.empty()) missing = label;
+        }
+        if (missing.empty()) {
+            chosen = &model;
+            break;
+        }
+        if (outside.empty()) outside = missing;
+    }
+    if (chosen == nullptr) {
+        unsupported("FullProf's Stephens terms for the Laue class " + laue + " have no " + outside + " (" + where + ")");
+    }
+    out.number = chosen->number;
+    std::ostringstream lines;
+    const double factor = 1. / fullprof_broadening::stephens_scale();
+    for (const auto& line : chosen->lines) {
+        std::vector<Field> fields;
+        std::string header;
+        for (const auto& label : line) {
+            const auto row = native.find(label);
+            fields.push_back(row != native.end() ? codes.field(row->second->value, factor) : Field{0.});
+            header += (header.empty() ? "" : " ") + ("S_" + label.substr(1));
+        }
+        pair_rows(lines, header, fields);
+    }
+    const Field xi = codes.field(broadening->strain_mixing);
+    lines << "! Lorentzian strain coeff.+ code\n" << xi.value << ' ' << xi.code << '\n';
+    out.lines = lines.str();
+    return out;
+}
+
 void write_profile(std::ostream& out, Structure& structure, const Bank& bank, std::size_t index,
                    std::size_t phase, const LinkedStructure& link, Codes& codes) {
     const auto& peak = bank.model->peak;
     const auto* texture = texture_for(bank, structure);
     const auto field = [&codes](const auto& parameter) { return codes.field(parameter); };
+    // The phase's own size and strain terms (crysta ADR-0144); a phase without a broadening row has none.
+    const SampleBroadening* broadening = broadening_of(bank, structure);
     out << "!-------> Profile Parameters for Pattern # " << index << " ----> Phase # " << phase << '\n';
+    const StrainLines strain = strain_lines(bank, structure, broadening, codes);
     pair_rows(out, bank.tof() ? "Scale Extinc Bov Str1 Str2 Str3 Strain-Model"
                              : "Scale Shape1 Bov Str1 Str2 Str3 Strain-Model",
               {codes.field(link.scale, bank.intensity_scale / detail::fullprof_powder_scale_in_native_units(structure)),
-               bank.tof() ? Field{0.} : field(peak.mixing_eta_0), {0.}, {0.}, {0.}, {0.}}, " 0");
-    // The phase's own size and strain terms (crysta ADR-0144); a phase without a broadening row has none.
-    const SampleBroadening* broadening = nullptr;
-    for (const auto& row : bank.model->sample_broadening) {
-        if (datablock_key(row->structure_id.value(), "structure") ==
-            datablock_key(structure.name.value(), "structure")) {
-            broadening = row.get();
-        }
-    }
+               bank.tof() ? Field{0.} : field(peak.mixing_eta_0), {0.}, {0.}, {0.}, {0.}},
+              " " + std::to_string(strain.number));
     const auto term = [&](Parameter SampleBroadening::*member) {
         return broadening != nullptr ? field(broadening->*member) : Field{0.};
     };
@@ -660,7 +734,7 @@ void write_profile(std::ostream& out, Structure& structure, const Bank& bank, st
         }
         pair_rows(out, "Pref1 Pref2 Asy1 Asy2 Asy3 Asy4 S_L D_L", shape);
     }
-    out << size.lines;
+    out << size.lines << strain.lines;
 }
 
 void require_structure(const Structure& structure, bool atoms_needed = true) {
@@ -927,6 +1001,17 @@ void write_phase(std::ostream& out, Structure& structure, const std::vector<Bank
     if (std::none_of(links.begin(), links.end(), [](const auto* link) { return link != nullptr; })) {
         unsupported(structure.name.value() + ": phase is unused");
     }
+    // Str is one per phase: Stephens strain in every pattern it contributes to, or in none.
+    std::size_t stephens_patterns = 0, patterns = 0;
+    for (std::size_t i = 0; i < banks.size(); ++i) {
+        if (!links[i]) continue;
+        ++patterns;
+        if (stephens_in(banks[i], structure)) ++stephens_patterns;
+    }
+    if (stephens_patterns != 0 && stephens_patterns != patterns) {
+        unsupported(structure.name.value() + ": FullProf needs Stephens strain in every pattern of a phase, or in none");
+    }
+    const bool stephens = stephens_patterns != 0;
     for (std::size_t i = 0; listed && i < banks.size(); ++i) {
         if (links[i]) {
             write_reflection_list(folder / std::format("project{}_{}.hkl", number, i + 1), structure, banks[i]);
@@ -938,9 +1023,7 @@ void write_phase(std::ostream& out, Structure& structure, const std::vector<Bank
         << structure.name.value() << (magnetic_only(structure) && !listed ? " mag_only\n" : "\n")
         << "!Nat Dis Ang Jbt Isy Str Furth ATZ Nvk More\n"
         << (listed ? 0 : structure.atom_sites.size())
-        << (le_bail     ? " 0 0 2 0 0 0 0 0 0\n"
-            : magnetic  ? " 0 0 10 2 0 0 0 0 0\n"
-                        : " 0 0 0 0 0 0 0 0 0\n")
+        << (le_bail ? " 0 0 2 0 " : magnetic ? " 0 0 10 2 " : " 0 0 0 0 ") << (stephens ? 1 : 0) << " 0 0 0 0\n"
         << "!Contributions (0/1) of this phase to the patterns\n";
     for (const auto* link : links) {
         out << (link ? " 1" : " 0");
