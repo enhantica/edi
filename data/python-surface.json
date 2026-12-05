@@ -902,7 +902,7 @@
     "essential_values": {
      "need": {
       "by": "deviation",
-      "ref": "D101",
+      "ref": "D105",
       "verdict": "keep"
      },
      "reason": "C",
@@ -4556,7 +4556,7 @@
     "essential_values": {
      "need": {
       "by": "deviation",
-      "ref": "D101",
+      "ref": "D105",
       "verdict": "keep"
      },
      "reason": "C",
