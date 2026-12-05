@@ -45,7 +45,8 @@ def read_pattern(path: Path) -> edi.PdCwlData:
     digest = hashlib.sha256(path.read_bytes()).hexdigest()
     if digest != FILES[path.name]:
         raise SystemExit(f'refusing: {path} has SHA-256 {digest}, not the round robin file')
-    rows = [line.split() for line in path.read_text(encoding='latin-1').splitlines()[2:] if line.strip()]
+    lines = path.read_text(encoding='latin-1').splitlines()[2:]
+    rows = [line.split() for line in lines if line.strip()]
     two_theta = [float(row[0]) for row in rows]
     counts = [float(row[1]) for row in rows]
     return edi.PdCwlData(
@@ -62,15 +63,27 @@ def structure() -> edi.Structure:
         'space_group': {'name_h_m': 'F m -3 m'},
         'cell': {'length_a': 5.411},
         'atom_sites': [
-            {'id': 'Ce', 'type_symbol': 'Ce', 'wyckoff_letter': 'a', 'fract': (0.0, 0.0, 0.0),
-             'occupancy': 1.0, 'adp_iso': 0.3},
-            {'id': 'O', 'type_symbol': 'O', 'wyckoff_letter': 'c', 'fract': (0.25, 0.25, 0.25),
-             'occupancy': 1.0, 'adp_iso': 0.6},
+            {
+                'id': 'Ce',
+                'type_symbol': 'Ce',
+                'wyckoff_letter': 'a',
+                'fract': (0.0, 0.0, 0.0),
+                'occupancy': 1.0,
+                'adp_iso': 0.3,
+            },
+            {
+                'id': 'O',
+                'type_symbol': 'O',
+                'wyckoff_letter': 'c',
+                'fract': (0.25, 0.25, 0.25),
+                'occupancy': 1.0,
+                'adp_iso': 0.6,
+            },
         ],
     })
 
 
-def experiment_text(free_instrument: bool) -> str:
+def experiment_text(*, free_instrument: bool) -> str:
     """The Le Mans experiment as ``.edi`` text; ``()`` marks a free value."""
     mark = '()' if free_instrument else ''
     terms = '\n'.join(
@@ -110,12 +123,16 @@ ceo2 1.0()
 """
 
 
-def project(name: str, title: str, pattern: edi.PdCwlData, free_instrument: bool) -> edi.Project:
+def project(
+    name: str, title: str, pattern: edi.PdCwlData, *, free_instrument: bool
+) -> edi.Project:
     built = edi.Project()
     built.metadata.name = name
     built.metadata.title = title
     built.structure = structure()
-    experiment = edi.ExperimentFactory.from_cif_str(experiment_text(free_instrument))
+    experiment = edi.ExperimentFactory.from_cif_str(
+        experiment_text(free_instrument=free_instrument)
+    )
     experiment.data = pattern
     built.experiment = experiment
     built.structures['ceo2'].cell.length_a.free = True
@@ -127,7 +144,8 @@ def main(argv: list[str]) -> int:
         print(__doc__, file=sys.stderr)
         return 2
     source = Path(argv[1])
-    targets = {key: ROOT / 'docs' / 'user' / 'cli' / key / 'project' for key in (SAMPLE_ID, STANDARD_ID)}
+    cli = ROOT / 'docs' / 'user' / 'cli'
+    targets = {key: cli / key / 'project' for key in (SAMPLE_ID, STANDARD_ID)}
     for target in targets.values():
         if target.exists():
             print(f'refusing: {target} exists; remove it to rebuild', file=sys.stderr)
