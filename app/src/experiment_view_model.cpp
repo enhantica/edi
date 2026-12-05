@@ -2,6 +2,7 @@
 #include "experiment_view_model.hpp"
 #include "background.hpp"
 #include <QPointer>
+#include <QVariantList>
 #include <QCoreApplication>
 #include <QMetaMethod>
 #include <QScopeGuard>
@@ -10,6 +11,8 @@
 #include <QStringList>
 
 #include <algorithm>
+#include <cstdint>
+#include <stdexcept>
 #include <cmath>
 #include <limits>
 #include <array>
@@ -20,6 +23,7 @@
 #include <utility>
 #include <vector>
 
+#include "edi/crystallite_mesh.hpp"
 #include "edi/background_estimate.hpp"
 #include "edi/categories.hpp"
 #include "edi/display.hpp"
@@ -293,6 +297,66 @@ ExperimentViewModel::ExperimentViewModel(const SavedFile& saved, edi::Project& p
     sync();
 }
 
+// The isotropic and anisotropic size terms describe the same broadening, and so do the two strain terms: a fit
+// freeing both cannot tell them apart (a note, not a refusal).
+QString ExperimentViewModel::broadening_note(const edi::SampleBroadening* row) const {
+    if (row == nullptr) return {};
+    const QString phase = QString::fromStdString(row->structure_id.value());
+    const auto any_free = [&phase](const auto& rows) {
+        return std::any_of(rows.begin(), rows.end(), [&phase](const auto& coefficient) {
+            return QString::fromStdString(coefficient->structure_id.value()) == phase && coefficient->value.free.get();
+        });
+    };
+    const bool shape_free = row->size_model.value() == "shape" &&
+                            (row->length_1.free.get() || row->length_2.free.get() || row->length_3.free.get());
+    const bool size = row->size_model.value() != "none" && (shape_free || any_free(experiment_.size_coefficients)) &&
+                      (row->broad_gauss_size.free.get() || row->broad_lorentz_size.free.get());
+    const bool strain = row->strain_model.value() != "none" && any_free(experiment_.strain_coefficients) &&
+                        (row->broad_gauss_strain.free.get() || row->broad_lorentz_strain.free.get());
+    if (size && strain) return tr("Isotropic and anisotropic size, and isotropic and anisotropic strain, describe the same broadening; fit one of each pair");
+    if (size) return tr("Isotropic and anisotropic size describe the same broadening; fit one of them");
+    if (strain) return tr("Isotropic and anisotropic strain describe the same broadening; fit one of them");
+    return {};
+}
+
+// The picture's mesh: crysta places the shape (edi::crystallite_body), the core makes its triangles. A shape crysta
+// cannot place shows no picture; the calculation names why.
+void ExperimentViewModel::syncCrystallite(const edi::SampleBroadening* row) {
+    crystallite_mesh_.clear();
+    crystallite_lengths_.clear();
+    if (row == nullptr || row->size_model.value() != "shape") return;
+    const edi::Structure* structure = nullptr;
+    for (const auto& candidate : project_.structures) {
+        if (QString::fromStdString(candidate->name) == broadening_phase_) structure = candidate.get();
+    }
+    if (structure == nullptr) return;
+    try {
+        const edi::CrystalliteBody body = edi::crystallite_body(*structure, *row);
+        const edi::CrystalliteMesh mesh = edi::crystallite_mesh(body);
+        QByteArray vertices;
+        for (std::size_t v = 0; v + 2 < mesh.positions.size(); v += 3) {
+            const float vertex[6] = {mesh.positions[v], mesh.positions[v + 1], mesh.positions[v + 2],
+                                     mesh.normals[v],   mesh.normals[v + 1],   mesh.normals[v + 2]};
+            vertices.append(reinterpret_cast<const char*>(vertex), sizeof(vertex));
+        }
+        QVariantList direct;
+        for (const auto& axis : body.direct) {
+            for (const double x : axis) direct.append(x);
+        }
+        crystallite_mesh_ = {{QStringLiteral("vertices"), vertices},
+                             {QStringLiteral("indices"),
+                              QByteArray(reinterpret_cast<const char*>(mesh.indices.data()),
+                                         static_cast<qsizetype>(mesh.indices.size() * sizeof(std::uint32_t)))},
+                             {QStringLiteral("direct"), direct}};
+        crystallite_lengths_ = tr("%1 × %2 × %3 nm")
+                                   .arg(body.lengths[0] / 10.0, 0, 'g', 4)
+                                   .arg(body.lengths[1] / 10.0, 0, 'g', 4)
+                                   .arg(body.lengths[2] / 10.0, 0, 'g', 4);
+    } catch (const std::invalid_argument&) {
+        crystallite_mesh_.clear();
+    }
+}
+
 edi::SampleBroadening* ExperimentViewModel::broadening_row() const {
     for (const auto& row : experiment_.sample_broadening) {
         if (QString::fromStdString(row->structure_id.value()) == broadening_phase_) return row.get();
@@ -338,6 +402,8 @@ void ExperimentViewModel::syncBroadening() {
     size_model_ = row ? QString::fromStdString(row->size_model.value()) : QStringLiteral("none");
     strain_model_ = row ? QString::fromStdString(row->strain_model.value()) : QStringLiteral("none");
     crystallite_shape_ = row ? QString::fromStdString(row->shape.value()) : QStringLiteral("ellipsoid");
+    broadening_hint_ = broadening_note(row);
+    syncCrystallite(row);
     broadening_fields_->sync();
     size_coefficients_->sync();
     strain_coefficients_->sync();
@@ -989,10 +1055,13 @@ void ExperimentViewModel::sync() {
         family->sync();
     }
     {
-        const QString phase = broadening_phase_, size = size_model_, strain = strain_model_, shape = crystallite_shape_;
+        const QString phase = broadening_phase_, size = size_model_, strain = strain_model_, shape = crystallite_shape_,
+                      hint = broadening_hint_, lengths = crystallite_lengths_;
+        const QVariantMap mesh = crystallite_mesh_;
         syncBroadening();
         if (phase != broadening_phase_ || size != size_model_ || strain != strain_model_ ||
-            shape != crystallite_shape_) {
+            shape != crystallite_shape_ || hint != broadening_hint_ || lengths != crystallite_lengths_ ||
+            mesh != crystallite_mesh_) {
             emit broadeningChanged();
         }
     }

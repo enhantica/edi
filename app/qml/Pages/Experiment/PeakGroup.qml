@@ -96,11 +96,26 @@ Column {
         }
     }
 
+    CrystallitePicture {
+        visible: group.experiment !== null && group.experiment.sizeModel === "shape"
+                 && group.experiment.crystalliteLengths !== ""
+        mesh: group.experiment ? group.experiment.crystalliteMesh : ({})
+        lengths: group.experiment ? group.experiment.crystalliteLengths : ""
+    }
+
     ParameterGrid {
         visible: fieldCount > 0
         fields: group.experiment ? group.experiment.broadeningFields : null
         prefix: "sample_broadening"
         sharedColumns: group.gridColumns
+    }
+
+    EaElements.Label {
+        objectName: "sample_broadening.hint"
+        width: EaStyle.Sizes.sideBarContentWidth
+        visible: text !== ""
+        wrapMode: Text.WordWrap
+        text: group.experiment ? group.experiment.broadeningHint : ""
     }
 
     ParameterGrid {
