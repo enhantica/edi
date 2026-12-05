@@ -547,6 +547,11 @@ def test_cli_sample_fit_keeps_the_native_standard_calibration(tmp_path):
     standard_path = tmp_path / 'standard'
     standard.save_as(standard_path)
 
+    command = [sys.executable, '-m', 'edi', 'fit']
+    with pytest.raises(FitPolicyViolation, match='does not resolve to a corpus case'):
+        subprocess.run([*command, str(standard_path)], timeout=30, check=False)
+    _check_cli_locked_ceria_fit(tmp_path, command)
+
     sample = _analytic_gaussian_project('sample', 0.3)
     measured = sample.experiments['bank'].data
     replacement = edi.PdCwlData(
@@ -586,14 +591,6 @@ def test_cli_sample_fit_keeps_the_native_standard_calibration(tmp_path):
     for owned in parameters:
         with pytest.raises((ValueError, RuntimeError), match=r'(?i)lock'):
             owned.free = True
-    target.peak.broad_gauss_size.value = 0.01
-    target.peak.broad_gauss_size.free = True
-    path = tmp_path / 'sample'
-    sample.save_as(path)
-    command = [sys.executable, '-m', 'edi', 'fit']
-    with pytest.raises(FitPolicyViolation, match='does not resolve to a corpus case'):
-        subprocess.run([*command, str(path)], timeout=30, check=False)
-
     target.instrument_locked = False
     parameters = instrument_parameters(target)
     for parameter in parameters:
@@ -601,7 +598,6 @@ def test_cli_sample_fit_keeps_the_native_standard_calibration(tmp_path):
     assert all(parameter.free for parameter in parameters), (
         'Unlock must restore each calibrated parameter to the fit selection.'
     )
-    _check_cli_locked_ceria_fit(tmp_path, command)
 
 
 def _check_cli_locked_ceria_fit(tmp_path, command):
