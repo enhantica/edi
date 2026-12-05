@@ -31,8 +31,8 @@
 # measurement nobody took and which passes every tier threshold.
 # inventory_python = 276054
 # inventory_cpp = 17
-# inventory_measured = 196986
-# inventory_unmeasured = 79085
+# inventory_measured = 196988
+# inventory_unmeasured = 79083
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
 # inventory_pr_python = 94146
 
@@ -200,8 +200,8 @@ UNMEASURED:failed-in-this-run	tests/integration/app/test_assistant_trial_retirem
 0.000	tests/integration/app/test_c13_t2_gui.py::test_each_gui_boundary_actually_executes[test_separate_adp_table_and_isotropic_controls]
 0.000	tests/integration/app/test_c13_t2_gui.py::test_each_gui_boundary_actually_executes[test_space_group_name_and_number_choose_new_default]
 0.000	tests/integration/app/test_c13_t2_gui.py::test_gui_owner_decisions_pass_in_the_production_host
-UNMEASURED:failed-in-this-run	tests/integration/app/test_capture_data_import.py::test_capture_import_outcome_follows_its_own_read[import-data]
-UNMEASURED:failed-in-this-run	tests/integration/app/test_capture_data_import.py::test_capture_import_outcome_follows_its_own_read[import-scan]
+0.004	tests/integration/app/test_capture_data_import.py::test_capture_import_outcome_follows_its_own_read[import-data]
+0.000	tests/integration/app/test_capture_data_import.py::test_capture_import_outcome_follows_its_own_read[import-scan]
 0.000	tests/integration/app/test_collection_downloads.py::test_a_cached_project_folder_is_reused_only_when_it_holds_a_plain_project[child-link]
 0.000	tests/integration/app/test_collection_downloads.py::test_a_cached_project_folder_is_reused_only_when_it_holds_a_plain_project[empty-folder]
 0.000	tests/integration/app/test_collection_downloads.py::test_a_cached_project_folder_is_reused_only_when_it_holds_a_plain_project[loose-file]
