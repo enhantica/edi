@@ -11,7 +11,7 @@ differently.
 Every linked phase has four isotropic terms: a Gaussian and a Lorentzian size, and a Gaussian and a Lorentzian strain.
 They are the same on constant-wavelength and time-of-flight data and start at zero, so a new project fits them from
 zero like any other width. Older projects that kept these terms with the peak profile still open: each old value is
-copied to every linked phase, and the copies stay shared until you split them.
+copied to every linked phase.
 
 On constant wavelength, a Gaussian term needs a profile with a Gaussian part, and a Lorentzian term one with a
 Lorentzian part. A non-zero or free term the chosen profile cannot carry is refused with the reason.
