@@ -210,6 +210,7 @@ qt_add_qml_module(edi_app_module
         qml/Components/AppPreferencesDialog.qml
         qml/Components/LoadMenuHeader.qml
         qml/Components/LoadMenuItem.qml
+        qml/Components/TableFileSelector.qml
         qml/Components/OnlineLoadDialog.qml
         ${EDI_APP_ASSISTANT_QML}
         qml/Components/BlockSelector.qml

@@ -550,6 +550,8 @@ instrument.setup_wavelength	Wavelength		radiation
 instrument.setup_wavelength@doublet	Wavelength 1		radiation
 instrument.setup_wavelength_2	Wavelength 2		radiation
 instrument.setup_wavelength_2_to_1_ratio	Intensity ratio 2/1		radiation
+instrument_file.locked	Lock		
+instrument_file.name	Instrument file		
 iso_deltamoment	Deltamoments		wave-square
 iso_deltamoment.id	ID		
 iso_deltamoment.label	Component		
@@ -662,7 +664,7 @@ pd_calc.component_intensities_net	Structure calc
 pd_calc_overall	Structure curves		chart-area
 pd_calc_overall.component_presentation_order	Structure order		
 pd_calc_overall.method	Method		
-peak	Peak profile		shapes
+peak	Peak profile · Instrument		shapes
 peak.asym_beba_a0	A₀		balance-scale-left
 peak.asym_beba_a1	A₁		balance-scale-left
 peak.asym_beba_b0	B₀		balance-scale-left

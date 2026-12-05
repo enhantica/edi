@@ -730,6 +730,35 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
             steps_.push_back({name + "7-advanced", {"preferences.tab.advanced"}});
         }
     }
+    // The instrument resolution views beside their siblings, in every icon style, light and dark (edi ADR-0129; the
+    // owner, 2026-12-05): the experiments table's Instrument file column before and after a FullProf file loads, its
+    // menu, the Peak profile · Instrument group locked and unlocked beside the Instrument and Background groups, and the
+    // TOF group. EDI_DEMO_INSTRUMENT_DIR names the .irf files. Run only when asked (`--demo-only instrument-`).
+    if (only.startsWith(QLatin1String("instrument-"))) {
+        const QString irf = qEnvironmentVariable("EDI_DEMO_INSTRUMENT_DIR");
+        steps_.push_back({"instrument-0-open", QStringList{"resize:1480x1100", "theme:light"} + start +
+                                                   open_cli_project("pd-neut-cwl_lbco-hrpt")});
+        steps_.push_back({"instrument-0-table", {experiment, basic}});
+        steps_.push_back({"instrument-0-menu", {"experiments.loadInstrument.0"}});
+        steps_.push_back({"instrument-0-close", {"key:Escape", "load-instrument:" + irf + "/d1a_llb.irf"}, {}, {}, {}, {}, false});
+        for (const QString& theme : {QStringLiteral("light"), QStringLiteral("dark")}) {
+            for (const QString& style : {QStringLiteral("ed-solid"), QStringLiteral("ed-light"), QStringLiteral("ed-tech")}) {
+                const QString name = QStringLiteral("instrument-") + theme + QLatin1Char('-') + style.mid(3) + QLatin1Char('-');
+                steps_.push_back({name + "1-table", {"theme:" + theme, "preference:iconStyle=" + style, experiment, basic}});
+                steps_.push_back({name + "2-menu", {"experiments.instrument.0"}});
+                steps_.push_back({name + "3-instrument", {"key:Escape", "expand:group.instrument"}});
+                steps_.push_back({name + "4-background", {"expand:group.background"}});
+                steps_.push_back({name + "5-peak-locked", {"expand:group.peak"}});
+                steps_.push_back({name + "6-peak-unlocked", {"peak.instrumentLock", "choose:Unlocked"}});
+                steps_.push_back({name + "x-restore", {"peak.instrumentLock", "choose:Locked"}, {}, {}, {}, {}, false});
+            }
+        }
+        // Time of flight: σ, γ and α β rows under a locked FullProf Res=5 file.
+        steps_.push_back({"instrument-y-tof", QStringList{"theme:light", "preference:iconStyle=ed-solid"} +
+                                                  open_cli_project("pd-neut-tof_si-sepd") +
+                                                  QStringList{experiment, basic, "load-instrument:" + irf + "/respol.irf",
+                                                              "expand:group.peak"}});
+    }
     // The one main view (the owner, 2026-11-10): its tabs kept from page to page, the sidebar changing beside it.
     // Run only when asked (`--demo-only mainview-`).
     if (only.startsWith(QLatin1String("mainview-"))) {
@@ -6635,6 +6664,20 @@ bool DemoDriver::perform(const QString& action) {
                 fail(QStringLiteral("step %1: the reflections were not loaded: %2").arg(steps_[current_].image, project.lastError()));
                 return false;
             }
+        }
+        return true;
+    }
+    if (action.startsWith(QLatin1String("load-instrument:"))) {
+        QQmlEngine* engine = qmlEngine(window_.contentItem());
+        auto* session = engine ? engine->singletonInstance<Session*>("edi.app", "Session") : nullptr;
+        ProjectViewModel* project = session != nullptr ? session->project() : nullptr;
+        ExperimentViewModel* experiment = project != nullptr ? project->currentExperiment() : nullptr;
+        const QString file = action.mid(16).section(QLatin1Char('|'), 0, 0);
+        const QString path = QDir::isAbsolutePath(file) ? file : QString::fromUtf8(EDI_CLI_PROJECTS_DIR) + u'/' + file;
+        if (experiment == nullptr || !experiment->loadInstrumentFile(path, action.section(QLatin1Char('|'), 1, 1))) {
+            fail(QStringLiteral("step %1: the instrument file %2 did not load: %3")
+                     .arg(steps_[current_].image, file, experiment != nullptr ? experiment->lastError() : QString()));
+            return false;
         }
         return true;
     }

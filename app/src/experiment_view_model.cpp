@@ -23,6 +23,7 @@
 #include "edi/background_estimate.hpp"
 #include "edi/categories.hpp"
 #include "edi/display.hpp"
+#include "edi/instrument_file.hpp"
 #include "edi/io.hpp"
 #include "edi/selectors.hpp"
 #include "parameter_registry.hpp"
@@ -41,15 +42,16 @@ std::vector<std::string> option_tokens(const char* uid) {
     return tokens;
 }
 
-// A peak field's family, its sidebar row (edi ADR-0017 §5): 0 the back-to-back exponentials, 1 the Gaussian
-// broadening with the CW profile's two shape fields (U V W, then X Y or eta0 eta1, on one row), 2 the TOF
-// Lorentzian, 3 any other.
+// A peak field's family, its sidebar row (edi ADR-0017 §5; owner 2026-12-05, six columns): 0 the back-to-back
+// exponentials, 1 the Gaussian broadening with the CW instrument Lorentzian (U V W X Y Z on one row), 2 the TOF
+// Lorentzian, 3 the pseudo-Voigt mixing and any other.
 int peak_family(const std::string& name) {
     const auto starts = [&name](const char* prefix) { return name.rfind(prefix, 0) == 0; };
     if (starts("rise_") || starts("decay_")) {
         return 0;
     }
-    if (starts("broad_gauss_") || starts("mixing_eta_") || name == "broad_lorentz_x" || name == "broad_lorentz_y") {
+    if (starts("broad_gauss_") || name == "broad_lorentz_x" || name == "broad_lorentz_y" ||
+        name == "broad_lorentz_z") {
         return 1;
     }
     if (starts("broad_lorentz_")) {
@@ -224,6 +226,8 @@ ExperimentViewModel::ExperimentViewModel(const SavedFile& saved, edi::Project& p
     }
     peak_type_options_->setItemOptions("peak.type", edi::supported_peak_profiles(mode), edi::default_peak_profile(mode));
     absorption_type_options_->setItemOptions("absorption.type", edi::supported_absorption_families(mode));
+    instrument_lock_options_ = new OptionListModel(this);
+    instrument_lock_options_->setOptions({"unlocked", "locked"}, "unlocked", {tr("Unlocked").toStdString(), tr("Locked").toStdString()});
     extinction_type_options_->setOptions(edi::extinction_type_tokens(), "none", edi::extinction_type_choice_labels());
     mosaic_distribution_options_->setOptions(edi::mosaic_distribution_tokens(), "gaussian",
                                              edi::mosaic_distribution_labels());
@@ -845,6 +849,41 @@ void ExperimentViewModel::sync() {
            &ExperimentViewModel::peakTypeChanged);
     update(absorption_type_, QString::fromStdString(experiment_.absorption.type.value_or("none")),
            &ExperimentViewModel::absorptionTypeChanged);
+    update(instrument_file_, QString::fromStdString(experiment_.instrument_file_name), &ExperimentViewModel::instrumentFileChanged);
+    update(instrument_lock_, QString(experiment_.instrument_file_locked == "yes" ? "locked" : "unlocked"),
+           &ExperimentViewModel::instrumentFileChanged);
+    update(resolution_table_, experiment_.peak.resolution_kind == "table", &ExperimentViewModel::instrumentFileChanged);
+    {
+        // The table's columns: the position, then each the file gives a value in some row.
+        using Column = edi::detail::Written<double> edi::PeakTableRow::*;
+        const bool tof = experiment_.effective_beam_mode() == edi::BeamModeEnum::TIME_OF_FLIGHT;
+        const std::vector<std::pair<const char*, Column>> all{
+            {tof ? "peak_table.d_spacing" : "peak_table.two_theta", tof ? &edi::PeakTableRow::d_spacing : &edi::PeakTableRow::two_theta},
+            {"peak_table.broad_gauss_fwhm", &edi::PeakTableRow::broad_gauss_fwhm},
+            {"peak_table.broad_gauss_variance", &edi::PeakTableRow::broad_gauss_variance},
+            {"peak_table.broad_lorentz_fwhm", &edi::PeakTableRow::broad_lorentz_fwhm},
+            {"peak_table.rise_alpha", &edi::PeakTableRow::rise_alpha},
+            {"peak_table.decay_beta", &edi::PeakTableRow::decay_beta},
+            {"peak_table.centre_shift", &edi::PeakTableRow::centre_shift}};
+        QStringList columns;
+        for (std::size_t i = 0; i < all.size(); ++i) {
+            const bool given = i == 0 || std::any_of(experiment_.peak_table.begin(), experiment_.peak_table.end(),
+                                                     [&](const auto& row) { return ((*row).*all[i].second).get() != 0.0; });
+            if (given) columns.append(QString::fromLatin1(all[i].first));
+        }
+        QVariantList rows;
+        for (const auto& row : experiment_.peak_table) {
+            QVariantMap values;
+            for (const auto& [item, member] : all) values.insert(QString::fromLatin1(item), ((*row).*member).get());
+            rows.append(values);
+        }
+        update(peak_table_columns_, columns, &ExperimentViewModel::instrumentFileChanged);
+        update(peak_table_rows_, rows, &ExperimentViewModel::instrumentFileChanged);
+    }
+    update(holds_instrument_,
+           experiment_.experiment_type.effective_sample_form() == edi::SampleFormEnum::POWDER &&
+               experiment_.experiment_type.effective_scattering_type() == edi::ScatteringTypeEnum::BRAGG,
+           &ExperimentViewModel::instrumentFileChanged);
     update(extinction_type_, QString::fromStdString(experiment_.extinction.type.value_or("none")),
            &ExperimentViewModel::extinctionTypeChanged);
     update(mosaic_distribution_, QString::fromStdString(experiment_.extinction.mosaic_distribution.value_or("")),
@@ -1100,6 +1139,83 @@ void ExperimentViewModel::markPatternStale() {
         pattern_source_.current = false;
         emit patternWentStale();  // the series are the same: the chart changes its `current` and nothing else
     }
+}
+
+void ExperimentViewModel::setInstrumentLock(const QString& token) {
+    if (token == instrument_lock_) return;
+    const QPointer<ExperimentViewModel> self(this);
+    const QString refusal = editor_.apply(edi::Edit::instrument_lock(experiment_, token == "locked"), true);
+    if (self) setLastError(refusal);
+}
+
+namespace {
+QString suffix_globs(const edi::InstrumentFormat& format) {
+    QStringList globs;
+    for (const std::string& suffix : format.suffixes) globs.append(QStringLiteral("*") + QString::fromStdString(suffix));
+    return globs.join(QLatin1Char(' '));
+}
+}  // namespace
+
+QStringList ExperimentViewModel::instrumentFileFilters() {
+    QStringList filters;
+    QStringList every;
+    for (const edi::InstrumentFormat& format : edi::instrument_formats()) {
+        filters.append(QString::fromStdString(format.program) + QStringLiteral(" (") + suffix_globs(format) + QLatin1Char(')'));
+        every.append(suffix_globs(format));
+    }
+    filters.prepend(tr("Instrument files (%1)").arg(every.join(QLatin1Char(' '))));
+    return filters;
+}
+
+QStringList ExperimentViewModel::instrumentExportFilters() {
+    QStringList filters;
+    for (const edi::InstrumentFormat& format : edi::instrument_formats()) {
+        if (format.write) {
+            filters.append(QString::fromStdString(format.program) + QStringLiteral(" (") + suffix_globs(format) + QLatin1Char(')'));
+        }
+    }
+    return filters;
+}
+
+QStringList ExperimentViewModel::instrumentFileBanks(const QString& path) {
+    QStringList banks;
+    try {
+        for (const edi::InstrumentBank& bank : edi::read_instrument_file(path.toStdString()).banks) {
+            banks.append(QString::fromStdString(bank.name));
+        }
+    } catch (const std::exception& error) {
+        setLastError(QString::fromStdString(error.what()));
+        return {};
+    }
+    setLastError({});
+    return banks;
+}
+
+bool ExperimentViewModel::loadInstrumentFile(const QString& path, const QString& bank) {
+    std::shared_ptr<const edi::InstrumentFile> file;
+    try {
+        file = std::make_shared<const edi::InstrumentFile>(edi::read_instrument_file(path.toStdString()));
+    } catch (const std::exception& error) {
+        setLastError(QString::fromStdString(error.what()));
+        return false;
+    }
+    const QPointer<ExperimentViewModel> self(this);
+    const QString refusal = editor_.apply(edi::Edit::instrument_file(experiment_, file, bank.toStdString()), true);
+    if (self) setLastError(refusal);
+    return refusal.isEmpty();
+}
+
+bool ExperimentViewModel::exportInstrument(const QString& path) {
+    try {
+        const std::optional<edi::InstrumentFormat> format = edi::instrument_format_for(path.toStdString());
+        if (!format || !format->write) throw edi::IoError(path.toStdString() + " is not an instrument file edi writes");
+        edi::write_instrument_file(experiment_, path.toStdString(), format->key);
+    } catch (const std::exception& error) {
+        setLastError(QString::fromStdString(error.what()));
+        return false;
+    }
+    setLastError({});
+    return true;
 }
 
 void ExperimentViewModel::setCanLoadData(bool can_load_data) {

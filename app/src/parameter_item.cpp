@@ -316,6 +316,13 @@ void ParameterItem::setEstimated(bool estimated) {
     }
 }
 
+void ParameterItem::setInstrumentLocked(bool locked) {
+    if (instrument_locked_ != locked) {
+        instrument_locked_ = locked;
+        emit instrumentLockedChanged();
+    }
+}
+
 void ParameterItem::setPlaceholder(bool placeholder) {
     if (placeholder_ != placeholder) {
         placeholder_ = placeholder;

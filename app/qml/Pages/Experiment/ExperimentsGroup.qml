@@ -16,7 +16,9 @@ import edi.app
 // the table the selected experiment's type (ExperimentTypeGroup), then Create experiment (a new experiment without
 // data, a simulation) and Load experiment (`.edi` block files, several at once, each with its type, data and
 // parameters). Each row's Data file cell loads its measured data: Load data… ▾ while it has none, the file's name and
-// ⋯ to replace it once it has (the owner, 2026-11-16). A series of joint fits lists a row per run, "5 banks" in its
+// a selector, "d20.edi ▾", to replace it once it has (the owner, 2026-11-16, 2026-12-04). Before it, the Instrument file
+// cell takes the instrument resolution from another program's file (edi ADR-0129): Load instrument… ▾ while there is
+// none, then the file's name as the same kind of selector, its menu also exporting the instrument. A series of joint fits lists a row per run, "5 banks" in its
 // Data file cell; its banks are chosen with the Bank selector in the main view. Start marks the experiment a scan starts from. Create, Load and Load data are each one undoable step.
 SideBarGroup {
     id: group
@@ -114,7 +116,7 @@ SideBarGroup {
             }
             // The row's room beside the columns of one width: what the name, the data file and the scan values share.
             readonly property real sharedRoom: {
-                const own = [numberColumnWidth, group.scan && !group.series ? group.startColumnWidth : 0, AppSizes.tableControlWidth, group.fitColumnWidth, group.scan ? 0 : controlColumnWidth].filter(column => column > 0);
+                const own = [numberColumnWidth, group.scan && !group.series ? group.startColumnWidth : 0, AppSizes.tableControlWidth, group.fitColumnWidth, instrumentColumnWidth, group.scan ? 0 : controlColumnWidth].filter(column => column > 0);
                 const columns = own.length + 2 + (group.scanColumns.length > 0 ? 1 : 0);
                 return width - 2 * rowPadding - own.reduce((sum, column) => sum + column, 0) - (columns - 1) * EaStyle.Sizes.tableColumnSpacing;
             }
@@ -138,6 +140,22 @@ SideBarGroup {
                 return Math.ceil(widest) + 2 * AppSizes.tableCellMargin;
             }
             readonly property real nameLeast: widestText("name", qsTr("Datablock"), true)
+            // The Instrument file column (none in a scan): its title, Load instrument… with its caret, or a file's name cut
+            // as the data files' are, with its caret.
+            readonly property real instrumentColumnWidth: {
+                if (group.scan)
+                    return 0;
+                let widest = modelRevision >= 0 ? advance(qsTr("Instrument file")) : 0;
+                for (let row = 0; row < Math.min(count, measuredAtOnce); ++row) {
+                    const experiment = group.project ? group.project.experiments.item(row, "experiment") as ExperimentViewModel : null;
+                    if (experiment === null || !experiment.holdsInstrument)
+                        continue;
+                    const text = experiment.instrumentFile;
+                    const shown = text === "" ? advance(qsTr("Load instrument…")) + EaStyle.Sizes.fontPixelSize * 1.2 : Math.min(advance(text), advance(text.slice(0, 6) + "…" + text.slice(-6))) + EaStyle.Sizes.fontPixelSize * 0.5 + EaStyle.Sizes.smallIconPixelSize;
+                    widest = Math.max(widest, shown);
+                }
+                return Math.ceil(widest) + 2 * AppSizes.tableCellMargin;
+            }
             // The data file column at its narrowest, and with every file's name whole (T5), a scan's Start word after it too.
             readonly property real fileLeast: widestText("file", qsTr("Data file"), true)
             readonly property real fileNatural: widestText("file", qsTr("Data file"), false) + (group.scan ? Math.ceil(EaStyle.Sizes.fontPixelSize * 0.5 + advance(qsTr("Start"))) : 0)
@@ -181,10 +199,10 @@ SideBarGroup {
             autoColumnPadding: 0
             // Datablock as wide as its widest name (ADR-0103 T5): a narrow row cuts the data file, never the datablock, and
             // the room goes to the data file and the scan values.
-            columns: [numberColumnWidth, group.scan && !group.series ? group.startColumnWidth : 0.001, AppSizes.tableControlWidth, group.fitColumnWidth, nameColumnWidth, group.scanColumns.length ? fileColumnWidth : -1, group.scanColumns.length ? -1 : 0.001, group.scan ? 0.001 : controlColumnWidth]
+            columns: [numberColumnWidth, group.scan && !group.series ? group.startColumnWidth : 0.001, AppSizes.tableControlWidth, group.fitColumnWidth, nameColumnWidth, group.scan ? 0.001 : instrumentColumnWidth, group.scanColumns.length ? fileColumnWidth : -1, group.scanColumns.length ? -1 : 0.001, group.scan ? 0.001 : controlColumnWidth]
             // No column is measured from its rows, so a scan's rows changing one by one never measure rows again (ADR-0103
             // rule 4); the data file's long paths elide.
-            columnTypes: ["", "", "", "", "", "", "", ""]
+            columnTypes: ["", "", "", "", "", "", "", "", ""]
 
             header: EaComponents.ListViewHeader {
                 EaComponents.ListViewLabel {
@@ -212,6 +230,13 @@ SideBarGroup {
                     elide: Text.ElideRight
                     horizontalAlignment: Text.AlignLeft
                     text: qsTr("Datablock")
+                }
+                EaComponents.ListViewLabel {
+                    readonly property real reservedWidth: table.instrumentColumnWidth
+                    visible: !group.scan
+                    elide: Text.ElideRight
+                    horizontalAlignment: Text.AlignLeft
+                    text: qsTr("Instrument file")
                 }
                 EaComponents.ListViewLabel {
                     readonly property real reservedWidth: table.fileColumnWidth
@@ -381,6 +406,53 @@ SideBarGroup {
                     onActiveFocusChanged: ApplicationInfo.finishUiEvent(12, undefined)
                     onCommitted: text => row.experiment.name = text
                 }
+                // The instrument resolution's file (edi ADR-0129): Load instrument… ▾ while there is none, its name as a
+                // selector once there is, each opening the instrument menu; nothing for an experiment without an
+                // instrument resolution (a single crystal).
+                Item {
+                    id: instrumentCell
+
+                    property int horizontalAlignment: Text.AlignLeft
+                    readonly property bool holds: !group.scan && row.experiment !== null && row.experiment.holdsInstrument
+                    visible: !group.scan
+                    height: parent ? parent.height : 0
+
+                    TableFileSelector {
+                        id: instrumentSelector
+                        objectName: `experiments.instrument.${row.index}`
+                        visible: instrumentCell.holds && row.experiment.instrumentFile !== ""
+                        x: AppSizes.tableCellMargin
+                        height: parent.height
+                        maxWidth: instrumentCell.width - 2 * AppSizes.tableCellMargin
+                        file: row.experiment ? row.experiment.instrumentFile : ""
+                        onClicked: group.openInstrumentMenu(row.experiment, instrumentSelector)
+                    }
+                    // Load instrument… ▾, as Load data… ▾ is drawn.
+                    EaElements.Button {
+                        id: loadInstrumentButton
+                        objectName: `experiments.loadInstrument.${row.index}`
+                        visible: instrumentCell.holds && row.experiment.instrumentFile === ""
+                        x: AppSizes.tableCellMargin
+                        anchors.verticalCenter: parent.verticalCenter
+                        height: parent.height * 0.85
+                        text: qsTr("Load instrument…")
+                        rightPadding: loadInstrumentCaret.width + EaStyle.Sizes.fontPixelSize * 1.25
+                        EaElements.Label {
+                            id: loadInstrumentCaret
+                            anchors.right: parent.right
+                            anchors.rightMargin: EaStyle.Sizes.fontPixelSize * 0.75
+                            anchors.verticalCenter: parent.verticalCenter
+                            readonly property var resolvedIcon: EaStyle.Fonts.icon("fa-solid:caret-down")
+                            font.family: resolvedIcon.family
+                            font.styleName: resolvedIcon.style
+                            font.pixelSize: EaStyle.Sizes.smallIconPixelSize
+                            color: loadInstrumentButton.enabled ? EaStyle.Colors.themeForeground : EaStyle.Colors.themeForegroundDisabled
+                            text: resolvedIcon.text
+                        }
+                        ToolTip.text: qsTr("Load %1's instrument resolution from another program's file: FullProf, GSAS, GSAS-II, MAUD or a CIF").arg(row.name)
+                        onClicked: group.openInstrumentMenu(row.experiment, loadInstrumentButton)
+                    }
+                }
                 // The data's file: the experiment's own `.edi`, which holds its data, or a scan dataset's file with
                 // "template" after the template's; Load data… ▾ without data, the file and ⋯ to replace it with data
                 // (the owner, 2026-11-16). A series' row: its summary.
@@ -399,7 +471,8 @@ SideBarGroup {
 
                         EaComponents.ListViewLabel {
                             objectName: `experiments.file.${row.index}`
-                            width: Math.min(implicitWidth, fileCell.width - 2 * AppSizes.tableCellMargin - (templateTag.visible ? templateTag.width + parent.spacing : 0) - (moreButton.visible ? moreButton.width + parent.spacing : 0))
+                            visible: !dataSelector.visible
+                            width: Math.min(implicitWidth, fileCell.width - 2 * AppSizes.tableCellMargin - (templateTag.visible ? templateTag.width + parent.spacing : 0))
                             height: parent.height
                             horizontalAlignment: Text.AlignLeft
                             // A long file name keeps its distinguishing end, its number and extension (the owner, 2026-11-17).
@@ -418,14 +491,15 @@ SideBarGroup {
                             color: EaStyle.Colors.themeAccent
                             text: qsTr("Start")
                         }
-                        // ⋯: replace the data with another file, folder or collection entry.
-                        EaComponents.ListViewButton {
-                            id: moreButton
+                        // The file as a selector, "d20.edi ▾": replace the data with another file, folder or collection entry.
+                        TableFileSelector {
+                            id: dataSelector
                             objectName: `experiments.dataMore.${row.index}`
                             visible: !group.scan && row.experiment !== null && row.experiment.canLoadData
-                            fontIcon: "ed:more-actions"
-                            ToolTip.text: qsTr("Replace the measured data")
-                            onClicked: group.openDataMenu(row.experiment, moreButton, true)
+                            height: parent.height
+                            maxWidth: fileCell.width - 2 * AppSizes.tableCellMargin
+                            file: row.file
+                            onClicked: group.openDataMenu(row.experiment, dataSelector, true)
                         }
                     }
                     // Load data… ▾ in an empty experiment's cell (the owner, 2026-11-16).
@@ -598,6 +672,118 @@ SideBarGroup {
                 ToolTip.text: group.scan ? qsTr("A scan project fits its one template experiment") : qsTr("Add a copy of the selected experiment, with its data")
                 onClicked: group.project.duplicateExperiment()
             }
+        }
+    }
+
+    // One instrument menu for every row (edi ADR-0129): load the resolution from a file, then export it for another program.
+    function openInstrumentMenu(experiment, anchor) {
+        instrumentMenu.target = experiment;
+        instrumentMenu.popup(anchor, 0, anchor.height);
+    }
+    EaElements.Menu {
+        id: instrumentMenu
+        objectName: "experiments.instrumentMenu"
+        property ExperimentViewModel target: null
+        readonly property bool loaded: target !== null && target.instrumentFile !== ""
+        bottomPadding: 0
+        width: dataMenu.width
+        LoadMenuHeader {
+            first: true
+            text: instrumentMenu.loaded ? qsTr("Replace instrument file") : qsTr("Instrument file")
+        }
+        LoadMenuItem {
+            objectName: "experiments.instrument.fromFile"
+            labelWidth: dataMenu.labelWidth
+            fontIcon: "ed:settings-file"
+            text: qsTr("From file…")
+            hint: ".irf .prm .instprm .par .cif"
+            toolTip: qsTr("The instrument resolution from FullProf, GSAS, GSAS-II, MAUD or a CIF with an instrument block, locked")
+            onTriggered: {
+                instrumentDialog.experiment = instrumentMenu.target;
+                instrumentDialog.open();
+            }
+        }
+        LoadMenuHeader {
+            visible: instrumentMenu.loaded
+            height: visible ? implicitHeight : 0
+            text: qsTr("Export instrument")
+        }
+        LoadMenuItem {
+            objectName: "experiments.instrument.export"
+            visible: instrumentMenu.loaded
+            height: visible ? implicitHeight : 0
+            labelWidth: dataMenu.labelWidth
+            fontIcon: "ed:save"
+            text: qsTr("Export instrument as…")
+            hint: ".irf .instprm"
+            toolTip: qsTr("Write the instrument resolution as a FullProf or GSAS-II file")
+            onTriggered: {
+                exportInstrumentDialog.experiment = instrumentMenu.target;
+                exportInstrumentDialog.open();
+            }
+        }
+    }
+    // A file of several banks asks which (a multi-bank FullProf or GSAS-II file): one bank goes to one experiment.
+    EaElements.Menu {
+        id: bankMenu
+        objectName: "experiments.instrumentBankMenu"
+        property ExperimentViewModel target: null
+        property string path: ""
+        property var banks: []
+        LoadMenuHeader {
+            first: true
+            text: qsTr("Bank")
+        }
+        Repeater {
+            model: bankMenu.banks
+            delegate: LoadMenuItem {
+                required property string modelData
+                required property int index
+                objectName: `experiments.instrumentBank.${index}`
+                labelWidth: dataMenu.labelWidth
+                fontIcon: "ed:settings-file"
+                text: modelData
+                onTriggered: if (!bankMenu.target.loadInstrumentFile(bankMenu.path, modelData))
+                    Session.reportRefusal(bankMenu.target.lastError)
+            }
+        }
+    }
+    FileDialog {
+        id: instrumentDialog
+        property ExperimentViewModel experiment: null
+        title: qsTr("Load an instrument resolution file")
+        nameFilters: (experiment ? experiment.instrumentFileFilters : []).concat([qsTr("All files (*)")])
+        fileMode: FileDialog.OpenFile
+        currentFolder: DialogFolders.folder("loadInstrument", "")
+        onAccepted: {
+            DialogFolders.remember("loadInstrument", selectedFile);
+            const target = experiment;
+            if (target === null)
+                return;
+            const path = ApplicationInfo.localPath(selectedFile);
+            const banks = target.instrumentFileBanks(path);
+            if (banks.length > 1) {
+                bankMenu.target = target;
+                bankMenu.path = path;
+                bankMenu.banks = banks;
+                bankMenu.popup();
+            } else if (banks.length === 0 || !target.loadInstrumentFile(path, "")) {
+                Session.reportRefusal(target.lastError);
+            }
+        }
+    }
+    FileDialog {
+        id: exportInstrumentDialog
+        property ExperimentViewModel experiment: null
+        title: qsTr("Export the instrument resolution")
+        nameFilters: experiment ? experiment.instrumentExportFilters : []
+        fileMode: FileDialog.SaveFile
+        acceptLabel: qsTr("Export")
+        currentFolder: DialogFolders.folder("loadInstrument", "")
+        onAccepted: {
+            DialogFolders.remember("loadInstrument", selectedFile);
+            if (experiment !== null && !experiment.exportInstrument(ApplicationInfo.localPath(selectedFile)))
+                Session.reportRefusal(experiment.lastError);
         }
     }
 

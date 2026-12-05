@@ -172,6 +172,22 @@ class ExperimentViewModel : public QObject {
     // scan's (the owner, 2026-10-11). `dataFile`: the plain-data file its data came from, or empty.
     Q_PROPERTY(bool canLoadData READ canLoadData NOTIFY canLoadDataChanged)
     Q_PROPERTY(QString dataFile READ dataFile CONSTANT)
+    // ADR-0129: the instrument file the resolution came from (empty without one), whether the instrument parameters are
+    // locked ("locked" or "unlocked"), and whether this experiment holds an instrument resolution at all (a powder
+    // pattern's). Lock works whatever the source: a file or the experiment's own terms.
+    Q_PROPERTY(QString instrumentFile READ instrumentFile NOTIFY instrumentFileChanged)
+    Q_PROPERTY(QString instrumentLock READ instrumentLock WRITE setInstrumentLock NOTIFY instrumentFileChanged)
+    Q_PROPERTY(edi_app::OptionListModel* instrumentLockOptions READ instrumentLockOptions CONSTANT)
+    Q_PROPERTY(bool holdsInstrument READ holdsInstrument NOTIFY instrumentFileChanged)
+    // The Load and Export dialogs' name filters, one per format of the registry (instrument_formats), the readable ones
+    // under one "Instrument files" filter first.
+    Q_PROPERTY(QStringList instrumentFileFilters READ instrumentFileFilters CONSTANT)
+    // A resolution table in place of the width laws (`_peak.resolution_kind table`): its columns' items, the position
+    // first and then those a row gives a value, and its rows, each a map of item to value. Read only: it is the file's.
+    Q_PROPERTY(bool resolutionTable READ resolutionTable NOTIFY instrumentFileChanged)
+    Q_PROPERTY(QStringList peakTableColumns READ peakTableColumns NOTIFY instrumentFileChanged)
+    Q_PROPERTY(QVariantList peakTableRows READ peakTableRows NOTIFY instrumentFileChanged)
+    Q_PROPERTY(QStringList instrumentExportFilters READ instrumentExportFilters CONSTANT)
     Q_PROPERTY(edi_app::CategoryListModel* categories READ categories CONSTANT)
     Q_PROPERTY(edi_app::ParameterListModel* instrument READ instrument CONSTANT)
     Q_PROPERTY(edi_app::ParameterListModel* peak READ peak CONSTANT)
@@ -327,6 +343,22 @@ class ExperimentViewModel : public QObject {
     bool calculationOnly() const { return calculation_only_; }
     bool canLoadData() const { return can_load_data_; }
     QString dataFile() const { return QString::fromStdString(experiment_.data_file); }
+    QString instrumentFile() const { return instrument_file_; }
+    QString instrumentLock() const { return instrument_lock_; }
+    void setInstrumentLock(const QString& token);
+    OptionListModel* instrumentLockOptions() const { return instrument_lock_options_; }
+    bool holdsInstrument() const { return holds_instrument_; }
+    static QStringList instrumentFileFilters();
+    bool resolutionTable() const { return resolution_table_; }
+    QStringList peakTableColumns() const { return peak_table_columns_; }
+    QVariantList peakTableRows() const { return peak_table_rows_; }
+    static QStringList instrumentExportFilters();
+    // The banks of an instrument file, in its order (empty names for a one-bank file); empty, with lastError, when
+    // the file cannot be read. Load takes one bank of it, locked, as one undoable step; Export writes the instrument
+    // part in the format of the path's suffix. Each answers whether it did, else lastError says why.
+    Q_INVOKABLE QStringList instrumentFileBanks(const QString& path);
+    Q_INVOKABLE bool loadInstrumentFile(const QString& path, const QString& bank);
+    Q_INVOKABLE bool exportInstrument(const QString& path);
     // Set by the project, which knows how the experiment was made.
     void setCanLoadData(bool can_load_data);
     CategoryListModel* categories() const { return categories_; }
@@ -443,6 +475,7 @@ class ExperimentViewModel : public QObject {
 
    signals:
     void calculationOnlyChanged();
+    void instrumentFileChanged();
     void nameChanged();
     void canLoadDataChanged();
     void fitOutcomeChanged();
@@ -516,6 +549,13 @@ class ExperimentViewModel : public QObject {
     std::uint64_t presented_generation_ = 0;
     ProjectEditor& editor_;
     bool can_load_data_ = false;
+    QString instrument_file_;
+    QString instrument_lock_;
+    bool holds_instrument_ = false;
+    bool resolution_table_ = false;
+    QStringList peak_table_columns_;
+    QVariantList peak_table_rows_;
+    OptionListModel* instrument_lock_options_ = nullptr;
     ParameterRegistry& registry_;
     QString name_, peak_type_, absorption_type_, background_type_, linked_structure_id_, last_error_, fit_outcome_;
     double background_origin_ = qQNaN(), background_x_min_ = qQNaN(), background_x_max_ = qQNaN();

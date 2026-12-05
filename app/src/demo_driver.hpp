@@ -62,6 +62,8 @@ class DemoDriver : public QObject {
     //   choose:<text>            click the open popup's entry showing <text>
     //   load-experiments:<file>  load bundled .edi files through the view-model call the file
     //                            dialog's accept makes (the dialog itself is not driven)
+    //   load-instrument:<file>[|<bank>]  load an instrument file into the selected experiment through the call the
+    //                            Instrument file dialog's accept makes (a path under the CLI projects, or absolute)
     //   preference:<name>=<value>   one of edi's Preferences, as its dialog sets it (a string value)
     //   theme:<light|dark|system>   the Preferences theme (the base's Colors.theme)
     //   platform:<light|dark>       the platform appearance "system" follows (AppState's seam; a

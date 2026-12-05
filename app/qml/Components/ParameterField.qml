@@ -45,6 +45,8 @@ EaElements.ParamTextField {
     color: warned ? EaStyle.Colors.red : item && item.fitGroup === 3 ? AppColors.constrained : item && item.shared ? AppColors.shared : !enabled || readOnly ? EaStyle.Colors.themeForegroundMinor : item && item.free && canFit ? EaStyle.Colors.green : EaStyle.Colors.themeForeground
 
     enabled: refinable
+    // An item of a locked instrument is shown and fixed, not typed into, until the instrument is unlocked (ADR-0129).
+    readOnly: !refinable || item !== null && item.instrumentLocked
     // The value and its uncertainty as the project file and the Text tab spell them (edi ADR-0051); a parameter the
     // dictionary does not know by the app's rule for numbers (NumberText).
     readonly property bool written: item !== null && item.fileValue !== ""
@@ -98,7 +100,8 @@ EaElements.ParamTextField {
     warned: warningText !== ""
     // The popup opens under the field, where the tooltips would cover it.
     readonly property bool popupOpen: (popupCell.item as EaComponents.ListViewParameter)?.contextMenu?.visible ?? false
-    ToolTip.text: popupOpen ? "" : hint !== "" ? hint : item !== null ? item.toolTip : ""
+    // A locked instrument item says which file or lock holds it (ADR-0129).
+    ToolTip.text: popupOpen ? "" : hint !== "" ? hint : item !== null ? (item.instrumentLocked && item.fitReason !== "" ? item.fitReason : item.toolTip) : ""
     fullText: valueText
     shortened: !popupOpen && !activeFocus && (shownValue !== valueText || contentWidth > room)
     WarningToolTip {
