@@ -5689,6 +5689,10 @@ class Project : public detail::ProjectAnchor {
     // configuration reads its data there (scan_runtime_config) while `_sequential_fit.data_dir` keeps the saved
     // folder. Empty until the scan's data has been prepared. Never persisted.
     std::string linked_scan_folder;
+    // ADR-0130: the verified file in the data cache that an HDF5 series linked from the collection or a web address
+    // reads, set once its file is fetched and checked against the link's digest. Empty for a local series and until
+    // the file is here. Never persisted.
+    std::string linked_series_file;
     // The .zip a project opened from an archive works for (edi ADR-0052): Python's `save()` writes `path` (the
     // unpacked folder) and then rewrites this archive from it; empty for a project in a folder. Never persisted.
     std::string archive;
@@ -6444,8 +6448,9 @@ struct ProjectStateCategory {
     using Owner = Project;
     static constexpr const char* name = "project";
     static constexpr auto columns =
-        std::tuple{&Project::path, &Project::scan_data_root, &Project::linked_scan_folder, &Project::archive};
-    static constexpr std::array items{"", "", "", ""};
+        std::tuple{&Project::path, &Project::scan_data_root, &Project::linked_scan_folder,
+                   &Project::linked_series_file, &Project::archive};
+    static constexpr std::array items{"", "", "", "", ""};
 };
 static_assert(detail::one_entry_per_column(ProjectStateCategory::columns, ProjectStateCategory::items));
 

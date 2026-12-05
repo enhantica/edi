@@ -248,10 +248,11 @@ bool digest_matches(const edi::ExperimentBase& experiment, const QByteArray& byt
                QByteArray::fromStdString(experiment.data_digest).toLower();
 }
 
-// The source a linked experiment downloads its one file from: its collection entry, else its web address (ADR-0130).
-// Empty for an experiment that downloads nothing that way: no such link, a linked scan's template or an HDF5 series.
+// The source a linked experiment downloads its one file from: its collection entry, else its web address (ADR-0130),
+// an HDF5 series' whole file included. Empty for an experiment that downloads nothing that way: no such link, or a
+// linked scan's template.
 std::string download_source(const edi::ExperimentBase& experiment) {
-    if ((experiment.data_file_count && *experiment.data_file_count > 1) || !experiment.data_member.empty()) return {};
+    if (experiment.data_file_count && *experiment.data_file_count > 1) return {};
     return experiment.collection_id.empty() ? experiment.data_url : experiment.collection_id;
 }
 
@@ -298,19 +299,20 @@ bool fill_from_file(edi::BraggPdExperiment& experiment, const QString& file) {
 }
 
 // A collection or web-address file the app fetched before is used from its cache when the project opens (edi
-// ADR-0069, ADR-0130). A linked scan's template and an HDF5 series read their data through their own routes.
+// ADR-0069, ADR-0130). A linked scan's template reads its data through its own route; a linked HDF5 series' file is
+// kept as the series' file, whose template point is read once the project is whole.
 void fill_from_cache(edi::Project& project) {
     for (const auto& experiment : project.experiments) {
         if ((experiment->collection_id.empty() && experiment->data_url.empty()) || edi::holds_measured_data(*experiment))
             continue;
-        if ((experiment->data_file_count && *experiment->data_file_count > 1) || !experiment->data_member.empty())
-            continue;
+        if (experiment->data_file_count && *experiment->data_file_count > 1) continue;
         if (!edi::online::is_digest(experiment->data_digest)) continue;
         try {
             const std::string name = cached_name(*experiment);
             auto cached = edi::online::cached_file(experiment->data_digest, name, experiment->data_digest);
             if (!cached) cached = edi::online::adopt_legacy(experiment->data_digest, name);
-            if (cached) fill_from_file(*experiment, QString::fromStdString(*cached));
+            if (cached && !experiment->data_member.empty()) project.linked_series_file = *cached;
+            else if (cached) fill_from_file(*experiment, QString::fromStdString(*cached));
         } catch (const std::exception&) {
         }
     }
@@ -2519,7 +2521,15 @@ QString ProjectViewModel::collectionCacheFile(const edi::ExperimentBase& experim
 
 bool ProjectViewModel::fillCollectionData(std::size_t index, const QString& file) {
     if (index >= project_->experiments.size()) return false;
-    return fill_from_file(*project_->experiments[index], file);
+    if (project_->experiments[index]->data_member.empty()) return fill_from_file(*project_->experiments[index], file);
+    // An HDF5 series: the file is the series', and its template takes the template point.
+    project_->linked_series_file = file.toStdString();
+    try {
+        edi::prepare_hdf5_series(*project_);
+    } catch (const std::exception&) {
+        return false;
+    }
+    return edi::holds_measured_data(*project_->experiments[index]);
 }
 
 void ProjectViewModel::publishFilledData() {
@@ -3220,7 +3230,7 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
     // One NeXus file holding a series of patterns (a 2-D signal): one experiment whose scan reads the file's rows in
     // place, linked by its path and the dataset (ADR-0130). Its template is the first point.
     const std::optional<edi::nexus::Layout> series = [&]() -> std::optional<edi::nexus::Layout> {
-        if (files.size() != 1 || !origins.isEmpty() || !edi::nexus::has_hdf5_extension(files.front().toLocalFile().toStdString()))
+        if (files.size() != 1 || origins.size() > 1 || !edi::nexus::has_hdf5_extension(files.front().toLocalFile().toStdString()))
             return std::nullopt;
         try {
             edi::nexus::Layout layout = edi::nexus::layout(files.front().toLocalFile().toStdString());
@@ -3249,7 +3259,23 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
             attempt.reading(files.front().toLocalFile());
             auto read = readDataFile(source, path, path, false);  // the first point
             attempt.read();
-            read.experiment.data_path = declared_folder(project.path, files.front().toLocalFile()).toStdString();
+            if (origins.isEmpty()) {
+                read.experiment.data_path = declared_folder(project.path, files.front().toLocalFile()).toStdString();
+            } else {
+                // From the collection or a web address: linked by its entry or address and digest, read from its
+                // verified copy in the data cache.
+                if (const QString refusal = link_downloaded(read.experiment, origins.front(), path); !refusal.isEmpty())
+                    return refuse(refusal);
+                const std::string digest = read.experiment.data_digest;
+                const std::string name = cached_name(read.experiment);
+                std::optional<std::string> cached = edi::online::cached_file(digest, name, digest);
+                if (!cached) {
+                    const std::string staged = edi::online::staging_file(digest, name);
+                    std::filesystem::copy_file(path, staged, std::filesystem::copy_options::overwrite_existing);
+                    cached = edi::online::publish_staged(digest, name, digest, staged);
+                }
+                next.linked_series_file = *cached;
+            }
             read.experiment.data_member = series->signal;
             std::vector<edi::ItemVec<edi::BraggPdExperiment>::Ptr> kept{std::make_shared<edi::BraggPdExperiment>(std::move(read.experiment))};
             next.experiments.assign(std::move(kept));

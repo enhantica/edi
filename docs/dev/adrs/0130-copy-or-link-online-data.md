@@ -11,8 +11,10 @@
   of such an entry is never linked alone), and the core reads one powder pattern from a NeXus file (the generic
   part: entry, `NXdata`, `signal`, `axes`, errors, units, bin edges) with every libhdf5 call on one worker thread,
   and a local NeXus series (`path` + `member`, a 2-D signal) loads as one experiment whose scan reads the rows in place
-  through crysta's `ScanPoints` on the project, keyed by zero-padded index; web-address scans, linked NeXus series,
-  the facility layouts, piecewise reads and `.h5` saving follow
+  through crysta's `ScanPoints` on the project, keyed by zero-padded index; a series linked from the collection or a web address is read from its whole file,
+  fetched once into the data cache and checked against `digest` (`Project::linked_series_file`, never saved), as every link
+  without `blocks_digest` is read; web-address scans, the facility layouts, piecewise
+  block reads and `.h5` saving follow
 - **Priority:** High
 - **Forward constraint (binding on new features):** data a project reads from the web is linked by one source and one
   content identity on `_data_source`, and no byte of it reaches a reader, a fit or a save before it passes its check

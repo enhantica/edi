@@ -366,12 +366,14 @@ const BraggPdExperiment* hdf5_series_experiment(const Project& project);
 
 /// An HDF5 series' points for crysta's scan driver: one key per row of the member
 /// dataset, zero-padded to the width of the last index, each read through the HDF5 worker when the fit takes it.
-/// Throws std::invalid_argument when the file is missing, does not hold the member as a series on the experiment's
-/// axis, or is linked from the collection or a web address, which edi does not read yet.
+/// A series linked from the collection or a web address reads `Project::linked_series_file`, its verified copy in the
+/// data cache. Throws std::invalid_argument when the file is missing or not yet downloaded, or does not hold the
+/// member as a series on the experiment's axis.
 std::shared_ptr<const crysta::ScanPoints> hdf5_series_points(const Project& project);
 
 /// Makes an opened HDF5 series' template hold its template point (the saved key, else the first point), once the
-/// project is whole; nothing for a project without a series or a template that holds data. Throws as
+/// project is whole; nothing for a project without a series, a template that holds data, or a linked series whose file
+/// has not been downloaded yet. Throws as
 /// hdf5_series_points does, or naming a key that is not one of the points.
 void prepare_hdf5_series(Project& project);
 

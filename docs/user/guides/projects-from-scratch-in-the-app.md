@@ -36,7 +36,10 @@ A NeXus file whose signal has two dimensions holds a series, one pattern per row
 with **Keep linked** makes it the experiment's scan: the experiment links the file and the signal
 dataset (`_data_source.path` and `_data_source.member`), its points are the rows, keyed `0`, `1`, …
 (zero-padded to the same width, `00000` to `43801` for 43 802 rows), and the first point is the
-template. The scan reads only the rows it shows or fits, and nothing is copied. Copying a series
+template. The scan reads only the rows it shows or fits, and nothing is copied. A series loaded from
+the data collection or a web address links its entry or address and the file's checksum instead
+of a path: edi downloads the whole file once into its data cache, checks it, and reads the points
+from there, also when the project is opened again offline. Copying a series
 into the project is not offered yet, and its scan has no extract rules: there are no data files
 for them to read.
 

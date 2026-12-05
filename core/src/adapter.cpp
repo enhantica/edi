@@ -3445,12 +3445,17 @@ struct SeriesFile {
 SeriesFile series_file(const Project& project) {
     const BraggPdExperiment* series = hdf5_series_experiment(project);
     if (series == nullptr) throw std::invalid_argument("the project reads no HDF5 series");
-    if (series->data_path.empty())
-        throw std::invalid_argument("experiment '" + series->name + "' links an HDF5 series from " +
-                                    (series->collection_id.empty() ? "a web address" : "the data collection") +
-                                    ", which edi does not read yet");
     SeriesFile found;
-    found.path = linked_data_file(project.path.empty() ? project.scan_data_root : project.path, series->data_path);
+    if (series->data_path.empty()) {
+        // Linked from the collection or a web address: the whole file, fetched and checked against the link's digest.
+        if (project.linked_series_file.empty())
+            throw std::invalid_argument("the series of experiment '" + series->name + "' from " +
+                                        (series->collection_id.empty() ? series->data_url : series->collection_id) +
+                                        " has not been downloaded");
+        found.path = project.linked_series_file;
+    } else {
+        found.path = linked_data_file(project.path.empty() ? project.scan_data_root : project.path, series->data_path);
+    }
     if (!std::filesystem::is_regular_file(found.path))
         throw std::invalid_argument("experiment '" + series->name + "' reads its series from " + found.path +
                                     ", which is not there");
@@ -3485,6 +3490,8 @@ void prepare_hdf5_series(Project& project) {
     for (auto& experiment : project.experiments)
         if (!experiment->data_member.empty()) series = experiment.get();
     if (series == nullptr || holds_measured_data(*series)) return;
+    // A linked series whose file is not here yet waits for its download; using it says so.
+    if (series->data_path.empty() && project.linked_series_file.empty()) return;
     const SeriesFile source = series_file(project);
     std::string chosen = project.sequential_fit.template_file;
     if (chosen.empty()) chosen = nexus::point_key(0, source.layout.points());

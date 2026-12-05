@@ -27,9 +27,11 @@ void fill_linked_data(Project& project, const std::vector<std::string>& sources,
     for (auto& held : project.experiments) {
         BraggPdExperiment& experiment = *held;
         if (holds_measured_data(experiment)) continue;
-        // A linked scan's template reads its data from the scan's prepared files (prepare_scan); an HDF5 series
-        // reads its points through the HDF5 reader.
-        if ((experiment.data_file_count && *experiment.data_file_count > 1) || !experiment.data_member.empty())
+        // A linked scan's template reads its data from the scan's prepared files (prepare_scan). A linked HDF5 series
+        // fetches its whole file like a single linked file, checked against the digest; the HDF5 reader then reads
+        // its points from there.
+        if (experiment.data_file_count && *experiment.data_file_count > 1) continue;
+        if (!experiment.data_member.empty() && experiment.collection_id.empty() && experiment.data_url.empty())
             continue;
         if (!experiment.data_url.empty()) {
             if (!is_digest(experiment.data_digest))
@@ -58,7 +60,8 @@ void fill_linked_data(Project& project, const std::vector<std::string>& sources,
                                                 experiment.data_url + " has changed since the project linked it");
                 path = publish_file(experiment.data_digest, name, experiment.data_digest, reply.bytes);
             }
-            read_linked_file(experiment, *path);
+            if (!experiment.data_member.empty()) project.linked_series_file = *path;
+        read_linked_file(experiment, *path);
             continue;
         }
         if (experiment.collection_id.empty()) continue;
@@ -93,6 +96,7 @@ void fill_linked_data(Project& project, const std::vector<std::string>& sources,
             }
             path = publish_file(experiment.data_digest, file_name(file), experiment.data_digest, bytes);
         }
+        if (!experiment.data_member.empty()) project.linked_series_file = *path;
         read_linked_file(experiment, *path);
     }
     if (!unreachable.empty()) throw Unreachable("linked data not available offline: " + unreachable);

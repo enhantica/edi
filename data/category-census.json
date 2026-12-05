@@ -2695,6 +2695,11 @@
           "items": []
         },
         {
+          "member": "Project::linked_series_file",
+          "type": "std::string",
+          "items": []
+        },
+        {
           "member": "Project::archive",
           "type": "std::string",
           "items": []
@@ -6725,6 +6730,11 @@
     },
     {
       "member": "Project::linked_scan_folder",
+      "type": "std::string",
+      "category": "project"
+    },
+    {
+      "member": "Project::linked_series_file",
       "type": "std::string",
       "category": "project"
     },
