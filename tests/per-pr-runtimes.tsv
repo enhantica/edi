@@ -10,10 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-05T23:00:52Z
+# measured_utc = 2026-12-05T23:09:17Z
 #
-# Recorded from: core-split.log adds the complete shape-freedom matrix
-# Collected tests: 276369; with a reported duration: 95068
+# Recorded from: app-final-post.log adds the Qt shape-freedom matrix
+# Collected tests: 276417; with a reported duration: 95112
 # Module-scoped fixture costs recorded: 243
 #
 # Breaches are decided PER TIER against the table
@@ -29,12 +29,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 276369
+# inventory_python = 276417
 # inventory_cpp = 17
-# inventory_measured = 197250
-# inventory_unmeasured = 79136
+# inventory_measured = 197294
+# inventory_unmeasured = 79140
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 94461
+# inventory_pr_python = 94509
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -194523,6 +194523,54 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_xray_doublet.py::test_no
 UNMEASURED:failed-in-this-run	tests/integration/py/test_xray_doublet.py::test_second_wavelength_has_its_own_bragg_position_and_lorentz_factor
 UNMEASURED:failed-in-this-run	tests/integration/py/test_xray_doublet.py::test_zero_ratio_is_bitwise_single_wavelength_boundary
 UNMEASURED:failed-in-this-run	tests/integration/py/test_xray_page_inventory.py::test_xray_page_filename_delta_preserves_prior_pages_and_adds_exactly_three
+0.680	tests/system/app/test_app_crystallite_shape_freedom.py::test_app_shape_edit_uses_only_independent_fixed_fields[cubic-m3-cylinder]
+1.240	tests/system/app/test_app_crystallite_shape_freedom.py::test_app_shape_edit_uses_only_independent_fixed_fields[cubic-m3-ellipsoid]
+1.300	tests/system/app/test_app_crystallite_shape_freedom.py::test_app_shape_edit_uses_only_independent_fixed_fields[cubic-m3-prism]
+0.860	tests/system/app/test_app_crystallite_shape_freedom.py::test_app_shape_edit_uses_only_independent_fixed_fields[cubic-m3m-cylinder]
+1.260	tests/system/app/test_app_crystallite_shape_freedom.py::test_app_shape_edit_uses_only_independent_fixed_fields[cubic-m3m-ellipsoid]
+1.010	tests/system/app/test_app_crystallite_shape_freedom.py::test_app_shape_edit_uses_only_independent_fixed_fields[cubic-m3m-prism]
+1.210	tests/system/app/test_app_crystallite_shape_freedom.py::test_app_shape_edit_uses_only_independent_fixed_fields[hexagonal-6m-cylinder]
+1.260	tests/system/app/test_app_crystallite_shape_freedom.py::test_app_shape_edit_uses_only_independent_fixed_fields[hexagonal-6m-ellipsoid]
+1.360	tests/system/app/test_app_crystallite_shape_freedom.py::test_app_shape_edit_uses_only_independent_fixed_fields[hexagonal-6m-prism]
+1.120	tests/system/app/test_app_crystallite_shape_freedom.py::test_app_shape_edit_uses_only_independent_fixed_fields[hexagonal-6mmm-cylinder]
+1.030	tests/system/app/test_app_crystallite_shape_freedom.py::test_app_shape_edit_uses_only_independent_fixed_fields[hexagonal-6mmm-ellipsoid]
+1.150	tests/system/app/test_app_crystallite_shape_freedom.py::test_app_shape_edit_uses_only_independent_fixed_fields[hexagonal-6mmm-prism]
+UNMEASURED:failed-in-this-run	tests/system/app/test_app_crystallite_shape_freedom.py::test_app_shape_edit_uses_only_independent_fixed_fields[monoclinic-a-cylinder]
+1.070	tests/system/app/test_app_crystallite_shape_freedom.py::test_app_shape_edit_uses_only_independent_fixed_fields[monoclinic-a-ellipsoid]
+1.770	tests/system/app/test_app_crystallite_shape_freedom.py::test_app_shape_edit_uses_only_independent_fixed_fields[monoclinic-a-prism]
+UNMEASURED:failed-in-this-run	tests/system/app/test_app_crystallite_shape_freedom.py::test_app_shape_edit_uses_only_independent_fixed_fields[monoclinic-b-cylinder]
+1.200	tests/system/app/test_app_crystallite_shape_freedom.py::test_app_shape_edit_uses_only_independent_fixed_fields[monoclinic-b-ellipsoid]
+1.150	tests/system/app/test_app_crystallite_shape_freedom.py::test_app_shape_edit_uses_only_independent_fixed_fields[monoclinic-b-prism]
+UNMEASURED:failed-in-this-run	tests/system/app/test_app_crystallite_shape_freedom.py::test_app_shape_edit_uses_only_independent_fixed_fields[monoclinic-c-cylinder]
+1.180	tests/system/app/test_app_crystallite_shape_freedom.py::test_app_shape_edit_uses_only_independent_fixed_fields[monoclinic-c-ellipsoid]
+1.970	tests/system/app/test_app_crystallite_shape_freedom.py::test_app_shape_edit_uses_only_independent_fixed_fields[monoclinic-c-prism]
+1.130	tests/system/app/test_app_crystallite_shape_freedom.py::test_app_shape_edit_uses_only_independent_fixed_fields[orthorhombic-cylinder]
+1.060	tests/system/app/test_app_crystallite_shape_freedom.py::test_app_shape_edit_uses_only_independent_fixed_fields[orthorhombic-ellipsoid]
+1.080	tests/system/app/test_app_crystallite_shape_freedom.py::test_app_shape_edit_uses_only_independent_fixed_fields[orthorhombic-prism]
+0.980	tests/system/app/test_app_crystallite_shape_freedom.py::test_app_shape_edit_uses_only_independent_fixed_fields[tetragonal-4m-cylinder]
+0.950	tests/system/app/test_app_crystallite_shape_freedom.py::test_app_shape_edit_uses_only_independent_fixed_fields[tetragonal-4m-ellipsoid]
+0.930	tests/system/app/test_app_crystallite_shape_freedom.py::test_app_shape_edit_uses_only_independent_fixed_fields[tetragonal-4m-prism]
+1.040	tests/system/app/test_app_crystallite_shape_freedom.py::test_app_shape_edit_uses_only_independent_fixed_fields[tetragonal-4mmm-cylinder]
+1.100	tests/system/app/test_app_crystallite_shape_freedom.py::test_app_shape_edit_uses_only_independent_fixed_fields[tetragonal-4mmm-ellipsoid]
+1.320	tests/system/app/test_app_crystallite_shape_freedom.py::test_app_shape_edit_uses_only_independent_fixed_fields[tetragonal-4mmm-prism]
+UNMEASURED:failed-in-this-run	tests/system/app/test_app_crystallite_shape_freedom.py::test_app_shape_edit_uses_only_independent_fixed_fields[triclinic-cylinder]
+2.570	tests/system/app/test_app_crystallite_shape_freedom.py::test_app_shape_edit_uses_only_independent_fixed_fields[triclinic-ellipsoid]
+1.130	tests/system/app/test_app_crystallite_shape_freedom.py::test_app_shape_edit_uses_only_independent_fixed_fields[triclinic-prism]
+1.370	tests/system/app/test_app_crystallite_shape_freedom.py::test_app_shape_edit_uses_only_independent_fixed_fields[trigonal-3-cylinder]
+0.970	tests/system/app/test_app_crystallite_shape_freedom.py::test_app_shape_edit_uses_only_independent_fixed_fields[trigonal-3-ellipsoid]
+1.430	tests/system/app/test_app_crystallite_shape_freedom.py::test_app_shape_edit_uses_only_independent_fixed_fields[trigonal-3-prism]
+1.000	tests/system/app/test_app_crystallite_shape_freedom.py::test_app_shape_edit_uses_only_independent_fixed_fields[trigonal-3-r-cylinder]
+2.320	tests/system/app/test_app_crystallite_shape_freedom.py::test_app_shape_edit_uses_only_independent_fixed_fields[trigonal-3-r-ellipsoid]
+1.430	tests/system/app/test_app_crystallite_shape_freedom.py::test_app_shape_edit_uses_only_independent_fixed_fields[trigonal-3-r-prism]
+1.250	tests/system/app/test_app_crystallite_shape_freedom.py::test_app_shape_edit_uses_only_independent_fixed_fields[trigonal-31m-cylinder]
+1.070	tests/system/app/test_app_crystallite_shape_freedom.py::test_app_shape_edit_uses_only_independent_fixed_fields[trigonal-31m-ellipsoid]
+1.070	tests/system/app/test_app_crystallite_shape_freedom.py::test_app_shape_edit_uses_only_independent_fixed_fields[trigonal-31m-prism]
+1.450	tests/system/app/test_app_crystallite_shape_freedom.py::test_app_shape_edit_uses_only_independent_fixed_fields[trigonal-3m-r-cylinder]
+0.980	tests/system/app/test_app_crystallite_shape_freedom.py::test_app_shape_edit_uses_only_independent_fixed_fields[trigonal-3m-r-ellipsoid]
+1.430	tests/system/app/test_app_crystallite_shape_freedom.py::test_app_shape_edit_uses_only_independent_fixed_fields[trigonal-3m-r-prism]
+1.010	tests/system/app/test_app_crystallite_shape_freedom.py::test_app_shape_edit_uses_only_independent_fixed_fields[trigonal-3m1-cylinder]
+0.970	tests/system/app/test_app_crystallite_shape_freedom.py::test_app_shape_edit_uses_only_independent_fixed_fields[trigonal-3m1-ellipsoid]
+1.250	tests/system/app/test_app_crystallite_shape_freedom.py::test_app_shape_edit_uses_only_independent_fixed_fields[trigonal-3m1-prism]
 UNMEASURED:failed-in-this-run	tests/system/app/test_assistant_cif_attachment.py::test_assistant_reads_the_selected_cif[iso-8859-1]
 0.005	tests/system/app/test_assistant_cif_attachment.py::test_assistant_reads_the_selected_cif[utf-8]
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_assistant_cif_attachment.py::test_binary_cif_refusal_explains_why_it_is_unreadable
