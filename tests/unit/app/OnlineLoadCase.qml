@@ -335,8 +335,11 @@ TestCase {
 
     function check_from_web_opens_source_selector(data) {
         const selector = openOnline(data);
-        compare(Array.from({length: selector.count}, (_, index) => selector.textAt(index)),
-                data.sources, "From web shows the enabled sources for the page");
+        const sources = Array.from({length: selector.count}, (_, index) => selector.textAt(index));
+        compare(sources.filter(source => source === "Web address").length, 1,
+                "From web offers one custom address on each route");
+        compare(sources.filter(source => source !== "Web address"),
+                data.sources, "From web retains the enabled collection sources in order");
         compare(selector.currentText, data.sources[0], "The source selector shows the default database");
         const fields = Render.descendants(onlineDialog.contentItem).filter(
             item => item.objectName.startsWith("onlineLoad.field.") && Ui.rendered(item));
