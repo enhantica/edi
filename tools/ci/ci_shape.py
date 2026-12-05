@@ -59,6 +59,51 @@ def sdk_build(spec: dict, platform: str) -> list[str]:
     return []
 
 
+def desktop_reuse(spec: dict, platform: str) -> list[str]:
+    """Keep fetch, verification and the fresh build decision on the same path."""
+    build = 'windows-build' if platform == 'Windows' else 'apphost'
+    order = ['previous-app', 'previous-app-fetch', 'previous-app-verify', build]
+    relevant = [step for step in spec.get('steps', []) if step.get('id') in order]
+    if [step['id'] for step in relevant] != order:
+        return [f'{platform}: find, fetch and verify the earlier app before choosing its build']
+    select, download, check, producer = relevant
+    gate = "${{ !cancelled() && steps.previous-app.outputs.run-id != '' }}"
+    verify_gate = "${{ !cancelled() && steps.previous-app-fetch.outcome == 'success' }}"
+    reuse = "${{ steps.previous-app-verify.outcome == 'success' }}"
+    loader = 'windows_app_artifact.py' if platform == 'Windows' else 'app_test_artifact.py restore'
+    inputs = download.get('with') or {}
+    found = []
+    if (
+        'find_native_artifact.py --app ' not in select.get('run', '')
+        or download.get('if') != gate
+        or download.get('uses') != 'actions/download-artifact@v4'
+        or inputs.get('run-id') != '${{ steps.previous-app.outputs.run-id }}'
+        or inputs.get('name') != '${{ steps.previous-app.outputs.artifact }}'
+    ):
+        found.append(f'{platform}: fetch the exact run and artifact selected by the app finder')
+    expected = {
+        'APP_RUN': '${{ steps.previous-app.outputs.run-id }}',
+        'APP_ATTEMPT': '${{ steps.previous-app.outputs.attempt }}',
+    }
+    if (
+        check.get('if') != verify_gate
+        or loader not in check.get('run', '')
+        or expected.items() - check.get('env', {}).items()
+        or inputs.get('path') != 'build/earlier-app'
+        or '--run "$APP_RUN" --attempt "$APP_ATTEMPT"' not in check.get('run', '')
+    ):
+        found.append(f'{platform}: verify the downloaded app against the recorded attempt')
+    if (
+        not all(step.get('continue-on-error') is True for step in relevant[:3])
+        or (producer.get('env') or {}).get('REUSED') != reuse
+        or 'if [ "$REUSED" = true ]; then' not in producer.get('run', '')
+    ):
+        found.append(
+            f'{platform}: reuse only the verified attempt and keep the fresh build fallback'
+        )
+    return found
+
+
 def moc_handoff(spec: dict, static: str, moc: str) -> list[str]:
     steps = spec.get('steps') or []
     verified = [step for step in steps if 'moc_artifact.py restore' in step.get('run', '')]
@@ -113,6 +158,7 @@ def problems(workflow: dict, table: dict) -> list[str]:  # noqa: PLR0915
         job(build, f'build · {platform}', {'changes'})
         if p in {'linux', 'macos', 'windows'} and build in jobs:
             found += sdk_build(jobs[build], p)
+            found += desktop_reuse(jobs[build], platform)
         job(test, f'test · {platform}', {build}, shards)
         bounded(test)
         if test in jobs:
