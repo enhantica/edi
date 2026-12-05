@@ -44,15 +44,16 @@ std::vector<std::string> option_tokens(const char* uid) {
     return tokens;
 }
 
-// A peak field's family, its sidebar row (edi ADR-0017 §5): 0 the back-to-back exponentials, 1 the Gaussian
-// broadening with the CW profile's two shape fields (U V W, then X Y or eta0 eta1, on one row), 2 the TOF
-// Lorentzian, 3 any other.
+// A peak field's family, its sidebar row (edi ADR-0017 §5; owner 2026-12-05, six columns): 0 the back-to-back
+// exponentials, 1 the Gaussian broadening with the CW instrument Lorentzian (U V W X Y Z on one row), 2 the TOF
+// Lorentzian, 3 the pseudo-Voigt mixing and any other.
 int peak_family(const std::string& name) {
     const auto starts = [&name](const char* prefix) { return name.rfind(prefix, 0) == 0; };
     if (starts("rise_") || starts("decay_")) {
         return 0;
     }
-    if (starts("broad_gauss_") || starts("mixing_eta_") || name == "broad_lorentz_x" || name == "broad_lorentz_y") {
+    if (starts("broad_gauss_") || name == "broad_lorentz_x" || name == "broad_lorentz_y" ||
+        name == "broad_lorentz_z") {
         return 1;
     }
     if (starts("broad_lorentz_")) {
@@ -249,18 +250,12 @@ ExperimentViewModel::ExperimentViewModel(const SavedFile& saved, edi::Project& p
     for (int family = 0; family < 4; ++family) {
         peak_families_[family] = new ParameterListModel(
             [this, family] {
+                // TCH's X and Y are instrument terms (owner 2026-12-05), shown with U V W; a phase's own
+                // Lorentzian size and strain are its Isotropic models in Peak profile · Sample.
                 std::vector<edi::CategoryField> fields = category("peak").fields;
-                // TCH's X and Y are the phase's Lorentzian strain and size, which Peak profile · Sample sets as its
-                // Isotropic models; the row keeps them only while a file has set them.
-                const bool cw = experiment_.effective_beam_mode() == edi::BeamModeEnum::CONSTANT_WAVELENGTH;
                 fields.erase(std::remove_if(fields.begin(), fields.end(),
-                                            [family, cw](const edi::CategoryField& field) {
-                                                const bool unset = field.parameter->value.get() == 0. &&
-                                                                   !field.parameter->free.get();
-                                                return peak_family(field.name) != family ||
-                                                       (cw && unset &&
-                                                        (field.name == "broad_lorentz_x" ||
-                                                         field.name == "broad_lorentz_y"));
+                                            [family](const edi::CategoryField& field) {
+                                                return peak_family(field.name) != family;
                                             }),
                              fields.end());
                 return fields;
