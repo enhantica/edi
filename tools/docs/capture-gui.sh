@@ -20,12 +20,20 @@ if [[ -e "$output" && ( ! -d "$output" || -n "$(ls -A -- "$output")" ) ]]; then
 fi
 stage=$(mktemp -d /tmp/edi-docs.XXXXXX)
 trap 'rm -rf -- "$stage"' EXIT
+# A refusing walkthrough exits 1 after writing its failed manifest; that receipt is copied out too.
+set +e
 (
+    set -e
     # The project location and saved-report notice are visible in the screenshots.
     export TMPDIR="$stage"
     source tools/ci/app-platform.sh
     app_capture_platform docs-capture
     "$docs_app" --docs-capture "$stage/bundle" "$@"
 )
-mkdir -p -- "$output"
-cp -R -- "$stage/bundle/." "$output/"
+status=$?
+set -e
+if [ -d "$stage/bundle" ]; then
+    mkdir -p -- "$output"
+    cp -R -- "$stage/bundle/." "$output/"
+fi
+exit "$status"
