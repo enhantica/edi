@@ -107,3 +107,21 @@ own in a shard must not depend on another test having run first.
 | One serial job per platform | Rejected by the owner: about 1.5–2 h instead of 37 min. |
 | Parts split by file | Rejected: one crysta file holds about a third of the time, so the parts stayed unequal. |
 | Times recorded on main as an artifact | Rejected for the split: a committed file reviews like code and needs no earlier run. |
+
+## macOS capacity
+
+On pushes to dev, the Linux `changes` job compares the committed input objects in
+`tools/ci/macos-ci.json` with those of completed dev attempts. Each of the build, App
+test and static groups can reuse its own previous pass. Its marker names that run,
+attempt and head. App or static work that needs the native artifact still triggers the
+native build. Crysta's macOS native and platform checks run when the Crysta inputs
+change. The full macOS Python and sanitizer cohorts run at night and for releases.
+
+On main, the nightly and Sunday schedules each compare with their own latest green
+run's tree. They defer while dev Tests is queued or running. The schedule check runs
+on Linux before any macOS jobs start.
+
+The owner may enable `EDI_MAC_MINI_ENABLED` after assigning the Mac mini to a runner
+group that permits edi and restricts access to trusted workflows. Crysta's macOS C++ job can then use the mini for same-repository events. It builds in
+its own workspace and uses job-local caches, capped build parallelism and cleanup.
+Diagnostic and timing probes use hosted runners.
