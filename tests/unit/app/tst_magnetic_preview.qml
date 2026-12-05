@@ -65,6 +65,10 @@ TestCase {
         found[0].collapsed = false;
         Ui.scrollIntoView(found[0]);
         verify(waitForPolish(found[0]), "The opened magnetic category completes layout");
+        if (found[0].collapsible)
+            tryVerify(() => Math.abs(found[0].height - (found[0].titleArea.height + found[0].spacing +
+                        found[0].contentHeight + found[0].bottomPadding)) < 1, 2000,
+                      "The magnetic sidebar group reaches its fully expanded bounds: " + id);
         return found[0];
     }
     function test_sidebar_categories_follow_crysta_dictionary_order() {
@@ -176,10 +180,16 @@ TestCase {
         const displacement = group("atom_site_aniso");
         verify(/\(6\)/.test(displacement.title), "Atomic displacement reports all six site rows instead of zero");
     }
+    function directMomentInput(structure) {
+        const direct = structure.replace(/^_parent_space_group\..*\n/gm, "")
+            .replace(/^loop_\n_parent_propagation_vector\.id\n_parent_propagation_vector\.kxkykz\n1 0,0,0\n/m, "");
+        verify(direct !== structure, "The directly editable witness retains its signed operators without a mode basis");
+        return direct;
+    }
     function openMonoclinicMomentWitness(withUncertainty = true) {
         Session.closeProject();
         const file = "structures/cosio.edi";
-        let fixture = Probe.readFile("tests/fixtures/magnetic_pnma/moment-forms-monoclinic.edi");
+        let fixture = directMomentInput(Probe.readFile("tests/fixtures/magnetic_pnma/moment-forms-monoclinic.edi"));
         if (!withUncertainty)
             fixture = fixture.replace(/^CoWitness 9\.92820323.*$/m, "CoWitness 9.928 4.125 13.856");
         verify(fixture.length > 0 && SettingsProof.write(scratch, file, fixture),
@@ -190,16 +200,15 @@ TestCase {
                   10000, "The monoclinic witness builds its workflow pages");
         return file;
     }
-    function momentSelector() {
-        const moments = group("atom_site_moment");
+    function momentSelector(moments = group("atom_site_moment")) {
         const box = findChild(moments, "atomSiteMoments.form");
         verify(box && box.visible, "The group exposes its real moments-as selector");
         compare(Array.from({length: box.count}, (_, i) => box.textAt(i)), ["Crystal axes", "Cartesian", "Spherical"],
                 "The selector offers all three coordinate forms");
         return {box, moments};
     }
-    function momentFormView(form, requireEditable = true) {
-        const {box, moments} = momentSelector();
+    function momentFormView(form, requireEditable = false, owner = undefined) {
+        const {box, moments} = momentSelector(owner);
         const index = ["Crystal axes", "Cartesian", "Spherical"].indexOf(form);
         if (box.currentIndex !== index)
             box.activated(index);
@@ -218,13 +227,16 @@ TestCase {
         const modulus = findChild(row, crystalAxes ? "atomSiteMoment.modulus.0" : "atomSiteMoment.formModulus.0");
         const editors = (crystalAxes ? ["mx", "my", "mz"] : ["form.0", "form.1", "form.2"])
             .map(name => findChild(row, "atomSiteMoment." + name + ".0"));
-        verify(editors.every(cell => cell && cell.visible && (!requireEditable || (cell.enabled && !cell.readOnly))),
-               form + " presents all three coordinates on the general site");
+        verify(editors.every(cell => cell && cell.visible && (!requireEditable ||
+                   (cell.enabled && (crystalAxes ? cell.clickOpensMenu : cell.editable)))),
+               form + " presents all three coordinates with the requested editability: " +
+               editors.map(cell => cell ? [cell.visible, cell.enabled, cell.editable, cell.clickOpensMenu] : "missing") +
+               "; mode count " + Session.project.currentStructure.symmetryModes.modeCount);
         return {box, moments, table, headers, modulus, editors};
     }
     function readMomentToken(text) {
         const match = String(text).trim().replace(/−/g, "-")
-            .match(/^([+-]?\d+(?:\.(\d+))?)(?:\(\d+(?:\.\d+)?\))?(?:[eE]([+-]?\d+))?$/);
+            .match(/^([+-]?\d+(?:\.(\d+))?)(?:\(\d+(?:\.\d+)?\))?(?:[eE]([+-]?\d+))?°?$/);
         verify(match !== null, "The displayed moment cell has a numeric value: " + text);
         const scale = Math.pow(10, Number(match[3] || 0));
         const unit = scale * Math.pow(10, -(match[2] || "").length);
@@ -312,12 +324,41 @@ TestCase {
         const unit = Math.pow(10, Number(token[3] || 0) - (token[1] || "").length);
         return {value: Number(token[2]) * unit, unit};
     }
+    function momentPopup(cell) {
+        tryVerify(() => {
+            Ui.scrollIntoView(cell);
+            return Ui.exposed(cell);
+        }, 3000, "The moment column is exposed after the sidebar settles: " + cell.objectName);
+        return Ui.parameterPopup(test, cell);
+    }
+    function momentUncertainty(cell) {
+        const popup = momentPopup(cell);
+        const field = Ui.parameterPopupItem(test, cell, popup, "su");
+        verify(field && field.visible, "The moment popup shows its own s.u. field: " + cell.objectName);
+        const text = field.text;
+        popup.close();
+        tryCompare(popup, "visible", false, 2000, "The moment popup releases input for the next field");
+        return text;
+    }
     function matchesRoundedMomentUncertainty(text, expected) {
-        const observed = displayedMomentUncertainty(text);
+        const observed = readMomentToken(text);
         const unit = twoDigitSuUnit(expected);
         const rounded = Math.ceil(expected / unit - 1e-9) * unit;
-        return observed !== null && Math.abs(observed.unit - unit) < 1e-12 &&
-            Math.abs(observed.value - rounded) < 1e-8;
+        return Math.abs(observed.unit - unit) < 1e-12 && Math.abs(observed.value - rounded) < 1e-8;
+    }
+    function momentValueEditor(cell) {
+        const popup = momentPopup(cell);
+        const field = Ui.parameterPopupItem(test, cell, popup, "value");
+        verify(field && field.visible && !field.readOnly, "The converted component exposes an editable popup value");
+        Ui.focusParameter(test, field);
+        return {popup, field};
+    }
+    function enterMomentValue(field, value) {
+        field.selectAll();
+        for (const ch of String(value))
+            keyClick(ch === "-" ? Qt.Key_Minus : Qt.Key_0 + Number(ch));
+        compare(Number(field.text), value, "The complete requested moment is typed before Return");
+        keyClick(Qt.Key_Return);
     }
     function test_derived_moment_uncertainties_use_the_applicable_covariance_data() {
         return [{tag: "fitted", kind: "fitted"}, {tag: "fallback", kind: "fallback"}];
@@ -356,8 +397,9 @@ TestCase {
                 0), 0));
         const errors = [];
         function check(cell, expected, name) {
-            if (!matchesRoundedMomentUncertainty(cell.text, expected))
-                errors.push(name + " shows " + cell.text + ", expected s.u. " + expected.toFixed(6));
+            const uncertaintyText = momentUncertainty(cell);
+            if (!matchesRoundedMomentUncertainty(uncertaintyText, expected))
+                errors.push(name + " shows " + uncertaintyText + ", expected s.u. " + expected.toFixed(6));
             const tooltip = momentTooltip(cell);
             const reason = fitted ? /covariance/i : /uncorrelated|independent/i;
             if (!reason.test(tooltip))
@@ -394,7 +436,7 @@ TestCase {
             const {editors, modulus} = momentFormView(form, false);
             const cell = form === "Spherical" ? editors[0] : modulus;
             compare(readMomentToken(cell.text).value, 0, form + " displays the zero modulus");
-            verify(displayedMomentUncertainty(cell.text) === null &&
+            verify(/undefined|undetermined/i.test(momentUncertainty(cell)) &&
                    /undefined|undetermined/i.test(momentTooltip(cell)),
                    "ADR-0111 zero modulus has an explicitly undefined s.u. in " + form);
             if (form === "Spherical")
@@ -424,17 +466,20 @@ TestCase {
             tryCompare(Session.project, "calculating", false, 15000, "The uncertainty witness finishes calculating");
             tryVerify(() => appWindow.pagesBuilt > 0 && appWindow.pagesBuilt === appWindow.pagesWanted,
                       10000, "The actual moment controls are built");
+            const moments = group("atom_site_moment");
             for (const form of ["Crystal axes", "Cartesian", "Spherical"]) {
-                const {editors, modulus} = momentFormView(form, false);
+                const {editors, modulus} = momentFormView(form, false, moments);
                 const cell = form === "Spherical" ? editors[0] : modulus;
                 momentNear(readMomentToken(cell.text), norm, "ADR-0111 the declared moment determines its norm");
                 if (unknown)
-                    verify(displayedMomentUncertainty(cell.text) === null &&
+                    verify(/undefined|undetermined/i.test(momentUncertainty(cell)) &&
                            /undefined|undetermined/i.test(momentTooltip(cell)),
                            "ADR-0111 relevant undefined or missing covariance is visible, never zero: " + data.kind + " " + form);
-                else
-                    verify(matchesRoundedMomentUncertainty(cell.text, sigma),
-                           "ADR-0111 the full seed Jacobian gives modulus s.u. " + sigma + ": " + data.kind + " " + form + " " + cell.text);
+                else {
+                    const uncertaintyText = momentUncertainty(cell);
+                    verify(matchesRoundedMomentUncertainty(uncertaintyText, sigma),
+                           "ADR-0111 the full seed Jacobian gives modulus s.u. " + sigma + ": " + data.kind + " " + form + " " + uncertaintyText);
+                }
             }
             verify(Session.save(), "ADR-0111 each uncertainty state saves through the production app");
             Session.closeProject();
@@ -506,8 +551,9 @@ TestCase {
     function test_monoclinic_moment_form_selector_edits_and_saves_crystal_axes() {
         const structureFile = openMonoclinicMomentWitness();
         momentNear(readMomentToken("13.00(22)"), 13, "Bracketed uncertainty preserves the preceding magnitude");
+        const moments = group("atom_site_moment");
         function inspect(form, components, magnitude, uncertainties, modulusUncertainty) {
-            const {headers, modulus, editors} = momentFormView(form);
+            const {headers, modulus, editors} = momentFormView(form, true, moments);
             const crystalAxes = form === "Crystal axes";
             const spherical = form === "Spherical";
             compare(headers.filter(cell => /^\|\s*M\s*\|$/.test(String(cell.text).trim())).length,
@@ -517,9 +563,12 @@ TestCase {
                        "The Cartesian and crystal-axis magnitude cells are read-only");
                 const token = readMomentToken(modulus.text);
                 momentNear(token, magnitude, form + " reports the physical moment norm");
-                if (modulusUncertainty !== undefined)
+                if (modulusUncertainty !== undefined) {
                     verify(Math.abs(token.unit - twoDigitSuUnit(modulusUncertainty)) < 1e-12,
                            form + " displays the norm at its propagated uncertainty precision");
+                    verify(matchesRoundedMomentUncertainty(momentUncertainty(modulus), modulusUncertainty),
+                           form + " shows the independently propagated norm uncertainty in its popup");
+                }
             }
             for (let axis = 0; axis < 3; ++axis) {
                 const cell = editors[axis];
@@ -532,7 +581,7 @@ TestCase {
                 } else if (uncertainties) {
                     verify(Math.abs(token.unit - twoDigitSuUnit(uncertainties[axis])) < 1e-12,
                            form + " displays component " + axis + " at its propagated uncertainty precision");
-                    verify(matchesRoundedMomentUncertainty(cell.text, uncertainties[axis]),
+                    verify(matchesRoundedMomentUncertainty(momentUncertainty(cell), uncertainties[axis]),
                            form + " renders the independently propagated uncertainty of component " + axis);
                 }
             }
@@ -555,12 +604,10 @@ TestCase {
         const cartesian = inspect("Cartesian", [3, 4, 12], 13,
                                   [Math.hypot(0.1, 0.15), 0.2, 0.15 * root3], sphericalSu[0]);
         const y = cartesian[1];
-        Ui.scrollIntoView(y);
-        verify(Ui.exposed(y), "The Cartesian Y editor is reachable by real input");
-        mouseClick(y);
-        y.selectAll();
-        keyClick(Qt.Key_6);
-        keyClick(Qt.Key_Return);
+        const {popup, field} = momentValueEditor(y);
+        enterMomentValue(field, 6);
+        popup.close();
+        tryCompare(popup, "visible", false, 2000, "The accepted edit closes the clicked component popup");
         tryVerify(() => /^6(?:\D|$)/.test(String(y.text)), 3000, "The Cartesian Y edit commits to the moment");
         const changed = spherical(6);
         inspect("Crystal axes", [crystal[0], 6, crystal[2]], changed[0]);
@@ -569,8 +616,8 @@ TestCase {
         const saved = SettingsProof.text(scratch, structureFile);
         for (const axis of ["x", "y", "z"])
             verify(saved.includes("_atom_site_moment.crystalaxis_" + axis), "The saved moment has its crystal-axis " + axis + " column");
-        verify(!/_atom_site_moment[._](?:Cartn|spherical)_/i.test(saved),
-               "The displayed coordinate form leaves alternate moment columns out of the saved structure");
+        verify(!/_atom_site_moment[._]Cartn_/i.test(saved),
+               "Selecting a displayed moment form does not add Cartesian inputs to the saved structure");
         const momentLoop = saved.split(/^\s*loop_\s*$/m)
             .find(block => /^\s*_atom_site_moment\.label\s*$/m.test(block));
         verify(momentLoop !== undefined, "The saved structure contains the canonical moment loop");
@@ -584,12 +631,32 @@ TestCase {
                 rows.push(field.split(/\s+/));
         }
         compare(rows.length, 1, "The canonical moment loop saves one row for the edited site");
+        const written = [];
         for (const [i, axis] of ["x", "y", "z"].entries()) {
             const column = tags.indexOf("_atom_site_moment.crystalaxis_" + axis);
             verify(column >= 0, "The saved crystal-axis column identifies its numeric field");
-            momentNear(readMomentToken(rows[0][column]), [crystal[0], 6, crystal[2]][i],
-                 "The saved crystal-axis value preserves the cross-view edit");
+            const component = readMomentToken(rows[0][column]);
+            momentNear(component, [crystal[0], 6, crystal[2]][i],
+                       "The saved crystal-axis value preserves the cross-view edit");
+            written.push(component.value);
         }
+        const [a, b, c] = written;
+        const x = a - c / 2;
+        const z = c * root3 / 2;
+        const derived = [Math.hypot(x, b, z), Math.atan2(Math.hypot(x, b), z) * degrees,
+                         Math.atan2(b, x) * degrees];
+        for (const [i, component] of ["modulus", "polar", "azimuthal"].entries()) {
+            const column = tags.indexOf("_atom_site_moment.spherical_" + component);
+            verify(column >= 0, "The saved structure includes the derived spherical " + component);
+            momentNear(readMomentToken(rows[0][column]), derived[i],
+                       "The independently converted spherical output agrees with the saved crystal components");
+        }
+        inspect("Cartesian", [3, 6, 12], changed[0]);
+        verify(Session.save(), "The structure also saves while Cartesian is selected");
+        compare(SettingsProof.text(scratch, structureFile), saved,
+                "Switching the displayed form changes neither saved crystal inputs nor derived spherical results");
+        inspect("Spherical", changed, changed[0]);
+        verify(Session.save(), "The final Spherical display preference saves with the unchanged structure");
         Session.closeProject();
         verify(Session.openProject(scratch), "The saved monoclinic project reopens");
         tryCompare(momentSelector().box, "currentText", "Spherical", 3000, "The form choice persists as a project view preference");
@@ -601,25 +668,24 @@ TestCase {
                 {tag: "polar-range", form: "Spherical", axis: 1, value: 181}];
     }
     function test_converted_forbidden_direction_refuses(data) {
-        const {moments, table} = momentFormView(data.form);
-        const row = table.itemAtIndex(1);
-        const editor = findChild(row, "atomSiteMoment.form." + data.axis + ".1");
-        verify(editor && editor.visible, "The symmetry-restricted cobalt row has its converted editor");
+        Session.closeProject();
+        const file = "structures/cosio.edi";
+        const direct = directMomentInput(SettingsProof.text(scratch, file));
+        verify(SettingsProof.write(scratch, file, direct) && Session.openProject(scratch),
+               "The cobalt refusal fixture keeps its original magnetic symmetry and opens without a mode basis");
+        tryCompare(Session.project.currentStructure.symmetryModes, "modeCount", 0, 3000,
+                   "The cobalt refusal fixture reaches direct component editing");
+        tryVerify(() => appWindow.pagesBuilt > 0 && appWindow.pagesBuilt === appWindow.pagesWanted,
+                  10000, "The directly editable cobalt fixture builds its application pages");
+        const {table} = momentFormView(data.form, true);
+        const cell = findChild(table.itemAtIndex(1), "atomSiteMoment.form." + data.axis + ".1");
+        verify(cell && cell.visible, "The symmetry-restricted cobalt row has its converted component");
         verify(Session.save(), "The pre-edit model saves its exact moment state");
         const before = SettingsProof.text(scratch, "structures/cosio.edi");
-        const visibleBefore = new Set(Render.descendants(appWindow.contentItem).filter(item => item.visible && typeof item.text === "string").map(item => item.text));
-        if (editor.enabled && !editor.readOnly) {
-            Ui.scrollIntoView(editor);
-            Ui.click(test, Probe, appWindow, editor.objectName, true);
-            tryCompare(editor, "activeFocus", true, 3000, "The converted editor receives actual keyboard input");
-            editor.selectAll();
-            for (const ch of String(data.value)) keyClick(ch === "-" ? Qt.Key_Minus : Qt.Key_0 + Number(ch));
-            compare(Number(editor.text), data.value, "The complete requested value is typed before Return");
-            keyClick(Qt.Key_Return);
-            tryVerify(() => Render.descendants(moments).some(item => item.visible &&
-                   typeof item.text === "string" && !visibleBefore.has(item.text) && /symmetry|cannot|invalid|range|positive|negative|polar|modulus|angle|direction/i.test(item.text)),
-                   3000, "An impossible direction or invalid spherical value produces a visible refusal");
-        }
+        const {field} = momentValueEditor(cell);
+        enterMomentValue(field, data.value);
+        renderedRefusal(text => /symmetry|cannot|invalid|range|positive|negative|polar|modulus|angle|direction/i.test(text),
+                        "impossible direction or invalid spherical value");
         verify(Session.save(), "The refused edit still permits saving");
         compare(SettingsProof.text(scratch, "structures/cosio.edi"), before,
                 "Refusing a converted edit preserves all canonical moment values and flags");
@@ -632,10 +698,12 @@ TestCase {
         const magnitude = findChild(moments, "atomSiteMoment.modulus.0");
         verify(form && mx && my && magnitude, "The first cobalt row lays out symmetry after its magnitude");
         verify(form.readOnly, "The wider symmetry form remains read-only");
-        compare(form.horizontalAlignment, Text.AlignRight, "The symmetry form text is right-aligned");
+        compare(form.horizontalAlignment, Text.AlignLeft, "The symmetry form follows the text column alignment");
         const em = form.font.pixelSize;
-        verify(Math.abs(form.x + form.width - form.parent.width) <= 1,
-               "The final symmetry column fills the remaining row width");
+        verify(form.width >= form.implicitWidth - 1 && form.x + form.width <= form.parent.width + 1,
+               "The symmetry column fits its contents inside the row");
+        verify(form.parent.width - form.x - form.width > 1,
+               "The row retains slack after the content-sized symmetry column");
         function extent(input) {
             const first = input.positionToRectangle(0);
             const last = input.positionToRectangle(input.text.length);
@@ -653,7 +721,7 @@ TestCase {
         const table = findChild(moments, "atomSiteMoments.list");
         verify(table !== null, "The moments group exposes its rendered table");
         const headers = Render.cells(table.headerItem);
-        verify(headers.some(cell => cell.visible && String(cell.text) === "Magnetic"), "The moment choice column is headed Magnetic");
+        verify(headers.some(cell => cell.visible && String(cell.text) === "Ion"), "The moment choice column is headed Ion");
         const boxes = [];
         for (let i = 0; i < table.count; ++i) {
             const box = findChild(table.itemAtIndex(i), "atomSiteMoment.ion." + i);
@@ -662,16 +730,20 @@ TestCase {
         }
         compare(boxes.length, 6, "Every cobalt, silicon and oxygen site has its own choice");
         compare(boxes.map(box => box.currentText), ["Co2+", "Co2+", "none", "none", "none", "none"], "Nonmagnetic sites display none and the cobalt sites display their ion");
-        const left = box => box.mapToItem(moments, 0, 0).x;
+        const bounds = cell => [cell.mapToItem(moments, 0, 0).x, cell.mapToItem(moments, cell.width, 0).x];
+        const [left, right] = bounds(boxes[0].parent);
         for (const box of boxes) {
-            verify(Math.abs(left(box) - left(boxes[0])) <= 1, "Magnetic combo boxes share the same left edge");
-            verify(Math.abs(box.width - boxes[0].width) <= 1, "Magnetic combo boxes share the same right edge");
+            const [columnLeft, columnRight] = bounds(box.parent);
+            const [boxLeft, boxRight] = bounds(box);
+            verify(Math.abs(columnLeft - left) <= 1 && Math.abs(columnRight - right) <= 1,
+                   "Each Ion choice occupies the same aligned table column");
+            verify(boxLeft >= columnLeft - 1 && boxRight <= columnRight + 1,
+                   "Each rendered ion selector fits within its aligned column");
         }
         const co = boxes[0];
         const none = Array.from({length: co.count}, (_, i) => i).find(i => co.textAt(i) === "none");
         verify(none !== undefined, "A magnetic site offers none as an explicit choice");
-        co.currentIndex = none;
-        co.activated(none);
+        chooseCombo(co, none);
         tryVerify(() => {
             const box = findChild(table.itemAtIndex(0), "atomSiteMoment.ion.0");
             return box && box.currentText === "none";
@@ -680,26 +752,33 @@ TestCase {
         verify(cleared && cleared.item === null, "Choosing none removes the site's moment parameter as well as its ion");
     }
     function test_moment_colour_preferences_offer_three_schemes() {
-        const dialog = preferences.createObject(appWindow.contentItem);
-        verify(dialog !== null, "The moment colour check uses the production Preferences dialog");
-        dialog.open();
-        tryCompare(dialog, "visible", true, 1000, "Preferences opens before checking colour schemes");
-        const appearanceTab = findChild(dialog.contentItem, "preferences.tab.appearance");
-        verify(appearanceTab !== null, "Preferences provides the Appearance tab");
-        mouseClick(appearanceTab);
-        verify(waitForPolish(dialog.contentItem), "The Appearance preferences complete layout");
+        function openAppearance() {
+            Preferences.dialogTab = "appearance";
+            click("appBar.button.preferences");
+            const dialog = findChild(appWindow, "preferences");
+            tryCompare(dialog, "opened", true, 2000, "The production Preferences dialog opens on Appearance");
+            const tab = findChild(dialog.contentItem, "preferences.tab.appearance");
+            tryCompare(tab, "checked", true, 2000, "The real Appearance tab is selected");
+            return dialog;
+        }
+        const dialog = openAppearance();
         const items = Render.descendants(dialog.contentItem);
-        verify(items.some(item => item.visible && /^Moment colours:?$/.test(item.text || "")), "Appearance labels the selector Moment colours");
-        const boxes = items.filter(item => item.visible && typeof item.textAt === "function" && item.count > 0 && item.textAt(0) === "Atom");
-        compare(boxes.length, 1, "There is one moment colour selector in Preferences");
-        const box = boxes[0];
-        compare(Array.from({length: box.count}, (_, i) => box.textAt(i)), ["Atom", "Greyed atom", "Single"], "The moment colour selector offers the three approved schemes");
-        compare(box.currentText, "Greyed atom", "Greyed atom is the default in a fresh preference store");
-        box.activated(0);
-        tryCompare(box, "currentText", "Atom", 1000, "Selecting Atom updates the moment colour preference");
-        box.activated(2);
-        tryCompare(box, "currentText", "Single", 1000, "Selecting Single updates the moment colour preference");
+        verify(items.some(item => item.visible && /^Magnetic moment arrows:?$/.test(item.text || "")),
+               "Appearance labels the selector Magnetic moment arrows");
+        const box = findChild(dialog.contentItem, "preferences.momentColours");
+        verify(box && box.visible, "Appearance exposes one named magnetic moment arrow selector");
+        const labels = ["Atom colour", "Greyed atom colour", "Single grey"];
+        const schemes = ["atom", "greyed", "single"];
+        compare(Array.from({length: box.count}, (_, i) => box.textAt(i)), labels,
+                "The arrow selector offers the three approved schemes");
+        compare(box.currentText, labels[1], "Greyed atom colour is the default in a fresh preference store");
+        for (const index of [0, 1, 2]) {
+            chooseCombo(box, index);
+            tryCompare(box, "currentText", labels[index], 1000, "The arrow selector reflects the chosen label");
+            compare(Preferences.momentColours, schemes[index], "The selected scheme writes back to Preferences");
+        }
         dialog.close();
+        tryCompare(dialog, "visible", false, 2000, "Closing Preferences releases pointer input");
         click("appBar.tab.structure");
         const view = Review.find(Ui.page(appWindow), "structure.view");
         verify(view !== null, "The Single palette is available to the production structure viewer");
@@ -713,9 +792,11 @@ TestCase {
         verify(light.a > 0 && dark.a > 0, "Single supplies a visible moment colour in both palettes");
         verify(light.r === light.g && light.g === light.b && dark.r === dark.g && dark.g === dark.b, "Single retains neutral grey in both palettes");
         verify(dark.r > light.r, "Single uses a lighter grey in the dark palette");
-        box.activated(1);
-        tryCompare(box, "currentText", "Greyed atom", 1000, "The selector can restore the default scheme");
-        dialog.destroy();
+        openAppearance();
+        chooseCombo(box, 1);
+        tryCompare(Preferences, "momentColours", "greyed", 1000, "The selector restores the default scheme");
+        dialog.close();
+        tryCompare(dialog, "visible", false, 2000, "The restored Preferences dialog closes");
     }
     function test_form_factor_group_edits_and_fits_its_ion_coefficients() {
         Session.closeProject();
@@ -854,10 +935,12 @@ TestCase {
         verify(atom && atom.visible && moment && moment.visible, "Appearance exposes both scale controls");
         compare([atom.parameter.shortPrettyName, moment.parameter.shortPrettyName], ["Atom scale", "Moment scale"],
                 "The settings retain the Atom scale and Moment scale labels");
-        const magnetic = group("space_group_magn");
-        const selectors = Render.descendants(magnetic).filter(item => typeof item.textAt === "function" && item.editable === true);
-        compare(selectors.length, 1, "The magnetic name fields share one searchable selector");
-        Session.project.structureViewOptions.momentScale = 1.125;
+        clickSidebarControl(moment.objectName);
+        verify(SettingsProof.type(moment, "1.125") && SettingsProof.key(moment, Qt.Key_Return),
+               "Actual keyboard input commits the moment scale in Structure Appearance");
+        tryCompare(Session.project.structureViewOptions, "momentScale", 1.125, 2000,
+                   "The rendered moment scale field writes back to its project owner");
+        bnsSelectors();
         verify(Session.save(), "The selected appearance scale saves through the real project");
         Session.closeProject();
         verify(Session.openProject(scratch), "The saved magnetic appearance reopens");
@@ -888,6 +971,31 @@ TestCase {
                               [camera.horizontalMagnification, camera.verticalMagnification]] : []
             ];
         }
+        const toolbar = Review.find(Ui.page(appWindow), "structure.toolbar");
+        function pressToolbar(control) {
+            if (control === "cell") {
+                Ui.selectSidebarTab(test, Ui.page(appWindow), "settings");
+                Ui.expandGroup(test, Probe, appWindow, "group.appearance");
+                clickSidebarControl("structure.appearance.cell");
+                return;
+            }
+            const name = "structure.toolbar." + control;
+            if (Ui.control(Probe, appWindow, name)) {
+                click(name);
+                return;
+            }
+            verify(toolbar && toolbar.overflow.some(item => item.objectName === name),
+                   "The applicable structure control is either on the toolbar or in More: " + control);
+            click("structure.toolbar.more");
+            const menu = findChild(toolbar, "structure.toolbar.more.popup");
+            tryCompare(menu, "opened", true, 2000, "The toolbar's More menu opens");
+            const item = Ui.find(menu.contentItem, name + ".overflow");
+            const point = Ui.clickPoint(item);
+            verify(point !== null, "More exposes the original toolbar action: " + control);
+            mouseClick(item, point.x, point.y);
+            menu.close();
+            tryCompare(menu, "visible", false, 2000, "The overflow toolbar releases pointer input");
+        }
         function change(control, property, action = null) {
             const before = cameraState();
             const prior = options[property];
@@ -895,7 +1003,7 @@ TestCase {
             if (action)
                 action();
             else
-                click("structure.toolbar." + control);
+                pressToolbar(control);
             tryVerify(() => options[property] !== prior && controller.revision > revision, 5000,
                       control + " input publishes changed visibility and scene");
             appWindow.update();
@@ -957,7 +1065,7 @@ TestCase {
         for (let mode = 0; mode < 2; ++mode) {
             if (mode === 1) {
                 const beforeProjection = controller.projection;
-                click("structure.toolbar.projection");
+                pressToolbar("projection");
                 tryVerify(() => controller.projection !== beforeProjection, 5000, "Both projections are exercised");
             }
             const beforeZoom = controller.magnification;
@@ -980,11 +1088,10 @@ TestCase {
                 verifyView(...args);
             for (const [control, property] of [["bonds", "bonds"], ["labels", "showLabels"],
                                                ["moments", "showMoments"], ["cell", "cell"], ["axes", "axes"]]) {
-                if (!Ui.control(Probe, appWindow, "structure.toolbar." + control)) {
-                    verify(control === "bonds" && reference.name === "Doubled parent cell",
-                           "Every applicable visibility control is available");
+                if (control === "bonds" && reference.name === "Doubled parent cell" &&
+                    !Ui.control(Probe, appWindow, "structure.toolbar.bonds") &&
+                    !toolbar?.overflow.some(item => item.objectName === "structure.toolbar.bonds"))
                     continue;
-                }
                 const original = options[property];
                 change(control, property);
                 change(control, property);
@@ -1812,7 +1919,7 @@ TestCase {
         const fromZero = fit(true);
         console.log("MAGNETIC_FIT_STARTS " + JSON.stringify({baseline, fromZero}));
     }
-    function clickPropagationControl(name) { Ui.click(test, Probe, appWindow, name, true); }
+    function clickSidebarControl(name) { Ui.click(test, Probe, appWindow, name, true); }
     function propagationTable(group) {
         const table = findChild(group, "propagationVectors.list");
         verify(table !== null, "Propagation vectors are displayed in the real row table");
@@ -1830,7 +1937,7 @@ TestCase {
     function enterPropagation(table, row, value) {
         const target = propagationEditor(table, row);
         Ui.scrollIntoView(target);
-        clickPropagationControl(target.objectName);
+        clickSidebarControl(target.objectName);
         let editor;
         tryVerify(() => {
             editor = findChild(table.itemAtIndex(row), "propagationVector.vector." + row);
@@ -1844,18 +1951,27 @@ TestCase {
         keyClick(Qt.Key_Return);
         return editor;
     }
-    function inlinePropagationDiagnostic(group, matches, expected) {
-        tryVerify(() => {
-            const label = findChild(group, "propagationVectors.refusal");
-            return label && label.visible && matches(label.text);
-        }, 3000, "The inline propagation diagnostic matches the attempted change: " + expected);
-        return findChild(group, "propagationVectors.refusal").text;
+    function renderedRefusal(matches, expected, name = "change.error") {
+        const dialog = findChild(appWindow, name);
+        verify(dialog !== null, "The App has a rendered refusal dialog");
+        tryCompare(dialog, "opened", true, 3000, "A refused edit opens the App's diagnostic for " + expected);
+        const label = findChild(dialog.contentItem, name + ".message");
+        verify(label && label.visible && matches(label.text),
+               "The rendered diagnostic matches the attempted change: " + expected + " (" + (label?.text ?? "") + ")");
+        const text = label.text;
+        if (name === "change.error")
+            verify(Probe.rows(Session.loadWarnings).some(row => row.message.includes(text)),
+                   "Messages keeps the same model refusal as the rendered dialog");
+        dialog.close();
+        tryCompare(dialog, "visible", false, 2000, "The refusal dialog releases keyboard and pointer input");
+        return text;
     }
-    function propagationRefusal(group, row, vector) {
-        const prefix = "propagation vector '" + row + "' (" + vector + "): ";
-        const text = inlinePropagationDiagnostic(group,
-            value => value.startsWith(prefix) && value.length > prefix.length, prefix);
-        return text.slice(prefix.length);
+    function incompatiblePropagation(vector, repeat) {
+        const cell = "k = " + vector + " needs a cell " + repeat + " as long along a";
+        renderedRefusal(text => text.includes(cell) &&
+                        text.includes("which this magnetic group's cell cannot carry") &&
+                        /choose a group with that cell, or a k this cell carries/i.test(text),
+                        cell + " and the route to a compatible magnetic cell");
     }
     function test_k_editor_refuses_without_changing_the_saved_model() {
         const propagation = group("parent_propagation_vector");
@@ -1864,44 +1980,70 @@ TestCase {
         verify(Session.save(), "The valid propagation model saves before the refused edit");
         const before = SettingsProof.text(scratch, "structures/cosio.edi");
         const editor = enterPropagation(table, 0, "1/3,0,0");
-        const reason = propagationRefusal(propagation, "1", "1/3,0,0");
-        verify(/axis is not a period/i.test(reason), "The edit identifies the incompatible magnetic-cell translation");
+        incompatiblePropagation("1/3,0,0", "3 times");
         tryCompare(editor, "text", "0,0,0", 3000, "The vector field restores zero after Return");
-        keyClick(Qt.Key_Tab);
-        tryVerify(() => !editor.activeFocus, 3000, "Tab moves focus away from the refused vector editor");
+        if (editor.activeFocus)
+            keyClick(Qt.Key_Tab);
+        tryVerify(() => !editor.activeFocus, 3000, "The diagnostic and Tab leave the refused vector editor unfocused");
         compare(propagationEditor(table, 0).text, "0,0,0", "The vector field remains zero after focus leaves it");
         compare(propagationRows(table), [["1", "0,0,0"]], "The refused edit leaves the actual table model unchanged");
         verify(Session.save(), "A refused k edit leaves a saveable consistent model");
         compare(SettingsProof.text(scratch, "structures/cosio.edi"), before, "A refused GUI propagation edit writes no change to the model");
     }
-    function test_catalogue_count_and_selector_operator_replacement() {
+    function bnsSelectors() {
         const magnetic = group("space_group_magn");
-        const selectors = Render.descendants(magnetic).filter(item => typeof item.textAt === "function" && item.editable === true);
-        compare(selectors.length, 1, "The vendored groups reach one searchable magnetic selector");
-        const selector = selectors[0];
-        compare(selector.count, 1651, "The selector contains every independently counted BNS group");
-        function choice(number) {
-            for (let i = 0; i < selector.count; ++i)
-                if (selector.textAt(i).includes(number)) return i;
-            return -1;
+        const number = findChild(magnetic, "magneticSpaceGroup.numberBns");
+        const name = findChild(magnetic, "magneticSpaceGroup.nameBns");
+        verify(number && number.visible && number.searchable && name && name.visible && name.searchable,
+               "The magnetic group exposes both searchable BNS selectors");
+        compare([number.title, name.title], ["Number BNS", "Name BNS"], "Both BNS fields retain their distinct labels");
+        return {number, name};
+    }
+    function chooseCombo(box, index) {
+        Ui.scrollIntoView(box);
+        const point = Ui.clickPoint(box);
+        verify(point !== null, "The choice control exposes a pointer target: " + box.objectName);
+        mouseClick(box, point.x, point.y);
+        tryCompare(box.popup, "opened", true, 2000, "Pointer input opens the choice list: " + box.objectName);
+        const list = box.popup.contentItem;
+        if (box.searchable) {
+            const search = findChild(list.headerItem, "comboBox.search");
+            verify(search && search.visible, "The BNS catalogue displays its search input");
+            mouseClick(search);
+            verify(SettingsProof.type(search, box.textAt(index)), "Keyboard input searches the actual catalogue");
+            compare(search.text, box.textAt(index), "The exact catalogue entry is typed into the search field");
+            keyClick(Qt.Key_Return);
+        } else {
+            list.positionViewAtIndex(index, ListView.Contain);
+            list.forceLayout();
+            tryVerify(() => list.itemAtIndex(index) && Ui.exposed(list.itemAtIndex(index)), 2000,
+                      "The chosen row is rendered in the open list");
+            mouseClick(list.itemAtIndex(index));
         }
-        const grey = choice("62.442");
-        verify(grey >= 0, "The independent grey Pnma identity is searchable by BNS number");
-        selector.currentIndex = grey;
-        selector.activated(grey);
+        tryCompare(box.popup, "visible", false, 3000, "Selecting the rendered choice closes its list");
+    }
+    function test_catalogue_count_and_selector_operator_replacement() {
+        const {number, name} = bnsSelectors();
+        compare([number.count, name.count], [1651, 1651], "Both selectors contain every independently counted BNS group");
+        const names = Array.from({length: name.count}, (_, i) => name.textAt(i));
+        const numbers = Array.from({length: number.count}, (_, i) => number.textAt(i));
+        const grey = numbers.indexOf("62.442");
+        const typeIV = numbers.indexOf("1.3");
+        verify(grey >= 0 && typeIV >= 0, "The grey and type-IV identities appear in the BNS number catalogue");
+        verify(/^P\s*n\s*m\s*a/i.test(names[grey]), "The number and name lists pair the independent grey Pnma identity");
+        chooseCombo(name, grey);
+        tryCompare(number, "displayText", "62.442", 5000, "Choosing the grey name updates the linked BNS number");
         tryCompare(Session.project, "calculating", false, 15000, "The accepted group selection recalculates through the core");
         const moments = Probe.rows(Session.project.parameters).filter(row => row.category === "atom_site_moment");
         verify(moments.length >= 6 && moments.every(row => Number(row.value) === 0), "Selecting grey Pnma replaces signed operators and fixes every moment at zero");
         verify(Session.save(), "The selected grey group saves through the native writer");
         const before = SettingsProof.text(scratch, "structures/cosio.edi");
         verify(before.includes("62.442") && /x,y,z,-1/.test(before.replace(/\s+/g, "")), "The saved BNS identity and negative-time identity agree after selection");
-        const incompatible = choice("1.3");
-        verify(incompatible >= 0, "The type-IV control is present in the same catalogue");
-        selector.currentIndex = incompatible;
-        selector.activated(incompatible);
+        chooseCombo(number, typeIV);
+        renderedRefusal(text => /propagation|translation|lattice|magnetic/i.test(text), "incompatible BNS translation");
+        compare(name.displayText, names[grey], "A refused BNS number keeps the linked grey group name");
         verify(Session.save(), "A refused incompatible selector choice leaves a saveable prior model");
         compare(SettingsProof.text(scratch, "structures/cosio.edi"), before, "The selector cannot replace operators with a group incompatible with the current propagation");
-        verify(Probe.rows(Session.loadWarnings).some(row => /propagation|translation|lattice|magnetic/i.test(row.message)), "A refused magnetic selection gives its acceptance-rule reason");
     }
     function test_primitive_propagation_add_refuses_without_losing_rows() {
         const vectors = group("parent_propagation_vector");
@@ -1909,13 +2051,11 @@ TestCase {
         compare(propagationRows(table), [["1", "0,0,0"]], "Primitive cobalt starts with its one zero propagation row");
         verify(Session.save(), "The primitive model saves before the refused addition");
         const before = SettingsProof.text(scratch, "structures/cosio.edi");
-        clickPropagationControl("propagationVectors.append");
-        const addReason = propagationRefusal(vectors, "2", "1/2,0,0");
-        verify(/axis is not a period/i.test(addReason), "The Add proposal is incompatible with the primitive cell translation");
+        clickSidebarControl("propagationVectors.append");
+        renderedRefusal(text => /'1' and '2' are the same vector/i.test(text), "the duplicate zero proposal");
         compare(propagationRows(table), [["1", "0,0,0"]], "A refused Add keeps the one original propagation vector");
         const editor = enterPropagation(table, 0, "1/2,0,0");
-        const editReason = propagationRefusal(vectors, "1", "1/2,0,0");
-        compare(addReason, editReason, "The inline Add and Edit diagnostics have the same acceptance-rule reason for the same vector");
+        incompatiblePropagation("1/2,0,0", "twice");
         tryCompare(editor, "text", "0,0,0", 3000, "The refused Edit also restores the original field value");
         verify(Session.save(), "The refused Add and Edit preserve a saveable magnetic model");
         compare(SettingsProof.text(scratch, "structures/cosio.edi"), before, "The refused changes preserve every prior row and operator");
@@ -1929,12 +2069,14 @@ TestCase {
         scratch = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/magnetic_pnma/propagation-project"));
         const file = "structures/cosio.edi";
         const original = SettingsProof.text(scratch, file);
-        verify(SettingsProof.write(scratch, file, original.replace("1/2,0,0", "0,0,0")),
-               "The period-22 control starts with zero and leaves half order available to Add");
+        const other = data.duplicate + ",0,0";
+        verify(original.includes("1/2,0,0") &&
+               SettingsProof.write(scratch, file, original.replace("1/2,0,0", other)),
+               "The period-22 fixture starts with a half order and leaves zero available to Add");
         verify(Session.openProject(scratch), "The period-22 add and edit control opens");
         const vectors = group("parent_propagation_vector");
         const table = propagationTable(vectors);
-        compare(propagationRows(table), [["1", "0,0,0"]], "The supercell starts with one zero row");
+        compare(propagationRows(table), [["1", other]], "The supercell starts with one half-order row");
         const removes = () => Render.descendants(vectors).filter(item => /^propagationVector\.remove\.\d+$/.test(item.objectName));
         verify(removes().length === 1 && !removes()[0].enabled, "The final propagation row cannot be removed");
         verify(!Render.descendants(vectors).some(item => /enable|active/i.test(item.objectName || "") && "checked" in item),
@@ -1943,30 +2085,26 @@ TestCase {
         verify(add && add.width > vectors.width * .6 &&
                add.mapToItem(vectors, 0, 0).y >= table.mapToItem(vectors, 0, table.height).y,
                "A wide Add vector button sits below the propagation table");
-        clickPropagationControl(add.objectName);
-        const refusal = findChild(vectors, "propagationVectors.refusal");
-        tryCompare(table, "count", 2, 3000, "The half-order proposal adds a distinct row in the period-22 supercell" +
-                   (refusal && refusal.visible ? ". Inline refusal: " + refusal.text : ""));
-        compare(propagationRows(table), [["1", "0,0,0"], ["2", "1/2,0,0"]],
-                "Add keeps zero and publishes the exact half-order vector");
-        if (data.first !== "1/2") {
-            enterPropagation(table, 1, data.first + ",0,0");
-            tryVerify(() => propagationRows(table)[1]?.[1] === data.first + ",0,0", 3000,
-                      "A decimal spelling of the same row's half-order vector is accepted");
-        }
-        const held = [["1", "0,0,0"], ["2", data.first + ",0,0"]];
+        clickSidebarControl(add.objectName);
+        tryCompare(table, "count", 2, 3000, "Add creates a second row with the distinct zero vector");
+        compare(propagationRows(table), [["1", other], ["2", "0,0,0"]],
+                "Add keeps the half-order vector and proposes zero");
+        const half = data.first + ",0,0";
+        enterPropagation(table, 0, half);
+        const held = [["1", half], ["2", "0,0,0"]];
+        tryVerify(() => JSON.stringify(propagationRows(table)) === JSON.stringify(held), 3000,
+                  "The typed alternative spelling of the half-order row is accepted");
         verify(Session.save(), "The two accepted propagation rows save");
         const before = SettingsProof.text(scratch, file);
-        clickPropagationControl(add.objectName);
-        inlinePropagationDiagnostic(vectors, text => /'2' and '3' are the same vector/i.test(text), "duplicate rows 2 and 3");
+        clickSidebarControl(add.objectName);
+        renderedRefusal(text => /'2' and '3' are the same vector/i.test(text), "duplicate zero rows 2 and 3");
         compare(propagationRows(table), held, "The duplicate Add preserves both accepted rows");
         for (const value of [data.duplicate + ",0,0", "1/3,0,0"]) {
-            const editor = enterPropagation(table, 0, value);
+            const editor = enterPropagation(table, 1, value);
             if (value.startsWith("1/3")) {
-                verify(/axis is not a period/i.test(propagationRefusal(vectors, "1", value)),
-                       "The inline Edit diagnostic identifies the incompatible translation");
+                incompatiblePropagation(value, "3 times");
             } else {
-                inlinePropagationDiagnostic(vectors, text => /'1' and '2' are the same vector/i.test(text), "duplicate rows 1 and 2");
+                renderedRefusal(text => /'1' and '2' are the same vector/i.test(text), "equivalent half-order rows 1 and 2");
             }
             tryCompare(editor, "text", "0,0,0", 3000, "A refused k edit restores the previous row after Return");
             compare(propagationRows(table), held, "Each refused Edit preserves both accepted rows");
@@ -1974,9 +2112,9 @@ TestCase {
             compare(SettingsProof.text(scratch, file), before, "Duplicate and incompatible edits preserve every saved propagation row");
         }
         verify(removes().length === 2 && removes().every(item => item.enabled), "Every row can be removed while another remains");
-        clickPropagationControl("propagationVector.remove.1");
+        clickSidebarControl("propagationVector.remove.1");
         tryCompare(table, "count", 1, 3000, "Removing a propagation row leaves its peer intact");
-        compare(propagationRows(table), [["1", "0,0,0"]], "Removal preserves the original zero vector");
+        compare(propagationRows(table), [["1", half]], "Removal preserves the original half-order row");
         verify(removes().length === 1 && !removes()[0].enabled, "Removal disables again at the last remaining row");
     }
     function test_named_magcif_import_uses_the_app_loader_data() {
@@ -1986,8 +2124,45 @@ TestCase {
         const before = Probe.rows(Session.project.structures).length;
         verify(Session.project.loadStructure(Probe.repoUrl("tests/fixtures/magnetic_pnma/cosio/" + data.file)), "The app imports each independently supplied magnetic CIF");
         compare(Probe.rows(Session.project.structures).length, before + 1, "MagCIF import adds one structure through the core loader");
-        if (data.tag === "isodistort")
-            verify(Probe.rows(Session.loadWarnings).some(row => /mode/i.test(row.message) && /not.*fit|later|component/i.test(row.message)), "Import explains that retained mode definitions are not yet fittable amplitudes");
-        verify(Probe.rows(Session.project.currentStructure.categories).some(row => row.categoryId === "atom_site_moment"), "The imported magnetic category reaches the actual app model");
+        verify(Probe.rows(Session.project.currentStructure.categories).some(row => row.categoryId === "atom_site_moment"),
+               "The imported magnetic category reaches the actual app model");
+        if (data.tag === "isodistort") {
+            function checkModes() {
+                const modes = Session.project.currentStructure.symmetryModes;
+                compare(modes.modeCount, 4, "The ISODISTORT file admits all four declared modes");
+                const amplitudes = Probe.rows(modes).filter(row => row.kind === "mode");
+                compare(amplitudes.map(row => [row.mode, row.amplitude]),
+                        [["Ag_1(a)", 0], ["Ag_2(a)", 0], ["Ag_3(a)", 0], ["A'(a)", 0]],
+                        "The admitted mode names and amplitudes match the independent MagCIF rows");
+            }
+            checkModes();
+            const {editors} = momentFormView("Cartesian", false);
+            verify(editors.every(cell => cell.readOnly && !cell.editable),
+                   "The imported mode basis makes all converted moments derived and read-only");
+            const cell = editors[0];
+            const popup = momentPopup(cell);
+            const value = Ui.parameterPopupItem(test, cell, popup, "value");
+            verify(value && value.visible && value.readOnly,
+                   "A mode-backed moment opens a value popup that refuses direct editing");
+            popup.close();
+            tryCompare(popup, "visible", false, 2000, "Closing the derived value popup releases input");
+            const name = Session.project.currentStructure.name;
+            verify(Session.save(), "The admitted mode basis saves through the project writer");
+            Session.closeProject();
+            verify(Session.openProject(scratch), "The project with its imported mode basis reopens");
+            const structures = Probe.rows(Session.project.structures);
+            const index = structures.findIndex(row => row.name === name);
+            verify(index >= 0, "The saved project retains the imported ISODISTORT structure");
+            Session.project.currentStructureIndex = index;
+            checkModes();
+            const location = SettingsProof.emptyDirectory();
+            verify(SettingsProof.write(location, "invalid.mcif", "# Missing the magnetic CIF data block\n"),
+                   "The invalid input witness has no CIF data block");
+            verify(!Session.project.loadStructure(location.toString() + "/invalid.mcif"),
+                   "The same App loader refuses an invalid magnetic CIF");
+            renderedRefusal(text => /CIF|data block|structure/i.test(text), "invalid magnetic CIF", "refusal.dialog");
+            compare(Probe.rows(Session.project.structures).length, before + 1,
+                    "Refusing an invalid magnetic CIF preserves the saved structures");
+        }
     }
 }
