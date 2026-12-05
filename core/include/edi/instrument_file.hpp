@@ -2,6 +2,7 @@
 #ifndef EDI_INSTRUMENT_FILE_HPP
 #define EDI_INSTRUMENT_FILE_HPP
 
+#include <array>
 #include <functional>
 #include <optional>
 #include <set>
@@ -21,6 +22,8 @@ struct InstrumentBank {
     BraggPdExperiment experiment;
     // The `.edi` tags the file gave a value; absent when every instrument item of the bank came from the file (a CIF).
     std::optional<std::set<std::string>> supplied;
+    // The TOF range the file states (FullProf's TOFRG: minimum, step, maximum), when it does.
+    std::optional<std::array<double, 3>> tof_range;
 };
 
 struct InstrumentFile {

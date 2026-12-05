@@ -4,11 +4,13 @@
 #include "edi/fullprof_irf.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <charconv>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <numbers>
 #include <optional>
 #include <regex>
 #include <set>
@@ -79,6 +81,7 @@ struct Source {
 struct Bank {
     std::string text;
     std::set<std::string> supplied;
+    std::optional<std::array<double, 3>> range;
 
     void item(const std::string& tag, double value, bool from_file = true) {
         text += tag + " " + number(value) + "\n";
@@ -143,9 +146,9 @@ Bank cw_bank(const Source& file, int res) {
                 if (*count > 60) file.fail("a Res=4 table holds at most 60 points", i);
                 continue;
             }
-            if (values.size() != 3 && values.size() != 4) {
-                file.fail("a Res=4 row is 2θ, Gaussian FWHM, Lorentzian FWHM and an optional shift", i);
-            }
+            // FullProf reads the counted table in free format, three values a point (fp2k 8.50: a fourth column
+            // is read as the next point's 2θ), so a row is exactly 2θ, Gaussian FWHM, Lorentzian FWHM.
+            if (values.size() != 3) file.fail("a Res=4 row is 2θ, Gaussian FWHM and Lorentzian FWHM", i);
             if (!table.empty() && values[0] <= table.back()[0]) file.fail("the Res=4 table is not in 2θ order", i);
             table.push_back(values);
             continue;
@@ -170,17 +173,17 @@ Bank cw_bank(const Source& file, int res) {
     if (probe) bank.line("_experiment_type.radiation_probe " + *probe);
     bank.line("_experiment_type.scattering_type bragg");
     bank.line(std::string("_peak.type ") + (fcj ? "cwl-tch-pseudo-voigt-fcj" : "cwl-tch-pseudo-voigt"));
-    // FullProf's 2θ polynomial is in t = 2θ/100 (CrysFML2008 Pow_IRF.f90); edi's in 2θ in degrees.
+    // FullProf's 2θ polynomials are in 2θ in degrees, as edi's are (FullProf manual, Res; fp2k 8.50 computes them so).
     const bool gauss_2theta = res == 3, lorentz_2theta = res == 2 || res == 3;
     if (res != 4) {
         bank.line(std::string("_peak.gauss_law ") + (gauss_2theta ? "two_theta" : "tan"));
         bank.line(std::string("_peak.lorentz_law ") + (lorentz_2theta ? "two_theta" : "tan"));
         const Row& w = *widths;
-        bank.item("_peak.broad_gauss_u", gauss_2theta ? w[0] / 1e4 : w[0]);
-        bank.item("_peak.broad_gauss_v", gauss_2theta ? w[1] / 100. : w[1]);
+        bank.item("_peak.broad_gauss_u", w[0]);
+        bank.item("_peak.broad_gauss_v", w[1]);
         bank.item("_peak.broad_gauss_w", w[2]);
-        bank.item("_peak.broad_lorentz_x", lorentz_2theta ? w[3] / 1e4 : w[3]);
-        bank.item("_peak.broad_lorentz_y", lorentz_2theta ? w[4] / 100. : w[4]);
+        bank.item("_peak.broad_lorentz_x", w[3]);
+        bank.item("_peak.broad_lorentz_y", w[4]);
         bank.item("_peak.broad_lorentz_z", w[5]);
     } else {
         for (const char* tag : {"_peak.broad_gauss_u", "_peak.broad_gauss_v", "_peak.broad_gauss_w",
@@ -206,15 +209,16 @@ Bank cw_bank(const Source& file, int res) {
         bank.line("_instrument.setup_wavelength ?");
     }
     bank.line("_instrument.calib_twotheta_offset 0");
-    if (polarization) bank.item("_instrument.setup_polarization_coefficient", *polarization);
+    if (polarization) {
+        // FullProf's CTHM is cos²(2θ_m) of a monochromator with K = 0.5, as the pcr importer reads its own CTHM.
+        bank.item("_instrument.setup_polarization_coefficient", 0.5);
+        bank.item("_instrument.setup_monochromator_twotheta", std::acos(std::sqrt(*polarization)) * 180. / std::numbers::pi);
+    }
     if (res == 4) {
-        const bool shift = std::any_of(table.begin(), table.end(), [](const Row& r) { return r.size() == 4 && r[3] != 0.; });
-        bank.line("loop_\n_peak_table.id\n_peak_table.two_theta\n_peak_table.broad_gauss_fwhm\n_peak_table.broad_lorentz_fwhm" +
-                  std::string(shift ? "\n_peak_table.centre_shift" : ""));
+        bank.line("loop_\n_peak_table.id\n_peak_table.two_theta\n_peak_table.broad_gauss_fwhm\n_peak_table.broad_lorentz_fwhm");
         for (std::size_t k = 0; k < table.size(); ++k) {
             const Row& r = table[k];
-            bank.line(std::to_string(k + 1) + " " + number(r[0]) + " " + number(r[1]) + " " + number(r[2]) +
-                      (shift ? " " + number(r.size() == 4 ? r[3] : 0.) : ""));
+            bank.line(std::to_string(k + 1) + " " + number(r[0]) + " " + number(r[1]) + " " + number(r[2]));
         }
     }
     return bank;
@@ -271,6 +275,8 @@ Bank tof_bank(const Source& file, std::size_t from, std::size_t to, int res) {
                           i);
             }
         } else if (label == "tofrg" && values.size() == 3) {
+            if (!(values[0] < values[2] && values[1] > 0.)) file.fail("TOFRG is not a minimum, a positive step and a maximum", i);
+            bank.range = std::array{values[0], values[1], values[2]};
         } else if (label == "d2tof" && values.size() >= 1 && values.size() <= 4) {
             d2tof = values;
         } else if (label == "zd2tof" && values.size() == 3) {
@@ -444,7 +450,7 @@ InstrumentFile read_irf(const std::string& path, int res) {
         const std::string name = banks.size() == 1 ? std::string() : std::to_string(k + 1);
         const std::string block = "_edi.schema_version 3\n\ndata_bank" + std::to_string(k + 1) + "\n" + banks[k].text;
         out.banks.push_back({name, instrument_bank_experiment(block, path + (name.empty() ? "" : " bank " + name)),
-                             banks[k].supplied});
+                             banks[k].supplied, banks[k].range});
     }
     return out;
 }
@@ -476,11 +482,11 @@ void write_irf(const ExperimentBase& experiment, const std::string& path) {
         out << "! Instrument resolution written by EasyDiffraction\n";
         out << "! To be used with IRESO=" << res << " in FullProf\n";
         if (table) {
-            out << "! 2theta(deg)  HG(deg)  HL(deg)  Shift(deg)\n" << experiment.peak_table.size() << "\n";
+            if (experiment.peak_table.size() > 60) throw IoError("FullProf's Res=4 table holds at most 60 points");
+            out << "! 2theta(deg)  HG(deg)  HL(deg)\n" << experiment.peak_table.size() << "\n";
             for (const auto& knot : experiment.peak_table) {
-                out << row({knot->two_theta.get(), knot->broad_gauss_fwhm.get(), knot->broad_lorentz_fwhm.get(),
-                            knot->centre_shift.get()})
-                    << "\n";
+                if (knot->centre_shift.get() != 0.) throw IoError("FullProf's Res=4 table has no peak shift column");
+                out << row({knot->two_theta.get(), knot->broad_gauss_fwhm.get(), knot->broad_lorentz_fwhm.get()}) << "\n";
             }
         } else {
             if (instrument.setup_wavelength) {
@@ -491,15 +497,21 @@ void write_irf(const ExperimentBase& experiment, const std::string& path) {
                             doublet ? held(instrument.setup_wavelength_2_to_1_ratio) : 0.})
                     << "\n";
             }
+            if (held(instrument.setup_polarization_coefficient) != 0.) {
+                if (held(instrument.setup_polarization_coefficient) != 0.5) {
+                    throw IoError("FullProf's CTHM is a monochromator with K = 0.5; this experiment's K is " +
+                                  number(held(instrument.setup_polarization_coefficient)));
+                }
+                const double c = std::cos(held(instrument.setup_monochromator_twotheta) * std::numbers::pi / 180.);
+                out << "!    CTHM\nCTHM" << row({c * c}) << "\n";
+            }
             out << "!    NPROF    Shape1    Shape2   Shape3\nPROF    7  0.0  0.0  0.0\n";
             if (type == "cwl-tch-pseudo-voigt-fcj") {
                 out << "!       S_L      D_L\nASYM" << row({held(peak.asym_fcj_1), held(peak.asym_fcj_2)}) << "\n";
             }
             out << "!   Uins     Vins      Wins      Xins      Yins      Zins\n"
-                << row({g2 ? held(peak.broad_gauss_u) * 1e4 : held(peak.broad_gauss_u),
-                        g2 ? held(peak.broad_gauss_v) * 100. : held(peak.broad_gauss_v), held(peak.broad_gauss_w),
-                        l2 ? held(peak.broad_lorentz_x) * 1e4 : held(peak.broad_lorentz_x),
-                        l2 ? held(peak.broad_lorentz_y) * 100. : held(peak.broad_lorentz_y), held(peak.broad_lorentz_z)})
+                << row({held(peak.broad_gauss_u), held(peak.broad_gauss_v), held(peak.broad_gauss_w),
+                        held(peak.broad_lorentz_x), held(peak.broad_lorentz_y), held(peak.broad_lorentz_z)})
                 << "\n";
         }
     } else {

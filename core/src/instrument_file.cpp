@@ -213,6 +213,25 @@ void apply_instrument_file(ExperimentBase& experiment, const InstrumentFile& fil
             experiment.instrument.*slot.field = source.instrument.*slot.field;
         }
     }
+    // A slot the file supplies exists on the experiment before its value is copied (a profile selected by an importer
+    // may not carry it yet).
+    const auto offered = [&](const OptionalParameter& field) {
+        return field && field->spec != nullptr &&
+               (!chosen->supplied || chosen->supplied->contains(field->spec->edi_names[0]));
+    };
+    const auto create = [&](OptionalParameter& target, const OptionalParameter& field) {
+        if (target || !offered(field)) return;
+        Parameter slot;
+        slot.spec = field->spec;
+        slot.value = 0.;
+        target = slot;
+    };
+    for (auto member : PeakBase::optional_parameter_members) create(experiment.peak.*member, source.peak.*member);
+    for (auto member : {&InstrumentBase::setup_wavelength, &InstrumentBase::setup_wavelength_2,
+                        &InstrumentBase::setup_wavelength_2_to_1_ratio, &InstrumentBase::setup_polarization_coefficient,
+                        &InstrumentBase::setup_monochromator_twotheta}) {
+        create(experiment.instrument.*member, source.instrument.*member);
+    }
     std::map<std::string, const Parameter*> supplied;
     for (const Parameter* parameter : instrument_parameters(source)) {
         if (!chosen->supplied || chosen->supplied->contains(tag_of(*parameter))) {

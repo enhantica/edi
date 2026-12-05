@@ -5939,6 +5939,12 @@ NB_MODULE(_edi, m) {
             },
             "directory"_a, "Internal: save_as without narration (the CLI's --output).")
         .def(
+            "_export_project",
+            [](const edi::Project& self, const std::string& program, const std::filesystem::path& directory) {
+                return edi::export_project(program, self, core_path(directory));
+            },
+            "program"_a, "directory"_a, "Internal: write the project for another program, as the app's Export does.")
+        .def(
             "export_zip",
             [](edi::Project& self, const std::filesystem::path& archive) {
                 // edi ADR-0052: the project's folder as one .zip, the same archive every surface writes. A project

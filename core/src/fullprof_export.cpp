@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "edi/fullprof.hpp"
+#include "edi/fullprof_irf.hpp"
 #include "edi/io.hpp"
 #include "edi/parameter_walk.hpp"
 #include "edi/project_archive.hpp"
@@ -38,6 +39,8 @@ namespace fs = std::filesystem;
 double value(const OptionalParameter& field) {
     return field ? field->value.get() : 0.;
 }
+
+double value(const Parameter& field) { return field.value.get(); }
 
 struct Field {
     double value = 0.;
@@ -210,6 +213,16 @@ struct Bank {
     double cthm = 0.;
     double intensity_scale = 1.;
     std::map<std::string, double> neutron_lengths{};
+    // The instrument file part, written as a FullProf `.irf` beside the pcr (ADR-0129): its Res and file name.
+    int res = 0;
+    std::string resolution_file;
+
+    // Whether the instrument file supplied this item: it is in the `.irf`, so the pcr carries only the correction.
+    bool from_file(const char* tag) const {
+        if (res == 0) return false;
+        return std::any_of(model->instrument_file_items.begin(), model->instrument_file_items.end(),
+                           [&](const auto& row) { return row->tag.value() == tag; });
+    }
 
     bool tof() const { return job < 0; }
     bool simulation() const { return std::abs(job) > 1; }
@@ -324,6 +337,23 @@ Bank bank_for(const BraggPdExperiment& experiment, std::size_t index) {
     }
     if (!tof && value(instrument.setup_wavelength) <= 0.) {
         unsupported(prefix + "a positive wavelength is required");
+    }
+    if (!experiment.instrument_file_name.empty()) {
+        if (tof) {
+            if (npr != 9 || instrument.calib_d_to_tof_law == "crossover") {
+                unsupported(prefix + "a FullProf resolution file here is the Jorgensen-Von Dreele profile (Res=5)");
+            }
+            bank.res = 5;
+        } else {
+            if (npr != 7) unsupported(prefix + "a FullProf resolution file here is the TCH profile (PROF 7)");
+            const bool g2 = experiment.peak.gauss_law == "two_theta", l2 = experiment.peak.lorentz_law == "two_theta";
+            bank.res = experiment.peak.resolution_kind == "table" ? 4 : g2 ? 3 : l2 ? 2 : 1;
+        }
+        // The file keeps its own name when it was an `.irf`; banks are numbered otherwise, and on a clash.
+        const std::string& own = experiment.instrument_file_name;
+        const bool irf = own.size() > 4 && own.find_first_of("/\\ ") == std::string::npos &&
+                         std::equal(own.end() - 4, own.end(), ".irf", [](char a, char b) { return std::tolower(a) == b; });
+        bank.resolution_file = irf ? own : "pattern_" + std::to_string(index) + ".irf";
     }
     return bank;
 }
@@ -468,18 +498,22 @@ void write_calibration(std::ostream& out, const Bank& bank, Codes& codes, std::s
     const auto& instrument = bank.model->instrument;
     const auto field = [&](const Field& phase) { out << ' ' << phase.value << ' ' << phase.code; };
     if (bank.tof()) {
+        // Beside a resolution file the pcr's Dtt1 and Dtt2 are the corrections FullProf adds to the file's.
+        const bool file = bank.res != 0;
         out << "! Zero Code Dtt1 Code Dtt2 Code Dtt_1overd Code 2ThetaBank -> Patt# " << index << '\n';
         field(codes.field(instrument.calib_d_to_tof_offset));
-        field(codes.field(instrument.calib_d_to_tof_linear));
-        field(codes.field(instrument.calib_d_to_tof_quadratic));
-        field(codes.field(instrument.calib_d_to_tof_reciprocal));
+        field(file ? codes.field(instrument.correction_calib_d_to_tof_linear) : codes.field(instrument.calib_d_to_tof_linear));
+        field(file ? codes.field(instrument.correction_calib_d_to_tof_quadratic)
+                   : codes.field(instrument.calib_d_to_tof_quadratic));
+        field(file ? Field{0.} : codes.field(instrument.calib_d_to_tof_reciprocal));
         out << ' ' << instrument.setup_twotheta_bank.value.get() << '\n';
     } else {
         out << "! Zero Code SyCos Code SySin Code Lambda Code MORE -> Patt# " << index << '\n';
         field(codes.field(instrument.calib_twotheta_offset));
         field(codes.field(instrument.calib_sample_displacement));
         field(codes.field(instrument.calib_sample_transparency));
-        field(codes.field(instrument.setup_wavelength));
+        field(bank.from_file("_instrument.setup_wavelength") ? Field{value(instrument.setup_wavelength)}
+                                                              : codes.field(instrument.setup_wavelength));
         out << " 0\n";
     }
 }
@@ -496,19 +530,52 @@ void write_profile(std::ostream& out, Structure& structure, const Bank& bank, st
                bank.tof() ? Field{0.} : field(peak.mixing_eta_0), {0.}, {0.}, {0.}, {0.}}, " 0");
     if (bank.tof()) {
         // FullProf's base rows include the separately declared size and strain contributions.
-        const auto sigma2 = codes.profile_pair(field(peak.broad_gauss_sigma_2), field(peak.broad_gauss_size), 1., 1., 1.);
-        const auto sigma1 = codes.profile_pair(field(peak.broad_gauss_sigma_1), field(peak.broad_gauss_strain), 1., 1., 1.);
-        const auto gamma2 = codes.profile_pair(field(peak.broad_lorentz_gamma_2), field(peak.broad_lorentz_size), 1., 1., 1.);
-        const auto gamma1 = codes.profile_pair(field(peak.broad_lorentz_gamma_1), field(peak.broad_lorentz_strain), 1., 1., 1.);
+        // Beside a resolution file the instrument terms are the file's, and the pcr's are their corrections.
+        const bool file = bank.res != 0;
+        const auto term = [&](const OptionalParameter& correction, const Parameter& own) {
+            return file ? field(correction) : field(own);
+        };
+        const auto sigma2 = codes.profile_pair(term(peak.correction_broad_gauss_sigma_2, peak.broad_gauss_sigma_2),
+                                               field(peak.broad_gauss_size), 1., 1., 1.);
+        const auto sigma1 = codes.profile_pair(term(peak.correction_broad_gauss_sigma_1, peak.broad_gauss_sigma_1),
+                                               field(peak.broad_gauss_strain), 1., 1., 1.);
+        const auto gamma2 = codes.profile_pair(term(peak.correction_broad_lorentz_gamma_2, peak.broad_lorentz_gamma_2),
+                                               field(peak.broad_lorentz_size), 1., 1., 1.);
+        const auto gamma1 = codes.profile_pair(term(peak.correction_broad_lorentz_gamma_1, peak.broad_lorentz_gamma_1),
+                                               field(peak.broad_lorentz_strain), 1., 1., 1.);
         pair_rows(out, "Sigma-2 Sigma-1 Sigma-0 Sigma-Q Iso-GStrain Iso-GSize Ani-LSize Size-Model",
-                  {sigma2[0], sigma1[0], field(peak.broad_gauss_sigma_0), {0.}, sigma1[1], sigma2[1], {0.}}, " 0");
+                  {sigma2[0], sigma1[0], term(peak.correction_broad_gauss_sigma_0, peak.broad_gauss_sigma_0), {0.},
+                   sigma1[1], sigma2[1], {0.}},
+                  " 0");
         pair_rows(out, "Gamma-2 Gamma-1 Gamma-0 Iso-LorStrain Iso-LorSize",
-                  {gamma2[0], gamma1[0], field(peak.broad_lorentz_gamma_0), gamma1[1], gamma2[1]});
+                  {gamma2[0], gamma1[0], term(peak.correction_broad_lorentz_gamma_0, peak.broad_lorentz_gamma_0),
+                   gamma1[1], gamma2[1]});
     } else {
-        std::vector<Field> widths{field(peak.broad_gauss_u), field(peak.broad_gauss_v),
-                                  field(peak.broad_gauss_w),
-                                  peak.mixing_eta_1 ? field(peak.mixing_eta_1) : field(peak.broad_lorentz_x),
-                                  field(peak.broad_lorentz_y), {0.}, {0.}};
+        // FullProf's pcr U and X carry the strains and Y the Lorentzian size (the same laws), GauSiz the Gaussian
+        // size. LorSiz is left at zero: beside a Res=4 table fp2k 8.50 does not compute it as Y/cosθ (measured
+        // 2026-12-05), while Y holds it under every Res. Beside a resolution file the instrument U, V, W, X, Y are in
+        // the `.irf` and the pcr's are the corrections.
+        const bool file = bank.res != 0;
+        const auto term = [&](const OptionalParameter& correction, const OptionalParameter& own) {
+            return file ? field(correction) : field(own);
+        };
+        const bool tch = bank.npr == 7;
+        const auto u = tch ? codes.profile_pair(term(peak.correction_broad_gauss_u, peak.broad_gauss_u),
+                                                field(peak.broad_gauss_strain), 1., 1., 1.)[0]
+                           : field(peak.broad_gauss_u);
+        const auto x = tch ? codes.profile_pair(term(peak.correction_broad_lorentz_x, peak.broad_lorentz_x),
+                                                field(peak.broad_lorentz_strain), 1., 1., 1.)[0]
+                           : peak.mixing_eta_1 ? field(peak.mixing_eta_1) : field(peak.broad_lorentz_x);
+        if (!tch && (value(peak.broad_gauss_size) != 0. || value(peak.broad_gauss_strain) != 0. ||
+                     value(peak.broad_lorentz_size) != 0. || value(peak.broad_lorentz_strain) != 0.)) {
+            unsupported(bank.model->name.value() + ": FullProf's size and strain columns need the TCH profile");
+        }
+        const auto y = tch ? codes.profile_pair(term(peak.correction_broad_lorentz_y, peak.broad_lorentz_y),
+                                                field(peak.broad_lorentz_size), 1., 1., 1.)[0]
+                           : field(peak.broad_lorentz_y);
+        std::vector<Field> widths{u, term(peak.correction_broad_gauss_v, peak.broad_gauss_v),
+                                  term(peak.correction_broad_gauss_w, peak.broad_gauss_w), x, y,
+                                  tch ? field(peak.broad_gauss_size) : Field{0.}, {0.}};
         pair_rows(out, "U V W X Y GauSiz LorSiz Size-Model", widths, " 0");
     }
     std::vector<Field> cell;
@@ -517,11 +584,15 @@ void write_profile(std::ostream& out, Structure& structure, const Bank& bank, st
     }
     pair_rows(out, "a b c alpha beta gamma", cell);
     if (bank.tof()) {
+        const bool file = bank.res != 0;
+        const auto rate = [&](const OptionalParameter& correction, const Parameter& own) {
+            return bank.npr != 9 ? Field{0.} : file ? field(correction) : field(own);
+        };
         pair_rows(out, "Pref1 Pref2 alph0 beta0 alph1 beta1 alphQ betaQ",
-                  {{0.}, {0.}, bank.npr == 9 ? field(peak.rise_alpha_0) : Field{0.},
-                   bank.npr == 9 ? field(peak.decay_beta_0) : Field{0.},
-                   bank.npr == 9 ? field(peak.rise_alpha_1) : Field{0.},
-                   bank.npr == 9 ? field(peak.decay_beta_1) : Field{0.}, {0.}, {0.}});
+                  {{0.}, {0.}, rate(peak.correction_rise_alpha_0, peak.rise_alpha_0),
+                   rate(peak.correction_decay_beta_0, peak.decay_beta_0),
+                   rate(peak.correction_rise_alpha_1, peak.rise_alpha_1),
+                   rate(peak.correction_decay_beta_1, peak.decay_beta_1), {0.}, {0.}});
         const auto absorption = field(bank.model->absorption.abscor1);
         out << "!Absorption correction parameters\n" << absorption.value << ' ' << absorption.code
             << " 0 0 ABS: ABSCOR1 ABSCOR2\n";
@@ -532,8 +603,10 @@ void write_profile(std::ostream& out, Structure& structure, const Bank& bank, st
                                  texture ? field(texture->march_random_fract) : Field{0.},
                                  low[0], low[1], high[0], high[1]};
         if (bank.npr == 7) {
-            const auto aperture_1 = field(peak.asym_fcj_1);
-            const auto aperture_2 = field(peak.asym_fcj_2);
+            // The file's FCJ apertures are in the `.irf` (ASYM).
+            const bool file_fcj = bank.from_file("_peak.asym_fcj_1");
+            const auto aperture_1 = file_fcj ? Field{0.} : field(peak.asym_fcj_1);
+            const auto aperture_2 = file_fcj ? Field{0.} : field(peak.asym_fcj_2);
             if ((aperture_1.value == 0.) != (aperture_2.value == 0.)) {
                 unsupported("FullProf interprets a single nonzero FCJ aperture as an equal-aperture model");
             }
@@ -1146,11 +1219,28 @@ void write_pcr(Project& project, const fs::path& folder, bool fixed) {
     for (const auto& bank : banks) {
         out << bank.job << ' ' << bank.npr << ' ' << bank.nba << ' ' << bank.model->excluded_regions.size()
             << ' ' << bank.neutron_lengths.size() << ' ' << static_cast<int>(bank.texture)
-            << " 0 0 0 0 " << static_cast<int>(bank.tof()) << " 0 0 0\n";
+            << " 0 0 " << bank.res << " 0 " << static_cast<int>(bank.tof()) << " 0 0 0\n";
     }
     out << "!File names of data(patterns) files\n";
+    // FullProf (fp2k 8.50) reads no data file name for a simulated constant-wavelength pattern; it skips a stray one
+    // before the next block, but reads a following resolution file line in its place, so with a resolution file
+    // those names are left out. A simulated TOF pattern's name is read.
+    const bool resolution_files = std::any_of(banks.begin(), banks.end(), [](const Bank& bank) { return bank.res != 0; });
     for (const auto& bank : banks) {
+        if (resolution_files && bank.simulation() && !bank.tof()) continue;
         out << bank.file << '\n';
+    }
+    for (std::size_t i = 0; i < banks.size(); ++i) {
+        for (std::size_t j = 0; j < i; ++j) {
+            if (banks[j].res != 0 && banks[j].resolution_file == banks[i].resolution_file) {
+                banks[i].resolution_file = "pattern_" + std::to_string(i + 1) + ".irf";
+            }
+        }
+    }
+    for (std::size_t i = 0; i < banks.size(); ++i) {
+        if (banks[i].res == 0) continue;
+        out << "!  Resolution file for Pattern#   " << i + 1 << '\n' << banks[i].resolution_file << '\n';
+        write_irf(*banks[i].model, (folder / banks[i].resolution_file).string());
     }
     out << "!Mat Pcr NLI Rpa Sym Sho\n0 2 0 1 0 0\n!Ipr Ppl Ioc Ls1 Ls2 Ls3 Prf Ins Hkl Fou Ana\n";
     for (std::size_t i = 0; i < banks.size(); ++i) {

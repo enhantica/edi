@@ -59,6 +59,11 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    `.edi` files: other programs' files and a CIF with an instrument block, of which it takes only the instrument part
    (its beam mode and probe must match; the peak type, laws, `role: instrument` items, table and calibration law),
    recorded and locked as in item 3. "Export instrument as…" writes FullProf `.irf` and GSAS-II `.instprm`.
+8. **FullProf.** A pcr beside an `.irf` imports as the file, locked, plus the pcr's own terms: U and X are the
+   strains, Y with LorSiz the Lorentzian size, GauSiz the Gaussian size, V and W the correction; the export writes
+   them back the same way, with the `.irf` beside it. The FullProf columns follow what `fp2k` computes, which in
+   places differs from CrysFML's notes: the Res=2 and Res=3 polynomials are in 2θ degrees, a Res=4 table has
+   three columns, and the Lorentzian size goes in Y, since `fp2k` does not compute LorSiz as Y/cos θ beside a table.
 
 ## Consequences
 
