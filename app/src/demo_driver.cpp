@@ -741,19 +741,23 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         steps_.push_back({"sizestrain-0-open", QStringList{"resize:1480x1100", "theme:light"} + start +
                                                    open_cli_project("pd-neut-cwl_lamn-3t2") +
                                                    QStringList{"preference:experimentReflectionSizes=true"}});
-        const QStringList groups{experiment, basic, "expand:group.instrument", "expand:group.background",
-                                 "expand:group.peak", "expand:group.sample_broadening"};
+        // One group open at a time, so each is its own frame, for comparing them side by side.
         for (const QString& theme : {QStringLiteral("light"), QStringLiteral("dark")}) {
             for (const QString& style : {QStringLiteral("ed-solid"), QStringLiteral("ed-light"), QStringLiteral("ed-tech")}) {
                 const QString name = QStringLiteral("sizestrain-") + theme + QLatin1Char('-') + style.mid(3) + QLatin1Char('-');
-                steps_.push_back({name + "1-groups", QStringList{"theme:" + theme, "preference:iconStyle=" + style} + groups});
-                steps_.push_back({name + "2-shape", {"sample_broadening.size_model", "choose:Crystallite shape"}});
-                steps_.push_back({name + "3-isotropic", {"sample_broadening.size_model", "choose:Isotropic",
+                steps_.push_back({name + "1-instrument", {"theme:" + theme, "preference:iconStyle=" + style, experiment,
+                                                          basic, "expand:group.instrument"}});
+                steps_.push_back({name + "2-background", {"expand:group.background"}});
+                steps_.push_back({name + "3-peak", {"expand:group.peak"}});
+                steps_.push_back({name + "4-sample", {"expand:group.sample_broadening"}});
+                steps_.push_back({name + "5-shape", {"sample_broadening.size_model", "choose:Crystallite shape"}});
+                steps_.push_back({name + "6-isotropic", {"sample_broadening.size_model", "choose:Isotropic",
                                                          "sample_broadening.strain_model", "choose:Isotropic"}});
-                steps_.push_back({name + "4-reflections", {info, "expand:group.refln"}});
-                steps_.push_back({name + "5-settings", {settings, "expand:group.reflectionColumns"}});
-                steps_.push_back({name + "6-analysis-settings", {analysis, settings, "expand:group.shownParameters"}});
-                steps_.push_back({name + "7-restore", {experiment, basic, "appBar.button.undo", "appBar.button.undo", "appBar.button.undo"}});
+                steps_.push_back({name + "7-reflections", {info, "expand:group.refln"}});
+                steps_.push_back({name + "8-settings", {settings, "expand:group.reflectionColumns"}});
+                steps_.push_back({name + "9-analysis-settings", {analysis, settings, "expand:group.shownParameters"}});
+                steps_.push_back({name + "x-restore", {experiment, basic, "sample_broadening.size_model", "choose:None",
+                                                       "sample_broadening.strain_model", "choose:Stephens"}});
             }
         }
     }

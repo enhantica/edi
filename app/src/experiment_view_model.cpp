@@ -406,6 +406,12 @@ edi::Category ExperimentViewModel::category(const char* id) const {
         edi::detail::add_optional(extinction.fields, "coefficient_23", experiment_.extinction.coefficient_23);
         return extinction;
     }
+    if (std::string(id) == "sample_broadening") {
+        for (const edi::Category& each : edi::experiment_categories(experiment_)) {
+            if (each.id == "sample_broadening") return each;
+        }
+        return edi::Category{"sample_broadening"};
+    }
     return edi::absorption_category(experiment_);
 }
 

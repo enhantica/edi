@@ -54,8 +54,7 @@ and the **Shape** selector appears below them when the size model is **Crystalli
 numbers in the same grid as Peak profile: the Isotropic terms, a shape's lengths and the angles its Laue class has, or
 an anisotropic model's mixing, then the size and strain coefficients by label. A new shape starts from three unequal
 lengths, so each length the class keeps has its own effect. Choosing another model while an Isotropic term is
-non-zero or free is refused until it is 0 and fixed, so no term is dropped unseen. Undo brings back the previous model
-and its values.
+non-zero or free is refused until it is 0 and fixed, so no term is dropped unseen.
 
 With **Sizes and strain** ticked in the page's **Settings** tab (Reflection columns), the **Reflections** table adds
 each reflection's volume-weighted and area-weighted sizes (LVol, LArea) and its apparent strain after a calculation.
