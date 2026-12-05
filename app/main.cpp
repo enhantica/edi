@@ -93,7 +93,7 @@ int main(int argc, char* argv[]) {
 #endif
     QGuiApplication::setOrganizationName(edi_app::settings_organisation());
     QGuiApplication::setApplicationName(QStringLiteral("EasyDiffraction"));
-    // Linked data is cached where Qt keeps the app's cache, unless EDI_CACHE_DIR names another folder (ADR-0129).
+    // Linked data is cached where Qt keeps the app's cache, unless EDI_CACHE_DIR names another folder (ADR-0130).
     if (qEnvironmentVariableIsEmpty("EDI_CACHE_DIR"))
         edi::online::set_cache_root(QStandardPaths::writableLocation(QStandardPaths::CacheLocation).toStdString());
     edi_app::use_design_font();

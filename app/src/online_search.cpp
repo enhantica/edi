@@ -38,7 +38,7 @@ QString field_hint(const QString& key) {
     return hints.value(key);
 }
 
-// The source row that reads a web address the user types instead of a collection (ADR-0129).
+// The source row that reads a web address the user types instead of a collection (ADR-0130).
 QString web_source() { return QStringLiteral("web"); }
 
 // A file's format by its extension, as the collection names formats; empty for one edi does not load.
@@ -738,7 +738,7 @@ void OnlineSearch::downloadFiles(const std::vector<edi::online::File>& chosen, c
         const edi::online::File& f = chosen[i];
         const QString path = QString::fromStdString(f.path);
         wanted->append({path, QString::fromStdString(edi::online::file_name(f)), QString::fromStdString(f.sha256), f.bytes});
-        // A collection's file keeps its entry and digest; a web address's its URL (ADR-0129).
+        // A collection's file keeps its entry and digest; a web address's its URL (ADR-0130).
         if (web)
             origins.append(CollectionOrigin{{}, QString::fromStdString(f.sha256), path});
         else

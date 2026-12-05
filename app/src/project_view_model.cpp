@@ -228,7 +228,7 @@ std::string cached_name(const edi::ExperimentBase& experiment) {
 }
 
 // Where a collection file the app fetched is kept: the cache shared with the command line and Python, in the folder
-// of its digest (ADR-0129).
+// of its digest (ADR-0130).
 QString collection_cache_file(const edi::ExperimentBase& experiment) {
     if (!edi::online::is_digest(experiment.data_digest)) return {};
     try {
@@ -3043,7 +3043,7 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
                 .arg(QFileInfo(file.toLocalFile()).fileName());
         const qsizetype at = files.indexOf(file);
         const CollectionOrigin origin = at >= 0 && at < origins.size() ? origins.at(at) : CollectionOrigin{};
-        // A web address's file is copied until its link is saved (ADR-0129); the page asks for the copy.
+        // A web address's file is copied until its link is saved (ADR-0130); the page asks for the copy.
         if (!origin.url.isEmpty())
             return tr("%1 comes from a web address: choose Copy data into the project").arg(QFileInfo(file.toLocalFile()).fileName());
         if (!origin.id.isEmpty()) {

@@ -280,7 +280,7 @@ def export_scan(project: Path, output: Path, case: str, common: dict) -> int:
     """Publish a scan's data files twice, zipped and as one entry of plain files.
 
     The zip lets a tutorial declare its own scan folder; the entry, in bytewise name order, is what
-    a project links (edi ADR-0129).
+    a project links (edi ADR-0130).
     """
     analysis = '\n'.join(
         path.read_text(encoding='utf-8') for path in sorted((project / 'analysis').glob('*.edi'))
@@ -652,7 +652,7 @@ def _entry_problems(output: Path, entry: dict, seen: set) -> list[str]:
 
 
 def _order_problems(where: str, files: list[dict]) -> list[str]:
-    """An entry of several files is a scan a project links by its file list (edi ADR-0129).
+    """An entry of several files is a scan a project links by its file list (edi ADR-0130).
 
     Its files lie in one folder, with unique names in bytewise ascending order (crysta's scan
     order), each with its sha256.

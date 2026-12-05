@@ -9,7 +9,7 @@ namespace edi {
 class Project;
 }
 
-/// Reading a project's linked measured data before a fit, once for every interface (ADR-0129): the app, the command
+/// Reading a project's linked measured data before a fit, once for every interface (ADR-0130): the app, the command
 /// line and Python each supply only their transport.
 namespace edi::online {
 

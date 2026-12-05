@@ -7,7 +7,7 @@
 #include "edi/online_fetch.hpp"
 #include "edi/online_index.hpp"
 
-/// What a web address the user types names (ADR-0129): one file, or the files of one folder. GitHub addresses are
+/// What a web address the user types names (ADR-0130): one file, or the files of one folder. GitHub addresses are
 /// pinned to a commit, so a saved link never follows a moving branch. The core decides which URLs to read and in what
 /// order; an interface supplies the transport.
 namespace edi::online {

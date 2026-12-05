@@ -7,7 +7,7 @@
 #include <string_view>
 #include <vector>
 
-/// Linked measured data (ADR-0129): what a project saves about data it reads from the web instead of holding, the
+/// Linked measured data (ADR-0130): what a project saves about data it reads from the web instead of holding, the
 /// digest of a source of several files, the shared cache every interface reads, and the block table that binds a
 /// piecewise read to the saved identity. The core decides; an interface supplies the transport.
 namespace edi::online {

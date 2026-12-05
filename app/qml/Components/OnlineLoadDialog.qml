@@ -353,7 +353,7 @@ AppDialog {
                     dialog.search.prepare();
                 }
             }
-            // A web address (ADR-0129) is one field in the ID field's place; the other fields search collections.
+            // A web address (ADR-0130) is one field in the ID field's place; the other fields search collections.
             FieldSlot {
                 visible: dialog.webAddress
                 key: "address"

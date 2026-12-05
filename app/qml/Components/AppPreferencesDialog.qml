@@ -760,7 +760,7 @@ AppDialog {
                 ToolTip.text: qsTr("Add a collection to search: a URL holding an index.json and the files it names")
                 onClicked: Session.onlineSources.add()
             }
-            // Linked measured data is kept here for offline use (ADR-0129): its size and Clear, as Updates shows its
+            // Linked measured data is kept here for offline use (ADR-0130): its size and Clear, as Updates shows its
             // status beside its button.
             Field {
                 label: qsTr("Data cache")

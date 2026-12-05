@@ -7,7 +7,7 @@
 
 namespace edi_app {
 
-/// The cache of linked measured data (ADR-0129) as Preferences shows it: its size and Clear. The cache itself is
+/// The cache of linked measured data (ADR-0130) as Preferences shows it: its size and Clear. The cache itself is
 /// edi's core cache, shared with the command line and Python.
 class DataCache : public QObject {
     Q_OBJECT

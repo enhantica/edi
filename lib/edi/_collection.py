@@ -73,7 +73,7 @@ def _reached(call: object, *args: object, **kwargs: object) -> object:
 
 
 def _fill_linked(project: object) -> None:
-    """Read a project's linked collection data before a fit (edi ADR-0129).
+    """Read a project's linked collection data before a fit (edi ADR-0130).
 
     Each file comes from the cache the app and command line share, else it is downloaded once
     from ``EDI_COLLECTION`` or EasyDiffraction's collection and checked against its digest.

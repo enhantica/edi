@@ -680,7 +680,7 @@ class Analysis:
         if verbosity not in _FIT_VERBOSITY:
             choices = ', '.join(_FIT_VERBOSITY)
             raise ValueError(f'verbosity must be one of {choices}, not {verbosity!r}')
-        # Linked collection data first, from the cache or downloaded once (ADR-0129).
+        # Linked collection data first, from the cache or downloaded once (ADR-0130).
         from edi._collection import _fill_linked  # noqa: PLC0415
 
         _fill_linked(self._project)

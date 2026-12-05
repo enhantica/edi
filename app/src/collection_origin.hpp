@@ -8,7 +8,7 @@
 namespace edi_app {
 
 // Where a downloaded data file came from: its collection entry and the file's digest (edi ADR-0075), or its web
-// address (ADR-0129), so a linked dataset is downloaded again when a fit needs it.
+// address (ADR-0130), so a linked dataset is downloaded again when a fit needs it.
 struct CollectionOrigin {
     Q_GADGET
     QML_VALUE_TYPE(collectionOrigin)
