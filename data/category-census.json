@@ -1017,6 +1017,62 @@
             "start_value: crysta::Column<std::optional<double>>",
             "start_uncertainty: crysta::Column<std::optional<double>>"
           ]
+        },
+        {
+          "member": "SampleBroadening::broad_gauss_size",
+          "type": "Parameter",
+          "items": [
+            "broad_gauss_size"
+          ],
+          "storage": [
+            "value: crysta::Column<double>",
+            "uncertainty: crysta::Column<std::optional<double>>",
+            "free: crysta::Column<std::uint8_t>",
+            "start_value: crysta::Column<std::optional<double>>",
+            "start_uncertainty: crysta::Column<std::optional<double>>"
+          ]
+        },
+        {
+          "member": "SampleBroadening::broad_gauss_strain",
+          "type": "Parameter",
+          "items": [
+            "broad_gauss_strain"
+          ],
+          "storage": [
+            "value: crysta::Column<double>",
+            "uncertainty: crysta::Column<std::optional<double>>",
+            "free: crysta::Column<std::uint8_t>",
+            "start_value: crysta::Column<std::optional<double>>",
+            "start_uncertainty: crysta::Column<std::optional<double>>"
+          ]
+        },
+        {
+          "member": "SampleBroadening::broad_lorentz_size",
+          "type": "Parameter",
+          "items": [
+            "broad_lorentz_size"
+          ],
+          "storage": [
+            "value: crysta::Column<double>",
+            "uncertainty: crysta::Column<std::optional<double>>",
+            "free: crysta::Column<std::uint8_t>",
+            "start_value: crysta::Column<std::optional<double>>",
+            "start_uncertainty: crysta::Column<std::optional<double>>"
+          ]
+        },
+        {
+          "member": "SampleBroadening::broad_lorentz_strain",
+          "type": "Parameter",
+          "items": [
+            "broad_lorentz_strain"
+          ],
+          "storage": [
+            "value: crysta::Column<double>",
+            "uncertainty: crysta::Column<std::optional<double>>",
+            "free: crysta::Column<std::uint8_t>",
+            "start_value: crysta::Column<std::optional<double>>",
+            "start_uncertainty: crysta::Column<std::optional<double>>"
+          ]
         }
       ],
       "row": "SampleBroadening"
@@ -1770,20 +1826,6 @@
           ]
         },
         {
-          "member": "PeakBase::broad_gauss_size",
-          "type": "Parameter",
-          "items": [
-            "broad_gauss_size"
-          ]
-        },
-        {
-          "member": "PeakBase::broad_gauss_strain",
-          "type": "Parameter",
-          "items": [
-            "broad_gauss_strain"
-          ]
-        },
-        {
           "member": "PeakBase::broad_lorentz_gamma_0",
           "type": "Parameter",
           "items": [
@@ -1802,20 +1844,6 @@
           "type": "Parameter",
           "items": [
             "broad_lorentz_gamma_2"
-          ]
-        },
-        {
-          "member": "PeakBase::broad_lorentz_size",
-          "type": "Parameter",
-          "items": [
-            "broad_lorentz_size"
-          ]
-        },
-        {
-          "member": "PeakBase::broad_lorentz_strain",
-          "type": "Parameter",
-          "items": [
-            "broad_lorentz_strain"
           ]
         },
         {
@@ -5031,16 +5059,6 @@
       "category": "_peak"
     },
     {
-      "member": "PeakBase::broad_gauss_size",
-      "type": "Parameter",
-      "category": "_peak"
-    },
-    {
-      "member": "PeakBase::broad_gauss_strain",
-      "type": "Parameter",
-      "category": "_peak"
-    },
-    {
       "member": "PeakBase::broad_lorentz_gamma_0",
       "type": "Parameter",
       "category": "_peak"
@@ -5052,16 +5070,6 @@
     },
     {
       "member": "PeakBase::broad_lorentz_gamma_2",
-      "type": "Parameter",
-      "category": "_peak"
-    },
-    {
-      "member": "PeakBase::broad_lorentz_size",
-      "type": "Parameter",
-      "category": "_peak"
-    },
-    {
-      "member": "PeakBase::broad_lorentz_strain",
       "type": "Parameter",
       "category": "_peak"
     },
@@ -5682,6 +5690,26 @@
     },
     {
       "member": "SampleBroadening::strain_mixing",
+      "type": "Parameter",
+      "category": "_sample_broadening"
+    },
+    {
+      "member": "SampleBroadening::broad_gauss_size",
+      "type": "Parameter",
+      "category": "_sample_broadening"
+    },
+    {
+      "member": "SampleBroadening::broad_gauss_strain",
+      "type": "Parameter",
+      "category": "_sample_broadening"
+    },
+    {
+      "member": "SampleBroadening::broad_lorentz_size",
+      "type": "Parameter",
+      "category": "_sample_broadening"
+    },
+    {
+      "member": "SampleBroadening::broad_lorentz_strain",
       "type": "Parameter",
       "category": "_sample_broadening"
     },

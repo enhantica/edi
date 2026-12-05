@@ -3230,6 +3230,11 @@ NB_MODULE(_edi, m) {
     def_parameter_field(sample_broadening, "size_tau", &edi::SampleBroadening::size_tau);
     def_parameter_field(sample_broadening, "size_mixing", &edi::SampleBroadening::size_mixing);
     def_parameter_field(sample_broadening, "strain_mixing", &edi::SampleBroadening::strain_mixing);
+    // The phase's isotropic time-of-flight terms (crysta ADR-0144).
+    def_parameter_field(sample_broadening, "broad_gauss_size", &edi::SampleBroadening::broad_gauss_size);
+    def_parameter_field(sample_broadening, "broad_gauss_strain", &edi::SampleBroadening::broad_gauss_strain);
+    def_parameter_field(sample_broadening, "broad_lorentz_size", &edi::SampleBroadening::broad_lorentz_size);
+    def_parameter_field(sample_broadening, "broad_lorentz_strain", &edi::SampleBroadening::broad_lorentz_strain);
     const auto coefficient_class = [&m](auto tag, const char* name) {
         using Row = typename decltype(tag)::type;
         nb::class_<Row> cls(m, name);
@@ -3931,8 +3936,6 @@ NB_MODULE(_edi, m) {
     def_view_parameter_field(tof_jorgensen, "broad_gauss_sigma_0", &edi::PeakBase::broad_gauss_sigma_0);
     def_view_parameter_field(tof_jorgensen, "broad_gauss_sigma_1", &edi::PeakBase::broad_gauss_sigma_1);
     def_view_parameter_field(tof_jorgensen, "broad_gauss_sigma_2", &edi::PeakBase::broad_gauss_sigma_2);
-    def_view_parameter_field(tof_jorgensen, "broad_gauss_size", &edi::PeakBase::broad_gauss_size);
-    def_view_parameter_field(tof_jorgensen, "broad_gauss_strain", &edi::PeakBase::broad_gauss_strain);
 
     nb::class_<edi::views::TofJorgensenVonDreele, edi::views::TofJorgensen> tof_jorgensen_von_dreele(
         m, "TofJorgensenVonDreele");
@@ -3943,10 +3946,6 @@ NB_MODULE(_edi, m) {
                              &edi::PeakBase::broad_lorentz_gamma_1);
     def_view_parameter_field(tof_jorgensen_von_dreele, "broad_lorentz_gamma_2",
                              &edi::PeakBase::broad_lorentz_gamma_2);
-    def_view_parameter_field(tof_jorgensen_von_dreele, "broad_lorentz_size",
-                             &edi::PeakBase::broad_lorentz_size);
-    def_view_parameter_field(tof_jorgensen_von_dreele, "broad_lorentz_strain",
-                             &edi::PeakBase::broad_lorentz_strain);
 
     // The constant-wavelength profiles, each with only its own members: the
     // Caglioti U, V, W on every one, then the TCH X, Y or the pseudo-Voigt mixing, then the
@@ -4018,17 +4017,12 @@ NB_MODULE(_edi, m) {
     def_view_parameter_field(tof_pseudo_voigt, "broad_gauss_sigma_0", &edi::PeakBase::broad_gauss_sigma_0);
     def_view_parameter_field(tof_pseudo_voigt, "broad_gauss_sigma_1", &edi::PeakBase::broad_gauss_sigma_1);
     def_view_parameter_field(tof_pseudo_voigt, "broad_gauss_sigma_2", &edi::PeakBase::broad_gauss_sigma_2);
-    def_view_parameter_field(tof_pseudo_voigt, "broad_gauss_size", &edi::PeakBase::broad_gauss_size);
-    def_view_parameter_field(tof_pseudo_voigt, "broad_gauss_strain", &edi::PeakBase::broad_gauss_strain);
     def_view_parameter_field(tof_pseudo_voigt, "broad_lorentz_gamma_0",
                              &edi::PeakBase::broad_lorentz_gamma_0);
     def_view_parameter_field(tof_pseudo_voigt, "broad_lorentz_gamma_1",
                              &edi::PeakBase::broad_lorentz_gamma_1);
     def_view_parameter_field(tof_pseudo_voigt, "broad_lorentz_gamma_2",
                              &edi::PeakBase::broad_lorentz_gamma_2);
-    def_view_parameter_field(tof_pseudo_voigt, "broad_lorentz_size", &edi::PeakBase::broad_lorentz_size);
-    def_view_parameter_field(tof_pseudo_voigt, "broad_lorentz_strain",
-                             &edi::PeakBase::broad_lorentz_strain);
 
     // The instrument category: the d<->TOF calibration + bank take-off angle, CW pair
     // presence-tracked.

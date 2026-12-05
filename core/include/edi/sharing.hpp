@@ -78,6 +78,14 @@ void write_values(Project& project, const std::vector<std::pair<Parameter*, doub
 /// without the datablock and the leader's place in `project.experiments`.
 std::vector<std::pair<std::string, std::size_t>> experiment_shared_paths(const Project& project);
 
+/// crysta ADR-0144 §2.6: each listed group of a time-of-flight experiment's isotropic size or strain term across its
+/// phases, as one fit ties it: the unique names of the members whose link takes part, the leader first. Only groups
+/// with more than one such member.
+std::vector<std::vector<std::string>> phase_ties(const Project& project);
+
+/// After a fit: every member of each such group takes its leader's value, a phase whose link took no part included.
+void equalize_phase_groups(Project& project);
+
 /// ADR-0116, at load: a name the project does not hold, or a dependent's, is dropped; a listed parameter keeps the free
 /// flag its value's spelling gives. Returns a note for each dropped name.
 std::vector<std::string> settle_parametric_shared(Project& project);

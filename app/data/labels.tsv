@@ -673,16 +673,12 @@ peak.asym_fcj_2	D/L		balance-scale-left
 peak.broad_gauss_sigma_0	σ₀²		shapes
 peak.broad_gauss_sigma_1	σ₁²		shapes
 peak.broad_gauss_sigma_2	σ₂²		shapes
-peak.broad_gauss_size	Size G		shapes
-peak.broad_gauss_strain	Strain G		shapes
 peak.broad_gauss_u	U		shapes
 peak.broad_gauss_v	V		shapes
 peak.broad_gauss_w	W		shapes
 peak.broad_lorentz_gamma_0	γ₀		shapes
 peak.broad_lorentz_gamma_1	γ₁		shapes
 peak.broad_lorentz_gamma_2	γ₂		shapes
-peak.broad_lorentz_size	Size L		shapes
-peak.broad_lorentz_strain	Strain L		shapes
 peak.broad_lorentz_x	X		shapes
 peak.broad_lorentz_y	Y		shapes
 peak.cutoff_fwhm	Cutoff (FWHM)		
@@ -797,6 +793,10 @@ report_file.format=pdf	PDF
 report_file.name	File		
 report_file.project_last_modified	Project saved		
 report_file.saved	Saved		
+sample_broadening.broad_gauss_size	Size G		shapes
+sample_broadening.broad_gauss_strain	Strain G		shapes
+sample_broadening.broad_lorentz_size	Size L		shapes
+sample_broadening.broad_lorentz_strain	Strain L		shapes
 save.dataChoice.cancel	Cancel		
 save.dataChoice.linked	Keep linked		
 save.error	The project was not saved		

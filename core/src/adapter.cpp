@@ -111,6 +111,7 @@
 #include "edi/model.hpp"
 #include "edi/parameter_walk.hpp"
 #include "edi/selectors.hpp"
+#include "edi/sharing.hpp"
 #include "edi/data_load.hpp"
 #include "edi/structure_scene.hpp"
 #include "edi/symmetry.hpp"
@@ -3099,17 +3100,22 @@ Index build_index(Project& model, crysta::Project& cproject) {
     // crysta ADR-0144: the broadening rows and coefficients, built one to one in this order, under the paths
     // parameter_paths gives them.
     if (experiment.sample_broadening.size() == cexperiment.sample_broadening.size()) {
-        static const char* const kNames[9] = {"length_1", "length_2", "length_3",    "angle_1",      "angle_2",
-                                              "angle_3",  "size_tau", "size_mixing", "strain_mixing"};
+        static const char* const kNames[13] = {"length_1",           "length_2",           "length_3",
+                                               "angle_1",            "angle_2",            "angle_3",
+                                               "size_tau",           "size_mixing",        "strain_mixing",
+                                               "broad_gauss_size",   "broad_gauss_strain", "broad_lorentz_size",
+                                               "broad_lorentz_strain"};
         for (std::size_t i = 0; i < experiment.sample_broadening.size(); ++i) {
             SampleBroadening& row = *experiment.sample_broadening[i];
             crysta::PhaseBroadening& crow = cexperiment.sample_broadening[i];
             const std::vector<Parameter*> parameters = row.parameters();
-            crysta::Parameter* const engine[9] = {&crow.lengths[0], &crow.lengths[1], &crow.lengths[2],
-                                                  &crow.angles[0],  &crow.angles[1],  &crow.angles[2],
-                                                  &crow.tau,        &crow.size_mixing, &crow.strain_mixing};
+            crysta::Parameter* const engine[13] = {
+                &crow.lengths[0],    &crow.lengths[1],    &crow.lengths[2],    &crow.angles[0],
+                &crow.angles[1],     &crow.angles[2],     &crow.tau,           &crow.size_mixing,
+                &crow.strain_mixing, &crow.isotropic[0],  &crow.isotropic[1],  &crow.isotropic[2],
+                &crow.isotropic[3]};
             const std::string base = "experiment.sample_broadening[" + row.structure_id.value() + "].";
-            for (std::size_t k = 0; k < 9; ++k) {
+            for (std::size_t k = 0; k < 13; ++k) {
                 index.emplace(base + kNames[k], Slot{engine[k], parameters[k]});
             }
         }
@@ -5435,7 +5441,8 @@ namespace {
 
 // The declared aliases and constraints cross as declared, row for row: crysta reads, checks, saves and
 // applies them; edi keeps the text. The experiment sets cross with them.
-void fill_crysta_relations(const Project& model, crysta::Project& converted) {
+// `ties` adds the generated phase ties below; a save leaves them out, as they are never written.
+void fill_crysta_relations(const Project& model, crysta::Project& converted, bool ties = true) {
     converted.aliases.clear();
     converted.aliases.reserve(model.aliases.size());
     for (const auto& alias : model.aliases) {
@@ -5455,6 +5462,35 @@ void fill_crysta_relations(const Project& model, crysta::Project& converted) {
     converted.experiment_set_members.clear();
     for (const auto& member : model.experiment_set_members) {
         converted.experiment_set_members.push_back({member->experiment_id.value(), member->set_id.value()});
+    }
+    // crysta ADR-0144 §2.6: a shared size or strain term of an experiment's phases follows the first phase that takes
+    // part, in every fit and calculation, through ties built here only and never saved.
+    if (!ties) return;
+    std::set<std::string> taken;
+    for (const auto& alias : model.aliases) taken.insert(alias->id.value());
+    for (const auto& constraint : model.constraints) taken.insert(constraint->id.value());
+    std::size_t group = 0;
+    for (const std::vector<std::string>& members : phase_ties(model)) {
+        const auto fresh = [&taken](const std::string& id) {
+            if (taken.contains(id)) {
+                throw std::invalid_argument("the phases' shared size and strain terms need the id '" + id +
+                                            "', which the project's relations already use; rename that alias or "
+                                            "constraint");
+            }
+            return id;
+        };
+        const std::string leader = fresh("phase_tie_" + std::to_string(group) + "_0");
+        converted.aliases.push_back({leader, members.front()});
+        for (std::size_t m = 1; m < members.size(); ++m) {
+            const std::string alias = fresh("phase_tie_" + std::to_string(group) + "_" + std::to_string(m));
+            converted.aliases.push_back({alias, members[m]});
+            converted.constraints.push_back({alias, alias + " = " + leader, true});
+            try {
+                crysta::resolve_unique_name(converted, members[m]).set_free(false);
+            } catch (const std::invalid_argument&) {  // NOLINT(bugprone-empty-catch): a name crysta does not hold
+            }
+        }
+        ++group;
     }
 }
 
@@ -5732,7 +5768,7 @@ void with_saved_project(const Project& model, const std::function<void(crysta::P
     // mode does — a save that dropped it would turn a sequential project into a single one on
     // the next load.
     fill_crysta_sequential(model.sequential_fit, cproject.sequential_fit);
-    fill_crysta_relations(model, cproject);
+    fill_crysta_relations(model, cproject, false);
     // Review-1 F5/F1: the engine project must know WHERE this model came from. crysta's save
     // carries a scan's data directory and results.csv from the project's own directory and proves
     // the declared data_dir stays inside it; with an empty path it can do neither, so an edi save
@@ -6558,7 +6594,11 @@ void apply_post_build_fields(const ExperimentBase& e, crysta::ExperimentBase& bu
                 {param(row.angle_1, crysta::PROFILE, "angle_1"), param(row.angle_2, crysta::PROFILE, "angle_2"),
                  param(row.angle_3, crysta::PROFILE, "angle_3")},
                 param(row.size_tau, crysta::PROFILE, "size_tau"), param(row.size_mixing, crysta::PROFILE, "size_mixing"),
-                param(row.strain_mixing, crysta::PROFILE, "strain_mixing"));
+                param(row.strain_mixing, crysta::PROFILE, "strain_mixing"),
+                {param(row.broad_gauss_size, crysta::PROFILE, "broad_gauss_size"),
+                 param(row.broad_gauss_strain, crysta::PROFILE, "broad_gauss_strain"),
+                 param(row.broad_lorentz_size, crysta::PROFILE, "broad_lorentz_size"),
+                 param(row.broad_lorentz_strain, crysta::PROFILE, "broad_lorentz_strain")});
             built_row.size_model = row.size_model.value();
             built_row.shape = row.shape.value();
             built_row.shape_axis = row.shape_axis.value();
@@ -6893,13 +6933,14 @@ crysta::BraggPdExperiment to_crysta_experiment(const ExperimentBase& e, bool for
         .sigma0(state(e.peak.broad_gauss_sigma_0))
         .sigma1(state(e.peak.broad_gauss_sigma_1))
         .sigma2(state(e.peak.broad_gauss_sigma_2))
-        .size_g(state(e.peak.broad_gauss_size))
-        .strain_g(state(e.peak.broad_gauss_strain))
+        // The size and strain terms are each phase's: the sample-broadening rows below carry them.
+        .size_g(crysta::ParameterState{})
+        .strain_g(crysta::ParameterState{})
         .gamma0(state(e.peak.broad_lorentz_gamma_0))
         .gamma1(state(e.peak.broad_lorentz_gamma_1))
         .gamma2(state(e.peak.broad_lorentz_gamma_2))
-        .size_l(state(e.peak.broad_lorentz_size))
-        .strain_l(state(e.peak.broad_lorentz_strain))
+        .size_l(crysta::ParameterState{})
+        .strain_l(crysta::ParameterState{})
         .zero(state(e.instrument.calib_d_to_tof_offset))
         .dtt1(state(e.instrument.calib_d_to_tof_linear))
         .dtt2(state(e.instrument.calib_d_to_tof_quadratic))
@@ -7605,8 +7646,10 @@ void mark_dependents(Project& model, const crysta::RelationGraph& relations, con
     }
     for (const crysta::Relation& relation : relations.relations()) {
         const auto found = by_name.find(relation.target_name);
-        // ADR-0116: a shared group's generated tie leaves its member independent, its free flag the group's.
-        if (found == by_name.end() || relation.constraint_id.rfind("shared_tie_", 0) == 0) {
+        // ADR-0116: a shared group's generated tie, across experiments or a phase's copies (crysta ADR-0144), leaves its
+        // member independent, its free flag the group's.
+        if (found == by_name.end() || relation.constraint_id.rfind("shared_tie_", 0) == 0 ||
+            relation.constraint_id.rfind("phase_tie_", 0) == 0) {
             continue;
         }
         Parameter& target = *found->second;
@@ -9461,6 +9504,8 @@ void publish_fit_state(Project& project, crysta::Project& converted, const std::
                        bool surface_refusal = false, const std::vector<PdDataBase>* supplied = nullptr) {
     // The extracted rows as the fit left them, with their s.u., before anything walks the model.
     adopt_extracted_intensities(project, converted);
+    // A shared size or strain term of an experiment's phases is one value again, idle phases included.
+    equalize_phase_groups(project);
     for (const auto& structure : project.structures) {  // every structure (phase)
         rebalance_positional_fit_state(*structure);  // review-9 F1: lossless snapshot hand-off
     }

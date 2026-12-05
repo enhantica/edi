@@ -67,13 +67,9 @@ inline std::vector<std::pair<const char*, Parameter PeakBase::*>> tof_peak_field
             {"broad_gauss_sigma_0", &PeakBase::broad_gauss_sigma_0},
             {"broad_gauss_sigma_1", &PeakBase::broad_gauss_sigma_1},
             {"broad_gauss_sigma_2", &PeakBase::broad_gauss_sigma_2},
-            {"broad_gauss_size", &PeakBase::broad_gauss_size},
-            {"broad_gauss_strain", &PeakBase::broad_gauss_strain},
             {"broad_lorentz_gamma_0", &PeakBase::broad_lorentz_gamma_0},
             {"broad_lorentz_gamma_1", &PeakBase::broad_lorentz_gamma_1},
-            {"broad_lorentz_gamma_2", &PeakBase::broad_lorentz_gamma_2},
-            {"broad_lorentz_size", &PeakBase::broad_lorentz_size},
-            {"broad_lorentz_strain", &PeakBase::broad_lorentz_strain}};
+            {"broad_lorentz_gamma_2", &PeakBase::broad_lorentz_gamma_2}};
 }
 
 // Which TOF coefficients each profile declares (diffraction-lib 0ffba46f peak/tof.py: Jorgensen =
@@ -311,6 +307,13 @@ inline std::vector<Category> experiment_categories(ExperimentBase& experiment, b
                 if (used || fields[i].second->free.get()) {
                     broadening.fields.push_back({fields[i].first, fields[i].second, used});
                 }
+            }
+            // On time of flight the phase's isotropic size and strain terms are read whatever its models.
+            if (experiment.effective_beam_mode() == BeamModeEnum::TIME_OF_FLIGHT) {
+                broadening.fields.push_back({"broad_gauss_size", &row->broad_gauss_size, true});
+                broadening.fields.push_back({"broad_gauss_strain", &row->broad_gauss_strain, true});
+                broadening.fields.push_back({"broad_lorentz_size", &row->broad_lorentz_size, true});
+                broadening.fields.push_back({"broad_lorentz_strain", &row->broad_lorentz_strain, true});
             }
         }
         categories.push_back(broadening);

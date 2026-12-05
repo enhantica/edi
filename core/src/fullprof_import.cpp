@@ -306,6 +306,9 @@ struct Pattern {
     double step = 0.;
     double scale_factor = 1.;
     std::vector<Row> profile_rows;
+    // The isotropic size and strain terms of the pattern's profile rows, given to each phase (crysta ADR-0144):
+    // gauss size, gauss strain, Lorentz size, Lorentz strain.
+    std::array<Coded, 4> isotropic_terms{};
     std::map<std::string, Coded> overall_displacements;
     std::vector<Coded> reflection_scales;
     std::vector<Coded> reflection_extinction;
@@ -1623,8 +1626,8 @@ void tof_profile(const PCR& pcr, Pattern& pattern, Refinement& refine, const Cod
     refine.set(peak.broad_gauss_sigma_2, sigma2[0]);
     refine.set(peak.broad_gauss_sigma_1, sigma1[0]);
     refine.set(peak.broad_gauss_sigma_0, sigma0);
-    refine.set(peak.broad_gauss_strain, sigma1[1]);
-    refine.set(peak.broad_gauss_size, sigma2[1]);
+    pattern.isotropic_terms[0] = sigma2[1];
+    pattern.isotropic_terms[1] = sigma1[1];
     const auto gamma2 = width_pair(gamma.at(0), gamma.at(4), base.gamma[0]);
     const auto gamma1 = width_pair(gamma.at(1), gamma.at(3), base.gamma[1]);
     auto gamma0 = gamma.at(2);
@@ -1632,8 +1635,8 @@ void tof_profile(const PCR& pcr, Pattern& pattern, Refinement& refine, const Cod
     refine.set(peak.broad_lorentz_gamma_2, gamma2[0]);
     refine.set(peak.broad_lorentz_gamma_1, gamma1[0]);
     refine.set(peak.broad_lorentz_gamma_0, gamma0);
-    refine.set(peak.broad_lorentz_strain, gamma1[1]);
-    refine.set(peak.broad_lorentz_size, gamma2[1]);
+    pattern.isotropic_terms[2] = gamma2[1];
+    pattern.isotropic_terms[3] = gamma1[1];
     if (pattern.profile != 7) {
         const auto exponential = [&](std::size_t column) {
             auto coded = shape.at(column + 2);
@@ -2559,6 +2562,18 @@ void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& pat
                 pattern.profile_rows = std::move(signature);
             } else if (pattern.profile_rows != signature) {
                 pcr.fail("EDI requires a common profile for the phases in a powder pattern", begin);
+            }
+            const std::array<Coded, 4> terms = pattern.isotropic_terms;
+            // The phase's own copy of the isotropic size and strain terms; one code ties the phases.
+            if (std::any_of(terms.begin(), terms.end(),
+                            [](const Coded& term) { return term.value != 0. || term.code != 0.; })) {
+                auto row = std::make_shared<SampleBroadening>();
+                row->structure_id = structure->name.value();
+                pattern.model->sample_broadening.push_back(row);
+                refine.set(row->broad_gauss_size, terms[0]);
+                refine.set(row->broad_gauss_strain, terms[1]);
+                refine.set(row->broad_lorentz_size, terms[2]);
+                refine.set(row->broad_lorentz_strain, terms[3]);
             }
         } else {
             const auto width = pair_after(pcr, pcr.require("u ", begin, limit), limit, 7);

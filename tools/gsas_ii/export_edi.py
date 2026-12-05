@@ -182,6 +182,15 @@ def _mode(experiment) -> str:
     )
 
 
+def _phase_term(experiment, name: str, what: str) -> float:
+    """A size or strain term, each phase's own: one value for every linked structure."""
+    values = {_fixed(getattr(row, name), what) for row in experiment.sample_broadening}
+    if len(list(experiment.sample_broadening)) < len(list(experiment.linked_structures)):
+        values.add(0.0)
+    require(len(values) <= 1, f'Expected one {what} for every phase')
+    return values.pop() if values else 0.0
+
+
 def _tof_settings(experiment) -> tuple[dict, dict]:
     instrument = experiment.instrument
     peak = experiment.peak
@@ -189,13 +198,11 @@ def _tof_settings(experiment) -> tuple[dict, dict]:
         peak.type == edi.PeakProfileTypeEnum.TOF_JORGENSEN_VON_DREELE,
         'Expected the Jorgensen-Von Dreele TOF profile',
     )
-    for parameter in (
-        instrument.calib_d_to_tof_reciprocal,
-        peak.rise_alpha_0,
-        peak.broad_gauss_size,
-        peak.broad_gauss_strain,
-    ):
+    for parameter in (instrument.calib_d_to_tof_reciprocal, peak.rise_alpha_0):
         require(_fixed(parameter, 'TOF profile term') == 0, 'Unexpected active TOF profile term')
+    for name in ('broad_gauss_size', 'broad_gauss_strain'):
+        term = _phase_term(experiment, name, 'TOF profile term')
+        require(term == 0, 'Unexpected active TOF profile term')
     linear = instrument.calib_d_to_tof_linear.value
     values = {
         key: [p.value, p.free]
@@ -217,8 +224,8 @@ def _tof_settings(experiment) -> tuple[dict, dict]:
     }
     # Keep automatic TOF size and strain terms zero in strain and canonical in size.
     # Their d and d² bases are already shared with the instrument coefficients.
-    size = _fixed(peak.broad_lorentz_size, 'Lorentzian size')
-    strain = _fixed(peak.broad_lorentz_strain, 'Lorentzian strain')
+    size = _phase_term(experiment, 'broad_lorentz_size', 'Lorentzian size')
+    strain = _phase_term(experiment, 'broad_lorentz_strain', 'Lorentzian strain')
     values['X'][0] += strain
     values['Y'][0] += size - 1e-4 * linear
     return values, {'size_um': 1.0, 'microstrain_ppm': 0.0}

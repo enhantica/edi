@@ -500,11 +500,22 @@ void write_profile(std::ostream& out, Structure& structure, const Bank& bank, st
               {codes.field(link.scale, bank.intensity_scale / detail::fullprof_powder_scale_in_native_units(structure)),
                bank.tof() ? Field{0.} : field(peak.mixing_eta_0), {0.}, {0.}, {0.}, {0.}}, " 0");
     if (bank.tof()) {
-        // FullProf's base rows include the separately declared size and strain contributions.
-        const auto sigma2 = codes.profile_pair(field(peak.broad_gauss_sigma_2), field(peak.broad_gauss_size), 1., 1., 1.);
-        const auto sigma1 = codes.profile_pair(field(peak.broad_gauss_sigma_1), field(peak.broad_gauss_strain), 1., 1., 1.);
-        const auto gamma2 = codes.profile_pair(field(peak.broad_lorentz_gamma_2), field(peak.broad_lorentz_size), 1., 1., 1.);
-        const auto gamma1 = codes.profile_pair(field(peak.broad_lorentz_gamma_1), field(peak.broad_lorentz_strain), 1., 1., 1.);
+        // FullProf's base rows include the separately declared size and strain contributions, the phase's own
+        // (crysta ADR-0144); a phase without a broadening row has none.
+        const SampleBroadening* broadening = nullptr;
+        for (const auto& row : bank.model->sample_broadening) {
+            if (datablock_key(row->structure_id.value(), "structure") ==
+                datablock_key(structure.name.value(), "structure")) {
+                broadening = row.get();
+            }
+        }
+        const auto term = [&](Parameter SampleBroadening::*member) {
+            return broadening != nullptr ? field(broadening->*member) : Field{0.};
+        };
+        const auto sigma2 = codes.profile_pair(field(peak.broad_gauss_sigma_2), term(&SampleBroadening::broad_gauss_size), 1., 1., 1.);
+        const auto sigma1 = codes.profile_pair(field(peak.broad_gauss_sigma_1), term(&SampleBroadening::broad_gauss_strain), 1., 1., 1.);
+        const auto gamma2 = codes.profile_pair(field(peak.broad_lorentz_gamma_2), term(&SampleBroadening::broad_lorentz_size), 1., 1., 1.);
+        const auto gamma1 = codes.profile_pair(field(peak.broad_lorentz_gamma_1), term(&SampleBroadening::broad_lorentz_strain), 1., 1., 1.);
         pair_rows(out, "Sigma-2 Sigma-1 Sigma-0 Sigma-Q Iso-GStrain Iso-GSize Ani-LSize Size-Model",
                   {sigma2[0], sigma1[0], field(peak.broad_gauss_sigma_0), {0.}, sigma1[1], sigma2[1], {0.}}, " 0");
         pair_rows(out, "Gamma-2 Gamma-1 Gamma-0 Iso-LorStrain Iso-LorSize",

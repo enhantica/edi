@@ -5816,6 +5816,42 @@
      "reason": "C",
      "verdict": "public"
     },
+    "broad_gauss_size": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "broad_gauss_strain": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "broad_lorentz_size": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "broad_lorentz_strain": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
     "ellipsoidal_form": {
      "need": {
       "by": "deviation",
@@ -7082,24 +7118,6 @@
      "reason": "C",
      "verdict": "public"
     },
-    "broad_gauss_size": {
-     "need": {
-      "by": "counterpart",
-      "ref": "TofGaussianBroadeningMixin.broad_gauss_size",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "broad_gauss_strain": {
-     "need": {
-      "by": "counterpart",
-      "ref": "TofGaussianBroadeningMixin.broad_gauss_strain",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
     "cutoff_fwhm": {
      "need": {
       "by": "counterpart",
@@ -7201,24 +7219,6 @@
      "reason": "C",
      "verdict": "public"
     },
-    "broad_gauss_size": {
-     "need": {
-      "by": "counterpart",
-      "ref": "TofGaussianBroadeningMixin.broad_gauss_size",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "broad_gauss_strain": {
-     "need": {
-      "by": "counterpart",
-      "ref": "TofGaussianBroadeningMixin.broad_gauss_strain",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
     "broad_lorentz_gamma_0": {
      "need": {
       "by": "counterpart",
@@ -7241,24 +7241,6 @@
      "need": {
       "by": "counterpart",
       "ref": "TofLorentzianBroadeningMixin.broad_lorentz_gamma_2",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "broad_lorentz_size": {
-     "need": {
-      "by": "counterpart",
-      "ref": "TofLorentzianBroadeningMixin.broad_lorentz_size",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "broad_lorentz_strain": {
-     "need": {
-      "by": "counterpart",
-      "ref": "TofLorentzianBroadeningMixin.broad_lorentz_strain",
       "verdict": "keep"
      },
      "reason": "C",
@@ -7439,24 +7421,6 @@
      "reason": "C",
      "verdict": "public"
     },
-    "broad_gauss_size": {
-     "need": {
-      "by": "counterpart",
-      "ref": "TofGaussianBroadeningMixin.broad_gauss_size",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "broad_gauss_strain": {
-     "need": {
-      "by": "counterpart",
-      "ref": "TofGaussianBroadeningMixin.broad_gauss_strain",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
     "broad_lorentz_gamma_0": {
      "need": {
       "by": "counterpart",
@@ -7479,24 +7443,6 @@
      "need": {
       "by": "counterpart",
       "ref": "TofLorentzianBroadeningMixin.broad_lorentz_gamma_2",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "broad_lorentz_size": {
-     "need": {
-      "by": "counterpart",
-      "ref": "TofLorentzianBroadeningMixin.broad_lorentz_size",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "broad_lorentz_strain": {
-     "need": {
-      "by": "counterpart",
-      "ref": "TofLorentzianBroadeningMixin.broad_lorentz_strain",
       "verdict": "keep"
      },
      "reason": "C",
@@ -9834,6 +9780,10 @@
     "axis_h",
     "axis_k",
     "axis_l",
+    "broad_gauss_size",
+    "broad_gauss_strain",
+    "broad_lorentz_size",
+    "broad_lorentz_strain",
     "ellipsoidal_form",
     "length_1",
     "length_2",
@@ -10086,8 +10036,6 @@
     "broad_gauss_sigma_0",
     "broad_gauss_sigma_1",
     "broad_gauss_sigma_2",
-    "broad_gauss_size",
-    "broad_gauss_strain",
     "cutoff_fwhm",
     "decay_beta_0",
     "decay_beta_1",
@@ -10104,13 +10052,9 @@
     "broad_gauss_sigma_0",
     "broad_gauss_sigma_1",
     "broad_gauss_sigma_2",
-    "broad_gauss_size",
-    "broad_gauss_strain",
     "broad_lorentz_gamma_0",
     "broad_lorentz_gamma_1",
     "broad_lorentz_gamma_2",
-    "broad_lorentz_size",
-    "broad_lorentz_strain",
     "cutoff_fwhm",
     "decay_beta_0",
     "decay_beta_1",
@@ -10140,13 +10084,9 @@
     "broad_gauss_sigma_0",
     "broad_gauss_sigma_1",
     "broad_gauss_sigma_2",
-    "broad_gauss_size",
-    "broad_gauss_strain",
     "broad_lorentz_gamma_0",
     "broad_lorentz_gamma_1",
     "broad_lorentz_gamma_2",
-    "broad_lorentz_size",
-    "broad_lorentz_strain",
     "cutoff_fwhm",
     "parameters",
     "show_supported",
@@ -10627,6 +10567,46 @@
   "Structure.load_cif": {
    "reason": "removed under the 2026-08-30 owner ruling (keep only on a strong justification): no consumer among edi's CLI, notebooks, verification pages, tools and the substitution scripts, and no diffraction-lib counterpart",
    "removed_in": "necessity review (ADR-0011)"
+  },
+  "TofJorgensen.broad_gauss_size": {
+   "reason": "moved to each linked structure's `SampleBroadening` row (crysta ADR-0144): the size and strain terms are a phase's",
+   "removed_in": "E04-T76"
+  },
+  "TofJorgensen.broad_gauss_strain": {
+   "reason": "moved to each linked structure's `SampleBroadening` row (crysta ADR-0144): the size and strain terms are a phase's",
+   "removed_in": "E04-T76"
+  },
+  "TofJorgensenVonDreele.broad_gauss_size": {
+   "reason": "moved to each linked structure's `SampleBroadening` row (crysta ADR-0144): the size and strain terms are a phase's",
+   "removed_in": "E04-T76"
+  },
+  "TofJorgensenVonDreele.broad_gauss_strain": {
+   "reason": "moved to each linked structure's `SampleBroadening` row (crysta ADR-0144): the size and strain terms are a phase's",
+   "removed_in": "E04-T76"
+  },
+  "TofJorgensenVonDreele.broad_lorentz_size": {
+   "reason": "moved to each linked structure's `SampleBroadening` row (crysta ADR-0144): the size and strain terms are a phase's",
+   "removed_in": "E04-T76"
+  },
+  "TofJorgensenVonDreele.broad_lorentz_strain": {
+   "reason": "moved to each linked structure's `SampleBroadening` row (crysta ADR-0144): the size and strain terms are a phase's",
+   "removed_in": "E04-T76"
+  },
+  "TofPseudoVoigt.broad_gauss_size": {
+   "reason": "moved to each linked structure's `SampleBroadening` row (crysta ADR-0144): the size and strain terms are a phase's",
+   "removed_in": "E04-T76"
+  },
+  "TofPseudoVoigt.broad_gauss_strain": {
+   "reason": "moved to each linked structure's `SampleBroadening` row (crysta ADR-0144): the size and strain terms are a phase's",
+   "removed_in": "E04-T76"
+  },
+  "TofPseudoVoigt.broad_lorentz_size": {
+   "reason": "moved to each linked structure's `SampleBroadening` row (crysta ADR-0144): the size and strain terms are a phase's",
+   "removed_in": "E04-T76"
+  },
+  "TofPseudoVoigt.broad_lorentz_strain": {
+   "reason": "moved to each linked structure's `SampleBroadening` row (crysta ADR-0144): the size and strain terms are a phase's",
+   "removed_in": "E04-T76"
   },
   "Verbosity": {
    "reason": "renamed `VerbosityEnum` under the 2026-08-31 owner verbatim-name ruling (verbatim-names: our name IS diffraction-lib's name, Base/Enum and all); same concept, the upstream spelling",

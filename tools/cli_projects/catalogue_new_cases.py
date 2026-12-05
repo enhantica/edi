@@ -354,13 +354,9 @@ def pd_neut_tof_lbco_si_mcstas() -> dict[str, str]:
             f'_peak.rise_alpha_1 {free(0.01)}',
             f'_peak.decay_beta_0 {free(0.006)}',
             f'_peak.decay_beta_1 {free(0.004)}',
-            '_peak.broad_gauss_size 0',
-            '_peak.broad_gauss_strain 0',
             '_peak.broad_lorentz_gamma_0 0',
             '_peak.broad_lorentz_gamma_1 0',
             '_peak.broad_lorentz_gamma_2 0',
-            '_peak.broad_lorentz_size 0',
-            '_peak.broad_lorentz_strain 0',
             '_peak.cutoff_fwhm 30',
         ],
         [

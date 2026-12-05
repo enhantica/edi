@@ -92,20 +92,12 @@ inline constexpr const char* kGaussSigma1[] = {"_peak.broad_gauss_sigma_1"};
 inline constexpr const char* kGaussSigma1Cif[] = {"_easydiffraction_peak.broad_gauss_sigma_1"};
 inline constexpr const char* kGaussSigma2[] = {"_peak.broad_gauss_sigma_2"};
 inline constexpr const char* kGaussSigma2Cif[] = {"_easydiffraction_peak.broad_gauss_sigma_2"};
-inline constexpr const char* kGaussSize[] = {"_peak.broad_gauss_size"};
-inline constexpr const char* kGaussSizeCif[] = {"_easydiffraction_peak.broad_gauss_size"};
-inline constexpr const char* kGaussStrain[] = {"_peak.broad_gauss_strain"};
-inline constexpr const char* kGaussStrainCif[] = {"_easydiffraction_peak.broad_gauss_strain"};
 inline constexpr const char* kLorentzGamma0[] = {"_peak.broad_lorentz_gamma_0"};
 inline constexpr const char* kLorentzGamma0Cif[] = {"_easydiffraction_peak.broad_lorentz_gamma_0"};
 inline constexpr const char* kLorentzGamma1[] = {"_peak.broad_lorentz_gamma_1"};
 inline constexpr const char* kLorentzGamma1Cif[] = {"_easydiffraction_peak.broad_lorentz_gamma_1"};
 inline constexpr const char* kLorentzGamma2[] = {"_peak.broad_lorentz_gamma_2"};
 inline constexpr const char* kLorentzGamma2Cif[] = {"_easydiffraction_peak.broad_lorentz_gamma_2"};
-inline constexpr const char* kLorentzSize[] = {"_peak.broad_lorentz_size"};
-inline constexpr const char* kLorentzSizeCif[] = {"_easydiffraction_peak.broad_lorentz_size"};
-inline constexpr const char* kLorentzStrain[] = {"_peak.broad_lorentz_strain"};
-inline constexpr const char* kLorentzStrainCif[] = {"_easydiffraction_peak.broad_lorentz_strain"};
 inline constexpr const char* kGaussU[] = {"_peak.broad_gauss_u"};
 inline constexpr const char* kGaussUCif[] = {"_easydiffraction_peak.broad_gauss_u"};
 inline constexpr const char* kGaussV[] = {"_peak.broad_gauss_v"};
@@ -204,6 +196,10 @@ inline constexpr const char* kSampleBroadeningAngle3[] = {"_sample_broadening.an
 inline constexpr const char* kSampleBroadeningSizeTau[] = {"_sample_broadening.size_tau"};
 inline constexpr const char* kSampleBroadeningSizeMixing[] = {"_sample_broadening.size_mixing"};
 inline constexpr const char* kSampleBroadeningStrainMixing[] = {"_sample_broadening.strain_mixing"};
+inline constexpr const char* kSampleBroadeningGaussSize[] = {"_sample_broadening.broad_gauss_size"};
+inline constexpr const char* kSampleBroadeningGaussStrain[] = {"_sample_broadening.broad_gauss_strain"};
+inline constexpr const char* kSampleBroadeningLorentzSize[] = {"_sample_broadening.broad_lorentz_size"};
+inline constexpr const char* kSampleBroadeningLorentzStrain[] = {"_sample_broadening.broad_lorentz_strain"};
 inline constexpr const char* kSizeCoefficientValue[] = {"_size_coefficient.value"};
 inline constexpr const char* kStrainCoefficientValue[] = {"_strain_coefficient.value"};
 }  // namespace detail
@@ -249,13 +245,9 @@ inline const ParameterSpec peak_decay_beta_1{"peak", "decay_beta_1", "microsecon
 inline const ParameterSpec peak_broad_gauss_sigma_0{"peak", "broad_gauss_sigma_0", "microseconds_squared", detail::kUnbounded, detail::kGaussSigma0, detail::kGaussSigma0Cif};
 inline const ParameterSpec peak_broad_gauss_sigma_1{"peak", "broad_gauss_sigma_1", "microseconds_per_angstrom", detail::kUnbounded, detail::kGaussSigma1, detail::kGaussSigma1Cif};
 inline const ParameterSpec peak_broad_gauss_sigma_2{"peak", "broad_gauss_sigma_2", "microseconds_squared_per_angstrom_squared", detail::kUnbounded, detail::kGaussSigma2, detail::kGaussSigma2Cif};
-inline const ParameterSpec peak_broad_gauss_size{"peak", "broad_gauss_size", "microseconds_squared_per_angstrom_squared", detail::kUnbounded, detail::kGaussSize, detail::kGaussSizeCif};
-inline const ParameterSpec peak_broad_gauss_strain{"peak", "broad_gauss_strain", "microseconds_per_angstrom", detail::kUnbounded, detail::kGaussStrain, detail::kGaussStrainCif};
 inline const ParameterSpec peak_broad_lorentz_gamma_0{"peak", "broad_lorentz_gamma_0", "microseconds", detail::kUnbounded, detail::kLorentzGamma0, detail::kLorentzGamma0Cif};
 inline const ParameterSpec peak_broad_lorentz_gamma_1{"peak", "broad_lorentz_gamma_1", "microseconds_per_angstrom", detail::kUnbounded, detail::kLorentzGamma1, detail::kLorentzGamma1Cif};
 inline const ParameterSpec peak_broad_lorentz_gamma_2{"peak", "broad_lorentz_gamma_2", "microseconds_squared_per_angstrom_squared", detail::kUnbounded, detail::kLorentzGamma2, detail::kLorentzGamma2Cif};
-inline const ParameterSpec peak_broad_lorentz_size{"peak", "broad_lorentz_size", "microseconds_squared_per_angstrom_squared", detail::kUnbounded, detail::kLorentzSize, detail::kLorentzSizeCif};
-inline const ParameterSpec peak_broad_lorentz_strain{"peak", "broad_lorentz_strain", "microseconds_per_angstrom", detail::kUnbounded, detail::kLorentzStrain, detail::kLorentzStrainCif};
 
 inline const ParameterSpec peak_broad_gauss_u{"peak", "broad_gauss_u", "degrees_squared", detail::kUnbounded, detail::kGaussU, detail::kGaussUCif};
 inline const ParameterSpec peak_broad_gauss_v{"peak", "broad_gauss_v", "degrees_squared", detail::kUnbounded, detail::kGaussV, detail::kGaussVCif};
@@ -358,6 +350,10 @@ inline const ParameterSpec sample_broadening_angle_3{"sample_broadening", "angle
 inline const ParameterSpec sample_broadening_size_tau{"sample_broadening", "size_tau", "dimensionless", {1.0, detail::kInf}, detail::kSampleBroadeningSizeTau, {}};
 inline const ParameterSpec sample_broadening_size_mixing{"sample_broadening", "size_mixing", "dimensionless", {0.0, 1.0}, detail::kSampleBroadeningSizeMixing, {}};
 inline const ParameterSpec sample_broadening_strain_mixing{"sample_broadening", "strain_mixing", "dimensionless", {0.0, 1.0}, detail::kSampleBroadeningStrainMixing, {}};
+inline const ParameterSpec sample_broadening_broad_gauss_size{"sample_broadening", "broad_gauss_size", "microseconds_squared_per_angstrom_squared", detail::kUnbounded, detail::kSampleBroadeningGaussSize, {}};
+inline const ParameterSpec sample_broadening_broad_gauss_strain{"sample_broadening", "broad_gauss_strain", "microseconds_per_angstrom", detail::kUnbounded, detail::kSampleBroadeningGaussStrain, {}};
+inline const ParameterSpec sample_broadening_broad_lorentz_size{"sample_broadening", "broad_lorentz_size", "microseconds_squared_per_angstrom_squared", detail::kUnbounded, detail::kSampleBroadeningLorentzSize, {}};
+inline const ParameterSpec sample_broadening_broad_lorentz_strain{"sample_broadening", "broad_lorentz_strain", "microseconds_per_angstrom", detail::kUnbounded, detail::kSampleBroadeningLorentzStrain, {}};
 inline const ParameterSpec size_coefficient_value{"size_coefficient", "value", "dimensionless", detail::kUnbounded, detail::kSizeCoefficientValue, {}};
 inline const ParameterSpec strain_coefficient_value{"strain_coefficient", "value", "dimensionless", detail::kUnbounded, detail::kStrainCoefficientValue, {}};
 

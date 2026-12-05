@@ -1164,14 +1164,28 @@ _TOF_PEAK_PARAM_KEYS = frozenset({
     'broad_gauss_sigma_0',
     'broad_gauss_sigma_1',
     'broad_gauss_sigma_2',
-    'broad_gauss_size',
-    'broad_gauss_strain',
     'broad_lorentz_gamma_0',
     'broad_lorentz_gamma_1',
     'broad_lorentz_gamma_2',
+})
+# The size and strain terms an older spec gives with the peak: the linked structure's own,
+# set on its sample broadening row.
+_TOF_PHASE_PEAK_KEYS = frozenset({
+    'broad_gauss_size',
+    'broad_gauss_strain',
     'broad_lorentz_size',
     'broad_lorentz_strain',
 })
+
+
+def _apply_phase_terms(experiment, peak_spec):
+    """Set an older spec's size and strain terms on the linked structure's row."""
+    names = sorted(_TOF_PHASE_PEAK_KEYS & set(peak_spec))
+    if names:
+        experiment.sample_broadening.create(
+            structure_id=experiment.linked_structure.structure_id,
+            **{name: _parameter(peak_spec[name]) for name in names},
+        )
 
 
 def _reject_unknown(spec, allowed, where):
@@ -1773,9 +1787,10 @@ class ExperimentFactory:
             for member, default in own.items():  # the profile's own slots, at their defaults
                 setattr(experiment.peak, member, Parameter(default))
         else:
-            peak_keys, instrument_keys = _TOF_PEAK_KEYS, _TOF_INSTRUMENT_KEYS
+            peak_keys = _TOF_PEAK_KEYS | _TOF_PHASE_PEAK_KEYS
+            instrument_keys = _TOF_INSTRUMENT_KEYS
         _reject_unknown(peak_spec, peak_keys, 'ExperimentFactory.from_dict peak')
-        for name in sorted(peak_keys - {'type', 'cutoff_fwhm'}):
+        for name in sorted(peak_keys - {'type', 'cutoff_fwhm'} - _TOF_PHASE_PEAK_KEYS):
             if name in peak_spec:
                 setattr(experiment.peak, name, _parameter(peak_spec[name]))
         if 'cutoff_fwhm' in peak_spec:
@@ -1795,6 +1810,7 @@ class ExperimentFactory:
             experiment.linked_structure.structure_id = linked_spec['structure_id']
         if 'scale' in linked_spec:
             experiment.linked_structure.scale = _parameter(linked_spec['scale'])
+        _apply_phase_terms(experiment, peak_spec)
 
         if 'background' in spec:
             _apply_background(experiment, spec['background'])

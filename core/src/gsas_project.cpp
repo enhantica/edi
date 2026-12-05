@@ -384,8 +384,9 @@ void cw_profile(BraggPdExperiment& experiment, const Value& instrument, const Va
     canonicalize_peak_specs(peak);
 }
 
-void tof_profile(BraggPdExperiment& experiment, const Value& instrument, double size,
-                 double strain) {
+// Returns the Lorentzian size and strain terms, which each phase holds (crysta ADR-0144).
+std::array<double, 2> tof_profile(BraggPdExperiment& experiment, const Value& instrument, double size,
+                                  double strain) {
     shape(instrument, {"Zero", "difC", "difA", "2-theta", "alpha", "beta-0", "beta-1", "sig-0",
                        "sig-1", "sig-2", "Z", "X", "Y"});
     const auto value = [&](const char* key) { return parameter(instrument.at(key), key); };
@@ -409,8 +410,7 @@ void tof_profile(BraggPdExperiment& experiment, const Value& instrument, double 
     assign_parameter(peak.broad_lorentz_gamma_0, value("Z"));
     assign_parameter(peak.broad_lorentz_gamma_1, value("X"));
     assign_parameter(peak.broad_lorentz_gamma_2, value("Y"));
-    peak.broad_lorentz_size.value = 1e-4 * linear.value.get() / size;
-    peak.broad_lorentz_strain.value = 1e-6 * linear.value.get() * strain;
+    return {1e-4 * linear.value.get() / size, 1e-6 * linear.value.get() * strain};
 }
 
 void background_model(BraggPdExperiment& experiment, const Value& background, double lo,
@@ -585,8 +585,9 @@ BraggPdExperiment experiment_model(const Value& histogram,
     experiment.experiment_type.scattering_type = ScatteringTypeEnum::BRAGG;
     if (mode != "PXC") experiment.neutron_scattering_length = "sears1992";
     const auto& instrument = histogram.at("instrument");
+    std::array<double, 2> lorentz{};
     if (tof)
-        tof_profile(experiment, instrument, size, strain);
+        lorentz = tof_profile(experiment, instrument, size, strain);
     else
         cw_profile(experiment, instrument, sample, size, strain);
     if (!tof) {
@@ -604,10 +605,7 @@ BraggPdExperiment experiment_model(const Value& histogram,
     if (links.size() == 1) {
         const bool size_refine = refined(links.front().get("size_refine"));
         const bool strain_refine = refined(links.front().get("strain_refine"));
-        if (tof) {
-            experiment.peak.broad_lorentz_size.free = size_refine;
-            experiment.peak.broad_lorentz_strain.free = strain_refine;
-        } else {
+        if (!tof) {
             auto& x = experiment.peak.broad_lorentz_x.value();
             auto& y = experiment.peak.broad_lorentz_y.value();
             x.free = x.free.get() || strain_refine;
@@ -641,6 +639,15 @@ BraggPdExperiment experiment_model(const Value& histogram,
         assign_parameter(link.scale,
                          {combined, std::nullopt, scale.free.get() || phase_scale.free.get()});
         experiment.linked_structures.push_back(link);
+        if (tof && (lorentz[0] != 0. || lorentz[1] != 0.)) {
+            auto row = std::make_shared<SampleBroadening>();
+            row->structure_id = structure.name.value();
+            row->broad_lorentz_size.value = lorentz[0];
+            row->broad_lorentz_strain.value = lorentz[1];
+            row->broad_lorentz_size.free = links.size() == 1 && refined(entry.get("size_refine"));
+            row->broad_lorentz_strain.free = links.size() == 1 && refined(entry.get("strain_refine"));
+            experiment.sample_broadening.push_back(row);
+        }
     }
     set_observations(experiment, histogram);
     return experiment;

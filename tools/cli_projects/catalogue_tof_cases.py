@@ -112,15 +112,6 @@ def instrument_lines(
 
 def peak_lines(peak_type: str, cutoff: float, profile: dict) -> list[str]:
     """The `_peak` items; `profile` maps an item to its start text (free or fixed)."""
-    if peak_type.startswith('tof-jorgensen'):
-        # Jorgensen profiles carry the size and strain terms; these cases leave them at 0.
-        sizes = (
-            'broad_gauss_size',
-            'broad_gauss_strain',
-            'broad_lorentz_size',
-            'broad_lorentz_strain',
-        )
-        profile = {**profile, **{item: 0 for item in sizes if item not in profile}}
     return [f'_peak.type {peak_type}', f'_peak.cutoff_fwhm {cutoff}'] + [
         f'_peak.{item} {value}' for item, value in profile.items()
     ]

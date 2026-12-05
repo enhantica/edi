@@ -539,7 +539,9 @@ std::string physical_check(Project& accepted, Project& candidate) {
         if (!moved) continue;
         if (!std::isfinite(value)) return "non_finite:" + entry.path;
         if (entry.category == "cell") changed_cells.insert(entry.block_name);
-        if (entry.category == "peak" || (entry.category == "instrument" &&
+        if (entry.category == "peak" ||
+            (entry.category == "sample_broadening" && entry.name.starts_with("broad_")) ||
+            (entry.category == "instrument" &&
             (entry.name.starts_with("calib_") || entry.name.starts_with("setup_wavelength"))))
             changed_profiles.insert(entry.block_name);
         if (entry.category == "linked_structure" && entry.name == "scale" && value <= 0) return "scale:" + entry.path;
@@ -630,6 +632,17 @@ std::string physical_check(Project& accepted, Project& candidate) {
                        (!peak.contains("broad_lorentz_x") || !peak.contains("broad_lorentz_y")))) {
             return unavailable;
         }
+        // The reflection's phase's size and strain terms (crysta ADR-0144), 0 for a phase without a row.
+        const auto phase_term = [&](std::size_t row, Parameter SampleBroadening::*member) {
+            if (row >= refln.structure_id.size()) return 0.0;
+            const std::string key = datablock_key(refln.structure_id[row], "structure");
+            for (const auto& broadening : bank.sample_broadening) {
+                if (datablock_key(broadening->structure_id.value(), "structure") == key) {
+                    return ((*broadening).*member).value.get();
+                }
+            }
+            return 0.0;
+        };
         bool checked = false;
         for (std::size_t row = 0; row < refln.position.size(); ++row) {
             const double x = refln.position[row], d = refln.d_spacing[row];
@@ -639,11 +652,13 @@ std::string physical_check(Project& accepted, Project& candidate) {
             checked = true;
             double gauss2 = 0, lorentz = 0;
             if (tof) {
-                gauss2 = term("broad_gauss_sigma_0") + (term("broad_gauss_sigma_1") + term("broad_gauss_strain")) * d * d +
-                         (term("broad_gauss_sigma_2") + term("broad_gauss_size")) * d * d * d * d;
+                gauss2 = term("broad_gauss_sigma_0") +
+                         (term("broad_gauss_sigma_1") + phase_term(row, &SampleBroadening::broad_gauss_strain)) * d * d +
+                         (term("broad_gauss_sigma_2") + phase_term(row, &SampleBroadening::broad_gauss_size)) * d * d * d * d;
                 if (tch)
-                    lorentz = term("broad_lorentz_gamma_0") + (term("broad_lorentz_gamma_1") + term("broad_lorentz_strain")) * d +
-                              (term("broad_lorentz_gamma_2") + term("broad_lorentz_size")) * d * d;
+                    lorentz = term("broad_lorentz_gamma_0") +
+                              (term("broad_lorentz_gamma_1") + phase_term(row, &SampleBroadening::broad_lorentz_strain)) * d +
+                              (term("broad_lorentz_gamma_2") + phase_term(row, &SampleBroadening::broad_lorentz_size)) * d * d;
             } else {
                 if (!bank.instrument.setup_wavelength) return unavailable;
                 const double sine = bank.instrument.setup_wavelength->value.get() / (2 * d);

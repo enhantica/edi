@@ -3799,10 +3799,9 @@ struct PeakBase {
     // TOF Gaussian / back-to-back exponential block.
     Parameter rise_alpha_0, rise_alpha_1, decay_beta_0, decay_beta_1;
     Parameter broad_gauss_sigma_0, broad_gauss_sigma_1, broad_gauss_sigma_2;
-    Parameter broad_gauss_size, broad_gauss_strain;
-    // TOF Lorentzian (JvD) block; all zero for a pure Jorgensen experiment.
+    // TOF Lorentzian (JvD) block; all zero for a pure Jorgensen experiment. The size and strain
+    // terms are each phase's, in SampleBroadening.
     Parameter broad_lorentz_gamma_0, broad_lorentz_gamma_1, broad_lorentz_gamma_2;
-    Parameter broad_lorentz_size, broad_lorentz_strain;
     // CW block, presence-tracked and engaged only on the `_peak.type` that carries each slot
     // (cwl_profile_slots): Caglioti U/V/W on every CW profile, the TCH Lorentz X/Y, and the
     // pseudo-Voigt mixing eta = eta_0 + eta_1 2theta.
@@ -3816,7 +3815,7 @@ struct PeakBase {
     OptionalParameter asym_beba_limit;  // FullProf AsyLim, deg; default 180
 
     // FIRST peak field walk, shared by public parameters and narrow Undo.
-    static constexpr std::array fixed_parameter_members{&PeakBase::rise_alpha_0,&PeakBase::rise_alpha_1,&PeakBase::decay_beta_0,&PeakBase::decay_beta_1,&PeakBase::broad_gauss_sigma_0,&PeakBase::broad_gauss_sigma_1,&PeakBase::broad_gauss_sigma_2,&PeakBase::broad_gauss_size,&PeakBase::broad_gauss_strain,&PeakBase::broad_lorentz_gamma_0,&PeakBase::broad_lorentz_gamma_1,&PeakBase::broad_lorentz_gamma_2,&PeakBase::broad_lorentz_size,&PeakBase::broad_lorentz_strain};
+    static constexpr std::array fixed_parameter_members{&PeakBase::rise_alpha_0,&PeakBase::rise_alpha_1,&PeakBase::decay_beta_0,&PeakBase::decay_beta_1,&PeakBase::broad_gauss_sigma_0,&PeakBase::broad_gauss_sigma_1,&PeakBase::broad_gauss_sigma_2,&PeakBase::broad_lorentz_gamma_0,&PeakBase::broad_lorentz_gamma_1,&PeakBase::broad_lorentz_gamma_2};
     static constexpr std::array optional_parameter_members{&PeakBase::broad_gauss_u,&PeakBase::broad_gauss_v,&PeakBase::broad_gauss_w,&PeakBase::broad_lorentz_x,&PeakBase::broad_lorentz_y,&PeakBase::mixing_eta_0,&PeakBase::mixing_eta_1,&PeakBase::asym_fcj_1,&PeakBase::asym_fcj_2,&PeakBase::asym_beba_a0,&PeakBase::asym_beba_b0,&PeakBase::asym_beba_a1,&PeakBase::asym_beba_b1,&PeakBase::asym_beba_limit};
 
     PeakBase();  // attaches the parameter specs (inline below)
@@ -4234,6 +4233,12 @@ struct SampleBroadening : std::enable_shared_from_this<SampleBroadening> {
     Parameter size_tau{1.0};
     Parameter size_mixing{1.0};
     Parameter strain_mixing{0.0};
+    // The phase's isotropic TOF terms (crysta ADR-0144), shared across the experiment's phases
+    // when an older file declared them once for the experiment.
+    Parameter broad_gauss_size{0.0};
+    Parameter broad_gauss_strain{0.0};
+    Parameter broad_lorentz_size{0.0};
+    Parameter broad_lorentz_strain{0.0};
 
     SampleBroadening() {
         length_1.spec = &spec::sample_broadening_length_1;
@@ -4245,10 +4250,15 @@ struct SampleBroadening : std::enable_shared_from_this<SampleBroadening> {
         size_tau.spec = &spec::sample_broadening_size_tau;
         size_mixing.spec = &spec::sample_broadening_size_mixing;
         strain_mixing.spec = &spec::sample_broadening_strain_mixing;
+        broad_gauss_size.spec = &spec::sample_broadening_broad_gauss_size;
+        broad_gauss_strain.spec = &spec::sample_broadening_broad_gauss_strain;
+        broad_lorentz_size.spec = &spec::sample_broadening_broad_lorentz_size;
+        broad_lorentz_strain.spec = &spec::sample_broadening_broad_lorentz_strain;
     }
 
     std::vector<Parameter*> parameters() {
-        return {&length_1, &length_2, &length_3, &angle_1, &angle_2, &angle_3, &size_tau, &size_mixing, &strain_mixing};
+        return {&length_1, &length_2, &length_3, &angle_1, &angle_2, &angle_3, &size_tau, &size_mixing, &strain_mixing,
+                &broad_gauss_size, &broad_gauss_strain, &broad_lorentz_size, &broad_lorentz_strain};
     }
     detail::RowLink row;
     detail::Epoch epoch;
@@ -4377,11 +4387,17 @@ struct RowSchema<edi::SampleBroadening> {
         &edi::SampleBroadening::axis_l, &edi::SampleBroadening::length_1, &edi::SampleBroadening::length_2,
         &edi::SampleBroadening::length_3, &edi::SampleBroadening::angle_1, &edi::SampleBroadening::angle_2,
         &edi::SampleBroadening::angle_3, &edi::SampleBroadening::size_tau, &edi::SampleBroadening::size_mixing,
-        &edi::SampleBroadening::strain_model, &edi::SampleBroadening::strain_mixing};
-    static constexpr std::array items{"structure_id", "size_model", "shape", "shape_axis", "ellipsoidal_form",
-                                      "axial_form", "axis_h", "axis_k", "axis_l", "length_1", "length_2",
-                                      "length_3", "angle_1", "angle_2", "angle_3", "size_tau", "size_mixing",
-                                      "strain_model", "strain_mixing"};
+        &edi::SampleBroadening::strain_model, &edi::SampleBroadening::strain_mixing,
+        &edi::SampleBroadening::broad_gauss_size, &edi::SampleBroadening::broad_gauss_strain,
+        &edi::SampleBroadening::broad_lorentz_size, &edi::SampleBroadening::broad_lorentz_strain};
+    static constexpr std::array items{"structure_id",     "size_model",         "shape",
+                                      "shape_axis",       "ellipsoidal_form",   "axial_form",
+                                      "axis_h",           "axis_k",             "axis_l",
+                                      "length_1",         "length_2",           "length_3",
+                                      "angle_1",          "angle_2",            "angle_3",
+                                      "size_tau",         "size_mixing",        "strain_model",
+                                      "strain_mixing",    "broad_gauss_size",   "broad_gauss_strain",
+                                      "broad_lorentz_size", "broad_lorentz_strain"};
 };
 template <>
 struct RowSchema<edi::SizeCoefficient> {
@@ -6365,8 +6381,8 @@ static_assert(detail::one_entry_per_column(ScatteringSourceCategory::columns, Sc
 struct PeakCategory {
     using Owner = PeakBase;
     static constexpr const char* name = "_peak";
-    static constexpr auto columns = std::tuple{&PeakBase::type, &PeakBase::cutoff_fwhm, &PeakBase::rise_alpha_0, &PeakBase::rise_alpha_1, &PeakBase::decay_beta_0, &PeakBase::decay_beta_1, &PeakBase::broad_gauss_sigma_0, &PeakBase::broad_gauss_sigma_1, &PeakBase::broad_gauss_sigma_2, &PeakBase::broad_gauss_size, &PeakBase::broad_gauss_strain, &PeakBase::broad_lorentz_gamma_0, &PeakBase::broad_lorentz_gamma_1, &PeakBase::broad_lorentz_gamma_2, &PeakBase::broad_lorentz_size, &PeakBase::broad_lorentz_strain, &PeakBase::broad_gauss_u, &PeakBase::broad_gauss_v, &PeakBase::broad_gauss_w, &PeakBase::broad_lorentz_x, &PeakBase::broad_lorentz_y, &PeakBase::mixing_eta_0, &PeakBase::mixing_eta_1, &PeakBase::asym_fcj_1, &PeakBase::asym_fcj_2, &PeakBase::asym_beba_a0, &PeakBase::asym_beba_b0, &PeakBase::asym_beba_a1, &PeakBase::asym_beba_b1, &PeakBase::asym_beba_limit};
-    static constexpr std::array items{"type", "cutoff_fwhm", "rise_alpha_0", "rise_alpha_1", "decay_beta_0", "decay_beta_1", "broad_gauss_sigma_0", "broad_gauss_sigma_1", "broad_gauss_sigma_2", "broad_gauss_size", "broad_gauss_strain", "broad_lorentz_gamma_0", "broad_lorentz_gamma_1", "broad_lorentz_gamma_2", "broad_lorentz_size", "broad_lorentz_strain", "broad_gauss_u", "broad_gauss_v", "broad_gauss_w", "broad_lorentz_x", "broad_lorentz_y", "mixing_eta_0", "mixing_eta_1", "asym_fcj_1", "asym_fcj_2", "asym_beba_a0", "asym_beba_b0", "asym_beba_a1", "asym_beba_b1", "asym_beba_limit"};
+    static constexpr auto columns = std::tuple{&PeakBase::type, &PeakBase::cutoff_fwhm, &PeakBase::rise_alpha_0, &PeakBase::rise_alpha_1, &PeakBase::decay_beta_0, &PeakBase::decay_beta_1, &PeakBase::broad_gauss_sigma_0, &PeakBase::broad_gauss_sigma_1, &PeakBase::broad_gauss_sigma_2, &PeakBase::broad_lorentz_gamma_0, &PeakBase::broad_lorentz_gamma_1, &PeakBase::broad_lorentz_gamma_2, &PeakBase::broad_gauss_u, &PeakBase::broad_gauss_v, &PeakBase::broad_gauss_w, &PeakBase::broad_lorentz_x, &PeakBase::broad_lorentz_y, &PeakBase::mixing_eta_0, &PeakBase::mixing_eta_1, &PeakBase::asym_fcj_1, &PeakBase::asym_fcj_2, &PeakBase::asym_beba_a0, &PeakBase::asym_beba_b0, &PeakBase::asym_beba_a1, &PeakBase::asym_beba_b1, &PeakBase::asym_beba_limit};
+    static constexpr std::array items{"type", "cutoff_fwhm", "rise_alpha_0", "rise_alpha_1", "decay_beta_0", "decay_beta_1", "broad_gauss_sigma_0", "broad_gauss_sigma_1", "broad_gauss_sigma_2", "broad_lorentz_gamma_0", "broad_lorentz_gamma_1", "broad_lorentz_gamma_2", "broad_gauss_u", "broad_gauss_v", "broad_gauss_w", "broad_lorentz_x", "broad_lorentz_y", "mixing_eta_0", "mixing_eta_1", "asym_fcj_1", "asym_fcj_2", "asym_beba_a0", "asym_beba_b0", "asym_beba_a1", "asym_beba_b1", "asym_beba_limit"};
     static constexpr std::array legacy{"_easydiffraction_peak"};
 };
 static_assert(detail::one_entry_per_column(PeakCategory::columns, PeakCategory::items));
@@ -6838,13 +6854,9 @@ inline PeakBase::PeakBase() {
     broad_gauss_sigma_0.spec = &spec::peak_broad_gauss_sigma_0;
     broad_gauss_sigma_1.spec = &spec::peak_broad_gauss_sigma_1;
     broad_gauss_sigma_2.spec = &spec::peak_broad_gauss_sigma_2;
-    broad_gauss_size.spec = &spec::peak_broad_gauss_size;
-    broad_gauss_strain.spec = &spec::peak_broad_gauss_strain;
     broad_lorentz_gamma_0.spec = &spec::peak_broad_lorentz_gamma_0;
     broad_lorentz_gamma_1.spec = &spec::peak_broad_lorentz_gamma_1;
     broad_lorentz_gamma_2.spec = &spec::peak_broad_lorentz_gamma_2;
-    broad_lorentz_size.spec = &spec::peak_broad_lorentz_size;
-    broad_lorentz_strain.spec = &spec::peak_broad_lorentz_strain;
 }
 
 inline InstrumentBase::InstrumentBase() {

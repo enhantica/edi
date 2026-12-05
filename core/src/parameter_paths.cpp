@@ -22,7 +22,7 @@ namespace edi::detail {
 // The 14 profile coefficients in the engine's peak[] slot order (crysta experiment_builder.cpp:31-80:
 // Gaussian [0..8], Lorentzian [9..13]) — the same order to_crysta_experiment feeds the builder, so
 // build_index and the conversion cannot drift. V1 proves it rather than trusting this comment.
-const std::array<std::pair<const char*, PeakSlotField>, 14> kPeakSlots{{
+const std::array<std::pair<const char*, PeakSlotField>, 10> kPeakSlots{{
     {"peak.rise_alpha_0", +[](ExperimentBase& e) -> Parameter& { return e.peak.rise_alpha_0; }},
     {"peak.rise_alpha_1", +[](ExperimentBase& e) -> Parameter& { return e.peak.rise_alpha_1; }},
     {"peak.decay_beta_0", +[](ExperimentBase& e) -> Parameter& { return e.peak.decay_beta_0; }},
@@ -33,18 +33,12 @@ const std::array<std::pair<const char*, PeakSlotField>, 14> kPeakSlots{{
      +[](ExperimentBase& e) -> Parameter& { return e.peak.broad_gauss_sigma_1; }},
     {"peak.broad_gauss_sigma_2",
      +[](ExperimentBase& e) -> Parameter& { return e.peak.broad_gauss_sigma_2; }},
-    {"peak.broad_gauss_size", +[](ExperimentBase& e) -> Parameter& { return e.peak.broad_gauss_size; }},
-    {"peak.broad_gauss_strain",
-     +[](ExperimentBase& e) -> Parameter& { return e.peak.broad_gauss_strain; }},
     {"peak.broad_lorentz_gamma_0",
      +[](ExperimentBase& e) -> Parameter& { return e.peak.broad_lorentz_gamma_0; }},
     {"peak.broad_lorentz_gamma_1",
      +[](ExperimentBase& e) -> Parameter& { return e.peak.broad_lorentz_gamma_1; }},
     {"peak.broad_lorentz_gamma_2",
      +[](ExperimentBase& e) -> Parameter& { return e.peak.broad_lorentz_gamma_2; }},
-    {"peak.broad_lorentz_size", +[](ExperimentBase& e) -> Parameter& { return e.peak.broad_lorentz_size; }},
-    {"peak.broad_lorentz_strain",
-     +[](ExperimentBase& e) -> Parameter& { return e.peak.broad_lorentz_strain; }},
 }};
 
 // The six cell identity paths in dictionary order — shared by V1's completion-aware expectations
@@ -77,10 +71,13 @@ std::optional<ResolvedParameter> resolve_broadening_label(ExperimentBase& experi
         const std::string name = rest.substr(18);
         for (const auto& row : experiment.sample_broadening) {
             if (datablock_key(row->structure_id, "structure") != key) continue;
-            static const char* const kNames[9] = {"length_1", "length_2", "length_3", "angle_1",      "angle_2",
-                                                  "angle_3",  "size_tau", "size_mixing", "strain_mixing"};
+            static const char* const kNames[13] = {
+                "length_1",         "length_2",           "length_3",           "angle_1",
+                "angle_2",          "angle_3",            "size_tau",           "size_mixing",
+                "strain_mixing",    "broad_gauss_size",   "broad_gauss_strain", "broad_lorentz_size",
+                "broad_lorentz_strain"};
             const std::vector<Parameter*> parameters = row->parameters();
-            for (std::size_t i = 0; i < 9; ++i) {
+            for (std::size_t i = 0; i < 13; ++i) {
                 if (name == kNames[i]) return ResolvedParameter{parameters[i], row_path(row->structure_id.value()) + name};
             }
         }
@@ -188,12 +185,6 @@ std::optional<ResolvedParameter> resolve_instrument_label(ExperimentBase& experi
         {"broad_gauss_sigma_2",
          {+[](ExperimentBase& e) -> Parameter& { return e.peak.broad_gauss_sigma_2; },
           "peak.broad_gauss_sigma_2"}},
-        {"broad_gauss_size",
-         {+[](ExperimentBase& e) -> Parameter& { return e.peak.broad_gauss_size; },
-          "peak.broad_gauss_size"}},
-        {"broad_gauss_strain",
-         {+[](ExperimentBase& e) -> Parameter& { return e.peak.broad_gauss_strain; },
-          "peak.broad_gauss_strain"}},
         {"broad_lorentz_gamma_0",
          {+[](ExperimentBase& e) -> Parameter& { return e.peak.broad_lorentz_gamma_0; },
           "peak.broad_lorentz_gamma_0"}},
@@ -203,12 +194,6 @@ std::optional<ResolvedParameter> resolve_instrument_label(ExperimentBase& experi
         {"broad_lorentz_gamma_2",
          {+[](ExperimentBase& e) -> Parameter& { return e.peak.broad_lorentz_gamma_2; },
           "peak.broad_lorentz_gamma_2"}},
-        {"broad_lorentz_size",
-         {+[](ExperimentBase& e) -> Parameter& { return e.peak.broad_lorentz_size; },
-          "peak.broad_lorentz_size"}},
-        {"broad_lorentz_strain",
-         {+[](ExperimentBase& e) -> Parameter& { return e.peak.broad_lorentz_strain; },
-          "peak.broad_lorentz_strain"}},
     };
     if (const auto it = kRequired.find(label); it != kRequired.end()) {
         return ResolvedParameter{&it->second.first(experiment), path_prefix + it->second.second};
