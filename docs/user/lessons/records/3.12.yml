@@ -126,8 +126,8 @@ steps:
     check: open:group.sample_broadening
     tab: basic
   - title: Read the two models
-    text: '**Size** is **Isotropic**, with **Size L**, the Lorentzian size FullProf calls Y, at about 0.034°. **Strain** is
-      **Anisotropic (Stephens)**: one coefficient per term the orthorhombic class keeps, of which FullProf fits S040.'
+    text: '**Size model** is **Isotropic**, with **Size L**, the Lorentzian size FullProf calls Y, at about 0.034°. **Strain model** is
+      **Stephens**: one coefficient per term the orthorhombic class keeps, of which FullProf fits S040.'
     page: experiment
     target: sample_broadening.strain_model
     tab: basic
@@ -156,7 +156,7 @@ steps:
     awk -f sample.awk -v get=''strain_model broad_lorentz_strain'' lamn/experiments/pattern.edi'
   callouts:
   - title: Choose Isotropic strain
-    text: 'Choose **Isotropic** in **Strain**: one strain for every direction. The Stephens coefficients go, and **Strain
+    text: 'Choose **Isotropic** in **Strain model**: one strain for every direction. The Stephens coefficients go, and **Strain
       G** and **Strain L** appear.'
     page: experiment
     target: sample_broadening.strain_model
@@ -280,11 +280,11 @@ steps:
     check: field:sample_broadening.broad_lorentz_strain=0
     tab: basic
   - title: Choose Stephens strain
-    text: 'Choose **Anisotropic (Stephens)** in **Strain**. Its six coefficients appear at 0: S400, S040, S004, S220, S202
+    text: 'Choose **Stephens** in **Strain model**. Its six coefficients appear at 0: S400, S040, S004, S220, S202
       and S022.'
     page: experiment
     target: sample_broadening.strain_model
-    check: pick:sample_broadening.strain_model=Anisotropic (Stephens)
+    check: pick:sample_broadening.strain_model=Stephens
     tab: basic
   - title: Open the Analysis page
     text: Open the **Analysis** page.
@@ -383,7 +383,7 @@ steps:
     check: field:sample_broadening.broad_lorentz_size=0
     tab: basic
   - title: Choose a crystallite shape
-    text: 'Choose **Crystallite shape** in **Size**. **Shape** appears beside it, set to **Ellipsoid**, with its three lengths
+    text: 'Choose **Crystallite shape** in **Size model**. **Shape** appears beside it, set to **Ellipsoid**, with its three lengths
       along a, b and c: 50, 80 and 120 nm, so each length has its own effect.'
     page: experiment
     target: sample_broadening.size_model
