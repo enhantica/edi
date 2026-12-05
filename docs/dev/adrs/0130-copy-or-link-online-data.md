@@ -7,7 +7,8 @@
   `_data_source` tags with the meaning table's refusals, linked collection scans (`prepare_scan`,
   `scan_runtime_config`, the template checked by source), web-address links of one file and the storage row in the
   load popup are in place, and the app reads a linked collection scan from the cache at open or downloads it with
-  Download or a fit; web-address scans, linking a scan when it is loaded, NeXus reading and `.h5` saving follow
+  Download or a fit, and links a whole collection entry of several files as a scan when it is loaded (a single file
+  of such an entry is never linked alone); web-address scans, NeXus reading and `.h5` saving follow
 - **Priority:** High
 - **Forward constraint (binding on new features):** data a project reads from the web is linked by one source and one
   content identity on `_data_source`, and no byte of it reaches a reader, a fit or a save before it passes its check

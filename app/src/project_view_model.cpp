@@ -38,6 +38,7 @@
 #include <limits>
 #include <string_view>
 #include <algorithm>
+#include <iterator>
 #include <numeric>
 #include <memory>
 #include <cctype>
@@ -3148,6 +3149,13 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
     }
     const edi::BraggPdExperiment& source = *base.experiments[static_cast<std::size_t>(index)];
     const auto fileName = [](const QUrl& url) { return QFileInfo(url.toLocalFile()).fileName(); };
+    // Every file from one collection entry of several files (a folder's row): linked, they are one scan.
+    const QString entry = origins.isEmpty() ? QString() : origins.front().id;
+    const bool oneEntry = files.size() > 1 && origins.size() == files.size() && !entry.isEmpty() &&
+                          std::all_of(origins.begin(), origins.end(), [&entry](const CollectionOrigin& origin) {
+                              return origin.id == entry && origin.url.isEmpty() &&
+                                     edi::online::is_digest(origin.digest.toStdString());
+                          });
     // The replacement as a plan (edi ADR-0126): the options on `next` off the GUI thread, then one undoable change.
     // `after` runs once it is published; `on_refused` when it is not (a copied scan's folder goes).
     const auto stage = [this, self, refuse](edi::Project next, std::vector<std::size_t> produced,
@@ -3187,6 +3195,9 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
         if (several)
             return tr("%1 holds several datasets: choose Copy data into the project to load each as its own experiment")
                 .arg(QFileInfo(file.toLocalFile()).fileName());
+        if (oneEntry)
+            return tr("%1 is one of the files of %2, which links only as a whole scan: choose Copy data into the project")
+                .arg(QFileInfo(file.toLocalFile()).fileName(), entry);
         const qsizetype at = files.indexOf(file);
         const CollectionOrigin origin = at >= 0 && at < origins.size() ? origins.at(at) : CollectionOrigin{};
         if (!origin.id.isEmpty() || !origin.url.isEmpty())
@@ -3333,11 +3344,84 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
     if (base.experiments.size() != 1)
         return refuse(tr("A scan fits one experiment; this project holds %1. Load the files as separate experiments, or "
                          "keep only the template experiment").arg(base.experiments.size()));
+    if (!copy && oneEntry) {
+        // One collection entry's files, linked whole (ADR-0130): the template experiment keeps the entry, the number
+        // of files, their total size and the digest of their file list; the files stay in the data cache, the folder
+        // a fit reads, and the saved folder name is only where the project would hold them.
+        std::vector<edi::online::ListedFile> members;
+        std::map<std::string, std::string> downloaded;
+        std::uint64_t total = 0;
+        for (qsizetype i = 0; i < files.size(); ++i) {
+            const std::string path = files.at(i).toLocalFile().toStdString();
+            std::error_code size_error;
+            const auto bytes = std::filesystem::file_size(path, size_error);
+            if (size_error) return refuse(tr("%1 could not be read").arg(fileName(files.at(i))));
+            const std::string name = fileName(files.at(i)).toStdString();
+            members.push_back({name, origins.at(i).digest.toLower().toStdString(), static_cast<long long>(bytes)});
+            downloaded[name] = path;
+            total += bytes;
+        }
+        edi::online::DataLink link;
+        std::string folder;
+        try {
+            edi::online::sort_file_list(members);
+            link.collection_id = entry.toStdString();
+            link.digest = edi::online::file_list_digest(members);
+            link.bytes = static_cast<long long>(total);
+            link.file_count = static_cast<long long>(members.size());
+            folder = edi::online::prepare_files(link, members, [&downloaded](const edi::online::ListedFile& member) {
+                edi::online::MemberReply reply;
+                std::ifstream in(downloaded.at(member.name), std::ios::binary);
+                reply.bytes.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+                reply.ok = in.good() || in.eof();
+                if (!reply.ok) reply.error = "it could not be read";
+                return reply;
+            });
+        } catch (const std::exception& problem) {
+            return refuse(tr("The files of %1 could not be kept in the data cache: %2").arg(entry, QString::fromUtf8(problem.what())));
+        }
+        QString scanFolder = QStringLiteral("scans/") + QString::fromStdString(source.name.value());
+        if (!project.path.empty()) {
+            const QDir root(QString::fromStdString(project.path));
+            for (int n = 2; root.exists(scanFolder); ++n)
+                scanFolder = QStringLiteral("scans/%1_%2").arg(QString::fromStdString(source.name.value())).arg(n);
+        }
+        edi::Project next(base);
+        const std::string first = (std::filesystem::path(folder) / members.front().name).string();
+        try {
+            attempt.reading(QString::fromStdString(first));
+            auto read = readDataFile(source, first, first, false);
+            attempt.read();
+            read.experiment.collection_id = link.collection_id;
+            read.experiment.data_digest = link.digest;
+            read.experiment.data_bytes = total;
+            read.experiment.data_file_count = members.size();
+            std::vector<edi::ItemVec<edi::BraggPdExperiment>::Ptr> kept{std::make_shared<edi::BraggPdExperiment>(std::move(read.experiment))};
+            next.experiments.assign(std::move(kept));
+            next.adopt_experiments();
+            next.sequential_fit.data_dir = scanFolder.toStdString();
+            next.fitting_mode = "single";  // a single fit until the user switches (the owner, 2026-11-04)
+            next.sequential_fit.file_pattern = "*";
+            next.sequential_fit.reverse = false;
+            next.sequential_fit.template_file = members.front().name;
+            next.linked_scan_folder = folder;
+        } catch (const std::exception& problem) {
+            return refuse(tr("%1 could not be loaded: %2").arg(QString::fromStdString(members.front().name), QString::fromUtf8(problem.what())));
+        }
+        const int count = static_cast<int>(files.size());
+        return stage(std::move(next), {0}, {first},
+                     [this, self, count, entry] {
+                         emit pendingCollectionDataChanged();
+                         if (self && !retired_) qCInfo(lcApp, "%d datasets linked as a scan from %s", count, qPrintable(entry));
+                     },
+                     nullptr);
+    }
     if (!copy) {
-        // A collection's files arrive in a download folder: a scan can only copy them (the scan link is a folder).
+        // Files from several collection entries or web addresses arrive in a download folder: a scan of them can
+        // only copy them (a scan links one folder, or one whole entry).
         if (!origins.isEmpty())
-            return refuse(tr("A scan's files from a data collection are copied into the project: choose Copy data into "
-                             "the project"));
+            return refuse(tr("A scan links one whole data collection entry; these files come from several entries or "
+                             "addresses: choose Copy data into the project"));
         const QString parent = QFileInfo(files.front().toLocalFile()).absolutePath();
         QStringList names;
         for (const QUrl& file : files) {

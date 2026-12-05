@@ -65,6 +65,11 @@ into the cache, checks each one and the list, and fits from there. The example
 links the 213 D20 patterns that way; its [Python tutorial](../tutorials/pd-neut-cwl_cosio-d20_scan-linked.ipynb) walks
 through it.
 
+The app links such an entry when it loads it. Search the collection, load the entry's row, and in **Load N datasets
+as** choose **Sequential fit: one experiment for all datasets** and clear **Copy data into the project**. The files go
+into the data cache, and the template experiment saves the link. A single file of such an entry cannot be linked on
+its own, and files from several entries or web addresses are always copied for a scan.
+
 ## The data cache
 
 Linked files are kept in one data cache for the app, the command line and Python, one folder per checksum. In the app,

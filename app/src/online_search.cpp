@@ -612,8 +612,10 @@ void OnlineSearch::load(int row, QObject* project, QObject* target) {
         return;
     }
     if (entry->kind == "data" && entry->files.size() > 1) {
-        // A folder's row: its files go to Load N datasets as, as several chosen rows do.
-        downloadFiles(entry->files, {}, project, target);
+        // A folder's row: its files go to Load N datasets as, as several chosen rows do, each naming the entry, so a
+        // scan of them can link the entry whole (ADR-0130).
+        downloadFiles(entry->files, QStringList(static_cast<qsizetype>(entry->files.size()), QString::fromStdString(entry->id)),
+                      project, target);
         return;
     }
     const QPointer<QObject> requestProject(project), requestTarget(target);
