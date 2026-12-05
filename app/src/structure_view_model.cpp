@@ -68,6 +68,9 @@ std::vector<edi::Category> shown_categories(edi::Structure& structure, std::size
         categories.push_back({"space_group_magn_symbols"});
         // The symmetry modes crysta computes for the structure's own group (edi ADR-0078, 2026-11-30).
         if (symmetry_modes > 0) categories.push_back({"iso_magneticmode", true, symmetry_modes});
+    } else if (!structure.magnetic->parent.empty() || !structure.mode_amplitudes.empty()) {
+        // Atom-based or Mode-based by each mode type, for a structure that has a parent to take modes from.
+        categories.push_back({"iso_mode_type"});
     }
     // The bond cutoffs, a designed group in Extra (GeomGroup.qml), and the bonds they give, calculated, on Info
     // (BondsGroup.qml; edi ADR-0118).
@@ -996,6 +999,110 @@ QString SymmetryModeListModel::setAmplitude(int row, double value) {
     return refusal;
 }
 
+DistortionModeListModel::DistortionModeListModel(edi::Structure& structure, ProjectEditor& editor, QString type,
+                                                 QObject* parent)
+    : RowTableModel({"modeId", "number", "label", "sites", "species", "amplitude", "uncertainty", "free", "refinable"},
+                    parent),
+      structure_(structure),
+      editor_(editor),
+      type_(std::move(type)) {
+    sync();
+}
+
+void DistortionModeListModel::sync() {
+    std::vector<edi::DistortionModeRow> modes;
+    try {
+        for (edi::DistortionModeRow& row : edi::distortion_mode_rows(structure_)) {
+            if (QString::fromStdString(row.type) == type_ && row.amplitude != nullptr) modes.push_back(std::move(row));
+        }
+    } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch) the calculation reports a family crysta refuses
+    }
+    QList<Row> rows;
+    QStringList species;
+    std::vector<QStringList> mode_species;
+    std::size_t key = 1;
+    for (const edi::DistortionModeRow& mode : modes) {
+        QStringList sites;
+        QStringList kinds;
+        for (const std::string& site : mode.sites) {
+            sites.append(QString::fromStdString(site));
+            for (const auto& atom : structure_.atom_sites) {
+                if (atom->id.value() != site) continue;
+                const QString kind = QString::fromStdString(atom->type_symbol.value());
+                if (!kinds.contains(kind)) kinds.append(kind);
+                if (!species.contains(kind)) species.append(kind);
+            }
+        }
+        // A strain mode moves the cell, no species: the grid's one column for it is the cell.
+        if (kinds.isEmpty()) {
+            kinds.append(tr("cell"));
+            if (!species.contains(kinds.front())) species.append(kinds.front());
+        }
+        const edi::Parameter& amplitude = *mode.amplitude;
+        rows.append({reinterpret_cast<const void*>(key++),
+                     {QString::fromStdString(mode.id), QString::fromStdString(mode.number),
+                      QString::fromStdString(mode.label), sites.join(QStringLiteral(", ")), kinds.join(QStringLiteral(", ")),
+                      amplitude.value.get(), amplitude.uncertainty.get().value_or(0.0), amplitude.free.get(),
+                      amplitude.dependence == edi::Dependence::Independent}});
+        mode_species.push_back(kinds);
+    }
+    modes_ = std::move(modes);
+    mode_species_ = std::move(mode_species);
+    setTableRows(rows);
+    // Every publish, not only a new set: the grid reads which of the species' modes are free through it.
+    species_ = species;
+    emit speciesChanged();
+}
+
+QString DistortionModeListModel::report(QString refusal) {
+    refusal = plain_refusal(refusal);
+    if (refusal != refusal_) {
+        refusal_ = refusal;
+        emit refusalChanged();
+    }
+    return refusal;
+}
+
+QString DistortionModeListModel::setAmplitude(int row, double value) {
+    if (row < 0 || static_cast<std::size_t>(row) >= modes_.size()) return report(tr("This row has no amplitude to edit"));
+    if (!std::isfinite(value)) return report(tr("Not a number"));
+    for (const auto& item : structure_.mode_amplitudes) {
+        if (item->id.value() == modes_[static_cast<std::size_t>(row)].id) {
+            return report(editor_.apply(edi::Edit::mode_amplitude(structure_, *item, value), false));
+        }
+    }
+    return report(tr("This row has no amplitude to edit"));
+}
+
+QString DistortionModeListModel::setFree(int row, bool free) {
+    if (row < 0 || static_cast<std::size_t>(row) >= modes_.size()) return report(tr("This row has no amplitude to fit"));
+    auto* amplitude = const_cast<edi::Parameter*>(modes_[static_cast<std::size_t>(row)].amplitude);
+    return report(editor_.assign_parameter_free(*amplitude, free));
+}
+
+int DistortionModeListModel::speciesFree(const QString& species) const {
+    int moving = 0;
+    int free = 0;
+    for (std::size_t p = 0; p < modes_.size(); ++p) {
+        if (!mode_species_[p].contains(species)) continue;
+        ++moving;
+        if (modes_[p].amplitude->free.get()) ++free;
+    }
+    return free == 0 ? 0 : free == moving ? 2 : 1;
+}
+
+QString DistortionModeListModel::setSpeciesFree(const QString& species, bool free) {
+    std::optional<edi::Edit> change;
+    for (std::size_t p = 0; p < modes_.size(); ++p) {
+        if (!mode_species_[p].contains(species)) continue;
+        auto* amplitude = const_cast<edi::Parameter*>(modes_[p].amplitude);
+        if (amplitude->free.get() == free) continue;
+        edi::Edit next = edi::Edit::assign(amplitude->free, free);
+        change = change ? edi::Edit::then(std::move(*change), std::move(next)) : std::move(next);
+    }
+    return change ? report(editor_.apply(*change, false)) : report(QString());
+}
+
 PropagationVectorListModel::PropagationVectorListModel(edi::Structure& structure, ProjectEditor& editor, QObject* parent)
     : RowTableModel({"id", "vector"}, parent), structure_(structure), editor_(editor) {
     sync();
@@ -1127,6 +1234,9 @@ StructureViewModel::StructureViewModel(const SavedFile& saved, edi::Structure& s
       magnetic_form_factors_(new MagneticFormFactorListModel(structure, editor, registry, this)),
       propagation_vectors_(new PropagationVectorListModel(structure, editor, this)),
       symmetry_modes_(new SymmetryModeListModel(structure, editor, this)),
+      displacive_modes_(new DistortionModeListModel(structure, editor, QStringLiteral("displacive"), this)),
+      occupancy_modes_(new DistortionModeListModel(structure, editor, QStringLiteral("occupancy"), this)),
+      strain_modes_(new DistortionModeListModel(structure, editor, QStringLiteral("strain"), this)),
       scattering_lengths_(new ScatteringLengthListModel(structure, editor, this)),
       categories_(new CategoryListModel(this)),
       text_(new BlockText([saved, &structure] { return saved(std::filesystem::path(edi::entity_path("", "structure", structure.name)).generic_string()); }, this,
@@ -1239,6 +1349,17 @@ QStringList StructureViewModel::magneticGroupNamesBns() {
 bool StructureViewModel::magnetic() const { return edi::structure_magnetic(structure_); }
 
 bool StructureViewModel::modeBased() const { return edi::structure_mode_based(structure_); }
+
+QString StructureViewModel::setModeBased(const QString& type, bool modeBased, StructureViewModel* parent) {
+    const edi::Structure* reference = parent != nullptr && parent != this ? &parent->structure_ : nullptr;
+    return plain_refusal(editor_.apply(edi::Edit::mode_based(structure_, type.toStdString(), modeBased, reference), true));
+}
+
+bool StructureViewModel::hasModes(const QString& type) const {
+    const std::string wanted = type.toStdString();
+    return std::any_of(structure_.mode_amplitudes.begin(), structure_.mode_amplitudes.end(),
+                       [&wanted](const auto& row) { return row->type() == wanted; });
+}
 
 namespace {
 // Why the magnetic group gives no propagation vector; empty when it gives k = 0,0,0: no operation is a translation
@@ -1480,6 +1601,9 @@ void StructureViewModel::sync() {
     magnetic_form_factors_->sync();
     propagation_vectors_->sync();
     symmetry_modes_->sync();
+    displacive_modes_->sync();
+    occupancy_modes_->sync();
+    strain_modes_->sync();
     scattering_lengths_->sync();
     emit magneticChanged();
     emit modeBasedChanged();

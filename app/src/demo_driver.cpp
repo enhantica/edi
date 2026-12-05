@@ -760,6 +760,11 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         steps_.push_back({"modes-1-type", QStringList{"resize:1480x800", "theme:light"} + start +
                                               QStringList{imported, "appBar.tab.structure", basic,
                                                           "reveal:group.structures"}});
+        // Its mode types, then the displacive modes with the species row that frees them; the Parameters table lists
+        // the amplitudes.
+        steps_.push_back({"modes-2-types", {"resize:1480x1000", "expand:group.iso_mode_type"}});
+        steps_.push_back({"modes-3-displacive", {"fold:group.iso_mode_type", "expand:group.iso_displacivemode"}});
+        steps_.push_back({"modes-4-parameters", {"appBar.tab.analysis", basic}});
     }
     // The one main view on a new empty project, its first visits and its kept tab, and after an example loads; then
     // frames taken while the pages slide,

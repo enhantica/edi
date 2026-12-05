@@ -393,6 +393,44 @@ class SymmetryModeListModel : public RowTableModel {
     QString refusal_;
 };
 
+// One mode type of a Mode-based structure (edi ADR-0078): a row per mode with its ISODISTORT label, the sites it
+// moves and its amplitude, which is edited and freed here as in the Parameters table. `species` are the atom types
+// the modes move, the columns of the type x species grid: freeing a species frees every mode that moves it.
+class DistortionModeListModel : public RowTableModel {
+    Q_OBJECT
+    QML_ELEMENT
+    QML_UNCREATABLE("Belongs to a structure")
+    Q_PROPERTY(QString modeType READ modeType CONSTANT)
+    Q_PROPERTY(QStringList species READ species NOTIFY speciesChanged)
+    Q_PROPERTY(QString refusal READ refusal NOTIFY refusalChanged)
+
+   public:
+    DistortionModeListModel(edi::Structure& structure, ProjectEditor& editor, QString type, QObject* parent);
+    void sync();
+    QString modeType() const { return type_; }
+    QStringList species() const { return species_; }
+    QString refusal() const { return refusal_; }
+    Q_INVOKABLE QString setAmplitude(int row, double value);
+    Q_INVOKABLE QString setFree(int row, bool free);
+    // 0: none of the species' modes is free, 1: some are, 2: all are.
+    Q_INVOKABLE int speciesFree(const QString& species) const;
+    Q_INVOKABLE QString setSpeciesFree(const QString& species, bool free);
+
+   signals:
+    void speciesChanged();
+    void refusalChanged();
+
+   private:
+    QString report(QString refusal);
+    edi::Structure& structure_;
+    ProjectEditor& editor_;
+    QString type_;
+    std::vector<edi::DistortionModeRow> modes_;
+    std::vector<QStringList> mode_species_;
+    QStringList species_;
+    QString refusal_;
+};
+
 class ScatteringLengthListModel : public RowTableModel {
     Q_OBJECT
     QML_ELEMENT
@@ -433,6 +471,9 @@ class StructureViewModel : public QObject {
     Q_PROPERTY(edi_app::MagneticFormFactorListModel* magneticFormFactors READ magneticFormFactors CONSTANT)
     Q_PROPERTY(edi_app::PropagationVectorListModel* propagationVectors READ propagationVectors CONSTANT)
     Q_PROPERTY(edi_app::SymmetryModeListModel* symmetryModes READ symmetryModes CONSTANT)
+    Q_PROPERTY(edi_app::DistortionModeListModel* displaciveModes READ displaciveModes CONSTANT)
+    Q_PROPERTY(edi_app::DistortionModeListModel* occupancyModes READ occupancyModes CONSTANT)
+    Q_PROPERTY(edi_app::DistortionModeListModel* strainModes READ strainModes CONSTANT)
     Q_PROPERTY(edi_app::ScatteringLengthListModel* scatteringLengths READ scatteringLengths CONSTANT)
     Q_PROPERTY(edi_app::CategoryListModel* categories READ categories CONSTANT)
     Q_PROPERTY(edi_app::BlockText* text READ text CONSTANT)
@@ -494,6 +535,14 @@ class StructureViewModel : public QObject {
     MagneticFormFactorListModel* magneticFormFactors() const { return magnetic_form_factors_; }
     PropagationVectorListModel* propagationVectors() const { return propagation_vectors_; }
     SymmetryModeListModel* symmetryModes() const { return symmetry_modes_; }
+    DistortionModeListModel* displaciveModes() const { return displacive_modes_; }
+    DistortionModeListModel* occupancyModes() const { return occupancy_modes_; }
+    DistortionModeListModel* strainModes() const { return strain_modes_; }
+    // Describe the structure by its `type` modes (`displacive`, `occupancy`, `strain`), decomposed from `parent`
+    // when one is given, or back to atom-based. Returns why it was refused, or an empty text.
+    Q_INVOKABLE QString setModeBased(const QString& type, bool modeBased, edi_app::StructureViewModel* parent = nullptr);
+    // Whether the structure holds modes of `type`.
+    Q_INVOKABLE bool hasModes(const QString& type) const;
     ScatteringLengthListModel* scatteringLengths() const { return scattering_lengths_; }
     CategoryListModel* categories() const { return categories_; }
     BlockText* text() const { return text_; }
@@ -585,6 +634,9 @@ class StructureViewModel : public QObject {
     MagneticFormFactorListModel* magnetic_form_factors_;
     PropagationVectorListModel* propagation_vectors_;
     SymmetryModeListModel* symmetry_modes_;
+    DistortionModeListModel* displacive_modes_;
+    DistortionModeListModel* occupancy_modes_;
+    DistortionModeListModel* strain_modes_;
     ScatteringLengthListModel* scattering_lengths_;
     CategoryListModel* categories_;
     BlockText* text_;
