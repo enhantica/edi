@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import QtQuick
 import QtTest
+import "../../unit/app/MeasuredLoad.js" as MeasuredLoad
 
 import edi.app
 
@@ -8,6 +9,7 @@ import edi.app
 // 2026-12-02): a tab clicked on one page or in an earlier project never moves a page, and a data load that
 // makes a tab available does not switch to it.
 TestCase {
+    id: test
     name: "MainTabsDefault"
     when: windowShown
 
@@ -73,7 +75,8 @@ TestCase {
         show("experiment", AppState.Page.Experiment);
         verify(tab("experiment", "pattern").checked, "Experiment opens on Pattern in the new project");
         verify(Session.project.createExperiment());
-        verify(Session.project.loadData(0, measuredData), Session.lastError);
+        MeasuredLoad.run(test, window, Session.project, () =>
+            verify(Session.project.loadData(0, measuredData), Session.lastError));
         tryVerify(() => tab("experiment", "measCalc").enabled, 10000, "the data makes Meas vs calc available");
         wait(500);
         verify(tab("experiment", "pattern").checked, "Experiment stays on Pattern after the data loads");

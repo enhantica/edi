@@ -7,6 +7,7 @@ import EdiAcceptance 1.0
 import ReportAcceptance 1.0
 import "UiInteraction.js" as Ui
 import "RenderedTable.js" as Render
+import "MeasuredLoad.js" as MeasuredLoad
 
 TestCase {
     id: test
@@ -40,15 +41,19 @@ TestCase {
         RecentProjects.refresh();
     }
 
+    function recordedSettlements() {
+        return Array.from(settlements.signalArguments, args => Array.from(args));
+    }
+
     function openWindow() {
         app = application.createObject(null, { width: 1280, height: 900, visible: true });
         verify(app && waitForRendering(app.contentItem), "The file tests use the rendered application window");
     }
 
-    function loadProgress() {
+    function loadProgress(file) {
         return Render.descendants(app.contentItem).some(item =>
-            Ui.rendered(item) && item.Accessible.role === Accessible.ProgressBar &&
-            /data/i.test(item.Accessible.name + " " + item.Accessible.description));
+            item.objectName === "experiments.readingData.progress" && Ui.rendered(item) &&
+            item.Accessible.role === Accessible.ProgressBar && item.Accessible.name.includes(file));
     }
 
     function test_file_chooser_leaves_the_gui_live_during_load() {
@@ -90,12 +95,15 @@ TestCase {
         let between = null;
         Qt.callLater(() => {
             if (Session.project === project)
-                between = { file: project.currentExperiment.dataFile, progress: loadProgress() };
+                between = { file: project.currentExperiment.dataFile, progress: loadProgress(fileName) };
         });
-        verify(SettingsProof.chooseProjectLocation(dialogs[0], Probe.repoUrl(relative), false),
-               "The chooser delivers the committed scan member");
-        const onReturn = project.currentExperiment.dataFile;
-        tryVerify(() => between !== null, 15000, "The GUI dispatches the queued event");
+        let onReturn;
+        MeasuredLoad.run(this, app, project, () => {
+            verify(SettingsProof.chooseProjectLocation(dialogs[0], Probe.repoUrl(relative), false),
+                   "The chooser delivers the committed scan member");
+            onReturn = project.currentExperiment.dataFile;
+            tryVerify(() => between !== null, 15000, "The GUI dispatches the queued event");
+        }, {uncheck: ["excludedRegions"]});
 
         tryVerify(() => Session.project.currentExperiment.dataFile === fileName, 15000,
                   "The requested measured-data file becomes the experiment's source");
@@ -108,7 +116,7 @@ TestCase {
         compare(onReturn, previousFile, "Accepting the chooser returns before the replacement is published");
         compare(between.file, previousFile, "The GUI event runs before the read's result reaches the experiment");
         verify(between.progress, "The window shows accessible data-loading progress during the pending read");
-        verify(!loadProgress(), "The data-loading progress retires after the result reaches the window");
+        verify(!loadProgress(fileName), "The data-loading progress retires after the result reaches the window");
     }
 
     function test_dropped_load_reports_its_own_number_data() {
@@ -135,8 +143,9 @@ TestCase {
             verify(project.loadData(0, Probe.repoUrl(secondPath)), "The replacement file is admitted");
             const secondId = project.startedDataLoad();
             verify(secondId > 0 && secondId !== firstId, "The replacement gets a different identifier");
+            MeasuredLoad.confirmModel(this, project);
             tryCompare(settlements, "count", 2, 15000, "Both load identifiers settle");
-            compare(settlements.signalArguments, [[firstId, false], [secondId, true]],
+            compare(recordedSettlements(), [[firstId, false], [secondId, true]],
                     "The discarded read and the applied read each get their own outcome");
             compare(project.currentExperiment.dataFile, "three_points.xye",
                     "Only the replacement file reaches the experiment");
@@ -150,7 +159,7 @@ TestCase {
             else
                 project.removeExperiment(0);
             tryCompare(settlements, "count", 1, 15000, "A discarded read settles once");
-            compare(settlements.signalArguments, [[firstId, false]],
+            compare(recordedSettlements(), [[firstId, false]],
                     "The discarded identifier reports that no data was applied");
             if (data.tag === "cancel")
                 compare(project.currentExperiment.dataFile, original, "Cancel retains the previous data file");
@@ -172,8 +181,9 @@ TestCase {
         const editedCutoff = 14.125;
         project.currentExperiment.cutoffFwhm = editedCutoff;
         compare(project.currentExperiment.cutoffFwhm, editedCutoff, "The edit goes through during the read");
+        MeasuredLoad.confirmModel(this, project);
         tryCompare(settlements, "count", 1, 15000, "The requested read finishes after the edit");
-        compare(settlements.signalArguments, [[id, true]], "The read publishes successfully under its own id");
+        compare(recordedSettlements(), [[id, true]], "The read publishes successfully under its own id");
         compare(project.currentExperiment.dataFile, "three_points.xye", "The picked file is applied");
         compare(project.currentExperiment.cutoffFwhm, editedCutoff, "Publishing the input retains the intervening edit");
     }
@@ -200,8 +210,9 @@ TestCase {
         verify(project.loadData(0, Probe.repoUrl(path)), "The reflection reader admits the FullProf input");
         const load = project.startedDataLoad();
         verify(load > 0, "The reflection read starts as an asynchronous load");
+        MeasuredLoad.confirmModel(this, project);
         tryCompare(settlements, "count", 1, 15000, "The FullProf read settles");
-        compare(settlements.signalArguments, [[load, true]], "The FullProf request settles as applied");
+        compare(recordedSettlements(), [[load, true]], "The FullProf request settles as applied");
         compare(project.experiments.count, banks.length, "Each input bank becomes one experiment");
         for (let i = 0; i < banks.length; ++i) {
             project.currentExperimentIndex = i;
@@ -225,7 +236,7 @@ TestCase {
         verify(project.setExperimentType(0, "sampleForm", "powder"),
                "The still-empty target changes kind before the worker's answer is delivered");
         tryCompare(settlements, "count", 1, 15000, "The incompatible read settles under its own number");
-        compare(settlements.signalArguments, [[load, false]], "The incompatible read cannot apply");
+        compare(recordedSettlements(), [[load, false]], "The incompatible read cannot apply");
         verify(project.lastError.includes("changed while it was read"),
                "The refusal explains why this input must be loaded again");
         compare(project.experiments.count, 1, "No extra banks are added after the type changes");
