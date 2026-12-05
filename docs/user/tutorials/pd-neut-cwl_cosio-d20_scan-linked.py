@@ -61,6 +61,9 @@ experiment.linked_structures['cosio'].scale.free = True
 project.analysis.fit()
 project.display.fit.results()
 
+# %%
+project.display.pattern('d20')
+
 # %% [markdown]
 # Then every parameter the project frees: the cell, the profile, the displacements and the
 # cobalt moments.
@@ -85,6 +88,10 @@ project.display.pattern('d20')
 # %%
 project.analysis.fitting_mode = 'sequential'
 project.analysis.fit()
+project.display.fit.results()
+
+# %%
+project.display.pattern('d20')
 
 # %% [markdown]
 # ## The moments against temperature
