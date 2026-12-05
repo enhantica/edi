@@ -5,9 +5,13 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import os
+import subprocess
+import sys
 from pathlib import Path
 
 import edi
+import gemmi
 import numpy as np
 import pytest
 
@@ -175,4 +179,307 @@ def test_instrument_plus_sample_matches_gsas_forward_profile(oracle):
     assert scale > 0 and mismatch < 0.01, (
         f'Instrument plus sample must reproduce the GSAS-II profile within 1% relative L2 '
         f'after one global scale factor; observed {mismatch:.4%}.'
+    )
+
+
+@pytest.mark.parametrize('tof', [False, True], ids=['cw-table', 'tof-table'])
+def test_native_instrument_round_trip_preserves_every_table_knot(tmp_path, tof):
+    if tof:
+        columns = (
+            'd_spacing',
+            'broad_gauss_variance',
+            'broad_lorentz_fwhm',
+            'rise_alpha',
+            'decay_beta',
+            'centre_shift',
+        )
+        expected = (
+            (
+                0.641238746291,
+                26.301973691724,
+                12.723974691123,
+                0.341871296451,
+                0.207123739164,
+                -0.051234764192,
+            ),
+            (
+                1.245789134691,
+                41.712359135846,
+                17.124678194336,
+                0.273417419331,
+                0.151251762936,
+                0.271564271842,
+            ),
+        )
+        setup = (
+            "_experiment_type.beam_mode 'time-of-flight'\n"
+            '_peak.type tof-jorgensen-von-dreele\n'
+            '_instrument.calib_d_to_tof_linear 48235.19\n'
+            '_instrument.setup_twotheta_bank 168.33\n'
+        )
+    else:
+        columns = ('two_theta', 'broad_gauss_fwhm', 'broad_lorentz_fwhm', 'centre_shift')
+        expected = (
+            (40.107349547128, 0.127341547333, 0.021158147516, -0.056124971268),
+            (120.603481297394, 0.191842578112, 0.057234471921, 0.011701429388),
+        )
+        setup = (
+            "_experiment_type.beam_mode 'constant wavelength'\n"
+            '_peak.type cwl-tch-pseudo-voigt-fcj\n'
+            '_instrument.setup_wavelength 1.54056\n'
+        )
+    authored = tmp_path / 'authored.instrument.cif'
+    authored.write_text(
+        'data_standard\n_experiment_type.radiation_probe neutron\n'
+        + setup
+        + '_peak.resolution_kind table\nloop_\n'
+        + ''.join(f'_peak_table.{column}\n' for column in columns)
+        + ''.join(' '.join(map(str, row)) + '\n' for row in expected),
+        encoding='utf-8',
+    )
+    # Nontrivial decimal knots, rate/width conventions, and signed shifts specified
+    # directly above. There is no engine-produced golden.
+    experiment = _experiment('standard', tof=tof)
+    experiment.load_instrument_file(authored)
+    experiment.peak.broad_gauss_size.value = 0.125
+    experiment.peak.broad_lorentz_strain.value = 0.25
+    exported = tmp_path / 'calibrated.instrument.cif'
+    experiment.save_instrument_file(exported)
+    document = gemmi.cif.read_file(str(exported))
+    block = document.sole_block()
+    assert gemmi.cif.as_string(block.find_value('_peak.resolution_kind')) == 'table', (
+        'Native export must preserve the selected table representation.'
+    )
+    actual = block.find('_peak_table.', list(columns))
+    assert tuple(tuple(float(cell) for cell in row) for row in actual) == expected, (
+        'Every calibration knot and signed shift must round-trip without numeric truncation.'
+    )
+    for sample_item in ('broad_gauss_size', 'broad_lorentz_strain'):
+        assert not block.find_value(f'_peak.{sample_item}'), (
+            'A nonzero sample width must be absent from the instrument-only export.'
+        )
+    reopened = _experiment('other_sample', tof=tof)
+    reopened.peak.broad_gauss_size.value = 0.375
+    reopened.load_instrument_file(exported)
+    assert reopened.instrument_file == exported.name and reopened.instrument_locked, (
+        'Opening the exported table must restore its file provenance and lock.'
+    )
+    assert reopened.peak.broad_gauss_size.value == 0.375, (
+        'Applying table resolution must leave the receiving sample width intact.'
+    )
+    second = tmp_path / 'second.instrument.cif'
+    reopened.save_instrument_file(second)
+    reopened_document = gemmi.cif.read_file(str(second))
+    replayed = reopened_document.sole_block().find('_peak_table.', list(columns))
+    assert tuple(tuple(float(cell) for cell in row) for row in replayed) == expected, (
+        'The exported table must survive loading into a different experiment and another save.'
+    )
+
+
+def test_native_instrument_round_trip_keeps_independent_cw_laws(tmp_path):
+    # The same U, V, W have different meanings in degrees and tan(theta).
+    # Persist the selected basis as well as the exact numbers at both angles.
+    expected = {
+        '_peak.broad_gauss_u': 0.000002134695143769,
+        '_peak.broad_gauss_v': -0.000137239374527,
+        '_peak.broad_gauss_w': 0.024783452930823,
+        '_peak.broad_lorentz_x': 0.012341591726841,
+        '_peak.broad_lorentz_y': 0.032541349883619,
+        '_peak.broad_lorentz_z': 0.005194138736212,
+    }
+    source = tmp_path / 'calibration.instrument.cif'
+    source.write_text(
+        'data_standard\n'
+        '_experiment_type.radiation_probe neutron\n'
+        "_experiment_type.beam_mode 'constant wavelength'\n"
+        '_instrument.setup_wavelength 1.54056\n'
+        '_peak.type cwl-tch-pseudo-voigt-fcj\n'
+        '_peak.gauss_law two_theta\n'
+        '_peak.lorentz_law tan\n' + ''.join(f'{tag} {value}\n' for tag, value in expected.items()),
+        encoding='utf-8',
+    )
+    experiment = _experiment('standard', tof=False)
+    experiment.load_instrument_file(source)
+    exported = tmp_path / 'calibrated.instrument.cif'
+    experiment.save_instrument_file(exported)
+    document = gemmi.cif.read_file(str(exported))
+    block = document.sole_block()
+    law = gemmi.cif.as_string(block.find_value('_peak.gauss_law'))
+    assert law == 'two_theta', (
+        'Native export must preserve the non-default Gaussian angular basis.'
+    )
+    lorentz = block.find_value('_peak.lorentz_law')
+    assert not lorentz or gemmi.cif.as_string(lorentz) == 'tan', (
+        'The Lorentzian basis must remain independently tan when Gaussian uses two theta.'
+    )
+    assert {tag: float(block.find_value(tag)) for tag in expected} == expected, (
+        'The instrument file must preserve each coefficient exactly alongside its law.'
+    )
+
+
+def test_native_instrument_round_trip_keeps_the_tof_crossover_law(tmp_path):
+    # FullProf Res=6 (S21) doubles as an independent inventory of the two branches.
+    # The native representation stores the rise and decay times rather than their reciprocals.
+    expected = {
+        '_instrument.calib_d_to_tof_linear': 7478.332,
+        '_instrument.calib_d_to_tof_offset': 0.125,
+        '_instrument.calib_d_to_tof_thermal_offset': -0.371948213569,
+        '_instrument.calib_d_to_tof_thermal_linear': 7459.7754,
+        '_instrument.calib_d_to_tof_thermal_reciprocal': 19.9522,
+        '_instrument.calib_crossover_position': 1.264,
+        '_instrument.calib_crossover_width': 2.363,
+        '_peak.rise_epithermal_0': 1.4705,
+        '_peak.decay_epithermal_0': 2.483,
+        '_peak.rise_epithermal_1': -0.8533,
+        '_peak.decay_epithermal_1': 9.298,
+        '_peak.rise_thermal_0': 7.387,
+        '_peak.decay_thermal_0': 27.18,
+        '_peak.rise_thermal_1': 4.0124,
+        '_peak.decay_thermal_1': 4.733,
+    }
+    source = tmp_path / 'crossover.instrument.cif'
+    source.write_text(
+        'data_standard\n'
+        '_experiment_type.radiation_probe neutron\n'
+        "_experiment_type.beam_mode 'time-of-flight'\n"
+        '_instrument.setup_twotheta_bank 144.845\n'
+        '_instrument.calib_d_to_tof_law crossover\n'
+        '_peak.type tof-jorgensen-von-dreele\n'
+        '_peak.broad_gauss_sigma_0 3.5544\n'
+        '_peak.broad_gauss_sigma_1 33.0419\n'
+        '_peak.broad_gauss_sigma_2 0\n'
+        + ''.join(f'{tag} {value}\n' for tag, value in expected.items()),
+        encoding='utf-8',
+    )
+    experiment = _experiment('standard', tof=True)
+    experiment.load_instrument_file(source)
+    exported = tmp_path / 'calibrated.instrument.cif'
+    experiment.save_instrument_file(exported)
+    document = gemmi.cif.read_file(str(exported))
+    block = document.sole_block()
+    assert (
+        gemmi.cif.as_string(block.find_value('_instrument.calib_d_to_tof_law')) == 'crossover'
+    ), 'Native export must preserve the thermal and epithermal crossover selector.'
+    assert {tag: float(block.find_value(tag)) for tag in expected} == expected, (
+        'The two zero offsets, crossover data and both sets of time coefficients must be exact.'
+    )
+
+
+def _analytic_gaussian_project(name, fwhm):
+    standard_cell = """data_phase
+_edi.schema_version 3
+_space_group.name_h_m 'P 1'
+_cell.length_a 1
+_cell.length_b 0.60
+_cell.length_c 0.55
+_cell.angle_alpha 90
+_cell.angle_beta 90
+_cell.angle_gamma 90
+loop_
+_atom_site.id
+_atom_site.type_symbol
+_atom_site.wyckoff_letter
+_atom_site.adp_type
+_atom_site.fract_x
+_atom_site.fract_y
+_atom_site.fract_z
+_atom_site.occupancy
+_atom_site.adp_iso
+Si Si a Biso 0 0 0 1 0
+"""
+    # Bragg: d(100)=1 A and lambda=1 A gives 2theta=60 degrees. Add the
+    # instrument zero. The Gaussian FWHM fits against the analytic half-height.
+    amplitude = 250.0
+    offset = 0.125
+    native_axis = np.linspace(58.8, 61.2, 241)
+
+    project = edi.Project(name=name)
+    project.experiments.clear()
+    project.structures.clear()
+    project.structures.add_from_cif_str(standard_cell)
+    experiment = edi.ExperimentFactory.from_scratch(
+        name='bank',
+        beam_mode='constant wavelength',
+        radiation_probe='neutron',
+        peak_type='cwl-gaussian',
+    )
+    project.experiments.add(experiment)
+    bank = project.experiments['bank']
+    bank.linked_structures.create(structure_id='phase', scale=0.01)
+    bank.linked_structures[0].scale.free = True
+    bank.instrument.setup_wavelength.value = 1.0
+    bank.instrument.calib_twotheta_offset.value = offset
+    bank.peak.broad_gauss_u.value = 0.0
+    bank.peak.broad_gauss_v.value = 0.0
+    bank.peak.broad_gauss_w.value = 0.035
+    delta = (native_axis - (60 + offset)) / fwhm
+    bank.data = edi.PdCwlData(
+        two_theta=native_axis,
+        intensity_meas=amplitude * np.exp(-4 * np.log(2) * delta**2),
+        intensity_meas_su=np.ones_like(native_axis),
+    )
+    return project
+
+
+def test_cli_sample_fit_keeps_the_native_standard_calibration(tmp_path):
+    def instrument_values(project):
+        bank = project.experiments['bank']
+        return (
+            bank.instrument.setup_wavelength.value,
+            bank.instrument.calib_twotheta_offset.value,
+            bank.peak.broad_gauss_u.value,
+            bank.peak.broad_gauss_v.value,
+            bank.peak.broad_gauss_w.value,
+        )
+
+    standard = _analytic_gaussian_project('standard', 0.2)
+    calibration = standard.experiments['bank']
+    calibration.peak.broad_gauss_w.free = True
+    fit = standard.analysis.fit()
+    assert fit.converged and calibration.peak.broad_gauss_w.value == pytest.approx(
+        0.04, rel=0.005
+    ), 'The analytic sharp line must calibrate the width on a specimen with no sample broadening.'
+    fitted = instrument_values(standard)
+    filename = tmp_path / 'calibrated.instrument.cif'
+    calibration.save_instrument_file(filename)
+
+    # Composition adds size_g / cos²(theta) to Gaussian FWHM². At theta=30,
+    # H_G=0.30 and instrumental H_G=0.20 give size_g=0.0375.
+    sample = _analytic_gaussian_project('sample', 0.3)
+    target = sample.experiments['bank']
+    target.load_instrument_file(filename)
+    assert instrument_values(sample) == fitted, (
+        'The fitted law coefficients and zero must round-trip through the native calibration file.'
+    )
+    target.peak.broad_gauss_size.value = 0.01
+    target.peak.broad_gauss_size.free = True
+    for owned in (target.instrument.calib_twotheta_offset, target.peak.broad_gauss_w):
+        with pytest.raises((ValueError, RuntimeError), match=r'(?i)lock'):
+            owned.free = True
+    path = tmp_path / 'sample'
+    sample.save_as(path)
+    completed = subprocess.run(
+        [sys.executable, '-m', 'edi', 'fit', str(path), '--report', 'machine'],
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+        env={**os.environ, 'OMP_NUM_THREADS': '1'},
+    )
+    assert completed.returncode == 0, (
+        f'The locked sample must fit through the CLI: {completed.stderr}'
+    )
+    replayed = edi.Project.load(path)
+    finished = replayed.experiments['bank']
+    assert finished.instrument_locked and instrument_values(replayed) == fitted, (
+        'The persisted CLI fit must leave the entire fitted instrument unchanged and locked.'
+    )
+    assert finished.peak.broad_gauss_size.value == pytest.approx(0.0375, rel=0.005), (
+        'Only the sample width must recover the independent increase in Gaussian variance.'
+    )
+    finished.instrument_locked = False
+    finished.instrument.calib_twotheta_offset.free = True
+    finished.peak.broad_gauss_w.free = True
+    assert finished.instrument.calib_twotheta_offset.free and finished.peak.broad_gauss_w.free, (
+        'Unlock must restore both the calibrated position and width to the fit selection.'
     )

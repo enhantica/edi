@@ -10,11 +10,15 @@
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
+#include <iterator>
+#include <map>
 #include <numbers>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
 #include "edi/data_load.hpp"
+#include "edi/fittability.hpp"
 #include "edi/io.hpp"
 #include "edi/model.hpp"
 
@@ -165,11 +169,66 @@ double apparent_size(edi::ExperimentBase& experiment, Measurement measurement) {
 
 #endif
 
+// The owner decision names the calibration values even when a file reader or
+// a category role omits one. The ceria witnesses exercise TCH CW and polynomial JvD.
+std::map<std::string, edi::Parameter*> calibration_slots(edi::ExperimentBase& experiment,
+                                                         bool tof) {
+    const std::vector<std::string> expected =
+        tof ? std::vector<std::string>{"_instrument.calib_d_to_tof_offset",
+                                       "_instrument.calib_d_to_tof_linear",
+                                       "_instrument.calib_d_to_tof_quadratic",
+                                       "_peak.rise_alpha_0",
+                                       "_peak.rise_alpha_1",
+                                       "_peak.decay_beta_0",
+                                       "_peak.decay_beta_1",
+                                       "_peak.broad_gauss_sigma_0",
+                                       "_peak.broad_gauss_sigma_1",
+                                       "_peak.broad_gauss_sigma_2",
+                                       "_peak.broad_lorentz_gamma_0",
+                                       "_peak.broad_lorentz_gamma_1",
+                                       "_peak.broad_lorentz_gamma_2"}
+            : std::vector<std::string>{
+                  "_instrument.setup_wavelength", "_instrument.calib_twotheta_offset",
+                  "_peak.broad_gauss_u",          "_peak.broad_gauss_v",
+                  "_peak.broad_gauss_w",          "_peak.broad_lorentz_x",
+                  "_peak.broad_lorentz_y",        "_peak.broad_lorentz_z"};
+    const auto parameters = experiment.parameters();
+    std::map<std::string, edi::Parameter*> slots;
+    for (const auto& tag : expected) {
+        CAPTURE(tag);
+        const auto found =
+            std::find_if(parameters.begin(), parameters.end(), [&](const auto* parameter) {
+                return parameter->spec != nullptr && !parameter->spec->edi_names.empty() &&
+                       parameter->spec->edi_names.front() == tag;
+            });
+        CHECK_MESSAGE(found != parameters.end(),
+                      "The standard must hold every active calibration item");
+        if (found != parameters.end()) slots.emplace(tag, *found);
+    }
+    return slots;
+}
+
+#if __has_include("edi/instrument_file.hpp")
+std::map<std::string, double> calibration_values(
+    const std::map<std::string, edi::Parameter*>& slots) {
+    std::map<std::string, double> values;
+    for (const auto& [tag, parameter] : slots) values.emplace(tag, parameter->value.get());
+    return values;
+}
+#endif
+
 void check_transfer(Measurement measurement) {
     const TemporaryProjects temporary;
     const bool tof = measurement.wavelength == 0;
     auto standard = load_measurement(temporary.root / "sharp", measurement, "sharp");
     auto& calibration = *standard.experiments[0];
+    const auto standard_slots = calibration_slots(calibration, tof);
+    edi::refresh_fittability(standard);
+    for (const auto& [tag, parameter] : standard_slots) {
+        CAPTURE(tag);
+        CHECK_MESSAGE(parameter->fit_blocker == edi::FitBlocker::None,
+                      "Every active instrument parameter must be fittable on the sharp standard");
+    }
     const auto standard_widths = resolution_columns(calibration, tof);
     const std::array start{standard_widths[0]->value.get(), standard_widths[1]->value.get()};
     for (auto* width : standard_widths) width->free = true;
@@ -183,18 +242,59 @@ void check_transfer(Measurement measurement) {
         (std::array{standard_widths[0]->value.get(), standard_widths[1]->value.get()} != start),
         "The measured sharp fit must move at least one instrument-width coefficient");
 #if __has_include("edi/instrument_file.hpp")
+    const auto fitted_instrument = calibration_values(standard_slots);
     const auto saved = temporary.root / "sharp.instrument.cif";
+    // Deliberately contaminate the export input after the ideal-standard fit.
+    // These project-local sample widths may not be written to a calibration file.
+    calibration.peak.broad_gauss_size.value = 0.125;
+    calibration.peak.broad_gauss_strain.value = 0.25;
+    calibration.peak.broad_lorentz_size.value = 0.375;
+    calibration.peak.broad_lorentz_strain.value = 0.5;
     edi::write_instrument_file(calibration, saved.string(), "native");
+    std::ifstream saved_file(saved);
+    REQUIRE_MESSAGE(saved_file.good(),
+                    "Save as instrument file must write a native calibration record");
+    const std::string file_text{std::istreambuf_iterator<char>(saved_file), {}};
+    for (const auto* item : {"_peak.broad_gauss_size", "_peak.broad_gauss_strain",
+                             "_peak.broad_lorentz_size", "_peak.broad_lorentz_strain",
+                             "_atom_site.", "_linked_structure.", "_data.", "_background."}) {
+        CAPTURE(item);
+        CHECK_MESSAGE(file_text.find(item) == std::string::npos,
+                      "An instrument export must contain only the fitted calibration");
+    }
 
     auto target = load_measurement(temporary.root / "broadened", measurement, "broadened");
     auto& experiment = *target.experiments[0];
+    const auto sample_widths = [&] {
+        const auto& peak = experiment.peak;
+        return std::array{peak.broad_gauss_size.value.get(), peak.broad_gauss_strain.value.get(),
+                          peak.broad_lorentz_size.value.get(),
+                          peak.broad_lorentz_strain.value.get()};
+    };
+    const auto initial_sample = sample_widths();
     edi::apply_instrument_file(experiment, edi::read_instrument_file(saved.string()));
-    const auto columns = resolution_columns(experiment, tof);
-    const std::array initial{columns[0]->value.get(), columns[1]->value.get()};
-    REQUIRE_MESSAGE((!columns[0]->free.get() && !columns[1]->free.get()),
-                    "Instrument widths imported from the sharp fit must be fixed");
-    experiment.peak.broad_gauss_size.value = tof ? 25 : 0.005;
-    experiment.peak.broad_lorentz_size.value = tof ? 100 : 0.12;
+    CHECK_MESSAGE(sample_widths() == initial_sample,
+                  "Applying the instrument file must preserve all four receiving sample widths");
+    const auto target_slots = calibration_slots(experiment, tof);
+    CHECK_MESSAGE(
+        calibration_values(target_slots) == fitted_instrument,
+        "Reopening the native export must preserve every fitted calibration value exactly");
+    CHECK_MESSAGE(experiment.instrument_file_name == saved.filename().string(),
+                  "Reopening the calibration must retain its file provenance");
+    edi::refresh_fittability(target);
+    for (const auto& [tag, parameter] : target_slots) {
+        CAPTURE(tag);
+        CHECK_MESSAGE(
+            (!parameter->free.get() && parameter->fit_blocker == edi::FitBlocker::Locked),
+            "Every calibration value must be locked after loading the saved standard");
+        CHECK_THROWS_WITH_AS_MESSAGE(
+            edi::set_free(*parameter, true), doctest::Contains("lock"), std::invalid_argument,
+            "The owner parameter must refuse freeing until calibration is unlocked");
+    }
+    const double gaussian_start = tof ? 25 : 0.005;
+    const double lorentz_start = tof ? 100 : 0.12;
+    experiment.peak.broad_gauss_size.value = gaussian_start;
+    experiment.peak.broad_lorentz_size.value = lorentz_start;
     experiment.peak.broad_gauss_size.free = true;
     experiment.peak.broad_lorentz_size.free = true;
     REQUIRE_MESSAGE(edi::apply_common_scale(target, 0, false).applied,
@@ -202,12 +302,35 @@ void check_transfer(Measurement measurement) {
     const auto broadened = target.fit();
     REQUIRE_MESSAGE(broadened.status == edi::FitStatus::DONE,
                     "The broadened specimen fit must converge with the calibration locked");
-    CHECK_MESSAGE((std::array{columns[0]->value.get(), columns[1]->value.get()} == initial),
-                  "The broadened specimen fit must preserve the two calibrated widths");
+    CHECK_MESSAGE(
+        calibration_values(target_slots) == fitted_instrument,
+        "Fitting the broadened specimen must leave every fitted instrument value unchanged");
+    CHECK_MESSAGE((experiment.peak.broad_gauss_size.value.get() != gaussian_start ||
+                   experiment.peak.broad_lorentz_size.value.get() != lorentz_start),
+                  "The broadened specimen must move at least one requested sample-width column");
+    for (const auto& [name, value] : broadened.values) {
+        (void)value;
+        CAPTURE(name);
+        const bool instrument_column = name.find(".instrument.") != std::string::npos;
+        const bool peak_column = name.find(".peak.") != std::string::npos;
+        const bool sample_column = name.find("broad_gauss_size") != std::string::npos ||
+                                   name.find("broad_lorentz_size") != std::string::npos;
+        CHECK_MESSAGE(
+            (!instrument_column && (!peak_column || sample_column)),
+            "Only sample widths may enter the broadened specimen's peak and instrument columns");
+    }
     const double observed = apparent_size(experiment, measurement);
     CAPTURE(observed);
     CHECK_MESSAGE(std::abs(observed / measurement.domain_size - 1) < 0.10,
                   "The single-line volume-weighted size must agree with the zero-strain table");
+    edi::unlock_instrument_file(experiment);
+    edi::refresh_fittability(target);
+    for (const auto& [tag, parameter] : target_slots) {
+        CAPTURE(tag);
+        CHECK_MESSAGE(edi::set_free(*parameter, true),
+                      "Unlock must restore each instrument column's native fit admission");
+        parameter->free = false;
+    }
 #else
     FAIL_CHECK("The instrument file must carry the measured sharp ceria calibration");
 #endif
