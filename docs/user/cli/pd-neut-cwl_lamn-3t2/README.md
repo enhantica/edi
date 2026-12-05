@@ -8,7 +8,14 @@ description: >-
 
 LaMnO₃ (Pbnm) against constant-wavelength neutron powder data from 3T2 at LLB, imported from FullProf's `lamn_str`
 example. The phase has anisotropic Stephens strain: of the six coefficients its orthorhombic Laue class allows, S040
-is free, the rest stay at zero. The project starts at every value of FullProf's `.pcr`.
+is free, the rest stay at zero. The project starts at every value of FullProf's `.pcr`, with two changes edi needs,
+made in FullProf's reference run too: least-squares weighting instead of FullProf's maximum likelihood, and the
+Bérar-Baldinozzi asymmetry fixed at zero, which edi does not pair with this profile. **27 parameters** are free.
+
+The fit reaches Rwp 6.25 %, as FullProf's does, and S040 1629(209) against FullProf's 1634(212) in edi's units
+(FullProf's value times 2 ln 2 · 10⁴). The cell lengths are each about one standard uncertainty from FullProf's,
+moving with the zero shift they correlate with. The guide
+[Crystallite size and strain](../../guides/crystallite-size-and-strain.md) describes the models.
 
 ## Run it
 

@@ -22,12 +22,12 @@ Choose one size model per phase:
 
 | Size model | What it describes |
 | --- | --- |
-| none | the isotropic terms only |
-| crystallite shape | an ellipsoid, a cylinder or a prism, given by its lengths and angles |
-| spherical harmonics | FullProf's size models 15 to 22, one coefficient per harmonic the phase's symmetry keeps |
-| quadratic form | a quadratic form in h, k, l (FullProf `Str=2`) |
-| ellipsoidal | GSAS-II's isotropic, uniaxial or general size |
-| platelet or needle | FullProf's size models 1 and -1, broadening along or across one axis |
+| None | the isotropic terms only |
+| Crystallite shape | an ellipsoid, a cylinder or a prism, given by its lengths and angles |
+| Spherical harmonics | FullProf's size models 15 to 22, one coefficient per harmonic the phase's symmetry keeps |
+| Quadratic form | a quadratic form in h, k, l (FullProf `Str=2`) |
+| Ellipsoidal | GSAS-II's isotropic, uniaxial or general size |
+| Platelet or needle | FullProf's size models 1 and -1, broadening along or across one axis |
 
 Only the coefficients the phase's Laue class allows are listed, each by its usual label (K41, S400 and so on), so a
 model cannot break the symmetry of the pattern.
@@ -36,22 +36,24 @@ model cannot break the symmetry of the pattern.
 
 | Strain model | What it describes |
 | --- | --- |
-| none | the isotropic terms only |
-| isotropic | one microstrain |
+| None | the isotropic terms only |
+| Isotropic | one microstrain |
 | Stephens | Stephens' quartic form, one coefficient per term the Laue class keeps |
 
 Each model has a mixing parameter that sets how much of its width is Lorentzian.
 
 ## In the app
 
-On the Experiment page the size and strain selectors are in the **Peak profile** group, under the profile's own
-fields. With several linked phases a phase selector picks the one shown. The crystallite shape selector appears when
-the size model is a shape. Below them are the phase's fields: the shape's lengths and angles where they apply, the four
-isotropic terms, then the size and strain coefficients by label. Undo brings back the previous model and its values.
+On the Experiment page the **Size model** and **Strain model** selectors are side by side in the **Peak profile**
+group, under the profile's own fields. With several linked phases a phase selector above them picks the one shown. The
+**Shape** selector appears below them when the size model is **Crystallite shape**. Then come the phase's fields: the
+shape's lengths and angles where they apply, the four isotropic terms, then the size and strain coefficients by label.
+Undo brings back the previous model and its values.
 
-With a shape model the block also draws the crystallite, with the cell's a, b and c directions, so you can see the
-shape the lengths and angles describe; where the app cannot draw in 3-D it shows the three lengths instead. A note
-under the selectors appears when an isotropic term and the anisotropic model are both free (see Fitting below).
+With a shape model the block also draws the crystallite, with arrows along the cell's a, b and c as in the structure
+view, so you can see the shape the lengths and angles describe; where the app cannot draw in 3-D it shows the three
+lengths instead. A note above the fields appears when an isotropic term and the anisotropic model are both free (see
+Fitting below).
 
 With **Sizes and strain** ticked in the page's **Settings** tab (Reflection columns), the **Reflections** table adds
 each reflection's volume-weighted and area-weighted sizes (LVol, LArea) and its apparent strain after a calculation.
@@ -61,6 +63,9 @@ each reflection's volume-weighted and area-weighted sizes (LVol, LArea) and its 
 The isotropic and anisotropic size terms describe the same broadening, and so do the two strain terms. Fit one of
 them, not both: freeing both leaves the fit with two values it cannot tell apart. Size also needs well-resolved peaks
 at high angle (or short d on time-of-flight) to be told apart from the instrument.
+
+The CLI project `docs/user/cli/pd-neut-cwl_lamn-3t2` (LaMnO₃ on 3T2) fits one Stephens coefficient with the isotropic
+strain fixed, and matches FullProf's refinement of the same model.
 
 ## Importing and exporting
 
