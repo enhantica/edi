@@ -74,9 +74,13 @@ _peak.type {profile}
 {pulse}_peak.broad_gauss_sigma_0 8.4088
 _peak.broad_gauss_sigma_1 33.0362
 _peak.broad_gauss_sigma_2 0
+_peak.broad_gauss_size 0
+_peak.broad_gauss_strain 0
 _peak.broad_lorentz_gamma_0 0
 _peak.broad_lorentz_gamma_1 2.6035
 _peak.broad_lorentz_gamma_2 0
+_peak.broad_lorentz_size 0
+_peak.broad_lorentz_strain 0
 _peak.cutoff_fwhm 8.2
 _instrument.setup_twotheta_bank 144.845
 _instrument.calib_d_to_tof_offset {ZERO_SHIFT}
