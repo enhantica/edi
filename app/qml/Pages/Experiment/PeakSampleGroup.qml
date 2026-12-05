@@ -12,15 +12,15 @@ import edi.app
 // `sample_broadening`, the Peak profile · Sample group (crysta ADR-0144): the phase, when several are linked, then its
 // size and strain models, the crystallite shape when the size model is one, the fields its models read (the isotropic
 // terms of an Isotropic model, a shape's lengths and the angles its class has), then the models' coefficients by basis
-// label. The same selector rows and field grid as the Peak profile group.
+// label. Six columns: the three selectors share one row, and the numbers run six to a row, so a model's terms (the six
+// Stephens terms, say) fit one row.
 Column {
     id: group
 
     property ExperimentViewModel experiment: null
 
     spacing: AppSizes.groupContentSpacing
-    // The Peak profile group's grid, so the two groups' columns line up.
-    readonly property int gridColumns: AppSizes.fieldColumns(5, 5, EaStyle.Sizes.sideBarContentWidth, AppSizes.inputSpacing, "deg\u00b2")
+    readonly property int gridColumns: AppSizes.fieldColumns(6, 6, EaStyle.Sizes.sideBarContentWidth, AppSizes.inputSpacing, "deg\u00b2")
 
     // A selector shares its row with every child of it, shown or not, so each row holds only those shown together.
     EaElements.GroupRow {
@@ -51,11 +51,9 @@ Column {
             token: group.experiment ? group.experiment.strainModel : ""
             onSelected: token => group.experiment.strainModel = token
         }
-    }
-    EaElements.GroupRow {
-        spacing: AppSizes.inputSpacing
-        visible: group.experiment !== null && group.experiment.sizeModel === "shape"
+        // A third of the row whether shown or not, so the two models keep their width.
         SelectorField {
+            visible: group.experiment !== null && group.experiment.sizeModel === "shape"
             objectName: "sample_broadening.shape"
             uid: "sample_broadening.shape"
             options: group.experiment ? group.experiment.crystalliteShapeOptions : null
