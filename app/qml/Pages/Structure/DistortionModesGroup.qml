@@ -4,7 +4,6 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 
-import EasyApplication.Gui.Style as EaStyle
 import EasyApplication.Gui.Elements as EaElements
 import EasyApplication.Gui.Components as EaComponents
 
@@ -24,7 +23,11 @@ Column {
     readonly property DistortionModeListModel modes: !structure ? null : modeType === "occupancy" ? structure.occupancyModes : modeType === "strain" ? structure.strainModes : structure.displaciveModes
     readonly property string uid: `iso_${modeType}mode.value`
     readonly property string units: modeType === "displacive" ? "Å" : ""
-    property string refusal: ""
+    // A refusal is reported as the Structures table reports its own (Session.reportRefusal), never as a line here.
+    function report(refusal: string) {
+        if (refusal !== "")
+            Session.reportRefusal(refusal);
+    }
 
     spacing: AppSizes.groupContentSpacing
 
@@ -52,7 +55,7 @@ Column {
                     const state = species.length > 0 ? group.modes.speciesFree(modelData) : 0;
                     return state === 2 ? Qt.Checked : state === 1 ? Qt.PartiallyChecked : Qt.Unchecked;
                 }
-                onToggled: group.refusal = group.modes.setSpeciesFree(modelData, checkState !== Qt.Unchecked)
+                onToggled: group.report(group.modes.setSpeciesFree(modelData, checkState !== Qt.Unchecked))
                 ToolTip.text: qsTr("Free or fix the amplitude of every %1 mode that moves %2").arg(group.modeType).arg(modelData)
                 ToolTip.visible: hovered
                 ToolTip.delay: 300
@@ -143,23 +146,15 @@ Column {
                 editable: !row.irrepRow
                 editText: String(row.amplitude)
                 ToolTip.text: row.irrepRow ? qsTr("The root of the sum of the squared amplitudes of this irrep's modes") : qsTr("ISODISTORT's As%1: editing it moves the structure through the mode").arg(group.units !== "" ? qsTr(", in %1").arg(group.units) : "")
-                onCommitted: number => group.refusal = group.modes.setAmplitude(row.modeIndex, number)
+                onCommitted: number => group.report(group.modes.setAmplitude(row.modeIndex, number))
             }
             EaElements.CheckBox {
                 objectName: `distortionMode.${group.modeType}.free.${row.index}`
                 visible: !row.irrepRow
                 checked: row.free
                 enabled: row.refinable
-                onToggled: group.refusal = group.modes.setFree(row.modeIndex, checked)
+                onToggled: group.report(group.modes.setFree(row.modeIndex, checked))
             }
         }
-    }
-
-    EaElements.Label {
-        visible: group.refusal !== ""
-        width: parent.width
-        wrapMode: Text.Wrap
-        text: group.refusal
-        color: EaStyle.Colors.red
     }
 }
