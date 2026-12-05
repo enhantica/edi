@@ -1792,6 +1792,72 @@ bool anisotropic_size(const PCR& pcr, Pattern& pattern, Refinement& refine, cons
     return true;
 }
 
+// A constant-wavelength phase's Stephens strain (Str=1): the S_HKL line, named by its header, and the Lorentzian
+// fraction. FullProf's Gaussian width is (1 - xi) sqrt(8 ln 2) 10^-4 d^2 sqrt(sum S_HKL h^H k^K l^L) / 2 as a
+// fraction of d, measured with fp2k; crysta's is (1 - xi) 10^-6 d^2 sqrt(sum), so each S is scaled by 2 ln 2 10^4.
+// The form is read into the phase's native basis; a term the Laue class does not keep is refused, and a free S
+// must be one native coefficient.
+void stephens_strain(const PCR& pcr, Pattern& pattern, Refinement& refine, const Structure& structure,
+                     std::size_t begin, std::size_t limit) {
+    const double scale = 2. * std::log(2.) * 1e4;
+    // The S_HKL lines (two for the monoclinic and triclinic classes), each a heading, values and codes.
+    const auto xi_header = pcr.require("lorentzian strain", begin, limit);
+    const auto header = pcr.require("s_", begin, xi_header);
+    std::vector<std::string> names;
+    std::vector<crysta::HklTerm> form;
+    std::vector<Coded> values;
+    for (const auto line : headers(pcr, "s_", begin, xi_header)) {
+        std::vector<std::string> here;
+        for (const auto& word : words(pcr.lines[line].original_comment)) {
+            if (word.size() != 5 || lower(word.substr(0, 2)) != "s_") {
+                pcr.fail("Unexpected FullProf S_HKL heading '" + word + "'", line);
+            }
+            crysta::HklTerm term;
+            for (std::size_t i = 0; i < 3; ++i) {
+                if (word[2 + i] < '0' || word[2 + i] > '4') pcr.fail("Unexpected FullProf S_HKL label " + word, line);
+                term.powers[i] = word[2 + i] - '0';
+            }
+            here.push_back("S" + word.substr(2));
+            form.push_back(term);
+        }
+        const auto row = pair_after(pcr, line, xi_header, here.size());
+        for (std::size_t i = 0; i < here.size(); ++i) {
+            names.push_back(here[i]);
+            values.push_back(row.at(i));
+            form[names.size() - 1].coefficient = row.at(i).value * scale;
+        }
+    }
+    const crysta::NativeForm native = detail::native_broadening_form(structure, 4, form);
+    if (!native.invariant) {
+        pcr.fail("FullProf strain term " + native.outside + " of phase '" + structure.name.value() +
+                     "' is not invariant in its Laue class " + native.laue_class,
+                 header);
+    }
+    SampleBroadening& row = broadening_row(pattern, structure);
+    row.strain_model = "stephens";
+    for (std::size_t t = 0; t < native.labels.size(); ++t) {
+        Coded coded{native.coefficients[t], 0., scale};
+        for (std::size_t i = 0; i < names.size(); ++i) {
+            if (values[i].code == 0.) continue;
+            if (names[i] != native.labels[t]) {
+                const bool elsewhere = std::find(native.labels.begin(), native.labels.end(), names[i]) != native.labels.end();
+                if (!elsewhere) {
+                    pcr.fail("Free FullProf strain term " + names[i] + " of phase '" + structure.name.value() +
+                                 "' is not one coefficient of its Laue class; fix it or free its class terms",
+                             header);
+                }
+                continue;
+            }
+            coded.code = values[i].code;
+        }
+        auto coefficient = std::make_shared<StrainCoefficient>(structure.name.value(), native.labels[t]);
+        pattern.model->strain_coefficients.push_back(coefficient);
+        refine.set(coefficient->value, coded);
+    }
+    const auto xi = pcr.after(xi_header, limit, 2);
+    refine.set(row.strain_mixing, {xi[0], pcr.refinement_enabled ? xi[1] : 0.});
+}
+
 // Two phases' profiles agree, to rounding in the instrument parts taken above.
 bool same_profile(const std::vector<Row>& a, const std::vector<Row>& b) {
     if (a.size() != b.size()) return false;
@@ -2224,9 +2290,11 @@ void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& pat
     const bool le_bail = options[jbt] == 2.;
     if (count < (le_bail ? 0 : 1) ||
         (!magnetic && ((options[jbt] != 0. && !le_bail) || options[isy] != 0.)) ||
-        options[isy + 1] != 0. || options[nvk] != 0.) {
+        (options[isy + 1] != 0. && !(options[isy + 1] == 1. && !multi)) || options[nvk] != 0.) {
         pcr.fail("Unsupported FullProf phase type, symmetry operators or propagation vectors", phase);
     }
+    // Str=1: the phase's strain is Stephens' quartic form (S_HKL), read per pattern below.
+    const bool stephens = !multi && options[isy + 1] == 1.;
     if (le_bail) {
         structure->calc_method = "le_bail";
     }
@@ -2614,8 +2682,9 @@ void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& pat
             continue;
         }
         const auto scale = pair_after(pcr, pcr.require("scale ", begin, limit), limit, 6, 5);
-        pcr.zero(scale.values, 3, scale.values.size(), "phase strain");
-        pcr.zero(scale.codes, 3, scale.codes.size(), "phase strain code");
+        const std::size_t strain_end = stephens ? std::min<std::size_t>(6, scale.values.size()) : scale.values.size();
+        pcr.zero(scale.values, 3, strain_end, "phase strain");
+        pcr.zero(scale.codes, 3, std::min(strain_end, scale.codes.size()), "phase strain code");
         const auto bov = scale.at(2);
         if (pattern.enabled && overall_b &&
             (overall_b->value != bov.value || overall_b->code != bov.code)) {
@@ -2688,6 +2757,9 @@ void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& pat
             }
             anisotropic_size(pcr, pattern, refine, *structure, begin, limit,
                              sigma.values.size() > 7 ? sigma.values[7] : 0., sigma.at(6));
+            if (stephens) {
+                pcr.fail("FullProf time-of-flight Stephens strain (Str=1) is not read yet", begin);
+            }
             // The phase's own isotropic size and strain terms; a code two phases share ties them.
             if (std::any_of(terms.begin(), terms.end(),
                             [](const Coded& term) { return term.value != 0. || term.code != 0.; })) {
@@ -2719,6 +2791,7 @@ void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& pat
                 refine.set(row.broad_gauss_size, gauss_size);
                 refine.set(row.broad_lorentz_size, lorentz_size);
             }
+            if (stephens) stephens_strain(pcr, pattern, refine, *structure, begin, limit);
         }
     }
     if (profile_number != profiles.size()) {
