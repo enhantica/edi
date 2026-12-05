@@ -1153,7 +1153,11 @@ detail::NativeFree detail::native_free_set(const std::vector<std::vector<double>
             const double along = dot(source[j], b);
             for (std::size_t k = 0; k < b.size(); ++k) kept[k] += along * b[k];
         }
-        if (vector_rank({kept}) == 0) continue;
+        // A free direction the class holds at zero would change widths in the source's fit and not here: named.
+        if (vector_rank({kept}) == 0) {
+            refuse(j);
+            continue;
+        }
         // kept = sum of weights times the chosen coefficients' vectors, by the normal equations.
         std::vector<std::vector<double>> system(n, std::vector<double>(n + 1, 0.0));
         for (std::size_t a = 0; a < n; ++a) {
