@@ -140,6 +140,8 @@ class ReflectionListModel : public RowTableModel {
     Q_PROPERTY(bool extracted READ extracted NOTIFY extractedChanged)
     Q_PROPERTY(bool extractedSu READ extractedSu NOTIFY extractedSuChanged)
     Q_PROPERTY(bool calculated READ calculated NOTIFY calculatedChanged)
+    // Some row carries a phase's reported size or strain (crysta ADR-0144: LVol, LArea, the apparent strain).
+    Q_PROPERTY(bool sized READ sized NOTIFY sizedChanged)
 
    public:
     ReflectionListModel(const edi::ExperimentBase& experiment, QObject* parent);
@@ -148,12 +150,14 @@ class ReflectionListModel : public RowTableModel {
     bool extracted() const { return extracted_; }
     bool extractedSu() const { return extracted_su_; }
     bool calculated() const { return calculated_; }
+    bool sized() const { return sized_; }
 
    signals:
     void magneticChanged();
     void extractedChanged();
     void extractedSuChanged();
     void calculatedChanged();
+    void sizedChanged();
 
    private:
     const edi::ExperimentBase& experiment_;
@@ -161,6 +165,7 @@ class ReflectionListModel : public RowTableModel {
     bool extracted_ = false;
     bool extracted_su_ = false;
     bool calculated_ = false;
+    bool sized_ = false;
 };
 
 // A single crystal's reflections: `h`, `k`, `l`, the measured F² and its su, the calculated F² and the

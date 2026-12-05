@@ -6,6 +6,7 @@ import QtQuick.Controls
 
 import EasyApplication.Gui.Style as EaStyle
 import EasyApplication.Gui.Components as EaComponents
+import EasyApplication.Gui.Elements as EaElements
 
 import edi.app
 
@@ -230,8 +231,19 @@ WorkflowPage {
     }
     Component {
         id: reflectionsContent
-        ReflectionsGroup {
-            experiment: page.experiment
+        Column {
+            spacing: AppSizes.groupContentSpacing
+            EaElements.CheckBox {
+                id: sizesBox
+                objectName: "reflections.showSizes"
+                visible: page.experiment !== null && page.experiment.reflections !== null
+                         && page.experiment.reflections.sized
+                text: qsTr("Sizes per reflection")
+            }
+            ReflectionsGroup {
+                experiment: page.experiment
+                showSizes: sizesBox.checked
+            }
         }
     }
     Component {

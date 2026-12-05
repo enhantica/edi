@@ -175,7 +175,7 @@ ExcludedRegionListModel::ExcludedRegionListModel(edi::ExperimentBase& experiment
 
 ReflectionListModel::ReflectionListModel(const edi::ExperimentBase& experiment, QObject* parent)
     : RowTableModel({"hkl", "dSpacing", "position", "fSquaredCalc", "fMPerpSquaredCalc", "fSquaredTotalCalc",
-                     "fSquaredMeas", "fSquaredMeasSu"},
+                     "fSquaredMeas", "fSquaredMeasSu", "sizeLvol", "sizeLarea", "strain"},
                     parent),
       experiment_(experiment) {
     sync();
@@ -193,12 +193,16 @@ void ReflectionListModel::sync() {
         // crysta writes these two only when some row has a value (edi ADR-0114).
         const bool meas = refln.f_squared_meas.size() == refln.size();
         const bool meas_su = refln.f_squared_meas_su.size() == refln.size();
+        const auto at = [&refln](const auto& column, std::size_t i) {
+            return column.size() == refln.size() ? column[i] : qQNaN();
+        };
         for (std::size_t i = 0; i < refln.size(); ++i) {
             const QString hkl = QStringLiteral("%1 %2 %3").arg(refln.index_h[i]).arg(refln.index_k[i]).arg(refln.index_l[i]);
             rows.append({reinterpret_cast<const void*>(i + 1),
                          {hkl, refln.d_spacing[i], refln.position[i], refln.f_squared_calc[i],
                           magnetic ? m_perp[i] : qQNaN(), magnetic ? total[i] : qQNaN(),
-                          meas ? refln.f_squared_meas[i] : qQNaN(), meas_su ? refln.f_squared_meas_su[i] : qQNaN()}});
+                          meas ? refln.f_squared_meas[i] : qQNaN(), meas_su ? refln.f_squared_meas_su[i] : qQNaN(),
+                          at(refln.size_lvol, i), at(refln.size_larea, i), at(refln.strain, i)}});
         }
     } else if (const auto& loop = experiment_.carried_reflections; loop.has_value()) {
         const auto column = [&loop](const char* name) {
@@ -208,7 +212,8 @@ void ReflectionListModel::sync() {
         const int h = column("index_h"), k = column("index_k"), l = column("index_l"), d = column("d_spacing"),
                   f2 = column("f_squared_calc"), m2 = column("f_m_perp_squared_calc"),
                   total = column("f_squared_total_calc"), meas = column("f_squared_meas"),
-                  meas_su = column("f_squared_meas_su");
+                  meas_su = column("f_squared_meas_su"), lvol = column("size_lvol"), larea = column("size_larea"),
+                  strain = column("strain");
         magnetic = m2 >= 0;
         const int position = column("two_theta") >= 0 ? column("two_theta") : column("time_of_flight");
         for (std::size_t i = 0; i < loop->rows.size(); ++i) {
@@ -223,7 +228,8 @@ void ReflectionListModel::sync() {
             };
             rows.append({reinterpret_cast<const void*>(i + 1),
                          {QStringList{text(h), text(k), text(l)}.join(QLatin1Char(' ')), number(d), number(position),
-                          number(f2), number(m2), number(total), number(meas), number(meas_su)}});
+                          number(f2), number(m2), number(total), number(meas), number(meas_su), number(lvol),
+                          number(larea), number(strain)}});
         }
     }
     setTableRows(rows);
@@ -240,6 +246,11 @@ void ReflectionListModel::sync() {
     const bool extracted = any(6);
     const bool extracted_su = any(7);
     const bool calculated = any(3);
+    const bool sized = any(8) || any(9) || any(10);
+    if (sized != sized_) {
+        sized_ = sized;
+        emit sizedChanged();
+    }
     if (extracted != extracted_) {
         extracted_ = extracted;
         emit extractedChanged();
