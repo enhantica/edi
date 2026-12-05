@@ -6,6 +6,7 @@
 #include <memory>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 /// NeXus and HDF5 measured data (ADR-0130): the generic NeXus reading of one powder pattern or a
@@ -86,5 +87,14 @@ std::string point_key(std::size_t index, std::size_t count);
 /// The index a key names in a series of `count` points; throws std::invalid_argument naming a key
 /// of the wrong width, of anything but digits, or out of range.
 std::size_t point_index(const std::string& key, std::size_t count);
+
+/// Write the files `members` of the project folder `directory` ('/'-separated names relative to it) as an HDF5
+/// project at `path`: each file byte for byte as a uint8 dataset `/entry/edi_project/<name>`, gzip level 4 in chunks
+/// of at most 1 MiB. Throws std::invalid_argument naming what failed, or when this build writes no HDF5.
+void write_project_h5(const std::string& directory, const std::vector<std::string>& members, const std::string& path);
+
+/// The files an HDF5 project holds as (name, bytes), sorted by name. Throws std::invalid_argument when `path` holds no
+/// `/entry/edi_project`, a member is not a one-dimensional uint8 dataset, or this build reads no HDF5.
+std::vector<std::pair<std::string, std::string>> read_project_h5(const std::string& path);
 
 }  // namespace edi::nexus

@@ -20,6 +20,7 @@
 #include <system_error>
 
 #include "edi/io.hpp"
+#include "edi/nexus.hpp"
 #include "edi/safe_names.hpp"
 #include "miniz.h"
 
@@ -269,6 +270,16 @@ std::string archive_bytes(const std::vector<std::pair<std::string, std::string>>
         [&](std::size_t) { return now; });
 }
 
+namespace {
+// A project saved as HDF5 (ADR-0130) rather than as a .zip: by its name's extension, `.h5` in any case.
+bool h5_name(const fs::path& path) {
+    std::string extension = path.extension().string();
+    std::transform(extension.begin(), extension.end(), extension.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return extension == ".h5";
+}
+}  // namespace
+
 static void write_project_archive_impl(const std::string& directory, const std::string& archive,bool replace) {
     const fs::path folder = fs::weakly_canonical(fs::path(directory));
     const fs::path requested=fs::path(archive);
@@ -279,11 +290,21 @@ static void write_project_archive_impl(const std::string& directory, const std::
         throw IoError("cannot write the archive " + archive +
                       " inside the project folder it archives");
     }
-    const std::string bytes = project_archive_bytes(directory);
+    const bool h5 = h5_name(target);
+    const std::string bytes = h5 ? std::string() : project_archive_bytes(directory);
     const std::string private_root=replace?std::string{}:detail::fresh_archive_directory_at("publish",target.parent_path().string());
     struct Release {std::string root;~Release() noexcept {try{if(!root.empty())remove_archive_directory(root);}catch(...){}}} release{private_root};
     const fs::path staged = replace?target.parent_path()/(target.filename().string()+".edi-staged"):fs::path(private_root)/"archive";
-    {
+    if (h5) {
+        // The same members a .zip holds, each a dataset of the HDF5 project.
+        try {
+            nexus::write_project_h5(directory, project_archive_members(directory), staged.string());
+        } catch (const std::invalid_argument& error) {
+            std::error_code ignored;
+            fs::remove(staged, ignored);
+            throw IoError(error.what());
+        }
+    } else {
         std::ofstream stream(staged, std::ios::binary | std::ios::trunc);
         const bool written = stream && stream.write(bytes.data(), static_cast<std::streamsize>(bytes.size())) &&
                              stream.flush();
@@ -432,7 +453,28 @@ bool is_project_archive(const std::string& path) {
     std::transform(extension.begin(), extension.end(), extension.begin(),
                    [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
     std::error_code error;
-    return extension == ".zip" && fs::is_regular_file(fs::path(path), error);
+    return (extension == ".zip" || extension == ".h5") && fs::is_regular_file(fs::path(path), error);
+}
+
+std::string unpack_project_file(const std::string& path, const std::string& target) {
+    if (h5_name(path)) {
+        // The HDF5 project's members, unpacked through the archive's own checks: the same names admitted, the same
+        // folder left, or nothing.
+        std::vector<std::pair<std::string, std::string>> members;
+        try {
+            members = nexus::read_project_h5(path);
+        } catch (const std::invalid_argument& error) {
+            throw IoError(error.what());
+        }
+        return unpack_project_archive(archive_bytes(members), target);
+    }
+    std::ifstream in(path, std::ios::binary);
+    if (!in) throw IoError("cannot read " + path);
+    // Through rdbuf rather than istreambuf_iterator, which GCC 14 reports as a null dereference once inlined.
+    std::ostringstream bytes;
+    bytes << in.rdbuf();
+    if (in.bad()) throw IoError("cannot read " + path);
+    return unpack_project_archive(std::move(bytes).str(), target);
 }
 
 namespace {

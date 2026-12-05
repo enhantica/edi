@@ -1190,7 +1190,7 @@ EaComponents.ApplicationWindow {
         objectName: "project.openZipChooser"
         property int tutorialRun: -1
         title: qsTr("Open an edi project archive")
-        nameFilters: [qsTr("edi project archives (*.zip)")]
+        nameFilters: [qsTr("edi project archives (*.zip *.h5)")]
         currentFolder: DialogFolders.folder("openProject", "")
         onAccepted: {
             DialogFolders.remember("openProject", selectedFile);
@@ -1253,10 +1253,10 @@ EaComponents.ApplicationWindow {
         function openAt(target) {
             ApplicationInfo.openProjectSavePicker(window.assistantSaveIntent === "" ? DialogFolders.retarget("saveProject", target) : target);
         }
-        title: saveAsChoice.copy ? qsTr("Save a copy of the project as a .zip") : qsTr("Save the project as a .zip")
+        title: saveAsChoice.copy ? qsTr("Save a copy of the project as one file") : qsTr("Save the project as one file")
         fileMode: FileDialog.SaveFile
         defaultSuffix: "zip"
-        nameFilters: [qsTr("Zip archives (*.zip)")]
+        nameFilters: [qsTr("Zip archives (*.zip)"), qsTr("HDF5 projects (*.h5)")]
         acceptLabel: qsTr("Save")
         onAccepted: {
             if (!ApplicationInfo.takeProjectSavePicker())

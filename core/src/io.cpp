@@ -5560,7 +5560,7 @@ Project load_project(const std::string& path, ProjectLoadMode mode, const Warnin
         return load_project_folder(folder.string(), on_warning,policy);
     }
     if (is_project_archive(path)) {
-        const std::string folder = unpack_project_archive(read_file(path), fresh_archive_directory("open"));
+        const std::string folder = unpack_project_file(path, fresh_archive_directory("open"));
         Project project = load_project_folder(folder, on_warning,policy);
         // The unpacked folder is temporary: the project has no directory of its own until it is saved somewhere, and
         // reads its scan data from the unpacked folder meanwhile.
