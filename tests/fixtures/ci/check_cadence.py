@@ -96,6 +96,31 @@ def test_dev_schedule_and_push_groups_are_independent():
         assert expression_value(cancel, event, ref='refs/heads/dev') == expected
 
 
+@pytest.mark.parametrize(
+    ('head', 'base', 'fork', 'release'),
+    [
+        ('dev', 'main', False, True),
+        ('feature', 'dev', False, False),
+        ('feature', 'main', False, False),
+        ('dev', 'main', True, False),
+    ],
+)
+def test_only_release_pull_requests_build_installers(head, base, fork, release):
+    jobs = load_workflow(WORKFLOWS / 'installers.yml')['jobs']
+    options = {'base_ref': base, 'head_ref': head, 'fork': fork}
+    inputs = {
+        'inputs.verify_published_preview': '',
+        'inputs.preview_run': '',
+        'inputs.capture_pages': False,
+    }
+    assert active(jobs['pin'], 'pull_request', **options, bindings=inputs) is release
+    states = {'preview-version': 'skipped'}
+    assert (
+        active(jobs['installers'], 'pull_request', **options, bindings=inputs, states=states)
+        is release
+    )
+
+
 def test_known_red_executes_and_is_reported(tmp_path, monkeypatch):
     sample = tmp_path / 'test_sample.py'
     sample.write_text('def test_known():\n    assert False\n\ndef test_new():\n    assert False\n')
