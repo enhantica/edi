@@ -2012,10 +2012,17 @@ void read_data_source(const Block& block, ExperimentBase& experiment, const std:
     experiment.data_file = text("_data_source.file_name");
     experiment.data_path = text("_data_source.path");
     experiment.collection_id = text("_data_source.collection_id");
-    experiment.data_digest = text("_data_source.digest");
+    // A SHA-256 is hexadecimal in any case on file and kept, and so written again, in lowercase.
+    const auto digest = [&](const char* tag) {
+        std::string value = text(tag);
+        std::transform(value.begin(), value.end(), value.begin(),
+                       [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        return value;
+    };
+    experiment.data_digest = digest("_data_source.digest");
     experiment.data_url = text("_data_source.url");
     experiment.data_bytes = count("_data_source.bytes");
-    experiment.data_blocks_digest = text("_data_source.blocks_digest");
+    experiment.data_blocks_digest = digest("_data_source.blocks_digest");
     experiment.data_member = text("_data_source.member");
     experiment.data_file_count = count("_data_source.file_count");
 }
