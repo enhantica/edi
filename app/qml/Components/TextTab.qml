@@ -129,7 +129,7 @@ EaComponents.SideBarColumn {
                 objectName: "text.apply"
                 enabled: tab.editable && tab.dirty
                 alert: true
-                fontIcon: "check"
+                fontIcon: "ed:files-whose-fit-converged"
                 // What it does, or why it cannot: one text, which the button shows disabled too.
                 toolTip: tab.everything ? qsTr("Switch Show to Editable to edit the text") : !tab.dirty ? qsTr("Edit the text to apply it") : qsTr("Apply the edited text to the project")
                 onClicked: tab.applyEdit()

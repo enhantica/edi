@@ -155,6 +155,30 @@ def _counts():
     return json.loads((ROOT / TABLE).read_text(encoding='utf-8'))['shards']
 
 
+def _restored_artifacts(job, row, producer, build):
+    outputs = {
+        '${{ needs.' + producer + '.outputs.' + key + ' }}': value
+        for key, value in build.get('outputs', {}).items()
+    }
+    return {
+        _render(outputs.get(name, name), row)
+        for step in job['steps']
+        if step.get('uses', '').startswith('actions/download-artifact@')
+        if (name := step.get('with', {}).get('name'))
+    }
+
+
+def _app_builds_again(step):
+    program = step.get('run', '').replace('\\\n', ' ')
+    configure_only = str(step.get('env', {}).get('EDI_APP_CONFIGURE_ONLY')) == '1'
+    for line in program.splitlines():
+        if re.search(r'\bapp-build\b(?!-)', line) and not configure_only:
+            return True
+        if re.search(r'\bapp-windows-build\.py\b', line) and '--configure-only' not in line:
+            return True
+    return False
+
+
 @pytest.mark.parametrize('platform', PLATFORMS)
 def test_edi_platforms_have_the_same_build_test_static_report_graph(platform, tmp_path):
     jobs = _workflow('ci.yml')
@@ -174,23 +198,26 @@ def test_edi_platforms_have_the_same_build_test_static_report_graph(platform, tm
     assert uploads, f'{platform} build must upload an artifact for its consumers'
     checks = [*roles['tests'], *roles['static']]
     check_keys = {key for key, _, _, _ in checks}
-    for _, name, job, row in checks:
-        assert producer in _needs(job) and not _needs(job) & check_keys, (
-            f'{name} must run directly after the build and beside the other checks'
+    static_keys = {key for key, _, _, _ in roles['static']}
+    for key, name, job, row in checks:
+        is_static = key in static_keys
+        needs = _needs(job)
+        expected = set() if is_static else {producer}
+        assert needs & ({producer} | check_keys) == expected, (
+            f'{name} must run independently of peers, with only tests waiting on the build job'
         )
-        restores = {
-            _render(step.get('with', {}).get('name', ''), row)
-            for step in job['steps']
-            if step.get('uses', '').startswith('actions/download-artifact@')
-        }
-        assert restores & uploads or any(
-            step.get('uses') == './.github/actions/edi-native' for step in job['steps']
-        ), f'{name} must restore its platform build artifact'
-        assert all(
-            not re.search(r'(?:\bapp-build\b(?!-)|\bapp-windows-build\.py\b)', step.get('run', ''))
-            or str(step.get('env', {}).get('EDI_APP_CONFIGURE_ONLY')) == '1'
-            for step in job['steps']
-        ), f'{name} can restore or configure the built app without invoking another app build'
+        if is_static and platform == 'WebAssembly':
+            assert _first_step(
+                job, lambda step: 'tools/ci/wasm_static.py' in step.get('run', '')
+            ), 'The WebAssembly static sibling must check browser sources'
+        else:
+            restores = _restored_artifacts(job, row, producer, build)
+            assert restores & uploads or any(
+                step.get('uses') == './.github/actions/edi-native' for step in job['steps']
+            ), f'{name} must restore its platform build artifact'
+        assert not any(_app_builds_again(step) for step in job['steps']), (
+            f'{name} can restore or configure the built app without invoking another app build'
+        )
         assert not job.get('continue-on-error'), f'{name} must retain failure conclusions'
     assert all(
         job['strategy'].get('fail-fast') is False for _, _, job, _ in checks if 'strategy' in job
@@ -264,7 +291,9 @@ def test_crysta_shard_collection_balances_measured_nodes(tmp_path, timings, expe
             check=False,
             timeout=5,
         )
-        assert run.returncode == 0, f'Shard {part} collects cleanly: {run.stderr}'
+        assert run.returncode == 0, (
+            f'The declared Crysta Python shard {part} must collect successfully: {run.stderr}'
+        )
         observed = set(re.findall(r'tests/test_example\.py::(test_\w+)', run.stdout))
         assert observed == selection, (
             'Crysta rebalances disjoint same-file nodes when committed seconds change'
@@ -312,6 +341,7 @@ def _run_report(step, row, environment, jobs, summary, monkeypatch):
 
 def _require_report_route(jobs, platform, report, checks):
     deps = _needs(report)
+    producer = next(key for key in deps if jobs[key].get('name') == f'build · {platform}')
     assert {key for key, _, _, _ in checks} <= deps, (
         f'{platform} report must wait for every test shard and static check'
     )
@@ -320,15 +350,26 @@ def _require_report_route(jobs, platform, report, checks):
         for conclusion in ('success', 'failure', 'skipped', 'cancelled'):
             states = dict.fromkeys(deps, 'success')
             states[key] = conclusion
+            if platform == 'WebAssembly' and key == producer and conclusion == 'skipped':
+                skipped = dict.fromkeys(deps, 'skipped')
+                assert not active(report, 'push', states=skipped, **ci_route(jobs, 'push')), (
+                    'An unselected WebAssembly platform does not publish an empty report'
+                )
+                continue
             assert active(report, 'push', states=states, **ci_route(jobs, 'push')), (
                 f'{platform} report must run when a check concludes {conclusion}'
             )
-    step = _first_step(report, lambda item: REPORT in item.get('run', ''))
-    assert (
-        step
-        and not step.get('continue-on-error')
-        and active(step, 'push', states={'earlier-report-step': 'failure'})
-    ), f'{platform} report step must run even when an earlier report step failed'
+    step = _first_step(
+        report, lambda item: REPORT in item.get('run', '') and '--ran' not in item['run']
+    )
+    assert step and not step.get('continue-on-error'), (
+        f'{platform} must retain failure from its aggregate report'
+    )
+    prior = report['steps'][: report['steps'].index(step)]
+    states = {'earlier-report-step': 'failure'} if any(item.get('run') for item in prior) else {}
+    assert active(step, 'push', states=states), (
+        f'{platform} must report once checked out, including after an earlier check fails'
+    )
     return step
 
 

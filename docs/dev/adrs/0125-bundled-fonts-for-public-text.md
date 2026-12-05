@@ -1,4 +1,4 @@
-# 0124. Bundled fonts for public text
+# 0125. Bundled fonts for public text
 
 - **Status:** Accepted
 - **Date:** 2026-12-03

@@ -145,6 +145,6 @@ def test_scan_rule_required_is_an_unlabelled_editable_icon_toggle():
         f'row.model.required=true;const after=({icon});'
         'console.log(JSON.stringify([before,after,calls]));'
     )
-    assert observed == ['toggle-off', 'toggle-on', [[3, True]]], (
+    assert observed == ['ed:disable-an-item', 'ed:enable-an-item', [[3, True]]], (
         'The required icon shows both real rule states and clicking writes its own rule'
     )

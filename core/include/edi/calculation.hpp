@@ -10,6 +10,7 @@
 #include <string>
 #include <vector>
 
+#include "edi/background_estimate.hpp"
 #include "edi/model.hpp"
 #include "edi/worker.hpp"
 
@@ -58,6 +59,13 @@ struct WorkSnapshot {
 
 // What one calculation produced, for `publish`.
 struct CalculationResult {
+    struct BackgroundUpdate {
+        std::size_t experiment = 0;
+        std::uint64_t previous_inputs = 0;
+        std::uint64_t previous_points = 0;
+        BackgroundState estimate;
+    };
+
     WorkStamps stamps;
     // The job's token was set before or during the calculation: nothing was staged.
     bool cancelled = false;
@@ -75,6 +83,8 @@ struct CalculationResult {
     // Each dependent's value as the calculation completed it, by unique name (edi ADR-0024): publish
     // writes them with the arrays they were calculated from.
     std::vector<std::pair<std::string, double>> completed;
+    // Auto estimates made on the working copy before the pattern calculation.
+    std::vector<BackgroundUpdate> backgrounds;
 };
 
 enum class PublishOutcome : std::uint8_t {
@@ -93,7 +103,8 @@ WorkStamps work_stamps(const Project& live, std::size_t construction_bytes);
 WorkSnapshot snapshot_for_work(const Project& live);
 
 // Owner thread. Whether writing `value` into `parameter`, a wavelength of `live`, would make the calculation
-// refuse a reflection list: crysta's reason, or empty. Asked of crysta (reflection_list_refusal) without
+// refuse a reflection list: the reason as the user reads it ("1 Å is too long for this data: reflection (9 7 7)
+// cannot be reached. …", or crysta's reason after "the calculation cannot hold this wavelength: "), or empty. Asked of crysta (reflection_list_refusal) without
 // calculating, on a copy made as the preview's snapshot is, with the value written and the relations applied,
 // for each experiment whose wavelength that changes. A copy that cannot be prepared answers empty: the
 // calculation then reports why.

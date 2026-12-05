@@ -2,6 +2,7 @@ import QtQuick
 import QtTest
 import edi.app
 import EdiAcceptance 1.0
+import EasyApplication.Gui.Globals as EaGlobals
 
 TestCase {
     id: test
@@ -11,6 +12,7 @@ TestCase {
     width: 1200
     height: 300
     property var project: Session.project
+    property int savedPage
     property var samples: []
     property real largestBar: -1
     property int visibleSamples: 0
@@ -79,11 +81,21 @@ TestCase {
     Connections {
         target: findChild(status, "statusBar.fit.progress")
         function onFractionChanged() {
-            const bar = findChild(status, "statusBar.fit.progress");
-            if (bar && bar.visible && test.project && test.project.fit.running) {
-                test.visibleSamples += 1;
-                test.largestBar = Math.max(test.largestBar, bar.fraction);
-            }
+            test.recordBarProgress(findChild(status, "statusBar.fit.progress"));
+        }
+    }
+    function init() {
+        savedPage = EaGlobals.Vars.appBarCurrentIndex;
+        EaGlobals.Vars.appBarCurrentIndex = 4;
+    }
+    function cleanup() {
+        Session.closeProject();
+        EaGlobals.Vars.appBarCurrentIndex = savedPage;
+    }
+    function recordBarProgress(bar) {
+        if (bar && bar.visible && project && project.fit.running) {
+            visibleSamples += 1;
+            largestBar = Math.max(largestBar, bar.fraction);
         }
     }
     function recordFault(text) {
@@ -118,7 +130,16 @@ TestCase {
             compare(project.fit.scanFitted, 1, "The actual app accepts one retained results row before the injected notes failure");
             compare(Probe.scanIndexError(project), "", "Initial complete notes history produces a valid app index");
         }
+        if (expected.channel === "status-bar")
+            verify(status.visible && !status.onHome, "The real status bar is visible on the workflow page before Fit");
         project.fit.start();
+        if (expected.channel === "status-bar") {
+            const bar = findChild(status, "statusBar.fit.progress");
+            verify(project.fit.running && project.fit.scanning, "The actual scan is running immediately after admission");
+            compare(project.fit.status, "Running", "The model publishes Running when the scan starts");
+            verify(bar !== null && bar.visible && !bar.indeterminate, "The admitted scan shows the determinate progress bar");
+            recordBarProgress(bar);
+        }
         tryVerify(() => running.count >= 2 && !project.fit.running, 3000, "The actual worker completes its rowless and fitted files");
         if (expected.channel === "ending") {
             compare(project.fit.outcome, expected.ending === "cancel" ? "stopped" : "failed", "Terminal presentation retains the actual cancellation or failure outcome");
@@ -162,6 +183,5 @@ TestCase {
             compare(project.fit.scanFitted, last.fitted, "Live fitted counts agree with reopened full indexing");
             compare(project.fit.scanProgress * project.fit.scanTotal, last.processed, "Live fitted-plus-skipped counts agree with reopened full indexing");
         }
-        Session.closeProject();
     }
 }

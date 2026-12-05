@@ -225,7 +225,7 @@ AppDialog {
 
                     anchors.right: parent.right
 
-                    fontIcon: "folder-open"
+                    fontIcon: "ed:open-folder"
                     ToolTip.text: qsTr("Choose the folder in which the project folder is created")
 
                     showBackground: false

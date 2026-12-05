@@ -215,7 +215,7 @@ AppDialog {
                                     IconCell {
                                         width: Math.round(EaStyle.Sizes.fontPixelSize * 1.2)
                                         height: roleText.height
-                                        icon: roleRow.modelData.indexed ? "check-circle" : "times-circle"
+                                        icon: roleRow.modelData.indexed ? "ed:fit-converged" : "ed:fit-failed-or-was-refused"
                                         iconColor: String(roleRow.modelData.indexed ? EaStyle.Colors.green : EaStyle.Colors.red)
                                     }
                                     EaElements.Label {
@@ -280,13 +280,13 @@ AppDialog {
         buttonLayout: DialogButtonBox.WinLayout
         EaElements.Button {
             objectName: "chart.kVectorPopup.cancel"
-            fontIcon: "times"
+            fontIcon: "ed:close"
             text: qsTr("Cancel")
             DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
         }
         EaElements.Button {
             objectName: "chart.kVectorPopup.analyse"
-            fontIcon: "magnet"
+            fontIcon: "ed:magnetic-form-factors"
             text: qsTr("Analyse")
             enabled: popup.current >= 0 && !popup.searching
             DialogButtonBox.buttonRole: DialogButtonBox.ApplyRole

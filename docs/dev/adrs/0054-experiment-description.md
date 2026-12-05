@@ -25,8 +25,10 @@ and converts the retired tags in one place, `legacy_project_metadata`.
 3. **Python.** `ExperimentType.dimensionality` and `.polarisation`, and the instrument's `name` and `facility`, read the
    effective values and set a declared one (deviation D92).
 4. **The app.** The experiment-type group shows the dimensionality and the polarisation, each with its one admitted
-   value. The instrument group starts with two selectors, Facility and Instrument, each listing "Not specified" first,
-   then the facilities of edi's and diffraction-lib's examples and a Laboratory entry, and the instruments of the chosen
+   value. Sample form, beam mode, probe and scattering type can be selected before measured data is loaded when the
+   option model enables a value other than the current one. Otherwise, the selector shows the current value and
+   explains why it cannot be changed. The instrument group starts with two selectors, Facility and Instrument, each
+   listing "Not specified" first, then the facilities of edi's and diffraction-lib's examples and a Laboratory entry, and the instruments of the chosen
    facility for the experiment's sample form. Once a data file is loaded into an experiment in the session they can be
    chosen, both start at "Not specified" whatever the experiment held before, and "Not specified" is written `?`. For
    an experiment read from a `.edi` or `.cif` file, a reopened project's included, they show what the file states and

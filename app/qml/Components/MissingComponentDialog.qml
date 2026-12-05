@@ -37,7 +37,7 @@ AppDialog {
         IconLink {
             objectName: dialog.objectName + ".updates"
             visible: dialog.updatesShown
-            fontIcon: "cog"
+            fontIcon: "ed:preferences"
             text: dialog.updatesText
             onClicked: {
                 dialog.close();

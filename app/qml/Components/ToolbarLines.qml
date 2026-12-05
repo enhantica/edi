@@ -64,7 +64,7 @@ Item {
 
         objectName: lines.objectName !== "" ? lines.objectName + ".more" : "toolbar.more"
         visible: false
-        fontIcon: "ellipsis-h"
+        fontIcon: "ed:more-actions"
         toolTip: qsTr("More chart options")
         checked: morePopup.opened
         onClicked: morePopup.opened ? morePopup.close() : morePopup.open()

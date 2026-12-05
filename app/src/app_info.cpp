@@ -1028,10 +1028,10 @@ QList<edi_app::TagChip> ApplicationInfo::sourceKindTags(const QStringList& kinds
         const char* tone;
     };
     // The icons of the app bar's Project, Structure and Experiment pages and of the Measured data group.
-    const Kind known[] = {{"structure", tr("Structures"), QStringLiteral("layer-group"), "structure"},
-                          {"experiment", tr("Experiments"), QStringLiteral("microscope"), "technique"},
+    const Kind known[] = {{"structure", tr("Structures"), QStringLiteral("ed:structure"), "structure"},
+                          {"experiment", tr("Experiments"), QStringLiteral("ed:experiment"), "technique"},
                           {"data", tr("Measured data"), QString::fromStdString(edi::category_icon("data")), "neutral"},
-                          {"project", tr("Projects"), QStringLiteral("archive"), "mode"}};
+                          {"project", tr("Projects"), QStringLiteral("ed:project"), "mode"}};
     QList<edi_app::TagChip> tags;
     for (const QString& kind : kinds) {
         for (const Kind& k : known) {
@@ -2893,7 +2893,33 @@ void ApplicationInfo::panelResumeConsentSend() const {
         if (consentFieldEquals(f, component, "consentSend", intent)) panelUsageMemberCall(f, component, "retireConsentSend");
         return;
     }
-    if (!panelUsageTruth(panelUsageRead(f, intent, "approved")) || !panelUsageReady(f)) return;
+    if (!panelUsageTruth(panelUsageRead(f, intent, "approved"))) {
+        const auto host = panelUsageRead(f, intent, "workHost");
+        if (!host.isString() || host.toString().isEmpty() || !panelUsageReady(f)) return;
+        if (!panelUsageTruth(panelUsageRead(f, original, "connected")) ||
+            !panelUsageTruth(panelUsageRead(f, original, "draftAdmissionReady")) ||
+            !consentFieldEquals(f, original, "state", QJSValue(QStringLiteral("idle"))) ||
+            panelUsageTruth(panelUsageRead(f, original, "canCancel")) || !panelUsageReady(f)) return;
+        if (!consentFieldEquals(f, original, "workAccountHost", host)) {
+            if (consentFieldEquals(f, component, "consentSend", intent)) panelUsageMemberCall(f, component, "retireConsentSend");
+            return;
+        }
+        if (!consentPanelOwner(f, component, draft, original) || !consentFieldEquals(f, component, "consentSend", intent)) return;
+        assistantMemberWrite(f, intent, "submitting", QJSValue(true));
+        const auto identity = panelUsageRead(f, intent, "context");
+        const auto result = panelUsageMemberCall(f, original, "acceptWorkAccountSend", {identity});
+        if (!consentPanelOwner(f, component, draft, original) || !consentFieldEquals(f, component, "consentSend", intent)) return;
+        assistantMemberWrite(f, intent, "submitting", QJSValue(false));
+        if (result.strictlyEquals(QJSValue(QStringLiteral("waiting")))) return;
+        if (!result.strictlyEquals(QJSValue(QStringLiteral("approved")))) {
+            panelUsageMemberCall(f, component, "retireConsentSend");
+            return;
+        }
+        const auto offer = panelUsageRead(f, intent, "offer");
+        panelContextApproved(offer);
+        return;
+    }
+    if (!panelUsageReady(f)) return;
     const auto required = panelUsageRead(f, original, "contextConsentRequired");
     if (!consentPanelOwner(f, component, draft, original)) return;
     const auto stillOwned = panelUsageMemberCall(f, component, "ownsConsentSend", {intent});
@@ -3126,6 +3152,8 @@ void ApplicationInfo::panelContextApprovalRequested(const QJSValue& text) const 
     panelUsageWrite(f, literal.value, "draft", captured);
     for (const char* field : {"context", "model", "effort"}) panelUsageWrite(f, literal.value, field, panelUsageRead(f, captured, field));
     panelUsageWrite(f, literal.value, "offer", offer);
+    const auto workHost = panelUsageRead(f, original, "workAccountHost");
+    panelUsageWrite(f, literal.value, "workHost", workHost);
     panelUsageWrite(f, literal.value, "approved", QJSValue(false));
     panelUsageWrite(f, literal.value, "submitting", QJSValue(false));
     const auto intent = panelUsageComplete(f, literal);
@@ -3136,7 +3164,8 @@ void ApplicationInfo::panelContextApprovalRequested(const QJSValue& text) const 
     const auto stillOwned = panelUsageMemberCall(f, component, "ownsConsentSend", {intent});
     if (!consentPanelOwner(f, component, draft, original) || !consentQtObject(f, dialog)
         || !consentFieldEquals(f, dialog, "approvalOwner", offer) || !panelUsageTruth(stillOwned)) return;
-    panelUsageMemberCall(f, dialog, "presentOffer", {offer});
+    if (workHost.isString() && !workHost.toString().isEmpty()) panelUsageMemberCall(f, component, "scheduleConsentSend");
+    else panelUsageMemberCall(f, dialog, "presentOffer", {offer});
 }
 void ApplicationInfo::connectionUpdateAcceptButton() const {
     const auto f = panelUsageEngine(this);
@@ -3153,13 +3182,10 @@ void ApplicationInfo::connectionUpdateAcceptButton() const {
             : QCoreApplication::translate("AssistantConnectionDialog", "Connect"));
         assistantMemberWrite(f, accept, "text", text);
         connected = assistantContextField(f, "assistant", "connected");
-        assistantMemberWrite(f, accept, "fontIcon", QJSValue(panelUsageTruth(connected) ? QStringLiteral("check") : QStringLiteral("comment-dots")));
+        assistantMemberWrite(f, accept, "fontIcon", QJSValue(panelUsageTruth(connected) ? QStringLiteral("ed:confirm") : QStringLiteral("ed:connect-assistant")));
         const auto blocked = assistantContextField(f, "assistant", "contextApprovalBlocked");
         assistantMemberWrite(f, accept, "enabled", QJSValue(!panelUsageTruth(blocked)));
     }
-    const auto cancel = assistantContextField(f, "Dialog", "Cancel");
-    const auto button = panelUsageGlobalCall(f, "standardButton", {cancel});
-    if (panelUsageReady(f) && panelUsageTruth(button)) assistantMemberWrite(f, button, "fontIcon", QJSValue(QStringLiteral("times")));
 }
 void ApplicationInfo::connectionResetOffer(bool refresh, bool retired) const {
     const auto f = panelUsageEngine(this);
@@ -4296,6 +4322,8 @@ void ApplicationInfo::editorCommit(EditorKind kind) const {
     const auto shown = editorGet(f, shape.parameter ? "value" : "shown");
     bool changed = !text.strictlyEquals(shown);
     if (changed && shape.parameter) changed = !assistantSameName(f, text, "editText");
+    // A draft of the shown spelling over a start value nobody set is a write (edi ADR-0126): the number is confirmed.
+    if (!changed && shape.parameter && panelUsageRead(f, item, "placeholder").strictlyEquals(QJSValue(true))) changed = true;
     if (!panelUsageReady(f)) return;
     if (changed) {
         const auto typed = editorGet(f, "TypedInput");
@@ -4718,10 +4746,14 @@ QJSValue ApplicationInfo::parameterSegments(const QJSValue& entry, bool category
     if (category) panelUsageWrite(f, title.value, "bold", panelUsageRead(f, entry, "datablock"));
     panelUsageWrite(f, title.value, "elides", QJSValue(true));
     const auto text = panelUsageComplete(f, title);
-    const auto icon = panelUsageRead(f, entry, "icon");
+    const auto fallbackIcon = panelUsageRead(f, entry, "icon");
+    const auto icon = category
+        ? panelUsageMemberCall(f, panelUsageContextRead(f, "ParameterNames"), "categoryIcon",
+                              {panelUsageRead(f, entry, "key"), fallbackIcon})
+        : fallbackIcon;
     if (icon.strictlyEquals(QJSValue(QString{}))) return assistantGeometryArray(f, {text});
     const auto segment = panelUsageLiteral(f);
-    panelUsageWrite(f, segment.value, "icon", panelUsageRead(f, entry, "icon"));
+    panelUsageWrite(f, segment.value, "icon", icon);
     QJSValue color;
     if (category) {
         const auto colors = assistantContextField(f, "EaStyle", "Colors");
@@ -9013,15 +9045,14 @@ QJSValue ApplicationInfo::numberPresentation(NumberOperation operation, const QJ
                                                         : edi::su_text(su, su, std::string(edi::kDefaultSuRule)).su;
         return QString::fromStdString(edi::table_value_su(su, text, text, true).second);
     };
-    // An s.u. beside its value, or alone without a usable value.
-    const auto shownSu = [&](const QJSValue& su, const QJSValue& number) -> QJSValue {
+    // Paired displays keep the value's exponent. A separate fitting hint may use the s.u.'s own exponent.
+    const auto shownSu = [&](const QJSValue& su, const QJSValue& number, bool preferOwn) -> QJSValue {
         if (!finiteNumber(su) || su.toNumber() <= 0.0) return QJSValue(QString());
         if (finiteNumber(number)) {
-            // Beside a value in scientific notation the s.u. shares its exponent (0.000083×10⁴); written alone it
-            // is often shorter (0.83), and then it is written so.
             const QString shared = shownPair(number, su, QJSValue()).second;
+            if (!preferOwn || !shared.contains(QChar(0x00D7))) return QJSValue(shared);
             const QString own = ownSu(su.toNumber());
-            return QJSValue(shared.contains(QChar(0x00D7)) && own.size() < shared.size() ? own : shared);
+            return QJSValue(own.size() < shared.size() ? own : shared);
         }
         return QJSValue(ownSu(su.toNumber()));
     };
@@ -9051,8 +9082,8 @@ QJSValue ApplicationInfo::numberPresentation(NumberOperation operation, const QJ
     case NumberParameter:
     case NumberNarrowParameter: return QJSValue(shownPair(value, second, third).first);
     case NumberRounded: return QJSValue(shownPair(value, second, fourth).first);
-    case NumberError: return shownSu(value, third);
-    case NumberOwnUncertainty: return shownSu(value, second);
+    case NumberError: return shownSu(value, third, false);
+    case NumberOwnUncertainty: return shownSu(value, second, true);
     case NumberCompact:
     case NumberWrittenNarrow: return value.isString() ? QJSValue(shownNumberText(value.toString())) : value;
     case NumberFitted: {
@@ -9798,7 +9829,7 @@ QJSValue ApplicationInfo::legendRichLabel(const QJSValue& pieces) const {
 QJSValue ApplicationInfo::legendMarkPiece(const QJSValue& mark, const QJSValue& width, const QJSValue& color) const {
     const auto f = panelUsageEngine(this);
     if (mark.strictlyEquals(QJSValue(QStringLiteral("atom")))) {
-        auto record = panelUsageLiteral(f); panelUsageWrite(f, record.value, "icon", QJSValue(QStringLiteral("atom")));
+        auto record = panelUsageLiteral(f); panelUsageWrite(f, record.value, "icon", QJSValue(QStringLiteral("ed:atom-sites")));
         const auto colors = panelUsageContextRead(f, "AppColors");
         const auto background = panelUsageRead(f, assistantContextField(f, "legend", "colors"), "mainContentBackgroundHalfTransparent");
         panelUsageWrite(f, record.value, "color", panelUsageMemberCall(f, colors, "readable", {color, assistantGeometryArray(f, {background})}));
@@ -9817,7 +9848,7 @@ QJSValue ApplicationInfo::legendSegments() const {
         const auto text = chartRecord(f, {{"text", title}}); auto icon = panelUsageLiteral(f);
         // A magnetic structure's magnetic reflections: the magnet, as on its tick row.
         const bool magnetic = panelUsageTruth(assistantContextField(f, "entry", "magnetic"));
-        panelUsageWrite(f, icon.value, "icon", QJSValue(magnetic ? QStringLiteral("magnet") : QStringLiteral("layer-group")));
+        panelUsageWrite(f, icon.value, "icon", QJSValue(magnetic ? QStringLiteral("ed:magnetic-form-factors") : QStringLiteral("ed:structure")));
         panelUsageWrite(f, icon.value, "color", projectCall(f, ink, {assistantContextField(f, "entry", "color")}));
         const auto last = chartRecord(f, {{"text", assistantContextField(f, "entry", "label")}});
         return assistantGeometryArray(f, {mark, text, panelUsageComplete(f, icon), last});
@@ -9859,11 +9890,11 @@ QJSValue ApplicationInfo::fitOutcomePresentation(FitOutcomeOperation operation, 
     if (operation == FitTextColor) return panelUsageGlobalCall(f, "color", {key, chartStyle(f, "themeForeground")});
     const auto is = [&](const char* text) { return key.strictlyEquals(QJSValue(QString::fromLatin1(text))); };
     if (operation == FitIcon) {
-        if (is("success")) return QJSValue(QStringLiteral("check-circle"));
-        if (is("maxIterations") || is("noStep") || is("bestState") || is("notConverged")) return QJSValue(QStringLiteral("exclamation-circle"));
-        if (is("stopped")) return QJSValue(QStringLiteral("stop-circle"));
-        if (is("superseded") || is("skipped")) return QJSValue(QStringLiteral("minus-circle"));
-        if (is("failed") || is("refused")) return QJSValue(QStringLiteral("times-circle"));
+        if (is("success")) return QJSValue(QStringLiteral("ed:fit-converged"));
+        if (is("maxIterations") || is("noStep") || is("bestState") || is("notConverged")) return QJSValue(QStringLiteral("ed:fit-reached-a-limit-or-did-not-converge"));
+        if (is("stopped")) return QJSValue(QStringLiteral("ed:fit-stopped"));
+        if (is("superseded") || is("skipped")) return QJSValue(QStringLiteral("ed:fit-skipped-or-superseded"));
+        if (is("failed") || is("refused")) return QJSValue(QStringLiteral("ed:fit-failed-or-was-refused"));
         return empty;
     }
     if (operation == FitColor) {
@@ -11165,12 +11196,45 @@ QJSValue ApplicationInfo::nameBlockIcon(const QJSValue& kind) const {
     // A series' runs and banks are experiments' datasets: the experiment's icon (the owner, 2026-11-17).
     const bool experiment = kind.strictlyEquals(QJSValue(QStringLiteral("experiment"))) || kind.strictlyEquals(QJSValue(QStringLiteral("run")))
                             || kind.strictlyEquals(QJSValue(QStringLiteral("bank")));
-    return QJSValue(kind.strictlyEquals(QJSValue(QStringLiteral("structure"))) ? QStringLiteral("layer-group") : experiment ? QStringLiteral("microscope") : kind.strictlyEquals(QJSValue(QStringLiteral("parameter"))) ? QStringLiteral("chart-line") : QString());
+    return QJSValue(kind.strictlyEquals(QJSValue(QStringLiteral("structure"))) ? QStringLiteral("ed:structure") : experiment ? QStringLiteral("ed:experiment") : kind.strictlyEquals(QJSValue(QStringLiteral("parameter"))) ? QStringLiteral("ed:evolution") : QString());
 }
 QJSValue ApplicationInfo::nameParameterIcon(const QJSValue& name) const {
     const auto f = panelUsageEngine(this);
-    static constexpr std::pair<const char*, const char*> icons[] = {{"length_", "ruler"}, {"angle_", "ruler"}, {"fract_", "map-marker-alt"}, {"occupancy", "fill"}, {"adp_", "arrows-alt"}, {"scale", "weight"}, {"setup_wavelength", "radiation"}, {"setup_twotheta_bank", "hashtag"}, {"calib_d_to_tof_offset", "arrows-alt-h"}, {"calib_d_to_tof_", "radiation"}, {"calib_", "arrows-alt-h"}, {"broad_", "shapes"}, {"rise_", "shapes"}, {"decay_", "shapes"}, {"asym_", "balance-scale-left"}, {"intensity", "mountain"}};
-    for (const auto& icon : icons) if (panelUsageTruth(panelUsageDeferredMemberCall(f, name, "startsWith", [&] { return QJSValueList({QJSValue(QString::fromLatin1(icon.first))}); }))) return QJSValue(QString::fromLatin1(icon.second));
+    static constexpr std::pair<const char*, const char*> icons[] = {
+        {"length_", "ed:scattering-lengths"},
+        {"angle_", "ed:angle"},
+        {"fract_", "ed:site-position"},
+        {"occupancy", "ed:occupancy"},
+        {"adp_", "ed:atomic-displacement"},
+        {"setup_wavelength_2_to_1_ratio", "ed:intensity-ratio-2-1"},
+        {"setup_wavelength", "ed:wavelength-1"},
+        {"setup_twotheta_bank", "ed:bank-angle"},
+        {"setup_polarization_coefficient", "ed:polarization-coefficient"},
+        {"setup_monochromator_twotheta", "ed:angle"},
+        {"calib_d_to_tof_offset", "ed:horizontal-resize"},
+        {"calib_d_to_tof_", "ed:tof-linear"},
+        {"calib_", "ed:horizontal-resize"},
+        {"broad_gauss_size", "ed:crystal-size"},
+        {"broad_gauss_strain", "ed:lattice-strain"},
+        {"broad_lorentz_size", "ed:crystal-size"},
+        {"broad_lorentz_strain", "ed:lattice-strain"},
+        {"broad_lorentz_", "ed:peak-width"},
+        {"broad_gauss_", "ed:peak-width"},
+        {"mixing_eta_", "ed:mixed-peak"},
+        {"rise_", "ed:peak-rise"},
+        {"decay_", "ed:peak-decay"},
+        {"asym_beba_limit", "ed:asylim"},
+        {"asym_", "ed:asymmetric-peak"},
+        {"cutoff_fwhm", "ed:peak-cutoff"},
+        {"scale", "weight"},
+        {"intensity", "mountain"},
+    };
+    for (const auto& [prefix, icon] : icons) {
+        const auto starts = panelUsageDeferredMemberCall(f, name, "startsWith", [&] {
+            return QJSValueList{QJSValue(QString::fromLatin1(prefix))};
+        });
+        if (panelUsageTruth(starts)) return QJSValue(QString::fromLatin1(icon));
+    }
     return QJSValue(QStringLiteral(""));
 }
 QJSValue ApplicationInfo::nameSegments(const QJSValue& item) const {
@@ -11186,12 +11250,13 @@ QJSValue ApplicationInfo::nameSegments(const QJSValue& item) const {
     const auto pieces = assistantGeometryArray(f, {panelUsageComplete(f, block)});
     // A moment component names its site as the site's own parameters do: the atom, its label in the element's colour,
     // then the moment.
-    const bool moment = panelUsageRead(f, item, "category").strictlyEquals(QJSValue(QStringLiteral("atom_site_moment")));
-    QJSValue siteIcon = panelUsageRead(f, item, "categoryIcon");
-    if (moment) {
-        const auto session = panelUsageContextRead(f, "Session");
-        siteIcon = panelUsageDeferredMemberCall(f, session, "categoryIcon", [&] { return QJSValueList({QJSValue(QStringLiteral("atom_site"))}); });
-    }
+    const auto category = panelUsageRead(f, item, "category");
+    const auto fallbackIcon = panelUsageRead(f, item, "categoryIcon");
+    const auto categoryIcon = panelUsageDeferredMemberCall(f, names, "categoryIcon", [&] {
+        return QJSValueList{category, fallbackIcon};
+    });
+    const bool moment = category.strictlyEquals(QJSValue(QStringLiteral("atom_site_moment")));
+    const auto siteIcon = moment ? QJSValue(QStringLiteral("ed:atom-sites")) : categoryIcon;
     if (!siteIcon.strictlyEquals(QJSValue(QStringLiteral("")))) {
         panelUsageDeferredMemberCall(f, pieces, "push", [&] { return QJSValueList({chartRecord(f, {{"icon", siteIcon}, {"color", categoryColor}})}); });
     }
@@ -11200,10 +11265,12 @@ QJSValue ApplicationInfo::nameSegments(const QJSValue& item) const {
         // fit, in its middle where the table asks, so the icons and the short name stay (the owner, 2026-11-22).
         panelUsageDeferredMemberCall(f, pieces, "push", [&] { return QJSValueList({chartRecord(f, {{"text", panelUsageRead(f, item, "rowLabel")}, {"color", categoryColor}, {"elides", true}})}); });
     }
-    if (moment && !panelUsageRead(f, item, "categoryIcon").strictlyEquals(QJSValue(QStringLiteral("")))) {
-        panelUsageDeferredMemberCall(f, pieces, "push", [&] { return QJSValueList({chartRecord(f, {{"icon", panelUsageRead(f, item, "categoryIcon")}, {"color", minor}})}); });
+    if (moment && !categoryIcon.strictlyEquals(QJSValue(QStringLiteral("")))) {
+        panelUsageDeferredMemberCall(f, pieces, "push", [&] { return QJSValueList({chartRecord(f, {{"icon", categoryIcon}, {"color", minor}})}); });
     }
-    const auto receiver = panelUsageContextRead(f, "names"), parameter = panelUsageDeferredMemberCall(f, receiver, "parameterIcon", [&] { return QJSValueList({panelUsageRead(f, item, "name")}); });
+    const auto parameter = panelUsageDeferredMemberCall(f, names, "parameterIcon", [&] {
+        return QJSValueList{panelUsageRead(f, item, "name"), category};
+    });
     if (!parameter.strictlyEquals(QJSValue(QStringLiteral("")))) panelUsageDeferredMemberCall(f, pieces, "push", [&] { return QJSValueList({chartRecord(f, {{"icon", parameter}, {"color", minor}})}); });
     panelUsageDeferredMemberCall(f, pieces, "push", [&] { return QJSValueList({chartRecord(f, {{"text", panelUsageRead(f, item, "shortName")}})}); }); return pieces;
 }

@@ -28,8 +28,8 @@ The assistant after it fitted La₀.₅Ba₀.₅CoO₃ on HRPT ([the tutorial](.
 
 ### Install and connect
 
-1. In the [desktop installer](../../application/desktop.md#download), tick the providers you use: **ChatGPT**
-   (ticked by default), **Claude** or **GitHub Copilot**. To add one to an existing installation, open
+1. In the [desktop installer](../../application/desktop.md#download), tick the providers you use: **AI assistant:
+   ChatGPT** (ticked by default), **AI assistant: Claude** or **AI assistant: GitHub Copilot**. To add one to an existing installation, open
    **Preferences → Updates → Open Maintenance Tool**, choose **Add or remove components**, tick it, then restart the
    application. A testing release offers only ChatGPT in its online installer and Maintenance Tool. To use Claude or
    GitHub Copilot with it, install from its offline installer, attached to the release, or use the stable release.
@@ -74,7 +74,7 @@ Inspect the resulting pattern and fitted parameters before relying on the result
 ### Voice input
 
 Speak to the assistant instead of typing. Voice input is an optional part of the desktop app, about 190 MB. Tick
-**Voice input for AI assistant** in the installer, below the assistants. To add it to an existing installation, open
+**Voice input for AI assistants** in the installer, below the assistants. To add it to an existing installation, open
 **Preferences → Updates → Open Maintenance Tool**, choose **Add or remove components** and tick it. A testing release
 offers it only in its offline installer, attached to the release.
 
@@ -96,10 +96,10 @@ ChatGPT or Claude, in their desktop apps or command-line tools, can write what e
 
 Open a project it returns in the app:
 
-=== ":fa5-desktop: Desktop app"
+=== ":ed-graphics: Desktop app"
 
     On **Project**, choose **Open project…**, then **Folder** and select the project folder. You can also drop the folder or its `project.edi` file onto the window.
 
-=== ":fa5-globe: Web app"
+=== ":ed-online-sources: Web app"
 
     On **Project**, choose **Open project…**, then **Folder**, or zip the project folder first and choose **Zip archive**. Where the project is kept afterwards depends on the browser; see [Open and save files](../../application/browser.md#open-and-save-files).

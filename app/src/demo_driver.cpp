@@ -91,6 +91,8 @@ constexpr int kSettleIntervalMs = 100;
 constexpr int kSettleMaxAttempts = 30;
 // A fit the demo starts ends within this, or the run fails; `capture-now` captures this long after its actions.
 constexpr int kFitWaitMs = 300000;
+// How long `wait:<objectName>` gives an item to appear (the magnetic dialog finds its groups in a worker).
+constexpr int kAppearWaitMs = 180000;
 // The timed scenario's idle poll: fine enough not to blur a measured interval.
 constexpr int kIdlePollMs = 5;
 constexpr int kUnsettledCaptureMs = 150;
@@ -4619,6 +4621,11 @@ void DemoDriver::next_action() {
             wait_fit_then([this] { settle_then([this] { next_action(); }); });
             return;
         }
+        // `wait:<objectName>`: the next action once the named item is shown, for a state a worker brings.
+        if (action.startsWith(QLatin1String("wait:"))) {
+            wait_shown_then(action.mid(5), [this] { settle_then([this] { next_action(); }); });
+            return;
+        }
         if (action.startsWith(QLatin1String("wait-joint-round:")) || action == QLatin1String("wait-joint-iteration")) {
             wait_joint_then([this] { next_action(); }, action == QLatin1String("wait-joint-iteration") ? -1 : action.mid(17).toInt());
             return;
@@ -4742,26 +4749,26 @@ void DemoDriver::next_action() {
         // Every documentation screenshot is WebP at quality 85 (owner record 2026-11-10); other captures stay PNG.
         const bool webp = documentation_;
         const QString path = output_dir_.filePath(steps_[current_].image + (webp ? QStringLiteral(".webp") : QStringLiteral(".png")));
-        // While traced, the image is written on a worker, so writing it is not the GUI thread's work.
-        bool saved = true;
-#if EDI_UI_INSTRUMENTATION
-        if (ui_trace_on() && !webp) {
-            // A copy of its own: the worker never shares image data with the GUI thread, which frees and replaces
-            // previous_frame_ while the image is written.
-            run_in_background([image = previous_frame_.copy(), path] { image.save(path); });
-        } else
-#endif
-        {
-            saved = webp ? previous_frame_.save(path, "WEBP", 85) : previous_frame_.save(path);
-        }
-        if (!saved) {
-            fail(QStringLiteral("cannot write %1").arg(path));
-            return;
-        }
         if (documentation_) {
             QString error;
             if (!saveDocumentationFrame(path, &error)) {
                 fail(error);
+                return;
+            }
+        } else {
+            // While traced, writing the image does not delay the GUI thread.
+            bool saved = true;
+#if EDI_UI_INSTRUMENTATION
+            if (ui_trace_on()) {
+                // The worker needs its own copy because the GUI thread replaces previous_frame_.
+                run_in_background([image = previous_frame_.copy(), path] { image.save(path); });
+            } else
+#endif
+            {
+                saved = previous_frame_.save(path);
+            }
+            if (!saved) {
+                fail(QStringLiteral("cannot write %1").arg(path));
                 return;
             }
         }
@@ -5322,6 +5329,20 @@ void DemoDriver::tutorial_next_then(const std::function<void()>& next, int step,
     });
 }
 
+void DemoDriver::wait_shown_then(const QString& object_name, const std::function<void()>& next, int waited_ms) {
+    // Shown, not on screen: a card below the dialog's fold counts, and `reveal:` scrolls to it.
+    QQuickItem* item = locate(object_name, false);
+    if (item != nullptr && item->isVisible() && item->width() > 0) {
+        next();
+        return;
+    }
+    if (waited_ms >= kAppearWaitMs) {
+        fail(QStringLiteral("step %1: '%2' did not appear in %3 s").arg(steps_[current_].image, object_name).arg(kAppearWaitMs / 1000));
+        return;
+    }
+    QTimer::singleShot(200, this, [this, object_name, next, waited_ms] { wait_shown_then(object_name, next, waited_ms + 200); });
+}
+
 void DemoDriver::wait_fit_then(const std::function<void()>& next, int waited_ms, int files) {
     QQmlEngine* engine = qmlEngine(window_.contentItem());
     auto* session = engine ? engine->singletonInstance<Session*>("edi.app", "Session") : nullptr;
@@ -5399,6 +5420,18 @@ bool DemoDriver::perform(const QString& action) {
             return false;
         }
         return true;  // nothing around it scrolls: it shows as it is
+    }
+    // `hover:<objectName>`: the pointer rests on the item, for its hover state (a card's lineage, a tooltip).
+    if (action.startsWith(QLatin1String("hover:"))) {
+        QQuickItem* item = locate(action.mid(6), true);
+        if (item == nullptr) {
+            fail(QStringLiteral("step %1: cannot hover '%2'").arg(steps_[current_].image, action.mid(6)));
+            return false;
+        }
+        const QPointF at = item->mapToScene(QPointF(item->width() / 2, item->height() / 2));
+        QMouseEvent move(QEvent::MouseMove, at, window_.mapToGlobal(at), Qt::NoButton, Qt::NoButton, Qt::NoModifier);
+        QCoreApplication::sendEvent(&window_, &move);
+        return true;
     }
     if (action.startsWith(QLatin1String("key:"))) {
         const QKeyCombination key = QKeySequence::fromString(action.mid(4))[0];
@@ -6590,9 +6623,18 @@ bool DemoDriver::perform(const QString& action) {
         QQmlEngine* engine = qmlEngine(window_.contentItem());
         auto* session = engine ? engine->singletonInstance<Session*>("edi.app", "Session") : nullptr;
         if (!path.isEmpty() && session != nullptr && session->project() != nullptr) {
-            // Read off the GUI thread (edi ADR-0110): the capture after this step shows the loaded data.
-            wait_for_load(*session->project(),
-                          session->project()->loadDataInto(session->project()->currentExperiment(), QUrl::fromLocalFile(path)));
+            // Read off the GUI thread (edi ADR-0110): the capture after this step shows the loaded data. The load's
+            // options popup (edi ADR-0126) is answered with its defaults, so the step still ends with the data in.
+            ProjectViewModel& project = *session->project();
+            LoadWait waited = wait_for_load_question(project, project.loadDataInto(project.currentExperiment(), QUrl::fromLocalFile(path)));
+            if (waited == LoadWait::asking) {
+                const int load = project.startedDataLoad();
+                waited = project.applyDataLoadDefaults() && wait_for_settled(project, load) ? LoadWait::settled : LoadWait::refused;
+            }
+            if (waited != LoadWait::settled) {
+                fail(QStringLiteral("step %1: the reflections were not loaded: %2").arg(steps_[current_].image, project.lastError()));
+                return false;
+            }
         }
         return true;
     }
@@ -6856,11 +6898,23 @@ void DemoDriver::settle_then(const std::function<void()>& next) {
         replay_settle_then(next, 0, 0);
         return;
     }
+    QString page_tab;
+    QString sidebar_tab;
+    if (documentation_ && action_ > 0 && action_ < steps_[current_].actions.size()) {
+        const auto& actions = steps_[current_].actions;
+        const auto& previous = actions.at(action_ - 1);
+        const auto& upcoming = actions.at(action_);
+        const auto target = upcoming.startsWith(QLatin1String("if-enabled:")) ? upcoming.mid(11) : upcoming;
+        if (previous.startsWith(QLatin1String("appBar.tab.")) && target.startsWith(QLatin1String("sideBar.tab."))) {
+            page_tab = previous;
+            sidebar_tab = target;
+        }
+    }
     settle_attempts_ = 0;
     preparing_attempts_ = 0;
     previous_frame_ = QImage();
     auto poll = std::make_shared<std::function<void()>>();
-    *poll = [this, next, poll] {
+    *poll = [this, next, poll, page_tab, sidebar_tab] {
         // A calculation in flight will change the page when it is published (edi ADR-0020): the frame is
         // settled only once the project has no calculation in flight or owed.
         QQmlEngine* engine = qmlEngine(window_.contentItem());
@@ -6888,7 +6942,15 @@ void DemoDriver::settle_then(const std::function<void()>& next) {
 #if EDI_UI_INSTRUMENTATION
         trace_measurement(false, compare, QStringLiteral("compare-images"));
 #endif
-        if (!calculating && !opening && !preparing && same) {
+        // The workflow view can still clip the new sidebar when two grabs match.
+        bool sidebar_ready = sidebar_tab.isEmpty();
+        if (!sidebar_ready && same) {
+            const auto* page = find(page_tab, false);
+            auto* control = find(sidebar_tab, false);
+            sidebar_ready = page && page->property("checked").toBool() &&
+                            control && control->isVisible() && on_screen(control);
+        }
+        if (!calculating && !opening && !preparing && same && sidebar_ready) {
             next();
             return;
         }
@@ -6908,6 +6970,7 @@ void DemoDriver::settle_then(const std::function<void()>& next) {
                      .arg(calculating ? QStringLiteral("a calculation is in flight")
                           : opening   ? QStringLiteral("an example is being fetched")
                           : preparing ? QStringLiteral("a workflow page is preparing")
+                          : same && !sidebar_ready ? sidebar_tab + QStringLiteral(" is outside the visible page")
                                       : QStringLiteral("the window kept changing")));
             return;
         }

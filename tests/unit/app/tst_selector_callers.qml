@@ -160,6 +160,7 @@ TestCase {
     function test_caller_policy(data) {
         caller(data);
         const failures = [];
+        const typeAxes = ["sampleForm", "beamMode", "radiationProbe", "scatteringType"];
         for (const control of selectors()) {
             for (let item = control; item && item !== group; item = item.parent)
                 item.visible = true;
@@ -170,10 +171,13 @@ TestCase {
             group.x += 400 - at.x;
             group.y += 180 - at.y;
             verify(control.width > 0 && control.height > 0, "The actual caller has positive hover geometry: " + control.objectName);
-            const tips = SettingsProof.tooltipObjects(group).filter(t => TooltipClock.isTooltip(t));
-            for (const tip of tips) {
-                tip.enterAnimationDuration = 0;
-                tip.exitAnimationDuration = 0;
+            let unavailableReason = "";
+            if (data.record.component === "ExperimentTypeGroup" && typeAxes.some(axis => control.objectName === "experimentType." + axis)) {
+                verify(group.experiment.calculationOnly, "ADR-0054: the type selector witness reaches an experiment before measured data");
+                const hasAlternative = Probe.rows(control.options).some(option => option.enabled && option.token !== control.token);
+                compare(control.enabled, hasAlternative, "ADR-0054: a data-free type selector is enabled only with an available alternative: " + control.objectName);
+                if (!hasAlternative)
+                    unavailableReason = "No other value is available for this experiment type";
             }
             wait(0);
             verify(SettingsProof.stepAnimationClock(2000), "ADR-0076: the exposed caller and its model finish pending layout transitions before refusal input");
@@ -188,11 +192,16 @@ TestCase {
                     const refusal = "This choice was refused. Select a supported value";
                     control.refusal = mode === "refusal" ? refusal : "";
                     verify(TooltipClock.movePointer(control, control.width / 2, control.height / 2), "Pointer input reaches the actual caller and its surrounding reason wrapper");
+                    for (let frame = 0; frame < 2; ++frame) {
+                        wait(0);
+                        verify(SettingsProof.stepAnimationClock(1000), "ADR-0076: hover-created and retiring popups settle on the test clock");
+                    }
                     wait(0);
-                    const visible = tips.filter(t => t.visible);
+                    const visible = SettingsProof.tooltipObjects(group).filter(t => TooltipClock.isTooltip(t) && t.visible);
                     const wantsHelp = control.ToolTip.text !== "";
-                    const count = level === "Off" ? 0 : mode === "refusal" || wantsHelp ? 1 : 0;
-                    if (visible.length !== count || (mode === "refusal" && !visible.every(t => t.text === refusal)))
+                    const expected = mode === "refusal" ? refusal : unavailableReason;
+                    const count = level === "Off" ? 0 : expected !== "" || wantsHelp ? 1 : 0;
+                    if (visible.length !== count || (expected !== "" && !visible.every(t => t.text === expected)))
                         failures.push(control.objectName + " " + level + " " + mode + " refusal=" + control.refusal + " token=" + control.token + " popup texts=" + JSON.stringify(visible.map(t => t.text)));
                 }
             }
@@ -233,9 +242,7 @@ TestCase {
         control.popup.enter = null;
         control.popup.exit = null;
         if (appearanceWindow) {
-            const point = Ui.clickPoint(control);
-            verify(point !== null, "Moment View has an exposed pointer target");
-            mouseClick(control, point.x, point.y);
+            Ui.click(test, Probe, appearanceWindow, data.name);
         } else {
             mouseClick(control, control.width / 2, control.height - 8);
         }

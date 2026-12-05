@@ -131,7 +131,7 @@ private:
     void removeHome(const AssistantAccountRef& account);
 
     void configure(const QString& session, const QString& model, const QString& effort, bool open, bool verify);
-    void emitModels(const QJsonArray& configOptions);
+    void emitModels(const QJsonArray& configOptions, bool effortsRead = false);
     QString toolForInput(const QJsonObject& input) const;
     void readModelEfforts(const QJsonArray& models);
     void startTurn(const QString& session, const QString& text);
@@ -177,6 +177,7 @@ private:
     bool cli_mcp_blocked_ = false;
     QHash<QString, QJsonArray> model_efforts_;  // each model's effort choices, as the CLI reported them for it
     QHash<QString, QString> model_default_efforts_;
+    QStringList complete_model_ids_;
     QJsonArray listed_options_;  // the config options the model list was last made from
     bool models_emitted_ = false;  // the start's model list has been reported
     qint64 quota_read_at_ = 0;  // when the quota was last asked for, ms since the epoch

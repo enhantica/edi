@@ -800,20 +800,25 @@ TestCase {
     }
     function prepareLessonProject(id) {
         if (Session.project === null) {
-            AppState.open(AppState.Page.Home);
-            settleTour();
-            Ui.click(test, Probe, app, "home.start");
-            tryCompare(app.appBarCentralTabs, "currentIndex", AppState.Page.Project, 2000, "The geometry setup follows the learner's Home Start action");
+            AppState.open(AppState.Page.Project);
             createLessonProject("placement_" + Qt.md5(id).slice(0, 12));
         }
         if (Probe.rows(Session.project.structures).length === 0)
             verify(Session.project.loadStructure(Probe.repoUrl("tests/fixtures/onboarding/simulation-structure.edi")), "Placement setup supplies the independently authored LBCO structure");
         if (Probe.rows(Session.project.experiments).length === 0) {
             verify(Session.project.createExperiment(), "Placement setup supplies a real experiment");
-            if (["lesson-3.2", "lesson-3.3", "lesson-3.5", "pd-neut-cwl_lbco-hrpt"].includes(id))
-                verify(Session.project.loadDataInto(Session.project.currentExperiment, Probe.repoUrl("tests/fixtures/background_estimate/meas-lbco-hrpt.xye")), "Fitting placement setup loads the independently vendored measured input");
-            else
+            if (["lesson-3.2", "lesson-3.3", "lesson-3.5", "pd-neut-cwl_lbco-hrpt"].includes(id)) {
+                const project = Session.project;
+                verify(project.loadDataInto(project.currentExperiment, Probe.repoUrl("tests/fixtures/background_estimate/meas-lbco-hrpt.xye")), "Fitting placement setup loads the independently vendored measured input");
+                tryVerify(() => !project.loadingData || project.dataLoadQuestion.active, 5000,
+                    "The placement input is read before accepting its load options");
+                if (project.dataLoadQuestion.active)
+                    verify(project.applyDataLoadDefaults(), "Placement setup confirms the measured input's proposed options");
+                tryCompare(project, "loadingData", false, 5000, "Placement setup waits for the measured input to be applied");
+                verify(!project.currentExperiment.calculationOnly, "Fitting placement uses a measured experiment");
+            } else {
                 Session.project.currentExperiment.setRange(10, 80, 0.25);
+            }
         }
     }
     function preparePlacementTutorial(id) {
@@ -836,10 +841,14 @@ TestCase {
             return selected && selected[1] === id && entry.steps[Number(selected[2]) - 1].page === "analysis";
         });
         const models = JSON.parse(OnboardingProbe.sourceText("tests/fixtures/tutorial_cases/app-tutorials.json")).placementCases;
-        const caseId = models[id];
-        if (scientific && caseId) {
+        const measuredPlacement = id === "lesson-3.2" ? "pd-neut-cwl_lbco-hrpt"
+            : id === "lesson-4.1" ? "sc-neut-cwl_tb2ti2o7-heidi" : "";
+        const caseId = measuredPlacement || (scientific ? models[id] : "");
+        if (caseId) {
             verify(Session.openProject(SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/" + caseId + "/project"))), "Semantic field placement uses the independently declared lesson project and its actual parameter identities");
             finishPages();
+            if (id === "lesson-4.1")
+                Session.project.currentExperiment.excludedRegions.append();
         } else {
             prepareLessonProject(id);
         }
@@ -854,7 +863,7 @@ TestCase {
         tryCompare(panel, "opened", true, 2000, "The original tutorial callout reopens after loading the independent placement project");
         placementTutorial = id;
     }
-    function isolateLessonStep(data) {
+    function isolateLessonStep(data, selectStep = true) {
         // Placement and predecessor checks isolate a script step in the real host.
         // Sequential user navigation has its own gate; this does not pretend to replay it.
         if (!placementRow() || placementTutorial !== data.tutorial || Session.project === null)
@@ -869,10 +878,12 @@ TestCase {
             OnboardingProbe.incubate(app);
             return app.appBarCentralTabs.currentIndex === pageIndex;
         }, 2000, "The isolated census starts with the authored workflow page selected");
-        selectAuthoredStep(data.index);
-        panel.show();
-        settleTour();
-        verify(waitForPolish(app), "The isolated script step and its actual workflow page finish layout");
+        if (selectStep) {
+            selectAuthoredStep(data.index);
+            panel.show();
+            settleTour();
+            verify(waitForPolish(app), "The isolated script step and its actual workflow page finish layout");
+        }
         return steps;
     }
     function openCensusGroup(name) {
@@ -896,6 +907,21 @@ TestCase {
             compare(items.length, 1, "The actual owned menu contains exactly the authored action; it is not an input field or a collapsible group");
             return {item: items[0], tab: ""};
         }
+        if (step.target.startsWith("dataLoad.")) {
+            const singleCrystal = panel.tutorial.id === "lesson-4.1";
+            const fixture = singleCrystal
+                ? "tests/fixtures/single_crystal/mixed.hkl"
+                : "tests/fixtures/plain_data/cwl/three_columns/pattern.xye";
+            const project = Session.project;
+            verify(project.loadDataInto(project.currentExperiment, Probe.repoUrl(fixture)),
+                "Placement setup starts a local load of the type taught by the lesson");
+            tryVerify(() => {
+                OnboardingProbe.advanceClock(100);
+                OnboardingProbe.incubate(app);
+                return requiredTargetItems(step.target).length === 1;
+            }, 5000, "The real load options dialog exposes exactly one authored control: " + step.target);
+            return {item: requiredTargetItems(step.target)[0], tab: ""};
+        }
         if (step.target === "fit.results.ok") {
             // This is a dialog-button census. The separate complete replay runs
             // the real fit before opening it; placement has no fit-value claim.
@@ -905,6 +931,20 @@ TestCase {
             OnboardingProbe.advanceClock(1000);
             tryVerify(() => requiredTargetItems(step.target).length === 1, 2000, "The actual results dialog instantiates its named OK action before the census");
             return {item: requiredTargetItems(step.target)[0], tab: ""};
+        }
+        if (step.target.startsWith("singleCrystal.reflections.fitUse:")) {
+            const extras = one(Ui.page(app), "sideBar.tab.extras");
+            if (!extras.checked)
+                Ui.click(test, Probe, app, extras.objectName, false, () => { OnboardingProbe.advanceClock(1000); OnboardingProbe.incubate(app); });
+            openCensusGroup("group.refln");
+            let cells = [];
+            tryVerify(() => {
+                OnboardingProbe.advanceClock(100);
+                OnboardingProbe.incubate(app);
+                cells = requiredTargetItems(step.target);
+                return cells.length === 1;
+            }, 2000, "The reflection's Miller indices identify one rendered fit-use cell");
+            return {item: cells[0], tab: ""};
         }
         if (step.target.includes("@")) {
             let cells = [];
@@ -949,7 +989,9 @@ TestCase {
             const adpRow = /^atomSiteAdp\.type\.(\d+)$/.exec(step.target);
             if (adpRow)
                 openCensusGroup("group.atom_site_aniso");
-            const list = adpRow ? Ui.find(page, "atomSiteAdps.list", true) : null;
+            const backgroundRow = /^background\.position\.(\d+)$/.exec(step.target);
+            const listName = adpRow ? "atomSiteAdps.list" : backgroundRow ? "background.list" : "";
+            const list = listName ? Ui.find(page, listName, true) : null;
             const candidate = list ?? Ui.find(page, step.target, true);
             if (candidate) {
                 const groups = [];
@@ -960,7 +1002,8 @@ TestCase {
                     if (group.collapsed)
                         openCensusGroup(group.objectName);
                 if (list) {
-                    verify(list.revealRow(Number(adpRow[1])), "The authored ADP row is revealed in the real site table");
+                    const row = Number((adpRow ?? backgroundRow)[1]);
+                    verify(list.revealRow(row), "The authored row is revealed in the real " + listName + " table: " + step.target);
                     OnboardingProbe.incubate(app);
                 }
                 const found = list ? Ui.find(list, step.target, true) : candidate;
@@ -1019,24 +1062,31 @@ TestCase {
         const step = scripts().find(entry => entry.id === data.tutorial).steps[data.index];
         if (/^(appBar|workflow|mainArea|statusBar)\./.test(step.target))
             return; // A page or global description is not an input-field target.
-        const steps = isolateLessonStep(data), found = discoverStepControl(steps[data.index]);
+        const backgroundPosition = step.target.startsWith("background.position.");
+        // The lesson selects the row before its position card. Prepare that
+        // viewport before measuring the card's first placement.
+        const steps = isolateLessonStep(data, !backgroundPosition);
+        const found = discoverStepControl(steps[data.index]);
         const inputs = Render.descendants(found.item).filter(item =>
             (item instanceof TextInput || item instanceof TextEdit || item instanceof ComboBox)
             && item.background && Ui.rendered(item) && Ui.rendered(item.background));
+        if (backgroundPosition)
+            compare(inputs.length, 1, "The revealed background position has one rendered editable input");
         if (!inputs.length)
             return; // The rule applies to fields and combo boxes, not page descriptions.
         const input = inputs[0], surface = input.background;
         Ui.scrollIntoView(input);
         selectAuthoredStep(data.index);
         panel.show();
-        settleTour();
-        verify(waitForPolish(app), "The pointer and the actual input finish layout before geometry is measured");
-        verify(Ui.rendered(surface), "The target input surface is actually visible");
+        if (!backgroundPosition)
+            settleTour();
         tryVerify(() => {
             OnboardingProbe.advanceClock(100);
             OnboardingProbe.incubate(app);
             return panel.opened && !panel.settling && panel.shownStep === panel.firstStep + data.index && panel.opacity === 1 && Ui.rendered(panel.background);
         }, 2000, "The actual selected callout completes its fade and positional settling before pixel measurement");
+        verify(waitForPolish(app), "The pointer and the actual input finish layout before geometry is measured");
+        verify(Ui.rendered(surface), "The target input surface is actually visible");
         compare(authoredStep, data.index, "A placement census leaves the explicitly selected authored step unchanged");
         const pointer = paintedPointer(), field = Geometry.rect(input, app.contentItem);
         verify(Math.abs(pointer.tip.y - Geometry.center(field).y) <= 1, "The single outline's tip aligns with the input's vertical centre, excluding its title: " + JSON.stringify({target: step.target, input: String(input), field: field, tip: pointer.tip}));
@@ -2584,6 +2634,22 @@ TestCase {
         return canonical === suffix || canonical.endsWith("." + suffix);
     }
     function requiredTargetItems(spec) {
+        const reflectionPrefix = "singleCrystal.reflections.fitUse:";
+        if (spec.startsWith(reflectionPrefix)) {
+            const table = Ui.find(Ui.page(app), "singleCrystal.reflections", true);
+            const model = table?.sourceModel;
+            const indices = spec.slice(reflectionPrefix.length);
+            for (let row = 0; model && row < model.rowCount(); ++row) {
+                if (["h", "k", "l"].map(role => model.text(row, role)).join(" ") !== indices)
+                    continue;
+                const cell = Ui.find(table, "singleCrystal.reflections.fitUse." + row, true);
+                if (cell && Ui.rendered(cell))
+                    return [cell];
+                table.revealRow(row);
+                break;
+            }
+            return [];
+        }
         // Inspect visual controls, including the original open Popup roots, rather
         // than materializing every QObject in the application/model ownership tree.
         const parameterCell = /^parameters\.(name|value|su|free|shared)@/.test(spec);
@@ -2632,6 +2698,8 @@ TestCase {
             return false;
         if (check.startsWith("example:"))
             return !Session.openingExample && project.name === check.slice("example:".length);
+        if (check.startsWith("load-options:data:"))
+            return requiredTargetItems("dataLoad.options.ok").length === 1;
         const match = /^(?:download|web-row):(structure|experiment|data):([^=]+)=(.+)$/.exec(check);
         if (match === null)
             return false;
@@ -2827,8 +2895,8 @@ TestCase {
                 recipeBackgroundReset.target = null;
                 recipeBackgroundInserted.target = null;
             }
-            if (/^(example|download|web-row):/.test(step.check || "")) {
-                verify(requiredAsyncState(step.check), "The async step leaves its declared project, block or measured data in the actual model");
+            if (/^(example|download|web-row|load-options):/.test(step.check || "")) {
+                verify(requiredAsyncState(step.check), "The async step opens the measured-data options or installs its declared project, block or measurements");
                 console.info("TUTORIAL_ASYNC_COMPLETE " + JSON.stringify({id: data.tutorial, check: step.check, from: index, to: panel.step - first, state: true}));
             }
             if (requiredFitStep(step)) {

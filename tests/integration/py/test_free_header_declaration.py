@@ -48,9 +48,18 @@ def test_analysis_free_header_declares_the_owner_radio_popup():
         'EaStyle.Sizes.comboBoxHeight'
         in (ROOT / 'app/qml/Components/SearchableComboBox.qml').read_text()
     ), 'The shared combobox renderer must retain the filter dropdown row pitch'
-    assert (
-        property_value(layout, 'padding') and property_value(source, 'verticalPadding') == '0'
-    ), 'The popup must declare one content margin with no extra vertical menu padding'
+    assert property_value(source, 'padding') == '0' and all(
+        property_value(layout, edge) == 'AppSizes.listItemPadding'
+        for edge in ('topPadding', 'bottomPadding')
+    ), 'The popup puts its shared vertical inset on the column exactly once'
+    assert not re.search(
+        r'(?m)^\s*(?:padding|horizontalPadding|leftPadding|rightPadding)\s*:',
+        layout.split('StateRow {', 1)[0],
+    ), 'The column must leave horizontal space inside its reachable rows'
+    assert property_value(state_row, 'width') == 'menu.availableWidth' and all(
+        property_value(state_row, edge) == 'AppSizes.listItemPadding'
+        for edge in ('leftPadding', 'rightPadding')
+    ), 'A full-width row keeps the shared horizontal insets inside its click target'
     for state in ('Free', 'Fixed'):
         assert f'qsTr("{state} · all %1").arg(menu.shown.length)' in source, (
             'Free and Fixed must each render one text with exact counts and single dot spacing'

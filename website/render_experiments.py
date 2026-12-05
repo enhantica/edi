@@ -15,6 +15,7 @@ from itertools import starmap
 from pathlib import Path
 
 import yaml
+from icon_fonts import glyphs as edi_icon_glyphs
 
 ROOT = Path(__file__).resolve().parent
 DOCS = ROOT / 'surfaces/docs'
@@ -24,7 +25,8 @@ ASSETS = DOCS / 'assets/reference'
 def badge(family: str, token: str, *, prefix: str = '../') -> str:
     definitions = json.loads((ASSETS / 'experiment-tags.json').read_text())
     item = definitions['tags'][family][token]
-    glyph = item.get('glyph', '')
+    icon = item.get('icon', '')
+    glyph = chr(edi_icon_glyphs()[icon[3:]]) if icon.startswith('ed:') else item.get('glyph', '')
     symbol = (
         f'<span class="ed-reference-icon" aria-hidden="true">{html.escape(glyph)}</span>'
         if glyph

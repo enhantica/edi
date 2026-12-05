@@ -213,10 +213,10 @@ def test_ci_routes_surfaces_and_uses_strict_self_hosted_jobs() -> None:
         'E01/ the installed crysta consumer proof remains required'
     )
 
-    app_wasm = job_body('app-wasm')
+    browser_build = 'build-webassembly' if 'build-webassembly' in jobs else 'app-wasm'
     assert all(
         active(
-            jobs['app-wasm'],
+            jobs[browser_build],
             event,
             states={'changes': 'success', 'core': 'success'},
             **ci_route(jobs, event, base),
@@ -226,16 +226,16 @@ def test_ci_routes_surfaces_and_uses_strict_self_hosted_jobs() -> None:
     ), 'WebAssembly runs on push, nightly and dispatch; unchanged public PRs skip'
     if public:
         assert active(
-            jobs['app-wasm'],
+            jobs[browser_build],
             'pull_request',
             wasm_build=True,
             states={'changes': 'success'},
             **ci_route(jobs, 'pull_request', 'dev'),
         ), 'Changed browser inputs still run on a trusted task PR'
 
-    assert 'wasm-build' in app_wasm and 'wasm-check' in app_wasm, (
-        'the WebAssembly job builds and checks the real site'
-    )
+    assert 'wasm-build' in job_body(browser_build) and 'wasm-check' in job_body(
+        'test-webassembly' if browser_build == 'build-webassembly' else browser_build
+    ), 'the WebAssembly workflow builds and checks the real site'
     assert 'agent-os-drift' not in workflow
     assert 'tools/agent-os/' not in json.dumps(jobs), (
         'E01/ executable passenger jobs must not run re\x6cay-owned machinery'

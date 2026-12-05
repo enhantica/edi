@@ -288,8 +288,11 @@ def test_refused_fit_receipt_is_distinct_from_accepted_live_fit(trial_observatio
     wire = observed['wire']
     attempt = wire['terminal-fit']
     live = wire['live-after-attempt']
-    assert not attempt['success'] and not attempt['value'].get('adopted'), (
-        'Required: the refused attempt cannot borrow adoption from the live accepted fit.'
+    result = attempt['value']
+    assert not attempt['success'] and not result.get('adopted'), (
+        'Required: the refused attempt cannot borrow adoption from the live accepted fit. '
+        f'Success: {attempt["success"]!r}, status: {result.get("status")!r}, '
+        f'adopted: {result.get("adopted")!r}, reason: {result.get("message")!r}.'
     )
     assert live['success'] and live['value']['native_state'].get('fit_result_current') is True, (
         'Required: the independent provider inspection reports the actual accepted fit as current.'

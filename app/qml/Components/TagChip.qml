@@ -27,12 +27,14 @@ Rectangle {
         spacing: AppSizes.fieldSpacing / 2
 
         EaElements.Label {
+            readonly property var resolvedIcon: EaStyle.Fonts.icon(chip.icon)
             visible: text !== ""
             anchors.verticalCenter: parent.verticalCenter
-            font.family: EaStyle.Fonts.iconsFamily
-            font.pixelSize: EaStyle.Sizes.fontPixelSize * 0.8
+            font.family: resolvedIcon.family
+            font.styleName: resolvedIcon.style
+            font.pixelSize: EaStyle.Sizes.mediumIconPixelSize
             color: chip.ink
-            text: chip.icon
+            text: resolvedIcon.text
         }
         EaElements.Label {
             anchors.verticalCenter: parent.verticalCenter

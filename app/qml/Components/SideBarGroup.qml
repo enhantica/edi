@@ -117,12 +117,12 @@ EaElements.GroupBox {
         height: group.titleArea.height
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
-        font.family: EaStyle.Fonts.iconsFamily
-        // In the text colour at a title icon's size: faded, it read as disabled (the owner, 2026-11-23).
-        font.pixelSize: EaStyle.Sizes.fontPixelSize
-        rotation: group.pinned ? 0 : 45
+        readonly property var resolvedIcon: EaStyle.Fonts.icon(group.pinned ? "ed:pin-pinned" : "ed:pin-unpinned")
+        font.family: resolvedIcon.family
+        font.styleName: resolvedIcon.style
+        font.pixelSize: EaStyle.Sizes.smallIconPixelSize
         color: group.pinned ? EaStyle.Colors.themeAccent : pinHover.hovered ? EaStyle.Colors.themeForegroundHovered : EaStyle.Colors.themeForeground
-        text: "thumbtack"
+        text: resolvedIcon.text
 
         HoverHandler {
             id: pinHover

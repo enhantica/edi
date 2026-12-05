@@ -53,8 +53,11 @@
         ["experimentType"]);
     shot("guide-experiment-calculation-range", "experiment", "Set the calculation range before any data are loaded",
         ["reveal:group.data_range", "expand:group.data_range"], ["group.data_range"]);
-    shot("09-experiment-data", "experiment", "Load the measured angle, intensity and uncertainty columns",
-        ["reveal:group.experiments", "expand:group.experiments", "import-data:" + capture.dataFile], ["experiments.load", "workflow.experiment.mainContent"]);
+    shot("09-experiment-data", "experiment", "Load the measured angle, intensity and uncertainty columns: the popup asks the wavelength and offers the automatic starting steps",
+        ["reveal:group.experiments", "expand:group.experiments", "import-data:" + capture.dataFile],
+        ["dataLoad.essential.instrument.setup_wavelength", "dataLoad.excludedRegions", "dataLoad.background", "dataLoad.scale"]);
+    shot("09-experiment-data-loaded", "experiment", "Enter the wavelength and accept the automatic excluded regions, background and scale",
+        ["fill:dataLoad.essential.instrument.setup_wavelength=" + capture.wavelength, "choose:OK"], ["experiments.load", "workflow.experiment.mainContent"]);
     shot("09-wavelength", "experiment", "Set the wavelength used for this measurement",
         ["reveal:group.instrument", "expand:group.instrument"].concat(setParameter("instrument.setup_wavelength", capture.wavelength)),
         ["instrument.setup_wavelength"]);
@@ -74,8 +77,10 @@
     shot("09-background-settings", "experiment", "Choose enough background anchors for this measurement",
         ["sideBar.tab.tools", "reveal:group.background_estimate", "expand:group.background_estimate"].concat(
           setValue("background_estimate.n_points", capture.backgroundPoints)), ["background_estimate.n_points"]);
-    shot("09-background-estimate", "experiment", "Estimate a starting background from the measured pattern",
-        ["sideBar.tab.basic", "reveal:group.background", "expand:group.background", "reveal:background.estimate", "background.estimate"], ["background.rows", "background.estimate"]);
+    shot("09-background-estimate", "experiment", "Switch to Manual and estimate a starting background from the measured pattern",
+        ["sideBar.tab.basic", "reveal:group.background", "expand:group.background", "reveal:background_estimate.mode"].concat(
+          select("background_estimate.mode", "manual"), ["reveal:background.estimate", "background.estimate"]),
+        ["background.rows", "background.estimate"]);
     shot("10-experiment-loaded", "experiment", "Inspect the starting pattern before choosing free parameters", [],
         ["workflow.experiment.mainContent", "workflow.experiment.manualSidebar"]);
     tabs("11-experiment", "experiment", "Experiment and measured data");

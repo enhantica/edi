@@ -1852,7 +1852,7 @@ void Session::fetchTutorialFiles(const std::function<void(const QList<QPair<QStr
     (*step)(0);
 }
 
-int Session::stageTutorialFiles() {
+int Session::stageTutorialFiles(bool includeInputs) {
     // Each request stages into a folder of its own, written only while it is the current request: a late reply to an
     // earlier one can neither overwrite the files a newer one staged nor answer (edi ADR-0069 operations).
     auto operation = std::make_shared<TutorialFilesOperation>();
@@ -1863,7 +1863,7 @@ int Session::stageTutorialFiles() {
                                           .arg(operation->request));
     tutorial_staging_ = operation;
     // The reply always arrives after this returns, so the caller holds the request before any answer naming it.
-    fetchTutorialFiles([this, operation](const QList<QPair<QString, QByteArray>>& fetched, const QString& failure) {
+    const auto finish = [this, operation](const QList<QPair<QString, QByteArray>>& fetched, const QString& failure) {
         QMetaObject::invokeMethod(
             this,
             [this, operation, files = fetched, error = failure] {
@@ -1892,7 +1892,11 @@ int Session::stageTutorialFiles() {
                 emit tutorialFilesStaged(request, QUrl::fromLocalFile(folder));
             },
             Qt::QueuedConnection);
-    });
+    };
+    if (includeInputs)
+        fetchTutorialFiles(finish);
+    else
+        finish({}, {});
     return operation->request;
 }
 
@@ -3151,6 +3155,8 @@ WebStorage::Answer Session::webOpenAnswer(const QString& root, bool fromFile, bo
         if(!receiver)return;
         if (tutorialOwnsChooser.isCallable()) {
             const auto owned = tutorialOwnsChooser.call();
+            // The JavaScript callback can destroy the session.
+            // cppcheck-suppress identicalConditionAfterEarlyExit
             if (!receiver) return;
             if (!owned.isBool() || !owned.toBool()) {
                 releaseTemporaryRoots({root});
@@ -3160,6 +3166,9 @@ WebStorage::Answer Session::webOpenAnswer(const QString& root, bool fromFile, bo
         if(!current(answer))return;
         const PendingOpenSource pending(*this,answer.path);
         const QPointer<ProjectViewModel> before(project_);const auto beforeBinding=replacement_generation_;
+        const auto originalProjectIsCurrent = [&] {
+            return receiver && project_ == before && replacement_generation_ == beforeBinding;
+        };
         const WebPlace place{answer.key,answer.kind,answer.name};
         LoadAttempt attempt(this);
         const auto name = QFileInfo(answer.name).fileName();
@@ -3169,18 +3178,18 @@ WebStorage::Answer Session::webOpenAnswer(const QString& root, bool fromFile, bo
             beforeAdoption = [&](const QString& folder) {
                 fingerprint = webProjectFingerprint(folder);
                 const auto accepted = tutorialOwnsChooser.call({QJSValue(name), QJSValue(fingerprint)});
-                if (!receiver || project_ != before || replacement_generation_ != beforeBinding) return false;
+                if (!originalProjectIsCurrent()) return false;
                 if (accepted.isBool() && accepted.toBool()) return true;
                 setLastError(tr("%1 does not match the project expected by the tutorial.").arg(name));
                 return false;
             };
         }
         if(!openWebCopy(answer.path,place,beforeAdoption)) {
-            if(!receiver || project_!=before || replacement_generation_!=beforeBinding)return;
+            if (!originalProjectIsCurrent()) return;
             // A failed parse owns no replacement. A false publication after
             // adoption retains its original staging, never rolls back live data.
             if(web_copy_!=root)QDir(root).removeRecursively();
-            if(!receiver || project_!=before || replacement_generation_!=beforeBinding)return;
+            if (!originalProjectIsCurrent()) return;
             const auto message=last_error_;
             emit loadFailed(message, report(&attempt));
             return;

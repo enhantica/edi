@@ -65,9 +65,18 @@ def qualification_steps(job, shard, platform):
     assert any(s.get('run') == 'pixi run core-build' for s in steps), (
         'Windows core uses its own SDK, native shell and completed build.'
     )
-    assert not any(s.get('continue-on-error') for s in steps), (
-        'Windows core uses its own SDK, native shell and completed build.'
-    )
+    assert all(
+        step.get('id') in {'previous-app', 'previous-app-fetch', 'previous-app-verify'}
+        or (
+            platform != 'win-64'
+            and (
+                step.get('id') == 'app-lint'
+                or step.get('name') == 'Check assistant UI witnesses before app artifact transfer'
+            )
+        )
+        for step in steps
+        if step.get('continue-on-error')
+    ), 'Native SDK, compilation and artifact qualification remain mandatory'
     assert any(s.get('run') == 'pixi run --skip-deps cpp-test' for s in shard['steps']), (
         'Windows core uses its own SDK, native shell and completed build.'
     )
@@ -166,7 +175,10 @@ def test_native_platform_omission_or_sibling_sdk_cannot_pass(name, damage):
     if damage == 'foreign-sdk':
         changed = copy.deepcopy(data)
         changed[key]['needs'] = ['changes', SDK_JOBS['linux-64']]
-        with pytest.raises(AssertionError, match='same-platform producer'):
+        with pytest.raises(
+            AssertionError,
+            match='Native jobs depend only on source and their own build or SDK prerequisites',
+        ):
             public_build_boundary(changed, name, 'win-64')
 
 

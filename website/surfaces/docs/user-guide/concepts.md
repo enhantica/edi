@@ -9,12 +9,12 @@ EasyDiffraction compares a crystallographic model with diffraction measurements.
 ## Acquisition, reduction and analysis
 
 <ol class="ed-workflow-diagram ed-concept-flow" style="--ed-flow-columns:3" markdown="1" aria-label="From detector measurements to analysis">
-<li markdown="1">[:fa5-microscope: Acquisition](#acquisition)</li>
+<li markdown="1">[:ed-experiment: Acquisition](#acquisition)</li>
 <li markdown="1">[:fa5-filter: Reduction](#reduction)</li>
-<li markdown="1">[:fa5-calculator: Analysis](#analysis)</li>
+<li markdown="1">[:ed-calculate: Analysis](#analysis)</li>
 </ol>
 
-### :fa5-microscope: Acquisition
+### :ed-experiment: Acquisition
 
 Record the detector response while the sample scatters the incident beam. This example uses a two-dimensional detector.
 
@@ -31,7 +31,7 @@ Apply the relevant corrections and turn detector measurements into observations 
 <figure><figcaption>Reduced diffraction pattern of Co₂SiO₄ at 2.3 K</figcaption><img src="../assets/concepts/data-reduction_pattern.webp#only-light" alt="The measured neutron powder pattern of Co₂SiO₄ at 2.3 K from D20, intensity against 2θ, as EasyDiffraction draws it" width="652" height="378" loading="lazy"><img src="../assets/concepts/dark/data-reduction_pattern.webp#only-dark" alt="The measured neutron powder pattern of Co₂SiO₄ at 2.3 K from D20, intensity against 2θ, as EasyDiffraction draws it" width="652" height="378" loading="lazy"></figure>
 </div>
 
-### :fa5-calculator: Analysis
+### :ed-calculate: Analysis
 
 Compare a calculated pattern with the observations, fit the model and inspect the result. **EasyDiffraction focuses on this stage.**
 
@@ -52,15 +52,15 @@ The calculated intensity depends on more than atom positions. EasyDiffraction se
 
 | Part | Describes | Examples |
 | --- | --- | --- |
-| [<span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true">:fa5-layer-group:</span><span class="ed-icon-text">Structure</span></span>](analysis-workflow/structure.md) | The crystalline sample | Unit cell, symmetry, atom sites, occupancies, displacement parameters |
-| [<span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true">:fa5-microscope:</span><span class="ed-icon-text">Experiment</span></span>](analysis-workflow/experiment.md) | How it is observed | Wavelength or time-of-flight calibration, peak profile, background, scale and excluded regions |
+| [<span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true">:ed-structure:</span><span class="ed-icon-text">Structure</span></span>](analysis-workflow/structure.md) | The crystalline sample | Unit cell, symmetry, atom sites, occupancies, displacement parameters |
+| [<span class="ed-icon-label"><span class="ed-icon-group" aria-hidden="true">:ed-experiment:</span><span class="ed-icon-text">Experiment</span></span>](analysis-workflow/experiment.md) | How it is observed | Wavelength or time-of-flight calibration, peak profile, background, scale and excluded regions |
 
 A disagreement between measured and calculated patterns can therefore have several causes. A peak-position error may come from the cell or calibration; a broad mismatch underneath peaks may come from the background; an intensity mismatch can involve the structure as well as experiment settings.
 
 ## Calculation and fitting
 
 <ol class="ed-workflow-diagram ed-concept-flow" style="--ed-flow-columns:3" markdown="1" aria-label="Model calculation and comparison">
-<li markdown="1">[:fa5-layer-group: Structure + experiment](#a-model-of-the-sample-and-the-experiment)</li>
+<li markdown="1">[:ed-structure: Structure + experiment](#a-model-of-the-sample-and-the-experiment)</li>
 <li markdown="1">[:fa5-chart-line: Calculated pattern](../physics/rietveld.md#eq-rietveld-pattern)</li>
 <li markdown="1">[:fa5-exchange-alt: Compare with observations](#calculation-and-fitting)</li>
 </ol>

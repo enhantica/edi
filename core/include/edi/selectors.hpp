@@ -193,7 +193,9 @@ struct CommonScaleOutcome {
     std::optional<double> overlap;
 };
 std::optional<double> common_scale_factor(const Project& project, std::size_t experiment);
-CommonScaleOutcome apply_common_scale(Project& project, std::size_t experiment);
+// With `start_background` (the default) a powder without background points first gets one at the measured baseline;
+// a load whose background step is off passes false, so the scale touches nothing but the scales (edi ADR-0126).
+CommonScaleOutcome apply_common_scale(Project& project, std::size_t experiment, bool start_background = true);
 // A simulated single crystal's resolution limit: above 0 and finite, on a constant-wavelength
 // single crystal without measured reflections; empty clears. Its reach is checked when it is calculated.
 void set_sin_theta_over_lambda_max(ExperimentBase& experiment, std::optional<double> limit);

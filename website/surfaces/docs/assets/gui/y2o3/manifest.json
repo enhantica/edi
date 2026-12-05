@@ -33,7 +33,7 @@
             "scene": "03-project-details"
         },
         {
-            "action": "fill:createProject.location=/tmp/EasyDiffraction-oJHgIq/pd-neut-cwl_y2o3-spodi",
+            "action": "fill:createProject.location=capture-projects/pd-neut-cwl_y2o3-spodi",
             "scene": "03-project-details"
         },
         {
@@ -70,6 +70,18 @@
         },
         {
             "action": "appBar.tab.project",
+            "scene": "05-project-info"
+        },
+        {
+            "action": "if-enabled:sideBar.tab.info",
+            "scene": "05-project-info"
+        },
+        {
+            "action": "sideBar.tab.info",
+            "scene": "05-project-info"
+        },
+        {
+            "action": "appBar.tab.project",
             "scene": "05-project-text"
         },
         {
@@ -79,6 +91,18 @@
         {
             "action": "sideBar.tab.text",
             "scene": "05-project-text"
+        },
+        {
+            "action": "appBar.tab.project",
+            "scene": "05-project-tools"
+        },
+        {
+            "action": "if-enabled:sideBar.tab.tools",
+            "scene": "05-project-tools"
+        },
+        {
+            "action": "sideBar.tab.tools",
+            "scene": "05-project-tools"
         },
         {
             "action": "appBar.tab.project",
@@ -105,7 +129,7 @@
             "scene": "06-structure-import"
         },
         {
-            "action": "import-structure:/var/tmp/captures/y2o3-light/inputs/structures/y2o3.cif",
+            "action": "import-structure:capture-output/inputs/structures/y2o3.cif",
             "scene": "07-structure-loaded"
         },
         {
@@ -134,6 +158,18 @@
         },
         {
             "action": "appBar.tab.structure",
+            "scene": "08-structure-info"
+        },
+        {
+            "action": "if-enabled:sideBar.tab.info",
+            "scene": "08-structure-info"
+        },
+        {
+            "action": "sideBar.tab.info",
+            "scene": "08-structure-info"
+        },
+        {
+            "action": "appBar.tab.structure",
             "scene": "08-structure-text"
         },
         {
@@ -143,6 +179,18 @@
         {
             "action": "sideBar.tab.text",
             "scene": "08-structure-text"
+        },
+        {
+            "action": "appBar.tab.structure",
+            "scene": "08-structure-tools"
+        },
+        {
+            "action": "if-enabled:sideBar.tab.tools",
+            "scene": "08-structure-tools"
+        },
+        {
+            "action": "sideBar.tab.tools",
+            "scene": "08-structure-tools"
         },
         {
             "action": "appBar.tab.structure",
@@ -213,8 +261,16 @@
             "scene": "09-experiment-data"
         },
         {
-            "action": "import-data:/var/tmp/captures/y2o3-light/inputs/spodi.xye",
+            "action": "import-data:capture-output/inputs/spodi.xye",
             "scene": "09-experiment-data"
+        },
+        {
+            "action": "fill:dataLoad.essential.instrument.setup_wavelength=1.54822",
+            "scene": "09-experiment-data-loaded"
+        },
+        {
+            "action": "choose:OK",
+            "scene": "09-experiment-data-loaded"
         },
         {
             "action": "reveal:group.instrument",
@@ -409,7 +465,7 @@
             "scene": "09-exclusion-1"
         },
         {
-            "action": "sideBar.tab.extras",
+            "action": "sideBar.tab.tools",
             "scene": "09-background-settings"
         },
         {
@@ -442,6 +498,18 @@
         },
         {
             "action": "expand:group.background",
+            "scene": "09-background-estimate"
+        },
+        {
+            "action": "reveal:background_estimate.mode",
+            "scene": "09-background-estimate"
+        },
+        {
+            "action": "background_estimate.mode",
+            "scene": "09-background-estimate"
+        },
+        {
+            "action": "choose-token:background_estimate.mode=manual",
             "scene": "09-background-estimate"
         },
         {
@@ -478,6 +546,18 @@
         },
         {
             "action": "appBar.tab.experiment",
+            "scene": "11-experiment-info"
+        },
+        {
+            "action": "if-enabled:sideBar.tab.info",
+            "scene": "11-experiment-info"
+        },
+        {
+            "action": "sideBar.tab.info",
+            "scene": "11-experiment-info"
+        },
+        {
+            "action": "appBar.tab.experiment",
             "scene": "11-experiment-text"
         },
         {
@@ -487,6 +567,18 @@
         {
             "action": "sideBar.tab.text",
             "scene": "11-experiment-text"
+        },
+        {
+            "action": "appBar.tab.experiment",
+            "scene": "11-experiment-tools"
+        },
+        {
+            "action": "if-enabled:sideBar.tab.tools",
+            "scene": "11-experiment-tools"
+        },
+        {
+            "action": "sideBar.tab.tools",
+            "scene": "11-experiment-tools"
         },
         {
             "action": "appBar.tab.experiment",
@@ -561,7 +653,7 @@
             "scene": "12-analysis-choose"
         },
         {
-            "action": "save-as:/var/tmp/captures/y2o3-light/checkpoints/starting",
+            "action": "save-as:capture-output/checkpoints/starting",
             "scene": "12-save-start"
         },
         {
@@ -681,7 +773,7 @@
             "scene": "12-run-refinement"
         },
         {
-            "action": "save-as:/var/tmp/captures/y2o3-light/checkpoints/refined",
+            "action": "save-as:capture-output/checkpoints/refined",
             "scene": "12-save-refined"
         },
         {
@@ -718,6 +810,18 @@
         },
         {
             "action": "appBar.tab.analysis",
+            "scene": "13-analysis-info"
+        },
+        {
+            "action": "if-enabled:sideBar.tab.info",
+            "scene": "13-analysis-info"
+        },
+        {
+            "action": "sideBar.tab.info",
+            "scene": "13-analysis-info"
+        },
+        {
+            "action": "appBar.tab.analysis",
             "scene": "13-analysis-text"
         },
         {
@@ -727,6 +831,18 @@
         {
             "action": "sideBar.tab.text",
             "scene": "13-analysis-text"
+        },
+        {
+            "action": "appBar.tab.analysis",
+            "scene": "13-analysis-tools"
+        },
+        {
+            "action": "if-enabled:sideBar.tab.tools",
+            "scene": "13-analysis-tools"
+        },
+        {
+            "action": "sideBar.tab.tools",
+            "scene": "13-analysis-tools"
         },
         {
             "action": "appBar.tab.analysis",
@@ -766,6 +882,18 @@
         },
         {
             "action": "appBar.tab.report",
+            "scene": "14-report-info"
+        },
+        {
+            "action": "if-enabled:sideBar.tab.info",
+            "scene": "14-report-info"
+        },
+        {
+            "action": "sideBar.tab.info",
+            "scene": "14-report-info"
+        },
+        {
+            "action": "appBar.tab.report",
             "scene": "14-report-text"
         },
         {
@@ -775,6 +903,18 @@
         {
             "action": "sideBar.tab.text",
             "scene": "14-report-text"
+        },
+        {
+            "action": "appBar.tab.report",
+            "scene": "14-report-tools"
+        },
+        {
+            "action": "if-enabled:sideBar.tab.tools",
+            "scene": "14-report-tools"
+        },
+        {
+            "action": "sideBar.tab.tools",
+            "scene": "14-report-tools"
         },
         {
             "action": "appBar.tab.report",
@@ -973,7 +1113,7 @@
             "scene": "guide-experiment-data-source"
         },
         {
-            "action": "sideBar.tab.extras",
+            "action": "sideBar.tab.info",
             "scene": "guide-experiment-data-source"
         },
         {
@@ -1113,7 +1253,7 @@
             "scene": "guide-experiment-estimation"
         },
         {
-            "action": "sideBar.tab.extras",
+            "action": "sideBar.tab.tools",
             "scene": "guide-experiment-estimation"
         },
         {
@@ -1213,7 +1353,7 @@
             "scene": "guide-report-export"
         },
         {
-            "action": "sideBar.tab.basic",
+            "action": "sideBar.tab.tools",
             "scene": "guide-report-export"
         },
         {
@@ -1237,7 +1377,7 @@
             "scene": "guide-structure-appearance"
         },
         {
-            "action": "sideBar.tab.extras",
+            "action": "sideBar.tab.settings",
             "scene": "guide-structure-appearance"
         },
         {
@@ -1389,7 +1529,7 @@
             "scene": "guide-experiment-data-settings"
         },
         {
-            "action": "sideBar.tab.extras",
+            "action": "sideBar.tab.info",
             "scene": "guide-experiment-data-settings"
         },
         {
@@ -1429,7 +1569,7 @@
             "scene": "guide-analysis-start-values"
         },
         {
-            "action": "sideBar.tab.extras",
+            "action": "sideBar.tab.info",
             "scene": "guide-analysis-start-values"
         },
         {
@@ -1465,7 +1605,7 @@
             "scene": "guide-analysis-shown-parameters"
         }
     ],
-    "binary_sha256": "a250bce468ec68a1d78e84ea5b0a49a606cb059703aa3518df88badd1da0e3c3",
+    "binary_sha256": "b6fc15e920917b251bd376e354aab3d13a7a0537ee52d8a37c92002510e28996",
     "dependencies": [
         {
             "file": "inputs/analysis/analysis.edi",
@@ -1607,12 +1747,30 @@
             "status": "captured"
         },
         {
+            "description": "Project details and controls — Info",
+            "id": "05-project-info",
+            "image": "05-project-info.webp",
+            "metadata": "05-project-info.json",
+            "page": "project",
+            "sidebar": "Info",
+            "status": "captured"
+        },
+        {
             "description": "Project details and controls — Text",
             "id": "05-project-text",
             "image": "05-project-text.webp",
             "metadata": "05-project-text.json",
             "page": "project",
             "sidebar": "Text",
+            "status": "captured"
+        },
+        {
+            "description": "Project details and controls — Tools",
+            "id": "05-project-tools",
+            "image": "05-project-tools.webp",
+            "metadata": "05-project-tools.json",
+            "page": "project",
+            "sidebar": "Tools",
             "status": "captured"
         },
         {
@@ -1661,12 +1819,30 @@
             "status": "captured"
         },
         {
+            "description": "Crystal structure — Info",
+            "id": "08-structure-info",
+            "image": "08-structure-info.webp",
+            "metadata": "08-structure-info.json",
+            "page": "structure",
+            "sidebar": "Info",
+            "status": "captured"
+        },
+        {
             "description": "Crystal structure — Text",
             "id": "08-structure-text",
             "image": "08-structure-text.webp",
             "metadata": "08-structure-text.json",
             "page": "structure",
             "sidebar": "Text",
+            "status": "captured"
+        },
+        {
+            "description": "Crystal structure — Tools",
+            "id": "08-structure-tools",
+            "image": "08-structure-tools.webp",
+            "metadata": "08-structure-tools.json",
+            "page": "structure",
+            "sidebar": "Tools",
             "status": "captured"
         },
         {
@@ -1706,10 +1882,19 @@
             "status": "captured"
         },
         {
-            "description": "Load the measured angle, intensity and uncertainty columns",
+            "description": "Load the measured angle, intensity and uncertainty columns: the popup asks the wavelength and offers the automatic starting steps",
             "id": "09-experiment-data",
             "image": "09-experiment-data.webp",
             "metadata": "09-experiment-data.json",
+            "page": "experiment",
+            "sidebar": "",
+            "status": "captured"
+        },
+        {
+            "description": "Enter the wavelength and accept the automatic excluded regions, background and scale",
+            "id": "09-experiment-data-loaded",
+            "image": "09-experiment-data-loaded.webp",
+            "metadata": "09-experiment-data-loaded.json",
             "page": "experiment",
             "sidebar": "",
             "status": "captured"
@@ -1787,7 +1972,7 @@
             "status": "captured"
         },
         {
-            "description": "Estimate a starting background from the measured pattern",
+            "description": "Switch to Manual and estimate a starting background from the measured pattern",
             "id": "09-background-estimate",
             "image": "09-background-estimate.webp",
             "metadata": "09-background-estimate.json",
@@ -1823,12 +2008,30 @@
             "status": "captured"
         },
         {
+            "description": "Experiment and measured data — Info",
+            "id": "11-experiment-info",
+            "image": "11-experiment-info.webp",
+            "metadata": "11-experiment-info.json",
+            "page": "experiment",
+            "sidebar": "Info",
+            "status": "captured"
+        },
+        {
             "description": "Experiment and measured data — Text",
             "id": "11-experiment-text",
             "image": "11-experiment-text.webp",
             "metadata": "11-experiment-text.json",
             "page": "experiment",
             "sidebar": "Text",
+            "status": "captured"
+        },
+        {
+            "description": "Experiment and measured data — Tools",
+            "id": "11-experiment-tools",
+            "image": "11-experiment-tools.webp",
+            "metadata": "11-experiment-tools.json",
+            "page": "experiment",
+            "sidebar": "Tools",
             "status": "captured"
         },
         {
@@ -1895,12 +2098,30 @@
             "status": "captured"
         },
         {
+            "description": "Completed Rietveld refinement — Info",
+            "id": "13-analysis-info",
+            "image": "13-analysis-info.webp",
+            "metadata": "13-analysis-info.json",
+            "page": "analysis",
+            "sidebar": "Info",
+            "status": "captured"
+        },
+        {
             "description": "Completed Rietveld refinement — Text",
             "id": "13-analysis-text",
             "image": "13-analysis-text.webp",
             "metadata": "13-analysis-text.json",
             "page": "analysis",
             "sidebar": "Text",
+            "status": "captured"
+        },
+        {
+            "description": "Completed Rietveld refinement — Tools",
+            "id": "13-analysis-tools",
+            "image": "13-analysis-tools.webp",
+            "metadata": "13-analysis-tools.json",
+            "page": "analysis",
+            "sidebar": "Tools",
             "status": "captured"
         },
         {
@@ -1931,12 +2152,30 @@
             "status": "captured"
         },
         {
+            "description": "Review the fitted structure and report — Info",
+            "id": "14-report-info",
+            "image": "14-report-info.webp",
+            "metadata": "14-report-info.json",
+            "page": "report",
+            "sidebar": "Info",
+            "status": "captured"
+        },
+        {
             "description": "Review the fitted structure and report — Text",
             "id": "14-report-text",
             "image": "14-report-text.webp",
             "metadata": "14-report-text.json",
             "page": "report",
             "sidebar": "Text",
+            "status": "captured"
+        },
+        {
+            "description": "Review the fitted structure and report — Tools",
+            "id": "14-report-tools",
+            "image": "14-report-tools.webp",
+            "metadata": "14-report-tools.json",
+            "page": "report",
+            "sidebar": "Tools",
             "status": "captured"
         },
         {
@@ -2283,8 +2522,8 @@
         }
     ],
     "schema": 1,
-    "script_sha256": "3a344097f44704ca246ad665209bd5da89b1884c7e896cbd5981e2dcf5ec2bba",
-    "source_revision": "1bbb542a5be8bc99e889b80989c28c7404fbc7e3",
+    "script_sha256": "43da180c7857ed914e547da85b3af72ccd90d5051f740a08fd9f88ca4f06b1b2",
+    "source_revision": "f197294a6a7bd0fbeb306bf2339656f05335d882",
     "status": "complete",
     "workflow": "creation"
 }

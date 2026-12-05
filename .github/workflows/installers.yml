@@ -104,6 +104,7 @@ jobs:
 
   # The crysta SDK, built once per crysta commit (edi ADR-0083).
   crysta-sdk:
+    if: github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))
     needs: pin
     uses: ./.github/workflows/crysta-sdk.yml
     secrets: inherit
@@ -114,7 +115,7 @@ jobs:
 
   preview-version:
     if: >-
-      inputs.verify_published_preview == '' && github.event.pull_request.head.repo.fork == false
+      inputs.verify_published_preview == '' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))
       && inputs.prepare_preview_release && inputs.preview_run == ''
     environment: crysta-sdk
     runs-on: ubuntu-24.04
@@ -154,7 +155,7 @@ jobs:
     # Windows SDK alone.
     needs: [pin, preview-version, crysta-sdk]
     if: >-
-      github.event.pull_request.head.repo.fork == false && !cancelled() && inputs.preview_run == '' && !inputs.capture_pages
+      github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && !cancelled() && inputs.preview_run == '' && !inputs.capture_pages
       && inputs.verify_published_preview == ''
       && (needs.preview-version.result == 'success' || needs.preview-version.result == 'skipped')
       && (github.event_name != 'pull_request' || github.base_ref == 'main')
@@ -287,13 +288,13 @@ jobs:
       - name: Fetch the data collection for the offline copy
         run: git clone --depth 1 https://github.com/enhantica/edi-data "${{ github.workspace }}/.edi-data"
       - name: Import the macOS signing certificate
-        if: github.event.pull_request.head.repo.fork == false && env.EDI_CODESIGN == '1' && runner.os == 'macOS'
+        if: github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && env.EDI_CODESIGN == '1' && runner.os == 'macOS'
         uses: apple-actions/import-codesign-certs@v7
         with:
           p12-file-base64: ${{ secrets.CODESIGN_MAC_CERT_P12_BASE64 }}
           p12-password: ${{ secrets.CODESIGN_MAC_CERT_P12_PASSWORD }}
       - name: Decode the KeyLocker client certificate
-        if: github.event.pull_request.head.repo.fork == false && env.EDI_CODESIGN == '1' && runner.os == 'Windows'
+        if: github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && env.EDI_CODESIGN == '1' && runner.os == 'Windows'
         env:
           P12_BASE64: ${{ secrets.CODESIGN_WIN_CERT_P12_BASE64 }}
         run: |
@@ -302,12 +303,12 @@ jobs:
       # Without an input the action only installs smctl; build.py, standalone_cli.py and package.py sign the app and
       # its helper programs, the command-line edi.exe, the maintenance tool and the installers with it (edi ADR-0091).
       - name: Install the KeyLocker signing tool
-        if: github.event.pull_request.head.repo.fork == false && env.EDI_CODESIGN == '1' && runner.os == 'Windows'
+        if: github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && env.EDI_CODESIGN == '1' && runner.os == 'Windows'
         uses: digicert/code-signing-software-trust-action@v1
         with:
           simple-signing-mode: true
       - name: Build desktop bundle and CLI with the qualified SDK
-        if: github.event.pull_request.head.repo.fork == false
+        if: github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))
         run: pixi run --manifest-path tools/installer/pixi.toml python "${{ github.workspace }}/tools/installer/build.py" --crysta-source "${{ github.workspace }}/.crysta" --work "${{ github.workspace }}/build/installer" --collection "${{ github.workspace }}/.edi-data"
         env:
           # The Windows app's C++ under MSVC's /W4 as errors on a pull request (ADR-0093); the CI app jobs cover Linux and
@@ -355,7 +356,7 @@ jobs:
       # forbids. Release builds sign it (macOS: Developer ID, hardened runtime, notarised; Windows: KeyLocker);
       # otherwise macOS signs it ad hoc and Windows leaves it unsigned (edi ADR-0091).
       - name: Build and sign the maintenance tool
-        if: github.event.pull_request.head.repo.fork == false && runner.os != 'Linux'
+        if: github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && runner.os != 'Linux'
         run: pixi run --manifest-path tools/installer/pixi.toml python "${{ github.workspace }}/tools/installer/package.py" maintenance-tool --tools "${{ github.workspace }}/build/installer/ifw/tools" --output "${{ github.workspace }}/build/installer/maintenance"
         env:
           EDI_CODESIGN_MAC_IDENTITY: ${{ env.EDI_CODESIGN == '1' && runner.os == 'macOS' && vars.CODESIGN_MAC_IDENTITY || '' }}
@@ -369,7 +370,7 @@ jobs:
       - name: Create the offline qualification installer
         run: pixi run --manifest-path tools/installer/pixi.toml python "${{ github.workspace }}/tools/installer/package.py" package --stage "${{ github.workspace }}/build/installer/stage" --tools "${{ github.workspace }}/build/installer/ifw/tools" --output "${{ github.workspace }}/build/installer/package" ${{ runner.os != 'Linux' && format('--maintenance-tool "{0}/build/installer/maintenance/maintenance-tool/MaintenanceTool{1}"', github.workspace, runner.os == 'macOS' && '.app' || '.exe') || '' }}
       - name: Sign the offline installer and its download
-        if: github.event.pull_request.head.repo.fork == false && env.EDI_CODESIGN == '1' && runner.os != 'Linux'
+        if: github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && env.EDI_CODESIGN == '1' && runner.os != 'Linux'
         run: pixi run --manifest-path tools/installer/pixi.toml python "${{ github.workspace }}/tools/installer/package.py" seal --output "${{ github.workspace }}/build/installer/package"
         env:
           EDI_CODESIGN_MAC_IDENTITY: ${{ runner.os == 'macOS' && vars.CODESIGN_MAC_IDENTITY || '' }}
@@ -390,7 +391,7 @@ jobs:
       - name: Create the online distribution installer
         run: pixi run --manifest-path tools/installer/pixi.toml python "${{ github.workspace }}/tools/installer/package.py" package --kind online --stage "${{ github.workspace }}/build/installer/stage" --tools "${{ github.workspace }}/build/installer/ifw/tools" --output "${{ github.workspace }}/build/installer/online" ${{ runner.os != 'Linux' && format('--maintenance-tool "{0}/build/installer/maintenance/maintenance-tool/MaintenanceTool{1}"', github.workspace, runner.os == 'macOS' && '.app' || '.exe') || '' }}
       - name: Sign the online installer and its download
-        if: github.event.pull_request.head.repo.fork == false && env.EDI_CODESIGN == '1' && runner.os != 'Linux'
+        if: github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && env.EDI_CODESIGN == '1' && runner.os != 'Linux'
         run: pixi run --manifest-path tools/installer/pixi.toml python "${{ github.workspace }}/tools/installer/package.py" seal --output "${{ github.workspace }}/build/installer/online"
         env:
           EDI_CODESIGN_MAC_IDENTITY: ${{ runner.os == 'macOS' && vars.CODESIGN_MAC_IDENTITY || '' }}
@@ -607,7 +608,7 @@ jobs:
     name: Create or update the prerelease draft
     needs: installers
     if: >-
-      github.event.pull_request.head.repo.fork == false && !cancelled() && github.event_name == 'workflow_dispatch' && inputs.prepare_preview_release
+      github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && !cancelled() && github.event_name == 'workflow_dispatch' && inputs.prepare_preview_release
       && inputs.verify_published_preview == ''
       && (needs.installers.result == 'success' || (inputs.preview_run != '' && needs.installers.result == 'skipped'))
     environment: crysta-sdk
@@ -659,7 +660,7 @@ jobs:
       - name: Check every file that is published
         run: python3 tools/ci/stored_source.py --receipt source-checks preview-delivery
       - name: Attach qualified online installers to the draft
-        if: github.event.pull_request.head.repo.fork == false
+        if: github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))
         env:
           GH_TOKEN: ${{ github.token }}
           PREVIEW_RUN: ${{ inputs.preview_run }}
@@ -754,12 +755,13 @@ jobs:
     if: >-
       ${{ !cancelled() && github.event_name == 'workflow_dispatch' && !inputs.windows_only
       && inputs.verify_published_preview == ''
-      && inputs.publish_components && inputs.release_plan_run == '' && !github.event.repository.private
+      && github.repository == 'enhantica/edi' && inputs.publish_components && inputs.release_plan_run == '' && !github.event.repository.private
       && github.ref == 'refs/heads/dev' && (inputs.prepare_preview_release || inputs.preview_run != '')
       && ((needs.installers.result == 'success' && needs.macos-test-build-assessment.result == 'success')
       || (inputs.preview_run != '' && needs.installers.result == 'skipped')) }}
     outputs:
       version: ${{ steps.stage.outputs.version }}
+    environment: testing-feed
     runs-on: ubuntu-24.04
     # A test build is a pre-release of enhantica/edi-test-builds holding the component archives it changed and each
     # platform's repository index, which the download host serves at repository/testing/ (edi ADR-0071). Built from
@@ -780,6 +782,16 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.14'
+      - name: Require the testing feed credentials
+        env:
+          RELEASE_TOKEN: ${{ secrets.TEST_BUILD_RELEASE_TOKEN }}
+          DOWNLOAD_TOKEN: ${{ secrets.TEST_BUILD_DOWNLOAD_TOKEN }}
+        shell: bash
+        run: |
+          if [[ -z "$RELEASE_TOKEN" || -z "$DOWNLOAD_TOKEN" ]]; then
+            echo '::error::Configure both publication secrets in the testing-feed environment'
+            exit 1
+          fi
       - name: Download tested platform repositories
         if: inputs.preview_run == ''
         uses: actions/download-artifact@v4
@@ -827,7 +839,7 @@ jobs:
       - name: Verify an existing test-build pre-release before resuming
         id: existing
         env:
-          GH_TOKEN: ${{ secrets.GH_API_PERSONAL_ACCESS_TOKEN }}
+          GH_TOKEN: ${{ secrets.TEST_BUILD_RELEASE_TOKEN }}
           VERSION: ${{ steps.stage.outputs.version }}
           EDI_COMMIT: ${{ steps.stage.outputs.commit }}
         shell: bash
@@ -859,7 +871,7 @@ jobs:
       - name: Publish the pre-release
         if: steps.existing.outputs.published == 'false'
         env:
-          GH_TOKEN: ${{ secrets.GH_API_PERSONAL_ACCESS_TOKEN }}
+          GH_TOKEN: ${{ secrets.TEST_BUILD_RELEASE_TOKEN }}
           VERSION: ${{ steps.stage.outputs.version }}
           NOTES: ${{ steps.existing.outputs.notes }}
         run: >-
@@ -870,8 +882,8 @@ jobs:
         continue-on-error: true
         timeout-minutes: 2
         env:
-          GH_TOKEN: ${{ secrets.GH_API_PERSONAL_ACCESS_TOKEN }}
-        run: gh workflow run publish.yml --repo enhantica/edi-download
+          GH_TOKEN: ${{ secrets.TEST_BUILD_DOWNLOAD_TOKEN }}
+        run: gh workflow run publish.yml --repo enhantica/edi-download --ref main
 
   wait-for-test-feed:
     name: Wait for the published testing feed

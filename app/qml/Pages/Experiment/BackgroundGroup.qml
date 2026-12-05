@@ -49,7 +49,7 @@ Column {
             objectName: "background.estimate"
             width: holder.width
             enabled: holder.active
-            fontIcon: "magic"
+            fontIcon: "ed:estimate-automatically"
             text: qsTr("Estimate")
             // The button shows it, disabled too (its hover handler reports hover either way).
             ToolTip.text: holder.toolTip
@@ -246,7 +246,7 @@ Column {
                         enabled: !group.automatic
                         horizontalAlignment: Text.AlignHCenter
                         objectName: `background.remove.${row.index}`
-                        fontIcon: "minus-circle"
+                        fontIcon: "ed:fit-skipped-or-superseded"
                         ToolTip.text: qsTr("Remove this background point")
                         onClicked: group.points.remove(row.index)
                     }
@@ -265,7 +265,7 @@ Column {
                 EaElements.SideBarButton {
                     objectName: "background.append"
                     width: pointButtons.buttonWidth
-                    fontIcon: "plus-circle"
+                    fontIcon: "ed:add-an-item"
                     text: qsTr("Add point")
                     ToolTip.text: qsTr("Append new point")
                     enabled: !group.automatic
@@ -275,7 +275,7 @@ Column {
                     objectName: "background.namePoints"
                     width: pointButtons.buttonWidth
                     enabled: !group.automatic && Session.project !== null && group.points !== null && group.points.count > 0
-                    fontIcon: "tag"
+                    fontIcon: "ed:aliases"
                     text: qsTr("Id from position")
                     ToolTip.text: qsTr("Name points by position: each point takes its position, rounded, as its name")
                     onClicked: Session.project.namePointsByPosition()
@@ -377,7 +377,7 @@ Column {
                         enabled: !group.automatic
                         horizontalAlignment: Text.AlignHCenter
                         objectName: `background.removeTerm.${termRow.index}`
-                        fontIcon: "minus-circle"
+                        fontIcon: "ed:fit-skipped-or-superseded"
                         ToolTip.text: qsTr("Remove this background term")
                         onClicked: group.terms.remove(termRow.index)
                     }
@@ -397,7 +397,7 @@ Column {
                 EaElements.SideBarButton {
                     objectName: "background.appendTerm"
                     width: termButtons.buttonWidth
-                    fontIcon: "plus-circle"
+                    fontIcon: "ed:add-an-item"
                     text: qsTr("Add term")
                     ToolTip.text: qsTr("Append new term")
                     enabled: !group.automatic
@@ -407,7 +407,7 @@ Column {
                     objectName: "background.nameTerms"
                     width: termButtons.buttonWidth
                     enabled: !group.automatic && Session.project !== null && group.terms !== null && group.terms.count > 0
-                    fontIcon: "tag"
+                    fontIcon: "ed:aliases"
                     text: qsTr("Id from order")
                     ToolTip.text: qsTr("Name terms by order: each term takes its order as its name")
                     onClicked: Session.project.nameTermsByOrder()

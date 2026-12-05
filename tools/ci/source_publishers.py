@@ -96,27 +96,29 @@ CORE = {'~/.cache/edi-ccache': 'ccache2-core-'}
 APP = {
     '~/.cache/edi-ccache': 'ccache2-app-',
     '${{ runner.temp }}/edi-ccache': 'ccache2-app-windows-',
-    'build/app/app/edi_app\nbuild/app/app/edi_app_tests\nbuild/app/app/edi_assistant_guard': (
-        'edi-app-'
-    ),
+    (
+        'build/app/app/edi_app\n'
+        'build/app/app/edi_app_tests\n'
+        'build/app/app/edi_assistant_guard\n'
+        'build/app/app/assistant-runtime/*/runtime-*\n'
+        'build/app/app/claude-runtime/*/runtime-*\n'
+        'build/app/app/copilot-runtime/*/runtime-*'
+    ): 'edi-app-',
     'build/tutorial-transactions': 'edi-observer-',
 }
 # The nightly watchdog's scan archive: downloaded from edi-data, never built on the runner.
 SCAN_ARCHIVE = {'${{ runner.temp }}/scan-archive/44k.zip': 'edi-scan-archive-'}
 WASM = {'~/.cache/edi-ccache': 'ccache2-wasm-', '~/.cache/edi-wasm': 'edi-wasm2-'}
-WINDOWS_APP = {'build/edi-windows-app-artifact': 'edi-app-windows-'}
 DURATIONS = {'build/test-durations.json': 'test-durations-'}
 CRYSTA = {'${{ runner.temp }}/crysta-ccache': 'ccache2-crysta-checks-'}
 CRYSTA_PYTHON_FULL = {'${{ runner.temp }}/crysta-ccache': 'ccache2-crysta-python-full-'}
 CACHES = {
     **dict.fromkeys([f'ci.yml/{job}' for job in ('audit', 'notebooks', 'docs')], CORE),
-    # Windows keeps the app for the case shard and the compiler cache for the next build.
+    # Windows keeps separate native and app compiler caches for the next build.
     'ci.yml/build-windows': {
         **CORE,
-        **WINDOWS_APP,
         '${{ runner.temp }}/edi-ccache': 'ccache2-app-windows-',
     },
-    'ci.yml/test-windows': WINDOWS_APP,
     'ci.yml/system': {
         **CORE,
         **DURATIONS,
@@ -137,14 +139,12 @@ CACHES = {
         ],
         APP | SCAN_ARCHIVE,
     ),
-    'ci.yml/app-wasm': WASM,
+    **dict.fromkeys(('ci.yml/build-webassembly', 'ci.yml/test-webassembly'), WASM),
     'pages.yml/wasm': WASM,
     'crysta-sdk.yml/build': {
         'crysta-sdk-archives': 'crysta-sdk-v5-',
         '${{ runner.temp }}/crysta-ccache': 'ccache2-crysta-sdk-',
     },
-    # It restores the cached SDKs, saved across systems, to hand them on without a platform runner.
-    'crysta-sdk.yml/resolve': {'crysta-sdk-archives': 'crysta-sdk-v5-'},
     'installers.yml/installers': {'${{ runner.temp }}/edi-ccache': 'ccache2-installer-'},
     **dict.fromkeys(
         [

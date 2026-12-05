@@ -4,7 +4,7 @@ import edi.app
 
 IconLink {
     objectName: "assistant.desktopOnly.download"
-    fontIcon: "external-link-alt"
+    fontIcon: "ed:external-link"
     text: qsTr("Open the desktop download page")
     onClicked: Qt.openUrlExternally("https://easydiffraction.org/application/desktop/")
 }

@@ -85,8 +85,9 @@ def test_scientific_thresholds_and_signed_three_digit_values():
 
 
 def test_sequential_count_colours_follow_zero_and_nonzero_state():
-    for ok, failed in ((0, 0), (7, 0), (0, 3), (7, 3)):
-        test_displayed_sequential_counts_consume_state_colours(False, ok, failed)
+    states = [(False, ok, failed) for ok, failed in ((0, 0), (7, 0), (0, 3), (7, 3))]
+    for state, actual in observe_sequential_count_states(states):
+        assert_sequential_count_state(*state, actual)
 
 
 @pytest.mark.parametrize(
@@ -115,27 +116,39 @@ def test_fullprof_comparison_projects_retain_verification_purpose(project):
 @pytest.mark.parametrize('summary', [False, True], ids=['running', 'completed-summary'])
 @pytest.mark.parametrize(('ok', 'failed'), [(0, 0), (7, 0), (0, 3), (7, 3)])
 def test_displayed_sequential_counts_consume_state_colours(summary, ok, failed):
-    fit = {
-        'outOfDate': False,
-        'scanOk': ok,
-        'scanFailed': failed,
-        'scanning': not summary,
-        'running': not summary,
-        'scanSummary': summary,
-        'scanFiles': '10 files',
-        'elapsed': '1s',
-        'eta': '2s',
-        'goodnessOfFit': '1.4',
-        'iterations': '8',
-    }
-    fit['outcome'] = 'success'
-    actual = status_item_results((ROOT / 'app/qml/Components/StatusBar.qml').read_text(), fit)
+    for state, actual in observe_sequential_count_states([(summary, ok, failed)]):
+        assert_sequential_count_state(*state, actual)
+
+
+def observe_sequential_count_states(states):
+    fits = [
+        {
+            'outOfDate': False,
+            'scanOk': ok,
+            'scanFailed': failed,
+            'scanning': not summary,
+            'running': not summary,
+            'scanSummary': summary,
+            'scanFiles': '10 files',
+            'elapsed': '1s',
+            'eta': '2s',
+            'goodnessOfFit': '1.4',
+            'iterations': '8',
+            'outcome': 'success',
+        }
+        for summary, ok, failed in states
+    ]
+    text = (ROOT / 'app/qml/Components/StatusBar.qml').read_text()
+    return zip(states, status_item_results(text, fits), strict=True)
+
+
+def assert_sequential_count_state(summary, ok, failed, actual):
     # Before: coloured HTML count fragments. After the owner's status items:
     # the shared icon and numeric value carry the state colour; the key stays neutral.
     rows = {row['key']: row for row in actual}
     for key, count, colour, icon in (
-        ('OK', ok, '#009900', 'check'),
-        ('Failed', failed, '#cc0000', 'times'),
+        ('OK', ok, '#009900', 'ed:files-whose-fit-converged'),
+        ('Failed', failed, '#cc0000', 'ed:close'),
     ):
         assert rows[key]['value'] == str(count) and rows[key]['icon'] == icon, (
             'The actual sequential consumer retains each supplied count and its own semantic icon'
@@ -192,9 +205,10 @@ def test_scan_consumer_gate_rejects_disconnected_or_coloured_zero_display(
     singleton = tmp_path / 'app/qml/Globals/FitOutcomes.qml'
     singleton.parent.mkdir(parents=True)
     singleton.write_text((ROOT / 'app/qml/Globals/FitOutcomes.qml').read_text())
-    monkeypatch.setitem(
-        test_displayed_sequential_counts_consume_state_colours.__globals__, 'ROOT', tmp_path
-    )
-    for summary in (False, True):
+    monkeypatch.setitem(observe_sequential_count_states.__globals__, 'ROOT', tmp_path)
+    for state, actual in observe_sequential_count_states([
+        (False, ok, failed),
+        (True, ok, failed),
+    ]):
         with pytest.raises(AssertionError, match='display state-coloured counts'):
-            test_displayed_sequential_counts_consume_state_colours(summary, ok, failed)
+            assert_sequential_count_state(*state, actual)

@@ -212,13 +212,23 @@ def native_project_checks(text, code, owners, needs, problems):
         'onDiscarded: ApplicationInfo.discardUnsavedProject()',
         'The actual window prompt runs the Discard continuation',
     )
-    needs(
-        app_state_handler(window, 'function onOpenProjectRequested(zip)'),
-        'AppState.afterChanges(() => { if (WebFiles.available) '
-        'Session.openWebProject(zip ? "file" : "folder"); else '
-        'Qt.callLater(() => (zip ? openZipDialog : openFolderDialog).open()); });',
-        'The window guard preserves both Open choices after page replacement',
-    )
+    open_handler = app_state_handler(window, 'function onOpenProjectRequested(zip)')
+    for operation in (
+        'tutorialPanel.ownsProjectChooser(zip)?tutorialPanel.run:-1',
+        'tutorialPanel.browserChooserGuard(zip)',
+        'const choose=()=>{if(WebFiles.available){const kind=zip?"file":"folder";',
+        (
+            'if(browserGuard!==null)Session.openWebProject(kind,browserGuard);'
+            'else Session.openWebProject(kind);'
+        ),
+        'const dialog=zip?openZipDialog:openFolderDialog',
+        'dialog.tutorialRun=tutorialRun',
+        'Qt.callLater(()=>dialog.open())',
+        'if(tutorialRun>=0)choose();else AppState.afterChanges(choose);',
+    ):
+        needs(
+            open_handler, operation, 'The window guard preserves the native and Web Open choices'
+        )
     needs(
         app_state_handler(window, 'function onImportProjectRequested(importer)'),
         'AppState.afterChanges(() => { importDialog.importer = importer; '
@@ -226,7 +236,11 @@ def native_project_checks(text, code, owners, needs, problems):
         'The window guard opens the Import chooser with its selected descriptor',
     )
     needs(code['session'], 'fresh_archive_directory("web")', 'fresh root per read')
-    needs(code['session'], 'pickOpen(kind,root,webOpenAnswer(root))', 'live Open receiver')
+    needs(
+        code['session'],
+        'pickOpen(kind,root,webOpenAnswer(root,true,false,tutorialOwnsChooser))',
+        'live Open receiver',
+    )
     needs(code['storage'], 'jobs_.insert(++last_,std::move(reply))', 'unique picker owner')
     needs(code['storage'], 'const Reply done=jobs_.take(job)', 'one terminal callback')
     needs(receiver, 'current=openRequest(root)', 'Open binds the common replacement guard')
@@ -235,9 +249,10 @@ def native_project_checks(text, code, owners, needs, problems):
         'load(key,recovery,root,webOpenAnswer(root,false,recovery))',
         'Recent/recovery binds that same receiver and common guard',
     )
-    guard = receiver.find('if(!receiver||!current(answer))return;')
-    load_at = receiver.find('openWebCopy(answer.path,place)')
-    if min(guard, load_at) < 0 or guard >= load_at:
+    receiver_guard = receiver.find('if(!receiver)return;')
+    request_guard = receiver.find('if(!current(answer))return;')
+    load_at = receiver.find('openWebCopy(answer.path,place,beforeAdoption)')
+    if not 0 <= receiver_guard < request_guard < load_at:
         problems.append('receiver rejects obsolete input before project replacement')
     needs(replacement, '++open_request_;', 'every replacement retires pending reads')
     for fragment in (
@@ -307,11 +322,15 @@ def legacy_violations(text, case):
         'overlapping-folder-uploads': [
             (
                 text['folder'],
-                r'Session\.openWebProject\(zip\s*\?\s*"file"\s*:\s*"folder"\)',
+                r'Session\.openWebProject\(kind, browserGuard\)',
                 'actual Open dialog route',
             ),
             (opener, r'fresh_archive_directory\("web"\)', 'separate folder root per request'),
-            (opener, r'pickOpen\(kind, root, webOpenAnswer\(root\)\)', 'actual folder receiver'),
+            (
+                opener,
+                r'pickOpen\(kind, root, webOpenAnswer\(root, true, false, tutorialOwnsChooser\)\)',
+                'actual folder receiver',
+            ),
             (
                 picker,
                 r'edi_storage_pick_open\(begin\(std::move\(answer\)\)',
@@ -352,7 +371,7 @@ def legacy_violations(text, case):
             ),
             (
                 opener,
-                re.escape('webOpenAnswer(root)'),
+                re.escape('webOpenAnswer(root, true, false, tutorialOwnsChooser)'),
                 'replacement guard belongs to the actual receiver',
             ),
             *[
@@ -458,8 +477,8 @@ def test_every_browser_file_receiver_preserves_request_ownership(case):
             ('folder', 'group.openProject(true)', 'group.openProject(false)'),
             (
                 'window',
-                'Session.openWebProject(zip ? "file" : "folder")',
-                'Session.openWebProject("file")',
+                'const kind = zip ? "file" : "folder";',
+                'const kind = "file";',
             ),
             (
                 'folder',
@@ -478,10 +497,10 @@ def test_every_browser_file_receiver_preserves_request_ownership(case):
             ),
             (
                 'window',
-                'if (WebFiles.available)\n                    Session.openWebProject',
+                'const choose = () => {\n                if (WebFiles.available) {',
                 (
-                    'if (!life.alive) return;\n                if (WebFiles.available)\n'
-                    '                    Session.openWebProject'
+                    'const choose = () => {\n                if (!life.alive) return;\n'
+                    '                if (WebFiles.available) {'
                 ),
             ),
             ('window', 'importDialog.importer = importer', 'importDialog.importer = null'),
@@ -493,7 +512,7 @@ def test_every_browser_file_receiver_preserves_request_ownership(case):
             ),
             (
                 'session',
-                'pickOpen(kind, root, webOpenAnswer(root))',
+                'pickOpen(kind, root, webOpenAnswer(root, true, false, tutorialOwnsChooser))',
                 'pickOpen(kind, root, unusedAnswer(root))',
             ),
             ('session', 'fresh_archive_directory("web")', 'shared_archive_directory("web")'),
@@ -508,8 +527,8 @@ def test_every_browser_file_receiver_preserves_request_ownership(case):
             ('session', 'revision=project_!=nullptr?project_->revision():0', 'revision=0'),
             (
                 'session',
-                'if(!receiver || !current(answer))return;',
-                'openWebCopy(answer.path,place);if(!receiver || !current(answer))return;',
+                'if(!current(answer))return;',
+                'openWebCopy(answer.path,place,beforeAdoption);if(!current(answer))return;',
             ),
             ('native', '!projectFieldIs(f, "group", "webRequestProject", current)', 'false'),
         ],
@@ -535,5 +554,5 @@ def test_every_browser_file_receiver_preserves_request_ownership(case):
         assert old in text[key], 'each escape must reach the actual production request seam'
         damaged = {**text, key: text[key].replace(old, new)}
         assert violations(damaged, case), (
-            'lost ownership, project binding or cardinality must red its gate'
+            'lost ownership, project binding or cardinality must red its gate: ' + old
         )

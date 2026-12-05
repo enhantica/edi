@@ -16,7 +16,9 @@ CellLabel {
     // The number as written by its rule (NumberText), before it is fitted to the cell, and the shorter form the cell
     // shows when that does not fit (its scientific notation, unless the column gives another: an s.u.'s own).
     property string number: ""
-    property string narrow: NumberText.compact(number)
+    // Keep an exact token, such as a paired s.u., by scaling the font to fit it.
+    property bool fitDigits: false
+    property string narrow: fitDigits ? number : NumberText.compact(number)
     // What hovering shows when the cell shows the number shorter: the number in full (NumberText.plainFull) where the
     // column has it, else as written.
     property string full: number
@@ -31,15 +33,15 @@ CellLabel {
         if (Math.abs(width - implicitWidth) >= 0.5)
             sized = true;
         const available = width - leftPadding - rightPadding;
-        shown = sized ? NumberText.fitted(number, available, metrics, narrow) : number;
-        displayedPixelSize = sized && shown.includes("×10") ? NumberText.fittedPixelSize(shown, available, metrics) : EaStyle.Sizes.fontPixelSize;
+        shown = sized && !fitDigits ? NumberText.fitted(number, available, metrics, narrow) : number;
+        displayedPixelSize = sized && (fitDigits || shown.includes("×10")) ? NumberText.fittedPixelSize(shown, available, metrics) : EaStyle.Sizes.fontPixelSize;
     }
-    onWidthChanged: Qt.callLater(refit)
-    onLeftPaddingChanged: Qt.callLater(refit)
-    onRightPaddingChanged: Qt.callLater(refit)
-    onNumberChanged: Qt.callLater(refit)
-    onNarrowChanged: Qt.callLater(refit)
-    onFontChanged: Qt.callLater(refit)
+    onWidthChanged: refit()
+    onLeftPaddingChanged: refit()
+    onRightPaddingChanged: refit()
+    onNumberChanged: refit()
+    onNarrowChanged: refit()
+    onFitDigitsChanged: refit()
     Component.onCompleted: refit()
 
     text: shown
@@ -54,5 +56,6 @@ CellLabel {
         font.family: label.font.family
         font.bold: label.font.bold
         font.pixelSize: EaStyle.Sizes.fontPixelSize
+        onFontChanged: Qt.callLater(label.refit)
     }
 }

@@ -23,6 +23,8 @@
 #include "parameter_item.hpp"
 #include "project_view_model.hpp"
 #include "load_wait.hpp"
+#include "edi/background_estimate.hpp"
+#include "edi/data_load.hpp"
 #include "session.hpp"
 
 namespace edi_app {
@@ -188,17 +190,31 @@ private slots:
         const QUrl data = QUrl::fromLocalFile(QString::fromUtf8(EDI_SOURCE_DIR) + "/app/tutorials/files/hrpt.xye");
         ProjectViewModel project(lbcoProject(std::nullopt), nullptr);  // HRPT's LBCO wavelength, 1.494 Å
         QSignalSpy notes(&project, &ProjectViewModel::information);
-        QVERIFY(wait_for_load(project, project.loadData(0, data)));
-        edi::Project& model = *project.assistantProject();
-        edi::ExperimentBase& experiment = *model.experiments[0];
-        QVERIFY(std::abs(peakRatioOf(model) - 1.0) < 1e-6);
-        QVERIFY(std::abs(experiment.linked_structures[0]->scale.value.get() - 1.0) > 0.01);
-        // One background point at the measured baseline, said in Messages; peaks that line up raise no warning.
-        QCOMPARE(experiment.background.size(), std::size_t(1));
-        QVERIFY(std::abs(experiment.background[0]->intensity.value.get() - tenthPercentile(model)) < 1e-9);
+        // The load's popup answered with its defaults (edi ADR-0126): the background estimated automatically, the scale.
+        QVERIFY(wait_for_load_answered(project, project.loadData(0, data)));
+        {
+            const edi::Project& live = *project.assistantProject();
+            const edi::ExperimentBase& loaded = *live.experiments[0];
+            QVERIFY(std::abs(peakRatioOf(live) - 1.0) < 1e-6);
+            QVERIFY(std::abs(loaded.linked_structures[0]->scale.value.get() - 1.0) > 0.01);
+            // The background estimated for the loaded data, in auto mode; peaks that line up raise no warning.
+            QVERIFY(loaded.background.size() >= std::size_t(2));
+            QCOMPARE(edi::background_estimate_mode(loaded), std::string("auto"));
+        }
         bool warned = false;
         for (const auto& note : notes) warned = warned || note.at(0).toString().contains("do not line up");
         QVERIFY(!warned);
+        // The phase edits below are the core's, on a copy: the view model's parameter registry points into its own
+        // project, which only its edits may change.
+        edi::Project model = *project.assistantProject();
+        edi::ExperimentBase& experiment = *model.experiments[0];
+        // The standalone scale (a phase edit, Estimate) keeps its own rule: one background point for a powder without
+        // any, in manual mode.
+        edi::set_background_estimate_mode(experiment, "manual");
+        experiment.background.clear();
+        edi::Edit::rescaled(model, experiment, edi::Edit::unchanged())();
+        QCOMPARE(experiment.background.size(), std::size_t(1));
+        QVERIFY(std::abs(experiment.background[0]->intensity.value.get() - tenthPercentile(model)) < 1e-9);
         edi::Structure second = *model.structures[0];
         second.name = "second";
         model.structures.push_back(second);
@@ -217,7 +233,7 @@ private slots:
         edi::Edit::restore_experiment_controls(model, std::move(before))();
         QCOMPARE(experiment.background.size(), std::size_t(0));
         QCOMPARE(experiment.linked_structures.size(), std::size_t(1));
-        QVERIFY(wait_for_load(project, project.loadData(0, data)));  // the same file again is still a load
+        QVERIFY(wait_for_load_answered(project, project.loadData(0, data)));  // the same file again is still a load
         QVERIFY(std::abs(peakRatioOf(*project.assistantProject()) - 1.0) < 1e-6);
     }
     // A new project declares no minimizer settings and shows the defaults the owner chose (2026-11-17): 50 iterations,
@@ -328,8 +344,8 @@ private slots:
         project.undo();
         QCOMPARE(messages.keys(WarningListModel::fileKey(QStringLiteral("text-apply:"), relative, {})).size(), 1);
     }
-    // Several files loaded as separate experiments: each new one takes the scale and the one background point, the
-    // Messages line about it comes with the addition, and one Undo takes all of it back.
+    // Several files loaded as separate experiments: each new one takes the scale and its estimated background (edi
+    // ADR-0126's defaults), and one Undo takes all of it back.
     void separateExperimentsKeepTheBackgroundPoint() {
         QTemporaryDir dir;
         QVERIFY(dir.isValid());
@@ -341,23 +357,61 @@ private slots:
         }
         ProjectViewModel project(lbcoProject(std::nullopt), nullptr);
         QSignalSpy notes(&project, &ProjectViewModel::information);
-        QVERIFY(wait_for_load(project, project.loadDatasets(project.experimentModels().value(0), files, false)));
+        const std::string mode_before = project.assistantProject()->fitting_mode;
+        QVERIFY(wait_for_load_answered(project, project.loadDatasets(project.experimentModels().value(0), files, false)));
         const edi::Project& model = *project.assistantProject();
         QCOMPARE(model.experiments.size(), std::size_t(3));
-        int started = 0;
-        for (const auto& note : notes) started += note.at(0).toString().contains("one was added") ? 1 : 0;
-        QCOMPARE(started, 2);
+        QCOMPARE(model.fitting_mode, std::string("joint"));  // a batch is a joint fit (the owner, 2026-11-04)
+        QCOMPARE(project.currentExperimentIndex(), 2);
+        int estimated = 0;
+        for (const auto& note : notes) estimated += note.at(0).toString().contains("estimated automatically") ? 1 : 0;
+        QCOMPARE(estimated, 2);
         for (std::size_t i = 1; i < model.experiments.size(); ++i) {
             edi::Project alone = model;
             std::vector<edi::ItemVec<edi::BraggPdExperiment>::Ptr> held{alone.experiments[i]};
             alone.experiments.assign(std::move(held));
             alone.adopt_experiments();
-            QCOMPARE(alone.experiments[0]->background.size(), std::size_t(1));
-            QVERIFY(std::abs(alone.experiments[0]->background[0]->intensity.value.get() - tenthPercentile(alone)) < 1e-9);
+            QVERIFY(alone.experiments[0]->background.size() >= std::size_t(2));
+            QCOMPARE(edi::background_estimate_mode(*alone.experiments[0]), std::string("auto"));
             QVERIFY(std::abs(peakRatioOf(alone) - 1.0) < 1e-6);
         }
+        // The one Undo takes the batch, the joint mode and the shown experiment back (edi ADR-0126).
         project.undo();
         QCOMPARE(project.assistantProject()->experiments.size(), std::size_t(1));
+        QCOMPARE(project.assistantProject()->fitting_mode, mode_before);
+        QCOMPARE(project.currentExperimentIndex(), 0);
+    }
+    // A start value nobody set is one definition across the editor, the file and the popup (edi ADR-0126): a new
+    // experiment's wavelength is a placeholder, saved as `?` and read back unsupplied; confirming the shown 1 on the Main
+    // tab is a write, saved as the number and read back supplied.
+    void placeholderWavelengthSurvivesSaveAndOpen() {
+        ProjectViewModel project(lbcoProject(std::nullopt), nullptr);
+        QVERIFY(project.createExperiment());
+        edi::Project& model = *project.assistantProject();
+        QCOMPARE(model.experiments.size(), std::size_t(2));
+        edi::ExperimentBase& fresh = *model.experiments[1];
+        QVERIFY(fresh.instrument.setup_wavelength->placeholder);
+        QVERIFY(!edi::essential_values(fresh)[0].known);
+        const auto text_of = [&](const std::string& name) {
+            for (const auto& [relative, text] : edi::project_edi_files(model))
+                if (relative.ends_with(name + ".edi")) return text;
+            return std::string();
+        };
+        std::string text = text_of(fresh.name.value());
+        QVERIFY2(text.find("_instrument.setup_wavelength ?") != std::string::npos, text.c_str());
+        edi::BraggPdExperiment reopened = edi::experiment_from_edi_text(text);
+        QVERIFY(reopened.instrument.setup_wavelength->placeholder);
+        QCOMPARE(reopened.instrument.setup_wavelength->value.get(), edi::kStartWavelength);
+        QVERIFY(!edi::essential_values(reopened)[0].known);
+        // The loaded experiment's wavelength came from its file: supplied, written as the number.
+        QVERIFY(!model.experiments[0]->instrument.setup_wavelength->placeholder);
+        QVERIFY(text_of(model.experiments[0]->name.value()).find("_instrument.setup_wavelength ?") == std::string::npos);
+        // Confirming the shown value on the Main tab is a write, whatever the number.
+        QVERIFY(project.assign_parameter_value(*fresh.instrument.setup_wavelength, 1.0).isEmpty());
+        QVERIFY(!fresh.instrument.setup_wavelength->placeholder);
+        text = text_of(fresh.name.value());
+        QVERIFY(text.find("_instrument.setup_wavelength ?") == std::string::npos);
+        QVERIFY(edi::essential_values(edi::experiment_from_edi_text(text))[0].known);
     }
     // The owner's first case: the experiment's default 1 Å wavelength, so the calculated peaks miss HRPT's. The peak
     // heights still set the level, and Messages warns about the positions.
@@ -365,7 +419,7 @@ private slots:
         const QUrl data = QUrl::fromLocalFile(QString::fromUtf8(EDI_SOURCE_DIR) + "/app/tutorials/files/hrpt.xye");
         ProjectViewModel project(lbcoProject(1.0), nullptr);  // the 1 Å a new experiment starts at
         QSignalSpy notes(&project, &ProjectViewModel::information);
-        QVERIFY(wait_for_load(project, project.loadData(0, data)));
+        QVERIFY(wait_for_load_answered(project, project.loadData(0, data)));
         QVERIFY(std::abs(peakRatioOf(*project.assistantProject()) - 1.0) < 1e-6);
         bool warned = false;
         for (const auto& note : notes) warned = warned || note.at(0).toString().contains("do not line up");
@@ -393,6 +447,52 @@ private slots:
         fit->native_completion_ = [&](const edi::FitReport&, bool) { fit->latest_attempt_ = 2; };
         fit->ended(edi::FitReport{});
         QCOMPARE(project.assistantProject()->structures[0]->cell.length_a.value.get(), 8.0);
+    }
+    void stopPreservesUndoAfterFailedPublication_data() {
+        QTest::addColumn<bool>("running");
+        QTest::newRow("idle") << false;
+        QTest::newRow("finishing-fit") << true;
+    }
+    void stopPreservesUndoAfterFailedPublication() {
+        QFETCH(bool, running);
+        ProjectViewModel project(model(), nullptr);
+        candidate(project);
+        auto* fit = project.fit();
+        const auto value = [&project] { return project.assistantProject()->structures[0]->cell.length_a.value.get(); };
+        const double before = value();
+        const double edited = before + 1.0;
+        {
+            ProjectViewModel::AssistantEditScope edit(&project, 7);
+            auto& length = project.assistantProject()->structures[0]->cell.length_a;
+            const auto outcome = project.applyRecordedEdit(project.valueEdit(length, edited), false);
+            QVERIFY2(outcome.applied && outcome.published, qPrintable(outcome.message));
+        }
+        QCOMPARE(value(), edited);
+        const auto undo_depth = project.undo_history_.size();
+        QVERIFY(project.canUndo());
+        project.holdPublicationFailure(QStringLiteral("The trial edit could not be shown"));
+        QVERIFY(project.editRefusalPersistent());
+
+        if (running) {
+            fit->submitted_attempt_ = fit->latest_attempt_ = 1;
+            fit->running_ = true;
+        }
+        fit->restoreAcceptedOnStop(11);
+        if (running) {
+            QVERIFY(fit->stop_rollback_);
+            fit->ended(edi::FitReport{});
+        }
+
+        QCOMPARE(value(), edited);
+        QCOMPARE(project.undo_history_.size(), undo_depth);
+        QVERIFY(fit->candidate_);
+        QVERIFY(project.editRefusalPersistent());
+        fit->setAssistantBusy(false);
+        QVERIFY(project.editRefusal().contains(QStringLiteral("Undo or reopen")));
+        project.undo();
+        QCOMPARE(value(), before);
+        QCOMPARE(project.undo_history_.size(), undo_depth - 1);
+        QVERIFY(!project.editRefusalPersistent());
     }
     void viewSettingsRefusedDuringTrial() {
         ProjectViewModel project(model(), nullptr);

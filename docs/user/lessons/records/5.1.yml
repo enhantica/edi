@@ -190,12 +190,13 @@ steps:
     target: statusBar.fit.button
     check: fit-done
   - title: Read the fit results
-    text: The fit results open. Find **Success** in **Overall status** and the reduced χ², about 6.25 (it was 36.82 before
+    text: The fit results open. Find **Success** in **Overall status** and the reduced χ², about 6.69 (it was 36.23 before
       this fit). Then close the results with **OK** in the dialog.
     page: analysis
     target: fit.results.list
     check: results-closed
-  explain: The fit has 47 free parameters. The reduced χ² drops from 36.82 to 6.25.
+  explain: The fit has 31 free parameters. The automatic background is estimated first and held fixed during the fit.
+    The reduced χ² drops from 36.23 to 6.69.
 - id: step-06
   action: Inspect the fitted Co2 moment.
   interfaces:
@@ -223,7 +224,7 @@ steps:
     page: analysis
     target: parameters.value@structure.atom_site_moment.Co2.crystalaxis_y
     tab: basic
-  explain: My of Co2, its moment along b, is now 2.588(40) μB; it started at 2.0 μB. Co1 is about 1.0, 3.0 and 0.1 μB.
+  explain: My of Co2, its moment along b, is now 2.540(39) μB; it started at 2.0 μB. Co1 is about 0.93, 2.93 and −0.04 μB.
 - id: step-07
   action: Inspect the magnetic contribution to the pattern.
   interfaces:
@@ -238,7 +239,7 @@ steps:
     \    )\nproject.display.pattern('d20', x_min=10, x_max=40)"
   cli: '# Open cosio-report.html: in the pattern chart, the lower (teal) tick row, cosio (magnetic), marks the magnetic reflections.
 
-    # In its Reflections table, 1 0 0 at 2θ about 10.79° has F² calc 0.000 and |F_M⊥|² calc about 7.3.
+    # In its Reflections table, 1 0 0 at 2θ about 10.78° has F² calc 0.000 and |F_M⊥|² calc about 7.0.
 
     python -m edi report cosio --output cosio-report.html
 
@@ -268,7 +269,7 @@ steps:
     tab: info
   - title: Read a purely magnetic reflection
     text: 'A reflection with **F² calc** near zero and a large **|F_M⊥|² calc** is purely magnetic: the first row, 1 0 0 at
-      2θ about 10.8°, has F² calc 0.000 and |F_M⊥|² calc about 7.3. Next: lesson 5.2, Find k, looks for the propagation vector
+      2θ about 10.8°, has F² calc 0.000 and |F_M⊥|² calc about 7.0. Next: lesson 5.2, Find k, looks for the propagation vector
       when no magnetic model is known.'
     page: experiment
     target: reflections.list
@@ -276,13 +277,13 @@ steps:
   explain: 'Neutrons are scattered by the atoms'' nuclei, giving the nuclear peaks, and by the magnetic moments of unpaired
     electrons, giving the magnetic peaks. The chart has two tick rows under the pattern. The upper, orange row, labelled cosio,
     marks the nuclear reflections. The lower, teal row marks the magnetic ones: it is labelled cosio (magnetic) in Python
-    and in the command line report, and has a magnet icon in the App. The first peak, 1 0 0 at 2θ 10.79°, has a teal tick
-    and no orange tick. Its nuclear F² calc is 0 and its magnetic |F_M⊥|² calc about 7.3, so the peak is purely magnetic.
+    and in the command line report, and has a magnet icon in the App. The first peak, 1 0 0 at 2θ 10.78°, has a teal tick
+    and no orange tick. Its nuclear F² calc is 0 and its magnetic |F_M⊥|² calc about 7.0, so the peak is purely magnetic.
     The Reflections table of the command line report has the same two columns.'
 results:
 - The magnetic group is BNS 62.441 (Pnma.1), with k = 0,0,0.
-- 'After the fit: Co2 My 2.588(40) μB, along b, and reduced χ² 6.25.'
-- 'The peak at 2θ 10.79°, 1 0 0, is purely magnetic: nuclear F² 0, magnetic F² about 7.3.'
+- 'After the fit: Co2 My 2.540(39) μB, along b, and reduced χ² 6.69.'
+- 'The peak at 2θ 10.78°, 1 0 0, is purely magnetic: nuclear F² 0, magnetic F² about 7.0.'
 - On the command line, `cosio/structures/cosio.edi` holds the group (`_space_group_magn.number_BNS 62.441`), k and the moment
   rows; `cosio/analysis/analysis.edi` holds `_fit_result.reduced_chi_square`.
 - Whole numbers, such as numbers of parameters, points and rows, match exactly. Fitted values and fit statistics match within

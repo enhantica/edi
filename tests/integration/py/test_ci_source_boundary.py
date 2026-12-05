@@ -118,7 +118,16 @@ def test_policy_refuses_a_source_job_with_an_unchecked_output_path(tmp_path, mut
     sandbox_bin = tmp_path / 'bin'
     sandbox_bin.mkdir()
     interpreter = shlex.quote(Path(sys.executable).as_posix())
-    for name, program in {'pixi': 'exit 0', 'python3': f'exec {interpreter} "$@"'}.items():
+    # The other lint gates have their own fixtures and require different inputs.
+    python = (
+        'case "$1" in\n'
+        '  tools/ci/ci_shape.py|tools/docs/app_builtin_tutorials.py'
+        '|tools/docs/lesson_estimates.py|tools/docs/card_targets.py)'
+        ' exit 0 ;;\n'
+        'esac\n'
+        f'exec {interpreter} "$@"'
+    )
+    for name, program in {'pixi': 'exit 0', 'python3': python}.items():
         shim = sandbox_bin / name
         shim.write_text(f'#!/bin/sh\n{program}\n', encoding='utf-8', newline='\n')
         shim.chmod(0o755)

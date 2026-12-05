@@ -663,7 +663,8 @@ ToolLaunch launch_owned_tool(const QString& path, const QString& executable, boo
     if (!InitializeProcThreadAttributeList(list, 1, 0, &size)) return ToolLaunch::failed;
     HANDLE jobs[] = {job};
     const auto close_list = qScopeGuard([list] { DeleteProcThreadAttributeList(list); });
-    if (!UpdateProcThreadAttribute(list, 0, PROC_THREAD_ATTRIBUTE_JOB_LIST, jobs, sizeof(jobs), nullptr, nullptr))
+    if (!UpdateProcThreadAttribute(list, 0, PROC_THREAD_ATTRIBUTE_JOB_LIST, static_cast<void*>(jobs), sizeof(jobs),
+                                   nullptr, nullptr))
         return ToolLaunch::failed;
 
     const auto program = QDir::toNativeSeparators(executable).toStdWString();

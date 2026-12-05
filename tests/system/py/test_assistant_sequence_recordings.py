@@ -1,0 +1,343 @@
+"""Compare the normalized offline provider captures in canonical units."""
+
+import hashlib
+import json
+import math
+import re
+import shutil
+
+import pytest
+
+from tests.fixtures.assistant_sequence.oracles import CASES, FAMILIES, ROOT
+from tools.assistant_matrix import runtime_pin
+
+CAPTURES = ROOT / 'tests/fixtures/assistant_sequence'
+CAPTURE_MANIFEST = CAPTURES / 'capture-manifest.json'
+PROVIDERS = ('chatgpt', 'claude', 'copilot')
+ADR = ROOT / 'docs/dev/adrs/0124-assistant-fitting-sequence-research-and-instructions.md'
+ADR_TITLE = "# 0124. The assistant's fitting sequence, research and instructions"
+INPUT_FIELDS = {'case', 'fixture_digest', 'scope', 'givens', 'anchors', 'sequence_version'}
+FIT_OUTPUTS = {'analysis/results.csv', 'analysis/results_experiments.csv'}
+# Measured from the verified Linux 0.172.0 package's bin/codex-app-server.
+# Its input.json archive SHA-256 matches tools/deps/assistant-runtime/recipe.yaml.
+CAPTURE_RUNTIME_SHA256 = '655bd2929df7731b065db1b9c2e6ecbf9acff22fac882f4239fab303757ac8c7'
+
+
+def peak_members(peak, path):
+    positions, phases = peak['positions'], peak['phase_ids']
+    assert (
+        isinstance(positions, list) and isinstance(phases, list) and len(positions) == len(phases)
+    ), f'Every reflection in a combined peak must have a matching phase at {path}'
+    assert all(
+        type(position) in {int, float} and math.isfinite(position) for position in positions
+    ), f'Combined peak members must have finite numeric positions at {path}'
+    assert all(isinstance(phase, str) for phase in phases), (
+        f'Combined peak members must identify their phases at {path}'
+    )
+    # Overlapping reflections with equal support can arrive in either order.
+    return [
+        {'phase_id': phase, 'position': position}
+        for phase, position in sorted(zip(phases, positions, strict=True))
+    ]
+
+
+def compare(expected, received, path='report'):
+    if isinstance(expected, dict):
+        assert isinstance(received, dict) and expected.keys() == received.keys(), (
+            f'Each provider must return the same complete structured report at {path}'
+        )
+        member_fields = {'positions', 'phase_ids'}
+        fields = list(expected)
+        if expected.get('combined') is True and member_fields <= expected.keys():
+            compare(peak_members(expected, path), peak_members(received, path), f'{path}.members')
+            fields = [field for field in fields if field not in member_fields]
+        for field in fields:
+            compare(expected[field], received[field], f'{path}.{field}')
+    elif isinstance(expected, list):
+        assert isinstance(received, list) and len(expected) == len(received), (
+            f'A provider must preserve the order and number of report rows at {path}'
+        )
+        for index, (left, right) in enumerate(zip(expected, received, strict=True)):
+            compare(left, right, f'{path}[{index}]')
+    elif type(expected) in {float, int}:
+        assert (
+            type(received) in {float, int}
+            and math.isfinite(expected)
+            and math.isfinite(received)
+            and abs(expected - received) <= 1e-10 + 1e-8 * max(abs(expected), abs(received))
+        ), (
+            f'Provider results must agree within the parity bound in canonical units at {path}: '
+            f'{expected!r} versus {received!r}'
+        )
+    else:
+        assert type(expected) is type(received) and expected == received, (
+            f'Provider results must preserve each unit, status, reason and identity at {path}'
+        )
+
+
+def fixture_digest(project):
+    inventory = {}
+    for file in project.rglob('*'):
+        relative = file.relative_to(project).as_posix()
+        if file.is_file() and relative not in FIT_OUTPUTS:
+            inventory[relative] = hashlib.sha256(file.read_bytes()).hexdigest()
+    encoded = json.dumps(inventory, separators=(',', ':'), sort_keys=True).encode()
+    return hashlib.sha256(encoded).hexdigest()
+
+
+def test_capture_binding_ignores_fit_output_but_binds_analysis_inputs(tmp_path):
+    analysis = tmp_path / 'analysis'
+    analysis.mkdir()
+    recipe = analysis / 'analysis.edi'
+    recipe.write_text('_fitting_mode.type joint\n', encoding='utf-8')
+    original = fixture_digest(tmp_path)
+    for name in ('results.csv', 'results_experiments.csv'):
+        (analysis / name).write_text('dataset,chi_square\nfit,7.2\n', encoding='utf-8')
+    assert fixture_digest(tmp_path) == original, (
+        'Generated fit CSVs must leave the capture input digest unchanged'
+    )
+    recipe.write_text('_fitting_mode.type single\n', encoding='utf-8')
+    assert fixture_digest(tmp_path) != original, (
+        'The capture digest must still bind changes to the analysis input'
+    )
+
+
+def assert_canonical_call(call, case, digest):
+    assert set(call) == INPUT_FIELDS and call['case'] == case, (
+        'The capture must retain all canonical inputs for the recorded project'
+    )
+    assert call['fixture_digest'] == digest, (
+        'All captured requests must be bound to the exact project files under test'
+    )
+    assert call['scope'] is None and not call['givens'] and not call['anchors'], (
+        'The provider matrix must use the approved default start and the complete case'
+    )
+    assert type(call['sequence_version']) is int and call['sequence_version'] > 0, (
+        'The captured canonical inputs must carry the standard sequence version'
+    )
+
+
+def assert_capture_exchange(record):
+    revision = record.get('edi_revision')
+    assert isinstance(revision, str) and re.fullmatch(r'[0-9a-f]{40}', revision), (
+        'The capture must retain the running app revision'
+    )
+    sdk = json.loads(CAPTURE_MANIFEST.read_text(encoding='utf-8'))['chatgpt']['crysta_revision']
+    assert re.fullmatch(r'[0-9a-f]{40}', sdk) and record.get('crysta_revision') == sdk, (
+        'The capture must identify the crysta source used by the recorded build'
+    )
+    assert record.get('sdk_source_kind') in {'manifest', 'local_without_manifest'}, (
+        'The capture must record how the SDK source was identified'
+    )
+    pin = runtime_pin()
+    assert record.get('runtime_pin') == pin and record.get('runtime') == {
+        'version': pin.replace('codex ', 'codex-app-server ', 1),
+        'sha256': CAPTURE_RUNTIME_SHA256,
+    }, 'The capture must retain the verified VM Codex executable and version'
+    instructions = (ROOT / 'data/assistant/instructions.md').read_bytes()
+    assert record.get('instruction_digest') == hashlib.sha256(instructions).hexdigest(), (
+        'The capture must bind the canonical instruction bytes'
+    )
+    rendered = instructions.replace(b'{{build_commit}}', revision.encode())
+    assert record.get('instructions_sha256') == hashlib.sha256(rendered).hexdigest(), (
+        'The capture must bind the instructions rendered for the recorded app revision'
+    )
+    prompt = record.get('submitted_prompt')
+    assert isinstance(prompt, str) and prompt.strip(), (
+        'The capture must retain the submitted prompt'
+    )
+    terminal = record.get('assistant_terminal')
+    assert (
+        isinstance(terminal, dict)
+        and terminal.get('status') == 'completed'
+        and terminal.get('native_settlement') == 'settled'
+        and terminal.get('message_status') == 'completed'
+        and isinstance(terminal.get('text'), str)
+        and terminal['text'].strip()
+    ), 'The capture must retain the completed assistant message and native terminal'
+
+
+def load_chatgpt_recording(case):
+    source = CASES / case / 'project'
+    path = CAPTURES / case / 'chatgpt.json'
+    assert path.is_file(), f'{case} requires its VM-recorded ChatGPT capture'
+    record = json.loads(path.read_text(encoding='utf-8'))
+    assert record.get('schema') == 'edi.assistant-matrix-recording/1', (
+        'The prep capture must use the normalized matrix recording format'
+    )
+    assert (record.get('provider'), record.get('case')) == ('chatgpt', case), (
+        'Each capture must name the provider and project that produced it'
+    )
+    assert (record.get('model'), record.get('effort')) == ('gpt-6.2-sol', 'medium'), (
+        'The VM recording must use GPT-6.2 Sol at medium effort'
+    )
+    assert_capture_exchange(record)
+    calls = [
+        call for call in record['tool_calls'] if call['tool'] in {'run_fit_sequence', 'run_fit'}
+    ]
+    assert [call['tool'] for call in calls] == ['run_fit_sequence'], (
+        'Each conversation must run one standard sequence without separate per-stage fits'
+    )
+    (call,) = calls
+    arguments = call['arguments']
+    assert arguments.keys() <= {'scope', 'givens'}, (
+        'The captured standard fit must use the canonical tool argument fields'
+    )
+    assert_canonical_call(
+        {
+            'case': record['case'],
+            'fixture_digest': record.get('fixture_digest'),
+            'scope': arguments.get('scope'),
+            'givens': arguments.get('givens'),
+            'anchors': (arguments.get('givens') or {}).get('anchors'),
+            'sequence_version': record.get('sequence_version'),
+        },
+        case,
+        fixture_digest(source),
+    )
+    report = record['report']
+    compare(call['reply']['report'], report)
+    assert report['stages'] and report['parameters'], (
+        'Each capture must include actual stages and fitted parameters'
+    )
+    table = call['reply'].get('report_table')
+    assert isinstance(table, str) and table.strip(), (
+        'The capture must retain the complete native report table for the panel replay'
+    )
+    return record, arguments, table
+
+
+def test_capture_manifest_accounts_for_every_prep_case_and_provider():
+    manifest = json.loads(CAPTURE_MANIFEST.read_text(encoding='utf-8'))
+    chatgpt = manifest['chatgpt']
+    assert re.fullmatch(r'[0-9a-f]{40}', chatgpt.get('crysta_revision', '')), (
+        'The manifest must record the crysta source used by the recorded build'
+    )
+    assert {key: value for key, value in chatgpt.items() if key != 'crysta_revision'} == {
+        'model': 'gpt-6.2-sol',
+        'effort': 'medium',
+        'capture_site': 'task VM',
+    }, 'The manifest must record the approved ChatGPT model, effort and capture site'
+    assert len(manifest['cases']) == 7 and set(manifest['cases']) == set(FAMILIES), (
+        'The manifest must cover all seven prep cases'
+    )
+    for case, providers in manifest['cases'].items():
+        assert providers == {
+            'chatgpt': 'required',
+            'claude': 'not yet captured',
+            'copilot': 'not yet captured',
+        }, f'{case} must explicitly account for each provider and its current capture status'
+
+
+@pytest.mark.parametrize('provider', ['Claude', 'GitHub Copilot'])
+def test_adr_records_provider_as_not_yet_captured(provider):
+    adr = ADR.read_text(encoding='utf-8')
+    assert adr.partition('\n')[0] == ADR_TITLE, (
+        f'The provider capture status must be checked in {ADR_TITLE.removeprefix("# ")}'
+    )
+    comparison = adr.partition('### 5. Comparison across providers')[2].partition('\n### ')[0]
+    comparison = comparison.replace('*', '').replace('`', '')
+    display = 'Claude' if provider == 'Claude' else r'(?:GitHub )?Copilot'
+    table_row = rf'^\s*\|\s*{display}\s*\|\s*not yet captured\b'
+    prose = (
+        rf'\b(?:Claude and )?{display}(?: and (?:GitHub )?Copilot)?(?: recordings)?'
+        r'\s*(?:are|is|:|—)\s*not yet captured\b'
+    )
+    assert re.search(rf'{table_row}|{prose}', comparison, re.IGNORECASE | re.MULTILINE), (
+        f'ADR-0124 must record {provider} as not yet captured in the provider comparison'
+    )
+
+
+@pytest.fixture(scope='module')
+def captured_engine_fits(tmp_path_factory):
+    import edi  # noqa: PLC0415 - The provenance checks run without the native engine.
+
+    results = {}
+    for case in FAMILIES:
+        record, _, table = load_chatgpt_recording(case)
+        target = tmp_path_factory.mktemp(case) / 'project'
+        shutil.copytree(CASES / case / 'project', target)
+        observed = edi.Project.load(target).fit_sequence()
+        results[case] = record['report'], table, observed.pop('table'), observed
+    return results
+
+
+@pytest.mark.parametrize('case', tuple(FAMILIES))
+def test_chatgpt_recording_matches_inputs_and_engine_report(case, captured_engine_fits):
+    expected, _, _, observed = captured_engine_fits[case]
+    assert observed['stages'] and observed['parameters'], (
+        'The fresh engine witness must execute and return a scientific fit for this case'
+    )
+    compare(expected, observed)
+
+
+@pytest.mark.parametrize('case', tuple(FAMILIES))
+def test_chatgpt_recording_matches_engine_table(case, captured_engine_fits):
+    _, captured, observed, _ = captured_engine_fits[case]
+    assert observed == captured, 'The captured table must match the fresh engine table'
+
+
+@pytest.mark.parametrize(
+    ('field', 'value', 'requirement'),
+    [
+        ('edi_revision', '', 'running app revision'),
+        ('crysta_revision', '0' * 40, 'crysta source used by the recorded build'),
+        ('sdk_source_kind', '', 'how the SDK source was identified'),
+        ('runtime_pin', 'codex 0.162.1', 'verified VM Codex executable and version'),
+        ('runtime.sha256', '0' * 64, 'verified VM Codex executable and version'),
+        ('instruction_digest', '0' * 64, 'canonical instruction bytes'),
+        ('instructions_sha256', '0' * 64, 'instructions rendered for the recorded app revision'),
+        ('submitted_prompt', '', 'submitted prompt'),
+        ('assistant_terminal.status', 'interrupted', 'completed assistant message'),
+        ('assistant_terminal.native_settlement', 'pending', 'completed assistant message'),
+        ('assistant_terminal.message_status', 'in_progress', 'completed assistant message'),
+        ('assistant_terminal.text', '', 'completed assistant message'),
+    ],
+    ids=[
+        'app-revision',
+        'crysta-revision',
+        'sdk-source',
+        'runtime-pin',
+        'runtime-hash',
+        'canonical-hash',
+        'rendered-hash',
+        'prompt',
+        'turn-status',
+        'settlement',
+        'message-status',
+        'terminal-text',
+    ],
+)
+def test_capture_exchange_refuses_missing_or_changed_evidence(field, value, requirement):
+    record, _, _ = load_chatgpt_recording('pd-neut-cwl_lbco-hrpt')
+    key, _, nested = field.partition('.')
+    if nested:
+        record[key][nested] = value
+    else:
+        record[key] = value
+    with pytest.raises(AssertionError, match=requirement):
+        assert_capture_exchange(record)
+
+
+@pytest.mark.parametrize('wrong', [2.4, '2.0', float('nan')], ids=['value', 'unit-type', 'nan'])
+def test_report_comparison_refuses_a_bad_numeric_result(wrong):
+    with pytest.raises(AssertionError, match='parity bound'):
+        compare(
+            {'parameter': {'value': 2.0, 'unit': 'angstrom'}},
+            {'parameter': {'value': wrong, 'unit': 'angstrom'}},
+        )
+
+
+def test_capture_binding_refuses_a_common_wrong_scope():
+    case = 'pd-neut-cwl_lbco-hrpt'
+    digest = fixture_digest(CASES / case / 'project')
+    wrong = {
+        'case': case,
+        'fixture_digest': digest,
+        'scope': {'experiments': ['other']},
+        'givens': None,
+        'anchors': [],
+        'sequence_version': 1,
+    }
+    with pytest.raises(AssertionError, match='default start'):
+        assert_canonical_call(wrong, case, digest)
