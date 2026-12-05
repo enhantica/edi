@@ -6,7 +6,8 @@
   cache and its Preferences row, web addresses in From web, scans published as one entry of files, the new
   `_data_source` tags with the meaning table's refusals, linked collection scans (`prepare_scan`,
   `scan_runtime_config`, the template checked by source), web-address links of one file and the storage row in the
-  load popup are in place; the app's linked scans, web-address scans, NeXus reading and `.h5` saving follow
+  load popup are in place, and the app reads a linked collection scan from the cache at open or downloads it with
+  Download or a fit; web-address scans, linking a scan when it is loaded, NeXus reading and `.h5` saving follow
 - **Priority:** High
 - **Forward constraint (binding on new features):** data a project reads from the web is linked by one source and one
   content identity on `_data_source`, and no byte of it reaches a reader, a fit or a save before it passes its check

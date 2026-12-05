@@ -2989,6 +2989,17 @@ bool Session::replaceProject(ProjectViewModel* project, const QStringList& warni
                 examples->fetchBytes(id, done);
             });
         });
+        // A linked scan's files come from the same collections (ADR-0130).
+        project_->setScanFilesFetcher([examples = QPointer<CollectionExamples>(collection_examples_)](
+                                          const QString& id,
+                                          const std::function<void(std::shared_ptr<const ScanFiles>, const QString&)>& done) {
+            if (examples.isNull()) return done({}, tr("The data collections are not available"));
+            examples->whenRead(id, [examples, id, done] {
+                if (examples.isNull()) return done({}, tr("The data collections are not available"));
+                if (!examples->knows(id)) return done({}, tr("No data collection holds %1").arg(id));
+                examples->fetchFiles(id, done);
+            });
+        });
         connect(project_, &ProjectViewModel::projectEdited, this, [this] {
             auto* source=qobject_cast<ProjectViewModel*>(sender());
             if(source!=project_ || assistantSaveNotified(source))return;

@@ -19,6 +19,7 @@
 #include <QtQml/qqmllist.h>
 #include <QtQml/qqmlregistration.h>
 #include "collection_origin.hpp"
+#include "scan_files.hpp"
 #include "data_load_values.hpp"
 #include "magnetic_values.hpp"
 #include "edi/io.hpp"
@@ -833,6 +834,10 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     using CollectionFetcher =
         std::function<void(const QString& id, std::function<void(const QByteArray&, const QString&)> done)>;
     void setCollectionFetcher(CollectionFetcher fetcher) { collection_fetcher_ = std::move(fetcher); }
+    /// The files of a linked scan's collection entry (ADR-0130), downloaded through the collections the app reads.
+    using ScanFilesFetcher = std::function<void(
+        const QString& id, std::function<void(std::shared_ptr<const ScanFiles>, const QString&)> done)>;
+    void setScanFilesFetcher(ScanFilesFetcher fetcher) { scan_files_fetcher_ = std::move(fetcher); }
     /// Measured data into a new experiment, made only once the file has been read: the type is the pending one
     /// above unless a token is given; an impossible type or an unreadable file leaves the project untouched. One
     /// Undo entry.
@@ -1886,6 +1891,16 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     bool releasing_ = false;
     bool release_owed_ = false;
     CollectionFetcher collection_fetcher_;
+    ScanFilesFetcher scan_files_fetcher_;
+    // A linked scan whose files are not in the data cache yet (ADR-0130).
+    bool linkedScanPending() const;
+    // Prepare a linked scan from the data cache with no network: nullopt when its files must be downloaded, else
+    // empty (prepared, or nothing to prepare) or why it was refused.
+    std::optional<QString> prepareLinkedScanFromCache();
+    // Prepare it, downloading its files when the cache does not hold them; `done` gets empty or why not.
+    void prepareLinkedScan(std::function<void(const QString&)> done);
+    // The scan lists its datasets from the prepared folder, and the template shows the data it took.
+    void publishPreparedScan();
     quint64 collection_fetch_ = 0;  // the collection data fetch under way: only it fills or answers
     bool collection_fetching_ = false;
     // What a request waits for: each experiment without data that names a collection entry, by the experiment itself,
