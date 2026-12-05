@@ -3199,12 +3199,12 @@ NB_MODULE(_edi, m) {
         const std::string item = name;
         sample_broadening.def_prop_rw(
             name, [member](const edi::SampleBroadening& self) { return (self.*member).value(); },
-            [member, item](edi::SampleBroadening& self, std::string value) {
+            [item](edi::SampleBroadening& self, std::string value) {
                 if (!edi::sample_broadening_tokens(item)->contains(value)) {
                     throw std::invalid_argument("_sample_broadening." + item + " '" + value +
                                                 "' is not one of its tokens");
                 }
-                self.*member = std::move(value);
+                edi::set_sample_broadening_token(self, item, value);
             });
     }
     for (const auto& [name, member] :

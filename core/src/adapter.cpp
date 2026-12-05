@@ -8773,28 +8773,8 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
         {"size_model", &SampleBroadening::size_model},   {"strain_model", &SampleBroadening::strain_model},
         {"shape", &SampleBroadening::shape},             {"shape_axis", &SampleBroadening::shape_axis},
         {"ellipsoidal_form", &SampleBroadening::ellipsoidal_form}, {"axial_form", &SampleBroadening::axial_form}};
-    // A kind's isotropic terms are its Isotropic model (crysta ADR-0144): another model is chosen only once they are
-    // 0 and fixed, so no term is dropped unseen.
-    if ((item == "size_model" || item == "strain_model") && token != "isotropic") {
-        const bool size = item == "size_model";
-        const std::array<const Parameter*, 2> terms =
-            size ? std::array<const Parameter*, 2>{&next.broad_gauss_size, &next.broad_lorentz_size}
-                 : std::array<const Parameter*, 2>{&next.broad_gauss_strain, &next.broad_lorentz_strain};
-        if (std::any_of(terms.begin(), terms.end(),
-                        [](const Parameter* term) { return term->value.get() != 0. || term->free.get(); })) {
-            const std::string kind = size ? "size" : "strain";
-            throw std::invalid_argument("structure '" + structure.name + "' has isotropic " + kind +
-                                        " broadening; set its terms to 0 and fixed before choosing another " + kind +
-                                        " model");
-        }
-    }
-    // A new shape starts from unequal lengths, so each length the class allows shows its own effect.
-    const bool new_shape = item == "size_model" && token == "shape" && (!held || held->size_model.value() != "shape");
-    if (new_shape) {
-        next.length_1.value = 50.;
-        next.length_2.value = 80.;
-        next.length_3.value = 120.;
-    }
+    const bool new_shape = item == "size_model" && token == "shape" && next.size_model.value() != "shape";
+    set_sample_broadening_token(next, item, token);
     // Throws before any change when the structure's class does not offer the choice.
     const auto [size_labels, strain_labels] = broadening_labels_of(structure, next);
     std::shared_ptr<SampleBroadening> row = held;
@@ -8817,6 +8797,33 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
 
 std::array<int, 2> crystallite_shape_fields(const Structure& structure, const std::string& shape) {
     return crysta::shape_field_counts(to_crysta_structure(structure), shape);
+}
+
+void set_sample_broadening_token(SampleBroadening& row, const std::string& item, const std::string& token) {
+    if ((item == "size_model" || item == "strain_model") && token != "isotropic") {
+        const bool size = item == "size_model";
+        const std::array<const Parameter*, 2> terms =
+            size ? std::array<const Parameter*, 2>{&row.broad_gauss_size, &row.broad_lorentz_size}
+                 : std::array<const Parameter*, 2>{&row.broad_gauss_strain, &row.broad_lorentz_strain};
+        if (std::any_of(terms.begin(), terms.end(),
+                        [](const Parameter* term) { return term->value.get() != 0. || term->free.get(); })) {
+            const std::string kind = size ? "size" : "strain";
+            throw std::invalid_argument("structure '" + row.structure_id.value() + "' has isotropic " + kind +
+                                        " broadening; set its terms to 0 and fixed before choosing another " + kind +
+                                        " model");
+        }
+    }
+    const std::map<std::string, detail::WrittenText SampleBroadening::*> fields{
+        {"size_model", &SampleBroadening::size_model},   {"strain_model", &SampleBroadening::strain_model},
+        {"shape", &SampleBroadening::shape},             {"shape_axis", &SampleBroadening::shape_axis},
+        {"ellipsoidal_form", &SampleBroadening::ellipsoidal_form}, {"axial_form", &SampleBroadening::axial_form}};
+    // A new shape starts from unequal lengths, so each length the class keeps shows its own effect.
+    if (item == "size_model" && token == "shape" && row.size_model.value() != "shape") {
+        row.length_1.value = 50.;
+        row.length_2.value = 80.;
+        row.length_3.value = 120.;
+    }
+    row.*fields.at(item) = token;
 }
 
 void settle_isotropic_models(ExperimentBase& experiment) {

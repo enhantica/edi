@@ -292,6 +292,10 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
 // `mu` becomes the same isotropic terms with its fit freedom (crysta::isotropic_strain_terms), refusing a freedom the
 // two terms cannot repeat. Throws std::invalid_argument naming the structure.
 void settle_isotropic_models(ExperimentBase& experiment);
+// Set one token of `row` (`item` as select_sample_broadening's) by the model rules: leaving a kind's Isotropic model is
+// refused while its terms are not 0 and fixed, so no term is dropped unseen, and a new shape starts from unequal lengths.
+// The token itself is not checked.
+void set_sample_broadening_token(SampleBroadening& row, const std::string& item, const std::string& token);
 // The lengths and orientation angles a crystallite shape has in the structure's Laue class, {lengths, angles}: one
 // length is length_1, two are length_1 and length_3 (crysta::shape_field_counts). Throws std::invalid_argument for a
 // shape the class does not offer.
