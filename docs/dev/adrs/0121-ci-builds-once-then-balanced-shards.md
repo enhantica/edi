@@ -78,10 +78,13 @@ unequal time, since a few files hold most of the run time.
   `Report` summarizes the whole run. The platform comparison uses hosted job start and end times
   from a qualifying run at this graph.
 
-Set timeouts for jobs and their long-running steps. The limits use twice the longest observed elapsed time, rounded up to a minute.
-The macOS static and system jobs reach the hosted runner ceiling under that calculation. The
-macOS system step expires first to leave time to upload diagnostics. A missing or unrepresentative
-sample keeps the existing limit until a comparable run is recorded.
+Give every job that runs on a runner a timeout. For a job with comparable durations on three
+successful dev or main runs, use about twice the median, rounded up to a minute. Allow enough
+room for a known slower success and for runner setup. Keep existing limits where a comparable
+sample is missing. For a new limit with sparse history, use the successful samples available
+or use the job's workload until the next successful runs provide timings.
+The macOS static and system limits stay below the hosted runner ceiling. The macOS system
+step expires first to leave time to upload diagnostics.
 The WebAssembly parallel-engine step has a fixed 20-minute limit.
 
 The static shards provide the regular analysis result. Task pull requests use the changed-file selection in ADR-0093.

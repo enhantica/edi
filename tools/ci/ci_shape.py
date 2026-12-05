@@ -181,6 +181,28 @@ def app_replay_problems(jobs: dict) -> list[str]:
     return found
 
 
+def runner_timeouts(filename: str, workflow: dict) -> list[str]:
+    """Every runner job has a positive timeout within the hosted runner limit."""
+    found = []
+    for key, job in workflow.get('jobs', {}).items():
+        if 'runs-on' not in job:
+            continue
+        timeout = job.get('timeout-minutes')
+        limits = [timeout]
+        if (filename, key) == ('crysta-sdk.yml', 'build') and isinstance(timeout, str):
+            # The SDK build chooses a constant by platform, with a final default.
+            matrix = r"\$\{\{ (?:matrix\.platform == '[a-z0-9-]+' && \d+ \|\| )+\d+ }}"
+            if re.fullmatch(matrix, timeout):
+                limits = [
+                    int(limit) for limit in re.findall(r'(?:&& |\|\| )(\d+)(?= |})', timeout)
+                ]
+        if not limits or any(type(limit) is not int or not 0 < limit < 360 for limit in limits):
+            found.append(
+                f'{filename}: {key} needs an explicit timeout below the hosted runner limit'
+            )
+    return found
+
+
 def problems(workflow: dict, table: dict) -> list[str]:  # noqa: PLR0915
     """Every way ci.yml departs from the shape the table asks for."""
     jobs = workflow.get('jobs') or {}
@@ -361,6 +383,7 @@ def main(argv: list[str]) -> int:
     for publisher in sorted(workflow_paths):
         workflow = yaml.safe_load(publisher.read_text(encoding='utf-8')) or {}
         found += publication_problems(publisher.name, workflow)
+        found += runner_timeouts(publisher.name, workflow)
     crysta = ROOT / '.github/workflows/crysta.yml'
     found += crysta_full_shape(yaml.safe_load(crysta.read_text(encoding='utf-8')), table)
     tasks = tomllib.loads((ROOT / 'pixi.toml').read_text(encoding='utf-8'))['tasks']

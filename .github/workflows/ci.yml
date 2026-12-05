@@ -1509,6 +1509,7 @@ jobs:
   # run with the same shards, all passed. The first night with no such run records "no baseline" and judges nothing.
   # Advisory: a slow night is reported, never blocking.
   system-time:
+    timeout-minutes: 10
     name: system time
     if: ${{ !cancelled() && github.event_name == 'schedule' && needs.system.result == 'success' && needs.system-macos.result == 'success' }}
     needs: [changes, system, system-macos]
@@ -1543,6 +1544,7 @@ jobs:
 
   # At night, the three parts' durations become the recorded times the next runs split by.
   system-durations:
+    timeout-minutes: 10
     name: system durations · ${{ matrix.platform }}
     if: github.event_name == 'schedule'
     needs: [system, system-macos]
@@ -1645,6 +1647,7 @@ jobs:
 
 
   cli-native:
+    timeout-minutes: 3
     name: cli-native · ${{ matrix.platform }}
     if: github.event_name == 'workflow_dispatch'
     needs: changes
