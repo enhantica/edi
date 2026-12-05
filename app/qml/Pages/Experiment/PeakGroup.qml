@@ -57,4 +57,65 @@ Column {
         prefix: "peak"
         sharedColumns: group.gridColumns
     }
+
+    // Sample broadening (crysta ADR-0144): the phase, when several are linked, then its size and strain models, the
+    // crystallite shape when the size model is one, the fields its models read with its isotropic size and strain
+    // terms, then the models' coefficients by basis label.
+    EaElements.GroupRow {
+        spacing: AppSizes.inputSpacing
+        visible: group.experiment !== null && group.experiment.broadeningPhase !== ""
+        SelectorField {
+            objectName: "sample_broadening.structure_id"
+            uid: "sample_broadening.structure_id"
+            visible: group.experiment !== null && group.experiment.broadeningPhaseOptions.count > 1
+            options: group.experiment ? group.experiment.broadeningPhaseOptions : null
+            token: group.experiment ? group.experiment.broadeningPhase : ""
+            onSelected: token => group.experiment.broadeningPhase = token
+        }
+        SelectorField {
+            objectName: "sample_broadening.size_model"
+            uid: "sample_broadening.size_model"
+            options: group.experiment ? group.experiment.sizeModelOptions : null
+            token: group.experiment ? group.experiment.sizeModel : ""
+            onSelected: token => group.experiment.sizeModel = token
+        }
+        SelectorField {
+            objectName: "sample_broadening.strain_model"
+            uid: "sample_broadening.strain_model"
+            options: group.experiment ? group.experiment.strainModelOptions : null
+            token: group.experiment ? group.experiment.strainModel : ""
+            onSelected: token => group.experiment.strainModel = token
+        }
+        SelectorField {
+            objectName: "sample_broadening.shape"
+            uid: "sample_broadening.shape"
+            visible: group.experiment !== null && group.experiment.sizeModel === "shape"
+            options: group.experiment ? group.experiment.crystalliteShapeOptions : null
+            token: group.experiment ? group.experiment.crystalliteShape : ""
+            onSelected: token => group.experiment.crystalliteShape = token
+        }
+    }
+
+    ParameterGrid {
+        visible: fieldCount > 0
+        fields: group.experiment ? group.experiment.broadeningFields : null
+        prefix: "sample_broadening"
+        sharedColumns: group.gridColumns
+    }
+
+    ParameterGrid {
+        visible: fieldCount > 0
+        fields: group.experiment ? group.experiment.sizeCoefficients : null
+        prefix: "size_coefficient"
+        namesAsLabels: true
+        sharedColumns: group.gridColumns
+    }
+
+    ParameterGrid {
+        visible: fieldCount > 0
+        fields: group.experiment ? group.experiment.strainCoefficients : null
+        prefix: "strain_coefficient"
+        namesAsLabels: true
+        sharedColumns: group.gridColumns
+    }
 }

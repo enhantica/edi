@@ -147,6 +147,10 @@ ExperimentViewModel::ExperimentViewModel(const SavedFile& saved, edi::Project& p
       dimensionality_options_(new OptionListModel(this)),
       polarisation_options_(new OptionListModel(this)),
       peak_type_options_(new OptionListModel(this)),
+      broadening_phase_options_(new OptionListModel(this)),
+      size_model_options_(new OptionListModel(this)),
+      strain_model_options_(new OptionListModel(this)),
+      crystallite_shape_options_(new OptionListModel(this)),
       absorption_type_options_(new OptionListModel(this)),
       facility_options_(new OptionListModel(this)),
       instrument_options_(new OptionListModel(this)),
@@ -251,7 +255,92 @@ ExperimentViewModel::ExperimentViewModel(const SavedFile& saved, edi::Project& p
             },
             registry, this);
     }
+    size_model_options_->setItemOptions("sample_broadening.size_model", option_tokens("sample_broadening.size_model"),
+                                        "none");
+    strain_model_options_->setItemOptions("sample_broadening.strain_model",
+                                          option_tokens("sample_broadening.strain_model"), "none");
+    crystallite_shape_options_->setItemOptions("sample_broadening.shape", option_tokens("sample_broadening.shape"),
+                                               "ellipsoid");
+    // The shown phase's fields as the category lists them (crysta ADR-0144: those its models read, then the
+    // isotropic terms), and its size and strain coefficients each named by its basis label.
+    broadening_fields_ = new ParameterListModel(
+        [this] {
+            std::vector<edi::CategoryField> fields;
+            const edi::SampleBroadening* row = broadening_row();
+            if (row == nullptr) return fields;
+            const auto* begin = reinterpret_cast<const char*>(row);
+            for (const edi::CategoryField& field : category("sample_broadening").fields) {
+                const auto* at = reinterpret_cast<const char*>(field.parameter);
+                if (at >= begin && at < begin + sizeof(edi::SampleBroadening)) fields.push_back(field);
+            }
+            return fields;
+        },
+        registry, this);
+    const auto coefficients = [this](auto member) {
+        return [this, member] {
+            std::vector<edi::CategoryField> fields;
+            for (const auto& row : experiment_.*member) {
+                if (QString::fromStdString(row->structure_id.value()) == broadening_phase_) {
+                    fields.push_back({row->label.value(), &row->value, true});
+                }
+            }
+            return fields;
+        };
+    };
+    size_coefficients_ = new ParameterListModel(coefficients(&edi::ExperimentBase::size_coefficients), registry, this);
+    strain_coefficients_ =
+        new ParameterListModel(coefficients(&edi::ExperimentBase::strain_coefficients), registry, this);
     sync();
+}
+
+edi::SampleBroadening* ExperimentViewModel::broadening_row() const {
+    for (const auto& row : experiment_.sample_broadening) {
+        if (QString::fromStdString(row->structure_id.value()) == broadening_phase_) return row.get();
+    }
+    return nullptr;
+}
+
+void ExperimentViewModel::setBroadeningPhase(const QString& structure) {
+    if (structure == broadening_phase_) return;
+    broadening_phase_ = structure;
+    syncBroadening();
+    emit broadeningChanged();
+}
+
+void ExperimentViewModel::selectBroadening(const char* item, const QString& token) {
+    edi::Structure* structure = nullptr;
+    for (const auto& candidate : project_.structures) {
+        if (QString::fromStdString(candidate->name) == broadening_phase_) structure = candidate.get();
+    }
+    if (structure == nullptr) return;
+    const std::string chosen = token.toStdString();
+    const std::string name(item);
+    edi::ExperimentBase& experiment = experiment_;
+    const QPointer<ExperimentViewModel> self(this);
+    const edi::Edit edit = name == "size_model"     ? edi::Edit::size_model(experiment, *structure, chosen)
+                           : name == "strain_model" ? edi::Edit::strain_model(experiment, *structure, chosen)
+                                                    : edi::Edit::crystallite_shape(experiment, *structure, chosen);
+    const QString refusal = editor_.apply(edit, true);
+    if (self) setLastError(refusal);
+}
+
+// The phase list follows the links (the first linked structure until another is chosen), then the shown
+// phase's models and fields.
+void ExperimentViewModel::syncBroadening() {
+    if (broadening_fields_ == nullptr) return;
+    std::vector<std::string> phases;
+    for (const auto& row : experiment_.sample_broadening) phases.push_back(row->structure_id.value());
+    broadening_phase_options_->setOptions(phases, phases.empty() ? std::string() : phases.front());
+    if (std::find(phases.begin(), phases.end(), broadening_phase_.toStdString()) == phases.end()) {
+        broadening_phase_ = phases.empty() ? QString() : QString::fromStdString(phases.front());
+    }
+    const edi::SampleBroadening* row = broadening_row();
+    size_model_ = row ? QString::fromStdString(row->size_model.value()) : QStringLiteral("none");
+    strain_model_ = row ? QString::fromStdString(row->strain_model.value()) : QStringLiteral("none");
+    crystallite_shape_ = row ? QString::fromStdString(row->shape.value()) : QStringLiteral("ellipsoid");
+    broadening_fields_->sync();
+    size_coefficients_->sync();
+    strain_coefficients_->sync();
 }
 
 edi::Category ExperimentViewModel::category(const char* id) const {
@@ -898,6 +987,14 @@ void ExperimentViewModel::sync() {
     peak_asymmetry_->sync();
     for (ParameterListModel* family : peak_families_) {
         family->sync();
+    }
+    {
+        const QString phase = broadening_phase_, size = size_model_, strain = strain_model_, shape = crystallite_shape_;
+        syncBroadening();
+        if (phase != broadening_phase_ || size != size_model_ || strain != strain_model_ ||
+            shape != crystallite_shape_) {
+            emit broadeningChanged();
+        }
     }
     absorption_->sync();
     extinction_->sync();

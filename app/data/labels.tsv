@@ -797,6 +797,22 @@ sample_broadening.broad_gauss_size	Size G		shapes
 sample_broadening.broad_gauss_strain	Strain G		shapes
 sample_broadening.broad_lorentz_size	Size L		shapes
 sample_broadening.broad_lorentz_strain	Strain L		shapes
+sample_broadening.shape	Crystallite shape		
+sample_broadening.shape=cylinder	Cylinder		
+sample_broadening.shape=ellipsoid	Ellipsoid		
+sample_broadening.shape=prism	Prism		
+sample_broadening.size_model	Size		
+sample_broadening.size_model=axial	Platelet/needle axis (FullProf)		
+sample_broadening.size_model=ellipsoidal	Ellipsoidal (GSAS-II)		
+sample_broadening.size_model=harmonic	Spherical harmonics		
+sample_broadening.size_model=none	None		
+sample_broadening.size_model=quadratic	Quadratic form		
+sample_broadening.size_model=shape	Crystallite shape		
+sample_broadening.strain_model	Strain		
+sample_broadening.strain_model=isotropic	Isotropic		
+sample_broadening.strain_model=none	None		
+sample_broadening.strain_model=stephens	Anisotropic (Stephens)		
+sample_broadening.structure_id	Phase		
 save.dataChoice.cancel	Cancel		
 save.dataChoice.linked	Keep linked		
 save.error	The project was not saved		
