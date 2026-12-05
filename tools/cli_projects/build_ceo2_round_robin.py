@@ -189,8 +189,8 @@ def main(argv: list[str]) -> int:
     fitted.peak.broad_gauss_size.free = True
     sample.save_as(str(targets[SAMPLE_ID]))
 
-    # The tutorial's start: the standard to calibrate, the sample fixed at the scale, zero, cell and
-    # background of its fit, its widths the defaults until the instrument file arrives.
+    # The tutorial's start: the standard to calibrate, the sample fixed at the scale, zero, cell
+    # and background of its fit, its widths the defaults until the instrument file arrives.
     start = edi.Project.load(str(targets[SAMPLE_ID]))
     start.analysis.fit()
     case = project(
@@ -205,7 +205,8 @@ def main(argv: list[str]) -> int:
     case.structures['annealed'].cell.length_a.free = True
     case.structures['broadened'].cell.length_a = start.structures['broadened'].cell.length_a.value
     fitted, settled = case.experiments['sample'], start.experiments['sample']
-    fitted.linked_structures['broadened'].scale = settled.linked_structures['broadened'].scale.value
+    scale = settled.linked_structures['broadened'].scale.value
+    fitted.linked_structures['broadened'].scale = scale
     fitted.instrument.calib_twotheta_offset = settled.instrument.calib_twotheta_offset.value
     for term, value in zip(fitted.background_terms, settled.background_terms, strict=True):
         term.coef = value.coef.value

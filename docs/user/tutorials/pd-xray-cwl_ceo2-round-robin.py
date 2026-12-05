@@ -8,8 +8,8 @@
 # are then fitted.
 #
 # The data are the CeO₂ size-strain round robin (D. Balzar et al., J. Appl. Cryst. 37, 911 (2004))
-# measured in Le Mans with the Cu Kα doublet: an annealed powder with narrow lines, the standard,
-# and a nanocrystalline powder whose small crystallites broaden its lines, the sample.
+# measured in Le Mans with the Cu K-alpha doublet: an annealed powder with narrow lines, the
+# standard, and a nanocrystalline powder whose small crystallites broaden its lines, the sample.
 #
 # It builds the catalogue case `pd-xray-cwl_ceo2-round-robin` step by step: the same project the
 # command line fits and the app's Examples open.
@@ -19,6 +19,7 @@
 
 # %%
 import math
+from pathlib import Path
 
 import easydiffraction as edi
 
@@ -48,8 +49,8 @@ broadened = project.structures['broadened']
 # ## Define the experiments
 #
 # Load both experiments from EasyDiffraction's collection, each with its measured pattern: the
-# standard and the sample. Both describe the same diffractometer: the Cu Kα1 and Kα2 wavelengths,
-# the graphite monochromator, the TCH pseudo-Voigt profile and a Chebyshev background.
+# standard and the sample. Both describe the same diffractometer: the Cu K-alpha 1 and 2
+# wavelengths, the graphite monochromator, the TCH pseudo-Voigt profile and a Chebyshev background.
 
 # %%
 path = edi.download_data('pd-xray-cwl_ceo2-round-robin-standard', destination='data')
@@ -106,7 +107,7 @@ project.display.pattern('standard')
 
 # %%
 standard.save_instrument_file('lemans.irf')
-print(open('lemans.irf', encoding='utf-8').read())
+print(Path('lemans.irf').read_text(encoding='utf-8'))
 
 # %% [markdown]
 # ## Load the instrument file for the sample
