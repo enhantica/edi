@@ -132,10 +132,6 @@ EaElements.TextInput {
             }
             mouse.accepted = false;
         }
-        onDoubleClicked: mouse => {
-            if (control.clickOpensMenu)
-                control.openContextMenu(menuArea);
-        }
         onPressAndHold: mouse => {
             if (mouse.source === Qt.MouseEventNotSynthesized) {
                 control.openContextMenu(menuArea);
