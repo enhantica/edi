@@ -4,6 +4,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 
+import EasyApplication.Gui.Style as EaStyle
 import EasyApplication.Gui.Elements as EaElements
 import EasyApplication.Gui.Components as EaComponents
 
@@ -148,12 +149,18 @@ Column {
                 ToolTip.text: row.irrepRow ? qsTr("The root of the sum of the squared amplitudes of this irrep's modes") : qsTr("ISODISTORT's As%1: editing it moves the structure through the mode").arg(group.units !== "" ? qsTr(", in %1").arg(group.units) : "")
                 onCommitted: number => group.report(group.modes.setAmplitude(row.modeIndex, number))
             }
-            EaElements.CheckBox {
+            // The Parameters table's Free box, in the free value's green.
+            EaComponents.ListViewCheckBox {
                 objectName: `distortionMode.${group.modeType}.free.${row.index}`
+                horizontalAlignment: Text.AlignHCenter
+                color: EaStyle.Colors.green
                 visible: !row.irrepRow
                 checked: row.free
                 enabled: row.refinable
-                onToggled: group.report(group.modes.setFree(row.modeIndex, checked))
+                onToggled: {
+                    group.report(group.modes.setFree(row.modeIndex, checked));
+                    checked = Qt.binding(() => row.free);
+                }
             }
         }
     }
