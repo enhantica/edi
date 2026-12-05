@@ -91,7 +91,7 @@ ninja = "*"
 # which crysta refused, and builds silently used a system Eigen instead.
 eigen = "==3.4.0"
 # NeXus and HDF5 reading in the core (ADR-0130): libhdf5 and the HighFive C++ wrapper. No MPI build.
-hdf5 = { version = "*", build = "nompi_*" }
+hdf5 = { version = "2.2.*", build = "nompi_*" }
 highfive = "*"
 sleef = "*"
 pytest-cov = "*"
@@ -165,6 +165,11 @@ clangxx = "22.*"
 llvm-tools = "22.*"
 # The core and its wheels link against glibc 2.28 although the platform's floor is 2.34 (the app's).
 sysroot_linux-64 = "2.28.*"
+# The crysta SDK's runtime ABI, as the app environment pins it: crysta_sdk.py preflight compares these with the SDK's
+# lock, and a dependency added later (hdf5's gfortran runtime) would otherwise move them.
+libgcc = { version = "==15.2.0", build = "he0feb66_19" }
+libstdcxx = { version = "==15.2.0", build = "h934c35e_19" }
+libgomp = { version = "==15.2.0", build = "he0feb66_19" }
 
 # Same compiler/CRT and OpenMP ABI as the qualified Windows SDK and installer environment.
 [target.win-64.dependencies]
