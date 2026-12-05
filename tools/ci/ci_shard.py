@@ -26,8 +26,6 @@ import json
 import sys
 from pathlib import Path
 
-from core_durations import weights
-
 TABLE = Path(__file__).resolve().parent / 'ci-shards.json'
 APP_TIMINGS = TABLE.with_name('app-durations.json')
 RUNTIME_SOURCE = TABLE.with_name('test-durations.json')
@@ -56,6 +54,10 @@ def static_count(data: dict, platform: str) -> int:
 
 def app_weights(platform: str) -> dict[str, float]:
     """Use hosted phase totals where available and the runtime bank elsewhere."""
+    # Matrix callers only need the shard table.
+    sys.path.insert(0, str(TABLE.parent))
+    from core_durations import weights  # noqa: PLC0415
+
     config = json.loads(RUNTIME_SOURCE.read_text(encoding='utf-8'))
     bank = TABLE.parents[2] / config['bank']
     observed = json.loads(APP_TIMINGS.read_text(encoding='utf-8'))['seconds'][platform]
