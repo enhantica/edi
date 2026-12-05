@@ -60,7 +60,11 @@ TestCase {
     }
     function openExample(id) {
         click("appBar.tab.project");
-        click("sideBar.tab.basic");
+        const main = visibleControl("sideBar.tab.basic");
+        verify(main !== null && main.enabled, "The catalogue's Main sidebar tab is exposed");
+        if (!main.checked)
+            click("sideBar.tab.basic");
+        tryCompare(main, "checked", true, 2000, "The Examples group is reached through the selected Main sidebar tab");
         Ui.expandGroup(test, Probe, appWindow, "group.examples");
         tryVerify(() => visibleControl("examples.list") !== null, 2000, "The unfiltered catalogue is exposed after group expansion");
         const list = visibleControl("examples.list");
