@@ -238,6 +238,7 @@ nav:
       - Guides:
           - user/guides/complete-project-loading.md
           - user/guides/reading-cif-files.md
+          - "Copy or link online data": user/guides/copy-or-link-online-data.md
           - user/guides/sequential-fitting-in-the-app.md
           - user/guides/series-of-joint-fits.md
           - "Shared parameters": user/guides/shared-parameters-and-the-parametric-fit.md

@@ -1,0 +1,52 @@
+data_hrpt
+
+_edi.schema_version 3
+
+_experiment_type.sample_form powder
+_experiment_type.beam_mode "constant wavelength"
+_experiment_type.radiation_probe neutron
+_experiment_type.scattering_type bragg
+_experiment_type.dimensionality 1d
+_experiment_type.polarisation unpolarised
+_instrument.name HRPT
+_instrument.facility PSI
+
+_data_source.file_name pd-neut-cwl_lbco-hrpt-hrpt.xye
+_data_source.url https://raw.githubusercontent.com/enhantica/edi-data/6a93c460e8164a82c6ef02e92f025d9edb68fa1f/data/pd-neut-cwl_lbco-hrpt-hrpt.xye
+_data_source.digest 83c7f3d27d2e254367dd7dc3730261b9a5ebb811baaeed01fde050a7ba99be24
+_data_source.bytes 45384
+
+_peak.type cwl-tch-pseudo-voigt
+_peak.broad_gauss_u 0.08()
+_peak.broad_gauss_v -0.1()
+_peak.broad_gauss_w 0.1()
+_peak.broad_lorentz_x 0
+_peak.broad_lorentz_y 0.08()
+_peak.cutoff_fwhm 30
+
+_instrument.setup_wavelength 1.494
+_instrument.calib_twotheta_offset 0.3()
+
+loop_
+_excluded_region.id
+_excluded_region.start
+_excluded_region.end
+1 0 5
+2 165 180
+
+loop_
+_linked_structure.structure_id
+_linked_structure.scale
+lbco 9()
+
+_background.type line-segment
+
+loop_
+_background.id
+_background.position
+_background.intensity
+1 10 160.0()
+2 30 160.0()
+3 50 160.0()
+4 110 160.0()
+5 165 160.0()
