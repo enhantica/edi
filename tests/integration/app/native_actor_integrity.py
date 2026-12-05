@@ -4,17 +4,36 @@ import hashlib
 import json
 import re
 
-from tests.integration.py.test_table_and_about_contract import tokens
+from tests.integration.py.test_table_and_about_contract import TOKEN, tokens
+
+REGEX_LITERAL = re.compile(r'/(?:\\.|\[(?:\\.|[^\]\\])*\]|[^/\\[\n])+/[a-z]*')
+
+
+def actor_tokens(source):
+    words = []
+    position = 0
+    while match := TOKEN.search(source, position):
+        if match.group() == '/' and words and words[-1] in {'(', '=', ',', 'return', ':'}:
+            match = REGEX_LITERAL.match(source, match.start()) or match
+        if not match.group().startswith(('//', '/*')):
+            words.append(match.group())
+        position = match.end()
+    return words
 
 
 def structure(source):
-    words = tokens(source)
+    words = actor_tokens(source)
     methods = {}
     residual = []
     index = 0
     depth = 0
+    actor_depth = None
     while index < len(words):
-        if words[index] == 'function' and depth == 1:
+        if words[index : index + 2] == ['TestCase', '{']:
+            if actor_depth is not None:
+                raise ValueError('Expected one TestCase per streamed actor')
+            actor_depth = depth + 1
+        if words[index] == 'function' and depth == actor_depth:
             name = words[index + 1]
             opening = index + 2
             while opening < len(words) and words[opening] != '{':
@@ -32,8 +51,8 @@ def structure(source):
         residual.append(words[index])
         depth += (words[index] == '{') - (words[index] == '}')
         index += 1
-    if depth:
-        raise ValueError('Unbalanced actor structure')
+    if depth or actor_depth is None:
+        raise ValueError('Unbalanced actor structure or missing TestCase')
     return methods, residual
 
 
@@ -45,12 +64,14 @@ def fixture_regression_pin(source):
     return hashlib.sha256(json.dumps([declarations, startup]).encode()).hexdigest()
 
 
-def problems(source, reporter, fixture_pin=None, *, shared_startup=False):
-    methods, _ = structure(source)
+def problems(
+    source, reporter, fixture_pin=None, *, shared_startup=False, permit='gateTurnSelector'
+):
+    methods, declarations = structure(source)
     failures = []
     call = ', message => test.warn(message)' if reporter == 'direct' else ''
-    begin = tokens(f'gateTurnSelector = Turn.begin(test, Probe{call});')
-    end = tokens(f'Turn.end(gateTurnSelector{call});')
+    begin = tokens(f'{permit} = Turn.begin(test, Probe{call});')
+    end = tokens(f'Turn.end({permit}{call});')
     initial = methods.get('init', [])
     cleanup = methods.get('cleanup', [])
     if initial[: len(begin)] != begin or initial.count('Turn.begin') != 1:
@@ -63,7 +84,6 @@ def problems(source, reporter, fixture_pin=None, *, shared_startup=False):
         failures.append('startup or eager declarations exceed reviewed fixture-only work')
     # Direct behavior invocation from an eager signal handler is refused even in
     # actors that have no shared fixture. Normal QtTest discovers these methods itself.
-    _, declarations = structure(source)
     if any(re.fullmatch(r'(?:test\.)?test_\w+', word) for word in declarations):
         failures.append('eager declarations cannot invoke behavior methods')
     return failures

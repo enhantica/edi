@@ -13,17 +13,20 @@ import shutil
 import subprocess
 import sys
 import tomllib
+from contextlib import redirect_stdout
+from io import StringIO
 from pathlib import Path
 
 import pytest
 import yaml
 
 from tests.fixtures.cwl_family.historical import original_tokens
-from tests.fixtures.e09_t75_workflow import active
+from tests.fixtures.e09_t75_workflow import active, expression_value
 from tests.fixtures.metadata_transition.source_bytes import read_previous
 from tests.fixtures.native_process import environment_bash, fixture_program
 from tests.fixtures.table_display.metadata_bytes import pre_catalogue_bytes
-from tests.integration.py.test_e04_t1_app_contract import APP_OUTPUTS
+from tests.integration.py.test_e04_t1_app_contract import APP_IMAGE_UPLOAD_TITLE, APP_OUTPUTS
+from tools.ci import ci_shard
 
 ROOT = Path(__file__).resolve().parents[3]
 MANIFEST = tomllib.loads((ROOT / 'pixi.toml').read_text())
@@ -697,6 +700,99 @@ def test_full_sequence_builds_once_before_checks(tmp_path, name):
     )
 
 
+def app_shard_outputs(jobs, job, platform, event, release):
+    settings = job['env']
+    assert settings['APP_PLATFORM'] == platform and settings['SHARD'] == '${{ matrix.shard }}', (
+        'Each App shard receives its own platform and matrix row'
+    )
+    matrix_output = f'shards_{platform.lower()}'
+    changes = jobs['changes']
+    assert job['strategy']['matrix']['shard'] == (
+        '${{ fromJSON(needs.changes.outputs.' + matrix_output + ') }}'
+    ) and changes['outputs'][matrix_output] == ('${{ steps.shards.outputs.' + platform + ' }}'), (
+        'The App matrix uses the platform shard inventory from the changes job'
+    )
+    matrix_step = next(step for step in changes['steps'] if step.get('id') == 'shards')
+    assert (
+        'echo "$platform=$(python3 tools/ci/ci_shard.py matrix "$platform")"' in matrix_step['run']
+    ), 'The changes job emits a matrix from the committed planner for each platform'
+    shard_step = next(step for step in job['steps'] if step.get('id') == 'shard')
+    planner_command = (
+        'python3 tools/ci/ci_shard.py steps "$APP_PLATFORM" "$SHARD" "$CI_CADENCE" '
+        '>> "$GITHUB_OUTPUT"'
+    )
+    assert shard_step['run'].splitlines() == [
+        planner_command,
+        'echo "k=${SHARD%%/*}" >> "$GITHUB_OUTPUT"',
+    ], 'The shard calls the planner with the workflow platform, matrix row and cadence'
+    cadence = expression_value(settings['CI_CADENCE'], event, bindings={'inputs.release': release})
+    assert cadence == (
+        'night' if event == 'schedule' or release else 'push' if event == 'push' else 'pr'
+    ), 'The workflow passes the actual PR, push, nightly or release cadence to the planner'
+    with redirect_stdout(StringIO()) as output:
+        matrix_result = ci_shard.main(['matrix', platform])
+    matrix = json.loads(output.getvalue())
+    assert matrix_result == 0 and matrix and len(matrix) == len(set(matrix)), (
+        'The platform planner publishes distinct shard rows'
+    )
+    for shard in matrix:
+        with redirect_stdout(StringIO()) as output:
+            result = ci_shard.main(['steps', platform, shard, cadence])
+        assert result == 0, f'The actual App planner publishes steps for shard {shard}'
+        switches = dict(line.split('=', 1) for line in output.getvalue().splitlines())
+        yield {f'steps.shard.outputs.{key}': value for key, value in switches.items()}
+
+
+def assert_app_shard_cadence(jobs, job, platform, event, release, nightly):
+    python_due = event in {'push', 'schedule'} or release
+    steps = job['steps']
+    checks = {}
+    for task in ('app-format-check', 'group-app', 'app-test', 'app-ui-test'):
+        matches = [step for step in steps if step.get('run', '').endswith(' ' + task)]
+        assert len(matches) == 1, f'The desktop test job declares one {task} step'
+        checks[task] = matches[0]
+    checks['images'] = next(step for step in steps if step.get('name') == APP_IMAGE_UPLOAD_TITLE)
+    group_env = checks['group-app']['env']
+    assert (
+        group_env['EDI_APP_TEST_SHARD'] == '${{ matrix.shard }}'
+        and group_env['EDI_APP_TEST_PLATFORM'] == '${{ env.APP_PLATFORM }}'
+        and '-p tools.ci.app_test_shard' in group_env['PYTEST_ADDOPTS']
+    ), 'Every Python App invocation runs its own slice for this platform'
+    cohorts = qml_cohorts = 0
+    for switches in app_shard_outputs(jobs, job, platform, event, release):
+        bindings = {
+            'runner.os': platform,
+            'env.APP_PLATFORM': platform,
+            'inputs.release': release,
+            **switches,
+        }
+        assert switches['steps.shard.outputs.app_tiers'] == str(python_due).lower(), (
+            'Every push, nightly and release shard is assigned a Python App slice'
+        )
+        native_due = switches['steps.shard.outputs.app_nightly'] == 'true'
+        cohorts += native_due
+        format_due = switches['steps.shard.outputs.qml'] == 'true'
+        qml_cohorts += format_due
+        expected = {
+            'app-format-check': format_due,
+            'group-app': python_due,
+            'app-test': native_due,
+            'app-ui-test': native_due,
+            'images': native_due,
+        }
+        for task, step in checks.items():
+            assert active(step, event, outputs=APP_OUTPUTS, bindings=bindings) is expected[task], (
+                f'{task} follows its own shard, cadence and producer condition'
+            )
+            assert not active(
+                step, event, outputs=APP_OUTPUTS, bindings={**bindings, 'runner.os': 'Windows'}
+            ), f'{task} stays on its hosted Unix platform'
+    assert qml_cohorts == 1, 'QML format checking runs on one shard at every cadence'
+    assert cohorts == int(nightly), (
+        'Qt Quick Test, UI Test and image upload share one shard on each nightly or release host'
+    )
+
+
 @pytest.mark.parametrize('platform', ['Linux', 'macOS'])
 @pytest.mark.parametrize(
     ('event', 'enabled'),
@@ -713,8 +809,6 @@ def test_desktop_ci_sequence_builds_once_before_checks(tmp_path, platform, event
         'runner.os': platform,
         'env.APP_PLATFORM': platform,
         'inputs.release': release,
-        'steps.shard.outputs.app_tiers': 'true',
-        'steps.shard.outputs.qml': 'true',
     }
     outcomes = {**APP_OUTPUTS, ('build', 'outcome'): 'success'}
     producer_steps = job['steps']
@@ -739,20 +833,10 @@ def test_desktop_ci_sequence_builds_once_before_checks(tmp_path, platform, event
         apphost, event, outputs={**outcomes, ('inputs', 'run'): 'false'}, bindings=bindings
     ), 'The App producer keeps the changed-input guard'
 
-    commands = {
-        'app-format-check': True,
-        'group-app': event != 'pull_request',
-        'app-test': enabled,
-        'app-ui-test': enabled,
-    }
-    for task, expected in commands.items():
-        [step] = [step for step in shard['steps'] if step.get('run', '').endswith(' ' + task)]
-        assert active(step, event, outputs=outcomes, bindings=bindings) is expected, (
-            f'{task} follows its own declared platform, cadence and producer condition'
-        )
-        assert not active(
-            step, event, outputs=outcomes, bindings={**bindings, 'runner.os': 'Windows'}
-        ), f'{task} stays on its hosted Unix platform'
+    jobs = {key: values for key, _, values in rows}
+    assert_app_shard_cadence(jobs, shard, platform, event, release, enabled)
+    if release:
+        assert_app_shard_cadence(jobs, shard, platform, event, False, False)
 
     env.update(APP_PLATFORM=platform, REUSED='false', GITHUB_WORKSPACE=str(tmp_path))
     (tmp_path / 'bin/cmake').write_text('#!/bin/sh\ntest "$1" = --install\n')

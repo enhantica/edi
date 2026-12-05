@@ -29,7 +29,7 @@ var callers = [
             "minimizer.momentsNearZero"
         ],
         "choices": {
-            "minimizer.stopRule": {"property": "stopRule", "tokens": ["chi_square_change", "shift_su"]},
+            "minimizer.stopRule": {"property": "stopRule", "tokens": ["chi_square_change", "shift_su", "chi_square_change shift_su"]},
             "minimizer.momentsNearZero": {"property": "momentsNearZero", "tokens": ["try_exact_zero", "keep_free"]}
         }
     },
