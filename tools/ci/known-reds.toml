@@ -1,0 +1,2 @@
+# Add a [[test]] entry with nodeid, owner, reason and expires (a UTC calendar date).
+# Use the full pytest node id, including the parameter id when applicable.

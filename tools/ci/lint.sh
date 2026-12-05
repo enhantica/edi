@@ -31,6 +31,11 @@ if [ "${1:-all}" != style ]; then
         status=1
         failed+=(ci-shape)
     fi
+    if ! PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 pixi run --skip-deps python -m pytest --noconftest \
+        -o addopts= tests/fixtures/ci/check_cadence.py -q; then
+        status=1
+        failed+=(ci-cadence)
+    fi
     if ! "${with[@]}" tools/docs/app_builtin_tutorials.py --check; then
         status=1
         failed+=(built-in-tutorials)
