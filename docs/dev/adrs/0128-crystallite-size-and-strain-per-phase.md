@@ -28,7 +28,14 @@ terms, and its FullProf and GSAS-II imports folded anisotropic models away or re
 4. **Imports.** FullProf's size models 15 to 22 and its strain models for the Laue classes, and
    GSAS-II's uniaxial and generalized size and mustrain, become the phase's models. A coefficient
    outside crysta's basis for the class is refused, naming it. This replaces ADR-0096's refusal of
-   anisotropic size models and ADR-0097's fold of size and microstrain into the widths.
+   anisotropic size models and ADR-0097's fold of size and microstrain into the widths. What the
+   source refines carries over as a subspace, not by name: a native coefficient is free when the
+   source's free terms span it, the part of a free term the class forbids stays at zero, and a free
+   term whose kept part no set of native coefficients can repeat is refused, naming it. FullProf
+   terms sharing a codeword keep their link through FullProf groups. FullProf's Stephens strain is
+   read on constant wavelength and time of flight, in every class whose term list FullProf states,
+   and written on constant wavelength for the classes whose FullProf terms are crysta's own (2/m,
+   mmm, 4/m, 4/mmm, m-3, m-3m); any other is refused at export, naming the term.
 5. **Shared groups across phases.** The experiment-level isotropic TOF size and strain terms of a
    file saved before this change are read into each linked phase's row as one ADR-0116 shared
    group, so the fitted value is still one number. Such a group spans the phases of one

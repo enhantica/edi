@@ -71,9 +71,10 @@ strain fixed, and matches FullProf's refinement of the same model.
 
 | Program | Read | Written |
 | --- | --- | --- |
-| FullProf | per-phase isotropic terms, size models 1, -1 and 15 to 22, constant-wavelength Stephens strain | the same, except Stephens strain |
+| FullProf | per-phase isotropic terms, size models 1, -1 and 15 to 22, Stephens strain | the same; Stephens strain on constant wavelength, for the monoclinic, orthorhombic, tetragonal and cubic classes |
 | GSAS-II | isotropic, uniaxial and ellipsoidal size; isotropic and generalized microstrain | — |
 
-A source coefficient that the phase's symmetry does not allow, or one edi cannot yet read (FullProf's quadratic size,
-time-of-flight Stephens strain and GSAS-II uniaxial microstrain), is refused with the item named, so nothing is
-imported in a different meaning.
+A source coefficient that the phase's symmetry does not allow, or one edi cannot yet read (FullProf's quadratic size and
+GSAS-II uniaxial microstrain), is refused with the item named, so nothing is imported in a different meaning. A term the
+source refines keeps the same freedom in edi: when the phase's symmetry cannot repeat that freedom, the import is
+refused, naming the term.
