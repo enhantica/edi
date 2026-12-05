@@ -1,0 +1,8 @@
+_metadata.name pd-neut-cwl_lamn-3t2
+_metadata.title "LaMnO₃ on 3T2, Stephens strain"
+_metadata.description "LaMnO₃ (Pbnm) on 3T2 (LLB) from FullProf's lamn_str.pcr: anisotropic Stephens strain"
+_metadata.timestamp        ?
+
+_su_format.rule iucr_99
+
+_edi.schema_version 3

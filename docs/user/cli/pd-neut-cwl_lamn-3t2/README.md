@@ -1,0 +1,26 @@
+---
+title: LaMnO₃ on 3T2, Stephens strain
+description: >-
+  LaMnO₃ (Pbnm) against 3T2 constant-wavelength neutron powder data, imported from FullProf's lamn_str example with its anisotropic Stephens strain, started at FullProf's own values.
+---
+
+# LaMnO₃ on 3T2, Stephens strain
+
+LaMnO₃ (Pbnm) against constant-wavelength neutron powder data from 3T2 at LLB, imported from FullProf's `lamn_str`
+example. The phase has anisotropic Stephens strain: of the six coefficients its orthorhombic Laue class allows, S040
+is free, the rest stay at zero. The project starts at every value of FullProf's `.pcr`.
+
+## Run it
+
+```bash
+python -m edi fit docs/user/cli/pd-neut-cwl_lamn-3t2/project --dry
+```
+
+`--dry` leaves the project unchanged; drop it to write the fitted values back.
+
+## What is checked
+
+`expected.json` compares the fitted cell, positions, isotropic ADPs and the Stephens coefficient S040 with FullProf's
+refinement of the same model (`kind: reference`), and pins edi's convergence facts (`kind: regression-pin`). CI and
+`pixi run verify` run this project through `python -m edi` (`tools/checks/cli_projects.py`). The source of every value
+is in `PROVENANCE.md`.

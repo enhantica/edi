@@ -41,6 +41,9 @@ projects:
   - id: pd-neut-tof_ncaf-wish-5bank_start-5
     # The five-bank project with the original FullProf free set and excluded regions.
     executing: true
+  - id: pd-neut-cwl_lamn-3t2
+    # FullProf's lamn_str example: per-phase Stephens strain, from FullProf's own start.
+    executing: true
   - id: pd-neut-tof_ncaf-wish-5bank_start-fullprof
     # The same project started at every value of FullProf's own .pcr.
     executing: true
