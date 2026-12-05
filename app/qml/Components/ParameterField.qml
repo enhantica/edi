@@ -64,7 +64,17 @@ EaElements.ParamTextField {
 
     // Canonical value/menu/edit text stays the native file token. Only the idle
     // renderer fits its spelling, through the same backend as a table cell.
-    readonly property string valueText: value
+    // A field row shows a value with fewer digits, down to four significant ones, rather than crop it; a row too narrow
+    // even for four reflows (AppSizes.fieldColumns; owner records 2026-11-23, E04-T58).
+    readonly property string valueText: item === null || room <= 0 || shownMetrics.advanceWidth(value) <= room ? value : fewerDigits()
+    function fewerDigits(): string {
+        for (let digits = 5; digits > 4; --digits) {
+            const shorter = NumberText.parameter(item.value, 0, digits);
+            if (shownMetrics.advanceWidth(shorter) <= room)
+                return shorter;
+        }
+        return NumberText.parameter(item.value, 0, 4);
+    }
     readonly property string narrowText: item === null ? "" : written ? NumberText.writtenNarrow(item.fileValue, item.fileSu) : NumberText.narrowParameter(item.value, item.hasUncertainty ? item.uncertainty : 0)
     readonly property real room: width - leftPadding - rightPadding
     property string shownValue: valueText
@@ -99,8 +109,8 @@ EaElements.ParamTextField {
     // The popup opens under the field, where the tooltips would cover it.
     readonly property bool popupOpen: (popupCell.item as EaComponents.ListViewParameter)?.contextMenu?.visible ?? false
     ToolTip.text: popupOpen ? "" : hint !== "" ? hint : item !== null ? item.toolTip : ""
-    fullText: valueText
-    shortened: !popupOpen && !activeFocus && (shownValue !== valueText || contentWidth > room)
+    fullText: value
+    shortened: !popupOpen && !activeFocus && (shownValue !== value || contentWidth > room)
     WarningToolTip {
         text: field.warningText
         requested: field.warned && !field.popupOpen && (field.hovered || field.activeFocus)
