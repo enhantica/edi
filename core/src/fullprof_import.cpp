@@ -2462,6 +2462,7 @@ void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& pat
     }
     Row contributions(patterns.size(), 1.);
     std::vector<Row> axes(patterns.size());
+    std::vector<int> special_counts(patterns.size(), 0);  // Nsp_Ref per pattern
     double brindley = 1.;
     if (!multi && options[14] != 0.) {
         const auto extra = pcr.header("jvi ", phase + 1, end);
@@ -2479,9 +2480,15 @@ void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& pat
                 const auto pattern_flags = pcr.after(ref, end, 3);
                 if ((pattern_flags[0] != 0. && !reflection_file(pattern_flags[0], i, ref)) ||
                     (pattern_flags[1] != 0. && pattern_flags[1] != patterns[i].profile) ||
-                    (pattern_flags.size() > 3 && pattern_flags[3] != 0.) ||
                     (pattern_flags.size() > 4 && pattern_flags[4] != 0.)) {
                     pcr.fail("Unsupported FullProf phase-specific reflections or profile family", ref);
+                }
+                // Special reflections (Nsp_Ref), crysta's for a time-of-flight pattern (ADR-0148).
+                if (pattern_flags.size() > 3 && pattern_flags[3] != 0.) {
+                    if (!patterns[i].tof()) {
+                        pcr.fail("Unsupported FullProf special reflections of a constant-wavelength pattern", ref);
+                    }
+                    special_counts[i] = integer(pattern_flags[3], pcr.path.string());
                 }
                 options_line = pcr.require("pr1 ", ref, end);
                 axes[i] = pcr.after(options_line, end, 3);
@@ -2863,8 +2870,9 @@ void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& pat
             overall_b = bov;
             pattern.overall_displacements.emplace(structure->name.value(), bov);
         }
+        // A time-of-flight phase's Extinc is crysta's Sabine extinction of its link (ADR-0147), same units.
         if (pattern.tof() && (scale.values[1] != 0. || scale.codes[1] != 0.)) {
-            pcr.fail("Unsupported FullProf TOF extinction", begin);
+            refine.set(link->extinction, scale.at(1));
         }
         refine.set(link->scale, scale.at(0, pattern.scale_factor * occupancy_factor * occupancy_factor *
                                                   fullprof_powder_scale_in_native_units(*structure)));
@@ -2911,11 +2919,49 @@ void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& pat
                 }
             }
             signature.push_back(absorption.values.empty() ? Row(4, 0.) : absorption.values);
+            // The special reflections follow: h k l nvk, then D-HG^2, D-HL, Shift, Del_alpha and Del_beta, each with
+            // its code. They add to sigma_0^2, gamma_0 and the zero of their reflection (relay C18-T6 measurement).
+            auto special_line = absorption_line != last && !absorption.values.empty()
+                                    ? absorption_line + 1
+                                    : pcr.lines.begin() + static_cast<std::ptrdiff_t>(shape_codes + 1);
+            for (int n = 0; n < special_counts[i]; ++n) {
+                special_line = std::find_if(special_line, last, [](const auto& line) { return !line.text.empty(); });
+                if (special_line == last) {
+                    pcr.fail("FullProf special reflections end before their count", begin);
+                }
+                const auto tokens = words(special_line->text);
+                if (tokens.size() < 10) {
+                    pcr.fail("Incomplete FullProf special reflection row");
+                }
+                const Row values = numbers(Words(tokens.begin(), tokens.begin() + std::min<std::size_t>(tokens.size(), 14)),
+                                           pcr.path.string());
+                if (values[3] != 0. || (values.size() > 10 && values[10] != 0.) ||
+                    (values.size() > 12 && values[12] != 0.)) {
+                    pcr.fail("Unsupported FullProf special reflection of a propagation vector or with Del_alpha or "
+                             "Del_beta");
+                }
+                auto row = std::make_shared<SpecialReflection>();
+                row->structure_id = structure->name.value();
+                row->index_h = integer(values[0], pcr.path.string());
+                row->index_k = integer(values[1], pcr.path.string());
+                row->index_l = integer(values[2], pcr.path.string());
+                refine.set(row->broad_gauss_sigma_0, Coded{values[4], pcr.refinement_enabled ? values[5] : 0.});
+                refine.set(row->broad_lorentz_gamma_0, Coded{values[6], pcr.refinement_enabled ? values[7] : 0.});
+                refine.set(row->calib_d_to_tof_offset, Coded{values[8], pcr.refinement_enabled ? values[9] : 0.});
+                pattern.model->special_reflections.push_back(row);
+                ++special_line;
+            }
             if (pattern.profile_rows.empty()) {
                 tof_profile(pcr, pattern, refine, sigma, gamma, shape, absorption);
                 pattern.profile_rows = std::move(signature);
             } else if (pattern.profile_rows != signature) {
-                pcr.fail("EDI requires a common profile for the phases in a powder pattern", begin);
+                // An experiment has one profile and one absorption. FullProf's WISH example gives its impurity
+                // phase its own values; they move that pattern by 0.005 % or less, and absorption shared with
+                // the main phase by 0.2 % or less (relay C18-T6 measurement).
+                note("FullProf profile and absorption values of phase '" + structure->name.value() +
+                     "' in experiment '" + pattern.model->name.value() +
+                     "' differ from the first phase's; the experiment's one profile and absorption are the "
+                     "first phase's, and this phase's own values are not applied");
             }
         } else {
             const auto width = pair_after(pcr, pcr.require("u ", begin, limit), limit, 7);
@@ -3545,6 +3591,46 @@ double fullprof_powder_scale_in_native_units(const Structure& structure) {
     return !structure_magnetic(structure) && structure.space_group.coord_system_code.value() == "r" ? 9. : 1.;
 }
 
+// FullProf lists the members of an orbit it treats alike, as WISH's (1 2 1) and (1 -2 -1); crysta keys a special
+// reflection by its orbit (ADR-0148), so the rows of one orbit become the first of them. Rows that disagree are noted.
+void merge_special_orbits(Project& project, Refinement& refine) {
+    for (const auto& exp : project.experiments) {
+        if (exp->special_reflections.empty()) {
+            continue;
+        }
+        std::vector<std::shared_ptr<SpecialReflection>> kept;
+        std::vector<std::pair<std::string, std::array<int, 3>>> seen;
+        for (const auto& row : exp->special_reflections) {
+            const auto structure = std::find_if(project.structures.begin(), project.structures.end(), [&](const auto& s) {
+                return s->name.value() == row->structure_id.value();
+            });
+            const std::array<int, 3> hkl{row->index_h.get(), row->index_k.get(), row->index_l.get()};
+            const std::array<int, 3> key =
+                structure == project.structures.end() ? hkl : extracted_intensity_keys(**structure, {hkl}).front();
+            const auto twin = std::find(seen.begin(), seen.end(), std::make_pair(row->structure_id.value(), key));
+            if (twin == seen.end()) {
+                seen.emplace_back(row->structure_id.value(), key);
+                kept.push_back(row);
+                continue;
+            }
+            const auto& first = kept[static_cast<std::size_t>(twin - seen.begin())];
+            if (first->broad_gauss_sigma_0.value.get() != row->broad_gauss_sigma_0.value.get() ||
+                first->broad_lorentz_gamma_0.value.get() != row->broad_lorentz_gamma_0.value.get() ||
+                first->calib_d_to_tof_offset.value.get() != row->calib_d_to_tof_offset.value.get()) {
+                note("FullProf special reflections (" + std::to_string(hkl[0]) + " " + std::to_string(hkl[1]) + " " +
+                     std::to_string(hkl[2]) + ") and (" + std::to_string(first->index_h.get()) + " " +
+                     std::to_string(first->index_k.get()) + " " + std::to_string(first->index_l.get()) +
+                     ") of experiment '" + exp->name.value() +
+                     "' are one reflection with different values; the first row's are used");
+            }
+            for (Parameter* parameter : row->parameters()) {
+                refine.codes.erase(parameter);
+            }
+        }
+        exp->special_reflections.assign(std::move(kept));
+    }
+}
+
 Project import_fullprof_project(const std::string& path, const WarningSink& on_warning) {
     struct NotesScope {
         const WarningSink* previous;
@@ -3631,6 +3717,7 @@ Project import_fullprof_project(const std::string& path, const WarningSink& on_w
         if (project.experiments.empty()) {
             pcr.fail("No active FullProf patterns");
         }
+        merge_special_orbits(project, refine);
         neutron_scattering_tables(pcr, project, patterns);
         refresh_relations(project);
         refinement_flags(pcr, project, refine, pcr.refinement_enabled);

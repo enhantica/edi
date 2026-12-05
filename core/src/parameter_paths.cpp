@@ -102,6 +102,30 @@ std::optional<ResolvedParameter> resolve_instrument_label(ExperimentBase& experi
         return ResolvedParameter{&link.scale,
                                  path_prefix + "linked_structures[" + link.structure_id.value() + "].scale"};
     }
+    // crysta ADR-0148: a special reflection's term, by the row's id.
+    if (label.rfind("special_reflection[", 0) == 0) {
+        for (const auto& row : experiment.special_reflections) {
+            const std::string stem = "special_reflection[" + row->id.value() + "].";
+            if (label.rfind(stem, 0) != 0) continue;
+            const std::string term = label.substr(stem.size());
+            Parameter* slot = term == "broad_gauss_sigma_0"     ? &row->broad_gauss_sigma_0
+                              : term == "broad_lorentz_gamma_0" ? &row->broad_lorentz_gamma_0
+                              : term == "calib_d_to_tof_offset" ? &row->calib_d_to_tof_offset
+                                                                : nullptr;
+            if (slot == nullptr) return std::nullopt;
+            return ResolvedParameter{slot, path_prefix + "special_reflections[" + row->id.value() + "]." + term};
+        }
+        return std::nullopt;
+    }
+    // crysta ADR-0147: the bank's one link's Sabine extinction, when it declares one.
+    if (label == "extinction") {
+        if (experiment.linked_structures.size() != 1 || !experiment.linked_structure().has_extinction()) {
+            return std::nullopt;
+        }
+        LinkedStructure& link = experiment.linked_structure();
+        return ResolvedParameter{&link.extinction,
+                                 path_prefix + "linked_structures[" + link.structure_id.value() + "].extinction"};
+    }
     if (label == "march_r" || label == "march_random_fract") {
         if (experiment.preferred_orientation.size() != 1 || experiment.linked_structures.size() != 1) {
             return std::nullopt;
@@ -412,6 +436,17 @@ std::optional<ResolvedParameter> resolve_phase_label(Project& project, Experimen
             }
         }
     }
+    if (rest.rfind("special_reflection[", 0) == 0) {  // crysta ADR-0148: a phase's special reflection
+        return resolve_instrument_label(experiment, rest, root);
+    }
+    if (rest == "extinction") {  // crysta ADR-0147
+        for (const auto& link : experiment.linked_structures) {
+            if (datablock_key(link->structure_id, "structure") == key && link->has_extinction()) {
+                return ResolvedParameter{&link->extinction,
+                                         root + "linked_structures[" + link->structure_id.value() + "].extinction"};
+            }
+        }
+    }
     if (rest == "march_r" || rest == "march_random_fract") {
         for (const auto& texture : experiment.preferred_orientation) {
             if (datablock_key(texture->structure_id, "structure") == key) {
@@ -697,6 +732,24 @@ std::vector<ParameterEntry> parameter_entries(Project& project) {
                 entry.path = path_of(detail::resolve_instrument_label(*experiment, label, prefix), field.parameter,
                                      spelled);
                 entries.push_back(entry);
+            }
+        }
+        // A TOF phase's extinction (crysta ADR-0147) and its special reflections (ADR-0148), after the categories:
+        // the phase-ratio rows hold one scale each, and the special reflections have no group of their own.
+        for (const auto& link : experiment->linked_structures) {
+            if (!link->has_extinction()) continue;
+            const std::string row = link->structure_id.value();
+            entries.push_back({&link->extinction, prefix + "linked_structures[" + row + "].extinction", "experiment",
+                               experiment->name, "linked_structure", row, "extinction", true});
+        }
+        for (const auto& special : experiment->special_reflections) {
+            const std::string row = special->id.value();
+            for (const auto& [name, parameter] :
+                 {std::pair<const char*, Parameter*>{"broad_gauss_sigma_0", &special->broad_gauss_sigma_0},
+                  std::pair<const char*, Parameter*>{"broad_lorentz_gamma_0", &special->broad_lorentz_gamma_0},
+                  std::pair<const char*, Parameter*>{"calib_d_to_tof_offset", &special->calib_d_to_tof_offset}}) {
+                entries.push_back({parameter, prefix + "special_reflections[" + row + "]." + name, "experiment",
+                                   experiment->name, "special_reflection", row, name, true});
             }
         }
     }

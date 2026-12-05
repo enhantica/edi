@@ -654,6 +654,103 @@
       ]
     },
     {
+      "name": "_special_reflection",
+      "form": "loop",
+      "columns": [
+        {
+          "member": "SpecialReflection::id",
+          "type": "ItemKey",
+          "items": [],
+          "storage": [
+            "crysta::Column<std::string>"
+          ]
+        },
+        {
+          "member": "SpecialReflection::structure_id",
+          "type": "detail::WrittenText",
+          "items": [
+            "structure_id"
+          ],
+          "storage": [
+            "crysta::Column<std::string>"
+          ]
+        },
+        {
+          "member": "SpecialReflection::index_h",
+          "type": "detail::Written<int>",
+          "items": [
+            "index_h"
+          ],
+          "storage": [
+            "crysta::Column<int>"
+          ]
+        },
+        {
+          "member": "SpecialReflection::index_k",
+          "type": "detail::Written<int>",
+          "items": [
+            "index_k"
+          ],
+          "storage": [
+            "crysta::Column<int>"
+          ]
+        },
+        {
+          "member": "SpecialReflection::index_l",
+          "type": "detail::Written<int>",
+          "items": [
+            "index_l"
+          ],
+          "storage": [
+            "crysta::Column<int>"
+          ]
+        },
+        {
+          "member": "SpecialReflection::broad_gauss_sigma_0",
+          "type": "Parameter",
+          "items": [
+            "broad_gauss_sigma_0"
+          ],
+          "storage": [
+            "value: crysta::Column<double>",
+            "uncertainty: crysta::Column<std::optional<double>>",
+            "free: crysta::Column<std::uint8_t>",
+            "start_value: crysta::Column<std::optional<double>>",
+            "start_uncertainty: crysta::Column<std::optional<double>>"
+          ]
+        },
+        {
+          "member": "SpecialReflection::broad_lorentz_gamma_0",
+          "type": "Parameter",
+          "items": [
+            "broad_lorentz_gamma_0"
+          ],
+          "storage": [
+            "value: crysta::Column<double>",
+            "uncertainty: crysta::Column<std::optional<double>>",
+            "free: crysta::Column<std::uint8_t>",
+            "start_value: crysta::Column<std::optional<double>>",
+            "start_uncertainty: crysta::Column<std::optional<double>>"
+          ]
+        },
+        {
+          "member": "SpecialReflection::calib_d_to_tof_offset",
+          "type": "Parameter",
+          "items": [
+            "calib_d_to_tof_offset"
+          ],
+          "storage": [
+            "value: crysta::Column<double>",
+            "uncertainty: crysta::Column<std::optional<double>>",
+            "free: crysta::Column<std::uint8_t>",
+            "start_value: crysta::Column<std::optional<double>>",
+            "start_uncertainty: crysta::Column<std::optional<double>>"
+          ]
+        }
+      ],
+      "row": "SpecialReflection"
+    },
+    {
       "name": "_background",
       "form": "loop",
       "columns": [
@@ -734,6 +831,20 @@
           ],
           "storage": [
             "crysta::Column<std::uint8_t>"
+          ]
+        },
+        {
+          "member": "LinkedStructure::extinction",
+          "type": "Parameter",
+          "items": [
+            "extinction"
+          ],
+          "storage": [
+            "value: crysta::Column<double>",
+            "uncertainty: crysta::Column<std::optional<double>>",
+            "free: crysta::Column<std::uint8_t>",
+            "start_value: crysta::Column<std::optional<double>>",
+            "start_uncertainty: crysta::Column<std::optional<double>>"
           ]
         }
       ],
@@ -4532,6 +4643,56 @@
       "part": "the row's identity as a calculation input"
     },
     {
+      "member": "SpecialReflection::id",
+      "type": "ItemKey",
+      "category": "_special_reflection"
+    },
+    {
+      "member": "SpecialReflection::structure_id",
+      "type": "detail::WrittenText",
+      "category": "_special_reflection"
+    },
+    {
+      "member": "SpecialReflection::index_h",
+      "type": "detail::Written<int>",
+      "category": "_special_reflection"
+    },
+    {
+      "member": "SpecialReflection::index_k",
+      "type": "detail::Written<int>",
+      "category": "_special_reflection"
+    },
+    {
+      "member": "SpecialReflection::index_l",
+      "type": "detail::Written<int>",
+      "category": "_special_reflection"
+    },
+    {
+      "member": "SpecialReflection::broad_gauss_sigma_0",
+      "type": "Parameter",
+      "category": "_special_reflection"
+    },
+    {
+      "member": "SpecialReflection::broad_lorentz_gamma_0",
+      "type": "Parameter",
+      "category": "_special_reflection"
+    },
+    {
+      "member": "SpecialReflection::calib_d_to_tof_offset",
+      "type": "Parameter",
+      "category": "_special_reflection"
+    },
+    {
+      "member": "SpecialReflection::row",
+      "type": "detail::RowLink",
+      "part": "the row's link to its collection"
+    },
+    {
+      "member": "SpecialReflection::epoch",
+      "type": "detail::Epoch",
+      "part": "the row's identity as a calculation input"
+    },
+    {
       "member": "PolynomialTerm::id",
       "type": "ItemKey",
       "category": "_background"
@@ -4994,6 +5155,11 @@
     {
       "member": "LinkedStructure::enabled",
       "type": "detail::Written<bool>",
+      "category": "_linked_structure"
+    },
+    {
+      "member": "LinkedStructure::extinction",
+      "type": "Parameter",
       "category": "_linked_structure"
     },
     {
@@ -5689,6 +5855,13 @@
       "type": "ItemVec<ExtractedIntensity>",
       "holds": [
         "_extracted_intensity"
+      ]
+    },
+    {
+      "member": "ExperimentBase::special_reflections",
+      "type": "ItemVec<SpecialReflection>",
+      "holds": [
+        "_special_reflection"
       ]
     },
     {
@@ -7080,6 +7253,9 @@
     ],
     "_space_group_symop_magn_operation": [
       "_space_group_symop_magn_operation"
+    ],
+    "_special_reflection": [
+      "_special_reflection"
     ],
     "_structure": [
       "_structure"

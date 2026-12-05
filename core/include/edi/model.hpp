@@ -3498,6 +3498,47 @@ struct RowTraits<ExtractedIntensity> {
     static const detail::RowLink* primary(const ExtractedIntensity& row) noexcept { return &row.row; }
 };
 
+/// One row of a time-of-flight powder experiment's `_special_reflection` loop (crysta ADR-0148), FullProf's
+/// special reflection: for one Laue orbit of one structure it adds to the Gaussian variance, the Lorentzian
+/// width and the position. Named by its structure and the orbit's indices; its id is its place in the loop.
+struct SpecialReflection : std::enable_shared_from_this<SpecialReflection> {
+    ItemKey id;
+    detail::WrittenText structure_id;
+    detail::Written<int> index_h{0};
+    detail::Written<int> index_k{0};
+    detail::Written<int> index_l{0};
+    Parameter broad_gauss_sigma_0{0.0};
+    Parameter broad_lorentz_gamma_0{0.0};
+    Parameter calib_d_to_tof_offset{0.0};
+
+    SpecialReflection() {
+        broad_gauss_sigma_0.spec = &spec::special_reflection_broad_gauss_sigma_0;
+        broad_lorentz_gamma_0.spec = &spec::special_reflection_broad_lorentz_gamma_0;
+        calib_d_to_tof_offset.spec = &spec::special_reflection_calib_d_to_tof_offset;
+    }
+
+    std::vector<Parameter*> parameters() { return {&broad_gauss_sigma_0, &broad_lorentz_gamma_0, &calib_d_to_tof_offset}; }
+    detail::RowLink row;
+    detail::Epoch epoch;
+};
+template <>
+struct KeyTraits<SpecialReflection> {
+    static constexpr bool ordinal_defaults = true;
+    static ItemKey& key(SpecialReflection& row) { return row.id; }
+    static const ItemKey& key(const SpecialReflection& row) { return row.id; }
+    static std::string canonical(const std::string& id) {
+        if (id.empty()) throw std::invalid_argument("special-reflection id must not be empty");
+        return id;
+    }
+    static const char* category() { return "special reflection"; }
+};
+template <>
+struct RowTraits<SpecialReflection> {
+    static void link(SpecialReflection& row, const std::shared_ptr<detail::Membership>& record) noexcept { row.row.link(record); }
+    static void unlink(SpecialReflection& row) noexcept { row.row.unlink(); }
+    static const detail::RowLink* primary(const SpecialReflection& row) noexcept { return &row.row; }
+};
+
 // A background point is a row of its experiment's `background`.
 template <>
 struct RowTraits<LineSegment> {
@@ -3549,6 +3590,17 @@ struct RowSchema<edi::ExtractedIntensity> {
                                               &edi::ExtractedIntensity::index_l, &edi::ExtractedIntensity::f_squared};
     static constexpr std::array items{"", "structure_id", "index_h", "index_k", "index_l", "f_squared"};
     static constexpr std::array legacy{"_edi_extracted_intensity"};
+};
+template <>
+struct RowSchema<edi::SpecialReflection> {
+    static constexpr const char* name = "_special_reflection";
+    static constexpr auto fields = std::tuple{&edi::SpecialReflection::id, &edi::SpecialReflection::structure_id,
+                                              &edi::SpecialReflection::index_h, &edi::SpecialReflection::index_k,
+                                              &edi::SpecialReflection::index_l, &edi::SpecialReflection::broad_gauss_sigma_0,
+                                              &edi::SpecialReflection::broad_lorentz_gamma_0,
+                                              &edi::SpecialReflection::calib_d_to_tof_offset};
+    static constexpr std::array items{"", "structure_id", "index_h", "index_k", "index_l", "broad_gauss_sigma_0",
+                                      "broad_lorentz_gamma_0", "calib_d_to_tof_offset"};
 };
 }
 
@@ -3972,6 +4024,8 @@ struct LinkedStructure : std::enable_shared_from_this<LinkedStructure> {
     ItemKey structure_id;  // Owned by the experiment's linked_structures (e.g. "ncaf")
     Parameter scale{1.0};
     detail::Written<bool> enabled{true};
+    // A time-of-flight phase's Sabine extinction (crysta ADR-0147); 0 and fixed is none.
+    Parameter extinction{0.0};
     // This phase's agreement in its experiment at the project's last fit (`_fit_result_phase`, keyed by the
     // experiment and the structure; crysta's LinkedStructure carries the same): R_Bragg and R_F as fractions.
     // Absent when the project holds no fit result.
@@ -3979,9 +4033,16 @@ struct LinkedStructure : std::enable_shared_from_this<LinkedStructure> {
     std::optional<double> fit_f_r_factor;
     std::optional<double> fit_magnetic_r_factor;  // a phase with magnetic scattering (edi #139)
 
-    LinkedStructure() { scale.spec = &spec::linked_structure_scale; }
+    LinkedStructure() {
+        scale.spec = &spec::linked_structure_scale;
+        extinction.spec = &spec::linked_structure_extinction;
+    }
+    // Whether the phase declares an extinction: a nonzero or free coefficient.
+    bool has_extinction() const { return extinction.value.get() != 0.0 || extinction.free.get(); }
 
-    std::vector<Parameter*> parameters() { return {&scale}; }  // R18
+    std::vector<Parameter*> parameters() {  // R18
+        return {&scale, &extinction};
+    }
     // Whether a collection holds the row this belongs to; that collection sets it.
     detail::RowLink row;
     // This row's identity as a calculation input.
@@ -4258,8 +4319,9 @@ namespace crysta {
 template <>
 struct RowSchema<edi::LinkedStructure> {
     static constexpr const char* name = "_linked_structure";
-    static constexpr auto fields = std::tuple{&edi::LinkedStructure::structure_id, &edi::LinkedStructure::scale, &edi::LinkedStructure::enabled};
-    static constexpr std::array items{"structure_id", "scale", "enabled"};
+    static constexpr auto fields = std::tuple{&edi::LinkedStructure::structure_id, &edi::LinkedStructure::scale, &edi::LinkedStructure::enabled,
+                                              &edi::LinkedStructure::extinction};
+    static constexpr std::array items{"structure_id", "scale", "enabled", "extinction"};
     static constexpr std::array legacy{"_easydiffraction_sc_crystal_block", "_sc_crystal_block", "_pd_phase_block"};
 };
 }  // namespace crysta
@@ -4512,6 +4574,8 @@ struct ExperimentBase : std::enable_shared_from_this<ExperimentBase> {
     // orbit (`_extracted_intensity`, edi ADR-0114). Fit state, saved only when there are rows; empty for a project
     // whose structures are all Rietveld.
     ItemVec<ExtractedIntensity> extracted_intensities;
+    // FullProf's special reflections of a time-of-flight powder experiment (crysta ADR-0148); empty when none.
+    ItemVec<SpecialReflection> special_reflections;
     // A data-free constant-wavelength single crystal's resolution limit (`_data_range.sin_theta_over_lambda_max`,
     // inverse angstroms): it then calculates the reflections its space group allows up to it.
     std::optional<double> sin_theta_over_lambda_max;
@@ -6141,6 +6205,11 @@ inline void rename_structure_links(Project& project, const std::string& from, co
                 rows.push_back(&row->structure_id);
             }
         }
+        for (const auto& row : experiment->special_reflections) {
+            if (KeyTraits<Structure>::canonical(row->structure_id.value()) == named) {
+                rows.push_back(&row->structure_id);
+            }
+        }
     }
     for (ItemKey* key : keys) {  // every one is admitted before any is written
         if (key->owner() != nullptr) {
@@ -6825,6 +6894,7 @@ inline std::vector<Parameter*> ExperimentBase::parameters() {
     }
     for (const std::shared_ptr<LinkedStructure>& link : linked_structures) {
         out.push_back(&link->scale);
+        if (link->has_extinction()) out.push_back(&link->extinction);
     }
     for (Parameter* parameter : absorption.parameters()) {
         out.push_back(parameter);
@@ -6845,6 +6915,9 @@ inline std::vector<Parameter*> ExperimentBase::parameters() {
     }
     for (const std::shared_ptr<ExtractedIntensity>& row : extracted_intensities) {
         out.push_back(&row->f_squared);
+    }
+    for (const std::shared_ptr<SpecialReflection>& row : special_reflections) {
+        for (Parameter* parameter : row->parameters()) out.push_back(parameter);
     }
     return out;
 }
@@ -7018,6 +7091,7 @@ inline std::vector<const Parameter*> Project::hidden_parameters() {
         for (const std::shared_ptr<LinkedStructure>& link : experiment->linked_structures) {
             if (link->enabled.get()) continue;
             hidden.push_back(&link->scale);
+            if (link->has_extinction()) hidden.push_back(&link->extinction);
             for (const std::shared_ptr<PrefOrient>& row : experiment->preferred_orientation) {
                 if (row->structure_id.value() == link->structure_id.value()) {
                     hidden.push_back(&row->march_r);
@@ -7051,6 +7125,7 @@ inline std::vector<Parameter*> Project::free_parameters() {
                 continue;
             }
             idle.push_back(&link->scale);
+            if (link->has_extinction()) idle.push_back(&link->extinction);
             for (const std::shared_ptr<PrefOrient>& row : experiment->preferred_orientation) {
                 if (datablock_key(row->structure_id, "structure") == key) {
                     idle.push_back(&row->march_r);
@@ -7134,6 +7209,7 @@ inline void point_parameters(PolynomialTerm& term) { point_at_row(term); }
 inline void point_parameters(PrefOrient& row) { point_at_row(row); }
 inline void point_parameters(LinkedStructure& link) { point_at_row(link); }
 inline void point_parameters(ExtractedIntensity& row) { point_at_row(row); }
+inline void point_parameters(SpecialReflection& row) { point_at_row(row); }
 inline void point_parameters(PeakBase& peak) { point_at_row(peak); }
 inline void point_parameters(InstrumentBase& instrument) { point_at_row(instrument); }
 inline void point_parameters(AbsorptionBase& absorption) { point_at_row(absorption); }
@@ -7177,6 +7253,9 @@ inline void point_parameters(ExperimentBase& experiment) {
         point_parameters(*term);
     }
     for (const std::shared_ptr<ExtractedIntensity>& row : experiment.extracted_intensities) {
+        point_parameters(*row);
+    }
+    for (const std::shared_ptr<SpecialReflection>& row : experiment.special_reflections) {
         point_parameters(*row);
     }
 }
