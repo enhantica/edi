@@ -37,6 +37,7 @@ function(edi_core_sources root out)
         ${root}/core/src/online_fetch.cpp
         ${root}/core/src/online_index.cpp
         ${root}/core/src/online_link.cpp
+        ${root}/core/src/online_location.cpp
         ${root}/core/src/safe_names.cpp
         ${root}/core/src/fit_sequence.cpp
         ${root}/core/src/research.cpp
