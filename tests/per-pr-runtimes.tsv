@@ -10,10 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-05T17:00:02Z
+# measured_utc = 2026-12-05T22:29:03Z
 #
-# Recorded from: E04-T77 seq 6 isolated red-first plus existing durations
-# Collected tests: 276088; with a reported duration: 94804
+# Recorded from: isolated serial MAUD red-first replay
+# Collected tests: 276101; with a reported duration: 94806
 # Module-scoped fixture costs recorded: 243
 #
 # Breaches are decided PER TIER against the table
@@ -29,12 +29,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 276067
+# inventory_python = 276080
 # inventory_cpp = 21
-# inventory_measured = 196986
-# inventory_unmeasured = 79102
+# inventory_measured = 196989
+# inventory_unmeasured = 79112
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 94159
+# inventory_pr_python = 94172
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -190163,6 +190163,19 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_magnetic_token_readers.p
 0.090	tests/integration/py/test_magnetic_uncertainty_states.py::test_unrelated_undefined_seed_preserves_a_known_correlation_pair_on_second_save
 0.300	tests/integration/py/test_maintenance_update_rollback.py::test_failed_first_linux_update_preserves_the_released_tools_runtime
 0.230	tests/integration/py/test_maintenance_update_rollback.py::test_linux_tool_starts_with_its_original_runtime_after_the_app_update_is_undone
+UNMEASURED:failed-in-this-run	tests/integration/py/test_maud_asymmetry.py::test_maud_conversion_note_survives_without_reapplying_conversion[cpd1h]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_maud_asymmetry.py::test_maud_conversion_note_survives_without_reapplying_conversion[default]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_maud_asymmetry.py::test_maud_conversion_note_survives_without_reapplying_conversion[film1]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_maud_asymmetry.py::test_maud_conversion_note_survives_without_reapplying_conversion[shared]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_maud_asymmetry.py::test_maud_conversion_note_survives_without_reapplying_conversion[y2o3]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_maud_asymmetry.py::test_maud_import_reproduces_the_low_angle_profile[cpd1h]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_maud_asymmetry.py::test_maud_import_reproduces_the_low_angle_profile[default]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_maud_asymmetry.py::test_maud_import_reproduces_the_low_angle_profile[film1]
+0.170	tests/integration/py/test_maud_asymmetry.py::test_maud_import_reproduces_the_low_angle_profile[gtial1]
+0.050	tests/integration/py/test_maud_asymmetry.py::test_maud_import_reproduces_the_low_angle_profile[lcls]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_maud_asymmetry.py::test_maud_import_reproduces_the_low_angle_profile[shared]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_maud_asymmetry.py::test_maud_import_reproduces_the_low_angle_profile[y2o3]
+0.000	tests/integration/py/test_maud_asymmetry.py::test_maud_reference_follows_the_discrete_neighbour_boundary
 0.370	tests/integration/py/test_measured_calibration.py::test_archive_keeps_a_confirmed_calibration_at_its_start[pd-neut-cwl_cosio-d20_2k-d20.edi-setup_wavelength-1.0]
 0.650	tests/integration/py/test_measured_calibration.py::test_archive_keeps_a_confirmed_calibration_at_its_start[pd-neut-tof_si-sepd_start-5-sepd.edi-calib_d_to_tof_linear-7000.0]
 0.040	tests/integration/py/test_measured_calibration.py::test_archive_keeps_a_confirmed_calibration_at_its_start[sc-neut-cwl_tb2ti2o7-heidi_basic-heidi.edi-setup_wavelength-1.0]
