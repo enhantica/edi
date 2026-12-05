@@ -57,6 +57,8 @@ QString content_problem(const QByteArray& bytes, long long expected_bytes, const
 }
 
 QUrl joined_url(const QString& base, const QString& path) {
+    // A full URL (a web address's file) stands alone; a one-letter scheme is a Windows drive, not a URL.
+    if (const QUrl absolute(path); absolute.scheme().size() > 1) return absolute;
     QString root = base;
     while (root.endsWith(u'/')) root.chop(1);
     QUrl url(root + u'/' + path);

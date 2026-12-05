@@ -3027,6 +3027,9 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
                 .arg(QFileInfo(file.toLocalFile()).fileName());
         const qsizetype at = files.indexOf(file);
         const CollectionOrigin origin = at >= 0 && at < origins.size() ? origins.at(at) : CollectionOrigin{};
+        // A web address's file is copied until its link is saved (ADR-0129); the page asks for the copy.
+        if (!origin.url.isEmpty())
+            return tr("%1 comes from a web address: choose Copy data into the project").arg(QFileInfo(file.toLocalFile()).fileName());
         if (!origin.id.isEmpty()) {
             bank.collection_id = origin.id.toStdString();
             bank.data_digest = origin.digest.toStdString();

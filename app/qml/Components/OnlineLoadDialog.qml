@@ -23,6 +23,8 @@ AppDialog {
     // The experiment measured data goes into; null creates one from the entry's radiation and technique.
     property ExperimentViewModel targetExperiment: null
     readonly property OnlineSearch search: Session.onlineSearch
+    // The source row that reads a typed web address instead of a collection.
+    readonly property bool webAddress: search.sourceId === "web"
     property var values: ({})
     // The source last used for each kind; a kind opens at its first source until one is chosen.
     property var lastSource: ({})
@@ -150,6 +152,8 @@ AppDialog {
     // A field's name: the dictionary's for an item it holds, the popup's own for the rest.
     function fieldLabel(key) {
         switch (key) {
+        case "address":
+            return qsTr("Web address");
         case "id":
             return qsTr("ID");
         case "name":
@@ -349,14 +353,22 @@ AppDialog {
                     dialog.search.prepare();
                 }
             }
+            // A web address (ADR-0129) is one field in the ID field's place; the other fields search collections.
             FieldSlot {
+                visible: dialog.webAddress
+                key: "address"
+            }
+            FieldSlot {
+                visible: !dialog.webAddress
                 key: "id"
             }
             FieldSlot {
+                visible: !dialog.webAddress
                 key: "name"
             }
         }
         Row {
+            visible: !dialog.webAddress
             spacing: EaStyle.Sizes.fontPixelSize
             FieldSlot {
                 key: "formula"
@@ -371,7 +383,7 @@ AppDialog {
         }
         // Experiments and measured data: Radiation, Technique and Instrument on one row (the owner, 2026-11-04).
         Row {
-            visible: dialog.kind !== "structure"
+            visible: dialog.kind !== "structure" && !dialog.webAddress
             spacing: EaStyle.Sizes.fontPixelSize
             FieldSlot {
                 key: "radiation"
