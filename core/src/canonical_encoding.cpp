@@ -116,6 +116,11 @@ void put_experiment(Output& out, const ExperimentBase& experiment, Scope scope) 
     put_parameter(out, experiment.instrument.calib_d_to_tof_reciprocal, scope);
     for (const auto& link : experiment.linked_structures) {  // one scale per linked structure
         put_parameter(out, link->scale, scope);
+        // A time-of-flight phase's extinction; none adds nothing.
+        if (link->has_extinction()) {
+            out += 'X';
+            put_parameter(out, link->extinction, scope);
+        }
     }
     put_u64(out, experiment.background.size());
     for (const auto& point_item : experiment.background) {
@@ -264,6 +269,20 @@ void put_experiment(Output& out, const ExperimentBase& experiment, Scope scope) 
             put_u64(out, static_cast<std::uint64_t>(static_cast<std::int64_t>(row->index_k.get())));
             put_u64(out, static_cast<std::uint64_t>(static_cast<std::int64_t>(row->index_l.get())));
             put_parameter(out, row->f_squared, scope);
+        }
+    }
+    // FullProf's special reflections; none adds nothing.
+    if (!experiment.special_reflections.empty()) {
+        out += 'S';
+        put_u64(out, experiment.special_reflections.size());
+        for (const auto& row : experiment.special_reflections) {
+            put_text(out, row->structure_id.value());
+            put_u64(out, static_cast<std::uint64_t>(static_cast<std::int64_t>(row->index_h.get())));
+            put_u64(out, static_cast<std::uint64_t>(static_cast<std::int64_t>(row->index_k.get())));
+            put_u64(out, static_cast<std::uint64_t>(static_cast<std::int64_t>(row->index_l.get())));
+            put_parameter(out, row->broad_gauss_sigma_0, scope);
+            put_parameter(out, row->broad_lorentz_gamma_0, scope);
+            put_parameter(out, row->calib_d_to_tof_offset, scope);
         }
     }
     // ADR-0040: in auto mode the estimate settings decide the points a calculation uses, so they are its
@@ -689,6 +708,9 @@ void calculation_inputs_write(Output& out, const ItemVec<Structure>& structures,
         put_u64(out, term->epoch.value());
     }
     for (const auto& row : experiment.preferred_orientation) {
+        put_u64(out, row->epoch.value());
+    }
+    for (const auto& row : experiment.special_reflections) {
         put_u64(out, row->epoch.value());
     }
     if (experiment.data) {

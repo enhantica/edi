@@ -163,11 +163,15 @@ inline constexpr const char* kWavelength2Cif[] = {"_instr.wavelength_2"};
 inline constexpr const char* kWavelengthRatio[] = {"_instrument.setup_wavelength_2_to_1_ratio"};
 inline constexpr const char* kWavelengthRatioCif[] = {"_instr.wavelength_2_to_1_ratio"};
 inline constexpr const char* kScale[] = {"_linked_structure.scale"};
+inline constexpr const char* kLinkExtinction[] = {"_linked_structure.extinction"};
 inline constexpr const char* kScaleCif[] = {"_easydiffraction_sc_crystal_block.scale", "_sc_crystal_block.scale"};
 inline constexpr const char* kBackgroundIntensity[] = {"_background.intensity"};
 inline constexpr const char* kBackgroundIntensityCif[] = {"_pd_background.line_segment_intensity",
                                                    "_pd_background_line_segment_intensity"};
 inline constexpr const char* kExtractedIntensity[] = {"_extracted_intensity.f_squared"};
+inline constexpr const char* kSpecialSigma0[] = {"_special_reflection.broad_gauss_sigma_0"};
+inline constexpr const char* kSpecialGamma0[] = {"_special_reflection.broad_lorentz_gamma_0"};
+inline constexpr const char* kSpecialOffset[] = {"_special_reflection.calib_d_to_tof_offset"};
 inline constexpr const char* kExtractedIntensityCif[] = {"_edi_extracted_intensity.f_squared"};
 inline constexpr const char* kBackgroundCoef[] = {"_background.coef"};
 inline constexpr const char* kBackgroundCoefCif[] = {"_pd_background.Chebyshev_coef"};
@@ -309,11 +313,17 @@ inline const ParameterSpec instrument_wavelength_2{"instrument", "setup_waveleng
 inline const ParameterSpec instrument_wavelength_2_to_1_ratio{"instrument", "setup_wavelength_2_to_1_ratio", "dimensionless", ParameterRange{0.0, 1.0}, detail::kWavelengthRatio, detail::kWavelengthRatioCif};
 
 inline const ParameterSpec linked_structure_scale{"linked_structure", "scale", "dimensionless", detail::kUnbounded, detail::kScale, detail::kScaleCif};
+// A time-of-flight phase's Sabine powder extinction, ge 0.
+inline const ParameterSpec linked_structure_extinction{"linked_structure", "extinction", "dimensionless", {0.0, detail::kInf}, detail::kLinkExtinction, {}};
 inline const ParameterSpec background_intensity{"background", "intensity", "arbitrary", detail::kUnbounded, detail::kBackgroundIntensity, detail::kBackgroundIntensityCif};
 
 // A Laue orbit's extracted |F|² in the units of F² calc (crysta's dictionary row
 // extracted_intensity.f_squared, ge 0); fitted on a Pawley structure only.
 inline const ParameterSpec extracted_intensity_f_squared{"extracted_intensity", "f_squared", "dimensionless", {0.0, detail::kInf}, detail::kExtractedIntensity, detail::kExtractedIntensityCif};
+// A time-of-flight special reflection's additions.
+inline const ParameterSpec special_reflection_broad_gauss_sigma_0{"special_reflection", "broad_gauss_sigma_0", "microseconds_squared", detail::kUnbounded, detail::kSpecialSigma0, {}};
+inline const ParameterSpec special_reflection_broad_lorentz_gamma_0{"special_reflection", "broad_lorentz_gamma_0", "microseconds", detail::kUnbounded, detail::kSpecialGamma0, {}};
+inline const ParameterSpec special_reflection_calib_d_to_tof_offset{"special_reflection", "calib_d_to_tof_offset", "microseconds", detail::kUnbounded, detail::kSpecialOffset, {}};
 
 // A polynomial or Chebyshev background term's coefficient (diffraction-lib
 // `PolynomialTerm.coef`).

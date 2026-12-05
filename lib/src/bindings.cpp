@@ -4018,6 +4018,8 @@ NB_MODULE(_edi, m) {
             "Whether the phase takes part: a disabled link is kept and saved, but neither calculated "
             "nor fitted.");
     def_parameter_field(linked_structure, "scale", &edi::LinkedStructure::scale);
+    // crysta: a time-of-flight phase's Sabine extinction; 0 and fixed is none.
+    def_parameter_field(linked_structure, "extinction", &edi::LinkedStructure::extinction);
     linked_structure.def_prop_ro(
         "weight_fraction", [](const edi::LinkedStructure& self) { return edi::weight_fraction(self); },
         "The phase's Hill-Howard weight fraction in its experiment and its uncertainty, derived from the "
@@ -4039,6 +4041,22 @@ NB_MODULE(_edi, m) {
         .def_ro("f_squared", &ExtractedIntensityRow::f_squared, "Its |F|², in the units of F² calc.")
         .def_ro("f_squared_su", &ExtractedIntensityRow::f_squared_su,
                 "Its standard uncertainty (a fitted Pawley value), or None.");
+    // A time-of-flight special reflection: its orbit is fixed, its three terms are parameters.
+    nb::class_<edi::SpecialReflection> special_reflection(
+        m, "SpecialReflection", "One time-of-flight reflection with its own width and position additions.");
+    special_reflection
+        .def_prop_ro(
+            "structure_id", [](const edi::SpecialReflection& self) { return self.structure_id.value(); },
+            "The structure it belongs to.")
+        .def_prop_ro(
+            "index_h", [](const edi::SpecialReflection& self) { return self.index_h.get(); }, "Its h index.")
+        .def_prop_ro(
+            "index_k", [](const edi::SpecialReflection& self) { return self.index_k.get(); }, "Its k index.")
+        .def_prop_ro(
+            "index_l", [](const edi::SpecialReflection& self) { return self.index_l.get(); }, "Its l index.");
+    def_parameter_field(special_reflection, "broad_gauss_sigma_0", &edi::SpecialReflection::broad_gauss_sigma_0);
+    def_parameter_field(special_reflection, "broad_lorentz_gamma_0", &edi::SpecialReflection::broad_lorentz_gamma_0);
+    def_parameter_field(special_reflection, "calib_d_to_tof_offset", &edi::SpecialReflection::calib_d_to_tof_offset);
     nb::class_<edi::WeightFraction>(m, "WeightFraction", "A derived weight fraction, read-only.")
         .def_ro("value", &edi::WeightFraction::value, "The weight fraction, 0 to 1.")
         .def_ro("uncertainty", &edi::WeightFraction::uncertainty,
@@ -4193,6 +4211,18 @@ NB_MODULE(_edi, m) {
                 return rows;
             },
             "The intensities a Le Bail or Pawley fit holds, one row per structure and Laue orbit, read-only.");
+    experiment
+        .def_prop_ro(
+            "special_reflections",
+            [](edi::ExperimentBase& self) {
+                std::vector<edi::SpecialReflection*> rows;
+                for (const auto& row : self.special_reflections) {
+                    rows.push_back(row.get());
+                }
+                return rows;
+            },
+            nb::rv_policy::reference_internal,
+            "The time-of-flight special reflections, each with its own width and position additions.");
     // The scattering tables (`_scattering_source`), as the app's Experiment page chooses them: each
     // reads the table the calculation uses, None when the item is of the other probe; setting None
     // goes back to the default.

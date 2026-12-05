@@ -3363,6 +3363,12 @@ Index build_index(Project& model, crysta::Project& cproject) {
     // Address a loop row by its id, never its position, as parameter_paths names it.
     index.emplace("experiment.linked_structures[" + experiment.linked_structure().structure_id.value() + "].scale",
                   Slot{&cexperiment.scale(), &experiment.linked_structure().scale});
+    if (experiment.linked_structure().has_extinction() && !cexperiment.linked_structures.empty() &&
+        cexperiment.linked_structures.at(0).extinction) {
+        index.emplace("experiment.linked_structures[" + experiment.linked_structure().structure_id.value() +
+                          "].extinction",
+                      Slot{&*cexperiment.linked_structures.at(0).extinction, &experiment.linked_structure().extinction});
+    }
     for (std::size_t i = 0; i < experiment.background.size(); ++i) {
         index.emplace(
             "experiment.background[" + experiment.background[i]->id.value() + "].intensity",
@@ -3393,6 +3399,15 @@ Index build_index(Project& model, crysta::Project& cproject) {
         index.emplace(texture + "march_r", Slot{cexperiment.texture()->march.data(), &row.march_r});
         index.emplace(texture + "march_random_fract",
                       Slot{cexperiment.texture()->march.data() + 1, &row.march_random_fract});
+    }
+    // FullProf's special reflections, row by row in the order they cross.
+    for (std::size_t r = 0; r < experiment.special_reflections.size() && r < cexperiment.special_reflections.size(); ++r) {
+        SpecialReflection& row = *experiment.special_reflections[r];
+        crysta::SpecialReflection& crow = cexperiment.special_reflections[r];
+        const std::string base = "experiment.special_reflections[" + row.id.value() + "].";
+        index.emplace(base + "broad_gauss_sigma_0", Slot{&crow.broad_gauss_sigma_0, &row.broad_gauss_sigma_0});
+        index.emplace(base + "broad_lorentz_gamma_0", Slot{&crow.broad_lorentz_gamma_0, &row.broad_lorentz_gamma_0});
+        index.emplace(base + "calib_d_to_tof_offset", Slot{&crow.calib_d_to_tof_offset, &row.calib_d_to_tof_offset});
     }
     return index;
 }
@@ -6753,6 +6768,11 @@ void apply_post_build_fields(const ExperimentBase& e, crysta::ExperimentBase& bu
             links.emplace_back(link->structure_id.value(),
                                param(link->scale, crysta::SCALE, "scale"), link->enabled.get());
         }
+        // crysta: a time-of-flight phase's Sabine extinction crosses with its link.
+        links.back().extinction.reset();
+        if (link->has_extinction() && e.effective_beam_mode() == BeamModeEnum::TIME_OF_FLIGHT) {
+            links.back().extinction = param(link->extinction, crysta::CORRECTION, "extinction");
+        }
     }
     built.linked_structures.assign(links);
     // Every preferred-orientation row crosses as crysta's layout — [march_r, march_random_fract],
@@ -6816,6 +6836,23 @@ void apply_post_build_fields(const ExperimentBase& e, crysta::ExperimentBase& bu
                               param(item->f_squared, crysta::INTENSITY, "f_squared"));
         }
         built.extracted_intensities.assign(rows);
+    }
+    // FullProf's special reflections, row by row; crysta keys each by its orbit.
+    if (!e.special_reflections.empty()) {
+        if (e.effective_beam_mode() != BeamModeEnum::TIME_OF_FLIGHT) {
+            throw std::invalid_argument("experiment '" + e.name.value() +
+                                        "': special reflections are time-of-flight only");
+        }
+        std::vector<crysta::SpecialReflection> rows;
+        rows.reserve(e.special_reflections.size());
+        for (const auto& item : e.special_reflections) {
+            rows.emplace_back(item->structure_id.value(),
+                              std::array<int, 3>{item->index_h.get(), item->index_k.get(), item->index_l.get()},
+                              param(item->broad_gauss_sigma_0, crysta::PROFILE, "broad_gauss_sigma_0"),
+                              param(item->broad_lorentz_gamma_0, crysta::PROFILE, "broad_lorentz_gamma_0"),
+                              param(item->calib_d_to_tof_offset, crysta::CALIBRATION, "calib_d_to_tof_offset"));
+        }
+        built.special_reflections.assign(rows);
     }
 }
 
