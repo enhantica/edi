@@ -934,6 +934,13 @@ class Edit {
             select_sample_broadening(experiment, structure, "shape", token);
         });
     }
+    // Any other size and strain choice, an orthorhombic cylinder's axis say.
+    static Edit sample_broadening(ExperimentBase& experiment, Structure& structure, std::string item,
+                                  std::string token) {
+        return Edit([&experiment, &structure, item = std::move(item), token = std::move(token)] {
+            select_sample_broadening(experiment, structure, item, token);
+        });
+    }
     static Edit absorption(ExperimentBase& experiment, std::string token) {
         return Edit([&experiment, token = std::move(token)] { select_absorption(experiment, token); });
     }

@@ -8772,6 +8772,41 @@ std::vector<std::string> detail::sample_broadening_size_labels(const Structure& 
     return broadening_labels_of(structure, row).first;
 }
 
+namespace {
+// The volume-weighted size (nm) an Isotropic size model's terms give, every reflection alike: the beam's
+// widths turned back into 1/Å FWHMs as crysta turns them (CW (180/π)·λ/cos θ, TOF DIFC·d² with the Gaussian a
+// variance), then 1/β of their Voigt. NaN when the beam's scale is unknown.
+double isotropic_size_lvol(const ExperimentBase& experiment, const SampleBroadening& row) {
+    const double gauss = row.broad_gauss_size.value.get();
+    const double lorentz = row.broad_lorentz_size.value.get();
+    double fwhm_l = 0.;
+    double fwhm_g2 = 0.;
+    if (experiment.effective_beam_mode() == BeamModeEnum::TIME_OF_FLIGHT) {
+        const double difc = experiment.instrument.calib_d_to_tof_linear.value.get();
+        if (!(difc > 0.)) return std::numeric_limits<double>::quiet_NaN();
+        fwhm_l = lorentz / difc;
+        fwhm_g2 = 8. * std::numbers::ln2 * gauss / (difc * difc);
+    } else {
+        if (!experiment.instrument.setup_wavelength.has_value()) return std::numeric_limits<double>::quiet_NaN();
+        const double wavelength = experiment.instrument.setup_wavelength->value.get();
+        if (!(wavelength > 0.)) return std::numeric_limits<double>::quiet_NaN();
+        const double factor = std::numbers::pi / 180. / wavelength;
+        fwhm_l = lorentz * factor;
+        fwhm_g2 = gauss * factor * factor;
+    }
+    const double beta_l = 0.5 * std::numbers::pi * fwhm_l;
+    const double beta_g = std::sqrt(std::max(0., fwhm_g2) * std::numbers::pi / (4. * std::numbers::ln2));
+    double beta_v = beta_l;
+    if (beta_g > 0.) {
+        const double x = beta_l / (std::sqrt(std::numbers::pi) * beta_g);
+        // exp(x²)·erfc(x), by its asymptotic series where exp(x²) would overflow.
+        const double erfcx = x < 25. ? std::exp(x * x) * std::erfc(x) : 1. / (x * std::sqrt(std::numbers::pi));
+        beta_v = beta_g / erfcx;
+    }
+    return 0.1 / beta_v;
+}
+}  // namespace
+
 void select_sample_broadening(ExperimentBase& experiment, Structure& structure, const std::string& item,
                               const std::string& token) {
     const std::set<std::string>* tokens = sample_broadening_tokens(item);
@@ -8803,7 +8838,37 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
         {"shape", &SampleBroadening::shape},             {"shape_axis", &SampleBroadening::shape_axis},
         {"ellipsoidal_form", &SampleBroadening::ellipsoidal_form}, {"axial_form", &SampleBroadening::axial_form}};
     const bool new_shape = item == "size_model" && token == "shape" && next.size_model.value() != "shape";
+    // A new shape takes over an Isotropic size: its lengths start where an ellipsoid has that size (LVol is three
+    // quarters of the length), unequal as far as the class lets them be, free if a size term was, and the isotropic
+    // terms go to 0 and fixed, so the width moves to the shape rather than being dropped.
+    std::optional<double> start;
+    bool start_free = false;
+    if (new_shape) {
+        const auto set = [](const Parameter& term) { return term.value.get() != 0. || term.free.get(); };
+        if (set(next.broad_gauss_size) || set(next.broad_lorentz_size)) {
+            const double lvol = isotropic_size_lvol(experiment, next);
+            if (!(lvol > 0.) || !std::isfinite(lvol)) {
+                throw std::invalid_argument("structure '" + structure.name +
+                                            "' has an isotropic size with no positive apparent size to start a "
+                                            "crystallite shape from; set its terms to 0 and fixed first");
+            }
+            start = 4. / 3. * lvol;
+            start_free = next.broad_gauss_size.free.get() || next.broad_lorentz_size.free.get();
+            for (Parameter* term : {&next.broad_gauss_size, &next.broad_lorentz_size}) {
+                term->value = 0.;
+                term->free = false;
+            }
+        }
+    }
     set_sample_broadening_token(next, item, token);
+    if (start) {
+        const std::array<Parameter*, 3> lengths{&next.length_1, &next.length_2, &next.length_3};
+        const std::array<double, 3> ratios{0.8, 1.0, 1.25};
+        for (std::size_t i = 0; i < 3; ++i) {
+            lengths[i]->value = *start * ratios[i];
+            lengths[i]->free = start_free;
+        }
+    }
     // Throws before any change when the structure's class does not offer the choice.
     const auto [size_labels, strain_labels] = broadening_labels_of(structure, next);
     std::shared_ptr<SampleBroadening> row = held;
@@ -8813,9 +8878,12 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
     }
     (*row).*fields.at(item) = token;
     if (new_shape) {
-        row->length_1.value = next.length_1.value.get();
-        row->length_2.value = next.length_2.value.get();
-        row->length_3.value = next.length_3.value.get();
+        for (Parameter SampleBroadening::*member :
+             {&SampleBroadening::length_1, &SampleBroadening::length_2, &SampleBroadening::length_3,
+              &SampleBroadening::broad_gauss_size, &SampleBroadening::broad_lorentz_size}) {
+            ((*row).*member).value = (next.*member).value.get();
+            ((*row).*member).free = (next.*member).free.get();
+        }
     }
     if (!held) {
         experiment.sample_broadening.push_back(row);

@@ -123,6 +123,7 @@ DataTable {
             horizontalAlignment: Text.AlignRight
             visible: table.sized
             uid: "refln.strain"
+            withUnits: true
         }
     }
 

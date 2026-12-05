@@ -109,6 +109,12 @@ class ExperimentViewModel : public QObject {
     Q_PROPERTY(QString sizeModel READ sizeModel WRITE setSizeModel NOTIFY broadeningChanged)
     Q_PROPERTY(QString strainModel READ strainModel WRITE setStrainModel NOTIFY broadeningChanged)
     Q_PROPERTY(QString crystalliteShape READ crystalliteShape WRITE setCrystalliteShape NOTIFY broadeningChanged)
+    // An orthorhombic cylinder's axis (a, b or c), shown only for one; and "platelet" or "needle" when the shape's
+    // lengths make it flat or long, empty otherwise.
+    Q_PROPERTY(edi_app::OptionListModel* shapeAxisOptions READ shapeAxisOptions CONSTANT)
+    Q_PROPERTY(QString shapeAxis READ shapeAxis WRITE setShapeAxis NOTIFY broadeningChanged)
+    Q_PROPERTY(bool showsShapeAxis READ showsShapeAxis NOTIFY broadeningChanged)
+    Q_PROPERTY(QString shapeHint READ shapeHint NOTIFY broadeningChanged)
     Q_PROPERTY(edi_app::ParameterListModel* broadeningFields READ broadeningFields CONSTANT)
     Q_PROPERTY(edi_app::ParameterListModel* sizeCoefficients READ sizeCoefficients CONSTANT)
     Q_PROPERTY(edi_app::ParameterListModel* strainCoefficients READ strainCoefficients CONSTANT)
@@ -273,9 +279,14 @@ class ExperimentViewModel : public QObject {
     QString sizeModel() const { return size_model_; }
     QString strainModel() const { return strain_model_; }
     QString crystalliteShape() const { return crystallite_shape_; }
+    OptionListModel* shapeAxisOptions() const { return shape_axis_options_; }
+    QString shapeAxis() const { return shape_axis_; }
+    bool showsShapeAxis() const { return shows_shape_axis_; }
+    QString shapeHint() const { return shape_hint_; }
     void setSizeModel(const QString& token) { selectBroadening("size_model", token); }
     void setStrainModel(const QString& token) { selectBroadening("strain_model", token); }
     void setCrystalliteShape(const QString& token) { selectBroadening("shape", token); }
+    void setShapeAxis(const QString& token) { selectBroadening("shape_axis", token); }
     ParameterListModel* broadeningFields() const { return broadening_fields_; }
     ParameterListModel* sizeCoefficients() const { return size_coefficients_; }
     ParameterListModel* strainCoefficients() const { return strain_coefficients_; }
@@ -559,6 +570,7 @@ class ExperimentViewModel : public QObject {
     OptionListModel* size_model_options_;
     OptionListModel* strain_model_options_;
     OptionListModel* crystallite_shape_options_;
+    OptionListModel* shape_axis_options_;
     OptionListModel* absorption_type_options_;
     OptionListModel* facility_options_;
     OptionListModel* instrument_options_;
@@ -616,6 +628,9 @@ class ExperimentViewModel : public QObject {
     QString size_model_;
     QString strain_model_;
     QString crystallite_shape_;
+    QString shape_axis_;
+    bool shows_shape_axis_ = false;
+    QString shape_hint_;
     ParameterListModel* broadening_fields_ = nullptr;
     ParameterListModel* size_coefficients_ = nullptr;
     ParameterListModel* strain_coefficients_ = nullptr;

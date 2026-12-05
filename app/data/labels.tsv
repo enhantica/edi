@@ -802,6 +802,12 @@ sample_broadening.shape	Crystallite shape
 sample_broadening.shape=cylinder	Cylinder		
 sample_broadening.shape=ellipsoid	Ellipsoid		
 sample_broadening.shape=prism	Prism		
+sample_broadening.shape_axis	Axis		
+sample_broadening.shape_axis=a	a		
+sample_broadening.shape_axis=b	b		
+sample_broadening.shape_axis=c	c		
+sample_broadening.shape_hint=needle	needle		
+sample_broadening.shape_hint=platelet	platelet		
 sample_broadening.size_model	Size		
 sample_broadening.size_model=axial	Platelet/needle axis (FullProf)		
 sample_broadening.size_model=ellipsoidal	Ellipsoidal (GSAS-II)		

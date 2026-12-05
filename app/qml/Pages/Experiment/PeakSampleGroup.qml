@@ -42,14 +42,22 @@ Column {
             uid: "sample_broadening.size_model"
             options: group.experiment ? group.experiment.sizeModelOptions : null
             token: group.experiment ? group.experiment.sizeModel : ""
-            onSelected: token => group.experiment.sizeModel = token
+            // A refused choice keeps the old one and says why, as the other groups' selectors do.
+            onSelected: token => {
+                group.experiment.sizeModel = token;
+                refusal = group.experiment.lastError;
+            }
         }
         SelectorField {
             objectName: "sample_broadening.strain_model"
             uid: "sample_broadening.strain_model"
             options: group.experiment ? group.experiment.strainModelOptions : null
             token: group.experiment ? group.experiment.strainModel : ""
-            onSelected: token => group.experiment.strainModel = token
+            // A refused choice keeps the old one and says why, as the other groups' selectors do.
+            onSelected: token => {
+                group.experiment.strainModel = token;
+                refusal = group.experiment.lastError;
+            }
         }
         // A third of the row whether shown or not, so the two models keep their width.
         SelectorField {
@@ -58,8 +66,31 @@ Column {
             uid: "sample_broadening.shape"
             options: group.experiment ? group.experiment.crystalliteShapeOptions : null
             token: group.experiment ? group.experiment.crystalliteShape : ""
-            onSelected: token => group.experiment.crystalliteShape = token
+            note: !group.experiment ? "" : group.experiment.shapeHint === "platelet" ? Session.label("sample_broadening.shape_hint=platelet") : group.experiment.shapeHint === "needle" ? Session.label("sample_broadening.shape_hint=needle") : ""
+            // A refused choice keeps the old one and says why, as the other groups' selectors do.
+            onSelected: token => {
+                group.experiment.crystalliteShape = token;
+                refusal = group.experiment.lastError;
+            }
         }
+    }
+
+    // An orthorhombic cylinder's axis, a third of its row like the selectors above.
+    EaElements.GroupRow {
+        spacing: AppSizes.inputSpacing
+        visible: group.experiment !== null && group.experiment.showsShapeAxis
+        SelectorField {
+            objectName: "sample_broadening.shape_axis"
+            uid: "sample_broadening.shape_axis"
+            options: group.experiment ? group.experiment.shapeAxisOptions : null
+            token: group.experiment ? group.experiment.shapeAxis : ""
+            onSelected: token => {
+                group.experiment.shapeAxis = token;
+                refusal = group.experiment.lastError;
+            }
+        }
+        Item {}
+        Item {}
     }
 
     ParameterGrid {

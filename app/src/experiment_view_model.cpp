@@ -154,6 +154,7 @@ ExperimentViewModel::ExperimentViewModel(const SavedFile& saved, edi::Project& p
       size_model_options_(new OptionListModel(this)),
       strain_model_options_(new OptionListModel(this)),
       crystallite_shape_options_(new OptionListModel(this)),
+      shape_axis_options_(new OptionListModel(this)),
       absorption_type_options_(new OptionListModel(this)),
       facility_options_(new OptionListModel(this)),
       instrument_options_(new OptionListModel(this)),
@@ -272,6 +273,8 @@ ExperimentViewModel::ExperimentViewModel(const SavedFile& saved, edi::Project& p
                                           option_tokens("sample_broadening.strain_model"), "none");
     crystallite_shape_options_->setItemOptions("sample_broadening.shape", option_tokens("sample_broadening.shape"),
                                                "ellipsoid");
+    shape_axis_options_->setItemOptions("sample_broadening.shape_axis", option_tokens("sample_broadening.shape_axis"),
+                                        "c");
     // The shown phase's fields as the category lists them (crysta ADR-0144: those its models read), a shape's lengths
     // and angles only those its Laue class has, and its size and strain coefficients each named by its basis label.
     broadening_fields_ = new ParameterListModel(
@@ -349,7 +352,8 @@ void ExperimentViewModel::selectBroadening(const char* item, const QString& toke
     const QPointer<ExperimentViewModel> self(this);
     const edi::Edit edit = name == "size_model"     ? edi::Edit::size_model(experiment, *structure, chosen)
                            : name == "strain_model" ? edi::Edit::strain_model(experiment, *structure, chosen)
-                                                    : edi::Edit::crystallite_shape(experiment, *structure, chosen);
+                           : name == "shape"        ? edi::Edit::crystallite_shape(experiment, *structure, chosen)
+                                                    : edi::Edit::sample_broadening(experiment, *structure, name, chosen);
     const QString refusal = editor_.apply(edit, true);
     if (self) setLastError(refusal);
 }
@@ -375,6 +379,41 @@ void ExperimentViewModel::syncBroadening() {
     strain_model_ = row ? shown(row->strain_model.value(), row->broad_gauss_strain, row->broad_lorentz_strain)
                         : QStringLiteral("none");
     crystallite_shape_ = row ? QString::fromStdString(row->shape.value()) : QStringLiteral("ellipsoid");
+    const edi::Structure* structure = nullptr;
+    for (const auto& candidate : project_.structures) {
+        if (QString::fromStdString(candidate->name) == broadening_phase_) structure = candidate.get();
+    }
+    // Only the shapes the phase's Laue class has (a cubic phase has no cylinder), each asked of crysta.
+    std::vector<std::string> shapes;
+    std::array<int, 2> counts{3, 3};
+    for (const std::string& shape : option_tokens("sample_broadening.shape")) {
+        try {
+            const std::array<int, 2> fields =
+                structure != nullptr ? edi::crystallite_shape_fields(*structure, shape) : counts;
+            shapes.push_back(shape);
+            if (QString::fromStdString(shape) == crystallite_shape_) counts = fields;
+        } catch (const std::invalid_argument&) {  // NOLINT(bugprone-empty-catch) — not this class's shape
+        }
+    }
+    crystallite_shape_options_->setItemOptions("sample_broadening.shape", shapes, "ellipsoid");
+    const bool shaped = size_model_ == QLatin1String("shape");
+    shows_shape_axis_ = shaped && crystallite_shape_ == QLatin1String("cylinder") && structure != nullptr &&
+                        edi::crystal_system_name(structure->space_group) == "orthorhombic";
+    shape_axis_ = row && !row->shape_axis.value().empty() ? QString::fromStdString(row->shape_axis.value())
+                                                          : QStringLiteral("c");
+    // Flat when the shortest length is under half the next, long when the longest is over twice the next.
+    shape_hint_.clear();
+    if (shaped && row != nullptr) {
+        std::array<double, 3> lengths{row->length_1.value.get(), row->length_2.value.get(), row->length_3.value.get()};
+        if (counts[0] == 1) lengths = {lengths[0], lengths[0], lengths[0]};
+        if (counts[0] == 2) lengths[1] = lengths[0];
+        std::sort(lengths.begin(), lengths.end());
+        if (lengths[0] > 0. && lengths[0] < 0.5 * lengths[1]) {
+            shape_hint_ = QStringLiteral("platelet");
+        } else if (lengths[1] > 0. && lengths[2] > 2. * lengths[1]) {
+            shape_hint_ = QStringLiteral("needle");
+        }
+    }
     broadening_fields_->sync();
     size_coefficients_->sync();
     strain_coefficients_->sync();
@@ -1032,10 +1071,13 @@ void ExperimentViewModel::sync() {
         family->sync();
     }
     {
-        const QString phase = broadening_phase_, size = size_model_, strain = strain_model_, shape = crystallite_shape_;
+        const QString phase = broadening_phase_, size = size_model_, strain = strain_model_, shape = crystallite_shape_,
+                      axis = shape_axis_, hint = shape_hint_;
+        const bool axis_shown = shows_shape_axis_;
         syncBroadening();
         if (phase != broadening_phase_ || size != size_model_ || strain != strain_model_ ||
-            shape != crystallite_shape_) {
+            shape != crystallite_shape_ || axis != shape_axis_ || hint != shape_hint_ ||
+            axis_shown != shows_shape_axis_) {
             emit broadeningChanged();
         }
     }
