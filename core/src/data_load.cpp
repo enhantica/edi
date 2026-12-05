@@ -105,8 +105,18 @@ void check_regions(const DataLoadOptions& options) {
 
 std::vector<EssentialValue> essential_values(const ExperimentBase& experiment) {
     std::vector<EssentialValue> values;
-    const auto add = [&values](const char* item, double value, bool known, bool present = true, bool optional = false) {
-        values.push_back({item, label(item), units_label(item), value, known, present, optional});
+    // A value an instrument file supplied names the file (ADR-0129), so the popup shows it filled, for an OK.
+    const auto source = [&experiment](const char* item) {
+        if (experiment.instrument_file_name.empty()) return std::string();
+        const std::string tag = edi_name(item);
+        for (const auto& row : experiment.instrument_file_items) {
+            if (row->tag.value() == tag) return experiment.instrument_file_name;
+        }
+        return std::string();
+    };
+    const auto add = [&values, &source](const char* item, double value, bool known, bool present = true,
+                                        bool optional = false) {
+        values.push_back({item, label(item), units_label(item), value, known, present, optional, source(item)});
     };
     const InstrumentBase& instrument = experiment.instrument;
     if (carries_wavelength(experiment)) {

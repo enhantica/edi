@@ -46,6 +46,7 @@
 #include "edi/magnetic_cell.hpp"
 #include "edi/background_estimate.hpp"
 #include "edi/edits.hpp"
+#include "edi/instrument_file.hpp"
 #include "edi/io.hpp"
 #include "edi/model.hpp"
 #include "edi/parameter_walk.hpp"
@@ -883,6 +884,22 @@ class Edit {
         return Edit([&experiment, facility = std::move(facility), instrument = std::move(instrument)] {
             experiment.instrument.facility = facility;
             experiment.instrument.name = instrument;
+        });
+    }
+    // ADR-0129: one bank of an instrument file taken into the experiment, locked (apply_instrument_file), and the
+    // instrument lock set or cleared (lock_instrument, unlock_instrument_file).
+    static Edit instrument_file(ExperimentBase& experiment, std::shared_ptr<const InstrumentFile> file, std::string bank) {
+        return Edit([&experiment, file = std::move(file), bank = std::move(bank)] {
+            apply_instrument_file(experiment, *file, bank);
+        });
+    }
+    static Edit instrument_lock(ExperimentBase& experiment, bool locked) {
+        return Edit([&experiment, locked] {
+            if (locked) {
+                lock_instrument(experiment);
+            } else {
+                unlock_instrument_file(experiment);
+            }
         });
     }
     static Edit peak_profile(ExperimentBase& experiment, std::string token) {
