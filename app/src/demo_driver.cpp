@@ -733,6 +733,29 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     }
     // The one main view (the owner, 2026-11-10): its tabs kept from page to page, the sidebar changing beside it.
     // Run only when asked (`--demo-only mainview-`).
+    // The size and strain views beside their siblings, in every icon style, light and dark (the owner, 2026-12-05):
+    // the Peak profile group with Stephens strain, its note with the isotropic strain also free, the Reflections
+    // table's size columns and their Settings group, the Analysis page's Parameters shown, the crystallite picture
+    // and the structure view. Run only when asked (`--demo-only sizestrain-`).
+    if (only.startsWith(QLatin1String("sizestrain-"))) {
+        steps_.push_back({"sizestrain-0-open", QStringList{"resize:1480x900", "theme:light"} + start +
+                                                   open_cli_project("pd-neut-cwl_lamn-3t2") +
+                                                   QStringList{"preference:experimentReflectionSizes=true", analysis, basic,
+                                                               "parameters.nameFilter", "type:gauss_strain", "parameters.free.0"}});
+        for (const QString& theme : {QStringLiteral("light"), QStringLiteral("dark")}) {
+            for (const QString& style : {QStringLiteral("ed-solid"), QStringLiteral("ed-light"), QStringLiteral("ed-tech")}) {
+                const QString name = QStringLiteral("sizestrain-") + theme + QLatin1Char('-') + style.mid(3) + QLatin1Char('-');
+                steps_.push_back({name + "1-peak", {"theme:" + theme, "preference:iconStyle=" + style, experiment, basic,
+                                                    "expand:group.peak"}});
+                steps_.push_back({name + "2-reflections", {info, "expand:group.refln"}});
+                steps_.push_back({name + "3-settings", {settings, "expand:group.reflectionColumns"}});
+                steps_.push_back({name + "4-analysis-settings", {analysis, settings, "expand:group.shownParameters"}});
+                steps_.push_back({name + "5-shape", {experiment, basic, "expand:group.peak", "sample_broadening.size_model",
+                                                     "choose:shape"}});
+                steps_.push_back({name + "6-structure", {"appBar.tab.structure", basic}});
+            }
+        }
+    }
     if (only.startsWith(QLatin1String("mainview-"))) {
         steps_.push_back({"mainview-1-structure", QStringList{"resize:1480x900", "theme:light"} + start +
                                                       open_cli_project("pd-neut-cwl_cosio-d20_2k") +
