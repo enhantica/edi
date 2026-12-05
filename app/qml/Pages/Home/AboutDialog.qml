@@ -154,6 +154,7 @@ AppDialog {
             objectName: "about.components"
             // Measured from its rows, not sized by column types (ADR-0103 rule 4 is for tables in a panel): the popup takes
             // its width from these columns, so a type's width left a surplus or cut a licence name.
+            autoColumnPadding: 2 * AppSizes.tableCellMargin
             property var naturalWidths: [1, 1, 1]
             function measure(): void {
                 naturalWidths = [naturalTextColumnWidth("component", qsTr("Component")), naturalTextColumnWidth("version", qsTr("Version")), naturalTextColumnWidth("licence", qsTr("Licence"))];
@@ -174,22 +175,22 @@ AppDialog {
                 EaComponents.ListViewLabel {
                     elide: Text.ElideRight
                     horizontalAlignment: Text.AlignLeft
-                    leftPadding: AppSizes.tableCellMargin
-                    rightPadding: AppSizes.tableCellMargin
+                    leftPadding: components.autoColumnPadding / 2
+                    rightPadding: leftPadding
                     text: qsTr("Component")
                 }
                 EaComponents.ListViewLabel {
                     elide: Text.ElideRight
                     horizontalAlignment: Text.AlignLeft
-                    leftPadding: AppSizes.tableCellMargin
-                    rightPadding: AppSizes.tableCellMargin
+                    leftPadding: components.autoColumnPadding / 2
+                    rightPadding: leftPadding
                     text: qsTr("Version")
                 }
                 EaComponents.ListViewLabel {
                     elide: Text.ElideRight
                     horizontalAlignment: Text.AlignLeft
-                    leftPadding: AppSizes.tableCellMargin
-                    rightPadding: AppSizes.tableCellMargin
+                    leftPadding: components.autoColumnPadding / 2
+                    rightPadding: leftPadding
                     text: qsTr("Licence")
                 }
             }
@@ -206,23 +207,23 @@ AppDialog {
                 EaComponents.ListViewLabel {
                     elide: Text.ElideRight
                     horizontalAlignment: Text.AlignLeft
-                    leftPadding: AppSizes.tableCellMargin
-                    rightPadding: AppSizes.tableCellMargin
+                    leftPadding: components.autoColumnPadding / 2
+                    rightPadding: leftPadding
                     text: row.component
                 }
                 EaComponents.ListViewLabel {
                     elide: Text.ElideRight
                     horizontalAlignment: Text.AlignLeft
-                    leftPadding: AppSizes.tableCellMargin
-                    rightPadding: AppSizes.tableCellMargin
+                    leftPadding: components.autoColumnPadding / 2
+                    rightPadding: leftPadding
                     color: EaStyle.Colors.themeForegroundMinor
                     text: row.version
                 }
                 EaComponents.ListViewLabel {
                     elide: Text.ElideRight
                     horizontalAlignment: Text.AlignLeft
-                    leftPadding: AppSizes.tableCellMargin
-                    rightPadding: AppSizes.tableCellMargin
+                    leftPadding: components.autoColumnPadding / 2
+                    rightPadding: leftPadding
                     text: row.licence
                 }
             }
