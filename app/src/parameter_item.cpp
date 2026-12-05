@@ -44,6 +44,11 @@ ParameterItem::ParameterItem(const edi::ParameterEntry& entry, ProjectEditor& ed
     display_units_ = spec != nullptr ? QString::fromStdString(edi::units_label(uid_.toStdString())) : QString();
     // The short name is the field's title, so it follows the label rule; the display name stays as the dictionary writes it.
     short_name_ = spec != nullptr ? label_case(QString::fromStdString(edi::label(uid_.toStdString()))) : name_;
+    // A size or strain coefficient is told apart by its basis label (S040), the last part of its path, not by
+    // "Value", which every one of them has.
+    if (category_ == QLatin1String("size_coefficient") || category_ == QLatin1String("strain_coefficient")) {
+        short_name_ = path_.section(QLatin1Char('.'), -1);
+    }
     minimum_ = spec != nullptr ? spec->range.min : -std::numeric_limits<double>::infinity();
     maximum_ = spec != nullptr ? spec->range.max : std::numeric_limits<double>::infinity();
     category_icon_ = category_presentation(category_).icon;
