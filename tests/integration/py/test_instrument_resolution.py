@@ -1,4 +1,4 @@
-"""Resolution transfer across GSAS-II, native projects and saved instrument files."""
+"""Resolution transfer across foreign instrument files and native experiments."""
 
 from __future__ import annotations
 
@@ -221,6 +221,24 @@ def test_instrument_plus_sample_matches_gsas_forward_profile(oracle):
     )
 
 
+def _save_experiment_block(experiment, directory):
+    project = edi.Project(name='experiment_round_trip')
+    project.experiments.clear()
+    project.experiments.add(experiment)
+    project.save_as(directory)
+    source = directory / 'experiments' / f'{experiment.name}.edi'
+    return gemmi.cif.read_file(str(source)).sole_block()
+
+
+_NATIVE_STANDARD = (
+    'data_standard\n'
+    '_edi.schema_version 3\n'
+    '_experiment_type.sample_form powder\n'
+    '_experiment_type.scattering_type bragg\n'
+    '_experiment_type.radiation_probe neutron\n'
+)
+
+
 @pytest.mark.parametrize('tof', [False, True], ids=['cw-table', 'tof-table'])
 def test_native_instrument_round_trip_preserves_every_table_knot(tmp_path, tof):
     if tof:
@@ -255,6 +273,19 @@ def test_native_instrument_round_trip_preserves_every_table_knot(tmp_path, tof):
             '_peak.type tof-jorgensen-von-dreele\n'
             '_instrument.calib_d_to_tof_linear 48235.19\n'
             '_instrument.setup_twotheta_bank 168.33\n'
+            '_peak.broad_gauss_sigma_0 25\n'
+            '_peak.broad_gauss_sigma_1 221.2\n'
+            '_peak.broad_gauss_sigma_2 0\n'
+            '_peak.broad_lorentz_gamma_0 4\n'
+            '_peak.broad_lorentz_gamma_1 0\n'
+            '_peak.broad_lorentz_gamma_2 0\n'
+            '_peak.broad_gauss_strain 0\n'
+            '_peak.broad_lorentz_size 0\n'
+            '_peak.broad_lorentz_strain 0\n'
+            '_peak.rise_alpha_0 0\n'
+            '_peak.rise_alpha_1 0.1272\n'
+            '_peak.decay_beta_0 0.025998\n'
+            '_peak.decay_beta_1 0.007945\n'
         )
     else:
         columns = ('two_theta', 'broad_gauss_fwhm', 'broad_lorentz_fwhm', 'centre_shift')
@@ -267,52 +298,46 @@ def test_native_instrument_round_trip_preserves_every_table_knot(tmp_path, tof):
             '_peak.type cwl-tch-pseudo-voigt-fcj\n'
             '_instrument.setup_wavelength 1.54056\n'
         )
-    authored = tmp_path / 'authored.instrument.cif'
+    authored = tmp_path / 'standard.edi'
     authored.write_text(
-        'data_standard\n_experiment_type.radiation_probe neutron\n'
+        _NATIVE_STANDARD
         + setup
+        + '_peak.broad_gauss_size 0.125\n'
         + '_peak.resolution_kind table\nloop_\n'
         + ''.join(f'_peak_table.{column}\n' for column in columns)
         + ''.join(' '.join(map(str, row)) + '\n' for row in expected),
         encoding='utf-8',
     )
-    # Nontrivial decimal knots, rate/width conventions, and signed shifts specified
-    # directly above. There is no engine-produced golden.
-    experiment = _experiment('standard', tof=tof)
-    experiment.load_instrument_file(authored)
-    experiment.peak.broad_gauss_size.value = 0.125
-    experiment.peak.broad_lorentz_strain.value = 0.25
-    exported = tmp_path / 'calibrated.instrument.cif'
-    experiment.save_instrument_file(exported)
-    document = gemmi.cif.read_file(str(exported))
-    block = document.sole_block()
-    assert gemmi.cif.as_string(block.find_value('_peak.resolution_kind')) == 'table', (
-        'Native export must preserve the selected table representation.'
-    )
-    actual = block.find('_peak_table.', list(columns))
-    assert tuple(tuple(float(cell) for cell in row) for row in actual) == expected, (
-        'Every calibration knot and signed shift must round-trip without numeric truncation.'
-    )
-    for sample_item in ('broad_gauss_size', 'broad_lorentz_strain'):
-        assert not block.find_value(f'_peak.{sample_item}'), (
-            'A nonzero sample width must be absent from the instrument-only export.'
+
+    # Nontrivial decimal knots, rate/width conventions, and signed shifts specified above.
+    def check_table(block):
+        assert gemmi.cif.as_string(block.find_value('_peak.resolution_kind')) == 'table', (
+            'The selected table representation must survive an experiment save.'
         )
-    reopened = _experiment('other_sample', tof=tof)
-    reopened.peak.broad_gauss_size.value = 0.375
-    reopened.load_instrument_file(exported)
-    assert reopened.instrument_file == exported.name and reopened.instrument_locked, (
-        'Opening the exported table must restore its file provenance and lock.'
+        actual = block.find('_peak_table.', list(columns))
+        assert tuple(tuple(float(cell) for cell in row) for row in actual) == expected, (
+            'Every calibration knot and signed shift must survive exactly.'
+        )
+
+    experiment = edi.ExperimentFactory.from_cif_path(authored)
+    block = _save_experiment_block(experiment, tmp_path / 'native')
+    check_table(block)
+    assert float(block.find_value('_peak.broad_gauss_size')) == 0.125, (
+        'Loading a native experiment must also bring its sample profile.'
     )
-    assert reopened.peak.broad_gauss_size.value == 0.375, (
-        'Applying table resolution must leave the receiving sample width intact.'
+
+    cif = tmp_path / 'calibration.cif'
+    cif.write_text(authored.read_text(encoding='utf-8'), encoding='utf-8')
+    receiver = _experiment('other_sample', tof=tof)
+    receiver.peak.broad_gauss_size.value = 0.375
+    receiver.load_instrument_file(cif)
+    assert receiver.peak.broad_gauss_size.value == 0.375, (
+        'The foreign CIF instrument selector must leave the receiving sample width intact.'
     )
-    second = tmp_path / 'second.instrument.cif'
-    reopened.save_instrument_file(second)
-    reopened_document = gemmi.cif.read_file(str(second))
-    replayed = reopened_document.sole_block().find('_peak_table.', list(columns))
-    assert tuple(tuple(float(cell) for cell in row) for row in replayed) == expected, (
-        'The exported table must survive loading into a different experiment and another save.'
+    assert receiver.instrument_file == cif.name and receiver.instrument_locked, (
+        'A CIF instrument block must act as a named, locked foreign source.'
     )
+    check_table(_save_experiment_block(receiver, tmp_path / 'foreign'))
 
 
 def test_native_instrument_round_trip_keeps_independent_cw_laws(tmp_path):
@@ -326,33 +351,27 @@ def test_native_instrument_round_trip_keeps_independent_cw_laws(tmp_path):
         '_peak.broad_lorentz_y': 0.032541349883619,
         '_peak.broad_lorentz_z': 0.005194138736212,
     }
-    source = tmp_path / 'calibration.instrument.cif'
+    source = tmp_path / 'standard.edi'
     source.write_text(
-        'data_standard\n'
-        '_experiment_type.radiation_probe neutron\n'
-        "_experiment_type.beam_mode 'constant wavelength'\n"
+        _NATIVE_STANDARD + "_experiment_type.beam_mode 'constant wavelength'\n"
         '_instrument.setup_wavelength 1.54056\n'
         '_peak.type cwl-tch-pseudo-voigt-fcj\n'
         '_peak.gauss_law two_theta\n'
         '_peak.lorentz_law tan\n' + ''.join(f'{tag} {value}\n' for tag, value in expected.items()),
         encoding='utf-8',
     )
-    experiment = _experiment('standard', tof=False)
-    experiment.load_instrument_file(source)
-    exported = tmp_path / 'calibrated.instrument.cif'
-    experiment.save_instrument_file(exported)
-    document = gemmi.cif.read_file(str(exported))
-    block = document.sole_block()
+    experiment = edi.ExperimentFactory.from_cif_path(source)
+    block = _save_experiment_block(experiment, tmp_path / 'reopened')
     law = gemmi.cif.as_string(block.find_value('_peak.gauss_law'))
     assert law == 'two_theta', (
-        'Native export must preserve the non-default Gaussian angular basis.'
+        'Saving the loaded native experiment must preserve the non-default Gaussian angular basis.'
     )
     lorentz = block.find_value('_peak.lorentz_law')
     assert not lorentz or gemmi.cif.as_string(lorentz) == 'tan', (
         'The Lorentzian basis must remain independently tan when Gaussian uses two theta.'
     )
     assert {tag: float(block.find_value(tag)) for tag in expected} == expected, (
-        'The instrument file must preserve each coefficient exactly alongside its law.'
+        'The experiment must preserve each coefficient exactly alongside its law.'
     )
 
 
@@ -376,29 +395,30 @@ def test_native_instrument_round_trip_keeps_the_tof_crossover_law(tmp_path):
         '_peak.rise_thermal_1': 4.0124,
         '_peak.decay_thermal_1': 4.733,
     }
-    source = tmp_path / 'crossover.instrument.cif'
+    source = tmp_path / 'standard.edi'
     source.write_text(
-        'data_standard\n'
-        '_experiment_type.radiation_probe neutron\n'
-        "_experiment_type.beam_mode 'time-of-flight'\n"
+        _NATIVE_STANDARD + "_experiment_type.beam_mode 'time-of-flight'\n"
         '_instrument.setup_twotheta_bank 144.845\n'
         '_instrument.calib_d_to_tof_law crossover\n'
         '_peak.type tof-jorgensen-von-dreele\n'
         '_peak.broad_gauss_sigma_0 3.5544\n'
         '_peak.broad_gauss_sigma_1 33.0419\n'
         '_peak.broad_gauss_sigma_2 0\n'
+        '_peak.broad_lorentz_gamma_0 0\n'
+        '_peak.broad_lorentz_gamma_1 0\n'
+        '_peak.broad_lorentz_gamma_2 0\n'
+        '_peak.broad_gauss_size 0\n'
+        '_peak.broad_gauss_strain 0\n'
+        '_peak.broad_lorentz_size 0\n'
+        '_peak.broad_lorentz_strain 0\n'
         + ''.join(f'{tag} {value}\n' for tag, value in expected.items()),
         encoding='utf-8',
     )
-    experiment = _experiment('standard', tof=True)
-    experiment.load_instrument_file(source)
-    exported = tmp_path / 'calibrated.instrument.cif'
-    experiment.save_instrument_file(exported)
-    document = gemmi.cif.read_file(str(exported))
-    block = document.sole_block()
+    experiment = edi.ExperimentFactory.from_cif_path(source)
+    block = _save_experiment_block(experiment, tmp_path / 'reopened')
     assert (
         gemmi.cif.as_string(block.find_value('_instrument.calib_d_to_tof_law')) == 'crossover'
-    ), 'Native export must preserve the thermal and epithermal crossover selector.'
+    ), 'The saved experiment must keep the thermal and epithermal crossover selector.'
     assert {tag: float(block.find_value(tag)) for tag in expected} == expected, (
         'The two zero offsets, crossover data and both sets of time coefficients must be exact.'
     )
@@ -461,15 +481,17 @@ Si Si a Biso 0 0 0 1 0
 
 
 def test_cli_sample_fit_keeps_the_native_standard_calibration(tmp_path):
-    def instrument_values(project):
-        bank = project.experiments['bank']
+    def instrument_parameters(bank):
         return (
-            bank.instrument.setup_wavelength.value,
-            bank.instrument.calib_twotheta_offset.value,
-            bank.peak.broad_gauss_u.value,
-            bank.peak.broad_gauss_v.value,
-            bank.peak.broad_gauss_w.value,
+            bank.instrument.setup_wavelength,
+            bank.instrument.calib_twotheta_offset,
+            bank.peak.broad_gauss_u,
+            bank.peak.broad_gauss_v,
+            bank.peak.broad_gauss_w,
         )
+
+    def instrument_values(bank):
+        return tuple(parameter.value for parameter in instrument_parameters(bank))
 
     standard = _analytic_gaussian_project('standard', 0.2)
     calibration = standard.experiments['bank']
@@ -478,23 +500,53 @@ def test_cli_sample_fit_keeps_the_native_standard_calibration(tmp_path):
     assert fit.converged and calibration.peak.broad_gauss_w.value == pytest.approx(
         0.04, rel=0.005
     ), 'The analytic sharp line must calibrate the width on a specimen with no sample broadening.'
-    fitted = instrument_values(standard)
-    filename = tmp_path / 'calibrated.instrument.cif'
-    calibration.save_instrument_file(filename)
+    fitted = instrument_values(calibration)
+    standard_path = tmp_path / 'standard'
+    standard.save_as(standard_path)
 
     # Composition adds size_g / cos²(theta) to Gaussian FWHM². At theta=30,
     # H_G=0.30 and instrumental H_G=0.20 give size_g=0.0375.
     sample = _analytic_gaussian_project('sample', 0.3)
-    target = sample.experiments['bank']
-    target.load_instrument_file(filename)
-    assert instrument_values(sample) == fitted, (
-        'The fitted law coefficients and zero must round-trip through the native calibration file.'
+    measured = sample.experiments['bank'].data
+    replacement = edi.PdCwlData(
+        two_theta=np.array(measured.two_theta, copy=True),
+        intensity_meas=np.array(measured.intensity_meas, copy=True),
+        intensity_meas_su=np.array(measured.intensity_meas_su, copy=True),
     )
-    target.peak.broad_gauss_size.value = 0.01
-    target.peak.broad_gauss_size.free = True
-    for owned in (target.instrument.calib_twotheta_offset, target.peak.broad_gauss_w):
+    sample.experiments.clear()
+    sample.experiments.add(
+        edi.ExperimentFactory.from_cif_path(standard_path / 'experiments' / 'bank.edi')
+    )
+    target = sample.experiments['bank']
+    assert instrument_values(target) == fitted, (
+        'The standard loaded as an experiment must contain its fitted calibration exactly.'
+    )
+    assert not np.array_equal(target.data.intensity_meas, replacement.intensity_meas), (
+        'The newly loaded experiment must still carry the sharp standard observations.'
+    )
+    target.data = replacement
+    for field in ('two_theta', 'intensity_meas', 'intensity_meas_su'):
+        assert np.array_equal(getattr(target.data, field), getattr(replacement, field)), (
+            f'Replacing the data must install the new sample observations for {field}.'
+        )
+    assert instrument_values(target) == fitted, (
+        'Replacing the observations must keep every fitted instrument value exactly.'
+    )
+    parameters = instrument_parameters(target)
+    for parameter in parameters:
+        parameter.free = True
+    target.instrument_locked = True
+    assert target.instrument_locked and all(not parameter.free for parameter in parameters), (
+        'Explicit Lock must fix every native instrument parameter.'
+    )
+    assert target.instrument_file is None, (
+        'Locking the native experiment must require no instrument file.'
+    )
+    for owned in parameters:
         with pytest.raises((ValueError, RuntimeError), match=r'(?i)lock'):
             owned.free = True
+    target.peak.broad_gauss_size.value = 0.01
+    target.peak.broad_gauss_size.free = True
     path = tmp_path / 'sample'
     sample.save_as(path)
     completed = subprocess.run(
@@ -510,15 +562,16 @@ def test_cli_sample_fit_keeps_the_native_standard_calibration(tmp_path):
     )
     replayed = edi.Project.load(path)
     finished = replayed.experiments['bank']
-    assert finished.instrument_locked and instrument_values(replayed) == fitted, (
+    assert finished.instrument_locked and instrument_values(finished) == fitted, (
         'The persisted CLI fit must leave the entire fitted instrument unchanged and locked.'
     )
     assert finished.peak.broad_gauss_size.value == pytest.approx(0.0375, rel=0.005), (
         'Only the sample width must recover the independent increase in Gaussian variance.'
     )
     finished.instrument_locked = False
-    finished.instrument.calib_twotheta_offset.free = True
-    finished.peak.broad_gauss_w.free = True
-    assert finished.instrument.calib_twotheta_offset.free and finished.peak.broad_gauss_w.free, (
-        'Unlock must restore both the calibrated position and width to the fit selection.'
+    parameters = instrument_parameters(finished)
+    for parameter in parameters:
+        parameter.free = True
+    assert all(parameter.free for parameter in parameters), (
+        'Unlock must restore each calibrated parameter to the fit selection.'
     )

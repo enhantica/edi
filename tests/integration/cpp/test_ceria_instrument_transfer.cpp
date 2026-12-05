@@ -10,7 +10,6 @@
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
-#include <iterator>
 #include <map>
 #include <numbers>
 #include <stdexcept>
@@ -18,6 +17,7 @@
 #include <vector>
 
 #include "edi/data_load.hpp"
+#include "edi/edit.hpp"
 #include "edi/fittability.hpp"
 #include "edi/io.hpp"
 #include "edi/model.hpp"
@@ -145,7 +145,6 @@ std::array<edi::Parameter*, 2> resolution_columns(edi::ExperimentBase& experimen
     return {&*peak.broad_gauss_w, &*peak.broad_lorentz_y};
 }
 
-#if __has_include("edi/instrument_file.hpp")
 double apparent_size(edi::ExperimentBase& experiment, Measurement measurement) {
     // Balzar et al., equations (9), (12), (16) and (18).
     constexpr double pi = std::numbers::pi;
@@ -166,8 +165,6 @@ double apparent_size(edi::ExperimentBase& experiment, Measurement measurement) {
     if (k > 25) return geometry / lorentz_breadth;
     return geometry * std::exp(k * k) * std::erfc(k) / gaussian_breadth;
 }
-
-#endif
 
 // The owner decision names the calibration values even when a file reader or
 // a category role omits one. The ceria witnesses exercise TCH CW and polynomial JvD.
@@ -208,14 +205,32 @@ std::map<std::string, edi::Parameter*> calibration_slots(edi::ExperimentBase& ex
     return slots;
 }
 
-#if __has_include("edi/instrument_file.hpp")
 std::map<std::string, double> calibration_values(
     const std::map<std::string, edi::Parameter*>& slots) {
     std::map<std::string, double> values;
     for (const auto& [tag, parameter] : slots) values.emplace(tag, parameter->value.get());
     return values;
 }
-#endif
+
+template <class Experiment>
+bool lock_native_calibration(Experiment& experiment) {
+    if constexpr (requires { lock_instrument(experiment); }) {
+        lock_instrument(experiment);
+        return true;
+    } else {
+        return false;
+    }
+}
+
+template <class Experiment>
+bool unlock_native_calibration(Experiment& experiment) {
+    if constexpr (requires { unlock_instrument(experiment); }) {
+        unlock_instrument(experiment);
+        return true;
+    } else {
+        return false;
+    }
+}
 
 void check_transfer(Measurement measurement) {
     const TemporaryProjects temporary;
@@ -241,56 +256,58 @@ void check_transfer(Measurement measurement) {
     CHECK_MESSAGE(
         (std::array{standard_widths[0]->value.get(), standard_widths[1]->value.get()} != start),
         "The measured sharp fit must move at least one instrument-width coefficient");
-#if __has_include("edi/instrument_file.hpp")
     const auto fitted_instrument = calibration_values(standard_slots);
-    const auto saved = temporary.root / "sharp.instrument.cif";
-    // Deliberately contaminate the export input after the ideal-standard fit.
-    // These project-local sample widths may not be written to a calibration file.
-    calibration.peak.broad_gauss_size.value = 0.125;
-    calibration.peak.broad_gauss_strain.value = 0.25;
-    calibration.peak.broad_lorentz_size.value = 0.375;
-    calibration.peak.broad_lorentz_strain.value = 0.5;
-    edi::write_instrument_file(calibration, saved.string(), "native");
-    std::ifstream saved_file(saved);
-    REQUIRE_MESSAGE(saved_file.good(),
-                    "Save as instrument file must write a native calibration record");
-    const std::string file_text{std::istreambuf_iterator<char>(saved_file), {}};
-    for (const auto* item : {"_peak.broad_gauss_size", "_peak.broad_gauss_strain",
-                             "_peak.broad_lorentz_size", "_peak.broad_lorentz_strain",
-                             "_atom_site.", "_linked_structure.", "_data.", "_background."}) {
-        CAPTURE(item);
-        CHECK_MESSAGE(file_text.find(item) == std::string::npos,
-                      "An instrument export must contain only the fitted calibration");
-    }
+    const auto saved = temporary.root / "calibrated";
+    edi::save_project(standard, saved.string());
 
     auto target = load_measurement(temporary.root / "broadened", measurement, "broadened");
+    const auto measured = target.experiments[0];
+    const auto observations = measured->data->intensity_meas.get();
+    target.experiments.clear();
+    edi::add_loaded_experiment(
+        target, edi::load_experiment_file((saved / "experiments/ceria.edi").string()));
+    const auto loaded = target.experiments[0];
+    CHECK_MESSAGE(calibration_values(calibration_slots(*loaded, tof)) == fitted_instrument,
+                  "Loading the saved standard as an experiment must preserve its fitted values");
+    REQUIRE_MESSAGE(
+        (loaded->data.has_value() && loaded->data->intensity_meas.get() != observations),
+        "The saved experiment must initially carry the sharp observations");
+
+    const auto source = fixtures / measurement.name / "broadened.tsv";
+    auto replacement = edi::experiment_with_plain_data(*loaded, source.string(), false);
+    edi::Edit::load_data(target, *loaded, std::move(replacement.experiment))();
     auto& experiment = *target.experiments[0];
-    const auto sample_widths = [&] {
-        const auto& peak = experiment.peak;
-        return std::array{peak.broad_gauss_size.value.get(), peak.broad_gauss_strain.value.get(),
-                          peak.broad_lorentz_size.value.get(),
-                          peak.broad_lorentz_strain.value.get()};
-    };
-    const auto initial_sample = sample_widths();
-    edi::apply_instrument_file(experiment, edi::read_instrument_file(saved.string()));
-    CHECK_MESSAGE(sample_widths() == initial_sample,
-                  "Applying the instrument file must preserve all four receiving sample widths");
-    const auto target_slots = calibration_slots(experiment, tof);
+    REQUIRE_MESSAGE(experiment.data.has_value(),
+                    "Replacing Data file must leave the experiment with measured data");
+    CHECK_MESSAGE(experiment.data->intensity_meas.get() == observations,
+                  "Replacing Data file must publish the independent broadened observations");
     CHECK_MESSAGE(
-        calibration_values(target_slots) == fitted_instrument,
-        "Reopening the native export must preserve every fitted calibration value exactly");
-    CHECK_MESSAGE(experiment.instrument_file_name == saved.filename().string(),
-                  "Reopening the calibration must retain its file provenance");
+        experiment.data->intensity_meas_su.get() == measured->data->intensity_meas_su.get(),
+        "Replacing Data file must publish the independent measurement uncertainties");
+    const auto target_slots = calibration_slots(experiment, tof);
+    CHECK_MESSAGE(calibration_values(target_slots) == fitted_instrument,
+                  "Replacing Data file must keep every fitted instrument value exactly");
+    for (const auto& [tag, parameter] : target_slots) {
+        CAPTURE(tag);
+        REQUIRE_MESSAGE(
+            edi::set_free(*parameter, true),
+            "Before Lock the experiment's native instrument items must remain fittable");
+    }
+    REQUIRE_MESSAGE(
+        lock_native_calibration(experiment),
+        "Peak profile Instrument must support Lock on the experiment's own calibration");
     edi::refresh_fittability(target);
     for (const auto& [tag, parameter] : target_slots) {
         CAPTURE(tag);
         CHECK_MESSAGE(
             (!parameter->free.get() && parameter->fit_blocker == edi::FitBlocker::Locked),
-            "Every calibration value must be locked after loading the saved standard");
+            "Explicit Lock must fix every parameter of the loaded standard");
         CHECK_THROWS_WITH_AS_MESSAGE(
             edi::set_free(*parameter, true), doctest::Contains("lock"), std::invalid_argument,
             "The owner parameter must refuse freeing until calibration is unlocked");
     }
+    // Seed only the sample's nuisance background from its measured edges.
+    experiment.background = measured->background;
     const double gaussian_start = tof ? 25 : 0.005;
     const double lorentz_start = tof ? 100 : 0.12;
     experiment.peak.broad_gauss_size.value = gaussian_start;
@@ -323,7 +340,8 @@ void check_transfer(Measurement measurement) {
     CAPTURE(observed);
     CHECK_MESSAGE(std::abs(observed / measurement.domain_size - 1) < 0.10,
                   "The single-line volume-weighted size must agree with the zero-strain table");
-    edi::unlock_instrument_file(experiment);
+    REQUIRE_MESSAGE(unlock_native_calibration(experiment),
+                    "The experiment's native calibration must support Unlock");
     edi::refresh_fittability(target);
     for (const auto& [tag, parameter] : target_slots) {
         CAPTURE(tag);
@@ -331,9 +349,6 @@ void check_transfer(Measurement measurement) {
                       "Unlock must restore each instrument column's native fit admission");
         parameter->free = false;
     }
-#else
-    FAIL_CHECK("The instrument file must carry the measured sharp ceria calibration");
-#endif
 }
 }  // namespace
 
