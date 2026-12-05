@@ -3579,7 +3579,7 @@ PlainDataRows read_plain_data(const std::string& path) {
     }
     return PlainDataRows{std::move(read.x),          std::move(read.y),         std::move(read.sigma),
                          read.counts.skipped,       read.counts.nonpositive, read.counts.duplicates,
-                         read.counts.reordered,     read.counts.derived};
+                         read.counts.reordered,     read.counts.derived,     InstrumentPreset{}};
 }
 
 PlainDataLoad experiment_with_plain_data(const BraggPdExperiment& experiment,const std::string& path,bool take_file_name) {
