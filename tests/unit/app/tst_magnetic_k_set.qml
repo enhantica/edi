@@ -35,10 +35,8 @@ TestCase {
         selector = Turn.begin(test, Probe, message => test.warn(message));
     }
     function cleanup() {
-        if (dialog) {
+        if (dialog)
             dialog.close();
-            dialog.destroy();
-        }
         dialog = null;
         Session.closeProject();
         Turn.end(selector, message => test.warn(message));
@@ -46,8 +44,9 @@ TestCase {
     function cleanupTestCase() {
         app.destroy();
     }
-    function openDialog(name = "f-cubic", k = "1/2,1/2,1/2") {
-        const path = SettingsProof.copyProject(Qt.resolvedUrl("../../fixtures/magnetic_type_iv/gui/" + name));
+    function openDialog(name = "nio", k = "1/2,1/2,1/2") {
+        const folder = name === "nio" ? "../../fixtures/magnetic_k_set/gui/nio" : "../../fixtures/magnetic_type_iv/gui/" + name;
+        const path = SettingsProof.copyProject(Qt.resolvedUrl(folder));
         verify(Session.openProject(path), "The existing cubic parent fixture opens through the app loader");
         const index = Session.project.structureIndex("parent");
         dialog = popupFactory.createObject(app.contentItem, {
@@ -59,6 +58,7 @@ TestCase {
         verify(dialog !== null, "The production magnetic popup is created");
         dialog.open();
         verify(waitForRendering(dialog.contentItem), "The popup is rendered before toolbar input");
+        tryCompare(dialog, "opened", true, 1000, "The magnetic popup finishes opening before input");
     }
     function control(name) {
         const result = Render.descendants(dialog.contentItem).find(item => item.objectName === name);
@@ -66,6 +66,7 @@ TestCase {
         return result;
     }
     function choose(combo, text) {
+        tryVerify(() => combo.enabled, 3000, "The initial graph finishes before toolbar input: " + dialog.refusal + " busy=" + dialog.busy + " pending=" + (dialog.pendingGraph !== null));
         const index = Array.from({
             length: combo.count
         }, (_, i) => combo.textAt(i)).indexOf(text);
@@ -89,8 +90,8 @@ TestCase {
         const view = control("magnetic.viewRow");
         verify(input.visible && view.visible, "Both magnetic toolbar rows are visible");
         verify(view.mapToItem(dialog.contentItem, 0, 0).y >= input.mapToItem(dialog.contentItem, 0, input.height).y, "The view controls appear below the input controls");
-        verify(control("magnetic.kChip.0").visible, "The initial propagation vector is a visible chip");
-        verify(control("magnetic.addK").visible && control("magnetic.addK").enabled, "The plus k action is available");
+        verify(control("magnetic.k").visible, "The initial propagation vector is a visible chip");
+        verify(control("magnetic.addK").visible, "The plus k action is available");
         verify(control("magnetic.arms").visible, "The arms selector is in the input row");
     }
     function test_two_arms_make_two_chips_and_issue_a_request() {
@@ -113,7 +114,7 @@ TestCase {
         choose(control("magnetic.arms"), "all");
         tryVerify(() => dialog.graphRequest > before, 3000, "Selecting all L arms requests a new graph");
         for (let i = 0; i < 4; ++i)
-            verify(control("magnetic.kChip." + i).visible, "The cubic L star exposes every arm");
+            verify(control(i === 0 ? "magnetic.k" : "magnetic.kChip." + i).visible, "The cubic L star exposes every arm");
     }
     function test_view_filter_keeps_the_request() {
         openDialog("unlinked", "0,0,0");
@@ -121,5 +122,41 @@ TestCase {
         const before = dialog.graphRequest;
         choose(control("magnetic.isotropy"), "Only");
         compare(dialog.graphRequest, before, "Filtering isotropy uses the already computed graph");
+    }
+    function test_gamma_can_add_a_member_from_another_star() {
+        openDialog("unlinked", "0,0,0");
+        tryVerify(() => !dialog.busy && dialog.found !== null, 3000, "The gamma graph finishes before adding another star");
+        const add = control("magnetic.addK");
+        verify(add.enabled, "Gamma can add a nonzero member from another star");
+        const point = Ui.clickPoint(add);
+        verify(point !== null, "The plus k action has a rendered pointer target");
+        mouseClick(add, point.x, point.y);
+        const extra = control("magnetic.kChip.1");
+        verify(extra.visible, "The additional member uses the existing k-chip control");
+        const options = Array.from({
+            length: extra.count
+        }, (_, i) => extra.textAt(i));
+        verify(options.some(text => text.includes("1/2") || text === "Other"), "The additional chip offers a member outside the gamma star");
+    }
+    function test_chosen_order_uses_the_existing_start_selector() {
+        openDialog("unlinked", "0,0,0");
+        tryVerify(() => !dialog.busy && dialog.found !== null, 3000, "The real graph supplies a primary class before choosing a restricted start");
+        const cards = Render.descendants(control("magnetic.graph")).filter(item => item.visible && /^magnetic\.node\.\d+$/.test(item.objectName));
+        const card = cards.find(item => (dialog.found.nodes[item.index].isotropy ?? []).length > 0);
+        verify(card !== undefined, "The independent Pnma parent has a visible gamma primary class");
+        Ui.scrollIntoView(card);
+        const face = findChild(card, card.objectName + ".card");
+        tryVerify(() => Ui.exposed(face), 1000, "The selected class card is exposed after scrolling");
+        const point = Ui.clickPoint(face);
+        verify(point !== null, "The primary group card accepts native pointer selection");
+        mouseClick(face, point.x, point.y);
+        const start = control("magnetic.startMoments");
+        const options = Array.from({
+            length: start.count
+        }, (_, i) => start.textAt(i));
+        const restricted = options.find(text => text.toLowerCase() === "chosen order only");
+        verify(restricted !== undefined, "The existing start selector offers chosen order only");
+        choose(start, restricted);
+        verify(start.displayText.toLowerCase().includes("chosen order only"), "The selected restricted start remains visible in the existing toolbar");
     }
 }

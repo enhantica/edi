@@ -10,11 +10,11 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-05T02:55:53Z
+# measured_utc = 2026-12-05T16:53:57Z
 #
-# Recorded from: magnetic_k_set: completed individual native-process cases
-# Collected tests: 276082; with a reported duration: 94814
-# Module-scoped fixture costs recorded: 243
+# Recorded from: Isolated returned-scope replay; failed nodes remain unmeasured
+# Collected tests: 276090; with a reported duration: 94811
+# Module-scoped fixture costs recorded: 244
 #
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
@@ -29,12 +29,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 276065
+# inventory_python = 276073
 # inventory_cpp = 17
-# inventory_measured = 196997
-# inventory_unmeasured = 79085
+# inventory_measured = 196995
+# inventory_unmeasured = 79095
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 94157
+# inventory_pr_python = 94165
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -189399,6 +189399,12 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_magnetic_pnma.py::test_p
 UNMEASURED:failed-in-this-run	tests/integration/py/test_magnetic_pnma.py::test_pnma_magnetic_squared_factors_match_independent_sum[0]
 0.000	tests/integration/py/test_magnetic_pnma.py::test_reference_files_have_committed_hashes
 0.020	tests/integration/py/test_magnetic_pnma.py::test_zero_moments_preserve_the_nuclear_pattern_bitwise
+UNMEASURED:failed-in-this-run	tests/integration/py/test_magnetic_returned_files.py::test_edi_reads_published_gsas_moment_units_once[SrCo2Fe16O27.mcif-expected0]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_magnetic_returned_files.py::test_edi_reads_published_gsas_moment_units_once[SrCo2Fe16O27_Magnetic_0.cif-expected1]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_magnetic_returned_files.py::test_edi_relation_cannot_address_a_held_column
+UNMEASURED:failed-in-this-run	tests/integration/py/test_magnetic_returned_files.py::test_partial_family_survives_two_edi_reloads_without_held_handles[mixed]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_magnetic_returned_files.py::test_partial_family_survives_two_edi_reloads_without_held_handles[pure]
+0.000	tests/integration/py/test_magnetic_returned_files.py::test_returned_inputs_keep_the_independent_capture_bytes
 0.010	tests/integration/py/test_magnetic_review_boundaries.py::test_complete_operator_grammar_refuses[x+0junk-centering-factory]
 0.000	tests/integration/py/test_magnetic_review_boundaries.py::test_complete_operator_grammar_refuses[x+0junk-centering-project]
 0.000	tests/integration/py/test_magnetic_review_boundaries.py::test_complete_operator_grammar_refuses[x+0junk-operation-factory]
@@ -194573,10 +194579,12 @@ UNMEASURED:not-completed-in-this-run	tests/system/app/test_likes_feedback.py::te
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_likes_feedback.py::test_likes_bar_actions[h_opt_out_survives_a_new_bar_instance]
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_likes_feedback.py::test_likes_bar_actions[i_preferences_offer_both_feedback_switches:likes]
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_likes_feedback.py::test_likes_bar_actions[i_preferences_offer_both_feedback_switches:survey]
-0.890	tests/system/app/test_magnetic_k_set.py::test_magnetic_k_selection[all_l_arms_are_four_distinct_chips]
-0.840	tests/system/app/test_magnetic_k_set.py::test_magnetic_k_selection[input_and_view_are_two_rendered_rows]
-0.820	tests/system/app/test_magnetic_k_set.py::test_magnetic_k_selection[two_arms_make_two_chips_and_issue_a_request]
-3.680	tests/system/app/test_magnetic_k_set.py::test_magnetic_k_selection[view_filter_keeps_the_request]
+UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_k_set.py::test_magnetic_k_selection[all_l_arms_are_four_distinct_chips]
+UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_k_set.py::test_magnetic_k_selection[chosen_order_uses_the_existing_start_selector]
+UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_k_set.py::test_magnetic_k_selection[gamma_can_add_a_member_from_another_star]
+0.580	tests/system/app/test_magnetic_k_set.py::test_magnetic_k_selection[input_and_view_are_two_rendered_rows]
+UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_k_set.py::test_magnetic_k_selection[two_arms_make_two_chips_and_issue_a_request]
+UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_k_set.py::test_magnetic_k_selection[view_filter_keeps_the_request]
 0.550	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[a10_refusal_ignores_renamed_and_reused_parent_name]
 UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[a_setting_presets]
 UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[add_links_and_undo]
@@ -276194,6 +276202,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 0.472	tests/system/app/test_c18_t5_magnetic_isotropy.py
 # module-cost: 136.195	tests/system/app/test_disabled_phase_projection.py
 # module-cost: 0.951	tests/system/app/test_likes_feedback.py
+# module-cost: 1.357	tests/system/app/test_magnetic_k_set.py
 # module-cost: 1.390	tests/system/app/test_magnetic_operator_workflow.py
 # module-cost: 1.325	tests/system/app/test_magnetic_structure_type_native.py
 # module-cost: 17.026	tests/system/app/test_monoclinic_sidebar.py
