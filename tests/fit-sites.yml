@@ -3,6 +3,9 @@
 # the crysta corpus authority; tools/testing/fit_policy.py validates both before admitting a fit.
 schema: 1
 sites:
+  - file: tests/system/py/test_cylinder_size_fit.py
+    generated_projects: sample_broadening/cylinder_series/generate.py
+    why: The cylinder series fits full independent size-distribution profiles generated on demand.
   # ADR-0080 gate 2: a declared example is itself a fitting case. Admit only this
   # exact gate file and a whole canonical example tree; never arbitrary scratch models.
   - file: tests/system/py/test_case_regression_pins.py

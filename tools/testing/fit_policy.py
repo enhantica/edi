@@ -23,7 +23,8 @@ rather than by a second definition that could drift.
 Adds the narrow registry ``tests/fit-sites.yml`` for a second admissible shape: an exact test
 file may name the corpus case from which it stages a disposable copy. This is required for
 save-by-default and undo gates, which must not mutate the corpus authority in place. A row naming
-an absent case refuses; an unregistered copied project still refuses.
+an absent case refuses; an unregistered copied project still refuses. A registered generated
+project is admitted only if its starting files match the declared generator's output.
 
 **⛔ IT FAILS CLOSED. If the corpus is unresolvable, every integration/system fit is REFUSED.**
 This module previously failed OPEN there — admitting everything, loudly — on the reasoning that
@@ -43,9 +44,11 @@ from __future__ import annotations
 
 import hashlib
 import os
+import runpy
 import shutil
 import subprocess
 import tempfile
+from functools import cache
 from pathlib import Path
 
 import edi
@@ -258,6 +261,39 @@ def _catalogue_tree_bytes(root: Path) -> dict[str, bytes]:
     }
 
 
+@cache
+def generated_project(generator: Path) -> dict[str, object]:
+    """Load a declared fixture generator once so repeated profiles reuse its kernels."""
+    return runpy.run_path(str(generator))
+
+
+def _declared_generated_origin(node_file: str, origin: str | None) -> bool:
+    if origin is None:
+        return False
+    repo = Path(__file__).resolve().parents[2]
+    try:
+        return _generated_origin_matches(repo, node_file, Path(origin))
+    except (OSError, KeyError, TypeError, ValueError, yaml.YAMLError):
+        return False
+
+
+def _generated_origin_matches(repo: Path, node_file: str, staged: Path) -> bool:
+    sites = yaml.safe_load((repo / 'tests/fit-sites.yml').read_text())['sites']
+    matches = [
+        row['generated_projects']
+        for row in sites
+        if row.get('file') == node_file and 'generated_projects' in row
+    ]
+    if len(matches) != 1:
+        return False
+    fixtures = repo / 'tests/fixtures'
+    generator = (fixtures / matches[0]).resolve()
+    if not generator.is_relative_to(fixtures) or not generator.is_file():
+        return False
+    expected = generated_project(generator)['project_files'](staged.name)
+    return bool(expected) and _catalogue_tree_bytes(staged) == expected
+
+
 def _declared_tutorial_stage_origin(node_file: str, origin: str | None) -> bool:
     """Admit the registered real CLI lesson, with its catalogue measurements unchanged.
 
@@ -438,6 +474,8 @@ def _check(entry: str, origin: str | None) -> None:
     if root is not None and _declared_catalogue_origin(node_file, origin):
         return
     if root is not None and _declared_tutorial_stage_origin(node_file, origin):
+        return
+    if root is not None and _declared_generated_origin(node_file, origin):
         return
     if not _is_corpus(origin):
         _refuse(entry, f'its project does not resolve to a corpus case ({origin or "no origin"})')

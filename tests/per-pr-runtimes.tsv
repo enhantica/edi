@@ -10,10 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-04T21:06:03Z
+# measured_utc = 2026-12-05T22:22:49Z
 #
-# Recorded from: carried bank; edi-red-cross.log adds 27 completed baseline-red nodes
-# Collected tests: 276081; with a reported duration: 94804
+# Recorded from: carried bank; edi-current.log adds 12 serial cylinder acceptance and admission timings
+# Collected tests: 276093; with a reported duration: 94816
 # Module-scoped fixture costs recorded: 243
 #
 # Breaches are decided PER TIER against the table
@@ -29,12 +29,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 276081
+# inventory_python = 276093
 # inventory_cpp = 17
-# inventory_measured = 196986
+# inventory_measured = 196998
 # inventory_unmeasured = 79112
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 94173
+# inventory_pr_python = 94185
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -260171,6 +260171,18 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_cwl_cli.py::test_each_cw_prof
 0.000	tests/system/py/test_cwl_token_migration.py::test_retained_capture_exception_requires_exact_bytes_and_location[copied-path]
 0.000	tests/system/py/test_cwl_token_migration.py::test_retained_capture_exception_requires_exact_bytes_and_location[extra-token]
 0.000	tests/system/py/test_cwl_token_migration.py::test_retired_token_scan_detects_each_planted_spelling
+1.420	tests/system/py/test_cylinder_size_fit.py::test_cylinder_fit_recovers_area_and_volume_weighted_sizes[0.25-10]
+0.860	tests/system/py/test_cylinder_size_fit.py::test_cylinder_fit_recovers_area_and_volume_weighted_sizes[0.25-50]
+1.020	tests/system/py/test_cylinder_size_fit.py::test_cylinder_fit_recovers_area_and_volume_weighted_sizes[0.5-10]
+1.020	tests/system/py/test_cylinder_size_fit.py::test_cylinder_fit_recovers_area_and_volume_weighted_sizes[0.5-50]
+1.260	tests/system/py/test_cylinder_size_fit.py::test_cylinder_fit_recovers_area_and_volume_weighted_sizes[1-10]
+1.140	tests/system/py/test_cylinder_size_fit.py::test_cylinder_fit_recovers_area_and_volume_weighted_sizes[1-50]
+2.210	tests/system/py/test_cylinder_size_fit.py::test_cylinder_fit_recovers_area_and_volume_weighted_sizes[2-10]
+1.020	tests/system/py/test_cylinder_size_fit.py::test_cylinder_fit_recovers_area_and_volume_weighted_sizes[2-50]
+1.130	tests/system/py/test_cylinder_size_fit.py::test_cylinder_fit_recovers_area_and_volume_weighted_sizes[4-10]
+0.930	tests/system/py/test_cylinder_size_fit.py::test_cylinder_fit_recovers_area_and_volume_weighted_sizes[4-50]
+0.290	tests/system/py/test_cylinder_size_fit.py::test_generated_cylinder_admission_refuses_changed_observations
+0.100	tests/system/py/test_cylinder_size_fit.py::test_portlandite_cylinder_refuses_tau_above_voigt_domain
 UNMEASURED:failed-in-this-run	tests/system/py/test_dataset_load_contract.py::test_copy_size_default_at_each_boundary[52428799]
 UNMEASURED:failed-in-this-run	tests/system/py/test_dataset_load_contract.py::test_copy_size_default_at_each_boundary[52428800]
 UNMEASURED:failed-in-this-run	tests/system/py/test_dataset_load_contract.py::test_copy_size_default_at_each_boundary[52428801]
