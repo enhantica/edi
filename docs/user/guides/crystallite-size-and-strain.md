@@ -49,6 +49,13 @@ fields. With several linked phases a phase selector picks the one shown. The cry
 the size model is a shape. Below them are the phase's fields: the shape's lengths and angles where they apply, the four
 isotropic terms, then the size and strain coefficients by label. Undo brings back the previous model and its values.
 
+With a shape model the block also draws the crystallite, with the cell's a, b and c directions, so you can see the
+shape the lengths and angles describe; where the app cannot draw in 3-D it shows the three lengths instead. A note
+under the selectors appears when an isotropic term and the anisotropic model are both free (see Fitting below).
+
+After a calculation, the **Reflections** group's **Sizes per reflection** box adds each reflection's volume-weighted
+and area-weighted sizes (LVol, LArea) and its apparent strain to the table.
+
 ## Fitting
 
 The isotropic and anisotropic size terms describe the same broadening, and so do the two strain terms. Fit one of
