@@ -148,6 +148,8 @@ QtObject {
     property bool analysisShowBySymmetry: false
     property bool analysisShowByConstraint: false
     property bool analysisShowFixedSettings: false
+    // Whether the Experiment page's reflection table adds each reflection's sizes and strain (Experiment, Settings).
+    property bool experimentReflectionSizes: false
     // Whether a finished fit opens its results window (Interface). Off, the status bar's fit status
     // still opens it.
     property bool showFitResults: true
@@ -362,6 +364,12 @@ QtObject {
         property alias showByConstraint: preferences.analysisShowByConstraint
         property alias showFixedSettings: preferences.analysisShowFixedSettings
         property alias showFitResults: preferences.showFitResults
+    }
+
+    property Settings experimentSettings: Settings {
+        location: EaGlobals.Vars.settingsFile
+        category: "Experiment"
+        property alias reflectionSizes: preferences.experimentReflectionSizes
     }
 
     property Settings patternChartSettings: Settings {

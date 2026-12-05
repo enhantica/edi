@@ -6,7 +6,6 @@ import QtQuick.Controls
 
 import EasyApplication.Gui.Style as EaStyle
 import EasyApplication.Gui.Components as EaComponents
-import EasyApplication.Gui.Elements as EaElements
 
 import edi.app
 
@@ -160,9 +159,11 @@ WorkflowPage {
             }
         }
     }
-    // How the page runs (edi ADR-0031 §2): the threads a calculation runs on, read-only, a Preferences setting.
+    // How the page shows and runs (edi ADR-0031 §2): the reflection table's columns, and the threads a calculation runs
+    // on, read-only, a Preferences setting.
     settingsItem: Component {
         EaComponents.SideBarColumn {
+            ReflectionColumnsGroup {}
             PerformanceGroup {
                 shows: "threads"
             }
@@ -231,19 +232,9 @@ WorkflowPage {
     }
     Component {
         id: reflectionsContent
-        Column {
-            spacing: AppSizes.groupContentSpacing
-            EaElements.CheckBox {
-                id: sizesBox
-                objectName: "reflections.showSizes"
-                visible: page.experiment !== null && page.experiment.reflections !== null
-                         && page.experiment.reflections.sized
-                text: qsTr("Sizes per reflection")
-            }
-            ReflectionsGroup {
-                experiment: page.experiment
-                showSizes: sizesBox.checked
-            }
+        ReflectionsGroup {
+            experiment: page.experiment
+            showSizes: Preferences.experimentReflectionSizes
         }
     }
     Component {

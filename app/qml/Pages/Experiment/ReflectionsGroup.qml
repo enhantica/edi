@@ -42,15 +42,15 @@ DataTable {
     // Some row has F² calc: every table without extracted rows, and one mixing them with a Rietveld structure's.
     readonly property bool calculated: !extracted || (reflections !== null && reflections.calculated)
     readonly property bool magnetic: calculated && reflections !== null && reflections.magnetic
-    // The phases' reported sizes and strain per reflection, the last columns, shown on request (ExperimentPage's
-    // Sizes per reflection box) where some row has them.
+    // The phases' sizes and strain per reflection, the last columns, shown on request (Settings, Reflection columns)
+    // where some row has them.
     property bool showSizes: false
     readonly property bool sized: showSizes && reflections !== null && reflections.sized
 
     // Its columns by kind (the shared column model, DataTable.columnKinds; ADR-0103 decision 4). With extracted rows
     // the columns of F² calc and |M⊥|² stay in place, without width where no row has them (a hidden middle column
     // left the header a cell short of its rows).
-    columnKinds: !extracted ? (magnetic ? ["index", "text", "number", "number", "number", "number", "number"] : ["index", "text", "number", "number", "number"]) : ["index", "text", "number", "number", calculated ? "number" : 0.001, magnetic ? "number" : 0.001, magnetic ? "number" : 0.001, "number"].concat(extractedSu ? ["number"] : []).concat(sized ? ["number", "number", "number"] : [])
+    columnKinds: (!extracted ? (magnetic ? ["index", "text", "number", "number", "number", "number", "number"] : ["index", "text", "number", "number", "number"]) : ["index", "text", "number", "number", calculated ? "number" : 0.001, magnetic ? "number" : 0.001, magnetic ? "number" : 0.001, "number"].concat(extractedSu ? ["number"] : [])).concat(sized ? ["number", "number", "number"] : [])
     columnTexts: ["", "hkl"]
     // Widths from column types, not rows (ADR-0103 rule 4): the Miller indices a short column (three small integers),
     // then values; a text column made them half the table (the owner, 2026-11-21).
