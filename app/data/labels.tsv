@@ -249,6 +249,7 @@ data.time_of_flight	TOF
 data.two_theta	2θ		
 dataLoad.background	Automatic background		
 dataLoad.background.note	Estimates the background from the new data and keeps it estimated. You can remove, re-estimate or adjust it in the sidebar's Background group.		
+dataLoad.copy	Copy data into the project		
 dataLoad.excludedRegions	Automatic excluded regions		
 dataLoad.options	Load measured data		
 dataLoad.scale	Automatic scale		
@@ -708,6 +709,7 @@ preferences	Preferences
 preferences.ai.sources.add	Add skill source		plus-circle
 preferences.ai.sources.folder	Choose a skill folder or collection		
 preferences.ai.sources.webDialog	Add skills from web		
+preferences.dataCache.clear	Clear data cache		ed:eraser
 preferences.diagnostics	Show diagnostics		info-circle
 preferences.includeTestBuilds	Include test builds		
 preferences.online.sources.add	Add online source		plus-circle
