@@ -446,7 +446,6 @@ std::optional<std::vector<PhaseMember>> phase_group(const Project& project, cons
     const std::size_t independents = all.size();
     for (NamedParameter& dependent : named_dependents(project)) all.push_back(std::move(dependent));
     for (const auto& experiment : project.experiments) {
-        if (experiment->effective_beam_mode() != BeamModeEnum::TIME_OF_FLIGHT) continue;
         for (Parameter SampleBroadening::*term : kTerms) {
             std::vector<PhaseMember> members;
             bool holds = false;

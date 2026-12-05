@@ -308,13 +308,11 @@ inline std::vector<Category> experiment_categories(ExperimentBase& experiment, b
                     broadening.fields.push_back({fields[i].first, fields[i].second, used});
                 }
             }
-            // On time of flight the phase's isotropic size and strain terms are read whatever its models.
-            if (experiment.effective_beam_mode() == BeamModeEnum::TIME_OF_FLIGHT) {
-                broadening.fields.push_back({"broad_gauss_size", &row->broad_gauss_size, true});
-                broadening.fields.push_back({"broad_gauss_strain", &row->broad_gauss_strain, true});
-                broadening.fields.push_back({"broad_lorentz_size", &row->broad_lorentz_size, true});
-                broadening.fields.push_back({"broad_lorentz_strain", &row->broad_lorentz_strain, true});
-            }
+            // The phase's isotropic size and strain terms are read whatever its models.
+            broadening.fields.push_back({"broad_gauss_size", &row->broad_gauss_size, true});
+            broadening.fields.push_back({"broad_gauss_strain", &row->broad_gauss_strain, true});
+            broadening.fields.push_back({"broad_lorentz_size", &row->broad_lorentz_size, true});
+            broadening.fields.push_back({"broad_lorentz_strain", &row->broad_lorentz_strain, true});
         }
         categories.push_back(broadening);
     }

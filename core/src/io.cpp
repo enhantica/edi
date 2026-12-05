@@ -3722,12 +3722,10 @@ auto parameter_slots(ProjectT& project, const KeyRename* rename = nullptr, const
             broadening(&row->size_tau, "size_tau");
             broadening(&row->size_mixing, "size_mixing");
             broadening(&row->strain_mixing, "strain_mixing");
-            if (experiment.effective_beam_mode() == BeamModeEnum::TIME_OF_FLIGHT) {
-                broadening(&row->broad_gauss_size, "broad_gauss_size");
-                broadening(&row->broad_gauss_strain, "broad_gauss_strain");
-                broadening(&row->broad_lorentz_size, "broad_lorentz_size");
-                broadening(&row->broad_lorentz_strain, "broad_lorentz_strain");
-            }
+            broadening(&row->broad_gauss_size, "broad_gauss_size");  // TOF and CW (crysta ADR-0143)
+            broadening(&row->broad_gauss_strain, "broad_gauss_strain");
+            broadening(&row->broad_lorentz_size, "broad_lorentz_size");
+            broadening(&row->broad_lorentz_strain, "broad_lorentz_strain");
         }
         const auto coefficients = [&](auto& rows, const std::string& category) {
             for (auto& row : rows) {

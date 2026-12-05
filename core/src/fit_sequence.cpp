@@ -664,9 +664,15 @@ std::string physical_check(Project& accepted, Project& candidate) {
                 const double sine = bank.instrument.setup_wavelength->value.get() / (2 * d);
                 if (!(sine > 0 && sine < 1)) return unavailable;
                 const double cosine = std::sqrt(1 - sine * sine), tangent = sine / cosine;
+                const double secant = 1 / cosine;
                 gauss2 = term("broad_gauss_u") * tangent * tangent + term("broad_gauss_v") * tangent +
-                         term("broad_gauss_w");
-                if (tch) lorentz = term("broad_lorentz_x") * tangent + term("broad_lorentz_y") / cosine;
+                         term("broad_gauss_w") +
+                         phase_term(row, &SampleBroadening::broad_gauss_size) * secant * secant +
+                         phase_term(row, &SampleBroadening::broad_gauss_strain) * tangent * tangent;
+                if (tch)
+                    lorentz = term("broad_lorentz_x") * tangent + term("broad_lorentz_y") * secant +
+                              phase_term(row, &SampleBroadening::broad_lorentz_size) * secant +
+                              phase_term(row, &SampleBroadening::broad_lorentz_strain) * tangent;
             }
             if (!std::isfinite(gauss2) || !std::isfinite(lorentz)) return unavailable;
             if (gauss2 < 0 || (!tch && gauss2 == 0)) return "width:" + name;
