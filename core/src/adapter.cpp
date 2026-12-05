@@ -159,7 +159,41 @@ crysta::Parameter param(const Parameter& p, const crysta::ParameterType& type, c
 // the host's values give with the text's amplitudes (follow_mode_amplitudes keeps the two together); the copy's
 // values then follow the amplitudes the host's rows hold, so every calculation, fit and save uses them. A family
 // whose sites no longer match the structure's stays text, and so is saved unchanged.
+// A magnetic family's amplitudes take the host rows' free flags, s.u. and fit starts. Where a row's value is not the
+// one the moments give, it was edited, and the copy's moments become the ones the rows give: the amplitudes are the
+// parameters and the moments follow them, as in a fit.
+void type_magnetic_amplitudes(const Structure& s, crysta::Structure& built) {
+    if (built.mode_amplitudes.empty()) return;
+    std::map<std::string, crysta::Parameter> given;
+    std::vector<double> values;
+    bool edited = false;
+    for (const crysta::SymmetryModeAmplitude& row : built.mode_amplitudes) {
+        double value = row.value.value();
+        for (const auto& item : s.mode_amplitudes) {
+            if (item->id.value() != "magnetic." + row.id.value()) continue;
+            given.emplace(row.id.value(), param(item->value, crysta::MODE_AMPLITUDE, "value"));
+            value = item->value.value.get();
+        }
+        edited = edited || value != row.value.value();
+        values.push_back(value);
+    }
+    if (given.empty()) return;
+    const crysta::Structure before = built;
+    try {
+        if (edited) crysta::set_mode_amplitudes(built, values);
+        crysta::sync_mode_amplitudes(built, given);
+        for (crysta::SymmetryModeAmplitude& row : built.mode_amplitudes) {
+            const auto found = given.find(row.id.value());
+            if (found == given.end()) continue;
+            row.value.set_fit_start(found->second.start_value(), found->second.start_uncertainty());
+        }
+    } catch (const std::invalid_argument&) {
+        built = before;  // an amplitude crysta refuses leaves the moments as they are; the calculation reports it
+    }
+}
+
 void type_mode_amplitudes(const Structure& s, crysta::Structure& built) {
+    type_magnetic_amplitudes(s, built);
     if (built.kept_iso.empty()) return;
     const crysta::Structure before = built;
     try {
@@ -2158,6 +2192,7 @@ crysta::ModeType mode_type_of(const std::string& type) {
 }
 
 const ParameterSpec* amplitude_spec_of(const std::string& type) {
+    if (type == "magnetic") return &spec::iso_magneticmode_value;
     if (type == "occupancy") return &spec::iso_occupancymode_value;
     if (type == "strain") return &spec::iso_strainmode_value;
     return &spec::iso_displacivemode_value;
@@ -2172,23 +2207,37 @@ bool distortion_declaration(const crysta::KeptDeclaration& declaration) {
     return false;
 }
 
+// The typed copy's amplitude rows, as the host keys them: a magnetic family's first (`magnetic.<number>`), then the
+// displacive, occupancy and strain families' (`<type>.<number>`).
+std::vector<std::pair<std::string, const crysta::Parameter*>> amplitude_rows_of(const crysta::Structure& built) {
+    std::vector<std::pair<std::string, const crysta::Parameter*>> out;
+    for (const crysta::SymmetryModeAmplitude& row : built.mode_amplitudes) {
+        out.emplace_back("magnetic." + row.id.value(), &row.value);
+    }
+    for (const crysta::SymmetryModeAmplitude& row : built.distortion_amplitudes) {
+        out.emplace_back(row.id.value(), &row.value);
+    }
+    return out;
+}
+
 // The host's amplitude rows from the typed copy's, keeping a row's parameter state where its id stays.
 void adopt_amplitude_rows(Structure& s, const crysta::Structure& built) {
-    bool same = s.mode_amplitudes.size() == built.distortion_amplitudes.size();
+    const auto rows = amplitude_rows_of(built);
+    bool same = s.mode_amplitudes.size() == rows.size();
     for (std::size_t i = 0; same && i < s.mode_amplitudes.size(); ++i) {
-        same = s.mode_amplitudes[i]->id.value() == built.distortion_amplitudes[i].id.value();
+        same = s.mode_amplitudes[i]->id.value() == rows[i].first;
     }
     if (!same) {
         while (!s.mode_amplitudes.empty()) s.mode_amplitudes.erase_at(s.mode_amplitudes.size() - 1);
-        for (const crysta::SymmetryModeAmplitude& row : built.distortion_amplitudes) {
+        for (const auto& row : rows) {
             ModeAmplitude added;
-            added.id = row.id.value();
+            added.id = row.first;
             added.value.spec = amplitude_spec_of(added.type());
             s.mode_amplitudes.push_back(added);
         }
     }
-    for (std::size_t i = 0; i < built.distortion_amplitudes.size(); ++i) {
-        const crysta::Parameter& from = built.distortion_amplitudes[i].value;
+    for (std::size_t i = 0; i < rows.size(); ++i) {
+        const crysta::Parameter& from = *rows[i].second;
         Parameter& to = s.mode_amplitudes[i]->value;
         if (to.value.get() != from.value()) to.value = from.value();
         if (to.uncertainty.get() != from.uncertainty()) to.uncertainty = from.uncertainty();
@@ -2229,7 +2278,6 @@ void sync_mode_amplitudes(Structure& s) {
 bool follow_mode_amplitudes(Structure& s) {
     if (s.mode_amplitudes.empty()) return false;
     const crysta::Structure built = to_crysta_structure(s);
-    if (built.distortion_amplitudes.empty()) return false;
     bool changed = false;
     const auto take = [&changed](Parameter& to, const crysta::Parameter& from) {
         if (to.value.get() != from.value()) {
@@ -2237,6 +2285,28 @@ bool follow_mode_amplitudes(Structure& s) {
             changed = true;
         }
     };
+    // A magnetic family's moments are the ones its amplitudes give; an amplitude crysta refuses left them as they were.
+    for (const crysta::SymmetryModeAmplitude& row : built.mode_amplitudes) {
+        for (const auto& item : s.mode_amplitudes) {
+            if (item->id.value() != "magnetic." + row.id.value()) continue;
+            const double wanted = item->value.value.get();
+            if (std::abs(wanted - row.value.value()) > 1e-9 * std::max(1.0, std::abs(wanted))) {
+                throw std::invalid_argument("magnetic mode " + row.id.value() + " cannot take the amplitude " +
+                                            std::to_string(wanted));
+            }
+        }
+    }
+    if (!built.mode_amplitudes.empty()) {
+        for (const crysta::AtomSiteMoment& row : built.atom_site_moment) {
+            for (const auto& item : s.atom_site_moment) {
+                if (item->id.value() != row.site_id.value()) continue;
+                take(item->crystalaxis_x, row.moment[0]);
+                take(item->crystalaxis_y, row.moment[1]);
+                take(item->crystalaxis_z, row.moment[2]);
+            }
+        }
+    }
+    if (built.distortion_amplitudes.empty()) return changed;
     for (const crysta::AtomSite& site : built.atom_sites) {
         for (const auto& item : s.atom_sites) {
             if (item->id.value() != site.site_id.value()) continue;

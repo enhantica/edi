@@ -2888,7 +2888,7 @@ struct ModeAmplitude : std::enable_shared_from_this<ModeAmplitude> {
     Parameter value;
 
     ModeAmplitude();
-    // The mode type, `displacive`, `occupancy` or `strain`, and the mode number.
+    // The mode type, `magnetic`, `displacive`, `occupancy` or `strain`, and the mode number.
     std::string type() const { return id.value().substr(0, id.value().find('.')); }
     std::string number() const {
         const std::size_t dot = id.value().find('.');
@@ -3008,14 +3008,14 @@ struct RowSchema<edi::MagneticFormFactor> {
     static constexpr std::array legacy{"_edi_magnetic_form_factor"};
 };
 
-// The amplitudes of a Mode-based structure's modes (edi ADR-0078): one row type for the displacive, occupancy and
-// strain modes, ISODISTORT's three mode loops, whose rows crysta reads and writes with the rest of the family.
+// The symmetry-mode amplitudes (edi ADR-0078): one row type for the magnetic, displacive, occupancy and strain modes,
+// ISODISTORT's four mode loops, whose rows crysta reads and writes with the rest of the family.
 template <>
 struct RowSchema<edi::ModeAmplitude> {
     static constexpr const char* name = "_iso_displacivemode";
     static constexpr auto fields = std::tuple{&edi::ModeAmplitude::id, &edi::ModeAmplitude::value};
     static constexpr std::array items{"ID", "value"};
-    static constexpr std::array legacy{"_iso_occupancymode", "_iso_strainmode"};
+    static constexpr std::array legacy{"_iso_magneticmode", "_iso_occupancymode", "_iso_strainmode"};
 };
 }  // namespace crysta
 
@@ -3165,8 +3165,8 @@ struct Structure : std::enable_shared_from_this<Structure> {
     detail::Written<MagneticDescription> magnetic;
     // The magnetic atom types' form factors, one row per type a file or an edit declares.
     ItemVec<MagneticFormFactor> magnetic_form_factors;
-    // A Mode-based structure's amplitudes, one row per mode of each displacive, occupancy or strain family in
-    // `magnetic.kept_iso`, in mode order; empty for an atom-based structure.
+    // The symmetry-mode amplitudes, one row per mode of the magnetic family and of each displacive, occupancy or
+    // strain family in `magnetic.kept_iso`, in mode order; empty for a structure with no family.
     ItemVec<ModeAmplitude> mode_amplitudes;
     // Element -> coherent bound neutron scattering length b_c (fm). Empty => the adapter uses crysta's
     // default table (load_neutron_scattering); a non-empty map overrides it (isotopes / custom lengths).

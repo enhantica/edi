@@ -165,11 +165,11 @@ bool structure_magnetic(const Structure& structure);
 // Whether the structure is described by symmetry modes: its file holds a displacive, occupancy or strain mode family
 // with at least one mode, whose amplitudes crysta fits.
 bool structure_mode_based(const Structure& structure);
-// The amplitude rows made to match the displacive, occupancy and strain families the structure's `_iso_` text holds:
-// one per mode, valued as the text gives it. A file read calls it once.
+// The amplitude rows made to match the families the structure's `_iso_` text holds: one per mode, a magnetic mode's
+// valued as its moments give it, a displacive, occupancy or strain mode's as the text gives it. A file read calls it.
 void sync_mode_amplitudes(Structure& structure);
-// The coordinates, occupancies and cell set to what the amplitudes give, and the family text rewritten to match, so
-// the structure shows what a calculation uses. Returns whether anything changed.
+// The moments, coordinates, occupancies and cell set to what the amplitudes give, and the family text rewritten to
+// match, so the structure shows what a calculation uses. Returns whether anything changed.
 bool follow_mode_amplitudes(Structure& structure);
 // One mode of a Mode-based structure, in mode order: its row id, type, number and ISODISTORT label, the label's
 // parts (the irrep, its order-parameter direction, the short name after the site), the sites it moves (empty for

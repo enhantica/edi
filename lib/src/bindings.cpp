@@ -356,6 +356,27 @@ static void complete_tensors_of(const edi::detail::RowLink* link) {
     }
 }
 
+// A symmetry-mode amplitude moves what it describes at once (the moments, coordinates, occupancies or cell), as an
+// edit in the app does. An amplitude crysta refuses is put back and raised.
+static void follow_amplitude_of(edi::Parameter& written, double before) {
+    const std::string_view category = written.spec != nullptr ? written.spec->category : "";
+    if (!category.starts_with("iso_") || !category.ends_with("mode")) return;
+    const edi::detail::RowLink* link = written.category.get();
+    if (link == nullptr || !link->attached()) return;
+    edi::Structure* structure = link->record()->owner->holder();
+    if (structure == nullptr) return;
+    try {
+        (void)edi::follow_mode_amplitudes(*structure);
+    } catch (const std::exception&) {
+        written.value = before;
+        try {
+            (void)edi::follow_mode_amplitudes(*structure);
+        } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch) the value it had was the structure's
+        }
+        throw;
+    }
+}
+
 // A cell value of a magnetic structure is taken only when crysta's acceptance rule admits the
 // structure with it (the operators decide the metric, edi ADR-0078), whether or not a project holds
 // the structure; the caller restores what it replaced when this throws. An accepted value then
@@ -2867,6 +2888,7 @@ NB_MODULE(_edi, m) {
                     throw;
                 }
                 complete_tensors_of(p.category.get());
+                follow_amplitude_of(p, before);
                 // ADR-0116: a shared group has one value.
                 if (owner != nullptr) {
                     for (edi::Parameter* member : edi::shared_group(*owner, p)) {
