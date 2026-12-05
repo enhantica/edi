@@ -34,6 +34,14 @@ terms, and its FullProf and GSAS-II imports folded anisotropic models away or re
    group, so the fitted value is still one number. Such a group spans the phases of one
    experiment and its ties are built in every fit kind, not only in a joint fit. The old
    parameter names read as the group's name.
+6. **App.** The Experiment page's Peak profile group shows the phase's size and strain selectors under the profile's
+   fields, a phase selector when several are linked, then the phase's fields in the shared `ParameterGrid` rows
+   (ADR-0017 §5). A shape model also draws the crystallite as the structure view draws (ADR-0017 §16): the same
+   background, tone mapping, lights (`SceneLights`, from the same style table) and material, and the cell's a, b and c
+   in the structure view's axis colours (`FigureColors.axisA`–`axisC`). A note, a plain sidebar label as other groups
+   use, appears when an isotropic term and the anisotropic model of the same kind are both free. The reflection
+   table's size and strain columns are a view option on the page's Settings tab (ADR-0031 §2), Reflection columns,
+   kept in the `Experiment` settings group.
 
 ## Consequences
 
