@@ -570,15 +570,18 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // with whether each is ticked by default.
     Q_INVOKABLE QList<edi_app::MagneticPreset> magneticPresets(int index) const;
     Q_INVOKABLE QList<edi_app::MagneticSite> magneticSites(int index) const;
+    // The arms of k's star for structure `index`, k first, one per ±k; empty when k does not read.
+    Q_INVOKABLE QStringList magneticArms(int index, const QString& k) const;
     // Whether a magnetic group or k-vector search is running on its worker (the fast replay waits for it).
     bool magneticSearchRunning() const;
-    // Finds the magnetic groups `k` allows for structure `index` off the GUI thread; magneticGroupsFound or
+    // Finds the magnetic groups the propagation vectors `members` allow for structure `index` (one k, or several arms
+    // of one star) off the GUI thread; magneticGroupsFound or
     // magneticGroupsRefused answers. A newer search supersedes an older one. Returns the request's identity;
     // magneticGroupsFound carries it as the graph's `graphId` and magneticGroupsRefused as its second argument, so each
     // popup settles on its own request. From Find k, `snapshot` and `row` name the ranked row the analysis was opened
     // for: the graph is then searched for that row's k (the `k` text is not read) and carries both, and Add accepts it
     // only while that snapshot is current.
-    Q_INVOKABLE int findMagneticGroups(int index, const QString& k, const QStringList& sites, bool withZeroMomentGroups,
+    Q_INVOKABLE int findMagneticGroups(int index, const QStringList& members, const QStringList& sites, bool withZeroMomentGroups,
                                        qint64 snapshot = 0, int row = -1);
     // The allowed moment components of found group `node`, per magnetic site.
     Q_INVOKABLE QString magneticGroupMoments(int node);
@@ -637,7 +640,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // propagationVectorsRefused answers.
     // The search runs on snapshot `id`'s own peaks; propagationVectorsFound or propagationVectorsRefused answers with
     // the same id, a stale snapshot's search with a refusal.
-    Q_INVOKABLE void findPropagationVectors(qint64 id);
+    // `multi`: the sets of arms of each candidate star join the ranking (edi::magnetic_k_search).
+    Q_INVOKABLE void findPropagationVectors(qint64 id, bool multi = false);
     // Called when a fit is kept: the inputs of every experiment it calculated.
     void recordFitAdoption();
     // The parameter table's "free" header: free or fix every one of `parameters` (the rows the filters show) that can
