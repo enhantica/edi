@@ -87,7 +87,6 @@ jobs:
   changes:
     timeout-minutes: 3
     name: changes
-    if: inputs.replay_app_from == ''
     runs-on: &linux ubuntu-24.04
     env:
       MACOS_RUNNER: &macos macos-15
@@ -126,9 +125,15 @@ jobs:
         id: macos-plan
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 tools/ci/macos_ci.py >> "$GITHUB_OUTPUT"
+          REPLAY_SOURCE: ${{ inputs.replay_app_from }}
+        run: |
+          if [ -n "$REPLAY_SOURCE" ]; then
+            echo 'nightly_run=false' >> "$GITHUB_OUTPUT"
+          else
+            python3 tools/ci/macos_ci.py >> "$GITHUB_OUTPUT"
+          fi
       - name: The main nightly stands down
-        if: steps.macos-plan.outputs.nightly_run == 'false'
+        if: github.event_name == 'schedule' && steps.macos-plan.outputs.nightly_run == 'false'
         env:
           REASON: ${{ steps.macos-plan.outputs.nightly_reason }}
         run: printf 'macos nightly deferred %s\n' "$REASON"
@@ -148,10 +153,10 @@ jobs:
           RECEIPT: ${{ steps.macos-plan.outputs.static_reuse }}
         run: printf 'macos ci reuse static %s\n' "$RECEIPT"
       - uses: ./.github/actions/setup-pixi
-        if: steps.macos-plan.outputs.nightly_run != 'false'
+        if: github.event_name == 'workflow_dispatch' || steps.macos-plan.outputs.nightly_run != 'false'
       - name: Read the crysta pin
         id: crysta-source
-        if: steps.macos-plan.outputs.nightly_run != 'false'
+        if: github.event_name == 'workflow_dispatch' || steps.macos-plan.outputs.nightly_run != 'false'
         run: pixi run bash tools/ci/crysta-source.sh
       - name: Compare crysta inputs across the dev push
         id: dev-crysta-inputs
@@ -260,7 +265,7 @@ jobs:
   lint:
     timeout-minutes: 4
     name: lint
-    if: needs.changes.outputs.nightly_run != 'false' && inputs.core_only != true && inputs.replay_app_from == ''
+    if: needs.changes.outputs.nightly_run != 'false' && inputs.core_only != true
     needs: changes
     runs-on: *linux
     steps:
@@ -287,7 +292,7 @@ jobs:
   motif-check:
     timeout-minutes: 4
     name: motif · Linux
-    if: needs.changes.outputs.nightly_run != 'false' && inputs.core_only != true && inputs.replay_app_from == '' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))
+    if: needs.changes.outputs.nightly_run != 'false' && inputs.core_only != true && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))
     environment: crysta-sdk
     needs: changes
     runs-on: *linux
@@ -1649,7 +1654,7 @@ jobs:
   cli-native:
     timeout-minutes: 3
     name: cli-native · ${{ matrix.platform }}
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && needs.changes.outputs.nightly_run != 'false'
     needs: changes
     env:
       CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
@@ -2490,10 +2495,13 @@ jobs:
 
   # A separate run at the same dev commit verifies the finished producers' artifacts without rebuilding.
   replay-app:
-    name: Verify earlier app · ${{ matrix.platform }}
-    if: github.event_name == 'workflow_dispatch' && inputs.replay_app_from != '' && github.repository == 'enhantica/edi'
+    name: test · ${{ matrix.platform }} · 1/1
+    if: github.event_name == 'workflow_dispatch' && needs.changes.outputs.nightly_run == 'false' && github.repository == 'enhantica/edi'
+    needs: changes
     timeout-minutes: 45
     runs-on: ${{ matrix.runner }}
+    env:
+      CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
     strategy:
       fail-fast: false
       matrix:
@@ -2516,10 +2524,6 @@ jobs:
           APP_PLATFORM: ${{ matrix.platform }}
         shell: bash
         run: python3 tools/ci/find_native_artifact.py --app "$APP_PLATFORM" --from-run "$REPLAY_SOURCE"
-      - name: Read the crysta pin
-        id: pin
-        shell: bash
-        run: bash tools/ci/crysta-source.sh
       - name: Fetch the earlier app from its producer run
         uses: actions/download-artifact@v4
         with:
@@ -2538,7 +2542,6 @@ jobs:
         env:
           APP_RUN: ${{ steps.producer.outputs.run-id }}
           APP_ATTEMPT: ${{ steps.producer.outputs.attempt }}
-          CRYSTA_SOURCE_SHA: ${{ steps.pin.outputs.sha }}
           CRYSTA_SDK_ARCHIVES: ${{ github.workspace }}/crysta-sdk-archives
         shell: bash
         run: |
@@ -2557,8 +2560,8 @@ jobs:
   report:
     timeout-minutes: 2
     name: Report
-    needs: [changes, moc-linux, moc-macos, moc-windows, crysta-sdk, crysta, sdk-linux, sdk-macos, sdk-windows, lint, motif-check, build-linux, test-linux, static-linux, report-linux, build-macos, test-macos, static-macos, report-macos, audit, system, system-macos, system-time, system-durations, notebooks, cli-native, docs, build-windows, test-windows, static-windows, report-windows, build-webassembly, test-webassembly, static-webassembly, report-webassembly]
-    if: ${{ always() && needs.changes.outputs.nightly_run != 'false' && inputs.replay_app_from == '' }}
+    needs: [changes, moc-linux, moc-macos, moc-windows, crysta-sdk, crysta, sdk-linux, sdk-macos, sdk-windows, lint, motif-check, build-linux, test-linux, static-linux, report-linux, build-macos, test-macos, static-macos, report-macos, audit, system, system-macos, system-time, system-durations, notebooks, cli-native, docs, build-windows, test-windows, static-windows, report-windows, build-webassembly, test-webassembly, static-webassembly, report-webassembly, replay-app]
+    if: always()
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5

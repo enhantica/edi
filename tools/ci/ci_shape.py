@@ -149,14 +149,22 @@ def app_replay_problems(jobs: dict) -> list[str]:
     """Keep the exact-head desktop replay separate from the build graph."""
     replay = jobs.get('replay-app') or {}
     matrix = replay.get('strategy', {}).get('matrix', {}).get('include', [])
-    if {item.get('platform') for item in matrix} != {'Linux', 'macOS', 'Windows'} or needs(replay):
-        return ['the app replay must independently cover all three desktop platforms']
-    guards = {'report', *(name for name, job in jobs.items() if not needs(job))} - {'replay-app'}
-    found = [
-        f'{name} must skip the desktop replay dispatch'
-        for name in sorted(guards)
-        if "inputs.replay_app_from == ''" not in jobs.get(name, {}).get('if', '')
-    ]
+    if {item.get('platform') for item in matrix} != {'Linux', 'macOS', 'Windows'}:
+        return ['the app replay must cover all three desktop platforms']
+    if needs(replay) != {'changes'} or replay.get('env', {}).get('CRYSTA_SOURCE_SHA') != (
+        '${{ needs.changes.outputs.crysta_sha }}'
+    ):
+        return ['the app replay must use the shared Crysta pin']
+    changes = jobs.get('changes') or {}
+    plan = next((step for step in changes.get('steps', []) if step.get('id') == 'macos-plan'), {})
+    found = []
+    if (
+        changes.get('if')
+        or plan.get('env', {}).get('REPLAY_SOURCE') != '${{ inputs.replay_app_from }}'
+        or 'nightly_run=false' not in plan.get('run', '')
+        or "needs.changes.outputs.nightly_run == 'false'" not in replay.get('if', '')
+    ):
+        found.append('an app replay must resolve the shared pin and skip ordinary builds')
     steps = replay.get('steps') or []
     downloads = [
         step.get('with') or {} for step in steps if 'download-artifact' in step.get('uses', '')
@@ -265,7 +273,7 @@ def problems(workflow: dict, table: dict) -> list[str]:  # noqa: PLR0915
             found += moc_handoff(jobs.get(static, {}), static, moc)
         job(report, f'report · {platform}', set(keys))
         platform_jobs += [*keys, report]
-    found += report_needs(jobs, platform_jobs)
+    found += report_needs(jobs, [*platform_jobs, 'replay-app'])
     found += app_replay_problems(jobs)
     for key in ('system', 'system-macos'):
         bounded(key)
