@@ -678,15 +678,22 @@ void write_profile(std::ostream& out, Structure& structure, const Bank& bank, st
                                   field(peak.broad_gauss_w),
                                   peak.mixing_eta_1 ? field(peak.mixing_eta_1) : field(peak.broad_lorentz_x),
                                   field(peak.broad_lorentz_y), {0.}, {0.}};
-        // FullProf's CW sample items are the TCH profile's size terms; its strain lives in U and X, which the
-        // phases share, so a phase's own strain cannot be written.
+        // FullProf's CW sample items are the TCH profile's size terms. A phase's Lorentzian strain adds to its X tan(theta),
+        // so it is written into that phase's X; its Gaussian strain has no item of its own.
         const auto moves = [](const Field& item) { return item.value != 0. || item.code != 0.; };
         const Field gauss_size = term(&SampleBroadening::broad_gauss_size);
         const Field lorentz_size = term(&SampleBroadening::broad_lorentz_size);
-        if (moves(term(&SampleBroadening::broad_gauss_strain)) ||
-            moves(term(&SampleBroadening::broad_lorentz_strain))) {
-            unsupported("FullProf has no CW strain term of a single phase (structure '" + structure.name.value() +
-                        "')");
+        const Field lorentz_strain = term(&SampleBroadening::broad_lorentz_strain);
+        if (moves(term(&SampleBroadening::broad_gauss_strain))) {
+            unsupported("FullProf has no CW Gaussian strain term of a single phase (structure '" +
+                        structure.name.value() + "')");
+        }
+        if (moves(lorentz_strain)) {
+            if (bank.npr != 7 || peak.mixing_eta_1 || (widths[3].code != 0. && lorentz_strain.code != 0.)) {
+                unsupported("FullProf writes the Lorentzian strain of structure '" + structure.name.value() +
+                            "' as its TCH X, which the profile already fits or does not have");
+            }
+            widths[3] = {widths[3].value + lorentz_strain.value, widths[3].code != 0. ? widths[3].code : lorentz_strain.code};
         }
         if (bank.npr != 7 && (moves(gauss_size) || moves(lorentz_size))) {
             unsupported("FullProf reads CW size terms only with the TCH pseudo-Voigt profile (structure '" +

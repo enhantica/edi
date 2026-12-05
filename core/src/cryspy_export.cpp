@@ -125,6 +125,33 @@ void admit_structure(const Structure& structure) {
     }
 }
 
+// cryspy's X and Y belong to the experiment, so a phase's Isotropic Lorentzian strain or size is written as one of them:
+// the value every linked phase holds, when the experiment's own is unset. Null when no phase sets the term.
+const Parameter* phase_lorentz(const BraggPdExperiment& experiment, const OptionalParameter& own,
+                               Parameter SampleBroadening::*member, const std::string& what) {
+    const auto set = [](const Parameter& term) { return term.value.get() != 0. || term.free.get(); };
+    std::vector<const Parameter*> terms;
+    for (const auto& link : experiment.linked_structures) {
+        const std::string key = datablock_key(link->structure_id.value(), "structure");
+        const Parameter* term = nullptr;
+        for (const auto& row : experiment.sample_broadening) {
+            if (datablock_key(row->structure_id.value(), "structure") == key) term = &((*row).*member);
+        }
+        terms.push_back(term);
+    }
+    if (std::none_of(terms.begin(), terms.end(), [&](const Parameter* term) { return term != nullptr && set(*term); })) {
+        return nullptr;
+    }
+    if ((own && set(*own)) || std::any_of(terms.begin(), terms.end(), [&](const Parameter* term) {
+            return term == nullptr || term->value.get() != terms.front()->value.get() ||
+                   term->free.get() != terms.front()->free.get();
+        })) {
+        unsupported("cryspy has one " + what + " for the experiment " + experiment.name.value() +
+                    ", and its phases' Lorentzian " + what + " terms differ from it");
+    }
+    return terms.front();
+}
+
 void admit_experiment(const BraggPdExperiment& experiment, const Project& project) {
     const auto where = "experiment " + experiment.name.value() + ": ";
     const auto refuse = [&](const std::string& what) { unsupported(where + what); };
@@ -151,6 +178,9 @@ void admit_experiment(const BraggPdExperiment& experiment, const Project& projec
         const auto anisotropic = [](const std::string& model) { return model != "none" && model != "isotropic"; };
         if (anisotropic(row->size_model.value()) || anisotropic(row->strain_model.value())) {
             refuse("cryspy has no per-phase size or strain model");
+        }
+        if (!zero(row->broad_gauss_size) || !zero(row->broad_gauss_strain)) {
+            refuse("cryspy has no Gaussian size or strain term of a phase");
         }
     }
     if (experiment.extinction.type.value_or("none") != "none") refuse("cryspy's powder experiment has no extinction");
@@ -269,6 +299,10 @@ void write_powder(std::ostream& out, const BraggPdExperiment& experiment, const 
     const auto& data = *experiment.data;
     const auto& peak = experiment.peak;
     const bool beba = peak.type.value_or("cwl-tch-pseudo-voigt") == "cwl-pseudo-voigt-berar-baldinozzi";
+    const auto lorentz = [&](const OptionalParameter& own, Parameter SampleBroadening::*member, const char* what) {
+        const Parameter* phase = phase_lorentz(experiment, own, member, what);
+        return phase != nullptr ? number(*phase, of(what)) : number(own, of(what));
+    };
     const auto& instrument = experiment.instrument;
     out << "data_" << block_name(name) << "\n\n"
         << "_setup_radiation neutrons\n"
@@ -278,8 +312,8 @@ void write_powder(std::ostream& out, const BraggPdExperiment& experiment, const 
         << "_pd_instr_resolution_U " << number(peak.broad_gauss_u, of("U")) << "\n"
         << "_pd_instr_resolution_V " << number(peak.broad_gauss_v, of("V")) << "\n"
         << "_pd_instr_resolution_W " << number(peak.broad_gauss_w, of("W")) << "\n"
-        << "_pd_instr_resolution_X " << (beba ? std::string("0") : number(peak.broad_lorentz_x, of("X"))) << "\n"
-        << "_pd_instr_resolution_Y " << (beba ? std::string("0") : number(peak.broad_lorentz_y, of("Y"))) << "\n";
+        << "_pd_instr_resolution_X " << (beba ? std::string("0") : lorentz(peak.broad_lorentz_x, &SampleBroadening::broad_lorentz_strain, "X")) << "\n"
+        << "_pd_instr_resolution_Y " << (beba ? std::string("0") : lorentz(peak.broad_lorentz_y, &SampleBroadening::broad_lorentz_size, "Y")) << "\n";
     if (beba) {
         out << "_pd_instr_reflex_asymmetry_p1 " << number(peak.asym_beba_a0, of("asymmetry A0")) << "\n"
             << "_pd_instr_reflex_asymmetry_p2 " << number(peak.asym_beba_b0, of("asymmetry B0")) << "\n"

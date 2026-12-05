@@ -292,6 +292,12 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
 // `mu` becomes the same isotropic terms with its fit freedom (crysta::isotropic_strain_terms), refusing a freedom the
 // two terms cannot repeat. Throws std::invalid_argument naming the structure.
 void settle_isotropic_models(ExperimentBase& experiment);
+// A constant-wavelength TCH profile's Lorentzian X tan(theta) and Y / cos(theta) add to every phase's Isotropic Lorentzian
+// strain and size terms, so a non-zero or free X or Y moves into each linked phase's term, with its freedom, and is left at
+// 0 and fixed. A kind stays on the instrument when a phase already sets that term or has an anisotropic model of that kind,
+// where the move would not be exact. Returns the moved pairs, old and new term name (`broad_lorentz_x` and
+// `broad_lorentz_strain`, `broad_lorentz_y` and `broad_lorentz_size`).
+std::vector<std::pair<std::string, std::string>> move_tch_lorentz(ExperimentBase& experiment);
 // Set one token of `row` (`item` as select_sample_broadening's) by the model rules: leaving a kind's Isotropic model is
 // refused while its terms are not 0 and fixed, so no term is dropped unseen, and a new shape starts from unequal lengths.
 // The token itself is not checked.

@@ -15,6 +15,7 @@
 #include "crysta/magnetic.hpp"
 #include "crysta/symmetry.hpp"
 #include "edi/io.hpp"
+#include "edi/selectors.hpp"
 #include "edi/symmetry.hpp"
 #include "gpx_project.hpp"
 #include "gpx_records.hpp"
@@ -853,6 +854,7 @@ BraggPdExperiment experiment_model(const Value& histogram, const std::vector<Str
         experiment.linked_structures.push_back(link);
         phase_broadening(experiment, structure, phases[static_cast<std::size_t>(index)], entry, tof);
     }
+    move_tch_lorentz(experiment);
     set_observations(experiment, histogram);
     return experiment;
 }

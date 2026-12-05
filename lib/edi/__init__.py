@@ -298,6 +298,9 @@ from edi._edi import (  # noqa: E402 - after the __path__ resolution
     _entity_path as _entity_path,  # Crysta's one name -> path decision
 )
 from edi._edi import (  # noqa: E402 - after the __path__ resolution
+    _move_tch_lorentz as _move_tch_lorentz,
+)
+from edi._edi import (  # noqa: E402 - after the __path__ resolution
     _experiment_from_edi_text as _experiment_from_edi_text,
 )
 from edi._edi import (  # noqa: E402 -: the crysta-vs-edi parity hooks
@@ -1813,6 +1816,7 @@ class ExperimentFactory:
         if 'scale' in linked_spec:
             experiment.linked_structure.scale = _parameter(linked_spec['scale'])
         _apply_phase_terms(experiment, peak_spec)
+        _move_tch_lorentz(experiment)
 
         if 'background' in spec:
             _apply_background(experiment, spec['background'])

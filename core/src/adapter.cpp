@@ -8878,6 +8878,64 @@ void settle_isotropic_models(ExperimentBase& experiment) {
     }
 }
 
+std::vector<std::pair<std::string, std::string>> move_tch_lorentz(ExperimentBase& experiment) {
+    std::vector<std::pair<std::string, std::string>> moved;
+    if (experiment.effective_beam_mode() != BeamModeEnum::CONSTANT_WAVELENGTH || experiment.linked_structures.empty()) {
+        return moved;
+    }
+    struct Kind {
+        OptionalParameter PeakBase::*from;
+        Parameter SampleBroadening::*to;
+        detail::WrittenText SampleBroadening::*model;
+        const char* old_name;
+        const char* new_name;
+    };
+    static const std::array<Kind, 2> kKinds{{
+        {&PeakBase::broad_lorentz_x, &SampleBroadening::broad_lorentz_strain, &SampleBroadening::strain_model,
+         "broad_lorentz_x", "broad_lorentz_strain"},
+        {&PeakBase::broad_lorentz_y, &SampleBroadening::broad_lorentz_size, &SampleBroadening::size_model,
+         "broad_lorentz_y", "broad_lorentz_size"},
+    }};
+    const auto row_of = [&experiment](const std::string& id) -> std::shared_ptr<SampleBroadening> {
+        const std::string key = datablock_key(id, "structure");
+        for (const auto& row : experiment.sample_broadening) {
+            if (datablock_key(row->structure_id.value(), "structure") == key) return row;
+        }
+        return nullptr;
+    };
+    for (const Kind& kind : kKinds) {
+        OptionalParameter& source = experiment.peak.*kind.from;
+        if (!source || (source->value.get() == 0. && !source->free.get())) continue;
+        const bool blocked = std::any_of(
+            experiment.linked_structures.begin(), experiment.linked_structures.end(), [&](const auto& link) {
+                const auto row = row_of(link->structure_id.value());
+                if (row == nullptr) return false;
+                const Parameter& term = (*row).*kind.to;
+                const std::string& model = ((*row).*kind.model).value();
+                return term.value.get() != 0. || term.free.get() || (model != "none" && model != "isotropic");
+            });
+        if (blocked) continue;
+        for (const auto& link : experiment.linked_structures) {
+            auto row = row_of(link->structure_id.value());
+            if (row == nullptr) {
+                row = std::make_shared<SampleBroadening>();
+                row->structure_id = link->structure_id.value();
+                experiment.sample_broadening.push_back(row);
+            }
+            Parameter& term = (*row).*kind.to;
+            term.value = source->value.get();
+            term.uncertainty = source->uncertainty.get();
+            term.free = source->free.get();
+            (*row).*kind.model = std::string("isotropic");
+        }
+        source->value = 0.;
+        source->uncertainty = 0.;
+        source->free = false;
+        moved.emplace_back(kind.old_name, kind.new_name);
+    }
+    return moved;
+}
+
 void rekey_sample_broadening(Structure& structure) {
     Project* project = project_holding(structure);
     if (project == nullptr) {

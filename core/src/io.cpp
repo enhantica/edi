@@ -1511,24 +1511,55 @@ const std::array<const char*, 4> kLegacyIsotropicTags{
     {"_peak.broad_gauss_size", "_peak.broad_gauss_strain", "_peak.broad_lorentz_size", "_peak.broad_lorentz_strain"}};
 std::array<Parameter SampleBroadening::*, 4> isotropic_members();
 
+// Per experiment, the older `_peak` terms its file declared that now are every linked phase's copies: each older term
+// name and the phase term it became. The older experiment-level size and strain terms keep their names; a TCH X and Y
+// become the Lorentzian strain and size terms (move_tch_lorentz).
+using LegacyTerms = std::map<std::string, std::vector<std::pair<std::string, std::string>>>;
+
+// The legacy terms of an older time-of-flight file's experiment-level size and strain terms.
+std::vector<std::pair<std::string, std::string>> legacy_isotropic_terms() {
+    std::vector<std::pair<std::string, std::string>> out;
+    for (const char* term : {"broad_gauss_size", "broad_gauss_strain", "broad_lorentz_size", "broad_lorentz_strain"}) {
+        out.emplace_back(term, term);
+    }
+    return out;
+}
+
+// The TCH X and Y reading `block` moved into the phases: set in the file, and 0 and fixed after reading.
+std::vector<std::pair<std::string, std::string>> moved_tch_terms(const Block& block, const ExperimentBase& experiment,
+                                                                 const std::string& where) {
+    std::vector<std::pair<std::string, std::string>> out;
+    const std::array<std::tuple<const char*, const OptionalParameter*, const char*>, 2> kinds{{
+        {"broad_lorentz_x", &experiment.peak.broad_lorentz_x, "broad_lorentz_strain"},
+        {"broad_lorentz_y", &experiment.peak.broad_lorentz_y, "broad_lorentz_size"},
+    }};
+    for (const auto& [old_name, now, new_name] : kinds) {
+        const std::string* token = block.find(std::string("_peak.") + old_name);
+        if (token == nullptr || !*now || (*now)->value.get() != 0. || (*now)->free.get()) continue;
+        const Parameter declared = parse_parameter(*token, where);
+        if (declared.value.get() != 0. || declared.free.get()) out.emplace_back(old_name, new_name);
+    }
+    return out;
+}
+
 // An older project's name of such a term and the name it now reads as, the first linked phase's copy: the unique name
 // `<experiment>.peak.<term>`, or with `slot_ids` the `_fit_parameter.id` `<experiment>.<term>`. Only for the
 // experiments whose file declared the terms the older way.
-std::map<std::string, std::string> legacy_isotropic_names(const Project& project, const std::vector<std::string>& legacy,
+std::map<std::string, std::string> legacy_isotropic_names(const Project& project, const LegacyTerms& legacy,
                                                           bool slot_ids) {
     std::map<std::string, std::string> out;
     for (const auto& experiment : project.experiments) {
-        if (std::find(legacy.begin(), legacy.end(), experiment->name.value()) == legacy.end() ||
-            experiment->linked_structures.empty()) {
+        const auto terms = legacy.find(experiment->name.value());
+        if (terms == legacy.end() || experiment->linked_structures.empty()) {
             continue;
         }
         const std::string key = datablock_key(experiment->name.value(), "experiment");
         const std::string entry = datablock_key(experiment->linked_structures.front()->structure_id.value(), "structure");
-        for (const char* term : {"broad_gauss_size", "broad_gauss_strain", "broad_lorentz_size", "broad_lorentz_strain"}) {
+        for (const auto& [old_term, new_term] : terms->second) {
             if (slot_ids) {
-                out.emplace(key + "." + term, key + "." + entry + "." + term);
+                out.emplace(key + "." + old_term, key + "." + entry + "." + new_term);
             } else {
-                out.emplace(key + ".peak." + term, key + ".sample_broadening." + entry + "." + term);
+                out.emplace(key + ".peak." + old_term, key + ".sample_broadening." + entry + "." + new_term);
             }
         }
     }
@@ -1543,13 +1574,17 @@ std::string current_name(const std::map<std::string, std::string>& legacy, const
 // crysta ADR-0144 §2.6, after the analysis is read: an older experiment's term, now every linked phase's copy, is one
 // shared group across its phases, named after the first phase's copy. A term a relation sets is not shared: its relation
 // is repeated for each other phase, every source that was such a term reading that phase's copy.
-void group_legacy_isotropic(Project& project, const std::vector<std::string>& legacy) {
+void group_legacy_isotropic(Project& project, const LegacyTerms& legacy) {
     static const std::regex identifier("[A-Za-z_][A-Za-z0-9_]*");
     for (const auto& experiment : project.experiments) {
-        if (std::find(legacy.begin(), legacy.end(), experiment->name.value()) == legacy.end() ||
-            experiment->linked_structures.size() < 2) {
+        const auto moved = legacy.find(experiment->name.value());
+        if (moved == legacy.end() || experiment->linked_structures.size() < 2) {
             continue;
         }
+        const auto is_moved = [&moved](const std::string& term) {
+            return std::any_of(moved->second.begin(), moved->second.end(),
+                               [&term](const auto& pair) { return pair.second == term; });
+        };
         const std::string key = datablock_key(experiment->name.value(), "experiment");
         std::vector<std::string> entries;
         for (const auto& link : experiment->linked_structures) {
@@ -1561,7 +1596,7 @@ void group_legacy_isotropic(Project& project, const std::vector<std::string>& le
         std::map<std::string, std::string> term_of;  // alias id -> term, for the first phase's copies
         for (const auto& alias : project.aliases) {
             for (const char* term : {"broad_gauss_size", "broad_gauss_strain", "broad_lorentz_size", "broad_lorentz_strain"}) {
-                if (alias->parameter_unique_name.value() == copy(entries.front(), term)) {
+                if (is_moved(term) && alias->parameter_unique_name.value() == copy(entries.front(), term)) {
                     term_of.emplace(alias->id.value(), term);
                 }
             }
@@ -1638,6 +1673,7 @@ void group_legacy_isotropic(Project& project, const std::vector<std::string>& le
                                        "broad_lorentz_strain"};
         for (std::size_t t = 0; t < 4; ++t) {
             const char* term = kTerms[t];
+            if (!is_moved(term)) continue;
             const std::string name = copy(entries.front(), term);
             // A term fixed at 0 in every phase and named by no alias changes nothing: no group is listed for it.
             const bool moves = std::any_of(experiment->sample_broadening.begin(), experiment->sample_broadening.end(),
@@ -3211,6 +3247,7 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
         };
         read_coefficients(experiment.size_coefficients, "_size_coefficient");
         read_coefficients(experiment.strain_coefficients, "_strain_coefficient");
+        move_tch_lorentz(experiment);
         try {
             settle_isotropic_models(experiment);
         } catch (const std::invalid_argument& error) {
@@ -4750,7 +4787,7 @@ static Project load_project_folder(const std::string& directory, const WarningSi
     // value, exactly as the minimizer below does, and the calculation runs with crysta. The category is
     // not modelled, so the value is not kept.
     std::set<std::string> warned_calculators;
-    std::vector<std::string> legacy_isotropic;  // crysta ADR-0144 §2.6
+    LegacyTerms legacy_isotropic;  // crysta ADR-0144 §2.6
     // crysta's rule, as for structures.
     for (const std::string& path : experiment_files) {
         const fs::path file(path);
@@ -4768,7 +4805,10 @@ static Project load_project_folder(const std::string& directory, const WarningSi
         if (experiment.effective_beam_mode() == BeamModeEnum::TIME_OF_FLIGHT &&
             std::any_of(kLegacyIsotropicTags.begin(), kLegacyIsotropicTags.end(),
                         [&](const char* tag) { return experiment_block.find(tag) != nullptr; })) {
-            legacy_isotropic.push_back(experiment.name.value());
+            legacy_isotropic[experiment.name.value()] = legacy_isotropic_terms();
+        }
+        if (auto moved = moved_tch_terms(experiment_block, experiment, file.string()); !moved.empty()) {
+            legacy_isotropic[experiment.name.value()] = std::move(moved);
         }
         // Older files carry FullProf's second absorption coefficient, which has no effect on the
         // Hewat cylinder and is no longer kept. A nonzero value is said once; it is not saved again.

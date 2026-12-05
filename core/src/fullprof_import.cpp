@@ -3536,6 +3536,7 @@ Project import_fullprof_project(const std::string& path, const WarningSink& on_w
                 } else {
                     powder_data(pcr, pattern);
                 }
+                move_tch_lorentz(*pattern.model);
                 try {
                     settle_isotropic_models(*pattern.model);
                 } catch (const std::invalid_argument& error) {

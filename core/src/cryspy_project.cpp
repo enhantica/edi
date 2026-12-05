@@ -20,6 +20,7 @@
 #include "edi/io.hpp"
 #include "edi/model.hpp"
 #include "edi/project_import.hpp"
+#include "edi/selectors.hpp"
 #include "import_symmetry.hpp"
 
 namespace edi {
@@ -461,6 +462,7 @@ BraggPdExperiment powder(const Block& block, const std::vector<Structure>& struc
         set(link.scale, scale ? number(phases->at(row, *scale), "phase scale") : Parameter(1.));
         experiment.linked_structures.push_back(link);
     }
+    move_tch_lorentz(experiment);
 
     const Loop* measured = block.loop_with("_pd_meas_2theta");
     if (measured == nullptr || measured->rows() < 2) refuse("cryspy experiment '" + block.name + "' has no measurements");

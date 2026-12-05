@@ -2633,6 +2633,8 @@ NB_MODULE(_edi, m) {
     m.def("_entity_path", &edi::entity_path, "directory"_a, "kind"_a, "name"_a);
     // The private hooks of the crysta-vs-edi parity checks, named as crysta's own are.
     m.def("_model_dump", &edi::engine_model_dump, "project"_a);
+    // A dict-built experiment's TCH X and Y become its phase's Isotropic Lorentzian terms, as a loaded file's do.
+    m.def("_move_tch_lorentz", [](edi::ExperimentBase& experiment) { edi::move_tch_lorentz(experiment); }, "experiment"_a);
     m.def("_folds_reflections", &edi::engine_folds_reflections, "project"_a);
     m.def("_structure_factor_evaluations", &edi::engine_structure_factor_evaluations);
     // `where` names the text in a refusal (the path, for a file); crysta's reports on a CIF are
