@@ -79,15 +79,17 @@ _linked_structure.structure_id
 _linked_structure.scale
 portlandite 0.00005()
 loop_
-_sample_broadening.structure_id
-_sample_broadening.size_model
-_sample_broadening.shape
-_sample_broadening.shape_axis
-_sample_broadening.length_1
-_sample_broadening.length_2
-_sample_broadening.length_3
-_sample_broadening.size_tau
-portlandite shape cylinder c {diameter}() {diameter} {height}() {tau}{fit_tau}
+_microstructure.structure_id
+_microstructure.size_model
+_microstructure.strain_model
+portlandite shape none
+loop_
+_microstructure_shape.structure_id
+_microstructure_shape.shape
+_microstructure_shape.length_1
+_microstructure_shape.length_3
+_microstructure_shape.size_tau
+portlandite cylinder {diameter}() {height}() {tau}{fit_tau}
 loop_
 _data.two_theta
 _data.id

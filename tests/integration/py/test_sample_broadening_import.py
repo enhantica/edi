@@ -54,7 +54,7 @@ def test_gsas_sample_broadening_matches_source_pattern(tmp_path, mode, size, str
     source.write_bytes(project_bytes)
     project = edi.Project.load(source)
     experiment = project.experiments[0]
-    sample = experiment.sample_broadening[experiment.linked_structures[0].structure_id]
+    sample = experiment.microstructure[experiment.linked_structures[0].structure_id]
     assert sample.size_model == SIZE_MODELS[size], (
         'Imported GSAS-II size resides in the phase sample model.'
     )
@@ -115,7 +115,7 @@ def test_fullprof_sample_broadening_matches_source_pattern(tmp_path, case, famil
     (tmp_path / 'pbso4.dat').write_bytes(observed)
     project = edi.Project.load(source)
     experiment = project.experiments[0]
-    sample = experiment.sample_broadening[experiment.linked_structures[0].structure_id]
+    sample = experiment.microstructure[experiment.linked_structures[0].structure_id]
     model = {'platelet': 'axial', 'needle': 'axial', 'quadratic_cross': 'quadratic'}.get(
         case, case
     )
@@ -164,7 +164,7 @@ def test_fullprof_tof_harmonics_and_stephens_match_source_pattern(tmp_path):
         (tmp_path / key).write_bytes(value)
     project = edi.Project.load(tmp_path / f'{name}.pcr')
     experiment = project.experiments[0]
-    sample = experiment.sample_broadening[experiment.linked_structures[0].structure_id]
+    sample = experiment.microstructure[experiment.linked_structures[0].structure_id]
     assert (sample.size_model, sample.strain_model) == ('harmonic', 'stephens'), (
         'LaMnO3 TOF import retains both anisotropic sample models.'
     )

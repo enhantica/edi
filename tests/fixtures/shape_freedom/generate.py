@@ -54,7 +54,7 @@ def fields(setting, shape):
     return (*dimensions, *rotation, 'size_tau')
 
 
-def _structure(setting):
+def _structure(setting, phase='phase'):
     symbol, number, setting_code, cell = CELLS[setting]
     names = ('length_a', 'length_b', 'length_c', 'angle_alpha', 'angle_beta', 'angle_gamma')
     cell_text = ''.join(f'_cell.{key} {value}\n' for key, value in zip(names, cell, strict=True))
@@ -62,7 +62,7 @@ def _structure(setting):
     if setting_code:
         space_group += f'_space_group.coord_system_code {setting_code}\n'
     return (
-        'data_phase\n_edi.schema_version 3\n'
+        f'data_{phase}\n_edi.schema_version 3\n'
         + cell_text
         + space_group
         + 'loop_\n_atom_site.id\n_atom_site.type_symbol\n_atom_site.fract_x\n'
@@ -72,7 +72,7 @@ def _structure(setting):
     )
 
 
-def _experiment(shape, freedom, *, switch):
+def _experiment(setting, shape, freedom, *, switch):
     experiment = """\
 data_pattern
 _edi.schema_version 3
@@ -98,19 +98,31 @@ _absorption.type none
     # Instrument and phase scale provide both fixed and free survivors of a shape switch.
     experiment += '_instrument.calib_twotheta_offset ' + ('0.01()' if switch else '0') + '\n'
     experiment += 'loop_\n_linked_structure.structure_id\n_linked_structure.scale\nphase 0.005\n'
-    columns = {
+    models = {
         'structure_id': 'phase',
         'size_model': 'isotropic' if switch else 'shape',
         'strain_model': 'isotropic' if switch else 'none',
-        'shape': shape,
-        'shape_axis': 'c',
     }
-    for key, value in VALUES.items():
-        columns[key] = f'{value}()' if key in freedom else str(value)
     if switch:
-        columns.update(broad_lorentz_size='0.25()', broad_lorentz_strain='0.01()')
-    experiment += 'loop_\n' + ''.join(f'_sample_broadening.{key}\n' for key in columns)
-    experiment += ' '.join(columns.values()) + '\n'
+        models.update(
+            broad_gauss_size='0',
+            broad_lorentz_size='0.25()',
+            broad_gauss_strain='0',
+            broad_lorentz_strain='0.01()',
+        )
+    experiment += cif_loop('microstructure', [models])
+    if not switch:
+        geometry = {'structure_id': 'phase', 'shape': shape}
+        if shape == 'cylinder' and setting == 'orthorhombic':
+            geometry['shape_axis'] = 'c'
+        allowed = set(fields(setting, shape)) | set(freedom)
+        # The unavailable cubic cylinder still needs a complete input for the domain refusal.
+        if not allowed:
+            allowed.update(('length_1', 'length_3', 'size_tau'))
+        for key, value in VALUES.items():
+            if key in allowed:
+                geometry[key] = f'{value}()' if key in freedom else str(value)
+        experiment += cif_loop('microstructure_shape', [geometry])
     experiment += (
         'loop_\n_data.two_theta\n_data.id\n_data.intensity_meas\n_data.intensity_meas_su\n'
     )
@@ -119,8 +131,21 @@ _absorption.type none
     )
 
 
+def cif_loop(category, rows):
+    if not rows:
+        return ''
+    columns = dict.fromkeys(key for row in rows for key in row)
+    return (
+        'loop_\n'
+        + ''.join(f'_{category}.{key}\n' for key in columns)
+        + ''.join(' '.join(row.get(key, '.') for key in columns) + '\n' for row in rows)
+    )
+
+
 def project_files(case_id):
     """Describe the exact starting files for a declared fit or app edit."""
+    if case_id in WRITE_CASES:
+        return _writing_project(case_id)
     setting, shape, stage = case_id.split('--')
     if setting not in CELLS or shape not in SHAPES:
         raise ValueError(f'Unknown shape case {case_id!r}')
@@ -139,9 +164,9 @@ def project_files(case_id):
             b'_edi.schema_version 3\n_fitting_mode.type single\n_minimizer.max_iterations 1\n'
         ),
         'structures/phase.edi': _structure(setting).encode('ascii'),
-        'experiments/pattern.edi': _experiment(shape, freedom, switch=stage == 'switch').encode(
-            'ascii'
-        ),
+        'experiments/pattern.edi': _experiment(
+            setting, shape, freedom, switch=stage == 'switch'
+        ).encode('ascii'),
     }
 
 
@@ -152,3 +177,113 @@ def materialize(root: Path, case_id: str) -> Path:
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(content)
     return root
+
+
+# Contract rows from the owner's model-applicability rule. Numbers are deliberately distinct.
+CATEGORIES = (
+    'microstructure',
+    'microstructure_shape',
+    'microstructure_size_coefficient',
+    'microstructure_strain_coefficient',
+)
+CUBIC_SHAPE = {'structure_id': 'cube', 'shape': 'ellipsoid', 'length_1': '29', 'size_tau': '1.14'}
+WRITE_CASES = {
+    'write-empty': {},
+    'write-cube': {
+        'microstructure': [
+            {'structure_id': 'cube', 'size_model': 'shape', 'strain_model': 'none'}
+        ],
+        'microstructure_shape': [CUBIC_SHAPE],
+    },
+    'write-mixed': {
+        'microstructure': [
+            {'structure_id': 'cube', 'size_model': 'shape', 'strain_model': 'none'},
+            {'structure_id': 'rod', 'size_model': 'shape', 'strain_model': 'none'},
+            {
+                'structure_id': 'wide',
+                'size_model': 'isotropic',
+                'strain_model': 'none',
+                'broad_gauss_size': '0.012',
+                'broad_lorentz_size': '0.076',
+            },
+            {
+                'structure_id': 'strained',
+                'size_model': 'none',
+                'strain_model': 'isotropic',
+                'broad_gauss_strain': '0.009',
+                'broad_lorentz_strain': '0.028',
+            },
+            {
+                'structure_id': 'harmonic',
+                'size_model': 'harmonic',
+                'strain_model': 'none',
+                'size_mixing': '0.63',
+            },
+            {
+                'structure_id': 'stephens',
+                'size_model': 'none',
+                'strain_model': 'stephens',
+                'strain_mixing': '0.72',
+            },
+        ],
+        'microstructure_shape': [
+            CUBIC_SHAPE,
+            {
+                'structure_id': 'rod',
+                'shape': 'cylinder',
+                'shape_axis': 'b',
+                'length_1': '17',
+                'length_3': '26',
+                'size_tau': '1.1',
+            },
+        ],
+        'microstructure_size_coefficient': [
+            {'structure_id': 'harmonic', 'label': 'Y00', 'value': '31'}
+        ],
+        'microstructure_strain_coefficient': [
+            {'structure_id': 'stephens', 'label': 'S400', 'value': '12'},
+            {'structure_id': 'stephens', 'label': 'S220', 'value': '3'},
+        ],
+    },
+}
+
+
+def _writing_project(case_id):
+    documents = project_files('cubic-m3m--ellipsoid--switch')
+    del documents['structures/phase.edi']
+    experiment = documents['experiments/pattern.edi'].decode('ascii')
+    input_head = experiment.split('loop_\n_linked_structure.', 1)[0]
+    input_data = 'loop_\n_data.' + experiment.split('loop_\n_data.', 1)[1]
+    phases = ('inactive',)
+    models = WRITE_CASES[case_id]
+    phases += tuple(row['structure_id'] for row in models.get('microstructure', ()))
+    for phase in phases:
+        setting = 'orthorhombic' if phase == 'rod' else 'cubic-m3m'
+        documents[f'structures/{phase}.edi'] = _structure(setting, phase).encode('ascii')
+    links = cif_loop(
+        'linked_structure', [{'structure_id': phase, 'scale': '0.005'} for phase in phases]
+    )
+    # Seed a linked no-model row as valid enum selections in the mixed input.
+    if case_id == 'write-mixed':
+        models = {
+            **models,
+            'microstructure': [
+                *models['microstructure'],
+                {'structure_id': 'inactive', 'size_model': 'none', 'strain_model': 'none'},
+            ],
+        }
+    # Valid CIF input may spell unused cells as dots. A save must drop a column
+    # when every cell is inapplicable, even when the input declared that column.
+    tables = ''.join(
+        cif_loop(category, [dict(row, **extra) for row in models.get(category, ())])
+        for category, extra in (
+            ('microstructure', {'size_mixing': '.'} if case_id == 'write-cube' else {}),
+            ('microstructure_shape', {'angle_2': '.'}),
+            ('microstructure_size_coefficient', {}),
+            ('microstructure_strain_coefficient', {}),
+        )
+    )
+    documents['experiments/pattern.edi'] = (input_head + links + tables + input_data).encode(
+        'ascii'
+    )
+    return documents

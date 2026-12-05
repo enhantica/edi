@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from tests.fixtures.shape_freedom.cif_readback import microstructure_loops
 from tests.fixtures.shape_freedom.generate import CELLS, SHAPES, TERMS, fields, materialize
 from tests.integration.app.test_e04_t1_projects import runner
 
@@ -39,7 +40,8 @@ def test_app_shape_edit_uses_only_independent_fixed_fields(tmp_path, setting, sh
             'QT_QUICK_BACKEND': 'software',
         },
         capture_output=True,
-        text=True,
+        encoding='utf-8',
+        errors='replace',
         timeout=15,
         check=False,
     )
@@ -47,3 +49,23 @@ def test_app_shape_edit_uses_only_independent_fixed_fields(tmp_path, setting, sh
     assert result.returncode == 0 and f'PASS   : edi_app::{CASE}()' in output, (
         'The production app must expose only the independent shape parameters: ' + output
     )
+    allowed = fields(setting, shape)
+    if allowed:
+        tables = microstructure_loops(tmp_path / 'saved-project')
+        assert tables.keys() == {'microstructure', 'microstructure_shape'}, (
+            'App save writes the selected models and shape under their new category names.'
+        )
+        assert len(tables['microstructure']) == 1 and tables['microstructure'][0].keys() == {
+            'structure_id',
+            'size_model',
+            'strain_model',
+            'broad_gauss_strain',
+            'broad_lorentz_strain',
+        }, 'Only the current isotropic strain provides width columns after the app shape switch.'
+        columns = {'structure_id', 'shape', *allowed}
+        if setting == 'orthorhombic' and shape == 'cylinder':
+            columns.add('shape_axis')
+        assert (
+            len(tables['microstructure_shape']) == 1
+            and tables['microstructure_shape'][0].keys() == columns
+        ), 'App save writes only the geometry used by this shape and Laue setting.'

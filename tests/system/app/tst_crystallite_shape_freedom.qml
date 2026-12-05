@@ -16,7 +16,7 @@ TestCase {
 
     function preserved(table, excluded) {
         return Probe.rows(table).filter(row =>
-            row.category !== "sample_broadening" || !excluded.includes(row.name)
+            !["microstructure", "microstructure_shape"].includes(row.category) || !excluded.includes(row.name)
         ).map(row => [row.path, row.parameter.free]).sort((a, b) => String(a[0]).localeCompare(String(b[0])));
     }
 
@@ -26,6 +26,11 @@ TestCase {
                "The active phase fixture opens through the ordinary app model");
         const project = Session.project;
         const experiment = project.currentExperiment;
+        const groups = Probe.rows(experiment.categories).filter(row =>
+            ["microstructure", "sample_broadening"].includes(row.categoryId));
+        compare(groups.map(row => [row.categoryId, row.title]),
+                [["microstructure", "Peak profile · Microstructure"]],
+                "A single microstructure group carries the owner's displayed name");
         compare(experiment.sizeModel, "isotropic", "The model switch begins from Isotropic");
         const excluded = [...input.terms, "broad_gauss_size", "broad_lorentz_size"];
         const before = preserved(project.parameters, excluded);

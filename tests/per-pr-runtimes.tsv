@@ -10,11 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-05T23:09:17Z
+# measured_utc = 2026-12-05T23:42:26Z
 #
-# Recorded from: app-final-post.log adds the Qt shape-freedom matrix
-# Collected tests: 276417; with a reported duration: 95112
-# Module-scoped fixture costs recorded: 243
+# Recorded from: carried bank plus the focused micro-final.log model-selective round trips
+# Collected tests: 276440; with a reported duration: 95114
 #
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
@@ -29,12 +28,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 276417
+# inventory_python = 276423
 # inventory_cpp = 17
-# inventory_measured = 197294
-# inventory_unmeasured = 79140
+# inventory_measured = 197296
+# inventory_unmeasured = 79144
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 94509
+# inventory_pr_python = 94515
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -260114,6 +260113,12 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_crystallite_shape_freedom.py:
 0.710	tests/system/py/test_crystallite_shape_freedom.py::test_cli_shape_fit_uses_only_independent_columns[trigonal-3m1-cylinder]
 0.680	tests/system/py/test_crystallite_shape_freedom.py::test_cli_shape_fit_uses_only_independent_columns[trigonal-3m1-ellipsoid]
 0.540	tests/system/py/test_crystallite_shape_freedom.py::test_cli_shape_fit_uses_only_independent_columns[trigonal-3m1-prism]
+UNMEASURED:failed-in-this-run	tests/system/py/test_crystallite_shape_freedom.py::test_microstructure_writes_only_chosen_models[cli-write-cube]
+0.820	tests/system/py/test_crystallite_shape_freedom.py::test_microstructure_writes_only_chosen_models[cli-write-empty]
+UNMEASURED:failed-in-this-run	tests/system/py/test_crystallite_shape_freedom.py::test_microstructure_writes_only_chosen_models[cli-write-mixed]
+UNMEASURED:failed-in-this-run	tests/system/py/test_crystallite_shape_freedom.py::test_microstructure_writes_only_chosen_models[python-write-cube]
+0.050	tests/system/py/test_crystallite_shape_freedom.py::test_microstructure_writes_only_chosen_models[python-write-empty]
+UNMEASURED:failed-in-this-run	tests/system/py/test_crystallite_shape_freedom.py::test_microstructure_writes_only_chosen_models[python-write-mixed]
 0.010	tests/system/py/test_crystallite_shape_freedom.py::test_shape_freedom_python_and_round_trip[cubic-m3-cylinder]
 0.050	tests/system/py/test_crystallite_shape_freedom.py::test_shape_freedom_python_and_round_trip[cubic-m3-ellipsoid]
 0.050	tests/system/py/test_crystallite_shape_freedom.py::test_shape_freedom_python_and_round_trip[cubic-m3-prism]
