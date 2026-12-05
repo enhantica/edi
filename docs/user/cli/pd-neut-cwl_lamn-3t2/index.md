@@ -1,10 +1,10 @@
 ---
-title: LaMnO₃ on 3T2, Stephens strain
+title: "Size and strain fit: LaMnO₃, 3T2"
 description: >-
   LaMnO₃ (Pbnm) against 3T2 constant-wavelength neutron powder data, imported from FullProf's lamn_str example with its anisotropic Stephens strain, started at FullProf's own values.
 ---
 
-# LaMnO₃ on 3T2, Stephens strain
+# Size and strain fit: LaMnO₃, 3T2
 
 LaMnO₃ (Pbnm) against constant-wavelength neutron powder data from 3T2 at LLB, imported from FullProf's `lamn_str`
 example. The phase has anisotropic Stephens strain: of the six coefficients its orthorhombic Laue class allows, S040

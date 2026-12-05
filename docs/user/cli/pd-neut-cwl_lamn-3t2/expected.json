@@ -1,6 +1,11 @@
 {
   "schema": 1,
   "source": {
+    "pins": {
+      "commit": "0c3f2cdc404c5984ca72fe5bf7a0343c0ef0fbd6",
+      "reason": "The check run in PROVENANCE.md: python -m edi fit --dry --report machine linked against crysta f9f073cee.",
+      "kind": "measured"
+    },
     "engine": "FullProf 8.50 (references); edi (regression pins)",
     "artifact": "fullprof/lamn_str.sum",
     "provenance": "PROVENANCE.md"
