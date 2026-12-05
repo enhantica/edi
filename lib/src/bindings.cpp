@@ -1468,6 +1468,39 @@ static void change_collection_membership(View& view, const Change& change) {
             after_change(candidate);
         }
     }
+    if constexpr (std::is_same_v<View, edi::views::LinkedStructuresView>) {
+        // In a project a link comes and goes as the app's does (edi::append_phase, edi::remove_phase), so its phase's
+        // size and strain, the shared groups and the aliases follow it, or the change is refused with nothing changed.
+        // The verb runs first to learn the new list; the old one is put back and the difference replayed.
+        auto& links = view.owner->linked_structures;
+        edi::Project* project = static_cast<const edi::detail::KeyedBase&>(links).host();
+        if (project != nullptr) {
+            using Ptr = edi::ItemVec<edi::LinkedStructure>::Ptr;
+            const std::vector<Ptr> before(links.begin(), links.end());
+            change(view, std::false_type{});
+            const std::vector<Ptr> after(links.begin(), links.end());
+            links.assign(before);
+            const auto key = [](const Ptr& link) { return edi::datablock_key(link->structure_id.value(), "structure"); };
+            const auto holds = [&key](const std::vector<Ptr>& list, const Ptr& link) {
+                return std::any_of(list.begin(), list.end(), [&](const Ptr& other) { return key(other) == key(link); });
+            };
+            try {
+                for (std::size_t i = before.size(); i-- > 0;) {
+                    if (!holds(after, before[i])) edi::remove_phase(*project, *view.owner, i);
+                }
+                for (const Ptr& link : after) {
+                    if (!holds(before, link)) edi::append_phase(*project, *view.owner, *link);
+                }
+            } catch (...) {
+                links.assign(before);
+                throw;
+            }
+            // The caller's own link objects, in the verb's order: their phases' rows are keyed by structure.
+            links.assign(after);
+            after_change(view);
+            return;
+        }
+    }
     change(view, std::false_type{});
     after_change(view);
 }
@@ -4207,7 +4240,10 @@ NB_MODULE(_edi, m) {
                 nb::setattr(obj, kv.first, kv.second);
             }
             const std::string key = built->structure_id;
-            self.set_item(key, std::move(built));
+            // Through the membership transaction, as add: a new phase joins the project's shared groups.
+            change_collection_membership(self, [&](edi::views::LinkedStructuresView& target, auto) {
+                target.set_item(key, built);
+            });
         },
         "Link a structure from keyword attributes (structure_id, scale, enabled) and add it.");
 
@@ -4311,9 +4347,19 @@ NB_MODULE(_edi, m) {
                 return self.linked_structures.front();
             },
             [](edi::ExperimentBase& self, const edi::LinkedStructure& value) {
-                // The single-phase shortcut: the one link takes the value's fields.
+                // The single-phase shortcut: the one link takes the value's fields. Another structure is a new phase,
+                // so in a project it is swapped through the membership transaction, as a delete and create would be.
                 edi::LinkedStructure& only = self.linked_structure();
-                only.structure_id = value.structure_id.value();
+                if (edi::datablock_key(only.structure_id.value(), "structure") !=
+                    edi::datablock_key(value.structure_id.value(), "structure")) {
+                    edi::views::LinkedStructuresView view{&self, &edi::ExperimentBase::linked_structures,
+                                                          &edi::LinkedStructure::structure_id};
+                    change_collection_membership(view, [&](edi::views::LinkedStructuresView& target, auto) {
+                        auto link = std::make_shared<edi::LinkedStructure>(value);
+                        target.owner->linked_structures.assign({link});
+                    });
+                    return;
+                }
                 only.scale = value.scale;
                 only.enabled = value.enabled.get();
             },
