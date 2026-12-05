@@ -11,10 +11,11 @@ import EasyApplication.Gui.Components as EaComponents
 import edi.app
 
 // One mode type of a Mode-based structure (edi ADR-0078): the species row frees or fixes every mode that moves a
-// species (a row of the type x species grid, the cell for strain); then one row per mode with its ISODISTORT label,
-// the sites it moves and its amplitude, edited here or in the Parameters table. The atoms follow the amplitudes, so
-// their coordinates, occupancies or cell are not typed while the structure is Mode-based. Atom-based drops the modes
-// and keeps the values they give.
+// species (a row of the type x species grid, the cell for strain); then the modes grouped by irrep as the magnetic
+// modes are, an irrep row with its direction and total amplitude, then each mode with its short name, the sites it
+// moves and its amplitude, edited here or in the Parameters table. The full ISODISTORT name is the row's tooltip. The
+// atoms follow the amplitudes, so their coordinates, occupancies or cell are not typed while the structure is
+// Mode-based; the Mode types group turns a type back to atom-based.
 Column {
     id: group
 
@@ -93,25 +94,34 @@ Column {
             id: row
 
             required property var model
-            required property string label
+            required property string kind
+            required property string mode
+            required property string fullName
+            required property string irrep
+            required property string direction
             required property string sites
             required property double amplitude
             required property double uncertainty
             required property bool free
             required property bool refinable
+            required property int modeIndex
+
+            readonly property bool irrepRow: kind === "irrep"
 
             EaComponents.ListViewLabel {
                 elide: Text.ElideRight
                 horizontalAlignment: Text.AlignHCenter
                 marksCurrentRow: true
-                text: row.index + 1
+                text: row.irrepRow ? "" : row.modeIndex + 1
             }
             EaComponents.ListViewLabel {
                 elide: Text.ElideRight
                 horizontalAlignment: Text.AlignLeft
                 objectName: `distortionMode.${group.modeType}.label.${row.index}`
-                text: row.label
-                ToolTip.text: row.label
+                // An irrep row names the irrep and its direction; a mode its short name, indented under it.
+                text: row.irrepRow ? `${IrrepLabels.display(row.irrep)} ${row.direction}` : ` ${row.mode}`
+                font.bold: row.irrepRow
+                ToolTip.text: row.irrepRow ? qsTr("The irrep and its order-parameter direction; the amplitude is the total over its modes") : row.fullName
                 ToolTip.visible: hovered
                 ToolTip.delay: 300
             }
@@ -120,45 +130,35 @@ Column {
                 horizontalAlignment: Text.AlignLeft
                 text: row.sites
             }
-            // ISODISTORT's As: editing it moves the atoms (or the cell) through the mode.
+            // ISODISTORT's As: editing it moves the atoms (or the cell) through the mode; an irrep's total is read-only.
             DerivedCell {
                 objectName: `distortionMode.${group.modeType}.amplitude.${row.index}`
                 shownValue: Session.valueText(group.uid, row.amplitude, row.uncertainty)
                 fullValue: String(row.amplitude)
                 uncertainty: row.uncertainty > 0 ? String(row.uncertainty) : ""
                 uid: group.uid
-                derivedName: Session.label(group.uid)
+                derivedName: row.irrepRow ? qsTr("total amplitude") : Session.label(group.uid)
                 derivedUnits: group.units
-                editable: true
+                editable: !row.irrepRow
                 editText: String(row.amplitude)
-                ToolTip.text: qsTr("ISODISTORT's As%1: editing it moves the structure through the mode").arg(group.units !== "" ? qsTr(", in %1").arg(group.units) : "")
-                onCommitted: number => group.refusal = group.modes.setAmplitude(row.index, number)
+                ToolTip.text: row.irrepRow ? qsTr("The root of the sum of the squared amplitudes of this irrep's modes") : qsTr("ISODISTORT's As%1: editing it moves the structure through the mode").arg(group.units !== "" ? qsTr(", in %1").arg(group.units) : "")
+                onCommitted: number => group.refusal = group.modes.setAmplitude(row.modeIndex, number)
             }
             EaElements.CheckBox {
                 objectName: `distortionMode.${group.modeType}.free.${row.index}`
+                visible: !row.irrepRow
                 checked: row.free
                 enabled: row.refinable
-                onToggled: group.refusal = group.modes.setFree(row.index, checked)
+                onToggled: group.refusal = group.modes.setFree(row.modeIndex, checked)
             }
         }
     }
 
-    Row {
-        spacing: AppSizes.groupContentSpacing
-
-        EaElements.Button {
-            objectName: `distortionModes.${group.modeType}.atomBased`
-            text: qsTr("Atom-based")
-            ToolTip.text: qsTr("Drop the %1 modes: the structure keeps the values they give, as plain atom parameters").arg(group.modeType)
-            ToolTip.visible: hovered
-            ToolTip.delay: 300
-            onClicked: group.refusal = group.structure.setModeBased(group.modeType, false, null)
-        }
-        EaElements.Label {
-            anchors.verticalCenter: parent.verticalCenter
-            visible: group.refusal !== ""
-            text: group.refusal
-            color: EaStyle.Colors.red
-        }
+    EaElements.Label {
+        visible: group.refusal !== ""
+        width: parent.width
+        wrapMode: Text.Wrap
+        text: group.refusal
+        color: EaStyle.Colors.red
     }
 }
