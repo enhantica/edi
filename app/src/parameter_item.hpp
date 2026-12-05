@@ -59,7 +59,10 @@ class ParameterItem : public QObject {
     Q_PROPERTY(QString blockKind READ blockKind CONSTANT)
     Q_PROPERTY(QString blockName READ blockName CONSTANT)
     Q_PROPERTY(QString category READ category CONSTANT)
-    Q_PROPERTY(QString rowLabel READ rowLabel CONSTANT)
+    // The row as the name shows it: an atom id or a row index, or for a mode amplitude its irrep.
+    Q_PROPERTY(QString rowLabel READ rowLabel NOTIFY rowLabelChanged)
+    // A mode amplitude's type and full ISODISTORT name, which its name's tooltip adds; empty for any other parameter.
+    Q_PROPERTY(QString modeLabel READ modeLabel NOTIFY modeLabelChanged)
     Q_PROPERTY(QString name READ name CONSTANT)
     Q_PROPERTY(QString displayName READ displayName CONSTANT)
     // An ADP parameter's symbol and units follow its site's declared type (edi::adp_display).
@@ -165,6 +168,17 @@ class ParameterItem : public QObject {
     QString blockName() const { return block_name_; }
     QString category() const { return category_; }
     QString rowLabel() const { return row_label_; }
+    QString modeLabel() const { return mode_label_; }
+    void setModeName(const QString& row, const QString& label) {
+        if (row_label_ != row) {
+            row_label_ = row;
+            emit rowLabelChanged();
+        }
+        if (mode_label_ != label) {
+            mode_label_ = label;
+            emit modeLabelChanged();
+        }
+    }
     QString name() const { return name_; }
     QString displayName() const { return display_name_; }
     // The symbol a field label shows (σ₁, α₀, U), read from the spec's LaTeX name; the display name
@@ -243,6 +257,8 @@ class ParameterItem : public QObject {
     void elementSymbolChanged();
     void phaseIndexChanged();
     void shortNameChanged();
+    void rowLabelChanged();
+    void modeLabelChanged();
     void displayUnitsChanged();
     void fileValueChanged();
     void fileEditValueChanged();
@@ -280,7 +296,7 @@ class ParameterItem : public QObject {
     bool placeholder_ = false;
     QString domain_warning_;
     QString last_error_;
-    QString path_, full_name_, uid_, block_kind_, block_name_, category_, row_label_, name_, display_name_, display_units_,
+    QString path_, full_name_, uid_, block_kind_, block_name_, category_, row_label_, mode_label_, name_, display_name_, display_units_,
         short_name_, category_icon_, element_symbol_, variant_, file_value_, file_su_, file_edit_value_,
         start_text_, change_text_, su_reason_;
     std::string su_rule_;
