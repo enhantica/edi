@@ -748,7 +748,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                 steps_.push_back({name + "1-instrument", {"theme:" + theme, "preference:iconStyle=" + style, experiment,
                                                           basic, "expand:group.instrument"}});
                 steps_.push_back({name + "2-background", {"expand:group.background"}});
-                steps_.push_back({name + "3-peak", {"expand:group.peak"}});
+                steps_.push_back({name + "3-peak", {"expand:group.peak", "wait-settled"}});
                 steps_.push_back({name + "4-sample", {"expand:group.sample_broadening"}});
                 // Size L holds the instrument's old Y, so it goes to 0 and fixed before a shape can be chosen, and
                 // comes back with its free flag in the isotropic frame. One more action once a list has closed parks
@@ -776,7 +776,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         // Peak profile · Instrument on time of flight: σ, γ and α β rows in the same six-column grid.
         steps_.push_back({"sizestrain-y-tof-peak", QStringList{"theme:light", "preference:iconStyle=ed-solid"} +
                                                        open_cli_project("pd-neut-tof_lamn-pol-str") +
-                                                       QStringList{experiment, basic, "expand:group.peak"}});
+                                                       QStringList{experiment, basic, "expand:group.peak", "wait-settled"}});
     }
     if (only.startsWith(QLatin1String("mainview-"))) {
         steps_.push_back({"mainview-1-structure", QStringList{"resize:1480x900", "theme:light"} + start +
