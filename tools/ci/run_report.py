@@ -2,7 +2,7 @@
 """One table of every job and step of this CI run, and whether any of them failed.
 
     python3 tools/ci/run_report.py [--run ID] [--attempt N] [--summary FILE] [--advisory JOB ...]
-                                   [--platform NAME [--ran STEP [--app]]]
+                                   [--platform NAME [--ran STEP [--app] [--all-test-shards]]]
 
 Reads the run's jobs from GitHub (GITHUB_TOKEN, GITHUB_REPOSITORY, GITHUB_RUN_ID and
 GITHUB_RUN_ATTEMPT by default), writes a Markdown table to the job summary and prints the failures.
@@ -12,7 +12,8 @@ is still running and is left out by its name. The platform report reads its buil
 jobs (ADR-0121). With --ran the
 script checks one test step instead: green in at least one of the platform's jobs and red in none,
 since a shard runs it only when ci_shard.py gave it that step. An --app step may be skipped
-everywhere when the build job says no app input changed.
+everywhere when the build job says no app input changed. --all-test-shards requires green in
+every planned test shard.
 """
 
 from __future__ import annotations
@@ -23,6 +24,8 @@ import os
 import sys
 import urllib.request
 from pathlib import Path
+
+import ci_shard
 
 RED = {'failure', 'timed_out', 'cancelled', 'startup_failure', 'action_required'}
 SELF = 'Report'
@@ -96,7 +99,7 @@ def report(found: list[dict], advisory: set[str]) -> tuple[list[str], list[str],
     return lines, reds, advised
 
 
-def ran(found: list[dict], step: str, *, app: bool) -> str:
+def ran(found: list[dict], step: str, *, app: bool, test_shards: tuple[str, ...] = ()) -> str:
     """Why a planned step did not run green on the platform, or '' when it did."""
     seen = [result(s) for job in found for s in job.get('steps') or [] if s.get('name') == step]
     unchanged = any(
@@ -106,7 +109,19 @@ def ran(found: list[dict], step: str, *, app: bool) -> str:
     )
     if any(r in RED for r in seen):
         return f'{step!r} failed on a shard'
-    if 'success' in seen or (app and unchanged):
+    if app and unchanged:
+        return ''
+    if test_shards:
+        passed = {
+            job['name']
+            for job in found
+            if any(
+                s.get('name') == step and result(s) == 'success' for s in job.get('steps') or []
+            )
+        }
+        missing = [shard for shard in test_shards if shard not in passed]
+        return f'{step!r} did not pass on {", ".join(missing)}' if missing else ''
+    if 'success' in seen:
         return ''
     return f'{step!r} ran green on no shard ({", ".join(seen) or "absent"})'
 
@@ -121,7 +136,10 @@ def main() -> int:
     parser.add_argument('--platform', default='', help="only this platform's jobs")
     parser.add_argument('--ran', default='', help='check that this test step ran green')
     parser.add_argument('--app', action='store_true', help='--ran: an app step')
+    parser.add_argument('--all-test-shards', action='store_true')
     args = parser.parse_args()
+    if args.all_test_shards and not (args.platform and args.ran):
+        parser.error('--all-test-shards requires --platform and --ran')
     repo = os.environ.get('GITHUB_REPOSITORY', '')
     token = os.environ.get('GITHUB_TOKEN', '')
     if not (repo and args.run and token):
@@ -131,7 +149,11 @@ def main() -> int:
     if args.platform:
         found = [job for job in found if on_platform(job.get('name', ''), args.platform)]
     if args.ran:
-        why = ran(found, args.ran, app=args.app)
+        shards = ()
+        if args.all_test_shards:
+            n = ci_shard.count(ci_shard.table(), args.platform)
+            shards = tuple(f'test · {args.platform} · {k}/{n}' for k in range(1, n + 1))
+        why = ran(found, args.ran, app=args.app, test_shards=shards)
         print(f'run-report: {why}' if why else f'run-report: {args.ran!r} ran green')
         return 1 if why else 0
     lines, reds, advised = report(found, set(args.advisory))

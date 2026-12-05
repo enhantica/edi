@@ -22,8 +22,8 @@ unequal time, since a few files hold most of the run time.
 2. **Shards are balanced by committed test times**, never by file count: the longest tests first, each to the shard
    with the least time so far, a test without a time counted as the mean. crysta's shards read its
    `tests/per-pr-runtimes.tsv` (`tools/ci/crysta_pytest.py`).
-3. **Only the shard count differs per platform**, from one committed table, `tools/ci/ci-shards.json` (Linux 4,
-   Windows 3, macOS 2, WebAssembly 1), sized to the runners each platform has.
+3. **The shard count comes from one committed table**, `tools/ci/ci-shards.json` (Linux 4,
+   Windows 3, macOS 4, WebAssembly 1). The macOS static analysis still uses two parts.
 4. **Acceptance:** each platform's critical path, its build plus its slowest shard, is at most what it was before,
    measured on CI. The system tier stays nightly and release-only, in its own jobs.
 
@@ -48,6 +48,11 @@ unequal time, since a few files hold most of the run time.
   producer attempt. They check the runtime receipts and executable modes before the system tests.
 - The app's Python group runs in the app environment for its Qt and headless display tools. It
   imports the default environment's core build. CI uses the builds retained by the producer.
+  On pushes, nightlies and release dispatches, every Linux and macOS test shard runs a disjoint
+  slice of the group. The weights use the logged setup, call and teardown times from
+  [run 47481655802](https://github.com/enhantica/edi/actions/runs/47481655802) first, then the
+  runtime bank for other tests. The platform report requires each slice to pass. The nightly
+  Qt Quick Test and image comparison still run once per platform.
 - Every desktop shard runs its pytest-split slice of the core suite. `tools/ci/core_durations.py`
   projects measured Python seconds from the committed `tests/per-pr-runtimes.tsv` through the same
   selectors the shard passes to pytest. It spreads module setup over that module's measured nodes.
@@ -70,6 +75,7 @@ Set timeouts for jobs and their long-running steps. The limits use twice the lon
 The macOS static and system jobs reach the hosted runner ceiling under that calculation. The
 macOS system step expires first to leave time to upload diagnostics. A missing or unrepresentative
 sample keeps the existing limit until a comparable run is recorded.
+The WebAssembly parallel-engine step has a fixed 20-minute limit.
 
 The static shards provide the regular analysis result. Task pull requests use the changed-file selection in ADR-0093.
 CI on `dev`, nightly CI and release CI use the full static inventory.
