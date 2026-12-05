@@ -184,9 +184,9 @@ struct DistortionModeRow {
 std::vector<DistortionModeRow> distortion_mode_rows(const Structure& structure);
 // The mode types crysta can describe a structure by and convert: `displacive`, `occupancy`, `strain`.
 const std::vector<std::string>& distortion_mode_types();
-// Atom-based to Mode-based for one type. Without a parent the structure's own modes from its parent record, every
-// amplitude 0; with a parent (a structure in the parent's cell and group) the amplitudes that give the structure
-// from it, ISODISTORT's method 4. The values do not change. A refusal throws crysta's reason and changes nothing.
+// Atom-based to Mode-based for one type, ISODISTORT's method 4: the amplitudes that give the structure from its
+// reference, which is the parent record's undistorted positions and averaged cell, or with a parent (a structure in
+// the parent's cell and group) that structure. The values do not change. A refusal throws crysta's reason and changes nothing.
 void convert_to_mode_based(Structure& structure, const std::string& type, const Structure* parent = nullptr);
 // Mode-based back to atom-based for one type: the family and its amplitudes go, the values they give stay.
 void convert_to_atom_based(Structure& structure, const std::string& type);

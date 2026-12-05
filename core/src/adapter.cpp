@@ -2285,11 +2285,13 @@ std::vector<DistortionModeRow> distortion_mode_rows(const Structure& s) {
 void convert_to_mode_based(Structure& s, const std::string& type, const Structure* parent) {
     const crysta::ModeType mode = mode_type_of(type);
     crysta::Structure built = to_crysta_structure(s);
+    // Decomposed in both cases: the parent record alone places a distorted structure's reference at the parent
+    // positions of no free coordinate, so its amplitudes are the ones that give it, as ISODISTORT's are.
     if (parent != nullptr) {
         const crysta::Structure reference = to_crysta_structure(*parent);
         crysta::decompose_distortion(built, mode, &reference);
     } else {
-        crysta::set_distortion_modes(built, mode);
+        crysta::decompose_distortion(built, mode, nullptr);
     }
     adopt_family_text(s, built);
     adopt_amplitude_rows(s, built);

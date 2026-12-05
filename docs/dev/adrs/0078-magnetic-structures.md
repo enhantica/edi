@@ -151,8 +151,9 @@ without computing any of them itself.
   two never disagree when the file is read back. Main shows one group per mode type: a row per mode (label, the
   sites it moves, amplitude, Free) under a row of species that frees or fixes every mode moving one species (the
   type x species grid; strain's one column is the cell). A structure with a parent record also shows Mode types,
-  which turns each type Mode-based from that record (every amplitude 0) or from another structure in the parent's
-  cell and group (ISODISTORT's method 4), and back to Atom-based; neither changes the values.
+  which turns each type Mode-based by decomposing the structure (ISODISTORT's method 4) from that record's
+  undistorted positions and averaged cell or from another structure in the parent's cell and group, and back to
+  Atom-based; neither changes the values.
 - **Find k from data.** Beside the k list, Find k from data offers each powder experiment linking the parent whose
   kept fit still matches its inputs (recorded when a fit is kept, compared again before a row is chosen; Calculate
   records nothing). It lists the peaks the fit leaves unexplained, ticked by default, and ranks propagation vectors

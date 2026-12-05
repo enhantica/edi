@@ -10,9 +10,9 @@ import EasyApplication.Gui.Elements as EaElements
 import edi.app
 
 // Atom-based or Mode-based, per mode type, for a structure with a parent record (edi ADR-0078). Mode-based describes
-// it by the parent's modes of that type: from its parent record, every amplitude 0 and the current values the
-// reference; or from another structure in the parent's cell and group, the amplitudes that give this one from it
-// (ISODISTORT's method 4). Its values do not change either way; each type's own group goes back to atom-based.
+// it by the parent's modes of that type, with the amplitudes that give it from a reference (ISODISTORT's method 4):
+// the parent record's undistorted positions and averaged cell, or another structure in the parent's cell and
+// group. Its values do not change either way; each type's own group goes back to atom-based.
 Column {
     id: group
 
