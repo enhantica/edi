@@ -381,6 +381,41 @@
       ]
     },
     {
+      "name": "_iso_displacivemode",
+      "form": "loop",
+      "columns": [
+        {
+          "member": "ModeAmplitude::id",
+          "type": "ItemKey",
+          "items": [
+            "ID"
+          ],
+          "storage": [
+            "crysta::Column<std::string>"
+          ]
+        },
+        {
+          "member": "ModeAmplitude::value",
+          "type": "Parameter",
+          "items": [
+            "value"
+          ],
+          "storage": [
+            "value: crysta::Column<double>",
+            "uncertainty: crysta::Column<std::optional<double>>",
+            "free: crysta::Column<std::uint8_t>",
+            "start_value: crysta::Column<std::optional<double>>",
+            "start_uncertainty: crysta::Column<std::optional<double>>"
+          ]
+        }
+      ],
+      "row": "ModeAmplitude",
+      "legacy": [
+        "_iso_occupancymode",
+        "_iso_strainmode"
+      ]
+    },
+    {
       "name": "structure",
       "form": "loop",
       "columns": [
@@ -3899,6 +3934,26 @@
       "part": "the row's identity as a calculation input"
     },
     {
+      "member": "ModeAmplitude::id",
+      "type": "ItemKey",
+      "category": "_iso_displacivemode"
+    },
+    {
+      "member": "ModeAmplitude::value",
+      "type": "Parameter",
+      "category": "_iso_displacivemode"
+    },
+    {
+      "member": "ModeAmplitude::row",
+      "type": "detail::RowLink",
+      "part": "the row's link to its collection"
+    },
+    {
+      "member": "ModeAmplitude::epoch",
+      "type": "detail::Epoch",
+      "part": "the row's identity as a calculation input"
+    },
+    {
       "member": "MagneticNameProvenance::parent_inferred",
       "type": "bool",
       "not_storage": "which names of a magnetic description the program filled in, held with it, never saved"
@@ -4273,6 +4328,13 @@
       "type": "ItemVec<MagneticFormFactor>",
       "holds": [
         "_magnetic_form_factor"
+      ]
+    },
+    {
+      "member": "Structure::mode_amplitudes",
+      "type": "ItemVec<ModeAmplitude>",
+      "holds": [
+        "_iso_displacivemode"
       ]
     },
     {
@@ -6909,6 +6971,15 @@
     ],
     "_instrument": [
       "_instrument"
+    ],
+    "_iso_displacivemode": [
+      "_iso_displacivemode"
+    ],
+    "_iso_occupancymode": [
+      "_iso_displacivemode"
+    ],
+    "_iso_strainmode": [
+      "_iso_displacivemode"
     ],
     "_joint_fit": [
       "_joint_fit"

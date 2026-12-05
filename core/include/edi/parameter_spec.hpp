@@ -78,6 +78,9 @@ inline constexpr const char* kFormFactorJ4[] = {"_magnetic_form_factor.j4_coeffi
 inline constexpr const char* kFormFactorJ4Cif[] = {"_edi_magnetic_form_factor.j4_coefficient"};
 inline constexpr const char* kFormFactorJ6[] = {"_magnetic_form_factor.j6_coefficient"};
 inline constexpr const char* kFormFactorJ6Cif[] = {"_edi_magnetic_form_factor.j6_coefficient"};
+inline constexpr const char* kDisplaciveMode[] = {"_iso_displacivemode.value"};
+inline constexpr const char* kOccupancyMode[] = {"_iso_occupancymode.value"};
+inline constexpr const char* kStrainMode[] = {"_iso_strainmode.value"};
 inline constexpr const char* kRiseAlpha0[] = {"_peak.rise_alpha_0"};
 inline constexpr const char* kRiseAlpha0Cif[] = {"_easydiffraction_peak.rise_alpha_0"};
 inline constexpr const char* kRiseAlpha1[] = {"_peak.rise_alpha_1"};
@@ -230,6 +233,11 @@ inline const ParameterSpec atom_site_moment_crystalaxis_z{"atom_site_moment", "c
 inline const ParameterSpec magnetic_form_factor_j2_coefficient{"magnetic_form_factor", "j2_coefficient", "none", detail::kUnbounded, detail::kFormFactorJ2, detail::kFormFactorJ2Cif};
 inline const ParameterSpec magnetic_form_factor_j4_coefficient{"magnetic_form_factor", "j4_coefficient", "none", detail::kUnbounded, detail::kFormFactorJ4, detail::kFormFactorJ4Cif};
 inline const ParameterSpec magnetic_form_factor_j6_coefficient{"magnetic_form_factor", "j6_coefficient", "none", detail::kUnbounded, detail::kFormFactorJ6, detail::kFormFactorJ6Cif};
+// A symmetry-mode amplitude (ISODISTORT's As): in Å for a displacive mode, dimensionless for an occupancy or
+// strain mode.
+inline const ParameterSpec iso_displacivemode_value{"iso_displacivemode", "value", "angstroms", detail::kUnbounded, detail::kDisplaciveMode, {}};
+inline const ParameterSpec iso_occupancymode_value{"iso_occupancymode", "value", "none", detail::kUnbounded, detail::kOccupancyMode, {}};
+inline const ParameterSpec iso_strainmode_value{"iso_strainmode", "value", "none", detail::kUnbounded, detail::kStrainMode, {}};
 
 inline const ParameterSpec peak_rise_alpha_0{"peak", "rise_alpha_0", "microseconds", detail::kUnbounded, detail::kRiseAlpha0, detail::kRiseAlpha0Cif};
 inline const ParameterSpec peak_rise_alpha_1{"peak", "rise_alpha_1", "microseconds_per_angstrom", detail::kUnbounded, detail::kRiseAlpha1, detail::kRiseAlpha1Cif};

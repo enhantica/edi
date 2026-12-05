@@ -54,6 +54,7 @@ struct AtomSite;
 struct AtomSiteAniso;
 struct AtomSiteMoment;
 struct MagneticFormFactor;
+struct ModeAmplitude;
 class Project;
 class ItemKey;
 struct Parameter;
@@ -2879,6 +2880,44 @@ struct RowTraits<MagneticFormFactor> {
     static const detail::RowLink* primary(const MagneticFormFactor& row) noexcept { return &row.row; }
 };
 
+// One symmetry-mode amplitude of a Mode-based structure (ADR-0078), keyed `<type>.<number>` as crysta keys it
+// (`displacive.1`, `occupancy.2`, `strain.3`): the mode basis stays in the structure's `_iso_` text, and the
+// coordinates, occupancies or cell follow the amplitudes. A fit can free one.
+struct ModeAmplitude : std::enable_shared_from_this<ModeAmplitude> {
+    ItemKey id;  // `<type>.<number>`;: owned by mode_amplitudes
+    Parameter value;
+
+    ModeAmplitude();
+    // The mode type, `displacive`, `occupancy` or `strain`, and the mode number.
+    std::string type() const { return id.value().substr(0, id.value().find('.')); }
+    std::string number() const {
+        const std::size_t dot = id.value().find('.');
+        return dot == std::string::npos ? std::string() : id.value().substr(dot + 1);
+    }
+
+    std::vector<Parameter*> parameters() { return {&value}; }
+    std::vector<Parameter*> free_parameters();
+    detail::RowLink row;
+    detail::Epoch epoch;
+};
+
+template <>
+struct KeyTraits<ModeAmplitude> {
+    static ItemKey& key(ModeAmplitude& row) { return row.id; }
+    static const ItemKey& key(const ModeAmplitude& row) { return row.id; }
+    static std::string canonical(const std::string& id) { return id; }
+    static const char* category() { return "mode amplitude"; }
+};
+
+template <>
+struct RowTraits<ModeAmplitude> {
+    static void link(ModeAmplitude& row, const std::shared_ptr<detail::Membership>& record) noexcept {
+        row.row.link(record);
+    }
+    static void unlink(ModeAmplitude& row) noexcept { row.row.unlink(); }
+    static const detail::RowLink* primary(const ModeAmplitude& row) noexcept { return &row.row; }
+};
+
 // A structure's magnetic description besides its moments, each category as written: crysta reads,
 // checks and writes it.
 // One atom type's <jn> coefficients as crysta holds them, and their item names in crysta's order: io.cpp reads them
@@ -2967,6 +3006,16 @@ struct RowSchema<edi::MagneticFormFactor> {
                                       "j6_coefficient"};
     // The CIF spelling: magCIF has no form-factor items, so CIF takes local names.
     static constexpr std::array legacy{"_edi_magnetic_form_factor"};
+};
+
+// The amplitudes of a Mode-based structure's modes (edi ADR-0078): one row type for the displacive, occupancy and
+// strain modes, ISODISTORT's three mode loops, whose rows crysta reads and writes with the rest of the family.
+template <>
+struct RowSchema<edi::ModeAmplitude> {
+    static constexpr const char* name = "_iso_displacivemode";
+    static constexpr auto fields = std::tuple{&edi::ModeAmplitude::id, &edi::ModeAmplitude::value};
+    static constexpr std::array items{"ID", "value"};
+    static constexpr std::array legacy{"_iso_occupancymode", "_iso_strainmode"};
 };
 }  // namespace crysta
 
@@ -3116,6 +3165,9 @@ struct Structure : std::enable_shared_from_this<Structure> {
     detail::Written<MagneticDescription> magnetic;
     // The magnetic atom types' form factors, one row per type a file or an edit declares.
     ItemVec<MagneticFormFactor> magnetic_form_factors;
+    // A Mode-based structure's amplitudes, one row per mode of each displacive, occupancy or strain family in
+    // `magnetic.kept_iso`, in mode order; empty for an atom-based structure.
+    ItemVec<ModeAmplitude> mode_amplitudes;
     // Element -> coherent bound neutron scattering length b_c (fm). Empty => the adapter uses crysta's
     // default table (load_neutron_scattering); a non-empty map overrides it (isotopes / custom lengths).
     // A loop category held in one cell; written whole or with `modify`.
@@ -3162,6 +3214,7 @@ struct Structure : std::enable_shared_from_this<Structure> {
         atom_site_aniso.holder_ = this;
         atom_site_moment.holder_ = this;
         magnetic_form_factors.holder_ = this;
+        mode_amplitudes.holder_ = this;
     }
 };
 
@@ -3175,6 +3228,7 @@ inline Structure::Structure(const Structure& other)
       atom_site_moment(other.atom_site_moment),
       magnetic(other.magnetic),
       magnetic_form_factors(other.magnetic_form_factors),
+      mode_amplitudes(other.mode_amplitudes),
       scattering_lengths_fm(other.scattering_lengths_fm),
       view(other.view),
       calc_method(other.calc_method),
@@ -5847,6 +5901,7 @@ inline void link_nested(Structure& structure, const std::shared_ptr<const Projec
     static_cast<KeyedBase&>(structure.atom_site_aniso).host_link_ = link;
     static_cast<KeyedBase&>(structure.atom_site_moment).host_link_ = link;
     static_cast<KeyedBase&>(structure.magnetic_form_factors).host_link_ = link;
+    static_cast<KeyedBase&>(structure.mode_amplitudes).host_link_ = link;
 }
 
 inline void link_nested(ExperimentBase& experiment, const std::shared_ptr<const ProjectLink>& link) noexcept {
@@ -6621,6 +6676,8 @@ inline MagneticFormFactor::MagneticFormFactor() {
     j6_coefficient.spec = &spec::magnetic_form_factor_j6_coefficient;
 }
 
+inline ModeAmplitude::ModeAmplitude() { value.spec = &spec::iso_displacivemode_value; }
+
 inline AtomSiteAniso::AtomSiteAniso() {
     adp_11.spec = &spec::atom_site_aniso_adp_11;
     adp_22.spec = &spec::atom_site_aniso_adp_22;
@@ -6684,6 +6741,7 @@ inline std::vector<Parameter*> AtomSiteMoment::free_parameters() {
 inline std::vector<Parameter*> MagneticFormFactor::free_parameters() {
     return detail::free_of(parameters());
 }
+inline std::vector<Parameter*> ModeAmplitude::free_parameters() { return detail::free_of(parameters()); }
 inline std::vector<Parameter*> LineSegment::free_parameters() {
     return detail::free_of(parameters());
 }
@@ -6711,6 +6769,9 @@ inline std::vector<Parameter*> Structure::parameters() {
         for (Parameter* parameter : row->parameters()) {
             out.push_back(parameter);
         }
+    }
+    for (const std::shared_ptr<ModeAmplitude>& row : mode_amplitudes) {
+        out.push_back(&row->value);
     }
     return out;
 }
@@ -7067,6 +7128,7 @@ inline void point_parameters(AtomSite& site) {
 inline void point_parameters(AtomSiteAniso& tensor) { point_at_row(tensor); }
 inline void point_parameters(AtomSiteMoment& moment) { point_at_row(moment); }
 inline void point_parameters(MagneticFormFactor& row) { point_at_row(row); }
+inline void point_parameters(ModeAmplitude& row) { point_at_row(row); }
 inline void point_parameters(LineSegment& point) { point_at_row(point); }
 inline void point_parameters(PolynomialTerm& term) { point_at_row(term); }
 inline void point_parameters(PrefOrient& row) { point_at_row(row); }
@@ -7088,6 +7150,9 @@ inline void point_parameters(Structure& structure) {
         point_parameters(*moment);
     }
     for (const std::shared_ptr<MagneticFormFactor>& row : structure.magnetic_form_factors) {
+        point_parameters(*row);
+    }
+    for (const std::shared_ptr<ModeAmplitude>& row : structure.mode_amplitudes) {
         point_parameters(*row);
     }
 }
