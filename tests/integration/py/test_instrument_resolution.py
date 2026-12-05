@@ -273,6 +273,8 @@ def test_native_instrument_round_trip_preserves_every_table_knot(tmp_path, tof):
             "_experiment_type.beam_mode 'time-of-flight'\n"
             '_peak.type tof-jorgensen-von-dreele\n'
             '_instrument.calib_d_to_tof_linear 48235.19\n'
+            '_instrument.calib_d_to_tof_offset 8\n'
+            '_instrument.calib_d_to_tof_quadratic 1.72\n'
             '_instrument.setup_twotheta_bank 168.33\n'
             '_peak.broad_gauss_sigma_0 25\n'
             '_peak.broad_gauss_sigma_1 221.2\n'
@@ -298,6 +300,11 @@ def test_native_instrument_round_trip_preserves_every_table_knot(tmp_path, tof):
             "_experiment_type.beam_mode 'constant wavelength'\n"
             '_peak.type cwl-tch-pseudo-voigt-fcj\n'
             '_instrument.setup_wavelength 1.54056\n'
+            '_peak.broad_gauss_u 0\n'
+            '_peak.broad_gauss_v 0\n'
+            '_peak.broad_gauss_w 0.007\n'
+            '_peak.broad_lorentz_x 0\n'
+            '_peak.broad_lorentz_y 0.025\n'
         )
     authored = tmp_path / 'standard.edi'
     authored.write_text(
