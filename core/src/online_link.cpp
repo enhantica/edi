@@ -15,6 +15,7 @@
 #include <stdexcept>
 #include <system_error>
 
+#include "edi/model.hpp"
 #include "edi/online_fetch.hpp"
 #include "edi/safe_names.hpp"
 
@@ -137,10 +138,33 @@ std::string link_problem(const DataLink& link) {
     if (!link.empty() && link.digest.empty())
         return "a URL or collection link needs its _data_source.digest";
     if (link.bytes < -1) return "_data_source.bytes is negative";
-    if (link.file_count != -1 && link.file_count < 2) return "_data_source.file_count is below 2";
+    if (link.file_count != -1 && link.file_count < 1) return "_data_source.file_count is below 1";
     if (link.several() && !link.blocks_digest.empty())
         return "_data_source.blocks_digest belongs to one file, not to a source of several files";
     return {};
+}
+
+DataLink data_link(const ExperimentBase& experiment) {
+    DataLink link;
+    link.url = experiment.data_url;
+    link.collection_id = experiment.collection_id;
+    link.digest = experiment.data_digest;
+    link.bytes = experiment.data_bytes ? static_cast<long long>(*experiment.data_bytes) : -1;
+    link.blocks_digest = experiment.data_blocks_digest;
+    link.member = experiment.data_member;
+    link.file_count = experiment.data_file_count ? static_cast<long long>(*experiment.data_file_count) : -1;
+    return link;
+}
+
+void clear_data_link(ExperimentBase& experiment) {
+    experiment.data_path.clear();
+    experiment.collection_id.clear();
+    experiment.data_digest.clear();
+    experiment.data_url.clear();
+    experiment.data_bytes.reset();
+    experiment.data_blocks_digest.clear();
+    experiment.data_member.clear();
+    experiment.data_file_count.reset();
 }
 
 void sort_file_list(std::vector<ListedFile>& files) {
@@ -438,6 +462,31 @@ void clear_cache(const std::vector<std::string>& keep) {
         fs::remove_all(it->path(), remove_ec);
     }
     fs::remove_all(fs::path(root) / "collection", ec);
+}
+
+std::optional<std::string> cached_files(const DataLink& link) {
+    if (!link.several() || !is_digest(link.digest)) return std::nullopt;
+    const fs::path folder = entry_path(link.digest);
+    std::error_code ec;
+    if (!fs::is_directory(fs::symlink_status(folder, ec))) return std::nullopt;
+    std::vector<ListedFile> files;
+    for (fs::directory_iterator it(folder, ec), end; !ec && it != end; it.increment(ec)) {
+        if (!fs::is_regular_file(it->symlink_status(ec))) return std::nullopt;
+        try {
+            files.push_back({it->path().filename().string(), file_sha256(it->path().string())});
+        } catch (const std::invalid_argument&) {
+            return std::nullopt;
+        }
+    }
+    if (ec || static_cast<long long>(files.size()) != link.file_count) return std::nullopt;
+    try {
+        sort_file_list(files);
+        if (file_list_digest(files) != lower(link.digest)) return std::nullopt;
+    } catch (const std::invalid_argument&) {
+        return std::nullopt;
+    }
+    touch(folder);
+    return folder.string();
 }
 
 std::string prepare_files(const DataLink& link, std::vector<ListedFile> members, const MemberFetch& fetch) {

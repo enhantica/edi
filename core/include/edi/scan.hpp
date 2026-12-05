@@ -2,6 +2,7 @@
 #ifndef EDI_SCAN_HPP
 #define EDI_SCAN_HPP
 
+#include "edi/online_link.hpp"
 #include <cstdint>
 #include <filesystem>
 #include <functional>
@@ -345,9 +346,33 @@ void evolution_experiment_point(const Project& project, const ScanPlaces& places
                                 const std::string& parameter, bool by_value, const std::string& point_key,
                                 const std::function<void(std::size_t, const EvolutionPoint&)>& visit);
 
-/// The template dataset (`_sequential_fit.template_file`): `file` must be one of the scan's files as its listing
-/// names them. Throws, naming the file, for anything else (crysta::check_sequential_template_file); reads no file.
+/// The template dataset (`_sequential_fit.template_file`), checked by the scan's source (ADR-0130). A folder scan, or
+/// a linked scan whose files are prepared: `file` must be one of the scan's files as its listing names them
+/// (crysta::check_sequential_template_file). A linked scan not yet prepared: `file` must be a plain name its pattern
+/// selects, with no network or cache read. An HDF5 series (`_data_source.member`): a point key of decimal digits.
+/// Throws, naming the file, for anything else; reads no file.
 void check_scan_template_file(const Project& project, const std::string& file);
+
+/// The experiment whose `_data_source` links a scan of several files (`file_count` above 1), or null for a scan read
+/// from a folder (ADR-0130).
+const BraggPdExperiment* linked_scan_experiment(const Project& project);
+
+/// A linked scan's declaration, checked at open with no network or cache: `_sequential_fit` is declared and the
+/// project holds no folder of that name beside the link; an HDF5 series (`_data_source.member`) needs
+/// `_sequential_fit` too. Does nothing for a folder scan.
+void check_linked_scan_declaration(const Project& project);
+
+/// The scan's configuration as crysta reads its data: the saved `_sequential_fit`, except that a linked scan's
+/// `data_dir` is the absolute path of its verified cache folder (`Project::linked_scan_folder`). The one place that
+/// copy is made; nothing saves it. Throws when a linked scan's data has not been prepared.
+SequentialFitConfig scan_runtime_config(const Project& project);
+
+/// Prepare a linked scan's files (ADR-0130): from the cache when its entry holds exactly the linked files, else
+/// through `online::prepare_files` with the members `members` lists and `fetch` reads. Then every file must be
+/// selected by exactly one of the saved patterns. Sets `Project::linked_scan_folder` and answers it. Throws
+/// online::Unreachable when the files cannot be reached, std::invalid_argument naming the file or field otherwise.
+std::string prepare_scan(Project& project, const std::function<std::vector<online::ListedFile>()>& members,
+                         const online::MemberFetch& fetch);
 
 /// Makes `file` the template dataset: the template experiment's data becomes that file's, read as the driver reads
 /// it, and `_sequential_fit.template_file` names it. No parameter changes; a refusal changes nothing.

@@ -36,6 +36,7 @@
 #include <type_traits>
 #include <vector>
 
+#include "edi/online_link.hpp"
 #include "edi/background_estimate.hpp"
 #include "edi/magnetic_cell.hpp"
 #include "edi/fit_job.hpp"
@@ -2560,7 +2561,8 @@ std::string setting_change_refusal(const Project* project, const Structure& stru
         const bool single_crystal = experiment->reflections.has_value();
         const bool measured = single_crystal && !experiment->reflections->index_h.get().empty();
         const bool indexed_file =
-            single_crystal && (!experiment->data_path.empty() || !experiment->collection_id.empty());
+            single_crystal && (!experiment->data_path.empty() || !experiment->collection_id.empty() ||
+                               !experiment->data_url.empty());
         // Larson's anisotropic extinction is a tensor on the reciprocal axes: held when the model uses a non-zero term,
         // or when a term keeps fit state Undo Fit would restore there.
         const bool anisotropic = experiment->extinction.type.value_or("") == "larson-anisotropic";
@@ -3414,7 +3416,7 @@ void read_linked_file(BraggPdExperiment& experiment, const std::string& path) {
 
 ScanDatasets scan_datasets(const Project& project) {
     crysta::SequentialFitConfig config;
-    fill_crysta_sequential(project.sequential_fit, config);
+    fill_crysta_sequential(scan_runtime_config(project), config);
     if (config.joint()) {
         // A series of joint fits: its datasets are its points, each a file per experiment.
         std::vector<std::string> experiments;
@@ -3540,8 +3542,7 @@ PlainDataLoad experiment_with_read(const BraggPdExperiment& experiment, DataFile
     // New data from this file, reflections or a pattern: an earlier link of the experiment's data no longer holds. A
     // caller that links the new file says so itself.
     load.experiment.data_path.clear();
-    load.experiment.collection_id.clear();
-    load.experiment.data_digest.clear();
+    online::clear_data_link(load.experiment);
     // New data starts with an unknown facility and instrument, which the user chooses (ADR-0054); the previous
     // data's description does not carry over.
     load.experiment.description_chosen = true;
@@ -5359,9 +5360,119 @@ void evolution_series(const Project& project, const ScanPlaces& places, const Sc
     }
 }
 
+namespace {
+bool scan_glob_match(const std::string& pattern, const std::string& name);
+
+// The patterns a scan selects its files by: one per experiment of a series, else the scan's own.
+std::vector<std::string> scan_patterns(const SequentialFitConfig& config) {
+    std::vector<std::string> patterns;
+    for (const auto& experiment : config.experiments) patterns.push_back(experiment->file_pattern);
+    if (patterns.empty()) patterns.push_back(config.file_pattern);
+    return patterns;
+}
+
+// The spelling crysta admits for a scan file's name: plain, not `.` or `..`, no folder.
+bool plain_file_name(const std::string& name) {
+    return !name.empty() && name != "." && name != ".." && name.find_first_of("/\\") == std::string::npos;
+}
+
+// What a linked source names itself by in a message.
+std::string link_source(const ExperimentBase& experiment) {
+    return experiment.collection_id.empty() ? experiment.data_url : experiment.collection_id;
+}
+}  // namespace
+
+const BraggPdExperiment* linked_scan_experiment(const Project& project) {
+    for (const auto& experiment : project.experiments)
+        if (experiment->data_file_count && *experiment->data_file_count > 1) return experiment.get();
+    return nullptr;
+}
+
+void check_linked_scan_declaration(const Project& project) {
+    for (const auto& experiment : project.experiments)
+        if (!experiment->data_member.empty() && !project.sequential_fit.declared())
+            throw std::invalid_argument("experiment '" + experiment->name +
+                                        "' reads an HDF5 series (_data_source.member) but no "
+                                        "_sequential_fit.data_dir is declared");
+    const BraggPdExperiment* linked = linked_scan_experiment(project);
+    if (linked == nullptr) return;
+    if (!project.sequential_fit.declared())
+        throw std::invalid_argument("experiment '" + linked->name +
+                                    "' links a scan of several files (_data_source.file_count) but no "
+                                    "_sequential_fit.data_dir is declared");
+    if (!project.path.empty()) {
+        std::error_code ec;
+        const std::filesystem::path folder = std::filesystem::path(project.path) / project.sequential_fit.data_dir;
+        if (std::filesystem::exists(folder, ec))
+            throw std::invalid_argument("experiment '" + linked->name + "' links its scan's files from " +
+                                        link_source(*linked) + " and the project also holds them in " +
+                                        project.sequential_fit.data_dir + "; keep one");
+    }
+}
+
+SequentialFitConfig scan_runtime_config(const Project& project) {
+    SequentialFitConfig config = project.sequential_fit;
+    const BraggPdExperiment* linked = linked_scan_experiment(project);
+    if (linked == nullptr) return config;
+    if (project.linked_scan_folder.empty())
+        throw std::invalid_argument("the scan's data from " + link_source(*linked) + " has not been downloaded");
+    config.data_dir = project.linked_scan_folder;
+    return config;
+}
+
+std::string prepare_scan(Project& project, const std::function<std::vector<online::ListedFile>()>& members,
+                         const online::MemberFetch& fetch) {
+    const BraggPdExperiment* linked = linked_scan_experiment(project);
+    if (linked == nullptr) throw std::invalid_argument("the project's scan does not link a source of several files");
+    check_linked_scan_declaration(project);
+    const online::DataLink link = online::data_link(*linked);
+    std::optional<std::string> folder = online::cached_files(link);
+    if (!folder) folder = online::prepare_files(link, members(), fetch);
+    // Every member is fitted by exactly one pattern: the driver then lists exactly the linked files (I13).
+    std::vector<std::string> names;
+    std::error_code ec;
+    for (std::filesystem::directory_iterator it(*folder, ec), end; !ec && it != end; it.increment(ec))
+        names.push_back(it->path().filename().string());
+    std::sort(names.begin(), names.end());
+    const std::vector<std::string> patterns = scan_patterns(project.sequential_fit);
+    for (const std::string& name : names) {
+        const auto selected = std::count_if(patterns.begin(), patterns.end(),
+                                            [&](const std::string& pattern) { return scan_glob_match(pattern, name); });
+        if (selected == 0)
+            throw std::invalid_argument(name + " is one of the scan's files, but no _sequential_fit pattern selects it");
+        if (selected > 1)
+            throw std::invalid_argument(name + " is selected by more than one experiment's _sequential_fit pattern");
+    }
+    project.linked_scan_folder = *folder;
+    // The template experiment holds the template dataset's data once its file is here, as a copied scan's does.
+    const std::string& chosen = project.sequential_fit.template_file;
+    if (!chosen.empty() && project.experiments.size() == 1 && !holds_measured_data(*linked))
+        set_scan_template_file(project, chosen);
+    return *folder;
+}
+
 void check_scan_template_file(const Project& project, const std::string& file) {
+    for (const auto& experiment : project.experiments) {
+        if (experiment->data_member.empty()) continue;
+        // An HDF5 series: the template is a point key, checked against the points when they are listed.
+        if (file.empty() || file.find_first_not_of("0123456789") != std::string::npos)
+            throw std::invalid_argument("_sequential_fit.template_file '" + file +
+                                        "' is not a point key of decimal digits");
+        return;
+    }
+    if (linked_scan_experiment(project) != nullptr && project.linked_scan_folder.empty()) {
+        // A linked scan not yet prepared: its declaration only, with no network or cache read. Membership is
+        // checked once its files are prepared.
+        const std::vector<std::string> patterns = scan_patterns(project.sequential_fit);
+        if (!plain_file_name(file) ||
+            std::none_of(patterns.begin(), patterns.end(),
+                         [&](const std::string& pattern) { return scan_glob_match(pattern, file); }))
+            throw std::invalid_argument("_sequential_fit.template_file '" + file +
+                                        "' is not a file name the scan's pattern selects");
+        return;
+    }
     crysta::SequentialFitConfig config;
-    fill_crysta_sequential(project.sequential_fit, config);
+    fill_crysta_sequential(scan_runtime_config(project), config);
     crysta::check_sequential_template_file(config, project.scan_data_root.empty() ? project.path : project.scan_data_root,
                                            file);
 }
@@ -5376,7 +5487,7 @@ void set_scan_template_file(Project& project, const std::string& file) {
     // elsewhere), and the template then holds measured data: no longer a range or a grid.
     const std::string directory =
         crysta::resolve_sequential_scan_dir(project.scan_data_root.empty() ? project.path : project.scan_data_root,
-                                            project.sequential_fit.data_dir);
+                                            scan_runtime_config(project).data_dir);
     PdDataBase data = read_scan_dataset(directory, file, project.experiment().effective_beam_mode());
     project.experiment().data = std::move(data);
     project.experiment().calculation_only = false;
@@ -6368,6 +6479,11 @@ void apply_post_build_fields(const ExperimentBase& e, crysta::ExperimentBase& bu
     built.data_path = e.data_path;  // a linked data file
     built.collection_id = e.collection_id;
     built.data_digest = e.data_digest;
+    built.data_url = e.data_url;
+    built.data_bytes = e.data_bytes;
+    built.data_blocks_digest = e.data_blocks_digest;
+    built.data_member = e.data_member;
+    built.data_file_count = e.data_file_count;
     // ADR-0040: the estimate settings, with the mode in force and, in auto mode, what the points came from, so a save
     // writes edi's mode and digests and the engine estimates again only what edi would.
     if (e.background_estimate_mode) {
@@ -6762,6 +6878,11 @@ crysta::BraggPdExperiment to_crysta_single_crystal(const ExperimentBase& e) {
     built.data_path = e.data_path;
     built.collection_id = e.collection_id;
     built.data_digest = e.data_digest;
+    built.data_url = e.data_url;
+    built.data_bytes = e.data_bytes;
+    built.data_blocks_digest = e.data_blocks_digest;
+    built.data_member = e.data_member;
+    built.data_file_count = e.data_file_count;
     if (e.extinction.domain_radius) {
         built.extinction[0] = param(*e.extinction.domain_radius, crysta::CORRECTION, "domain_radius");
     }
@@ -10476,7 +10597,8 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
         cproject.minimizer_shift_tolerance = minimizer_shift_tolerance;
         cproject.minimizer_moments_near_zero = minimizer_moments_near_zero;
         cproject.minimizer_type = minimizer_type;
-        fill_crysta_sequential(sequential_fit, cproject.sequential_fit);
+        const SequentialFitConfig runtime = scan_runtime_config(*this);  // a linked scan reads its cache folder
+        fill_crysta_sequential(runtime, cproject.sequential_fit);
         // A saved Parallel fits count above the fit's cores runs at them, as a saved Cores count above the machine's runs
         // at its cores (the owner, 2026-11-30). Only this fit's copy is clamped, against the cores the fit was started
         // with (this thread's, set when Fit was asked for); the project keeps its count through every save.
@@ -10512,7 +10634,7 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
         if (on_scan_start) {
             const std::optional<int> total_files =
                 joint ? count_series_points(*this, cproject.sequential_fit, working_root)
-                      : count_scan_files(data_root / sequential_fit.data_dir, sequential_fit.file_pattern);
+                      : count_scan_files(data_root / runtime.data_dir, runtime.file_pattern);
             if (total_files.has_value()) {
                 ScanPreamble scan_preamble;
                 scan_preamble.total_files = *total_files;

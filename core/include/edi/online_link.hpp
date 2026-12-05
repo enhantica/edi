@@ -10,6 +10,10 @@
 /// Linked measured data (ADR-0130): what a project saves about data it reads from the web instead of holding, the
 /// digest of a source of several files, the shared cache every interface reads, and the block table that binds a
 /// piecewise read to the saved identity. The core decides; an interface supplies the transport.
+namespace edi {
+struct ExperimentBase;
+}
+
 namespace edi::online {
 
 /// The size of one piece of a file read by range: 4 MiB, the last piece shorter.
@@ -34,11 +38,17 @@ struct DataLink {
     bool several() const noexcept { return file_count > 1; }
 };
 
+/// The link an experiment's `_data_source` saves, from its tags alone.
+DataLink data_link(const ExperimentBase& experiment);
+
+/// Forget every link of an experiment's data (new data replaced it): path, collection entry, URL and their identity.
+void clear_data_link(ExperimentBase& experiment);
+
 /// Whether `text` is a SHA-256 written as 64 hex digits, either case.
 bool is_digest(std::string_view text);
 
 /// Why `link` cannot be saved or used, naming the `_data_source` field, or empty when it is sound: both sources, a
-/// digest that is not 64 hex digits, a negative size, a block-table digest without a source, a file count below 2.
+/// digest that is not 64 hex digits, a negative size, a block-table digest without a source, a file count below 1.
 std::string link_problem(const DataLink& link);
 
 /// One file of a source of several files: its name (one plain segment) and the SHA-256 of its bytes.
@@ -176,6 +186,10 @@ struct MemberReply {
     bool outage = false;
 };
 using MemberFetch = std::function<MemberReply(const ListedFile& member)>;
+
+/// The cache entry of a linked source of several files when it holds exactly the link's files and nothing else, their
+/// file list hashing to `link.digest`: its absolute path, read with no network. Empty otherwise; nothing is removed.
+std::optional<std::string> cached_files(const DataLink& link);
 
 /// Make the cache entry of a linked source of several files hold exactly its members, each checked, and answer the
 /// entry's absolute path. `members` are the source's files as its index or listing names them; a member without a
