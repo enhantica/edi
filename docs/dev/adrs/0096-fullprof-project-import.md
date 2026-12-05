@@ -119,10 +119,10 @@ Each item is future work for crysta as a general feature, never a FullProf-only 
   evaluates them at the pattern points and, judging from its output, uses the opposite sign
   of z and a different F_b. The import keeps P1 to P4 as crysta's A0, B0, A1, B1 with pseudo-Voigt (`Npr=5`);
   low-angle peak shapes differ.
-- **Instrumental resolution file (`Res=1`, CW).** Its width terms are added to the PCR's
-  U, V, W, X, Y and only the sums are kept. FullProf's split between instrument and sample
-  is lost, and an export writes the sums inline with no IRF. FullProf's profile window,
-  which depends on that split, can then differ (the YVO₃ case shows it).
+- **Instrumental resolution file.** Its terms become the experiment's instrument
+  resolution and the PCR's become a correction beside it, kept apart as FullProf keeps them
+  ([ADR-0129](0129-instrument-resolution-and-sample-broadening.md)); until the IRF reader of
+  that ADR lands, the import adds them and keeps the sums as before.
 - **Scattering lengths.** crysta uses its Sears neutron table; FullProf's built-in values
   can differ in the last digits.
 

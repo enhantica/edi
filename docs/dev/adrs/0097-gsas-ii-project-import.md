@@ -97,8 +97,10 @@ future work for crysta as a general feature, never a GSAS-II-only option.
   into two equal apertures. GSAS-II's `getFCJVoigt3` gives slightly different low-angle shapes.
 - **Zero shift.** The two engines apply the zero shift at different stages, so intensities
   and widths are evaluated at slightly different angles.
-- **Sample size and microstrain.** Fixed isotropic size and strain are added into the profile
-  widths (CW) or the TOF size and strain terms. Their separate values are lost on save.
+- **Sample size and microstrain.** They become the phase's sample broadening, kept apart from
+  the instrument parameters (ADR-0128,
+  [ADR-0129](0129-instrument-resolution-and-sample-broadening.md)); until that import lands, fixed
+  isotropic size and strain are added into the widths as before.
 - **Scale.** The histogram and phase scales become one linked scale divided by the cell volume
   (and by 100 for CW). A refined phase scale and histogram scale cannot both stay free.
 - **Scattering lengths.** crysta uses its Sears neutron table, not GSAS-II's values.

@@ -1,0 +1,66 @@
+# 0129. Instrument resolution and sample broadening
+
+- **Status:** Proposed
+- **Date:** 2026-12-05
+- **Implementation:** 🟡 Partially implemented — the model, its `.edi` items, the roles, the lock and the adapter are
+  in core; the instrument file formats, Python, the command line and the app follow
+- **Priority:** High
+- **Forward constraint (binding on new features):** a peak width enters an experiment either as instrument resolution
+  or as sample broadening, never as a sum of both. A new instrument format reads into the instrument items, the
+  resolution table and the correction; a new sample model enters through the sample rows. Whether an item is
+  instrument or sample is crysta's dictionary `role`, never a list in edi.
+
+Amends [ADR-0096](0096-fullprof-project-import.md) and [ADR-0097](0097-gsas-ii-project-import.md). Reverses the
+"IRF split" row of [ADR-0098](0098-project-import-from-other-programs.md).
+
+## Context
+
+An experiment's peak widths come from two causes: the instrument, measured once on a standard, and the sample, refined
+for each sample. FullProf, GSAS-II and MAUD keep them apart (an IRF or a parameter file beside the sample's terms);
+edi kept one set of widths. Its FullProf import added an IRF's terms into the pcr's and kept only the sums
+(ADR-0096), its GSAS-II import added the size and microstrain into the widths (ADR-0097), and ADR-0098 rejected
+keeping the split. The owner reversed that on 2026-12-04. crysta ADR-0143 composes the two parts in one place
+(Gaussian squares add, Lorentzian widths add), gives each dictionary row a `role`, and adds width laws,
+resolution tables, the instrument file record, corrections and the TOF crossover law.
+
+## Decision
+
+1. **Two parts.** An experiment's broadening is its instrument resolution plus its sample broadening. The instrument
+   resolution is the `role: instrument` items of `_peak` and `_instrument`, the width laws (`_peak.gauss_law`,
+   `_peak.lorentz_law`), a resolution table (`_peak.resolution_kind table` and the `_peak_table` loop), the TOF
+   calibration law and its crossover items, `_instrument_file` with its `_instrument_file_item` loop, and the
+   `_peak_correction` and `_instrument_correction` corrections. The sample broadening is the `role: sample` items and
+   the per-phase rows of ADR-0128. Item names, units and tokens are crysta's dictionary rows.
+2. **Role.** `ParameterSpec` carries the dictionary's `role` (`instrument`, `sample` or none), read from crysta's
+   dictionary, so one vocabulary decides what an instrument file holds, what the lock covers and which sidebar group
+   shows an item.
+3. **Instrument file and lock.** `_instrument_file` records the file a resolution came from (name, format, bank,
+   locked) and `_instrument_file_item` lists exactly the items it supplied. While `locked` is `yes`, a listed item
+   cannot be edited or freed: core refuses the edit, `Parameter.free = True` raises in Python, the app draws it
+   locked, and a fit refuses it. Zero offsets are never listed. Unlocking sets `locked` to `no` and keeps the file
+   name. The lock lives in core, never in a host.
+4. **No folding.** A file's part is kept as the file gave it, on its own law or table. A project-local change to the
+   instrument is a correction, added by crysta as FullProf adds pcr and IRF values, and exists only beside a file.
+5. **Adapter.** The adapter passes the instrument items, the laws, the table, the corrections, the crossover items
+   and the instrument file record to crysta as they are, and the sample terms separately; it never adds one to
+   another.
+6. **App.** The experiment sidebar shows two groups, "Peak profile · Instrument" (the profile selector and the
+   resolution terms; the group an instrument file fills and locks, with its name and Unlock) and "Peak profile ·
+   Sample" (ADR-0128's per-phase size and strain models; the Lorentzian isotropic terms become those models'
+   Isotropic choice). Both lay out as the other sidebar groups do (ADR-0017): the same selector rows, field grid,
+   captions and states, and no extra notes.
+
+## Consequences
+
+- A project without an instrument file reads, calculates and saves as before.
+- An imported FullProf or GSAS-II project keeps the instrument and sample parts apart, so its windows and fits
+  follow the source program more closely, and an instrument file can be reused for another sample.
+- Every surface that edits a parameter checks the lock through core.
+
+## Alternatives considered
+
+| Alternative | Verdict (why rejected / deferred) |
+|---|---|
+| Keep folding the instrument into the widths (ADR-0098) | Reversed by the owner: the split is lost on save, and the instrument cannot be reused or locked. |
+| A list of instrument items in edi | Rejected: the dictionary's `role` already says it, and two lists would drift. |
+| Merge a project-local change into the file's values | Rejected: the file's values could no longer be compared with the file, and a law and a table do not add. |
