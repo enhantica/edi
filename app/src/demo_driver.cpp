@@ -753,18 +753,31 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         steps_.push_back({"importsave-3-save-menu", {"key:Escape", "project.saveAs"}});
         steps_.push_back({"importsave-4-save-menu-dark", {"key:Escape", "theme:dark", "project.saveAs"}});
     }
-    // A structure described by symmetry modes, in the project EDI_DEMO_IMPORT_PROJECT names: the Structures table's
-    // Type reads Mode-based. Run only when asked (`--demo-only modes-`).
+    // A structure described by symmetry modes, in the project EDI_DEMO_IMPORT_PROJECT names, each view in the light
+    // and the dark theme: the Structures table's Type reads Mode-based, each mode type's group on Main, the
+    // amplitudes in the Parameters table and the conversions both ways; then CoSiO's magnetic modes. Run only when
+    // asked (`--demo-only modes-`).
     if (only.startsWith(QLatin1String("modes-"))) {
         const QString imported = "open-project:" + qEnvironmentVariable("EDI_DEMO_IMPORT_PROJECT");
-        steps_.push_back({"modes-1-type", QStringList{"resize:1480x800", "theme:light"} + start +
-                                              QStringList{imported, "appBar.tab.structure", basic,
-                                                          "reveal:group.structures"}});
-        // Its mode types, then the displacive modes with the species row that frees them; the Parameters table lists
-        // the amplitudes.
-        steps_.push_back({"modes-2-types", {"resize:1480x1000", "expand:group.iso_mode_type"}});
-        steps_.push_back({"modes-3-displacive", {"fold:group.iso_mode_type", "expand:group.iso_displacivemode"}});
-        steps_.push_back({"modes-4-parameters", {"appBar.tab.analysis", basic}});
+        const QString structure = QStringLiteral("appBar.tab.structure");
+        const auto both = [this](const QString& id, QStringList actions) {
+            steps_.push_back({id + "-light", QStringList{"platform:light", "theme:light"} + actions});
+            steps_.push_back({id + "-dark", {"platform:dark", "theme:dark"}});
+        };
+        both("modes-1-structures", QStringList{"resize:1480x1000"} + start +
+                                       QStringList{imported, structure, basic, "reveal:group.structures"});
+        both("modes-2-displacive", {"expand:group.iso_displacivemode"});
+        both("modes-3-types", {"fold:group.iso_displacivemode", "expand:group.iso_mode_type"});
+        // Occupancy and strain Mode-based, decomposed from the parent record.
+        both("modes-4-converted", {"modeTypes.occupancy.convert", "modeTypes.strain.convert"});
+        both("modes-5-occupancy", {"fold:group.iso_mode_type", "expand:group.iso_occupancymode"});
+        both("modes-6-strain", {"fold:group.iso_occupancymode", "expand:group.iso_strainmode"});
+        both("modes-7-parameters", {"appBar.tab.analysis", basic});
+        // Displacive back to atom-based: its group goes and the coordinates keep their values.
+        both("modes-8-atom-based", {structure, basic, "fold:group.iso_strainmode", "expand:group.iso_mode_type",
+                                    "modeTypes.displacive.convert"});
+        both("modes-9-magnetic", {"appBar.tab.project", "open-cli-project:pd-neut-cwl_cosio-d20_2k", structure, basic,
+                                  "reveal:group.iso_magneticmode", "expand:group.iso_magneticmode"});
     }
     // The one main view on a new empty project, its first visits and its kept tab, and after an example loads; then
     // frames taken while the pages slide,
