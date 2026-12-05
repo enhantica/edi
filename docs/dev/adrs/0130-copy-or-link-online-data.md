@@ -3,9 +3,10 @@
 - **Status:** Proposed
 - **Date:** 2026-12-05
 - **Implementation:** 🟡 Partially implemented — the link record, the file-list digest, the block table, the shared
-  cache and its Preferences row, web addresses in From web, scans published as one entry of files, and collection
-  links read through the cache by the app, the command line and Python are in place; the new `_data_source` tags,
-  linked scans, the storage row in the load popup, NeXus reading and `.h5` saving follow
+  cache and its Preferences row, web addresses in From web, scans published as one entry of files, the new
+  `_data_source` tags with the meaning table's refusals, linked collection scans (`prepare_scan`,
+  `scan_runtime_config`, the template checked by source), web-address links of one file and the storage row in the
+  load popup are in place; the app's linked scans, web-address scans, NeXus reading and `.h5` saving follow
 - **Priority:** High
 - **Forward constraint (binding on new features):** data a project reads from the web is linked by one source and one
   content identity on `_data_source`, and no byte of it reaches a reader, a fit or a save before it passes its check

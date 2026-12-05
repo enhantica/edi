@@ -237,6 +237,10 @@ projects:
     executing: true
     offline: true
     user-facing: true
+  - id: pd-neut-cwl_cosio-d20_scan-linked
+    # The 213f scan with its files linked to the data collection entry; it downloads them once, so it runs only on request
+    # until the entry is published and its expected.json measured.
+    executing: false
   - id: pd-neut-cwl_cosio-d20_parametric
     # The 213f scan fitted as one with U, V and W shared; executing once its expected.json is measured.
     executing: false
