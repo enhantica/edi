@@ -277,8 +277,11 @@ def export_measured_data(experiment: Path, output: Path, case: str, common: dict
 
 
 def export_scan(project: Path, output: Path, case: str, common: dict) -> int:
-    """Publish a scan's data files twice: zipped flat, so a tutorial can declare its own scan folder, and as one
-    entry of plain files in bytewise name order, which a project links without copying (edi ADR-0129)."""
+    """Publish a scan's data files twice, zipped and as one entry of plain files.
+
+    The zip lets a tutorial declare its own scan folder; the entry, in bytewise name order, is what
+    a project links (edi ADR-0129).
+    """
     analysis = '\n'.join(
         path.read_text(encoding='utf-8') for path in sorted((project / 'analysis').glob('*.edi'))
     )
@@ -472,7 +475,7 @@ def populate(output: Path) -> int:
 
 
 def _entry_files(folder: str, file: Path) -> list[dict]:
-    """The file objects of one entry: the file itself, or a folder's files in bytewise name order."""
+    """The file objects of one entry: the file, or a folder's files in bytewise name order."""
     members = (
         sorted((f for f in file.iterdir() if f.is_file()), key=lambda f: f.name.encode())
         if file.is_dir()
@@ -482,16 +485,18 @@ def _entry_files(folder: str, file: Path) -> list[dict]:
     for member in members:
         fmt = FORMATS.get(member.suffix.lower())
         if fmt is None:
-            raise SystemExit(f'build_collection: {member} has a format the collection does not hold')
-        relative = f'{folder}/{file.name}/{member.name}' if file.is_dir() else f'{folder}/{file.name}'
-        listed.append(
-            {
-                'path': relative,
-                'format': fmt,
-                'sha256': sha256_of(member),
-                'bytes': member.stat().st_size,
-            }
+            raise SystemExit(
+                f'build_collection: {member} has a format the collection does not hold'
+            )
+        relative = (
+            f'{folder}/{file.name}/{member.name}' if file.is_dir() else f'{folder}/{file.name}'
         )
+        listed.append({
+            'path': relative,
+            'format': fmt,
+            'sha256': sha256_of(member),
+            'bytes': member.stat().st_size,
+        })
     if not listed:
         raise SystemExit(f'build_collection: {file} holds no files')
     return listed
@@ -647,8 +652,11 @@ def _entry_problems(output: Path, entry: dict, seen: set) -> list[str]:
 
 
 def _order_problems(where: str, files: list[dict]) -> list[str]:
-    """An entry of several files is a scan a project links by its file list (edi ADR-0129): one folder level,
-    unique names in bytewise ascending order (crysta's scan order), each with its sha256."""
+    """An entry of several files is a scan a project links by its file list (edi ADR-0129).
+
+    Its files lie in one folder, with unique names in bytewise ascending order (crysta's scan
+    order), each with its sha256.
+    """
     if len(files) < 2:
         return []
     paths = [f['path'] for f in files]
