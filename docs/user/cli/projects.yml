@@ -51,6 +51,9 @@ projects:
     executing: true
   - id: pd-neut-tof_si-sepd_start-5
     executing: true
+  - id: pd-neut-tof_si-sepd_ikeda-carpenter
+    # The Ikeda-Carpenter profile on FullProf's Si SEPD reference, its four pulse terms fixed as FullProf fixes them.
+    executing: true
   - id: pd-neut-tof_diamond-dream_basic
     executing: true
     verification: true
