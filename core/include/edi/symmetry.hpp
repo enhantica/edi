@@ -171,13 +171,17 @@ void sync_mode_amplitudes(Structure& structure);
 // The coordinates, occupancies and cell set to what the amplitudes give, and the family text rewritten to match, so
 // the structure shows what a calculation uses. Returns whether anything changed.
 bool follow_mode_amplitudes(Structure& structure);
-// One mode of a Mode-based structure, in mode order: its row id, type, number and ISODISTORT label, the sites it
-// moves (empty for strain) and its amplitude parameter.
+// One mode of a Mode-based structure, in mode order: its row id, type, number and ISODISTORT label, the label's
+// parts (the irrep, its order-parameter direction, the short name after the site), the sites it moves (empty for
+// strain) and its amplitude parameter.
 struct DistortionModeRow {
     std::string id;
     std::string type;
     std::string number;
     std::string label;
+    std::string irrep;
+    std::string direction;
+    std::string short_name;
     std::vector<std::string> sites;
     const Parameter* amplitude = nullptr;
 };

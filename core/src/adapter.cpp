@@ -2254,6 +2254,34 @@ bool follow_mode_amplitudes(Structure& s) {
     return changed || before != s.magnetic->kept_iso;
 }
 
+namespace {
+// ISODISTORT's mode label, `Pm-3m[1/2,0,1/2]M5+(a)[O1:d]d1(a)` or `Pm-3m[0,0,0]GM3+(a,0)strain(a)`: the parent, the k
+// point in brackets, the irrep, its direction in parentheses, the site in brackets (none for strain), the short name.
+// A label of another shape keeps the whole label as its short name.
+void split_mode_label(DistortionModeRow& row) {
+    row.short_name = row.label;
+    const std::size_t k_end = row.label.find(']');
+    const std::size_t open = k_end == std::string::npos ? k_end : row.label.find('(', k_end);
+    if (open == std::string::npos) return;
+    std::size_t close = open;
+    for (int depth = 0; close < row.label.size(); ++close) {
+        depth += row.label[close] == '(' ? 1 : row.label[close] == ')' ? -1 : 0;
+        if (depth == 0) break;
+    }
+    if (close >= row.label.size()) return;
+    std::size_t rest = close + 1;
+    if (rest < row.label.size() && row.label[rest] == '[') {
+        const std::size_t site_end = row.label.find(']', rest);
+        if (site_end == std::string::npos) return;
+        rest = site_end + 1;
+    }
+    if (rest >= row.label.size()) return;
+    row.irrep = row.label.substr(k_end + 1, open - k_end - 1);
+    row.direction = row.label.substr(open, close - open + 1);
+    row.short_name = row.label.substr(rest);
+}
+}  // namespace
+
 std::vector<DistortionModeRow> distortion_mode_rows(const Structure& s) {
     std::vector<DistortionModeRow> out;
     if (s.mode_amplitudes.empty()) return out;
@@ -2268,6 +2296,7 @@ std::vector<DistortionModeRow> distortion_mode_rows(const Structure& s) {
             row.number = std::to_string(p + 1);
             row.id = type + "." + row.number;
             row.label = p < labels.size() ? labels[p].second.label : std::string();
+            split_mode_label(row);
             for (std::size_t t = 0; t < family.targets.size() && t < family.columns[p].size(); ++t) {
                 const std::string& site = family.targets[t].first;
                 if (site.empty() || std::abs(family.columns[p][t]) < 1e-12) continue;
