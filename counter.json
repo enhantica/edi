@@ -128,7 +128,7 @@
    "started": "2026-12-05T16:41:00Z"
   }
  ],
- "blocked": false,
+ "blocked": true,
  "cleared": [
   {
    "reason": "ISODISTORT's 'puts the k point at R not E. Try again.' page refused one input; it was not a block from the service",
