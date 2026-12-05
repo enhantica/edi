@@ -754,6 +754,16 @@ const edi::AtomSiteMoment* moment_of(const edi::Structure& structure, const edi:
     return nullptr;
 }
 
+// The amplitude parameter of the structure's magnetic mode at `index`, in mode order; none before the family is read.
+edi::ModeAmplitude* magnetic_amplitude(edi::Structure& structure, std::size_t index) {
+    std::size_t seen = 0;
+    for (const auto& row : structure.mode_amplitudes) {
+        if (row->type() != "magnetic") continue;
+        if (seen++ == index) return row.get();
+    }
+    return nullptr;
+}
+
 // The covariance of a moment's crystal-axis components and its structure's cell that every form's
 // s.u. comes from: crysta's mapping of the fit's seeds through the project's relation graph
 // (edi::moment_input_covariance; crysta's rule for an undefined s.u., edi ADR-0078). Nothing is
@@ -960,6 +970,9 @@ QString SymmetryModeListModel::setAmplitude(int row, double value) {
         refusal = tr("This row has no amplitude to edit");
     } else if (!std::isfinite(value)) {
         refusal = tr("Not a number");
+    } else if (edi::ModeAmplitude* amplitude = magnetic_amplitude(structure_, static_cast<std::size_t>(p))) {
+        // The amplitude is a parameter: the moments follow it, as after a fit.
+        refusal = editor_.apply(edi::Edit::mode_amplitude(structure_, *amplitude, value), false);
     } else {
         std::vector<double> amplitudes;
         amplitudes.reserve(modes_.size());

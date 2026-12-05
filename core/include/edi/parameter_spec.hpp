@@ -78,6 +78,7 @@ inline constexpr const char* kFormFactorJ4[] = {"_magnetic_form_factor.j4_coeffi
 inline constexpr const char* kFormFactorJ4Cif[] = {"_edi_magnetic_form_factor.j4_coefficient"};
 inline constexpr const char* kFormFactorJ6[] = {"_magnetic_form_factor.j6_coefficient"};
 inline constexpr const char* kFormFactorJ6Cif[] = {"_edi_magnetic_form_factor.j6_coefficient"};
+inline constexpr const char* kMagneticMode[] = {"_iso_magneticmode.value"};
 inline constexpr const char* kDisplaciveMode[] = {"_iso_displacivemode.value"};
 inline constexpr const char* kOccupancyMode[] = {"_iso_occupancymode.value"};
 inline constexpr const char* kStrainMode[] = {"_iso_strainmode.value"};
@@ -236,6 +237,7 @@ inline const ParameterSpec magnetic_form_factor_j6_coefficient{"magnetic_form_fa
 // A symmetry-mode amplitude (ISODISTORT's As): in Å for a displacive mode, dimensionless for an occupancy or
 // strain mode. Bounded as crysta's dictionary bounds it, which refuses a larger one.
 inline constexpr ParameterRange kModeAmplitude{-1000.0, 1000.0};
+inline const ParameterSpec iso_magneticmode_value{"iso_magneticmode", "value", "bohr_magnetons", kModeAmplitude, detail::kMagneticMode, {}};
 inline const ParameterSpec iso_displacivemode_value{"iso_displacivemode", "value", "angstroms", kModeAmplitude, detail::kDisplaciveMode, {}};
 inline const ParameterSpec iso_occupancymode_value{"iso_occupancymode", "value", "none", kModeAmplitude, detail::kOccupancyMode, {}};
 inline const ParameterSpec iso_strainmode_value{"iso_strainmode", "value", "none", kModeAmplitude, detail::kStrainMode, {}};

@@ -411,6 +411,7 @@
       ],
       "row": "ModeAmplitude",
       "legacy": [
+        "_iso_magneticmode",
         "_iso_occupancymode",
         "_iso_strainmode"
       ]
@@ -6973,6 +6974,9 @@
       "_instrument"
     ],
     "_iso_displacivemode": [
+      "_iso_displacivemode"
+    ],
+    "_iso_magneticmode": [
       "_iso_displacivemode"
     ],
     "_iso_occupancymode": [
