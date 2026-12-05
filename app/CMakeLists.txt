@@ -163,6 +163,7 @@ qt_add_qml_module(edi_app_module
         src/structure_instances.hpp src/structure_instances.cpp
         src/shared_site_geometry.hpp src/shared_site_geometry.cpp
         src/polyhedra_geometry.hpp src/polyhedra_geometry.cpp
+        src/crystallite_geometry.hpp src/crystallite_geometry.cpp
         src/structure_label_layer.hpp src/structure_label_layer.cpp
         src/structure_view_controller.hpp src/structure_view_controller.cpp
         src/experiment_models.hpp src/experiment_models.cpp
@@ -255,6 +256,7 @@ qt_add_qml_module(edi_app_module
         qml/Components/ParameterCell.qml
         qml/Components/ParameterField.qml
         qml/Components/ParameterGrid.qml
+        qml/Components/CrystallitePicture.qml
         qml/Components/PaletteStrip.qml
         qml/Components/KVectorPopup.qml
         qml/Components/MagneticAddedDialog.qml
