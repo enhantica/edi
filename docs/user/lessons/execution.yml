@@ -279,6 +279,22 @@
         - '^397 extracted intensities$'
         - '^52 held at zero$'
 
+'3.12':
+  app:
+    checkpoints: [step-02, step-06]
+  python:
+    result:
+      step-04:
+        - '^lemans\.irf True$'
+      step-07:
+        - '^volume-weighted size: 228 Å$'
+  cli:
+    commands: [step-01, step-02, step-03, step-04, step-05, step-06, step-07]
+    result:
+      step-07:
+        - '^_peak\.broad_gauss_size 0\.0417[0-9]*\([0-9]+\)$'
+        - '^_peak\.broad_lorentz_size 0\.150[0-9]*\([0-9]+\)$'
+
 '4.1':
   app:
     manual: Inspect the reflection counts or fit and extinction values in the App.

@@ -381,4 +381,4 @@ results:
 data:
 - Catalogue project `pd-neut-cwl_lbco-hrpt` → `projects/pd-neut-cwl_lbco-hrpt.zip`, 16 kB. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
 - Catalogue project `pd-xray-cwl_pbso4-lab` → `projects/pd-xray-cwl_pbso4-lab.zip`, 43 kB. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
-next: '4.1'
+next: '3.12'

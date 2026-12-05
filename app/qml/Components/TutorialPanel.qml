@@ -2152,9 +2152,14 @@ Popup {
     // The button whose menu holds `entry`: the group's Load ▾ ("structures.load" of "structures.load.web"); measured
     // data loads from the selected experiment's Data file cell, its Load data… ▾ while empty, else its three-dots button.
     function menuButton(entry) {
+        const row = Session.project ? Session.project.currentExperimentIndex : -1;
+        // The Instrument file menu opens from the row's Load instrument… button, or its file's name once one is loaded.
+        if (entry.startsWith("experiments.instrument.")) {
+            const load = panel.locate(`experiments.loadInstrument.${row}`) as T.AbstractButton;
+            return load !== null && load.visible ? load : panel.locate(`experiments.instrument.${row}`) as T.AbstractButton;
+        }
         if (!entry.startsWith("experiments.load.data"))
             return panel.locate(entry.split(".").slice(0, 2).join(".")) as T.AbstractButton;
-        const row = Session.project ? Session.project.currentExperimentIndex : -1;
         const load = panel.locate(`experiments.loadData.${row}`) as T.AbstractButton;
         return load !== null && load.visible ? load : panel.locate(`experiments.dataMore.${row}`) as T.AbstractButton;
     }

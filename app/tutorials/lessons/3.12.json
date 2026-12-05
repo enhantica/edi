@@ -1,0 +1,245 @@
+{
+  "pages": [
+    {
+      "page": "project",
+      "steps": [
+        {
+          "title": "Start on the Project page",
+          "text": "Before this: lessons 3.3 and 3.6. Click **Start** to begin on the Project page.",
+          "page": "home",
+          "target": "home.start",
+          "check": "page:project"
+        },
+        {
+          "title": "Search the examples",
+          "text": "In **Examples** on the Project page, replace any text in the search with **pd-xray-cwl_ceo2-round-robin**.",
+          "page": "project",
+          "target": "examples.search",
+          "check": "examples-search:pd-xray-cwl_ceo2-round-robin"
+        },
+        {
+          "title": "Open the round-robin example",
+          "text": "Click the **CeO₂ [Fm-3m] · Laboratory X-ray** row to open it, with its two experiments and their measured data.",
+          "page": "project",
+          "target": "examples.open.pd-xray-cwl_ceo2-round-robin",
+          "check": "example:pd-xray-cwl_ceo2-round-robin"
+        },
+        {
+          "title": "Open the Analysis page",
+          "text": "Open the **Analysis** page. The **Parameters** table shows the standard's widths U, V, W, X and Y free, with its scale, zero, background and the cell of **annealed**.",
+          "page": "project",
+          "target": "appBar.tab.analysis",
+          "check": "page:analysis"
+        },
+        {
+          "title": "Run the calibration fit",
+          "text": "Press **Fit** in the status bar.",
+          "page": "analysis",
+          "target": "statusBar.fit.button",
+          "check": "fit-done"
+        },
+        {
+          "title": "Read the calibration result",
+          "expectChi2": 16.79,
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 16.79.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the fit results",
+          "text": "Close the results with **OK** in the dialog.",
+          "page": "analysis",
+          "target": "fit.results.ok",
+          "check": "results-closed"
+        },
+        {
+          "title": "Open the Experiment page",
+          "text": "Open the **Experiment** page.",
+          "page": "analysis",
+          "target": "appBar.tab.experiment",
+          "check": "page:experiment",
+          "tab": "basic"
+        },
+        {
+          "title": "Open the standard's instrument menu",
+          "text": "Click **Load instrument…** in the **Instrument file** cell of **standard**. The button opens a menu.",
+          "page": "experiment",
+          "target": "experiments.loadInstrument.0",
+          "check": "menu:experiments.instrument.export",
+          "tab": "basic"
+        },
+        {
+          "title": "Export the instrument",
+          "text": "Choose **Export instrument as…** and save the file as `lemans.irf`, FullProf's instrument resolution format.",
+          "page": "experiment",
+          "target": "",
+          "check": "instrument-exported:lemans.irf",
+          "tab": "basic"
+        },
+        {
+          "title": "Select the sample",
+          "text": "Select the **sample** row in **Experiments**.",
+          "page": "experiment",
+          "target": "experiments.list",
+          "check": "current:experiments.list=1",
+          "tab": "basic"
+        },
+        {
+          "title": "Open the sample's instrument menu",
+          "text": "Click **Load instrument…** in the **Instrument file** cell of **sample**.",
+          "page": "experiment",
+          "target": "experiments.loadInstrument.1",
+          "check": "menu:experiments.instrument.fromFile",
+          "tab": "basic"
+        },
+        {
+          "title": "Load the instrument file",
+          "text": "Choose **From file…** and open `lemans.irf`. The cell now reads **lemans.irf**, and the sample's instrument values are the file's.",
+          "page": "experiment",
+          "target": "",
+          "check": "instrument-file:lemans.irf",
+          "tab": "basic"
+        },
+        {
+          "title": "See the instrument locked",
+          "text": "Expand **Peak profile · Instrument**: U, V, W, X and Y show the file's values, read only, and **Lock** reads **Locked**. A fit leaves them as the file gives them.",
+          "page": "experiment",
+          "target": "peak.instrumentLock",
+          "tab": "basic"
+        },
+        {
+          "title": "Open the Analysis page",
+          "text": "Open the **Analysis** page.",
+          "page": "experiment",
+          "target": "appBar.tab.analysis",
+          "check": "page:analysis"
+        },
+        {
+          "title": "Open the Free column menu",
+          "text": "Click the **Free** column header of the **Parameters** table.",
+          "page": "analysis",
+          "target": "parameters.freeHeader",
+          "check": "free-menu",
+          "tab": "basic"
+        },
+        {
+          "title": "Fix every parameter",
+          "text": "Choose **Fixed · all**. The standard has done its job; the next steps free the sample's terms.",
+          "page": "analysis",
+          "target": "parameters.freeHeader.fixed",
+          "check": "free-choice:fixed:All categories",
+          "tab": "basic"
+        },
+        {
+          "title": "Show the sample's parameters",
+          "text": "Choose **sample** as the datablock filter above **Parameters**.",
+          "page": "analysis",
+          "target": "parameters.datablock",
+          "check": "pick:parameters.datablock=sample",
+          "tab": "basic"
+        },
+        {
+          "title": "Show the Background parameters",
+          "text": "Choose **Background** as the category filter above **Parameters**.",
+          "page": "analysis",
+          "target": "parameters.category",
+          "check": "pick:parameters.category=Background",
+          "tab": "basic"
+        },
+        {
+          "title": "Open the Free column menu",
+          "text": "Click the **Free** column header of the **Parameters** table.",
+          "page": "analysis",
+          "target": "parameters.freeHeader",
+          "check": "free-menu",
+          "tab": "basic"
+        },
+        {
+          "title": "Free the sample's background",
+          "text": "Choose **Free · all**.",
+          "page": "analysis",
+          "target": "parameters.freeHeader.free",
+          "check": "free-choice:free:Background:sample",
+          "tab": "basic"
+        },
+        {
+          "title": "Show all the sample's parameters",
+          "text": "Choose **All categories** as the category filter.",
+          "page": "analysis",
+          "target": "parameters.category",
+          "check": "pick:parameters.category=All categories",
+          "tab": "basic"
+        },
+        {
+          "title": "Free Size L",
+          "text": "Tick **Free** for **Size L**, the Lorentzian width the crystallite size adds.",
+          "page": "analysis",
+          "target": "parameters.free@experiments.sample.peak.broad_lorentz_size",
+          "check": "tick:experiments.sample.peak.broad_lorentz_size",
+          "tab": "basic"
+        },
+        {
+          "title": "Free Size G",
+          "text": "Tick **Free** for **Size G**, the square of its Gaussian width.",
+          "page": "analysis",
+          "target": "parameters.free@experiments.sample.peak.broad_gauss_size",
+          "check": "tick:experiments.sample.peak.broad_gauss_size",
+          "tab": "basic"
+        },
+        {
+          "title": "Free the scale",
+          "text": "Tick **Free** for the sample's **Scale**.",
+          "page": "analysis",
+          "target": "parameters.free@experiments.sample.linked_structures.broadened.scale",
+          "check": "tick:experiments.sample.linked_structures.broadened.scale",
+          "tab": "basic"
+        },
+        {
+          "title": "Free the zero",
+          "text": "Tick **Free** for the sample's **2θ offset**.",
+          "page": "analysis",
+          "target": "parameters.free@experiments.sample.instrument.calib_twotheta_offset",
+          "check": "tick:experiments.sample.instrument.calib_twotheta_offset",
+          "tab": "basic"
+        },
+        {
+          "title": "Show the sample's structure",
+          "text": "Choose **broadened** as the datablock filter, the sample's structure.",
+          "page": "analysis",
+          "target": "parameters.datablock",
+          "check": "pick:parameters.datablock=broadened",
+          "tab": "basic"
+        },
+        {
+          "title": "Free the sample's cell",
+          "text": "Tick **Free** for **a** of **broadened**.",
+          "page": "analysis",
+          "target": "parameters.free@structures.broadened.cell.length_a",
+          "check": "tick:structures.broadened.cell.length_a",
+          "tab": "basic"
+        },
+        {
+          "title": "Run the sample's fit",
+          "text": "Press **Fit** in the status bar.",
+          "page": "analysis",
+          "target": "statusBar.fit.button",
+          "check": "fit-done"
+        },
+        {
+          "title": "Read the sample's result",
+          "expectChi2": 9.38,
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 9.38, both patterns now described by the standard's instrument.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the fit results",
+          "text": "Close the results with **OK** in the dialog.",
+          "page": "analysis",
+          "target": "fit.results.ok",
+          "check": "results-closed"
+        }
+      ]
+    }
+  ]
+}

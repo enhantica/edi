@@ -427,6 +427,27 @@
       ]
     },
     {
+      "id": "lesson-3.12",
+      "title": "3.12. Instrument from a standard",
+      "description": "Calibrate the instrument on a standard and fit only the sample's broadening",
+      "project": "temporary",
+      "start": "aside",
+      "completion": [
+        "keep",
+        "discard"
+      ],
+      "stop": "restore-user-project",
+      "tour": "lessons/3.12.json",
+      "tags": [
+        "tutorial:Lesson",
+        "purpose:refinement",
+        "fittingMode:joint",
+        "sampleForm:powder",
+        "probe:xray",
+        "beamMode:constant wavelength"
+      ]
+    },
+    {
       "id": "lesson-4.1",
       "title": "4.1. Load reflections and set the experiment",
       "description": "Load single-crystal reflections and choose the ones the fit uses",
