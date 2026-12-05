@@ -2411,11 +2411,23 @@ jobs:
         run: >-
           pixi run --skip-deps wasm-check "$RUNNER_TEMP/edi-webapp-checks/first-click" tests/system/manual/e04_t11_browser.mjs
           --project-open-click-only
-      # Time the multithread kit's parallel fit and run the witnesses against the same crysta source and options.
+      # Each phase uses the same kit and source pin. The timing step runs only the short NCAF pair.
       - name: Check the parallel engine in the browser
         timeout-minutes: 20
-        if: ${{ !cancelled() && steps.site.outcome == 'success' && (github.event_name == 'push' || github.event_name == 'schedule' || inputs.release == true) }}
-        run: pixi run --skip-deps wasm-parallel-check "$RUNNER_TEMP/edi-webapp-checks/parallel"
+        if: &wasm-parallel-phase ${{ !cancelled() && steps.site.outcome == 'success' && (github.event_name == 'push' || github.event_name == 'schedule' || inputs.release == true) }}
+        run: pixi run --skip-deps wasm-parallel-check --ci-timing-only "$RUNNER_TEMP/edi-webapp-checks/parallel"
+      - name: Check the browser fit routes and science
+        timeout-minutes: 35
+        if: *wasm-parallel-phase
+        run: pixi run --skip-deps wasm-parallel-check --ci-functional-only "$RUNNER_TEMP/edi-webapp-checks/parallel"
+      - name: Check the parallel worker observers
+        timeout-minutes: 30
+        if: *wasm-parallel-phase
+        run: pixi run --skip-deps wasm-parallel-check --thread-observers "$RUNNER_TEMP/edi-webapp-checks/parallel"
+      - name: Check the scalar and SIMD observers
+        timeout-minutes: 65
+        if: *wasm-parallel-phase
+        run: pixi run --skip-deps wasm-parallel-check --simd-observers "$RUNNER_TEMP/edi-webapp-checks/parallel"
       - name: Upload the browser checks' screenshots and logs
         if: always()
         uses: ./.github/actions/store
