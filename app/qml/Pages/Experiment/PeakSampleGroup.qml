@@ -66,7 +66,7 @@ Column {
             uid: "sample_broadening.shape"
             options: group.experiment ? group.experiment.crystalliteShapeOptions : null
             token: group.experiment ? group.experiment.crystalliteShape : ""
-            note: !group.experiment ? "" : group.experiment.shapeHint === "platelet" ? Session.label("sample_broadening.shape_hint=platelet") : group.experiment.shapeHint === "needle" ? Session.label("sample_broadening.shape_hint=needle") : ""
+            note: !group.experiment ? "" : group.experiment.shapeHint === "platelet" ? Session.label("sample_broadening.axial_form=platelet") : group.experiment.shapeHint === "needle" ? Session.label("sample_broadening.axial_form=needle") : ""
             // A refused choice keeps the old one and says why, as the other groups' selectors do.
             onSelected: token => {
                 group.experiment.crystalliteShape = token;

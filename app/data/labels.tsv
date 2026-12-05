@@ -321,6 +321,7 @@ expanded_atom_site_moment.crystalaxis_x	Mx
 expanded_atom_site_moment.crystalaxis_y	My		
 expanded_atom_site_moment.crystalaxis_z	Mz		
 expanded_atom_site_moment.site_symmetry	Sym		
+experiment.show.reflectionSizes	Sizes and strain		
 experiment_set	Experiment sets		link
 experiment_set.id	Set		
 experiment_set.template_experiment_id	Template		
@@ -481,6 +482,7 @@ group.patternUpdates	Pattern updates during a scan		chart-line
 group.performance	Performance		tachometer-alt
 group.polyhedra	Polyhedra		dice-d20
 group.recentProjects	Recent projects		archive
+group.reflectionColumns	Reflection columns		
 group.reportContents	Contents		list
 group.reportExport	Export		download
 group.save_data	Data on save		database
@@ -662,7 +664,7 @@ pd_calc.component_intensities_net	Structure calc
 pd_calc_overall	Structure curves		chart-area
 pd_calc_overall.component_presentation_order	Structure order		
 pd_calc_overall.method	Method		
-peak	Peak profile		shapes
+peak	Peak profile · Instrument		shapes
 peak.asym_beba_a0	A₀		balance-scale-left
 peak.asym_beba_a1	A₁		balance-scale-left
 peak.asym_beba_b0	B₀		balance-scale-left
@@ -686,8 +688,17 @@ peak.cutoff_fwhm	Cutoff (FWHM)
 peak.cutoff_fwhm.auto	Set automatically		magic
 peak.decay_beta_0	β₀		shapes
 peak.decay_beta_1	β₁		shapes
+peak.gauss_law	Gaussian width law		
+peak.gauss_law=tan	tan(theta) (Caglioti)		
+peak.gauss_law=two_theta	2theta polynomial		
+peak.lorentz_law	Lorentzian width law		
+peak.lorentz_law=tan	tan(theta) (Caglioti)		
+peak.lorentz_law=two_theta	2theta polynomial		
 peak.mixing_eta_0	Eta0		
 peak.mixing_eta_1	Eta1		
+peak.resolution_kind	Resolution		
+peak.resolution_kind=law	law		
+peak.resolution_kind=table	table		
 peak.rise_alpha_0	α₀		shapes
 peak.rise_alpha_1	α₁		shapes
 peak.type	Profile		
@@ -700,6 +711,19 @@ peak.type=cwl-tch-pseudo-voigt-fcj	Thompson-Cox-Hastings pseudo-Voigt (TCH) + Fi
 peak.type=tof-jorgensen	Jorgensen		
 peak.type=tof-jorgensen-von-dreele	Jorgensen-Von Dreele		
 peak.type=tof-pseudo-voigt	Pseudo-Voigt		
+peak_table	Resolution table		table
+peak_table.broad_gauss_fwhm	H_G		
+peak_table.broad_gauss_variance	σ²		
+peak_table.broad_lorentz_fwhm	H_L		
+peak_table.broad_lorentz_fwhm@constant wavelength	H_L		
+peak_table.broad_lorentz_fwhm@time-of-flight	H_L		
+peak_table.centre_shift	Shift		
+peak_table.centre_shift@constant wavelength	Shift		
+peak_table.centre_shift@time-of-flight	Shift		
+peak_table.d_spacing	d		
+peak_table.decay_beta	β		
+peak_table.rise_alpha	α		
+peak_table.two_theta	2θ		
 performance.preferences	Preferences		cog
 preferences	Preferences		
 preferences.ai.sources.add	Add skill source		plus-circle
@@ -760,6 +784,9 @@ refln.intensity_calc	F² calc		mountain
 refln.intensity_meas	F² meas		mountain
 refln.intensity_meas_su	s.u.		mountain
 refln.sin_theta_over_lambda	sin θ/λ		
+refln.size_larea	LArea		
+refln.size_lvol	LVol		
+refln.strain	Strain		
 refln.structure_id	Structure		
 refln.time_of_flight	TOF		
 refln.two_theta	2θ		
@@ -794,32 +821,67 @@ report_file.format=pdf	PDF
 report_file.name	File		
 report_file.project_last_modified	Project saved		
 report_file.saved	Saved		
+sample_broadening	Peak profile · Sample		shapes
+sample_broadening.angle_1	φ₁		
+sample_broadening.angle_2	φ₂		
+sample_broadening.angle_3	φ₃		
+sample_broadening.axial_form	Axial form		
+sample_broadening.axial_form=needle	Needle		
+sample_broadening.axial_form=platelet	Platelet		
+sample_broadening.axis_h	h		
+sample_broadening.axis_k	k		
+sample_broadening.axis_l	l		
 sample_broadening.broad_gauss_size	Size G		shapes
+sample_broadening.broad_gauss_size@constant wavelength	Size G		
+sample_broadening.broad_gauss_size@time-of-flight	Size G		
 sample_broadening.broad_gauss_strain	Strain G		shapes
+sample_broadening.broad_gauss_strain@constant wavelength	Strain G		
+sample_broadening.broad_gauss_strain@time-of-flight	Strain G		
 sample_broadening.broad_lorentz_size	Size L		shapes
+sample_broadening.broad_lorentz_size@constant wavelength	Size L		
+sample_broadening.broad_lorentz_size@time-of-flight	Size L		
 sample_broadening.broad_lorentz_strain	Strain L		shapes
-sample_broadening.shape	Crystallite shape		
+sample_broadening.broad_lorentz_strain@constant wavelength	Strain L		
+sample_broadening.broad_lorentz_strain@time-of-flight	Strain L		
+sample_broadening.crystallite_diameter	D sphere		
+sample_broadening.crystallite_larea_1	LArea 1		
+sample_broadening.crystallite_larea_2	LArea 2		
+sample_broadening.crystallite_larea_3	LArea 3		
+sample_broadening.crystallite_lvol_1	LVol 1		
+sample_broadening.crystallite_lvol_2	LVol 2		
+sample_broadening.crystallite_lvol_3	LVol 3		
+sample_broadening.crystallite_volume	V		
+sample_broadening.ellipsoidal_form	Ellipsoidal form		
+sample_broadening.ellipsoidal_form=general	General		
+sample_broadening.ellipsoidal_form=isotropic	Isotropic		
+sample_broadening.ellipsoidal_form=uniaxial	Uniaxial		
+sample_broadening.length_1	L₁		
+sample_broadening.length_2	L₂		
+sample_broadening.length_3	L₃		
+sample_broadening.shape	Shape		
 sample_broadening.shape=cylinder	Cylinder		
 sample_broadening.shape=ellipsoid	Ellipsoid		
 sample_broadening.shape=prism	Prism		
-sample_broadening.shape_axis	Axis		
+sample_broadening.shape_axis	Shape axis		
 sample_broadening.shape_axis=a	a		
 sample_broadening.shape_axis=b	b		
 sample_broadening.shape_axis=c	c		
-sample_broadening.shape_hint=needle	needle		
-sample_broadening.shape_hint=platelet	platelet		
-sample_broadening.size_model	Size		
-sample_broadening.size_model=axial	Platelet/needle axis (FullProf)		
-sample_broadening.size_model=ellipsoidal	Ellipsoidal (GSAS-II)		
+sample_broadening.size_mixing	ξ size		
+sample_broadening.size_model	Size model		
+sample_broadening.size_model=axial	Platelet or needle		
+sample_broadening.size_model=ellipsoidal	Ellipsoidal		
 sample_broadening.size_model=harmonic	Spherical harmonics		
+sample_broadening.size_model=isotropic	Isotropic		
 sample_broadening.size_model=none	None		
 sample_broadening.size_model=quadratic	Quadratic form		
 sample_broadening.size_model=shape	Crystallite shape		
-sample_broadening.strain_model	Strain		
+sample_broadening.size_tau	τ		
+sample_broadening.strain_mixing	ξ strain		
+sample_broadening.strain_model	Strain model		
 sample_broadening.strain_model=isotropic	Isotropic		
 sample_broadening.strain_model=none	None		
-sample_broadening.strain_model=stephens	Anisotropic (Stephens)		
-sample_broadening.structure_id	Phase		
+sample_broadening.strain_model=stephens	Stephens		
+sample_broadening.structure_id	Structure		
 save.dataChoice.cancel	Cancel		
 save.dataChoice.linked	Keep linked		
 save.error	The project was not saved		
@@ -875,6 +937,10 @@ sideBar.width.compact	Compact
 sideBar.width.full	Full		
 sideBar.width.manual	Manual		
 sideBar.width.values	Fit values		
+size_coefficient	Size coefficients		shapes
+size_coefficient.label	Label		
+size_coefficient.structure_id	Structure		
+size_coefficient.value	Value		
 spaceGroup.magneticAnalysis	Magnetic symmetry analysis…		magnet
 space_group	Space group		satellite
 space_group.coord_system_code	Code		
@@ -900,6 +966,10 @@ space_group_symop_magn_centering.xyz	Operation
 space_group_symop_magn_operation	Magnetic operators		sync-alt
 space_group_symop_magn_operation.id	ID		
 space_group_symop_magn_operation.xyz	Operation		
+strain_coefficient	Strain coefficients		shapes
+strain_coefficient.label	Label		
+strain_coefficient.structure_id	Structure		
+strain_coefficient.value	Value		
 structure	Calculation		calculator
 structure.appearance.axes	Axes		
 structure.appearance.bonds	Bonds		
