@@ -971,6 +971,24 @@
      "reason": "C",
      "verdict": "public"
     },
+    "instrument_file": {
+     "need": {
+      "by": "deviation",
+      "ref": "D107",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "instrument_locked": {
+     "need": {
+      "by": "deviation",
+      "ref": "D107",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
     "linked_structure": {
      "need": {
       "by": "deviation",
@@ -984,6 +1002,15 @@
      "need": {
       "by": "counterpart",
       "ref": "PdExperimentBase.linked_structures",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "load_instrument_file": {
+     "need": {
+      "by": "deviation",
+      "ref": "D107",
       "verdict": "keep"
      },
      "reason": "C",
@@ -1056,6 +1083,15 @@
      "need": {
       "by": "deviation",
       "ref": "D97",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "save_instrument_file": {
+     "need": {
+      "by": "deviation",
+      "ref": "D107",
       "verdict": "keep"
      },
      "reason": "C",
@@ -1377,6 +1413,24 @@
     }
    },
    "CwlGaussian": {
+    "broad_gauss_size": {
+     "need": {
+      "by": "deviation",
+      "ref": "D107",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "broad_gauss_strain": {
+     "need": {
+      "by": "deviation",
+      "ref": "D107",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
     "broad_gauss_u": {
      "need": {
       "by": "deviation",
@@ -1399,6 +1453,24 @@
      "need": {
       "by": "deviation",
       "ref": "D78",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "broad_lorentz_size": {
+     "need": {
+      "by": "deviation",
+      "ref": "D107",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "broad_lorentz_strain": {
+     "need": {
+      "by": "deviation",
+      "ref": "D107",
       "verdict": "keep"
      },
      "reason": "C",
@@ -1471,6 +1543,24 @@
     }
    },
    "CwlLorentzian": {
+    "broad_gauss_size": {
+     "need": {
+      "by": "deviation",
+      "ref": "D107",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "broad_gauss_strain": {
+     "need": {
+      "by": "deviation",
+      "ref": "D107",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
     "broad_gauss_u": {
      "need": {
       "by": "deviation",
@@ -1493,6 +1583,24 @@
      "need": {
       "by": "deviation",
       "ref": "D78",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "broad_lorentz_size": {
+     "need": {
+      "by": "deviation",
+      "ref": "D107",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "broad_lorentz_strain": {
+     "need": {
+      "by": "deviation",
+      "ref": "D107",
       "verdict": "keep"
      },
      "reason": "C",
@@ -1731,6 +1839,24 @@
     }
    },
    "CwlPseudoVoigt": {
+    "broad_gauss_size": {
+     "need": {
+      "by": "deviation",
+      "ref": "D107",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "broad_gauss_strain": {
+     "need": {
+      "by": "deviation",
+      "ref": "D107",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
     "broad_gauss_u": {
      "need": {
       "by": "counterpart",
@@ -1753,6 +1879,24 @@
      "need": {
       "by": "counterpart",
       "ref": "CwlBroadeningMixin.broad_gauss_w",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "broad_lorentz_size": {
+     "need": {
+      "by": "deviation",
+      "ref": "D107",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "broad_lorentz_strain": {
+     "need": {
+      "by": "deviation",
+      "ref": "D107",
       "verdict": "keep"
      },
      "reason": "C",
@@ -1859,6 +2003,24 @@
      "reason": "C",
      "verdict": "public"
     },
+    "broad_gauss_size": {
+     "need": {
+      "by": "deviation",
+      "ref": "D107",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "broad_gauss_strain": {
+     "need": {
+      "by": "deviation",
+      "ref": "D107",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
     "broad_gauss_u": {
      "need": {
       "by": "deviation",
@@ -1881,6 +2043,24 @@
      "need": {
       "by": "deviation",
       "ref": "D78",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "broad_lorentz_size": {
+     "need": {
+      "by": "deviation",
+      "ref": "D107",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "broad_lorentz_strain": {
+     "need": {
+      "by": "deviation",
+      "ref": "D107",
       "verdict": "keep"
      },
      "reason": "C",
@@ -1942,6 +2122,24 @@
     }
    },
    "CwlTchPseudoVoigt": {
+    "broad_gauss_size": {
+     "need": {
+      "by": "deviation",
+      "ref": "D107",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "broad_gauss_strain": {
+     "need": {
+      "by": "deviation",
+      "ref": "D107",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
     "broad_gauss_u": {
      "need": {
       "by": "counterpart",
@@ -1969,6 +2167,24 @@
      "reason": "C",
      "verdict": "public"
     },
+    "broad_lorentz_size": {
+     "need": {
+      "by": "deviation",
+      "ref": "D107",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "broad_lorentz_strain": {
+     "need": {
+      "by": "deviation",
+      "ref": "D107",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
     "broad_lorentz_x": {
      "need": {
       "by": "counterpart",
@@ -1982,6 +2198,15 @@
      "need": {
       "by": "counterpart",
       "ref": "CwlBroadeningMixin.broad_lorentz_y",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "broad_lorentz_z": {
+     "need": {
+      "by": "deviation",
+      "ref": "D107",
       "verdict": "keep"
      },
      "reason": "C",
@@ -2043,6 +2268,24 @@
      "reason": "C",
      "verdict": "public"
     },
+    "broad_gauss_size": {
+     "need": {
+      "by": "deviation",
+      "ref": "D107",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "broad_gauss_strain": {
+     "need": {
+      "by": "deviation",
+      "ref": "D107",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
     "broad_gauss_u": {
      "need": {
       "by": "deviation",
@@ -2070,6 +2313,24 @@
      "reason": "C",
      "verdict": "public"
     },
+    "broad_lorentz_size": {
+     "need": {
+      "by": "deviation",
+      "ref": "D107",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "broad_lorentz_strain": {
+     "need": {
+      "by": "deviation",
+      "ref": "D107",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
     "broad_lorentz_x": {
      "need": {
       "by": "deviation",
@@ -2083,6 +2344,15 @@
      "need": {
       "by": "deviation",
       "ref": "D78",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "broad_lorentz_z": {
+     "need": {
+      "by": "deviation",
+      "ref": "D107",
       "verdict": "keep"
      },
      "reason": "C",
@@ -4200,6 +4470,24 @@
      "reason": "C",
      "verdict": "public"
     },
+    "instrument_file": {
+     "need": {
+      "by": "deviation",
+      "ref": "D107",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "instrument_locked": {
+     "need": {
+      "by": "deviation",
+      "ref": "D107",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
     "linked_structure": {
      "need": {
       "by": "deviation",
@@ -4213,6 +4501,15 @@
      "need": {
       "by": "counterpart",
       "ref": "PdExperimentBase.linked_structures",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "load_instrument_file": {
+     "need": {
+      "by": "deviation",
+      "ref": "D107",
       "verdict": "keep"
      },
      "reason": "C",
@@ -4276,6 +4573,15 @@
      "need": {
       "by": "deviation",
       "ref": "D97",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "save_instrument_file": {
+     "need": {
+      "by": "deviation",
+      "ref": "D107",
       "verdict": "keep"
      },
      "reason": "C",
@@ -7966,6 +8272,15 @@
     "reason": "C",
     "verdict": "public"
    },
+   "instrument_formats": {
+    "need": {
+     "by": "deviation",
+     "ref": "D107",
+     "verdict": "keep"
+    },
+    "reason": "C",
+    "verdict": "public"
+   },
    "iteration_line": {
     "need": {
      "by": "deviation",
@@ -8332,8 +8647,11 @@
     "extinction",
     "extracted_intensities",
     "instrument",
+    "instrument_file",
+    "instrument_locked",
     "linked_structure",
     "linked_structures",
+    "load_instrument_file",
     "name",
     "neutron_scattering_length",
     "parameters",
@@ -8342,6 +8660,7 @@
     "refln",
     "reflns_absences",
     "reflns_merge",
+    "save_instrument_file",
     "xray_dispersion",
     "xray_form_factor"
    ]
@@ -8401,9 +8720,13 @@
   "CwlGaussian": {
    "kind": "class",
    "members": [
+    "broad_gauss_size",
+    "broad_gauss_strain",
     "broad_gauss_u",
     "broad_gauss_v",
     "broad_gauss_w",
+    "broad_lorentz_size",
+    "broad_lorentz_strain",
     "cutoff_fwhm",
     "parameters",
     "show_supported",
@@ -8421,9 +8744,13 @@
   "CwlLorentzian": {
    "kind": "class",
    "members": [
+    "broad_gauss_size",
+    "broad_gauss_strain",
     "broad_gauss_u",
     "broad_gauss_v",
     "broad_gauss_w",
+    "broad_lorentz_size",
+    "broad_lorentz_strain",
     "cutoff_fwhm",
     "parameters",
     "show_supported",
@@ -8469,9 +8796,13 @@
   "CwlPseudoVoigt": {
    "kind": "class",
    "members": [
+    "broad_gauss_size",
+    "broad_gauss_strain",
     "broad_gauss_u",
     "broad_gauss_v",
     "broad_gauss_w",
+    "broad_lorentz_size",
+    "broad_lorentz_strain",
     "cutoff_fwhm",
     "mixing_eta_0",
     "mixing_eta_1",
@@ -8488,9 +8819,13 @@
     "asym_beba_b0",
     "asym_beba_b1",
     "asym_beba_limit",
+    "broad_gauss_size",
+    "broad_gauss_strain",
     "broad_gauss_u",
     "broad_gauss_v",
     "broad_gauss_w",
+    "broad_lorentz_size",
+    "broad_lorentz_strain",
     "cutoff_fwhm",
     "mixing_eta_0",
     "mixing_eta_1",
@@ -8502,11 +8837,16 @@
   "CwlTchPseudoVoigt": {
    "kind": "class",
    "members": [
+    "broad_gauss_size",
+    "broad_gauss_strain",
     "broad_gauss_u",
     "broad_gauss_v",
     "broad_gauss_w",
+    "broad_lorentz_size",
+    "broad_lorentz_strain",
     "broad_lorentz_x",
     "broad_lorentz_y",
+    "broad_lorentz_z",
     "cutoff_fwhm",
     "parameters",
     "show_supported",
@@ -8518,11 +8858,16 @@
    "members": [
     "asym_fcj_1",
     "asym_fcj_2",
+    "broad_gauss_size",
+    "broad_gauss_strain",
     "broad_gauss_u",
     "broad_gauss_v",
     "broad_gauss_w",
+    "broad_lorentz_size",
+    "broad_lorentz_strain",
     "broad_lorentz_x",
     "broad_lorentz_y",
+    "broad_lorentz_z",
     "cutoff_fwhm",
     "parameters",
     "show_supported",
@@ -8912,8 +9257,11 @@
     "experiment_type",
     "extinction",
     "extracted_intensities",
+    "instrument_file",
+    "instrument_locked",
     "linked_structure",
     "linked_structures",
+    "load_instrument_file",
     "name",
     "neutron_scattering_length",
     "parameters",
@@ -8921,6 +9269,7 @@
     "refln",
     "reflns_absences",
     "reflns_merge",
+    "save_instrument_file",
     "xray_dispersion",
     "xray_form_factor"
    ]
@@ -9436,6 +9785,9 @@
    "kind": "function"
   },
   "error_report": {
+   "kind": "function"
+  },
+  "instrument_formats": {
    "kind": "function"
   },
   "iteration_line": {
