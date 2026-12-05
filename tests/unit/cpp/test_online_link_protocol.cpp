@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "edi/online_link.hpp"
+#include "edi/online_location.hpp"
 
 namespace {
 namespace online = edi::online;
@@ -113,4 +114,47 @@ TEST_CASE("Online cache eviction keeps an open project and the newest unused dat
     CHECK_MESSAGE(fs::exists(active_file), "An open project's verified data survives eviction");
     CHECK_MESSAGE(!fs::exists(older_file), "The least recently used eligible entry is evicted");
     CHECK_MESSAGE(fs::exists(newest_file), "The newer eligible entry remains in the cache");
+}
+
+TEST_CASE("GitHub file and folder links pin the resolved commit") {
+    const std::string commit = "7e21c52fdc7c25f68247244351f775b980ea35ba";
+    const std::string body = "{\"sha\":\"" + commit + "\"}";
+    const std::string raw = "https://raw.githubusercontent.com/o/r/" + commit + "/d/a.xye";
+
+    online::Resolve blob("https://github.com/o/r/blob/main/d/a.xye");
+    CHECK_MESSAGE(blob.url() == "https://api.github.com/repos/o/r/commits/main",
+                  "A moving branch is resolved before any file URL is returned");
+    blob.answered(body);
+    REQUIRE_MESSAGE(blob.ok(), "A resolved commit makes the GitHub file readable");
+    CHECK_MESSAGE(blob.location().link_url == raw, "The saved file names the immutable raw URL");
+
+    online::Resolve folder("https://github.com/o/r/tree/v1/d");
+    CHECK_MESSAGE(folder.url() == "https://api.github.com/repos/o/r/commits/v1",
+                  "A tag is resolved before the directory is listed");
+    folder.answered(body);
+    CHECK_MESSAGE(folder.url() == "https://api.github.com/repos/o/r/contents/d?ref=" + commit,
+                  "The contents request names the same resolved commit");
+    folder.answered(R"([{"type":"file","name":"a.xye","path":"d/a.xye"},
+                        {"type":"dir","name":"nested","path":"d/nested"}])");
+    REQUIRE_MESSAGE(folder.ok(), "A valid GitHub folder listing resolves successfully");
+    CHECK_MESSAGE(folder.location().link_url == "https://github.com/o/r/tree/" + commit + "/d",
+                  "The directory identity names the immutable commit too");
+    REQUIRE_MESSAGE(folder.location().files.size() == 1, "The listed subdirectory is skipped");
+    CHECK_MESSAGE(folder.location().files[0].url == raw, "A listed file uses the pinned raw URL");
+}
+
+TEST_CASE("HTTP folder listing supplies only direct members when no index exists") {
+    const std::string base = "https://example.invalid/data/";
+    online::Resolve folder(base);
+    CHECK_MESSAGE(folder.url() == base + "index.json", "An edi index is tried first for a plain folder");
+    folder.failed("404", false);
+    CHECK_MESSAGE(folder.url() == base, "A missing index falls back to the folder listing");
+    folder.answered(R"(<a href="p9.xye">p9</a><a href="p10.xye">p10</a>
+                        <a href="../">up</a><a href="nested/">nested</a>
+                        <a href="nested/p11.xye">p11</a>)");
+    REQUIRE_MESSAGE(folder.ok(), "A listing with direct files supplies a usable folder");
+    const auto& files = folder.location().files;
+    REQUIRE_MESSAGE(files.size() == 2, "Parents and nested members are ignored");
+    CHECK_MESSAGE((files[0].url == base + "p10.xye" && files[1].url == base + "p9.xye"),
+                  "Listing members resolve relative to the folder and sort bytewise");
 }

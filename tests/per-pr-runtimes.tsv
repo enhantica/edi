@@ -10,10 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-05T12:28:13Z
+# measured_utc = 2026-12-05T12:33:06Z
 #
-# Recorded from: scoped online protocol doctest run
-# Collected tests: 276132; with a reported duration: 94815
+# Recorded from: scoped GitHub and directory doctest run
+# Collected tests: 276134; with a reported duration: 94815
 # Module-scoped fixture costs recorded: 243
 #
 # Breaches are decided PER TIER against the table
@@ -30,8 +30,8 @@
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
 # inventory_python = 276111
-# inventory_cpp = 21
-# inventory_measured = 196999
+# inventory_cpp = 23
+# inventory_measured = 197001
 # inventory_unmeasured = 79133
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
 # inventory_pr_python = 94203
@@ -272806,6 +272806,8 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_xray_doublet_pages.py::test_p
 0.080	tests/test_content_check_release.py::test_the_release_squash_still_checks_its_title
 0.000	tests/unit/cpp/test_assistant_sequence_rules.cpp::Assistant report converts factors and formats present and missing uncertainties
 0.000	tests/unit/cpp/test_assistant_sequence_rules.cpp::Assistant sequence applies the signed correlation boundary and priority
+0.000	tests/unit/cpp/test_online_link_protocol.cpp::GitHub file and folder links pin the resolved commit
+0.000	tests/unit/cpp/test_online_link_protocol.cpp::HTTP folder listing supplies only direct members when no index exists
 0.000	tests/unit/cpp/test_online_link_protocol.cpp::Online block table must bind both saved digests
 0.004	tests/unit/cpp/test_online_link_protocol.cpp::Online cache eviction keeps an open project and the newest unused data
 0.001	tests/unit/cpp/test_online_link_protocol.cpp::Online file list binds lexical member names and digests
