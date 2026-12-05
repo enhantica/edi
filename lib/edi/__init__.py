@@ -298,9 +298,6 @@ from edi._edi import (  # noqa: E402 - after the __path__ resolution
     _entity_path as _entity_path,  # Crysta's one name -> path decision
 )
 from edi._edi import (  # noqa: E402 - after the __path__ resolution
-    _move_tch_lorentz as _move_tch_lorentz,
-)
-from edi._edi import (  # noqa: E402 - after the __path__ resolution
     _experiment_from_edi_text as _experiment_from_edi_text,
 )
 from edi._edi import (  # noqa: E402 -: the crysta-vs-edi parity hooks
@@ -308,6 +305,9 @@ from edi._edi import (  # noqa: E402 -: the crysta-vs-edi parity hooks
 )
 from edi._edi import (  # noqa: E402 -
     _model_dump as _model_dump,
+)
+from edi._edi import (  # noqa: E402 - after the __path__ resolution
+    _move_tch_lorentz as _move_tch_lorentz,
 )
 from edi._edi import (  # noqa: E402 - after the __path__ resolution
     _read_plain_data as _edi_read_plain_data,  # Crysta's plain-data reader

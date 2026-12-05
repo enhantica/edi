@@ -123,7 +123,9 @@ experiment.excluded_regions.create(start=165, end=180)
 
 # %%
 experiment.linked_structures.create(structure_id='lbco', scale=9)
-experiment.sample_broadening.create(structure_id='lbco', size_model='isotropic', broad_lorentz_size=0.08)
+experiment.sample_broadening.create(
+    structure_id='lbco', size_model='isotropic', broad_lorentz_size=0.08
+)
 
 # %%
 project.display.pattern('hrpt')

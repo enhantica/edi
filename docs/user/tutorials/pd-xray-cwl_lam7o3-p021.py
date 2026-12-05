@@ -67,7 +67,9 @@ experiment.instrument.setup_wavelength = 0.207109
 experiment.excluded_regions.create(start=0, end=2)
 experiment.excluded_regions.create(start=15, end=20)
 experiment.linked_structures.create(structure_id='lam7o3', scale=0.000005)
-experiment.sample_broadening.create(structure_id='lam7o3', strain_model='isotropic', broad_lorentz_strain=0.1)
+experiment.sample_broadening.create(
+    structure_id='lam7o3', strain_model='isotropic', broad_lorentz_strain=0.1
+)
 experiment.background.create(id='2.0', position=2.0033379, intensity=300)
 experiment.background.create(id='2.3', position=2.297792, intensity=300)
 experiment.background.create(id='2.7', position=2.7079241, intensity=300)

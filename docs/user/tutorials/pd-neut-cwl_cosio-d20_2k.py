@@ -75,7 +75,9 @@ experiment.excluded_regions.create(start=0, end=6)
 experiment.excluded_regions.create(start=64.65, end=64.74)
 experiment.excluded_regions.create(start=150, end=180)
 experiment.linked_structures.create(structure_id='cosio', scale=1.817226)
-experiment.sample_broadening.create(structure_id='cosio', size_model='isotropic', broad_lorentz_size=0.017548)
+experiment.sample_broadening.create(
+    structure_id='cosio', size_model='isotropic', broad_lorentz_size=0.017548
+)
 experiment.background.create(position=6, intensity=603.5)
 experiment.background.create(position=6.5, intensity=585.0)
 experiment.background.create(position=7, intensity=568.5)
@@ -192,7 +194,8 @@ project.display.pattern('d20')
 # %% [markdown]
 # ### Peak widths
 #
-# The fourth stage frees the peak profile: the Gaussian widths U, V and W and the phase's Lorentzian size.
+# The fourth stage frees the peak profile: the Gaussian widths U, V and W
+# and the phase's Lorentzian size.
 
 # %%
 for parameter in (
