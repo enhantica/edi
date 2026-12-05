@@ -86,6 +86,7 @@ inline constexpr const char* kDecayBeta0[] = {"_peak.decay_beta_0"};
 inline constexpr const char* kDecayBeta0Cif[] = {"_easydiffraction_peak.decay_beta_0"};
 inline constexpr const char* kDecayBeta1[] = {"_peak.decay_beta_1"};
 inline constexpr const char* kDecayBeta1Cif[] = {"_easydiffraction_peak.decay_beta_1"};
+inline constexpr const char* kStorageKappa[] = {"_peak.storage_kappa"};  // no upstream spelling
 inline constexpr const char* kGaussSigma0[] = {"_peak.broad_gauss_sigma_0"};
 inline constexpr const char* kGaussSigma0Cif[] = {"_easydiffraction_peak.broad_gauss_sigma_0"};
 inline constexpr const char* kGaussSigma1[] = {"_peak.broad_gauss_sigma_1"};
@@ -235,6 +236,8 @@ inline const ParameterSpec peak_rise_alpha_0{"peak", "rise_alpha_0", "microsecon
 inline const ParameterSpec peak_rise_alpha_1{"peak", "rise_alpha_1", "microseconds_per_angstrom", detail::kUnbounded, detail::kRiseAlpha1, detail::kRiseAlpha1Cif};
 inline const ParameterSpec peak_decay_beta_0{"peak", "decay_beta_0", "microseconds", detail::kUnbounded, detail::kDecayBeta0, detail::kDecayBeta0Cif};
 inline const ParameterSpec peak_decay_beta_1{"peak", "decay_beta_1", "microseconds_per_angstrom", detail::kUnbounded, detail::kDecayBeta1, detail::kDecayBeta1Cif};
+// The Ikeda-Carpenter storage constant kappa, only on tof-ikeda-carpenter.
+inline const ParameterSpec peak_storage_kappa{"peak", "storage_kappa", "none", detail::kUnbounded, detail::kStorageKappa, {}};
 inline const ParameterSpec peak_broad_gauss_sigma_0{"peak", "broad_gauss_sigma_0", "microseconds_squared", detail::kUnbounded, detail::kGaussSigma0, detail::kGaussSigma0Cif};
 inline const ParameterSpec peak_broad_gauss_sigma_1{"peak", "broad_gauss_sigma_1", "microseconds_per_angstrom", detail::kUnbounded, detail::kGaussSigma1, detail::kGaussSigma1Cif};
 inline const ParameterSpec peak_broad_gauss_sigma_2{"peak", "broad_gauss_sigma_2", "microseconds_squared_per_angstrom_squared", detail::kUnbounded, detail::kGaussSigma2, detail::kGaussSigma2Cif};

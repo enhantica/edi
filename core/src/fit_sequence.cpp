@@ -621,7 +621,8 @@ std::string physical_check(Project& accepted, Project& candidate) {
         const bool tch = tof ? profile != "tof-jorgensen" : cwl_profile_slots(profile).lorentz_xy;
         if (tof) {
             if (!(profile == "tof-jorgensen" || profile == "tof-jorgensen-von-dreele" ||
-                  profile == "tof-pseudo-voigt") || !peak.contains("broad_gauss_sigma_0")) return unavailable;
+                  profile == "tof-pseudo-voigt" || profile == "tof-ikeda-carpenter") ||
+                !peak.contains("broad_gauss_sigma_0")) return unavailable;
         } else if (!(profile == "cwl-gaussian" || profile == "cwl-lorentzian" ||
                      profile == "cwl-pseudo-voigt" || profile == "cwl-pseudo-voigt-berar-baldinozzi" ||
                      profile == "cwl-tch-pseudo-voigt" || profile == "cwl-tch-pseudo-voigt-fcj") ||

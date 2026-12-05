@@ -225,6 +225,7 @@ void put_experiment(Output& out, const ExperimentBase& experiment, Scope scope) 
     put_optional_parameter(out, experiment.peak.asym_beba_a1, scope);
     put_optional_parameter(out, experiment.peak.asym_beba_b1, scope);
     put_optional_parameter(out, experiment.peak.asym_beba_limit, scope);
+    put_optional_parameter(out, experiment.peak.storage_kappa, scope);
     put_optional_parameter(out, experiment.instrument.setup_wavelength, scope);
     put_optional_parameter(out, experiment.instrument.calib_twotheta_offset, scope);
     put_optional_parameter(out, experiment.instrument.calib_sample_displacement, scope);

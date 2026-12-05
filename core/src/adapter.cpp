@@ -3053,6 +3053,11 @@ Index build_index(Project& model, crysta::Project& cproject) {
         index.emplace(std::string("experiment.") + detail::kPeakSlots[i].first,
                       Slot{&cexperiment.peak[i], &detail::kPeakSlots[i].second(experiment)});
     }
+    // Ikeda-Carpenter's kappa lives in crysta's fourth peak slot.
+    if (experiment.peak.storage_kappa && cexperiment.peak.size() > 3) {
+        index.emplace("experiment.peak.storage_kappa",
+                      Slot{&cexperiment.peak[3], &*experiment.peak.storage_kappa});
+    }
     index.emplace("experiment.instrument.calib_d_to_tof_offset",
                   Slot{&cexperiment.instrument[0], &experiment.instrument.calib_d_to_tof_offset});
     index.emplace("experiment.instrument.calib_d_to_tof_linear",
@@ -6827,6 +6832,10 @@ crysta::BraggPdExperiment to_crysta_experiment(const ExperimentBase& e, bool for
         .scale(state(seed_scale(e)))
         .setup_twotheta_bank(e.instrument.setup_twotheta_bank.value)
         .cutoff_fwhm(e.peak.cutoff_fwhm);
+    // Ikeda-Carpenter's kappa takes beta1's slot under its own tag.
+    if (e.peak.storage_kappa) {
+        builder.storage_kappa(state(*e.peak.storage_kappa));
+    }
 
     std::vector<crysta::LineSegment> background;
     background.reserve(e.background.size());

@@ -32,7 +32,7 @@ const std::vector<std::string>& shipped_peak_profiles(BeamModeEnum mode) {
         "cwl-gaussian",         "cwl-lorentzian",          "cwl-pseudo-voigt",
         "cwl-pseudo-voigt-berar-baldinozzi", "cwl-tch-pseudo-voigt", "cwl-tch-pseudo-voigt-fcj"};
     static const std::vector<std::string> time_of_flight{
-        "tof-jorgensen", "tof-jorgensen-von-dreele", "tof-pseudo-voigt"};
+        "tof-jorgensen", "tof-jorgensen-von-dreele", "tof-pseudo-voigt", "tof-ikeda-carpenter"};
     return mode == BeamModeEnum::CONSTANT_WAVELENGTH ? constant_wavelength : time_of_flight;
 }
 
@@ -138,6 +138,8 @@ void select_peak_profile(ExperimentBase& experiment, const std::string& token) {
 
 void conform_peak_slots(PeakBase& peak, const std::string& token) {
     if (peak_type_beam_mode(token) != BeamModeEnum::CONSTANT_WAVELENGTH) {
+        // Ikeda-Carpenter's kappa, engaged at 0 on a switch to it and dropped on a switch away.
+        keep_if(peak.storage_kappa, token == "tof-ikeda-carpenter", spec::peak_storage_kappa);
         return;
     }
     // The slots the new CW profile carries, U, V, W on every one.

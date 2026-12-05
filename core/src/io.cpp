@@ -904,6 +904,8 @@ const std::set<std::string>& known_covered_tags() {
         "_peak.asym_beba_a0", "_peak.asym_beba_a1", "_peak.asym_beba_b0", "_peak.asym_beba_b1",
         "_peak.asym_beba_limit",
         "_peak.asym_fcj_1", "_peak.asym_fcj_2",
+        // The Ikeda-Carpenter storage constant (read only on that profile).
+        "_peak.storage_kappa",
     };
     return tags;
 }
@@ -1501,6 +1503,7 @@ constexpr const char* kPeakJvd = "tof-jorgensen-von-dreele";
 // token is a known file, not a typo, and loading it is refused naming the token.
 constexpr const char* kPeakCwlDefault = "cwl-tch-pseudo-voigt";
 constexpr const char* kPeakTofPseudoVoigt = "tof-pseudo-voigt";
+constexpr const char* kPeakTofIkedaCarpenter = "tof-ikeda-carpenter";
 constexpr const char* kBeamModeTof = "time-of-flight";
 constexpr const char* kBeamModeCwl = "constant wavelength";  // WITH a space — quoted on write
 
@@ -1523,6 +1526,7 @@ std::map<std::string, PeakTypeRow>& peak_type_rows() {
         {"cwl-tch-pseudo-voigt", {BeamModeEnum::CONSTANT_WAVELENGTH, true}},
         {"cwl-tch-pseudo-voigt-fcj", {BeamModeEnum::CONSTANT_WAVELENGTH, true}},
         {kPeakTofPseudoVoigt, {BeamModeEnum::TIME_OF_FLIGHT, true}},
+        {kPeakTofIkedaCarpenter, {BeamModeEnum::TIME_OF_FLIGHT, true}},
     };
     return rows;
 }
@@ -1540,8 +1544,9 @@ constexpr std::array<const char*, 2> kCwlLorentzTags{{"_peak.broad_lorentz_x",
                                                       "_peak.broad_lorentz_y"}};
 constexpr std::array<const char*, 2> kCwlInstrumentTags{{"_instrument.setup_wavelength",
                                                          "_instrument.calib_twotheta_offset"}};
-constexpr std::array<const char*, 19> kTofFamilyTags{{
+constexpr std::array<const char*, 20> kTofFamilyTags{{
     "_peak.rise_alpha_0", "_peak.rise_alpha_1", "_peak.decay_beta_0", "_peak.decay_beta_1",
+    "_peak.storage_kappa",
     "_peak.broad_gauss_sigma_0", "_peak.broad_gauss_sigma_1", "_peak.broad_gauss_sigma_2",
     "_peak.broad_gauss_size", "_peak.broad_gauss_strain", "_peak.broad_lorentz_gamma_0",
     "_peak.broad_lorentz_gamma_1", "_peak.broad_lorentz_gamma_2", "_peak.broad_lorentz_size",
@@ -1696,17 +1701,30 @@ void validate_experiment_selectors(const Block& block, const std::string& peak_t
         for (const char* tag : kCwlFamilyTags) {
             forbid_family(tag, "constant-wavelength");
         }
-        // Selector/body consistency for the Lorentzian block: the JvD selector requires every
-        // coefficient. A plain-jorgensen block may CARRY the Lorentz tags — the canonical
+        // Selector/body consistency for the Lorentzian block: the JvD and Ikeda-Carpenter selectors
+        // require every coefficient. A plain-jorgensen block may CARRY the Lorentz tags — the canonical
         // writer emits the full 14-tag TOF block for either profile — and the engine simply
         // does not evaluate the channel on a jorgensen profile (a bracketed Lorentz coefficient
         // on a jorgensen fit is still refused by crysta's own free-set builder, which is the
         // guard that matters).
         for (const char* tag : kLorentzTags) {
-            if (peak_type == kPeakJvd && !block_has_tag(block, tag)) {
+            if ((peak_type == kPeakJvd || peak_type == kPeakTofIkedaCarpenter) &&
+                !block_has_tag(block, tag)) {
                 fail_schema(where, "missing-family-tag",
-                            std::string("_peak.type 'tof-jorgensen-von-dreele' requires ") + tag);
+                            "_peak.type '" + peak_type + "' requires " + tag);
             }
+        }
+        // Ikeda-Carpenter carries kappa where the back-to-back types carry beta_1: each is refused by name on the other's types, as crysta's loader does.
+        const bool ikeda_carpenter = peak_type == kPeakTofIkedaCarpenter;
+        const char* const foreign = ikeda_carpenter ? "_peak.decay_beta_1" : "_peak.storage_kappa";
+        if (block_has_tag(block, foreign)) {
+            fail_domain(where, "tag-of-other-profile",
+                        std::string("tag ") + foreign + " is not a parameter of _peak.type '" +
+                            peak_type + "': each profile carries only its own parameters");
+        }
+        if (ikeda_carpenter && !block_has_tag(block, "_peak.storage_kappa")) {
+            fail_schema(where, "missing-family-tag",
+                        "_peak.type '" + peak_type + "' requires _peak.storage_kappa");
         }
     }
 
@@ -2714,7 +2732,12 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
         read_tof(experiment.peak.rise_alpha_0);
         read_tof(experiment.peak.rise_alpha_1);
         read_tof(experiment.peak.decay_beta_0);
-        read_tof(experiment.peak.decay_beta_1);
+        if (resolved.peak_type == kPeakTofIkedaCarpenter) {
+            experiment.peak.storage_kappa =
+                require_spec_parameter(block, spec::peak_storage_kappa, where);
+        } else {
+            read_tof(experiment.peak.decay_beta_1);
+        }
         read_spec_into(block, experiment.peak.broad_gauss_sigma_0, where);
         read_spec_into(block, experiment.peak.broad_gauss_sigma_1, where);
         read_spec_into(block, experiment.peak.broad_gauss_sigma_2, where);
@@ -3307,7 +3330,11 @@ auto parameter_slots(ProjectT& project, const KeyRename* rename = nullptr, const
             peak("rise_alpha_0", &experiment.peak.rise_alpha_0);
             peak("rise_alpha_1", &experiment.peak.rise_alpha_1);
             peak("decay_beta_0", &experiment.peak.decay_beta_0);
-            peak("decay_beta_1", &experiment.peak.decay_beta_1);
+            if (experiment.peak.storage_kappa) {
+                peak("storage_kappa", &*experiment.peak.storage_kappa);
+            } else {
+                peak("decay_beta_1", &experiment.peak.decay_beta_1);
+            }
             peak("broad_gauss_sigma_0", &experiment.peak.broad_gauss_sigma_0);
             peak("broad_gauss_sigma_1", &experiment.peak.broad_gauss_sigma_1);
             peak("broad_gauss_sigma_2", &experiment.peak.broad_gauss_sigma_2);
