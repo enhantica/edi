@@ -50,6 +50,7 @@ struct MagneticCandidateNode {
 };
 struct MagneticEngineGraph;  // crysta's graph and the parent it was built from (adapter.cpp)
 struct MagneticCandidateGraph {
+    std::vector<std::string> members;  ///< the propagation vectors searched, in the toolbar's order
     std::string cell;  ///< `2a,b,c;0,0,0`
     long long parent_cells = 1;
     std::vector<MagneticCandidateNode> nodes;
@@ -82,13 +83,18 @@ MagneticCandidateGraph magnetic_candidate_graph(const Structure& parent, const s
                                                 const std::vector<std::string>& sites,
                                                 bool with_zero_moment_groups);
 
+/// The arms of k's star in `parent`, one per ±k, k first (crysta's star_of): what `arms:` chooses from.
+/// Throws std::invalid_argument with crysta's message for a k it does not read.
+std::vector<std::string> magnetic_star_arms(const Structure& parent, const std::string& k);
+
 /// One symmetry mode of a Magnetic structure (ADR-0078), its amplitude derived from the current
 /// moments.
 struct SymmetryModeRow {
     std::string name;       ///< ISODISTORT's mode name
     std::string irrep;      ///< the irrep's label as crysta spells it (ASCII, `mGM1+`)
     std::string direction;  ///< the group's order-parameter direction in the irrep, `(a)`
-    std::string k;          ///< the sector the irrep is listed at, `0,0,0`
+    std::string k;          ///< the sector the irrep is listed at, `0,0,0`; over several arms, every arm the mode
+                            ///< is nonzero on, `;` between them
     std::string orbit;      ///< the parent site the mode lives on
     bool primary = false;   ///< on the arm ±k of the propagation vector
     double amplitude_as = 0.0;    ///< ISODISTORT's As, μB
@@ -241,10 +247,15 @@ struct MagneticKRow {
     std::size_t undetermined = 0;
     std::string estimate;
     std::vector<std::string> roles;  ///< per input peak: satellite, forbidden, allowed or empty
+    /// A multi row's arms of k's star, k first; empty for a single k.
+    std::vector<std::string> members;
 };
 /// The ranked propagation vectors for `peaks` (crysta's search_propagation_vectors). Reads only its arguments'
 /// copies, so it runs off the GUI thread.
+/// With `multi`, each buildable row is followed in the ranking by the sets of 2, 3, … and all arms of its star: a
+/// powder pattern cannot tell the arms of one star apart, so a set explains the peaks its k explains, and the sets
+/// rank by peaks explained, then fewer arms, then a smaller cell; a set over the cell limit says so.
 std::vector<MagneticKRow> magnetic_k_search(const Project& project, std::size_t experiment, std::size_t parent,
-                                            const std::vector<MagneticPeak>& peaks);
+                                            const std::vector<MagneticPeak>& peaks, bool multi = false);
 
 }  // namespace edi
