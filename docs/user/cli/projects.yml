@@ -103,6 +103,14 @@ projects:
     # The LBCO HRPT project as a Le Bail fit, its atoms kept for the switch back to Rietveld, against FullProf's Le Bail
     # fit.
     executing: true
+  - id: pd-xray-cwl_ceo2-round-robin_standard
+    # The ceria size-strain round robin's annealed standard on the Le Mans laboratory diffractometer: the
+    # instrument's widths fitted, the calibration the broadened sample's project loads as lemans.irf.
+    executing: true
+  - id: pd-xray-cwl_ceo2-round-robin
+    # The round robin's broadened ceria with the Le Mans instrument file loaded and locked: only the sample's
+    # size terms, the scale, the zero, the cell and the background free.
+    executing: true
   - id: pd-xray-cwl_pbso4-lab_pawley
     # PbSO4 laboratory X-ray as a Pawley fit of a structure without atoms: its cell against FullProf's Rietveld fit of
     # the same pattern, its R_wp against FullProf's Le Bail fit.

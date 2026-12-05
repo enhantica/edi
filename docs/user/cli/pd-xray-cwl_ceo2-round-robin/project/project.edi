@@ -1,0 +1,10 @@
+_metadata.name             pd_xray_cwl_ceo2_round_robin
+_metadata.title            "CeO2 size-strain round robin, broadened sample, Le Mans instrument file"
+_metadata.description      ?
+_metadata.created          "05 Dec 2026 20:41:42"
+_metadata.last_modified    "05 Dec 2026 20:41:43"
+_metadata.timestamp        ?
+
+_su_format.rule iucr_99
+
+_edi.schema_version 3

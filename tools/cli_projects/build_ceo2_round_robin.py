@@ -1,0 +1,170 @@
+# SPDX-License-Identifier: BSD-3-Clause
+"""Build the two CLI projects of the ceria size-strain round robin, Le Mans laboratory X-ray.
+
+The round robin (D. Balzar et al., J. Appl. Cryst. 37, 911 (2004)) measured two CeO2 powders on
+the same instruments: an annealed one with narrow lines, used as the instrumental standard, and a
+nanocrystalline one with broadened lines. Le Mans recorded both with Cu K-alpha 1 and 2 and a
+graphite monochromator in the diffracted beam, 20 to 150 degrees in steps of 0.01 degree.
+
+``pd-xray-cwl_ceo2-round-robin_standard`` is the annealed pattern with the instrument's widths
+free: fitting it calibrates the instrument. ``pd-xray-cwl_ceo2-round-robin`` is the broadened
+pattern with that calibration loaded from ``lemans.irf``, locked, and only the sample's size terms,
+the scale, the zero, the cell and the background free.
+
+The builder fits the standard once to write ``lemans.irf``, then saves the standard project at its
+starting values, so the command line fits it again. The patterns are the round robin's ``.xy``
+files, checked by their SHA-256; each uncertainty is the square root of the count.
+
+Usage (writes both projects under ``docs/user/cli/``; neither directory may exist)::
+
+    pixi run python tools/cli_projects/build_ceo2_round_robin.py ROUND_ROBIN_DIR
+"""
+
+from __future__ import annotations
+
+import hashlib
+import math
+import sys
+import tempfile
+from pathlib import Path
+
+import edi
+
+ROOT = Path(__file__).resolve().parents[2]
+SAMPLE_ID = 'pd-xray-cwl_ceo2-round-robin'
+STANDARD_ID = 'pd-xray-cwl_ceo2-round-robin_standard'
+FILES = {
+    'lebailsh.xy': '68f40c766077489fc57f0a4de8f3e1ea689645bc8179ccbed8f56878e9722f5b',
+    'lebailbr.xy': '60f6d32786d79b27600699619b2f98e80596a679bcdfab1bdf6c399d71b4b3e3',
+}
+CHEBYSHEV_TERMS = 6
+
+
+def read_pattern(path: Path) -> edi.PdCwlData:
+    """The round robin's ``.xy``: two header lines, then 2-theta and counts."""
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    if digest != FILES[path.name]:
+        raise SystemExit(f'refusing: {path} has SHA-256 {digest}, not the round robin file')
+    rows = [line.split() for line in path.read_text(encoding='latin-1').splitlines()[2:] if line.strip()]
+    two_theta = [float(row[0]) for row in rows]
+    counts = [float(row[1]) for row in rows]
+    return edi.PdCwlData(
+        two_theta=two_theta,
+        intensity_meas=counts,
+        intensity_meas_su=[math.sqrt(max(count, 1.0)) for count in counts],
+    )
+
+
+def structure() -> edi.Structure:
+    # Fm-3m, a about 5.41 A, Ce on 4a and O on 8c (the round robin's page).
+    return edi.StructureFactory.from_dict({
+        'name': 'ceo2',
+        'space_group': {'name_h_m': 'F m -3 m'},
+        'cell': {'length_a': 5.411},
+        'atom_sites': [
+            {'id': 'Ce', 'type_symbol': 'Ce', 'wyckoff_letter': 'a', 'fract': (0.0, 0.0, 0.0),
+             'occupancy': 1.0, 'adp_iso': 0.3},
+            {'id': 'O', 'type_symbol': 'O', 'wyckoff_letter': 'c', 'fract': (0.25, 0.25, 0.25),
+             'occupancy': 1.0, 'adp_iso': 0.6},
+        ],
+    })
+
+
+def experiment_text(free_instrument: bool) -> str:
+    """The Le Mans experiment as ``.edi`` text; ``()`` marks a free value."""
+    mark = '()' if free_instrument else ''
+    terms = '\n'.join(
+        f'{order + 1} {order} {100.0 if order == 0 else 0.0}()' for order in range(CHEBYSHEV_TERMS)
+    )
+    return f"""data_lemans
+_edi.schema_version 3
+_experiment_type.sample_form powder
+_experiment_type.radiation_probe xray
+_experiment_type.scattering_type bragg
+_experiment_type.beam_mode "constant wavelength"
+_peak.type cwl-tch-pseudo-voigt
+_peak.cutoff_fwhm 30.0
+_peak.broad_gauss_u 0.004{mark}
+_peak.broad_gauss_v -0.002{mark}
+_peak.broad_gauss_w 0.002{mark}
+_peak.broad_lorentz_x 0.01{mark}
+_peak.broad_lorentz_y 0.02{mark}
+_instrument.calib_twotheta_offset 0.0()
+_instrument.setup_wavelength 1.540560
+_instrument.setup_wavelength_2 1.544400
+_instrument.setup_wavelength_2_to_1_ratio 0.5
+_instrument.setup_polarization_coefficient 0.5
+_instrument.setup_monochromator_twotheta 26.57
+_background.type chebyshev
+_background.x_min 20.0
+_background.x_max 150.0
+loop_
+_background.id
+_background.order
+_background.coef
+{terms}
+loop_
+_linked_structure.structure_id
+_linked_structure.scale
+ceo2 1.0()
+"""
+
+
+def project(name: str, title: str, pattern: edi.PdCwlData, free_instrument: bool) -> edi.Project:
+    built = edi.Project()
+    built.metadata.name = name
+    built.metadata.title = title
+    built.structure = structure()
+    experiment = edi.ExperimentFactory.from_cif_str(experiment_text(free_instrument))
+    experiment.data = pattern
+    built.experiment = experiment
+    built.structures['ceo2'].cell.length_a.free = True
+    return built
+
+
+def main(argv: list[str]) -> int:
+    if len(argv) != 2:
+        print(__doc__, file=sys.stderr)
+        return 2
+    source = Path(argv[1])
+    targets = {key: ROOT / 'docs' / 'user' / 'cli' / key / 'project' for key in (SAMPLE_ID, STANDARD_ID)}
+    for target in targets.values():
+        if target.exists():
+            print(f'refusing: {target} exists; remove it to rebuild', file=sys.stderr)
+            return 1
+    standard_data = read_pattern(source / 'lebailsh.xy')
+    sample_data = read_pattern(source / 'lebailbr.xy')
+
+    def standard() -> edi.Project:
+        return project(
+            'pd_xray_cwl_ceo2_round_robin_standard',
+            'CeO2 size-strain round robin, annealed standard, Le Mans Cu K-alpha',
+            standard_data,
+            free_instrument=True,
+        )
+
+    calibrated = standard()
+    calibrated.analysis.fit()
+    with tempfile.TemporaryDirectory() as folder:
+        irf = Path(folder) / 'lemans.irf'
+        calibrated.experiments['lemans'].save_instrument_file(str(irf))
+        sample = project(
+            'pd_xray_cwl_ceo2_round_robin',
+            'CeO2 size-strain round robin, broadened sample, Le Mans instrument file',
+            sample_data,
+            free_instrument=False,
+        )
+        lemans = sample.experiments['lemans']
+        lemans.load_instrument_file(str(irf))
+        # The sample's size terms start near the broadened widths and are free.
+        lemans.peak.broad_lorentz_size = 0.1
+        lemans.peak.broad_gauss_size = 0.03
+        lemans.peak.broad_lorentz_size.free = True
+        lemans.peak.broad_gauss_size.free = True
+    standard().save_as(str(targets[STANDARD_ID]))
+    sample.save_as(str(targets[SAMPLE_ID]))
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main(sys.argv))
