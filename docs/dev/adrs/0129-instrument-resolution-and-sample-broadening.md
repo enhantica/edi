@@ -46,9 +46,12 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    another.
 6. **App.** The experiment sidebar shows two groups, "Peak profile · Instrument" (the profile selector and the
    resolution terms; the group an instrument file fills and locks, with its name and Unlock) and "Peak profile ·
-   Sample" (ADR-0128's per-phase size and strain models; the Lorentzian isotropic terms become those models'
-   Isotropic choice). Both lay out as the other sidebar groups do (ADR-0017): the same selector rows, field grid,
-   captions and states, and no extra notes.
+   Sample" (ADR-0128's per-phase size and strain models). The instrument group is a six-column grid with one row
+   per component family: CW U V W X Y Z (X, Y and Z are instrument terms, filled from a file and fitted on a
+   standard), the asymmetry, the free mixing; TOF σ, γ, then α β, then the crossover terms. A table kind shows its
+   table and no law fields. An old project's TCH X and Y move to each phase's Isotropic terms when it loads, and
+   its instrument X, Y and Z are then 0. Both groups lay out as the other sidebar groups do (ADR-0017): the same
+   selector rows, field grid, captions and states, and no extra notes.
 
 ## Consequences
 
