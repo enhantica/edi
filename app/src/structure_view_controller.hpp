@@ -26,7 +26,7 @@
 namespace edi_app {
 
 // The structure view's lights from diffraction-lib's style table (ADR-0017 §16): their directions in the camera's frame
-// and their intensities. The crystallite picture of the Sample broadening block is lit by the same.
+// and their intensities.
 class SceneLights : public QObject {
     Q_OBJECT
     QML_ELEMENT

@@ -23,7 +23,7 @@ QtObject {
     readonly property color green: light ? "#7aaa42" : EaStyle.Colors.green
     readonly property color grey: light ? "#666" : EaStyle.Colors.grey
     // a, b and c in red, green and blue, as crystallography draws them (the owner, 2026-11-16), lighter on dark: the
-    // structure view's axes and the crystallite picture's.
+    // structure view's axes.
     readonly property color axisA: isDarkPalette ? "#ef5350" : "#d32f2f"
     readonly property color axisB: isDarkPalette ? "#66bb6a" : "#2e7d32"
     readonly property color axisC: isDarkPalette ? "#42a5f5" : "#1565c0"

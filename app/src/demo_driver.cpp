@@ -734,25 +734,26 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     // The one main view (the owner, 2026-11-10): its tabs kept from page to page, the sidebar changing beside it.
     // Run only when asked (`--demo-only mainview-`).
     // The size and strain views beside their siblings, in every icon style, light and dark (the owner, 2026-12-05):
-    // the Peak profile group with Stephens strain, its note with the isotropic strain also free, the Reflections
-    // table's size columns and their Settings group, the Analysis page's Parameters shown, the crystallite picture
-    // and the structure view. Run only when asked (`--demo-only sizestrain-`).
+    // the Peak profile · Sample group with Stephens strain next to the Instrument, Background and Peak profile groups,
+    // then with a crystallite shape and with the isotropic models, the Reflections table's size columns and their
+    // Settings group, and the Analysis page's Parameters shown. Run only when asked (`--demo-only sizestrain-`).
     if (only.startsWith(QLatin1String("sizestrain-"))) {
-        steps_.push_back({"sizestrain-0-open", QStringList{"resize:1480x900", "theme:light"} + start +
+        steps_.push_back({"sizestrain-0-open", QStringList{"resize:1480x1100", "theme:light"} + start +
                                                    open_cli_project("pd-neut-cwl_lamn-3t2") +
-                                                   QStringList{"preference:experimentReflectionSizes=true", analysis, basic,
-                                                               "parameters.nameFilter", "type:gauss_strain", "parameters.free.0"}});
+                                                   QStringList{"preference:experimentReflectionSizes=true"}});
+        const QStringList groups{experiment, basic, "expand:group.instrument", "expand:group.background",
+                                 "expand:group.peak", "expand:group.sample_broadening"};
         for (const QString& theme : {QStringLiteral("light"), QStringLiteral("dark")}) {
             for (const QString& style : {QStringLiteral("ed-solid"), QStringLiteral("ed-light"), QStringLiteral("ed-tech")}) {
                 const QString name = QStringLiteral("sizestrain-") + theme + QLatin1Char('-') + style.mid(3) + QLatin1Char('-');
-                steps_.push_back({name + "1-peak", {"theme:" + theme, "preference:iconStyle=" + style, experiment, basic,
-                                                    "expand:group.peak"}});
-                steps_.push_back({name + "2-reflections", {info, "expand:group.refln"}});
-                steps_.push_back({name + "3-settings", {settings, "expand:group.reflectionColumns"}});
-                steps_.push_back({name + "4-analysis-settings", {analysis, settings, "expand:group.shownParameters"}});
-                steps_.push_back({name + "5-shape", {experiment, basic, "expand:group.peak", "sample_broadening.size_model",
-                                                     "choose:Crystallite shape"}});
-                steps_.push_back({name + "6-structure", {"appBar.tab.structure", basic}});
+                steps_.push_back({name + "1-groups", QStringList{"theme:" + theme, "preference:iconStyle=" + style} + groups});
+                steps_.push_back({name + "2-shape", {"sample_broadening.size_model", "choose:Crystallite shape"}});
+                steps_.push_back({name + "3-isotropic", {"sample_broadening.size_model", "choose:Isotropic",
+                                                         "sample_broadening.strain_model", "choose:Isotropic"}});
+                steps_.push_back({name + "4-reflections", {info, "expand:group.refln"}});
+                steps_.push_back({name + "5-settings", {settings, "expand:group.reflectionColumns"}});
+                steps_.push_back({name + "6-analysis-settings", {analysis, settings, "expand:group.shownParameters"}});
+                steps_.push_back({name + "7-restore", {experiment, basic, "appBar.button.undo", "appBar.button.undo", "appBar.button.undo"}});
             }
         }
     }

@@ -23,7 +23,6 @@
 #include <utility>
 #include <vector>
 
-#include "edi/crystallite_mesh.hpp"
 #include "edi/background_estimate.hpp"
 #include "edi/categories.hpp"
 #include "edi/display.hpp"
@@ -250,9 +249,17 @@ ExperimentViewModel::ExperimentViewModel(const SavedFile& saved, edi::Project& p
         peak_families_[family] = new ParameterListModel(
             [this, family] {
                 std::vector<edi::CategoryField> fields = category("peak").fields;
+                // TCH's X and Y are the phase's Lorentzian strain and size, which Peak profile · Sample sets as its
+                // Isotropic models; the row keeps them only while a file has set them.
+                const bool cw = experiment_.effective_beam_mode() == edi::BeamModeEnum::CONSTANT_WAVELENGTH;
                 fields.erase(std::remove_if(fields.begin(), fields.end(),
-                                            [family](const edi::CategoryField& field) {
-                                                return peak_family(field.name) != family;
+                                            [family, cw](const edi::CategoryField& field) {
+                                                const bool unset = field.parameter->value.get() == 0. &&
+                                                                   !field.parameter->free.get();
+                                                return peak_family(field.name) != family ||
+                                                       (cw && unset &&
+                                                        (field.name == "broad_lorentz_x" ||
+                                                         field.name == "broad_lorentz_y"));
                                             }),
                              fields.end());
                 return fields;
@@ -265,17 +272,36 @@ ExperimentViewModel::ExperimentViewModel(const SavedFile& saved, edi::Project& p
                                           option_tokens("sample_broadening.strain_model"), "none");
     crystallite_shape_options_->setItemOptions("sample_broadening.shape", option_tokens("sample_broadening.shape"),
                                                "ellipsoid");
-    // The shown phase's fields as the category lists them (crysta ADR-0144: those its models read, then the
-    // isotropic terms), and its size and strain coefficients each named by its basis label.
+    // The shown phase's fields as the category lists them (crysta ADR-0144: those its models read), a shape's lengths
+    // and angles only those its Laue class has, and its size and strain coefficients each named by its basis label.
     broadening_fields_ = new ParameterListModel(
         [this] {
             std::vector<edi::CategoryField> fields;
             const edi::SampleBroadening* row = broadening_row();
             if (row == nullptr) return fields;
+            std::array<int, 2> counts{3, 3};
+            for (const auto& candidate : project_.structures) {
+                if (QString::fromStdString(candidate->name) != broadening_phase_) continue;
+                try {
+                    counts = edi::crystallite_shape_fields(*candidate, row->shape.value());
+                } catch (const std::invalid_argument&) {  // NOLINT(bugprone-empty-catch) — the calculation names it
+                }
+            }
+            const auto kept = [&counts](const std::string& name) {
+                if (name == "length_2") return counts[0] == 3;
+                if (name == "length_3") return counts[0] >= 2;
+                if (name == "angle_1") return counts[1] >= 1;
+                if (name == "angle_2") return counts[1] >= 2;
+                if (name == "angle_3") return counts[1] >= 3;
+                return true;
+            };
             const auto* begin = reinterpret_cast<const char*>(row);
             for (const edi::CategoryField& field : category("sample_broadening").fields) {
                 const auto* at = reinterpret_cast<const char*>(field.parameter);
-                if (at >= begin && at < begin + sizeof(edi::SampleBroadening)) fields.push_back(field);
+                if (at >= begin && at < begin + sizeof(edi::SampleBroadening) &&
+                    (kept(field.name) || field.parameter->free.get())) {
+                    fields.push_back(field);
+                }
             }
             return fields;
         },
@@ -295,66 +321,6 @@ ExperimentViewModel::ExperimentViewModel(const SavedFile& saved, edi::Project& p
     strain_coefficients_ =
         new ParameterListModel(coefficients(&edi::ExperimentBase::strain_coefficients), registry, this);
     sync();
-}
-
-// The isotropic and anisotropic size terms describe the same broadening, and so do the two strain terms: a fit
-// freeing both cannot tell them apart (a note, not a refusal).
-QString ExperimentViewModel::broadening_note(const edi::SampleBroadening* row) const {
-    if (row == nullptr) return {};
-    const QString phase = QString::fromStdString(row->structure_id.value());
-    const auto any_free = [&phase](const auto& rows) {
-        return std::any_of(rows.begin(), rows.end(), [&phase](const auto& coefficient) {
-            return QString::fromStdString(coefficient->structure_id.value()) == phase && coefficient->value.free.get();
-        });
-    };
-    const bool shape_free = row->size_model.value() == "shape" &&
-                            (row->length_1.free.get() || row->length_2.free.get() || row->length_3.free.get());
-    const bool size = row->size_model.value() != "none" && (shape_free || any_free(experiment_.size_coefficients)) &&
-                      (row->broad_gauss_size.free.get() || row->broad_lorentz_size.free.get());
-    const bool strain = row->strain_model.value() != "none" && any_free(experiment_.strain_coefficients) &&
-                        (row->broad_gauss_strain.free.get() || row->broad_lorentz_strain.free.get());
-    if (size && strain) return tr("Isotropic and anisotropic size, and isotropic and anisotropic strain, describe the same broadening; fit one of each pair");
-    if (size) return tr("Isotropic and anisotropic size describe the same broadening; fit one of them");
-    if (strain) return tr("Isotropic and anisotropic strain describe the same broadening; fit one of them");
-    return {};
-}
-
-// The picture's mesh: crysta places the shape (edi::crystallite_body), the core makes its triangles. A shape crysta
-// cannot place shows no picture; the calculation names why.
-void ExperimentViewModel::syncCrystallite(const edi::SampleBroadening* row) {
-    crystallite_mesh_.clear();
-    crystallite_lengths_.clear();
-    if (row == nullptr || row->size_model.value() != "shape") return;
-    const edi::Structure* structure = nullptr;
-    for (const auto& candidate : project_.structures) {
-        if (QString::fromStdString(candidate->name) == broadening_phase_) structure = candidate.get();
-    }
-    if (structure == nullptr) return;
-    try {
-        const edi::CrystalliteBody body = edi::crystallite_body(*structure, *row);
-        const edi::CrystalliteMesh mesh = edi::crystallite_mesh(body);
-        QByteArray vertices;
-        for (std::size_t v = 0; v + 2 < mesh.positions.size(); v += 3) {
-            const float vertex[6] = {mesh.positions[v], mesh.positions[v + 1], mesh.positions[v + 2],
-                                     mesh.normals[v],   mesh.normals[v + 1],   mesh.normals[v + 2]};
-            vertices.append(reinterpret_cast<const char*>(vertex), sizeof(vertex));
-        }
-        QVariantList direct;
-        for (const auto& axis : body.direct) {
-            for (const double x : axis) direct.append(x);
-        }
-        crystallite_mesh_ = {{QStringLiteral("vertices"), vertices},
-                             {QStringLiteral("indices"),
-                              QByteArray(reinterpret_cast<const char*>(mesh.indices.data()),
-                                         static_cast<qsizetype>(mesh.indices.size() * sizeof(std::uint32_t)))},
-                             {QStringLiteral("direct"), direct}};
-        crystallite_lengths_ = tr("%1 × %2 × %3 nm")
-                                   .arg(body.lengths[0] / 10.0, 0, 'g', 4)
-                                   .arg(body.lengths[1] / 10.0, 0, 'g', 4)
-                                   .arg(body.lengths[2] / 10.0, 0, 'g', 4);
-    } catch (const std::invalid_argument&) {
-        crystallite_mesh_.clear();
-    }
 }
 
 edi::SampleBroadening* ExperimentViewModel::broadening_row() const {
@@ -393,17 +359,22 @@ void ExperimentViewModel::selectBroadening(const char* item, const QString& toke
 void ExperimentViewModel::syncBroadening() {
     if (broadening_fields_ == nullptr) return;
     std::vector<std::string> phases;
-    for (const auto& row : experiment_.sample_broadening) phases.push_back(row->structure_id.value());
+    for (const auto& link : experiment_.linked_structures) phases.push_back(link->structure_id.value());
     broadening_phase_options_->setOptions(phases, phases.empty() ? std::string() : phases.front());
     if (std::find(phases.begin(), phases.end(), broadening_phase_.toStdString()) == phases.end()) {
         broadening_phase_ = phases.empty() ? QString() : QString::fromStdString(phases.front());
     }
     const edi::SampleBroadening* row = broadening_row();
-    size_model_ = row ? QString::fromStdString(row->size_model.value()) : QStringLiteral("none");
-    strain_model_ = row ? QString::fromStdString(row->strain_model.value()) : QStringLiteral("none");
+    // A kind's isotropic terms set beside the model none read as its Isotropic model (crysta ADR-0144).
+    const auto shown = [](const std::string& model, const edi::Parameter& gauss, const edi::Parameter& lorentz) {
+        const auto set = [](const edi::Parameter& term) { return term.value.get() != 0. || term.free.get(); };
+        return QString::fromStdString(model == "none" && (set(gauss) || set(lorentz)) ? "isotropic" : model);
+    };
+    size_model_ = row ? shown(row->size_model.value(), row->broad_gauss_size, row->broad_lorentz_size)
+                      : QStringLiteral("none");
+    strain_model_ = row ? shown(row->strain_model.value(), row->broad_gauss_strain, row->broad_lorentz_strain)
+                        : QStringLiteral("none");
     crystallite_shape_ = row ? QString::fromStdString(row->shape.value()) : QStringLiteral("ellipsoid");
-    broadening_hint_ = broadening_note(row);
-    syncCrystallite(row);
     broadening_fields_->sync();
     size_coefficients_->sync();
     strain_coefficients_->sync();
@@ -1055,13 +1026,10 @@ void ExperimentViewModel::sync() {
         family->sync();
     }
     {
-        const QString phase = broadening_phase_, size = size_model_, strain = strain_model_, shape = crystallite_shape_,
-                      hint = broadening_hint_, lengths = crystallite_lengths_;
-        const QVariantMap mesh = crystallite_mesh_;
+        const QString phase = broadening_phase_, size = size_model_, strain = strain_model_, shape = crystallite_shape_;
         syncBroadening();
         if (phase != broadening_phase_ || size != size_model_ || strain != strain_model_ ||
-            shape != crystallite_shape_ || hint != broadening_hint_ || lengths != crystallite_lengths_ ||
-            mesh != crystallite_mesh_) {
+            shape != crystallite_shape_) {
             emit broadeningChanged();
         }
     }
@@ -1103,6 +1071,17 @@ void ExperimentViewModel::syncCategories() {
             category.is_loop = true;
             category.rows = static_cast<std::size_t>(measured_range_->points());
         }
+    }
+    // A powder's Peak profile · Sample group shows while it links a phase, before any phase has a size or strain row:
+    // choosing a model makes one.
+    const bool sampled = std::any_of(categories.begin(), categories.end(),
+                                     [](const edi::Category& category) { return category.id == "sample_broadening"; });
+    if (!sampled && !experiment_.reflections.has_value() && !experiment_.linked_structures.empty()) {
+        categories.push_back({"sample_broadening", true, 0});
+    }
+    // Its header counts nothing, as Peak profile's: the phase is a selector inside it.
+    for (edi::Category& category : categories) {
+        if (category.id == "sample_broadening") category.is_loop = false;
     }
     categories_->setCategories(categories, [this] { return text_->discoveryText().toStdString(); },
                                [this] { return edi::calculated_categories(experiment_); });

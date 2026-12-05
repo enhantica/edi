@@ -100,7 +100,7 @@ class ExperimentViewModel : public QObject {
     Q_PROPERTY(edi_app::OptionListModel* polarisationOptions READ polarisationOptions CONSTANT)
     Q_PROPERTY(QString peakType READ peakType WRITE setPeakType NOTIFY peakTypeChanged)
     Q_PROPERTY(edi_app::OptionListModel* peakTypeOptions READ peakTypeOptions CONSTANT)
-    // crysta ADR-0144: one linked structure's size and strain models (the Sample broadening block).
+    // crysta ADR-0144: one linked structure's size and strain models (the Peak profile · Sample group).
     Q_PROPERTY(edi_app::OptionListModel* broadeningPhaseOptions READ broadeningPhaseOptions CONSTANT)
     Q_PROPERTY(QString broadeningPhase READ broadeningPhase WRITE setBroadeningPhase NOTIFY broadeningChanged)
     Q_PROPERTY(edi_app::OptionListModel* sizeModelOptions READ sizeModelOptions CONSTANT)
@@ -112,12 +112,6 @@ class ExperimentViewModel : public QObject {
     Q_PROPERTY(edi_app::ParameterListModel* broadeningFields READ broadeningFields CONSTANT)
     Q_PROPERTY(edi_app::ParameterListModel* sizeCoefficients READ sizeCoefficients CONSTANT)
     Q_PROPERTY(edi_app::ParameterListModel* strainCoefficients READ strainCoefficients CONSTANT)
-    // A note when the shown phase's isotropic and anisotropic terms are both free (they fit the same widths).
-    Q_PROPERTY(QString broadeningHint READ broadeningHint NOTIFY broadeningChanged)
-    // The shown phase's crystallite shape for its picture (CrystalliteGeometry's mesh), empty without a shape model,
-    // and its lengths as text where the picture cannot be drawn.
-    Q_PROPERTY(QVariantMap crystalliteMesh READ crystalliteMesh NOTIFY broadeningChanged)
-    Q_PROPERTY(QString crystalliteLengths READ crystalliteLengths NOTIFY broadeningChanged)
     Q_PROPERTY(QString absorptionType READ absorptionType WRITE setAbsorptionType NOTIFY absorptionTypeChanged)
     Q_PROPERTY(edi_app::OptionListModel* absorptionTypeOptions READ absorptionTypeOptions CONSTANT)
     Q_PROPERTY(QString extinctionType READ extinctionType WRITE setExtinctionType NOTIFY extinctionTypeChanged)
@@ -285,9 +279,6 @@ class ExperimentViewModel : public QObject {
     ParameterListModel* broadeningFields() const { return broadening_fields_; }
     ParameterListModel* sizeCoefficients() const { return size_coefficients_; }
     ParameterListModel* strainCoefficients() const { return strain_coefficients_; }
-    QString broadeningHint() const { return broadening_hint_; }
-    QVariantMap crystalliteMesh() const { return crystallite_mesh_; }
-    QString crystalliteLengths() const { return crystallite_lengths_; }
     QString absorptionType() const { return absorption_type_; }
     void setAbsorptionType(const QString& token);
     OptionListModel* absorptionTypeOptions() const { return absorption_type_options_; }
@@ -564,6 +555,10 @@ class ExperimentViewModel : public QObject {
     OptionListModel* dimensionality_options_;
     OptionListModel* polarisation_options_;
     OptionListModel* peak_type_options_;
+    OptionListModel* broadening_phase_options_;
+    OptionListModel* size_model_options_;
+    OptionListModel* strain_model_options_;
+    OptionListModel* crystallite_shape_options_;
     OptionListModel* absorption_type_options_;
     OptionListModel* facility_options_;
     OptionListModel* instrument_options_;
@@ -617,24 +612,15 @@ class ExperimentViewModel : public QObject {
     ParameterListModel* peak_;
     ParameterListModel* peak_asymmetry_;
     ParameterListModel* peak_families_[4] = {};
-    OptionListModel* broadening_phase_options_;
-    OptionListModel* size_model_options_;
-    OptionListModel* strain_model_options_;
-    OptionListModel* crystallite_shape_options_;
     QString broadening_phase_;
     QString size_model_;
     QString strain_model_;
     QString crystallite_shape_;
-    QString broadening_hint_;
-    QVariantMap crystallite_mesh_;
-    QString crystallite_lengths_;
-    void syncCrystallite(const edi::SampleBroadening* row);
     ParameterListModel* broadening_fields_ = nullptr;
     ParameterListModel* size_coefficients_ = nullptr;
     ParameterListModel* strain_coefficients_ = nullptr;
     // The shown phase's row, null when the experiment links no structure with one.
     edi::SampleBroadening* broadening_row() const;
-    QString broadening_note(const edi::SampleBroadening* row) const;
     void selectBroadening(const char* item, const QString& token);
     void syncBroadening();
     ParameterListModel* absorption_;

@@ -9,9 +9,11 @@ differently.
 ## Isotropic terms
 
 Every linked phase has four isotropic terms: a Gaussian and a Lorentzian size, and a Gaussian and a Lorentzian strain.
-They are the same on constant-wavelength and time-of-flight data and start at zero, so a new project fits them from
-zero like any other width. Older projects that kept these terms with the peak profile still open: each old value is
-copied to every linked phase.
+The two size terms are the **Isotropic** size model and the two strain terms the **Isotropic** strain model. They are
+the same on constant-wavelength and time-of-flight data and start at zero, so a new project fits them from zero like
+any other width. Older projects still open with the same widths: terms kept with the peak profile are copied to every
+linked phase, terms set beside the model None read as Isotropic, and the earlier one-microstrain strain model becomes
+the same two strain terms.
 
 On constant wavelength, a Gaussian term needs a profile with a Gaussian part, and a Lorentzian term one with a
 Lorentzian part. A non-zero or free term the chosen profile cannot carry is refused with the reason.
@@ -22,7 +24,8 @@ Choose one size model per phase:
 
 | Size model | What it describes |
 | --- | --- |
-| None | the isotropic terms only |
+| None | no size broadening |
+| Isotropic | a Gaussian and a Lorentzian size term |
 | Crystallite shape | an ellipsoid, a cylinder or a prism, given by its lengths and angles |
 | Spherical harmonics | FullProf's size models 15 to 22, one coefficient per harmonic the phase's symmetry keeps |
 | Quadratic form | a quadratic form in h, k, l (FullProf `Str=2`) |
@@ -36,36 +39,34 @@ model cannot break the symmetry of the pattern.
 
 | Strain model | What it describes |
 | --- | --- |
-| None | the isotropic terms only |
-| Isotropic | one microstrain |
+| None | no strain broadening |
+| Isotropic | a Gaussian and a Lorentzian strain term |
 | Stephens | Stephens' quartic form, one coefficient per term the Laue class keeps |
 
-Each model has a mixing parameter that sets how much of its width is Lorentzian.
+Each anisotropic model has a mixing parameter that sets how much of its width is Lorentzian; the shape model
+sets it from the shape itself.
 
 ## In the app
 
-On the Experiment page the **Size model** and **Strain model** selectors are side by side in the **Peak profile**
-group, under the profile's own fields. With several linked phases a phase selector above them picks the one shown. The
-**Shape** selector appears below them when the size model is **Crystallite shape**. Then come the phase's fields: the
-shape's lengths and angles where they apply, the four isotropic terms, then the size and strain coefficients by label.
-Undo brings back the previous model and its values.
-
-With a shape model the block also draws the crystallite, with arrows along the cell's a, b and c as in the structure
-view, so you can see the shape the lengths and angles describe; where the app cannot draw in 3-D it shows the three
-lengths instead. A note above the fields appears when an isotropic term and the anisotropic model are both free (see
-Fitting below).
+On the Experiment page the **Peak profile · Sample** group follows **Peak profile**. With several linked phases a phase
+selector at the top picks the one shown. Under it the **Size model** and **Strain model** selectors sit side by side,
+and the **Shape** selector appears below them when the size model is **Crystallite shape**. Then come the phase's
+numbers in the same grid as Peak profile: the Isotropic terms, a shape's lengths and the angles its Laue class has, or
+an anisotropic model's mixing, then the size and strain coefficients by label. A new shape starts from three unequal
+lengths, so each length the class keeps has its own effect. Choosing another model while an Isotropic term is
+non-zero or free is refused until it is 0 and fixed, so no term is dropped unseen. Undo brings back the previous model
+and its values.
 
 With **Sizes and strain** ticked in the page's **Settings** tab (Reflection columns), the **Reflections** table adds
 each reflection's volume-weighted and area-weighted sizes (LVol, LArea) and its apparent strain after a calculation.
 
 ## Fitting
 
-The isotropic and anisotropic size terms describe the same broadening, and so do the two strain terms. Fit one of
-them, not both: freeing both leaves the fit with two values it cannot tell apart. Size also needs well-resolved peaks
-at high angle (or short d on time-of-flight) to be told apart from the instrument.
+A phase has one size model and one strain model, so an isotropic and an anisotropic term of one kind are never fitted
+together. Size needs well-resolved peaks at high angle (or short d on time-of-flight) to be told apart from the
+instrument; a fit with a free size and no such data warns.
 
-The CLI project `docs/user/cli/pd-neut-cwl_lamn-3t2` (LaMnO₃ on 3T2) fits one Stephens coefficient with the isotropic
-strain fixed, and matches FullProf's refinement of the same model. `docs/user/cli/pd-neut-tof_lamn-pol-str` (LaMnO₃ on
+The CLI project `docs/user/cli/pd-neut-cwl_lamn-3t2` (LaMnO₃ on 3T2) fits one Stephens coefficient and matches FullProf's refinement of the same model. `docs/user/cli/pd-neut-tof_lamn-pol-str` (LaMnO₃ on
 POLARIS) fits three Stephens coefficients on time-of-flight data, also against FullProf's refinement.
 
 ## Importing and exporting

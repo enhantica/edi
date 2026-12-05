@@ -41,14 +41,17 @@ terms, and its FullProf and GSAS-II imports folded anisotropic models away or re
    group, so the fitted value is still one number. Such a group spans the phases of one
    experiment and its ties are built in every fit kind, not only in a joint fit. The old
    parameter names read as the group's name.
-6. **App.** The Experiment page's Peak profile group shows the phase's size and strain selectors under the profile's
-   fields, a phase selector when several are linked, then the phase's fields in the shared `ParameterGrid` rows
-   (ADR-0017 §5). A shape model also draws the crystallite as the structure view draws (ADR-0017 §16): the same
-   background, tone mapping, lights (`SceneLights`, from the same style table) and material, and the cell's a, b and c
-   in the structure view's axis colours (`FigureColors.axisA`–`axisC`). A note, a plain sidebar label as other groups
-   use, appears when an isotropic term and the anisotropic model of the same kind are both free. The reflection
-   table's size and strain columns are a view option on the page's Settings tab (ADR-0031 §2), Reflection columns,
-   kept in the `Experiment` settings group.
+6. **App.** The Experiment page has a "Peak profile · Sample" group of its own, right after Peak profile, shown for
+   every powder experiment that links a phase. It has the same selector rows and field grid as Peak profile (ADR-0017
+   §5): a phase selector when several are linked, the Size model and Strain model selectors side by side, the shape
+   selector under a shape model, then the phase's numbers, then its coefficients. "Isotropic" is a choice of each
+   model and shows that kind's Gaussian and Lorentzian terms; an anisotropic model shows its own numbers, so the two
+   are never set together and no note is needed. Leaving Isotropic is refused while its terms are not 0 and fixed,
+   so nothing is dropped unseen. An older file's terms with the model none load as Isotropic, and its one-microstrain
+   model loads as the same Isotropic terms (crysta ADR-0144). A shape shows its lengths and the orientation angles its
+   class has, and a new shape starts from unequal lengths (50, 80 and 120 nm), so each length the class keeps shows
+   its own effect. There is no crystallite picture. The reflection table's size and strain columns are a view option
+   on the page's Settings tab (ADR-0031 §2), Reflection columns, kept in the `Experiment` settings group.
 
 ## Consequences
 

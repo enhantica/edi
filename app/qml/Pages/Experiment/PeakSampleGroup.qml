@@ -1,0 +1,89 @@
+// SPDX-License-Identifier: BSD-3-Clause
+pragma ComponentBehavior: Bound
+
+import QtQuick
+
+import EasyApplication.Gui.Style as EaStyle
+
+import EasyApplication.Gui.Elements as EaElements
+
+import edi.app
+
+// `sample_broadening`, the Peak profile · Sample group (crysta ADR-0144): the phase, when several are linked, then its
+// size and strain models, the crystallite shape when the size model is one, the fields its models read (the isotropic
+// terms of an Isotropic model, a shape's lengths and the angles its class has), then the models' coefficients by basis
+// label. The same selector rows and field grid as the Peak profile group.
+Column {
+    id: group
+
+    property ExperimentViewModel experiment: null
+
+    spacing: AppSizes.groupContentSpacing
+    // The Peak profile group's grid, so the two groups' columns line up.
+    readonly property int gridColumns: AppSizes.fieldColumns(5, 5, EaStyle.Sizes.sideBarContentWidth, AppSizes.inputSpacing, "deg\u00b2")
+
+    // A selector shares its row with every child of it, shown or not, so each row holds only those shown together.
+    EaElements.GroupRow {
+        spacing: AppSizes.inputSpacing
+        visible: group.experiment !== null && group.experiment.broadeningPhaseOptions.count > 1
+        SelectorField {
+            objectName: "sample_broadening.structure_id"
+            uid: "sample_broadening.structure_id"
+            options: group.experiment ? group.experiment.broadeningPhaseOptions : null
+            token: group.experiment ? group.experiment.broadeningPhase : ""
+            onSelected: token => group.experiment.broadeningPhase = token
+        }
+    }
+    EaElements.GroupRow {
+        spacing: AppSizes.inputSpacing
+        visible: group.experiment !== null && group.experiment.broadeningPhase !== ""
+        SelectorField {
+            objectName: "sample_broadening.size_model"
+            uid: "sample_broadening.size_model"
+            options: group.experiment ? group.experiment.sizeModelOptions : null
+            token: group.experiment ? group.experiment.sizeModel : ""
+            onSelected: token => group.experiment.sizeModel = token
+        }
+        SelectorField {
+            objectName: "sample_broadening.strain_model"
+            uid: "sample_broadening.strain_model"
+            options: group.experiment ? group.experiment.strainModelOptions : null
+            token: group.experiment ? group.experiment.strainModel : ""
+            onSelected: token => group.experiment.strainModel = token
+        }
+    }
+    EaElements.GroupRow {
+        spacing: AppSizes.inputSpacing
+        visible: group.experiment !== null && group.experiment.sizeModel === "shape"
+        SelectorField {
+            objectName: "sample_broadening.shape"
+            uid: "sample_broadening.shape"
+            options: group.experiment ? group.experiment.crystalliteShapeOptions : null
+            token: group.experiment ? group.experiment.crystalliteShape : ""
+            onSelected: token => group.experiment.crystalliteShape = token
+        }
+    }
+
+    ParameterGrid {
+        visible: fieldCount > 0
+        fields: group.experiment ? group.experiment.broadeningFields : null
+        prefix: "sample_broadening"
+        sharedColumns: group.gridColumns
+    }
+
+    ParameterGrid {
+        visible: fieldCount > 0
+        fields: group.experiment ? group.experiment.sizeCoefficients : null
+        prefix: "size_coefficient"
+        namesAsLabels: true
+        sharedColumns: group.gridColumns
+    }
+
+    ParameterGrid {
+        visible: fieldCount > 0
+        fields: group.experiment ? group.experiment.strainCoefficients : null
+        prefix: "strain_coefficient"
+        namesAsLabels: true
+        sharedColumns: group.gridColumns
+    }
+}
