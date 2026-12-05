@@ -1,0 +1,181 @@
+id: '6.8'
+section: 6
+title: Fit a scan linked from the data collection
+summary: Open a project whose scan stays in the data collection, download it once and fit it
+level: Advanced
+purpose:
+- refinement
+tags:
+  fittingMode:
+  - sequential
+  sampleForm:
+  - powder
+  probe:
+  - neutron
+  beamMode:
+  - constant wavelength
+minutes: 10
+prerequisites:
+- '6.5'
+before: Run a sequential fit (6.5).
+interfaces:
+- app
+- cli
+interfaces_note: App and CLI. Use the Python package for `python -m edi` commands. The Python tutorial of the same example
+  fits it from Python.
+learn:
+- Read the link that stands for a scan the project does not hold.
+- Download the linked scan into the data cache, or let a fit download it.
+- Fit a linked scan.
+start:
+  note: The Co₂SiO₄ D20 example whose 213 scan files stay in EasyDiffraction's data collection, 12.9 MB. The project itself
+    holds a structure, one experiment without data, and the analysis.
+  cases:
+  - case: pd-neut-cwl_cosio-d20_scan-linked
+    files:
+    - analysis/analysis.edi
+    - experiments/d20.edi
+    - project.edi
+    - structures/cosio.edi
+steps:
+- id: step-01
+  action: Open the linked D20 example.
+  interfaces:
+  - app
+  - cli
+  page: project
+  app:
+  - platform:light
+  - theme:light
+  - home.start
+  - sideBar.tab.basic
+  - reveal:group.examples
+  - expand:group.examples
+  - reveal:examples.search
+  - fill:examples.search=pd-neut-cwl_cosio-d20_scan-linked
+  - reveal:examples.open.pd-neut-cwl_cosio-d20_scan-linked
+  - examples.open.pd-neut-cwl_cosio-d20_scan-linked
+  cli: '# Run the commands in bash, in a new empty folder, with the python that has edi installed (lesson 1.1).
+
+    python -m edi download-data pd-neut-cwl_cosio-d20_scan-linked -d downloads
+
+    mv downloads/*/pd-neut-cwl_cosio-d20_scan-linked cosio
+
+    # The analysis names the scan folder experiments/d20_scan, which the project does not hold.
+
+    ls cosio/experiments'
+  callouts:
+  - title: Start on the Project page
+    text: 'Before this: lesson 6.5. This lesson opens an example of its own. Click **Start** to begin on the Project page.'
+    page: home
+    target: home.start
+    check: page:project
+  - title: Search the examples
+    text: In **Examples** on the Project page, replace any text in the search with **pd-neut-cwl_cosio-d20_scan-linked**.
+    page: project
+    target: examples.search
+    check: examples-search:pd-neut-cwl_cosio-d20_scan-linked
+  - title: Open the linked D20 example
+    text: 'Click the **Co₂SiO₄ linked** row to open it: the D20 cooling scan of lesson 6.5''s kind, 213 patterns, with none
+      of the files in the project.'
+    page: project
+    target: examples.open.pd-neut-cwl_cosio-d20_scan-linked
+    check: example:pd-neut-cwl_cosio-d20_scan-linked
+  explain: The example opens at once, since it is small. Its scan is not here yet.
+- id: step-02
+  action: Read the link that stands for the scan.
+  interfaces:
+  - app
+  - cli
+  page: experiment
+  cli: grep '^_data_source' cosio/experiments/d20.edi
+  callouts:
+  - title: Open the Experiment page
+    text: Open the **Experiment** page.
+    page: project
+    target: appBar.tab.experiment
+    check: page:experiment
+  - title: Read what is missing
+    text: '**Not downloaded yet** names the collection entry that publishes the scan. The files are downloaded when a fit
+      starts, or now with **Download**.'
+    page: experiment
+    target: experiments.collectionDataPending
+    tab: basic
+  - title: Read the link
+    text: 'Open the **Text** tab of the sidebar. The experiment holds `_data_source` lines where the data would be: the
+      collection entry, the template file, the number of files (213), their total size and one SHA-256 checksum of the file
+      list.'
+    page: experiment
+    target: sideBar.tab.text
+    check: open:sideBar.tab.text
+  explain: The checksum covers every file's name and checksum, so a scan that changed in the collection is refused instead
+    of fitted.
+- id: step-03
+  action: Download the scan.
+  interfaces:
+  - app
+  note: App control only. The command line and Python download the scan when the fit starts.
+  page: experiment
+  app:
+  - sideBar.tab.basic
+  - experiments.downloadData
+  - wait-online
+  callouts:
+  - title: Back to the controls
+    text: Open the **Main** tab of the sidebar again.
+    page: experiment
+    target: sideBar.tab.basic
+    check: open:sideBar.tab.basic
+  - title: Download the scan
+    text: Click **Download**. The 213 files are downloaded and each is checked, into edi's data cache, which the app, the
+      command line and Python share.
+    page: experiment
+    target: experiments.downloadData
+    tab: basic
+    check: hidden:experiments.collectionDataPending
+  explain: Once downloaded, the scan opens from the data cache with the project, here and in a later session, without the
+    network. **Preferences** shows the cache under **Data cache**, with **Clear data cache**.
+- id: step-04
+  action: Fit the scan.
+  interfaces:
+  - app
+  - cli
+  page: analysis
+  app:
+  - appBar.tab.analysis
+  - statusBar.fit.button
+  - wait-fit
+  - close-fit-results
+  cli: 'python -m edi fit cosio
+
+    python - <<''PY''
+
+    import csv
+
+    rows = list(csv.DictReader(open(''cosio/analysis/results.csv'', encoding=''utf-8'')))
+
+    print(len(rows), ''patterns,'', sum(row[''fit_result.success''] == ''True'' for row in rows), ''converged'')
+
+    PY'
+  callouts:
+  - title: Open the Analysis page
+    text: Open the **Analysis** page. The selector above the chart lists the 213 patterns from the data cache.
+    page: experiment
+    target: appBar.tab.analysis
+    check: page:analysis
+  - title: Run the scan
+    text: Press **Fit** in the status bar.
+    page: analysis
+    target: statusBar.fit.button
+    check: fit-done
+  - title: Read the scan results
+    text: The scan results open. **Files fitted** reads 213/213 and **Failed** 0, as for the same scan held in the project.
+    page: analysis
+    target: fit.results.list
+  - title: Close the fit results
+    text: Close the results with **OK** at the bottom of the dialog.
+    page: analysis
+    target: fit.results.ok
+    check: results-closed
+  explain: The command line downloads the scan into the same data cache at its first fit, or reads it from there. The saved
+    project still holds the link, not the files.

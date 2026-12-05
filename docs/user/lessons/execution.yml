@@ -560,6 +560,17 @@
         - '^2\.344 K, Co1 3\.[12]\d ± '
         - '^51\.848 K, Co1 0\.[78]\d ± '
 
+'6.8':
+  app:
+    manual: Inspect the downloaded scan and the scan results in the App.
+  cli:
+    commands: [step-01, step-02, step-04]
+    result:
+      step-02:
+        - '^_data_source\.file_count 213$'
+      step-04:
+        - '^213 patterns, 213 converged$'
+
 '7.1':
   app:
     manual: Use a recorded provider connection and inspect the connected and disconnected states.

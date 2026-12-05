@@ -54,6 +54,7 @@ sections:
   - '6.5'
   - '6.6'
   - '6.7'
+  - '6.8'
 - id: 7
   title: AI assistant
   lessons:

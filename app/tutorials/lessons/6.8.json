@@ -1,0 +1,93 @@
+{
+  "pages": [
+    {
+      "page": "project",
+      "steps": [
+        {
+          "title": "Start on the Project page",
+          "text": "Before this: lesson 6.5. This lesson opens an example of its own. Click **Start** to begin on the Project page.",
+          "page": "home",
+          "target": "home.start",
+          "check": "page:project"
+        },
+        {
+          "title": "Search the examples",
+          "text": "In **Examples** on the Project page, replace any text in the search with **pd-neut-cwl_cosio-d20_scan-linked**.",
+          "page": "project",
+          "target": "examples.search",
+          "check": "examples-search:pd-neut-cwl_cosio-d20_scan-linked"
+        },
+        {
+          "title": "Open the linked D20 example",
+          "text": "Click the **Co₂SiO₄ linked** row to open it: the D20 cooling scan of lesson 6.5's kind, 213 patterns, with none of the files in the project.",
+          "page": "project",
+          "target": "examples.open.pd-neut-cwl_cosio-d20_scan-linked",
+          "check": "example:pd-neut-cwl_cosio-d20_scan-linked"
+        },
+        {
+          "title": "Open the Experiment page",
+          "text": "Open the **Experiment** page.",
+          "page": "project",
+          "target": "appBar.tab.experiment",
+          "check": "page:experiment"
+        },
+        {
+          "title": "Read what is missing",
+          "text": "**Not downloaded yet** names the collection entry that publishes the scan. The files are downloaded when a fit starts, or now with **Download**.",
+          "page": "experiment",
+          "target": "experiments.collectionDataPending",
+          "tab": "basic"
+        },
+        {
+          "title": "Read the link",
+          "text": "Open the **Text** tab of the sidebar. The experiment holds `_data_source` lines where the data would be: the collection entry, the template file, the number of files (213), their total size and one SHA-256 checksum of the file list.",
+          "page": "experiment",
+          "target": "sideBar.tab.text",
+          "check": "open:sideBar.tab.text"
+        },
+        {
+          "title": "Back to the controls",
+          "text": "Open the **Main** tab of the sidebar again.",
+          "page": "experiment",
+          "target": "sideBar.tab.basic",
+          "check": "open:sideBar.tab.basic"
+        },
+        {
+          "title": "Download the scan",
+          "text": "Click **Download**. The 213 files are downloaded and each is checked, into edi's data cache, which the app, the command line and Python share.",
+          "page": "experiment",
+          "target": "experiments.downloadData",
+          "tab": "basic",
+          "check": "hidden:experiments.collectionDataPending"
+        },
+        {
+          "title": "Open the Analysis page",
+          "text": "Open the **Analysis** page. The selector above the chart lists the 213 patterns from the data cache.",
+          "page": "experiment",
+          "target": "appBar.tab.analysis",
+          "check": "page:analysis"
+        },
+        {
+          "title": "Run the scan",
+          "text": "Press **Fit** in the status bar.",
+          "page": "analysis",
+          "target": "statusBar.fit.button",
+          "check": "fit-done"
+        },
+        {
+          "title": "Read the scan results",
+          "text": "The scan results open. **Files fitted** reads 213/213 and **Failed** 0, as for the same scan held in the project.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the fit results",
+          "text": "Close the results with **OK** at the bottom of the dialog.",
+          "page": "analysis",
+          "target": "fit.results.ok",
+          "check": "results-closed"
+        }
+      ]
+    }
+  ]
+}

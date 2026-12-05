@@ -794,6 +794,27 @@
       ]
     },
     {
+      "id": "lesson-6.8",
+      "title": "6.8. Fit a scan linked from the data collection",
+      "description": "Open a project whose scan stays in the data collection, download it once and fit it",
+      "project": "temporary",
+      "start": "aside",
+      "completion": [
+        "keep",
+        "discard"
+      ],
+      "stop": "restore-user-project",
+      "tour": "lessons/6.8.json",
+      "tags": [
+        "tutorial:Lesson",
+        "purpose:refinement",
+        "fittingMode:sequential",
+        "sampleForm:powder",
+        "probe:neutron",
+        "beamMode:constant wavelength"
+      ]
+    },
+    {
       "id": "lesson-7.1",
       "title": "7.1. Connect the built-in assistant",
       "description": "Connect the built-in assistant to a provider account",
