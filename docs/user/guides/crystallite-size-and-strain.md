@@ -65,7 +65,8 @@ them, not both: freeing both leaves the fit with two values it cannot tell apart
 at high angle (or short d on time-of-flight) to be told apart from the instrument.
 
 The CLI project `docs/user/cli/pd-neut-cwl_lamn-3t2` (LaMnO₃ on 3T2) fits one Stephens coefficient with the isotropic
-strain fixed, and matches FullProf's refinement of the same model.
+strain fixed, and matches FullProf's refinement of the same model. `docs/user/cli/pd-neut-tof_lamn-pol-str` (LaMnO₃ on
+POLARIS) fits three Stephens coefficients on time-of-flight data, also against FullProf's refinement.
 
 ## Importing and exporting
 
