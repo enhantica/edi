@@ -1,0 +1,67 @@
+# Crystallite size and strain
+
+Small crystallites and microstrain both make peaks wider than the instrument alone. Size broadening does not depend on
+the order of a reflection, strain broadening grows with it, and either can depend on the direction of the reflection
+when the crystallites are not spheres or the strain is not the same along every axis. edi keeps these terms per phase:
+each structure linked to an experiment has its own size and strain, so two phases in one pattern can broaden
+differently.
+
+## Isotropic terms
+
+Every linked phase has four isotropic terms: a Gaussian and a Lorentzian size, and a Gaussian and a Lorentzian strain.
+They are the same on constant-wavelength and time-of-flight data and start at zero, so a new project fits them from
+zero like any other width. Older projects that kept these terms with the peak profile still open: each old value is
+copied to every linked phase, and the copies stay shared until you split them.
+
+On constant wavelength, a Gaussian term needs a profile with a Gaussian part, and a Lorentzian term one with a
+Lorentzian part. A non-zero or free term the chosen profile cannot carry is refused with the reason.
+
+## Anisotropic size
+
+Choose one size model per phase:
+
+| Size model | What it describes |
+| --- | --- |
+| none | the isotropic terms only |
+| crystallite shape | an ellipsoid, a cylinder or a prism, given by its lengths and angles |
+| spherical harmonics | FullProf's size models 15 to 22, one coefficient per harmonic the phase's symmetry keeps |
+| quadratic form | a quadratic form in h, k, l (FullProf `Str=2`) |
+| ellipsoidal | GSAS-II's isotropic, uniaxial or general size |
+| platelet or needle | FullProf's size models 1 and -1, broadening along or across one axis |
+
+Only the coefficients the phase's Laue class allows are listed, each by its usual label (K41, S400 and so on), so a
+model cannot break the symmetry of the pattern.
+
+## Anisotropic strain
+
+| Strain model | What it describes |
+| --- | --- |
+| none | the isotropic terms only |
+| isotropic | one microstrain |
+| Stephens | Stephens' quartic form, one coefficient per term the Laue class keeps |
+
+Each model has a mixing parameter that sets how much of its width is Lorentzian.
+
+## In the app
+
+On the Experiment page the size and strain selectors are in the **Peak profile** group, under the profile's own
+fields. With several linked phases a phase selector picks the one shown. The crystallite shape selector appears when
+the size model is a shape. Below them are the phase's fields: the shape's lengths and angles where they apply, the four
+isotropic terms, then the size and strain coefficients by label. Undo brings back the previous model and its values.
+
+## Fitting
+
+The isotropic and anisotropic size terms describe the same broadening, and so do the two strain terms. Fit one of
+them, not both: freeing both leaves the fit with two values it cannot tell apart. Size also needs well-resolved peaks
+at high angle (or short d on time-of-flight) to be told apart from the instrument.
+
+## Importing and exporting
+
+| Program | Read | Written |
+| --- | --- | --- |
+| FullProf | per-phase isotropic terms, size models 1, -1 and 15 to 22, constant-wavelength Stephens strain | the same, except Stephens strain |
+| GSAS-II | isotropic, uniaxial and ellipsoidal size; isotropic and generalized microstrain | — |
+
+A source coefficient that the phase's symmetry does not allow, or one edi cannot yet read (FullProf's quadratic size,
+time-of-flight Stephens strain and GSAS-II uniaxial microstrain), is refused with the item named, so nothing is
+imported in a different meaning.

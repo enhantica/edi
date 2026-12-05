@@ -246,6 +246,7 @@ nav:
           - user/guides/the-text-tab.md
           - "Fit quality": user/guides/fit-quality.md
           - user/guides/which-values-a-fit-can-free.md
+          - "Crystallite size and strain": user/guides/crystallite-size-and-strain.md
           - "Rietveld, Le Bail, Pawley": user/guides/rietveld-le-bail-and-pawley.md
           - "Assistant desktop":
               - Overview: user/guides/the-assistant.md
