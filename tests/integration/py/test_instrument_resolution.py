@@ -66,23 +66,62 @@ def test_instprm_export_preserves_gsas_instrument_values(tmp_path, oracle):
 
     exported = tmp_path / 'instrument.instprm'
     experiment.save_instrument_file(exported)
-    actual = _instrument_values(exported)
-    assert actual.get('Type', '').strip() == instrument['Type'], (
-        'The exported instrument must keep the original measurement mode.'
-    )
-    for key in TOF_KEYS if tof else CW_KEYS:
-        assert key in actual, f'The export must preserve representable GSAS-II field {key}.'
-        assert float(actual[key]) == pytest.approx(instrument[key], rel=2e-6, abs=1e-8), (
-            f'Selected bank {oracle["bank"]} must round-trip GSAS-II field {key} '
-            'in its file units.'
-        )
-
     reopened = _experiment('reopened', tof=tof)
     reopened.load_instrument_file(exported)
-    field = 'calib_d_to_tof_linear' if tof else 'setup_wavelength'
-    assert getattr(reopened.instrument, field).value == pytest.approx(
-        instrument['difC' if tof else 'Lam'], rel=2e-6
-    ), 'Opening the export must restore the selected bank calibration.'
+    reexported = tmp_path / 'reopened.instprm'
+    reopened.save_instrument_file(reexported)
+
+    for path in (exported, reexported):
+        actual = _instrument_values(path)
+        assert actual.get('Type', '').strip() == instrument['Type'], (
+            'Each export must preserve the GSAS-II measurement mode through the reader.'
+        )
+        for key in TOF_KEYS if tof else CW_KEYS:
+            assert key in actual, f'The export must preserve representable GSAS-II field {key}.'
+            assert float(actual[key]) == pytest.approx(instrument[key], rel=2e-6, abs=1e-8), (
+                f'Selected bank {oracle["bank"]} must round-trip GSAS-II field {key} '
+                'in its file units.'
+            )
+
+
+def test_irf_export_preserves_fullprof_cw_calibration_through_the_reader(tmp_path):
+    # FullProf Suite IRF_Files/LLB/3t2-si3n4.irf supplies the Res=1 control.
+    # X and Z here are authored nonzero so dropping or interchanging a Lorentzian term is visible.
+    source = tmp_path / '3t2-control.irf'
+    source.write_text(
+        """TITLE Authored Res=1 control based on FullProf 3t2-si3n4
+! To be used with IRESO=1 in FullProf.2k
+JOBT CW Neutrons
+WAVE 1.225300 1.225300 0.0
+PROF 7 0.0 0.0 0.0
+CTHM 0.0
+THRG 2.0 0.05 125.00
+UVWXYZ 0.275264 -0.393932 0.216173 0.00317 0.01240 0.00419
+""",
+        encoding='utf-8',
+    )
+    expected = {
+        'broad_gauss_u': 0.275264,
+        'broad_gauss_v': -0.393932,
+        'broad_gauss_w': 0.216173,
+        'broad_lorentz_x': 0.00317,
+        'broad_lorentz_y': 0.01240,
+        'broad_lorentz_z': 0.00419,
+    }
+    bank = _experiment('standard', tof=False)
+    bank.load_instrument_file(source)
+    exported = tmp_path / 'calibrated.irf'
+    bank.save_instrument_file(exported)
+    reopened = _experiment('reopened', tof=False)
+    reopened.load_instrument_file(exported)
+    for experiment in (bank, reopened):
+        assert experiment.instrument.setup_wavelength.value == pytest.approx(1.2253, rel=1e-7), (
+            'FullProf Res=1 must preserve the independent neutron wavelength in angstroms.'
+        )
+        for field, value in expected.items():
+            assert getattr(experiment.peak, field).value == pytest.approx(value, rel=1e-6), (
+                f'The FullProf reader must recover the independent {field} on both reads.'
+            )
 
 
 def test_native_reopen_keeps_the_loaded_instrument_locked_until_unlock(tmp_path):

@@ -10,10 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-05T16:34:47Z
+# measured_utc = 2026-12-05T17:00:02Z
 #
-# Recorded from: banked runtime rows with five red-first instrument workflow nodes declared unmeasured
-# Collected tests: 276087; with a reported duration: 94804
+# Recorded from: E04-T77 seq 6 isolated red-first plus existing durations
+# Collected tests: 276088; with a reported duration: 94804
 # Module-scoped fixture costs recorded: 243
 #
 # Breaches are decided PER TIER against the table
@@ -29,12 +29,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 276066
+# inventory_python = 276067
 # inventory_cpp = 21
 # inventory_measured = 196986
-# inventory_unmeasured = 79101
+# inventory_unmeasured = 79102
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 94158
+# inventory_pr_python = 94159
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -189103,6 +189103,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_resolution.py
 UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_resolution.py::test_instrument_plus_sample_matches_gsas_forward_profile[cw]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_resolution.py::test_instrument_plus_sample_matches_gsas_forward_profile[tof-bank-1]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_resolution.py::test_instrument_plus_sample_matches_gsas_forward_profile[tof-bank-2]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_resolution.py::test_irf_export_preserves_fullprof_cw_calibration_through_the_reader
 UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_resolution.py::test_native_instrument_round_trip_keeps_independent_cw_laws
 UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_resolution.py::test_native_instrument_round_trip_keeps_the_tof_crossover_law
 UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_resolution.py::test_native_instrument_round_trip_preserves_every_table_knot[cw-table]
