@@ -86,7 +86,7 @@ bool has_hdf5_extension(std::string_view path) {
 Axis axis_of_units(const std::string& units) {
     const std::string unit = lower(units);
     if (unit == "deg" || unit == "degree" || unit == "degrees") return Axis::TwoTheta;
-    if (unit == "us" || unit == "microsecond" || unit == "microseconds" || unit == "µs")
+    if (unit == "us" || unit == "microsecond" || unit == "microseconds")
         return Axis::TimeOfFlight;
     if (unit == "angstrom" || unit == "a" || unit == "å") return Axis::DSpacing;
     if (unit == "1/angstrom" || unit == "angstrom^-1" || unit == "1/a" || unit == "å^-1")
