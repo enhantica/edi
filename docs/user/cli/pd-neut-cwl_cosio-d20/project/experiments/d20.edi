@@ -16,7 +16,7 @@ _peak.broad_gauss_u 0.2()
 _peak.broad_gauss_v -0.5()
 _peak.broad_gauss_w 0.4()
 _peak.broad_lorentz_x 0
-_peak.broad_lorentz_y 0.01()
+_peak.broad_lorentz_y 0
 _peak.cutoff_fwhm 8
 
 _instrument.setup_wavelength 1.87
@@ -26,6 +26,12 @@ loop_
 _linked_structure.structure_id
 _linked_structure.scale
 cosio 1()
+
+loop_
+_sample_broadening.structure_id
+_sample_broadening.size_model
+_sample_broadening.broad_lorentz_size
+cosio isotropic 0.01()
 
 _background.type line-segment
 

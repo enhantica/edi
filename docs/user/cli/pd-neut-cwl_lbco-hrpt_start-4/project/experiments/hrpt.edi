@@ -15,7 +15,7 @@ _peak.broad_gauss_u 0.081547()
 _peak.broad_gauss_v -0.115345()
 _peak.broad_gauss_w 0.121125()
 _peak.broad_lorentz_x 0.
-_peak.broad_lorentz_y 0.001()
+_peak.broad_lorentz_y 0
 _peak.cutoff_fwhm 30.
 _peak.type cwl-tch-pseudo-voigt
 
@@ -33,6 +33,12 @@ loop_
 _linked_structure.structure_id
 _linked_structure.scale
 lbco 5.0()
+
+loop_
+_sample_broadening.structure_id
+_sample_broadening.size_model
+_sample_broadening.broad_lorentz_size
+lbco isotropic 0.001()
 
 _background.type line-segment
 

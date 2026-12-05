@@ -15,7 +15,7 @@ _peak.broad_gauss_u 0.23091065335098124(0.00783695876908294987)
 _peak.broad_gauss_v -0.5140245672916492(0.0168765310559782812)
 _peak.broad_gauss_w 0.37261626098763034(0.0105275767476970521)
 _peak.broad_lorentz_x 0
-_peak.broad_lorentz_y 0.012941642271138643(0.0051587065099400484)
+_peak.broad_lorentz_y 0
 _peak.cutoff_fwhm 8
 _peak.type cwl-tch-pseudo-voigt
 
@@ -35,6 +35,12 @@ loop_
 _linked_structure.structure_id
 _linked_structure.scale
 cosio 1.284514263203893(0.0128679845243646687)
+
+loop_
+_sample_broadening.structure_id
+_sample_broadening.size_model
+_sample_broadening.broad_lorentz_size
+cosio isotropic 0.012941642271138643(0.0051587065099400484)
 
 _background.type line-segment
 
