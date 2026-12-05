@@ -21,7 +21,15 @@
    "started": "2026-12-05T14:17:57Z"
   }
  ],
- "blocked": true,
+ "blocked": false,
+ "cleared": [
+  {
+   "reason": "ISODISTORT's 'puts the k point at R not E. Try again.' page refused one input; it was not a block from the service",
+   "record": "relay decision-records 2026-12-05 'clear the false block flag and resume the capture day' (63fc4825e)",
+   "utc": "2026-12-05T14:46:03Z",
+   "was": "blocked"
+  }
+ ],
  "day": "2026-12-05",
  "transactions": [
   {
