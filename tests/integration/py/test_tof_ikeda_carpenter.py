@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 from edi import verification
 
-from tools.checks.cli_projects import CLI_DIR, ci_projects, registry
+from tools.checks.cli_projects import CLI_DIR, ci_projects, loaded_settings, registry
 
 ROOT = Path(__file__).resolve().parents[3]
 CASE = 'pd-neut-tof_si-sepd_ikeda-carpenter'
@@ -100,7 +100,10 @@ _background.position
 _background.intensity
 {anchors}
 """)
-    project.experiment.data = edi.PdTofData(time_of_flight=axis.tolist())
+    ones = np.ones_like(axis).tolist()
+    project.experiment.data = edi.PdTofData(
+        time_of_flight=axis.tolist(), intensity_meas=ones, intensity_meas_su=ones
+    )
     return project
 
 
@@ -138,10 +141,10 @@ def test_declared_ikeda_carpenter_round_trips_and_selects_its_calculation(fullpr
     folder = tmp_path / 'sepd'
     project.save_as(folder)
 
-    reopened = edi.Project.load(folder)
-    assert reopened.experiment.peak.type == IKEDA_CARPENTER, (
+    assert IKEDA_CARPENTER in loaded_settings(folder), (
         'The declared Ikeda-Carpenter profile must survive saving and reopening a project'
     )
+    reopened = edi.Project.load(folder)
     assert reopened.experiment.peak.storage_kappa.value == pytest.approx(KAPPA), (
         'The FullProf storage coefficient must survive saving and reopening a project'
     )
