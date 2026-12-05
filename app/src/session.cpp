@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "session.hpp"
+#include "online_fetch.hpp"
 #include "load_attempt.hpp"
 #include "label_case.hpp"
 #include "label_registry.hpp"
@@ -2969,9 +2970,15 @@ bool Session::replaceProject(ProjectViewModel* project, const QStringList& warni
     warnings_->setMessages(warnings, warningSources);
     if(!current() || project_!=target)return false;
     if (project_ != nullptr) {
-        // Collection-linked data is fetched through the collections the app reads (edi ADR-0069).
-        project_->setCollectionFetcher([examples = QPointer<CollectionExamples>(collection_examples_)](
+        // Collection-linked data is fetched through the collections the app reads (edi ADR-0069); data linked to a web
+        // address from that address (ADR-0130). The project checks the bytes against the link's digest.
+        project_->setCollectionFetcher([this, examples = QPointer<CollectionExamples>(collection_examples_)](
                                            const QString& id, const std::function<void(const QByteArray&, const QString&)>& done) {
+            if (id.startsWith(QLatin1String("https://")) || id.startsWith(QLatin1String("http://"))) {
+                edi_app::fetch_url(this, link_network_, QUrl(id),
+                                   [done](const QByteArray& bytes, const QString& error, bool) { done(bytes, error); });
+                return;
+            }
             if (examples.isNull()) {
                 done({}, tr("The data collections are not available"));
                 return;

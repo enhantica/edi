@@ -942,9 +942,8 @@ SideBarGroup {
             // A scan's files are read from its folder, so a collection's files are copied for one (edi ADR-0069).
             // Separate experiments may keep their files linked, a powder pattern and a single crystal's reflections
             // alike; a file of several datasets is refused for linking when it is loaded.
-            // Files from a web address are copied until their links are saved (ADR-0130).
-            readonly property bool fromAddress: datasetsChoice.origins.some(origin => origin.url !== "")
-            readonly property bool mustCopy: fromAddress || ((datasetsChoice.asScan || datasetsChoice.asSeries) && datasetsChoice.origins.length > 0)
+            // Files from a web address link their address, digest and size like a collection's files (ADR-0130).
+            readonly property bool mustCopy: (datasetsChoice.asScan || datasetsChoice.asSeries) && datasetsChoice.origins.length > 0
             title: qsTr("Load %1 datasets as").arg(files.length)
             standardButtons: Dialog.Ok | Dialog.Cancel
             contentWidth: AppSizes.messagesDialogContentWidth

@@ -20,6 +20,7 @@ struct CollectionOrigin {
     QString id;
     QString digest;
     QString url;
+    bool operator==(const CollectionOrigin&) const = default;
 };
 
 }  // namespace edi_app

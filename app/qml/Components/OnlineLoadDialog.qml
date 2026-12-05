@@ -257,10 +257,10 @@ AppDialog {
                 dialog.deliveryMessage = qsTr("The experiment the data was for is no longer in the project; nothing was loaded");
                 return;
             } else if (!newTarget)
-                done = dialog.project.loadDataInto(target, file);
+                done = dialog.project.loadDataInto(target, file, entry.origin);
             else {
                 const type = dialog.typeTokens(entry);
-                done = dialog.project.loadDataIntoNewExperiment(file, type.sampleForm, type.beamMode, type.radiationProbe);
+                done = dialog.project.loadDataIntoNewExperiment(file, type.sampleForm, type.beamMode, type.radiationProbe, entry.origin);
             }
             if (done) {
                 // A started data load ends later; a structure or an experiment file is loaded now.

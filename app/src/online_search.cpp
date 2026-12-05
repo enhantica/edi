@@ -619,7 +619,14 @@ void OnlineSearch::load(int row, QObject* project, QObject* target) {
     const QPointer<QObject> requestProject(project), requestTarget(target);
     const bool newTarget = target == nullptr;
     const QStringList bases = locations();
-    const OnlineEntry fields = entry_value(*entry);
+    OnlineEntry fields = entry_value(*entry);
+    // A measured-data file keeps its collection entry and digest, or its web address (ADR-0130).
+    if (entry->kind == "data") {
+        const edi::online::File& f = entry->files.front();
+        fields.origin = source_id_ == web_source()
+                            ? CollectionOrigin{{}, QString::fromStdString(f.sha256), QString::fromStdString(f.path)}
+                            : CollectionOrigin{QString::fromStdString(entry->id), QString::fromStdString(f.sha256), {}};
+    }
     const QString kind = QString::fromStdString(entry->kind);
     const int generation = generation_;
     // The files to download, the experiment's linked structures first (their entries are in the same index), then
