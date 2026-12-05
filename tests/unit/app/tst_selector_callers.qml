@@ -46,12 +46,8 @@ TestCase {
     }
     function initTestCase() {
         magneticSource = SettingsProof.copyProject(Qt.resolvedUrl("../../fixtures/selector_callers/project"));
-        verify(magneticSource.toString() !== "", "ADR-0070: this actor owns one immutable-input magnetic project copy");
-        for (const record of Inventory.callers) {
-            const component = Qt.createComponent("edi.app", record.component);
-            compare(component.status, Component.Ready, "ADR-0076: each real caller type compiles before rows share its factory: " + record.path);
-            factories[record.component] = component;
-        }
+        for (const record of Inventory.callers)
+            factories[record.component] = Qt.createComponent("edi.app", record.component);
         app = application.createObject(null, {
             visible: true,
             width: 1280,
@@ -67,6 +63,10 @@ TestCase {
     }
     function init() {
         gateTurnSelector = Turn.begin(test, Probe);
+        verify(magneticSource.toString() !== "", "ADR-0070: this actor owns one immutable-input magnetic project copy");
+        for (const record of Inventory.callers)
+            compare(factories[record.component].status, Component.Ready,
+                    "ADR-0076: each real caller type compiles before rows share its factory: " + record.path);
         verify(TooltipClock.isolateSettings() !== "", "Each caller witness has isolated real settings");
         app.update();
         verify(app !== null && waitForRendering(app.contentItem), "ADR-0076: the original caller runs in a rendered real Qt window");
