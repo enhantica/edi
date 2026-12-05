@@ -8,6 +8,7 @@ import re
 import subprocess
 import sys
 import tempfile
+from functools import lru_cache
 from pathlib import Path
 
 import yaml
@@ -320,6 +321,24 @@ def workflow_env(job, step, base, resolve):
     return env
 
 
+@lru_cache(maxsize=32)
+def sdk_platform_plan(script, environment):
+    """Reuse a planner replay only when its script and inputs match."""
+    with tempfile.TemporaryDirectory() as directory:
+        output = Path(directory) / 'outputs'
+        subprocess.run(
+            [sys.executable, '-c', script],
+            cwd=directory,
+            env={**dict(environment), 'GITHUB_OUTPUT': str(output)},
+            check=True,
+            capture_output=True,
+            timeout=5,
+        )
+        key, _, content = output.read_text().strip().partition('=')
+    assert key == 'build', 'The SDK planner publishes the matrix consumed by the build'
+    return content
+
+
 def resolve_runner_matrix(job, producer, *, resolver=None, event='push', bindings=None):
     """Resolve runner rows from the bounded workflow inputs and checked planner."""
     matrix = job.get('strategy', {}).get('matrix', {})
@@ -352,23 +371,9 @@ def resolve_runner_matrix(job, producer, *, resolver=None, event='push', binding
             for key, expression in inputs.items()
             if (item := values.get(unwrap_expression(expression))) is not None
         }
-        with tempfile.TemporaryDirectory() as directory:
-            output = Path(directory) / 'outputs'
-            subprocess.run(
-                [sys.executable, '-c', script[1]],
-                cwd=directory,
-                env={
-                    **os.environ,
-                    **env,
-                    'GITHUB_OUTPUT': str(output),
-                },
-                check=True,
-                capture_output=True,
-                timeout=5,
-            )
-            key, _, content = output.read_text().strip().partition('=')
-        assert key == 'build', 'The SDK planner publishes the matrix consumed by the build'
-        rows = json.loads(content)
+        if os.name == 'nt':
+            env['SYSTEMROOT'] = os.environ['SYSTEMROOT']
+        rows = json.loads(sdk_platform_plan(script[1], tuple(env.items())))
         return {**job, 'strategy': {**job['strategy'], 'matrix': {**matrix, 'include': rows}}}
     shard_matrix = re.fullmatch(
         r'fromJSON\(needs\.plan\.outputs\.(python_full|macos_full)\)', unwrap_expression(include)
