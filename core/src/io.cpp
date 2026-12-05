@@ -2029,11 +2029,16 @@ void read_instrument_resolution(const Block& block, ExperimentBase& experiment, 
         fail_schema(where, "tof-item-on-cw", "_instrument.calib_d_to_tof_law belongs to a time-of-flight experiment");
     }
     read_token(block, "peak.resolution_kind", "_peak.resolution_kind", experiment.peak.resolution_kind, where);
-    if (const Loop* table = block.loop_with("_peak_table.id"); table != nullptr) {
+    // The ids are ordinal by default and then not written, so the loop is found by any of its columns.
+    const Loop* table = nullptr;
+    for (const char* column : {"_peak_table.id", "_peak_table.two_theta", "_peak_table.d_spacing"}) {
+        if (table == nullptr) table = block.loop_with(column);
+    }
+    if (table != nullptr) {
         std::vector<std::shared_ptr<PeakTableRow>> rows;
         for (const auto& cells : table->rows) {
             auto row = std::make_shared<PeakTableRow>();
-            row->id = loop_cell(*table, cells, "_peak_table.id", where);
+            if (table->column("_peak_table.id") >= 0) row->id = loop_cell(*table, cells, "_peak_table.id", where);
             const auto cell = [&](detail::Written<double>& into, const char* tag) {
                 if (table->column(tag) >= 0) into = to_double(loop_cell(*table, cells, tag, where), where);
             };
@@ -2052,7 +2057,8 @@ void read_instrument_resolution(const Block& block, ExperimentBase& experiment, 
         } catch (const std::invalid_argument& error) {
             fail_domain(where, "duplicate-id", error.what());
         }
-    } else if (block_has_tag(block, "_peak_table.id")) {
+    } else if (block_has_tag(block, "_peak_table.id") || block_has_tag(block, "_peak_table.two_theta") ||
+               block_has_tag(block, "_peak_table.d_spacing")) {
         fail_schema(where, "table-not-a-loop", "_peak_table is a loop of knots");
     }
     if (const std::string* name = block.find("_instrument_file.name")) experiment.instrument_file_name = *name;
