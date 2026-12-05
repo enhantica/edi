@@ -112,7 +112,8 @@ Column {
                 elide: Text.ElideRight
                 horizontalAlignment: Text.AlignHCenter
                 marksCurrentRow: true
-                text: row.irrepRow ? "" : row.modeIndex + 1
+                // Numbered in the order shown, as the magnetic modes are.
+                text: row.irrepRow ? "" : row.index + 1
             }
             EaComponents.ListViewLabel {
                 elide: Text.ElideRight
