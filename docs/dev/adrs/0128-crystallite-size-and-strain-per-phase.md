@@ -54,14 +54,17 @@ terms, and its FullProf and GSAS-II imports folded anisotropic models away or re
    its own effect. There is no crystallite picture. The reflection table's size and strain columns are a view option
    on the page's Settings tab (ADR-0031 §2), Reflection columns, kept in the `Experiment` settings group.
 7. **TCH X and Y.** A constant-wavelength TCH profile's Lorentzian width X tan θ + Y / cos θ adds to each phase's
-   Lorentzian strain and size terms, which have the same angle dependence, so X and Y are those terms. Reading a
-   file, an import or a Python spec moves a non-zero or free X into every linked phase's Lorentzian strain and Y into
-   its Lorentzian size, with the free flag, and leaves X and Y at 0 and fixed, hidden in the instrument's group. The
-   old parameter names read as the first phase's copy, and with several phases the copies are one shared group, as
-   in item 5, so the pattern and the fit do not change. A kind stays on the instrument when a phase already sets that
-   term or has an anisotropic model of that kind, where the move would not be exact. The FullProf export writes a
-   phase's Lorentzian strain as its X; the CrysPy export, whose X and Y belong to the experiment, writes the one
-   value all phases hold.
+   Lorentzian strain and size terms, which have the same angle dependence. X, Y and Z stay instrument terms in Peak
+   profile · Instrument, filled from an instrument file and fittable on a standard. An older project's X and Y were
+   fitted to the sample, so reading an older file (one with no `_sample_broadening` loop) or a Python spec adds a
+   non-zero or free X to every linked phase's Lorentzian strain and Y to its Lorentzian size, with the free flag,
+   and leaves X and Y at 0 and fixed. The old parameter names read as the first phase's copy, and with several phases
+   the copies are one shared group, as in item 5, so the pattern and the fit do not change. A kind stays on the
+   instrument when a phase's model of that kind has no isotropic term. A current file writes the loop whenever X or
+   Y is set, so its instrument X and Y reopen as they were. Imports keep the source's instrument X and Y; a FullProf
+   pcr's own X and Y, refined on the sample, are read as each phase's terms. The FullProf export writes a phase's
+   Lorentzian strain into its X; the CrysPy export, whose X and Y belong to the experiment, writes the one value all
+   phases hold.
 
 ## Consequences
 

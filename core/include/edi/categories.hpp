@@ -302,7 +302,9 @@ inline std::vector<Category> experiment_categories(ExperimentBase& experiment, b
             };
             const std::string& size_model = row->size_model.value();
             const std::string& strain_model = row->strain_model.value();
-            const bool size_iso = isotropic(size_model, set(row->broad_gauss_size) || set(row->broad_lorentz_size));
+            // FullProf's platelet/needle model reads the isotropic size beside its own term (Y + LorSiz f).
+            const bool size_iso = isotropic(size_model, set(row->broad_gauss_size) || set(row->broad_lorentz_size)) ||
+                                  size_model == "axial";
             const bool strain_iso =
                 isotropic(strain_model, set(row->broad_gauss_strain) || set(row->broad_lorentz_strain));
             const bool shape = size_model == "shape";

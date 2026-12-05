@@ -1533,6 +1533,7 @@ std::vector<std::pair<std::string, std::string>> moved_tch_terms(const Block& bl
         {"broad_lorentz_x", &experiment.peak.broad_lorentz_x, "broad_lorentz_strain"},
         {"broad_lorentz_y", &experiment.peak.broad_lorentz_y, "broad_lorentz_size"},
     }};
+    if (block.loop_with("_sample_broadening.structure_id") != nullptr) return out;  // a current file: nothing moved
     for (const auto& [old_name, now, new_name] : kinds) {
         const std::string* token = block.find(std::string("_peak.") + old_name);
         if (token == nullptr || !*now || (*now)->value.get() != 0. || (*now)->free.get()) continue;
@@ -3252,7 +3253,12 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
         };
         read_coefficients(experiment.size_coefficients, "_size_coefficient");
         read_coefficients(experiment.strain_coefficients, "_strain_coefficient");
-        move_tch_lorentz(experiment);
+        // An older file (no _sample_broadening loop: the category is newer) had its TCH X and Y fitted to the sample,
+        // so they become the phases' isotropic Lorentzian terms. A current file's X and Y are instrument terms (its
+        // writer adds the loop beside them), and stay.
+        if (block.loop_with("_sample_broadening.structure_id") == nullptr) {
+            move_tch_lorentz(experiment, nullptr, [](const std::string&) {});
+        }
         try {
             settle_isotropic_models(experiment);
         } catch (const std::invalid_argument& error) {

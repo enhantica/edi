@@ -8806,7 +8806,8 @@ std::array<int, 2> crystallite_shape_fields(const Structure& structure, const st
 }
 
 void set_sample_broadening_token(SampleBroadening& row, const std::string& item, const std::string& token) {
-    if ((item == "size_model" || item == "strain_model") && token != "isotropic") {
+    if ((item == "size_model" || item == "strain_model") && token != "isotropic" &&
+        !(item == "size_model" && token == "axial")) {
         const bool size = item == "size_model";
         const std::array<const Parameter*, 2> terms =
             size ? std::array<const Parameter*, 2>{&row.broad_gauss_size, &row.broad_lorentz_size}
@@ -8867,7 +8868,11 @@ void settle_isotropic_models(ExperimentBase& experiment) {
         const auto settle = [&](const std::string& kind, auto& model, const Parameter& gauss, const Parameter& lorentz,
                                 const char* gauss_name, const char* lorentz_name) {
             const auto set = [](const Parameter& term) { return term.value.get() != 0. || term.free.get(); };
-            if (!(set(gauss) || set(lorentz)) || model.value() == "isotropic") return;
+            // FullProf's platelet/needle model reads the isotropic size as its own isotropic part (Y + LorSiz f).
+            if (!(set(gauss) || set(lorentz)) || model.value() == "isotropic" ||
+                (kind == "size" && model.value() == "axial")) {
+                return;
+            }
             if (model.value() == "none") {
                 model = std::string("isotropic");
                 return;
@@ -8884,7 +8889,8 @@ void settle_isotropic_models(ExperimentBase& experiment) {
     }
 }
 
-std::vector<std::pair<std::string, std::string>> move_tch_lorentz(ExperimentBase& experiment) {
+std::vector<std::pair<std::string, std::string>> move_tch_lorentz(ExperimentBase& experiment, Project* project,
+                                                                 const std::function<void(const std::string&)>& on_kept) {
     std::vector<std::pair<std::string, std::string>> moved;
     if (experiment.effective_beam_mode() != BeamModeEnum::CONSTANT_WAVELENGTH || experiment.linked_structures.empty()) {
         return moved;
@@ -8895,12 +8901,13 @@ std::vector<std::pair<std::string, std::string>> move_tch_lorentz(ExperimentBase
         detail::WrittenText SampleBroadening::*model;
         const char* old_name;
         const char* new_name;
+        const char* kind;
     };
     static const std::array<Kind, 2> kKinds{{
         {&PeakBase::broad_lorentz_x, &SampleBroadening::broad_lorentz_strain, &SampleBroadening::strain_model,
-         "broad_lorentz_x", "broad_lorentz_strain"},
+         "broad_lorentz_x", "broad_lorentz_strain", "strain"},
         {&PeakBase::broad_lorentz_y, &SampleBroadening::broad_lorentz_size, &SampleBroadening::size_model,
-         "broad_lorentz_y", "broad_lorentz_size"},
+         "broad_lorentz_y", "broad_lorentz_size", "size"},
     }};
     const auto row_of = [&experiment](const std::string& id) -> std::shared_ptr<SampleBroadening> {
         const std::string key = datablock_key(id, "structure");
@@ -8912,15 +8919,33 @@ std::vector<std::pair<std::string, std::string>> move_tch_lorentz(ExperimentBase
     for (const Kind& kind : kKinds) {
         OptionalParameter& source = experiment.peak.*kind.from;
         if (!source || (source->value.get() == 0. && !source->free.get())) continue;
-        const bool blocked = std::any_of(
-            experiment.linked_structures.begin(), experiment.linked_structures.end(), [&](const auto& link) {
-                const auto row = row_of(link->structure_id.value());
-                if (row == nullptr) return false;
-                const Parameter& term = (*row).*kind.to;
-                const std::string& model = ((*row).*kind.model).value();
-                return term.value.get() != 0. || term.free.get() || (model != "none" && model != "isotropic");
-            });
-        if (blocked) continue;
+        // X tan θ and Y / cos θ add to every phase's Lorentzian strain and size, which read the same way, so each
+        // phase's term takes their sum. A phase whose model of that kind reads no isotropic term cannot hold it, so
+        // the term stays an instrument term, named through `on_kept` (or refused without it). FullProf's platelet and
+        // needle model reads the isotropic size as its own (Y + LorSiz f), so it takes Y.
+        bool kept = false;
+        for (const auto& link : experiment.linked_structures) {
+            const auto row = row_of(link->structure_id.value());
+            if (row == nullptr) continue;
+            const std::string& model = ((*row).*kind.model).value();
+            const bool reads = model == "none" || model == "isotropic" ||
+                               (std::string(kind.kind) == "size" && model == "axial");
+            if (!reads) {
+                const std::string message =
+                    "experiment '" + experiment.name.value() + "' sets the TCH " + (kind.kind[1] == 't' ? "X" : "Y") +
+                    " (_peak." + kind.old_name + "), which is each phase's Lorentzian " + kind.kind +
+                    ", while structure '" + link->structure_id.value() + "' has the " + kind.kind + " model '" + model +
+                    "', which has no isotropic " + kind.kind + " term";
+                if (!on_kept) {
+                    throw std::invalid_argument(message + "; set it to 0, or the structure's " + kind.kind +
+                                                " model to isotropic");
+                }
+                on_kept(message + ", so it stays an instrument term (Peak profile · Instrument)");
+                kept = true;
+                break;
+            }
+        }
+        if (kept) continue;
         for (const auto& link : experiment.linked_structures) {
             auto row = row_of(link->structure_id.value());
             if (row == nullptr) {
@@ -8929,10 +8954,31 @@ std::vector<std::pair<std::string, std::string>> move_tch_lorentz(ExperimentBase
                 experiment.sample_broadening.push_back(row);
             }
             Parameter& term = (*row).*kind.to;
-            term.value = source->value.get();
-            term.uncertainty = source->uncertainty.get();
-            term.free = source->free.get();
-            (*row).*kind.model = std::string("isotropic");
+            const double held = term.value.get();
+            const std::optional<double> held_su = term.uncertainty.get();
+            const std::optional<double> su = source->uncertainty.get();
+            term.value = held + source->value.get();
+            term.uncertainty = held == 0. || !held_su ? su : su ? std::optional<double>(std::hypot(*held_su, *su)) : held_su;
+            term.free = term.free.get() || source->free.get();
+            detail::WrittenText& phase_model = (*row).*kind.model;
+            if (phase_model.value() == "none") phase_model = std::string("isotropic");
+        }
+        // One X or Y is one parameter: its copies in two or more phases fit as one shared group, named after the
+        // first phase's copy, as an older file's are (io.cpp, group_legacy_isotropic).
+        if (project != nullptr && source->free.get() && experiment.linked_structures.size() > 1) {
+            const std::string name = datablock_key(experiment.name.value(), "experiment") + ".sample_broadening." +
+                                     datablock_key(experiment.linked_structures.front()->structure_id.value(),
+                                                   "structure") +
+                                     "." + kind.new_name;
+            const bool listed = std::any_of(project->sequential_fit.shared.begin(),
+                                            project->sequential_fit.shared.end(), [&name](const auto& row) {
+                                                return row->parameter_unique_name.value() == name;
+                                            });
+            if (!listed) {
+                ParametricSharedParameter row;
+                row.parameter_unique_name = name;
+                project->sequential_fit.shared.push_back(row);
+            }
         }
         source->value = 0.;
         source->uncertainty = 0.;

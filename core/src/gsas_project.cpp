@@ -856,7 +856,6 @@ BraggPdExperiment experiment_model(const Value& histogram, const std::vector<Str
         experiment.linked_structures.push_back(link);
         phase_broadening(experiment, structure, phases[static_cast<std::size_t>(index)], entry, tof);
     }
-    move_tch_lorentz(experiment);
     set_observations(experiment, histogram);
     return experiment;
 }
@@ -964,6 +963,7 @@ Project convert(const Value& bundle) {
         auto experiment = experiment_model(histograms[i], structures, phases);
         if (histograms.size() > 1) experiment.name = "powder-" + std::to_string(i + 1);
         tie_axial_apertures(project, experiment, i + 1);
+        // GSAS-II's X and Y are instrument terms (its instrument parameters), so they stay on the instrument.
         add_loaded_experiment(project, std::move(experiment));
     }
     apply_adp_ties(project, bundle.get("adp_ties"));

@@ -15,10 +15,10 @@ any other width. Older projects still open with the same widths: terms kept with
 linked phase, terms set beside the model None read as Isotropic, and the earlier one-microstrain strain model becomes
 the same two strain terms.
 
-On constant wavelength the Thompson-Cox-Hastings X and Y were the instrument's Lorentzian X tan θ and Y / cos θ, which
-are exactly the Lorentzian strain and size terms. An older project's X and Y therefore open as each linked phase's
-Lorentzian strain and size, with their free flags, and the pattern and fit stay the same. They stay with the peak
-profile only when a phase already sets that term or has an anisotropic model of that kind.
+On constant wavelength the Thompson-Cox-Hastings X tan θ and Y / cos θ have the same shape as the Lorentzian strain
+and size terms. X and Y stay in **Peak profile · Instrument** for the instrument's own Lorentzian width, usually from an
+instrument file. In an older project they were fitted to the sample, so they open as each linked phase's Lorentzian
+strain and size, with their free flags, and X and Y become 0. The pattern and the fit stay the same.
 
 On constant wavelength, a Gaussian term needs a profile with a Gaussian part, and a Lorentzian term one with a
 Lorentzian part. A non-zero or free term the chosen profile cannot carry is refused with the reason.

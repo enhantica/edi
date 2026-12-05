@@ -462,7 +462,6 @@ BraggPdExperiment powder(const Block& block, const std::vector<Structure>& struc
         set(link.scale, scale ? number(phases->at(row, *scale), "phase scale") : Parameter(1.));
         experiment.linked_structures.push_back(link);
     }
-    move_tch_lorentz(experiment);
 
     const Loop* measured = block.loop_with("_pd_meas_2theta");
     if (measured == nullptr || measured->rows() < 2) refuse("cryspy experiment '" + block.name + "' has no measurements");
@@ -567,6 +566,7 @@ Project load_cryspy_project(const std::string& path, const WarningSink& on_warni
             refuse("cryspy project '" + path + "' needs at least one crystal and one experiment");
         }
         for (const auto& structure : structures) add_loaded_structure(project, structure);
+        // cryspy's resolution X and Y (_pd_instr_resolution_x/y) are instrument terms, so they stay on the instrument.
         for (const Block* block : experiments) add_loaded_experiment(project, powder(*block, structures, on_warning));
         project.fitting_mode = experiments.size() == 1 ? "single" : "joint";
         return project;
