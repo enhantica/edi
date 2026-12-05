@@ -5270,6 +5270,21 @@ std::vector<CrystalliteQuantity> crystallite_values(const Project& project, cons
 std::vector<std::array<double, 4>> apparent_size_uncertainties(const Project& project, const ExperimentBase& experiment,
                                                                const std::string& structure_id,
                                                                const std::vector<std::array<int, 3>>& hkl);
+/// One reflection's composed peak widths as crysta's calculation builds them (crysta::reflection_widths): `gauss` is
+/// H_G² (CW, deg²) or σ² (TOF, µs²), `lorentz` the Lorentzian FWHM, `fwhm` the profile's FWHM; `valid` false where the
+/// calculation has no width.
+struct ReflectionWidth {
+    double gauss = 0.0;
+    double lorentz = 0.0;
+    double fwhm = 0.0;
+    bool valid = false;
+};
+/// The widths of `hkl` (with their d-spacings) for the phase `structure_id` in `experiment` at the project's current
+/// values: instrument, isotropic and directional sample terms together. Empty when no enabled link names the phase.
+std::vector<ReflectionWidth> reflection_widths(const Project& project, const ExperimentBase& experiment,
+                                               const std::string& structure_id,
+                                               const std::vector<std::array<int, 3>>& hkl,
+                                               const std::vector<double>& d_spacing);
 /// A derived value and its standard uncertainty, absent when nothing determines one.
 struct DerivedQuantity {
     double value = 0.0;

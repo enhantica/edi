@@ -539,8 +539,10 @@ std::string physical_check(Project& accepted, Project& candidate) {
         if (!moved) continue;
         if (!std::isfinite(value)) return "non_finite:" + entry.path;
         if (entry.category == "cell") changed_cells.insert(entry.block_name);
-        if (entry.category == "peak" ||
-            (entry.category == "sample_broadening" && entry.name.starts_with("broad_")) ||
+        // Anything a width reads: the profile, every size and strain term (shape, coefficients, the isotropic terms)
+        // and the beam. A cell move reaches the widths through d and the direction, below.
+        if (entry.category == "peak" || entry.category == "sample_broadening" ||
+            entry.category == "size_coefficient" || entry.category == "strain_coefficient" ||
             (entry.category == "instrument" &&
             (entry.name.starts_with("calib_") || entry.name.starts_with("setup_wavelength"))))
             changed_profiles.insert(entry.block_name);
@@ -556,6 +558,14 @@ std::string physical_check(Project& accepted, Project& candidate) {
                 if (entry.name.starts_with("coefficient_")) changed_extinction.insert(entry.block_name);
             } else if (value < 0) {
                 return "extinction:" + entry.path;
+            }
+        }
+    }
+    for (const auto* bank : experiments) {
+        for (const auto& link : bank->linked_structures) {
+            for (const auto& structure : changed_cells) {
+                if (datablock_key(link->structure_id.value(), "structure") == datablock_key(structure, "structure"))
+                    changed_profiles.insert(std::string(bank->name.value()));
             }
         }
     }
@@ -610,79 +620,38 @@ std::string physical_check(Project& accepted, Project& candidate) {
         for (const double x : *source.x)
             if (included(x)) { low = std::min(low, x); high = std::max(high, x); }
 
-        std::map<std::string, double> peak;
-        for (const auto& entry : entries)
-            if (entry.parameter && entry.category == "peak" && entry.block_name == name)
-                peak[entry.name] = entry.parameter->value;
-        const auto term = [&](const char* key) {
-            const auto it = peak.find(key);
-            return it == peak.end() ? 0.0 : it->second;
-        };
-        const bool tof = bank.experiment_type.effective_beam_mode() == BeamModeEnum::TIME_OF_FLIGHT;
-        const std::string profile = effective_peak_type(bank);
-        const bool tch = tof ? profile != "tof-jorgensen" : cwl_profile_slots(profile).lorentz_xy;
-        if (tof) {
-            if (!(profile == "tof-jorgensen" || profile == "tof-jorgensen-von-dreele" ||
-                  profile == "tof-pseudo-voigt") || !peak.contains("broad_gauss_sigma_0")) return unavailable;
-        } else if (!(profile == "cwl-gaussian" || profile == "cwl-lorentzian" ||
-                     profile == "cwl-pseudo-voigt" || profile == "cwl-pseudo-voigt-berar-baldinozzi" ||
-                     profile == "cwl-tch-pseudo-voigt" || profile == "cwl-tch-pseudo-voigt-fcj") ||
-                   !peak.contains("broad_gauss_u") || !peak.contains("broad_gauss_v") ||
-                   !peak.contains("broad_gauss_w") || (tch &&
-                       (!peak.contains("broad_lorentz_x") || !peak.contains("broad_lorentz_y")))) {
-            return unavailable;
-        }
-        // The reflection's phase's size and strain terms (crysta ADR-0144), 0 for a phase without a row.
-        const auto phase_term = [&](std::size_t row, Parameter SampleBroadening::*member) {
-            if (row >= refln.structure_id.size()) return 0.0;
-            const std::string key = datablock_key(refln.structure_id[row], "structure");
-            for (const auto& broadening : bank.sample_broadening) {
-                if (datablock_key(broadening->structure_id.value(), "structure") == key) {
-                    return ((*broadening).*member).value.get();
-                }
-            }
-            return 0.0;
-        };
-        bool checked = false;
+        // Each reflection's widths as crysta's calculation composes them: the instrument's terms, Z included, and the
+        // phase's isotropic and directional sample terms. A duplicate formula here once missed Z and every
+        // directional model.
+        std::map<std::string, std::vector<std::size_t>> rows_of;
         for (std::size_t row = 0; row < refln.position.size(); ++row) {
-            const double x = refln.position[row], d = refln.d_spacing[row];
+            const double x = refln.position[row];
             if (!std::isfinite(x)) return unavailable;
             if (x < low || x > high || !included(x)) continue;
+            if (row >= refln.structure_id.size() || row >= refln.index_h.size() || row >= refln.index_k.size() ||
+                row >= refln.index_l.size()) return unavailable;
+            const double d = refln.d_spacing[row];
             if (!std::isfinite(d) || d <= 0) return unavailable;
-            checked = true;
-            double gauss2 = 0, lorentz = 0;
-            if (tof) {
-                gauss2 = term("broad_gauss_sigma_0") +
-                         (term("broad_gauss_sigma_1") + phase_term(row, &SampleBroadening::broad_gauss_strain)) * d * d +
-                         (term("broad_gauss_sigma_2") + phase_term(row, &SampleBroadening::broad_gauss_size)) * d * d * d * d;
-                if (tch)
-                    lorentz = term("broad_lorentz_gamma_0") +
-                              (term("broad_lorentz_gamma_1") + phase_term(row, &SampleBroadening::broad_lorentz_strain)) * d +
-                              (term("broad_lorentz_gamma_2") + phase_term(row, &SampleBroadening::broad_lorentz_size)) * d * d;
-            } else {
-                if (!bank.instrument.setup_wavelength) return unavailable;
-                const double sine = bank.instrument.setup_wavelength->value.get() / (2 * d);
-                if (!(sine > 0 && sine < 1)) return unavailable;
-                const double cosine = std::sqrt(1 - sine * sine), tangent = sine / cosine;
-                const double secant = 1 / cosine;
-                gauss2 = term("broad_gauss_u") * tangent * tangent + term("broad_gauss_v") * tangent +
-                         term("broad_gauss_w") +
-                         phase_term(row, &SampleBroadening::broad_gauss_size) * secant * secant +
-                         phase_term(row, &SampleBroadening::broad_gauss_strain) * tangent * tangent;
-                if (tch)
-                    lorentz = term("broad_lorentz_x") * tangent + term("broad_lorentz_y") * secant +
-                              phase_term(row, &SampleBroadening::broad_lorentz_size) * secant +
-                              phase_term(row, &SampleBroadening::broad_lorentz_strain) * tangent;
-            }
-            if (!std::isfinite(gauss2) || !std::isfinite(lorentz)) return unavailable;
-            if (gauss2 < 0 || (!tch && gauss2 == 0)) return "width:" + name;
-            if (!tch) continue;
-            const double hg = std::sqrt((tof ? 8 * std::numbers::ln2 : 1) * gauss2), hl = lorentz;
-            const double h5 = std::pow(hg, 5) + 2.69269 * std::pow(hg, 4) * hl + 2.42843 * std::pow(hg, 3) * hl * hl +
-                              4.47163 * hg * hg * std::pow(hl, 3) + 0.07842 * hg * std::pow(hl, 4) + std::pow(hl, 5);
-            if (!(h5 > 0)) return "width:" + name;
+            rows_of[refln.structure_id[row]].push_back(row);
         }
-        if (!checked) return unavailable;
+        if (rows_of.empty()) return unavailable;
+        for (const auto& [structure_id, rows] : rows_of) {
+            std::vector<std::array<int, 3>> hkl;
+            std::vector<double> d;
+            for (const std::size_t row : rows) {
+                hkl.push_back({refln.index_h[row], refln.index_k[row], refln.index_l[row]});
+                d.push_back(refln.d_spacing[row]);
+            }
+            std::vector<ReflectionWidth> widths;
+            try {
+                widths = reflection_widths(candidate, bank, structure_id, hkl, d);
+            } catch (const std::exception&) {
+                return "width:" + name;  // crysta cannot evaluate a width there (a tensor that is not positive definite)
+            }
+            if (widths.size() != rows.size()) return unavailable;
+            for (const auto& width : widths)
+                if (!width.valid) return "width:" + name;
+        }
     }
     return {};
 }

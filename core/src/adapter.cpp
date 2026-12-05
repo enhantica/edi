@@ -7701,6 +7701,32 @@ std::vector<std::array<double, 4>> apparent_size_uncertainties(const Project& pr
     return out;
 }
 
+std::vector<ReflectionWidth> reflection_widths(const Project& project, const ExperimentBase& experiment,
+                                               const std::string& structure_id,
+                                               const std::vector<std::array<int, 3>>& hkl,
+                                               const std::vector<double>& d_spacing) {
+    std::size_t index = 0;
+    for (const auto& held : project.experiments) {
+        if (held.get() == &experiment) break;
+        ++index;
+    }
+    if (index >= project.experiments.size()) return {};
+    RelationProject converted = relation_project(project);
+    const crysta::BraggPdExperiment& built = converted.project->experiments.at(index);
+    const auto key = datablock_key(structure_id, "structure");
+    for (const crysta::LinkedStructure& link : built.linked_structures) {
+        if (!link.enabled.get() || datablock_key(link.structure_id.value(), "structure") != key) continue;
+        const crysta::Structure* structure = crysta::linked_structure_of(*converted.project, built, link);
+        if (structure == nullptr) return {};
+        std::vector<ReflectionWidth> out;
+        for (const crysta::ReflectionWidth& width : crysta::reflection_widths(*structure, built, hkl, d_spacing)) {
+            out.push_back({width.gauss, width.lorentz, width.fwhm, width.valid});
+        }
+        return out;
+    }
+    return {};
+}
+
 std::array<double, 81> moment_input_covariance(const Project& model, std::size_t structure,
                                                const std::string& site) {
     RelationProject converted = relation_project_with_fit(model);
