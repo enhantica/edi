@@ -45,24 +45,26 @@ T.ComboBox {
     Loader {
         id: toolTipLoader
         readonly property bool showsWarning: control.toolTipWarning !== ""
-        readonly property string message: control.toolTipWarning || control.ToolTip.text
-        property bool restarting: false
-        active: toolTipHover.hovered && !control.popup.visible && message !== "" && !restarting
-        function finishRestart() {
-            restarting = false;
+        active: toolTipHover.hovered && !control.popup.visible && (showsWarning || control.ToolTip.text !== "")
+        // Recreate the popup to restart the delay when a refusal appears or clears under a stationary pointer (ADR-0076).
+        sourceComponent: showsWarning ? warningToolTip : helpToolTip
+    }
+    component ComboToolTip: EaElements.ToolTip {
+        parent: control
+        requested: true
+    }
+    Component {
+        id: warningToolTip
+        ComboToolTip {
+            text: control.toolTipWarning
+            warning: true
         }
-        onShowsWarningChanged: {
-            if (active) {
-                restarting = true;
-                Qt.callLater(finishRestart);
-            }
-        }
-        sourceComponent: EaElements.ToolTip {
-            parent: control
-            text: toolTipLoader.message
-            requested: true
-            warning: toolTipLoader.showsWarning
-            selfExplanatory: !warning && control.toolTipSelfExplanatory
+    }
+    Component {
+        id: helpToolTip
+        ComboToolTip {
+            text: control.ToolTip.text
+            selfExplanatory: control.toolTipSelfExplanatory
         }
     }
     HoverHandler {
