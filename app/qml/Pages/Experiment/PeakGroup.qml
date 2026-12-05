@@ -61,17 +61,21 @@ Column {
     // Sample broadening (crysta ADR-0144): the phase, when several are linked, then its size and strain models, the
     // crystallite shape when the size model is one, the fields its models read with its isotropic size and strain
     // terms, then the models' coefficients by basis label.
+    // A selector shares its row with every child of it, shown or not, so each row holds only those shown together.
     EaElements.GroupRow {
         spacing: AppSizes.inputSpacing
-        visible: group.experiment !== null && group.experiment.broadeningPhase !== ""
+        visible: group.experiment !== null && group.experiment.broadeningPhaseOptions.count > 1
         SelectorField {
             objectName: "sample_broadening.structure_id"
             uid: "sample_broadening.structure_id"
-            visible: group.experiment !== null && group.experiment.broadeningPhaseOptions.count > 1
             options: group.experiment ? group.experiment.broadeningPhaseOptions : null
             token: group.experiment ? group.experiment.broadeningPhase : ""
             onSelected: token => group.experiment.broadeningPhase = token
         }
+    }
+    EaElements.GroupRow {
+        spacing: AppSizes.inputSpacing
+        visible: group.experiment !== null && group.experiment.broadeningPhase !== ""
         SelectorField {
             objectName: "sample_broadening.size_model"
             uid: "sample_broadening.size_model"
@@ -86,10 +90,13 @@ Column {
             token: group.experiment ? group.experiment.strainModel : ""
             onSelected: token => group.experiment.strainModel = token
         }
+    }
+    EaElements.GroupRow {
+        spacing: AppSizes.inputSpacing
+        visible: group.experiment !== null && group.experiment.sizeModel === "shape"
         SelectorField {
             objectName: "sample_broadening.shape"
             uid: "sample_broadening.shape"
-            visible: group.experiment !== null && group.experiment.sizeModel === "shape"
             options: group.experiment ? group.experiment.crystalliteShapeOptions : null
             token: group.experiment ? group.experiment.crystalliteShape : ""
             onSelected: token => group.experiment.crystalliteShape = token
