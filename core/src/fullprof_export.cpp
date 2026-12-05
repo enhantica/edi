@@ -519,12 +519,10 @@ SizeModelLines size_model_lines(const Bank& bank, const Structure& structure, co
     std::ostringstream lines;
     if (model == "axial") {
         out.number = broadening->axial_form.value() == "needle" ? -1 : 1;
-        const auto& instrument = bank.model->instrument;
-        const auto& scale = bank.tof() ? instrument.calib_d_to_tof_linear : instrument.setup_wavelength;
-        if (!scale) unsupported("FullProf axial size needs the pattern's wavelength or Dtt1 (" + where + ")");
+        // FullProf scales SZ by ks like the harmonic coefficients, so p is SZ as written.
         const SizeCoefficient* p = coefficient("p");
         if (p != nullptr) {
-            out.lorentz = codes.field(p->value, fullprof_broadening::width_per_breadth(bank.tof(), scale->value.get()));
+            out.lorentz = codes.field(p->value, 1.);
         }
         lines << "! Platelet-Needle vector (Size)\n"
               << broadening->axis_h.get() << ' ' << broadening->axis_k.get() << ' ' << broadening->axis_l.get()
@@ -581,7 +579,8 @@ struct StrainLines {
 
 // A phase's strain model in FullProf's terms: Stephens as Str=1 with its class's Strain-Model, each S_HKL the native
 // coefficient it equals (FullProf's terms are crysta's native ones in these classes) over stephens_scale, and ξ as
-// the Lorentzian strain coefficient. Constant wavelength only; any other strain model is refused, naming it.
+// the Lorentzian strain coefficient. On time of flight FullProf reads the same lines in d* (measured with fp2k, as the
+// import reads them); any other strain model is refused, naming it.
 StrainLines strain_lines(const Bank& bank, const Structure& structure, const SampleBroadening* broadening,
                          Codes& codes) {
     StrainLines out;
@@ -593,7 +592,6 @@ StrainLines strain_lines(const Bank& bank, const Structure& structure, const Sam
     if (broadening->strain_model.value() != "stephens") {
         unsupported("FullProf export of the " + broadening->strain_model.value() + " strain model of " + where);
     }
-    if (bank.tof()) unsupported("FullProf export of time-of-flight Stephens strain (" + where + ")");
     const std::string laue = detail::laue_class_name_of(structure);
     const auto models = fullprof_broadening::stephens_models(laue);
     if (models.empty()) {
@@ -699,9 +697,15 @@ void write_profile(std::ostream& out, Structure& structure, const Bank& bank, st
             unsupported("FullProf reads CW size terms only with the TCH pseudo-Voigt profile (structure '" +
                         structure.name.value() + "')");
         }
-        if (size.number != 0 && moves(lorentz_size) && (size.number == 1 || size.number == -1)) {
-            unsupported("FullProf's LorSiz is the platelet or needle width of structure '" + structure.name.value() +
-                        "', which then has no isotropic Lorentzian size");
+        if ((size.number == 1 || size.number == -1) && moves(lorentz_size)) {
+            // LorSiz is then the platelet or needle width, so the isotropic Lorentzian size goes into Y, which FullProf
+            // adds to it ((Y + LorSiz f) / cos theta).
+            if (widths[4].code != 0. && lorentz_size.code != 0.) {
+                unsupported("FullProf writes the Lorentzian size of structure '" + structure.name.value() +
+                            "' beside its platelet or needle model as its TCH Y, which the profile already fits");
+            }
+            widths[4] = {widths[4].value + lorentz_size.value,
+                         widths[4].code != 0. ? widths[4].code : lorentz_size.code};
         }
         widths[5] = gauss_size;
         widths[6] = size.number == 1 || size.number == -1 ? size.lorentz : lorentz_size;
