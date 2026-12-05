@@ -22,6 +22,14 @@ For powder text input, verify the independent variable, its units, intensity and
 
 Check peak positions and widths before changing structural parameters to compensate for disagreement. A profile appropriate to one instrument or measurement need not describe another.
 
+A peak's width comes from the instrument and from the sample, and the peak profile keeps the two apart: the
+instrument's widths (U, V, W, X, Y and Z, or their time-of-flight counterparts) and the sample's size and strain terms.
+The instrument's part can come from a file another program wrote: FullProf's `.irf`, a GSAS `.prm`, a GSAS-II
+`.instprm`, a MAUD `.par` or a CIF with an instrument block. A loaded file is **locked**: its values are read only and
+stay fixed in a fit until you unlock them. An instrument fitted on a standard can be exported as an `.irf` or
+`.instprm` file and loaded for a sample measured on the same instrument, so a fit of the sample changes only its own
+terms. [Lesson 3.12](../../application/tutorials/lessons/3.12.md) goes through it.
+
 ## Background and excluded regions
 
 The [background](../../physics/background.md) accounts for the contribution beneath the diffraction peaks. Select a representation appropriate to the measurement and inspect its behaviour between and under peaks. An automatic estimate is a starting model that still needs inspection.
