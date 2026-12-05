@@ -224,7 +224,7 @@ void apply_magnetic_model(Structure& structure, const crysta::SpaceGroup& group,
 
 Structure structure_model(const Value& phase, bool nuclear_neutron_only) {
     shape(phase, {"name", "space_group", "cell", "atoms"},
-          {"operators", "cell_refine", "atom_flags", "magnetic"});
+          {"operators", "cell_refine", "atom_flags", "magnetic", "laue", "unique_axis"});
     Structure structure;
     structure.name = "phase";
     const auto group = standard_group(phase);
@@ -310,8 +310,7 @@ Structure structure_model(const Value& phase, bool nuclear_neutron_only) {
     return structure;
 }
 
-void cw_profile(BraggPdExperiment& experiment, const Value& instrument, const Value& sample,
-                double size, double strain) {
+void cw_profile(BraggPdExperiment& experiment, const Value& instrument, const Value& sample) {
     shape(instrument, {"Lam", "Zero", "U", "V", "W", "X", "Y", "SH/L"},
           {"Lam2", "ratio", "polarization", "azimuth"});
     const auto lam = parameter(instrument.at("Lam"), "Lam");
@@ -371,22 +370,20 @@ void cw_profile(BraggPdExperiment& experiment, const Value& instrument, const Va
         value.value = value.value.get() * (8 * std::numbers::ln2 / 10'000.);
         return value;
     };
-    const auto lorentzian = [&](const char* name, double sample_width) {
+    const auto lorentzian = [&](const char* name) {
         auto value = parameter(instrument.at(name), name);
-        value.value = (value.value.get() + sample_width) / 100.;
+        value.value = value.value.get() / 100.;
         return value;
     };
     peak.broad_gauss_u = gaussian("U");
     peak.broad_gauss_v = gaussian("V");
     peak.broad_gauss_w = gaussian("W");
-    peak.broad_lorentz_x = lorentzian("Y", 0.018 * strain / std::numbers::pi);
-    peak.broad_lorentz_y = lorentzian("X", 1.8 * lam.value.get() / (std::numbers::pi * size));
+    peak.broad_lorentz_x = lorentzian("Y");
+    peak.broad_lorentz_y = lorentzian("X");
     canonicalize_peak_specs(peak);
 }
 
-// Returns the Lorentzian size and strain terms, which each phase holds (crysta ADR-0144).
-std::array<double, 2> tof_profile(BraggPdExperiment& experiment, const Value& instrument, double size,
-                                  double strain) {
+void tof_profile(BraggPdExperiment& experiment, const Value& instrument) {
     shape(instrument, {"Zero", "difC", "difA", "2-theta", "alpha", "beta-0", "beta-1", "sig-0",
                        "sig-1", "sig-2", "Z", "X", "Y"});
     const auto value = [&](const char* key) { return parameter(instrument.at(key), key); };
@@ -410,7 +407,211 @@ std::array<double, 2> tof_profile(BraggPdExperiment& experiment, const Value& in
     assign_parameter(peak.broad_lorentz_gamma_0, value("Z"));
     assign_parameter(peak.broad_lorentz_gamma_1, value("X"));
     assign_parameter(peak.broad_lorentz_gamma_2, value("Y"));
-    return {1e-4 * linear.value.get() / size, 1e-6 * linear.value.get() * strain};
+}
+
+// GSAS-II's generalized mustrain terms for its Laue symbol, each a form in (h, k, l), as
+// GSASIIspc.MustrainNames and MustrainCoeff give them (factors 3, 2 and 4 included).
+std::vector<std::pair<std::string, std::vector<crysta::HklTerm>>> mustrain_terms(const std::string& laue,
+                                                                                 const std::string& unique) {
+    using Terms = std::vector<crysta::HklTerm>;
+    const auto m = [](double c, int h, int k, int l) { return crysta::HklTerm{{h, k, l}, c}; };
+    const Terms hexagonal{m(1, 4, 0, 0), m(1, 0, 4, 0), m(2, 3, 1, 0), m(2, 1, 3, 0), m(3, 2, 2, 0)};
+    const Terms mixed_l{m(3, 2, 0, 2), m(3, 0, 2, 2), m(3, 1, 1, 2)};
+    const std::vector<std::pair<std::string, Terms>> axes{
+        {"S400", {m(1, 4, 0, 0)}}, {"S040", {m(1, 0, 4, 0)}}, {"S004", {m(1, 0, 0, 4)}},
+        {"S220", {m(3, 2, 2, 0)}}, {"S202", {m(3, 2, 0, 2)}}, {"S022", {m(3, 0, 2, 2)}}};
+    if (laue == "m3" || laue == "m3m")
+        return {{"S400", {m(1, 4, 0, 0), m(1, 0, 4, 0), m(1, 0, 0, 4)}},
+                {"S220", {m(3, 2, 2, 0), m(3, 2, 0, 2), m(3, 0, 2, 2)}}};
+    if (laue == "6/m" || laue == "6/mmm" || laue == "3m1" || laue == "3")
+        return {{"S400", hexagonal}, {"S004", {m(1, 0, 0, 4)}}, {"S202", mixed_l}};
+    if (laue == "31m")
+        return {{"S400", hexagonal}, {"S004", {m(1, 0, 0, 4)}}, {"S202", mixed_l}, {"S301", {m(4, 3, 0, 1)}}};
+    if (laue == "3R" || laue == "3mR")
+        // GSAS-II's third term counts l k^3 twice and has no h k^3; it is read as written.
+        return {{"S400", {m(1, 4, 0, 0), m(1, 0, 4, 0), m(1, 0, 0, 4)}},
+                {"S220", {m(3, 2, 2, 0), m(3, 2, 0, 2), m(3, 0, 2, 2)}},
+                {"S310", {m(2, 1, 0, 3), m(4, 0, 3, 1), m(2, 3, 1, 0), m(2, 3, 0, 1), m(2, 0, 1, 3)}},
+                {"S211", {m(4, 2, 1, 1), m(4, 1, 2, 1), m(4, 1, 1, 2)}}};
+    if (laue == "4/m" || laue == "4/mmm")
+        return {{"S400", {m(1, 4, 0, 0), m(1, 0, 4, 0)}},
+                {"S004", {m(1, 0, 0, 4)}},
+                {"S220", {m(3, 2, 2, 0)}},
+                {"S022", {m(3, 2, 0, 2), m(3, 0, 2, 2)}}};
+    std::vector<std::pair<std::string, Terms>> out = axes;
+    if (laue == "mmm") return out;
+    if (laue == "2/m") {
+        if (unique == "a") {
+            out.insert(out.end(), {{"S013", {m(2, 0, 1, 3)}}, {"S031", {m(2, 0, 3, 1)}}, {"S211", {m(4, 2, 1, 1)}}});
+        } else if (unique == "b") {
+            out.insert(out.end(), {{"S301", {m(2, 3, 0, 1)}}, {"S103", {m(2, 1, 0, 3)}}, {"S121", {m(4, 1, 2, 1)}}});
+        } else {
+            require(unique == "c", "invalid GSAS-II monoclinic unique axis");
+            out.insert(out.end(), {{"S130", {m(2, 1, 3, 0)}}, {"S310", {m(2, 3, 1, 0)}}, {"S112", {m(4, 1, 1, 2)}}});
+        }
+        return out;
+    }
+    require(laue == "-1", "unsupported GSAS-II Laue class '" + laue + "'");
+    out.insert(out.end(), {{"S310", {m(2, 3, 1, 0)}}, {"S103", {m(2, 1, 0, 3)}}, {"S031", {m(2, 0, 3, 1)}},
+                           {"S130", {m(2, 1, 3, 0)}}, {"S301", {m(2, 3, 0, 1)}}, {"S013", {m(2, 0, 1, 3)}},
+                           {"S211", {m(4, 2, 1, 1)}}, {"S121", {m(4, 1, 2, 1)}}, {"S112", {m(4, 1, 1, 2)}}});
+    return out;
+}
+
+// One phase's GSAS-II size and mustrain as its broadening row (crysta ADR-0144): the ellipsoidal
+// size model and the isotropic or Stephens strain model, mx as each part's Lorentzian fraction.
+void phase_broadening(BraggPdExperiment& experiment, const Structure& structure, const Value& phase,
+                      const Value& link, bool tof) {
+    const auto model_of = [&](const char* key, const char* value_key, const char* refine_key) {
+        const auto& model = link.get(key);
+        if (!model.is_null()) return model;
+        // A bundle written before the models were kept: isotropic and Lorentzian.
+        const auto& refine = link.get(refine_key);
+        const bool free = !refine.is_null() && refine.boolean("phase broadening refine flag");
+        return Value(json::Object{{"model", "isotropic"},
+                                  {"values", json::Array{link.at(value_key), 0., 1.}},
+                                  {"refine", json::Array{free, false, false}},
+                                  {"axis", json::Array{0., 0., 1.}},
+                                  {"terms", json::Array{}},
+                                  {"terms_refine", json::Array{}}});
+    };
+    const Value size = model_of("size", "size_um", "size_refine");
+    const Value strain = model_of("mustrain", "microstrain_ppm", "strain_refine");
+    const auto numbers = [](const Value& model, const char* key) {
+        std::vector<double> out;
+        for (const auto& item : model.at(key).array(key)) out.push_back(finite(item, key));
+        return out;
+    };
+    const auto flags = [](const Value& model, const char* key) {
+        std::vector<bool> out;
+        for (const auto& item : model.at(key).array(key)) out.push_back(item.boolean(key));
+        return out;
+    };
+    const std::string id = structure.name.value();
+    const std::string where = "GSAS-II phase '" + id + "'";
+    auto row = std::make_shared<SampleBroadening>();
+    row->structure_id = id;
+    const auto mixing = [&](Parameter& target, const Value& model) {
+        const auto values = numbers(model, "values");
+        const auto refine = flags(model, "refine");
+        require(values.size() == 3 && refine.size() == 3, "invalid GSAS-II broadening values");
+        require(values[2] >= 0 && values[2] <= 1, where + ": mx outside [0, 1]");
+        target.value = values[2];
+        target.free = refine[2];
+    };
+    const auto refusal = [&](const char* what, const crysta::NativeForm& form) {
+        const auto hkl = [](const std::array<int, 3>& h) {
+            return "(" + std::to_string(h[0]) + " " + std::to_string(h[1]) + " " + std::to_string(h[2]) + ")";
+        };
+        refuse(where + ": the " + what + " term " + form.outside + " is not kept by the Laue class " +
+               form.laue_class + "; the equivalent reflections " + hkl(form.reflection) + " and " +
+               hkl(form.equivalent) + " would differ in width");
+    };
+    // Size: GSAS-II's isotropic, uniaxial and ellipsoidal models are crysta's ellipsoidal forms.
+    {
+        const std::string model = size.at("model").string("size model");
+        const auto values = numbers(size, "values");
+        const auto refine = flags(size, "refine");
+        row->size_model = "ellipsoidal";
+        mixing(row->size_mixing, size);
+        if (model == "isotropic") {
+            row->ellipsoidal_form = "isotropic";
+            require(values[0] > 0, where + ": crystallite size must be positive");
+            auto coefficient = std::make_shared<SizeCoefficient>(id, "D", values[0]);
+            coefficient->value.free = refine[0];
+            experiment.size_coefficients.push_back(coefficient);
+        } else if (model == "uniaxial") {
+            row->ellipsoidal_form = "uniaxial";
+            const auto axis = numbers(size, "axis");
+            require(axis.size() == 3, "invalid GSAS-II size axis");
+            row->axis_h = static_cast<int>(axis[0]);
+            row->axis_k = static_cast<int>(axis[1]);
+            row->axis_l = static_cast<int>(axis[2]);
+            const std::array<std::pair<const char*, std::size_t>, 2> items{{{"D_perp", 0}, {"D_par", 1}}};
+            for (const auto& [label, index] : items) {
+                require(values[index] > 0, where + ": crystallite size must be positive");
+                auto coefficient = std::make_shared<SizeCoefficient>(id, label, values[index]);
+                coefficient->value.free = refine[index];
+                experiment.size_coefficients.push_back(coefficient);
+            }
+        } else {
+            require(model == "ellipsoidal", where + ": unsupported GSAS-II size model '" + model + "'");
+            row->ellipsoidal_form = "general";
+            const auto terms = numbers(size, "terms");
+            const auto terms_refine = flags(size, "terms_refine");
+            require(terms.size() == 6 && terms_refine.size() == 6, "invalid GSAS-II size ellipsoid");
+            const auto form = detail::native_broadening_tensor(
+                structure, {terms[0], terms[1], terms[2], terms[3], terms[4], terms[5]});
+            if (!form.invariant) refusal("size ellipsoid", form);
+            static const std::array<const char*, 6> kNames{"S11", "S22", "S33", "S12", "S13", "S23"};
+            for (std::size_t i = 0; i < form.labels.size(); ++i) {
+                auto coefficient = std::make_shared<SizeCoefficient>(id, form.labels[i], form.coefficients[i]);
+                const auto name = std::find(kNames.begin(), kNames.end(), form.labels[i]);
+                coefficient->value.free = name != kNames.end() && terms_refine[static_cast<std::size_t>(name - kNames.begin())];
+                experiment.size_coefficients.push_back(coefficient);
+            }
+        }
+    }
+    // Strain: GSAS-II's CW microstrain is twice crysta's; its TOF one is the same (B24, B7).
+    {
+        const std::string model = strain.at("model").string("mustrain model");
+        const auto values = numbers(strain, "values");
+        const auto refine = flags(strain, "refine");
+        const double scale = tof ? 1. : 0.25;
+        mixing(row->strain_mixing, strain);
+        if (model == "isotropic") {
+            row->strain_model = "isotropic";
+            auto coefficient = std::make_shared<StrainCoefficient>(id, "mu", tof ? values[0] : values[0] / 2);
+            coefficient->value.free = refine[0];
+            experiment.strain_coefficients.push_back(coefficient);
+        } else {
+            require(model == "generalized", where + ": GSAS-II " + model + " mustrain has no EasyDiffraction model");
+            row->strain_model = "stephens";
+            const auto& laue = phase.get("laue");
+            require(!laue.is_null(), where + ": the GSAS-II Laue class is not recorded");
+            const auto& unique = phase.get("unique_axis");
+            const auto names = mustrain_terms(laue.string("Laue class"),
+                                              unique.is_null() ? std::string() : unique.string("unique axis"));
+            const auto terms = numbers(strain, "terms");
+            const auto terms_refine = flags(strain, "terms_refine");
+            require(terms.size() == names.size() && terms_refine.size() == names.size(),
+                    where + ": the generalized mustrain does not match its Laue class");
+            std::vector<crysta::HklTerm> polynomial;
+            for (std::size_t i = 0; i < names.size(); ++i) {
+                for (crysta::HklTerm term : names[i].second) {
+                    term.coefficient *= terms[i] * scale;
+                    polynomial.push_back(term);
+                }
+            }
+            const auto form = detail::native_broadening_form(structure, 4, polynomial);
+            if (!form.invariant) {
+                // Name GSAS-II's own term: the first non-zero one holding the stray monomial.
+                for (std::size_t i = 0; i < names.size(); ++i) {
+                    if (terms[i] == 0.) continue;
+                    for (const auto& term : names[i].second) {
+                        if ("S" + std::to_string(term.powers[0]) + std::to_string(term.powers[1]) +
+                                std::to_string(term.powers[2]) == form.outside) {
+                            auto named = form;
+                            named.outside = names[i].first;
+                            refusal("mustrain", named);
+                        }
+                    }
+                }
+                refusal("mustrain", form);
+            }
+            const bool any_free = std::find(terms_refine.begin(), terms_refine.end(), true) != terms_refine.end();
+            for (std::size_t i = 0; i < form.labels.size(); ++i) {
+                auto coefficient = std::make_shared<StrainCoefficient>(id, form.labels[i], form.coefficients[i]);
+                const auto name = std::find_if(names.begin(), names.end(),
+                                               [&](const auto& entry) { return entry.first == form.labels[i]; });
+                coefficient->value.free = name != names.end()
+                                              ? static_cast<bool>(terms_refine[static_cast<std::size_t>(name - names.begin())])
+                                              : any_free;
+                experiment.strain_coefficients.push_back(coefficient);
+            }
+        }
+    }
+    experiment.sample_broadening.push_back(row);
 }
 
 void background_model(BraggPdExperiment& experiment, const Value& background, double lo,
@@ -551,8 +752,8 @@ double cell_volume(const Structure& structure) {
            std::sqrt(1 - a * a - b * b - c * c + 2 * a * b * c);
 }
 
-BraggPdExperiment experiment_model(const Value& histogram,
-                                   const std::vector<Structure>& structures) {
+BraggPdExperiment experiment_model(const Value& histogram, const std::vector<Structure>& structures,
+                                   const json::Array& phases) {
     shape(histogram, {"name", "type", "instrument", "sample", "background", "observations"},
           {"fit_limits", "links"});
     const auto& mode = histogram.at("type").string("histogram type");
@@ -569,11 +770,6 @@ BraggPdExperiment experiment_model(const Value& histogram,
                                           {"microstrain_ppm", sample.get("microstrain_ppm")}}};
     const auto& links = linked.is_null() ? legacy : linked.array("phase links");
     require(links.size() <= structures.size(), "invalid GPX phase link count");
-    const double size =
-        links.empty() ? 1 : finite(links.front().at("size_um"), "crystallite size");
-    const double strain =
-        links.empty() ? 0 : finite(links.front().at("microstrain_ppm"), "microstrain");
-    require(size > 0 && strain >= 0, "invalid crystallite size or microstrain");
 
     BraggPdExperiment experiment;
     experiment.name = "powder";
@@ -585,43 +781,19 @@ BraggPdExperiment experiment_model(const Value& histogram,
     experiment.experiment_type.scattering_type = ScatteringTypeEnum::BRAGG;
     if (mode != "PXC") experiment.neutron_scattering_length = "sears1992";
     const auto& instrument = histogram.at("instrument");
-    std::array<double, 2> lorentz{};
     if (tof)
-        lorentz = tof_profile(experiment, instrument, size, strain);
+        tof_profile(experiment, instrument);
     else
-        cw_profile(experiment, instrument, sample, size, strain);
+        cw_profile(experiment, instrument, sample);
     if (!tof) {
         note("GSAS-II SH/L is split into two equal FCJ apertures and calculated with EasyDiffraction's FCJ model; "
              "low-angle peaks differ");
-    }
-    if (!links.empty()) {
-        note("GSAS-II crystallite size and microstrain are added into the profile widths; their separate values are "
-             "not kept");
-    }
-
-    const auto refined = [](const Value& value) {
-        return !value.is_null() && value.boolean("phase broadening refine flag");
-    };
-    if (links.size() == 1) {
-        const bool size_refine = refined(links.front().get("size_refine"));
-        const bool strain_refine = refined(links.front().get("strain_refine"));
-        if (!tof) {
-            auto& x = experiment.peak.broad_lorentz_x.value();
-            auto& y = experiment.peak.broad_lorentz_y.value();
-            x.free = x.free.get() || strain_refine;
-            y.free = y.free.get() || size_refine;
-        }
     }
     const auto scale = parameter(sample.at("scale"), "histogram scale");
     experiment.linked_structures.clear();
     for (const auto& entry : links) {
         shape(entry, {"phase_index", "phase_scale", "size_um", "microstrain_ppm"},
-              {"size_refine", "strain_refine"});
-        require(entry.at("size_um").number("size") == size &&
-                    entry.at("microstrain_ppm").number("strain") == strain &&
-                    (links.size() == 1 ||
-                     (!refined(entry.get("size_refine")) && !refined(entry.get("strain_refine")))),
-                "phase-specific GSAS-II broadening differs within this histogram");
+              {"size_refine", "strain_refine", "size", "mustrain"});
         const double index = finite(entry.at("phase_index"), "phase index");
         require(index >= 0 && index < static_cast<double>(structures.size()) &&
                     std::floor(index) == index,
@@ -639,15 +811,7 @@ BraggPdExperiment experiment_model(const Value& histogram,
         assign_parameter(link.scale,
                          {combined, std::nullopt, scale.free.get() || phase_scale.free.get()});
         experiment.linked_structures.push_back(link);
-        if (tof && (lorentz[0] != 0. || lorentz[1] != 0.)) {
-            auto row = std::make_shared<SampleBroadening>();
-            row->structure_id = structure.name.value();
-            row->broad_lorentz_size.value = lorentz[0];
-            row->broad_lorentz_strain.value = lorentz[1];
-            row->broad_lorentz_size.free = links.size() == 1 && refined(entry.get("size_refine"));
-            row->broad_lorentz_strain.free = links.size() == 1 && refined(entry.get("strain_refine"));
-            experiment.sample_broadening.push_back(row);
-        }
+        phase_broadening(experiment, structure, phases[static_cast<std::size_t>(index)], entry, tof);
     }
     set_observations(experiment, histogram);
     return experiment;
@@ -753,7 +917,7 @@ Project convert(const Value& bundle) {
         structures.push_back(std::move(structure));
     }
     for (std::size_t i = 0; i < histograms.size(); ++i) {
-        auto experiment = experiment_model(histograms[i], structures);
+        auto experiment = experiment_model(histograms[i], structures, phases);
         if (histograms.size() > 1) experiment.name = "powder-" + std::to_string(i + 1);
         tie_axial_apertures(project, experiment, i + 1);
         add_loaded_experiment(project, std::move(experiment));

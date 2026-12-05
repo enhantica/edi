@@ -1063,6 +1063,21 @@ crysta::WyckoffMatch native_wyckoff_match(const Structure& structure, const Atom
 }
 }  // namespace
 
+crysta::NativeForm detail::native_broadening_form(const Structure& structure, int degree,
+                                                  const std::vector<crysta::HklTerm>& form) {
+    return crysta::native_form(to_crysta_structure(structure), degree, form);
+}
+
+crysta::NativeForm detail::native_broadening_tensor(const Structure& structure,
+                                                    const std::array<double, 6>& tensor) {
+    return crysta::native_tensor(to_crysta_structure(structure), tensor);
+}
+
+std::vector<crysta::HklTerm> detail::engine_broadening_form(const Structure& structure, int degree,
+                                                            const std::vector<double>& native) {
+    return crysta::engine_form(to_crysta_structure(structure), degree, native);
+}
+
 std::string detail::inferred_wyckoff_letter(const Structure& structure, const AtomSite& site) {
     return letter_source(structure) == LetterSource::Table ? native_wyckoff_match(structure, site, resolve_group(structure)).letter
                                          : std::string{};

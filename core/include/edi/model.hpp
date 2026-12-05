@@ -4233,8 +4233,8 @@ struct SampleBroadening : std::enable_shared_from_this<SampleBroadening> {
     Parameter size_tau{1.0};
     Parameter size_mixing{1.0};
     Parameter strain_mixing{0.0};
-    // The phase's isotropic TOF terms (crysta ADR-0144), shared across the experiment's phases
-    // when an older file declared them once for the experiment.
+    // The phase's isotropic size and strain terms (crysta ADR-0144), shared across the
+    // experiment's phases when an older file declared them once for the experiment.
     Parameter broad_gauss_size{0.0};
     Parameter broad_gauss_strain{0.0};
     Parameter broad_lorentz_size{0.0};
