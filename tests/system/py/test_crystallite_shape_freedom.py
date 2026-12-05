@@ -1,14 +1,12 @@
 """Check which crystallite dimensions and orientations each Laue setting can fit."""
 
-import math
 import re
 import subprocess
 
 import edi
-import gemmi
 import pytest
 
-from tests.fixtures.shape_freedom.cif_readback import microstructure_loops
+from tests.fixtures.shape_freedom.cif_readback import assert_written_model
 from tests.fixtures.shape_freedom.generate import (
     CELLS,
     SHAPES,
@@ -178,38 +176,6 @@ def test_cli_rejects_or_fixes_redundant_shape_flags(tmp_path, setting, shape, te
     )
 
 
-def _cell(token):
-    number = gemmi.cif.as_number(token)
-    return (
-        number
-        if math.isfinite(number)
-        else (token if token in {'.', '?'} else gemmi.cif.as_string(token))
-    )
-
-
-def _active_rows(rows):
-    return {
-        (row['structure_id'], row.get('label')): {key: _cell(token) for key, token in row.items()}
-        for row in rows
-    }
-
-
-def _assert_written_model(directory, expected):
-    actual = microstructure_loops(directory)
-    assert actual.keys() == expected.keys(), (
-        'Save emits only the applicable microstructure loops under their new names.'
-    )
-    for category, rows in expected.items():
-        columns = set().union(*(row.keys() for row in rows))
-        assert len(actual[category]) == len(rows) and all(
-            row.keys() == columns for row in actual[category]
-        ), 'Only model-owned rows and the union of their used columns are written.'
-        filled = [{column: row.get(column, '.') for column in columns} for row in rows]
-        assert _active_rows(actual[category]) == _active_rows(filled), (
-            'Values follow their phase and basis label, and inapplicable cells are exactly dots.'
-        )
-
-
 @pytest.mark.parametrize('case_id', WRITE_CASES)
 @pytest.mark.parametrize('surface', ['python', 'cli'])
 def test_microstructure_writes_only_chosen_models(tmp_path, case_id, surface):
@@ -224,8 +190,8 @@ def test_microstructure_writes_only_chosen_models(tmp_path, case_id, surface):
     else:
         project = edi.Project.load(source)
         project.save_as(saved)
-    _assert_written_model(saved, expected)
+    assert_written_model(saved, expected)
     reopened = edi.Project.load(saved)
     second_save = tmp_path / 'reopened'
     reopened.save_as(second_save)
-    _assert_written_model(second_save, expected)
+    assert_written_model(second_save, expected)

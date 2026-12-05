@@ -20,6 +20,19 @@ TestCase {
         ).map(row => [row.path, row.parameter.free]).sort((a, b) => String(a[0]).localeCompare(String(b[0])));
     }
 
+    function test_sparse_save() {
+        verify(Session.openProject(Probe.referenceUrl("starting-project")),
+               "The phase model fixture opens through the ordinary app model");
+        const saved = Probe.referenceUrl("saved-project");
+        tryVerify(() => !Session.project.calculating, 2000, "The input settles before saving");
+        verify(Session.saveAs(saved), "The application saves the complete phase model fixture");
+        Session.closeProject();
+        verify(Session.openProject(saved), "The app reopens the model-selective save");
+        tryVerify(() => !Session.project.calculating, 2000, "The reopened model settles before saving");
+        verify(Session.saveAs(Probe.referenceUrl("reopened-project")),
+               "The reopened fixture can be saved through the app again");
+    }
+
     function test_switch() {
         const input = JSON.parse(Probe.readReferenceFile("case.json"));
         verify(Session.openProject(Probe.referenceUrl("starting-project")),

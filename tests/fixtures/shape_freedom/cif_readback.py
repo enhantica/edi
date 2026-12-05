@@ -1,5 +1,6 @@
 """Read the on-disk microstructure CIF loops independently of the project reader."""
 
+import math
 import re
 
 import gemmi
@@ -29,3 +30,35 @@ def microstructure_loops(directory):
                 for start in range(0, len(item.loop.values), len(keys))
             ]
     return result
+
+
+def _cell(token):
+    number = gemmi.cif.as_number(token)
+    return (
+        number
+        if math.isfinite(number)
+        else (token if token in {'.', '?'} else gemmi.cif.as_string(token))
+    )
+
+
+def _active_rows(rows):
+    return {
+        (row['structure_id'], row.get('label')): {key: _cell(token) for key, token in row.items()}
+        for row in rows
+    }
+
+
+def assert_written_model(directory, expected):
+    actual = microstructure_loops(directory)
+    assert actual.keys() == expected.keys(), (
+        'Save emits only the applicable microstructure loops under their new names.'
+    )
+    for category, rows in expected.items():
+        columns = set().union(*(row.keys() for row in rows))
+        assert len(actual[category]) == len(rows) and all(
+            row.keys() == columns for row in actual[category]
+        ), 'Only model-owned rows and the union of their used columns are written.'
+        filled = [{column: row.get(column, '.') for column in columns} for row in rows]
+        assert _active_rows(actual[category]) == _active_rows(filled), (
+            'Values follow their phase and basis label, and inapplicable cells are exactly dots.'
+        )
