@@ -33,9 +33,11 @@ unequal time, since a few files hold most of the run time.
   produce the test executables and the prerequisites those executables read. The store action checks
   the artifact for protected source before allowing an upload.
 - When a build of the exact checkout already exists, the producer looks it up through the repository's
-  Tests workflow across refs. It verifies the previous producer's run and attempt, checkout, SDK,
-  locked packages and executable bytes before using it. A missing or incompatible artifact takes the
-  fresh build route. The current producer binds the resulting artifact to its own attempt for its shards.
+  Tests workflow across refs. A successful producer can supply its artifact while its test shards
+  run. A retry can use an earlier attempt of its own run. It verifies the producer's run and attempt,
+  checkout, SDK, locked packages and executable bytes before using it. A missing or incompatible
+  artifact takes the fresh build route. The current producer binds the resulting artifact to its own
+  attempt for its shards.
   The Linux and macOS producers run QML lint with their generated modules. Reuse requires that lint
   passed on the earlier producer. The test shards receive the GUI-base fonts used by the glyph check.
 - `test · <platform> · k/N` restores the native and eligible app artifacts. The app test targets,

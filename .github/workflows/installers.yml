@@ -761,7 +761,7 @@ jobs:
       || (inputs.preview_run != '' && needs.installers.result == 'skipped')) }}
     outputs:
       version: ${{ steps.stage.outputs.version }}
-    environment: crysta-sdk
+    environment: testing-feed
     runs-on: ubuntu-24.04
     # A test build is a pre-release of enhantica/edi-test-builds holding the component archives it changed and each
     # platform's repository index, which the download host serves at repository/testing/ (edi ADR-0071). Built from
@@ -782,6 +782,16 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.14'
+      - name: Require the testing feed credentials
+        env:
+          RELEASE_TOKEN: ${{ secrets.TEST_BUILD_RELEASE_TOKEN }}
+          DOWNLOAD_TOKEN: ${{ secrets.TEST_BUILD_DOWNLOAD_TOKEN }}
+        shell: bash
+        run: |
+          if [[ -z "$RELEASE_TOKEN" || -z "$DOWNLOAD_TOKEN" ]]; then
+            echo '::error::Configure both publication secrets in the testing-feed environment'
+            exit 1
+          fi
       - name: Download tested platform repositories
         if: inputs.preview_run == ''
         uses: actions/download-artifact@v4
@@ -829,7 +839,7 @@ jobs:
       - name: Verify an existing test-build pre-release before resuming
         id: existing
         env:
-          GH_TOKEN: ${{ secrets.GH_API_PERSONAL_ACCESS_TOKEN }}
+          GH_TOKEN: ${{ secrets.TEST_BUILD_RELEASE_TOKEN }}
           VERSION: ${{ steps.stage.outputs.version }}
           EDI_COMMIT: ${{ steps.stage.outputs.commit }}
         shell: bash
@@ -861,7 +871,7 @@ jobs:
       - name: Publish the pre-release
         if: steps.existing.outputs.published == 'false'
         env:
-          GH_TOKEN: ${{ secrets.GH_API_PERSONAL_ACCESS_TOKEN }}
+          GH_TOKEN: ${{ secrets.TEST_BUILD_RELEASE_TOKEN }}
           VERSION: ${{ steps.stage.outputs.version }}
           NOTES: ${{ steps.existing.outputs.notes }}
         run: >-
@@ -872,8 +882,8 @@ jobs:
         continue-on-error: true
         timeout-minutes: 2
         env:
-          GH_TOKEN: ${{ secrets.GH_API_PERSONAL_ACCESS_TOKEN }}
-        run: gh workflow run publish.yml --repo enhantica/edi-download
+          GH_TOKEN: ${{ secrets.TEST_BUILD_DOWNLOAD_TOKEN }}
+        run: gh workflow run publish.yml --repo enhantica/edi-download --ref main
 
   wait-for-test-feed:
     name: Wait for the published testing feed
