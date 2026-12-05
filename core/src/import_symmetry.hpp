@@ -3,8 +3,15 @@
 #include <array>
 #include <vector>
 
-#include "crysta/broadening_bases.hpp"
 #include "edi/io.hpp"
+
+// crysta's broadening forms, declared only: crysta's model headers name a member `slots`, which the app's Qt
+// sources (they include this header) read as a keyword. The core sources that call these include
+// crysta/broadening_bases.hpp themselves.
+namespace crysta {
+struct HklTerm;
+struct NativeForm;
+}  // namespace crysta
 
 namespace edi {
 struct Structure;

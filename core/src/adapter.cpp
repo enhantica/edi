@@ -48,6 +48,7 @@
 #include "canonical_encoding.hpp"
 #include "assistant_project_io.hpp"  // edi-only logic: core/src-private, never installed
 #include "fullprof_project_io.hpp"
+#include "crysta/broadening_bases.hpp"
 #include "import_symmetry.hpp"
 #include "crysta/expression.hpp"
 #include "identity_bridge.hpp"  // The loader's reach into crysta's identity rules

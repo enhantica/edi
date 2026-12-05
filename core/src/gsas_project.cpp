@@ -18,6 +18,7 @@
 #include "edi/symmetry.hpp"
 #include "gpx_project.hpp"
 #include "gpx_records.hpp"
+#include "crysta/broadening_bases.hpp"
 #include "import_symmetry.hpp"
 
 namespace edi {

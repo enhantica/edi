@@ -27,6 +27,7 @@
 #include "edi/selectors.hpp"
 #include "edi/symmetry.hpp"
 #include "fullprof_broadening.hpp"
+#include "crysta/broadening_bases.hpp"
 #include "import_symmetry.hpp"
 
 namespace edi::detail {
