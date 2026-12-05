@@ -68,7 +68,8 @@ each reflection's volume-weighted and area-weighted sizes (LVol, LArea) and its 
 
 A phase has one size model and one strain model, so an isotropic and an anisotropic term of one kind are never fitted
 together. Size needs well-resolved peaks at high angle (or short d on time-of-flight) to be told apart from the
-instrument; a fit with a free size and no such data warns.
+instrument. A fit with a free size warns when none of the phase's reflections lies at high angle in the included
+range; the warning does not check that a reflection there is strong or resolved, so its silence is no proof.
 
 The CLI project `docs/user/cli/pd-neut-cwl_lamn-3t2` (LaMnO₃ on 3T2) fits one Stephens coefficient and matches FullProf's refinement of the same model. `docs/user/cli/pd-neut-tof_lamn-pol-str` (LaMnO₃ on
 POLARIS) fits three Stephens coefficients on time-of-flight data, also against FullProf's refinement.
