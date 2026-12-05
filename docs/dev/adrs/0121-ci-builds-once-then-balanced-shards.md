@@ -125,6 +125,8 @@ run's tree. They defer while dev Tests is queued or running. The schedule check 
 on Linux before any macOS jobs start.
 
 The owner may enable `EDI_MAC_MINI_ENABLED` after assigning the Mac mini to a runner
-group that permits edi and restricts access to trusted workflows. Crysta's macOS C++ job can then use the mini for same-repository events. It builds in
-its own workspace and uses job-local caches, capped build parallelism and cleanup.
-Diagnostic and timing probes use hosted runners.
+group that permits edi and restricts access to the trusted workflow refs. Crysta's
+macOS C++ job can then use the mini for pushes, schedules and dispatches on dev
+and main. Pull requests, diagnostic runs and timing probes use hosted runners.
+The mini job uses its own workspace, job-local caches, capped build parallelism
+and cleanup.

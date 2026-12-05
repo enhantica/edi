@@ -326,12 +326,13 @@ def crysta_full_shape(workflow: dict, table: dict) -> list[str]:
         "vars.EDI_MAC_MINI_ENABLED == 'true'",
         "github.repository == 'enhantica/edi'",
         "matrix.check == 'cpp'",
-        'github.event.pull_request.head.repo.full_name == github.repository',
-        'github.event.pull_request.head.repo.fork == false',
+        "(github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main')",
+        "github.event_name == 'push' || github.event_name == 'schedule' ||",
+        "github.event_name == 'workflow_dispatch')",
         '["self-hosted","macOS","mac-mini"]',
         '["macos-15"]',
     )
-    if not all(guard in runner for guard in guards):
+    if 'pull_request' in runner or not all(guard in runner for guard in guards):
         found.append(
             'Crysta macOS C++ runner needs the fixed trusted Mac mini route with hosted fallback'
         )

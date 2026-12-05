@@ -813,14 +813,14 @@ jobs:
       fail-fast: false
       matrix:
         include: ${{ fromJSON(needs.plan.outputs.macos_full) }}
+    # The runner group admits the trusted branch workflow refs only.
     runs-on: >-
       ${{ fromJSON(vars.EDI_MAC_MINI_ENABLED == 'true' && github.repository == 'enhantica/edi' &&
           matrix.check == 'cpp' && !inputs.diagnostic && needs.plan.outputs.probe != 'true' &&
           needs.plan.outputs.skip != 'true' &&
+          (github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main') &&
           (github.event_name == 'push' || github.event_name == 'schedule' ||
-           github.event_name == 'workflow_dispatch' ||
-           (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository &&
-            github.event.pull_request.head.repo.fork == false)) &&
+           github.event_name == 'workflow_dispatch') &&
           '["self-hosted","macOS","mac-mini"]' || '["macos-15"]') }}
     defaults:
       run:
