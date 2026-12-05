@@ -20,7 +20,7 @@ MeasuredDataOptionsSession {
                "The existing measured-file route accepts the independent pattern");
         const panel = options();
         const controls = Render.descendants(panel.contentItem).filter(
-            item => item.visible && item.text === "Copy data into the project");
+            item => item.visible && typeof item.clicked === "function" && item.text === "Copy data into the project");
         compare(controls.length, 1, "The single measured-data popup presents one storage choice");
         const storage = controls[0];
         verify(storage.checked && storage.enabled, "A small measured file defaults to copy and can be linked");

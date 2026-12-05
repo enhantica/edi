@@ -74,7 +74,10 @@ def test_app_cold_reopen_keeps_saved_scan_template(online_dataset_host, tmp_path
 
 def test_single_measured_file_has_one_working_storage_choice(tmp_path):
     with run_online_host(
-        tmp_path, failure_entries=False, session_type='OnlineLinkSingleSession'
+        tmp_path,
+        failure_entries=False,
+        load_groups_only=True,
+        session_type='OnlineLinkSingleSession',
     ) as host:
         host.check('single_storage_choice')
         linked = tag_value(tmp_path / 'saved', '_data_source.path')

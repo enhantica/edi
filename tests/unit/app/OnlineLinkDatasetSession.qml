@@ -16,9 +16,10 @@ DatasetLoadSession {
                                                      datasetInputs.files, expected.origins);
         const dialog = choice();
         const controls = Render.descendants(dialog.contentItem).filter(
-            item => item.visible && item.text === "Copy data into the project");
+            item => item.visible && typeof item.clicked === "function" && item.text === "Copy data into the project");
         compare(controls.length, 1, "An online measured scan has exactly one copy choice");
         const storage = controls[0];
+        compare(dialog.copy, expected.copy, "The online default uses file count and actual bytes before any forced copy");
         verify(storage.enabled, "Files from one online entry can be linked");
         compare(storage.checked, expected.copy, "The online copy default uses file count and actual bytes");
         // Keyboard activation exercises the ordinary control and its checked-state binding.
