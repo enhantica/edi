@@ -92,6 +92,9 @@ Item {
     function openKVectors() {
         if (ItemLocator.find(chart.Window.window, "chart.kVectors"))
             return;
+        // Find k ends the plot gesture and includes its last tap in the snapshot.
+        markClick.commitPending();
+        pointer.lastClickAt = 0;
         const snapshot = chart.axisProject.kSnapshot();
         if (!snapshot.id)  // refused: nothing marked, or the parent no longer the experiment's one crystal
             return;
@@ -1216,10 +1219,7 @@ Item {
                 lastClickY = mouse.y;
             }
             if (chart.peakMode && peakLayer.native_ && mouse.button === Qt.LeftButton && still) {
-                if (markClick.running) {  // the earlier tap, elsewhere, marks now
-                    markClick.stop();
-                    markClick.fire();
-                }
+                markClick.commitPending();  // the earlier tap, elsewhere, marks now
                 markClick.at = controller.xMin + mouse.x / Math.max(1, width) * (controller.xMax - controller.xMin);
                 markClick.reach = chart.markReach;  // the target shown at the tap, whatever zoom follows
                 markClick.experiment = chart.axisProject ? chart.axisProject.currentExperimentIndex : -1;
@@ -1238,6 +1238,12 @@ Item {
             property int experiment: -1
             property real session: -1
             interval: Qt.styleHints.mouseDoubleClickInterval
+            function commitPending() {
+                if (!running)
+                    return;
+                stop();
+                fire();
+            }
             function fire() {
                 if (!chart.peakMode || chart.axisProject === null || chart.axisProject.currentExperimentIndex !== experiment || chart.kState.session !== session)
                     return;
