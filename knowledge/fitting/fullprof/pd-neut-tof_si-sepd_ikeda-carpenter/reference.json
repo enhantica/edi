@@ -1,0 +1,5 @@
+{
+  "program": "FullProf",
+  "model_compatible": false,
+  "reason": "Fourier cosine background: FullProf's fit of these data (its Examples/arg_si, Rwp 5.52 %) uses a seven-term Fourier cosine background, which edi does not have; edi fits a 14-point line segment."
+}

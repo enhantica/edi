@@ -1,6 +1,11 @@
 {
   "schema": 1,
   "source": {
+    "pins": {
+      "commit": "fc2276c31a4d0fd6aad1f2c4d19c34e396b79879",
+      "reason": "First fit of the new Ikeda-Carpenter case, measured with python -m edi fit --report machine (tools/cli_projects/catalogue_expected.py). See PROVENANCE.md.",
+      "kind": "measured"
+    },
     "engine": "edi (regression pins; no FullProf fit of this start)",
     "artifact": "machine record (python -m edi fit --report machine)",
     "provenance": "PROVENANCE.md"

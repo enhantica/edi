@@ -51,9 +51,6 @@ projects:
     executing: true
   - id: pd-neut-tof_si-sepd_start-5
     executing: true
-  - id: pd-neut-tof_si-sepd_ikeda-carpenter
-    # The Ikeda-Carpenter profile on FullProf's Si SEPD reference, its four pulse terms fixed as FullProf fixes them.
-    executing: true
   - id: pd-neut-tof_diamond-dream_basic
     executing: true
     verification: true
@@ -181,6 +178,13 @@ projects:
     short-name: "Si"
     data-from-file: true
     diffraction-lib: refine-si-sepd
+    executing: true
+    user-facing: true
+  - id: pd-neut-tof_si-sepd_ikeda-carpenter
+    title: "Si on SEPD, Ikeda-Carpenter"
+    short-name: "Si Ikeda-Carpenter"
+    # The Ikeda-Carpenter profile on the same data, its four pulse terms fixed as FullProf fixes them.
+    follows-diffraction-lib: refine-si-sepd
     executing: true
     user-facing: true
   - id: pd-neut-tof_cecoal-polaris
