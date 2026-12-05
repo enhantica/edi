@@ -5,6 +5,7 @@
 #include "edi/project_archive.hpp"
 #include "edi/su_text.hpp"
 #include "edi/symmetry.hpp"
+#include "fullprof_broadening.hpp"
 #include "fullprof_project_io.hpp"
 #include "import_symmetry.hpp"
 
@@ -489,6 +490,84 @@ void write_calibration(std::ostream& out, const Bank& bank, Codes& codes, std::s
     }
 }
 
+struct SizeModelLines {
+    int number = 0;
+    Field lorentz{0.};  // CW LorSiz or TOF Ani-LSize for a platelet or needle
+    std::string lines;  // LINE 36
+};
+
+// A phase's size and strain models in FullProf's terms (crysta ADR-0144): the harmonics as
+// Size-Model 15-22 with their coefficients as read, the axial model as Size-Model 1 or -1 with
+// LorSiz its width. Every other model is refused, naming it.
+SizeModelLines size_model_lines(const Bank& bank, const Structure& structure, const SampleBroadening* broadening,
+                                Codes& codes) {
+    SizeModelLines out;
+    if (broadening == nullptr) return out;
+    const std::string where = "structure '" + structure.name.value() + "'";
+    if (broadening->strain_model.value() != "none") {
+        unsupported("FullProf export of the " + broadening->strain_model.value() + " strain model of " + where);
+    }
+    const std::string& model = broadening->size_model.value();
+    if (model == "none") return out;
+    if (model != "harmonic" && model != "axial") {
+        unsupported("FullProf has no " + model + " size model (" + where + ")");
+    }
+    const auto& mixing = broadening->size_mixing;
+    if (mixing.value.get() != 1. || mixing.free.get()) {
+        unsupported("FullProf's anisotropic size is wholly Lorentzian; " + where + " has a size mixing");
+    }
+    const auto key = datablock_key(structure.name.value(), "structure");
+    const auto coefficient = [&](const std::string& label) -> const SizeCoefficient* {
+        for (const auto& row : bank.model->size_coefficients) {
+            if (datablock_key(row->structure_id.value(), "structure") == key && row->label.value() == label) {
+                return row.get();
+            }
+        }
+        return nullptr;
+    };
+    std::ostringstream lines;
+    if (model == "axial") {
+        out.number = broadening->axial_form.value() == "needle" ? -1 : 1;
+        const auto& instrument = bank.model->instrument;
+        const auto& scale = bank.tof() ? instrument.calib_d_to_tof_linear : instrument.setup_wavelength;
+        if (!scale) unsupported("FullProf axial size needs the pattern's wavelength or Dtt1 (" + where + ")");
+        const SizeCoefficient* p = coefficient("p");
+        if (p != nullptr) {
+            out.lorentz = codes.field(p->value, fullprof_broadening::width_per_breadth(bank.tof(), scale->value.get()));
+        }
+        lines << "! Platelet-Needle vector (Size)\n"
+              << broadening->axis_h.get() << ' ' << broadening->axis_k.get() << ' ' << broadening->axis_l.get()
+              << '\n';
+        out.lines = lines.str();
+        return out;
+    }
+    const std::string laue = detail::laue_class_name_of(structure);
+    out.number = fullprof_broadening::harmonic_size_model(laue);
+    if (out.number == 0) unsupported("FullProf has no size harmonics for the Laue class " + laue + " (" + where + ")");
+    std::vector<std::string> written;
+    for (const auto& names : fullprof_broadening::harmonic_lines(out.number)) {
+        std::vector<Field> fields;
+        std::string header;
+        for (const auto& name : names) {
+            const SizeCoefficient* row = coefficient(name);
+            fields.push_back(row != nullptr ? codes.field(row->value) : Field{0.});
+            header += (header.empty() ? "" : " ") + name;
+            written.push_back(name);
+        }
+        pair_rows(lines, header, fields);
+    }
+    for (const auto& row : bank.model->size_coefficients) {
+        if (datablock_key(row->structure_id.value(), "structure") == key &&
+            std::find(written.begin(), written.end(), row->label.value()) == written.end() &&
+            (row->value.value.get() != 0. || row->value.free.get())) {
+            unsupported("FullProf's Size-Model " + std::to_string(out.number) + " has no harmonic " +
+                        row->label.value() + " (" + where + ")");
+        }
+    }
+    out.lines = lines.str();
+    return out;
+}
+
 void write_profile(std::ostream& out, Structure& structure, const Bank& bank, std::size_t index,
                    std::size_t phase, const LinkedStructure& link, Codes& codes) {
     const auto& peak = bank.model->peak;
@@ -510,6 +589,8 @@ void write_profile(std::ostream& out, Structure& structure, const Bank& bank, st
     const auto term = [&](Parameter SampleBroadening::*member) {
         return broadening != nullptr ? field(broadening->*member) : Field{0.};
     };
+    // The phase's anisotropic size model as FullProf's Size-Model and LINE 36 (crysta ADR-0144).
+    const SizeModelLines size = size_model_lines(bank, structure, broadening, codes);
     if (bank.tof()) {
         // FullProf's base rows include the separately declared size and strain contributions.
         const auto sigma2 = codes.profile_pair(field(peak.broad_gauss_sigma_2), term(&SampleBroadening::broad_gauss_size), 1., 1., 1.);
@@ -517,7 +598,8 @@ void write_profile(std::ostream& out, Structure& structure, const Bank& bank, st
         const auto gamma2 = codes.profile_pair(field(peak.broad_lorentz_gamma_2), term(&SampleBroadening::broad_lorentz_size), 1., 1., 1.);
         const auto gamma1 = codes.profile_pair(field(peak.broad_lorentz_gamma_1), term(&SampleBroadening::broad_lorentz_strain), 1., 1., 1.);
         pair_rows(out, "Sigma-2 Sigma-1 Sigma-0 Sigma-Q Iso-GStrain Iso-GSize Ani-LSize Size-Model",
-                  {sigma2[0], sigma1[0], field(peak.broad_gauss_sigma_0), {0.}, sigma1[1], sigma2[1], {0.}}, " 0");
+                  {sigma2[0], sigma1[0], field(peak.broad_gauss_sigma_0), {0.}, sigma1[1], sigma2[1], size.lorentz},
+                  " " + std::to_string(size.number));
         pair_rows(out, "Gamma-2 Gamma-1 Gamma-0 Iso-LorStrain Iso-LorSize",
                   {gamma2[0], gamma1[0], field(peak.broad_lorentz_gamma_0), gamma1[1], gamma2[1]});
     } else {
@@ -539,9 +621,13 @@ void write_profile(std::ostream& out, Structure& structure, const Bank& bank, st
             unsupported("FullProf reads CW size terms only with the TCH pseudo-Voigt profile (structure '" +
                         structure.name.value() + "')");
         }
+        if (size.number != 0 && moves(lorentz_size) && (size.number == 1 || size.number == -1)) {
+            unsupported("FullProf's LorSiz is the platelet or needle width of structure '" + structure.name.value() +
+                        "', which then has no isotropic Lorentzian size");
+        }
         widths[5] = gauss_size;
-        widths[6] = lorentz_size;
-        pair_rows(out, "U V W X Y GauSiz LorSiz Size-Model", widths, " 0");
+        widths[6] = size.number == 1 || size.number == -1 ? size.lorentz : lorentz_size;
+        pair_rows(out, "U V W X Y GauSiz LorSiz Size-Model", widths, " " + std::to_string(size.number));
     }
     std::vector<Field> cell;
     for (const auto* parameter : structure.cell.parameters()) {
@@ -574,6 +660,7 @@ void write_profile(std::ostream& out, Structure& structure, const Bank& bank, st
         }
         pair_rows(out, "Pref1 Pref2 Asy1 Asy2 Asy3 Asy4 S_L D_L", shape);
     }
+    out << size.lines;
 }
 
 void require_structure(const Structure& structure, bool atoms_needed = true) {

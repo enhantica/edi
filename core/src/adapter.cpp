@@ -1073,6 +1073,10 @@ crysta::NativeForm detail::native_broadening_tensor(const Structure& structure,
     return crysta::native_tensor(to_crysta_structure(structure), tensor);
 }
 
+std::string detail::laue_class_name_of(const Structure& structure) {
+    return crysta::native_form(to_crysta_structure(structure), 2, {}).laue_class;
+}
+
 std::vector<crysta::HklTerm> detail::engine_broadening_form(const Structure& structure, int degree,
                                                             const std::vector<double>& native) {
     return crysta::engine_form(to_crysta_structure(structure), degree, native);
@@ -8582,6 +8586,11 @@ void conform_coefficients(ItemVec<Row>& rows, const std::string& structure_id, c
 }
 
 }  // namespace
+
+std::vector<std::string> detail::sample_broadening_size_labels(const Structure& structure,
+                                                              const SampleBroadening& row) {
+    return broadening_labels_of(structure, row).first;
+}
 
 void select_sample_broadening(ExperimentBase& experiment, Structure& structure, const std::string& item,
                               const std::string& token) {

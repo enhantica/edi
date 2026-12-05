@@ -26,6 +26,7 @@
 #include "edi/project_archive.hpp"
 #include "edi/selectors.hpp"
 #include "edi/symmetry.hpp"
+#include "fullprof_broadening.hpp"
 #include "import_symmetry.hpp"
 
 namespace edi::detail {
@@ -1502,8 +1503,7 @@ void cw_profile(const PCR& pcr, Pattern& pattern, Refinement& refine, const Code
     const bool beba = nonzero(2) || nonzero(3) || nonzero(4) || nonzero(5);
     const auto base = pattern.cw_resolution.value_or(CwResolution{});
     const bool fcj_from_pcr = shape.values.size() >= 8 && shape.codes.size() >= 8 && (nonzero(6) || nonzero(7));
-    pcr.zero(width.values, 7, width.values.size(), "CWL anisotropic size model");
-    pcr.zero(width.codes, 7, width.codes.size(), "CWL size refinement");
+    pcr.zero(width.values, 8, width.values.size(), "CWL width row");
     if (pattern.profile != 7) {
         pcr.zero(width.values, 5, 7, "non-TCH size coefficients");
         pcr.zero(width.codes, 5, 6, "non-TCH size refinement");
@@ -1603,8 +1603,6 @@ void tof_profile(const PCR& pcr, Pattern& pattern, Refinement& refine, const Cod
     auto& peak = exp.peak;
     pcr.zero(sigma.values, 3, 4, "TOF Sigma-Q");
     pcr.zero(sigma.codes, 3, 4, "TOF Sigma-Q code");
-    pcr.zero(sigma.values, 6, 8, "anisotropic TOF size");
-    pcr.zero(sigma.codes, 6, 7, "anisotropic TOF size code");
     const auto base = pattern.resolution.value_or(TofResolution{});
     const auto width_pair = [&](Coded raw, const Coded& contribution, double base_value) {
         raw.value += base_value;
@@ -1703,15 +1701,95 @@ void tof_instrument_part(CodedRow& sigma, CodedRow& gamma) {
     take(sigma, 1, 4);
     take(gamma, 0, 4);
     take(gamma, 1, 3);
+    // Ani-LSize and Size-Model are the phase's anisotropic size model.
+    for (std::size_t column = 6; column < sigma.values.size(); ++column) sigma.values[column] = 0.;
+    for (std::size_t column = 6; column < sigma.codes.size(); ++column) sigma.codes[column] = 0.;
 }
 
-// The CW width row without GauSiz and LorSiz, which are the phase's own (crysta ADR-0144).
+// The CW width row without GauSiz, LorSiz and Size-Model, which are the phase's own (crysta ADR-0144).
 CodedRow cw_instrument_part(CodedRow width) {
-    for (std::size_t column = 5; column < 7 && column < width.values.size(); ++column) {
-        width.values[column] = 0.;
-        width.codes[column] = 0.;
-    }
+    for (std::size_t column = 5; column < width.values.size(); ++column) width.values[column] = 0.;
+    for (std::size_t column = 5; column < width.codes.size(); ++column) width.codes[column] = 0.;
     return width;
+}
+
+// The phase's broadening row in a pattern, made when it has none.
+SampleBroadening& broadening_row(Pattern& pattern, const Structure& structure) {
+    const auto key = datablock_key(structure.name.value(), "structure");
+    for (const auto& row : pattern.model->sample_broadening) {
+        if (datablock_key(row->structure_id.value(), "structure") == key) return *row;
+    }
+    auto row = std::make_shared<SampleBroadening>();
+    row->structure_id = structure.name.value();
+    pattern.model->sample_broadening.push_back(row);
+    return *row;
+}
+
+// FullProf's anisotropic size of one phase (Size-Model, LINE 36) as crysta's harmonic or axial
+// model (crysta ADR-0144). `lorentz_size` is CW LorSiz or TOF Ani-LSize, the platelet's SZ.
+// Returns whether it took `lorentz_size`, which is then not the phase's isotropic term.
+bool anisotropic_size(const PCR& pcr, Pattern& pattern, Refinement& refine, const Structure& structure,
+                      std::size_t begin, std::size_t limit, double model, const Coded& lorentz_size) {
+    if (model == 0.) return false;
+    const int size_model = integer(model, pcr.path.string());
+    const bool tof = pattern.tof();
+    const auto& instrument = pattern.model->instrument;
+    const auto per_breadth = [&] {
+        const auto& scale = tof ? instrument.calib_d_to_tof_linear : instrument.setup_wavelength;
+        if (!scale || !(scale->value.get() > 0.)) {
+            pcr.fail("FullProf anisotropic size needs the pattern's " + std::string(tof ? "Dtt1" : "wavelength"), begin);
+        }
+        return fullprof_broadening::width_per_breadth(tof, scale->value.get());
+    };
+    SampleBroadening& row = broadening_row(pattern, structure);
+    if (size_model == 1 || size_model == -1) {
+        const auto line = pcr.require("platelet", begin, limit);
+        const auto axis = pcr.after(line, limit, 3);
+        row.size_model = "axial";
+        row.axial_form = size_model == 1 ? "platelet" : "needle";
+        row.axis_h = integer(axis[0], pcr.path.string());
+        row.axis_k = integer(axis[1], pcr.path.string());
+        row.axis_l = integer(axis[2], pcr.path.string());
+        // FullProf's axial width is wholly Lorentzian.
+        row.size_mixing.value = 1.;
+        const double factor = 1. / per_breadth();
+        auto coefficient = std::make_shared<SizeCoefficient>(structure.name.value(), "p");
+        pattern.model->size_coefficients.push_back(coefficient);
+        refine.set(coefficient->value, {lorentz_size.value * factor, lorentz_size.code, factor});
+        return true;
+    }
+    const auto lines = fullprof_broadening::harmonic_lines(size_model);
+    if (lines.empty()) {
+        pcr.fail("Unsupported FullProf Size-Model " + std::to_string(size_model) +
+                     ": EasyDiffraction reads the harmonic models 15-22 and the platelet and needle models 1 and -1",
+                 begin);
+    }
+    if (lorentz_size.value != 0. || lorentz_size.code != 0.) {
+        pcr.fail("FullProf " + std::string(tof ? "Ani-LSize" : "LorSiz") + " beside the harmonic Size-Model " +
+                     std::to_string(size_model) + " is not read",
+                 begin);
+    }
+    row.size_model = "harmonic";
+    row.size_mixing.value = 1.;
+    const auto labels = detail::sample_broadening_size_labels(structure, row);
+    for (const auto& names : lines) {
+        const auto values = pair_after(pcr, pcr.require(lower(names.front()) + " ", begin, limit), limit, names.size());
+        for (std::size_t i = 0; i < names.size(); ++i) {
+            const Coded coded = values.at(i);
+            if (std::find(labels.begin(), labels.end(), names[i]) == labels.end()) {
+                if (coded.value != 0. || coded.code != 0.) {
+                    pcr.fail("FullProf size harmonic " + names[i] + " of phase '" + structure.name.value() +
+                                 "' is not invariant in its Laue class",
+                             begin);
+                }
+                continue;
+            }
+            auto coefficient = std::make_shared<SizeCoefficient>(structure.name.value(), names[i]);
+            pattern.model->size_coefficients.push_back(coefficient);
+            refine.set(coefficient->value, coded);
+        }
+    }
+    return true;
 }
 
 // Two phases' profiles agree, to rounding in the instrument parts taken above.
@@ -2608,16 +2686,16 @@ void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& pat
             } else {
                 terms = tof_sample_terms(refine, sigma, gamma);
             }
+            anisotropic_size(pcr, pattern, refine, *structure, begin, limit,
+                             sigma.values.size() > 7 ? sigma.values[7] : 0., sigma.at(6));
             // The phase's own isotropic size and strain terms; a code two phases share ties them.
             if (std::any_of(terms.begin(), terms.end(),
                             [](const Coded& term) { return term.value != 0. || term.code != 0.; })) {
-                auto row = std::make_shared<SampleBroadening>();
-                row->structure_id = structure->name.value();
-                pattern.model->sample_broadening.push_back(row);
-                refine.set(row->broad_gauss_size, terms[0]);
-                refine.set(row->broad_gauss_strain, terms[1]);
-                refine.set(row->broad_lorentz_size, terms[2]);
-                refine.set(row->broad_lorentz_strain, terms[3]);
+                SampleBroadening& row = broadening_row(pattern, *structure);
+                refine.set(row.broad_gauss_size, terms[0]);
+                refine.set(row.broad_gauss_strain, terms[1]);
+                refine.set(row.broad_lorentz_size, terms[2]);
+                refine.set(row.broad_lorentz_strain, terms[3]);
             }
         } else {
             const auto width = pair_after(pcr, pcr.require("u ", begin, limit), limit, 7);
@@ -2630,14 +2708,16 @@ void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& pat
                 pcr.fail("EDI requires a common instrument profile for the phases in a powder pattern", begin);
             }
             const Coded gauss_size = width.at(5);
-            const Coded lorentz_size = width.at(6);
+            Coded lorentz_size = width.at(6);
+            if (anisotropic_size(pcr, pattern, refine, *structure, begin, limit,
+                                 width.values.size() > 7 ? width.values[7] : 0., lorentz_size)) {
+                lorentz_size = {};
+            }
             if (pattern.profile == 7 && (gauss_size.value != 0. || gauss_size.code != 0. ||
                                          lorentz_size.value != 0. || lorentz_size.code != 0.)) {
-                auto row = std::make_shared<SampleBroadening>();
-                row->structure_id = structure->name.value();
-                pattern.model->sample_broadening.push_back(row);
-                refine.set(row->broad_gauss_size, gauss_size);
-                refine.set(row->broad_lorentz_size, lorentz_size);
+                SampleBroadening& row = broadening_row(pattern, *structure);
+                refine.set(row.broad_gauss_size, gauss_size);
+                refine.set(row.broad_lorentz_size, lorentz_size);
             }
         }
     }
