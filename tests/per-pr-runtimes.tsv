@@ -10,10 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-04T15:19:40Z
+# measured_utc = 2026-12-05T02:55:53Z
 #
-# Recorded from: merged banked runtime rows from both branches
-# Collected tests: 276071; with a reported duration: 94804
+# Recorded from: magnetic_k_set: completed individual native-process cases
+# Collected tests: 276082; with a reported duration: 94814
 # Module-scoped fixture costs recorded: 243
 #
 # Breaches are decided PER TIER against the table
@@ -29,12 +29,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 276061
+# inventory_python = 276065
 # inventory_cpp = 17
-# inventory_measured = 196993
+# inventory_measured = 196997
 # inventory_unmeasured = 79085
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 94153
+# inventory_pr_python = 94157
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -194573,6 +194573,10 @@ UNMEASURED:not-completed-in-this-run	tests/system/app/test_likes_feedback.py::te
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_likes_feedback.py::test_likes_bar_actions[h_opt_out_survives_a_new_bar_instance]
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_likes_feedback.py::test_likes_bar_actions[i_preferences_offer_both_feedback_switches:likes]
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_likes_feedback.py::test_likes_bar_actions[i_preferences_offer_both_feedback_switches:survey]
+0.890	tests/system/app/test_magnetic_k_set.py::test_magnetic_k_selection[all_l_arms_are_four_distinct_chips]
+0.840	tests/system/app/test_magnetic_k_set.py::test_magnetic_k_selection[input_and_view_are_two_rendered_rows]
+0.820	tests/system/app/test_magnetic_k_set.py::test_magnetic_k_selection[two_arms_make_two_chips_and_issue_a_request]
+3.680	tests/system/app/test_magnetic_k_set.py::test_magnetic_k_selection[view_filter_keeps_the_request]
 0.550	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[a10_refusal_ignores_renamed_and_reused_parent_name]
 UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[a_setting_presets]
 UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[add_links_and_undo]
