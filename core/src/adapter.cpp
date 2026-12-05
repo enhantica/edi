@@ -112,6 +112,7 @@
 #include "edi/parameter_walk.hpp"
 #include "edi/selectors.hpp"
 #include "edi/sharing.hpp"
+#include "edi/crystallite_mesh.hpp"
 #include "edi/data_load.hpp"
 #include "edi/structure_scene.hpp"
 #include "edi/symmetry.hpp"
@@ -1075,6 +1076,14 @@ crysta::NativeForm detail::native_broadening_tensor(const Structure& structure,
 
 std::string detail::laue_class_name_of(const Structure& structure) {
     return crysta::native_form(to_crysta_structure(structure), 2, {}).laue_class;
+}
+
+CrystalliteBody crystallite_body(const Structure& structure, const SampleBroadening& row) {
+    const crysta::CrystalliteBody placed = crysta::crystallite_body(
+        to_crysta_structure(structure), row.shape.value(), row.shape_axis.value(),
+        {row.length_1.value.get(), row.length_2.value.get(), row.length_3.value.get()},
+        {row.angle_1.value.get(), row.angle_2.value.get(), row.angle_3.value.get()});
+    return {placed.body, placed.axes, placed.lengths, placed.direct};
 }
 
 std::vector<crysta::HklTerm> detail::engine_broadening_form(const Structure& structure, int degree,
