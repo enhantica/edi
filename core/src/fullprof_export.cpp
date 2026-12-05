@@ -672,6 +672,10 @@ void write_profile(std::ostream& out, Structure& structure, const Bank& bank, st
         pair_rows(out, "Gamma-2 Gamma-1 Gamma-0 Iso-LorStrain Iso-LorSize",
                   {gamma2[0], gamma1[0], field(peak.broad_lorentz_gamma_0), gamma1[1], gamma2[1]});
     } else {
+        // FullProf's CW profile has no constant Lorentzian width, so a Z that is set or refined cannot be written.
+        if (peak.broad_lorentz_z && (peak.broad_lorentz_z->value.get() != 0. || peak.broad_lorentz_z->free.get())) {
+            unsupported("FullProf has no TCH Z term; the profile's Z is set or refined");
+        }
         std::vector<Field> widths{field(peak.broad_gauss_u), field(peak.broad_gauss_v),
                                   field(peak.broad_gauss_w),
                                   peak.mixing_eta_1 ? field(peak.mixing_eta_1) : field(peak.broad_lorentz_x),

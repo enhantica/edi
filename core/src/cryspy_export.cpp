@@ -303,6 +303,9 @@ void write_powder(std::ostream& out, const BraggPdExperiment& experiment, const 
         const Parameter* phase = phase_lorentz(experiment, own, member, what);
         return phase != nullptr ? number(*phase, of(what)) : number(own, of(what));
     };
+    if (!beba && peak.broad_lorentz_z && (peak.broad_lorentz_z->value.get() != 0. || peak.broad_lorentz_z->free.get())) {
+        unsupported("cryspy has no TCH Z term, and the Z of experiment " + name + " is set or refined");
+    }
     const auto& instrument = experiment.instrument;
     out << "data_" << block_name(name) << "\n\n"
         << "_setup_radiation neutrons\n"
