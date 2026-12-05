@@ -248,7 +248,8 @@ void ParameterRegistry::refreshFittability(edi::Project& project) {
                 case edi::FitBlocker::Capability: return ParameterItem::NotMeasured;
                 case edi::FitBlocker::Symmetry: return ParameterItem::BySymmetry;
                 case edi::FitBlocker::Constraint: return ParameterItem::ByConstraint;
-                case edi::FitBlocker::Descriptor: return ParameterItem::FixedSetting;
+                case edi::FitBlocker::Descriptor:
+                case edi::FitBlocker::Locked: return ParameterItem::FixedSetting;
                 case edi::FitBlocker::None: break;
             }
             return ParameterItem::NoGroup;

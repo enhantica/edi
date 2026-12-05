@@ -202,6 +202,20 @@ std::vector<std::pair<std::string, std::string>> calibration_refusals(const Expe
 }
 
 std::string value_write_refusal(const Project* project, const ValueWrites& writes) {
+    // ADR-0129: an item a locked instrument file supplied is not edited until the file is unlocked.
+    for (const auto& [parameter, value] : writes) {
+        if (parameter == nullptr) continue;
+        if (const ExperimentBase* reached = parameter->category.experiment(); reached != nullptr) {
+            if (std::string refusal = lock_refusal(*reached, *parameter); !refusal.empty()) return refusal;
+        }
+        if (project == nullptr) continue;
+        for (const auto& experiment : project->experiments) {
+            if (experiment->instrument_file_locked != "yes") continue;
+            const std::vector<Parameter*> owned = const_cast<ExperimentBase&>(*experiment).parameters();
+            if (std::find(owned.begin(), owned.end(), parameter) == owned.end()) continue;
+            if (std::string refusal = lock_refusal(*experiment, *parameter); !refusal.empty()) return refusal;
+        }
+    }
     std::vector<std::pair<const ExperimentBase*, CalibrationWrites>> held;
     for (const auto& [parameter, value] : writes) {
         if (parameter == nullptr) continue;

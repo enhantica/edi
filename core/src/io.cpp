@@ -807,12 +807,20 @@ const std::set<std::string>& covered_categories() {
                                                   "instrument",  "linked_structure",
                                                   "fit_parameter", "peak", "preferred_orientation",
                                                   "scattering_length", "scattering_source", "structure",
-                                                  "extracted_intensity"};
+                                                  "extracted_intensity", "peak_table", "instrument_file",
+                                                  "instrument_file_item"};
     return categories;
 }
 
 const std::set<std::string>& known_covered_tags() {
     static const std::set<std::string> tags{
+        // ADR-0129: the instrument resolution's laws, table and file record
+        "_peak.gauss_law", "_peak.lorentz_law", "_peak.resolution_kind", "_instrument.calib_d_to_tof_law",
+        "_peak_table.id", "_peak_table.two_theta", "_peak_table.d_spacing", "_peak_table.broad_gauss_fwhm",
+        "_peak_table.broad_gauss_variance", "_peak_table.broad_lorentz_fwhm", "_peak_table.rise_alpha",
+        "_peak_table.decay_beta", "_peak_table.centre_shift", "_instrument_file.name", "_instrument_file.format",
+        "_instrument_file.bank", "_instrument_file.locked", "_instrument_file_item.id", "_instrument_file_item.tag",
+        "_instrument_file_item.value",
         // _absorption; abscor2 is an older file's tag, read only to warn that it is ignored
         "_absorption.abscor1", "_absorption.abscor2", "_absorption.mu_r", "_absorption.type",
         // _extinction (a single crystal's)
@@ -1990,6 +1998,99 @@ std::optional<PdDataBase> parse_measured_data(const Block& block, BeamModeEnum m
 // ADR-0054: an experiment's description, each item as declared: `1d` the only
 // dimensionality, `unpolarised` the polarisation of a neutron experiment and `.` that of an X-ray
 // one, the instrument and facility any text (`?` an unknown one).
+// ADR-0129: a token item checked against crysta's dictionary options; false when the block does not declare it.
+bool read_token(const Block& block, const char* uid, const char* tag, std::string& into, const std::string& where) {
+    const std::string* value = block.find(tag);
+    if (value == nullptr) return false;
+    std::string known;
+    for (const DisplayOption& option : options(uid)) {
+        if (option.token == *value) {
+            into = *value;
+            return true;
+        }
+        known += (known.empty() ? "" : ", ") + option.token;
+    }
+    fail_schema(where, "unknown-token", std::string(tag) + " '" + *value + "' is not one of " + known);
+    return false;
+}
+
+// ADR-0129: the instrument resolution's laws, its table and the instrument file it came from. crysta checks the
+// table's columns and order and the file's items against the experiment when it builds.
+void read_instrument_resolution(const Block& block, ExperimentBase& experiment, bool tof, const std::string& where) {
+    if (read_token(block, "peak.gauss_law", "_peak.gauss_law", experiment.peak.gauss_law, where) && tof) {
+        fail_schema(where, "cw-item-on-tof", "_peak.gauss_law belongs to a constant-wavelength experiment");
+    }
+    if (read_token(block, "peak.lorentz_law", "_peak.lorentz_law", experiment.peak.lorentz_law, where) && tof) {
+        fail_schema(where, "cw-item-on-tof", "_peak.lorentz_law belongs to a constant-wavelength experiment");
+    }
+    if (read_token(block, "instrument.calib_d_to_tof_law", "_instrument.calib_d_to_tof_law",
+                   experiment.instrument.calib_d_to_tof_law, where) &&
+        !tof) {
+        fail_schema(where, "tof-item-on-cw", "_instrument.calib_d_to_tof_law belongs to a time-of-flight experiment");
+    }
+    read_token(block, "peak.resolution_kind", "_peak.resolution_kind", experiment.peak.resolution_kind, where);
+    if (const Loop* table = block.loop_with("_peak_table.id"); table != nullptr) {
+        std::vector<std::shared_ptr<PeakTableRow>> rows;
+        for (const auto& cells : table->rows) {
+            auto row = std::make_shared<PeakTableRow>();
+            row->id = loop_cell(*table, cells, "_peak_table.id", where);
+            const auto cell = [&](detail::Written<double>& into, const char* tag) {
+                if (table->column(tag) >= 0) into = to_double(loop_cell(*table, cells, tag, where), where);
+            };
+            cell(row->two_theta, "_peak_table.two_theta");
+            cell(row->d_spacing, "_peak_table.d_spacing");
+            cell(row->broad_gauss_fwhm, "_peak_table.broad_gauss_fwhm");
+            cell(row->broad_gauss_variance, "_peak_table.broad_gauss_variance");
+            cell(row->broad_lorentz_fwhm, "_peak_table.broad_lorentz_fwhm");
+            cell(row->rise_alpha, "_peak_table.rise_alpha");
+            cell(row->decay_beta, "_peak_table.decay_beta");
+            cell(row->centre_shift, "_peak_table.centre_shift");
+            rows.push_back(std::move(row));
+        }
+        try {
+            experiment.peak_table.assign(std::move(rows));
+        } catch (const std::invalid_argument& error) {
+            fail_domain(where, "duplicate-id", error.what());
+        }
+    } else if (block_has_tag(block, "_peak_table.id")) {
+        fail_schema(where, "table-not-a-loop", "_peak_table is a loop of knots");
+    }
+    if (const std::string* name = block.find("_instrument_file.name")) experiment.instrument_file_name = *name;
+    if (const std::string* format = block.find("_instrument_file.format")) experiment.instrument_file_format = *format;
+    if (const std::string* bank = block.find("_instrument_file.bank")) experiment.instrument_file_bank = *bank;
+    if (const std::string* locked = block.find("_instrument_file.locked")) {
+        if (*locked != "yes" && *locked != "no") {
+            fail_schema(where, "unknown-token", "_instrument_file.locked '" + *locked + "' is not yes or no");
+        }
+        experiment.instrument_file_locked = *locked;
+    }
+    if (const Loop* supplied = block.loop_with("_instrument_file_item.tag"); supplied != nullptr) {
+        std::vector<std::shared_ptr<InstrumentFileItem>> rows;
+        for (const auto& cells : supplied->rows) {
+            auto row = std::make_shared<InstrumentFileItem>();
+            if (supplied->column("_instrument_file_item.id") >= 0) {
+                row->id = loop_cell(*supplied, cells, "_instrument_file_item.id", where);
+            }
+            row->tag = loop_cell(*supplied, cells, "_instrument_file_item.tag", where);
+            if (supplied->column("_instrument_file_item.value") >= 0) {
+                row->value = loop_cell(*supplied, cells, "_instrument_file_item.value", where);
+            }
+            rows.push_back(std::move(row));
+        }
+        try {
+            experiment.instrument_file_items.assign(std::move(rows));
+        } catch (const std::invalid_argument& error) {
+            fail_domain(where, "duplicate-id", error.what());
+        }
+    } else if (block_has_tag(block, "_instrument_file_item.tag")) {
+        fail_schema(where, "file-items-not-a-loop", "_instrument_file_item is a loop of the file's items");
+    }
+    if (experiment.instrument_file_name.empty() &&
+        (!experiment.instrument_file_items.empty() || !experiment.instrument_file_locked.empty())) {
+        fail_schema(where, "missing-required-tag", "_instrument_file_item and _instrument_file.locked need _instrument_file.name");
+    }
+}
+
 void read_description(const Block& block, ExperimentBase& experiment, const std::string& where) {
     if (const std::string* dimensionality = block.find("_experiment_type.dimensionality")) {
         if (*dimensionality != "1d") {
@@ -2905,6 +3006,8 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
         fail_schema(where, "single-crystal-category-on-powder",
                     "_excluded_reflection on a powder: only a single crystal leaves out reflections by their indices");
     }
+    read_instrument_resolution(block, experiment, resolved.mode != BeamModeEnum::CONSTANT_WAVELENGTH, where);
+
     // One region may be written as items rather than a loop, on the pattern's own axis.
     if (const std::vector<ExcludedRegionText> rows = excluded_region_rows(block, where); !rows.empty()) {
         std::vector<std::shared_ptr<ExcludedRegion>> regions;

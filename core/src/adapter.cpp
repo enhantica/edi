@@ -6363,6 +6363,44 @@ void apply_post_build_fields(const ExperimentBase& e, crysta::ExperimentBase& bu
     built.polarisation = crossed(crysta::TokenField::Polarisation, built, e.experiment_type.polarisation);
     built.instrument_name = e.instrument.name;
     built.facility = e.instrument.facility;
+    // ADR-0129: the instrument resolution crosses as held; crysta composes it with the sample part and checks
+    // the laws, the table and the file record against the experiment's family.
+    built.gauss_law = e.peak.gauss_law;
+    built.lorentz_law = e.peak.lorentz_law;
+    built.resolution_kind = e.peak.resolution_kind;
+    built.tof_calibration_law = e.instrument.calib_d_to_tof_law;
+    {
+        std::vector<crysta::PeakTableRow> knots;
+        knots.reserve(e.peak_table.size());
+        for (const auto& row : e.peak_table) {
+            crysta::PeakTableRow& knot = knots.emplace_back();
+            knot.id = row->id.value();
+            knot.two_theta = row->two_theta.get();
+            knot.d_spacing = row->d_spacing.get();
+            knot.broad_gauss_fwhm = row->broad_gauss_fwhm.get();
+            knot.broad_gauss_variance = row->broad_gauss_variance.get();
+            knot.broad_lorentz_fwhm = row->broad_lorentz_fwhm.get();
+            knot.rise_alpha = row->rise_alpha.get();
+            knot.decay_beta = row->decay_beta.get();
+            knot.centre_shift = row->centre_shift.get();
+        }
+        built.peak_table = knots;
+    }
+    built.instrument_file_name = e.instrument_file_name;
+    built.instrument_file_format = e.instrument_file_format;
+    built.instrument_file_bank = e.instrument_file_bank;
+    built.instrument_file_locked = e.instrument_file_locked;
+    {
+        std::vector<crysta::InstrumentFileItemRow> supplied;
+        supplied.reserve(e.instrument_file_items.size());
+        for (const auto& row : e.instrument_file_items) {
+            crysta::InstrumentFileItemRow& item = supplied.emplace_back();
+            item.id = row->id.value();
+            item.tag = row->tag.value();
+            item.value = row->value.value();
+        }
+        built.instrument_file_items = supplied;
+    }
     built.dataset_weight = e.dataset_weight;
     built.data_file = e.data_file;
     built.data_path = e.data_path;  // a linked data file
@@ -7622,6 +7660,7 @@ std::string fit_reason(FitBlocker blocker) {
         case FitBlocker::Constraint: return std::string(crysta::fit_reason(crysta::FitBlocker::Constraint));
         case FitBlocker::Data: return std::string(crysta::fit_reason(crysta::FitBlocker::Data));
         case FitBlocker::Capability: return std::string(crysta::fit_reason(crysta::FitBlocker::Capability));
+        case FitBlocker::Locked: return "locked by its instrument file";
         case FitBlocker::None: break;
     }
     return {};
@@ -7666,7 +7705,28 @@ bool fits_intensities(Project& project) {
     }
 }
 
+namespace {
+void refresh_fittability_rule(Project& project);
+}  // namespace
+
+// crysta's rule, then the locks of the instrument files (ADR-0129), which outrank it.
 void refresh_fittability(Project& project) {
+    refresh_fittability_rule(project);
+    for (const auto& experiment : project.experiments) {
+        if (experiment->instrument_file_locked != "yes") continue;
+        for (Parameter* parameter : experiment->parameters()) {
+            if (std::string refusal = lock_refusal(*experiment, *parameter); !refusal.empty()) {
+                parameter->fit_blocker = FitBlocker::Locked;
+                parameter->fit_reason = std::move(refusal);
+                parameter->fit_idle = false;
+                parameter->fit_method_idle = false;
+            }
+        }
+    }
+}
+
+namespace {
+void refresh_fittability_rule(Project& project) {
     // Every parameter a page or a fit names, fittable until the rule says otherwise; a descriptor by its entry alone.
     std::vector<Parameter*> parameters;
     std::set<const Parameter*> seen;
@@ -7751,6 +7811,7 @@ void refresh_fittability(Project& project) {
         }
     }
 }
+}  // namespace
 
 void restore_dependent_uncertainties(Project& project) {
     if (project.structures.empty() || !project.fit_result.held()) {

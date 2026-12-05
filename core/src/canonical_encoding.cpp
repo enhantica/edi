@@ -254,6 +254,23 @@ void put_experiment(Output& out, const ExperimentBase& experiment, Scope scope) 
             put_text(out, region->axis.value());
         }
     }
+    // ADR-0129: the width laws, the resolution table and the TOF calibration law; the defaults add nothing.
+    if (experiment.peak.gauss_law != "tan" || experiment.peak.lorentz_law != "tan" || experiment.peak.resolution_kind != "law" ||
+        experiment.instrument.calib_d_to_tof_law != "polynomial" || !experiment.peak_table.empty()) {
+        out += 'R';
+        put_text(out, experiment.peak.gauss_law);
+        put_text(out, experiment.peak.lorentz_law);
+        put_text(out, experiment.peak.resolution_kind);
+        put_text(out, experiment.instrument.calib_d_to_tof_law);
+        put_u64(out, experiment.peak_table.size());
+        for (const auto& row : experiment.peak_table) {
+            put_text(out, row->id.value());
+            for (const auto* cell : {&row->two_theta, &row->d_spacing, &row->broad_gauss_fwhm, &row->broad_gauss_variance,
+                                     &row->broad_lorentz_fwhm, &row->rise_alpha, &row->decay_beta, &row->centre_shift}) {
+                put_double(out, *cell);
+            }
+        }
+    }
     // The extracted intensities a Le Bail or Pawley structure is calculated with (edi ADR-0114); none adds nothing.
     if (!experiment.extracted_intensities.empty()) {
         out += 'I';
@@ -774,6 +791,7 @@ template class OneRow<ExtinctionCategory>;
 template class OneRow<BackgroundCategory>;
 template class OneRow<JointFitCategory>;
 template class OneRow<DataSourceCategory>;
+template class OneRow<InstrumentFileCategory>;
 template class OneRow<ReflnsCategory>;
 template class OneRow<BackgroundEstimateCategory>;
 template class OneRow<DataRangeCategory>;
