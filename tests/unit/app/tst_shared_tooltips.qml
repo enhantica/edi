@@ -246,42 +246,68 @@ TestCase {
         }
         verify(failures.length === 0, "Disabled controls request real popups at Important and All, including disabled ancestors and visually unavailable controls: " + failures.join(", "));
     }
+    function tooltipPreferences() {
+        const dialog = findChild(app, "preferences");
+        verify(dialog !== null, "The App has its original Preferences dialog");
+        tryCompare(dialog, "opened", true, 2000, "Preferences opens before interacting with its fields");
+        const tab = findChild(dialog.contentItem, "preferences.tab.interface");
+        verify(tab && Ui.exposed(tab), "Preferences exposes its Interface tab");
+        mouseClick(tab);
+        const level = findChild(dialog.contentItem, "preferences.toolTipLevel");
+        const delay = findChild(dialog.contentItem, "preferences.toolTipDelay");
+        tryVerify(() => Ui.exposed(level) && Ui.exposed(delay), 2000,
+                  "The Interface tab displays the real level chooser and delay field");
+        return {dialog, tab, level, delay};
+    }
+    function chooseTooltipLevel(control, index, setting) {
+        mouseClick(control, control.width / 2, control.height / 2);
+        tryCompare(control.popup, "opened", true, 2000, "Pointer input opens the Preferences level list");
+        const list = control.popup.contentItem;
+        list.positionViewAtIndex(index, ListView.Contain);
+        list.forceLayout();
+        tryVerify(() => Ui.exposed(list.itemAtIndex(index)), 2000, "The chosen level is a rendered list row");
+        mouseClick(list.itemAtIndex(index));
+        tryCompare(control.popup, "visible", false, 2000, "Choosing the level closes its list");
+        tryCompare(Preferences, levelKey(), setting, 2000, "The chosen level writes back through Preferences");
+        compare(control.currentIndex, index, "The level chooser reflects the selected setting");
+    }
     function test_help_controls() {
         start(true);
         Preferences[delayKey()] = 0;
+        verify(SettingsProof.beginAnimationClock(), "The tooltip help witness settles actual popups on the test clock");
+        const help = "Choose how this preference applies to new projects";
         const failures = [];
-        for (const kind of ["Elements.ComboBox", "Elements.SpinBox", "RowBox"]) {
-            const help = "Choose how this preference applies to new projects";
-            const source = 'import QtQuick; import QtQuick.Controls; import edi.app; import EasyApplication.Gui.Elements as Elements; ' + kind + ' { width: 200; height: 40; ToolTip.text: "' + help + '" }';
-            let control;
-            if (kind === "RowBox") {
-                Preferences.dialogShown = true;
-                wait(0);
-                control = findChild(app, "preferences.toolTipLevel");
-                verify(control !== null, "The help witness reaches the actual Preferences RowBox");
-                control.ToolTip.text = help;
-            } else {
-                control = Qt.createQmlObject(source, app.contentItem);
-                control.x = 300;
-                control.y = 200;
-            }
-            for (const tip of SettingsProof.tooltipObjects(control).filter(t => TooltipClock.isTooltip(t))) {
-                tip.enterAnimationDuration = 0;
-                tip.exitAnimationDuration = 0;
-            }
+        function checkHelp(control, text, leave) {
             for (const level of ["Off", "Important", "All"]) {
-                verify(TooltipClock.movePointer(app.contentItem, 600, 400), "Pointer input reaches the actual control window");
+                verify(TooltipClock.movePointer(leave, leave.width / 2, leave.height / 2),
+                       "The pointer leaves the previous help control");
                 setLevel(level);
-                verify(TooltipClock.movePointer(control, control.width / 2, control.height / 2), "Pointer input reaches the actual control window");
-                wait(0);
-                const tips = SettingsProof.tooltipObjects(control).filter(t => TooltipClock.isTooltip(t) && t.text === help);
-                if (tips.some(t => t.visible) !== (level !== "Off"))
-                    failures.push(kind + " " + level);
+                verify(TooltipClock.movePointer(control, control.width / 2, control.height / 2),
+                       "Pointer input enters the actual help control");
+                const tips = visibleSelectorPopups(control).filter(tip => tip.text === text);
+                if (tips.length !== (level === "Off" ? 0 : 1))
+                    failures.push((control.objectName || text) + " " + level);
             }
-            if (kind !== "RowBox")
-                control.destroy();
         }
-        verify(failures.length === 0, "ComboBox, SpinBox and the Preferences RowBox display their actual help popups through the level policy: " + failures.join(", "));
+        for (const kind of ["Elements.ComboBox", "Elements.SpinBox"]) {
+            const source = 'import QtQuick; import QtQuick.Controls; import edi.app; import EasyApplication.Gui.Elements as Elements; ' + kind + ' { width: 200; height: 40; ToolTip.text: "' + help + '" }';
+            const control = Qt.createQmlObject(source, app.contentItem);
+            control.x = 300;
+            control.y = 200;
+            checkHelp(control, help, app.contentItem);
+            control.destroy();
+        }
+        SettingsProof.endAnimationClock();
+        Preferences.dialogShown = true;
+        const {tab, level, delay} = tooltipPreferences();
+        verify(SettingsProof.beginAnimationClock(), "Preferences help popups settle on the test clock");
+        verify(/^Important: controls whose label or icon/.test(level.ToolTip.text),
+               "The actual Preferences level field explains the Important policy");
+        verify(/pointer rests on a control/.test(delay.ToolTip.text),
+               "The actual Preferences delay field explains the hover delay");
+        checkHelp(level, level.ToolTip.text, tab);
+        checkHelp(delay, delay.ToolTip.text, tab);
+        verify(failures.length === 0, "The original selectors and Preferences fields show their actual help under the level policy: " + failures.join(", "));
     }
     function test_selector_popup_owner_data() {
         return ["Off", "Important", "All"].map(level => ({
@@ -300,25 +326,28 @@ TestCase {
         control.y = 200;
         control.z = 1000;
         control.disabledReason = help;
-        const tips = SettingsProof.tooltipObjects(control).filter(t => TooltipClock.isTooltip(t));
-        compare(tips.filter(t => t.text === help).length, 1, "SelectorField constructs exactly one owner of its help popup");
-        for (const tip of tips) {
-            tip.enterAnimationDuration = 0;
-            tip.exitAnimationDuration = 0;
-        }
         verify(waitForPolish(control), "The standalone selector is laid out before pointer input");
-        for (const mode of ["help", "refusal", "open-list"]) {
-            verify(TooltipClock.movePointer(app.contentItem, 1100, 500), "The pointer starts outside the selector before entering it");
-            control.refusal = mode === "refusal" ? refusal : "";
-            compare(control.ToolTip.text, help, "ADR-0076: semantic help stays populated while the warned base yields to the refusal owner");
-            if (mode === "open-list")
-                control.popup.open();
-            verify(TooltipClock.movePointer(control, 100, 20), "Selector hover reaches its own actual QQuickWindow");
-            wait(0);
-            const visible = tips.filter(t => t.visible);
-            const wanted = data.level === "Off" || mode === "open-list" ? [] : [mode === "refusal" ? refusal : help];
-            compare(JSON.stringify(visible.map(t => t.text).sort()), JSON.stringify(wanted), "SelectorField owns exactly one help popup, refusal suppresses help, and an open list suppresses help: " + mode);
-        }
+        verify(SettingsProof.beginAnimationClock(), "The selector popup owner is observed with settled transitions");
+        verify(TooltipClock.movePointer(app.contentItem, 1100, 500), "The pointer starts outside the selector");
+        verify(TooltipClock.movePointer(control, 100, 20), "Selector hover reaches its own actual QQuickWindow");
+        const helpTips = visibleSelectorPopups(control);
+        compare(helpTips.map(tip => tip.text), data.level === "Off" ? [] : [help],
+                "The selector has exactly one visible owner for its help when tooltips are enabled");
+        control.refusal = refusal;
+        compare(control.ToolTip.text, help, "The selector retains semantic help while the popup gives refusal priority");
+        const refusedTips = visibleSelectorPopups(control);
+        compare(refusedTips.map(tip => tip.text), data.level === "Off" ? [] : [refusal],
+                "A refused choice replaces the text of the only visible selector tooltip");
+        if (data.level !== "Off")
+            verify(refusedTips[0] === helpTips[0], "Help and refusal use the same rendered popup owner");
+        control.refusal = "";
+        control.popup.open();
+        const list = control.popup;
+        wait(0);
+        verify(SettingsProof.stepAnimationClock(1000), "The open list settles before hover is observed");
+        verify(list.visible, "The popup is actually open during the suppression check");
+        verify(TooltipClock.movePointer(control, 100, 20), "The pointer stays on the selector while its list is open");
+        compare(visibleSelectorPopups(control).length, 0, "Opening the choice list suppresses its tooltip");
         control.destroy();
     }
     function visibleSelectorPopups(group) {
@@ -552,16 +581,27 @@ TestCase {
         mouseClick(button, button.width / 2, button.height / 2, Qt.LeftButton);
         compare(Preferences[levelKey()], "Important", "The toggle also remembers Important");
         mouseClick(button, button.width / 2, button.height / 2, Qt.RightButton);
-        verify(Preferences.dialogShown, "Right click opens tooltip settings");
-        const dialog = findChild(app, "preferences");
-        verify(dialog !== null && dialog.visible, "The actual Preferences dialog opens from the tooltip button");
-        const controls = Probe.objectsWithProperty(dialog, "visible").filter(item => Ui.exposed(item));
-        verify(controls.some(item => typeof item.textAt === "function" && ["All", "Important", "Off"].every(label => {
-                for (let i = 0; i < item.count; ++i)
-                    if (item.textAt(i) === label)
-                        return true;
-                return false;
-            })), "Right click exposes a real level chooser with All, Important and Off");
-        verify(controls.some(item => typeof item.value === "number" && /tooltip.*delay|delay.*tooltip/i.test(item.objectName)), "Right click also exposes the actual tooltip delay input");
+        tryCompare(Preferences, "dialogShown", true, 2000, "Right click opens tooltip settings");
+        const {dialog, level, delay} = tooltipPreferences();
+        compare(Array.from({length: level.count}, (_, i) => level.textAt(i)),
+                ["All controls", "Important controls", "None"], "The real level chooser offers the three current labels");
+        const originalDelay = Preferences[delayKey()];
+        for (const [index, setting] of [[0, "All"], [2, "Off"], [1, "Important"]])
+            chooseTooltipLevel(level, index, setting);
+        const plus = delay.up.indicator;
+        verify(plus && Ui.exposed(plus), "The original tooltip delay offers a visible increment control");
+        mouseClick(plus);
+        tryCompare(Preferences, delayKey(), originalDelay + 100, 2000, "One actual delay increment writes the configured step");
+        compare(delay.value, originalDelay + 100, "The delay field reads back its persisted value");
+        const minus = delay.down.indicator;
+        verify(minus && Ui.exposed(minus), "The original tooltip delay offers a visible decrement control");
+        mouseClick(minus);
+        tryCompare(Preferences, delayKey(), originalDelay, 2000, "The original delay is restored through the same input");
+        dialog.close();
+        tryCompare(dialog, "visible", false, 2000, "The Preferences dialog releases pointer input");
+        mouseClick(button, button.width / 2, button.height / 2, Qt.LeftButton);
+        compare(Preferences[levelKey()], "Off", "The toolbar can disable the Preferences-selected level");
+        mouseClick(button, button.width / 2, button.height / 2, Qt.LeftButton);
+        compare(Preferences[levelKey()], "Important", "The toolbar restores the last level chosen in Preferences");
     }
 }
