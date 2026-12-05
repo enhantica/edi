@@ -66,7 +66,11 @@ EaElements.ParamTextField {
     // renderer fits its spelling, through the same backend as a table cell.
     // A field row shows a value with fewer digits, down to four significant ones, rather than crop it; a row too narrow
     // even for four reflows (AppSizes.fieldColumns; owner records 2026-11-23, E04-T58).
-    readonly property string valueText: item === null || room <= 0 || shownMetrics.advanceWidth(value) <= room ? value : fewerDigits()
+    // The font is an argument so the spelling follows it: a free value turns bold, wider than the measure taken before.
+    readonly property string valueText: fittedValue(value, room, shownMetrics.font)
+    function fittedValue(text: string, room: real, font: font): string {
+        return item === null || room <= 0 || shownMetrics.advanceWidth(text) <= room ? text : fewerDigits();
+    }
     function fewerDigits(): string {
         for (let digits = 5; digits > 4; --digits) {
             const shorter = NumberText.parameter(item.value, 0, digits);

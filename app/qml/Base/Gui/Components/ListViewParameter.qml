@@ -68,7 +68,11 @@ EaElements.TextInput {
     // The menu's number columns (s.u., Min, Max), header and value aligned as in a table: one width, enough for a whole
     // s.u. in either of the forms it is written in (0.00021, 1.9×10⁻⁸⁸; the owner, 2026-11-24), and wider when this
     // parameter's s.u. or range is, so each shows in full, never cropped or scrolled (the owner, 2026-12-05).
-    readonly property real menuNumberWidth: Math.ceil(Math.max(...[NumberText.ownUncertainty(1.9e-88), "0.00021", error, minimumText, maximumText].map(text => numberMetrics.advanceWidth(text)))) + 2 * EaStyle.Sizes.fontPixelSize
+    readonly property real menuNumberWidth: widestNumber([NumberText.ownUncertainty(1.9e-88), "0.00021", error, minimumText, maximumText], numberMetrics.font) + 2 * EaStyle.Sizes.fontPixelSize
+    // The font is an argument so the width follows a change of font or size.
+    function widestNumber(texts: list<string>, font: font): real {
+        return Math.ceil(Math.max(...texts.map(text => numberMetrics.advanceWidth(text))));
+    }
     // The width a popup's rows may take: the window less the menu's margins and the layout's padding. A row wider than
     // that wraps, so the popup stays on screen at the smallest window.
     readonly property real menuRowRoom: AppSizes.appWidth - 2 * AppSizes.tableCellMargin - 2.5 * EaStyle.Sizes.fontPixelSize
