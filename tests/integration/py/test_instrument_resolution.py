@@ -127,9 +127,17 @@ UVWXYZ 0.275264 -0.393932 0.216173 0.00317 0.01240 0.00419
 def test_native_reopen_keeps_the_loaded_instrument_locked_until_unlock(tmp_path):
     project = edi.Project(name='resolution')
     project.experiments.clear()
+    project.structures.clear()
+    project.structures.add_from_cif_path(FIXTURES / 'ceria.cif')
     project.experiments.add(_experiment('bank', tof=False))
     original = project.experiments['bank']
+    original.linked_structures.create(structure_id=project.structures[0].name, scale=1.0)
     original.load_instrument_file(str(FIXTURES / 'gsas2_hb2a.instprm'))
+    original.data = edi.PdCwlData(
+        two_theta=np.linspace(25.0, 115.0, 91),
+        intensity_meas=np.zeros(91),
+        intensity_meas_su=np.ones(91),
+    )
     target = tmp_path / 'native'
     project.save_as(target)
     reopened = edi.Project.load(target)
@@ -302,6 +310,7 @@ def test_native_instrument_round_trip_preserves_every_table_knot(tmp_path, tof):
             "_experiment_type.beam_mode 'constant wavelength'\n"
             '_peak.type cwl-tch-pseudo-voigt-fcj\n'
             '_instrument.setup_wavelength 1.54056\n'
+            '_instrument.calib_twotheta_offset 0\n'
             '_peak.broad_gauss_u 0\n'
             '_peak.broad_gauss_v 0\n'
             '_peak.broad_gauss_w 0.007\n'
@@ -365,6 +374,7 @@ def test_native_instrument_round_trip_keeps_independent_cw_laws(tmp_path):
     source.write_text(
         _NATIVE_STANDARD + "_experiment_type.beam_mode 'constant wavelength'\n"
         '_instrument.setup_wavelength 1.54056\n'
+        '_instrument.calib_twotheta_offset 0\n'
         '_peak.type cwl-tch-pseudo-voigt-fcj\n'
         '_peak.gauss_law two_theta\n'
         '_peak.lorentz_law tan\n' + ''.join(f'{tag} {value}\n' for tag, value in expected.items()),
@@ -410,7 +420,12 @@ def test_native_instrument_round_trip_keeps_the_tof_crossover_law(tmp_path):
         _NATIVE_STANDARD + "_experiment_type.beam_mode 'time-of-flight'\n"
         '_instrument.setup_twotheta_bank 144.845\n'
         '_instrument.calib_d_to_tof_law crossover\n'
+        '_instrument.calib_d_to_tof_quadratic 0\n'
         '_peak.type tof-jorgensen-von-dreele\n'
+        '_peak.rise_alpha_0 0\n'
+        '_peak.rise_alpha_1 0\n'
+        '_peak.decay_beta_0 0\n'
+        '_peak.decay_beta_1 0\n'
         '_peak.broad_gauss_sigma_0 3.5544\n'
         '_peak.broad_gauss_sigma_1 33.0419\n'
         '_peak.broad_gauss_sigma_2 0\n'
