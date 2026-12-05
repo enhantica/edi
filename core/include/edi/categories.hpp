@@ -381,7 +381,7 @@ inline std::vector<Category> structure_categories(Structure& structure) {
         categories.push_back(form_factors);
     }
     // A Mode-based structure's amplitudes, one category per mode type (edi ADR-0078), each row a mode by its number.
-    for (const char* type : {"displacive", "occupancy", "strain"}) {
+    for (const char* type : {"magnetic", "displacive", "occupancy", "strain"}) {
         Category amplitudes{std::string("iso_") + type + "mode", true, 0};
         for (const auto& row : structure.mode_amplitudes) {
             if (row->type() != type) continue;
