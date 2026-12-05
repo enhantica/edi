@@ -14,6 +14,7 @@ import urllib.error as _error
 import urllib.request as _request
 from pathlib import Path as _Path
 
+from edi._edi import Project as _Project
 from edi._edi import (
     _collection_defaults,
     _collection_download,
@@ -78,6 +79,8 @@ def _fill_linked(project: object) -> None:
     Each file comes from the cache the app and command line share, else it is downloaded once
     from ``EDI_COLLECTION`` or EasyDiffraction's collection and checked against its digest.
     """
+    if not isinstance(project, _Project):
+        return  # only a loaded core project carries links
     given = _os.environ.get('EDI_COLLECTION')
     sources = [given] if given else list(DEFAULT_SOURCES)
     _reached(_fill_linked_data, project, sources, _transport)

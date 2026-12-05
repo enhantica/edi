@@ -449,6 +449,10 @@ def run_fit(args: argparse.Namespace) -> int:
     # status, never paths; the human header's project name is taken from the original argument.
     with contextlib.ExitStack() as stack:
         project = _open(args)
+        # Linked collection data first, from the cache or downloaded once (ADR-0130).
+        from edi._collection import _fill_linked  # noqa: PLC0415
+
+        _fill_linked(project)
         if args.dry:
             project._dry_run_into(
                 stack.enter_context(tempfile.TemporaryDirectory(prefix='edi-dry-'))
@@ -549,10 +553,6 @@ def _cancel(cancel) -> dict:
 
 
 def _run_human(project: edi.Project, verbosity, project_name: str, *, clock=time.monotonic) -> int:
-    # Linked collection data first, from the cache or downloaded once (ADR-0130).
-    from edi._collection import _fill_linked  # noqa: PLC0415
-
-    _fill_linked(project)
     return _exit_code(human_fit(project, verbosity, project_name, clock=clock))
 
 
