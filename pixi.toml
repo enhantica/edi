@@ -25,7 +25,7 @@ PYTHONUTF8 = "1"
 # The crysta commit edi builds (edi ADR-0083): its CI packs that commit's SDK once per platform
 # (.github/workflows/crysta-sdk.yml) and every job and product uses it. `pixi run crysta-sdk-pin <sha>`
 # moves it.
-CRYSTA_COMMIT = "30be5d97307c77085caa80d61ea85c5d0593611c"
+CRYSTA_COMMIT = "56faa3073bc7bb50490f85715ef58e1573cc82d9"
 # ONE ruff cache, outside every source and test tree. Same class as crysta's: ruff writes
 # `.ruff_cache` into the directory it is invoked from, and a stray cache can keep a RETIRED
 # directory alive after its tracked files are gone, tripping a layout gate on a folder that
@@ -90,6 +90,9 @@ ninja = "*"
 # Eigen is the version crysta pins and its package config requires exactly: left free, the solve took 5.0.1,
 # which crysta refused, and builds silently used a system Eigen instead.
 eigen = "==3.4.0"
+# NeXus and HDF5 reading in the core (ADR-0130): libhdf5 and the HighFive C++ wrapper. No MPI build.
+hdf5 = { version = "*", build = "nompi_*" }
+highfive = "*"
 sleef = "*"
 pytest-cov = "*"
 # Declared explicitly, not relied on transitively: lib/edi/verification.py reads the crysta

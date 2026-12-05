@@ -23,7 +23,14 @@ simulation: choose its type, and the start, end and step of the range its patter
 **Load data…** in the experiment's File cell reads a plain text file with two or three columns,
 `x y` or `x y σ`, separated by spaces, tabs or commas. x is 2θ in degrees for a constant-wavelength
 experiment and time of flight in µs for a time-of-flight one. The file dialog shows `.xye`, `.xy`,
-`.dat`, `.txt` and `.csv` files, or all files; in the web app the browser's file chooser opens.
+`.dat`, `.txt` and `.csv` files, NeXus and HDF5 files (`.nxs`, `.nx5`, `.h5`, `.hdf5`), or all files;
+in the web app the browser's file chooser opens.
+
+From a NeXus file edi reads the pattern its `NXentry` names: the entry's default `NXdata` (or its
+only one), that group's `signal` dataset, the x axis its `axes` attribute names, and the errors in
+`errors` or `<signal>_errors` when there are any. The axis must say its unit: `deg` for 2θ at
+constant wavelength, `us` for time of flight. Bin edges are read as their midpoints. The desktop
+app, the command line and Python read NeXus files; the web app does not yet.
 
 The reader:
 
@@ -31,6 +38,8 @@ The reader:
 - takes σ = √max(y, 1) when the file has no σ column, and replaces a σ below 0.0001 with 1;
 - skips rows with an intensity of zero or less;
 - sorts the rows by x and keeps the first of two rows with the same x.
+
+A NeXus pattern's rows go through the same rules.
 
 One message in the status bar's Messages says how many points were loaded and what was skipped or
 changed. The data replaces the simulation's range, whose fields then show the data's start, end

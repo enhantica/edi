@@ -24,6 +24,7 @@
 #include <numeric>
 #include <map>
 #include <unordered_map>
+#include <unordered_set>
 #include <optional>
 #include <ranges>
 #include <regex>
@@ -36,6 +37,7 @@
 #include <type_traits>
 #include <vector>
 
+#include "edi/nexus.hpp"
 #include "edi/online_link.hpp"
 #include "edi/background_estimate.hpp"
 #include "edi/magnetic_cell.hpp"
@@ -3498,12 +3500,79 @@ struct ReflectionRead {
     crysta::ReflectionFile file;
 };
 
+namespace {
+
+// A NeXus pattern's rows taken as crysta's plain-data reader takes a file's (ADR-0130): a non-finite row skipped,
+// y <= 0 dropped, a missing sigma sqrt(max(y, 1)), a sigma below 1e-4 made 1, a repeated x keeping its first row,
+// then sorted by x.
+PlainDataRows plain_rows_of(const nexus::Rows& rows, const std::string& path) {
+    struct Row {
+        double x, y, sigma;
+        bool derived;
+    };
+    PlainDataRows out;
+    std::vector<Row> kept;
+    std::unordered_set<double> seen;
+    for (std::size_t i = 0; i < rows.x.size() && i < rows.y.size(); ++i) {
+        const double x = rows.x[i];
+        const double y = rows.y[i];
+        const bool supplied = !rows.sigma.empty();
+        const double given = supplied ? rows.sigma[i] : 0.0;
+        if (!std::isfinite(x) || !std::isfinite(y) || (supplied && !std::isfinite(given))) {
+            ++out.skipped;
+            continue;
+        }
+        if (y <= 0.0) {
+            ++out.nonpositive;
+            continue;
+        }
+        if (!seen.insert(x).second) {
+            ++out.duplicates;
+            continue;
+        }
+        kept.push_back(supplied ? Row{x, y, given < 1e-4 ? 1.0 : given, false}
+                                : Row{x, y, std::sqrt(std::max(y, 1.0)), true});
+    }
+    if (kept.empty()) throw IoError(path + " holds no data rows");
+    std::vector<std::size_t> order(kept.size());
+    std::iota(order.begin(), order.end(), std::size_t{0});
+    std::stable_sort(order.begin(), order.end(), [&kept](std::size_t a, std::size_t b) { return kept[a].x < kept[b].x; });
+    for (std::size_t i = 0; i < order.size(); ++i) {
+        const Row& row = kept[order[i]];
+        if (order[i] != i) ++out.reordered;
+        if (row.derived) ++out.derived;
+        out.x.push_back(row.x);
+        out.y.push_back(row.y);
+        out.sigma.push_back(row.sigma);
+    }
+    return out;
+}
+
+// One NeXus pattern for a powder experiment of `beam_mode`: its x must be 2θ in degrees at constant wavelength or
+// time of flight in µs. A series gives its first point here; loading it as a series is the scan route.
+PlainDataRows read_nexus_pattern(const std::string& path, BeamModeEnum beam_mode) {
+    try {
+        const nexus::Layout layout = nexus::layout(path);
+        const bool cw = beam_mode == BeamModeEnum::CONSTANT_WAVELENGTH;
+        if (layout.kind != (cw ? nexus::Axis::TwoTheta : nexus::Axis::TimeOfFlight))
+            throw IoError(layout.axis + " is in " + layout.units + "; a " +
+                          (cw ? std::string("constant-wavelength experiment reads 2θ in degrees")
+                              : std::string("time-of-flight experiment reads time of flight in µs")));
+        return plain_rows_of(nexus::read_rows(path, layout, 0), path);
+    } catch (const std::invalid_argument& error) {
+        throw IoError(error.what());
+    }
+}
+
+}  // namespace
+
 DataFileRead read_data_file(const DataKind& kind, const std::string& reader_path, const std::string& source_path) {
     DataFileRead read;
     read.source_path = source_path;
     read.kind = kind;
     if (!kind.reflections) {
-        read.pattern = read_plain_data(reader_path);
+        read.pattern = nexus::has_hdf5_extension(source_path) ? read_nexus_pattern(reader_path, kind.beam_mode)
+                                                              : read_plain_data(reader_path);
         return read;
     }
     const auto fullprof = [](const std::string& path) {
