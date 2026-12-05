@@ -107,6 +107,9 @@ Column {
         const how = parts.length > 8 && parts[8] ? qsTr("from the fit's covariance") : qsTr("propagated as uncorrelated");
         return qsTr("s.u. %1, %2").arg(Session.display("atom_site_moment.crystalaxis_x", su)).arg(how);
     }
+    function componentTip(parts, k) {
+        return group.undetermined(parts, k) ? group.undeterminedTip(parts) : group.suTip(parts, parts[k + 3]);
+    }
 
     spacing: AppSizes.groupContentSpacing
 
@@ -282,6 +285,7 @@ Column {
                 shownValue: group.modulusText(parts, parts)
                 fullValue: parts.length > 7 ? NumberText.plainFull(parts[6]) : ""
                 uncertainty: parts.length > 7 ? group.suText(parts, parts[6], parts[7]) : ""
+                ToolTip.text: group.suTip(parts, parts[7])
                 uid: "atom_site_moment.spherical_modulus"
                 derivedName: group.itemName(row.mx, "spherical_modulus")
                 derivedUnits: row.mx ? row.mx.displayUnits : ""
@@ -293,6 +297,7 @@ Column {
                 shownValue: parts.length > 5 ? group.degrees(group.formText(parts, 1, parts)) : ""
                 fullValue: parts.length > 5 && !group.undetermined(parts, 1) ? NumberText.plainFull(parts[1]) : ""
                 uncertainty: parts.length > 5 && !group.undetermined(parts, 1) ? group.suText(parts, parts[1], parts[4]) : ""
+                ToolTip.text: group.componentTip(parts, 1)
                 uid: "atom_site_moment.spherical_polar"
                 derivedName: group.itemName(row.mx, "spherical_polar")
                 derivedUnits: "\u00b0"
@@ -303,6 +308,7 @@ Column {
                 shownValue: parts.length > 5 ? group.degrees(group.formText(parts, 2, parts)) : ""
                 fullValue: parts.length > 5 && !group.undetermined(parts, 2) ? NumberText.plainFull(parts[2]) : ""
                 uncertainty: parts.length > 5 && !group.undetermined(parts, 2) ? group.suText(parts, parts[2], parts[5]) : ""
+                ToolTip.text: group.componentTip(parts, 2)
                 uid: "atom_site_moment.spherical_azimuthal"
                 derivedName: group.itemName(row.mx, "spherical_azimuthal")
                 derivedUnits: "\u00b0"
@@ -418,9 +424,6 @@ Column {
             function unit(k): string {
                 return converted.spherical && k > 0 ? "\u00b0" : mx ? mx.displayUnits : "";
             }
-            function tip(k): string {
-                return group.undetermined(parts, k) ? group.undeterminedTip(parts) : parts.length > 5 ? group.suTip(parts, parts[k + 3]) : "";
-            }
 
             EaComponents.ListViewLabel {
                 elide: Text.ElideRight
@@ -449,7 +452,7 @@ Column {
                 derivedUnits: formRow.unit(0)
                 editable: formRow.magnetic && !group.derivedFromModes
                 editText: group.editText(formRow.parts, 0)
-                ToolTip.text: formRow.tip(0)
+                ToolTip.text: group.componentTip(formRow.parts, 0)
                 onCommitted: number => group.moments.setComponent(formRow.index, group.form, 0, number)
             }
             DerivedCell {
@@ -462,7 +465,7 @@ Column {
                 derivedUnits: formRow.unit(1)
                 editable: formRow.magnetic && !group.derivedFromModes
                 editText: group.editText(formRow.parts, 1)
-                ToolTip.text: formRow.tip(1)
+                ToolTip.text: group.componentTip(formRow.parts, 1)
                 onCommitted: number => group.moments.setComponent(formRow.index, group.form, 1, number)
             }
             DerivedCell {
@@ -475,7 +478,7 @@ Column {
                 derivedUnits: formRow.unit(2)
                 editable: formRow.magnetic && !group.derivedFromModes
                 editText: group.editText(formRow.parts, 2)
-                ToolTip.text: formRow.tip(2)
+                ToolTip.text: group.componentTip(formRow.parts, 2)
                 onCommitted: number => group.moments.setComponent(formRow.index, group.form, 2, number)
             }
             // Derived, as |M| in the crystal-axes table: its value alone, its s.u. in the popup a click opens (F3a).
@@ -485,6 +488,7 @@ Column {
                 shownValue: group.modulusText(formRow.parts, formRow.crystal)
                 fullValue: formRow.parts.length > 7 ? NumberText.plainFull(formRow.parts[6]) : ""
                 uncertainty: formRow.parts.length > 7 ? group.suText(formRow.parts, formRow.parts[6], formRow.parts[7]) : ""
+                ToolTip.text: group.suTip(formRow.parts, formRow.parts[7])
                 uid: "atom_site_moment.spherical_modulus"
                 derivedName: group.itemName(formRow.mx, "spherical_modulus")
                 derivedUnits: formRow.mx ? formRow.mx.displayUnits : ""
