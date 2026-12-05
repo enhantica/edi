@@ -32,10 +32,20 @@ def profile(bank):
     return np.asarray(rows)
 
 
+def included_points(bank, grid):
+    """Apply the independent PCR's TOF exclusions to a grid in microseconds."""
+    pattern = BANKS.index(bank) + 1
+    control = (ROOT / 'fixed/input.pcr').read_text()
+    heading = f'! Excluded regions (LowT  HighT) for Pattern#  {pattern}\n'
+    rows = control.split(heading, 1)[1].split('!', 1)[0].splitlines()
+    regions = [tuple(map(float, row.split())) for row in rows if row.strip()]
+    return ~np.logical_or.reduce([(low <= grid) & (grid <= high) for low, high in regions])
+
+
 def magnetic_windows(bank):
     """Two separated low-angle odd-k peaks from FullProf's own indexed tick list."""
     data = profile(bank)
-    included = data[data[:, 2] != 0, 0]
+    included = data[included_points(bank, data[:, 0]), 0]
     path = ROOT / 'fixed' / f'wish_0{BANKS.index(bank) + 1}.plt'
     pattern = r'^\s*([0-9.]+)\s+1\s+\(([^)]*)\)\s+\d+\s+1\s*$'
     candidates = set()
