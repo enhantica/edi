@@ -113,6 +113,7 @@ NOT_MODEL = {
     'OptionalParameter': 'one optional parameter, kept detached once removed (ADR-0012)',
     'ParameterCell': 'an optional parameter and the link it reports once removed',
     'CwlPeakSlot': 'a row of the CW peak slot table: field, metadata and tag',
+    'ResolutionSlot': 'a row of the instrument resolution tables: field, metadata, tag, family',
     'StructureGeometry': 'the computed structure categories, published whole',
     'WindowGeometry': 'a geometry computed for a view window',
     'IterationRecord': 'a fit report',

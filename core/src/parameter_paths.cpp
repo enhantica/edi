@@ -286,7 +286,21 @@ std::optional<ResolvedParameter> resolve_instrument_label(ExperimentBase& experi
         if (!field) return std::nullopt;
         return ResolvedParameter{&*field, path_prefix + it->second.second};
     }
-    return std::nullopt;
+    // ADR-0129: the TCH Z and crossover items by their leaf, a correction by its category and leaf (crysta's
+    // fit-state names), each only when engaged.
+    const auto resolve_slot = [&](const auto& slots, auto& owner) -> std::optional<ResolvedParameter> {
+        for (const auto& slot : slots) {
+            const std::string category = slot.spec->category;
+            const bool correction = category == spec::peak_correction_broad_gauss_u.category ||
+                                    category == spec::instrument_correction_calib_d_to_tof_linear.category;
+            const std::string name = correction ? category + "." + slot.spec->name : std::string(slot.spec->name);
+            if (name != label || !(owner.*slot.field)) continue;
+            return ResolvedParameter{&*(owner.*slot.field), path_prefix + category + "." + slot.spec->name};
+        }
+        return std::nullopt;
+    };
+    if (auto found = resolve_slot(detail::peak_resolution_slots(), experiment.peak)) return found;
+    return resolve_slot(detail::instrument_resolution_slots(), experiment.instrument);
 }
 
 // Resolve the SHARED STRUCTURAL half — the quantities crysta emits once per fit, unprefixed, for

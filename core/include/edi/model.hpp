@@ -3895,6 +3895,15 @@ struct PeakBase {
     OptionalParameter asym_fcj_1, asym_fcj_2;
     OptionalParameter asym_beba_a0, asym_beba_b0, asym_beba_a1, asym_beba_b1;
     OptionalParameter asym_beba_limit;  // FullProf AsyLim, deg; default 180
+    // ADR-0129: the TCH Lorentzian constant Z, an instrument term, engaged when declared.
+    OptionalParameter broad_lorentz_z;
+    // ADR-0129: the crossover law's back-to-back times, engaged under `_instrument.calib_d_to_tof_law crossover`.
+    OptionalParameter rise_epithermal_0, decay_epithermal_0, rise_epithermal_1, decay_epithermal_1, rise_thermal_0, decay_thermal_0, rise_thermal_1, decay_thermal_1;
+    // ADR-0129: `_peak_correction`, the project's corrections to an instrument file's peak items. The family's whole
+    // list is engaged when the block declares any of them (detail::peak_resolution_slots names each one's family).
+    OptionalParameter correction_rise_alpha_0, correction_rise_alpha_1, correction_decay_beta_0, correction_decay_beta_1, correction_broad_gauss_sigma_0, correction_broad_gauss_sigma_1, correction_broad_gauss_sigma_2, correction_broad_lorentz_gamma_0, correction_broad_lorentz_gamma_1, correction_broad_lorentz_gamma_2;
+    OptionalParameter correction_broad_gauss_u, correction_broad_gauss_v, correction_broad_gauss_w, correction_broad_lorentz_x, correction_broad_lorentz_y;
+    OptionalParameter correction_rise_epithermal_0, correction_decay_epithermal_0, correction_rise_epithermal_1, correction_decay_epithermal_1, correction_rise_thermal_0, correction_decay_thermal_0, correction_rise_thermal_1, correction_decay_thermal_1;
     // ADR-0129: the CW widths' angular laws, `tan` (Caglioti) or `two_theta`, and where the instrument widths come
     // from, `law` or `table` (the experiment's `peak_table`). Tokens are crysta's dictionary options.
     std::string gauss_law = "tan";
@@ -3903,7 +3912,7 @@ struct PeakBase {
 
     // FIRST peak field walk, shared by public parameters and narrow Undo.
     static constexpr std::array fixed_parameter_members{&PeakBase::rise_alpha_0,&PeakBase::rise_alpha_1,&PeakBase::decay_beta_0,&PeakBase::decay_beta_1,&PeakBase::broad_gauss_sigma_0,&PeakBase::broad_gauss_sigma_1,&PeakBase::broad_gauss_sigma_2,&PeakBase::broad_gauss_size,&PeakBase::broad_gauss_strain,&PeakBase::broad_lorentz_gamma_0,&PeakBase::broad_lorentz_gamma_1,&PeakBase::broad_lorentz_gamma_2,&PeakBase::broad_lorentz_size,&PeakBase::broad_lorentz_strain};
-    static constexpr std::array optional_parameter_members{&PeakBase::broad_gauss_u,&PeakBase::broad_gauss_v,&PeakBase::broad_gauss_w,&PeakBase::broad_lorentz_x,&PeakBase::broad_lorentz_y,&PeakBase::mixing_eta_0,&PeakBase::mixing_eta_1,&PeakBase::asym_fcj_1,&PeakBase::asym_fcj_2,&PeakBase::asym_beba_a0,&PeakBase::asym_beba_b0,&PeakBase::asym_beba_a1,&PeakBase::asym_beba_b1,&PeakBase::asym_beba_limit};
+    static constexpr std::array optional_parameter_members{&PeakBase::broad_gauss_u,&PeakBase::broad_gauss_v,&PeakBase::broad_gauss_w,&PeakBase::broad_lorentz_x,&PeakBase::broad_lorentz_y,&PeakBase::mixing_eta_0,&PeakBase::mixing_eta_1,&PeakBase::asym_fcj_1,&PeakBase::asym_fcj_2,&PeakBase::asym_beba_a0,&PeakBase::asym_beba_b0,&PeakBase::asym_beba_a1,&PeakBase::asym_beba_b1,&PeakBase::asym_beba_limit,&PeakBase::broad_lorentz_z,&PeakBase::rise_epithermal_0,&PeakBase::decay_epithermal_0,&PeakBase::rise_epithermal_1,&PeakBase::decay_epithermal_1,&PeakBase::rise_thermal_0,&PeakBase::decay_thermal_0,&PeakBase::rise_thermal_1,&PeakBase::decay_thermal_1,&PeakBase::correction_rise_alpha_0,&PeakBase::correction_rise_alpha_1,&PeakBase::correction_decay_beta_0,&PeakBase::correction_decay_beta_1,&PeakBase::correction_broad_gauss_sigma_0,&PeakBase::correction_broad_gauss_sigma_1,&PeakBase::correction_broad_gauss_sigma_2,&PeakBase::correction_broad_lorentz_gamma_0,&PeakBase::correction_broad_lorentz_gamma_1,&PeakBase::correction_broad_lorentz_gamma_2,&PeakBase::correction_broad_gauss_u,&PeakBase::correction_broad_gauss_v,&PeakBase::correction_broad_gauss_w,&PeakBase::correction_broad_lorentz_x,&PeakBase::correction_broad_lorentz_y,&PeakBase::correction_rise_epithermal_0,&PeakBase::correction_decay_epithermal_0,&PeakBase::correction_rise_epithermal_1,&PeakBase::correction_decay_epithermal_1,&PeakBase::correction_rise_thermal_0,&PeakBase::correction_decay_thermal_0,&PeakBase::correction_rise_thermal_1,&PeakBase::correction_decay_thermal_1};
 
     PeakBase();  // attaches the parameter specs (inline below)
 
@@ -3987,6 +3996,11 @@ struct InstrumentBase {
     std::string facility;
     // ADR-0129: the TOF calibration law, `polynomial` or `crossover` (FullProf's thermal/epithermal law).
     std::string calib_d_to_tof_law = "polynomial";
+    // ADR-0129: the crossover law's items, engaged under `calib_d_to_tof_law crossover`.
+    OptionalParameter calib_d_to_tof_thermal_offset, calib_d_to_tof_thermal_linear, calib_d_to_tof_thermal_reciprocal, calib_crossover_position, calib_crossover_width;
+    // ADR-0129: `_instrument_correction`, the project's corrections to an instrument file's calibration; the family's
+    // whole list is engaged when the block declares any of them.
+    OptionalParameter correction_calib_d_to_tof_linear, correction_calib_d_to_tof_quadratic, correction_calib_d_to_tof_thermal_offset, correction_calib_d_to_tof_thermal_linear, correction_calib_d_to_tof_thermal_reciprocal, correction_calib_crossover_position, correction_calib_crossover_width;
 
     InstrumentBase();  // attaches the parameter specs (inline below)
 
@@ -6262,8 +6276,8 @@ static_assert(detail::one_entry_per_column(ScatteringSourceCategory::columns, Sc
 struct PeakCategory {
     using Owner = PeakBase;
     static constexpr const char* name = "_peak";
-    static constexpr auto columns = std::tuple{&PeakBase::type, &PeakBase::cutoff_fwhm, &PeakBase::rise_alpha_0, &PeakBase::rise_alpha_1, &PeakBase::decay_beta_0, &PeakBase::decay_beta_1, &PeakBase::broad_gauss_sigma_0, &PeakBase::broad_gauss_sigma_1, &PeakBase::broad_gauss_sigma_2, &PeakBase::broad_gauss_size, &PeakBase::broad_gauss_strain, &PeakBase::broad_lorentz_gamma_0, &PeakBase::broad_lorentz_gamma_1, &PeakBase::broad_lorentz_gamma_2, &PeakBase::broad_lorentz_size, &PeakBase::broad_lorentz_strain, &PeakBase::broad_gauss_u, &PeakBase::broad_gauss_v, &PeakBase::broad_gauss_w, &PeakBase::broad_lorentz_x, &PeakBase::broad_lorentz_y, &PeakBase::mixing_eta_0, &PeakBase::mixing_eta_1, &PeakBase::asym_fcj_1, &PeakBase::asym_fcj_2, &PeakBase::asym_beba_a0, &PeakBase::asym_beba_b0, &PeakBase::asym_beba_a1, &PeakBase::asym_beba_b1, &PeakBase::asym_beba_limit, &PeakBase::gauss_law, &PeakBase::lorentz_law, &PeakBase::resolution_kind};
-    static constexpr std::array items{"type", "cutoff_fwhm", "rise_alpha_0", "rise_alpha_1", "decay_beta_0", "decay_beta_1", "broad_gauss_sigma_0", "broad_gauss_sigma_1", "broad_gauss_sigma_2", "broad_gauss_size", "broad_gauss_strain", "broad_lorentz_gamma_0", "broad_lorentz_gamma_1", "broad_lorentz_gamma_2", "broad_lorentz_size", "broad_lorentz_strain", "broad_gauss_u", "broad_gauss_v", "broad_gauss_w", "broad_lorentz_x", "broad_lorentz_y", "mixing_eta_0", "mixing_eta_1", "asym_fcj_1", "asym_fcj_2", "asym_beba_a0", "asym_beba_b0", "asym_beba_a1", "asym_beba_b1", "asym_beba_limit", "gauss_law", "lorentz_law", "resolution_kind"};
+    static constexpr auto columns = std::tuple{&PeakBase::type, &PeakBase::cutoff_fwhm, &PeakBase::rise_alpha_0, &PeakBase::rise_alpha_1, &PeakBase::decay_beta_0, &PeakBase::decay_beta_1, &PeakBase::broad_gauss_sigma_0, &PeakBase::broad_gauss_sigma_1, &PeakBase::broad_gauss_sigma_2, &PeakBase::broad_gauss_size, &PeakBase::broad_gauss_strain, &PeakBase::broad_lorentz_gamma_0, &PeakBase::broad_lorentz_gamma_1, &PeakBase::broad_lorentz_gamma_2, &PeakBase::broad_lorentz_size, &PeakBase::broad_lorentz_strain, &PeakBase::broad_gauss_u, &PeakBase::broad_gauss_v, &PeakBase::broad_gauss_w, &PeakBase::broad_lorentz_x, &PeakBase::broad_lorentz_y, &PeakBase::mixing_eta_0, &PeakBase::mixing_eta_1, &PeakBase::asym_fcj_1, &PeakBase::asym_fcj_2, &PeakBase::asym_beba_a0, &PeakBase::asym_beba_b0, &PeakBase::asym_beba_a1, &PeakBase::asym_beba_b1, &PeakBase::asym_beba_limit, &PeakBase::gauss_law, &PeakBase::lorentz_law, &PeakBase::resolution_kind, &PeakBase::broad_lorentz_z, &PeakBase::rise_epithermal_0, &PeakBase::decay_epithermal_0, &PeakBase::rise_epithermal_1, &PeakBase::decay_epithermal_1, &PeakBase::rise_thermal_0, &PeakBase::decay_thermal_0, &PeakBase::rise_thermal_1, &PeakBase::decay_thermal_1};
+    static constexpr std::array items{"type", "cutoff_fwhm", "rise_alpha_0", "rise_alpha_1", "decay_beta_0", "decay_beta_1", "broad_gauss_sigma_0", "broad_gauss_sigma_1", "broad_gauss_sigma_2", "broad_gauss_size", "broad_gauss_strain", "broad_lorentz_gamma_0", "broad_lorentz_gamma_1", "broad_lorentz_gamma_2", "broad_lorentz_size", "broad_lorentz_strain", "broad_gauss_u", "broad_gauss_v", "broad_gauss_w", "broad_lorentz_x", "broad_lorentz_y", "mixing_eta_0", "mixing_eta_1", "asym_fcj_1", "asym_fcj_2", "asym_beba_a0", "asym_beba_b0", "asym_beba_a1", "asym_beba_b1", "asym_beba_limit", "gauss_law", "lorentz_law", "resolution_kind", "broad_lorentz_z", "rise_epithermal_0", "decay_epithermal_0", "rise_epithermal_1", "decay_epithermal_1", "rise_thermal_0", "decay_thermal_0", "rise_thermal_1", "decay_thermal_1"};
     static constexpr std::array legacy{"_easydiffraction_peak"};
 };
 static_assert(detail::one_entry_per_column(PeakCategory::columns, PeakCategory::items));
@@ -6271,11 +6285,30 @@ static_assert(detail::one_entry_per_column(PeakCategory::columns, PeakCategory::
 struct InstrumentCategory {
     using Owner = InstrumentBase;
     static constexpr const char* name = "_instrument";
-    static constexpr auto columns = std::tuple{&InstrumentBase::calib_d_to_tof_offset, &InstrumentBase::calib_d_to_tof_linear, &InstrumentBase::calib_d_to_tof_quadratic, &InstrumentBase::calib_d_to_tof_reciprocal, &InstrumentBase::setup_twotheta_bank, &InstrumentBase::setup_wavelength, &InstrumentBase::calib_twotheta_offset, &InstrumentBase::calib_sample_displacement, &InstrumentBase::calib_sample_transparency, &InstrumentBase::setup_polarization_coefficient, &InstrumentBase::setup_monochromator_twotheta, &InstrumentBase::setup_wavelength_2, &InstrumentBase::setup_wavelength_2_to_1_ratio, &InstrumentBase::name, &InstrumentBase::facility, &InstrumentBase::calib_d_to_tof_law};
-    static constexpr std::array items{"calib_d_to_tof_offset", "calib_d_to_tof_linear", "calib_d_to_tof_quadratic", "calib_d_to_tof_reciprocal", "setup_twotheta_bank", "setup_wavelength", "calib_twotheta_offset", "calib_sample_displacement", "calib_sample_transparency", "setup_polarization_coefficient", "setup_monochromator_twotheta", "setup_wavelength_2", "setup_wavelength_2_to_1_ratio", "name", "facility", "calib_d_to_tof_law"};
+    static constexpr auto columns = std::tuple{&InstrumentBase::calib_d_to_tof_offset, &InstrumentBase::calib_d_to_tof_linear, &InstrumentBase::calib_d_to_tof_quadratic, &InstrumentBase::calib_d_to_tof_reciprocal, &InstrumentBase::setup_twotheta_bank, &InstrumentBase::setup_wavelength, &InstrumentBase::calib_twotheta_offset, &InstrumentBase::calib_sample_displacement, &InstrumentBase::calib_sample_transparency, &InstrumentBase::setup_polarization_coefficient, &InstrumentBase::setup_monochromator_twotheta, &InstrumentBase::setup_wavelength_2, &InstrumentBase::setup_wavelength_2_to_1_ratio, &InstrumentBase::name, &InstrumentBase::facility, &InstrumentBase::calib_d_to_tof_law, &InstrumentBase::calib_d_to_tof_thermal_offset, &InstrumentBase::calib_d_to_tof_thermal_linear, &InstrumentBase::calib_d_to_tof_thermal_reciprocal, &InstrumentBase::calib_crossover_position, &InstrumentBase::calib_crossover_width};
+    static constexpr std::array items{"calib_d_to_tof_offset", "calib_d_to_tof_linear", "calib_d_to_tof_quadratic", "calib_d_to_tof_reciprocal", "setup_twotheta_bank", "setup_wavelength", "calib_twotheta_offset", "calib_sample_displacement", "calib_sample_transparency", "setup_polarization_coefficient", "setup_monochromator_twotheta", "setup_wavelength_2", "setup_wavelength_2_to_1_ratio", "name", "facility", "calib_d_to_tof_law", "calib_d_to_tof_thermal_offset", "calib_d_to_tof_thermal_linear", "calib_d_to_tof_thermal_reciprocal", "calib_crossover_position", "calib_crossover_width"};
     static constexpr std::array legacy{"_instr", "_diffrn_radiation_wavelength", "_pd_calib"};
 };
 static_assert(detail::one_entry_per_column(InstrumentCategory::columns, InstrumentCategory::items));
+
+// ADR-0129: the project's corrections to an instrument file, each a column of its owner's block.
+struct PeakCorrectionCategory {
+    using Owner = PeakBase;
+    static constexpr const char* name = "_peak_correction";
+    static constexpr auto columns = std::tuple{&PeakBase::correction_rise_alpha_0, &PeakBase::correction_rise_alpha_1, &PeakBase::correction_decay_beta_0, &PeakBase::correction_decay_beta_1, &PeakBase::correction_broad_gauss_sigma_0, &PeakBase::correction_broad_gauss_sigma_1, &PeakBase::correction_broad_gauss_sigma_2, &PeakBase::correction_broad_lorentz_gamma_0, &PeakBase::correction_broad_lorentz_gamma_1, &PeakBase::correction_broad_lorentz_gamma_2, &PeakBase::correction_broad_gauss_u, &PeakBase::correction_broad_gauss_v, &PeakBase::correction_broad_gauss_w, &PeakBase::correction_broad_lorentz_x, &PeakBase::correction_broad_lorentz_y, &PeakBase::correction_rise_epithermal_0, &PeakBase::correction_decay_epithermal_0, &PeakBase::correction_rise_epithermal_1, &PeakBase::correction_decay_epithermal_1, &PeakBase::correction_rise_thermal_0, &PeakBase::correction_decay_thermal_0, &PeakBase::correction_rise_thermal_1, &PeakBase::correction_decay_thermal_1};
+    static constexpr std::array items{"rise_alpha_0", "rise_alpha_1", "decay_beta_0", "decay_beta_1", "broad_gauss_sigma_0", "broad_gauss_sigma_1", "broad_gauss_sigma_2", "broad_lorentz_gamma_0", "broad_lorentz_gamma_1", "broad_lorentz_gamma_2", "broad_gauss_u", "broad_gauss_v", "broad_gauss_w", "broad_lorentz_x", "broad_lorentz_y", "rise_epithermal_0", "decay_epithermal_0", "rise_epithermal_1", "decay_epithermal_1", "rise_thermal_0", "decay_thermal_0", "rise_thermal_1", "decay_thermal_1"};
+    static constexpr std::array legacy{"_edi_peak_correction"};
+};
+static_assert(detail::one_entry_per_column(PeakCorrectionCategory::columns, PeakCorrectionCategory::items));
+
+struct InstrumentCorrectionCategory {
+    using Owner = InstrumentBase;
+    static constexpr const char* name = "_instrument_correction";
+    static constexpr auto columns = std::tuple{&InstrumentBase::correction_calib_d_to_tof_linear, &InstrumentBase::correction_calib_d_to_tof_quadratic, &InstrumentBase::correction_calib_d_to_tof_thermal_offset, &InstrumentBase::correction_calib_d_to_tof_thermal_linear, &InstrumentBase::correction_calib_d_to_tof_thermal_reciprocal, &InstrumentBase::correction_calib_crossover_position, &InstrumentBase::correction_calib_crossover_width};
+    static constexpr std::array items{"calib_d_to_tof_linear", "calib_d_to_tof_quadratic", "calib_d_to_tof_thermal_offset", "calib_d_to_tof_thermal_linear", "calib_d_to_tof_thermal_reciprocal", "calib_crossover_position", "calib_crossover_width"};
+    static constexpr std::array legacy{"_edi_instrument_correction"};
+};
+static_assert(detail::one_entry_per_column(InstrumentCorrectionCategory::columns, InstrumentCorrectionCategory::items));
 
 struct AbsorptionCategory {
     using Owner = AbsorptionBase;
@@ -6842,6 +6875,18 @@ inline std::vector<Parameter*> InstrumentBase::parameters() {
     detail::push_optional(out, setup_monochromator_twotheta);
     detail::push_optional(out, setup_wavelength_2);  // , X-ray only
     detail::push_optional(out, setup_wavelength_2_to_1_ratio);
+    detail::push_optional(out, calib_d_to_tof_thermal_offset);
+    detail::push_optional(out, calib_d_to_tof_thermal_linear);
+    detail::push_optional(out, calib_d_to_tof_thermal_reciprocal);
+    detail::push_optional(out, calib_crossover_position);
+    detail::push_optional(out, calib_crossover_width);
+    detail::push_optional(out, correction_calib_d_to_tof_linear);
+    detail::push_optional(out, correction_calib_d_to_tof_quadratic);
+    detail::push_optional(out, correction_calib_d_to_tof_thermal_offset);
+    detail::push_optional(out, correction_calib_d_to_tof_thermal_linear);
+    detail::push_optional(out, correction_calib_d_to_tof_thermal_reciprocal);
+    detail::push_optional(out, correction_calib_crossover_position);
+    detail::push_optional(out, correction_calib_crossover_width);
     return out;
 }
 inline std::vector<Parameter*> ExtinctionBase::parameters() {
@@ -6964,6 +7009,82 @@ struct CwlPeakSlot {
     const ParameterSpec* spec;
     const char* tag;
 };
+// ADR-0129: whether a CW peak holds crysta's optional trailing slots (the sample size and strain terms, then a TCH
+// profile's Z): a declared Z, or a sample term that says anything (a value, a free flag, a non-zero uncertainty).
+inline bool cwl_trailing_slots_held(const PeakBase& peak) {
+    if (peak.broad_lorentz_z) return true;
+    for (const Parameter* term :
+         {&peak.broad_gauss_size, &peak.broad_gauss_strain, &peak.broad_lorentz_size, &peak.broad_lorentz_strain}) {
+        const std::optional<double> su = term->uncertainty.get();
+        if (term->value.get() != 0.0 || term->free.get() || (su && *su != 0.0)) return true;
+    }
+    return false;
+}
+// ADR-0129: the instrument resolution items edi adds, each with its metadata, tag and family. A family is engaged
+// whole: the crossover items under the crossover law, a correction category's list when the block declares one of
+// its items (CW: the U V W X Y list; TOF: the rates and widths, plus the crossover items' under that law).
+enum class ResolutionFamily : std::uint8_t { LorentzZ, Crossover, CorrectionTof, CorrectionCwl, CorrectionCrossover };
+template <class Owner>
+struct ResolutionSlot {
+    OptionalParameter Owner::* field;
+    const ParameterSpec* spec;
+    const char* tag;
+    ResolutionFamily family;
+};
+inline const std::array<ResolutionSlot<PeakBase>, 32>& peak_resolution_slots() {
+    static const std::array<ResolutionSlot<PeakBase>, 32> slots_table{{
+        {&PeakBase::broad_lorentz_z, &spec::peak_broad_lorentz_z, "_peak.broad_lorentz_z", ResolutionFamily::LorentzZ},
+        {&PeakBase::rise_epithermal_0, &spec::peak_rise_epithermal_0, "_peak.rise_epithermal_0", ResolutionFamily::Crossover},
+        {&PeakBase::decay_epithermal_0, &spec::peak_decay_epithermal_0, "_peak.decay_epithermal_0", ResolutionFamily::Crossover},
+        {&PeakBase::rise_epithermal_1, &spec::peak_rise_epithermal_1, "_peak.rise_epithermal_1", ResolutionFamily::Crossover},
+        {&PeakBase::decay_epithermal_1, &spec::peak_decay_epithermal_1, "_peak.decay_epithermal_1", ResolutionFamily::Crossover},
+        {&PeakBase::rise_thermal_0, &spec::peak_rise_thermal_0, "_peak.rise_thermal_0", ResolutionFamily::Crossover},
+        {&PeakBase::decay_thermal_0, &spec::peak_decay_thermal_0, "_peak.decay_thermal_0", ResolutionFamily::Crossover},
+        {&PeakBase::rise_thermal_1, &spec::peak_rise_thermal_1, "_peak.rise_thermal_1", ResolutionFamily::Crossover},
+        {&PeakBase::decay_thermal_1, &spec::peak_decay_thermal_1, "_peak.decay_thermal_1", ResolutionFamily::Crossover},
+        {&PeakBase::correction_rise_alpha_0, &spec::peak_correction_rise_alpha_0, "_peak_correction.rise_alpha_0", ResolutionFamily::CorrectionTof},
+        {&PeakBase::correction_rise_alpha_1, &spec::peak_correction_rise_alpha_1, "_peak_correction.rise_alpha_1", ResolutionFamily::CorrectionTof},
+        {&PeakBase::correction_decay_beta_0, &spec::peak_correction_decay_beta_0, "_peak_correction.decay_beta_0", ResolutionFamily::CorrectionTof},
+        {&PeakBase::correction_decay_beta_1, &spec::peak_correction_decay_beta_1, "_peak_correction.decay_beta_1", ResolutionFamily::CorrectionTof},
+        {&PeakBase::correction_broad_gauss_sigma_0, &spec::peak_correction_broad_gauss_sigma_0, "_peak_correction.broad_gauss_sigma_0", ResolutionFamily::CorrectionTof},
+        {&PeakBase::correction_broad_gauss_sigma_1, &spec::peak_correction_broad_gauss_sigma_1, "_peak_correction.broad_gauss_sigma_1", ResolutionFamily::CorrectionTof},
+        {&PeakBase::correction_broad_gauss_sigma_2, &spec::peak_correction_broad_gauss_sigma_2, "_peak_correction.broad_gauss_sigma_2", ResolutionFamily::CorrectionTof},
+        {&PeakBase::correction_broad_lorentz_gamma_0, &spec::peak_correction_broad_lorentz_gamma_0, "_peak_correction.broad_lorentz_gamma_0", ResolutionFamily::CorrectionTof},
+        {&PeakBase::correction_broad_lorentz_gamma_1, &spec::peak_correction_broad_lorentz_gamma_1, "_peak_correction.broad_lorentz_gamma_1", ResolutionFamily::CorrectionTof},
+        {&PeakBase::correction_broad_lorentz_gamma_2, &spec::peak_correction_broad_lorentz_gamma_2, "_peak_correction.broad_lorentz_gamma_2", ResolutionFamily::CorrectionTof},
+        {&PeakBase::correction_broad_gauss_u, &spec::peak_correction_broad_gauss_u, "_peak_correction.broad_gauss_u", ResolutionFamily::CorrectionCwl},
+        {&PeakBase::correction_broad_gauss_v, &spec::peak_correction_broad_gauss_v, "_peak_correction.broad_gauss_v", ResolutionFamily::CorrectionCwl},
+        {&PeakBase::correction_broad_gauss_w, &spec::peak_correction_broad_gauss_w, "_peak_correction.broad_gauss_w", ResolutionFamily::CorrectionCwl},
+        {&PeakBase::correction_broad_lorentz_x, &spec::peak_correction_broad_lorentz_x, "_peak_correction.broad_lorentz_x", ResolutionFamily::CorrectionCwl},
+        {&PeakBase::correction_broad_lorentz_y, &spec::peak_correction_broad_lorentz_y, "_peak_correction.broad_lorentz_y", ResolutionFamily::CorrectionCwl},
+        {&PeakBase::correction_rise_epithermal_0, &spec::peak_correction_rise_epithermal_0, "_peak_correction.rise_epithermal_0", ResolutionFamily::CorrectionCrossover},
+        {&PeakBase::correction_decay_epithermal_0, &spec::peak_correction_decay_epithermal_0, "_peak_correction.decay_epithermal_0", ResolutionFamily::CorrectionCrossover},
+        {&PeakBase::correction_rise_epithermal_1, &spec::peak_correction_rise_epithermal_1, "_peak_correction.rise_epithermal_1", ResolutionFamily::CorrectionCrossover},
+        {&PeakBase::correction_decay_epithermal_1, &spec::peak_correction_decay_epithermal_1, "_peak_correction.decay_epithermal_1", ResolutionFamily::CorrectionCrossover},
+        {&PeakBase::correction_rise_thermal_0, &spec::peak_correction_rise_thermal_0, "_peak_correction.rise_thermal_0", ResolutionFamily::CorrectionCrossover},
+        {&PeakBase::correction_decay_thermal_0, &spec::peak_correction_decay_thermal_0, "_peak_correction.decay_thermal_0", ResolutionFamily::CorrectionCrossover},
+        {&PeakBase::correction_rise_thermal_1, &spec::peak_correction_rise_thermal_1, "_peak_correction.rise_thermal_1", ResolutionFamily::CorrectionCrossover},
+        {&PeakBase::correction_decay_thermal_1, &spec::peak_correction_decay_thermal_1, "_peak_correction.decay_thermal_1", ResolutionFamily::CorrectionCrossover},
+    }};
+    return slots_table;
+}
+inline const std::array<ResolutionSlot<InstrumentBase>, 12>& instrument_resolution_slots() {
+    static const std::array<ResolutionSlot<InstrumentBase>, 12> slots_table{{
+        {&InstrumentBase::calib_d_to_tof_thermal_offset, &spec::instrument_calib_d_to_tof_thermal_offset, "_instrument.calib_d_to_tof_thermal_offset", ResolutionFamily::Crossover},
+        {&InstrumentBase::calib_d_to_tof_thermal_linear, &spec::instrument_calib_d_to_tof_thermal_linear, "_instrument.calib_d_to_tof_thermal_linear", ResolutionFamily::Crossover},
+        {&InstrumentBase::calib_d_to_tof_thermal_reciprocal, &spec::instrument_calib_d_to_tof_thermal_reciprocal, "_instrument.calib_d_to_tof_thermal_reciprocal", ResolutionFamily::Crossover},
+        {&InstrumentBase::calib_crossover_position, &spec::instrument_calib_crossover_position, "_instrument.calib_crossover_position", ResolutionFamily::Crossover},
+        {&InstrumentBase::calib_crossover_width, &spec::instrument_calib_crossover_width, "_instrument.calib_crossover_width", ResolutionFamily::Crossover},
+        {&InstrumentBase::correction_calib_d_to_tof_linear, &spec::instrument_correction_calib_d_to_tof_linear, "_instrument_correction.calib_d_to_tof_linear", ResolutionFamily::CorrectionTof},
+        {&InstrumentBase::correction_calib_d_to_tof_quadratic, &spec::instrument_correction_calib_d_to_tof_quadratic, "_instrument_correction.calib_d_to_tof_quadratic", ResolutionFamily::CorrectionTof},
+        {&InstrumentBase::correction_calib_d_to_tof_thermal_offset, &spec::instrument_correction_calib_d_to_tof_thermal_offset, "_instrument_correction.calib_d_to_tof_thermal_offset", ResolutionFamily::CorrectionCrossover},
+        {&InstrumentBase::correction_calib_d_to_tof_thermal_linear, &spec::instrument_correction_calib_d_to_tof_thermal_linear, "_instrument_correction.calib_d_to_tof_thermal_linear", ResolutionFamily::CorrectionCrossover},
+        {&InstrumentBase::correction_calib_d_to_tof_thermal_reciprocal, &spec::instrument_correction_calib_d_to_tof_thermal_reciprocal, "_instrument_correction.calib_d_to_tof_thermal_reciprocal", ResolutionFamily::CorrectionCrossover},
+        {&InstrumentBase::correction_calib_crossover_position, &spec::instrument_correction_calib_crossover_position, "_instrument_correction.calib_crossover_position", ResolutionFamily::CorrectionCrossover},
+        {&InstrumentBase::correction_calib_crossover_width, &spec::instrument_correction_calib_crossover_width, "_instrument_correction.calib_crossover_width", ResolutionFamily::CorrectionCrossover},
+    }};
+    return slots_table;
+}
 inline const std::array<CwlPeakSlot, 14>& cwl_peak_slots() {
     static const std::array<CwlPeakSlot, 14> slots_table{{
         {&PeakBase::broad_gauss_u, &spec::peak_broad_gauss_u, "_peak.broad_gauss_u"},

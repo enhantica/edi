@@ -153,6 +153,7 @@ void conform_peak_slots(PeakBase& peak, const std::string& token) {
     keep_if(peak.asym_beba_a1, slots.beba, spec::peak_asym_beba_a1);
     keep_if(peak.asym_beba_b1, slots.beba, spec::peak_asym_beba_b1);
     keep_if(peak.asym_beba_limit, slots.beba, spec::peak_asym_beba_limit, 180.0);
+    if (!slots.lorentz_xy) peak.broad_lorentz_z.reset();  // ADR-0129: Z is a TCH term, held only when declared
 }
 
 void select_absorption(ExperimentBase& experiment, const std::string& value) {

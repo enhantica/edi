@@ -808,7 +808,8 @@ const std::set<std::string>& covered_categories() {
                                                   "fit_parameter", "peak", "preferred_orientation",
                                                   "scattering_length", "scattering_source", "structure",
                                                   "extracted_intensity", "peak_table", "instrument_file",
-                                                  "instrument_file_item"};
+                                                  "instrument_file_item", "peak_correction",
+                                                  "instrument_correction"};
     return categories;
 }
 
@@ -821,6 +822,24 @@ const std::set<std::string>& known_covered_tags() {
         "_peak_table.decay_beta", "_peak_table.centre_shift", "_instrument_file.name", "_instrument_file.format",
         "_instrument_file.bank", "_instrument_file.locked", "_instrument_file_item.id", "_instrument_file_item.tag",
         "_instrument_file_item.value",
+        // ADR-0129: the TCH Z, the crossover items and the corrections
+        "_peak.broad_lorentz_z", "_peak.rise_epithermal_0", "_peak.decay_epithermal_0", "_peak.rise_epithermal_1",
+        "_peak.decay_epithermal_1", "_peak.rise_thermal_0", "_peak.decay_thermal_0", "_peak.rise_thermal_1",
+        "_peak.decay_thermal_1", "_instrument.calib_d_to_tof_thermal_offset", "_instrument.calib_d_to_tof_thermal_linear",
+        "_instrument.calib_d_to_tof_thermal_reciprocal", "_instrument.calib_crossover_position",
+        "_instrument.calib_crossover_width", "_peak_correction.rise_alpha_0", "_peak_correction.rise_alpha_1",
+        "_peak_correction.decay_beta_0", "_peak_correction.decay_beta_1", "_peak_correction.broad_gauss_sigma_0",
+        "_peak_correction.broad_gauss_sigma_1", "_peak_correction.broad_gauss_sigma_2",
+        "_peak_correction.broad_lorentz_gamma_0", "_peak_correction.broad_lorentz_gamma_1",
+        "_peak_correction.broad_lorentz_gamma_2", "_peak_correction.broad_gauss_u", "_peak_correction.broad_gauss_v",
+        "_peak_correction.broad_gauss_w", "_peak_correction.broad_lorentz_x", "_peak_correction.broad_lorentz_y",
+        "_peak_correction.rise_epithermal_0", "_peak_correction.decay_epithermal_0",
+        "_peak_correction.rise_epithermal_1", "_peak_correction.decay_epithermal_1", "_peak_correction.rise_thermal_0",
+        "_peak_correction.decay_thermal_0", "_peak_correction.rise_thermal_1", "_peak_correction.decay_thermal_1",
+        "_instrument_correction.calib_d_to_tof_linear", "_instrument_correction.calib_d_to_tof_quadratic",
+        "_instrument_correction.calib_d_to_tof_thermal_offset", "_instrument_correction.calib_d_to_tof_thermal_linear",
+        "_instrument_correction.calib_d_to_tof_thermal_reciprocal", "_instrument_correction.calib_crossover_position",
+        "_instrument_correction.calib_crossover_width",
         // _absorption; abscor2 is an older file's tag, read only to warn that it is ignored
         "_absorption.abscor1", "_absorption.abscor2", "_absorption.mu_r", "_absorption.type",
         // _extinction (a single crystal's)
@@ -1655,6 +1674,12 @@ void validate_experiment_selectors(const Block& block, const std::string& peak_t
     };
     if (mode == BeamModeEnum::CONSTANT_WAVELENGTH) {
         for (const char* tag : kTofFamilyTags) {
+            // ADR-0129 (crysta ADR-0143): the sample size and strain terms are a CW block's too.
+            const std::string_view name(tag);
+            if (name == spec::peak_broad_gauss_size.edi_names[0] || name == spec::peak_broad_gauss_strain.edi_names[0] ||
+                name == spec::peak_broad_lorentz_size.edi_names[0] || name == spec::peak_broad_lorentz_strain.edi_names[0]) {
+                continue;
+            }
             forbid_family(tag, "time-of-flight");
         }
         // Every CW profile requires U, V, W and the two `_instrument` CW scalars, the TCH pair X
@@ -2014,6 +2039,58 @@ bool read_token(const Block& block, const char* uid, const char* tag, std::strin
     return false;
 }
 
+// ADR-0129: the TCH Z, the crossover law's items and the corrections, each family engaged whole (absent items 0).
+// A family the experiment does not carry is refused by its first declared item; crysta checks the rest (a correction
+// needs a file, the crossover's zero quadratic and rates) when it builds.
+template <class Owner, std::size_t N>
+void engage_families(const Block& block, Owner& owner, const std::array<detail::ResolutionSlot<Owner>, N>& slots,
+                     const std::set<detail::ResolutionFamily>& carried, const std::string& where) {
+    std::set<detail::ResolutionFamily> engaged;
+    for (const auto& slot : slots) {
+        if (!block_has_tag(block, slot.tag)) continue;
+        if (!carried.contains(slot.family)) {
+            fail_schema(where, "not-carried", std::string(slot.tag) + " is not an item of this experiment's peak "
+                                                                    "type, beam mode or calibration law");
+        }
+        engaged.insert(slot.family);
+    }
+    // A correction category is engaged whole: declaring one TOF correction engages the crossover ones too.
+    if (engaged.contains(detail::ResolutionFamily::CorrectionTof) && carried.contains(detail::ResolutionFamily::CorrectionCrossover)) {
+        engaged.insert(detail::ResolutionFamily::CorrectionCrossover);
+    }
+    if (engaged.contains(detail::ResolutionFamily::CorrectionCrossover)) engaged.insert(detail::ResolutionFamily::CorrectionTof);
+    if (carried.contains(detail::ResolutionFamily::Crossover)) engaged.insert(detail::ResolutionFamily::Crossover);
+    for (const auto& slot : slots) {
+        if (!engaged.contains(slot.family)) continue;
+        std::optional<Parameter> found = find_spec_parameter(block, *slot.spec, where);
+        if (!found) {
+            found = Parameter{};
+            found->value = 0.0;
+            found->spec = slot.spec;
+        }
+        owner.*slot.field = std::move(found);
+    }
+}
+
+void read_resolution_items(const Block& block, ExperimentBase& experiment, bool tof, const std::string& where) {
+    std::set<detail::ResolutionFamily> carried;
+    if (tof) {
+        carried.insert(detail::ResolutionFamily::CorrectionTof);
+        if (experiment.instrument.calib_d_to_tof_law == "crossover") {
+            carried.insert(detail::ResolutionFamily::Crossover);
+            carried.insert(detail::ResolutionFamily::CorrectionCrossover);
+        }
+    } else {
+        carried.insert(detail::ResolutionFamily::CorrectionCwl);
+        if (cwl_profile_slots(effective_peak_type(experiment)).lorentz_xy) carried.insert(detail::ResolutionFamily::LorentzZ);
+    }
+    // Z is engaged only when declared, so a TCH project without it saves as before.
+    std::set<detail::ResolutionFamily> peak_carried = carried;
+    if (!block_has_tag(block, "_peak.broad_lorentz_z")) peak_carried.erase(detail::ResolutionFamily::LorentzZ);
+    engage_families(block, experiment.peak, detail::peak_resolution_slots(), peak_carried, where);
+    engage_families(block, experiment.instrument, detail::instrument_resolution_slots(), carried, where);
+}
+
 // ADR-0129: the instrument resolution's laws, its table and the instrument file it came from. crysta checks the
 // table's columns and order and the file's items against the experiment when it builds.
 void read_instrument_resolution(const Block& block, ExperimentBase& experiment, bool tof, const std::string& where) {
@@ -2095,6 +2172,7 @@ void read_instrument_resolution(const Block& block, ExperimentBase& experiment, 
         (!experiment.instrument_file_items.empty() || !experiment.instrument_file_locked.empty())) {
         fail_schema(where, "missing-required-tag", "_instrument_file_item and _instrument_file.locked need _instrument_file.name");
     }
+    read_resolution_items(block, experiment, tof, where);
 }
 
 void read_description(const Block& block, ExperimentBase& experiment, const std::string& where) {
@@ -2662,6 +2740,11 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
             require_spec_parameter(block, spec::peak_broad_gauss_v, where);
         experiment.peak.broad_gauss_w =
             require_spec_parameter(block, spec::peak_broad_gauss_w, where);
+        // ADR-0129: the sample size and strain terms, optional with default 0.
+        for (Parameter* sample : {&experiment.peak.broad_gauss_size, &experiment.peak.broad_gauss_strain,
+                                  &experiment.peak.broad_lorentz_size, &experiment.peak.broad_lorentz_strain}) {
+            if (block_has_tag(block, sample->spec->edi_names[0])) read_spec_into(block, *sample, where);
+        }
         if (slots.lorentz_xy) {
             experiment.peak.broad_lorentz_x =
                 require_spec_parameter(block, spec::peak_broad_lorentz_x, where);
@@ -3469,6 +3552,14 @@ auto parameter_slots(ProjectT& project, const KeyRename* rename = nullptr, const
                     peak(name, &**asym);
                 }
             }
+            // ADR-0129: the trailing sample slots, then a TCH profile's Z (crysta's order), held together.
+            if (detail::cwl_trailing_slots_held(experiment.peak)) {
+                peak("broad_gauss_size", &experiment.peak.broad_gauss_size);
+                peak("broad_gauss_strain", &experiment.peak.broad_gauss_strain);
+                peak("broad_lorentz_size", &experiment.peak.broad_lorentz_size);
+                peak("broad_lorentz_strain", &experiment.peak.broad_lorentz_strain);
+                if (experiment.peak.broad_lorentz_z) peak("broad_lorentz_z", &*experiment.peak.broad_lorentz_z);
+            }
             if (experiment.instrument.calib_twotheta_offset) {
                 instrument("calib_twotheta_offset", &*experiment.instrument.calib_twotheta_offset);
             }
@@ -3492,6 +3583,18 @@ auto parameter_slots(ProjectT& project, const KeyRename* rename = nullptr, const
                 }
             }
         }
+        // ADR-0129: the crossover items after the instrument block, the instrument's first (crysta's order), each
+        // named by its own category.
+        for (const auto& slot : detail::instrument_resolution_slots()) {
+            if (slot.family == detail::ResolutionFamily::Crossover && experiment.instrument.*slot.field) {
+                instrument(slot.spec->name, &*(experiment.instrument.*slot.field));
+            }
+        }
+        for (const auto& slot : detail::peak_resolution_slots()) {
+            if (slot.family == detail::ResolutionFamily::Crossover && experiment.peak.*slot.field) {
+                peak(slot.spec->name, &*(experiment.peak.*slot.field));
+            }
+        }
         // One scale per linked structure; several links name theirs by structure.
         for (auto& link : experiment.linked_structures) {
             add(&link->scale,[&] {return std::pair<std::string,std::string>{phase_prefix(link->structure_id) + "scale",prefix() + "linked_structure." + entry_of(link->structure_id.value()) + ".scale"};});
@@ -3502,6 +3605,20 @@ auto parameter_slots(ProjectT& project, const KeyRename* rename = nullptr, const
         if (experiment.absorption.mu_r) {
             absorption("mu_r", &*experiment.absorption.mu_r);
         }
+        // ADR-0129: the corrections after absorption, each named by its own category so it never takes the name of
+        // the item it corrects.
+        const auto corrections = [&](const auto& slots, auto& owner) {
+            for (const auto& slot : slots) {
+                const bool correction = slot.family == detail::ResolutionFamily::CorrectionTof ||
+                                        slot.family == detail::ResolutionFamily::CorrectionCwl ||
+                                        slot.family == detail::ResolutionFamily::CorrectionCrossover;
+                if (!correction || !(owner.*slot.field)) continue;
+                const std::string name = std::string(slot.spec->category) + "." + slot.spec->name;
+                add(&*(owner.*slot.field), [&] {return std::pair<std::string,std::string>{prefix() + name, prefix() + name};});
+            }
+        };
+        corrections(detail::peak_resolution_slots(), experiment.peak);
+        corrections(detail::instrument_resolution_slots(), experiment.instrument);
         // A single crystal's extinction, after absorption (crysta fit_state.hpp's order).
         if (experiment.extinction.domain_radius) {
             add(&*experiment.extinction.domain_radius,[&] {return std::pair<std::string,std::string>{prefix() + "domain_radius",prefix() + "extinction.domain_radius"};});

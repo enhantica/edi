@@ -6369,6 +6369,58 @@ void apply_post_build_fields(const ExperimentBase& e, crysta::ExperimentBase& bu
     built.lorentz_law = e.peak.lorentz_law;
     built.resolution_kind = e.peak.resolution_kind;
     built.tof_calibration_law = e.instrument.calib_d_to_tof_law;
+    // ADR-0129: the crossover items and the corrections, by their dictionary tags in crysta's order. A correction
+    // category crosses as its family's whole list (an item the model never engaged is 0 and fixed) when it holds
+    // any; the crossover items cross under the crossover law.
+    {
+        const bool tof = e.effective_beam_mode() == BeamModeEnum::TIME_OF_FLIGHT;
+        const bool crossover = tof && e.instrument.calib_d_to_tof_law == "crossover";
+        const auto tagged = [](const OptionalParameter& field, const crysta::ParameterType& type, const char* tag) {
+            Parameter zero;
+            zero.uncertainty = std::nullopt;
+            const Parameter& held = field ? *field : zero;
+            const std::string leaf = std::string(tag).substr(std::string(tag).find('.') + 1);
+            crysta::Parameter out(held.value, type, crysta::ParameterLabel(leaf, "", tag), held.free, std::nullopt,
+                                  held.uncertainty);
+            out.set_fit_start(held.start_value, held.start_uncertainty);
+            return out;
+        };
+        using Family = detail::ResolutionFamily;
+        const auto wanted = [&](Family family) {
+            switch (family) {
+            case Family::CorrectionTof: return tof;
+            case Family::CorrectionCwl: return !tof;
+            case Family::CorrectionCrossover: return crossover;
+            default: return false;
+            }
+        };
+        const auto corrections = [&](const auto& slots, const auto& owner, const crysta::ParameterType& type) {
+            std::vector<crysta::Parameter> out;
+            bool held = false;
+            for (const auto& slot : slots) {
+                if (!wanted(slot.family)) continue;
+                held = held || bool(owner.*slot.field);
+                out.push_back(tagged(owner.*slot.field, type, slot.tag));
+            }
+            if (!held) out.clear();
+            return out;
+        };
+        built.peak_correction = corrections(detail::peak_resolution_slots(), e.peak, crysta::PROFILE);
+        built.instrument_correction =
+            corrections(detail::instrument_resolution_slots(), e.instrument, crysta::CALIBRATION);
+        std::vector<crysta::Parameter> items;
+        if (crossover) {
+            for (const auto& slot : detail::instrument_resolution_slots()) {
+                if (slot.family == Family::Crossover) {
+                    items.push_back(tagged(e.instrument.*slot.field, crysta::CALIBRATION, slot.tag));
+                }
+            }
+            for (const auto& slot : detail::peak_resolution_slots()) {
+                if (slot.family == Family::Crossover) items.push_back(tagged(e.peak.*slot.field, crysta::PROFILE, slot.tag));
+            }
+        }
+        built.crossover = std::move(items);
+    }
     {
         std::vector<crysta::PeakTableRow> knots;
         knots.reserve(e.peak_table.size());
@@ -6606,6 +6658,19 @@ crysta::BraggPdExperiment to_crysta_cwl_experiment(const ExperimentBase& e, bool
         slot(e.peak.asym_beba_a1, "asym_beba_a1", 0.0);
         slot(e.peak.asym_beba_b1, "asym_beba_b1", 0.0);
         slot(e.peak.asym_beba_limit, "asym_beba_limit", 180.0);
+    }
+    // ADR-0129: crysta's optional trailing CW slots, held together: the sample terms, then a TCH profile's Z (0
+    // when the model holds none).
+    if (detail::cwl_trailing_slots_held(e.peak)) {
+        peak.push_back(param(e.peak.broad_gauss_size, crysta::PROFILE, "broad_gauss_size"));
+        peak.push_back(param(e.peak.broad_gauss_strain, crysta::PROFILE, "broad_gauss_strain"));
+        peak.push_back(param(e.peak.broad_lorentz_size, crysta::PROFILE, "broad_lorentz_size"));
+        peak.push_back(param(e.peak.broad_lorentz_strain, crysta::PROFILE, "broad_lorentz_strain"));
+        if (slots.lorentz_xy) {
+            Parameter no_z;
+            no_z.uncertainty = std::nullopt;
+            peak.push_back(param(e.peak.broad_lorentz_z.value_or(no_z), crysta::PROFILE, "broad_lorentz_z"));
+        }
     }
     // Every other slot must be the declared profile's: one it does not carry would be dropped here,
     // from a calculation, a fit and a save alike, so it is refused instead.
