@@ -428,7 +428,7 @@ std::uint64_t evict(std::uint64_t limit, const std::vector<std::string>& keep) {
     struct Entry {
         fs::path path;
         fs::file_time_type used;
-        std::uint64_t size;
+        std::uint64_t size = 0;
     };
     std::vector<Entry> entries;
     std::uint64_t total = 0;

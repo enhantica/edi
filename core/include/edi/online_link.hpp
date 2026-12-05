@@ -82,6 +82,8 @@ class Sha256Stream {
    public:
     Sha256Stream();
     ~Sha256Stream();
+    Sha256Stream(const Sha256Stream&) = delete;
+    Sha256Stream& operator=(const Sha256Stream&) = delete;
     Sha256Stream(Sha256Stream&&) noexcept;
     Sha256Stream& operator=(Sha256Stream&&) noexcept;
     void update(std::string_view bytes);

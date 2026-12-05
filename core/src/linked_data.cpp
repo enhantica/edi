@@ -42,7 +42,7 @@ void fill_linked_data(Project& project, const std::vector<std::string>& sources,
             if (name.empty() || !admitted_name(name)) {
                 const std::string& url = experiment.data_url;
                 name = url.substr(url.find_last_of('/') + 1);
-                name = name.substr(0, name.find_first_of("?#"));
+                if (const std::size_t query = name.find_first_of("?#"); query != std::string::npos) name.resize(query);
             }
             if (!admitted_name(name)) name = "data";
             std::optional<std::string> path = cached_file(experiment.data_digest, name, experiment.data_digest);

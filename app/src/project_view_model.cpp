@@ -2674,7 +2674,8 @@ void ProjectViewModel::prepareLinkedScan(std::function<void(const QString&)> don
         }
         if (self->scan_template_) self->project_->linked_scan_folder = target.linked_scan_folder;
         self->publishPreparedScan();
-        if (!self || self->retired_) return;
+        // Publishing emits signals whose handlers may delete the view model.
+        if (self.isNull() || self->retired_) return;
         tell({});
     });
 }
