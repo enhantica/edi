@@ -499,19 +499,19 @@ void write_profile(std::ostream& out, Structure& structure, const Bank& bank, st
                              : "Scale Shape1 Bov Str1 Str2 Str3 Strain-Model",
               {codes.field(link.scale, bank.intensity_scale / detail::fullprof_powder_scale_in_native_units(structure)),
                bank.tof() ? Field{0.} : field(peak.mixing_eta_0), {0.}, {0.}, {0.}, {0.}}, " 0");
-    if (bank.tof()) {
-        // FullProf's base rows include the separately declared size and strain contributions, the phase's own
-        // (crysta ADR-0144); a phase without a broadening row has none.
-        const SampleBroadening* broadening = nullptr;
-        for (const auto& row : bank.model->sample_broadening) {
-            if (datablock_key(row->structure_id.value(), "structure") ==
-                datablock_key(structure.name.value(), "structure")) {
-                broadening = row.get();
-            }
+    // The phase's own size and strain terms (crysta ADR-0144); a phase without a broadening row has none.
+    const SampleBroadening* broadening = nullptr;
+    for (const auto& row : bank.model->sample_broadening) {
+        if (datablock_key(row->structure_id.value(), "structure") ==
+            datablock_key(structure.name.value(), "structure")) {
+            broadening = row.get();
         }
-        const auto term = [&](Parameter SampleBroadening::*member) {
-            return broadening != nullptr ? field(broadening->*member) : Field{0.};
-        };
+    }
+    const auto term = [&](Parameter SampleBroadening::*member) {
+        return broadening != nullptr ? field(broadening->*member) : Field{0.};
+    };
+    if (bank.tof()) {
+        // FullProf's base rows include the separately declared size and strain contributions.
         const auto sigma2 = codes.profile_pair(field(peak.broad_gauss_sigma_2), term(&SampleBroadening::broad_gauss_size), 1., 1., 1.);
         const auto sigma1 = codes.profile_pair(field(peak.broad_gauss_sigma_1), term(&SampleBroadening::broad_gauss_strain), 1., 1., 1.);
         const auto gamma2 = codes.profile_pair(field(peak.broad_lorentz_gamma_2), term(&SampleBroadening::broad_lorentz_size), 1., 1., 1.);
@@ -525,6 +525,22 @@ void write_profile(std::ostream& out, Structure& structure, const Bank& bank, st
                                   field(peak.broad_gauss_w),
                                   peak.mixing_eta_1 ? field(peak.mixing_eta_1) : field(peak.broad_lorentz_x),
                                   field(peak.broad_lorentz_y), {0.}, {0.}};
+        // FullProf's CW sample items are the TCH profile's size terms; its strain lives in U and X, which the
+        // phases share, so a phase's own strain cannot be written.
+        const auto moves = [](const Field& item) { return item.value != 0. || item.code != 0.; };
+        const Field gauss_size = term(&SampleBroadening::broad_gauss_size);
+        const Field lorentz_size = term(&SampleBroadening::broad_lorentz_size);
+        if (moves(term(&SampleBroadening::broad_gauss_strain)) ||
+            moves(term(&SampleBroadening::broad_lorentz_strain))) {
+            unsupported("FullProf has no CW strain term of a single phase (structure '" + structure.name.value() +
+                        "')");
+        }
+        if (bank.npr != 7 && (moves(gauss_size) || moves(lorentz_size))) {
+            unsupported("FullProf reads CW size terms only with the TCH pseudo-Voigt profile (structure '" +
+                        structure.name.value() + "')");
+        }
+        widths[5] = gauss_size;
+        widths[6] = lorentz_size;
         pair_rows(out, "U V W X Y GauSiz LorSiz Size-Model", widths, " 0");
     }
     std::vector<Field> cell;

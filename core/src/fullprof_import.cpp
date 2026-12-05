@@ -1503,7 +1503,7 @@ void cw_profile(const PCR& pcr, Pattern& pattern, Refinement& refine, const Code
     const auto base = pattern.cw_resolution.value_or(CwResolution{});
     const bool fcj_from_pcr = shape.values.size() >= 8 && shape.codes.size() >= 8 && (nonzero(6) || nonzero(7));
     pcr.zero(width.values, 7, width.values.size(), "CWL anisotropic size model");
-    pcr.zero(width.codes, 6, width.codes.size(), "CWL size refinement");
+    pcr.zero(width.codes, 7, width.codes.size(), "CWL size refinement");
     if (pattern.profile != 7) {
         pcr.zero(width.values, 5, 7, "non-TCH size coefficients");
         pcr.zero(width.codes, 5, 6, "non-TCH size refinement");
@@ -1527,15 +1527,6 @@ void cw_profile(const PCR& pcr, Pattern& pattern, Refinement& refine, const Code
     const auto width_at = [&](std::size_t column) {
         auto coded = width.at(column);
         coded.value += base.widths[column];
-        if (pattern.profile == 7 && (column == 0 || column == 2)) {
-            coded.value += width.values[5];
-            if (width.codes[5] != 0.) {
-                if (coded.code != 0.) {
-                    pcr.fail("FullProf Gaussian size and Caglioti width both vary");
-                }
-                coded.code = width.codes[5];
-            }
-        }
         return coded;
     };
     refine.set(peak.broad_gauss_u, spec::peak_broad_gauss_u, width_at(0));
@@ -1686,6 +1677,53 @@ std::string element(std::string type) {
         }
     }
     return type;
+}
+
+// A TOF phase's own isotropic size and strain terms, in edi's order (Gaussian size, strain, Lorentzian size, strain):
+// FullProf's Iso-GSize, Iso-GStrain, Iso-LorSize and Iso-LorStrain. A term whose base width is fixed drives only itself.
+std::array<Coded, 4> tof_sample_terms(Refinement& refine, const CodedRow& sigma, const CodedRow& gamma) {
+    const auto own = [&refine](Coded base, Coded term) {
+        if (base.code == 0.) term.code = refine.shared_code(term.code);
+        return term;
+    };
+    return {own(sigma.at(0), sigma.at(5)), own(sigma.at(1), sigma.at(4)), own(gamma.at(0), gamma.at(4)),
+            own(gamma.at(1), gamma.at(3))};
+}
+
+// FullProf's TOF base widths include the phase's own size and strain terms (crysta ADR-0144): the phases share only
+// what is left, the instrument's part. A term's code stays in it while its base width is refined, since the
+// instrument's direction is then a combination of the two.
+void tof_instrument_part(CodedRow& sigma, CodedRow& gamma) {
+    const auto take = [](CodedRow& row, std::size_t base, std::size_t term) {
+        row.values[base] -= row.values[term];
+        row.values[term] = 0.;
+        if (row.codes[base] == 0.) row.codes[term] = 0.;
+    };
+    take(sigma, 0, 5);
+    take(sigma, 1, 4);
+    take(gamma, 0, 4);
+    take(gamma, 1, 3);
+}
+
+// The CW width row without GauSiz and LorSiz, which are the phase's own (crysta ADR-0144).
+CodedRow cw_instrument_part(CodedRow width) {
+    for (std::size_t column = 5; column < 7 && column < width.values.size(); ++column) {
+        width.values[column] = 0.;
+        width.codes[column] = 0.;
+    }
+    return width;
+}
+
+// Two phases' profiles agree, to rounding in the instrument parts taken above.
+bool same_profile(const std::vector<Row>& a, const std::vector<Row>& b) {
+    if (a.size() != b.size()) return false;
+    for (std::size_t r = 0; r < a.size(); ++r) {
+        if (a[r].size() != b[r].size()) return false;
+        for (std::size_t i = 0; i < a[r].size(); ++i) {
+            if (std::abs(a[r][i] - b[r][i]) > 1e-9 * std::max({1., std::abs(a[r][i]), std::abs(b[r][i])})) return false;
+        }
+    }
+    return true;
 }
 
 std::vector<Row> profile_signature(const CodedRow& width, const CodedRow& shape, const CodedRow& gamma) {
@@ -2537,7 +2575,10 @@ void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& pat
         if (pattern.tof()) {
             const auto sigma = pair_after(pcr, pcr.require("sigma-2 ", begin, limit), limit, 7);
             const auto gamma = pair_after(pcr, pcr.require("gamma-2 ", begin, limit), limit, 5);
-            auto signature = profile_signature(sigma, shape, gamma);
+            CodedRow sigma_instrument = sigma;
+            CodedRow gamma_instrument = gamma;
+            tof_instrument_part(sigma_instrument, gamma_instrument);
+            auto signature = profile_signature(sigma_instrument, shape, gamma_instrument);
             const auto shape_start = pcr.require("pref1 ", begin, limit);
             const auto shape_codes = pcr.next(pcr.next(shape_start + 1, limit) + 1, limit);
             const auto last = pcr.lines.begin() + static_cast<std::ptrdiff_t>(limit);
@@ -2557,14 +2598,17 @@ void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& pat
                 }
             }
             signature.push_back(absorption.values.empty() ? Row(4, 0.) : absorption.values);
+            std::array<Coded, 4> terms;
             if (pattern.profile_rows.empty()) {
                 tof_profile(pcr, pattern, refine, sigma, gamma, shape, absorption);
                 pattern.profile_rows = std::move(signature);
-            } else if (pattern.profile_rows != signature) {
-                pcr.fail("EDI requires a common profile for the phases in a powder pattern", begin);
+                terms = pattern.isotropic_terms;
+            } else if (!same_profile(pattern.profile_rows, signature)) {
+                pcr.fail("EDI requires a common instrument profile for the phases in a powder pattern", begin);
+            } else {
+                terms = tof_sample_terms(refine, sigma, gamma);
             }
-            const std::array<Coded, 4> terms = pattern.isotropic_terms;
-            // The phase's own copy of the isotropic size and strain terms; one code ties the phases.
+            // The phase's own isotropic size and strain terms; a code two phases share ties them.
             if (std::any_of(terms.begin(), terms.end(),
                             [](const Coded& term) { return term.value != 0. || term.code != 0.; })) {
                 auto row = std::make_shared<SampleBroadening>();
@@ -2577,13 +2621,23 @@ void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& pat
             }
         } else {
             const auto width = pair_after(pcr, pcr.require("u ", begin, limit), limit, 7);
-            auto signature = profile_signature(width, shape, {});
+            auto signature = profile_signature(cw_instrument_part(width), shape, {});
             signature.push_back({scale.values[1], scale.codes[1]});
             if (pattern.profile_rows.empty()) {
                 cw_profile(pcr, pattern, refine, scale, width, shape);
                 pattern.profile_rows = std::move(signature);
             } else if (pattern.profile_rows != signature) {
-                pcr.fail("EDI requires a common profile for the phases in a powder pattern", begin);
+                pcr.fail("EDI requires a common instrument profile for the phases in a powder pattern", begin);
+            }
+            const Coded gauss_size = width.at(5);
+            const Coded lorentz_size = width.at(6);
+            if (pattern.profile == 7 && (gauss_size.value != 0. || gauss_size.code != 0. ||
+                                         lorentz_size.value != 0. || lorentz_size.code != 0.)) {
+                auto row = std::make_shared<SampleBroadening>();
+                row->structure_id = structure->name.value();
+                pattern.model->sample_broadening.push_back(row);
+                refine.set(row->broad_gauss_size, gauss_size);
+                refine.set(row->broad_lorentz_size, lorentz_size);
             }
         }
     }
@@ -2617,7 +2671,7 @@ void classic_magnetic_overlay(const PCR& pcr, Project& project, Pattern& pattern
     const auto scale = pair_after(pcr, pcr.require("scale ", profile, end), end, 6, 5);
     const auto width = pair_after(pcr, pcr.require("u ", profile, end), end, 7);
     const auto shape = pair_after(pcr, pcr.require("pref1 ", profile, end), end, 6);
-    auto signature = profile_signature(width, shape, {});
+    auto signature = profile_signature(cw_instrument_part(width), shape, {});
     signature.push_back({scale.values[1], scale.codes[1]});
     if (signature != pattern.profile_rows) {
         pcr.fail("FullProf magnetic and nuclear overlays use different powder profiles", profile);
