@@ -7635,6 +7635,7 @@ FitBlocker fit_blocker_of(crysta::FitBlocker blocker) {
         case crysta::FitBlocker::Constraint: return FitBlocker::Constraint;
         case crysta::FitBlocker::Data: return FitBlocker::Data;
         case crysta::FitBlocker::Capability: return FitBlocker::Capability;
+        case crysta::FitBlocker::Locked: return FitBlocker::Locked;
         case crysta::FitBlocker::None: break;
     }
     return FitBlocker::None;
@@ -7660,7 +7661,7 @@ std::string fit_reason(FitBlocker blocker) {
         case FitBlocker::Constraint: return std::string(crysta::fit_reason(crysta::FitBlocker::Constraint));
         case FitBlocker::Data: return std::string(crysta::fit_reason(crysta::FitBlocker::Data));
         case FitBlocker::Capability: return std::string(crysta::fit_reason(crysta::FitBlocker::Capability));
-        case FitBlocker::Locked: return "locked by its instrument file";
+        case FitBlocker::Locked: return std::string(crysta::fit_reason(crysta::FitBlocker::Locked));
         case FitBlocker::None: break;
     }
     return {};

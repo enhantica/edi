@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "edi/data_load.hpp"
 
+#include <type_traits>
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -211,7 +212,8 @@ std::string value_write_refusal(const Project* project, const ValueWrites& write
         if (project == nullptr) continue;
         for (const auto& experiment : project->experiments) {
             if (experiment->instrument_file_locked != "yes") continue;
-            const std::vector<Parameter*> owned = const_cast<ExperimentBase&>(*experiment).parameters();
+            auto& held = const_cast<std::remove_cvref_t<decltype(*experiment)>&>(*experiment);
+            const std::vector<Parameter*> owned = held.parameters();
             if (std::find(owned.begin(), owned.end(), parameter) == owned.end()) continue;
             if (std::string refusal = lock_refusal(*experiment, *parameter); !refusal.empty()) return refusal;
         }
