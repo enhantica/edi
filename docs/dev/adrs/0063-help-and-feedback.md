@@ -100,7 +100,8 @@ message: `POST /feedback` with `kind` (`feedback`, `question`, `problem` or `ide
   and the attached-file check are one implementation; `website/checks/contact_form.py` drives it in a browser with the
   service stubbed. Its answer window has only Close, with no Copy report: a browser user can copy the message from the
   form, which keeps it after a failed send. After a message is sent, only the subject, the text and the files are
-  cleared. Name, e-mail and affiliation stay, and the window says so, so the next message can go straight away (owner,
+  cleared. An edit or an attachment that arrives after Send stays in the draft. Name, e-mail and affiliation stay,
+  and the window says so, so the next message can go straight away (owner,
   2026-11-19).
 - **Copy report.** After a send that fails (any answer but 201, no answer included) the form says why, with the
   service's or the network's own reason when one came, and shows a **Copy report** link beside it: the message as

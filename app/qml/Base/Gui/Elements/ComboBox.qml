@@ -36,20 +36,22 @@ T.ComboBox {
     font.family: EaStyle.Fonts.fontFamily
     font.pixelSize: EaStyle.Sizes.fontPixelSize
 
-    // Set by a caller that shows a warning of its own (a refused choice): the help steps aside for it.
-    property bool warned: false
+    property string toolTipWarning: ""
     property bool toolTipSelfExplanatory: false
 
     // The box's one tooltip, asked for from a hover handler, which reports hover on a disabled control too, and not
     // while its list is open.
     // Made only while it can show (edi: ADR-0102 R1; one per combo box, most never shown, was thousands of objects).
     Loader {
-        active: toolTipHover.hovered && control.ToolTip.text !== ""
+        id: toolTipLoader
+        readonly property string message: control.toolTipWarning || control.ToolTip.text
+        active: toolTipHover.hovered && !control.popup.visible && message !== ""
         sourceComponent: EaElements.ToolTip {
             parent: control
-            text: control.ToolTip.text
-            requested: toolTipHover.hovered && !control.popup.visible && !control.warned
-            selfExplanatory: control.toolTipSelfExplanatory
+            text: toolTipLoader.message
+            requested: true
+            warning: control.toolTipWarning !== ""
+            selfExplanatory: !warning && control.toolTipSelfExplanatory
         }
     }
     HoverHandler {
