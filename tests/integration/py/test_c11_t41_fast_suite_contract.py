@@ -553,6 +553,7 @@ def _assert_platform_nightly_partition(groups, tasks, jobs, active):
                 'tests/system/py/test_phase_scan_parity.py',
                 'tests/system/py/test_public_content_workflows.py',
                 'tests/system/py/test_cylinder_size_fit.py',
+                'tests/system/py/test_crystallite_shape_freedom.py',
                 '--ignore=tests/integration/app',
                 '-q',
                 *ignores,

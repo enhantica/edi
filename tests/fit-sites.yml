@@ -3,6 +3,9 @@
 # the crysta corpus authority; tools/testing/fit_policy.py validates both before admitting a fit.
 schema: 1
 sites:
+  - file: tests/system/py/test_crystallite_shape_freedom.py
+    generated_projects: shape_freedom/generate.py
+    why: The CLI exercises the independently derived shape freedom matrix on generated cells.
   - file: tests/system/py/test_cylinder_size_fit.py
     generated_projects: sample_broadening/cylinder_series/generate.py
     why: The cylinder series fits full independent size-distribution profiles generated on demand.
