@@ -23,6 +23,7 @@
 #endif
 
 #include "edi/io.hpp"
+#include "edi/online_link.hpp"
 #include "edi/project_archive.hpp"
 #include "edi/safe_names.hpp"
 
@@ -269,6 +270,23 @@ std::string sha256_hex(std::string_view bytes) {
     hash.update(bytes);
     return hash.hex();
 }
+
+struct Sha256Stream::Impl {
+    Sha256 hash;
+};
+Sha256Stream::Sha256Stream() : impl_(new Impl) {}
+Sha256Stream::~Sha256Stream() { delete impl_; }
+Sha256Stream::Sha256Stream(Sha256Stream&& other) noexcept : impl_(other.impl_) { other.impl_ = nullptr; }
+Sha256Stream& Sha256Stream::operator=(Sha256Stream&& other) noexcept {
+    if (this != &other) {
+        delete impl_;
+        impl_ = other.impl_;
+        other.impl_ = nullptr;
+    }
+    return *this;
+}
+void Sha256Stream::update(std::string_view bytes) { impl_->hash.update(bytes); }
+std::string Sha256Stream::hex() { return impl_->hash.hex(); }
 
 Mismatch content_mismatch(std::string_view bytes, const File& file) {
     if (file.bytes >= 0 && static_cast<long long>(bytes.size()) != file.bytes) return Mismatch::size;
