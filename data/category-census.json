@@ -6739,6 +6739,21 @@
       "not_storage": "a linked structure's weight fraction, derived from the model on each read"
     },
     {
+      "member": "CrystalliteQuantity::item",
+      "type": "std::string",
+      "not_storage": "a derived result: a shape model's crystallite value with its s.u."
+    },
+    {
+      "member": "CrystalliteQuantity::value",
+      "type": "double",
+      "not_storage": "a derived result: a shape model's crystallite value with its s.u."
+    },
+    {
+      "member": "CrystalliteQuantity::uncertainty",
+      "type": "std::optional<double>",
+      "not_storage": "a derived result: a shape model's crystallite value with its s.u."
+    },
+    {
       "member": "DerivedQuantity::value",
       "type": "double",
       "not_storage": "a derived value with its s.u., computed from the model on each read"

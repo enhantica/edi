@@ -881,6 +881,15 @@
      "reason": "C",
      "verdict": "public"
     },
+    "crystallite": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
     "data": {
      "need": {
       "by": "counterpart",
@@ -4147,6 +4156,15 @@
    },
    "PdExperimentBase": {
     "apparent_sizes": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "crystallite": {
      "need": {
       "by": "deviation",
       "ref": "D104",
@@ -8707,6 +8725,15 @@
     "reason": "C",
     "verdict": "public"
    },
+   "sample_broadening_summary": {
+    "need": {
+     "by": "deviation",
+     "ref": "D104",
+     "verdict": "keep"
+    },
+    "reason": "C",
+    "verdict": "public"
+   },
    "scan_progress_line": {
     "need": {
      "by": "deviation",
@@ -8928,6 +8955,7 @@
     "background_type",
     "background_x_max",
     "background_x_min",
+    "crystallite",
     "data",
     "data_range",
     "dataset_weight",
@@ -9513,6 +9541,7 @@
    "kind": "class",
    "members": [
     "apparent_sizes",
+    "crystallite",
     "data",
     "data_range",
     "dataset_weight",
@@ -10177,6 +10206,9 @@
    "kind": "function"
   },
   "register_project_importer": {
+   "kind": "function"
+  },
+  "sample_broadening_summary": {
    "kind": "function"
   },
   "scan_progress_line": {

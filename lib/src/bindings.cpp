@@ -4433,6 +4433,25 @@ NB_MODULE(_edi, m) {
             },
             nb::arg("structure_id") = nb::none(),
             "Each reflection's apparent sizes and strain, of one structure or all (crysta ADR-0144).")
+        .def(
+            "crystallite",
+            [](const edi::ExperimentBase& self, const std::string& structure_id) -> nb::dict {
+                // The experiment's project, through its linked structures' collection (as weight_fraction finds it).
+                const auto& links = static_cast<const edi::detail::KeyedBase&>(self.linked_structures);
+                const edi::Project* project = links.host();
+                if (project == nullptr) {
+                    throw std::invalid_argument("experiment '" + self.name + "' belongs to no project");
+                }
+                nb::dict out;
+                for (const auto& value : edi::crystallite_values(*project, self, structure_id)) {
+                    out[nb::str(value.item.c_str())] =
+                        nb::make_tuple(value.value, value.uncertainty ? nb::cast(*value.uncertainty) : nb::none());
+                }
+                return out;
+            },
+            nb::arg("structure_id"),
+            "A shape model's crystallite (crysta ADR-0144): its volume (nm³), equivalent-sphere diameter (nm) and "
+            "LVol and LArea along each shape axis (nm), each as (value, s.u.); empty unless the phase has a shape model.")
         // The reflections crysta computed, as the leaf matching the beam mode. The getter itself
         // never calculates; a column read does (live_refln).
         .def_prop_ro("refln",
@@ -5235,6 +5254,8 @@ NB_MODULE(_edi, m) {
           "One per-iteration table row; `change` is computed against the previous reduced χ².");
     m.def("stream_header", &edi::stream_header, "preamble"_a, "project_name"_a, "variant"_a = "",
           "The header line + iteration-table header + pre-fit starting row, from a FitPreamble.");
+    m.def("sample_broadening_summary", &edi::sample_broadening_summary, "project"_a,
+          "Per experiment and phase with a size or strain model: the models and a shape's LVol and LArea per axis.");
     m.def("summary_line", &edi::summary_line, "outcome"_a, "variant"_a = "",
           "The trailing `done · …` summary line.");
     m.def("_metric_variant", &edi::metric_variant, "project"_a,

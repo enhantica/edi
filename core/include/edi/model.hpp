@@ -5252,6 +5252,18 @@ struct WeightFraction {
 /// the only enabled structure. Otherwise absent when the link belongs to no project, takes no part,
 /// or a structure's cell mass is unknown.
 std::optional<WeightFraction> weight_fraction(const LinkedStructure& link);
+
+/// One value of a shape model's crystallite (crysta ADR-0144 §5) and its s.u. from the last fit: "crystallite_volume"
+/// (nm³), "crystallite_diameter" (the equivalent sphere's, nm), and "crystallite_lvol_<n>", "crystallite_larea_<n>"
+/// along shape axis n (nm).
+struct CrystalliteQuantity {
+    std::string item;
+    double value = 0.0;
+    std::optional<double> uncertainty;
+};
+/// The crystallite of the phase `structure_id` in `experiment`; empty unless that phase takes part with a shape model.
+std::vector<CrystalliteQuantity> crystallite_values(const Project& project, const ExperimentBase& experiment,
+                                                    const std::string& structure_id);
 /// A derived value and its standard uncertainty, absent when nothing determines one.
 struct DerivedQuantity {
     double value = 0.0;

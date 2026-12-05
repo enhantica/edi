@@ -7666,6 +7666,21 @@ RelationProject relation_project_with_fit(const Project& model) {
 }
 }  // namespace
 
+std::vector<CrystalliteQuantity> crystallite_values(const Project& project, const ExperimentBase& experiment,
+                                                    const std::string& structure_id) {
+    const auto experiment_key = datablock_key(experiment.name, "experiment");
+    const auto structure_key = datablock_key(structure_id, "structure");
+    RelationProject converted = relation_project_with_fit(project);
+    std::vector<CrystalliteQuantity> out;
+    for (const crysta::DerivedValue& value : crysta::derived_values(*converted.project)) {
+        if (value.category == "_sample_broadening" && datablock_key(value.datablock, "experiment") == experiment_key &&
+            datablock_key(value.row, "structure") == structure_key) {
+            out.push_back({value.item, value.value, value.uncertainty});
+        }
+    }
+    return out;
+}
+
 std::array<double, 81> moment_input_covariance(const Project& model, std::size_t structure,
                                                const std::string& site) {
     RelationProject converted = relation_project_with_fit(model);

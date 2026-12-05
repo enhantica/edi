@@ -98,6 +98,7 @@ NOT_MODEL = {
     'Table': "a table class's value columns, row anchors, column stamps and hold records",
     'OneRow': 'the table view of a non-loop category',
     'ComputedColumn': 'a shared column crysta published',
+    'CrystalliteQuantity': "a derived result: a shape model's crystallite value with its s.u.",
     'EditRecord': "a project's editor record",
     'GeometrySource': 'what a stored geometry was computed from',
     'EditLog': "a project's handle on its editor record",
