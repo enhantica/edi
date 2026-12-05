@@ -119,6 +119,7 @@ inline Category peak_category(ExperimentBase& experiment, bool every_carried = f
         detail::add_optional(category.fields, "broad_gauss_w", peak.broad_gauss_w);
         detail::add_optional(category.fields, "broad_lorentz_x", peak.broad_lorentz_x);
         detail::add_optional(category.fields, "broad_lorentz_y", peak.broad_lorentz_y);
+        detail::add_optional(category.fields, "broad_lorentz_z", peak.broad_lorentz_z);
         detail::add_optional(category.fields, "mixing_eta_0", peak.mixing_eta_0);
         detail::add_optional(category.fields, "mixing_eta_1", peak.mixing_eta_1);
         detail::add_optional(category.asymmetry, "asym_fcj_1", peak.asym_fcj_1);

@@ -1882,6 +1882,13 @@
           ]
         },
         {
+          "member": "PeakBase::broad_lorentz_z",
+          "type": "OptionalParameter",
+          "items": [
+            "broad_lorentz_z"
+          ]
+        },
+        {
           "member": "PeakBase::mixing_eta_0",
           "type": "OptionalParameter",
           "items": [
@@ -5095,6 +5102,11 @@
     },
     {
       "member": "PeakBase::broad_lorentz_y",
+      "type": "OptionalParameter",
+      "category": "_peak"
+    },
+    {
+      "member": "PeakBase::broad_lorentz_z",
       "type": "OptionalParameter",
       "category": "_peak"
     },

@@ -242,6 +242,9 @@ std::optional<ResolvedParameter> resolve_instrument_label(ExperimentBase& experi
         {"broad_lorentz_y",
          {+[](ExperimentBase& e) -> OptionalParameter& { return e.peak.broad_lorentz_y; },
           "peak.broad_lorentz_y"}},
+        {"broad_lorentz_z",
+         {+[](ExperimentBase& e) -> OptionalParameter& { return e.peak.broad_lorentz_z; },
+          "peak.broad_lorentz_z"}},
         // The pseudo-Voigt mixing, present only on the profiles that carry it.
         {"mixing_eta_0",
          {+[](ExperimentBase& e) -> OptionalParameter& { return e.peak.mixing_eta_0; },

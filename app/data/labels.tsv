@@ -681,6 +681,7 @@ peak.broad_lorentz_gamma_1	γ₁		shapes
 peak.broad_lorentz_gamma_2	γ₂		shapes
 peak.broad_lorentz_x	X		shapes
 peak.broad_lorentz_y	Y		shapes
+peak.broad_lorentz_z	Z		shapes
 peak.cutoff_fwhm	Cutoff (FWHM)		
 peak.cutoff_fwhm.auto	Set automatically		magic
 peak.decay_beta_0	β₀		shapes

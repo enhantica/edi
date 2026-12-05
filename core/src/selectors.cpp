@@ -144,6 +144,7 @@ void conform_peak_slots(PeakBase& peak, const std::string& token) {
     const CwlProfileSlots slots = cwl_profile_slots(token);
     keep_if(peak.broad_lorentz_x, slots.lorentz_xy, spec::peak_broad_lorentz_x);
     keep_if(peak.broad_lorentz_y, slots.lorentz_xy, spec::peak_broad_lorentz_y);
+    keep_if(peak.broad_lorentz_z, slots.lorentz_xy, spec::peak_broad_lorentz_z);
     keep_if(peak.mixing_eta_0, slots.mixing_eta, spec::peak_mixing_eta_0);
     keep_if(peak.mixing_eta_1, slots.mixing_eta, spec::peak_mixing_eta_1);
     keep_if(peak.asym_fcj_1, slots.fcj, spec::peak_asym_fcj_1);

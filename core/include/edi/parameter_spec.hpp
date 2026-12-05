@@ -108,6 +108,8 @@ inline constexpr const char* kLorentzX[] = {"_peak.broad_lorentz_x"};
 inline constexpr const char* kLorentzXCif[] = {"_easydiffraction_peak.broad_lorentz_x"};
 inline constexpr const char* kLorentzY[] = {"_peak.broad_lorentz_y"};
 inline constexpr const char* kLorentzYCif[] = {"_easydiffraction_peak.broad_lorentz_y"};
+inline constexpr const char* kLorentzZ[] = {"_peak.broad_lorentz_z"};
+inline constexpr const char* kLorentzZCif[] = {"_easydiffraction_peak.broad_lorentz_z"};
 inline constexpr const char* kMixingEta0[] = {"_peak.mixing_eta_0"};  // no upstream spelling
 inline constexpr const char* kMixingEta1[] = {"_peak.mixing_eta_1"};
 // The CW asymmetry coefficients, carried only by the declaring `_peak.type`.
@@ -254,6 +256,7 @@ inline const ParameterSpec peak_broad_gauss_v{"peak", "broad_gauss_v", "degrees_
 inline const ParameterSpec peak_broad_gauss_w{"peak", "broad_gauss_w", "degrees_squared", detail::kUnbounded, detail::kGaussW, detail::kGaussWCif};
 inline const ParameterSpec peak_broad_lorentz_x{"peak", "broad_lorentz_x", "degrees", detail::kUnbounded, detail::kLorentzX, detail::kLorentzXCif};
 inline const ParameterSpec peak_broad_lorentz_y{"peak", "broad_lorentz_y", "degrees", detail::kUnbounded, detail::kLorentzY, detail::kLorentzYCif};
+inline const ParameterSpec peak_broad_lorentz_z{"peak", "broad_lorentz_z", "degrees", detail::kUnbounded, detail::kLorentzZ, detail::kLorentzZCif};
 
 // The pseudo-Voigt mixing eta = eta_0 + eta_1 2theta, 2theta in degrees (FullProf Eta0 and X of
 // Npr 5). No diffraction-lib counterpart.

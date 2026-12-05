@@ -916,7 +916,7 @@ const std::set<std::string>& known_covered_tags() {
         "_peak.broad_gauss_v", "_peak.broad_gauss_w", "_peak.broad_lorentz_gamma_0",
         "_peak.broad_lorentz_gamma_1", "_peak.broad_lorentz_gamma_2", "_peak.broad_lorentz_size",
         "_peak.broad_lorentz_strain", "_peak.broad_lorentz_x", "_peak.broad_lorentz_y",
-        "_peak.mixing_eta_0", "_peak.mixing_eta_1", "_peak.cutoff_fwhm", "_peak.decay_beta_0", "_peak.decay_beta_1", "_peak.rise_alpha_0",
+        "_peak.broad_lorentz_z", "_peak.mixing_eta_0", "_peak.mixing_eta_1", "_peak.cutoff_fwhm", "_peak.decay_beta_0", "_peak.decay_beta_1", "_peak.rise_alpha_0",
         "_peak.rise_alpha_1", "_peak.type",
         // The CW asymmetry coefficients (read only on the rung that carries them).
         "_peak.asym_beba_a0", "_peak.asym_beba_a1", "_peak.asym_beba_b0", "_peak.asym_beba_b1",
@@ -1759,9 +1759,9 @@ constexpr std::array<const char*, 19> kTofFamilyTags{{
     "_instrument.calib_d_to_tof_offset", "_instrument.calib_d_to_tof_linear",
     "_instrument.calib_d_to_tof_quadratic", "_instrument.calib_d_to_tof_reciprocal",
 }};
-constexpr std::array<const char*, 15> kCwlFamilyTags{{
+constexpr std::array<const char*, 16> kCwlFamilyTags{{
     "_peak.broad_gauss_u", "_peak.broad_gauss_v", "_peak.broad_gauss_w", "_peak.broad_lorentz_x",
-    "_peak.broad_lorentz_y", "_peak.mixing_eta_0", "_peak.mixing_eta_1",
+    "_peak.broad_lorentz_y", "_peak.broad_lorentz_z", "_peak.mixing_eta_0", "_peak.mixing_eta_1",
     "_instrument.setup_wavelength", "_instrument.calib_twotheta_offset",
     "_instrument.calib_sample_displacement", "_instrument.calib_sample_transparency",
     "_instrument.setup_polarization_coefficient", "_instrument.setup_monochromator_twotheta",
@@ -1886,6 +1886,7 @@ void validate_experiment_selectors(const Block& block, const std::string& peak_t
         for (const char* tag : kCwlLorentzTags) {
             forbid_profile(tag, slots.lorentz_xy);
         }
+        forbid_profile("_peak.broad_lorentz_z", slots.lorentz_xy);
         for (const char* tag : {"_peak.mixing_eta_0", "_peak.mixing_eta_1"}) {
             forbid_profile(tag, slots.mixing_eta);
         }
@@ -2785,6 +2786,10 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
             }
             return found;
         };
+        if (slots.lorentz_xy) {
+            // Z, the TCH Lorentzian constant (crysta ADR-0143), 0 when the file has none.
+            experiment.peak.broad_lorentz_z = optional_zero(spec::peak_broad_lorentz_z);
+        }
         if (slots.mixing_eta) {
             experiment.peak.mixing_eta_0 = optional_zero(spec::peak_mixing_eta_0);
             experiment.peak.mixing_eta_1 = optional_zero(spec::peak_mixing_eta_1);
@@ -3688,6 +3693,9 @@ auto parameter_slots(ProjectT& project, const KeyRename* rename = nullptr, const
             }
             if (experiment.peak.broad_lorentz_y) {
                 peak("broad_lorentz_y", &*experiment.peak.broad_lorentz_y);
+            }
+            if (experiment.peak.broad_lorentz_z) {
+                peak("broad_lorentz_z", &*experiment.peak.broad_lorentz_z);
             }
             if (experiment.peak.mixing_eta_0) {
                 peak("mixing_eta_0", &*experiment.peak.mixing_eta_0);

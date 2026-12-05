@@ -3803,10 +3803,10 @@ struct PeakBase {
     // terms are each phase's, in SampleBroadening.
     Parameter broad_lorentz_gamma_0, broad_lorentz_gamma_1, broad_lorentz_gamma_2;
     // CW block, presence-tracked and engaged only on the `_peak.type` that carries each slot
-    // (cwl_profile_slots): Caglioti U/V/W on every CW profile, the TCH Lorentz X/Y, and the
-    // pseudo-Voigt mixing eta = eta_0 + eta_1 2theta.
+    // (cwl_profile_slots): Caglioti U/V/W on every CW profile, the TCH Lorentz X/Y with the optional
+    // constant Z (crysta ADR-0143), and the pseudo-Voigt mixing eta = eta_0 + eta_1 2theta.
     OptionalParameter broad_gauss_u, broad_gauss_v, broad_gauss_w;
-    OptionalParameter broad_lorentz_x, broad_lorentz_y;
+    OptionalParameter broad_lorentz_x, broad_lorentz_y, broad_lorentz_z;
     OptionalParameter mixing_eta_0, mixing_eta_1;
     // The CW asymmetry coefficients, likewise — Finger-Cox-Jephcoat (S/L, D/L) on
     // `cwl-tch-pseudo-voigt-fcj`, Berar-Baldinozzi on `cwl-pseudo-voigt-berar-baldinozzi`.
@@ -3816,7 +3816,7 @@ struct PeakBase {
 
     // FIRST peak field walk, shared by public parameters and narrow Undo.
     static constexpr std::array fixed_parameter_members{&PeakBase::rise_alpha_0,&PeakBase::rise_alpha_1,&PeakBase::decay_beta_0,&PeakBase::decay_beta_1,&PeakBase::broad_gauss_sigma_0,&PeakBase::broad_gauss_sigma_1,&PeakBase::broad_gauss_sigma_2,&PeakBase::broad_lorentz_gamma_0,&PeakBase::broad_lorentz_gamma_1,&PeakBase::broad_lorentz_gamma_2};
-    static constexpr std::array optional_parameter_members{&PeakBase::broad_gauss_u,&PeakBase::broad_gauss_v,&PeakBase::broad_gauss_w,&PeakBase::broad_lorentz_x,&PeakBase::broad_lorentz_y,&PeakBase::mixing_eta_0,&PeakBase::mixing_eta_1,&PeakBase::asym_fcj_1,&PeakBase::asym_fcj_2,&PeakBase::asym_beba_a0,&PeakBase::asym_beba_b0,&PeakBase::asym_beba_a1,&PeakBase::asym_beba_b1,&PeakBase::asym_beba_limit};
+    static constexpr std::array optional_parameter_members{&PeakBase::broad_gauss_u,&PeakBase::broad_gauss_v,&PeakBase::broad_gauss_w,&PeakBase::broad_lorentz_x,&PeakBase::broad_lorentz_y,&PeakBase::broad_lorentz_z,&PeakBase::mixing_eta_0,&PeakBase::mixing_eta_1,&PeakBase::asym_fcj_1,&PeakBase::asym_fcj_2,&PeakBase::asym_beba_a0,&PeakBase::asym_beba_b0,&PeakBase::asym_beba_a1,&PeakBase::asym_beba_b1,&PeakBase::asym_beba_limit};
 
     PeakBase();  // attaches the parameter specs (inline below)
 
@@ -6393,8 +6393,8 @@ static_assert(detail::one_entry_per_column(ScatteringSourceCategory::columns, Sc
 struct PeakCategory {
     using Owner = PeakBase;
     static constexpr const char* name = "_peak";
-    static constexpr auto columns = std::tuple{&PeakBase::type, &PeakBase::cutoff_fwhm, &PeakBase::rise_alpha_0, &PeakBase::rise_alpha_1, &PeakBase::decay_beta_0, &PeakBase::decay_beta_1, &PeakBase::broad_gauss_sigma_0, &PeakBase::broad_gauss_sigma_1, &PeakBase::broad_gauss_sigma_2, &PeakBase::broad_lorentz_gamma_0, &PeakBase::broad_lorentz_gamma_1, &PeakBase::broad_lorentz_gamma_2, &PeakBase::broad_gauss_u, &PeakBase::broad_gauss_v, &PeakBase::broad_gauss_w, &PeakBase::broad_lorentz_x, &PeakBase::broad_lorentz_y, &PeakBase::mixing_eta_0, &PeakBase::mixing_eta_1, &PeakBase::asym_fcj_1, &PeakBase::asym_fcj_2, &PeakBase::asym_beba_a0, &PeakBase::asym_beba_b0, &PeakBase::asym_beba_a1, &PeakBase::asym_beba_b1, &PeakBase::asym_beba_limit};
-    static constexpr std::array items{"type", "cutoff_fwhm", "rise_alpha_0", "rise_alpha_1", "decay_beta_0", "decay_beta_1", "broad_gauss_sigma_0", "broad_gauss_sigma_1", "broad_gauss_sigma_2", "broad_lorentz_gamma_0", "broad_lorentz_gamma_1", "broad_lorentz_gamma_2", "broad_gauss_u", "broad_gauss_v", "broad_gauss_w", "broad_lorentz_x", "broad_lorentz_y", "mixing_eta_0", "mixing_eta_1", "asym_fcj_1", "asym_fcj_2", "asym_beba_a0", "asym_beba_b0", "asym_beba_a1", "asym_beba_b1", "asym_beba_limit"};
+    static constexpr auto columns = std::tuple{&PeakBase::type, &PeakBase::cutoff_fwhm, &PeakBase::rise_alpha_0, &PeakBase::rise_alpha_1, &PeakBase::decay_beta_0, &PeakBase::decay_beta_1, &PeakBase::broad_gauss_sigma_0, &PeakBase::broad_gauss_sigma_1, &PeakBase::broad_gauss_sigma_2, &PeakBase::broad_lorentz_gamma_0, &PeakBase::broad_lorentz_gamma_1, &PeakBase::broad_lorentz_gamma_2, &PeakBase::broad_gauss_u, &PeakBase::broad_gauss_v, &PeakBase::broad_gauss_w, &PeakBase::broad_lorentz_x, &PeakBase::broad_lorentz_y, &PeakBase::broad_lorentz_z, &PeakBase::mixing_eta_0, &PeakBase::mixing_eta_1, &PeakBase::asym_fcj_1, &PeakBase::asym_fcj_2, &PeakBase::asym_beba_a0, &PeakBase::asym_beba_b0, &PeakBase::asym_beba_a1, &PeakBase::asym_beba_b1, &PeakBase::asym_beba_limit};
+    static constexpr std::array items{"type", "cutoff_fwhm", "rise_alpha_0", "rise_alpha_1", "decay_beta_0", "decay_beta_1", "broad_gauss_sigma_0", "broad_gauss_sigma_1", "broad_gauss_sigma_2", "broad_lorentz_gamma_0", "broad_lorentz_gamma_1", "broad_lorentz_gamma_2", "broad_gauss_u", "broad_gauss_v", "broad_gauss_w", "broad_lorentz_x", "broad_lorentz_y", "broad_lorentz_z", "mixing_eta_0", "mixing_eta_1", "asym_fcj_1", "asym_fcj_2", "asym_beba_a0", "asym_beba_b0", "asym_beba_a1", "asym_beba_b1", "asym_beba_limit"};
     static constexpr std::array legacy{"_easydiffraction_peak"};
 };
 static_assert(detail::one_entry_per_column(PeakCategory::columns, PeakCategory::items));
@@ -7081,13 +7081,14 @@ struct CwlPeakSlot {
     const ParameterSpec* spec;
     const char* tag;
 };
-inline const std::array<CwlPeakSlot, 14>& cwl_peak_slots() {
-    static const std::array<CwlPeakSlot, 14> slots_table{{
+inline const std::array<CwlPeakSlot, 15>& cwl_peak_slots() {
+    static const std::array<CwlPeakSlot, 15> slots_table{{
         {&PeakBase::broad_gauss_u, &spec::peak_broad_gauss_u, "_peak.broad_gauss_u"},
         {&PeakBase::broad_gauss_v, &spec::peak_broad_gauss_v, "_peak.broad_gauss_v"},
         {&PeakBase::broad_gauss_w, &spec::peak_broad_gauss_w, "_peak.broad_gauss_w"},
         {&PeakBase::broad_lorentz_x, &spec::peak_broad_lorentz_x, "_peak.broad_lorentz_x"},
         {&PeakBase::broad_lorentz_y, &spec::peak_broad_lorentz_y, "_peak.broad_lorentz_y"},
+        {&PeakBase::broad_lorentz_z, &spec::peak_broad_lorentz_z, "_peak.broad_lorentz_z"},
         {&PeakBase::mixing_eta_0, &spec::peak_mixing_eta_0, "_peak.mixing_eta_0"},
         {&PeakBase::mixing_eta_1, &spec::peak_mixing_eta_1, "_peak.mixing_eta_1"},
         {&PeakBase::asym_fcj_1, &spec::peak_asym_fcj_1, "_peak.asym_fcj_1"},
@@ -7106,6 +7107,10 @@ inline const std::array<CwlPeakSlot, 14>& cwl_peak_slots() {
 // slot classes it as the slot is (the limit angle fixed, a coefficient refinable). One carrying
 // another slot's metadata is refused by peak_slots_mismatch.
 inline void canonicalize_peak_specs(PeakBase& peak) {
+    // A TCH profile always holds Z, 0 unless the source set it.
+    if (peak.broad_lorentz_x && !peak.broad_lorentz_z) {
+        peak.broad_lorentz_z = Parameter{};
+    }
     for (const detail::CwlPeakSlot& slot : detail::cwl_peak_slots()) {
         OptionalParameter& field = peak.*slot.field;
         if (field.has_value() && field->spec == nullptr) {
@@ -7131,13 +7136,16 @@ inline std::string peak_slots_mismatch(const ExperimentBase& experiment) {
     for (const detail::CwlPeakSlot& slot : detail::cwl_peak_slots()) {
         const OptionalParameter& field = experiment.peak.*slot.field;
         const std::string tag = slot.tag;
-        const bool lorentz = tag == "_peak.broad_lorentz_x" || tag == "_peak.broad_lorentz_y";
+        const bool lorentz = tag == "_peak.broad_lorentz_x" || tag == "_peak.broad_lorentz_y" ||
+                             tag == "_peak.broad_lorentz_z";
         const bool carried = tag.rfind("_peak.broad_gauss_", 0) == 0 ? true
                              : lorentz                                  ? profile.lorentz_xy
                              : tag.rfind("_peak.mixing_eta_", 0) == 0   ? profile.mixing_eta
                              : tag.rfind("_peak.asym_fcj_", 0) == 0     ? profile.fcj
                                                                         : profile.beba;
-        const bool required = tag.rfind("_peak.broad_gauss_", 0) == 0 || (lorentz && profile.lorentz_xy);
+        // Z is optional, 0 when absent.
+        const bool required = tag.rfind("_peak.broad_gauss_", 0) == 0 ||
+                              (lorentz && profile.lorentz_xy && tag != "_peak.broad_lorentz_z");
         if (field.has_value() && !carried) {
             std::string message = where;
             message.append(tag).append(" is not a parameter of _peak.type '").append(declared);

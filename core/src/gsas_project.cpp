@@ -315,7 +315,7 @@ Structure structure_model(const Value& phase, bool nuclear_neutron_only) {
 
 void cw_profile(BraggPdExperiment& experiment, const Value& instrument, const Value& sample) {
     shape(instrument, {"Lam", "Zero", "U", "V", "W", "X", "Y", "SH/L"},
-          {"Lam2", "ratio", "polarization", "azimuth"});
+          {"Lam2", "ratio", "polarization", "azimuth", "Z"});
     const auto lam = parameter(instrument.at("Lam"), "Lam");
     const auto axial = parameter(instrument.at("SH/L"), "SH/L");
     require(lam.value.get() > 0 && !lam.free.get(), "expected positive fixed wavelength");
@@ -383,6 +383,8 @@ void cw_profile(BraggPdExperiment& experiment, const Value& instrument, const Va
     peak.broad_gauss_w = gaussian("W");
     peak.broad_lorentz_x = lorentzian("Y");
     peak.broad_lorentz_y = lorentzian("X");
+    // GSAS-II's Lorentzian constant Z, the instrument's own term like X and Y.
+    if (!instrument.get("Z").is_null()) peak.broad_lorentz_z = lorentzian("Z");
     canonicalize_peak_specs(peak);
 }
 
