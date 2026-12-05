@@ -224,6 +224,7 @@ nav:
           - user/cli/pd-neut-tof_ncaf-wish/index.md
           - "Ferrite and austenite, BEER": user/cli/pd-neut-tof_ferrite-austenite-beer/index.md
           - "PbSO₄, laboratory X-ray": user/cli/pd-xray-cwl_pbso4-lab/index.md
+          - "CeO₂ round robin, laboratory X-ray": user/cli/pd-xray-cwl_ceo2-round-robin/index.md
           - "Perovskite, P02.1": user/cli/pd-xray-cwl_lam7o3-p021/index.md
           - "PbSO₄, neutron and X-ray": user/cli/pd-neut-xray-cwl_pbso4-d1a-lab/index.md
           - "Co₂SiO₄ D20 scan": user/cli/pd-neut-cwl_cosio-d20_scan-213f/index.md
@@ -270,6 +271,7 @@ nav:
           - "Joint fit: Na₂Ca₃Al₂F₁₄, WISH": user/tutorials/pd-neut-tof_ncaf-wish.ipynb
           - "Ferrite and austenite, BEER": user/tutorials/pd-neut-tof_ferrite-austenite-beer.ipynb
           - "PbSO₄, laboratory X-ray": user/tutorials/pd-xray-cwl_pbso4-lab.ipynb
+          - "CeO₂ round robin, laboratory X-ray": user/tutorials/pd-xray-cwl_ceo2-round-robin.ipynb
           - "Perovskite, P02.1": user/tutorials/pd-xray-cwl_lam7o3-p021.ipynb
           - "PbSO₄, neutron and X-ray": user/tutorials/pd-neut-xray-cwl_pbso4-d1a-lab.ipynb
           - "Co₂SiO₄ D20 scan": user/tutorials/pd-neut-cwl_cosio-d20_scan-213f.ipynb

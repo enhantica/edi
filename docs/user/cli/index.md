@@ -54,6 +54,7 @@ differently and why.
 | example | app title | tutorial |
 | --- | --- | --- |
 | [Rietveld fit: PbSO₄, laboratory X-ray](pd-xray-cwl_pbso4-lab/index.md) | PbSO₄ [Pnma] · Laboratory X-ray | [pd-xray-cwl_pbso4-lab](../tutorials/pd-xray-cwl_pbso4-lab.ipynb) |
+| [Instrument from a standard: CeO₂ size-strain round robin](pd-xray-cwl_ceo2-round-robin/index.md) | CeO₂ [Fm-3m] · Laboratory X-ray | [pd-xray-cwl_ceo2-round-robin](../tutorials/pd-xray-cwl_ceo2-round-robin.ipynb) |
 | [Rietveld fit: high-entropy perovskite, P02.1](pd-xray-cwl_lam7o3-p021/index.md) | La(Ti,Cr,Mn,Fe,Co,Ni,Cu)O₃ [Pnma] · P02.1 @ PETRA III | [pd-xray-cwl_lam7o3-p021](../tutorials/pd-xray-cwl_lam7o3-p021.ipynb) |
 
 ## Neutron and X-ray joint

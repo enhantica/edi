@@ -44,6 +44,7 @@ lists each one with what it waits for.
 | tutorial | what it shows |
 | --- | --- |
 | [Rietveld fit: PbSO₄, laboratory X-ray](pd-xray-cwl_pbso4-lab.ipynb) | PbSO₄ [Pnma] · Laboratory X-ray |
+| [Instrument from a standard: CeO₂ size-strain round robin](pd-xray-cwl_ceo2-round-robin.ipynb) | CeO₂ [Fm-3m] · Laboratory X-ray |
 | [Rietveld fit: high-entropy perovskite, P02.1](pd-xray-cwl_lam7o3-p021.ipynb) | La(Ti,Cr,Mn,Fe,Co,Ni,Cu)O₃ [Pnma] · P02.1 @ PETRA III |
 
 ## Neutron and X-ray joint

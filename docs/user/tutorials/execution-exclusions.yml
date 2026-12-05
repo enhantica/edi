@@ -42,6 +42,8 @@ excluded:
     unblocked_by: tutorial-runner
   - notebook: pd-xray-cwl_pbso4-lab.ipynb
     unblocked_by: tutorial-runner
+  - notebook: pd-xray-cwl_ceo2-round-robin.ipynb
+    unblocked_by: tutorial-runner
   - notebook: pd-xray-cwl_lam7o3-p021.ipynb
     unblocked_by: tutorial-runner
   - notebook: pd-neut-xray-cwl_pbso4-d1a-lab.ipynb
