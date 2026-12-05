@@ -99,10 +99,10 @@ Item {
             project: chart.axisProject,
             snapshot: snapshot
         }) as KVectorPopup;
-        popup.chosen.connect((k, rank) => chart.openAnalysis(k, rank, snapshot));
+        popup.chosen.connect((k, rank, members) => chart.openAnalysis(k, rank, snapshot, members));
         popup.open();
     }
-    function openAnalysis(k, rank, snapshot) {
+    function openAnalysis(k, rank, snapshot, members) {
         if (!chart.axisProject.kSnapshotCurrent(snapshot.id))
             return;
         const analysis = chart.analysis.createObject(Overlay.overlay, {
@@ -110,6 +110,7 @@ Item {
             structureIndex: snapshot.parent,
             structure: chart.axisProject.structureAt(snapshot.parent),
             initialK: k,
+            initialMembers: members ?? [],
             kSnapshotId: snapshot.id,
             kRow: rank
         }) as MagneticPopup;
