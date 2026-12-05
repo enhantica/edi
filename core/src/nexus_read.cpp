@@ -3,7 +3,9 @@
 #include <cctype>
 #include <condition_variable>
 #include <deque>
+#include <initializer_list>
 #include <mutex>
+#include <optional>
 #include <stdexcept>
 #include <thread>
 
@@ -258,6 +260,89 @@ Layout layout(const std::string& path) {
     });
 }
 
+namespace {
+
+// The factor that takes a value in `units` to edi's unit, from the units edi knows for it; none when unknown.
+std::optional<double> unit_factor(const std::string& units,
+                                  std::initializer_list<std::pair<const char*, double>> known) {
+    const std::string unit = lower(units);
+    for (const auto& [name, factor] : known)
+        if (unit == name) return factor;
+    return std::nullopt;
+}
+
+// A scalar field's value in edi's unit, or none when `group` has no field `name`.
+std::optional<double> scalar_field(const HighFive::Group& group, const std::string& name, const std::string& where,
+                                   std::initializer_list<std::pair<const char*, double>> known,
+                                   const std::string& what) {
+    if (!group.exist(name) || group.getObjectType(name) != HighFive::ObjectType::Dataset) return std::nullopt;
+    const HighFive::DataSet set = group.getDataSet(name);
+    std::string field = where;
+    field += '/';
+    field += name;
+    if (set.getSpace().getElementCount() != 1)
+        throw std::invalid_argument(field + " holds " + std::to_string(set.getSpace().getElementCount()) +
+                                    " values; the " + what + " is one");
+    const std::string units = text_attribute(set, "units");
+    if (units.empty())
+        throw std::invalid_argument(field + " has no `units` attribute; edi assumes no unit for the " + what);
+    const std::optional<double> factor = unit_factor(units, known);
+    if (!factor)
+        throw std::invalid_argument(field + " is in " + units + ", a unit edi does not read for the " + what);
+    // A NeXus scalar is a dataset of rank 0, or of one element.
+    double value = 0.0;
+    if (set.getDimensions().empty()) {
+        set.read(value);
+    } else {
+        std::vector<double> values;
+        set.read(values);
+        value = values.front();
+    }
+    return value * *factor;
+}
+
+}  // namespace
+
+Metadata metadata(const std::string& path, const Layout& layout) {
+    // The entry and the NXdata come from the signal's path: /<entry>/<data>/<signal>.
+    const std::size_t second = layout.signal.find('/', 1);
+    const std::size_t third = second == std::string::npos ? second : layout.signal.find('/', second + 1);
+    if (third == std::string::npos) throw std::invalid_argument(layout.signal + " is not /<entry>/<data>/<signal>");
+    const std::string entry = layout.signal.substr(0, second);
+    const std::string data = layout.signal.substr(second + 1, third - second - 1);
+    return Worker::instance().run([&] {
+        try {
+            const HighFive::File file(path, HighFive::File::ReadOnly);
+            Metadata found;
+            const std::string mono = entry + "/instrument/monochromator";
+            if (file.exist(mono) && file.getObjectType(mono) == HighFive::ObjectType::Group)
+                found.wavelength = scalar_field(file.getGroup(mono), "wavelength", mono,
+                                                {{"angstrom", 1.0}, {"a", 1.0}, {"å", 1.0}, {"Å", 1.0}, {"nm", 10.0}},
+                                                "wavelength");
+            constexpr std::string_view prefix = "data_bank";
+            if (data.compare(0, prefix.size(), prefix) == 0 && data.size() > prefix.size()) {
+                const std::string bank = entry + "/instrument/bank" + data.substr(prefix.size());
+                if (file.exist(bank) && file.getObjectType(bank) == HighFive::ObjectType::Group) {
+                    const HighFive::Group group = file.getGroup(bank);
+                    found.difc = scalar_field(group, "difc", bank, {{"us/angstrom", 1.0}, {"us/nm", 0.1}},
+                                              "d-to-TOF linear calibration");
+                    found.difa = scalar_field(group, "difa", bank, {{"us/angstrom^2", 1.0}, {"us/nm^2", 0.01}},
+                                              "d-to-TOF quadratic calibration");
+                    found.tzero = scalar_field(group, "tzero", bank, {{"us", 1.0}, {"microsecond", 1.0},
+                                                                      {"microseconds", 1.0}},
+                                               "d-to-TOF offset");
+                    found.polar_angle = scalar_field(group, "polar_angle", bank,
+                                                     {{"deg", 1.0}, {"degree", 1.0}, {"degrees", 1.0}},
+                                                     "bank's 2θ");
+                }
+            }
+            return found;
+        } catch (const HighFive::Exception& error) {
+            throw std::invalid_argument(path + " could not be read as HDF5: " + error.what());
+        }
+    });
+}
+
 Rows read_rows(const std::string& path, const Layout& layout, std::size_t point) {
     if (point >= layout.points())
         throw std::invalid_argument("point " + std::to_string(point) + " is past the last of " +
@@ -305,6 +390,10 @@ Layout layout(const std::string& path) {
 }
 
 Rows read_rows(const std::string& path, const Layout&, std::size_t) {
+    throw std::invalid_argument(path + " is an HDF5 file, which this build of edi does not read");
+}
+
+Metadata metadata(const std::string& path, const Layout&) {
     throw std::invalid_argument(path + " is an HDF5 file, which this build of edi does not read");
 }
 

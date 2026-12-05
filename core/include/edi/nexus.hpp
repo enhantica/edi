@@ -4,6 +4,7 @@
 #include <functional>
 #include <future>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -81,6 +82,16 @@ Layout layout(const std::string& path);
 /// point out of range.
 Rows read_rows(const std::string& path, const Layout& layout, std::size_t point = 0);
 
+/// What a NeXus file says of its instrument, each value in edi's unit and only when the file gives it:
+/// `/<entry>/instrument/monochromator/wavelength` in Å; for a pattern in an NXdata named `data_bank<k>`,
+/// the NXdetector `/<entry>/instrument/bank<k>`'s `difc` (µs/Å), `difa` (µs/Å²), `tzero` (µs) and
+/// `polar_angle` (degrees). A value without a `units` attribute, or in a unit edi does not know, is
+/// refused naming its path: edi assumes no unit.
+struct Metadata {
+    std::optional<double> wavelength;
+    std::optional<double> difc, difa, tzero, polar_angle;
+};
+Metadata metadata(const std::string& path, const Layout& layout);
 /// The key of point `index` in a series of `count` points: the index zero-padded to the digits of
 /// `count - 1`.
 std::string point_key(std::size_t index, std::size_t count);

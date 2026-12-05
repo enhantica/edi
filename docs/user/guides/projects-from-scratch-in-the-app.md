@@ -29,7 +29,12 @@ in the web app the browser's file chooser opens.
 From a NeXus file edi reads the pattern its `NXentry` names: the entry's default `NXdata` (or its
 only one), that group's `signal` dataset, the x axis its `axes` attribute names, and the errors in
 `errors` or `<signal>_errors` when there are any. The axis must say its unit: `deg` for 2θ at
-constant wavelength, `us` for time of flight. Bin edges are read as their midpoints. The desktop
+constant wavelength, `us` for time of flight. A Q axis (`1/Angstrom`) becomes 2θ through the file's
+wavelength, `instrument/monochromator/wavelength` with its unit (`Angstrom` or `nm`); a Q no neutron of
+that wavelength reaches is refused by its value. Bin edges are read as their midpoints. The file's
+wavelength presets the experiment's, and for a time-of-flight pattern in `data_bank<k>` the bank
+`instrument/bank<k>` presets the d-to-TOF calibration (`difc`, `difa`, `tzero`) and the bank's 2θ
+(`polar_angle`); each value must carry its unit, and every preset value stays editable. The desktop
 app, the command line and Python read NeXus files; the web app does not yet.
 
 A NeXus file whose signal has two dimensions holds a series, one pattern per row. **Load data…**

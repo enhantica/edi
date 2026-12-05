@@ -2617,6 +2617,18 @@ NB_MODULE(_edi, m) {
             return edi::experiment_from_edi_text(text);
         },
         "name"_a, "beam_mode"_a);
+    // An experiment with the data a file holds, read by the reader its kind takes (reflections, a plain pattern, or a
+    // NeXus pattern with the instrument values it gives).
+    m.def(
+        "_experiment_with_data_file",
+        [](const edi::BraggPdExperiment& experiment, const std::string& path) {
+            edi::PlainDataLoad load = edi::experiment_with_plain_data(experiment, core_path_text(path), false);
+#if defined(_WIN32)
+            load.experiment.data_file = utf8_text(path_from_utf8(path).filename());
+#endif
+            return edi::BraggPdExperiment(load.experiment);
+        },
+        "experiment"_a, "path"_a);
     m.def(
         "_single_crystal_with_reflections",
         [](const edi::BraggPdExperiment& experiment, const std::string& path) {

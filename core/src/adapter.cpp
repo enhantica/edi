@@ -3648,13 +3648,46 @@ PlainDataRows plain_rows_of(const nexus::Rows& rows, const std::string& path) {
     return out;
 }
 
-// One NeXus pattern for a powder experiment of `beam_mode`: its x must be 2θ in degrees at constant wavelength or
-// time of flight in µs. A series gives its first point here; loading it as a series is the scan route.
+// One NeXus pattern for a powder experiment of `beam_mode`: its x must be 2θ in degrees, or Q in Å⁻¹ with the file's
+// wavelength, at constant wavelength, or time of flight in µs. The file's wavelength or bank calibration presets the
+// instrument. A series gives its first point here; loading it as a series is the scan route.
 PlainDataRows read_nexus_pattern(const std::string& path, BeamModeEnum beam_mode) {
     try {
         const nexus::Layout layout = nexus::layout(path);
-        check_nexus_axis(layout, beam_mode);
-        return plain_rows_of(nexus::read_rows(path, layout, 0), path);
+        const nexus::Metadata metadata = nexus::metadata(path, layout);
+        const bool cw = beam_mode == BeamModeEnum::CONSTANT_WAVELENGTH;
+        nexus::Rows rows = nexus::read_rows(path, layout, 0);
+        if (cw && layout.kind == nexus::Axis::Q) {
+            if (!metadata.wavelength)
+                throw std::invalid_argument(layout.axis + " is Q in " + layout.units +
+                                            "; turning it into 2θ needs the wavelength, which the file does not give");
+            // 2θ = 2·asin(Qλ/4π), in degrees; a Q past 4π/λ no wavelength-λ neutron reaches.
+            const double lambda = *metadata.wavelength;
+            const double pi = std::acos(-1.0);
+            for (double& x : rows.x) {
+                const double sine = x * lambda / (4.0 * pi);
+                if (!(sine <= 1.0 && sine >= -1.0)) {
+                    std::ostringstream text;
+                    text << layout.axis << ": Q = " << x << " " << layout.units << " is unreachable at wavelength "
+                         << lambda << " Å (Qλ/4π > 1, past Bragg's 2θ = 180°)";
+                    throw std::invalid_argument(text.str());
+                }
+                x = 2.0 * std::asin(sine) * 180.0 / pi;
+            }
+        } else {
+            check_nexus_axis(layout, beam_mode);
+        }
+        PlainDataRows read = plain_rows_of(rows, path);
+        if (cw) {
+            read.preset.wavelength = metadata.wavelength;
+        } else if (metadata.difc) {
+            read.preset.d_to_tof_linear = metadata.difc;
+            read.preset.d_to_tof_quadratic = metadata.difa.value_or(0.0);
+            read.preset.d_to_tof_offset = metadata.tzero.value_or(0.0);
+            read.preset.d_to_tof_reciprocal = 0.0;  // the layout has none
+            read.preset.twotheta_bank = metadata.polar_angle;
+        }
+        return read;
     } catch (const std::invalid_argument& error) {
         throw IoError(error.what());
     }
@@ -3798,6 +3831,18 @@ PlainDataLoad experiment_with_read(const BraggPdExperiment& experiment, DataFile
     load.experiment.data = std::move(data);
     load.experiment.calculation_only = false;
     load.experiment.data_file = load.file_name;
+    // The instrument values the file gives preset their fields, which stay editable.
+    InstrumentBase& instrument = load.experiment.instrument;
+    const InstrumentPreset& preset = rows.preset;
+    if (preset.wavelength && instrument.setup_wavelength) {
+        instrument.setup_wavelength->value = *preset.wavelength;
+        instrument.setup_wavelength->placeholder = false;  // the file supplied it
+    }
+    if (preset.d_to_tof_offset) instrument.calib_d_to_tof_offset.value = *preset.d_to_tof_offset;
+    if (preset.d_to_tof_linear) instrument.calib_d_to_tof_linear.value = *preset.d_to_tof_linear;
+    if (preset.d_to_tof_quadratic) instrument.calib_d_to_tof_quadratic.value = *preset.d_to_tof_quadratic;
+    if (preset.d_to_tof_reciprocal) instrument.calib_d_to_tof_reciprocal.value = *preset.d_to_tof_reciprocal;
+    if (preset.twotheta_bank) instrument.setup_twotheta_bank.value = *preset.twotheta_bank;
     if (take_file_name) {
         // The file's stem, with anything a datablock name cannot hold made an underscore; a stem the save would
         // still refuse (a reserved device name) leaves the name as it was.
@@ -10806,8 +10851,8 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
         if (on_scan_start) {
             const std::optional<int> total_files =
                 joint ? count_series_points(*this, cproject.sequential_fit, working_root)
-                : cproject.scan_points
-                    ? std::optional<int>(static_cast<int>(cproject.scan_points->keys.size()))
+                : cproject.scan_points.get() != nullptr
+                    ? std::optional<int>(static_cast<int>(cproject.scan_points.get()->keys.size()))
                     : count_scan_files(data_root / runtime.data_dir, runtime.file_pattern);
             if (total_files.has_value()) {
                 ScanPreamble scan_preamble;
