@@ -50,10 +50,10 @@ std::vector<LocatedFile> listing_files(const std::string& base, const std::strin
 /// `failed(message, outage)`; a refusal such as a 404 is `failed(..., false)`.
 class Resolve {
    public:
-    explicit Resolve(std::string address);
+    explicit Resolve(const std::string& address);
     bool done() const noexcept { return done_; }
     const std::string& url() const noexcept { return url_; }
-    void answered(std::string bytes);
+    void answered(const std::string& bytes);
     void failed(const std::string& message, bool outage);
     bool ok() const noexcept { return done_ && error_.empty(); }
     const std::string& error() const noexcept { return error_; }
@@ -64,8 +64,8 @@ class Resolve {
    private:
     enum class Step { commit, contents, index, listing };
     void finish(std::string error, bool unreachable = false);
-    void start_github();
-    void after_commit();
+    void start_github(const GitHubAddress& at);
+    void after_commit(const GitHubAddress& at);
     std::string address_;
     std::optional<GitHubAddress> github_;
     Step step_ = Step::index;

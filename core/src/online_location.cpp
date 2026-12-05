@@ -156,18 +156,19 @@ std::vector<LocatedFile> listing_files(const std::string& base_address, const st
         names.insert(name);
     }
     std::vector<LocatedFile> files;
+    files.reserve(names.size());
     for (const auto& name : names) files.push_back({name, base + name, {}, -1});
     return files;
 }
 
-Resolve::Resolve(std::string address) : address_(trimmed(address)) {
+Resolve::Resolve(const std::string& address) : address_(trimmed(address)) {
     if (address_.empty()) {
         finish("give a web address");
         return;
     }
     github_ = parse_github(address_);
     if (github_) {
-        start_github();
+        start_github(*github_);
         return;
     }
     if (address_.rfind("https://", 0) != 0 && address_.rfind("http://", 0) != 0) {
@@ -197,8 +198,7 @@ void Resolve::finish(std::string error, bool unreachable) {
     url_.clear();
 }
 
-void Resolve::start_github() {
-    const GitHubAddress& at = *github_;
+void Resolve::start_github(const GitHubAddress& at) {
     if (at.kind.empty()) {
         finish("name a file (blob) or folder (tree) in the repository, not the repository itself");
         return;
@@ -208,15 +208,14 @@ void Resolve::start_github() {
         return;
     }
     if (is_commit(at.ref)) {
-        after_commit();
+        after_commit(at);
         return;
     }
     step_ = Step::commit;
     url_ = "https://api.github.com/repos/" + at.owner + '/' + at.repo + "/commits/" + at.ref;
 }
 
-void Resolve::after_commit() {
-    const GitHubAddress& at = *github_;
+void Resolve::after_commit(const GitHubAddress& at) {
     if (at.kind == "tree") {
         location_.folder = true;
         location_.link_url = "https://github.com/" + at.owner + '/' + at.repo + "/tree/" + at.ref +
@@ -236,19 +235,23 @@ void Resolve::after_commit() {
     finish({});
 }
 
-void Resolve::answered(std::string bytes) {
+void Resolve::answered(const std::string& bytes) {
     if (done_) return;
     try {
         switch (step_) {
             case Step::commit: {
+                if (!github_) throw std::logic_error("a commit was asked only for a GitHub address");
+                GitHubAddress& at = *github_;
                 const json::Value answer = json::parse(bytes);
                 const std::string sha = answer.at("sha").string("sha");
-                if (!is_commit(sha)) throw std::invalid_argument("GitHub answered no commit for " + github_->ref);
-                github_->ref = sha;
-                after_commit();
+                if (!is_commit(sha)) throw std::invalid_argument("GitHub answered no commit for " + at.ref);
+                at.ref = sha;
+                after_commit(at);
                 return;
             }
             case Step::contents: {
+                if (!github_) throw std::logic_error("a folder's contents were asked only for a GitHub address");
+                const GitHubAddress& at = *github_;
                 const json::Value answer = json::parse(bytes);
                 if (!std::holds_alternative<json::Array>(answer.data))
                     throw std::invalid_argument("the address names a file; use its blob address");
@@ -260,8 +263,8 @@ void Resolve::answered(std::string bytes) {
                         throw std::invalid_argument("the folder holds " + shown_name(name) +
                                                     ", a name edi does not save");
                     const json::Value& size = item.get("size");
-                    const std::string path = github_->path.empty() ? name : github_->path + '/' + name;
-                    files.push_back({name, raw_url(*github_, github_->ref, path), {},
+                    const std::string path = at.path.empty() ? name : at.path + '/' + name;
+                    files.push_back({name, raw_url(at, at.ref, path), {},
                                      size.is_null() ? -1 : static_cast<long long>(size.number("size"))});
                 }
                 std::sort(files.begin(), files.end(),

@@ -276,8 +276,8 @@ BlockTable block_table_of(std::string_view bytes) {
     BlockTable table;
     table.bytes = bytes.size();
     table.digest = sha256_hex(bytes);
-    for (std::uint64_t offset = 0; offset < bytes.size(); offset += block_size)
-        table.blocks.push_back(sha256_hex(bytes.substr(offset, block_size)));
+    for (std::size_t offset = 0; offset < bytes.size(); offset += static_cast<std::size_t>(block_size))
+        table.blocks.push_back(sha256_hex(bytes.substr(offset, static_cast<std::size_t>(block_size))));
     return table;
 }
 
@@ -319,7 +319,7 @@ std::string cache_root() {
         std::lock_guard lock(root_mutex());
         if (!chosen_root().empty()) return chosen_root();
     }
-    const std::string variable = environment("EDI_CACHE_DIR");
+    std::string variable = environment("EDI_CACHE_DIR");
     if (!variable.empty()) return variable;
     return platform_cache_root();
 }
@@ -515,6 +515,7 @@ std::string prepare_files(const DataLink& link, std::vector<ListedFile> members,
     // A member without a digest of its own is checked only through the file-list digest, so one already in the entry
     // is trusted for a first pass and read again when the list does not match.
     std::vector<bool> listed;
+    listed.reserve(members.size());
     for (const auto& member : members) listed.push_back(!member.sha256.empty());
     for (int pass = 0; pass < 2; ++pass) {
         std::vector<std::string> unreachable;

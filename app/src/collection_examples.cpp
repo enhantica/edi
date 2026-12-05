@@ -266,22 +266,22 @@ QUrl located(const QString& root, const QString& path) {
 }
 }  // namespace
 
-void CollectionExamples::fetchFiles(const QString& id, FilesDone done) {
+void CollectionExamples::fetchFiles(const QString& id, const FilesDone& done) {
     const auto it = known_.constFind(id);
     if (it == known_.constEnd()) {
         done({}, tr("No online source that answered holds '%1'").arg(id));
         return;
     }
-    fetchFilesAt(id, it->sources, 0, std::move(done));
+    fetchFilesAt(id, it->sources, 0, done);
 }
 
 // The index and the files come from one location, read in this operation, as for one file (fetchPaired).
-void CollectionExamples::fetchFilesAt(const QString& id, const QStringList& bases, int at, FilesDone done) {
+void CollectionExamples::fetchFilesAt(const QString& id, const QStringList& bases, int at, const FilesDone& done) {
     if (at >= bases.size()) {
         done({}, tr("No online source that answered holds '%1'").arg(id));
         return;
     }
-    const QString base = bases.at(at);
+    const QString& base = bases.at(at);
     const QPointer<CollectionExamples> receiver(this);
     fetch_url(this, network_, located(base, QStringLiteral("index.json")),
               [receiver, id, bases, at, base, done](const QByteArray& bytes, const QString& error, bool unreachable) {

@@ -61,7 +61,7 @@ void fill_linked_data(Project& project, const std::vector<std::string>& sources,
                 path = publish_file(experiment.data_digest, name, experiment.data_digest, reply.bytes);
             }
             if (!experiment.data_member.empty()) project.linked_series_file = *path;
-        read_linked_file(experiment, *path);
+            read_linked_file(experiment, *path);
             continue;
         }
         if (experiment.collection_id.empty()) continue;
