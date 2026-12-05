@@ -8,6 +8,10 @@
   fetched at fit start remain
 - **Priority:** High
 
+**Extended by [ADR-0130](0130-copy-or-link-online-data.md):** data from a web address, a collection scan of
+several files and large files are linked by one source and one digest, read through one cache shared by the app, the
+command line and Python.
+
 **Extended by [ADR-0088](0088-series-of-joint-fits-and-linked-data.md):** a series of joint fits is copied or linked as
 one folder, and the Save as dialog shows the per-save decision as its Measured data row.
 
