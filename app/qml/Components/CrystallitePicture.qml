@@ -11,8 +11,8 @@ import edi.app
 
 // The crystallite a shape size model describes (crysta ADR-0144), drawn as the structure view draws (ADR-0017 §16):
 // its background, tone mapping, lights and material, an orthographic camera, and the cell's a, b and c directions
-// from the body's centre in the structure view's axis colours. The view is gated on 3-D as StructureView's is;
-// without 3-D (the WebAssembly software backend) the three lengths are shown as text.
+// from the body's centre as arrows in the structure view's axis colours, each lettered. The view is gated on 3-D as
+// StructureView's is; without 3-D (the WebAssembly software backend) the three lengths are shown as text.
 Rectangle {
     id: picture
 
@@ -31,20 +31,38 @@ Rectangle {
     border.color: has3D ? colors.appBorder : "transparent"
     border.width: EaStyle.Sizes.borderThickness
 
+    // An axis arrow, lit as the body; `letter` names it at its tip.
     component Axis: Model {
         id: line
 
         property int axis: 0
         property color color
+        readonly property alias tip: arrow.tip
 
         geometry: CrystalliteGeometry {
+            id: arrow
+
             mesh: picture.mesh
             axis: line.axis
         }
         materials: PrincipledMaterial {
-            lighting: PrincipledMaterial.NoLighting
             baseColor: line.color
+            metalness: 0
+            roughness: 0.25
+            specularAmount: 1
+            cullMode: Material.NoCulling
         }
+    }
+    // An axis letter in its colour, in the app's font, bold, as the structure view's, just past the arrow's tip.
+    component Letter: EaElements.Label {
+        property Axis axis
+        property View3D scene
+        readonly property vector3d place: scene.width > 0 && scene.height > 0 ? scene.mapFrom3DScene(axis.mapPositionToScene(axis.tip.times(1.18))) : Qt.vector3d(0, 0, 0)
+
+        x: place.x - width / 2
+        y: place.y - height / 2
+        color: axis.color
+        font.bold: true
     }
 
     Loader {
@@ -100,17 +118,38 @@ Rectangle {
                     }
                 }
                 Axis {
+                    id: axisA
+
                     axis: 0
                     color: picture.colors.axisA
                 }
                 Axis {
+                    id: axisB
+
                     axis: 1
                     color: picture.colors.axisB
                 }
                 Axis {
+                    id: axisC
+
                     axis: 2
                     color: picture.colors.axisC
                 }
+            }
+            Letter {
+                axis: axisA
+                scene: view
+                text: "a"
+            }
+            Letter {
+                axis: axisB
+                scene: view
+                text: "b"
+            }
+            Letter {
+                axis: axisC
+                scene: view
+                text: "c"
             }
         }
     }
