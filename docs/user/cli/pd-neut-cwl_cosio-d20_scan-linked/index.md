@@ -25,10 +25,21 @@ Python, checks each file against the collection's digest and the list against th
 cache. Later fits read the cache without downloading anything. `analysis.edi` still names `experiments/d20_scan` and
 `*.dat`: the pattern selects the files of the downloaded list.
 
-## Running it
+The app lists it as **Co₂SiO₄ [Pnma.1] · D20 @ ILL**, with the sequential-fit and magnetic tags.
+
+## Three ways to run it
 
 - **Command line:** `python -m edi fit docs/user/cli/pd-neut-cwl_cosio-d20_scan-linked/project --dry`. Set
   `EDI_COLLECTION` to read another copy of the collection, for example a local folder.
-- **Python:** `edi.Project.load(...)` and `Analysis.fit()` read the links the same way.
+- **App:** open it from the Examples on the Home page. The Experiment page says the scan is not downloaded yet; press
+  Download, or start the fit on the Analysis page, which downloads it first.
+- **Python:** the [tutorial](../../tutorials/pd-neut-cwl_cosio-d20_scan-linked.ipynb).
 
 The first run needs the network; without it the fit stops and names the files it could not read.
+
+## What is checked
+
+`expected.json` pins the number of free parameters and the terminal record of the scan (`PROVENANCE.md` says where
+each comes from). The pins equal the 213-file project's record on the same build: a linked scan fits as a copied one.
+The fit of 213 files takes a while, so the project is registered `offline: true` and runs only on request:
+`python tools/checks/cli_projects.py --offline`.

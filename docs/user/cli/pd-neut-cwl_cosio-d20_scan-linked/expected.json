@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "source": {
+    "pins": {
+      "commit": "c9c5c34246bc1cc08c8a45af24f307a157f4c89a",
+      "reason": "First fit of the linked case, measured with the edi command line (fit --dry --report machine) linked against crysta 30be5d973, its scan files read from the data cache; the machine record equals the copied 213f project's fitted on the same build. See PROVENANCE.md.",
+      "kind": "measured"
+    },
+    "engine": "crysta via the edi command line (crysta 30be5d973, fast descent, OMP_NUM_THREADS=4)",
+    "artifact": "machine record (--report machine); per-file rows in project/analysis/results.csv",
+    "provenance": "PROVENANCE.md"
+  },
+  "quantities": {
+    "n_free": {
+      "value": 44.0,
+      "kind": "reference",
+      "tol_abs": 0.0,
+      "tol_rel": null
+    },
+    "reduced_chi_square": {
+      "value": 4.350599817,
+      "kind": "regression-pin",
+      "tol_abs": 1e-06,
+      "tol_rel": null
+    },
+    "iterations": {
+      "value": 1.0,
+      "kind": "regression-pin",
+      "tol_abs": 0.0,
+      "tol_rel": null
+    }
+  }
+}
