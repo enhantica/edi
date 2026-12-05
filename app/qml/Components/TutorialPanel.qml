@@ -77,6 +77,8 @@ Popup {
     property int run: 0
     property double projectAtStep: 0
     property var savedProjects: ({})
+    // The instrument files a step exported, by name: where each was written, for the step that loads it back.
+    property var savedInstruments: ({})
     // The request number of the newest Save files, whose reply alone says the files were saved.
     property int savingRequest: 0
     // The fits and background estimates made before the step showed: a step asking for one waits for one more.
@@ -207,6 +209,7 @@ Popup {
         panel.stagedFolder = "";
         panel.projectSaveFolder = "";
         panel.savedProjects = ({});
+        panel.savedInstruments = ({});
         panel.clearWait();
         panel.savingRequest = 0;
         panel.temporary = temporary;
@@ -503,7 +506,8 @@ Popup {
         const colon = check.indexOf(":");
         const name = colon < 0 ? check : check.slice(0, colon);
         const argument = colon < 0 ? "" : check.slice(colon + 1);
-        const savingProject = name === "saved-as";
+        // An exported instrument file goes where a saved project goes, the tutorial's own folder.
+        const savingProject = name === "saved-as" || name === "instrument-exported";
         if ((savingProject && panel.projectSaveFolder === "") || (panel.needsFiles(name) && panel.stagedFolder === "")) {
             if (panel.afterStaging !== null)
                 return;
@@ -553,6 +557,19 @@ Popup {
         case "opened-local":
             // The learner chooses an outside result. A staged file cannot satisfy this action.
             return;
+        // "lemans.irf": the shown experiment's instrument exported as the user exports it, into the tutorial's
+        // folder; "instrument-file:lemans.irf" loads that file back, locked (edi ADR-0129).
+        case "instrument-exported":
+            if (experiment !== null)
+                experiment.exportInstrument(ApplicationInfo.localPath(panel.projectSaveFolder + "/" + argument));
+            return;
+        case "instrument-file":
+            {
+                const saved = panel.savedInstruments[argument];
+                if (experiment !== null && saved)
+                    experiment.loadInstrumentFile(saved.path, "");
+                return;
+            }
         case "opened":
             {
                 const saved = panel.savedProjects[argument];
@@ -1184,6 +1201,10 @@ Popup {
             return panel.filesSaved;
         case "saved-as":
             return panel.savedProjects[argument]?.generation === Session.projectGeneration();
+        case "instrument-exported":
+            return !!panel.savedInstruments[argument];
+        case "instrument-file":
+            return experiment !== null && experiment.instrumentFile === argument;
         case "opened":
             {
                 if (Session.projectGeneration() <= panel.projectAtStep)
@@ -1982,6 +2003,10 @@ Popup {
             return qsTr("Save the tutorial files first.");
         case "saved-as":
             return qsTr("Save the project as %1 in the file dialog first.").arg(argument);
+        case "instrument-exported":
+            return qsTr("Export the instrument as %1 in the file dialog first.").arg(argument);
+        case "instrument-file":
+            return qsTr("Load %1 from Instrument file ▾ first.").arg(argument);
         case "opened":
         case "opened-local":
             return qsTr("Open %1 in the file dialog first.").arg(argument);
@@ -3173,6 +3198,7 @@ Popup {
         panel.stagedFolder = "";
         panel.projectSaveFolder = "";
         panel.savedProjects = ({});
+        panel.savedInstruments = ({});
         panel.clearWait();
         panel.savingRequest = 0;
         panel.hideOutline();
@@ -3190,6 +3216,22 @@ Popup {
         }
         function onOnlineEntryLoaded(kind, id) {
             panel.loadedEntries = panel.loadedEntries.concat([`${kind}:${id}`]);
+        }
+    }
+    // An instrument file the shown experiment wrote, for a step exporting it (or the one before) by its name.
+    Connections {
+        target: Session.project ? Session.project.currentExperiment : null
+        function onInstrumentExported(path) {
+            if (!panel.opened || !panel.current)
+                return;
+            const name = path.slice(path.lastIndexOf("/") + 1);
+            const check = "instrument-exported:" + name;
+            if (panel.checkClauses(panel.current.check).includes(check) || panel.checkClauses(panel.steps[panel.step + 1]?.check).includes(check))
+                panel.savedInstruments = Object.assign({}, panel.savedInstruments, {
+                    [name]: {
+                        path: path
+                    }
+                });
         }
     }
     // The example a tutorial starts from has opened aside, or not; the files a step needs have arrived, or not.

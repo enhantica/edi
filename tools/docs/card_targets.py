@@ -112,7 +112,8 @@ def card_problems(card: dict) -> list[str]:
         if target != expected:
             problems.append(f'point at {expected}, the control used by {kind}')
     if target and (
-        kind in {'saved-as', 'opened', 'structure-file'} or STANDALONE_CHOOSER.search(plain)
+        kind in {'saved-as', 'opened', 'structure-file', 'instrument-exported', 'instrument-file'}
+        or STANDALONE_CHOOSER.search(plain)
     ):
         problems.append('remove the App target from this file chooser card')
     if target.startswith('workflow.') and card.get('coversTarget'):
