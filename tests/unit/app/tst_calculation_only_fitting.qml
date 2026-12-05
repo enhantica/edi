@@ -7,6 +7,7 @@ import ReportAcceptance 1.0
 import PatternPolishAcceptance 1.0
 import "UiInteraction.js" as Ui
 import "E04Review.js" as View
+import "MeasuredLoad.js" as MeasuredLoad
 
 TestCase {
     id: test
@@ -315,7 +316,8 @@ TestCase {
     function test_data_transitions(data) {
         open(false);
         const project = Session.project;
-        verify(project.loadDataInto(project.currentExperiment, Qt.resolvedUrl(source + "/observed.xye")), "The real plain-data loader replaces the calculation-only experiment with authored measurements");
+        MeasuredLoad.run(this, appWindow, Session.project, () =>
+            verify(project.loadDataInto(project.currentExperiment, Qt.resolvedUrl(source + "/observed.xye")), "The real plain-data loader replaces the calculation-only experiment with authored measurements"), {uncheck: ["excludedRegions", "background"]});
         ready();
         compare(Session.project, project, "Loading measured data keeps the same open application project");
         verify(!project.currentExperiment.calculationOnly, "Loading measurements changes actual experiment data presence");
@@ -404,7 +406,8 @@ TestCase {
     }
     function loadPowderStimulus() {
         const stimulus=powderStimulus();
-        verify(Session.project.loadDataInto(Session.project.currentExperiment,Qt.resolvedUrl(source+"/scaled.xye")),"The real powder data loader receives the admission-sensitive witness");
+        MeasuredLoad.run(this, appWindow, Session.project, () =>
+            verify(Session.project.loadDataInto(Session.project.currentExperiment,Qt.resolvedUrl(source+"/scaled.xye")),"The real powder data loader receives the admission-sensitive witness"), {uncheck: ["excludedRegions", "background"]});
         ready();
         return stimulus;
     }
@@ -439,7 +442,8 @@ TestCase {
     }
     function test_measured_load_fits_common_scale_with_fixed_background_and_one_undo() {
         const stimulus=powderStimulus(), project=Session.project, before=scale().value;
-        verify(project.loadDataInto(project.currentExperiment,Qt.resolvedUrl(source+"/scaled.xye")),"Loading measurements exercises the actual automatic scale trigger");
+        MeasuredLoad.run(this, appWindow, Session.project, () =>
+            verify(project.loadDataInto(project.currentExperiment,Qt.resolvedUrl(source+"/scaled.xye")),"Loading measurements exercises the actual automatic scale trigger"), {uncheck: ["excludedRegions", "background"]});
         ready();
         const actual=scale().value;
         // Also exercises the same admitted objective after initialization.
@@ -548,7 +552,8 @@ TestCase {
         // merged scatter weights while retaining the rejected weak row below cutoff.
         const data=original.map(line=>{const row=line.trim().split(/\s+/).map(Number);row[3]=row[3]*1.7;return row.join(" ");}).join("\n")+"\n";
         verify(SettingsProof.write(source,"replacement.hkl",data),"The single-crystal replacement includes strong excluded/absent points and unequal-weight merged equivalents");
-        verify(project.loadDataInto(experiment,Qt.resolvedUrl(source+"/replacement.hkl")),"The actual single-crystal data loader reaches the common-factor trigger");
+        MeasuredLoad.run(this, appWindow, Session.project, () =>
+            verify(project.loadDataInto(experiment,Qt.resolvedUrl(source+"/replacement.hkl")),"The actual single-crystal data loader reaches the common-factor trigger"));
         tryVerify(()=>!project.calculating,10000,"The single-crystal data replacement settles");
         const afterScale=project.currentExperiment.scale.value;
         const expected=JSON.parse(SettingsProof.text(source,"reference.json")).replacement.scale;
@@ -628,7 +633,8 @@ TestCase {
         else
             verify(denominator>0 && numerator<0,"The nonpositive-factor guard genuinely has calculated signal and a negative weighted optimum");
         verify(SettingsProof.write(source,"guard.xye",observations),"The no-change witness declares either zero calculated signal or a negative optimum");
-        verify(project.loadDataInto(project.currentExperiment,Qt.resolvedUrl(source+"/guard.xye")),"The no-change guard is reached by a real measured-data load: "+project.lastError);
+        MeasuredLoad.run(this, appWindow, Session.project, () =>
+            verify(project.loadDataInto(project.currentExperiment,Qt.resolvedUrl(source+"/guard.xye")),"The no-change guard is reached by a real measured-data load: "+project.lastError), {uncheck: ["excludedRegions", "background"]});
         ready();
         fuzzyCompare(scale().value,before,1e-12,"A zero denominator or nonpositive common factor leaves scales unchanged");
         const notes=Probe.rows(Session.loadWarnings).filter(row=>/phase scales.*left|scale.*unchanged/i.test(String(row.message)));

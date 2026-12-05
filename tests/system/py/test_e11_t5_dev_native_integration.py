@@ -2695,10 +2695,25 @@ def test_ordinary_measurement_picker_keeps_its_original_experiment_intent(
         qml(actor, 'Session.project.removeExperiment(0)')
     elif boundary == 'current_changes':
         qml(actor, 'Session.project.currentExperimentIndex = 1')
+    previous_load = (
+        qml(actor, 'Session.project.startedDataLoad()') if boundary == 'current_changes' else None
+    )
     answer = actor.command('file_answer', path=str(data), reject=boundary == 'rejected')['reply']
     if boundary != 'removed':
         assert answer['answered'], (
             'The actual ordinary FileDialog consumes its real selection or rejection'
+        )
+    if boundary == 'current_changes':
+        load = qml(actor, 'Session.project.startedDataLoad()')
+        assert load > 0 and load != previous_load, (
+            'The file answer starts its own measured-data load'
+        )
+        ok = 'dataLoad.options.ok'
+        actor.until(lambda row: _unique_input_control(row, ok) is not None)
+        actor.command('click', name=ok)
+        actor.until(lambda _: qml(actor, '!Session.project.loadingData'))
+        assert qml(actor, 'Session.project.startedDataLoad()') == load, (
+            'The selected measured-data load settles before its owner and bytes are observed'
         )
     actor.until(lambda row: not row['ui']['project']['calculating'])
     after = actor.last['ui']['project']['backgrounds']
