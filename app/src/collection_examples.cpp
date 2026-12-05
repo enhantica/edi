@@ -14,6 +14,7 @@
 
 #include "edi/online_fetch.hpp"
 #include "edi/online_index.hpp"
+#include "edi/online_link.hpp"
 #include "online_fetch.hpp"
 #include "online_sources.hpp"
 
@@ -257,6 +258,90 @@ void CollectionExamples::fetchBytes(const QString& id, BytesDone done, FetchProg
     fetchPaired(id, it->sources, 0, false, std::move(done), std::move(progress));
 }
 
+
+namespace {
+QUrl located(const QString& root, const QString& path) {
+    QUrl out(QString::fromStdString(edi::online::location_url(root.toStdString(), path.toStdString())));
+    return out.scheme().isEmpty() ? QUrl::fromLocalFile(out.toString()) : out;
+}
+}  // namespace
+
+void CollectionExamples::fetchFiles(const QString& id, const FilesDone& done) {
+    const auto it = known_.constFind(id);
+    if (it == known_.constEnd()) {
+        done({}, tr("No online source that answered holds '%1'").arg(id));
+        return;
+    }
+    fetchFilesAt(id, it->sources, 0, done);
+}
+
+// The index and the files come from one location, read in this operation, as for one file (fetchPaired).
+void CollectionExamples::fetchFilesAt(const QString& id, const QStringList& bases, int at, const FilesDone& done) {
+    if (at >= bases.size()) {
+        done({}, tr("No online source that answered holds '%1'").arg(id));
+        return;
+    }
+    const QString& base = bases.at(at);
+    const QPointer<CollectionExamples> receiver(this);
+    fetch_url(this, network_, located(base, QStringLiteral("index.json")),
+              [receiver, id, bases, at, base, done](const QByteArray& bytes, const QString& error, bool unreachable) {
+        if (!receiver) return;
+        if (!error.isEmpty()) {
+            if (unreachable) receiver->fetchFilesAt(id, bases, at + 1, done);
+            else done({}, error);
+            return;
+        }
+        auto files = std::make_shared<ScanFiles>();
+        std::vector<edi::online::File> listed;
+        try {
+            const edi::online::Index index = edi::online::parse_index(bytes.toStdString());
+            const edi::online::Entry* entry = edi::online::find(index, id.toStdString());
+            if (entry == nullptr) {
+                receiver->fetchFilesAt(id, bases, at + 1, done);
+                return;
+            }
+            files->members = edi::online::entry_members(*entry);
+            listed = entry->files;
+        } catch (const std::exception& problem) {
+            done({}, QString::fromUtf8(problem.what()));
+            return;
+        }
+        // One file at a time, in the entry's order.
+        auto next = std::make_shared<std::function<void(std::size_t)>>();
+        // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks): the std::function owns the lambda; the analyzer does not follow libc++'s release of it
+        *next = [receiver, id, bases, at, base, done, files, listed, next](std::size_t i) {
+            if (!receiver) return;
+            if (i == listed.size()) {
+                done(files, {});
+                *next = nullptr;  // the chain held itself; let it go
+                return;
+            }
+            const edi::online::File& file = listed[i];
+            fetch_url(receiver, receiver->network_, located(base, QString::fromStdString(file.path)),
+                      [receiver, id, bases, at, done, files, file, i, next](const QByteArray& data, const QString& failure, bool offline) {
+                if (!receiver) return;
+                if (!failure.isEmpty()) {
+                    // A copy that leaves the file out (the app's own, for its size): the next location.
+                    if (offline && at + 1 < bases.size()) receiver->fetchFilesAt(id, bases, at + 1, done);
+                    else done({}, failure);
+                    *next = nullptr;
+                    return;
+                }
+                const QString name = QString::fromStdString(edi::online::file_name(file));
+                if (const QString problem = content_problem(data, file.bytes, QString::fromStdString(file.sha256), name);
+                    !problem.isEmpty()) {
+                    done({}, problem);
+                    *next = nullptr;
+                    return;
+                }
+                const auto slash = file.path.rfind('/');
+                files->bytes[slash == std::string::npos ? file.path : file.path.substr(slash + 1)] = data.toStdString();
+                (*next)(i + 1);
+            });
+        };
+        (*next)(0);
+    });
+}
 
 // The file and the index it is checked against come from the same location, the index read in this operation: the
 // first location that answers serves both, the next only after an outage, so a file from the online collection is

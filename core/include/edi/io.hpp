@@ -473,6 +473,16 @@ BraggPdExperiment simulation_experiment(const std::string& name, const Experimen
 /// it dropped or changed: lines that are not two or three numbers, rows with y <= 0, repeated
 /// x, rows moved by the sort, and rows whose σ was derived from y. Throws IoError when the file cannot be read or
 /// keeps no row.
+// Instrument values a data file gives (a NeXus file's wavelength or bank calibration, ADR-0130), in edi's units;
+// each preset the loaded experiment's field when present. A plain text file gives none.
+struct InstrumentPreset {
+    std::optional<double> wavelength;          // Å
+    std::optional<double> d_to_tof_offset;     // µs
+    std::optional<double> d_to_tof_linear;     // µs/Å
+    std::optional<double> d_to_tof_quadratic;  // µs/Å²
+    std::optional<double> d_to_tof_reciprocal; // µs·Å
+    std::optional<double> twotheta_bank;       // degrees
+};
 struct PlainDataRows {
     std::vector<double> x;
     std::vector<double> y;
@@ -482,6 +492,7 @@ struct PlainDataRows {
     std::size_t duplicates = 0;
     std::size_t reordered = 0;
     std::size_t derived = 0;
+    InstrumentPreset preset;
 };
 PlainDataRows read_plain_data(const std::string& path);
 

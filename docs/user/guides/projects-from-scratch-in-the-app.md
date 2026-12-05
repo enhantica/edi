@@ -23,7 +23,30 @@ simulation: choose its type, and the start, end and step of the range its patter
 **Load data…** in the experiment's File cell reads a plain text file with two or three columns,
 `x y` or `x y σ`, separated by spaces, tabs or commas. x is 2θ in degrees for a constant-wavelength
 experiment and time of flight in µs for a time-of-flight one. The file dialog shows `.xye`, `.xy`,
-`.dat`, `.txt` and `.csv` files, or all files; in the web app the browser's file chooser opens.
+`.dat`, `.txt` and `.csv` files, NeXus and HDF5 files (`.nxs`, `.nx5`, `.h5`, `.hdf5`), or all files;
+in the web app the browser's file chooser opens.
+
+From a NeXus file edi reads the pattern its `NXentry` names: the entry's default `NXdata` (or its
+only one), that group's `signal` dataset, the x axis its `axes` attribute names, and the errors in
+`errors` or `<signal>_errors` when there are any. The axis must say its unit: `deg` for 2θ at
+constant wavelength, `us` for time of flight. A Q axis (`1/Angstrom`) becomes 2θ through the file's
+wavelength, `instrument/monochromator/wavelength` with its unit (`Angstrom` or `nm`); a Q no neutron of
+that wavelength reaches is refused by its value. Bin edges are read as their midpoints. The file's
+wavelength presets the experiment's, and for a time-of-flight pattern in `data_bank<k>` the bank
+`instrument/bank<k>` presets the d-to-TOF calibration (`difc`, `difa`, `tzero`) and the bank's 2θ
+(`polar_angle`); each value must carry its unit, and every preset value stays editable. The desktop
+app, the command line and Python read NeXus files; the web app does not yet.
+
+A NeXus file whose signal has two dimensions holds a series, one pattern per row. **Load data…**
+with **Keep linked** makes it the experiment's scan: the experiment links the file and the signal
+dataset (`_data_source.path` and `_data_source.member`), its points are the rows, keyed `0`, `1`, …
+(zero-padded to the same width, `00000` to `43801` for 43 802 rows), and the first point is the
+template. The scan reads only the rows it shows or fits, and nothing is copied. A series loaded from
+the data collection or a web address links its entry or address and the file's checksum instead
+of a path: edi downloads the whole file once into its data cache, checks it, and reads the points
+from there, also when the project is opened again offline. Copying a series
+into the project is not offered yet, and its scan has no extract rules: there are no data files
+for them to read.
 
 The reader:
 
@@ -31,6 +54,8 @@ The reader:
 - takes σ = √max(y, 1) when the file has no σ column, and replaces a σ below 0.0001 with 1;
 - skips rows with an intensity of zero or less;
 - sorts the rows by x and keeps the first of two rows with the same x.
+
+A NeXus pattern's rows go through the same rules.
 
 One message in the status bar's Messages says how many points were loaded and what was skipped or
 changed. The data replaces the simulation's range, whose fields then show the data's start, end

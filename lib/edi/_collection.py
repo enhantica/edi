@@ -14,6 +14,7 @@ import urllib.error as _error
 import urllib.request as _request
 from pathlib import Path as _Path
 
+from edi._edi import Project as _Project
 from edi._edi import (
     _collection_defaults,
     _collection_download,
@@ -24,6 +25,7 @@ from edi._edi import (
     _collection_read_index,
     _collection_resolve,
     _collection_search,
+    _fill_linked_data,
 )
 
 # EasyDiffraction's collection: one source, two locations in order; a request uses the first and
@@ -69,6 +71,19 @@ def _reached(call: object, *args: object, **kwargs: object) -> object:
         return call(*args, **kwargs)
     except RuntimeError as problem:
         raise ConnectionError(str(problem)) from None
+
+
+def _fill_linked(project: object) -> None:
+    """Read a project's linked collection data before a fit (edi ADR-0130).
+
+    Each file comes from the cache the app and command line share, else it is downloaded once
+    from ``EDI_COLLECTION`` or EasyDiffraction's collection and checked against its digest.
+    """
+    if not isinstance(project, _Project):
+        return  # only a loaded core project carries links
+    given = _os.environ.get('EDI_COLLECTION')
+    sources = [given] if given else list(DEFAULT_SOURCES)
+    _reached(_fill_linked_data, project, sources, _transport)
 
 
 class Collection:

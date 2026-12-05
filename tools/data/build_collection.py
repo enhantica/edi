@@ -277,20 +277,34 @@ def export_measured_data(experiment: Path, output: Path, case: str, common: dict
 
 
 def export_scan(project: Path, output: Path, case: str, common: dict) -> int:
-    """Publish a scan's data files, zipped flat, so a tutorial can declare its own scan folder."""
+    """Publish a scan's data files twice, zipped and as one entry of plain files.
+
+    The zip lets a tutorial declare its own scan folder; the entry, in bytewise name order, is what
+    a project links (edi ADR-0130).
+    """
     analysis = '\n'.join(
         path.read_text(encoding='utf-8') for path in sorted((project / 'analysis').glob('*.edi'))
     )
     declared = re.search(r'^_sequential_fit\.data_dir\s+(\S+)', analysis, flags=re.MULTILINE)
     if not declared or not (project / declared.group(1)).is_dir():
         return 0
+    scan_files = sorted(
+        (file for file in (project / declared.group(1)).iterdir() if file.is_file()),
+        key=lambda file: file.name.encode(),
+    )
     target = output / 'data' / f'{case}-scan.zip'
     with zipfile.ZipFile(target, 'w', zipfile.ZIP_DEFLATED) as zipped:
-        for file in sorted((project / declared.group(1)).iterdir()):
-            if file.is_file():
-                zipped.write(file, file.name)
+        for file in scan_files:
+            zipped.write(file, file.name)
     write_sidecar(target, {'id': f'{case}-scan', **common})
-    return 1
+    folder = output / 'data' / f'{case}-scan-files'
+    if folder.is_dir():
+        shutil.rmtree(folder)
+    folder.mkdir(parents=True)
+    for file in scan_files:
+        shutil.copyfile(file, folder / file.name)
+    write_sidecar(folder, {'id': f'{case}-scan-files', **common})
+    return 2
 
 
 def write_sidecar(path: Path, meta: dict) -> None:
@@ -460,14 +474,44 @@ def populate(output: Path) -> int:
     return 0
 
 
+def _entry_files(folder: str, file: Path) -> list[dict]:
+    """The file objects of one entry: the file, or a folder's files in bytewise name order."""
+    members = (
+        sorted((f for f in file.iterdir() if f.is_file()), key=lambda f: f.name.encode())
+        if file.is_dir()
+        else [file]
+    )
+    listed = []
+    for member in members:
+        fmt = FORMATS.get(member.suffix.lower())
+        if fmt is None:
+            raise SystemExit(
+                f'build_collection: {member} has a format the collection does not hold'
+            )
+        relative = (
+            f'{folder}/{file.name}/{member.name}' if file.is_dir() else f'{folder}/{file.name}'
+        )
+        listed.append({
+            'path': relative,
+            'format': fmt,
+            'sha256': sha256_of(member),
+            'bytes': member.stat().st_size,
+        })
+    if not listed:
+        raise SystemExit(f'build_collection: {file} holds no files')
+    return listed
+
+
 def entries_of(output: Path) -> list[dict]:
     entries = []
     for kind, folder in FOLDERS.items():
         for file in sorted((output / folder).glob('*')):
-            if not file.is_file() or file.name.endswith('.meta.json'):
+            # A folder is an entry of several files: a scan's points (data only).
+            several = file.is_dir() and kind == 'data'
+            if not (file.is_file() or several) or file.name.endswith('.meta.json'):
                 continue
-            fmt = FORMATS.get(file.suffix.lower())
-            if fmt is None:
+            fmt = None if several else FORMATS.get(file.suffix.lower())
+            if not several and fmt is None:
                 raise SystemExit(
                     f'build_collection: {file} has a format the collection does not hold'
                 )
@@ -504,14 +548,7 @@ def entries_of(output: Path) -> list[dict]:
                 value = facts[key] if own else meta.get(key, facts.get(key))
                 if value not in (None, '', []):
                     entry[key] = value
-            entry['files'] = [
-                {
-                    'path': f'{folder}/{file.name}',
-                    'format': fmt,
-                    'sha256': sha256_of(file),
-                    'bytes': file.stat().st_size,
-                }
-            ]
+            entry['files'] = _entry_files(folder, file)
             entries.append(entry)
     return entries
 
@@ -610,6 +647,33 @@ def _entry_problems(output: Path, entry: dict, seen: set) -> list[str]:
             problems.append(f'{where} has a file that is not an object')
             continue
         problems.extend(_file_problems(output, where, file))
+    problems.extend(_order_problems(where, _listed_files(entry)))
+    return problems
+
+
+def _order_problems(where: str, files: list[dict]) -> list[str]:
+    """An entry of several files is a scan a project links by its file list (edi ADR-0130).
+
+    Its files lie in one folder, with unique names in bytewise ascending order (crysta's scan
+    order), each with its sha256.
+    """
+    if len(files) < 2:
+        return []
+    paths = [f['path'] for f in files]
+    folders = {path.rpartition('/')[0] for path in paths}
+    if len(folders) != 1:
+        return [f'{where} lists files from more than one folder']
+    names = [path.rpartition('/')[2].encode() for path in paths]
+    problems = []
+    for before, name in zip(names, names[1:], strict=False):
+        if not before < name:
+            word = 'twice' if before == name else f'out of name order, after {before.decode()}'
+            problems.append(f'{where} lists {name.decode()} {word}')
+    problems.extend(
+        f'{where}: {f["path"]} has no sha256'
+        for f in files
+        if not (isinstance(f.get('sha256'), str) and re.fullmatch(r'[0-9a-f]{64}', f['sha256']))
+    )
     return problems
 
 

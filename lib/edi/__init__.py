@@ -293,6 +293,9 @@ from edi._edi import (  # noqa: E402 - after the __path__ resolution
 from edi._edi import (  # noqa: E402 - after the __path__ resolution
     _experiment_from_edi_text as _experiment_from_edi_text,
 )
+from edi._edi import (  # noqa: E402 - after the __path__ resolution
+    _experiment_with_data_file as _experiment_with_data_file,
+)
 from edi._edi import (  # noqa: E402 -: the crysta-vs-edi parity hooks
     _folds_reflections as _folds_reflections,
 )
@@ -680,6 +683,10 @@ class Analysis:
         if verbosity not in _FIT_VERBOSITY:
             choices = ', '.join(_FIT_VERBOSITY)
             raise ValueError(f'verbosity must be one of {choices}, not {verbosity!r}')
+        # Linked collection data first, from the cache or downloaded once (ADR-0130).
+        from edi._collection import _fill_linked  # noqa: PLC0415
+
+        _fill_linked(self._project)
         if verbosity != 'off' and all(callback is None for callback in subscribed):
             # Imported here: the module imports this package.
             from edi.__main__ import human_fit  # noqa: PLC0415
@@ -1274,6 +1281,8 @@ _CW_PROFILE_KEYS = {
 }
 _BEAM_MODE_TOF = 'time-of-flight'
 _BEAM_MODE_CW = 'constant wavelength'
+# The extensions edi reads as HDF5 (edi/nexus.hpp's has_hdf5_extension).
+_HDF5_SUFFIXES = frozenset({'.nxs', '.nx5', '.h5', '.hdf5', '.hdf'})
 _SAMPLE_FORM_SINGLE_CRYSTAL = 'single crystal'
 
 
@@ -1668,6 +1677,10 @@ class ExperimentFactory:
             # A single crystal reads reflections: a FullProf .int or a plain h k l F2 su
             # [wavelength] file.
             return _single_crystal_with_reflections(experiment, str(data_path))
+        if _Path(data_path).suffix.lower() in _HDF5_SUFFIXES:
+            # A NeXus pattern (edi ADR-0130): 2θ, Q with the file's wavelength, or time of flight,
+            # and the wavelength or bank calibration the file gives.
+            return _experiment_with_data_file(experiment, str(data_path))
         rows = _edi_read_plain_data(str(data_path))
         x, y, sy = rows['x'], rows['y'], rows['sigma']
         if beam_mode == _BEAM_MODE_CW:

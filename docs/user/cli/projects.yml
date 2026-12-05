@@ -130,6 +130,10 @@ projects:
     diffraction-lib: refine-lbco-hrpt-from-data
     executing: true
     user-facing: true
+  - id: pd-neut-cwl_lbco-hrpt_web
+    # pd-neut-cwl_lbco-hrpt with its pattern linked by a web address (ADR-0130); it downloads it, so it runs on request.
+    executing: true
+    offline: true
   - id: pd-neut-cwl_hs-hrpt
     title: "ZnCu₃(OD)₆Cl₂ on HRPT"
     short-name: "HS"
@@ -234,6 +238,14 @@ projects:
     title: "Co₂SiO₄ on D20, cooling scan"
     short-name: "Co₂SiO₄"
     diffraction-lib: refine-cosio-d20-tscan
+    executing: true
+    offline: true
+    user-facing: true
+  - id: pd-neut-cwl_cosio-d20_scan-linked
+    # The 213f scan with its files linked to the data collection entry instead of copied (ADR-0130).
+    title: "Co₂SiO₄ on D20, cooling scan linked from the data collection"
+    short-name: "Co₂SiO₄ linked"
+    follows-diffraction-lib: refine-cosio-d20-tscan
     executing: true
     offline: true
     user-facing: true

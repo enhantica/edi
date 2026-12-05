@@ -25,7 +25,7 @@ PYTHONUTF8 = "1"
 # The crysta commit edi builds (edi ADR-0083): its CI packs that commit's SDK once per platform
 # (.github/workflows/crysta-sdk.yml) and every job and product uses it. `pixi run crysta-sdk-pin <sha>`
 # moves it.
-CRYSTA_COMMIT = "185762824be142a5ca3731817c35a0108f19e851"
+CRYSTA_COMMIT = "684d5692009a5b0ad10bdccba85e1e93fd08d5bc"
 # ONE ruff cache, outside every source and test tree. Same class as crysta's: ruff writes
 # `.ruff_cache` into the directory it is invoked from, and a stray cache can keep a RETIRED
 # directory alive after its tracked files are gone, tripping a layout gate on a folder that
@@ -90,6 +90,9 @@ ninja = "*"
 # Eigen is the version crysta pins and its package config requires exactly: left free, the solve took 5.0.1,
 # which crysta refused, and builds silently used a system Eigen instead.
 eigen = "==3.4.0"
+# NeXus and HDF5 reading in the core (ADR-0130): libhdf5 and the HighFive C++ wrapper. No MPI build.
+hdf5 = { version = "2.2.*", build = "nompi_*" }
+highfive = "*"
 sleef = "*"
 pytest-cov = "*"
 # Declared explicitly, not relied on transitively: lib/edi/verification.py reads the crysta
@@ -194,6 +197,13 @@ qt6-multimedia = "6.11.2.*"
 ccache = "*"
 # FindVulkan's headers from this environment on both platforms, never a system or Homebrew copy.
 libvulkan-headers = "1.4.*"
+
+[feature.sdk-abi.target.linux-64.dependencies]
+# The crysta SDK's runtime ABI, as the app environment pins it: crysta_sdk.py preflight compares these with the SDK's
+# lock, and a dependency added later (hdf5's gfortran runtime) would otherwise move them.
+libgcc = { version = "==15.2.0", build = "he0feb66_19" }
+libstdcxx = { version = "==15.2.0", build = "h934c35e_19" }
+libgomp = { version = "==15.2.0", build = "he0feb66_19" }
 
 # The Linux UI test's headless display (tools/ci/app-platform.sh; ADR-0015 §10): a rootful Xwayland on
 # Weston's headless backend, with Mesa's llvmpipe as the OpenGL Qt Quick draws through.
@@ -351,6 +361,8 @@ cpp-tidy = { cmd = ["bash", "tools/ci/cpp-tidy.sh"] }
 cpp-cppcheck = { cmd = ["bash", "tools/ci/cpp-cppcheck.sh"] }
 
 [environments]
+# The default environment carries the crysta SDK's runtime ABI (feature sdk-abi).
+default = ["sdk-abi"]
 app = ["app"]
 cpp-lint = { features = ["cpp-lint"], no-default-feature = true }
 

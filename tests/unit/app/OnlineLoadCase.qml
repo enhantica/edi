@@ -82,7 +82,7 @@ TestCase {
         Session.onlineSources.remove("new-source");
         const page = pageItem();
         if (page) {
-            for (const name of ["structures.load.menu", "experiments.load.menu", "onlineLoad"]) {
+            for (const name of ["structures.load.menu", "experiments.load.menu", "experiments.load.dataMenu", "onlineLoad"]) {
                 const popup = findChild(page, name);
                 if (popup && popup.visible)
                     popup.close();
@@ -179,9 +179,17 @@ TestCase {
     function loadResult(row) { click(onlineControl("id." + row)); }
 
     function menuAction(data) {
-        click(openPage(data));
+        const load = openPage(data);
+        const measured = data.action.startsWith("data");
+        if (measured) {
+            const project = Session.project;
+            const prefix = project.currentExperiment.calculationOnly ? "experiments.loadData." : "experiments.dataMore.";
+            click(pageControl(prefix + project.currentExperimentIndex));
+        } else {
+            click(load);
+        }
         const page = pageItem();
-        const menu = findChild(page, data.group + ".load.menu");
+        const menu = findChild(page, data.group + (measured ? ".load.dataMenu" : ".load.menu"));
         verify(menu !== null, "The workflow page owns the Load menu");
         renderedLoadMenu = menu;
         tryCompare(menu, "opened", true, 3000, "The actual Load menu opens");
@@ -336,18 +344,26 @@ TestCase {
     }
 
     function check_from_web_opens_source_selector(data) {
+        resetProject();
         const selector = openOnline(data);
-        compare(Array.from({length: selector.count}, (_, index) => selector.textAt(index)),
-                data.sources, "From web shows the enabled sources for the page");
-        compare(selector.currentText, data.sources[0], "The source selector shows the default database");
-        const fields = Render.descendants(onlineDialog.contentItem).filter(
-            item => item.objectName.startsWith("onlineLoad.field.") && Ui.rendered(item));
-        const row = field => field.mapToItem(onlineDialog.contentItem, 0, 0).y;
-        fields.sort((left, right) => row(left) - row(right));
-        compare(fields.map(field => Render.texts(field.parent).find(item => item.text.endsWith(":")).text),
-                data.fields.map(name => name + ":"), "The source renders its declared search fields in order with ID first");
-        if (data.group === "structures")
-            checkPreferences(onlineDialog);
+        try {
+            const sources = Array.from({length: selector.count}, (_, index) => selector.textAt(index));
+            compare(sources.filter(source => source === "Web address").length, 1,
+                    "From web offers one custom address on each route");
+            compare(sources.filter(source => source !== "Web address"),
+                    data.sources, "From web retains the enabled collection sources in order");
+            compare(selector.currentText, data.sources[0], "The source selector shows the default database");
+            const fields = Render.descendants(onlineDialog.contentItem).filter(
+                item => item.objectName.startsWith("onlineLoad.field.") && Ui.rendered(item));
+            const row = field => field.mapToItem(onlineDialog.contentItem, 0, 0).y;
+            fields.sort((left, right) => row(left) - row(right));
+            compare(fields.map(field => Render.texts(field.parent).find(item => item.text.endsWith(":")).text),
+                    data.fields.map(name => name + ":"), "The source renders its declared search fields in order with ID first");
+            if (data.group === "structures")
+                checkPreferences(onlineDialog);
+        } finally {
+            cleanupOnlineControls();
+        }
     }
 
     function checkPreferences(dialog) {

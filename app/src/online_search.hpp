@@ -15,6 +15,7 @@
 
 #include "collection_origin.hpp"
 #include "edi/online_index.hpp"
+#include "edi/online_location.hpp"
 #include "online_values.hpp"
 
 class QNetworkAccessManager;
@@ -235,6 +236,14 @@ private:
     bool codService(const QString& url) const;
     /// Whether `id` is an enabled source offering the current kind.
     bool eligible(const QString& id) const;
+    /// The locations a chosen file's path is read from: the source's, or one empty base for a web address.
+    QStringList locations() const;
+    /// Resolve a web address (edi::online::Resolve) and list what it names.
+    void searchAddress(const QString& address, int generation);
+    /// The rows of a resolved address for this kind: each file, and for a folder of measured data one row of all.
+    std::vector<edi::online::Entry> webEntries(const edi::online::Location& location) const;
+    /// Download `files` for Load N datasets as; `ids` names each file's collection entry, in order.
+    void downloadFiles(const std::vector<edi::online::File>& files, const QStringList& ids, QObject* project, QObject* target);
 
     QPointer<OnlineSourcesModel> sources_;
     OnlineResultsModel* results_;

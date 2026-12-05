@@ -39,6 +39,7 @@
 #include "edi/sharing.hpp"
 #include "scan_progress.hpp"
 #include "edi/online_fetch.hpp"
+#include "edi/linked_data.hpp"
 #include "edi/online_index.hpp"
 #include "edi/background_estimate.hpp"
 #include "edi/data_load.hpp"
@@ -2616,6 +2617,18 @@ NB_MODULE(_edi, m) {
             return edi::experiment_from_edi_text(text);
         },
         "name"_a, "beam_mode"_a);
+    // An experiment with the data a file holds, read by the reader its kind takes (reflections, a plain pattern, or a
+    // NeXus pattern with the instrument values it gives).
+    m.def(
+        "_experiment_with_data_file",
+        [](const edi::BraggPdExperiment& experiment, const std::string& path) {
+            edi::PlainDataLoad load = edi::experiment_with_plain_data(experiment, core_path_text(path), false);
+#if defined(_WIN32)
+            load.experiment.data_file = utf8_text(path_from_utf8(path).filename());
+#endif
+            return edi::BraggPdExperiment(load.experiment);
+        },
+        "experiment"_a, "path"_a);
     m.def(
         "_single_crystal_with_reflections",
         [](const edi::BraggPdExperiment& experiment, const std::string& path) {
@@ -2734,6 +2747,10 @@ NB_MODULE(_edi, m) {
                                                       core_path_text(destination), overwrite,
                                                       python_transport(transport)));
     }, "sources"_a, "text"_a, "name"_a, "kind"_a, "format"_a, "destination"_a, "overwrite"_a, "transport"_a);
+    m.def("_fill_linked_data", [python_transport](edi::Project& project, const std::vector<std::string>& sources,
+                                                  const nb::callable& transport) {
+        edi::online::fill_linked_data(project, sources, python_transport(transport));
+    }, "project"_a, "sources"_a, "transport"_a);
     m.def("_sha256_hex", [](const nb::bytes& bytes) { return edi::online::sha256_hex(std::string_view(bytes.c_str(), bytes.size())); },
           "bytes"_a);
     m.def("_descent_ids", [] { return edi::descent_ids(); },

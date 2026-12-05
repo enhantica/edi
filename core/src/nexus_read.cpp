@@ -1,0 +1,402 @@
+// SPDX-License-Identifier: BSD-3-Clause
+#include <algorithm>
+#include <cctype>
+#include <condition_variable>
+#include <deque>
+#include <initializer_list>
+#include <mutex>
+#include <optional>
+#include <stdexcept>
+#include <thread>
+
+#include "edi/nexus.hpp"
+
+#ifdef EDI_HAS_HDF5
+#include <highfive/highfive.hpp>
+#endif
+
+namespace edi::nexus {
+
+namespace {
+
+std::string lower(std::string text) {
+    std::transform(text.begin(), text.end(), text.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return text;
+}
+
+// The worker's queue and thread. Never destroyed: a job may still be queued while the process
+// exits.
+struct Queue {
+    std::mutex mutex;
+    std::condition_variable ready;
+    std::deque<std::function<void()>> jobs;
+    std::thread::id id;
+};
+
+Queue& queue() {
+    static Queue* const held = [] {
+        auto* made =
+            new Queue;  // NOLINT(cppcoreguidelines-owning-memory): lives as long as the process
+        std::thread thread([made] {
+            for (;;) {
+                std::function<void()> job;
+                {
+                    std::unique_lock lock(made->mutex);
+                    made->ready.wait(lock, [made] { return !made->jobs.empty(); });
+                    job = std::move(made->jobs.front());
+                    made->jobs.pop_front();
+                }
+                job();
+            }
+        });
+        made->id = thread.get_id();
+        thread.detach();
+        return made;
+    }();
+    return *held;
+}
+
+}  // namespace
+
+Worker& Worker::instance() {
+    static Worker worker;
+    return worker;
+}
+
+bool Worker::on_worker() { return std::this_thread::get_id() == queue().id; }
+
+void Worker::post(std::function<void()> job) {
+    Queue& held = queue();
+    {
+        const std::lock_guard lock(held.mutex);
+        held.jobs.push_back(std::move(job));
+    }
+    held.ready.notify_one();
+}
+
+bool has_hdf5_extension(std::string_view path) {
+    const auto dot = path.rfind('.');
+    if (dot == std::string_view::npos) return false;
+    const std::string extension = lower(std::string(path.substr(dot)));
+    return extension == ".nxs" || extension == ".nx5" || extension == ".h5" ||
+           extension == ".hdf5" || extension == ".hdf";
+}
+
+Axis axis_of_units(const std::string& units) {
+    const std::string unit = lower(units);
+    if (unit == "deg" || unit == "degree" || unit == "degrees") return Axis::TwoTheta;
+    if (unit == "us" || unit == "microsecond" || unit == "microseconds" || unit == "µs")
+        return Axis::TimeOfFlight;
+    if (unit == "angstrom" || unit == "a" || unit == "å") return Axis::DSpacing;
+    if (unit == "1/angstrom" || unit == "angstrom^-1" || unit == "1/a" || unit == "å^-1")
+        return Axis::Q;
+    throw std::invalid_argument("the axis unit '" + units +
+                                "' is not one edi reads (deg, us, Angstrom, 1/Angstrom)");
+}
+
+std::string point_key(std::size_t index, std::size_t count) {
+    const std::size_t width = std::to_string(count > 0 ? count - 1 : 0).size();
+    std::string key = std::to_string(index);
+    return std::string(width > key.size() ? width - key.size() : 0, '0') + key;
+}
+
+std::size_t point_index(const std::string& key, std::size_t count) {
+    const std::size_t width = std::to_string(count > 0 ? count - 1 : 0).size();
+    if (key.size() != width ||
+        !std::all_of(key.begin(), key.end(), [](unsigned char c) { return std::isdigit(c) != 0; }))
+        throw std::invalid_argument("'" + key + "' is not a point key of " +
+                                    std::to_string(width) + " digits");
+    const std::size_t index = std::stoul(key);
+    if (index >= count)
+        throw std::invalid_argument("point '" + key + "' is past the last of " +
+                                    std::to_string(count) + " points");
+    return index;
+}
+
+#ifdef EDI_HAS_HDF5
+
+bool available() { return true; }
+
+namespace {
+
+// A string attribute, or a list's first entry; empty when absent.
+std::string text_attribute(const HighFive::Object& object, const std::string& name) {
+    const auto read = [&](const auto& holder) -> std::string {
+        if (!holder.hasAttribute(name)) return {};
+        const HighFive::Attribute attribute = holder.getAttribute(name);
+        if (attribute.getSpace().getElementCount() == 1) {
+            std::string value;
+            try {
+                value = attribute.template read<std::string>();
+            } catch (const HighFive::Exception&) {
+                value = attribute.template read<std::vector<std::string>>().front();
+            }
+            return value;
+        }
+        auto values = attribute.template read<std::vector<std::string>>();
+        return values.empty() ? std::string() : values.back();
+    };
+    switch (object.getType()) {
+        case HighFive::ObjectType::File:
+        case HighFive::ObjectType::Group:
+            return read(static_cast<const HighFive::Group&>(object));
+        case HighFive::ObjectType::Dataset:
+            return read(static_cast<const HighFive::DataSet&>(object));
+        default:
+            return {};
+    }
+}
+
+std::string group_attribute(const HighFive::Group& group, const std::string& name) {
+    return text_attribute(group, name);
+}
+
+// The child group of `group` whose NX_class is `nx_class`: the one `group`'s `default` names, else
+// the only one.
+std::string child_of_class(const HighFive::Group& group, const std::string& nx_class,
+                           const std::string& where) {
+    std::string named = group_attribute(group, "default");
+    if (!named.empty() && group.exist(named) &&
+        group.getObjectType(named) == HighFive::ObjectType::Group &&
+        group_attribute(group.getGroup(named), "NX_class") == nx_class)
+        return named;
+    std::vector<std::string> found;
+    for (const std::string& name : group.listObjectNames())
+        if (group.getObjectType(name) == HighFive::ObjectType::Group &&
+            group_attribute(group.getGroup(name), "NX_class") == nx_class)
+            found.push_back(name);
+    if (found.size() == 1) return found.front();
+    throw std::invalid_argument(where + (found.empty() ? " holds no " : " holds several ") +
+                                nx_class +
+                                (found.empty() ? "" : " and names none as its default"));
+}
+
+std::vector<std::size_t> dimensions(const HighFive::DataSet& dataset) {
+    const auto dims = dataset.getDimensions();
+    return {dims.begin(), dims.end()};
+}
+
+}  // namespace
+
+Layout layout(const std::string& path) {
+    return Worker::instance().run([&path] {
+        try {
+            const HighFive::File file(path, HighFive::File::ReadOnly);
+            const HighFive::Group root = file.getGroup("/");
+            const std::string entry = child_of_class(root, "NXentry", "the file");
+            const HighFive::Group entry_group = root.getGroup(entry);
+            const std::string data = child_of_class(entry_group, "NXdata", "/" + entry);
+            const HighFive::Group data_group = entry_group.getGroup(data);
+            const std::string base = "/" + entry + "/" + data;
+            const std::string signal = group_attribute(data_group, "signal");
+            if (signal.empty() || !data_group.exist(signal))
+                throw std::invalid_argument(base +
+                                            " names no signal dataset (its `signal` attribute)");
+            Layout found;
+            found.signal = base + "/" + signal;
+            found.shape = dimensions(data_group.getDataSet(signal));
+            if (found.shape.empty() || found.shape.size() > 2)
+                throw std::invalid_argument(
+                    found.signal + " has " + std::to_string(found.shape.size()) +
+                    " dimensions; edi reads a pattern (1) or a series of patterns (2)");
+            // `axes` names one dataset per signal dimension, "." for none; the pattern's x is the
+            // last.
+            std::string axis;
+            if (data_group.hasAttribute("axes")) {
+                const HighFive::Attribute attribute = data_group.getAttribute("axes");
+                std::vector<std::string> names;
+                if (attribute.getSpace().getElementCount() == 1) {
+                    std::string one;
+                    try {
+                        one = attribute.read<std::string>();
+                    } catch (const HighFive::Exception&) {
+                        one = attribute.read<std::vector<std::string>>().front();
+                    }
+                    // An old-style "a:b" or "a,b" list.
+                    std::size_t start = 0;
+                    for (std::size_t at = 0; at <= one.size(); ++at)
+                        if (at == one.size() || one[at] == ':' || one[at] == ',') {
+                            names.push_back(one.substr(start, at - start));
+                            start = at + 1;
+                        }
+                } else {
+                    names = attribute.read<std::vector<std::string>>();
+                }
+                if (!names.empty()) axis = names.back();
+            }
+            if (axis.empty() || axis == "." || !data_group.exist(axis))
+                throw std::invalid_argument(
+                    base + " names no x axis for its signal (its `axes` attribute)");
+            found.axis = base + "/" + axis;
+            const HighFive::DataSet axis_set = data_group.getDataSet(axis);
+            const std::vector<std::size_t> axis_shape = dimensions(axis_set);
+            const std::size_t row = found.shape.back();
+            if (axis_shape.size() != 1 || (axis_shape[0] != row && axis_shape[0] != row + 1))
+                throw std::invalid_argument(found.axis + " does not match the length of " +
+                                            found.signal);
+            found.edges = axis_shape[0] == row + 1;
+            found.units = text_attribute(axis_set, "units");
+            if (found.units.empty())
+                throw std::invalid_argument(found.axis +
+                                            " has no `units` attribute; edi assumes no unit");
+            found.kind = axis_of_units(found.units);
+            for (const std::string& name : {std::string("errors"), signal + "_errors"})
+                if (data_group.exist(name) &&
+                    data_group.getObjectType(name) == HighFive::ObjectType::Dataset) {
+                    std::string where = base;
+                    where += '/';
+                    where += name;
+                    if (dimensions(data_group.getDataSet(name)) != found.shape)
+                        throw std::invalid_argument(where + " does not match the shape of " +
+                                                    found.signal);
+                    found.errors = std::move(where);
+                    break;
+                }
+            return found;
+        } catch (const HighFive::Exception& error) {
+            throw std::invalid_argument(path + " could not be read as HDF5: " + error.what());
+        }
+    });
+}
+
+namespace {
+
+// The factor that takes a value in `units` to edi's unit, from the units edi knows for it; none when unknown.
+std::optional<double> unit_factor(const std::string& units,
+                                  std::initializer_list<std::pair<const char*, double>> known) {
+    const std::string unit = lower(units);
+    for (const auto& [name, factor] : known)
+        if (unit == name) return factor;
+    return std::nullopt;
+}
+
+// A scalar field's value in edi's unit, or none when `group` has no field `name`.
+std::optional<double> scalar_field(const HighFive::Group& group, const std::string& name, const std::string& where,
+                                   std::initializer_list<std::pair<const char*, double>> known,
+                                   const std::string& what) {
+    if (!group.exist(name) || group.getObjectType(name) != HighFive::ObjectType::Dataset) return std::nullopt;
+    const HighFive::DataSet set = group.getDataSet(name);
+    std::string field = where;
+    field += '/';
+    field += name;
+    if (set.getSpace().getElementCount() != 1)
+        throw std::invalid_argument(field + " holds " + std::to_string(set.getSpace().getElementCount()) +
+                                    " values; the " + what + " is one");
+    const std::string units = text_attribute(set, "units");
+    if (units.empty())
+        throw std::invalid_argument(field + " has no `units` attribute; edi assumes no unit for the " + what);
+    const std::optional<double> factor = unit_factor(units, known);
+    if (!factor)
+        throw std::invalid_argument(field + " is in " + units + ", a unit edi does not read for the " + what);
+    // A NeXus scalar is a dataset of rank 0, or of one element.
+    double value = 0.0;
+    if (set.getDimensions().empty()) {
+        set.read(value);
+    } else {
+        std::vector<double> values;
+        set.read(values);
+        value = values.front();
+    }
+    return value * *factor;
+}
+
+}  // namespace
+
+Metadata metadata(const std::string& path, const Layout& layout) {
+    // The entry and the NXdata come from the signal's path: /<entry>/<data>/<signal>.
+    const std::size_t second = layout.signal.find('/', 1);
+    const std::size_t third = second == std::string::npos ? second : layout.signal.find('/', second + 1);
+    if (third == std::string::npos) throw std::invalid_argument(layout.signal + " is not /<entry>/<data>/<signal>");
+    const std::string entry = layout.signal.substr(0, second);
+    const std::string data = layout.signal.substr(second + 1, third - second - 1);
+    return Worker::instance().run([&] {
+        try {
+            const HighFive::File file(path, HighFive::File::ReadOnly);
+            Metadata found;
+            const std::string mono = entry + "/instrument/monochromator";
+            if (file.exist(mono) && file.getObjectType(mono) == HighFive::ObjectType::Group)
+                found.wavelength = scalar_field(file.getGroup(mono), "wavelength", mono,
+                                                {{"angstrom", 1.0}, {"a", 1.0}, {"å", 1.0}, {"Å", 1.0}, {"nm", 10.0}},
+                                                "wavelength");
+            constexpr std::string_view prefix = "data_bank";
+            if (data.compare(0, prefix.size(), prefix) == 0 && data.size() > prefix.size()) {
+                const std::string bank = entry + "/instrument/bank" + data.substr(prefix.size());
+                if (file.exist(bank) && file.getObjectType(bank) == HighFive::ObjectType::Group) {
+                    const HighFive::Group group = file.getGroup(bank);
+                    found.difc = scalar_field(group, "difc", bank, {{"us/angstrom", 1.0}, {"us/nm", 0.1}},
+                                              "d-to-TOF linear calibration");
+                    found.difa = scalar_field(group, "difa", bank, {{"us/angstrom^2", 1.0}, {"us/nm^2", 0.01}},
+                                              "d-to-TOF quadratic calibration");
+                    found.tzero = scalar_field(group, "tzero", bank, {{"us", 1.0}, {"microsecond", 1.0},
+                                                                      {"microseconds", 1.0}},
+                                               "d-to-TOF offset");
+                    found.polar_angle = scalar_field(group, "polar_angle", bank,
+                                                     {{"deg", 1.0}, {"degree", 1.0}, {"degrees", 1.0}},
+                                                     "bank's 2θ");
+                }
+            }
+            return found;
+        } catch (const HighFive::Exception& error) {
+            throw std::invalid_argument(path + " could not be read as HDF5: " + error.what());
+        }
+    });
+}
+
+Rows read_rows(const std::string& path, const Layout& layout, std::size_t point) {
+    if (point >= layout.points())
+        throw std::invalid_argument("point " + std::to_string(point) + " is past the last of " +
+                                    std::to_string(layout.points()) + " points");
+    return Worker::instance().run([&] {
+        try {
+            const HighFive::File file(path, HighFive::File::ReadOnly);
+            const auto row_of = [&](const std::string& name) {
+                const HighFive::DataSet set = file.getDataSet(name);
+                std::vector<double> values;
+                if (layout.shape.size() == 1) {
+                    set.read(values);
+                } else {
+                    std::vector<std::vector<double>> one;
+                    set.select({point, 0}, {1, layout.shape[1]}).read(one);
+                    values = std::move(one.front());
+                }
+                return values;
+            };
+            Rows rows;
+            rows.y = row_of(layout.signal);
+            std::vector<double> axis;
+            file.getDataSet(layout.axis).read(axis);
+            if (layout.edges) {
+                rows.x.reserve(rows.y.size());
+                for (std::size_t i = 0; i + 1 < axis.size(); ++i)
+                    rows.x.push_back(0.5 * (axis[i] + axis[i + 1]));
+            } else {
+                rows.x = std::move(axis);
+            }
+            if (!layout.errors.empty()) rows.sigma = row_of(layout.errors);
+            return rows;
+        } catch (const HighFive::Exception& error) {
+            throw std::invalid_argument(path + " could not be read as HDF5: " + error.what());
+        }
+    });
+}
+
+#else
+
+bool available() { return false; }
+
+Layout layout(const std::string& path) {
+    throw std::invalid_argument(path + " is an HDF5 file, which this build of edi does not read");
+}
+
+Rows read_rows(const std::string& path, const Layout&, std::size_t) {
+    throw std::invalid_argument(path + " is an HDF5 file, which this build of edi does not read");
+}
+
+Metadata metadata(const std::string& path, const Layout&) {
+    throw std::invalid_argument(path + " is an HDF5 file, which this build of edi does not read");
+}
+
+#endif
+
+}  // namespace edi::nexus

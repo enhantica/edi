@@ -15,6 +15,7 @@
 
 #include "edi/online_index.hpp"
 #include "online_fetch.hpp"
+#include "scan_files.hpp"
 
 class QNetworkAccessManager;
 
@@ -33,6 +34,7 @@ class CollectionExamples : public QObject {
 public:
     using BytesDone = std::function<void(const QByteArray& bytes, const QString& error)>;
     using ProjectDone = std::function<void(const QUrl& archive, const QString& error)>;
+    using FilesDone = std::function<void(std::shared_ptr<const ScanFiles> files, const QString& error)>;
 
     CollectionExamples(OnlineSourcesModel* sources, QObject* parent = nullptr);
     ~CollectionExamples() override;
@@ -51,6 +53,9 @@ public:
     /// Download (or copy) the entry's file, checked against the index; `done` gets the bytes or an error.
     void fetchBytes(const QString& id, BytesDone done, FetchProgress progress = {});
     bool heldHere(const QString& id, const QString& path) const;
+    /// Download every file of an entry of several files, each checked against the index; `done` gets them in the
+    /// entry's order or an error. A location that cannot be reached, or that leaves a file out, hands over to the next.
+    void fetchFiles(const QString& id, const FilesDone& done);
     /// The entry's zip in a temporary folder; `done` gets the archive or an error.
     void fetchProject(const QString& id, ProjectDone done, FetchProgress progress = {});
     /// The file name the entry's path ends with; empty for an unknown entry.
@@ -71,6 +76,7 @@ private:
     // the online ones is said as the download it is.
     void fetchPaired(const QString& id, const QStringList& bases, int at, bool retried, BytesDone done, FetchProgress progress,
                      bool omitted = false);
+    void fetchFilesAt(const QString& id, const QStringList& bases, int at, const FilesDone& done);
     void settle();
     void checkOnline(int generation, const QStringList& online, const edi::online::Index& bundled);
 

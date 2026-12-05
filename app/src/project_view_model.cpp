@@ -26,8 +26,6 @@
 #include <QTemporaryDir>
 #include <QDir>
 #include <QDirIterator>
-#include <QStandardPaths>
-#include <QSaveFile>
 #include <QCryptographicHash>
 #include <QSet>
 #include <QDateTime>
@@ -40,6 +38,7 @@
 #include <limits>
 #include <string_view>
 #include <algorithm>
+#include <iterator>
 #include <numeric>
 #include <memory>
 #include <cctype>
@@ -62,10 +61,13 @@
 #include "edi/display.hpp"
 #include "edi/edits.hpp"
 #include "edi/fittability.hpp"
+#include "edi/online_link.hpp"
+#include "edi/safe_names.hpp"
 #include "edi/io.hpp"
 #include "edi/parameter_walk.hpp"
 #include "edi/presentation.hpp"
 #include "edi/report_model.hpp"
+#include "edi/nexus.hpp"
 #include "edi/scan.hpp"
 #include "edi/scan_views.hpp"
 #include "edi/selectors.hpp"
@@ -221,13 +223,22 @@ namespace {
 // ADR-0040: a project opened in auto background mode estimates its points first, as its first calculation would
 // anywhere else, so the app shows the points the CLI and Python give. An estimate the engine refuses leaves the
 // points as saved; the calculation then reports it.
-// Where the app keeps a collection file it fetched: named by its digest, with the file's own name for its suffix.
+// The name a collection file is cached under: its own, or "data" when the project names none.
+std::string cached_name(const edi::ExperimentBase& experiment) {
+    const std::string own = QFileInfo(QString::fromStdString(experiment.data_file)).fileName().toStdString();
+    return edi::admitted_name(own) ? own : std::string("data");
+}
+
+// Where a collection file the app fetched is kept: the cache shared with the command line and Python, in the folder
+// of its digest (ADR-0130).
 QString collection_cache_file(const edi::ExperimentBase& experiment) {
-    if (experiment.data_digest.empty()) return {};
-    const QString name = QString::fromStdString(experiment.data_digest) + QLatin1Char('-') +
-                         QFileInfo(QString::fromStdString(experiment.data_file)).fileName();
-    return QDir(QStandardPaths::writableLocation(QStandardPaths::CacheLocation))
-        .filePath(QStringLiteral("collection/") + name);
+    if (!edi::online::is_digest(experiment.data_digest)) return {};
+    try {
+        return QDir(QString::fromStdString(edi::online::cache_entry(experiment.data_digest)))
+            .filePath(QString::fromStdString(cached_name(experiment)));
+    } catch (const std::exception&) {
+        return {};
+    }
 }
 
 // Whether `bytes` are the file the experiment names (its SHA-256 digest); an experiment naming none takes any.
@@ -235,6 +246,46 @@ bool digest_matches(const edi::ExperimentBase& experiment, const QByteArray& byt
     return experiment.data_digest.empty() ||
            QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex() ==
                QByteArray::fromStdString(experiment.data_digest).toLower();
+}
+
+// The source a linked experiment downloads its one file from: its collection entry, else its web address (ADR-0130),
+// an HDF5 series' whole file included. Empty for an experiment that downloads nothing that way: no such link, or a
+// linked scan's template.
+std::string download_source(const edi::ExperimentBase& experiment) {
+    if (experiment.data_file_count && *experiment.data_file_count > 1) return {};
+    return experiment.collection_id.empty() ? experiment.data_url : experiment.collection_id;
+}
+
+// ADR-0069's preset: data up to 50 MiB is copied into the project, larger data linked.
+constexpr qint64 kCopyPresetBytes = 50LL * 1024 * 1024;
+
+// Link an experiment's data, downloaded to `local`, to where it came from (ADR-0130): a collection entry keeps its id
+// and digest; a web address its URL with the digest and size of the bytes received, the file kept in the shared cache
+// so a fit reads it without downloading it again. Empty when linked, else why not, to show with Copy as the remedy.
+QString link_downloaded(edi::BraggPdExperiment& bank, const CollectionOrigin& origin, const std::string& local) {
+    const QString shown = QFileInfo(QString::fromStdString(local)).fileName();
+    if (!origin.id.isEmpty()) {
+        bank.collection_id = origin.id.toStdString();
+        bank.data_digest = origin.digest.toStdString();
+        return {};
+    }
+    std::error_code size_error;
+    const auto bytes = std::filesystem::file_size(local, size_error);
+    if (size_error) return QCoreApplication::translate("ProjectViewModel", "%1 could not be read: choose Copy data into the project").arg(shown);
+    try {
+        const std::string digest = origin.digest.isEmpty() ? edi::online::file_sha256(local) : origin.digest.toLower().toStdString();
+        const std::string name = shown.toStdString();
+        const std::string staged = edi::online::staging_file(digest, name);
+        std::filesystem::copy_file(local, staged, std::filesystem::copy_options::overwrite_existing);
+        edi::online::publish_staged(digest, name, digest, staged);
+        bank.data_url = origin.url.toStdString();
+        bank.data_digest = digest;
+        bank.data_bytes = static_cast<std::uint64_t>(bytes);
+    } catch (const std::exception& error) {
+        return QCoreApplication::translate("ProjectViewModel", "%1 could not be kept in the data cache (%2): choose Copy data into the project")
+            .arg(shown, QString::fromUtf8(error.what()));
+    }
+    return {};
 }
 
 // The experiment's data read from `file` (already checked), keeping where it comes from. Whether it was read.
@@ -247,14 +298,23 @@ bool fill_from_file(edi::BraggPdExperiment& experiment, const QString& file) {
     }
 }
 
-// A collection file the app fetched before is used from its cache when the project opens (edi ADR-0069).
+// A collection or web-address file the app fetched before is used from its cache when the project opens (edi
+// ADR-0069, ADR-0130). A linked scan's template reads its data through its own route; a linked HDF5 series' file is
+// kept as the series' file, whose template point is read once the project is whole.
 void fill_from_cache(edi::Project& project) {
     for (const auto& experiment : project.experiments) {
-        if (experiment->collection_id.empty() || edi::holds_measured_data(*experiment)) continue;
-        QFile cached(collection_cache_file(*experiment));
-        if (!cached.open(QIODevice::ReadOnly) || !digest_matches(*experiment, cached.readAll())) continue;
-        cached.close();
-        fill_from_file(*experiment, cached.fileName());
+        if ((experiment->collection_id.empty() && experiment->data_url.empty()) || edi::holds_measured_data(*experiment))
+            continue;
+        if (experiment->data_file_count && *experiment->data_file_count > 1) continue;
+        if (!edi::online::is_digest(experiment->data_digest)) continue;
+        try {
+            const std::string name = cached_name(*experiment);
+            auto cached = edi::online::cached_file(experiment->data_digest, name, experiment->data_digest);
+            if (!cached) cached = edi::online::adopt_legacy(experiment->data_digest, name);
+            if (cached && !experiment->data_member.empty()) project.linked_series_file = *cached;
+            else if (cached) fill_from_file(*experiment, QString::fromStdString(*cached));
+        } catch (const std::exception&) {
+        }
     }
 }
 
@@ -2266,6 +2326,8 @@ void ProjectViewModel::adoptIncludedData(const edi::Project& linkedState, const 
 QString ProjectViewModel::missingDataFolder() const {
     const edi::Project& project = *project_;
     if (!project.sequential_fit.declared()) return {};
+    // A linked scan's folder is the data cache's, downloaded when needed, never located (ADR-0130).
+    if (edi::linked_scan_experiment(project) != nullptr) return {};
     const QString declared = QString::fromStdString(project.sequential_fit.data_dir);
     const std::string& base = project.scan_data_root.empty() ? project.path : project.scan_data_root;
     const QString folder = QFileInfo(declared).isAbsolute() || base.empty()
@@ -2433,17 +2495,23 @@ bool ProjectViewModel::locateDataFile(ExperimentViewModel* experiment, const QUr
 }
 
 QString ProjectViewModel::pendingCollectionData() const {
+    // A linked scan's files, until they are in the data cache (ADR-0130).
+    if (linkedScanPending()) {
+        const edi::BraggPdExperiment& scan =
+            *edi::linked_scan_experiment(scan_template_ ? *scan_template_ : *project_);
+        return QString::fromStdString(scan.collection_id.empty() ? scan.data_url : scan.collection_id);
+    }
     if (scan_ || current_experiment_ < 0 || static_cast<std::size_t>(current_experiment_) >= project_->experiments.size())
         return {};
     const edi::BraggPdExperiment& experiment = *project_->experiments[static_cast<std::size_t>(current_experiment_)];
-    return edi::holds_measured_data(experiment) ? QString()
-                                                                            : QString::fromStdString(experiment.collection_id);
+    return edi::holds_measured_data(experiment) ? QString() : QString::fromStdString(download_source(experiment));
 }
 
 bool ProjectViewModel::needsCollectionData() const {
+    if (linkedScanPending()) return true;
     // An experiment waits for its collection file until it holds its data: a single crystal's rows, not its list.
     return std::any_of(project_->experiments.begin(), project_->experiments.end(), [](const auto& experiment) {
-        return !experiment->collection_id.empty() && !edi::holds_measured_data(*experiment);
+        return !download_source(*experiment).empty() && !edi::holds_measured_data(*experiment);
     });
 }
 
@@ -2453,7 +2521,15 @@ QString ProjectViewModel::collectionCacheFile(const edi::ExperimentBase& experim
 
 bool ProjectViewModel::fillCollectionData(std::size_t index, const QString& file) {
     if (index >= project_->experiments.size()) return false;
-    return fill_from_file(*project_->experiments[index], file);
+    if (project_->experiments[index]->data_member.empty()) return fill_from_file(*project_->experiments[index], file);
+    // An HDF5 series: the file is the series', and its template takes the template point.
+    project_->linked_series_file = file.toStdString();
+    try {
+        edi::prepare_hdf5_series(*project_);
+    } catch (const std::exception&) {
+        return false;
+    }
+    return edi::holds_measured_data(*project_->experiments[index]);
 }
 
 void ProjectViewModel::publishFilledData() {
@@ -2483,9 +2559,8 @@ std::vector<ProjectViewModel::CollectionTarget> ProjectViewModel::collectionTarg
     std::vector<CollectionTarget> targets;
     for (const auto& held : project_->experiments) {
         const auto& experiment = *held;
-        if (!experiment.collection_id.empty() && !edi::holds_measured_data(experiment))
-            targets.push_back({held.get(), QString::fromStdString(experiment.collection_id),
-                               QString::fromStdString(experiment.data_digest)});
+        if (const std::string source = download_source(experiment); !source.empty() && !edi::holds_measured_data(experiment))
+            targets.push_back({held.get(), QString::fromStdString(source), QString::fromStdString(experiment.data_digest)});
     }
     return targets;
 }
@@ -2494,7 +2569,7 @@ bool ProjectViewModel::collectionTargetsFilled(const std::vector<CollectionTarge
     // Each target is still in the project, naming the same entry and digest, and holds its data now.
     return std::all_of(targets.begin(), targets.end(), [this](const CollectionTarget& target) {
         return std::any_of(project_->experiments.begin(), project_->experiments.end(), [&target](const auto& held) {
-            return held.get() == target.experiment && QString::fromStdString(held->collection_id) == target.id &&
+            return held.get() == target.experiment && QString::fromStdString(download_source(*held)) == target.id &&
                    QString::fromStdString(held->data_digest) == target.digest &&
                    edi::holds_measured_data(*held);
         });
@@ -2504,7 +2579,7 @@ bool ProjectViewModel::collectionTargetsFilled(const std::vector<CollectionTarge
 QString ProjectViewModel::collectionTargetsChanged(const std::vector<CollectionTarget>& targets) const {
     for (const CollectionTarget& target : targets) {
         const bool there = std::any_of(project_->experiments.begin(), project_->experiments.end(), [&target](const auto& held) {
-            return held.get() == target.experiment && QString::fromStdString(held->collection_id) == target.id &&
+            return held.get() == target.experiment && QString::fromStdString(download_source(*held)) == target.id &&
                    QString::fromStdString(held->data_digest) == target.digest;
         });
         if (!there) return tr("The project changed while its data was downloaded");
@@ -2513,8 +2588,104 @@ QString ProjectViewModel::collectionTargetsChanged(const std::vector<CollectionT
 }
 
 void ProjectViewModel::fetchCollectionData(std::function<void(const QString&)> done) {
-    // The request's targets are the experiments waiting for collection data now; they stay its targets.
-    fetchCollectionFor({collectionTargets(), std::move(done)});
+    // The request's targets are the experiments waiting for collection data now; they stay its targets. A linked
+    // scan's files follow (ADR-0130).
+    const QPointer<ProjectViewModel> self(this);
+    fetchCollectionFor({collectionTargets(), [self, done = std::move(done)](const QString& error) {
+                            if (!self || self->retired_) return;
+                            if (!error.isEmpty() || !self->linkedScanPending()) {
+                                if (done) done(error);
+                                return;
+                            }
+                            self->prepareLinkedScan(done);
+                        }});
+}
+
+namespace {
+struct NeedsDownload {};
+}  // namespace
+
+bool ProjectViewModel::linkedScanPending() const {
+    const edi::Project& project = scan_template_ ? *scan_template_ : *project_;
+    return edi::linked_scan_experiment(project) != nullptr && project.linked_scan_folder.empty();
+}
+
+std::optional<QString> ProjectViewModel::prepareLinkedScanFromCache() {
+    if (!linkedScanPending()) return QString();
+    edi::Project& target = scan_template_ ? *scan_template_ : *project_;
+    try {
+        edi::prepare_scan(
+            target, []() -> std::vector<edi::online::ListedFile> { throw NeedsDownload{}; },
+            [](const edi::online::ListedFile&) { return edi::online::MemberReply{}; });
+    } catch (const NeedsDownload&) {
+        return std::nullopt;
+    } catch (const std::exception& refusal) {
+        return QString::fromUtf8(refusal.what());
+    }
+    if (scan_template_) project_->linked_scan_folder = target.linked_scan_folder;
+    return QString();
+}
+
+void ProjectViewModel::prepareLinkedScan(std::function<void(const QString&)> done) {
+    if (const std::optional<QString> cached = prepareLinkedScanFromCache()) {
+        if (cached->isEmpty()) publishPreparedScan();
+        if (done && !retired_) done(*cached);
+        return;
+    }
+    const edi::BraggPdExperiment& scan = *edi::linked_scan_experiment(scan_template_ ? *scan_template_ : *project_);
+    if (scan.collection_id.empty()) {
+        if (done) done(tr("%1 links a scan from a web address, which the app does not download yet")
+                           .arg(QString::fromStdString(scan.name)));
+        return;
+    }
+    if (!scan_files_fetcher_) {
+        if (done) done(tr("The data collections are not available"));
+        return;
+    }
+    const QString id = QString::fromStdString(scan.collection_id);
+    const std::string digest = scan.data_digest;
+    const QPointer<ProjectViewModel> self(this);
+    scan_files_fetcher_(id, [self, id, digest, done](const std::shared_ptr<const ScanFiles>& files, const QString& error) {
+        if (!self || self->retired_) return;
+        const auto tell = [&](const QString& outcome) {
+            if (done) done(outcome);
+        };
+        if (!error.isEmpty()) return tell(tr("%1 could not be downloaded: %2").arg(id, error));
+        if (!self->linkedScanPending()) return tell({});  // another request prepared it meanwhile
+        edi::Project& target = self->scan_template_ ? *self->scan_template_ : *self->project_;
+        const edi::BraggPdExperiment* now = edi::linked_scan_experiment(target);
+        if (now->collection_id != id.toStdString() || now->data_digest != digest)
+            return tell(tr("The project changed while its data was downloaded"));
+        try {
+            edi::prepare_scan(
+                target, [files] { return files->members; },
+                [files](const edi::online::ListedFile& member) {
+                    edi::online::MemberReply reply;
+                    if (const auto found = files->bytes.find(member.name); found != files->bytes.end()) {
+                        reply.ok = true;
+                        reply.bytes = found->second;
+                    } else {
+                        reply.error = "it was not downloaded";
+                    }
+                    return reply;
+                });
+        } catch (const std::exception& refusal) {
+            return tell(QString::fromUtf8(refusal.what()));
+        }
+        if (self->scan_template_) self->project_->linked_scan_folder = target.linked_scan_folder;
+        self->publishPreparedScan();
+        if (!self || self->retired_) return;
+        tell({});
+    });
+}
+
+void ProjectViewModel::publishPreparedScan() {
+    const QPointer<ProjectViewModel> self(this);
+    publishFilledData();
+    if (!self || retired_) return;
+    followScanDeclaration();
+    if (!self || retired_) return;
+    emit pendingCollectionDataChanged();
 }
 
 void ProjectViewModel::fetchCollectionFor(CollectionWaiter waiter) {
@@ -2590,7 +2761,7 @@ void ProjectViewModel::fetchCollectionFor(CollectionWaiter waiter) {
             // The target itself, wherever it is now; changed or gone, it is not filled.
             const auto found = std::find_if(project_->experiments.begin(), project_->experiments.end(),
                                             [&next](const auto& held) { return held.get() == next.experiment; });
-            if (found == project_->experiments.end() || QString::fromStdString((*found)->collection_id) != next.id ||
+            if (found == project_->experiments.end() || QString::fromStdString(download_source(**found)) != next.id ||
                 QString::fromStdString((*found)->data_digest) != next.digest)
                 return settle(tr("The project changed while its data was downloaded"), *filledAny);
             const auto index = static_cast<std::size_t>(found - project_->experiments.begin());
@@ -2598,11 +2769,14 @@ void ProjectViewModel::fetchCollectionFor(CollectionWaiter waiter) {
             if (!error.isEmpty()) return settle(tr("%1 could not be downloaded: %2").arg(next.id, error), *filledAny);
             if (!digest_matches(experiment, bytes))
                 return settle(tr("%1 is not the file the project names: its digest differs").arg(next.id), *filledAny);
-            const QString file = collectionCacheFile(experiment);
-            QDir().mkpath(QFileInfo(file).absolutePath());
-            QSaveFile cache(file);
-            if (!cache.open(QIODevice::WriteOnly) || cache.write(bytes) != bytes.size() || !cache.commit())
+            QString file;
+            try {
+                file = QString::fromStdString(edi::online::publish_file(experiment.data_digest, cached_name(experiment),
+                                                                        experiment.data_digest,
+                                                                        std::string_view(bytes.constData(), static_cast<std::size_t>(bytes.size()))));
+            } catch (const std::exception&) {
                 return settle(tr("%1 could not be kept in the app's cache").arg(next.id), *filledAny);
+            }
             if (!fillCollectionData(index, file)) return settle(tr("%1 could not be read").arg(next.id), *filledAny);
             *filledAny = true;
             (*step)();
@@ -2986,6 +3160,13 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
     }
     const edi::BraggPdExperiment& source = *base.experiments[static_cast<std::size_t>(index)];
     const auto fileName = [](const QUrl& url) { return QFileInfo(url.toLocalFile()).fileName(); };
+    // Every file from one collection entry of several files (a folder's row): linked, they are one scan.
+    const QString entry = origins.isEmpty() ? QString() : origins.front().id;
+    const bool oneEntry = files.size() > 1 && origins.size() == files.size() && !entry.isEmpty() &&
+                          std::all_of(origins.begin(), origins.end(), [&entry](const CollectionOrigin& origin) {
+                              return origin.id == entry && origin.url.isEmpty() &&
+                                     edi::online::is_digest(origin.digest.toStdString());
+                          });
     // The replacement as a plan (edi ADR-0126): the options on `next` off the GUI thread, then one undoable change.
     // `after` runs once it is published; `on_refused` when it is not (a copied scan's folder goes).
     const auto stage = [this, self, refuse](edi::Project next, std::vector<std::size_t> produced,
@@ -3025,14 +3206,14 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
         if (several)
             return tr("%1 holds several datasets: choose Copy data into the project to load each as its own experiment")
                 .arg(QFileInfo(file.toLocalFile()).fileName());
+        if (oneEntry)
+            return tr("%1 is one of the files of %2, which links only as a whole scan: choose Copy data into the project")
+                .arg(QFileInfo(file.toLocalFile()).fileName(), entry);
         const qsizetype at = files.indexOf(file);
         const CollectionOrigin origin = at >= 0 && at < origins.size() ? origins.at(at) : CollectionOrigin{};
-        if (!origin.id.isEmpty()) {
-            bank.collection_id = origin.id.toStdString();
-            bank.data_digest = origin.digest.toStdString();
-        } else {
-            bank.data_path = declared_folder(project.path, file.toLocalFile()).toStdString();
-        }
+        if (!origin.id.isEmpty() || !origin.url.isEmpty())
+            return link_downloaded(bank, origin, file.toLocalFile().toStdString());
+        bank.data_path = declared_folder(project.path, file.toLocalFile()).toStdString();
         return {};
     };
     // A file holding several datasets (a FullProf reflection file's codes) gives one experiment each, every one kept.
@@ -3046,6 +3227,75 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
         taken.insert(edi::KeyTraits<edi::BraggPdExperiment>::canonical(name));
         bank.name = name;
     };
+    // One NeXus file holding a series of patterns (a 2-D signal): one experiment whose scan reads the file's rows in
+    // place, linked by its path and the dataset (ADR-0130). Its template is the first point.
+    const std::optional<edi::nexus::Layout> series = [&]() -> std::optional<edi::nexus::Layout> {
+        if (files.size() != 1 || origins.size() > 1 || !edi::nexus::has_hdf5_extension(files.front().toLocalFile().toStdString()))
+            return std::nullopt;
+        try {
+            edi::nexus::Layout layout = edi::nexus::layout(files.front().toLocalFile().toStdString());
+            if (layout.shape.size() == 2) return layout;
+        } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch): the pattern route reads it and says why
+        }
+        return std::nullopt;
+    }();
+    if (series) {
+        if (copy)
+            return refuse(tr("%1 holds a series of %2 patterns, which a project keeps linked for now: choose Keep linked")
+                              .arg(fileName(files.front()))
+                              .arg(series->points()));
+        if (base.experiments.size() != 1)
+            return refuse(tr("A scan fits one experiment; this project holds %1. Keep only the template experiment to "
+                             "load a series").arg(base.experiments.size()));
+        QString scanFolder = QStringLiteral("scans/") + QString::fromStdString(source.name.value());
+        if (!project.path.empty()) {
+            const QDir root(QString::fromStdString(project.path));
+            for (int n = 2; root.exists(scanFolder); ++n)
+                scanFolder = QStringLiteral("scans/%1_%2").arg(QString::fromStdString(source.name.value())).arg(n);
+        }
+        edi::Project next(base);
+        const std::string path = files.front().toLocalFile().toStdString();
+        try {
+            attempt.reading(files.front().toLocalFile());
+            auto read = readDataFile(source, path, path, false);  // the first point
+            attempt.read();
+            if (origins.isEmpty()) {
+                read.experiment.data_path = declared_folder(project.path, files.front().toLocalFile()).toStdString();
+            } else {
+                // From the collection or a web address: linked by its entry or address and digest, read from its
+                // verified copy in the data cache.
+                if (const QString refusal = link_downloaded(read.experiment, origins.front(), path); !refusal.isEmpty())
+                    return refuse(refusal);
+                const std::string digest = read.experiment.data_digest;
+                const std::string name = cached_name(read.experiment);
+                std::optional<std::string> cached = edi::online::cached_file(digest, name, digest);
+                if (!cached) {
+                    const std::string staged = edi::online::staging_file(digest, name);
+                    std::filesystem::copy_file(path, staged, std::filesystem::copy_options::overwrite_existing);
+                    cached = edi::online::publish_staged(digest, name, digest, staged);
+                }
+                next.linked_series_file = *cached;
+            }
+            read.experiment.data_member = series->signal;
+            std::vector<edi::ItemVec<edi::BraggPdExperiment>::Ptr> kept{std::make_shared<edi::BraggPdExperiment>(std::move(read.experiment))};
+            next.experiments.assign(std::move(kept));
+            next.adopt_experiments();
+            next.sequential_fit.data_dir = scanFolder.toStdString();
+            next.fitting_mode = "single";  // a single fit until the user switches (the owner, 2026-11-04)
+            next.sequential_fit.file_pattern = "*";
+            next.sequential_fit.reverse = false;
+            next.sequential_fit.template_file = edi::nexus::point_key(0, series->points());
+        } catch (const std::exception& problem) {
+            return refuse(tr("%1 could not be loaded: %2").arg(fileName(files.front()), QString::fromUtf8(problem.what())));
+        }
+        const auto count = static_cast<qlonglong>(series->points());
+        const QString name = fileName(files.front());
+        return stage(std::move(next), {0}, {path},
+                     [this, self, count, name] {
+                         if (self && !retired_) qCInfo(lcApp, "%lld patterns linked as a series from %s", count, qPrintable(name));
+                     },
+                     nullptr);
+    }
     if (replacing && files.size() == 1 && !asScan) {
         // One file in place of a scan: the template experiment takes its data, as Load data does elsewhere; further
         // datasets of the same file join it, fitted jointly.
@@ -3174,11 +3424,84 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
     if (base.experiments.size() != 1)
         return refuse(tr("A scan fits one experiment; this project holds %1. Load the files as separate experiments, or "
                          "keep only the template experiment").arg(base.experiments.size()));
+    if (!copy && oneEntry) {
+        // One collection entry's files, linked whole (ADR-0130): the template experiment keeps the entry, the number
+        // of files, their total size and the digest of their file list; the files stay in the data cache, the folder
+        // a fit reads, and the saved folder name is only where the project would hold them.
+        std::vector<edi::online::ListedFile> members;
+        std::map<std::string, std::string> downloaded;
+        std::uint64_t total = 0;
+        for (qsizetype i = 0; i < files.size(); ++i) {
+            const std::string path = files.at(i).toLocalFile().toStdString();
+            std::error_code size_error;
+            const auto bytes = std::filesystem::file_size(path, size_error);
+            if (size_error) return refuse(tr("%1 could not be read").arg(fileName(files.at(i))));
+            const std::string name = fileName(files.at(i)).toStdString();
+            members.push_back({name, origins.at(i).digest.toLower().toStdString(), static_cast<long long>(bytes)});
+            downloaded[name] = path;
+            total += bytes;
+        }
+        edi::online::DataLink link;
+        std::string folder;
+        try {
+            edi::online::sort_file_list(members);
+            link.collection_id = entry.toStdString();
+            link.digest = edi::online::file_list_digest(members);
+            link.bytes = static_cast<long long>(total);
+            link.file_count = static_cast<long long>(members.size());
+            folder = edi::online::prepare_files(link, members, [&downloaded](const edi::online::ListedFile& member) {
+                edi::online::MemberReply reply;
+                std::ifstream in(downloaded.at(member.name), std::ios::binary);
+                reply.bytes.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+                reply.ok = in.good() || in.eof();
+                if (!reply.ok) reply.error = "it could not be read";
+                return reply;
+            });
+        } catch (const std::exception& problem) {
+            return refuse(tr("The files of %1 could not be kept in the data cache: %2").arg(entry, QString::fromUtf8(problem.what())));
+        }
+        QString scanFolder = QStringLiteral("scans/") + QString::fromStdString(source.name.value());
+        if (!project.path.empty()) {
+            const QDir root(QString::fromStdString(project.path));
+            for (int n = 2; root.exists(scanFolder); ++n)
+                scanFolder = QStringLiteral("scans/%1_%2").arg(QString::fromStdString(source.name.value())).arg(n);
+        }
+        edi::Project next(base);
+        const std::string first = (std::filesystem::path(folder) / members.front().name).string();
+        try {
+            attempt.reading(QString::fromStdString(first));
+            auto read = readDataFile(source, first, first, false);
+            attempt.read();
+            read.experiment.collection_id = link.collection_id;
+            read.experiment.data_digest = link.digest;
+            read.experiment.data_bytes = total;
+            read.experiment.data_file_count = members.size();
+            std::vector<edi::ItemVec<edi::BraggPdExperiment>::Ptr> kept{std::make_shared<edi::BraggPdExperiment>(std::move(read.experiment))};
+            next.experiments.assign(std::move(kept));
+            next.adopt_experiments();
+            next.sequential_fit.data_dir = scanFolder.toStdString();
+            next.fitting_mode = "single";  // a single fit until the user switches (the owner, 2026-11-04)
+            next.sequential_fit.file_pattern = "*";
+            next.sequential_fit.reverse = false;
+            next.sequential_fit.template_file = members.front().name;
+            next.linked_scan_folder = folder;
+        } catch (const std::exception& problem) {
+            return refuse(tr("%1 could not be loaded: %2").arg(QString::fromStdString(members.front().name), QString::fromUtf8(problem.what())));
+        }
+        const int count = static_cast<int>(files.size());
+        return stage(std::move(next), {0}, {first},
+                     [this, self, count, entry] {
+                         emit pendingCollectionDataChanged();
+                         if (self && !retired_) qCInfo(lcApp, "%d datasets linked as a scan from %s", count, qPrintable(entry));
+                     },
+                     nullptr);
+    }
     if (!copy) {
-        // A collection's files arrive in a download folder: a scan can only copy them (the scan link is a folder).
+        // Files from several collection entries or web addresses arrive in a download folder: a scan of them can
+        // only copy them (a scan links one folder, or one whole entry).
         if (!origins.isEmpty())
-            return refuse(tr("A scan's files from a data collection are copied into the project: choose Copy data into "
-                             "the project"));
+            return refuse(tr("A scan links one whole data collection entry; these files come from several entries or "
+                             "addresses: choose Copy data into the project"));
         const QString parent = QFileInfo(files.front().toLocalFile()).absolutePath();
         QStringList names;
         for (const QUrl& file : files) {
@@ -3933,8 +4256,12 @@ bool ProjectViewModel::loadDataNow(int index, const QUrl& file) {
     return stageLoadPlan(std::move(plan));
 }
 
-bool ProjectViewModel::loadDataInto(ExperimentViewModel* experiment, const QUrl& file) {
+bool ProjectViewModel::loadDataInto(ExperimentViewModel* experiment, const QUrl& file, const CollectionOrigin& origin) {
     started_load_ = 0;
+    const auto forget = qScopeGuard([this] {
+        load_origin_ = {};
+        load_origin_bytes_ = -1;
+    });
     const int index = experiment != nullptr ? static_cast<int>(experiment_models_.indexOf(experiment)) : -1;
     if (index < 0) {
         const QString refusal = tr("The experiment the file was chosen for is no longer in the project");
@@ -3947,7 +4274,14 @@ bool ProjectViewModel::loadDataInto(ExperimentViewModel* experiment, const QUrl&
     const bool scan = project_->sequential_fit.declared();
     if (widget_file_input_) return scan ? loadDatasetsNow(experiment, {file}, false, true, {}) : loadDataNow(index, file);
     if (scan) return loadDatasets(experiment, {file}, false, true);
+    rememberLoadOrigin(origin, file);
     return loadData(index, file);
+}
+
+void ProjectViewModel::rememberLoadOrigin(const CollectionOrigin& origin, const QUrl& file) {
+    if (origin.id.isEmpty() && origin.url.isEmpty()) return;
+    load_origin_ = origin;
+    load_origin_bytes_ = QFileInfo(file.toLocalFile()).size();
 }
 
 namespace {
@@ -4046,10 +4380,15 @@ bool ProjectViewModel::loadData(int index, const QUrl& file) {
 }
 
 bool ProjectViewModel::loadDataIntoNewExperiment(const QUrl& file, const QString& sampleForm, const QString& beamMode,
-                                                 const QString& radiationProbe) {
+                                                 const QString& radiationProbe, const CollectionOrigin& origin) {
     started_load_ = 0;
+    const auto forget = qScopeGuard([this] {
+        load_origin_ = {};
+        load_origin_bytes_ = -1;
+    });
     if (retired_ || scan_ || !canCreateExperiment() || !file.isLocalFile())
         return loadDataIntoNewExperimentNow(file, sampleForm, beamMode, radiationProbe);
+    rememberLoadOrigin(origin, file);
     // The new experiment's kind decides how the file is read; an impossible type refuses here, before any read.
     edi::ExperimentTypeTokens type = new_experiment_type_;
     if (!sampleForm.isEmpty()) type.sample_form = sampleForm.toStdString();
@@ -4171,6 +4510,11 @@ bool ProjectViewModel::startDataLoad(DataLoadOrder order) {
     pending.job_copies = order.scan.has_value();
     pending.second = std::move(order.second);
     pending.cancelled = std::make_shared<std::atomic<bool>>(false);
+    // A file from a collection or a web address may be linked; a load of several files decides in Load N datasets as.
+    if (order.files.size() == 1) {
+        pending.origin = load_origin_;
+        pending.origin_bytes = load_origin_bytes_;
+    }
     const int id = pending.id;
     const auto cancelled = pending.cancelled;
     if (order.target) {
@@ -4393,6 +4737,12 @@ void ProjectViewModel::prepareLoadPlan(PendingLoad pending, LoadPlan plan, std::
                 const edi::BraggPdExperiment& bank = *next->experiments[at];
                 const edi::DataLoadOptions options = optionsFor(choices, file, bank);
                 notes.emplace_back(bank.name.value(), edi::apply_load_options(*next, at, options));
+                // ADR-0130: the storage choice. Linked, the experiment keeps its data in this session and saves the
+                // collection entry or web address with the digest of the bytes received.
+                if (choices && !choices->copy && produced.size() == 1)
+                    if (const QString refusal = link_downloaded(*next->experiments[at], choices->origin, file);
+                        !refusal.isEmpty())
+                        throw std::invalid_argument(refusal.toStdString());
             }
         } catch (const std::exception& refusal) {
             error = QString::fromUtf8(refusal.what());
@@ -4494,7 +4844,7 @@ bool ProjectViewModel::completePlanNow(LoadPlan plan) {
 }
 
 bool ProjectViewModel::applyDataLoad(const QList<DataLoadAnswer>& essentials, bool excludedRegions,
-                                     bool background, bool scale) {
+                                     bool background, bool scale, bool copy) {
     if (!pending_load_ || !pending_load_->asking) return false;
     PendingLoad pending = std::move(*pending_load_);
     pending_load_.reset();
@@ -4517,6 +4867,8 @@ bool ProjectViewModel::applyDataLoad(const QList<DataLoadAnswer>& essentials, bo
     }
     parsed.background = background;
     parsed.scale = scale;
+    parsed.copy = copy;
+    parsed.origin = pending.origin;
     std::map<std::string, ReadOutcome> outcomes = std::move(pending.outcomes);
     proceedDataLoad(std::move(pending), std::move(outcomes), std::move(parsed));
     return true;
@@ -4530,7 +4882,7 @@ bool ProjectViewModel::applyDataLoadDefaults(bool background) {
         if (value.optional && !value.present) continue;
         essentials.append(DataLoadAnswer{value.item, value.value});
     }
-    return applyDataLoad(essentials, true, background, true);
+    return applyDataLoad(essentials, true, background, true, data_load_question_.copy);
 }
 
 QString ProjectViewModel::essentialValueRefusal(const QString& item, double value) const {
@@ -4617,7 +4969,13 @@ DataLoadQuestion ProjectViewModel::dataLoadQuestionFor(const std::vector<ReadPre
         question.timeOfFlight = question.timeOfFlight && !constant_wavelength;
         question.hasRegions = question.hasRegions || !preview.regions.empty();
     }
-    if (!ask_data_load_options_ && question.essentials.isEmpty()) return {};
+    // ADR-0130 and I9: one measured-data file from a collection or a web address always shows its storage choice,
+    // preset by ADR-0069's rule.
+    if (pending_load_ && previews.size() == 1 && (!pending_load_->origin.id.isEmpty() || !pending_load_->origin.url.isEmpty())) {
+        question.linkable = true;
+        question.copy = pending_load_->origin_bytes >= 0 && pending_load_->origin_bytes <= kCopyPresetBytes;
+    }
+    if (!ask_data_load_options_ && question.essentials.isEmpty() && !question.linkable) return {};
     question.active = true;
     return question;
 }
@@ -5871,6 +6229,15 @@ void ProjectViewModel::loadScan() {
         setLastError(message);
         announceRefused(message);
     });
+    // A linked scan whose files the data cache already holds is read from there, with no network (ADR-0130).
+    if (const std::optional<QString> cached = prepareLinkedScanFromCache(); cached && !cached->isEmpty())
+        setLastError(*cached);
+    // An HDF5 series' template holds its template point, read from the file the project links (ADR-0130).
+    try {
+        edi::prepare_hdf5_series(scan_template_ ? *scan_template_ : *project_);
+    } catch (const std::exception& refusal) {
+        setLastError(QString::fromUtf8(refusal.what()));
+    }
     const edi::Project& project = *project_;
     scan_declaration_ = scanDeclaration(project);
     // A dataset row a view shows gets its extract values read, if its results row has none: for every project, as a
@@ -5896,8 +6263,9 @@ void ProjectViewModel::loadScan() {
 
 std::string ProjectViewModel::scanDeclaration(const edi::Project& project) {
     const edi::SequentialFitConfig& scan = project.sequential_fit;
+    // The prepared folder of a linked scan too: its datasets are listed once its files are in the cache (ADR-0130).
     std::string declared = scan.data_dir + '\x1f' + scan.file_pattern + '\x1f' + (scan.reverse ? "1" : "0") + '\x1f' +
-                           scan.template_file;
+                           scan.template_file + '\x1f' + project.linked_scan_folder;
     for (const auto& rule : scan.extract) {
         declared += '\x1e' + rule->id.value() + '\x1f' + rule->target.value() + '\x1f' + rule->pattern.value() + '\x1f' +
                     (rule->required.get() ? "1" : "0");

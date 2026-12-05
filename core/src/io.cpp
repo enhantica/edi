@@ -25,6 +25,7 @@
 #include "edi/parameter_spec.hpp"
 #include "edi/edits.hpp"
 #include "edi/scan.hpp"
+#include "edi/online_link.hpp"
 #include "edi/selectors.hpp"
 #include "edi/symmetry.hpp"
 #include "edi/worker.hpp"
@@ -862,6 +863,8 @@ const std::set<std::string>& known_covered_tags() {
         "_instrument.setup_wavelength_2_to_1_ratio", "_instrument.name", "_instrument.facility",
         // _data_source (the plain-data file the measured data was read from)
         "_data_source.file_name", "_data_source.path", "_data_source.collection_id", "_data_source.digest",
+        "_data_source.url", "_data_source.bytes", "_data_source.blocks_digest", "_data_source.member",
+        "_data_source.file_count",
         // _background_estimate (the automatic background estimate's settings, ADR-0040)
         "_background_estimate.in_peaks", "_background_estimate.inputs_digest", "_background_estimate.max_terms",
         "_background_estimate.method", "_background_estimate.mode", "_background_estimate.n_points",
@@ -1990,6 +1993,40 @@ std::optional<PdDataBase> parse_measured_data(const Block& block, BeamModeEnum m
 // ADR-0054: an experiment's description, each item as declared: `1d` the only
 // dimensionality, `unpolarised` the polarisation of a neutron experiment and `.` that of an X-ray
 // one, the instrument and facility any text (`?` an unknown one).
+// Where an experiment's data comes from (crysta's linked-data ADR, ADR-0130). The two counts are whole numbers so a
+// save writes back what was read; what the tags mean together is checked by ambiguous_data_source.
+void read_data_source(const Block& block, ExperimentBase& experiment, const std::string& where) {
+    const auto text = [&block](const char* tag) {
+        const std::string* value = block.find(tag);
+        return value == nullptr ? std::string() : *value;
+    };
+    const auto count = [&](const char* tag) -> std::optional<std::uint64_t> {
+        const std::string* value = block.find(tag);
+        if (value == nullptr) return std::nullopt;
+        std::uint64_t number = 0;
+        const auto [end, error] = std::from_chars(value->data(), value->data() + value->size(), number);
+        if (error != std::errc() || end != value->data() + value->size())
+            throw IoError(where + ": " + tag + " is '" + *value + "', not a whole number");
+        return number;
+    };
+    experiment.data_file = text("_data_source.file_name");
+    experiment.data_path = text("_data_source.path");
+    experiment.collection_id = text("_data_source.collection_id");
+    // A SHA-256 is hexadecimal in any case on file and kept, and so written again, in lowercase.
+    const auto digest = [&](const char* tag) {
+        std::string value = text(tag);
+        std::transform(value.begin(), value.end(), value.begin(),
+                       [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        return value;
+    };
+    experiment.data_digest = digest("_data_source.digest");
+    experiment.data_url = text("_data_source.url");
+    experiment.data_bytes = count("_data_source.bytes");
+    experiment.data_blocks_digest = digest("_data_source.blocks_digest");
+    experiment.data_member = text("_data_source.member");
+    experiment.data_file_count = count("_data_source.file_count");
+}
+
 void read_description(const Block& block, ExperimentBase& experiment, const std::string& where) {
     if (const std::string* dimensionality = block.find("_experiment_type.dimensionality")) {
         if (*dimensionality != "1d") {
@@ -2228,10 +2265,7 @@ BraggPdExperiment single_crystal_from_block(const Block& block, const std::strin
     }
     read_description(block, experiment, where);
     // A single crystal's reflection file, linked as a powder pattern's file is (crysta's linked-data ADR).
-    if (const std::string* file = block.find("_data_source.file_name")) experiment.data_file = *file;
-    if (const std::string* path = block.find("_data_source.path")) experiment.data_path = *path;
-    if (const std::string* id = block.find("_data_source.collection_id")) experiment.collection_id = *id;
-    if (const std::string* digest = block.find("_data_source.digest")) experiment.data_digest = *digest;
+    read_data_source(block, experiment, where);
     if (cw) {
         experiment.instrument.setup_wavelength =
             require_spec_parameter(block, spec::instrument_wavelength, where);
@@ -2443,11 +2477,26 @@ std::string ambiguous_data_source(const BraggPdExperiment& experiment) {
     const bool own = holds_measured_data(experiment);
     const bool path = !experiment.data_path.empty();
     const bool collection = !experiment.collection_id.empty();
+    const bool url = !experiment.data_url.empty();
     if (path && collection)
         return "names both a linked data file (_data_source.path) and a collection entry (_data_source.collection_id); "
                "keep one";
-    if (own && (path || collection))
-        return "declares both its own data and a linked data source (_data_source.path or collection_id); keep one";
+    if (url && (path || collection))
+        return std::string("names both a web address (_data_source.url) and ") +
+               (path ? "a linked data file (_data_source.path)" : "a collection entry (_data_source.collection_id)") +
+               "; keep one";
+    if (own && (path || collection || url))
+        return "declares both its own data and a linked data source (_data_source.path, collection_id or url); keep "
+               "one";
+    // ADR-0130's meaning table: the tags alone say what a link is, so a combination no row admits is refused here.
+    if (const std::string problem = online::link_problem(online::data_link(experiment)); !problem.empty())
+        return problem;
+    if (experiment.data_file_count && *experiment.data_file_count > 1 && !experiment.data_member.empty())
+        return "declares both several files (_data_source.file_count) and an HDF5 dataset (_data_source.member); "
+               "keep one";
+    if (!experiment.data_member.empty() && !path && !collection && !url)
+        return "names an HDF5 dataset (_data_source.member) without the file holding it (_data_source.path, "
+               "collection_id or url)";
     return {};
 }
 
@@ -2532,14 +2581,7 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
                                                          : experiment.neutron_scattering_length) = *value;
     }
     read_description(block, experiment, where);
-    if (const std::string* file = block.find("_data_source.file_name")) {
-        experiment.data_file = *file;
-    }
-    if (const std::string* path = block.find("_data_source.path")) {
-        experiment.data_path = *path;  // read by the project's loader
-    }
-    if (const std::string* id = block.find("_data_source.collection_id")) experiment.collection_id = *id;
-    if (const std::string* digest = block.find("_data_source.digest")) experiment.data_digest = *digest;
+    read_data_source(block, experiment, where);  // a path is read by the project's loader
     read_background_estimate(block, experiment, where);
     validate_experiment_selectors(block, resolved.peak_type, resolved.mode, where);
     experiment.peak.cutoff_fwhm = to_double(block.require("_peak.cutoff_fwhm", where), where);
@@ -3970,7 +4012,7 @@ static BraggPdExperiment load_experiment_file_unrecorded(const std::string& path
     // load_project's rule for every experiment of a project: measured data, a calculation grid, or a linked data
     // file the project reads.
     if (!experiment.data.has_value() && !experiment.reflections.has_value() && experiment.data_path.empty() &&
-        experiment.collection_id.empty()) {
+        experiment.collection_id.empty() && experiment.data_url.empty()) {
         throw IoError(path + ": experiment '" + experiment.name +
                       "' declares neither an embedded _data loop nor a _data_range grid - an "
                       "experiment must say what it computes over");
@@ -4453,7 +4495,7 @@ static Project load_project_folder(const std::string& directory, const WarningSi
             }
         }
         if (!experiment.data.has_value() && !experiment.reflections.has_value() && experiment.data_path.empty() &&
-            experiment.collection_id.empty() && whole) {
+            experiment.collection_id.empty() && experiment.data_url.empty() && whole) {
             throw IoError("project " + directory + ": experiment '" + experiment.name +
                           "' (" + file.string() +
                           ") declares neither an embedded _data loop nor a _data_range grid - a "
@@ -5390,7 +5432,8 @@ static Project load_project_folder(const std::string& directory, const WarningSi
     project.path = directory;
     project.metadata.path = directory;
     project.scan_data_root = data_root;
-    // A declared template dataset must be one of the scan's files.
+    // A linked scan's declaration, then a declared template dataset checked by the scan's source (ADR-0130).
+    check_linked_scan_declaration(project);
     if (!project.sequential_fit.template_file.empty()) {
         check_scan_template_file(project, project.sequential_fit.template_file);
     }
@@ -5524,7 +5567,7 @@ Project load_project(const std::string& path, ProjectLoadMode mode, const Warnin
         return load_project_folder(folder.string(), on_warning,policy);
     }
     if (is_project_archive(path)) {
-        const std::string folder = unpack_project_archive(read_file(path), fresh_archive_directory("open"));
+        const std::string folder = unpack_project_file(path, fresh_archive_directory("open"));
         Project project = load_project_folder(folder, on_warning,policy);
         // The unpacked folder is temporary: the project has no directory of its own until it is saved somewhere, and
         // reads its scan data from the unpacked folder meanwhile.

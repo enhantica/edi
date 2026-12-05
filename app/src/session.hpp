@@ -35,6 +35,8 @@
 #if EDI_APP_ASSISTANT
 #include "assistant_view_model.hpp"
 #else
+class QNetworkAccessManager;
+
 namespace edi_app {
 class AssistantViewModel;
 struct SessionResetInputs;  // never made in a build without the assistant
@@ -540,6 +542,8 @@ class Session : public QObject {
     OnlineSourcesModel* online_sources_ = nullptr;
     OnlineSearch* online_search_ = nullptr;
     CollectionExamples* collection_examples_ = nullptr;
+    // The network a project's web-address links are downloaded through (ADR-0130), made on first use.
+    QNetworkAccessManager* link_network_ = nullptr;
     bool opening_example_ = false;
     qint64 example_download_received_ = 0;
     qint64 example_download_total_ = -1;

@@ -1,0 +1,78 @@
+# Copy or link online data
+
+Measured data loaded from the web, from a data collection or from a web address, can be **copied** into the project
+or **linked**. A copied file is part of the project: the project opens anywhere, with no network. A linked file stays
+where it came from: the project saves only where it is, its size and its SHA-256 checksum, so it stays small, and edi
+downloads the file again when it needs it, checking it against the checksum
+([ADR-0130](../../dev/adrs/0130-copy-or-link-online-data.md)).
+
+## Load from a web address
+
+On the Experiment page open **Load**, choose **From web…** and pick the **Web address** source. Paste an address and
+the results list what it holds:
+
+- a file, for example `https://example.org/data/pattern.xye`;
+- a file on GitHub, `https://github.com/<owner>/<repo>/blob/<branch>/<path>`: it is read from
+  `raw.githubusercontent.com`, and the branch is resolved to its commit, so the saved address keeps naming the same
+  file when the branch moves on;
+- a folder on GitHub, `https://github.com/<owner>/<repo>/tree/<branch>/<path>`: the files of that folder;
+- a folder that serves an edi `index.json`: read as a collection, each entry a row.
+
+Press **Load** on a row. A folder of measured data adds one row for all its files, which loads them as a scan through
+**Load N datasets as**.
+
+## Copy data into the project
+
+The popup that opens for measured data from the web ends with **Copy data into the project**. It is ticked for data up
+to 50 MiB and not ticked above. Untick it to link the data: the experiment shows it as usual in this session, and the
+saved project keeps only the link, written in the experiment's `_data_source` category:
+
+```text
+_data_source.file_name pattern.xye
+_data_source.url https://raw.githubusercontent.com/<owner>/<repo>/<commit>/<path>/pattern.xye
+_data_source.digest <sha256>
+_data_source.bytes 45384
+```
+
+A collection entry is saved by its id instead of an address (`_data_source.collection_id`).
+
+## Open a project with linked data
+
+When the data is in the data cache, the project opens as if the data were in it, with no network. Otherwise the
+Experiment page says the data is not downloaded yet: press **Download**, or start a fit, which downloads it first. A
+file whose checksum differs from the saved one is refused.
+
+The command line and Python read linked data the same way, from the same cache:
+
+```bash
+python -m edi fit docs/user/cli/pd-neut-cwl_lbco-hrpt_web/project --dry
+```
+
+```python
+import easydiffraction as edi
+
+project = edi.Project.load('docs/user/cli/pd-neut-cwl_lbco-hrpt_web/project')
+project.analysis.fit()  # downloads the pattern once, then fits
+```
+
+## Scans linked from a collection
+
+A collection can publish a scan as one entry of its files, in name order. A project that links such an entry saves the
+entry's id, the number of files and one checksum of the whole file list (`_data_source.file_count`); its
+`_sequential_fit` declaration names the files as for a scan in a folder. Before the first fit edi downloads the files
+into the cache, checks each one and the list, and fits from there. The example
+[Co₂SiO₄ on D20, cooling scan linked from the data collection](../cli/pd-neut-cwl_cosio-d20_scan-linked/index.md)
+links the 213 D20 patterns that way; its [Python tutorial](../tutorials/pd-neut-cwl_cosio-d20_scan-linked.ipynb) walks
+through it.
+
+The app links such an entry when it loads it. Search the collection, load the entry's row, and in **Load N datasets
+as** choose **Sequential fit: one experiment for all datasets** and clear **Copy data into the project**. The files go
+into the data cache, and the template experiment saves the link. A single file of such an entry cannot be linked on
+its own, and files from several entries or web addresses are always copied for a scan.
+
+## The data cache
+
+Linked files are kept in one data cache for the app, the command line and Python, one folder per checksum. In the app,
+**Preferences** shows its size under **Data cache**, and **Clear data cache** empties it; linked data is then
+downloaded again when needed. The environment variable `EDI_CACHE_DIR` moves the cache to another folder, and
+`EDI_COLLECTION` makes the command line and Python read another copy of the collection, for example a local folder.

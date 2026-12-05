@@ -1,0 +1,111 @@
+// SPDX-License-Identifier: BSD-3-Clause
+#pragma once
+#include <cstddef>
+#include <functional>
+#include <future>
+#include <memory>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+/// NeXus and HDF5 measured data (ADR-0130): the generic NeXus reading of one powder pattern or a
+/// series of them, on the one thread that makes every libhdf5 call. A build without HDF5 reads
+/// none and says so.
+namespace edi::nexus {
+
+/// Whether this build reads HDF5 files.
+bool available();
+
+/// Whether `path` names an HDF5 file by its extension: `.nxs`, `.nx5`, `.h5`, `.hdf5` or `.hdf`,
+/// any case.
+bool has_hdf5_extension(std::string_view path);
+
+/// The one thread that makes every libhdf5 call. `run` queues a job there and waits for its result
+/// or exception; called on that thread, it runs the job at once.
+class Worker {
+   public:
+    static Worker& instance();
+    template <class Job>
+    auto run(Job job) -> decltype(job()) {
+        if (on_worker()) return job();
+        auto task = std::make_shared<std::packaged_task<decltype(job())()>>(std::move(job));
+        auto result = task->get_future();
+        post([task] { (*task)(); });
+        return result.get();
+    }
+    /// Whether the calling thread is the worker.
+    static bool on_worker();
+
+   private:
+    Worker() = default;
+    void post(std::function<void()> job);
+};
+
+/// The quantity a pattern's x axis holds, from its `units` attribute: `deg`/`degree(s)` 2θ in
+/// degrees, `us`/`microsecond(s)` time of flight in µs, `Angstrom`/`A` d-spacing in Å,
+/// `1/Angstrom` Q in Å⁻¹.
+enum class Axis { TwoTheta, TimeOfFlight, DSpacing, Q };
+Axis axis_of_units(const std::string& units);
+
+/// Where a pattern lies in its file: the signal dataset, the axis and errors datasets beside it,
+/// and the signal's shape. A 1-D signal is one pattern; a 2-D signal is a series, one pattern per
+/// row (the first dimension is the point).
+struct Layout {
+    std::string signal;  // absolute path of the signal dataset
+    std::string axis;    // absolute path of the x axis dataset
+    std::string errors;  // absolute path of the errors dataset, empty when there is none
+    std::string units;   // the axis' `units` attribute
+    Axis kind = Axis::TwoTheta;
+    std::vector<std::size_t> shape;
+    bool edges = false;  // the axis holds bin edges: one value more than the signal's row
+    std::size_t points() const { return shape.size() == 2 ? shape[0] : 1; }
+};
+
+/// The rows of one pattern as the file gives them, x ascending or not; `sigma` empty when the file
+/// has no errors.
+struct Rows {
+    std::vector<double> x;
+    std::vector<double> y;
+    std::vector<double> sigma;
+};
+
+/// Find the pattern of a NeXus file: its `NXentry` (the root's `default`, else the only one), its
+/// `NXdata` (the entry's `default`, else the only one), that group's `signal` and `axes`
+/// attributes, the errors (`errors` or `<signal>_errors`) and the axis' units. Bin edges become
+/// centres. Throws std::invalid_argument naming what is missing, or when this build reads no HDF5.
+Layout layout(const std::string& path);
+
+/// The pattern of a 1-D signal, or row `point` of a 2-D one (the point's key is its index,
+/// zero-padded to the width of the last index: `point_key`). Throws std::invalid_argument for a
+/// point out of range.
+Rows read_rows(const std::string& path, const Layout& layout, std::size_t point = 0);
+
+/// What a NeXus file says of its instrument, each value in edi's unit and only when the file gives it:
+/// `/<entry>/instrument/monochromator/wavelength` in Å; for a pattern in an NXdata named `data_bank<k>`,
+/// the NXdetector `/<entry>/instrument/bank<k>`'s `difc` (µs/Å), `difa` (µs/Å²), `tzero` (µs) and
+/// `polar_angle` (degrees). A value without a `units` attribute, or in a unit edi does not know, is
+/// refused naming its path: edi assumes no unit.
+struct Metadata {
+    std::optional<double> wavelength;
+    std::optional<double> difc, difa, tzero, polar_angle;
+};
+Metadata metadata(const std::string& path, const Layout& layout);
+/// The key of point `index` in a series of `count` points: the index zero-padded to the digits of
+/// `count - 1`.
+std::string point_key(std::size_t index, std::size_t count);
+/// The index a key names in a series of `count` points; throws std::invalid_argument naming a key
+/// of the wrong width, of anything but digits, or out of range.
+std::size_t point_index(const std::string& key, std::size_t count);
+
+/// Write the files `members` of the project folder `directory` ('/'-separated names relative to it) as an HDF5
+/// project at `path`: each file byte for byte as a uint8 dataset `/entry/edi_project/<name>`, gzip level 4 in chunks
+/// of at most 1 MiB. Throws std::invalid_argument naming what failed, or when this build writes no HDF5.
+void write_project_h5(const std::string& directory, const std::vector<std::string>& members, const std::string& path);
+
+/// The files an HDF5 project holds as (name, bytes), sorted by name. Throws std::invalid_argument when `path` holds no
+/// `/entry/edi_project`, a member is not a one-dimensional uint8 dataset, or this build reads no HDF5.
+std::vector<std::pair<std::string, std::string>> read_project_h5(const std::string& path);
+
+}  // namespace edi::nexus

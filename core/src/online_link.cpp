@@ -1,0 +1,558 @@
+// SPDX-License-Identifier: BSD-3-Clause
+#include "edi/online_link.hpp"
+
+#include <algorithm>
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <map>
+#include <mutex>
+#include <random>
+#include <set>
+#include <sstream>
+#include <stdexcept>
+#include <system_error>
+
+#include "edi/model.hpp"
+#include "edi/online_fetch.hpp"
+#include "edi/safe_names.hpp"
+
+namespace edi::online {
+namespace {
+namespace fs = std::filesystem;
+
+std::string lower(std::string text) {
+    for (char& c : text)
+        if (c >= 'A' && c <= 'F') c = static_cast<char>(c - 'A' + 'a');
+    return text;
+}
+
+std::mutex& root_mutex() {
+    static std::mutex mutex;
+    return mutex;
+}
+std::string& chosen_root() {
+    static std::string root;
+    return root;
+}
+
+std::string environment(const char* name) {
+    const char* value = std::getenv(name);
+    return value == nullptr ? std::string() : std::string(value);
+}
+
+// The folder QStandardPaths::CacheLocation names for organisation and application "EasyDiffraction".
+std::string platform_cache_root() {
+#if defined(_WIN32)
+    const std::string base = environment("LOCALAPPDATA");
+    if (base.empty()) return {};
+    return (fs::path(base) / "EasyDiffraction" / "EasyDiffraction" / "cache").string();
+#elif defined(__APPLE__)
+    const std::string home = environment("HOME");
+    if (home.empty()) return {};
+    return (fs::path(home) / "Library" / "Caches" / "EasyDiffraction" / "EasyDiffraction").string();
+#else
+    std::string base = environment("XDG_CACHE_HOME");
+    if (base.empty() || !fs::path(base).is_absolute()) {
+        const std::string home = environment("HOME");
+        if (home.empty()) return {};
+        base = (fs::path(home) / ".cache").string();
+    }
+    return (fs::path(base) / "EasyDiffraction" / "EasyDiffraction").string();
+#endif
+}
+
+fs::path entry_path(const std::string& digest) {
+    if (!is_digest(digest)) throw std::invalid_argument("not a SHA-256 digest: " + shown_name(digest));
+    const std::string root = cache_root();
+    if (root.empty()) throw std::invalid_argument("no cache folder: set EDI_CACHE_DIR");
+    return fs::path(root) / "data" / lower(digest);
+}
+
+fs::path member_path(const std::string& digest, const std::string& name) {
+    return entry_path(digest) / safe_relative_path(name);
+}
+
+void touch(const fs::path& folder) {
+    std::error_code ec;
+    fs::last_write_time(folder, fs::file_time_type::clock::now(), ec);
+}
+
+std::string private_suffix() {
+    thread_local std::mt19937_64 random{std::random_device{}()};
+    return std::to_string(random() % 1000000000000ULL);
+}
+
+void publish_by_rename(const fs::path& staged, const fs::path& target) {
+    std::error_code ec;
+    fs::rename(staged, target, ec);
+    if (ec) {
+        fs::remove(staged, ec);
+        throw std::invalid_argument("cannot write " + target.string());
+    }
+    touch(target.parent_path());
+}
+
+std::uint64_t folder_size(const fs::path& folder) {
+    std::uint64_t total = 0;
+    std::error_code ec;
+    for (fs::recursive_directory_iterator it(folder, ec), end; !ec && it != end; it.increment(ec)) {
+        std::error_code size_ec;
+        if (it->is_regular_file(size_ec)) {
+            const auto size = it->file_size(size_ec);
+            if (!size_ec) total += size;
+        }
+    }
+    return total;
+}
+
+bool kept(const std::string& name, const std::vector<std::string>& keep) {
+    return std::any_of(keep.begin(), keep.end(), [&](const std::string& digest) { return lower(digest) == name; });
+}
+
+std::string join_names(const std::vector<std::string>& names) {
+    std::string out;
+    for (const auto& name : names) out += (out.empty() ? "" : ", ") + name;
+    return out;
+}
+
+}  // namespace
+
+bool is_digest(std::string_view text) {
+    return text.size() == 64 && std::all_of(text.begin(), text.end(), [](char c) {
+               return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+           });
+}
+
+std::string link_problem(const DataLink& link) {
+    if (!link.url.empty() && !link.collection_id.empty())
+        return "names both a URL (_data_source.url) and a collection entry (_data_source.collection_id); keep one";
+    if (!link.digest.empty() && !is_digest(link.digest))
+        return "_data_source.digest is not a SHA-256 of 64 hex digits";
+    if (!link.blocks_digest.empty() && !is_digest(link.blocks_digest))
+        return "_data_source.blocks_digest is not a SHA-256 of 64 hex digits";
+    if (link.empty() && (!link.blocks_digest.empty() || link.file_count >= 0))
+        return "_data_source.blocks_digest and file_count describe a URL or collection link, and none is named";
+    if (!link.empty() && link.digest.empty())
+        return "a URL or collection link needs its _data_source.digest";
+    if (link.bytes < -1) return "_data_source.bytes is negative";
+    if (link.file_count != -1 && link.file_count < 1) return "_data_source.file_count is below 1";
+    if (link.several() && !link.blocks_digest.empty())
+        return "_data_source.blocks_digest belongs to one file, not to a source of several files";
+    return {};
+}
+
+DataLink data_link(const ExperimentBase& experiment) {
+    DataLink link;
+    link.url = experiment.data_url;
+    link.collection_id = experiment.collection_id;
+    link.digest = experiment.data_digest;
+    link.bytes = experiment.data_bytes ? static_cast<long long>(*experiment.data_bytes) : -1;
+    link.blocks_digest = experiment.data_blocks_digest;
+    link.member = experiment.data_member;
+    link.file_count = experiment.data_file_count ? static_cast<long long>(*experiment.data_file_count) : -1;
+    return link;
+}
+
+void clear_data_link(ExperimentBase& experiment) {
+    experiment.data_path.clear();
+    experiment.collection_id.clear();
+    experiment.data_digest.clear();
+    experiment.data_url.clear();
+    experiment.data_bytes.reset();
+    experiment.data_blocks_digest.clear();
+    experiment.data_member.clear();
+    experiment.data_file_count.reset();
+}
+
+void sort_file_list(std::vector<ListedFile>& files) {
+    std::sort(files.begin(), files.end(),
+              [](const ListedFile& a, const ListedFile& b) { return a.name < b.name; });
+    for (std::size_t i = 0; i < files.size(); ++i) {
+        safe_relative_path(files[i].name);
+        if (i > 0 && files[i].name == files[i - 1].name)
+            throw std::invalid_argument("the source lists " + shown_name(files[i].name) + " twice");
+    }
+}
+
+void check_file_list(const std::vector<ListedFile>& files) {
+    if (files.empty()) throw std::invalid_argument("the source lists no files");
+    for (std::size_t i = 0; i < files.size(); ++i) {
+        const ListedFile& file = files[i];
+        safe_relative_path(file.name);
+        if (!is_digest(file.sha256))
+            throw std::invalid_argument(shown_name(file.name) + " has no SHA-256 of 64 hex digits");
+        // std::string compares bytewise as unsigned char, the order crysta's folder scan sorts names in.
+        if (i > 0 && !(files[i - 1].name < file.name))
+            throw std::invalid_argument("the source lists " + shown_name(file.name) +
+                                        (files[i - 1].name == file.name ? " twice" : " out of name order, after " +
+                                                                                      shown_name(files[i - 1].name)));
+    }
+}
+
+std::string file_list_text(const std::vector<ListedFile>& files) {
+    check_file_list(files);
+    std::string text;
+    for (const auto& file : files) text += file.name + '\t' + lower(file.sha256) + '\n';
+    return text;
+}
+
+std::string file_list_digest(const std::vector<ListedFile>& files) { return sha256_hex(file_list_text(files)); }
+
+std::vector<ListedFile> entry_members(const Entry& entry) {
+    std::vector<ListedFile> members;
+    std::string folder;
+    for (std::size_t i = 0; i < entry.files.size(); ++i) {
+        const File& file = entry.files[i];
+        const auto slash = file.path.rfind('/');
+        const std::string parent = slash == std::string::npos ? std::string() : file.path.substr(0, slash);
+        if (i > 0 && parent != folder) throw std::invalid_argument("its files lie in more than one folder");
+        folder = parent;
+        members.push_back({file.path.substr(slash == std::string::npos ? 0 : slash + 1), file.sha256, file.bytes});
+    }
+    check_file_list(members);
+    return members;
+}
+
+std::string file_sha256(const std::string& path) {
+    std::ifstream in(fs::path(path), std::ios::binary);
+    if (!in) throw std::invalid_argument("cannot read " + path);
+    Sha256Stream hash;
+    std::string buffer(1 << 20, '\0');
+    while (in) {
+        in.read(buffer.data(), static_cast<std::streamsize>(buffer.size()));
+        const auto got = in.gcount();
+        if (got > 0) hash.update(std::string_view(buffer.data(), static_cast<std::size_t>(got)));
+    }
+    if (in.bad()) throw std::invalid_argument("cannot read " + path);
+    return hash.hex();
+}
+
+std::string block_table_text(const BlockTable& table) {
+    std::string text = "edi-blocks/1\n" + std::to_string(table.bytes) + ' ' + lower(table.digest) + ' ' +
+                       std::to_string(table.block) + '\n';
+    for (const auto& digest : table.blocks) text += lower(digest) + '\n';
+    return text;
+}
+
+BlockTable parse_block_table(const std::string& text) {
+    std::istringstream in(text);
+    std::string line;
+    if (!std::getline(in, line) || line != "edi-blocks/1")
+        throw std::invalid_argument("the block table does not start with edi-blocks/1");
+    if (!std::getline(in, line)) throw std::invalid_argument("the block table has no header line");
+    BlockTable table;
+    {
+        std::istringstream header(line);
+        std::string bytes, digest, block, extra;
+        header >> bytes >> digest >> block;
+        const bool numbers = !bytes.empty() && !block.empty() &&
+                             std::all_of(bytes.begin(), bytes.end(), [](char c) { return c >= '0' && c <= '9'; }) &&
+                             std::all_of(block.begin(), block.end(), [](char c) { return c >= '0' && c <= '9'; }) &&
+                             bytes.size() <= 19 && block.size() <= 19;
+        if (!numbers || !is_digest(digest) || (header >> extra) ||
+            line != bytes + ' ' + digest + ' ' + block)
+            throw std::invalid_argument("the block table's header is not '<bytes> <sha256> <block size>'");
+        table.bytes = std::stoull(bytes);
+        table.digest = lower(digest);
+        table.block = std::stoull(block);
+    }
+    if (table.block != block_size) throw std::invalid_argument("the block table's block size is not 4194304");
+    while (std::getline(in, line)) {
+        if (!is_digest(line)) throw std::invalid_argument("the block table has a line that is not a SHA-256");
+        table.blocks.push_back(lower(line));
+    }
+    if (!text.empty() && text.back() != '\n') throw std::invalid_argument("the block table does not end a line");
+    const std::uint64_t expected = (table.bytes + table.block - 1) / table.block;
+    if (table.blocks.size() != expected)
+        throw std::invalid_argument("the block table lists " + std::to_string(table.blocks.size()) + " blocks, not " +
+                                    std::to_string(expected));
+    return table;
+}
+
+BlockTable block_table_of(std::string_view bytes) {
+    BlockTable table;
+    table.bytes = bytes.size();
+    table.digest = sha256_hex(bytes);
+    for (std::size_t offset = 0; offset < bytes.size(); offset += static_cast<std::size_t>(block_size))
+        table.blocks.push_back(sha256_hex(bytes.substr(offset, static_cast<std::size_t>(block_size))));
+    return table;
+}
+
+std::string block_table_problem(const std::string& text, const DataLink& link) {
+    if (link.blocks_digest.empty()) return "the link carries no block-table digest, so it is read whole";
+    if (sha256_hex(text) != lower(link.blocks_digest)) return "the block table does not match the link's digest";
+    BlockTable table;
+    try {
+        table = parse_block_table(text);
+    } catch (const std::invalid_argument& error) {
+        return error.what();
+    }
+    if (table.digest != lower(link.digest) || static_cast<long long>(table.bytes) != link.bytes)
+        return "the block table describes other bytes than the link";
+    return {};
+}
+
+std::vector<BlockRange> blocks_for(std::uint64_t size, std::uint64_t offset, std::uint64_t length) {
+    std::vector<BlockRange> out;
+    if (length == 0 || offset >= size) return out;
+    const std::uint64_t end = std::min(size, offset + length);
+    for (std::uint64_t index = offset / block_size; index * block_size < end; ++index) {
+        const std::uint64_t first = index * block_size;
+        out.push_back({index, first, std::min(size, first + block_size) - 1});
+    }
+    return out;
+}
+
+bool serves_range(int status, const std::string& content_range, const BlockRange& asked, std::uint64_t size) {
+    if (status != 206) return false;
+    const std::string expected = "bytes " + std::to_string(asked.first) + '-' + std::to_string(asked.last) + '/';
+    if (content_range.rfind(expected, 0) != 0) return false;
+    const std::string total = content_range.substr(expected.size());
+    return total == "*" || total == std::to_string(size);
+}
+
+std::string cache_root() {
+    {
+        std::lock_guard lock(root_mutex());
+        if (!chosen_root().empty()) return chosen_root();
+    }
+    std::string variable = environment("EDI_CACHE_DIR");
+    if (!variable.empty()) return variable;
+    return platform_cache_root();
+}
+
+void set_cache_root(const std::string& folder) {
+    std::lock_guard lock(root_mutex());
+    chosen_root() = folder;
+}
+
+std::string cache_entry(const std::string& digest) { return entry_path(digest).string(); }
+
+std::optional<std::string> cached_file(const std::string& digest, const std::string& name, const std::string& sha256) {
+    const fs::path path = member_path(digest, name);
+    std::error_code ec;
+    if (!fs::is_regular_file(fs::symlink_status(path, ec))) return std::nullopt;
+    std::string found;
+    try {
+        found = file_sha256(path.string());
+    } catch (const std::invalid_argument&) {
+        return std::nullopt;
+    }
+    if (found != lower(sha256)) {
+        fs::remove(path, ec);
+        return std::nullopt;
+    }
+    touch(path.parent_path());
+    return path.string();
+}
+
+std::string staging_file(const std::string& digest, const std::string& name) {
+    const fs::path target = member_path(digest, name);
+    std::error_code ec;
+    fs::create_directories(target.parent_path(), ec);
+    if (ec) throw std::invalid_argument("cannot create " + target.parent_path().string());
+    return (target.parent_path() / ("." + target.filename().string() + "." + private_suffix() + ".partial")).string();
+}
+
+std::string publish_staged(const std::string& digest, const std::string& name, const std::string& sha256,
+                           const std::string& staged) {
+    const fs::path target = member_path(digest, name);
+    std::string found;
+    try {
+        found = file_sha256(staged);
+    } catch (const std::invalid_argument&) {
+        found.clear();
+    }
+    if (found != lower(sha256)) {
+        std::error_code ec;
+        fs::remove(staged, ec);
+        throw std::invalid_argument(shown_name(name) + " does not match the digest the link records");
+    }
+    publish_by_rename(staged, target);
+    return target.string();
+}
+
+std::string publish_file(const std::string& digest, const std::string& name, const std::string& sha256,
+                         std::string_view bytes) {
+    if (sha256_hex(bytes) != lower(sha256))
+        throw std::invalid_argument(shown_name(name) + " does not match the digest the link records");
+    const std::string staged = staging_file(digest, name);
+    {
+        std::ofstream out(fs::path(staged), std::ios::binary | std::ios::trunc);
+        out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+        if (!out) {
+            out.close();
+            std::error_code ec;
+            fs::remove(staged, ec);
+            throw std::invalid_argument("cannot write " + staged);
+        }
+    }
+    return publish_staged(digest, name, sha256, staged);
+}
+
+std::optional<std::string> adopt_legacy(const std::string& sha256, const std::string& name) {
+    const std::string root = cache_root();
+    if (root.empty() || !is_digest(sha256)) return std::nullopt;
+    const fs::path legacy = fs::path(root) / "collection" / (lower(sha256) + "-" + safe_relative_path(name).string());
+    std::error_code ec;
+    if (!fs::is_regular_file(fs::symlink_status(legacy, ec))) return std::nullopt;
+    std::string found;
+    try {
+        found = file_sha256(legacy.string());
+    } catch (const std::invalid_argument&) {
+    }
+    if (found != lower(sha256)) {
+        fs::remove(legacy, ec);
+        return std::nullopt;
+    }
+    const fs::path target = member_path(sha256, name);
+    fs::create_directories(target.parent_path(), ec);
+    fs::rename(legacy, target, ec);
+    if (ec) return std::nullopt;
+    touch(target.parent_path());
+    return target.string();
+}
+
+std::uint64_t cache_size() {
+    const std::string root = cache_root();
+    if (root.empty()) return 0;
+    return folder_size(fs::path(root) / "data");
+}
+
+std::uint64_t evict(std::uint64_t limit, const std::vector<std::string>& keep) {
+    const std::string root = cache_root();
+    if (root.empty()) return 0;
+    struct Entry {
+        fs::path path;
+        fs::file_time_type used;
+        std::uint64_t size;
+    };
+    std::vector<Entry> entries;
+    std::uint64_t total = 0;
+    std::error_code ec;
+    for (fs::directory_iterator it(fs::path(root) / "data", ec), end; !ec && it != end; it.increment(ec)) {
+        std::error_code entry_ec;
+        if (!it->is_directory(entry_ec)) continue;
+        const std::uint64_t size = folder_size(it->path());
+        total += size;
+        if (kept(it->path().filename().string(), keep)) continue;
+        entries.push_back({it->path(), fs::last_write_time(it->path(), entry_ec), size});
+    }
+    std::sort(entries.begin(), entries.end(), [](const Entry& a, const Entry& b) { return a.used < b.used; });
+    std::uint64_t freed = 0;
+    for (const auto& entry : entries) {
+        if (total - freed <= limit) break;
+        std::error_code remove_ec;
+        fs::remove_all(entry.path, remove_ec);
+        if (!remove_ec) freed += entry.size;
+    }
+    return freed;
+}
+
+void clear_cache(const std::vector<std::string>& keep) {
+    const std::string root = cache_root();
+    if (root.empty()) return;
+    std::error_code ec;
+    for (fs::directory_iterator it(fs::path(root) / "data", ec), end; !ec && it != end; it.increment(ec)) {
+        if (kept(it->path().filename().string(), keep)) continue;
+        std::error_code remove_ec;
+        fs::remove_all(it->path(), remove_ec);
+    }
+    fs::remove_all(fs::path(root) / "collection", ec);
+}
+
+std::optional<std::string> cached_files(const DataLink& link) {
+    if (!link.several() || !is_digest(link.digest)) return std::nullopt;
+    const fs::path folder = entry_path(link.digest);
+    std::error_code ec;
+    if (!fs::is_directory(fs::symlink_status(folder, ec))) return std::nullopt;
+    std::vector<ListedFile> files;
+    for (fs::directory_iterator it(folder, ec), end; !ec && it != end; it.increment(ec)) {
+        if (!fs::is_regular_file(it->symlink_status(ec))) return std::nullopt;
+        try {
+            files.push_back({it->path().filename().string(), file_sha256(it->path().string())});
+        } catch (const std::invalid_argument&) {
+            return std::nullopt;
+        }
+    }
+    if (ec || static_cast<long long>(files.size()) != link.file_count) return std::nullopt;
+    try {
+        sort_file_list(files);
+        if (file_list_digest(files) != lower(link.digest)) return std::nullopt;
+    } catch (const std::invalid_argument&) {
+        return std::nullopt;
+    }
+    touch(folder);
+    return folder.string();
+}
+
+std::string prepare_files(const DataLink& link, std::vector<ListedFile> members, const MemberFetch& fetch) {
+    if (const std::string problem = link_problem(link); !problem.empty()) throw std::invalid_argument(problem);
+    if (!link.several()) throw std::invalid_argument("the link names one file, not a source of several files");
+    sort_file_list(members);
+    if (static_cast<long long>(members.size()) != link.file_count)
+        throw std::invalid_argument("the source now lists " + std::to_string(members.size()) + " files, not the " +
+                                    std::to_string(link.file_count) + " the link records");
+    const fs::path folder = entry_path(link.digest);
+    std::error_code ec;
+    fs::create_directories(folder, ec);
+    if (ec) throw std::invalid_argument("cannot create " + folder.string());
+
+    std::set<std::string> names;
+    for (const auto& member : members) names.insert(member.name);
+    // Anything in the entry that is not a member goes before the driver lists the folder.
+    for (fs::directory_iterator it(folder, ec), end; !ec && it != end; it.increment(ec)) {
+        const std::string name = it->path().filename().string();
+        if (names.count(name) == 0 || !it->is_regular_file()) {
+            std::error_code remove_ec;
+            fs::remove_all(it->path(), remove_ec);
+        }
+    }
+
+    // A member without a digest of its own is checked only through the file-list digest, so one already in the entry
+    // is trusted for a first pass and read again when the list does not match.
+    std::vector<bool> listed;
+    listed.reserve(members.size());
+    for (const auto& member : members) listed.push_back(!member.sha256.empty());
+    for (int pass = 0; pass < 2; ++pass) {
+        std::vector<std::string> unreachable;
+        bool trusted = false;
+        for (std::size_t i = 0; i < members.size(); ++i) {
+            ListedFile& member = members[i];
+            const fs::path path = folder / member.name;
+            const bool own_digest = listed[i];
+            if (own_digest) {
+                if (cached_file(link.digest, member.name, member.sha256)) continue;
+            } else if (pass == 0 && fs::is_regular_file(fs::symlink_status(path, ec))) {
+                member.sha256 = file_sha256(path.string());
+                trusted = true;
+                continue;
+            }
+            const MemberReply reply = fetch(member);
+            if (!reply.ok) {
+                if (reply.outage) {
+                    unreachable.push_back(shown_name(member.name));
+                    continue;
+                }
+                throw std::invalid_argument(shown_name(member.name) + ": " + reply.error);
+            }
+            const std::string found = sha256_hex(reply.bytes);
+            if (own_digest && found != lower(member.sha256))
+                throw std::invalid_argument(shown_name(member.name) + " does not match the digest its source records");
+            member.sha256 = found;
+            publish_file(link.digest, member.name, found, reply.bytes);
+        }
+        if (!unreachable.empty()) throw Unreachable("cannot reach " + join_names(unreachable));
+        if (file_list_digest(members) == lower(link.digest)) break;
+        if (pass == 0 && trusted) continue;
+        fs::remove_all(folder, ec);
+        throw std::invalid_argument("the source's files have changed since the project linked them");
+    }
+    touch(folder);
+    return fs::absolute(folder).string();
+}
+
+}  // namespace edi::online

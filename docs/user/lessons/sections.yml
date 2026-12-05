@@ -28,6 +28,7 @@ sections:
   - '3.9'
   - '3.10'
   - '3.11'
+  - '3.12'
 - id: 4
   title: Single-crystal diffraction
   lessons:
@@ -53,6 +54,7 @@ sections:
   - '6.5'
   - '6.6'
   - '6.7'
+  - '6.8'
 - id: 7
   title: AI assistant
   lessons:

@@ -177,6 +177,7 @@ qt_add_qml_module(edi_app_module
         src/range_animation.hpp src/range_animation.cpp
         src/scan_lines.hpp src/scan_lines.cpp
         src/rendering_info.hpp src/rendering_info.cpp
+        src/data_cache.hpp src/data_cache.cpp
         src/correlation_view_model.hpp src/correlation_view_model.cpp
         src/scan_session.hpp src/scan_session.cpp
         src/experiment_view_model.hpp src/experiment_view_model.cpp
@@ -191,6 +192,7 @@ qt_add_qml_module(edi_app_module
         src/load_attempt.hpp src/load_attempt.cpp
         src/online_sources.hpp src/online_sources.cpp
         src/collection_origin.hpp
+        src/scan_files.hpp
         src/online_search.hpp src/online_search.cpp
         src/online_values.hpp
         src/online_fetch.hpp src/online_fetch.cpp
