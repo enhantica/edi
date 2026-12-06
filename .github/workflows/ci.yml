@@ -1061,7 +1061,7 @@ jobs:
       # The CI evidence accepts this job's skipped static checks only after this step succeeded.
       - name: App inputs unchanged, so the static checks do not run
         if: steps.inputs.outputs.run == 'false'
-        run: echo "No app input changed since ${{ github.event.pull_request.base.sha }}; main's last run checked this code."
+        run: echo "The core-only plan omits app and static checks."
       - name: Fetch the build job's list and the static parts' reports
         if: ${{ steps.inputs.outputs.run == 'true' && env.STATIC_PARTS != '0' }}
         uses: actions/download-artifact@v4
@@ -1115,27 +1115,27 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: python3 tools/ci/run_report.py --platform "$APP_PLATFORM" --ran 'Fast replay of the documentation walkthroughs'
       - name: qmllint over edi's QML (zero warnings)
-        if: ${{ !cancelled() && env.APP_PLATFORM != 'Windows' }}
+        if: ${{ !cancelled() && env.APP_PLATFORM != 'Windows' && steps.inputs.outputs.run == 'true' }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: python3 tools/ci/run_report.py --platform "$APP_PLATFORM" --ran 'The app producer passed QML lint' --app
       - name: qmlformat changes nothing
-        if: ${{ !cancelled() && env.APP_PLATFORM != 'Windows' }}
+        if: ${{ !cancelled() && env.APP_PLATFORM != 'Windows' && steps.inputs.outputs.run == 'true' }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: python3 tools/ci/run_report.py --platform "$APP_PLATFORM" --ran 'qmlformat changes nothing' --app
       - name: Check that the bundled fonts cover the app's authored text
-        if: ${{ !cancelled() && env.APP_PLATFORM != 'Windows' }}
+        if: ${{ !cancelled() && env.APP_PLATFORM != 'Windows' && steps.inputs.outputs.run == 'true' }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: python3 tools/ci/run_report.py --platform "$APP_PLATFORM" --ran 'Check that the bundled fonts cover the app'"'"'s authored text' --app
       - name: Native wiring vectors on this run's test runner
-        if: ${{ !cancelled() && env.APP_PLATFORM != 'Windows' }}
+        if: ${{ !cancelled() && env.APP_PLATFORM != 'Windows' && steps.inputs.outputs.run == 'true' }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: python3 tools/ci/run_report.py --platform "$APP_PLATFORM" --ran 'Native wiring vectors on this run'"'"'s test runner' --app
       - name: App cases on Windows
-        if: ${{ !cancelled() && env.APP_PLATFORM == 'Windows' }}
+        if: ${{ !cancelled() && env.APP_PLATFORM == 'Windows' && steps.inputs.outputs.run == 'true' }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: python3 tools/ci/run_report.py --platform "$APP_PLATFORM" --ran 'App cases on Windows'
@@ -1154,7 +1154,8 @@ jobs:
         if: ${{ !cancelled() }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: python3 tools/ci/run_report.py --platform "$APP_PLATFORM"
+          MODE: ${{ needs.changes.outputs.mode }}
+        run: python3 tools/ci/run_report.py --platform "$APP_PLATFORM" --mode "$MODE"
 
   build-macos:
     timeout-minutes: 165
@@ -2470,8 +2471,8 @@ jobs:
   report-webassembly:
     timeout-minutes: 2
     name: report · WebAssembly
-    needs: [build-webassembly, test-webassembly, static-webassembly]
-    if: ${{ !cancelled() && needs.build-webassembly.result != 'skipped' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
+    needs: [changes, build-webassembly, test-webassembly, static-webassembly]
+    if: *wasm-qualified
     runs-on: *linux
     steps:
       - uses: actions/checkout@v5
