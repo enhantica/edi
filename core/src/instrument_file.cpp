@@ -395,11 +395,59 @@ std::vector<std::string> missing_terms(BraggPdExperiment& source, const ParsedBl
     return missing;
 }
 
+// The text with its save frames blanked out (line ends kept, so every line number stands). A save frame's items are
+// scoped to the frame (CIF 2.0 §3.4), so they are no declaration of the block's bank, and no reader of the bank, its
+// format or its calibration loop sees them. A frame is still read for its own framing: it opens inside a data block,
+// closes with `save_`, nests only in CIF2, and declares each name once and each frame code once in its container.
+std::string without_save_frames(const std::string& text, const std::string& where) {
+    const auto canonical = [](const std::string& tag) { return lower(crysta::current_edi_name(tag, true)); };
+    const auto fail = [&](std::size_t offset, const std::string& what) {
+        const auto line = 1 + std::count(text.begin(), text.begin() + static_cast<std::ptrdiff_t>(offset), '\n');
+        throw IoError(where + ":" + std::to_string(line) + ": " + what);
+    };
+    const bool cif2 = cif_lexer::cif2_heading_end(text) != std::string::npos;
+    struct Frame {
+        std::size_t begin;
+        std::set<std::string> names, codes;
+    };
+    std::vector<Frame> open;
+    std::set<std::string> block_codes;
+    bool in_block = false;
+    std::string out = text;
+    for (const CifToken& token : cif_tokens(text, where)) {
+        if (token.quoted) continue;
+        const std::string word = lower(token.text);
+        if (word.starts_with("data_")) {
+            if (!open.empty()) fail(open.back().begin, "a save frame does not close before the next data block");
+            block_codes.clear();
+            in_block = true;
+        } else if (word == "save_") {
+            if (open.empty()) fail(token.offset, "save_ closes no save frame");
+            if (open.size() == 1) {
+                for (std::size_t at = open.back().begin; at < token.end; ++at) {
+                    if (out[at] != '\n' && out[at] != '\r') out[at] = ' ';
+                }
+            }
+            open.pop_back();
+        } else if (word.starts_with("save_")) {
+            if (!in_block) fail(token.offset, "a save frame outside a data block");
+            if (!open.empty() && !cif2) fail(token.offset, "a save frame inside another (CIF 1.1 does not nest them)");
+            auto& codes = open.empty() ? block_codes : open.back().codes;
+            if (!codes.insert(word.substr(5)).second) fail(token.offset, "the save frame " + token.text + " is given twice");
+            open.push_back({token.offset, {}, {}});
+        } else if (!open.empty() && word.starts_with('_') && !open.back().names.insert(canonical(word)).second) {
+            fail(token.offset, token.text + " is given twice in its save frame");
+        }
+    }
+    if (!open.empty()) fail(open.back().begin, "a save frame does not close");
+    return out;
+}
+
 // A CIF with an instrument block: each data block describing an instrument a bank, read as an experiment of which
 // only the instrument part is taken. A block that does not state the whole resolution, or does not read as one, is
 // refused when chosen; one that does not parse refuses the file only when it is the file's only bank.
 InstrumentFile read_cif(const std::string& path) {
-    const std::string text = read_text(path);
+    const std::string text = without_save_frames(read_text(path), path);
     // One lexer frames the file (refusing what it refuses), and each block is told MAUD's or edi's by its own tags: a
     // MAUD block never hides a native one beside it.
     const auto blocks = blocks_of(text, path);
