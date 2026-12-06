@@ -10,9 +10,9 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-06T16:19:37Z
+# measured_utc = 2026-12-06T16:35:00Z
 #
-# Recorded from: measured test run (12 node(s) measured once, 197022 banked, 0 stale row(s) dropped)
+# Recorded from: measured test run (1 node(s) measured once, 197033 banked, 0 stale row(s) dropped)
 # Collected tests: 276100; with a reported duration: 94848
 # Module-scoped fixture costs recorded: 243
 #
@@ -189123,7 +189123,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_issue_forms.py::test_iss
 0.000	tests/integration/py/test_known_red_cadence.py::test_entries_without_platforms_refuse_before_test_selection
 0.000	tests/integration/py/test_known_red_cadence.py::test_expired_entries_refuse_before_test_selection[2026-12-05]
 0.000	tests/integration/py/test_known_red_cadence.py::test_expired_entries_refuse_before_test_selection[2026-12-06]
-0.130	tests/integration/py/test_known_red_cadence.py::test_fast_gate_requires_a_real_selected_result
+0.120	tests/integration/py/test_known_red_cadence.py::test_fast_gate_requires_a_real_selected_result
 0.010	tests/integration/py/test_known_red_cadence.py::test_installers_only_qualify_the_trusted_release_pull_request[dev-topic-False-False]
 0.010	tests/integration/py/test_known_red_cadence.py::test_installers_only_qualify_the_trusted_release_pull_request[main-dev-False-True]
 0.010	tests/integration/py/test_known_red_cadence.py::test_installers_only_qualify_the_trusted_release_pull_request[main-dev-True-False]
