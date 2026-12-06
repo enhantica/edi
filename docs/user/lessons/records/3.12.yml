@@ -361,7 +361,13 @@ steps:
 
     shape.shape = ''ellipsoid''
 
-    # A new shape starts from 50, 80 and 120 nm along a, b and c
+    # A new shape with no size to take over starts too large to broaden; start it at 50, 80 and 120 nm along a, b and c
+
+    shape.length_1 = 50
+
+    shape.length_2 = 80
+
+    shape.length_3 = 120
 
     shape.length_1.free = True
 
@@ -395,11 +401,30 @@ steps:
     check: field:microstructure.broad_lorentz_size=0
     tab: basic
   - title: Choose a crystallite shape
-    text: 'Choose **Crystallite shape** in **Size model**. the **Form** column shows **Ellipsoid**, with its three lengths
-      along a, b and c: 50, 80 and 120 nm, so each length has its own effect.'
+    text: 'Choose **Crystallite shape** in **Size model**. The **Form** column shows **Ellipsoid**, with its three lengths
+      along a, b and c at **∞**: with no size to take over, the shape starts too large to broaden, so the pattern stays
+      as it was.'
     page: experiment
     target: microstructure.size_model
     check: pick:microstructure.size_model=Crystallite shape
+    tab: basic
+  - title: Set L₁ to 50
+    text: Enter `50` in **L₁**, the length along a in nm.
+    page: experiment
+    target: microstructure_shape.length_1
+    check: field:microstructure_shape.length_1=50
+    tab: basic
+  - title: Set L₂ to 80
+    text: Enter `80` in **L₂**, the length along b.
+    page: experiment
+    target: microstructure_shape.length_2
+    check: field:microstructure_shape.length_2=80
+    tab: basic
+  - title: Set L₃ to 120
+    text: Enter `120` in **L₃**, the length along c. Each length now has its own effect.
+    page: experiment
+    target: microstructure_shape.length_3
+    check: field:microstructure_shape.length_3=120
     tab: basic
   - title: Open the Analysis page
     text: Open the **Analysis** page.
