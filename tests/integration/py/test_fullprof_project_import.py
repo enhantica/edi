@@ -329,7 +329,7 @@ def test_fullprof_single_fcj_parameter_maps_to_two_physical_apertures(tmp_path):
     )
 
 
-def test_fullprof_tof_size_direction_offsets_the_base_width(tmp_path):
+def test_fullprof_tof_size_direction_keeps_the_instrument_width(tmp_path):
     source = REFERENCES / 'pd-neut-tof_si-sepd'
     control = (
         (source / 'fixed.pcr')
@@ -348,17 +348,16 @@ def test_fullprof_tof_size_direction_offsets_the_base_width(tmp_path):
     project = edi.Project.load(tmp_path / 'fixed.pcr')
     peak = project.experiments[0].peak
     width, size = peak.broad_gauss_sigma_2, peak.broad_gauss_size
-    assert [width.value, size.value] == pytest.approx([8.5, 1.5]), (
-        'The FullProf TOF size direction preserves the coupled base-width relation.'
+    assert [width.value, size.value] == pytest.approx([10, 1.5]), (
+        'FullProf stores Sigma-2 and sample Gaussian size as separate additive variances.'
     )
-    assert width.free != size.free, (
-        'The FullProf TOF size direction preserves the coupled base-width relation.'
+    assert not width.free and size.free, (
+        'The PCR gives a free code to the sample Gaussian size alone.'
     )
-    driver = width if width.free else size
-    driver.value += 0.25
+    size.value += 0.25
     project.calculate()
-    assert width.value + size.value == pytest.approx(10), (
-        'The FullProf TOF size direction preserves the coupled base-width relation.'
+    assert [width.value, size.value] == pytest.approx([10, 1.75]), (
+        'Changing the independent sample contribution must preserve the instrument Sigma-2.'
     )
 
 

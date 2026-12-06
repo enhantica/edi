@@ -69,13 +69,19 @@ def test_gsas_text_import_round_trips_settings_and_observations(tmp_path):
         'GSAS-II import and native reopen preserve converted profile parameters and '
         'measured observations.'
     )
-    assert experiment.peak.broad_lorentz_x.value == pytest.approx(0.05729578), (
-        'GSAS-II import and native reopen preserve converted profile parameters and '
-        'measured observations.'
+    assert [experiment.peak.broad_lorentz_x.value, experiment.peak.broad_lorentz_y.value] == [
+        0,
+        0,
+    ], 'GSAS-II X and Y keep the instrument coefficients stated by the source.'
+    # GSASIIpwd.GetSampleSigGam gives centidegrees. The size is in micrometres
+    # and microstrain is in ppm. Both terms belong to the sample.
+    size = 1.8 * 1.909 / (math.pi * 1) / 100
+    strain = 0.018 * 1000 / math.pi / 100
+    assert experiment.peak.broad_lorentz_size.value == pytest.approx(size, abs=5e-8), (
+        'Native reopen must preserve the independently converted GSAS-II sample size term.'
     )
-    assert experiment.peak.broad_lorentz_y.value == pytest.approx(0.0109377643, abs=5e-8), (
-        'GSAS-II import and native reopen preserve converted profile parameters and '
-        'measured observations.'
+    assert experiment.peak.broad_lorentz_strain.value == pytest.approx(strain, abs=5e-7), (
+        'Native reopen must preserve the independently converted GSAS-II sample strain term.'
     )
     assert experiment.peak.asym_fcj_1.value == pytest.approx(0.001), (
         'GSAS-II import and native reopen preserve converted profile parameters and '
