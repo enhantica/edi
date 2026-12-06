@@ -10,10 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-06T20:13:51Z
+# measured_utc = 2026-12-06T22:09:04Z
 #
-# Recorded from: measured test run (9 node(s) measured once, 198656 banked, 0 stale row(s) dropped)
-# Collected tests: 277814; with a reported duration: 96172
+# Recorded from: measured test run (1 node(s) measured once, 198665 banked, 0 stale row(s) dropped)
+# Collected tests: 277814; with a reported duration: 96173
 # Module-scoped fixture costs recorded: 245
 #
 # Breaches are decided PER TIER against the table
@@ -31,8 +31,8 @@
 # measurement nobody took and which passes every tier threshold.
 # inventory_python = 277814
 # inventory_cpp = 23
-# inventory_measured = 198665
-# inventory_unmeasured = 79172
+# inventory_measured = 198666
+# inventory_unmeasured = 79171
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
 # inventory_pr_python = 94706
 
@@ -615,7 +615,7 @@ UNMEASURED:not-completed-in-this-run	tests/integration/app/test_onboarding_views
 UNMEASURED:not-completed-in-this-run	tests/integration/app/test_onboarding_views.py::test_production_onboarding_control[recent_table_grows_when_sidebar_grows]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_onboarding_views.py::test_production_onboarding_control[six_links_have_icons_and_two_columns]
 UNMEASURED:not-completed-in-this-run	tests/integration/app/test_onboarding_views.py::test_production_onboarding_control[status_header_is_empty]
-UNMEASURED:not-completed-in-this-run	tests/integration/app/test_online_copy_choice.py::test_app_cold_reopen_keeps_saved_scan_template
+0.250	tests/integration/app/test_online_copy_choice.py::test_app_cold_reopen_keeps_saved_scan_template
 UNMEASURED:not-completed-in-this-run	tests/integration/app/test_online_copy_choice.py::test_app_embeds_verified_scan_members[False]
 UNMEASURED:not-completed-in-this-run	tests/integration/app/test_online_copy_choice.py::test_app_embeds_verified_scan_members[True]
 0.199	tests/integration/app/test_online_copy_choice.py::test_one_online_entry_copy_defaults[20-52428800-True]
@@ -277903,7 +277903,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 10.317	tests/integration/app/test_legend_marks.py
 # module-cost: 9.753	tests/integration/app/test_magnetic_preview.py
 # module-cost: 2.087	tests/integration/app/test_measured_data_options.py
-# module-cost: 1.461	tests/integration/app/test_online_copy_choice.py
+# module-cost: 0.959	tests/integration/app/test_online_copy_choice.py
 # module-cost: 0.982	tests/integration/app/test_online_custom_addresses.py
 # module-cost: 5.691	tests/integration/app/test_online_load.py
 # module-cost: 1.077	tests/integration/app/test_online_structure_loading.py

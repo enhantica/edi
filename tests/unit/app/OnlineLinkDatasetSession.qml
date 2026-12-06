@@ -35,11 +35,20 @@ DatasetLoadSession {
         Session.closeProject();
         verify(Session.openProject(expected.project),
                "The app opens an unavailable linked scan with a saved nondefault template");
+        openPage({page: AppState.Page.Experiment, group: "experiments"});
+        verifyDownloadPending(expected.collectionId);
         verify(Session.save(),
                "The app can save a cold linked scan without downloading its data: " + Session.lastError);
-        const project = Session.project;
-        verify(project !== null && project.scan, "The cold project remains a declared scan");
-        verify(project.pendingCollectionData !== "", "The missing online data is available through Download");
+        verifyDownloadPending(expected.collectionId);
+    }
+
+    function verifyDownloadPending(collectionId) {
+        const status = pageControl("experiments.collectionDataPending");
+        const labels = Render.descendants(status).filter(item => item.visible && typeof item.text === "string");
+        verify(labels.some(item => item.text.includes(collectionId) && /Data not found|Not downloaded yet/.test(item.text)),
+               "The Experiment page names the linked scan whose measured data is unavailable");
+        const download = pageControl("experiments.downloadData");
+        verify(download.enabled && download.text === "Download", "The missing online data is available through Download");
     }
 
     function check_embed_scan() {

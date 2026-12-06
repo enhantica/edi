@@ -61,15 +61,22 @@ def test_app_cold_reopen_keeps_saved_scan_template(online_dataset_host, tmp_path
         file_count=len(members),
     )
     (online_dataset_host.mailbox / 'online-link.json').write_text(
-        json.dumps({'project': project.as_uri()})
+        json.dumps({'project': project.as_uri(), 'collectionId': ENTRY})
     )
     online_dataset_host.check('cold_online_reopen')
-    assert tag_value(project, '_sequential_fit.template_file') == NAMES[1], (
-        'The application saves the nondefault template without resolving the linked data'
+    declaration = {
+        '_sequential_fit.data_dir': SCAN,
+        '_sequential_fit.template_file': NAMES[1],
+        '_data_source.collection_id': ENTRY,
+        '_data_source.digest': file_list_digest(members),
+        '_data_source.bytes': str(sum(map(len, members.values()))),
+        '_data_source.file_count': str(len(members)),
+    }
+    assert {tag: tag_value(project, tag) for tag in declaration} == declaration, (
+        'The saved project preserves the linked scan declaration, identity and nondefault template'
     )
-    assert tag_value(project, '_data_source.digest') == file_list_digest(members), (
-        'The application retains the offline identity in its own save'
-    )
+    assert not (project / SCAN).exists(), 'Offline Save keeps the scan linked'
+    assert not (project / 'analysis/results.csv').exists(), 'Offline Save produces no fit output'
 
 
 def test_single_measured_file_has_one_working_storage_choice(tmp_path):
