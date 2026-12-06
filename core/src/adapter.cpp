@@ -3364,10 +3364,10 @@ Index build_index(Project& model, crysta::Project& cproject) {
     index.emplace("experiment.linked_structures[" + experiment.linked_structure().structure_id.value() + "].scale",
                   Slot{&cexperiment.scale(), &experiment.linked_structure().scale});
     if (experiment.linked_structure().has_extinction() && !cexperiment.linked_structures.empty() &&
-        cexperiment.linked_structures.at(0).extinction) {
+        cexperiment.linked_structures.at(0).has_extinction()) {
         index.emplace("experiment.linked_structures[" + experiment.linked_structure().structure_id.value() +
                           "].extinction",
-                      Slot{&*cexperiment.linked_structures.at(0).extinction, &experiment.linked_structure().extinction});
+                      Slot{&cexperiment.linked_structures.at(0).extinction, &experiment.linked_structure().extinction});
     }
     for (std::size_t i = 0; i < experiment.background.size(); ++i) {
         index.emplace(
