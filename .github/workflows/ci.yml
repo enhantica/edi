@@ -744,8 +744,9 @@ jobs:
             build/voice-journey/**/*.txt
           if-no-files-found: ignore
           retention-days: 7
+      # Fast CI checks QML beside the app build. Only full runs transfer the app to test shards.
       - name: qmllint over edi's QML (zero warnings)
-        if: ${{ steps.shard.outputs.qml == 'true' && (runner.os != 'Windows' && (!cancelled() && steps.inputs.outputs.run == 'true')) }}
+        if: ${{ needs.changes.outputs.mode == 'full' && steps.shard.outputs.qml == 'true' && (runner.os != 'Windows' && (!cancelled() && steps.inputs.outputs.run == 'true')) }}
         env:
           EDI_CI_APP_TRANSFER: ${{ steps.apphost.outcome == 'success' && '1' || '' }}
         run: pixi run -e app --skip-deps app-lint
@@ -753,7 +754,7 @@ jobs:
         if: ${{ steps.shard.outputs.qml == 'true' && runner.os != 'Windows' && !cancelled() && steps.apphost.outcome == 'success' }}
         run: pixi run --skip-deps display-glyphs-check
       - name: qmlformat changes nothing
-        if: ${{ steps.shard.outputs.qml == 'true' && (runner.os != 'Windows' && (!cancelled() && steps.inputs.outputs.run == 'true')) }}
+        if: ${{ needs.changes.outputs.mode == 'full' && steps.shard.outputs.qml == 'true' && (runner.os != 'Windows' && (!cancelled() && steps.inputs.outputs.run == 'true')) }}
         run: pixi run -e app --skip-deps app-format-check
       # The documentation walkthroughs replayed fast with real input and no images (ADR-0060): each must finish.
       - name: Fast replay of the documentation walkthroughs

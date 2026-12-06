@@ -79,6 +79,26 @@ def test_fast_checks_use_the_declared_predecessor_receipts(selected):
     assert not active(CI['notebooks'], event, ref, outputs=outputs)
 
 
+@pytest.mark.parametrize('mode', ['fast', 'full'])
+def test_qml_shard_checks_follow_app_transfer(mode):
+    build = next(step for step in CI['build-linux']['steps'] if step.get('id') == 'app-lint')
+    shard = {step.get('id', step.get('name')): step for step in CI['test-linux']['steps']}
+    outputs = {
+        ('apphost', 'outcome'): 'success',
+        ('inputs', 'run'): 'true',
+        ('shard', 'app'): 'true',
+        ('shard', 'qml'): 'true',
+    }
+    bindings = {'needs.changes.outputs.mode': mode, 'runner.os': 'Linux'}
+    assert active(build, 'push', outputs=outputs, bindings=bindings)
+    for check in (
+        'app-artifact',
+        "qmllint over edi's QML (zero warnings)",
+        'qmlformat changes nothing',
+    ):
+        assert active(shard[check], 'push', outputs=outputs, bindings=bindings) is (mode == 'full')
+
+
 def test_undelivered_and_unknown_outputs_remain_distinct():
     assert not active(CI['lint'], 'push', states={'changes': 'failure'})
     with pytest.raises(AssertionError, match='preceding outputs'):

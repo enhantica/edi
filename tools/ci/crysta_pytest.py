@@ -12,7 +12,8 @@ longest tests first, each to the shard with the least time so far, a test the ta
 as its mean, so the shards take about equal time. CRYSTA_PYTEST_RECORD names a
 file that gets one JSON line per test phase: node id, file, line, phase, outcome and seconds. It
 never holds a test's message or traceback, which can quote crysta's source (ADR-0083), only the
-class of a failure's exception.
+class of a failure's exception. A completed registry-only failure appends a session receipt for
+the command wrapper to use after coverage has exited.
 """
 
 from __future__ import annotations
@@ -25,10 +26,14 @@ import sys
 from collections.abc import Generator
 from typing import Any
 
+import known_reds
 import pytest
 
 PART = re.compile(r'^([1-9][0-9]*)/([1-9][0-9]*)$')
 HERE = pathlib.Path(__file__).resolve().parent
+KNOWN_REDS = HERE / 'crysta-known-reds.toml'
+COMPLETED = pytest.StashKey[bool]()
+SESSION_STATUS = pytest.StashKey[int]()
 
 
 def _elsewhere(entry: str) -> bool:
@@ -52,6 +57,21 @@ if kept := os.pathsep.join(filter(_elsewhere, os.environ.pop('PYTHONPATH', '').s
 sys.path[:] = [entry for entry in sys.path if not entry or _elsewhere(entry)]
 # crysta's tools take the repository they work on from GitHub's variable, which names edi here.
 os.environ['GITHUB_REPOSITORY'] = 'enhantica/crysta'
+EDI_LINUX_TESTS = (os.environ.get('RUNNER_OS'), os.environ.get('GITHUB_WORKFLOW')) == (
+    'Linux',
+    'Tests',
+)
+
+
+def pytest_configure(config) -> None:
+    """Apply the registry only to edi's Linux nightly and release numerical suite."""
+    if not EDI_LINUX_TESTS or ASKED['CRYSTA_PYTEST_GROUP'] != 'nightly':
+        return
+    try:
+        reporter = known_reds.for_runner(known_reds.read(KNOWN_REDS), adjust_exit=False)
+    except (ValueError, OSError) as exc:
+        raise pytest.UsageError(f'Crysta known reds: {exc}') from exc
+    config.pluginmanager.register(reporter, 'crysta-known-reds')
 
 
 def part(name: str = 'CRYSTA_PYTEST_PART') -> tuple[int, int] | None:
@@ -136,23 +156,84 @@ def pytest_collection_modifyitems(config, items) -> None:
     items[:] = kept
 
 
+@pytest.hookimpl(hookwrapper=True, tryfirst=True)
+def pytest_runtestloop(session) -> Generator[None, Any, None]:
+    """Remember whether the selected tests completed without an early stop."""
+    selected = len(session.items)
+    outcome = yield
+    reporter = session.config.pluginmanager.get_plugin('crysta-known-reds')
+    if reporter is not None:
+        session.config.stash[COMPLETED] = (
+            outcome.excinfo is None and selected > 0 and reporter.finished == selected
+        )
+
+
+@pytest.hookimpl(hookwrapper=True, tryfirst=True)
+def pytest_sessionfinish(session, exitstatus) -> Generator[None, Any, None]:
+    """Certify a normal, fully executed run whose failures match the active registry."""
+    outcome = yield
+    if outcome.excinfo is not None:
+        return
+    session.config.stash[SESSION_STATUS] = session.exitstatus
+    reporter = session.config.pluginmanager.get_plugin('crysta-known-reds')
+    if (
+        exitstatus == session.exitstatus == pytest.ExitCode.TESTS_FAILED
+        and session.config.stash.get(COMPLETED, False)
+        and reporter is not None
+        and reporter.known_only()
+    ):
+        append_record({'session': 'complete-known-reds'})
+
+
+@pytest.hookimpl(wrapper=True, tryfirst=True)
+def pytest_cmdline_main(config) -> Generator[None, Any, int]:
+    """Save Linux CI coverage after pytest's summary and cleanup, before Python shutdown."""
+    status = yield
+    if os.environ.get('COVERAGE_RUN') != 'true':
+        return status
+    if (
+        status in {pytest.ExitCode.OK, pytest.ExitCode.TESTS_FAILED}
+        and config.stash.get(SESSION_STATUS, None) == status
+        and ASKED['CRYSTA_PYTEST_RECORD']
+        and ASKED['CRYSTA_PYTEST_GROUP'] in {'nightly', '!nightly'}
+        and EDI_LINUX_TESTS
+    ):
+        from coverage import Coverage  # noqa: PLC0415 - only the coverage task needs it
+
+        if active := Coverage.current():
+            active.stop()
+            active.save()
+            sys.stdout.flush()
+            sys.stderr.flush()
+            # The native extension is still live. The runner has crashed later in finalization.
+            os._exit(status)
+    return status
+
+
+def append_record(row: dict) -> None:
+    if path := ASKED['CRYSTA_PYTEST_RECORD']:
+        with pathlib.Path(path).open('a', encoding='utf-8') as sink:
+            sink.write(json.dumps(row) + '\n')
+
+
 @pytest.hookimpl(hookwrapper=True)
-def pytest_runtest_makereport(call) -> Generator[None, Any, None]:
+def pytest_runtest_makereport(item, call) -> Generator[None, Any, None]:
     """Keep the class of a failure's exception; its message can quote crysta's source.
 
     A missing file also keeps its path, which names the file and quotes nothing.
     """
     outcome = yield
     report = outcome.get_result()
+    reporter = item.config.pluginmanager.get_plugin('crysta-known-reds')
     report.crysta_error = call.excinfo.typename if call.excinfo else None
+    report.crysta_known_red = reporter is not None and reporter.matches(report)
     error = call.excinfo.value if call.excinfo else None
     report.crysta_missing = str(error.filename) if isinstance(error, FileNotFoundError) else None
 
 
 def pytest_runtest_logreport(report) -> None:
     """One line per phase; a passed setup or teardown is left out."""
-    path = ASKED['CRYSTA_PYTEST_RECORD']
-    if not path or (report.when != 'call' and report.passed):
+    if not ASKED['CRYSTA_PYTEST_RECORD'] or (report.when != 'call' and report.passed):
         return
     file, line, _ = report.location
     row = {
@@ -160,10 +241,9 @@ def pytest_runtest_logreport(report) -> None:
         'file': file,
         'line': None if line is None else line + 1,
         'when': report.when,
-        'outcome': report.outcome,
+        'outcome': 'known-red' if getattr(report, 'crysta_known_red', False) else report.outcome,
         'seconds': round(report.duration, 3),
         'error': getattr(report, 'crysta_error', None) if report.failed else None,
         'missing': getattr(report, 'crysta_missing', None) if report.failed else None,
     }
-    with pathlib.Path(path).open('a', encoding='utf-8') as sink:
-        sink.write(json.dumps(row) + '\n')
+    append_record(row)
