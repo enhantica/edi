@@ -188,7 +188,7 @@
         },
         {
           "title": "Free the scale",
-          "text": "Tick **Free** for the sample's **Scale**.",
+          "text": "Tick **Free** for **broadened Scale**, the sample's scale.",
           "page": "analysis",
           "target": "parameters.free@experiments.sample.linked_structures.broadened.scale",
           "check": "tick:experiments.sample.linked_structures.broadened.scale",
