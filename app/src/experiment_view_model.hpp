@@ -478,6 +478,8 @@ class ExperimentViewModel : public QObject {
     void instrumentFileChanged();
     // An instrument file written, at `path` (in a browser, the in-memory copy it downloaded).
     void instrumentExported(const QString& path);
+    // What loading an instrument file converted (a MAUD asymmetry), for the messages list.
+    void information(const QString& text);
     void nameChanged();
     void canLoadDataChanged();
     void fitOutcomeChanged();

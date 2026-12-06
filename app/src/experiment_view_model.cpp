@@ -1205,7 +1205,11 @@ bool ExperimentViewModel::loadInstrumentFile(const QString& path, const QString&
     }
     const QPointer<ExperimentViewModel> self(this);
     const QString refusal = editor_.apply(edi::Edit::instrument_file(experiment_, file, bank.toStdString()), true);
-    if (self) setLastError(refusal);
+    if (!self) return refusal.isEmpty();
+    setLastError(refusal);
+    if (refusal.isEmpty() && !experiment_.instrument_file_note.empty()) {
+        emit information(QString::fromStdString(experiment_.instrument_file_note));
+    }
     return refusal.isEmpty();
 }
 

@@ -9883,6 +9883,7 @@ void ProjectViewModel::syncBlocks() {
             }
             if (found == nullptr) {
                 found = new ExperimentViewModel(savedFileFunction(), *project_, block, *this, *registry_, this);
+                connect(found, &ExperimentViewModel::information, this, &ProjectViewModel::information);
                 // A followed scan waits for a shown pattern chart; one shown again asks for the next pattern.
                 connect(found, &ExperimentViewModel::patternShownChanged, this, [this, found] {
                     if (fit_ != nullptr && found == currentExperiment()) {
