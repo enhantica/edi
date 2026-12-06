@@ -15,6 +15,12 @@ shown experiment's instrument into the tutorial's folder, as Export instrument a
 written. `instrument-file:<file>` loads the file a step exported, locked; it holds when the shown experiment's
 instrument comes from that file. Both are file chooser cards with no App target.
 
+**Amended 2026-12-06:** three step kinds for a project the lesson saved. `saved-structure:<path>` and
+`saved-experiment:<path>` load a file of that project (`ceo2_calibrated/experiments/standard.edi`) as Load ▾ → From
+file… does; each holds when the shown structure or experiment is the one the file names. Both are file chooser cards
+with no App target. `adopted` holds when every locked instrument value of the shown experiment still equals the
+value that experiment had when its saved file was loaded, and the 2θ offset is not locked (ADR-0129 I7).
+
 **Amended 2026-11-27:** a generated tutorial gets the introduction every tutorial opens with (ADR-0064) from the app's
 loader, not from the generator, which is unchanged. The replay passes the introduction with its Start, telling it by its
 kind, and numbers the steps after it from 1, as the docs pages do.

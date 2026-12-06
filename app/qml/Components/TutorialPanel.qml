@@ -77,6 +77,9 @@ Popup {
     property int run: 0
     property double projectAtStep: 0
     property var savedProjects: ({})
+    // The instrument values of the experiment a lesson loaded from a saved file, as it arrived: what "adopted"
+    // compares the locked values with after the data swap and the fit.
+    property var adoptedValues: null
     // The instrument files a step exported, by name: where each was written, for the step that loads it back.
     property var savedInstruments: ({})
     // The request number of the newest Save files, whose reply alone says the files were saved.
@@ -210,6 +213,7 @@ Popup {
         panel.projectSaveFolder = "";
         panel.savedProjects = ({});
         panel.savedInstruments = ({});
+        panel.adoptedValues = null;
         panel.clearWait();
         panel.savingRequest = 0;
         panel.temporary = temporary;
@@ -488,6 +492,22 @@ Popup {
         AppState.fitResultsCloseRequested();
     }
     // A tutorial file's URL in that folder, empty if it could not be written.
+    // The experiment's instrument and peak values by "instrument.<item>" / "peak.<item>", with whether each is locked.
+    function instrumentValues(experiment) {
+        const values = {};
+        for (const [prefix, list] of [["instrument", experiment.instrument], ["peak", experiment.peak]]) {
+            for (let row = 0; row < list.rowCount(); ++row) {
+                const parameter = list.item(row, "parameter") as ParameterItem;
+                if (parameter !== null)
+                    values[`${prefix}.${list.text(row, "name")}`] = { value: parameter.value, locked: parameter.instrumentLocked };
+            }
+        }
+        return values;
+    }
+    // "ceo2_calibrated/experiments/standard.edi" → "standard": the datablock a saved file holds, named after it.
+    function savedFileName(path) {
+        return String(path).split("/").pop().replace(/\.edi$/, "").toLowerCase();
+    }
     function tutorialFile(name) {
         const folder = panel.tutorialFolder();
         return folder !== "" ? `${folder}/${name}` : "";
@@ -576,6 +596,16 @@ Popup {
                 if (saved)
                     Session.openProject(Session.projectDirectoryUrl(saved.path));
             }
+            return;
+        // "ceo2_calibrated/structures/annealed.edi": a file of a project the lesson saved, loaded as the user loads it
+        // with Load ▾ → From file… (a structure, or a full experiment with its data).
+        case "saved-structure":
+            if (project !== null)
+                project.loadStructure(panel.projectSaveFolder + "/" + argument);
+            return;
+        case "saved-experiment":
+            if (project !== null)
+                project.loadExperiments([panel.projectSaveFolder + "/" + argument]);
             return;
         case "files-saved":
             // No folder to choose: a temporary one, which the later steps load from.
@@ -1236,6 +1266,25 @@ Popup {
         case "structure-file":
         case "structure":
             return structure !== null && structure.name.toLowerCase() === argument;
+        case "saved-structure":
+            return structure !== null && structure.name.toLowerCase() === panel.savedFileName(argument);
+        case "saved-experiment":
+            {
+                const loaded = experiment !== null && experiment.name.toLowerCase() === panel.savedFileName(argument);
+                if (loaded && panel.adoptedValues === null)
+                    panel.adoptedValues = panel.instrumentValues(experiment);
+                return loaded;
+            }
+        case "adopted":
+            {
+                // Every locked instrument value is the one the saved experiment brought, and the 2θ offset, which a
+                // lock never covers (edi ADR-0129 I7), is not locked.
+                if (experiment === null || panel.adoptedValues === null)
+                    return false;
+                const now = panel.instrumentValues(experiment);
+                const locked = Object.keys(now).filter(key => now[key].locked);
+                return locked.length > 0 && !now["instrument.calib_twotheta_offset"]?.locked && locked.every(key => key in panel.adoptedValues && Math.abs(now[key].value - panel.adoptedValues[key].value) <= 1e-9 * Math.max(1, Math.abs(panel.adoptedValues[key].value)));
+            }
         case "space-group":
             return structure !== null && structure.spaceGroup.itNumber === Number(argument);
         case "magnetic-group":
@@ -1992,6 +2041,11 @@ Popup {
             return qsTr("Add the structure this step names first.");
         case "structure-file":
             return qsTr("Open %1.cif in the file dialog first.").arg(argument);
+        case "saved-structure":
+        case "saved-experiment":
+            return qsTr("Open %1 in the file dialog first.").arg(argument);
+        case "adopted":
+            return qsTr("Lock the instrument the saved experiment brought first.");
         case "structure":
             return qsTr("Enter %1 as the highlighted structure name first.").arg(argument);
         case "experiment":
@@ -3204,6 +3258,7 @@ Popup {
         panel.projectSaveFolder = "";
         panel.savedProjects = ({});
         panel.savedInstruments = ({});
+        panel.adoptedValues = null;
         panel.clearWait();
         panel.savingRequest = 0;
         panel.hideOutline();
