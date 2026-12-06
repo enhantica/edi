@@ -19,7 +19,7 @@ The fast route uses the pull request's base and tested merge tree, or the two en
 
 A newer push to `dev` can supersede an older push to `dev`. Full dispatches queue separately from pushes and each other is allowed to finish. GitHub starts the schedule from the default branch and dispatches the Tests workflow on `dev`, where the branch's own code runs.
 
-In dev CI, a verified pre-existing pytest failure may have an exact node ID in `tools/ci/known-reds.toml`. Record who will fix it, describe why it fails in words and set a UTC expiry date. Tests run as usual and the report labels listed failures. An expired entry, a new failure, or a setup, collection or runner error fails CI. Remove entries when the tests recover. Releases and main pushes use pytest's strict verdict with the list disabled.
+In dev CI, a verified pre-existing pytest failure may have an exact node ID in `tools/ci/known-reds.toml`. Record the affected platforms, who will fix it, why it fails and a UTC expiry date. Tests run as usual and the report labels listed failures on the recorded platforms. An expired entry, a new failure, or a setup, collection or runner error fails CI. Remove entries when the tests recover. Releases and main pushes use pytest's strict verdict with the list disabled.
 
 ## Consequences
 

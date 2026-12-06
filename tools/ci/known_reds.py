@@ -14,6 +14,7 @@ from pathlib import Path
 LIST = Path(__file__).with_name('known-reds.toml')
 NODE = re.compile(r'(?:tests|docs)/[^:\r\n]+::[^\r\n]+')
 ISSUE = re.compile(r'https?://|\b[A-Z]+\d*-T\d+\b|#\d+|\bI-\d+\b', re.IGNORECASE)
+PLATFORMS = ('Linux', 'macOS', 'Windows', 'WebAssembly')
 
 
 @dataclass(frozen=True)
@@ -23,6 +24,7 @@ class KnownRed:
     owner: str
     reason: str
     expires: date
+    platforms: tuple[str, ...]
 
 
 def read(path: Path = LIST, *, today: date | None = None) -> dict[str, KnownRed]:
@@ -33,11 +35,10 @@ def read(path: Path = LIST, *, today: date | None = None) -> dict[str, KnownRed]
     today = today or datetime.now(UTC).date()
     found = {}
     for row in document.get('test', []):
-        if not isinstance(row, dict) or set(row) != {'nodeid', 'owner', 'reason', 'expires'}:
-            raise ValueError('each test needs nodeid, owner, reason and expires')
-        nodeid, owner, reason, expires = (
-            row[key] for key in ('nodeid', 'owner', 'reason', 'expires')
-        )
+        fields = ('nodeid', 'owner', 'reason', 'expires', 'platforms')
+        if not isinstance(row, dict) or set(row) != set(fields):
+            raise ValueError('each test needs nodeid, owner, reason, expires and platforms')
+        nodeid, owner, reason, expires, platforms = (row[key] for key in fields)
         if not isinstance(nodeid, str) or not NODE.fullmatch(nodeid) or nodeid in found:
             raise ValueError(f'invalid or duplicate test node id: {nodeid!r}')
         if not all(
@@ -48,7 +49,14 @@ def read(path: Path = LIST, *, today: date | None = None) -> dict[str, KnownRed]
             )
         if type(expires) is not date or today >= expires:
             raise ValueError(f'{nodeid}: expiry {expires!s} must be a future UTC date')
-        found[nodeid] = KnownRed(owner, reason, expires)
+        if (
+            not isinstance(platforms, list)
+            or not platforms
+            or any(platform not in PLATFORMS for platform in platforms)
+            or len(platforms) != len(set(platforms))
+        ):
+            raise ValueError(f'{nodeid}: give distinct platforms from {", ".join(PLATFORMS)}')
+        found[nodeid] = KnownRed(owner, reason, expires, tuple(platforms))
     return found
 
 
@@ -114,7 +122,16 @@ def pytest_configure(config) -> None:
         entries = read()
     except (ValueError, OSError) as exc:
         raise pytest.UsageError(f'known reds: {exc}') from exc
-    config.pluginmanager.register(Reporter(entries))
+    platform = (
+        'WebAssembly'
+        if os.environ.get('GITHUB_JOB') == 'test-webassembly'
+        else os.environ.get('RUNNER_OS')
+    )
+    config.pluginmanager.register(
+        Reporter({
+            nodeid: entry for nodeid, entry in entries.items() if platform in entry.platforms
+        })
+    )
 
 
 if __name__ == '__main__':
