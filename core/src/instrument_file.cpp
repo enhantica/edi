@@ -200,6 +200,23 @@ std::string map_d_to_tof_loop(std::string text, const std::string& where) {
             const int power = column("_pd_calib_d_to_tof.power", "_pd_calib_d_to_tof_power");
             const int coeff = column("_pd_calib_d_to_tof.coeff", "_pd_calib_d_to_tof_coeff");
             if (power < 0 && coeff < 0) continue;
+            // Its columns are checked before the loop is mapped away: a name given twice is the source's error.
+            for (std::size_t c = 0; c < columns.size(); ++c) {
+                if (std::find(columns.begin() + c + 1, columns.end(), columns[c]) != columns.end()) {
+                    throw IoError(where + ": the _pd_calib_d_to_tof loop names " + columns[c] + " twice");
+                }
+            }
+            {
+                // The two spellings of one column (DDLm and DDL1) are one name too.
+                const auto both = [&](const char* dotted, const char* underscored) {
+                    return std::find(columns.begin(), columns.end(), dotted) != columns.end() &&
+                           std::find(columns.begin(), columns.end(), underscored) != columns.end();
+                };
+                if (both("_pd_calib_d_to_tof.power", "_pd_calib_d_to_tof_power") ||
+                    both("_pd_calib_d_to_tof.coeff", "_pd_calib_d_to_tof_coeff")) {
+                    throw IoError(where + ": the _pd_calib_d_to_tof loop names a column in both spellings");
+                }
+            }
             if (power < 0 || coeff < 0) throw IoError(where + ": _pd_calib_d_to_tof needs its power and coeff columns");
             std::vector<const CifToken*> values;
             std::size_t end = k;
@@ -474,6 +491,16 @@ InstrumentFile read_cif(const std::string& path) {
 
 }  // namespace
 
+namespace {
+// Where the first data block's header token ends, as the one lexer reads it (any case, any line end).
+std::optional<std::size_t> after_header(const std::string& text, const std::string& where) {
+    for (const CifToken& token : cif_tokens(text, where)) {
+        if (!token.quoted && lower(token.text).starts_with("data_")) return token.end;
+    }
+    return std::nullopt;
+}
+}  // namespace
+
 BraggPdExperiment instrument_bank_experiment(std::string text, const std::string& where,
                                              std::vector<std::string>* missing_columns) {
     detail::DeferInstrumentCheck deferred;  // the bank is checked as its profile (finish_instrument_bank)
@@ -504,17 +531,15 @@ BraggPdExperiment instrument_bank_experiment(std::string text, const std::string
                 std::find(tags.begin(), tags.end(), "_instrument.setup_wavelength_2") != tags.end()) {
                 throw;
             }
-            const auto block = text.rfind("data_", 0) == 0 ? 0 : text.find("\ndata_");
-            const auto line_end = block == std::string::npos ? std::string::npos : text.find('\n', block + 1);
-            if (line_end == std::string::npos) throw;
-            text.insert(line_end + 1, "_instrument.setup_wavelength_2 1.\n");
+            const auto line_end = after_header(text, where);
+            if (!line_end) throw;
+            text.insert(*line_end, "\n_instrument.setup_wavelength_2 1.\n");
             inserted.insert("_instrument.setup_wavelength_2");
         } catch (const SchemaValidationError& error) {
             if (attempt > 64 || error.diagnostics().empty()) throw;
             // After the first data block's header line, so the items belong to the bank.
-            const auto block = text.rfind("data_", 0) == 0 ? 0 : text.find("\ndata_");
-            const auto line_end = block == std::string::npos ? std::string::npos : text.find('\n', block + 1);
-            if (line_end == std::string::npos) throw;
+            const auto line_end = after_header(text, where);
+            if (!line_end) throw;
             std::string missing;
             for (const auto& diagnostic : error.diagnostics()) {
                 const std::string& code = diagnostic.code;
@@ -533,7 +558,7 @@ BraggPdExperiment instrument_bank_experiment(std::string text, const std::string
                 missing += tag + " " + value + "\n";
                 inserted.insert(tag);
             }
-            text.insert(line_end + 1, missing);
+            text.insert(*line_end, "\n" + missing);
         }
     }
 }
