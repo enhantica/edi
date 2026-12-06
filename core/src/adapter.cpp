@@ -8949,8 +8949,8 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
         }
     }
     // A new ellipsoid starts as a sphere with the width the phase has now (crysta ADR-0144: its FWHM is 1e-4/D in
-    // 1/Å, D in µm, split by the size mixing): an Isotropic size moves into it exactly, and with no size it is so
-    // large that it adds no width. Never 0, an infinite width. A new Uniaxial reads the isotropic size beside its own
+    // 1/Å, D in µm, split by the size mixing): an Isotropic size moves into it exactly. With no size its tensor starts
+    // at 0, no size broadening (crysta ADR-0144 decision 13). A new Uniaxial reads the isotropic size beside its own
     // term, which starts at 0, so it needs nothing.
     const std::string key_of_phase = datablock_key(structure.name, "structure");
     const bool new_size_model = item == "size_model" && next.size_model.value() != token;
@@ -8974,9 +8974,6 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
                 term->free = false;
             }
         }
-    }
-    if (new_ellipsoid && !sphere) {
-        sphere = kNoWidthSize;
     }
     // A model the user picks computes on its own law; an import's law goes with the model it came with.
     if (new_size_model) {
