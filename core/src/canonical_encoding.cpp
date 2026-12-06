@@ -446,6 +446,10 @@ void put_structure(Output& out, const Structure& structure, Scope scope) {
             for (const Parameter* component : moment.parameters()) {
                 put_parameter(out, *component, scope);
             }
+            if (moment.spherical_form.get()) {  // a spherical moment's own parameters; absent for every other row
+                put_text(out, "spherical");
+                for (const Parameter* value : moment.spherical_parameters()) put_parameter(out, *value, scope);
+            }
         }
     }
     // The magnetic form factors, an input of the magnetic intensity; none adds nothing.

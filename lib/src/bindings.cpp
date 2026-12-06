@@ -3080,6 +3080,13 @@ NB_MODULE(_edi, m) {
     def_parameter_field(atom_site_moment, "crystalaxis_x", &edi::AtomSiteMoment::crystalaxis_x);
     def_parameter_field(atom_site_moment, "crystalaxis_y", &edi::AtomSiteMoment::crystalaxis_y);
     def_parameter_field(atom_site_moment, "crystalaxis_z", &edi::AtomSiteMoment::crystalaxis_z);
+    // A moment held in spherical form: its modulus and angles, the parameters its components follow.
+    atom_site_moment.def_prop_ro(
+        "spherical_form", [](const edi::AtomSiteMoment& self) { return self.spherical_form.get(); },
+        "Whether the modulus and angles are the moment's parameters.");
+    def_parameter_field(atom_site_moment, "spherical_modulus", &edi::AtomSiteMoment::spherical_modulus);
+    def_parameter_field(atom_site_moment, "spherical_polar", &edi::AtomSiteMoment::spherical_polar);
+    def_parameter_field(atom_site_moment, "spherical_azimuthal", &edi::AtomSiteMoment::spherical_azimuthal);
 
     // An atom type's magnetic form factor, keyed by the type symbol: the ion (empty: the type's own),
     // the approximation (j0, dipole or beyond_dipole) and the coefficients C2, C4, C6 of the <j2>,

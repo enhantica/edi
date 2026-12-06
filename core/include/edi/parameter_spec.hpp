@@ -72,6 +72,9 @@ inline constexpr const char* kAdp23[] = {"_atom_site_aniso.adp_23"};
 inline constexpr const char* kMomentX[] = {"_atom_site_moment.crystalaxis_x"};
 inline constexpr const char* kMomentY[] = {"_atom_site_moment.crystalaxis_y"};
 inline constexpr const char* kMomentZ[] = {"_atom_site_moment.crystalaxis_z"};
+inline constexpr const char* kMomentModulus[] = {"_atom_site_moment.spherical_modulus"};
+inline constexpr const char* kMomentPolar[] = {"_atom_site_moment.spherical_polar"};
+inline constexpr const char* kMomentAzimuthal[] = {"_atom_site_moment.spherical_azimuthal"};
 inline constexpr const char* kFormFactorJ2[] = {"_magnetic_form_factor.j2_coefficient"};
 inline constexpr const char* kFormFactorJ2Cif[] = {"_edi_magnetic_form_factor.j2_coefficient"};
 inline constexpr const char* kFormFactorJ4[] = {"_magnetic_form_factor.j4_coefficient"};
@@ -234,6 +237,11 @@ inline const ParameterSpec atom_site_aniso_adp_23{"atom_site_aniso", "adp_23", "
 inline const ParameterSpec atom_site_moment_crystalaxis_x{"atom_site_moment", "crystalaxis_x", "bohr_magnetons", detail::kUnbounded, detail::kMomentX, detail::kMomentX};
 inline const ParameterSpec atom_site_moment_crystalaxis_y{"atom_site_moment", "crystalaxis_y", "bohr_magnetons", detail::kUnbounded, detail::kMomentY, detail::kMomentY};
 inline const ParameterSpec atom_site_moment_crystalaxis_z{"atom_site_moment", "crystalaxis_z", "bohr_magnetons", detail::kUnbounded, detail::kMomentZ, detail::kMomentZ};
+// A moment fitted in spherical form: its modulus in Bohr magnetons, its polar angle from +z and its azimuth, in
+// degrees. The components then follow from them (crysta writes them as `.`).
+inline const ParameterSpec atom_site_moment_spherical_modulus{"atom_site_moment", "spherical_modulus", "bohr_magnetons", {0.0, detail::kInf}, detail::kMomentModulus, detail::kMomentModulus};
+inline const ParameterSpec atom_site_moment_spherical_polar{"atom_site_moment", "spherical_polar", "degrees", {0.0, 180.0}, detail::kMomentPolar, detail::kMomentPolar};
+inline const ParameterSpec atom_site_moment_spherical_azimuthal{"atom_site_moment", "spherical_azimuthal", "degrees", detail::kUnbounded, detail::kMomentAzimuthal, detail::kMomentAzimuthal};
 // An atom type's magnetic form-factor coefficients C2, C4, C6.
 inline const ParameterSpec magnetic_form_factor_j2_coefficient{"magnetic_form_factor", "j2_coefficient", "none", detail::kUnbounded, detail::kFormFactorJ2, detail::kFormFactorJ2Cif};
 inline const ParameterSpec magnetic_form_factor_j4_coefficient{"magnetic_form_factor", "j4_coefficient", "none", detail::kUnbounded, detail::kFormFactorJ4, detail::kFormFactorJ4Cif};

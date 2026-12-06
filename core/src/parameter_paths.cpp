@@ -374,6 +374,12 @@ std::optional<ResolvedParameter> resolve_structural_label(Structure& structure,
             for (std::size_t k = 0; k < 3; ++k) {
                 if (field == names[k]) return ResolvedParameter{components[k], base + names[k]};
             }
+            // A moment in spherical form: its modulus and angles, the parameters a fit refines.
+            const char* const spherical_names[3] = {"spherical_modulus", "spherical_polar", "spherical_azimuthal"};
+            const std::vector<Parameter*> spherical = moment.spherical_parameters();
+            for (std::size_t k = 0; moment.spherical_form.get() && k < 3; ++k) {
+                if (field == spherical_names[k]) return ResolvedParameter{spherical[k], base + spherical_names[k]};
+            }
         }
         // A symmetry-mode amplitude, `iso_<type>mode.<number>.value`, as crysta's fit labels it.
         if (field == "value") {
@@ -916,6 +922,10 @@ bool copy_parameter_states(Project& to, Project& from) {
         if (target.start_uncertainty.get() != source.start_uncertainty.get()) {
             target.start_uncertainty = source.start_uncertainty.get();
         }
+    }
+    // A moment fitted in spherical form shows the components its fitted modulus and angles give.
+    for (const auto& structure : to.structures) {
+        (void)follow_spherical_moments(*structure);
     }
     // A Mode-based structure's values follow its amplitudes, with the family text that goes with them.
     for (std::size_t i = 0; i < to.structures.size() && i < from.structures.size(); ++i) {

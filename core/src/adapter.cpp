@@ -811,6 +811,15 @@ void adopt_completed_structure(Structure& structure, const crysta::Structure& en
                     components[k]->value = done.moment[k].value();
                 }
             }
+            if (row->spherical_form.get() != done.spherical_form.get()) row->spherical_form = done.spherical_form.get();
+            if (done.spherical_form.get()) {
+                const std::vector<Parameter*> spherical = row->spherical_parameters();
+                for (std::size_t k = 0; k < 3; ++k) {
+                    if (spherical[k]->value.get() != done.spherical[k].value()) {
+                        spherical[k]->value = done.spherical[k].value();
+                    }
+                }
+            }
             if (row->symmform.value() != done.symmform.get()) {
                 row->symmform = done.symmform.get();
             }
@@ -2812,6 +2821,10 @@ static void set_magnetic_setting_checked(Structure& s, const std::string& transf
                 if (row->id.value() != done.site_id.value()) continue;
                 Parameter* const components[3] = {&row->crystalaxis_x, &row->crystalaxis_y, &row->crystalaxis_z};
                 for (std::size_t i = 0; i < 3; ++i) state(*components[i], done.moment[i]);
+                if (done.spherical_form.get()) {
+                    const std::vector<Parameter*> spherical = row->spherical_parameters();
+                    for (std::size_t i = 0; i < 3; ++i) state(*spherical[i], done.spherical[i]);
+                }
             }
         }
         for (const crysta::AtomSiteAniso& done : carried.atom_site_aniso) {
@@ -6653,6 +6666,12 @@ void to_crysta_magnetic(const Structure& s, crysta::Structure& built) {
                               param(m.crystalaxis_y, crysta::MAGNETIC_MOMENT, "crystalaxis_y"),
                               param(m.crystalaxis_z, crysta::MAGNETIC_MOMENT, "crystalaxis_z")});
         row.symmform = m.symmform;
+        if (m.spherical_form.get()) {  // the modulus and angles are the parameters, the components follow them
+            row.spherical = {param(m.spherical_modulus, crysta::MAGNETIC_MOMENT, "spherical_modulus"),
+                             param(m.spherical_polar, crysta::MOMENT_ANGLE, "spherical_polar"),
+                             param(m.spherical_azimuthal, crysta::MOMENT_ANGLE, "spherical_azimuthal")};
+            row.spherical_form = true;
+        }
     }
     built.atom_site_moment = rows;
 }
@@ -7811,6 +7830,28 @@ std::array<double, 81> moment_input_covariance(const Project& model, std::size_t
                                                const std::string& site) {
     RelationProject converted = relation_project_with_fit(model);
     return crysta::moment_input_covariance(*converted.project, structure, site);
+}
+
+bool follow_spherical_moments(Structure& structure) {
+    const Cell& cell = structure.cell;
+    const std::array<double, 6> lengths{cell.length_a.value,    cell.length_b.value,   cell.length_c.value,
+                                        cell.angle_alpha.value, cell.angle_beta.value, cell.angle_gamma.value};
+    bool changed = false;
+    for (const auto& item : structure.atom_site_moment) {
+        AtomSiteMoment& moment = *item;
+        if (!moment.spherical_form.get()) continue;
+        const std::array<double, 3> components = crysta::moment_crystal_axis(
+            lengths, crysta::moment_from_spherical({moment.spherical_modulus.value.get(), moment.spherical_polar.value.get(),
+                                                    moment.spherical_azimuthal.value.get()}));
+        Parameter* const targets[3] = {&moment.crystalaxis_x, &moment.crystalaxis_y, &moment.crystalaxis_z};
+        for (std::size_t k = 0; k < 3; ++k) {
+            if (targets[k]->value.get() != components[k]) {
+                targets[k]->value = components[k];
+                changed = true;
+            }
+        }
+    }
+    return changed;
 }
 
 SphericalMoment spherical_moment(const AtomSiteMoment& moment) {

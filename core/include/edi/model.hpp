@@ -2818,10 +2818,17 @@ struct AtomSiteMoment : std::enable_shared_from_this<AtomSiteMoment> {
     Parameter crystalaxis_y;
     Parameter crystalaxis_z;
     detail::WrittenText symmform;
+    // A moment fitted in spherical form (crysta's spherical_form): the modulus and two angles are its parameters and
+    // the components follow them (follow_spherical_moments). The file writes the components as `.`.
+    detail::Written<bool> spherical_form{false};
+    Parameter spherical_modulus;
+    Parameter spherical_polar;
+    Parameter spherical_azimuthal;
 
     AtomSiteMoment();
 
     std::vector<Parameter*> parameters() { return {&crystalaxis_x, &crystalaxis_y, &crystalaxis_z}; }
+    std::vector<Parameter*> spherical_parameters() { return {&spherical_modulus, &spherical_polar, &spherical_azimuthal}; }
     std::vector<Parameter*> free_parameters();
     detail::RowLink row;
     detail::Epoch epoch;
@@ -5175,6 +5182,9 @@ struct SphericalMoment {
     DerivedQuantity azimuthal;
 };
 SphericalMoment spherical_moment(const AtomSiteMoment& moment);
+// Each moment held in spherical form takes the components its modulus and angles give in the structure's cell (crysta's
+// map), so what is shown matches what a calculation uses. Returns whether a component changed.
+bool follow_spherical_moments(Structure& structure);
 std::uint64_t engine_structure_factor_evaluations() noexcept;
 // The chi-square tolerance a fit uses when `_minimizer.chi_square_tolerance` is not declared: the
 // LINKED crysta's default, forwarded like default_descent() (the app shows the value the minimizer
@@ -6737,6 +6747,9 @@ inline AtomSiteMoment::AtomSiteMoment() {
     crystalaxis_x.spec = &spec::atom_site_moment_crystalaxis_x;
     crystalaxis_y.spec = &spec::atom_site_moment_crystalaxis_y;
     crystalaxis_z.spec = &spec::atom_site_moment_crystalaxis_z;
+    spherical_modulus.spec = &spec::atom_site_moment_spherical_modulus;
+    spherical_polar.spec = &spec::atom_site_moment_spherical_polar;
+    spherical_azimuthal.spec = &spec::atom_site_moment_spherical_azimuthal;
 }
 
 inline MagneticFormFactor::MagneticFormFactor() {
@@ -6805,7 +6818,11 @@ inline std::vector<Parameter*> AtomSiteAniso::free_parameters() {
     return detail::free_of(parameters());
 }
 inline std::vector<Parameter*> AtomSiteMoment::free_parameters() {
-    return detail::free_of(parameters());
+    std::vector<Parameter*> out = detail::free_of(parameters());
+    if (spherical_form.get()) {
+        for (Parameter* parameter : detail::free_of(spherical_parameters())) out.push_back(parameter);
+    }
+    return out;
 }
 inline std::vector<Parameter*> MagneticFormFactor::free_parameters() {
     return detail::free_of(parameters());
@@ -6832,6 +6849,9 @@ inline std::vector<Parameter*> Structure::parameters() {
     for (const std::shared_ptr<AtomSiteMoment>& moment : atom_site_moment) {
         for (Parameter* parameter : moment->parameters()) {
             out.push_back(parameter);
+        }
+        if (moment->spherical_form.get()) {
+            for (Parameter* parameter : moment->spherical_parameters()) out.push_back(parameter);
         }
     }
     for (const std::shared_ptr<MagneticFormFactor>& row : magnetic_form_factors) {

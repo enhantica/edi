@@ -831,7 +831,7 @@ const std::set<std::string>& known_covered_tags() {
         "_atom_site_moment.label", "_atom_site_moment.crystalaxis_x",
         "_atom_site_moment.crystalaxis_y", "_atom_site_moment.crystalaxis_z",
         "_atom_site_moment.symmform",
-        // The derived spherical form crysta's writer adds: never read back.
+        // The spherical form crysta's writer adds: derived beside numeric components, the parameters beside `.` ones.
         "_atom_site_moment.spherical_modulus", "_atom_site_moment.spherical_polar",
         "_atom_site_moment.spherical_azimuthal",
         // _background
@@ -1126,7 +1126,31 @@ void read_magnetic(const Block& block, Structure& structure, const std::string& 
             AtomSiteMoment moment;
             moment.id = key(*loop, row, "_atom_site_moment.label");
             const std::vector<Parameter*> components = moment.parameters();
-            for (std::size_t k = 0; k < 3; ++k) {
+            // A moment crysta fitted in spherical form: its components are `.` and its modulus and angles are the
+            // parameters, read as crysta reads them. The components follow once the structure is read.
+            const ParameterSpec* const spherical_specs[3] = {&spec::atom_site_moment_spherical_modulus,
+                                                             &spec::atom_site_moment_spherical_polar,
+                                                             &spec::atom_site_moment_spherical_azimuthal};
+            const auto marker = [&](const char* tag) {
+                if (loop->column(tag) < 0) return false;
+                const std::string& cell = loop_cell(*loop, row, tag, where);
+                return cell == "." || cell == "?";
+            };
+            const bool spherical =
+                std::all_of(std::begin(specs), std::end(specs), [&](const ParameterSpec* s) { return marker(s->edi_names[0]); }) &&
+                std::all_of(std::begin(spherical_specs), std::end(spherical_specs),
+                            [&](const ParameterSpec* s) { return loop->column(s->edi_names[0]) >= 0 && !marker(s->edi_names[0]); });
+            if (spherical) {
+                moment.spherical_form = true;
+                const std::vector<Parameter*> values = moment.spherical_parameters();
+                for (std::size_t k = 0; k < 3; ++k) {
+                    const std::string tag = spherical_specs[k]->edi_names[0];
+                    std::string at = where;
+                    at.append(": site '").append(moment.id.value()).append("' ").append(tag);
+                    read_into(*values[k], parse_parameter(loop_cell(*loop, row, tag, where), at), at);
+                }
+            }
+            for (std::size_t k = 0; !spherical && k < 3; ++k) {
                 // A refusal names the site and the component, as crysta's reader does.
                 const std::string tag = specs[k]->edi_names[0];
                 std::string at = where;
@@ -1144,6 +1168,7 @@ void read_magnetic(const Block& block, Structure& structure, const std::string& 
             }
             structure.atom_site_moment.push_back(moment);
         }
+        (void)follow_spherical_moments(structure);
     }
 }
 
@@ -3335,6 +3360,12 @@ auto parameter_slots(ProjectT& project, const KeyRename* rename = nullptr, const
             add(&moment.crystalaxis_x,[&] {return std::pair<std::string,std::string>{prefix() + "crystalaxis_x",unique() + "crystalaxis_x"};});
             add(&moment.crystalaxis_y,[&] {return std::pair<std::string,std::string>{prefix() + "crystalaxis_y",unique() + "crystalaxis_y"};});
             add(&moment.crystalaxis_z,[&] {return std::pair<std::string,std::string>{prefix() + "crystalaxis_z",unique() + "crystalaxis_z"};});
+            // A moment in spherical form: its three values after its components, as crysta lists them.
+            if (moment.spherical_form.get()) {
+                add(&moment.spherical_modulus,[&] {return std::pair<std::string,std::string>{prefix() + "spherical_modulus",unique() + "spherical_modulus"};});
+                add(&moment.spherical_polar,[&] {return std::pair<std::string,std::string>{prefix() + "spherical_polar",unique() + "spherical_polar"};});
+                add(&moment.spherical_azimuthal,[&] {return std::pair<std::string,std::string>{prefix() + "spherical_azimuthal",unique() + "spherical_azimuthal"};});
+            }
         }
         // The magnetic atom types' form-factor coefficients, after every moment (crysta's order).
         for (auto& row_item : structure.magnetic_form_factors) {
