@@ -25,6 +25,7 @@ class KnownRed:
     reason: str
     expires: date
     platforms: tuple[str, ...]
+    setup_error: str | None = None
 
 
 def read(path: Path = LIST, *, today: date | None = None) -> dict[str, KnownRed]:
@@ -36,7 +37,7 @@ def read(path: Path = LIST, *, today: date | None = None) -> dict[str, KnownRed]
     found = {}
     for row in document.get('test', []):
         fields = ('nodeid', 'owner', 'reason', 'expires', 'platforms')
-        if not isinstance(row, dict) or set(row) != set(fields):
+        if not isinstance(row, dict) or set(row) - {'setup_error'} != set(fields):
             raise ValueError('each test needs nodeid, owner, reason, expires and platforms')
         nodeid, owner, reason, expires, platforms = (row[key] for key in fields)
         if not isinstance(nodeid, str) or not NODE.fullmatch(nodeid) or nodeid in found:
@@ -56,7 +57,12 @@ def read(path: Path = LIST, *, today: date | None = None) -> dict[str, KnownRed]
             or len(platforms) != len(set(platforms))
         ):
             raise ValueError(f'{nodeid}: give distinct platforms from {", ".join(PLATFORMS)}')
-        found[nodeid] = KnownRed(owner, reason, expires, tuple(platforms))
+        setup_error = row.get('setup_error')
+        if setup_error is not None and (
+            not isinstance(setup_error, str) or not setup_error.isidentifier()
+        ):
+            raise ValueError(f'{nodeid}: setup_error must be an exception class name')
+        found[nodeid] = KnownRed(owner, reason, expires, tuple(platforms), setup_error)
     return found
 
 
@@ -68,19 +74,25 @@ class Reporter:
         self.known = {}
         self.new = False
         self.finished = 0
+        self.called = False
 
     def matches(self, report) -> bool:
-        """Only exact, ordinary call failures can be reported as known."""
-        return (
-            report.failed
-            and report.when == 'call'
-            and report.nodeid in self.entries
-            and not str(report.longrepr).startswith('[XPASS(strict)]')
-        )
+        """Match an exact call failure or an explicitly recorded setup exception."""
+        entry = self.entries.get(report.nodeid)
+        if entry is None or not report.failed:
+            return False
+        if entry.setup_error is not None:
+            return (
+                report.when == 'setup'
+                and getattr(report, 'crysta_error', None) == entry.setup_error
+            )
+        return report.when == 'call' and not str(report.longrepr).startswith('[XPASS(strict)]')
 
     def pytest_runtest_logreport(self, report) -> None:
         """Record failures and check that every selected case reached teardown."""
-        if report.when == 'teardown':
+        if report.when == 'call':
+            self.called = True
+        elif report.when == 'teardown':
             self.finished += 1
         if not report.failed:
             return
@@ -98,10 +110,12 @@ class Reporter:
         """Publish the known outcomes before setting the final exit code."""
         if not self.known:
             return
-        lines = [
-            f'KNOWN RED: {nodeid} — {entry.owner}, expires {entry.expires}: {entry.reason}'
-            for nodeid, entry in sorted(self.known.items())
-        ]
+        lines = []
+        for nodeid, entry in sorted(self.known.items()):
+            label = 'KNOWN RED (setup)' if entry.setup_error else 'KNOWN RED'
+            lines.append(
+                f'{label}: {nodeid} — {entry.owner}, expires {entry.expires}: {entry.reason}'
+            )
         for line in lines:
             print(line)
         summary = os.environ.get('GITHUB_STEP_SUMMARY')
@@ -112,7 +126,12 @@ class Reporter:
                     + '\n'.join(f'- {line}' for line in lines)
                     + '\n'
                 )
-        if exitstatus == 1 and not self.new and self.finished == session.testscollected:
+        if (
+            exitstatus == 1
+            and not self.new
+            and self.called
+            and self.finished == session.testscollected
+        ):
             session.exitstatus = 0
 
 

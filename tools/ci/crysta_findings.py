@@ -187,9 +187,9 @@ def pytest(report: Path) -> tuple[list[str], Counter]:
     found, counts = [], Counter()
     for row in records(report):
         when, outcome = row.get('when'), row.get('outcome')
-        if outcome == 'skipped':
-            counts['skipped'] += 1
-        elif when == 'call':
+        if outcome == 'known-red' and when == 'setup':
+            counts['known-red in setup'] += 1
+        elif outcome == 'skipped' or when == 'call':
             counts[str(outcome)] += 1
         else:
             counts[f'error in {when}'] += 1
@@ -268,15 +268,20 @@ def show(
 
 def pytest_tail(lines: list[str], report: Path) -> list[str]:
     """The original pytest summary also labels known cases as failures."""
-    known = {row['nodeid'] for row in records(report) if row.get('outcome') == 'known-red'}
+    summaries = {'known-red': set(), 'failed': set()}
+    for row in records(report):
+        if row.get('outcome') in summaries:
+            result = 'FAILED' if row.get('when') == 'call' else 'ERROR'
+            summaries[row['outcome']].add((result, row['nodeid']))
+    known = summaries['known-red'] - summaries['failed']
     kept = []
     for line in lines:
-        summary = line.removeprefix('FAILED ')
-        if summary != line and any(
-            summary == node or summary.startswith(node + ' - ') for node in known
+        result, _, detail = line.partition(' ')
+        if not any(
+            result == kind and (detail == node or detail.startswith(node + ' - '))
+            for kind, node in known
         ):
-            continue
-        kept.append(line)
+            kept.append(line)
     return kept
 
 

@@ -162,8 +162,8 @@ def pytest_runtest_makereport(item, call) -> Generator[None, Any, None]:
     outcome = yield
     report = outcome.get_result()
     reporter = item.config.pluginmanager.get_plugin('crysta-known-reds')
-    report.crysta_known_red = reporter is not None and reporter.matches(report)
     report.crysta_error = call.excinfo.typename if call.excinfo else None
+    report.crysta_known_red = reporter is not None and reporter.matches(report)
     error = call.excinfo.value if call.excinfo else None
     report.crysta_missing = str(error.filename) if isinstance(error, FileNotFoundError) else None
 
