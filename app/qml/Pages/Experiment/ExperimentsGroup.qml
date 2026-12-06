@@ -722,13 +722,42 @@ SideBarGroup {
             toolTip: qsTr("Write the instrument resolution as a FullProf or GSAS-II file")
             onTriggered: {
                 exportInstrumentDialog.experiment = instrumentMenu.target;
-                // In a browser the file downloads as <experiment>.irf: there is no save dialog to choose the name.
+                // In a browser there is no save dialog: the format is chosen from a menu and the file downloads as
+                // <experiment>.<suffix>.
                 if (WebFiles.available) {
-                    const target = instrumentMenu.target;
-                    if (!target.exportInstrument(target.name + ".irf"))
-                        Session.reportRefusal(target.lastError);
+                    exportFormatMenu.target = instrumentMenu.target;
+                    exportFormatMenu.popup();
                 } else {
                     exportInstrumentDialog.open();
+                }
+            }
+        }
+    }
+    // The browser's export: each format the instrument can be written as, the file named after the experiment.
+    EaElements.Menu {
+        id: exportFormatMenu
+        objectName: "experiments.instrumentExportMenu"
+        property ExperimentViewModel target: null
+        LoadMenuHeader {
+            first: true
+            text: qsTr("Export instrument as")
+        }
+        Repeater {
+            model: exportFormatMenu.target ? exportFormatMenu.target.instrumentExportFilters : []
+            delegate: LoadMenuItem {
+                required property string modelData
+                required property int index
+                // "FullProf (*.irf)": the program, and the suffix the file takes.
+                readonly property string suffix: (modelData.match(/\*(\.[A-Za-z0-9]+)/) || ["", ""])[1]
+                objectName: `experiments.instrumentExport.${index}`
+                labelWidth: dataMenu.labelWidth
+                fontIcon: "ed:save"
+                text: modelData.replace(/\s*\(.*\)$/, "")
+                hint: suffix
+                onTriggered: {
+                    const target = exportFormatMenu.target;
+                    if (!target.exportInstrument(target.name + suffix))
+                        Session.reportRefusal(target.lastError);
                 }
             }
         }
