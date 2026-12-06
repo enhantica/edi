@@ -17,6 +17,13 @@ from tests.fixtures.native_process import environment_bash
 
 STORE_ACTION = './.github/actions/store'
 
+MACOS_PLAN = {
+    'nightly_run': 'nightly_run',
+    'macos_build': 'build',
+    'macos_app': 'app',
+    'macos_static': 'static',
+}
+
 
 def load_workflow(path):
     text = path.read_text(encoding='utf-8')
@@ -146,6 +153,25 @@ def sdk_archive_outputs(steps, case):
     }
 
 
+def macos_plan_outputs(replay_app_from=''):
+    """The normal planner receipt or the receipt from the replay-only branch."""
+    if replay_app_from:
+        return {('macos-plan', 'nightly_run'): 'false'}
+    return {('macos-plan', step_output): 'true' for step_output in MACOS_PLAN.values()}
+
+
+def changes_outputs(event, base_ref, status, outputs, replay_app_from):
+    """Project the named changes outputs from this scenario's predecessor."""
+    if status != 'success':
+        return dict.fromkeys((*MACOS_PLAN, 'full', 'crysta_checks'), '')
+    receipt = macos_plan_outputs(replay_app_from) | (outputs or {})
+    return {
+        **{name: receipt.get(('macos-plan', key), '') for name, key in MACOS_PLAN.items()},
+        'full': str(event != 'pull_request' or base_ref != 'dev').lower(),
+        'crysta_checks': str(receipt.get(('dev-crysta-inputs', 'run')) != 'false').lower(),
+    }
+
+
 def expression_value(  # noqa: PLR0913 - each keyword is one workflow context input
     value,
     event,
@@ -154,6 +180,7 @@ def expression_value(  # noqa: PLR0913 - each keyword is one workflow context in
     states=None,
     *,
     core_only=False,
+    replay_app_from='',
     component='docs',
     repository='enhantica/edi',
     fork=False,
@@ -165,6 +192,8 @@ def expression_value(  # noqa: PLR0913 - each keyword is one workflow context in
     base_ref='',
     head_ref='',
 ):
+    if event != 'workflow_dispatch':
+        replay_app_from = ''
     ref = event_ref(event) if ref is None else ref
     value = unwrap_expression(value)
     value = re.sub(
@@ -188,6 +217,7 @@ def expression_value(  # noqa: PLR0913 - each keyword is one workflow context in
         'github.event.pull_request.head.ref': head_ref,
         'github.event.release.prerelease': prerelease,
         'inputs.core_only': core_only,
+        'inputs.replay_app_from': replay_app_from,
         'inputs.release': False,
         'inputs.component': component,
         'needs.changes.outputs.wasm_build': str(wasm_build).lower(),
@@ -208,6 +238,9 @@ def expression_value(  # noqa: PLR0913 - each keyword is one workflow context in
         ] = item
     for ident, item in (states or {}).items():
         values['needs.' + ident + '.result'] = item
+    if 'changes' in (states or {}):
+        preceding = changes_outputs(event, base_ref, states['changes'], outputs, replay_app_from)
+        values.update({f'needs.changes.outputs.{key}': item for key, item in preceding.items()})
     values.update(bindings or {})
     for name, item in values.items():
         value = re.sub(r'\b' + re.escape(name) + r'\b', repr(item), value)
@@ -399,36 +432,37 @@ def crysta_macos_host(runner):
         'needs.plan.outputs.probe': 'false',
         'needs.plan.outputs.skip': 'false',
     }
-    for event in ('push', 'schedule', 'workflow_dispatch', 'pull_request'):
-        assert expression_value(route[1], event, bindings=trusted), (
-            'The opted-in Mac mini runs the ordinary first-party macOS C++ check'
-        )
-        for key, refused in (
-            ('vars.EDI_MAC_MINI_ENABLED', ''),
-            ('matrix.check', 'lto'),
-            ('matrix.check', ''),
-            ('matrix.check', 'seeded'),
-            ('inputs.diagnostic', True),
-            ('needs.plan.outputs.probe', 'true'),
-            ('needs.plan.outputs.skip', 'true'),
-        ):
-            assert not expression_value(route[1], event, bindings={**trusted, key: refused}), (
-                'Every opt-in, check and execution guard retains the hosted fallback'
+    events = ('push', 'schedule', 'workflow_dispatch')
+    branch_refs = ('refs/heads/dev', 'refs/heads/main')
+    for event in events:
+        for ref in branch_refs:
+            assert expression_value(route[1], event, ref=ref, bindings=trusted), (
+                'The opted-in Mac mini runs the C++ check on the trusted branch refs'
             )
-        assert not expression_value(route[1], event, repository='outside/edi', bindings=trusted), (
-            'Only the edi repository may use the Mac mini'
-        )
-    for context in (
-        {'fork': True},
-        {'bindings': {**trusted, 'github.event.pull_request.head.repo.full_name': 'outside/edi'}},
-        {'bindings': {**trusted, 'github.event.pull_request.head.repo.fork': True}},
+        for ref in ('refs/heads/task-branch', 'refs/tags/release'):
+            assert not expression_value(route[1], event, ref=ref, bindings=trusted), (
+                'An untrusted workflow ref must use the hosted fallback'
+            )
+    for key, refused in (
+        ('vars.EDI_MAC_MINI_ENABLED', ''),
+        ('matrix.check', 'lto'),
+        ('matrix.check', ''),
+        ('matrix.check', 'seeded'),
+        ('inputs.diagnostic', True),
+        ('needs.plan.outputs.probe', 'true'),
+        ('needs.plan.outputs.skip', 'true'),
     ):
-        assert not expression_value(
-            route[1], 'pull_request', **({'bindings': trusted} | context)
-        ), 'Both pull request repository and fork checks protect the Mac mini'
-    assert not expression_value(route[1], 'pull_request_target', bindings=trusted), (
-        'An unlisted event must use the hosted fallback'
+        assert not expression_value(route[1], 'push', bindings={**trusted, key: refused}), (
+            'Every opt-in, check and execution guard retains the hosted fallback'
+        )
+    assert not expression_value(route[1], 'push', repository='outside/edi', bindings=trusted), (
+        'Only the edi repository may use the Mac mini'
     )
+    for event in ('pull_request', 'pull_request_target'):
+        for fork in (True, False):
+            assert not expression_value(
+                route[1], event, ref='refs/heads/dev', fork=fork, bindings=trusted
+            ), 'Every pull request must use the hosted fallback'
     return hosted[0]
 
 
@@ -536,7 +570,7 @@ def ci_route(jobs, event, base_ref=''):
     if event == 'workflow_dispatch':
         context['ref'] = 'refs/heads/dev'
     declared = jobs.get('changes', {}).get('outputs', {})
-    outputs = {('macos-plan', name): 'true' for name in ('nightly_run', 'build', 'app', 'static')}
+    outputs = macos_plan_outputs()
     outputs['dev-crysta-inputs', 'run'] = 'true'
     values = {
         f'needs.changes.outputs.{key}': str(
