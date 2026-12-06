@@ -9,6 +9,7 @@ import json
 from pathlib import Path
 
 NIO_TYPE_IV = 'pd-neut-cwl_nio-d20_synthetic'
+SEPD_IKEDA_CARPENTER = 'pd-neut-tof_si-sepd_ikeda-carpenter'
 
 
 def current_cases():
@@ -32,4 +33,5 @@ def current_cases():
 def public_case_ids():
     result = [row['id'] for row in current_cases()]
     result.insert(result.index('pd-neut-cwl_cosio-d20_2k') + 1, NIO_TYPE_IV)
+    result.insert(result.index('pd-neut-tof_si-sepd') + 1, SEPD_IKEDA_CARPENTER)
     return result

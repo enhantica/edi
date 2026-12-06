@@ -13,7 +13,6 @@ import yaml
 
 from tests.fixtures.example_catalogue.current_selection import (
     NIO_TYPE_IV,
-    current_cases,
     public_case_ids,
 )
 from tests.fixtures.example_catalogue.retained_bytes import retained_bytes
@@ -24,8 +23,7 @@ ROOT = Path(__file__).resolve().parents[3]
 CLI = ROOT / 'docs/user/cli'
 TUTORIALS = ROOT / 'docs/user/tutorials'
 FIXTURE = ROOT / 'tests/fixtures/example_catalogue'
-SELECTION = current_cases()
-SELECTED = [row['id'] for row in SELECTION]
+SELECTED = [case for case in public_case_ids() if case != NIO_TYPE_IV]
 REFERENCE_SELECTED = json.loads((FIXTURE / 'catalogue-selection.json').read_text())[
     'fullprof_cases'
 ]

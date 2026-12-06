@@ -245,7 +245,10 @@ var frozen = {
     "docs/user/cli/pd-neut-cwl_lbco-hrpt_le-bail/project/analysis/analysis.edi": "ae205ba68be6b6b68ba2350d8b4ca0f931ed5f7a228ab4186be120f55de7899c",
     "docs/user/cli/pd-xray-cwl_pbso4-lab_pawley/project/structures/pbso4.edi": "d1338ab4c7c7cd787055bbe9237e1a5130e0e34f782895bab07531d6727073ea",
     "docs/user/cli/pd-xray-cwl_pbso4-lab_pawley/project/experiments/lab.edi": "96e368e945a2a52da2d34c0c8ef8500acb560d4f207b9278a404318ad7c011de",
-    "docs/user/cli/pd-xray-cwl_pbso4-lab_pawley/project/analysis/analysis.edi": "1e59c0da22d1a5246a031013c7dc61ac906ee4aa6c1cc4c72b321be27c9480d3"
+    "docs/user/cli/pd-xray-cwl_pbso4-lab_pawley/project/analysis/analysis.edi": "1e59c0da22d1a5246a031013c7dc61ac906ee4aa6c1cc4c72b321be27c9480d3",
+    "docs/user/cli/pd-neut-tof_si-sepd_ikeda-carpenter/project/structures/si.edi": "a873319a522398a2c26fbd3b155bb8974a9af54f4fe381277f66f72777f448bc",
+    "docs/user/cli/pd-neut-tof_si-sepd_ikeda-carpenter/project/experiments/sepd.edi": "d975bf8819c28c82594637840368eee15522b899d1a37917bc68c59ea5af613e",
+    "docs/user/cli/pd-neut-tof_si-sepd_ikeda-carpenter/project/analysis/analysis.edi": "1e59c0da22d1a5246a031013c7dc61ac906ee4aa6c1cc4c72b321be27c9480d3"
   },
   "cases": [
     {
@@ -10075,6 +10078,116 @@ var frozen = {
     {
       "tag": "docs/user/cli/pd-xray-cwl_pbso4-lab_pawley/project:engines",
       "path": "docs/user/cli/pd-xray-cwl_pbso4-lab_pawley/project",
+      "page": "analysis",
+      "tier": "extras",
+      "group": "engines",
+      "selection": null,
+      "fields": [
+        [
+          "statusBar.calculator",
+          "crysta",
+          "label"
+        ],
+        [
+          "statusBar.minimizer",
+          "crysta",
+          "label"
+        ]
+      ]
+    },
+    {
+      "tag": "docs/user/cli/pd-neut-tof_si-sepd_ikeda-carpenter/project:space_group:si",
+      "path": "docs/user/cli/pd-neut-tof_si-sepd_ikeda-carpenter/project",
+      "page": "structure",
+      "tier": "basic",
+      "group": "space_group",
+      "selection": "si",
+      "fields": [
+        [
+          "spaceGroup.crystalSystem",
+          "cubic",
+          "readonly"
+        ],
+        [
+          "spaceGroup.itNumber",
+          "227",
+          "text"
+        ],
+        [
+          "spaceGroup.nameHM",
+          "F d -3 m",
+          "text"
+        ],
+        [
+          "spaceGroup.coordSystemCode",
+          "2",
+          "text"
+        ]
+      ]
+    },
+    {
+      "tag": "docs/user/cli/pd-neut-tof_si-sepd_ikeda-carpenter/project:experiment_type:sepd",
+      "path": "docs/user/cli/pd-neut-tof_si-sepd_ikeda-carpenter/project",
+      "page": "experiment",
+      "tier": "basic",
+      "group": "experiment_type",
+      "selection": "sepd",
+      "fields": [
+        [
+          "experimentType.sampleForm",
+          "powder",
+          "disabled"
+        ],
+        [
+          "experimentType.beamMode",
+          "time-of-flight",
+          "disabled"
+        ],
+        [
+          "experimentType.radiationProbe",
+          "neutron",
+          "disabled"
+        ],
+        [
+          "experimentType.scatteringType",
+          "bragg",
+          "disabled"
+        ]
+      ]
+    },
+    {
+      "tag": "docs/user/cli/pd-neut-tof_si-sepd_ikeda-carpenter/project:data:sepd",
+      "path": "docs/user/cli/pd-neut-tof_si-sepd_ikeda-carpenter/project",
+      "page": "experiment",
+      "tier": "extras",
+      "group": "data",
+      "selection": "sepd",
+      "fields": [
+        [
+          "range.minimum",
+          2000.0,
+          "number"
+        ],
+        [
+          "range.maximum",
+          29995.0,
+          "number"
+        ],
+        [
+          "range.step",
+          5.0,
+          "number"
+        ],
+        [
+          "range.points",
+          5600,
+          "number"
+        ]
+      ]
+    },
+    {
+      "tag": "docs/user/cli/pd-neut-tof_si-sepd_ikeda-carpenter/project:engines",
+      "path": "docs/user/cli/pd-neut-tof_si-sepd_ikeda-carpenter/project",
       "page": "analysis",
       "tier": "extras",
       "group": "engines",
