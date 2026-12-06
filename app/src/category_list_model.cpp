@@ -37,7 +37,7 @@ CategoryPresentation category_presentation(const QString& id) {
         {QStringLiteral("atom_site_moment"), {T::Basic}},
         {QStringLiteral("data_range"), {T::Basic}},       {QStringLiteral("instrument"), {T::Basic}},
         {QStringLiteral("peak"), {T::Basic, true}},
-        // Peak profile · Sample: each phase's size and strain, its coefficients inside it.
+        // Peak profile · Microstructure: each phase's size and strain, its coefficients inside it.
         {QStringLiteral("microstructure"), {T::Basic}},
         {QStringLiteral("background"), {T::Basic}},
         // The estimate's settings, of use only with measured data (the owner, 2026-10-27).
@@ -107,7 +107,7 @@ std::tuple<int, int, std::size_t> sidebar_order(std::string_view id) {
 // The sidebar's order (sidebar_order), so the app keeps no order of its own beyond the magnetic groups'. A category
 // shown elsewhere has no sidebar group: the experiment type is edited in the Experiments explorer, and a
 // structure's saved view (`_structure_view`) in Extra's Appearance group, and the size and strain
-// coefficients in the Peak profile · Sample group.
+// coefficients in the Peak profile · Microstructure group.
 std::vector<const edi::Category*> presentation_order(const std::vector<edi::Category>& categories) {
     // A Magnetic structure's parent space group has its own group on Extra (edi ADR-0078).
     static const char* const kShownElsewhere[] = {"experiment_type", "structure_view", "microstructure_shape",

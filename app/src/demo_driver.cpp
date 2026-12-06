@@ -734,7 +734,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     // The one main view (the owner, 2026-11-10): its tabs kept from page to page, the sidebar changing beside it.
     // Run only when asked (`--demo-only mainview-`).
     // The size and strain views beside their siblings, in every icon style, light and dark (the owner, 2026-12-05):
-    // the Peak profile · Sample group with Stephens strain next to the Instrument, Background and Peak profile groups,
+    // the Peak profile · Microstructure group with Stephens strain next to the Instrument, Background and Peak profile groups,
     // then with a crystallite shape and with the isotropic models, the Reflections table's size columns and their
     // Settings group, and the Analysis page's Parameters shown. Run only when asked (`--demo-only sizestrain-`).
     if (only.startsWith(QLatin1String("sizestrain-"))) {

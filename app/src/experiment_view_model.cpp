@@ -251,7 +251,7 @@ ExperimentViewModel::ExperimentViewModel(const SavedFile& saved, edi::Project& p
         peak_families_[family] = new ParameterListModel(
             [this, family] {
                 // TCH's X and Y are instrument terms (owner 2026-12-05), shown with U V W; a phase's own
-                // Lorentzian size and strain are its Isotropic models in Peak profile · Sample.
+                // Lorentzian size and strain are its Isotropic models in Peak profile · Microstructure.
                 std::vector<edi::CategoryField> fields = category("peak").fields;
                 fields.erase(std::remove_if(fields.begin(), fields.end(),
                                             [family](const edi::CategoryField& field) {
@@ -1141,7 +1141,7 @@ void ExperimentViewModel::syncCategories() {
             category.rows = static_cast<std::size_t>(measured_range_->points());
         }
     }
-    // A powder's Peak profile · Sample group shows while it links a phase, before any phase has a size or strain row:
+    // A powder's Peak profile · Microstructure group shows while it links a phase, before any phase has a size or strain row:
     // choosing a model makes one.
     const std::string microstructure(crysta::microstructure::kCategory);
     const bool sampled =

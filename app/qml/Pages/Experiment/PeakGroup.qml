@@ -19,7 +19,7 @@ Column {
     property ExperimentViewModel experiment: null
 
     spacing: AppSizes.groupContentSpacing
-    // One six-column grid for every field row of the group, as Peak profile · Sample; a shorter row leaves its last
+    // One six-column grid for every field row of the group, as Peak profile · Microstructure; a shorter row leaves its last
     // cells empty.
     readonly property int gridColumns: AppSizes.fieldColumns(6, 6, EaStyle.Sizes.sideBarContentWidth, AppSizes.inputSpacing, "deg\u00b2")
 
