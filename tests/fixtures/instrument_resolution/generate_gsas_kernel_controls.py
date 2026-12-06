@@ -84,7 +84,9 @@ def main():
         ('isishrpd.prm', 1, 25.0, 110.0, 5000),
         ('isishrpd.prm', 2, 20.0, 80.0, 4500),
     ):
-        simulate(output, filename, bank, start, stop, count)
+        # HRPD bank 2 has a Bragg centre just below its first measured point.
+        padding = 25 if filename == 'isishrpd.prm' and bank == 2 else 0
+        simulate(output, filename, bank, start, stop, count, lower_padding=padding)
         folder = f'{Path(filename).stem}-bank{bank}'
         axis = np.load(output / folder / 'x.npy')
         if not np.array_equal(axis, np.load(FIXTURES / folder / 'x.npy')):

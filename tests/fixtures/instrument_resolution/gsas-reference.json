@@ -89,7 +89,8 @@
         "Azimuth": 0.0,
         "Bank": 1
       },
-      "kernel_control_sha256": "7f7d5f5064300e275995a28b88a9feacebbce25700b3d0a433ac6807e2130d46"
+      "kernel_control_sha256": "8e0e30bbcee7dbd564f366a3e358cc419a997033d7062af92499941b7c13f9ce",
+      "kernel_control_lower_padding_points": 25
     }
   ]
 }

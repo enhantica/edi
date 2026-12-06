@@ -153,7 +153,13 @@ def test_maud_conversion_note_survives_without_reapplying_conversion(tmp_path, e
     source = tmp_path / f'{example}.par'
     shutil.copyfile(FIXTURES / source.name, source)
     instrument = reference.read_fixture(source)
-    project, _ = _import(source)
+    project, bank = _import(source)
+    project.structures.add_from_cif_path(FIXTURES.parent / 'instrument_resolution/ceria.cif')
+    bank.linked_structures.create(structure_id=project.structures[0].name, scale=1)
+    axis = np.linspace(30, 70, 81)
+    bank.data = edi.PdCwlData(
+        two_theta=axis, intensity_meas=np.zeros_like(axis), intensity_meas_su=np.ones_like(axis)
+    )
     saved = tmp_path / 'saved'
     project.save_as(saved)
     note = _save_note(saved)
@@ -167,6 +173,9 @@ def test_maud_conversion_note_survives_without_reapplying_conversion(tmp_path, e
     )
     assert re.search(r'\d\s*%', note), (
         'The MAUD conversion note must contain a numeric fit residual.'
+    )
+    assert re.search(r'\d\s*%\s+above\s+90', note.lower()), (
+        'The MAUD conversion note must report the above-90-degree residual separately.'
     )
 
     source.write_text('The original instrument file is no longer available.\n', encoding='ascii')

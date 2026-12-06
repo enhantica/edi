@@ -530,14 +530,16 @@ def test_cli_sample_fit_keeps_the_native_standard_calibration(tmp_path):
     def instrument_parameters(bank):
         return (
             bank.instrument.setup_wavelength,
-            bank.instrument.calib_twotheta_offset,
             bank.peak.broad_gauss_u,
             bank.peak.broad_gauss_v,
             bank.peak.broad_gauss_w,
         )
 
     def instrument_values(bank):
-        return tuple(parameter.value for parameter in instrument_parameters(bank))
+        return (
+            bank.instrument.calib_twotheta_offset.value,
+            *(parameter.value for parameter in instrument_parameters(bank)),
+        )
 
     standard = _analytic_gaussian_project('standard', 0.2)
     calibration = standard.experiments['bank']
@@ -581,9 +583,14 @@ def test_cli_sample_fit_keeps_the_native_standard_calibration(tmp_path):
     parameters = instrument_parameters(target)
     for parameter in parameters:
         parameter.free = True
+    offset = target.instrument.calib_twotheta_offset
+    offset.free = True
     target.instrument_locked = True
     assert target.instrument_locked and all(not parameter.free for parameter in parameters), (
-        'Explicit Lock must fix every native instrument parameter.'
+        'Explicit Lock must fix the native instrument wavelength and widths.'
+    )
+    assert offset.free is True and offset.value == fitted[0], (
+        'I7 keeps the measurement zero offset fittable at its transported value.'
     )
     assert target.instrument_file is None, (
         'Locking the native experiment must require no instrument file.'

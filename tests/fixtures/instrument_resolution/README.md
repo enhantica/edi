@@ -55,3 +55,9 @@ coordinates. For TOF it evaluates the two sides of the exponential convolution
 with opposite signs in the Lorentzian integrals. The original `ycalc.npy`
 files are retained. The kernel control hashes in `gsas-reference.json` cover
 the separate `kernel-control.npy` files.
+
+The bank 2 kernel control prepends 25 logarithmic grid points during
+the calculation. GSAS-II then includes the reflection centred at
+19986.68 µs. The generator removes those points from the result and
+checks the retained axis against the original. This preserves the
+reflection tail on the original bank 2 grid without interpolating.

@@ -10,10 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-05T22:29:03Z
+# measured_utc = 2026-12-06T00:52:36Z
 #
-# Recorded from: isolated serial MAUD red-first replay
-# Collected tests: 276101; with a reported duration: 94806
+# Recorded from: isolated serial instrument reference and MAUD replay
+# Collected tests: 276101; with a reported duration: 94815
 # Module-scoped fixture costs recorded: 243
 #
 # Breaches are decided PER TIER against the table
@@ -31,8 +31,8 @@
 # measurement nobody took and which passes every tier threshold.
 # inventory_python = 276080
 # inventory_cpp = 21
-# inventory_measured = 196989
-# inventory_unmeasured = 79112
+# inventory_measured = 196998
+# inventory_unmeasured = 79103
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
 # inventory_pr_python = 94172
 
@@ -189102,7 +189102,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_resolution.py
 UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_resolution.py::test_instprm_export_preserves_gsas_instrument_values[tof-bank-2]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_resolution.py::test_instrument_plus_sample_matches_gsas_forward_profile[cw]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_resolution.py::test_instrument_plus_sample_matches_gsas_forward_profile[tof-bank-1]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_resolution.py::test_instrument_plus_sample_matches_gsas_forward_profile[tof-bank-2]
+0.030	tests/integration/py/test_instrument_resolution.py::test_instrument_plus_sample_matches_gsas_forward_profile[tof-bank-2]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_resolution.py::test_irf_export_preserves_fullprof_cw_calibration_through_the_reader
 UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_resolution.py::test_native_instrument_round_trip_keeps_independent_cw_laws
 UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_resolution.py::test_native_instrument_round_trip_keeps_the_tof_crossover_law
@@ -190163,18 +190163,18 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_magnetic_token_readers.p
 0.090	tests/integration/py/test_magnetic_uncertainty_states.py::test_unrelated_undefined_seed_preserves_a_known_correlation_pair_on_second_save
 0.300	tests/integration/py/test_maintenance_update_rollback.py::test_failed_first_linux_update_preserves_the_released_tools_runtime
 0.230	tests/integration/py/test_maintenance_update_rollback.py::test_linux_tool_starts_with_its_original_runtime_after_the_app_update_is_undone
-UNMEASURED:failed-in-this-run	tests/integration/py/test_maud_asymmetry.py::test_maud_conversion_note_survives_without_reapplying_conversion[cpd1h]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_maud_asymmetry.py::test_maud_conversion_note_survives_without_reapplying_conversion[default]
+0.310	tests/integration/py/test_maud_asymmetry.py::test_maud_conversion_note_survives_without_reapplying_conversion[cpd1h]
+0.610	tests/integration/py/test_maud_asymmetry.py::test_maud_conversion_note_survives_without_reapplying_conversion[default]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_maud_asymmetry.py::test_maud_conversion_note_survives_without_reapplying_conversion[film1]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_maud_asymmetry.py::test_maud_conversion_note_survives_without_reapplying_conversion[shared]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_maud_asymmetry.py::test_maud_conversion_note_survives_without_reapplying_conversion[y2o3]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_maud_asymmetry.py::test_maud_import_reproduces_the_low_angle_profile[cpd1h]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_maud_asymmetry.py::test_maud_import_reproduces_the_low_angle_profile[default]
+0.260	tests/integration/py/test_maud_asymmetry.py::test_maud_conversion_note_survives_without_reapplying_conversion[shared]
+0.220	tests/integration/py/test_maud_asymmetry.py::test_maud_conversion_note_survives_without_reapplying_conversion[y2o3]
+0.330	tests/integration/py/test_maud_asymmetry.py::test_maud_import_reproduces_the_low_angle_profile[cpd1h]
+0.640	tests/integration/py/test_maud_asymmetry.py::test_maud_import_reproduces_the_low_angle_profile[default]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_maud_asymmetry.py::test_maud_import_reproduces_the_low_angle_profile[film1]
 0.170	tests/integration/py/test_maud_asymmetry.py::test_maud_import_reproduces_the_low_angle_profile[gtial1]
 0.050	tests/integration/py/test_maud_asymmetry.py::test_maud_import_reproduces_the_low_angle_profile[lcls]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_maud_asymmetry.py::test_maud_import_reproduces_the_low_angle_profile[shared]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_maud_asymmetry.py::test_maud_import_reproduces_the_low_angle_profile[y2o3]
+0.390	tests/integration/py/test_maud_asymmetry.py::test_maud_import_reproduces_the_low_angle_profile[shared]
+0.240	tests/integration/py/test_maud_asymmetry.py::test_maud_import_reproduces_the_low_angle_profile[y2o3]
 0.000	tests/integration/py/test_maud_asymmetry.py::test_maud_reference_follows_the_discrete_neighbour_boundary
 0.370	tests/integration/py/test_measured_calibration.py::test_archive_keeps_a_confirmed_calibration_at_its_start[pd-neut-cwl_cosio-d20_2k-d20.edi-setup_wavelength-1.0]
 0.650	tests/integration/py/test_measured_calibration.py::test_archive_keeps_a_confirmed_calibration_at_its_start[pd-neut-tof_si-sepd_start-5-sepd.edi-calib_d_to_tof_linear-7000.0]

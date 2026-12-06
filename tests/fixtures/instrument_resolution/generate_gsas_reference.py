@@ -38,8 +38,30 @@ def restore_hrpd_profile(path: Path, bank: int, instrument: dict) -> None:
         instrument[key][:2] = [value, value]
 
 
+def pad_tof_axis(histogram, lower_padding: int) -> None:
+    # GSAS-II builds its reflection list from the histogram limits.
+    arrays = histogram.data['data'][1]
+    axis = arrays[0]
+    step = np.log(axis[1] / axis[0])
+    prefix = axis[0] * np.exp(step * np.arange(-lower_padding, 0))
+    extended = np.concatenate((prefix, axis))
+    histogram.data['data'][1] = [
+        extended,
+        *(np.r_[np.full(lower_padding, values[0]), values] for values in arrays[1:]),
+    ]
+    limits = (extended[0], extended[-1])
+    histogram.data['Limits'] = [limits, list(limits)]
+
+
 def simulate(
-    output: Path, filename: str, bank: int, start: float, stop: float, points: int
+    output: Path,
+    filename: str,
+    bank: int,
+    start: float,
+    stop: float,
+    points: int,
+    *,
+    lower_padding: int = 0,
 ) -> dict:
     run = output / f'{Path(filename).stem}-bank{bank}'
     run.mkdir(exist_ok=True)
@@ -67,9 +89,11 @@ def simulate(
     histogram.data['Background'][0][3:] = [0.0, 0.0, 0.0]
     histogram.data['Sample Parameters']['Scale'][1] = False
     project.data['Controls']['data']['max cyc'] = 0
+    if lower_padding:
+        pad_tof_axis(histogram, lower_padding)
     project.do_refinements([{}])
-    x = np.asarray(histogram.getdata('x'))
-    y = np.asarray(histogram.getdata('ycalc'))
+    x = np.asarray(histogram.getdata('x'))[lower_padding:]
+    y = np.asarray(histogram.getdata('ycalc'))[lower_padding:]
     if len(x) != len(y) or not np.isfinite(y).all() or not (y > 0).any():
         raise ValueError(f'{filename} bank {bank} produced no finite, positive calculation')
     x_path, y_path = run / 'x.npy', run / 'ycalc.npy'
