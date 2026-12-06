@@ -31,6 +31,7 @@
 #include "assistant_project_io.hpp"
 #include "identity_bridge.hpp"  // Crysta's identity rules, via the adapter
 #include "number_token.hpp"
+#include "crysta/peaks/tof_ikeda_carpenter.hpp"
 
 #include <algorithm>
 #include <stdexcept>
@@ -3148,6 +3149,32 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
     return experiment;
 }
 
+// The Ikeda-Carpenter rate times, by crysta's rule: over the experiment's own time-of-flight grid
+// when it has one, else beta_0 alone (and alpha_0 when alpha_1 is 0). Run where an experiment is
+// read and again once its linked data file is.
+static void refuse_ikeda_carpenter_rate_times(const BraggPdExperiment& experiment, const std::string& where) {
+    if (experiment.effective_beam_mode() != BeamModeEnum::TIME_OF_FLIGHT ||
+        experiment.peak.type.value_or("") != kPeakTofIkedaCarpenter)
+        return;
+    double tof_min = std::numeric_limits<double>::quiet_NaN();
+    double tof_max = tof_min;
+    if (experiment.data.has_value() && experiment.data->time_of_flight.has_value() &&
+        !experiment.data->time_of_flight->empty()) {
+        const auto [lo, hi] = std::minmax_element(experiment.data->time_of_flight->begin(),
+                                                  experiment.data->time_of_flight->end());
+        tof_min = *lo;
+        tof_max = *hi;
+    }
+    const auto& peak = experiment.peak;
+    const auto& instrument = experiment.instrument;
+    if (const std::string domain = crysta::ikeda_carpenter_load_message(
+            peak.rise_alpha_0.value, peak.rise_alpha_1.value, peak.decay_beta_0.value,
+            instrument.setup_twotheta_bank.value, instrument.calib_d_to_tof_offset.value,
+            instrument.calib_d_to_tof_linear.value, instrument.calib_d_to_tof_quadratic.value, tof_min, tof_max);
+        !domain.empty())
+        throw IoError(where + ": experiment '" + experiment.name + "': " + domain);
+}
+
 // Every serialized experiment is admitted here, before anything hydrates it: text, a file on its own, a project's
 // files and the Python factories all parse through this one boundary, so an experiment naming more than one source
 // for its data is refused whichever way it arrives (crysta's linked-data ADR).
@@ -3155,6 +3182,7 @@ BraggPdExperiment experiment_from_block(const Block& block, const std::string& w
     BraggPdExperiment experiment = parse_experiment_block(block, where, embedded_only);
     if (const std::string ambiguous = ambiguous_data_source(experiment); !ambiguous.empty())
         throw IoError(where + ": experiment '" + experiment.name + "' " + ambiguous);
+    refuse_ikeda_carpenter_rate_times(experiment, where);
     return experiment;
 }
 
@@ -4016,6 +4044,7 @@ static BraggPdExperiment load_experiment_file_unrecorded(const std::string& path
         // The declared experiment, its instrument and facility included, with the file's data: reading what it
         // declares is not choosing new data.
         read_linked_file(experiment, linked);
+        refuse_ikeda_carpenter_rate_times(experiment, path);
         experiment.data_path = linked;
     }
     return experiment;
@@ -4477,6 +4506,7 @@ static Project load_project_folder(const std::string& directory, const WarningSi
             if (std::filesystem::is_regular_file(linked)) {
                 // The declared experiment, its instrument and facility included, with the file's data.
                 read_linked_file(experiment, linked);
+                refuse_ikeda_carpenter_rate_times(experiment, file.string());
             }
         }
         if (!experiment.data.has_value() && !experiment.reflections.has_value() && experiment.data_path.empty() &&
