@@ -50,7 +50,7 @@
           "text": "Open the **Main** tab of the sidebar again.",
           "page": "experiment",
           "target": "sideBar.tab.basic",
-          "check": "open:sideBar.tab.basic"
+          "check": "open:sideBar.tab.basic;shown:experiments.collectionDataPending"
         },
         {
           "title": "Download the scan",

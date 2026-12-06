@@ -125,7 +125,7 @@ steps:
     text: Open the **Main** tab of the sidebar again.
     page: experiment
     target: sideBar.tab.basic
-    check: open:sideBar.tab.basic
+    check: open:sideBar.tab.basic;shown:experiments.collectionDataPending
   - title: Download the scan
     text: Click **Download**. The 213 files are downloaded and each is checked, into edi's data cache, which the app, the
       command line and Python share.

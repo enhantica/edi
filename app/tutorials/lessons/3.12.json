@@ -72,8 +72,7 @@
           "title": "Find the file",
           "text": "The results list the one file the address holds.",
           "page": "experiment",
-          "target": "onlineLoad.results",
-          "check": "shown:onlineLoad.row.0"
+          "target": "onlineLoad.results"
         },
         {
           "title": "Load the file",

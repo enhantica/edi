@@ -148,7 +148,6 @@ steps:
     text: The results list the one file the address holds.
     page: experiment
     target: onlineLoad.results
-    check: shown:onlineLoad.row.0
   - title: Load the file
     text: Click the row **pd-neut-cwl_lbco-hrpt-hrpt.xye** to load it into `hrpt`. **Load measured data** opens.
     page: experiment
