@@ -6797,10 +6797,36 @@ void require_saved_parameters(const Project& project, const std::string& directo
             }
         }
     }
+    // A phase with no size or strain model and its isotropic terms at 0 and fixed has no row in the file (the sparse
+    // writer, ADR-0128), so its row's parameters are not written either.
+    for (const auto& experiment : project.experiments) {
+        for (const auto& row : experiment->sample_broadening) {
+            const std::array<const Parameter*, 4> terms{&row->broad_gauss_size, &row->broad_lorentz_size,
+                                                        &row->broad_gauss_strain, &row->broad_lorentz_strain};
+            if (row->size_model.value() != "none" || row->strain_model.value() != "none" ||
+                std::any_of(terms.begin(), terms.end(),
+                            [](const Parameter* term) { return term->value.get() != 0. || term->free.get(); }))
+                continue;
+            for (const Parameter* parameter : std::array<const Parameter*, 6>{&row->size_mixing, &row->strain_mixing,
+                                                                              terms[0], terms[1], terms[2], terms[3]})
+                unwritten.insert(parameter);
+        }
+    }
     auto current = parameter_slots(project);
     std::erase_if(current, [&unwritten](const auto& slot) { return unwritten.contains(slot.parameter); });
     if (current.size() != written.size()) {
-        throw IoError("the final saved parameter list differs from the adopted project");
+        // Name one parameter only one side has, so the difference can be found.
+        std::string differing;
+        std::set<std::string> held;
+        for (const auto& slot : current) {
+            held.insert(slot.unique_name);
+            if (differing.empty() && !written.contains(slot.unique_name)) differing = slot.unique_name + " is not written";
+        }
+        for (const auto& [name, parameter] : written) {
+            if (differing.empty() && !held.contains(name)) differing = name + " is written but not held";
+        }
+        throw IoError("the final saved parameter list differs from the adopted project" +
+                      (differing.empty() ? std::string() : ": " + differing));
     }
     for (const auto& slot : current) {
         const auto found = written.find(slot.unique_name);
