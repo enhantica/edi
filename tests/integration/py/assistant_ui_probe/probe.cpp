@@ -683,6 +683,8 @@ int main(int argc,char** argv) {
     user_dirs.close();
 #endif
     FixtureApplication app(argc,argv);
+    if (codex_mode)
+        std::fprintf(stderr, "MainActor Qt platform: %s\n", qPrintable(QGuiApplication::platformName()));
     std::unique_ptr<PassiveDispatchTrace> dispatch_trace;
     const auto dispatch_trace_path = qEnvironmentVariable("EDI_TEST_UI_DISPATCH_TRACE");
     if (!dispatch_trace_path.isEmpty()) {
