@@ -736,7 +736,7 @@ pd_calc.component_intensities_net	Structure calc
 pd_calc_overall	Structure curves		chart-area
 pd_calc_overall.component_presentation_order	Structure order		
 pd_calc_overall.method	Method		
-peak	Peak profile		shapes
+peak	Peak profile · Instrument		shapes
 peak.asym_beba_a0	A₀		balance-scale-left
 peak.asym_beba_a1	A₁		balance-scale-left
 peak.asym_beba_b0	B₀		balance-scale-left
@@ -773,6 +773,8 @@ peak.resolution_kind=law	law
 peak.resolution_kind=table	table		
 peak.rise_alpha_0	α₀		shapes
 peak.rise_alpha_1	α₁		shapes
+peak.section.instrument	Instrument		
+peak.section.microstructure	Microstructure		
 peak.type	Profile		
 peak.type=cwl-gaussian	Gaussian		
 peak.type=cwl-lorentzian	Lorentzian		
