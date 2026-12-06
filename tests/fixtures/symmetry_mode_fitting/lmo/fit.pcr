@@ -2,7 +2,7 @@ COMM  LaMnO3 (Pnma) 3t2-RT  (Crushed single X-tal, Diam=4 mm, H=10mm)
 ! Current global Chi2 (Bragg contrib.) =      2.173    
 ! Files => DAT-file: lamn_3t2.dat,  PCR-file: LMO_Modes_Pnma
 !Job Npr Nph Nba Nex Nsc Nor Dum Iwg Ilo Ias Res Ste Nre Cry Uni Cor Opt Aut
-1 7 1 0 2 0 0 1 1 0 1 0 0 0 0 0 0 0 0
+1 5 1 0 2 0 0 0 1 0 1 0 0 0 0 0 0 0 0
 !
 !Ipr Ppl Ioc Mat Pcr Ls1 Ls2 Ls3 NLI Prf Ins Rpa Sym Hkl Fou Sho Ana
 0 0 1 0 0 0 4 0 0 3 6 -1 1 0 4 0 1
@@ -31,7 +31,7 @@ COMM  LaMnO3 (Pnma) 3t2-RT  (Crushed single X-tal, Diam=4 mm, H=10mm)
 LaMnO3                         FIX xyz
 !
 !Nat Dis Ang Pr1 Pr2 Pr3 Jbt Irf Isy Str Furth       ATZ    Nvk Npr More
-   4   0   0 0.0 0.0 1.0   6   0   0   0   7        967.367   0   7   1
+   4   0   0 0.0 0.0 1.0   6   0   0   0   7        967.367   0   5   1
 !
 !Jvi Jdi Hel Sol Mom Ter  Brind   RMua    RMub    RMuc   Jtyp  Nsp_Ref Ph_Shift N_Domains
    0   3   0   0   0   0  1.0000  0.0000  0.0000  0.0000    1      2      0      0
@@ -89,7 +89,7 @@ Q7_M3+ 0.72100960 71.0
    5.747126   7.692561   5.536480  90.000000  90.000000  90.000000   #box -0.29 1.29  -0.31 1.31 -0.25 1.25
 0 0 0 0 0 0
 !  Pref1    Pref2      Asy1     Asy2     Asy3     Asy4      S_L      D_L
-  0.00000  0.00000  0.09393  0.03215  0.00000  0.00000  0.00000  0.00000
+  0.00000  0.00000  0.00000  0.00000  0.00000  0.00000  0.00000  0.00000
 0 0 0 0 0 0 0 0
 ! Special reflections: 
 !  h   k   l  nvk       D-HG^2  Cod_D-HG^2      D-HL      Cod_D-HL      Shift    Cod_Shift    Del_U/sig1      Code     Del_Y/gam2     Code

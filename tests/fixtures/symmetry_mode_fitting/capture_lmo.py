@@ -1,8 +1,9 @@
-"""Reproduce the LMO amplitude-only FullProf comparison from its frozen fixed run."""
+"""Capture both symmetric pseudo-Voigt LMO comparisons in FullProf."""
 
 import argparse
 import hashlib
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -16,6 +17,25 @@ START_SCALE = 0.8
 
 def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def symmetric_control(control):
+    """Use the same inputs apart from the profile and weighting settings."""
+    lines = control.splitlines(keepends=True)
+    for header, edits in (
+        ('!Job Npr', {1: ('7', '5'), 7: ('1', '0')}),
+        ('!Nat Dis Ang', {13: ('7', '5')}),
+        ('!  Pref1 ', {2: ('0.09393', '0.00000'), 3: ('0.03215', '0.00000')}),
+    ):
+        index = next(i + 1 for i, line in enumerate(lines) if line.startswith(header))
+        columns = list(re.finditer(r'\S+', lines[index]))
+        for column, (old, new) in reversed(tuple(edits.items())):
+            token = columns[column]
+            if token.group() != old:
+                message = f'Unexpected {header} column {column}: {token.group()}'
+                raise ValueError(message)
+            lines[index] = lines[index][: token.start()] + new + lines[index][token.end() :]
+    return ''.join(lines)
 
 
 def refit_control(control):
@@ -52,46 +72,59 @@ def refit_control(control):
     return '\n'.join(lines) + '\n'
 
 
-def capture(source, output, binary):
-    fixed_manifest = json.loads((source / 'manifest.json').read_text())
-    for name, sha256 in fixed_manifest['files'].items():
-        if digest(source / name) != sha256:
-            message = f'Fixed FullProf source changed: {name}'
-            raise ValueError(message)
-    output.mkdir(parents=True, exist_ok=False)
-    for name in (DATA, f'{STEM}.prf'):
-        shutil.copyfile(source / name, output / name)
-    control = (source / f'{STEM}.pcr').read_text()
-    # FullProf ignores the comment. The original published control uses this spelling.
-    (output / 'fixed.pcr').write_text(
-        control.replace('!Number of parameters', '!Number of refined parameters')
-    )
-    fit_control = refit_control(control)
-    (output / 'fit.pcr').write_text(fit_control)
-    with tempfile.TemporaryDirectory() as work:
+def run_fullprof(binary, output, control):
+    with tempfile.TemporaryDirectory(dir=output.parent) as work:
         scratch = Path(work)
-        shutil.copyfile(source / DATA, scratch / DATA)
-        (scratch / f'{STEM}.pcr').write_text(fit_control)
+        shutil.copyfile(output / DATA, scratch / DATA)
+        (scratch / f'{STEM}.pcr').write_text(control)
         result = subprocess.run(
-            [str(binary.resolve())],
+            [str(binary)],
             cwd=scratch,
             input=f'{STEM}\nlamn_3t2\n\n',
+            env={**os.environ, 'FULLPROF': str(binary.parent)},
             text=True,
             capture_output=True,
             timeout=25,
             check=True,
         )
+        version = re.search(r'Version ([^)]+)', result.stdout).group(1).strip()
+        profile = (scratch / f'{STEM}.prf').read_bytes()
         summary = (scratch / f'{STEM}.sum').read_text()
-    counts = re.findall(r'No. of fitted parameters:\s*(\d+)', summary)
-    if counts != ['7']:
-        message = 'FullProf must report the seven varied symmetry amplitudes'
+    return profile, summary, version
+
+
+def capture(source, output, binary):
+    fixed_manifest = json.loads((source / 'manifest.json').read_text())
+    for name in (DATA, f'{STEM}.pcr'):
+        if digest(source / name) != fixed_manifest['files'][name]:
+            message = f'Fixed FullProf source changed: {name}'
+            raise ValueError(message)
+    output.mkdir(parents=True, exist_ok=False)
+    shutil.copyfile(source / DATA, output / DATA)
+    control = symmetric_control((source / f'{STEM}.pcr').read_text())
+    fit_control = refit_control(control)
+    # Retain the previous fixed deck's FullProf comment spelling for the edi loader.
+    fixed_control = control.replace('!Number of parameters', '!Number of refined parameters')
+    (output / 'fixed.pcr').write_text(fixed_control)
+    (output / 'fit.pcr').write_text(fit_control)
+    profile, fixed_summary, version = run_fullprof(binary, output, fixed_control)
+    _, fit_summary, fit_version = run_fullprof(binary, output, fit_control)
+    if version != fit_version or version.split()[0] != '8.50':
+        message = f'Both FullProf captures require 8.50: {version}, {fit_version}'
         raise ValueError(message)
-    (output / 'fit.sum').write_text(summary)
+    for summary, expected in ((fixed_summary, '0'), (fit_summary, '7')):
+        if set(re.findall(r'No. of fitted parameters:\s*(\d+)', summary)) != {expected}:
+            message = f'FullProf must report {expected} varied symmetry amplitudes'
+            raise ValueError(message)
+    (output / f'{STEM}.prf').write_bytes(profile)
+    summary_lines = [line.rstrip() for line in fit_summary.splitlines()]
+    (output / 'fit.sum').write_text('\n'.join(summary_lines) + '\n')
     manifest = {
         'source': 'FullProf Suite Examples/LMO_Modes_Pnma.pcr',
         'original_control_sha256': fixed_manifest['original_control_sha256'],
         'fixed_control_sha256': fixed_manifest['files'][f'{STEM}.pcr'],
-        'version': re.search(r'Version ([^)]+)', result.stdout).group(1).strip(),
+        'version': version,
+        'executable': str(binary),
         'executable_sha256': digest(binary),
         'command': "printf 'LMO_Modes_Pnma\\nlamn_3t2\\n\\n' | fp2k",
         'fit': 'Only A_MODES varied. Every amplitude starts at 80% of the fixed capture.',
@@ -106,4 +139,4 @@ if __name__ == '__main__':
     parser.add_argument('--output', required=True, type=Path)
     parser.add_argument('--fp2k', required=True, type=Path)
     args = parser.parse_args()
-    capture(args.fixed_capture, args.output, args.fp2k)
+    capture(args.fixed_capture, args.output, args.fp2k.resolve())
