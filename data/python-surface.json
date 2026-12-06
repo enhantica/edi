@@ -3805,6 +3805,33 @@
     }
    },
    "Microstructure": {
+    "angle_1": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "angle_2": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "angle_3": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
     "axial_form": {
      "need": {
       "by": "deviation",
@@ -3886,7 +3913,52 @@
      "reason": "C",
      "verdict": "public"
     },
+    "length_1": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "length_2": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "length_3": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
     "parameters": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "shape": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "shape_axis": {
      "need": {
       "by": "deviation",
       "ref": "D104",
@@ -3905,6 +3977,15 @@
      "verdict": "public"
     },
     "size_model": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "size_tau": {
      "need": {
       "by": "deviation",
       "ref": "D104",
@@ -9594,6 +9675,9 @@
   "Microstructure": {
    "kind": "class",
    "members": [
+    "angle_1",
+    "angle_2",
+    "angle_3",
     "axial_form",
     "axis_h",
     "axis_k",
@@ -9603,9 +9687,15 @@
     "broad_lorentz_size",
     "broad_lorentz_strain",
     "ellipsoidal_form",
+    "length_1",
+    "length_2",
+    "length_3",
     "parameters",
+    "shape",
+    "shape_axis",
     "size_mixing",
     "size_model",
+    "size_tau",
     "strain_mixing",
     "strain_model",
     "structure_id"
