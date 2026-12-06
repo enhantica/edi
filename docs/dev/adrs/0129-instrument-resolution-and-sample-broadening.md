@@ -76,14 +76,22 @@ resolution tables, the instrument file record, corrections and the TOF crossover
      tag its reader had to fill in) stays the experiment's own value and leaves the fit. Any other is the file's own
      value, out of the fit: 0 for the epithermal reciprocal (never drawn), under the crossover law for the polynomial
      quadratic and rates, and for the second wavelength's ratio of a file stating one line.
-   A file states a value only when it gives one: `?` and `.` state nothing. A CIF is read as CIF tokens throughout
-   (which blocks there are, whether it is MAUD's, whether it names its schema), so nothing inside a comment or text
-   value decides them. A CIF block must name `_peak.type` and state every resolution term its kind and calibration
-   law use; under the table kind that means the block's one `_peak_table` loop, with the axis and every width column
-   its beam mode reads and no other column but `id` and `centre_shift`, the same loop a project's reader takes; and
-   a second wavelength comes with its ratio. A block lacking any is refused with one message naming every missing
-   item, and nothing changes. In a file of several banks, of any format, one that does not parse is refused only
-   when chosen. "Export instrument as…" writes FullProf `.irf`
+   Every reader decodes a value the same way (`instrument_text::decode`): a number, its standard uncertainty in
+   brackets dropped; absent (nothing there); or unknown (`?`, `.`). Only a number states a value: an absent or unknown
+   one is never read as 0, and a value the reader would otherwise fill in (a GSAS-II polarization the file does not
+   give, a monochromator angle no GSAS file holds, a blank ICONS zero) is not stated, so the experiment keeps its own.
+   A term the profile cannot hold (a nonzero Res=6 reciprocal) is carried to the check and refused, never zeroed.
+   Every reader of CIF text, MAUD's included, reads it with one tokenizer (`instrument_text::cif_tokens`): which
+   blocks there are, whether a file is MAUD's, whether it names its schema, which tokens are a MAUD instrument, a
+   loop header or its values, so nothing inside a comment, a quoted value or a text field decides them; a CIF found
+   to be MAUD's is read from the same bytes. A CIF block must name `_peak.type` and state every resolution term its
+   kind and calibration law use; under the table kind that means the block's one `_peak_table` loop, with the axis
+   and every width column its beam mode reads and no other column but `id` and `centre_shift`, the same loop a
+   project's reader takes, which refuses a missing column as crysta's does rather than read it as zeros; and a
+   second wavelength comes with its ratio. A block lacking any is refused with one message naming every missing
+   item, and nothing changes. A bank is chosen by its own name only, which must name one bank; a bank whose own
+   lines do not frame or parse, in a file of several of any format, is refused only when chosen, and its lines never
+   decide how a sibling is read (a FullProf TOF bank is Res=6 by its own lines unless the Res is stated). "Export instrument as…" writes FullProf `.irf`
    and GSAS-II `.instprm`.
 8. **FullProf.** A pcr beside an `.irf` imports as the file, locked, plus the pcr's own terms: U and X are the
    strains, Y with LorSiz the Lorentzian size, GauSiz the Gaussian size, V and W the correction; the export writes
@@ -96,7 +104,9 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    Y, LorSiz, the correction Y and the Lorentzian size share one law (Y/cos θ), so a pcr cannot keep them apart:
    beside a file a correction Y comes back as Lorentzian size, and without one the size comes back inside Y. The
    split changes and the pattern does not; the FullProf round trip checks that the re-imported pattern equals the
-   exported one.
+   exported one. A pcr's refinement code frees what it codes on every term, the crossover law's and the
+   corrections included: what a fit can vary lists every engaged crossover term and correction, and a correction the
+   file's load clears and the import restores keeps its code.
 9. **GSAS, GSAS-II and MAUD.** GSAS-II `.instprm` is read and written, GSAS `.prm`/`.iparm` and MAUD's "Caglioti
    PV" instruments (`.par`, `.mdb`, or a MAUD CIF) are read. Units follow ADR-0097; a term edi has no place for is
    refused, never dropped. A zero offset the file states as the instrument's (GSAS, GSAS-II) is taken and left
@@ -112,7 +122,8 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    enclosing object owns its block), skipping every object that holds another instrument; a measured loop ends at
    the next object marker. An owner without its end marker is refused, and so is a range or scan in a data set two
    instruments share outside data-set objects of their own (two device tokens on one line included), wherever in
-   the data set the scan lies, since nothing says whose it is. In a file of several instruments, one whose data set or conversion fails is refused only when
+   the data set the scan lies, since nothing says whose it is. Each end of a range is the nearest before the
+   instrument, else the first after it. In a file of several instruments, one whose data set or conversion fails is refused only when
    chosen: its processing range and
    its first measured loop's `_pd_meas_position` column, wherever it sits in the loop; positions that are not numbers, a loop whose values do
    not fill its rows, or steps that differ by more than 1 % or change direction are refused. S/L and D/L (each in [0, 0.5]) minimise the summed squared
