@@ -9069,7 +9069,8 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
                 term->value = 0.;
                 term->free = false;
             }
-        } else {
+        } else if (!held_shape || !(held_shape->length_1.value.get() > 0.)) {
+            // A phase whose file keeps a shape with its lengths starts from it; otherwise the shape adds no width.
             start = kNoWidthSize * 1.e3;  // nm
             start_tau = 1.;
         }
