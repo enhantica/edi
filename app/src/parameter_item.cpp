@@ -138,7 +138,7 @@ void ParameterItem::setElementSymbol(const QString& symbol) {
 }
 
 void ParameterItem::setLabel(const QString& name, const QString& units) {
-    const QString short_name = label_case(name);
+    const QString short_name = field_title(uid_, label_case(name));
     if (short_name_ != short_name) {
         short_name_ = short_name;
         emit shortNameChanged();

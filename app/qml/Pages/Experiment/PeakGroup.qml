@@ -67,7 +67,7 @@ Column {
     }
     SectionTitle {
         objectName: "peak.section.instrument"
-        height: implicitHeight - Math.max(0, Math.round(fieldTitleMetrics.ascent - fieldTitleMetrics.capHeight))
+        height: implicitHeight - Math.max(0, Math.round(fieldTitleMetrics.ascent + fieldTitleMetrics.tightBoundingRect("U").y))
         text: qsTr("Instrument")
     }
     // The width (CW U V W X Y, or TOF σ), the TOF Lorentzian γ, the back-to-back exponentials α β, then the
