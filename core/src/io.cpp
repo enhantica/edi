@@ -318,7 +318,7 @@ Token list_token(const std::string& text, std::size_t& index, bool cif2, const s
             continue;
         }
         if (character == '#' && (text[index - 1] == '[' || is_space(text[index - 1]))) {
-            while (index < size && text[index] != '\n') {
+            while (index < size && text[index] != '\n' && text[index] != '\r') {
                 ++index;
             }
             continue;
@@ -350,7 +350,8 @@ std::vector<Token> tokenize(const std::string& text, const std::string& where) {
         // A `;` in the first column of a line opens a CIF multi-line text field; its value runs to
         // the next line that begins with `;`. Consumed as a single token so published-CIF prose
         // (author lists, section titles with `~2~`/`^-^` markup) never leaks as stray tokens.
-        if (character == ';' && (index == 0 || text[index - 1] == '\n')) {
+        // A line ends in LF, CRLF or a lone CR (old Mac files, as MAUD's database writes them), as CIF 1.1 allows.
+        if (character == ';' && (index == 0 || text[index - 1] == '\n' || text[index - 1] == '\r')) {
             const std::size_t opened = index;
             ++index;  // opening ';'
             std::string token;
@@ -360,7 +361,7 @@ std::vector<Token> tokenize(const std::string& text, const std::string& where) {
                 if (text[index] == '\r' && index + 1 < size && text[index + 1] == '\n') {
                     ++index;
                 }
-                if (text[index] == '\n' && index + 1 < size && text[index + 1] == ';') {
+                if ((text[index] == '\n' || text[index] == '\r') && index + 1 < size && text[index + 1] == ';') {
                     index += 2;  // closing newline + ';'
                     closed = true;
                     break;
@@ -379,7 +380,7 @@ std::vector<Token> tokenize(const std::string& text, const std::string& where) {
             continue;
         }
         if (character == '#') {  // comment to end of line
-            while (index < size && text[index] != '\n') {
+            while (index < size && text[index] != '\n' && text[index] != '\r') {
                 ++index;
             }
             continue;
