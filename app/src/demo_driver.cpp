@@ -733,67 +733,51 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     }
     // The one main view (the owner, 2026-11-10): its tabs kept from page to page, the sidebar changing beside it.
     // Run only when asked (`--demo-only mainview-`).
-    // The size and strain views beside their siblings, in every icon style, light and dark (the owner, 2026-12-05):
-    // the Peak profile · Microstructure group with Stephens strain next to the Instrument, Background and Peak profile groups,
-    // then with a crystallite shape and with the isotropic models, the Reflections table's size columns and their
-    // Settings group, and the Analysis page's Parameters shown. Run only when asked (`--demo-only sizestrain-`).
-    if (only.startsWith(QLatin1String("sizestrain-"))) {
-        steps_.push_back({"sizestrain-0-open", QStringList{"resize:1480x1100", "theme:light"} + start +
-                                                   open_cli_project("pd-neut-cwl_lamn-3t2") +
-                                                   QStringList{"preference:experimentReflectionSizes=true"}});
-        // One group open at a time, so each is its own frame, for comparing them side by side.
-        for (const QString& theme : {QStringLiteral("light"), QStringLiteral("dark")}) {
-            for (const QString& style : {QStringLiteral("ed-solid"), QStringLiteral("ed-light"), QStringLiteral("ed-tech")}) {
-                const QString name = QStringLiteral("sizestrain-") + theme + QLatin1Char('-') + style.mid(3) + QLatin1Char('-');
-                steps_.push_back({name + "1-instrument", {"theme:" + theme, "preference:iconStyle=" + style, experiment,
-                                                          basic, "expand:group.instrument"}});
-                steps_.push_back({name + "2-background", {"expand:group.background"}});
-                steps_.push_back({name + "3-peak", {"expand:group.peak", "wait-settled"}});
-                steps_.push_back({name + "4-sample", {"expand:group.microstructure"}});
-                // Size L holds the instrument's old Y, so it goes to 0 and fixed before a shape can be chosen, and
-                // comes back with its free flag in the isotropic frame. One more action once a list has closed parks
-                // the pointer in the corner, off the fields the list covered, so no tooltip shows.
-                const QStringList size_free = {analysis, basic, "parameters.nameFilter", "type:broad_lorentz_size",
-                                               "parameters.free.0", "parameters.nameFilter", "key:Ctrl+A",
-                                               "key:Backspace", experiment, basic};
-                steps_.push_back({name + "5-shape", QStringList{"microstructure.broad_lorentz_size", "key:Ctrl+A",
-                                                                "type:0", "key:Return"} +
-                                                        size_free +
-                                                        QStringList{"microstructure.size_model", "choose:Crystallite shape",
-                                                                    "reveal:group.microstructure"}});
-                steps_.push_back({name + "6-isotropic", QStringList{"microstructure.size_model", "choose:Isotropic",
-                                                                    "microstructure.broad_lorentz_size", "key:Ctrl+A",
-                                                                    "type:0.033741", "key:Return"} +
-                                                            size_free +
-                                                            QStringList{"microstructure.strain_model", "choose:Isotropic",
-                                                                        "reveal:group.microstructure"}});
-                steps_.push_back({name + "7-reflections", {info, "expand:group.refln"}});
-                steps_.push_back({name + "8-settings", {settings, "expand:group.reflectionColumns"}});
-                steps_.push_back({name + "9-analysis-settings", {analysis, settings, "expand:group.shownParameters"}});
-                steps_.push_back({name + "x-restore", {experiment, basic, "microstructure.strain_model", "choose:Stephens"}});
+    // The Microstructure catalogue (owner, 2026-12-06): each project in the folder EDI_DEMO_CATALOGUE names, in name
+    // order, its Peak profile group open on the Experiment page, light, and the popup of the field
+    // EDI_DEMO_CATALOGUE_POPUP names on the first. Run only when asked (`--demo-only mscat-`).
+    if (only.startsWith(QLatin1String("mscat-"))) {
+        const QDir folder(qEnvironmentVariable("EDI_DEMO_CATALOGUE"));
+        const QStringList projects = folder.entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name);
+        bool first = true;
+        for (const QString& project : projects) {
+            const QString open = "open-project:" + folder.filePath(project);
+            const QStringList view = {experiment, basic, "expand:group.peak", "reveal:peak.section.microstructure",
+                                      "wait-settled"};
+            steps_.push_back({"mscat-" + project, (first ? QStringList{"resize:1480x1100", "theme:light"} + start
+                                                         : QStringList{"theme:light"}) +
+                                                      QStringList{open} + view});
+            if (first) {
+                const QString popup = qEnvironmentVariable("EDI_DEMO_CATALOGUE_POPUP");
+                if (!popup.isEmpty()) {
+                    steps_.push_back({"mscat-" + project + "-popup",
+                                      {"theme:light", experiment, basic, "reveal:" + popup, popup, "wait-settled"}});
+                    steps_.push_back({"mscat-" + project + "-popup-closed", {"key:Escape", "wait-settled"}});
+                }
             }
+            first = false;
         }
-        // A cubic phase (LBCO, P m -3 m): the switch to a shape adds only the lengths the class leaves free, fixed,
-        // for the ellipsoid and the prism, in every theme and style.
-        steps_.push_back({"sizestrain-z-cubic-open", QStringList{"theme:light", "preference:iconStyle=ed-solid"} +
-                                                         open_cli_project("pd-neut-cwl_lbco-hrpt")});
-        for (const QString& theme : {QStringLiteral("light"), QStringLiteral("dark")}) {
-            for (const QString& style : {QStringLiteral("ed-solid"), QStringLiteral("ed-light"), QStringLiteral("ed-tech")}) {
-                const QString name =
-                    QStringLiteral("sizestrain-z-cubic-") + theme + QLatin1Char('-') + style.mid(3) + QLatin1Char('-');
-                steps_.push_back({name + "ellipsoid",
-                                  {"theme:" + theme, "preference:iconStyle=" + style, experiment, basic,
-                                   "expand:group.microstructure", "microstructure.size_model", "choose:Crystallite shape",
-                                   "reveal:group.microstructure", "wait-settled"}});
-                steps_.push_back({name + "prism", {"microstructure_shape.shape", "choose:Prism",
-                                                   "reveal:group.microstructure", "wait-settled"}});
-                steps_.push_back({name + "x-restore", {"microstructure.size_model", "choose:None"}});
-            }
-        }
-        // Peak profile · Instrument on time of flight: σ, γ and α β rows in the same six-column grid.
-        steps_.push_back({"sizestrain-y-tof-peak", QStringList{"theme:light", "preference:iconStyle=ed-solid"} +
-                                                       open_cli_project("pd-neut-tof_lamn-pol-str") +
-                                                       QStringList{experiment, basic, "expand:group.peak", "wait-settled"}});
+    }
+    // E04-T76's other views, light (owner, 2026-12-06): the Peak profile group on CW and on TOF, the parameter popup
+    // on an instrument field and on a microstructure field, and the Reflections table's size and strain columns with
+    // their Settings group. Run only when asked (`--demo-only t76shots-`).
+    if (only.startsWith(QLatin1String("t76shots-"))) {
+        const QStringList peak = {experiment, basic, "expand:group.peak", "reveal:group.peak", "wait-settled"};
+        steps_.push_back({"t76shots-01-cw-peak", QStringList{"resize:1480x1100", "theme:light"} + start +
+                                                     open_cli_project("pd-neut-cwl_lbco-hrpt") + peak});
+        steps_.push_back({"t76shots-02-cw-popup-instrument",
+                          {"reveal:peak.broad_gauss_u", "peak.broad_gauss_u", "wait-settled"}});
+        steps_.push_back({"t76shots-03-cw-popup-microstructure",
+                          {"key:Escape", "wait-settled", "reveal:microstructure.lbco.size.broad_lorentz_size",
+                           "microstructure.lbco.size.broad_lorentz_size", "wait-settled"}});
+        steps_.push_back({"t76shots-04-cw-reflections",
+                          {"key:Escape", "wait-settled", "preference:experimentReflectionSizes=true", info,
+                           "expand:group.refln", "wait-settled"}});
+        steps_.push_back({"t76shots-05-cw-reflection-settings", {settings, "expand:group.reflectionColumns"}});
+        steps_.push_back({"t76shots-06-tof-peak", QStringList{"theme:light"} + open_cli_project("pd-neut-tof_si-sepd") + peak});
+        steps_.push_back({"t76shots-07-tof-popup-instrument",
+                          {"reveal:peak.broad_gauss_sigma_1", "peak.broad_gauss_sigma_1", "wait-settled"}});
+        steps_.push_back({"t76shots-07-tof-popup-closed", {"key:Escape", "wait-settled"}});
     }
     // The parameter popup with a negative, a long and a large-exponent value, in a field row and in the Analysis table,
     // every theme and style, then at the smallest window; each input whole (`--demo-only popupnum-`).

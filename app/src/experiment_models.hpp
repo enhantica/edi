@@ -3,9 +3,12 @@
 #define EDI_APP_EXPERIMENT_MODELS_HPP
 
 #include <QStringList>
+#include <QVariantMap>
 #include <QtNumeric>
 #include <QtQml/qqmlregistration.h>
 #include <functional>
+#include <utility>
+#include <vector>
 
 #include "edi/categories.hpp"
 #include "edi/model.hpp"
@@ -467,6 +470,42 @@ class ScatteringSourceViewModel : public RowTableModel {
     edi::ExperimentBase& experiment_;
     ProjectEditor& editor_;
     QHash<QString, OptionListModel*> options_;
+};
+
+
+// A microstructure loop as a table (owner, 2026-12-06): one row per phase, `structureId`, `choices` (the row's
+// selector tokens by item name, and what each may be set to) and `cells`, one per column of `columns`, a
+// ParameterItem or nothing where the row has no such field. The columns are the fields any row uses, in the order
+// first met, so a column no row uses is not shown.
+class MicrostructureTableModel : public RowTableModel {
+    Q_OBJECT
+    QML_ELEMENT
+    QML_UNCREATABLE("Belongs to an experiment")
+    Q_PROPERTY(QStringList columns READ columns NOTIFY columnsChanged)
+    // The selectors any row has, by item name (a `<item>_options` entry lists what `<item>` may be set to, not a column).
+    Q_PROPERTY(QStringList choiceColumns READ choiceColumns NOTIFY columnsChanged)
+
+   public:
+    struct Line {
+        const void* key = nullptr;
+        QString phase;
+        int color = -1;  // the structure's place in the project, its colour (AppColors.structure)
+        QVariantMap choices;
+        std::vector<std::pair<QString, const void*>> cells;
+    };
+    MicrostructureTableModel(std::function<std::vector<Line>()> source, ParameterRegistry& registry, QObject* parent);
+    void sync();
+    QStringList columns() const { return columns_; }
+    QStringList choiceColumns() const { return choice_columns_; }
+
+   signals:
+    void columnsChanged();
+
+   private:
+    std::function<std::vector<Line>()> source_;
+    ParameterRegistry& registry_;
+    QStringList columns_;
+    QStringList choice_columns_;
 };
 
 }  // namespace edi_app

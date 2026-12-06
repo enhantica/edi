@@ -10,6 +10,7 @@
 #include <QStringList>
 #include <QtQml/qqmlregistration.h>
 #include <array>
+#include <map>
 #include <cstdint>
 #include <optional>
 #include <vector>
@@ -112,6 +113,9 @@ class ExperimentViewModel : public QObject {
     // An orthorhombic cylinder's axis (a, b or c), shown only for one; and "platelet" or "needle" when the shape's
     // lengths make it flat or long, empty otherwise.
     Q_PROPERTY(edi_app::OptionListModel* shapeAxisOptions READ shapeAxisOptions CONSTANT)
+    // The ellipsoid's form and the axial model's platelet or needle, the Microstructure table's selectors for them.
+    Q_PROPERTY(edi_app::OptionListModel* ellipsoidalFormOptions READ ellipsoidalFormOptions CONSTANT)
+    Q_PROPERTY(edi_app::OptionListModel* axialFormOptions READ axialFormOptions CONSTANT)
     Q_PROPERTY(QString shapeAxis READ shapeAxis WRITE setShapeAxis NOTIFY shapeAxisChanged)
     Q_PROPERTY(bool showsShapeAxis READ showsShapeAxis NOTIFY showsShapeAxisChanged)
     Q_PROPERTY(QString shapeHint READ shapeHint NOTIFY shapeHintChanged)
@@ -119,6 +123,11 @@ class ExperimentViewModel : public QObject {
     Q_PROPERTY(edi_app::ParameterListModel* broadeningFields READ broadeningFields CONSTANT)
     Q_PROPERTY(edi_app::ParameterListModel* sizeCoefficients READ sizeCoefficients CONSTANT)
     Q_PROPERTY(edi_app::ParameterListModel* strainCoefficients READ strainCoefficients CONSTANT)
+    // The microstructure loops as tables, one row per phase (owner, 2026-12-06).
+    Q_PROPERTY(edi_app::MicrostructureTableModel* microstructureTable READ microstructureTable CONSTANT)
+    // Below it, per phase in table order, its Size and Strain lines: `phase`, `kind` and `fields` (a
+    // ParameterListModel), no line for a model set to None; the page shows the selected phase's.
+    Q_PROPERTY(QVariantList microstructureLines READ microstructureLines NOTIFY microstructureLinesChanged)
     Q_PROPERTY(QString absorptionType READ absorptionType WRITE setAbsorptionType NOTIFY absorptionTypeChanged)
     Q_PROPERTY(edi_app::OptionListModel* absorptionTypeOptions READ absorptionTypeOptions CONSTANT)
     Q_PROPERTY(QString extinctionType READ extinctionType WRITE setExtinctionType NOTIFY extinctionTypeChanged)
@@ -281,6 +290,8 @@ class ExperimentViewModel : public QObject {
     QString strainModel() const { return strain_model_; }
     QString crystalliteShape() const { return crystallite_shape_; }
     OptionListModel* shapeAxisOptions() const { return shape_axis_options_; }
+    OptionListModel* ellipsoidalFormOptions() const { return ellipsoidal_form_options_; }
+    OptionListModel* axialFormOptions() const { return axial_form_options_; }
     QString shapeAxis() const { return shape_axis_; }
     bool showsShapeAxis() const { return shows_shape_axis_; }
     QString shapeHint() const { return shape_hint_; }
@@ -292,6 +303,11 @@ class ExperimentViewModel : public QObject {
     ParameterListModel* broadeningFields() const { return broadening_fields_; }
     ParameterListModel* sizeCoefficients() const { return size_coefficients_; }
     ParameterListModel* strainCoefficients() const { return strain_coefficients_; }
+    MicrostructureTableModel* microstructureTable() const { return microstructure_table_; }
+    QVariantList microstructureLines() const { return microstructure_lines_; }
+    // A table row's selector: `item` (size_model, strain_model, shape, shape_axis) of `phase` set to `token`; the
+    // refusal, empty when it was taken.
+    Q_INVOKABLE QString selectMicrostructure(const QString& phase, const QString& item, const QString& token);
     QString absorptionType() const { return absorption_type_; }
     void setAbsorptionType(const QString& token);
     OptionListModel* absorptionTypeOptions() const { return absorption_type_options_; }
@@ -494,6 +510,7 @@ class ExperimentViewModel : public QObject {
     void shapeAxisChanged();
     void showsShapeAxisChanged();
     void shapeHintChanged();
+    void microstructureLinesChanged();
     void absorptionTypeChanged();
     void facilityTokenChanged();
     void instrumentTokenChanged();
@@ -579,6 +596,8 @@ class ExperimentViewModel : public QObject {
     OptionListModel* strain_model_options_;
     OptionListModel* crystallite_shape_options_;
     OptionListModel* shape_axis_options_;
+    OptionListModel* ellipsoidal_form_options_;
+    OptionListModel* axial_form_options_;
     OptionListModel* absorption_type_options_;
     OptionListModel* facility_options_;
     OptionListModel* instrument_options_;
@@ -643,6 +662,15 @@ class ExperimentViewModel : public QObject {
     ParameterListModel* broadening_fields_ = nullptr;
     ParameterListModel* size_coefficients_ = nullptr;
     ParameterListModel* strain_coefficients_ = nullptr;
+    MicrostructureTableModel* microstructure_table_ = nullptr;
+    QVariantList microstructure_lines_;
+    // One field list per phase and kind ("size", "strain"), kept while the line shows so its fields keep their items.
+    std::map<std::pair<std::string, std::string>, ParameterListModel*> line_fields_;
+    const edi::SampleBroadening* phase_broadening(const std::string& phase) const;
+    const edi::MicrostructureShape* phase_shape(const std::string& phase) const;
+    const edi::Structure* structure_named(const std::string& phase) const;
+    std::vector<edi::CategoryField> line_fields(const std::string& phase, const std::string& kind) const;
+    void syncMicrostructureLines();
     // The shown phase's row, null when the experiment links no structure with one.
     edi::SampleBroadening* broadening_row() const;
     edi::MicrostructureShape* shape_row() const;

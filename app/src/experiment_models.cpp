@@ -998,4 +998,54 @@ bool ScatteringSourceViewModel::select(const QString& name, const QString& token
 
 OptionListModel* ScatteringSourceViewModel::optionsFor(const QString& name) const { return options_.value(name); }
 
+MicrostructureTableModel::MicrostructureTableModel(std::function<std::vector<Line>()> source,
+                                                   ParameterRegistry& registry, QObject* parent)
+    : RowTableModel({"structureId", "colorIndex", "choices", "cells"}, parent), source_(std::move(source)), registry_(registry) {
+    sync();
+}
+
+void MicrostructureTableModel::sync() {
+    const std::vector<Line> lines = source_();
+    QStringList columns;
+    QStringList choice_columns;
+    for (const Line& line : lines) {
+        for (const auto& cell : line.cells) {
+            if (!columns.contains(cell.first)) columns.append(cell.first);
+        }
+        for (const QString& name : line.choices.keys()) {
+            if (!name.endsWith(QLatin1String("_options")) && !choice_columns.contains(name)) choice_columns.append(name);
+        }
+    }
+    // The models first, then what a model needs (owner, 2026-12-06), not the map's alphabetical order.
+    static const QStringList kOrder = {QStringLiteral("size_model"),       QStringLiteral("strain_model"),
+                                       QStringLiteral("shape"),            QStringLiteral("shape_axis"),
+                                       QStringLiteral("ellipsoidal_form"), QStringLiteral("axial_form")};
+    std::stable_sort(choice_columns.begin(), choice_columns.end(), [](const QString& a, const QString& b) {
+        const auto rank = [](const QString& name) {
+            const qsizetype at = kOrder.indexOf(name);
+            return at < 0 ? kOrder.size() : at;
+        };
+        return rank(a) < rank(b);
+    });
+    QList<Row> rows;
+    for (const Line& line : lines) {
+        QVariantList cells;
+        for (const QString& column : columns) {
+            QVariant cell;
+            for (const auto& each : line.cells) {
+                if (each.first == column) cell = parameter_role(registry_, each.second);
+            }
+            cells.append(cell);
+        }
+        rows.append({line.key, {line.phase, line.color, line.choices, cells}});
+    }
+    // The columns change before the rows, so a row never reads a cell its header lacks.
+    if (columns != columns_ || choice_columns != choice_columns_) {
+        columns_ = columns;
+        choice_columns_ = choice_columns;
+        emit columnsChanged();
+    }
+    setTableRows(rows);
+}
+
 }  // namespace edi_app

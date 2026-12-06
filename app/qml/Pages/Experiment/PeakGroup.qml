@@ -9,19 +9,25 @@ import EasyApplication.Gui.Elements as EaElements
 
 import edi.app
 
-// `peak`, "Peak profile · Instrument":
-// the profile selector over the beam mode's profiles, then the profile's fields in a six-column grid, one row per
-// family (owner, 2026-12-05; edi ADR-0017 §5): CW U V W X Y, then the asymmetry, then the mixing η; TOF σ, then
-// γ, then α β. The peak window `cutoff_fwhm` is in Extras (PeakExtrasGroup).
+// `peak` with `microstructure`, the one Peak profile group (owner, 2026-12-06): untitled at its top the profile, its
+// cutoff and its mixing (η, when the profile has it); then Instrument, the instrument's widths and asymmetry in a
+// six-column grid, one row per family (CW U V W X Y, then the asymmetry; TOF σ, then γ, then α β); then Microstructure,
+// a table of the phases and their models, and below it the selected phase's size and strain fields.
 Column {
     id: group
 
     property ExperimentViewModel experiment: null
 
     spacing: AppSizes.groupContentSpacing
-    // One six-column grid for every field row of the group, as Peak profile · Microstructure; a shorter row leaves its last
-    // cells empty.
     readonly property int gridColumns: AppSizes.fieldColumns(6, 6, EaStyle.Sizes.sideBarContentWidth, AppSizes.inputSpacing, "deg\u00b2")
+    readonly property bool powder: experiment !== null && experiment.sampleForm === ExperimentViewModel.Powder
+
+    // A section's title inside the group, in PT Sans Bold as the Project page's names (ADR-0015 §10).
+    component SectionTitle: EaElements.Label {
+        width: parent ? parent.width : 0
+        font.family: EaStyle.Fonts.ptSansBold.name
+        font.styleName: "Bold"
+    }
 
     EaElements.GroupRow {
         spacing: AppSizes.inputSpacing
@@ -32,19 +38,70 @@ Column {
             token: group.experiment ? group.experiment.peakType : ""
             onSelected: token => group.experiment.peakType = token
         }
+        ValueField {
+            objectName: "peak.cutoff_fwhm"
+            uid: "peak.cutoff_fwhm"
+            fieldValue: group.experiment ? group.experiment.cutoffFwhm : ""
+            accepts: "number"
+            onCommitted: text => group.experiment.cutoffFwhm = Number(text)
+        }
+    }
+    ParameterGrid {
+        visible: fieldCount > 0
+        fields: group.experiment ? group.experiment.peakOther : null
+        prefix: "peak"
+        sharedColumns: group.gridColumns
     }
 
-    // The rows in order: the width (CW U V W X Y, or TOF σ), the TOF Lorentzian γ, the back-to-back exponentials
-    // α β, the asymmetry, then the mixing η and any other field. Five rows whatever the experiment, so the next one
-    // keeps them; each row's fields follow it (ParameterGrid), an empty one hidden.
+    SectionTitle {
+        objectName: "peak.section.instrument"
+        text: qsTr("Instrument")
+    }
+    // The width (CW U V W X Y, or TOF σ), the TOF Lorentzian γ, the back-to-back exponentials α β, then the
+    // asymmetry; each row's fields follow it (ParameterGrid), an empty one hidden.
     Repeater {
-        model: group.experiment ? 5 : 0
+        model: group.experiment ? 4 : 0
         delegate: ParameterGrid {
             required property int index
 
             visible: fieldCount > 0
-            fields: group.experiment ? [group.experiment.peakGaussian, group.experiment.peakLorentzian, group.experiment.peakBackToBack, group.experiment.peakAsymmetry, group.experiment.peakOther][index] : null
+            fields: group.experiment ? [group.experiment.peakGaussian, group.experiment.peakLorentzian, group.experiment.peakBackToBack, group.experiment.peakAsymmetry][index] : null
             prefix: "peak"
+            sharedColumns: group.gridColumns
+        }
+    }
+
+    SectionTitle {
+        objectName: "peak.section.microstructure"
+        visible: group.powder
+        text: qsTr("Microstructure")
+    }
+    MicrostructureTable {
+        id: microstructure
+
+        visible: group.powder
+        experiment: group.experiment
+        rows: group.experiment ? group.experiment.microstructureTable : null
+        prefix: "microstructure"
+        choiceOptions: group.experiment ? {
+            "size_model": group.experiment.sizeModelOptions,
+            "strain_model": group.experiment.strainModelOptions,
+            "shape": group.experiment.crystalliteShapeOptions,
+            "shape_axis": group.experiment.shapeAxisOptions,
+            "ellipsoidal_form": group.experiment.ellipsoidalFormOptions,
+            "axial_form": group.experiment.axialFormOptions
+        } : ({})
+    }
+    // The selected phase's fields (owner, 2026-12-06): its size fields, then its strain fields from a new row, six to a
+    // row; the table's selected row says whose they are.
+    Repeater {
+        model: group.powder && group.experiment ? group.experiment.microstructureLines.filter(line => line.phase === microstructure.currentPhase) : []
+        delegate: ParameterGrid {
+            required property var modelData
+
+            visible: fieldCount > 0
+            fields: modelData.fields
+            prefix: `microstructure.${modelData.phase}.${modelData.kind}`
             sharedColumns: group.gridColumns
         }
     }
