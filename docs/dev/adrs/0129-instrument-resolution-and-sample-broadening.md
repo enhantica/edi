@@ -81,7 +81,9 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    S/L and D/L, and the note says so with the residual. The conversion has one definition: ten lines at the middles
    of ten equal parts of the data's 2θ range, each a pseudo-Voigt of the file's width and mixing (η kept in [0, 1])
    over the truncation and twenty widths either side, sampled at the data's own step, since MAUD's discrete tail
-   depends on it (10–150° by 0.02° without a pattern). S/L and D/L (each in [0, 0.5]) minimise the summed squared
+   depends on it (10–150° by 0.02° without a pattern). The step and direction come from the first measured loop's
+   `_pd_meas_position` column, wherever it sits in the loop; positions that are not numbers, a loop whose values do
+   not fill its rows, or steps that differ by more than 1 % or change direction are refused. S/L and D/L (each in [0, 0.5]) minimise the summed squared
    relative L2 differences of the lines below 90°. The residual is the RMS of the relative L2 differences over every
    line, and above 90° alone, where FCJ's tail turns to the high-angle side and MAUD's does not. A range with no line
    below 90°, or a conversion needing more than 2 × 10⁸ neighbour sums, is refused.

@@ -321,6 +321,12 @@ FcjConversion convert_to_fcj(const MaudAsymmetry& asymmetry, const std::function
     return out;
 }
 
+std::string fixed(double value, int digits) {
+    char buffer[64];
+    std::snprintf(buffer, sizeof buffer, "%.*f", digits, value);
+    return buffer;
+}
+
 // The 2θ range and step of the data the instrument was used with: the processing range the file sets before the
 // instrument, else the first measured pattern after it; without either, 10° to 150° in steps of 0.02°.
 struct Span {
@@ -344,42 +350,71 @@ Span data_span(const Source& file, std::size_t start) {
     };
     read_range(0, start, true);
     if (!low && !high) read_range(start, file.lines.size(), false);
-    Row positions;
+    // The first measured loop after the instrument, its positions read from their own column. A loop's values may
+    // wrap lines and share them with comments; the loop ends at the next tag, loop or block.
+    const auto lower = [](std::string text) {
+        for (char& c : text) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        return text;
+    };
+    const auto ends_loop = [&](const std::string& token) {
+        const auto word = lower(token);
+        return token.front() == '_' || word == "loop_" || word.rfind("data_", 0) == 0 || word.rfind("save_", 0) == 0;
+    };
     for (std::size_t i = start; i < file.lines.size(); ++i) {
-        const auto fields = tokens(file.lines[i]);
-        if (fields.empty() || fields[0] != "_pd_meas_position") continue;
+        const auto head = tokens(file.lines[i]);
+        if (head.empty() || lower(head[0]) != "loop_") continue;
+        std::vector<std::string> tags(head.begin() + 1, head.end());
         std::size_t k = i + 1;
-        while (k < file.lines.size() && !tokens(file.lines[k]).empty() && tokens(file.lines[k])[0].front() == '_') ++k;
         for (; k < file.lines.size(); ++k) {
-            const auto row = tokens(file.lines[k]);
-            if (row.empty()) break;
-            const auto value = parse_number(row[0]);
-            if (!value) break;
+            const auto fields = tokens(file.lines[k]);
+            if (fields.empty()) continue;
+            if (fields[0].front() != '_') break;
+            for (const auto& tag : fields) tags.push_back(lower(tag));
+        }
+        const auto found = std::find(tags.begin(), tags.end(), "_pd_meas_position");
+        if (found == tags.end()) continue;
+        const std::size_t column = static_cast<std::size_t>(found - tags.begin());
+        std::vector<std::pair<std::string, std::size_t>> values;
+        for (; k < file.lines.size(); ++k) {
+            const auto fields = tokens(file.lines[k]);
+            if (!fields.empty() && ends_loop(fields[0])) break;
+            for (const auto& field : fields) values.emplace_back(field, k);
+        }
+        if (values.size() % tags.size() != 0)
+            file.fail("the measured loop's values do not fill its " + std::to_string(tags.size()) + " columns", i);
+        Row positions;
+        for (std::size_t v = column; v < values.size(); v += tags.size()) {
+            const auto value = parse_number(values[v].first);
+            if (!value || !std::isfinite(*value))
+                file.fail("'" + values[v].first + "' is not a measured 2θ position", values[v].second);
             positions.push_back(*value);
         }
-        break;
-    }
-    if (positions.size() >= 2 && positions[1] != positions[0]) {
-        // The step as the file means it: the difference of two printed positions carries rounding noise.
-        const double step = std::abs(positions[1] - positions[0]);
+        if (positions.size() < 2) file.fail("the measured loop needs two positions to give its 2θ step", i);
+        // The step as the file means it: the difference of two printed positions carries rounding noise. Every
+        // step must agree with it, within that noise, in one direction.
+        const double first = positions[1] - positions[0];
+        const double step = std::abs(first);
+        if (step == 0.) file.fail("the first two measured 2θ positions are equal", values[column].second);
+        for (std::size_t n = 1; n < positions.size(); ++n) {
+            const double d = positions[n] - positions[n - 1];
+            if ((d > 0.) != (first > 0.) || std::abs(std::abs(d) - step) > 0.01 * step + 1e-9)
+                file.fail("the measured 2θ positions are not evenly spaced: " + fixed(positions[n - 1], 6) + "° to " +
+                              fixed(positions[n], 6) + "° after a step of " + fixed(step, 6) + "°",
+                          values[column + n * tags.size()].second);
+        }
         const double rounded = std::round(step * 1e6) / 1e6;
         out.step = rounded > 0. ? rounded : step;
-        out.increasing = positions[1] > positions[0];
+        out.increasing = first > 0.;
         out.low = std::min(positions.front(), positions.back());
         out.high = std::max(positions.front(), positions.back());
         out.from_file = true;
+        break;
     }
     if (low && high && *low > 0. && *high > *low) {
         out.low = *low;
         out.high = *high;
     }
     return out;
-}
-
-std::string fixed(double value, int digits) {
-    char buffer[64];
-    std::snprintf(buffer, sizeof buffer, "%.*f", digits, value);
-    return buffer;
 }
 
 std::string listed(const Row& row) {
