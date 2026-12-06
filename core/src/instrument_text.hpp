@@ -16,6 +16,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "edi/instrument_file.hpp"
@@ -39,6 +40,73 @@ inline std::vector<std::string> words(const std::string& line) {
     return out;
 }
 
+
+// A decimal number whose exact value is whole, as its plain decimal (`+2`, `0002`, `2.0` and `2e0` are all `2`); no
+// number otherwise. It is never rounded through a double, so `1.00000000000000001` is not whole. `integer` allows no
+// fraction or exponent; `underscores` allows Python's single underscore between two digits.
+inline std::optional<std::string> whole_decimal(std::string_view text, bool integer, bool underscores) {
+    while (!text.empty() && std::isspace(static_cast<unsigned char>(text.front()))) text.remove_prefix(1);
+    while (!text.empty() && std::isspace(static_cast<unsigned char>(text.back()))) text.remove_suffix(1);
+    std::size_t at = 0;
+    bool broken = false;
+    const bool negative = at < text.size() && text[at] == '-';
+    if (at < text.size() && (text[at] == '+' || text[at] == '-')) ++at;
+    // Digits, with Python's underscores: one at a time, between two digits.
+    const auto digits = [&] {
+        std::string run;
+        while (at < text.size()) {
+            if (std::isdigit(static_cast<unsigned char>(text[at]))) {
+                run += text[at++];
+            } else if (underscores && text[at] == '_' && !run.empty() && at + 1 < text.size() &&
+                       std::isdigit(static_cast<unsigned char>(text[at + 1]))) {
+                ++at;
+            } else {
+                break;
+            }
+        }
+        if (underscores && at < text.size() && text[at] == '_') broken = true;
+        return run;
+    };
+    const std::string whole = digits();
+    std::string fraction;
+    if (!integer && at < text.size() && text[at] == '.') {
+        ++at;
+        fraction = digits();
+    }
+    if (whole.empty() && fraction.empty()) return std::nullopt;
+    long long exponent = 0;
+    if (!integer && at < text.size() && (text[at] == 'e' || text[at] == 'E')) {
+        ++at;
+        const bool down = at < text.size() && text[at] == '-';
+        if (at < text.size() && (text[at] == '+' || text[at] == '-')) ++at;
+        const std::string power = digits();
+        // A whole number someone wrote is short: an exponent past a few digits is no such number.
+        if (power.empty() || power.size() > 4) return std::nullopt;
+        exponent = down ? -std::stoll(power) : std::stoll(power);
+    }
+    if (broken || at != text.size()) return std::nullopt;
+    std::string mantissa = whole + fraction;
+    exponent -= static_cast<long long>(fraction.size());
+    if (exponent >= 0) {
+        mantissa.append(static_cast<std::size_t>(exponent), '0');
+    } else {
+        const std::size_t cut = static_cast<std::size_t>(-exponent);
+        const std::size_t keep = cut >= mantissa.size() ? 0 : mantissa.size() - cut;
+        if (mantissa.find_first_not_of('0', keep) != std::string::npos) return std::nullopt;
+        mantissa.resize(keep);
+    }
+    const std::size_t lead = mantissa.find_first_not_of('0');
+    if (lead == std::string::npos) return std::string("0");
+    return (negative ? "-" : "") + mantissa.substr(lead);
+}
+
+// An integer as written (`7`, `+7`, `007`), never a decimal that rounds to one: the counts and codes the Fortran and
+// Python readers of these files read as integers.
+inline std::optional<long long> integer_word(const std::string& word) {
+    const auto whole = whole_decimal(word, true, false);
+    if (!whole || whole->size() > 18) return std::nullopt;
+    return std::stoll(*whole);
+}
 
 // One value as an instrument file gives it, decoded the same way by every reader: a number, or absent (nothing
 // there), or unknown (an unquoted `?` or `.`). A number may carry a sign and a standard uncertainty in brackets after
@@ -91,7 +159,7 @@ inline std::optional<Decoded> decode(std::string token) {
 using CifToken = cif_lexer::Token;
 
 inline std::vector<CifToken> cif_tokens(const std::string& text, const std::string& where) {
-    return cif_lexer::tokenize(text, where);
+    return cif_lexer::tokenize(text, where, true);
 }
 
 // A CIF token, decoded with its quote bit: a quoted `'?'` is text, never unknown.

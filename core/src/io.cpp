@@ -293,6 +293,14 @@ std::string cif_line_prefix(const std::string& text, std::size_t index) {
 namespace cif_lexer {
 namespace {
 
+// Whether a bare word is one of CIF's reserved words (any case), which is never a value.
+bool reserved_word(std::string_view word) {
+    std::string lowered;
+    for (char c : word) lowered += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return lowered.starts_with("data_") || lowered.starts_with("save_") || lowered == "loop_" || lowered == "global_" ||
+           lowered == "stop_";
+}
+
 // A CIF2 compound value, a list `[a b [c d]]` or a table `{"k":v "l":[1 2]}`, read by the CIF2 grammar from its
 // opening bracket to its matching close as one token. Inside, values are separated by white space (line ends and
 // comments included) and each is a bare value, a quoted or triple-quoted string, a text field, or a nested compound;
@@ -302,8 +310,8 @@ namespace {
 // The token keeps the compound's text; edi reads the categories that carry compounds as unmodelled.
 class Compound {
 public:
-    Compound(const std::string& text, std::size_t& index, const std::string& where)
-        : text_(text), index_(index), where_(where) {}
+    Compound(const std::string& text, std::size_t& index, const std::string& where, bool strict)
+        : text_(text), index_(index), where_(where), strict_(strict) {}
 
     void value() {
         const char character = text_[index_];
@@ -315,6 +323,11 @@ public:
         const std::size_t begin = index_;
         while (index_ < text_.size() && !is_space(text_[index_]) && !is_bracket(text_[index_])) ++index_;
         if (index_ == begin) fail("unterminated-list", "a compound value does not close");
+        // A bare value is no name, frame reference or reserved word (CIF 2.0, Table 1).
+        const std::string_view word(text_.data() + begin, index_ - begin);
+        if (strict_ && (word.front() == '_' || word.front() == '$' || reserved_word(word))) {
+            fail("bare-value", "'" + std::string(word) + "' is not a value: a bare value cannot be a name or a reserved word");
+        }
     }
 
 private:
@@ -399,16 +412,17 @@ private:
     const std::string& text_;
     std::size_t& index_;
     const std::string& where_;
+    const bool strict_;
 };
 
-Token list_token(const std::string& text, std::size_t& index, bool cif2, const std::string& where) {
+Token list_token(const std::string& text, std::size_t& index, bool cif2, const std::string& where, bool strict) {
     if (!cif2) {
         fail_syntax(where, "list-without-cif2-heading",
                     "a value opening with [ is a CIF2 list, which needs the CIF 2.0 heading #\\#CIF_2.0 on the "
                     "file's first line");
     }
     const std::size_t begin = index;
-    Compound(text, index, where).value();
+    Compound(text, index, where, strict).value();
     if (index < text.size() && !is_space(text[index])) {
         fail_syntax(where, "list-runs-into-value",
                     "a list value runs into '" + text.substr(index, 20) + "' after its closing bracket");
@@ -428,7 +442,7 @@ std::size_t cif2_heading_end(const std::string& text) {
     return end < text.size() ? end + 1 : end;
 }
 
-std::vector<Token> tokenize(const std::string& text, const std::string& where) {
+std::vector<Token> tokenize(const std::string& text, const std::string& where, bool strict) {
     std::vector<Token> tokens;
     // A UTF-8 byte-order mark is no token.
     std::size_t index = text.starts_with("\xEF\xBB\xBF") ? 3 : 0;
@@ -484,7 +498,25 @@ std::vector<Token> tokenize(const std::string& text, const std::string& where) {
                 fail_syntax(where, "unterminated-string", cif_line_prefix(text, opened) + "unterminated quoted string");
             }
             index = close + 3;
+            if (strict && index < size && !is_space(text[index])) {
+                fail_syntax(where, "values-run-together", cif_line_prefix(text, index) + "a value runs into its quoted string");
+            }
             tokens.push_back({text.substr(opened + 3, close - opened - 3), true, opened, index});
+            continue;
+        }
+        // A CIF2 quoted string ends at its own delimiter on its line, and white space follows it (CIF 2.0, §3.5).
+        if (strict && cif2 && (character == '\'' || character == '"')) {
+            const std::size_t opened = index;
+            std::size_t close = index + 1;
+            while (close < size && text[close] != character && text[close] != '\n' && text[close] != '\r') ++close;
+            if (close >= size || text[close] != character) {
+                fail_syntax(where, "unterminated-string", cif_line_prefix(text, opened) + "unterminated quoted string");
+            }
+            index = close + 1;
+            if (index < size && !is_space(text[index])) {
+                fail_syntax(where, "values-run-together", cif_line_prefix(text, index) + "a value runs into its quoted string");
+            }
+            tokens.push_back({text.substr(opened + 1, close - opened - 1), true, opened, index});
             continue;
         }
         if (character == '\'' || character == '"') {  // quoted string
@@ -509,13 +541,20 @@ std::vector<Token> tokenize(const std::string& text, const std::string& where) {
             continue;
         }
         if (character == '[' || (cif2 && character == '{')) {
-            tokens.push_back(list_token(text, index, cif2, where));
+            tokens.push_back(list_token(text, index, cif2, where, strict));
             continue;
         }
         std::string token;  // bare token
         const std::size_t opened = index;
         while (index < size && !is_space(text[index])) {
             token += text[index++];
+        }
+        // In CIF2 a bare value holds no bracket and is no frame reference (CIF 2.0, Table 1); a name or a block or
+        // frame code may hold brackets.
+        if (strict && cif2 && token.front() != '_' && !reserved_word(token) &&
+            (token.front() == '$' || token.find_first_of("[]{}") != std::string::npos)) {
+            fail_syntax(where, "bare-value",
+                        cif_line_prefix(text, opened) + "'" + token + "' is not a value: a CIF2 bare value holds no bracket and is no frame reference");
         }
         tokens.push_back({token, false, opened, index});
     }
