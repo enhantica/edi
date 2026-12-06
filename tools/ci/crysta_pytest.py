@@ -12,8 +12,8 @@ longest tests first, each to the shard with the least time so far, a test the ta
 as its mean, so the shards take about equal time. CRYSTA_PYTEST_RECORD names a
 file that gets one JSON line per test phase: node id, file, line, phase, outcome and seconds. It
 never holds a test's message or traceback, which can quote crysta's source (ADR-0083), only the
-class of a failure's exception. A completed registry-only failure appends a session receipt for
-the command wrapper to use after coverage has exited.
+class of a failure's exception. After the summary, a completed run records the pytest status
+if coverage has been saved. The wrapper can use that receipt if finalization segfaults.
 """
 
 from __future__ import annotations
@@ -33,7 +33,8 @@ PART = re.compile(r'^([1-9][0-9]*)/([1-9][0-9]*)$')
 HERE = pathlib.Path(__file__).resolve().parent
 KNOWN_REDS = HERE / 'crysta-known-reds.toml'
 COMPLETED = pytest.StashKey[bool]()
-SESSION_STATUS = pytest.StashKey[int]()
+ACTIVE_COVERAGE = pytest.StashKey[Any]()
+SAVED_EXIT = pytest.StashKey[tuple[int, bool]]()
 
 
 def _elsewhere(entry: str) -> bool:
@@ -64,8 +65,19 @@ EDI_LINUX_TESTS = (os.environ.get('RUNNER_OS'), os.environ.get('GITHUB_WORKFLOW'
 
 
 def pytest_configure(config) -> None:
-    """Apply the registry only to edi's Linux nightly and release numerical suite."""
-    if not EDI_LINUX_TESTS or ASKED['CRYSTA_PYTEST_GROUP'] != 'nightly':
+    """Capture the coverage session and enable the registry for the nightly group."""
+    if not EDI_LINUX_TESTS:
+        return
+    if (
+        ASKED['CRYSTA_PYTEST_RECORD']
+        and ASKED['CRYSTA_PYTEST_GROUP'] in {'nightly', '!nightly'}
+        and os.environ.get('COVERAGE_RUN') == 'true'
+    ):
+        from coverage import Coverage  # noqa: PLC0415 - only the coverage task needs it
+
+        if active := Coverage.current():
+            config.stash[ACTIVE_COVERAGE] = active
+    if ASKED['CRYSTA_PYTEST_GROUP'] != 'nightly':
         return
     try:
         reporter = known_reds.for_runner(known_reds.read(KNOWN_REDS), adjust_exit=False)
@@ -162,51 +174,63 @@ def pytest_runtestloop(session) -> Generator[None, Any, None]:
     selected = len(session.items)
     outcome = yield
     reporter = session.config.pluginmanager.get_plugin('crysta-known-reds')
-    if reporter is not None:
-        session.config.stash[COMPLETED] = (
-            outcome.excinfo is None and selected > 0 and reporter.finished == selected
-        )
+    session.config.stash[COMPLETED] = (
+        outcome.excinfo is None
+        and selected > 0
+        and not session.config.option.collectonly
+        and (reporter is None or reporter.finished == selected)
+    )
 
 
-@pytest.hookimpl(hookwrapper=True, tryfirst=True)
-def pytest_sessionfinish(session, exitstatus) -> Generator[None, Any, None]:
-    """Certify a normal, fully executed run whose failures match the active registry."""
-    outcome = yield
-    if outcome.excinfo is not None:
-        return
-    session.config.stash[SESSION_STATUS] = session.exitstatus
-    reporter = session.config.pluginmanager.get_plugin('crysta-known-reds')
+@pytest.hookimpl(wrapper=True, tryfirst=True)
+def pytest_sessionfinish(session, exitstatus) -> Generator[None, Any, Any]:
+    """Save coverage after the summary, before pytest tears down its configuration."""
+    result = yield
+    config = session.config
+    status = session.exitstatus
     if (
-        exitstatus == session.exitstatus == pytest.ExitCode.TESTS_FAILED
-        and session.config.stash.get(COMPLETED, False)
-        and reporter is not None
-        and reporter.known_only()
+        exitstatus != status
+        or status not in {pytest.ExitCode.OK, pytest.ExitCode.TESTS_FAILED}
+        or not config.stash.get(COMPLETED, False)
     ):
+        return result
+
+    reporter = config.pluginmanager.get_plugin('crysta-known-reds')
+    known_only = (
+        status == pytest.ExitCode.TESTS_FAILED and reporter is not None and reporter.known_only()
+    )
+    if active := config.stash.get(ACTIVE_COVERAGE, None):
+        # Persist the completed test coverage before unconfigure or collector shutdown can fault.
+        active.save()
+        data_file = active.get_data().data_filename()
+        sys.stdout.flush()
+        sys.stderr.flush()
+        append_record({
+            'session': 'coverage-saved',
+            'status': status,
+            'known_only': known_only,
+            'data_file': data_file,
+        })
+        config.stash[SAVED_EXIT] = status, known_only
+    elif known_only:
         append_record({'session': 'complete-known-reds'})
+    return result
 
 
 @pytest.hookimpl(wrapper=True, tryfirst=True)
 def pytest_cmdline_main(config) -> Generator[None, Any, int]:
-    """Save Linux CI coverage after pytest's summary and cleanup, before Python shutdown."""
+    """Keep normal pytest cleanup, then exit without interpreter finalization."""
     status = yield
-    if os.environ.get('COVERAGE_RUN') != 'true':
-        return status
-    if (
-        status in {pytest.ExitCode.OK, pytest.ExitCode.TESTS_FAILED}
-        and config.stash.get(SESSION_STATUS, None) == status
-        and ASKED['CRYSTA_PYTEST_RECORD']
-        and ASKED['CRYSTA_PYTEST_GROUP'] in {'nightly', '!nightly'}
-        and EDI_LINUX_TESTS
-    ):
-        from coverage import Coverage  # noqa: PLC0415 - only the coverage task needs it
-
-        if active := Coverage.current():
-            active.stop()
-            active.save()
-            sys.stdout.flush()
-            sys.stderr.flush()
-            # The native extension is still live. The runner has crashed later in finalization.
-            os._exit(status)
+    saved = config.stash.get(SAVED_EXIT, None)
+    if saved is not None and status == saved[0]:
+        active = config.stash[ACTIVE_COVERAGE]
+        active.stop()
+        active.save()
+        sys.stdout.flush()
+        sys.stderr.flush()
+        if saved[1]:
+            append_record({'session': 'complete-known-reds'})
+        os._exit(status)
     return status
 
 

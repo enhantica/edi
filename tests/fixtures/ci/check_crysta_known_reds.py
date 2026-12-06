@@ -223,18 +223,22 @@ def test_crysta_expired_entry_fails_before_running(tmp_path):
 
 
 @pytest.mark.skipif(sys.platform != 'linux', reason='CI coverage process uses POSIX signal exits')
-def test_crysta_known_red_does_not_hide_signal(tmp_path):
+@pytest.mark.parametrize('when', ['call', 'teardown'])
+def test_crysta_known_red_does_not_hide_signal_before_summary(tmp_path, when):
     completed, rows = run_checks(
         tmp_path,
         'import os, resource, signal\n'
-        'def test_known():\n    assert False\n'
-        'def test_new():\n'
+        'def crash():\n'
         '    resource.setrlimit(resource.RLIMIT_CORE, (0, 0))\n'
-        '    os.kill(os.getpid(), signal.SIGSEGV)\n',
+        '    os.kill(os.getpid(), signal.SIGSEGV)\n'
+        'def test_known():\n    assert False\n'
+        'def test_new(request):\n'
+        f'    {"crash()" if when == "call" else "request.addfinalizer(crash)"}\n',
         'tests/test_sample.py',
     )
     assert completed.returncode != 0, completed.stdout + completed.stderr
-    assert rows == {(KNOWN, 'call'): 'known-red'}
+    assert rows[KNOWN, 'call'] == 'known-red'
+    assert rows.get((NEW, 'call')) == ('passed' if when == 'teardown' else None)
     assert 'pytest: 0 finding(s)' in completed.stdout
     assert 'pytest: exit -11' in completed.stdout
 
@@ -263,6 +267,7 @@ def test_crysta_saves_coverage_before_interpreter_shutdown(
         '        Path("pytest-cleaned-up").touch()\n'
         'def test_new(pytestconfig):\n'
         '    pytestconfig.pluginmanager.register(Cleanup())\n'
+        '    os.environ.pop("COVERAGE_RUN", None)\n'
         '    atexit.register(crash_at_shutdown)\n'
         f'    {body}\n'
     )
@@ -277,4 +282,47 @@ def test_crysta_saves_coverage_before_interpreter_shutdown(
     measured = CoverageData(basename=str(tmp_path / 'coverage.data'))
     measured.read()
     executed_line = source.splitlines().index('    atexit.register(crash_at_shutdown)') + 1
+    assert executed_line in measured.lines(str(tmp_path / 'tests/test_sample.py'))
+
+
+@pytest.mark.skipif(sys.platform != 'linux', reason='CI coverage process uses POSIX signal exits')
+@pytest.mark.parametrize(
+    ('failed_test', 'delete_data', 'status'),
+    [(None, False, 0), ('test_known', False, 0), ('test_new', False, 1), (None, True, -11)],
+)
+def test_crysta_preserves_pytest_verdict_if_unconfigure_segfaults(
+    tmp_path, failed_test, delete_data, status
+):
+    source = (
+        'import os, resource, signal\n'
+        'class Cleanup:\n'
+        '    def pytest_unconfigure(self):\n'
+        + ('        os.unlink(os.environ["COVERAGE_FILE"])\n' if delete_data else '')
+        + '        resource.setrlimit(resource.RLIMIT_CORE, (0, 0))\n'
+        '        os.kill(os.getpid(), signal.SIGSEGV)\n'
+        'def test_known():\n'
+        f'    {"assert False" if failed_test == "test_known" else "pass"}\n'
+        'def test_new(pytestconfig):\n'
+        '    pytestconfig.pluginmanager.register(Cleanup())\n'
+        f'    {"assert False" if failed_test == "test_new" else "pass"}\n'
+    )
+    completed, rows = run_checks(tmp_path, source, 'tests/test_sample.py')
+    if status < 0:
+        assert completed.returncode != 0
+        assert 'pytest: exit -11' in completed.stdout
+        assert 'SIGSEGV after saving coverage' not in completed.stdout
+        return
+    assert completed.returncode == status, completed.stdout + completed.stderr
+    pytest_status = int(failed_test is not None)
+    assert (
+        f'pytest: SIGSEGV after saving coverage; using completed pytest exit {pytest_status}'
+        in completed.stdout
+    )
+    assert rows[KNOWN, 'call'] == ('known-red' if failed_test == 'test_known' else 'passed')
+    assert rows[NEW, 'call'] == ('failed' if failed_test == 'test_new' else 'passed')
+    measured = CoverageData(basename=str(tmp_path / 'coverage.data'))
+    measured.read()
+    executed_line = (
+        source.splitlines().index('    pytestconfig.pluginmanager.register(Cleanup())') + 1
+    )
     assert executed_line in measured.lines(str(tmp_path / 'tests/test_sample.py'))

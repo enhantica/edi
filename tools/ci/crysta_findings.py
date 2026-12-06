@@ -21,9 +21,9 @@ KIND is
     quiet       nothing but the exit code
 
 --root makes the paths printed relative to DIR. `run` prints the findings and exits with the
-command's own code, except for a completed pytest run with only registered failures. Doctest
-reports older than the command are left out. A command that failed
-shows the end of its output, which the step's filter still checks line by line.
+command's own code, with exceptions for registered pytest failures and a post-summary crash
+after coverage has been saved. Doctest reports older than the command are left out. Failed
+commands show the end of their output, which the step's filter still checks line by line.
 """
 
 from __future__ import annotations
@@ -31,6 +31,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 import time
@@ -288,6 +289,34 @@ def pytest_tail(lines: list[str], report: Path) -> list[str]:
     return kept
 
 
+def pytest_exit(status: int, report: Path, findings: int) -> int:
+    """Preserve pytest's verdict after a segfault following a completed coverage save."""
+    rows = records(report)
+    known_only = bool(rows and rows[-1] == {'session': 'complete-known-reds'})
+    if status == -signal.SIGSEGV:
+        receipt = next(
+            (row for row in reversed(rows) if row.get('session') == 'coverage-saved'), {}
+        )
+        saved_status, data_file = receipt.get('status'), receipt.get('data_file')
+        if (
+            type(saved_status) is int
+            and saved_status in {0, 1}
+            and isinstance(data_file, str)
+            and Path(data_file).is_file()
+        ):
+            status = saved_status
+            known_only = receipt.get('known_only') is True
+            print(f'pytest: SIGSEGV after saving coverage; using completed pytest exit {status}')
+        else:
+            print('pytest: SIGSEGV without a completed summary and saved coverage')
+    if findings:
+        return status or 1
+    if status == 1 and known_only:
+        print('pytest: completed with only registered failures (command exit 1)')
+        return 0
+    return status
+
+
 def run(kind: str, report: Path, command: list[str], root: Path | None) -> int:
     """Run the command with its output kept on the runner, then report."""
     kept = Path(os.environ.get('RUNNER_TEMP', report.parent)) / 'findings'
@@ -304,13 +333,7 @@ def run(kind: str, report: Path, command: list[str], root: Path | None) -> int:
         kind, report, root, started, named(command), console_log=log if status else None
     )
     if kind == 'pytest':
-        if findings:
-            status = status or 1
-        elif status == 1:
-            rows = records(report)
-            if rows and rows[-1] == {'session': 'complete-known-reds'}:
-                print('pytest: completed with only registered failures (command exit 1)')
-                status = 0
+        status = pytest_exit(status, report, findings)
     if status:
         print(f'{kind}: the command ended with exit {status}; the end of its output:')
         lines = log.read_text(encoding='utf-8', errors='replace').splitlines()
