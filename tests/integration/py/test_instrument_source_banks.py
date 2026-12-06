@@ -9,10 +9,11 @@ import gemmi
 import pytest
 
 from tests.fixtures import instrument_cif_source as native
+from tests.fixtures import instrument_decode_boundary as decode
 from tests.fixtures import instrument_source_banks as witness
 
 
-@pytest.mark.parametrize('case', witness.CASES, ids=lambda case: case.name)
+@pytest.mark.parametrize('case', [*witness.CASES, *decode.CASES], ids=lambda case: case.name)
 def test_python_chosen_instrument_source(tmp_path, case):
     witness.stage(tmp_path, case)
     before, after = tmp_path / 'before', tmp_path / 'after'
@@ -92,3 +93,19 @@ def test_paired_fullprof_cw_keeps_all_pcr_line_shifts(tmp_path):
         assert (parameter.value, parameter.free) == (value, free), (
             f'Paired FullProf CW must preserve the PCR value and free state for {tag}.'
         )
+
+
+@pytest.mark.parametrize('table', decode.NATIVE_TABLES, ids=lambda table: table.name)
+def test_python_native_table_requires_all_columns(tmp_path, table):
+    target = tmp_path / 'candidate'
+    decode.stage_native_table(target, table)
+    original = native.disk_snapshot(target)
+    accepted, error = True, ''
+    try:
+        edi.Project.load(target)
+    except native.ERRORS as refusal:
+        accepted, error = False, str(refusal)
+    assert native.disk_snapshot(target) == original, (
+        'Reading a malformed table must leave the complete native project intact.'
+    )
+    decode.assert_native_refusal(table, accepted, error, target)

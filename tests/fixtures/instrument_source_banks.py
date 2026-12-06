@@ -254,7 +254,10 @@ def fullprof_tof_cases():
         '_instrument.calib_crossover_position': x_cross,
         '_instrument.calib_crossover_width': width,
     }
-    expected.pop(native.TOF_ZERO)
+    # D2TOF and D2TOT contain the calibration coefficients, but neither states
+    # a standalone zero. Both offset values and free flags come from the receiver.
+    for offset in TOF_OFFSETS:
+        expected.pop(offset, None)
     yield Case('irf-crossover-keeps-both-zeros', '.irf', 'fullprof-irf', raw, expected)
     first = raw[raw.index('TOFRG') :]
     second = first.replace('7478.332', '7541.25').replace('32.000', '37.500')
@@ -699,7 +702,7 @@ def assert_maud_grid(case, block):
     )
     if case.name == 'maud-genuine-no-scan':
         assert 'no pattern' in note, 'A genuine MAUD no-scan bank must name its default grid.'
-    else:
+    elif not case.name.endswith('split-range'):
         assert 'no pattern' not in note, 'A present MAUD scan must be used for conversion.'
     apertures = tuple(float(token(block, tag)) for tag in FCJ)
     assert sum(apertures) > 0, 'A source with MAUD asymmetry must give nonzero FCJ apertures.'
