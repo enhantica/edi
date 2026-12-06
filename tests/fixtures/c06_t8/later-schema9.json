@@ -19,16 +19,18 @@
   "native_records": {
     "tests/fixtures/e05_t1/sc-neut-cwl_tb2ti2o7-heidi_exclusions.record": "daf70f19a9d7c8a9c518b188ddaea6fc0e103a5f753167c0454ef827c5eedb9a",
     "tests/fixtures/e05_t1/pd-neut-cwl_lbco-hrpt_le-bail.record": "f8bb2af187d0497ab3ec15e24f87814d1e78bebca43b7389c0b64f683f60d6f2",
-    "tests/fixtures/e05_t1/pd-xray-cwl_pbso4-lab_pawley.record": "3ff6fcac0696d04abc1cee149f175157f827feb836b3a6e3eeed3eda49f52f08"
+    "tests/fixtures/e05_t1/pd-xray-cwl_pbso4-lab_pawley.record": "3ff6fcac0696d04abc1cee149f175157f827feb836b3a6e3eeed3eda49f52f08",
+    "tests/fixtures/e05_t1/pd-neut-tof_si-sepd_ikeda-carpenter.record": "f98017fabca4324b0a984aad0e54ef9890acf4b93109a22272d792d1850d0d16"
   },
   "appended_cases": {
     "ids": [
       "pd-neut-cwl_lbco-hrpt_le-bail",
-      "pd-xray-cwl_pbso4-lab_pawley"
+      "pd-xray-cwl_pbso4-lab_pawley",
+      "pd-neut-tof_si-sepd_ikeda-carpenter"
     ],
     "sha256": {
-      "tests/fixtures/e05_t1/cli.json": "11d046203147843acb29b90e9b04f74776a3313f67624dfd0582302fc48092ca",
-      "tests/fixtures/e05_t1/cli.hpp": "cf600766c158a4393a6e77faf103cfc883cfd91dcf011d2a2267ec4d8abb713c"
+      "tests/fixtures/e05_t1/cli.json": "caacc617981b341662a7cae238539c644bfe83e939197bf5e48c3907d4d6e37f",
+      "tests/fixtures/e05_t1/cli.hpp": "b0446e48727f0424cd1e8827bec3a0984e30ad7d6bde88c025a6f19547a6a167"
     }
   }
 }
