@@ -46,7 +46,8 @@ bool line_starts(const Source& file, std::size_t i, std::string_view prefix) {
 }
 
 // The unquoted token `word` (a tag or keyword: a quoted value is never one).
-bool is_word(const CifToken& token, std::string_view word) { return !token.quoted && token.text == word; }
+// CIF names and reserved words are case-insensitive, so `_RIET_PAR_CAGLIOTI_VALUE` and `LOOP_` count.
+bool is_word(const CifToken& token, std::string_view word) { return !token.quoted && lower(token.text) == word; }
 
 // A `data_` token opens a block wherever it stands on its line.
 bool opens_block(const CifToken& token) { return !token.quoted && lower(token.text).starts_with("data_"); }
@@ -72,7 +73,9 @@ std::vector<Instrument> instruments(const Source& file) {
         }
     };
     const auto close_loop = [&]() {
-        if (in_loop && !loop_tags.empty() && loop_column == 0) {
+        if (in_loop && loop_tags.empty() && loop_column > 0) {
+            record_error("a loop has values and no column names", loop_line);
+        } else if (in_loop && !loop_tags.empty() && loop_column == 0) {
             record_error("the loop of " + loop_tags.front() + " has no values", loop_line);
         } else if (in_loop && !loop_tags.empty() && loop_column % loop_tags.size() != 0) {
             record_error("the loop of " + loop_tags.front() + " has " + std::to_string(loop_column) +
@@ -95,7 +98,7 @@ std::vector<Instrument> instruments(const Source& file) {
             continue;
         }
         for (const CifToken& cif : file.line_tokens[i]) {
-            const std::string& token = cif.text;
+            const std::string token = cif.quoted ? cif.text : lower(cif.text);
             if (opens_block(cif)) {
                 close_loop();
                 close_item();
@@ -137,6 +140,8 @@ std::vector<Instrument> instruments(const Source& file) {
                 continue;
             }
             if (!pending.empty()) {
+                // An item is given once; a second value is the source's error, never the first one taken.
+                if (inside && out.back().values.contains(pending)) record_error(pending + " is given twice", i);
                 if (inside) out.back().add(pending, cif, i);
                 pending.clear();
             }
