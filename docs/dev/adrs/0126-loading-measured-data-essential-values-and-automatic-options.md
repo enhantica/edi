@@ -159,8 +159,8 @@ background and the scale belong to the loaded data, in the order regions, backgr
   shows the popup uses `wait_for_load_question` and answers it in its next step (`fill:` the wavelength, `choose:OK`).
 - A load reads the files in one job and prepares the options in a second; between them the popup, with the target's
   removal still watched; a drop or Cancel at any point removes a copied scan's folder.
-- A placeholder is not saved: a project saved with an untouched 1 Å wavelength reloads it as a value somebody
-  supplied, and the next data load does not ask.
+- A placeholder survives Save and Open as CIF's unknown (§1): a project saved with an untouched 1 Å wavelength
+  reloads it still unsupplied, so the next data load asks for it, while a supplied 1 Å stays known.
 
 ## Alternatives considered
 
