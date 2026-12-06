@@ -7778,7 +7778,9 @@ SphericalMoment spherical_moment(const AtomSiteMoment& moment) {
 
 namespace {
 
-enum class Completion : std::uint8_t { Values, ValuesAndUncertainties };
+// Uncertainties alone is a reopened fit's: its dependents' values are the ones it saved, and
+// recomputing them would move each by round-off on every reopen.
+enum class Completion : std::uint8_t { Values, ValuesAndUncertainties, Uncertainties };
 
 // Every dependent of `converted` set from its relation by crysta's one applier, then copied onto
 // the model by unique name: its value, and after a fit its e.s.d., keeping the one it held before
@@ -7794,7 +7796,7 @@ std::set<const Parameter*> copy_dependents(crysta::Project& converted, Project& 
     // is then undefined, never edi's present zero of a fixed value (crysta's rule for an undefined
     // s.u.); one no seed moves keeps edi's spelling.
     std::vector<bool> moved(relations.relations().size(), false);
-    if (completion == Completion::ValuesAndUncertainties) {
+    if (completion != Completion::Values) {
         const crysta::SeedCovariance sigma = crysta::seed_covariance(converted);
         const std::size_t n = sigma.seeds.size();
         const std::vector<double> rows = relations.derivatives(sigma.seeds);
@@ -7814,10 +7816,10 @@ std::set<const Parameter*> copy_dependents(crysta::Project& converted, Project& 
         }
         Parameter& target = *found->second;
         dependents.insert(&target);
-        if (target.value.get() != relation.target->value()) {
+        if (completion != Completion::Uncertainties && target.value.get() != relation.target->value()) {
             target.value = relation.target->value();
         }
-        if (completion == Completion::ValuesAndUncertainties) {
+        if (completion != Completion::Values) {
             target.start_uncertainty = target.uncertainty.get();
             // A present zero is edi's fixed value with no s.u.; crysta reads it as none, which is no change.
             if (relation.target->uncertainty().has_value() || seeded ||
@@ -8100,7 +8102,7 @@ void restore_dependent_uncertainties(Project& project) {
     }
     RelationProject converted = relation_project_with_fit(project);
     crysta::restore_dependent_uncertainties(*converted.project);
-    copy_dependents(*converted.project, project, Completion::ValuesAndUncertainties);
+    copy_dependents(*converted.project, project, Completion::Uncertainties);
 }
 
 void complete_relations(Project& project) {
