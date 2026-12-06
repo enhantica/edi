@@ -7,10 +7,23 @@ import gemmi
 
 from tests.fixtures.shape_freedom.generate import CATEGORIES
 
+# ADR-0128 point 2: these computed readouts are written by Crysta. They are
+# outside the shape inputs consumed when a project reopens.
+SHAPE_READOUTS = {
+    'crystallite_volume',
+    'crystallite_diameter',
+    'crystallite_larea_1',
+    'crystallite_larea_2',
+    'crystallite_larea_3',
+    'crystallite_lvol_1',
+    'crystallite_lvol_2',
+    'crystallite_lvol_3',
+}
 LEGACY_CATEGORIES = {'sample_broadening', 'size_coefficient', 'strain_coefficient'}
 
 
 def microstructure_loops(directory):
+    """Return the model input loops and detect obsolete category names."""
     text = (directory / 'experiments/pattern.edi').read_text(encoding='utf-8')
     # Calculated phase components and their order use CIF 2.0 lists. Quote those non-model
     # cells for Gemmi's CIF 1.1 lexer so it can check the scalar microstructure loops.
@@ -29,6 +42,11 @@ def microstructure_loops(directory):
                 dict(zip(keys, item.loop.values[start : start + len(keys)], strict=True))
                 for start in range(0, len(item.loop.values), len(keys))
             ]
+    if 'microstructure_shape' in result:
+        result['microstructure_shape'] = [
+            {key: token for key, token in row.items() if key not in SHAPE_READOUTS}
+            for row in result['microstructure_shape']
+        ]
     return result
 
 

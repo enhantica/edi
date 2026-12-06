@@ -11,7 +11,7 @@ TestCase {
     }
 
     function shapeRows(experiment, terms) {
-        return Probe.rows(experiment.broadeningFields).filter(row => terms.includes(row.name));
+        return Probe.rows(experiment.shapeFields).filter(row => terms.includes(row.name));
     }
 
     function preserved(table, excluded) {

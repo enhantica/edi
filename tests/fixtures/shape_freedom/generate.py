@@ -75,7 +75,7 @@ def _structure(setting, phase='phase'):
 def _experiment(setting, shape, freedom, *, switch):
     experiment = """\
 data_pattern
-_edi.schema_version 3
+_edi.schema_version 5
 _experiment_type.sample_form powder
 _experiment_type.beam_mode 'constant wavelength'
 _experiment_type.radiation_probe xray
@@ -238,7 +238,8 @@ WRITE_CASES = {
             },
         ],
         'microstructure_size_coefficient': [
-            {'structure_id': 'harmonic', 'label': 'Y00', 'value': '31'}
+            # K00 is the degree-zero constant in the cubic harmonic basis.
+            {'structure_id': 'harmonic', 'label': 'K00', 'value': '31'},
         ],
         'microstructure_strain_coefficient': [
             {'structure_id': 'stephens', 'label': 'S400', 'value': '12'},
