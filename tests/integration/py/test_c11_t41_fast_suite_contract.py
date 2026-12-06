@@ -16,7 +16,14 @@ from pathlib import Path
 
 import pytest
 
-from tests.fixtures.e09_t75_workflow import CI_ROUTES, ci_jobs, ci_route
+from tests.fixtures.e09_t75_workflow import (
+    CI_ROUTES,
+    active,
+    ci_jobs,
+    ci_route,
+    crysta_plan,
+    load_workflow,
+)
 from tests.fixtures.native_process import environment_bash
 
 
@@ -835,3 +842,54 @@ def test_c11_t41_edi_ci_tiers_name_pr_merge_and_local_surfaces() -> None:
     assert local.is_file()
     local_text = local.read_text(encoding='utf-8')
     assert 'tests/system' in local_text and 'tests/integration' in local_text
+
+
+def test_crysta_full_linux_keeps_all_runtime_balanced_coverage_shards() -> None:
+    jobs = load_workflow(ROOT / '.github/workflows/crysta.yml')['jobs']
+    shards = jobs['python-full']
+    assert (
+        shards['strategy']['matrix']['include']
+        == ('${{ fromJSON(needs.plan.outputs.python_full) }}')
+        and shards['strategy']['fail-fast'] is False
+    ), 'Every emitted Linux coverage shard runs independently'
+    # ADR-0121 fixes the nightly shard count. The other cohort keeps its banked partition.
+    table = json.loads((ROOT / 'tools/ci/ci-shards.json').read_text())
+    others = table['crysta_python_full']['Linux']['others']
+    expected = [
+        {'group': group, 'select': select, 'shard': f'{index}/{count}'}
+        for group, select, count in (('nightly', 'nightly', 24), ('others', '!nightly', others))
+        for index in range(1, count + 1)
+    ]
+    for scope in ('night', 'release'):
+        plan = crysta_plan(
+            jobs['plan'],
+            ROOT,
+            event='workflow_dispatch',
+            ref='refs/heads/dev',
+            inputs={'${{ inputs.set }}': scope},
+        )
+        assert 'python-full' in json.loads(plan['rows']), f'{scope} selects the full Python tier'
+        assert json.loads(plan['python_full']) == expected, (
+            f'{scope} emits every nightly and other-group shard and its exact selection'
+        )
+    suites = [step for step in shards['steps'] if 'cpp-ci suite-coverage' in step.get('run', '')]
+    assert len(suites) == 1 and not suites[0].get('continue-on-error'), (
+        'Each Linux part executes the required coverage task exactly once'
+    )
+    suite = suites[0]
+    assert (
+        suite['env']['CRYSTA_PYTEST_GROUP'] == '${{ matrix.select }}'
+        and suite['env']['CRYSTA_PYTEST_SHARD'] == '${{ matrix.shard }}'
+    ), 'The coverage command uses every selected group and shard verbatim'
+    assert '--record "$CRYSTA_PYTEST_RECORD" cpp-ci suite-coverage' in suite['run'], (
+        'Each shard retains its own pytest outcome receipt and coverage command'
+    )
+    assert active(suite, 'workflow_dispatch', bindings={'needs.plan.outputs.skip': 'false'}), (
+        'An executing shard reaches coverage after cached build setup'
+    )
+    assert not active(suite, 'workflow_dispatch', bindings={'needs.plan.outputs.skip': 'true'}), (
+        'The unchanged-input marker cannot claim execution of the coverage suite'
+    )
+    assert shards['timeout-minutes'] == 30 and suite['timeout-minutes'] == 24, (
+        'The Linux matrix and suite retain the separate ADR-0121 time bounds'
+    )

@@ -1041,3 +1041,74 @@ def test_loop_row_count_rejects_incomplete_or_extra_columns(row, tmp_path):
     producer = runpy.run_path(str(ROOT / 'tests/fixtures/e04_t2/generate.py'))
     with pytest.raises(ValueError, match='malformed fixture loop'):
         producer['loops'](path)
+
+
+def test_crysta_compiler_cache_binds_pin_recipe_scope_and_attempt():
+    jobs = load_workflow(ROOT / '.github/workflows/crysta.yml')['jobs']
+    producer = jobs['python-full-cache']
+    steps = producer['steps']
+    restore = next(step for step in steps if step.get('id') == 'warm-cache')
+    key, prefix = (restore['with'][field] for field in ('key', 'restore-keys'))
+    scope = "${{ contains(fromJSON(needs.plan.outputs.rows), 'seeded') && 'all' || 'others' }}"
+    assert restore['with']['path'] == '${{ runner.temp }}/crysta-ccache', (
+        'The restored cache uses the runner directory that ccache reads'
+    )
+    assert key == prefix + scope and re.fullmatch(
+        r'ccache2-crysta-python-full-v\d+-ubuntu22-'
+        r"\$\{\{ hashFiles\('\.github/workflows/crysta\.yml', 'tools/ci/crysta_tasks\.py'\) \}\}-"
+        r'\$\{\{ steps\.ccache\.outputs\.lock \}\}-\$\{\{ inputs\.crysta-sha \}\}-',
+        prefix,
+    ), 'Even a prefix match retains the runner, recipe, lock and exact Crysta pin'
+    assert producer['outputs']['artifact'] == '${{ steps.cache-artifact.outputs.name }}', (
+        'The cache producer exports its own exact run-local artifact identity'
+    )
+    names = next(step for step in steps if step.get('id') == 'cache-artifact')
+    assert '$CRYSTA_SHA-$GITHUB_RUN_ATTEMPT$DIAGNOSTIC' in names['run'], (
+        'A different pin, attempt or diagnostic cannot reuse a run-local cache name'
+    )
+    download = next(
+        step
+        for step in jobs['python-full']['steps']
+        if step.get('uses') == 'actions/download-artifact@v4'
+    )
+    assert download['with'] == {
+        'name': '${{ needs.python-full-cache.outputs.artifact }}',
+        'path': restore['with']['path'],
+    } and not download.get('continue-on-error'), (
+        'Shards require the exact cache from their producer in the same run and directory'
+    )
+    assert_crysta_cache_publication(steps, key, restore['with']['path'])
+
+
+def assert_crysta_cache_publication(steps, key, path):
+    stores = [step for step in steps if step.get('uses') == './.github/actions/store']
+    assert len(stores) == 2, (
+        'The producer publishes one run-local artifact and one persistent cache'
+    )
+    share, save = stores
+    assert share['with']['path'] == save['with']['path'] == path, (
+        'Both destinations carry the same compiler objects the shards restore'
+    )
+    assert share['with']['artifact'] == '${{ steps.cache-artifact.outputs.name }}' and (
+        share['with']['if-no-files-found'] == 'error' and not share.get('continue-on-error')
+    ), 'Missing compiler objects fail the required same-run handoff'
+    assert save['with']['key'] == key, 'Persistent save and exact restore use the same identity'
+    prepare = next(step for step in steps if '--dependencies-only' in step.get('run', ''))
+    install = next(step for step in steps if 'pixi install ' in step.get('run', ''))
+    assert install['env']['CACHE_HIT'] == '${{ steps.warm-cache.outputs.cache-hit }}' and (
+        'if [ "$CACHE_HIT" = true ]; then options=(--skip crysta); fi' in install['run']
+        and '"${options[@]}"' in install['run']
+        and '--frozen' in install['run']
+    ), 'An exact cache hit can install just the locked cache tooling'
+    for hit, diagnostic in itertools.product((False, True), repeat=2):
+        outputs = {('warm-cache', 'cache-hit'): str(hit).lower()}
+        bindings = {'inputs.diagnostic': diagnostic}
+        assert active(prepare, 'workflow_dispatch', outputs=outputs, bindings=bindings) is (
+            not hit
+        ), 'Only a miss warms the full suite dependency graph'
+        assert active(share, 'workflow_dispatch', outputs=outputs, bindings=bindings), (
+            'Every successful preparation publishes a run-local artifact, including diagnostics'
+        )
+        assert active(save, 'workflow_dispatch', outputs=outputs, bindings=bindings) is (
+            not hit and not diagnostic
+        ), 'Only a regular miss saves the persistent cache'

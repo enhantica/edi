@@ -10,10 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-06T09:57:37Z
+# measured_utc = 2026-12-06T10:37:40Z
 #
-# Recorded from: measured test run (19 node(s) measured once, 197005 banked, 13 stale row(s) dropped)
-# Collected tests: 276090; with a reported duration: 94838
+# Recorded from: measured test run (5 node(s) measured once, 197024 banked, 0 stale row(s) dropped)
+# Collected tests: 276095; with a reported duration: 94843
 # Module-scoped fixture costs recorded: 243
 #
 # Breaches are decided PER TIER against the table
@@ -29,12 +29,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 276090
+# inventory_python = 276095
 # inventory_cpp = 17
-# inventory_measured = 197024
+# inventory_measured = 197029
 # inventory_unmeasured = 79083
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 94182
+# inventory_pr_python = 94187
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -2124,6 +2124,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_background_term_ids.py::
 0.030	tests/integration/py/test_c11_t41_fast_suite_contract.py::test_c11_t41_edi_hidden_unit_location_is_repo_declared_and_total
 0.080	tests/integration/py/test_c11_t41_fast_suite_contract.py::test_c11_t41_edi_uses_only_the_ruled_category_language_layout
 0.130	tests/integration/py/test_c11_t41_fast_suite_contract.py::test_c11_t41_two_pytest_workers_cannot_enter_the_shared_core_build
+0.410	tests/integration/py/test_c11_t41_fast_suite_contract.py::test_crysta_full_linux_keeps_all_runtime_balanced_coverage_shards
 0.000	tests/integration/py/test_c11_t41_measurement_provenance.py::test_i5_a_partial_artifact_refuses_rather_than_zeroing
 0.000	tests/integration/py/test_c11_t41_measurement_provenance.py::test_i5_a_pre_f1_artifact_shape_is_refused
 0.000	tests/integration/py/test_c11_t41_measurement_provenance.py::test_i5_an_interrupted_artifact_holes_end_to_end
@@ -186856,6 +186857,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_dictionary_name_loading.
 0.080	tests/integration/py/test_e01_scaffold.py::test_ci_routes_surfaces_and_uses_strict_self_hosted_jobs
 0.120	tests/integration/py/test_e01_scaffold.py::test_core_and_lib_are_qt_free[core]
 0.030	tests/integration/py/test_e01_scaffold.py::test_core_and_lib_are_qt_free[lib]
+0.020	tests/integration/py/test_e01_scaffold.py::test_crysta_python_preparation_and_shards_build_the_edi_pin
 0.020	tests/integration/py/test_e01_scaffold.py::test_product_checkout_has_no_embedded_process_plane
 UNMEASURED:not-completed-in-this-run	tests/integration/py/test_e01_scaffold.py::test_surface_tree_matches_adr_0002
 0.000	tests/integration/py/test_e01_scaffold.py::test_verify_requires_core_build
@@ -186866,6 +186868,7 @@ UNMEASURED:not-completed-in-this-run	tests/integration/py/test_e01_scaffold.py::
 0.000	tests/integration/py/test_e04_t11_ci_order.py::test_condition_observer_distinguishes_implicit_success_and_reporting[failure]
 0.000	tests/integration/py/test_e04_t11_ci_order.py::test_condition_observer_distinguishes_implicit_success_and_reporting[skipped]
 0.000	tests/integration/py/test_e04_t11_ci_order.py::test_condition_observer_distinguishes_implicit_success_and_reporting[success]
+0.010	tests/integration/py/test_e04_t11_ci_order.py::test_crysta_python_cache_restores_before_install_and_build
 0.070	tests/integration/py/test_e04_t11_ci_order.py::test_full_ci_consumers_run_on_every_event_and_only_skip_core_only_repairs
 0.070	tests/integration/py/test_e04_t11_ci_order.py::test_later_jobs_report_after_core_and_native_results[failure-pull_request]
 0.060	tests/integration/py/test_e04_t11_ci_order.py::test_later_jobs_report_after_core_and_native_results[failure-push]
@@ -187130,6 +187133,7 @@ UNMEASURED:not-completed-in-this-run	tests/integration/py/test_e04_t1_app_contra
 0.040	tests/integration/py/test_e04_t2_build_contract.py::test_app_run_missing_binary_is_one_line_hint
 0.610	tests/integration/py/test_e04_t2_build_contract.py::test_ci_job_names_state_area_and_platform_and_share_matrices
 0.100	tests/integration/py/test_e04_t2_build_contract.py::test_crysta_build_and_prefix_are_isolated_by_environment
+0.010	tests/integration/py/test_e04_t2_build_contract.py::test_crysta_compiler_cache_binds_pin_recipe_scope_and_attempt
 0.080	tests/integration/py/test_e04_t2_build_contract.py::test_desktop_ci_builds_once_and_recovery_is_change_scoped
 0.760	tests/integration/py/test_e04_t2_build_contract.py::test_desktop_ci_sequence_builds_once_before_checks[dev-push-Linux]
 0.510	tests/integration/py/test_e04_t2_build_contract.py::test_desktop_ci_sequence_builds_once_before_checks[main-push-Linux]
@@ -187965,6 +187969,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_e05_t1_physical_domain.p
 0.060	tests/integration/py/test_e09_t58_project_only_fit_inputs.py::test_declared_exclusions_are_applied_without_a_regions_argument
 0.120	tests/integration/py/test_e09_t58_project_only_fit_inputs.py::test_public_fit_routes_reject_positional_and_keyword_data
 0.110	tests/integration/py/test_e09_t75_native_workflow.py::test_browser_diagnostics_wait_for_native_completion_without_requiring_native_test_success
+0.010	tests/integration/py/test_e09_t75_native_workflow.py::test_crysta_full_python_shards_wait_for_the_single_cache_producer
 0.060	tests/integration/py/test_e09_t75_native_workflow.py::test_d6_every_default_native_consumer_waits_downloads_and_selects_artifact_mode[app]
 0.070	tests/integration/py/test_e09_t75_native_workflow.py::test_d6_every_default_native_consumer_waits_downloads_and_selects_artifact_mode[audit]
 0.060	tests/integration/py/test_e09_t75_native_workflow.py::test_d6_every_default_native_consumer_waits_downloads_and_selects_artifact_mode[cli-python]

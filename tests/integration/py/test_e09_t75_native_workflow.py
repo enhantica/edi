@@ -14,6 +14,7 @@ from tests.fixtures.e09_t75_workflow import (
     ci_route,
     download_attempts,
     expression_value,
+    load_workflow,
     reached,
     require_reporting_step,
 )
@@ -1284,3 +1285,48 @@ def test_native_reporting_requires_actual_build_and_retains_earlier_reds(escape)
         use['continue-on-error'] = True
     with pytest.raises(AssertionError):
         public_build_boundary(bad, 'native', 'linux-64')
+
+
+def test_crysta_full_python_shards_wait_for_the_single_cache_producer():
+    pipeline = load_workflow(ROOT / '.github/workflows/crysta.yml')['jobs']
+    assert {'python-full-cache', 'python-full'} <= pipeline.keys(), (
+        'The full Linux Python matrix needs a dedicated compiler cache producer'
+    )
+    prepare, shards = pipeline['python-full-cache'], pipeline['python-full']
+    assert prepare['needs'] == 'plan' and 'strategy' not in prepare, (
+        'The plan starts one cache producer independently of every shard'
+    )
+    assert set(shards['needs']) == {'plan', 'python-full-cache'}, (
+        'Every full Python shard waits for both the plan and the producer'
+    )
+    route = {
+        'needs.plan.outputs.rows': '["checks", "python-full", "seeded"]',
+        'needs.plan.outputs.skip': 'false',
+    }
+    event = 'workflow_dispatch'
+    assert active(prepare, event, bindings=route), 'A selected full plan starts preparation'
+    for outcome in ('success', 'failure', 'skipped', 'cancelled'):
+        assert active(shards, event, states={'python-full-cache': outcome}, bindings=route) is (
+            outcome == 'success'
+        ), 'Full Python consumes the successful preparation result'
+        assert not active(
+            shards, event, states={'plan': outcome}, cancelled=True, bindings=route
+        ), 'Cancellation stops the Python matrix even after a successful plan'
+    for outcome in ('failure', 'skipped'):
+        for job in (prepare, shards):
+            assert not active(job, event, states={'plan': outcome}, bindings=route), (
+                'A missing successful plan cannot launch Python work'
+            )
+    unchanged = {**route, 'needs.plan.outputs.skip': 'true'}
+    assert not active(prepare, event, bindings=unchanged), 'Unchanged plans skip preparation'
+    assert active(shards, event, states={'python-full-cache': 'skipped'}, bindings=unchanged), (
+        'An unchanged plan retains the shard marker without requiring a cache producer'
+    )
+    without_python = {**route, 'needs.plan.outputs.rows': '["checks", "python"]'}
+    for job in (prepare, shards):
+        assert not active(job, event, bindings=without_python), (
+            'The ordinary PR Python job cannot launch the full Python cache or matrix'
+        )
+        assert not active(job, 'pull_request', fork=True, bindings=route), (
+            'A fork cannot allocate the protected Crysta Python jobs'
+        )
