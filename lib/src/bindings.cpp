@@ -3790,6 +3790,7 @@ NB_MODULE(_edi, m) {
                     }
                     peak.type = token;
                     edi::conform_peak_slots(peak, token);
+                    edi::engage_tch_z(peak, token);
                     return;
                 }
                 const std::string token(edi::token(nb::cast<edi::PeakProfileTypeEnum>(value)));
@@ -3799,6 +3800,7 @@ NB_MODULE(_edi, m) {
                 }
                 peak.type = token;
                 edi::conform_peak_slots(peak, token);
+                edi::engage_tch_z(peak, token);
             },
             nb::for_setter(nb::arg("value").none()))
         .def_prop_rw(

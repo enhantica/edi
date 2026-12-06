@@ -128,6 +128,8 @@ std::vector<std::string> supported_descents();
 // limit 180) and drops the ones it does not; fields both profiles share keep their values and free
 // flags.
 void select_peak_profile(ExperimentBase& experiment, const std::string& token);
+// ADR-0129: engages the TCH Z at 0 when `token` is a TCH profile and the block does not hold it yet.
+void engage_tch_z(PeakBase& peak, const std::string& token);
 // The peak block reshaped to what a constant-wavelength token carries: the slots it keeps stay as
 // they are, the ones it adds start at their defaults, the rest are cleared. Nothing for a TOF token,
 // whose block is the whole family. select_peak_profile and the Python `peak.type` setter call it.
