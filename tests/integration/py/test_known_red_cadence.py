@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 from tests.fixtures.e09_t75_workflow import ci_route, expression_value, load_workflow
+from tests.fixtures.native_process import environment_bash
 from tools.ci.known_reds import read
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -194,7 +195,7 @@ def test_fast_gate_requires_a_real_selected_result(tmp_path):
                 for key, value in step['env'].items()
             }
             result = subprocess.run(
-                ['bash', '-eu', '-c', step['run']],
+                [environment_bash(), '-eu', '-c', step['run']],
                 cwd=tmp_path,
                 env={**os.environ, **env},
                 capture_output=True,

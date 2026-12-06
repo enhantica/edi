@@ -629,7 +629,9 @@ def sequence_sandbox(tmp_path, *, copy_fixtures=True):
     script('prefix/lib/qt6/bin/qmllint', 'echo check:app-lint >> "$E04_CALLS"')
     script(
         'prefix/lib/qt6/bin/qmlformat',
-        'echo check:app-format-check >> "$E04_CALLS"\ncat "$1"',
+        'echo check:app-format-check >> "$E04_CALLS"\n'
+        'cat "$1"\n'
+        'if [ "${E04_BAD_QML_FORMAT:-false}" = true ]; then echo "// changed"; fi',
     )
     script(
         'build/app/app/edi_app_tests',
@@ -793,7 +795,7 @@ def app_shard_outputs(jobs, job, platform, event, route, full):
 def assert_app_shard_cadence(jobs, job, platform, event, route, full):
     steps = job['steps']
     checks = {}
-    for task in ('app-format-check', 'group-app', 'app-test', 'app-ui-test'):
+    for task in ('app-lint', 'app-format-check', 'group-app', 'app-test', 'app-ui-test'):
         matches = [step for step in steps if step.get('run', '').endswith(' ' + task)]
         assert len(matches) == 1, f'The desktop test job declares one {task} step'
         checks[task] = matches[0]
@@ -817,10 +819,11 @@ def assert_app_shard_cadence(jobs, job, platform, event, route, full):
         )
         native_due = switches['steps.shard.outputs.app_nightly'] == 'true'
         cohorts += native_due
-        format_due = switches['steps.shard.outputs.qml'] == 'true'
-        qml_cohorts += format_due
+        qml_shard = switches['steps.shard.outputs.qml'] == 'true'
+        qml_cohorts += qml_shard
         expected = {
-            'app-format-check': format_due,
+            'app-lint': full and qml_shard,
+            'app-format-check': full and qml_shard,
             'group-app': full,
             'app-test': native_due,
             'app-ui-test': native_due,
@@ -833,7 +836,7 @@ def assert_app_shard_cadence(jobs, job, platform, event, route, full):
             assert not active(
                 step, event, outputs=APP_OUTPUTS, bindings={**bindings, 'runner.os': 'Windows'}
             ), f'{task} stays on its hosted Unix platform'
-    assert qml_cohorts == 1, 'QML format checking runs on one shard at every cadence'
+    assert qml_cohorts == 1, 'The planner identifies one QML shard at each cadence'
     assert cohorts == int(full), (
         'Qt Quick Test, UI Test and image upload share one shard on each full-route host'
     )
@@ -851,7 +854,7 @@ def test_desktop_ci_sequence_builds_once_before_checks(tmp_path, platform, route
     env = sequence_sandbox(tmp_path, copy_fixtures=False)
     jobs = load_workflow(ROOT / '.github/workflows/ci.yml')['jobs']
     producer = f'build-{platform.lower()}'
-    job = jobs[producer]
+    producer_steps = jobs[producer]['steps']
     shard = jobs[producer.replace('build-', 'test-')]
     assert producer in shard['needs'], 'App checks wait for the producer on their own platform'
     event, route, full = cadence_route(jobs, route_name)
@@ -862,7 +865,6 @@ def test_desktop_ci_sequence_builds_once_before_checks(tmp_path, platform, route
         'env.APP_PLATFORM': platform,
     }
     outcomes = {**APP_OUTPUTS, ('build', 'outcome'): 'success'}
-    producer_steps = job['steps']
     native = next(step for step in producer_steps if step.get('run') == 'pixi run core-build')
     apphost = next(step for step in producer_steps if step.get('id') == 'apphost')
     lint = next(step for step in producer_steps if step.get('id') == 'app-lint')
@@ -887,7 +889,37 @@ def test_desktop_ci_sequence_builds_once_before_checks(tmp_path, platform, route
     assert_app_shard_cadence(jobs, shard, platform, event, route, full)
     fast = expression_value(apphost['env']['FAST'], event, **route)
     assert fast is (not full), 'The App producer takes the cold branch for the selected cadence'
-    assert_cold_desktop_order(tmp_path, env, platform, fast, (native, apphost, lint))
+    fast_checks = assert_fast_qml_producer(producer_steps, lint, event, outcomes, bindings, fast)
+    assert_cold_desktop_order(tmp_path, env, platform, fast, (native, apphost, lint, *fast_checks))
+
+
+def assert_fast_qml_producer(producer_steps, lint, event, outcomes, bindings, fast):
+    fast_checks = [step for step in producer_steps if 'app-format-check' in step.get('run', '')]
+    assert len(fast_checks) == 1, 'The desktop producer has one fast QML format step'
+    [fast_check] = fast_checks
+    assert producer_steps.index(lint) < producer_steps.index(fast_check), (
+        'The fast App verdict follows the producer QML lint'
+    )
+    assert not fast_check.get('continue-on-error'), 'Fast QML failures fail the producer'
+    assert active(fast_check, event, outputs=outcomes, bindings=bindings) is fast, (
+        'Only the fast App route runs the producer QML format check'
+    )
+    assert not active(
+        fast_check,
+        event,
+        outputs=outcomes,
+        bindings={**bindings, 'needs.changes.outputs.fast_app': 'false'},
+    ), 'Fast format checking follows the selected App area'
+    assert not active(
+        fast_check,
+        event,
+        outputs={**outcomes, ('apphost', 'outcome'): 'failure'},
+        bindings=bindings,
+    ), 'Fast format checking requires a successful App build'
+    assert not active(fast_check, event, outputs=outcomes, bindings=bindings, cancelled=True), (
+        'A cancelled workflow stops the fast App checks'
+    )
+    return (fast_check,) if fast else ()
 
 
 def assert_cold_desktop_order(tmp_path, env, platform, fast, steps):
@@ -900,7 +932,12 @@ def assert_cold_desktop_order(tmp_path, env, platform, fast, steps):
     (tmp_path / 'bin/cmake').write_text('#!/bin/sh\ntest "$1" = --install\n')
     for step in steps:
         result = subprocess.run(
-            [environment_bash(), '-e', '-c', step['run']],
+            [
+                environment_bash(),
+                '-e',
+                '-c',
+                step['run'].replace('${{ steps.app-lint.outcome }}', 'success'),
+            ],
             cwd=tmp_path,
             env=env,
             capture_output=True,
@@ -915,7 +952,7 @@ def assert_cold_desktop_order(tmp_path, env, platform, fast, steps):
     assert observed.count('build:core-build') == 1 and observed.index(
         'build:core-build'
     ) < observed.index('build:app-build'), 'The platform builds native once before the App'
-    assert_sequence(observed, ('app-lint',))
+    assert_sequence(observed, ('app-lint', 'app-format-check') if fast else ('app-lint',))
     result = subprocess.run(
         [environment_bash(), '-e', '-c', steps[1]['run']],
         cwd=tmp_path,
@@ -928,6 +965,26 @@ def assert_cold_desktop_order(tmp_path, env, platform, fast, steps):
     assert result.returncode == 0 and calls(tmp_path) == observed, (
         'A verified earlier App takes the reuse branch without invoking a second build'
     )
+    if fast:
+        fast_check = steps[-1]['run']
+        for lint_outcome, bad_format in (('failure', 'false'), ('success', 'true')):
+            result = subprocess.run(
+                [
+                    environment_bash(),
+                    '-e',
+                    '-c',
+                    fast_check.replace('${{ steps.app-lint.outcome }}', lint_outcome),
+                ],
+                cwd=tmp_path,
+                env={**env, 'E04_BAD_QML_FORMAT': bad_format},
+                capture_output=True,
+                text=True,
+                timeout=10,
+                check=False,
+            )
+            assert result.returncode == 1, (
+                'Either a lint failure or a format difference fails the fast App verdict'
+            )
 
 
 @pytest.mark.parametrize(
