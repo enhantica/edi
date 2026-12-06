@@ -21,6 +21,9 @@
   against that identity; every interface reads it through `edi::online` and the one shared cache, supplying only its
   transport.
 
+**Amended:** [ADR-0131](0131-one-hdf5-build-for-every-platform.md) replaces the library source: HDF5, HighFive and zlib
+are built from one pinned source by edi's CMake on every platform, the web build included, not taken from conda-forge.
+
 ## Context
 
 ADR-0068 lets a user load structures, experiments and measured data from online collections, and ADR-0069 lets a
