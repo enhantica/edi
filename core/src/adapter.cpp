@@ -8817,6 +8817,10 @@ namespace {
 // An Isotropic size model's Lorentzian and Gaussian FWHMs in 1/Å, every reflection alike: the beam's widths turned
 // back as crysta turns them (CW (180/π)·λ/cos θ, TOF DIFC·d² with the Gaussian a variance). Empty when the beam's
 // scale is unknown.
+// A crystallite size, in µm, so large that the width it adds is far below any pattern's resolution: where a new
+// size model starts when the phase had no size, so the switch leaves the pattern as it was.
+constexpr double kNoWidthSize = 1.e9;
+
 std::optional<std::pair<double, double>> isotropic_size_widths(const ExperimentBase& experiment,
                                                                const SampleBroadening& row) {
     const double gauss = row.broad_gauss_size.value.get();
@@ -8899,31 +8903,46 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
                                     "it before its " + item);
     }
     const bool new_shape = item == "size_model" && token == "shape" && next.size_model.value() != "shape";
-    // A new shape takes over an Isotropic size: its lengths start where an ellipsoid has that size (LVol is three
-    // quarters of the length), unequal as far as the class lets them be, and the isotropic terms go to 0 and fixed,
-    // so the width moves to the shape rather than being dropped. A switch adds its parameters fixed: what is fitted
-    // stays the user's choice.
+    // Switching a model leaves the pattern as it was (owner, 2026-12-06). A new shape takes over an Isotropic size
+    // as a sphere with the same widths: crysta's sphere of diameter L has LA = 2L/3 and LV = 3L/4 (crysta
+    // ADR-0144), so βL = 1/(2 LA) fixes L and βV = 1/(τ LV) fixes τ, 16/9 for a pure Lorentzian. A size too
+    // Gaussian for τ ≥ 1 keeps its integral breadth at τ = 1. The isotropic terms go to 0 and fixed, so the width
+    // moves to the shape rather than being dropped. With no size the shape is so large that it adds no width. A
+    // switch adds its parameters fixed: what is fitted stays the user's choice.
     std::optional<double> start;
+    std::optional<double> start_tau;
     if (new_shape) {
         const auto set = [](const Parameter& term) { return term.value.get() != 0. || term.free.get(); };
         if (set(next.broad_gauss_size) || set(next.broad_lorentz_size)) {
             const double lvol = isotropic_size_lvol(experiment, next);
-            if (!(lvol > 0.) || !std::isfinite(lvol)) {
+            const auto widths = isotropic_size_widths(experiment, next);
+            if (!(lvol > 0.) || !std::isfinite(lvol) || !widths) {
                 throw std::invalid_argument("structure '" + structure.name +
                                             "' has an isotropic size with no positive apparent size to start a "
                                             "crystallite shape from; set its terms to 0 and fixed first");
             }
-            start = 4. / 3. * lvol;
+            const double beta_v = 0.1 / lvol;  // 1/Å
+            const double beta_l = 0.5 * std::numbers::pi * widths->first;
+            const double tau = beta_l > 0. ? 16. * beta_l / (9. * beta_v) : 0.;
+            if (tau >= 1.) {
+                start = 0.1 * 3. / (4. * beta_l);
+                start_tau = std::min(tau, 16. / 9.);
+            } else {
+                start = 0.1 * 4. / (3. * beta_v);
+                start_tau = 1.;
+            }
             for (Parameter* term : {&next.broad_gauss_size, &next.broad_lorentz_size}) {
                 term->value = 0.;
                 term->free = false;
             }
+        } else {
+            start = kNoWidthSize * 1.e3;  // nm
+            start_tau = 1.;
         }
     }
-    // A new ellipsoid starts as a sphere with the width the phase has now (crysta ADR-0144: its FWHM is 1/D in 1/Å,
-    // D in µm, split by the size mixing): an Isotropic size moves into it as the shape's does, and with no size it is
-    // 10 µm, which barely widens a peak. Never 0, an infinite width. A new ellipsoidal form starts from the old
-    // form's size, so the pattern stays as it was.
+    // A new ellipsoid starts as a sphere with the width the phase has now (crysta ADR-0144: its FWHM is 1e-4/D in
+    // 1/Å, D in µm, split by the size mixing): an Isotropic size moves into it exactly, and with no size it is so
+    // large that it adds no width. Never 0, an infinite width. A new ellipsoidal form starts from the old form's size.
     const std::string key_of_phase = datablock_key(structure.name, "structure");
     const auto ellipsoid_size = [&]() -> std::optional<double> {
         if (next.size_model.value() != "ellipsoidal") return std::nullopt;
@@ -8962,26 +8981,26 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
         }
     }
     if ((new_ellipsoid || new_form) && !sphere) {
-        sphere = 10.;
+        sphere = kNoWidthSize;
     }
     if (shape_item) {
         set_microstructure_shape_token(next_shape, item, token);
     } else {
         set_sample_broadening_token(next, item, token);
     }
-    // A new shape starts from unequal lengths, so each length the class keeps shows its own effect.
-    if (new_shape && !held_shape) {
-        next_shape.length_1.value = 50.;
-        next_shape.length_2.value = 80.;
-        next_shape.length_3.value = 120.;
-    }
+    // A new shape starts as an ellipsoid with equal lengths, a sphere in every class, so the widths above hold.
     if (start) {
-        const std::array<Parameter*, 3> lengths{&next_shape.length_1, &next_shape.length_2, &next_shape.length_3};
-        const std::array<double, 3> ratios{0.8, 1.0, 1.25};
-        for (std::size_t i = 0; i < 3; ++i) {
-            lengths[i]->value = *start * ratios[i];
-            lengths[i]->free = false;
+        next_shape.shape = std::string("ellipsoid");
+        for (Parameter* length : {&next_shape.length_1, &next_shape.length_2, &next_shape.length_3}) {
+            length->value = *start;
+            length->free = false;
         }
+        for (Parameter* angle : {&next_shape.angle_1, &next_shape.angle_2, &next_shape.angle_3}) {
+            angle->value = 0.;
+            angle->free = false;
+        }
+        next_shape.size_tau.value = *start_tau;
+        next_shape.size_tau.free = false;
     }
     // The lengths the class shares are one length (crysta ties them the same way): a cubic shape has one, a
     // uniaxial one or a cylinder the first across and the third along.
@@ -9025,9 +9044,14 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
         if (shape_item) {
             (*shape).*microstructure_shape_field(item) = token;
         }
+        if (new_shape) {
+            shape->shape = next_shape.shape;
+        }
         if (new_shape || item == "shape") {
             for (Parameter MicrostructureShape::*member :
-                 {&MicrostructureShape::length_1, &MicrostructureShape::length_2, &MicrostructureShape::length_3}) {
+                 {&MicrostructureShape::length_1, &MicrostructureShape::length_2, &MicrostructureShape::length_3,
+                  &MicrostructureShape::angle_1, &MicrostructureShape::angle_2, &MicrostructureShape::angle_3,
+                  &MicrostructureShape::size_tau}) {
                 ((*shape).*member).value = (next_shape.*member).value.get();
                 ((*shape).*member).free = (next_shape.*member).free.get();
             }
