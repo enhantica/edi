@@ -41,7 +41,8 @@ model cannot break the symmetry of the pattern.
 
 A Uniaxial size is a platelet or a needle, which add to the isotropic size along or across the axis (FullProf's size
 models 1 and -1), or a spheroid, an ellipsoid of revolution given by its sizes across and along the axis (GSAS-II's
-uniaxial size). Choose the form in the Form column.
+uniaxial size). Choose the form in the Form column and type the axis, as [001] or [1 -1 0], in the Shape axis
+column.
 
 An imported Ellipsoid keeps the frame its program writes it in, so it gives that program's pattern: FullProf's quadratic
 form (`Str=2`) is linear in h, k and l squared ("Quadratic form in hkl"), and a GSAS-II ellipsoid is written along the

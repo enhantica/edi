@@ -133,12 +133,33 @@ DataTable {
                     ToolTip.text: choice.modelData === "form" ? qsTr("This size model has no form") : qsTr("This size model has no axis")
                 }
 
+                // A Uniaxial's axis, typed as [hkl] (owner, 2026-12-06).
+                EaElements.TextField {
+                    objectName: `${table.prefix}.${choice.modelData}.axis.${row.index}`
+                    readonly property bool typed: row.choices[`${choice.modelData}_typed`] ?? false
+                    visible: typed
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: parent.width
+                    text: choice.token
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("The axis of the uniaxial size, as [001] or [1 -1 0]")
+                    onEditingFinished: {
+                        if (text === choice.token)
+                            return;
+                        const refusal = table.experiment.selectMicrostructure(row.structureId, "axis", text);
+                        if (refusal !== "") {
+                            text = Qt.binding(() => choice.token);
+                            Session.reportRefusal(refusal);
+                        }
+                    }
+                }
+
                 SearchableComboBox {
                     id: box
 
                     objectName: `${table.prefix}.${choice.modelData}.${row.index}`
                     inTable: true
-                    visible: choice.token !== ""
+                    visible: choice.token !== "" && !(row.choices[`${choice.modelData}_typed`] ?? false)
                     // An import's law shows what it is, never a choice (owner, 2026-12-06).
                     enabled: !(row.choices[`${choice.modelData}_readonly`] ?? false)
                     indicator.visible: enabled

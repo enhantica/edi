@@ -1014,7 +1014,7 @@ void MicrostructureTableModel::sync() {
         }
         for (const QString& name : line.choices.keys()) {
             if (!name.endsWith(QLatin1String("_options")) && !name.endsWith(QLatin1String("_readonly")) &&
-                !name.endsWith(QLatin1String("_item")) &&
+                !name.endsWith(QLatin1String("_item")) && !name.endsWith(QLatin1String("_typed")) &&
                 !choice_columns.contains(name))
                 choice_columns.append(name);
         }

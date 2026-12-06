@@ -143,6 +143,22 @@ QString shown_model(const std::string& model, const edi::Parameter& gauss, const
     return QString::fromStdString(model == "none" && (set(gauss) || set(lorentz)) ? "isotropic" : model);
 }
 
+// The size model shown: the five a user picks from (owner, 2026-12-06), so a phase with no size shows as Isotropic
+// with its terms at 0.
+QString shown_size_model(const edi::SampleBroadening* row) {
+    if (row == nullptr) return QStringLiteral("isotropic");
+    const QString model = shown_model(row->size_model.value(), row->broad_gauss_size, row->broad_lorentz_size);
+    return model == QLatin1String("none") ? QStringLiteral("isotropic") : model;
+}
+
+// A Uniaxial's axis as the Shape axis cell writes it: [001], or [1 -1 0] when an index is not one digit.
+QString axis_text(const edi::SampleBroadening& row) {
+    const std::array<int, 3> axis{row.axis_h.get(), row.axis_k.get(), row.axis_l.get()};
+    const bool digits = std::all_of(axis.begin(), axis.end(), [](int index) { return index >= 0 && index <= 9; });
+    return digits ? QStringLiteral("[%1%2%3]").arg(axis[0]).arg(axis[1]).arg(axis[2])
+                  : QStringLiteral("[%1 %2 %3]").arg(axis[0]).arg(axis[1]).arg(axis[2]);
+}
+
 // A size or strain coefficient's title and units, by its model, the law an import set and its basis label (crysta
 // ADR-0144, broadening_models.hpp): GSAS-II's uniaxial sizes in µm and an ellipsoid's inverse-squared tensor in µm⁻²;
 // the harmonic and platelet or needle sums an integral breadth in 10⁻³ Å⁻¹ (FullProf's), FullProf's quadratic form
@@ -299,7 +315,9 @@ ExperimentViewModel::ExperimentViewModel(const SavedFile& saved, edi::Project& p
             registry, this);
     }
     namespace names = crysta::microstructure;
-    size_model_options_->setItemOptions(names::label("size_model"), option_tokens(names::label("size_model")), "none");
+    std::vector<std::string> size_models = option_tokens(names::label("size_model"));
+    std::erase(size_models, std::string("none"));  // no size is an Isotropic size at 0
+    size_model_options_->setItemOptions(names::label("size_model"), size_models, "isotropic");
     strain_model_options_->setItemOptions(names::label("strain_model"), option_tokens(names::label("strain_model")),
                                           "none");
     crystallite_shape_options_->setItemOptions(names::label("shape"), option_tokens(names::label("shape")),
@@ -380,9 +398,7 @@ ExperimentViewModel::ExperimentViewModel(const SavedFile& saved, edi::Project& p
                         line.color = static_cast<int>(i);
                     }
                 }
-                line.choices["size_model"] =
-                    row ? shown_model(row->size_model.value(), row->broad_gauss_size, row->broad_lorentz_size)
-                        : QStringLiteral("none");
+                line.choices["size_model"] = shown_size_model(row);
                 line.choices["strain_model"] =
                     row ? shown_model(row->strain_model.value(), row->broad_gauss_strain, row->broad_lorentz_strain)
                         : QStringLiteral("none");
@@ -420,6 +436,9 @@ ExperimentViewModel::ExperimentViewModel(const SavedFile& saved, edi::Project& p
                     }
                 } else if (size_model == "uniaxial") {
                     form("axial_form", row->axial_form.value(), to_qt(option_tokens("microstructure.axial_form")), false);
+                    // Its axis, typed as [hkl] (owner, 2026-12-06).
+                    line.choices["shape_axis"] = axis_text(*row);
+                    line.choices["shape_axis_typed"] = true;
                 } else if (size_model == "ellipsoid" && row->ellipsoid_basis.value() != "native") {
                     form("ellipsoid_basis", row->ellipsoid_basis.value(),
                          {QString::fromStdString(row->ellipsoid_basis.value())}, true);
@@ -489,8 +508,7 @@ void ExperimentViewModel::syncBroadening() {
     }
     const edi::SampleBroadening* row = broadening_row();
     const auto shown = shown_model;
-    size_model_ = row ? shown(row->size_model.value(), row->broad_gauss_size, row->broad_lorentz_size)
-                      : QStringLiteral("none");
+    size_model_ = shown_size_model(row);
     strain_model_ = row ? shown(row->strain_model.value(), row->broad_gauss_strain, row->broad_lorentz_strain)
                         : QStringLiteral("none");
     const edi::MicrostructureShape* shape_row = this->shape_row();
@@ -570,7 +588,7 @@ std::vector<edi::CategoryField> ExperimentViewModel::line_fields(const std::stri
     const edi::SampleBroadening* row = phase_broadening(phase);
     if (row == nullptr) return fields;
     const bool size = kind == "size";
-    const QString model = size ? shown_model(row->size_model.value(), row->broad_gauss_size, row->broad_lorentz_size)
+    const QString model = size ? shown_size_model(row)
                                : shown_model(row->strain_model.value(), row->broad_gauss_strain, row->broad_lorentz_strain);
     const auto own = [&](const std::string& id, const void* start, std::size_t bytes, const auto& kept) {
         const auto* from = static_cast<const char*>(start);
@@ -637,7 +655,7 @@ void ExperimentViewModel::syncMicrostructureLines() {
         if (row == nullptr) continue;
         for (const std::string kind : {"size", "strain"}) {
             const bool size = kind == "size";
-            const QString model = size ? shown_model(row->size_model.value(), row->broad_gauss_size, row->broad_lorentz_size)
+            const QString model = size ? shown_size_model(row)
                                        : shown_model(row->strain_model.value(), row->broad_gauss_strain,
                                                      row->broad_lorentz_strain);
             if (model == QLatin1String("none")) continue;

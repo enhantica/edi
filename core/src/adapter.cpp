@@ -8861,10 +8861,128 @@ double isotropic_size_lvol(const ExperimentBase& experiment, const SampleBroaden
     }
     return 0.1 / beta_v;
 }
+// A Uniaxial's axis as the app writes it, "[001]" or "[1 -1 0]": its three indices, or nothing.
+std::optional<std::array<int, 3>> parse_axis(const std::string& text) {
+    std::string inner;
+    for (const char c : text) {
+        if (c != '[' && c != ']') inner += c;
+    }
+    std::array<int, 3> axis{};
+    std::istringstream words(inner);
+    std::vector<std::string> parts;
+    for (std::string word; words >> word;) parts.push_back(word);
+    if (parts.size() == 1 && parts[0].size() == 3 && std::all_of(parts[0].begin(), parts[0].end(), ::isdigit)) {
+        for (std::size_t i = 0; i < 3; ++i) axis[i] = parts[0][i] - '0';
+        return axis;
+    }
+    if (parts.size() != 3) return std::nullopt;
+    for (std::size_t i = 0; i < 3; ++i) {
+        try {
+            std::size_t used = 0;
+            axis[i] = std::stoi(parts[i], &used);
+            if (used != parts[i].size()) return std::nullopt;
+        } catch (const std::exception&) {
+            return std::nullopt;
+        }
+    }
+    return axis;
+}
+
+// The Isotropic terms {Gaussian, Lorentzian} with these FWHMs in 1/Å, the inverse of isotropic_size_widths; empty
+// when the beam's scale is unknown.
+std::optional<std::array<double, 2>> isotropic_terms_of(const ExperimentBase& experiment, double fwhm_l,
+                                                         double fwhm_g) {
+    if (experiment.effective_beam_mode() == BeamModeEnum::TIME_OF_FLIGHT) {
+        const double difc = experiment.instrument.calib_d_to_tof_linear.value.get();
+        if (!(difc > 0.)) return std::nullopt;
+        return std::array<double, 2>{fwhm_g * fwhm_g * difc * difc / (8. * std::numbers::ln2), fwhm_l * difc};
+    }
+    if (!experiment.instrument.setup_wavelength.has_value()) return std::nullopt;
+    const double wavelength = experiment.instrument.setup_wavelength->value.get();
+    if (!(wavelength > 0.)) return std::nullopt;
+    const double factor = std::numbers::pi / 180. / wavelength;
+    return std::array<double, 2>{fwhm_g * fwhm_g / (factor * factor), fwhm_l / factor};
+}
+
+// The Isotropic terms a size equals when it is a sphere: an Ellipsoid in its Cartesian frame whose diagonal terms are
+// equal and the rest 0 (1e-4/D in 1/Å, D in µm, split by the size mixing), or an ellipsoid crystallite with equal
+// lengths and no tilt (βL = 1/(2 LA), βV = 1/(τ LV) with LA = 2L/3, LV = 3L/4, crysta ADR-0144). Empty for any other
+// size, and for one too large to add width.
+std::optional<std::array<double, 2>> sphere_terms(const ExperimentBase& experiment, const SampleBroadening& row,
+                                                  const MicrostructureShape* shape) {
+    const std::string key = datablock_key(row.structure_id.value(), "structure");
+    if (row.size_model.value() == "ellipsoid" && row.ellipsoid_basis.value() == "native") {
+        std::optional<double> diagonal;
+        for (const auto& coefficient : experiment.size_coefficients) {
+            if (datablock_key(coefficient->structure_id.value(), "structure") != key) continue;
+            const std::string& label = coefficient->label.value();
+            const double value = coefficient->value.value.get();
+            if (label == "S11" || label == "S22" || label == "S33") {
+                if (diagonal && *diagonal != value) return std::nullopt;
+                diagonal = value;
+            } else if (value != 0.) {
+                return std::nullopt;
+            }
+        }
+        if (!diagonal || !(*diagonal > 0.)) return std::nullopt;
+        const double width = 1.e-4 * std::sqrt(*diagonal);
+        const double mixing = row.size_mixing.value.get();
+        return isotropic_terms_of(experiment, mixing * width, (1. - mixing) * width);
+    }
+    if (row.size_model.value() == "shape" && shape != nullptr && shape->shape.value() == "ellipsoid") {
+        const double length = shape->length_1.value.get();
+        if (shape->length_2.value.get() != length || shape->length_3.value.get() != length) return std::nullopt;
+        for (const Parameter* angle : {&shape->angle_1, &shape->angle_2, &shape->angle_3}) {
+            if (angle->value.get() != 0.) return std::nullopt;
+        }
+        const double tau = shape->size_tau.value.get();
+        if (!(length > 0.) || length >= 1.e11 || !(tau > 0.)) return std::nullopt;
+        const double beta_l = 0.1 * 3. / (4. * length);  // 1/Å
+        const double beta_v = 16. * beta_l / (9. * tau);
+        // βV = βG / erfcx(βL / (√π βG)) rises with βG from βL; solve for βG by bisection.
+        double beta_g = 0.;
+        if (beta_v > beta_l) {
+            const auto voigt = [beta_l](double g) {
+                const double x = beta_l / (std::sqrt(std::numbers::pi) * g);
+                const double erfcx = x < 25. ? std::exp(x * x) * std::erfc(x) : 1. / (x * std::sqrt(std::numbers::pi));
+                return g / erfcx;
+            };
+            double low = 0.;
+            double high = beta_v;
+            for (int step = 0; step < 200; ++step) {
+                const double mid = 0.5 * (low + high);
+                (voigt(mid) < beta_v ? low : high) = mid;
+            }
+            beta_g = 0.5 * (low + high);
+        }
+        return isotropic_terms_of(experiment, beta_l / (0.5 * std::numbers::pi),
+                                  beta_g / std::sqrt(std::numbers::pi / (4. * std::numbers::ln2)));
+    }
+    return std::nullopt;
+}
+
 }  // namespace
 
 void select_sample_broadening(ExperimentBase& experiment, Structure& structure, const std::string& item,
                               const std::string& token) {
+    // A Uniaxial's axis, "[001]" or "[h k l]" (the app's Shape axis cell): set as it is, never [000].
+    if (item == "axis") {
+        const auto axis = parse_axis(token);
+        if (!axis) throw std::invalid_argument("the axis '" + token + "' is not three indices, as [001] or [1 -1 0]");
+        if ((*axis)[0] == 0 && (*axis)[1] == 0 && (*axis)[2] == 0) {
+            throw std::invalid_argument("the broadening axis [0 0 0] has no direction");
+        }
+        const std::string key = datablock_key(structure.name, "structure");
+        for (const auto& row : experiment.sample_broadening) {
+            if (datablock_key(row->structure_id.value(), "structure") != key) continue;
+            if (row->size_model.value() != "uniaxial") break;
+            row->axis_h = (*axis)[0];
+            row->axis_k = (*axis)[1];
+            row->axis_l = (*axis)[2];
+            return;
+        }
+        throw std::invalid_argument("structure '" + structure.name + "' has no Uniaxial size, whose axis this is");
+    }
     const std::set<std::string>* tokens = sample_broadening_tokens(item);
     if (tokens == nullptr) {
         throw std::invalid_argument("'" + item + "' is not a size or strain choice");
@@ -8907,6 +9025,16 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
     if (shape_item && next.size_model.value() != "shape") {
         throw std::invalid_argument("structure '" + structure.name + "' has no Crystallite shape size model; choose " +
                                     "it before its " + item);
+    }
+    // A sphere keeps its size across a switch (owner, 2026-12-06: a switch keeps the pattern): an Ellipsoid or a
+    // crystallite that is a sphere becomes the Isotropic terms it equals, which the new model then starts from.
+    if (item == "size_model" && token != next.size_model.value() && token != "harmonic" && token != "none") {
+        if (const auto terms = sphere_terms(experiment, next, held_shape.get())) {
+            next.broad_gauss_size.value = (*terms)[0];
+            next.broad_lorentz_size.value = (*terms)[1];
+            next.broad_gauss_size.free = false;
+            next.broad_lorentz_size.free = false;
+        }
     }
     const bool new_shape = item == "size_model" && token == "shape" && next.size_model.value() != "shape";
     // Switching a model leaves the pattern as it was (owner, 2026-12-06). A new shape takes over an Isotropic size
