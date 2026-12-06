@@ -208,6 +208,12 @@ void type_mode_amplitudes(const Structure& s, crysta::Structure& built) {
         }
         crysta::apply_distortion_modes(built);
     } catch (const std::exception&) {
+        // A family the host already holds amplitudes for was admitted, so its refusal is an error to report, not
+        // a structure to compute without it. A family read but never admitted stays text and the copy atom-based.
+        const bool admitted = std::any_of(s.mode_amplitudes.begin(), s.mode_amplitudes.end(), [](const auto& item) {
+            return !item->id.value().starts_with("magnetic.");
+        });
+        if (admitted) throw;
         built = before;
     }
 }
@@ -2294,6 +2300,17 @@ bool follow_mode_amplitudes(Structure& s) {
                 throw std::invalid_argument("magnetic mode " + row.id.value() + " cannot take the amplitude " +
                                             std::to_string(wanted));
             }
+        }
+    }
+    // Likewise each distortion amplitude must be the one the copy holds; one crysta refused is raised.
+    for (const auto& item : s.mode_amplitudes) {
+        if (item->id.value().starts_with("magnetic.")) continue;
+        const double wanted = item->value.value.get();
+        const auto row = std::find_if(built.distortion_amplitudes.begin(), built.distortion_amplitudes.end(),
+                                      [&item](const crysta::SymmetryModeAmplitude& r) { return r.id.value() == item->id.value(); });
+        if (row == built.distortion_amplitudes.end() ||
+            std::abs(wanted - row->value.value()) > 1e-9 * std::max(1.0, std::abs(wanted))) {
+            throw std::invalid_argument("mode " + item->id.value() + " cannot take the amplitude " + std::to_string(wanted));
         }
     }
     if (!built.mode_amplitudes.empty()) {
