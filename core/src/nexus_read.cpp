@@ -12,6 +12,9 @@
 #include "edi/nexus.hpp"
 
 #ifdef EDI_HAS_HDF5
+// HighFive uses std::back_inserter without including <iterator>; libc++ does not bring it in through other headers.
+#include <iterator>
+
 #include <highfive/highfive.hpp>
 #endif
 
