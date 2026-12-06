@@ -127,14 +127,22 @@ def test_known_red_executes_and_is_reported(tmp_path, monkeypatch):
     sample.write_text('def test_known():\n    assert False\n\ndef test_new():\n    assert False\n')
     nodeid = 'test_sample.py::test_known'
     entry = known_reds.KnownRed(
-        'maintainer', 'comparison falls outside its bound', known_reds.date(2099, 1, 1)
+        'maintainer', 'comparison falls outside its bound', known_reds.date(2099, 1, 1), ('Linux',)
     )
     summary = tmp_path / 'summary.md'
     monkeypatch.setenv('GITHUB_STEP_SUMMARY', str(summary))
     options = ['-q', '-c', '/dev/null', '--rootdir', str(tmp_path)]
-    known = known_reds.Reporter({nodeid: entry})
-    assert pytest.main([*options, str(sample) + '::test_known'], plugins=[known]) == 0
+    monkeypatch.setattr(known_reds, 'read', lambda: {nodeid: entry})
+    monkeypatch.delenv('GITHUB_JOB', raising=False)
+    monkeypatch.setenv('RUNNER_OS', 'Linux')
+    selected = [*options, str(sample) + '::test_known']
+    assert pytest.main(selected, plugins=[known_reds]) == 0
     assert 'KNOWN RED' in summary.read_text()
+    monkeypatch.setenv('RUNNER_OS', 'macOS')
+    assert pytest.main(selected, plugins=[known_reds]) == 1
+    monkeypatch.setenv('RUNNER_OS', 'Linux')
+    monkeypatch.setenv('GITHUB_JOB', 'test-webassembly')
+    assert pytest.main(selected, plugins=[known_reds]) == 1
     mixed = known_reds.Reporter({nodeid: entry})
     assert pytest.main([*options, str(sample)], plugins=[mixed]) == 1
     stopped = known_reds.Reporter({nodeid: entry})
@@ -146,7 +154,7 @@ def test_expired_entry_fails_before_any_test(tmp_path):
     registry = tmp_path / 'known-reds.toml'
     registry.write_text(
         '[[test]]\nnodeid="tests/test_sample.py::test_known"\nowner="maintainer"\n'
-        'reason="comparison outside bound"\nexpires=2026-01-01\n'
+        'reason="comparison outside bound"\nexpires=2026-01-01\nplatforms=["Linux"]\n'
     )
     with pytest.raises(ValueError, match='expiry'):
         known_reds.read(registry, today=known_reds.date(2026, 1, 1))
