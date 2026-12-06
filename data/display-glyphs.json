@@ -566,6 +566,17 @@
    "weight": 400
   },
   {
+   "char": "κ",
+   "code": "U+03BA",
+   "font": "PT Sans",
+   "sites": [
+    "crysta:data/dictionary/parameters.yaml",
+    "app/data/labels.tsv"
+   ],
+   "drawn_by": "Noto Sans",
+   "weight": 400
+  },
+  {
    "char": "λ",
    "code": "U+03BB",
    "font": "PT Sans",
