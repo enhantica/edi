@@ -1,0 +1,21 @@
+{
+  "paper": "https://doi.org/10.1107/S0021889804022551",
+  "sources": {
+    "hewsh.xy": {
+      "url": "https://mysite.du.edu/~balzar/hewsh.xy",
+      "sha256": "5f5a62976e4d391ae8aa0edb60b2bde66969b19b5c0e439aef8b72bbe06f7c91"
+    },
+    "hewbr.xy": {
+      "url": "https://mysite.du.edu/~balzar/hewbr.xy",
+      "sha256": "0f7aa78511e719c64538035ba8d87eff920217bc8eef5c90cc0f94d340c2ae8e"
+    }
+  },
+  "d1a_zero_strain_table_3_nm": {
+    "volume": 22.4,
+    "area": 17.6
+  },
+  "d1a_zero_strain_table_4_nm": {
+    "volume": 22.0,
+    "su": 0.2
+  }
+}

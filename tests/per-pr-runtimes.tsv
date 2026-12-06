@@ -10,10 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-06T20:28:22Z
+# measured_utc = 2026-12-06T20:30:21Z
 #
 # Recorded from: carried bank plus E04-T76 adaptation and forward-pattern runs
-# Collected tests: 277849; with a reported duration: 95750
+# Collected tests: 277851; with a reported duration: 95752
 #
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
@@ -28,12 +28,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 277832
+# inventory_python = 277834
 # inventory_cpp = 17
-# inventory_measured = 198305
+# inventory_measured = 198307
 # inventory_unmeasured = 79544
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 95924
+# inventory_pr_python = 95926
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -196164,6 +196164,8 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_background_estimate_series_cl
 0.635	tests/system/py/test_background_term_id_actions.py::test_order_button_renames_ids_follows_references_undoes_and_reloads[polynomial]
 3.473	tests/system/py/test_background_term_id_actions.py::test_position_button_retains_reference_rewriting_and_undo_with_singular_label
 0.542	tests/system/py/test_backlogged_frames.py::test_backlogged_frames_keep_their_own_file_and_points
+1.230	tests/system/py/test_balzar_ceria_fit.py::test_d1a_broadened_ceria_recovers_balzar_sizes[ellipsoid]
+1.590	tests/system/py/test_balzar_ceria_fit.py::test_d1a_broadened_ceria_recovers_balzar_sizes[isotropic]
 0.000	tests/system/py/test_beer_fullprof_agreement.py::test_beer_fit_agrees_with_every_fullprof_parameter
 0.000	tests/system/py/test_beer_fullprof_agreement.py::test_delivered_beer_project_preserves_shared_biso_and_free_set
 0.000	tests/system/py/test_beer_fullprof_agreement.py::test_fullprof_beer_reference_preserves_all_independent_variables
