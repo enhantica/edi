@@ -1,0 +1,6 @@
+section-2-item-1.instprm bank=2 Bank=1.0
+section-2-item-2.instprm bank=2 Bank=2.0
+section-2-no-item.instprm bank=2 Bank=None
+no-section-item-3.instprm bank=1 Bank=3.0
+two-sections.instprm bank=1 Bank=2.0
+two-sections.instprm bank=2 Bank=1.0

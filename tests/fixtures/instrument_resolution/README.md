@@ -9,6 +9,11 @@ histogram scale are fixed. The size is 0.12 µm and the microstrain is 350 ppm,
 with a purely Lorentzian contribution from each.
 
 `gsas2_hb2a.instprm` is the HB-2A input from rietx's `tests/data`.
+The files in `gsas2_written/` are that instrument as GSAS-II's own
+`WriteInstprm` writes it, for bank arguments and Bank values that may differ.
+`gsas2_written/generate.py` writes them in edi's GSAS-II environment and reads
+each back with `ReadInstprm`; `expected.txt` lists the bank it selects and the
+Bank value it returns.
 `isishrpd.prm` is the ISIS HRPD `isishrpd.ins` from the ceria round robin,
 with the extension changed to exercise the GSAS parameter-file entry point.
 The fixture copies use LF lines. The HRPD copy omits the DOS end-of-file
