@@ -527,7 +527,7 @@ class StructureViewModel : public QObject {
     Q_PROPERTY(QVariantList bonds READ bonds NOTIFY bondsChanged)
     // Imported rotational modes, read-only (decision record 2026-12-04: crysta has no rigid-unit model to fit them):
     // each a map of its number, ISODISTORT label and amplitude text, as the file gives them.
-    Q_PROPERTY(QVariantList rotationalModes READ rotationalModes NOTIFY modeBasedChanged)
+    Q_PROPERTY(QVariantList rotationalModes READ rotationalModes NOTIFY rotationalModesChanged)
     // How the structure's intensities are calculated (edi ADR-0114): crysta's token, `rietveld`, `le_bail` or
     // `pawley`; the methods crysta offers it, Rietveld first, and its own method after them when crysta no longer
     // offers it; crysta's reason when it offers Rietveld alone (a link to a single crystal or a total-scattering
@@ -618,6 +618,7 @@ class StructureViewModel : public QObject {
    signals:
     void nameChanged();
     void modeBasedChanged();
+    void rotationalModesChanged();
     void magneticChanged();
     void derivedPropagationVectorChanged();
     void propagationNotDerivedChanged();

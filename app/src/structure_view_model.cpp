@@ -1752,6 +1752,7 @@ void StructureViewModel::sync() {
     scattering_lengths_->sync();
     emit magneticChanged();
     emit modeBasedChanged();
+    emit rotationalModesChanged();
     emit derivedPropagationVectorChanged();
     emit propagationNotDerivedChanged();
     emit magneticSettingsChanged();
