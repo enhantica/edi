@@ -175,8 +175,7 @@
     "app/tutorials/lessons/3.8.json",
     "app/tutorials/lessons/3.9.json",
     "core/src/adapter.cpp",
-    "core/src/assistant.cpp",
-    "core/src/nexus_read.cpp"
+    "core/src/assistant.cpp"
    ],
    "drawn_by": "PT Sans",
    "weight": 400
