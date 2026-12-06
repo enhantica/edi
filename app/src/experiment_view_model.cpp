@@ -584,7 +584,8 @@ const edi::Structure* ExperimentViewModel::structure_named(const std::string& ph
 }
 
 // A phase's Size or Strain line: the isotropic terms of an Isotropic model, a shape's lengths and the angles its class
-// has, or a coefficient model's terms by basis label and its Lorentzian fraction. Fields a free flag keeps are shown too.
+// has, or a coefficient model's terms by basis label and its Lorentzian fraction, with the isotropic size a Platelet or
+// Needle reads beside its own term. Fields of the line's kind a free flag keeps are shown too, never the other kind's.
 std::vector<edi::CategoryField> ExperimentViewModel::line_fields(const std::string& phase, const std::string& kind) const {
     std::vector<edi::CategoryField> fields;
     const edi::SampleBroadening* row = phase_broadening(phase);
@@ -592,11 +593,18 @@ std::vector<edi::CategoryField> ExperimentViewModel::line_fields(const std::stri
     const bool size = kind == "size";
     const QString model = size ? shown_size_model(row)
                                : shown_model(row->strain_model.value(), row->broad_gauss_strain, row->broad_lorentz_strain);
+    // A microstructure row's fields belong to one kind each; a shape row's are all size.
+    const auto of_kind = [size](const std::string& name) {
+        return size ? name == "broad_gauss_size" || name == "broad_lorentz_size" || name == "size_mixing"
+                    : name == "broad_gauss_strain" || name == "broad_lorentz_strain" || name == "strain_mixing";
+    };
     const auto own = [&](const std::string& id, const void* start, std::size_t bytes, const auto& kept) {
         const auto* from = static_cast<const char*>(start);
+        const bool whole_row = start != static_cast<const void*>(row);
         for (const edi::CategoryField& field : category(id.c_str()).fields) {
             const auto* at = reinterpret_cast<const char*>(field.parameter);
-            if (at >= from && at < from + bytes && (kept(field.name) || field.parameter->free.get())) {
+            if (at >= from && at < from + bytes && (whole_row || of_kind(field.name)) &&
+                (kept(field.name) || field.parameter->free.get())) {
                 fields.push_back(field);
             }
         }
@@ -642,8 +650,12 @@ std::vector<edi::CategoryField> ExperimentViewModel::line_fields(const std::stri
     } else {
         add(experiment_.strain_coefficients);
     }
-    own(broadening, row, sizeof(edi::SampleBroadening),
-        [size](const std::string& name) { return name == (size ? "size_mixing" : "strain_mixing"); });
+    // A Platelet or Needle adds its term to the isotropic size, which keeps its say in the curve.
+    const bool isotropic_too = size && edi::reads_isotropic_size(*row);
+    own(broadening, row, sizeof(edi::SampleBroadening), [size, isotropic_too](const std::string& name) {
+        return name == (size ? "size_mixing" : "strain_mixing") ||
+               (isotropic_too && (name == "broad_gauss_size" || name == "broad_lorentz_size"));
+    });
     return fields;
 }
 
