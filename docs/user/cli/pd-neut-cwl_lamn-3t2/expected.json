@@ -125,7 +125,7 @@
       "tol_abs": 0.018,
       "tol_rel": null
     },
-    "param.strain_coefficient.S040.value": {
+    "param.microstructure_strain_coefficient.S040.value": {
       "value": 1633.9,
       "kind": "reference",
       "tol_abs": 211.7,
