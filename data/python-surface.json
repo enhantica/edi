@@ -1007,6 +1007,42 @@
      "reason": "C",
      "verdict": "public"
     },
+    "microstructure": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "microstructure_shape": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "microstructure_size_coefficients": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "microstructure_strain_coefficients": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
     "name": {
      "need": {
       "by": "counterpart",
@@ -1074,33 +1110,6 @@
      "need": {
       "by": "deviation",
       "ref": "D97",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "sample_broadening": {
-     "need": {
-      "by": "deviation",
-      "ref": "D104",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "size_coefficients": {
-     "need": {
-      "by": "deviation",
-      "ref": "D104",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "strain_coefficients": {
-     "need": {
-      "by": "deviation",
-      "ref": "D104",
       "verdict": "keep"
      },
      "reason": "C",
@@ -3795,6 +3804,383 @@
      "verdict": "public"
     }
    },
+   "Microstructure": {
+    "axial_form": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "axis_h": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "axis_k": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "axis_l": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "broad_gauss_size": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "broad_gauss_strain": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "broad_lorentz_size": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "broad_lorentz_strain": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "ellipsoidal_form": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "parameters": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "size_mixing": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "size_model": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "strain_mixing": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "strain_model": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "structure_id": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    }
+   },
+   "MicrostructureCollection": {
+    "add": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "clear": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "create": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "items": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "keys": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "names": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "remove": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "values": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    }
+   },
+   "MicrostructureShape": {
+    "angle_1": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "angle_2": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "angle_3": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "length_1": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "length_2": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "length_3": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "parameters": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "shape": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "shape_axis": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "size_tau": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "structure_id": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    }
+   },
+   "MicrostructureShapeCollection": {
+    "add": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "clear": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "items": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "keys": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "names": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "remove": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "values": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    }
+   },
    "NoAbsorption": {
     "parameters": {
      "need": {
@@ -5764,298 +6150,6 @@
      "need": {
       "by": "deviation",
       "ref": "D83",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    }
-   },
-   "SampleBroadening": {
-    "angle_1": {
-     "need": {
-      "by": "deviation",
-      "ref": "D104",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "angle_2": {
-     "need": {
-      "by": "deviation",
-      "ref": "D104",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "angle_3": {
-     "need": {
-      "by": "deviation",
-      "ref": "D104",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "axial_form": {
-     "need": {
-      "by": "deviation",
-      "ref": "D104",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "axis_h": {
-     "need": {
-      "by": "deviation",
-      "ref": "D104",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "axis_k": {
-     "need": {
-      "by": "deviation",
-      "ref": "D104",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "axis_l": {
-     "need": {
-      "by": "deviation",
-      "ref": "D104",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "broad_gauss_size": {
-     "need": {
-      "by": "deviation",
-      "ref": "D104",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "broad_gauss_strain": {
-     "need": {
-      "by": "deviation",
-      "ref": "D104",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "broad_lorentz_size": {
-     "need": {
-      "by": "deviation",
-      "ref": "D104",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "broad_lorentz_strain": {
-     "need": {
-      "by": "deviation",
-      "ref": "D104",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "ellipsoidal_form": {
-     "need": {
-      "by": "deviation",
-      "ref": "D104",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "length_1": {
-     "need": {
-      "by": "deviation",
-      "ref": "D104",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "length_2": {
-     "need": {
-      "by": "deviation",
-      "ref": "D104",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "length_3": {
-     "need": {
-      "by": "deviation",
-      "ref": "D104",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "parameters": {
-     "need": {
-      "by": "deviation",
-      "ref": "D104",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "shape": {
-     "need": {
-      "by": "deviation",
-      "ref": "D104",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "shape_axis": {
-     "need": {
-      "by": "deviation",
-      "ref": "D104",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "size_mixing": {
-     "need": {
-      "by": "deviation",
-      "ref": "D104",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "size_model": {
-     "need": {
-      "by": "deviation",
-      "ref": "D104",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "size_tau": {
-     "need": {
-      "by": "deviation",
-      "ref": "D104",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "strain_mixing": {
-     "need": {
-      "by": "deviation",
-      "ref": "D104",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "strain_model": {
-     "need": {
-      "by": "deviation",
-      "ref": "D104",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "structure_id": {
-     "need": {
-      "by": "deviation",
-      "ref": "D104",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    }
-   },
-   "SampleBroadeningCollection": {
-    "add": {
-     "need": {
-      "by": "deviation",
-      "ref": "D104",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "clear": {
-     "need": {
-      "by": "deviation",
-      "ref": "D104",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "create": {
-     "need": {
-      "by": "deviation",
-      "ref": "D104",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "items": {
-     "need": {
-      "by": "deviation",
-      "ref": "D104",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "keys": {
-     "need": {
-      "by": "deviation",
-      "ref": "D104",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "names": {
-     "need": {
-      "by": "deviation",
-      "ref": "D104",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "remove": {
-     "need": {
-      "by": "deviation",
-      "ref": "D104",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
-    },
-    "values": {
-     "need": {
-      "by": "deviation",
-      "ref": "D104",
       "verdict": "keep"
      },
      "reason": "C",
@@ -8076,6 +8170,42 @@
     "reason": "C",
     "verdict": "public"
    },
+   "Microstructure": {
+    "need": {
+     "by": "deviation",
+     "ref": "D104",
+     "verdict": "keep"
+    },
+    "reason": "C",
+    "verdict": "public"
+   },
+   "MicrostructureCollection": {
+    "need": {
+     "by": "deviation",
+     "ref": "D104",
+     "verdict": "keep"
+    },
+    "reason": "C",
+    "verdict": "public"
+   },
+   "MicrostructureShape": {
+    "need": {
+     "by": "deviation",
+     "ref": "D104",
+     "verdict": "keep"
+    },
+    "reason": "C",
+    "verdict": "public"
+   },
+   "MicrostructureShapeCollection": {
+    "need": {
+     "by": "deviation",
+     "ref": "D104",
+     "verdict": "keep"
+    },
+    "reason": "C",
+    "verdict": "public"
+   },
    "NoAbsorption": {
     "need": {
      "by": "counterpart",
@@ -8261,24 +8391,6 @@
     "need": {
      "by": "deviation",
      "ref": "D83",
-     "verdict": "keep"
-    },
-    "reason": "C",
-    "verdict": "public"
-   },
-   "SampleBroadening": {
-    "need": {
-     "by": "deviation",
-     "ref": "D104",
-     "verdict": "keep"
-    },
-    "reason": "C",
-    "verdict": "public"
-   },
-   "SampleBroadeningCollection": {
-    "need": {
-     "by": "deviation",
-     "ref": "D104",
      "verdict": "keep"
     },
     "reason": "C",
@@ -8790,7 +8902,7 @@
    }
   }
  },
- "directionality": "crysta-py \u2286 edi-py is a standing constraint on edi: a name enters crysta.__all__ only in a commit where edi carries it; a public crysta name edi lacks is red at crysta's PR consumer job today, and at edi's verify against the pinned crysta once edi's tools/ci/crysta.pin carries the declaration \u2014 crysta cannot add a public name without edi following",
+ "directionality": "crysta-py ⊆ edi-py is a standing constraint on edi: a name enters crysta.__all__ only in a commit where edi carries it; a public crysta name edi lacks is red at crysta's PR consumer job today, and at edi's verify against the pinned crysta once edi's tools/ci/crysta.pin carries the declaration — crysta cannot add a public name without edi following",
  "public": {
   "AbsorptionBase": {
    "kind": "class",
@@ -8969,6 +9081,10 @@
     "instrument",
     "linked_structure",
     "linked_structures",
+    "microstructure",
+    "microstructure_shape",
+    "microstructure_size_coefficients",
+    "microstructure_strain_coefficients",
     "name",
     "neutron_scattering_length",
     "parameters",
@@ -8977,9 +9093,6 @@
     "refln",
     "reflns_absences",
     "reflns_merge",
-    "sample_broadening",
-    "size_coefficients",
-    "strain_coefficients",
     "xray_dispersion",
     "xray_form_factor"
    ]
@@ -9478,6 +9591,67 @@
     "parameters"
    ]
   },
+  "Microstructure": {
+   "kind": "class",
+   "members": [
+    "axial_form",
+    "axis_h",
+    "axis_k",
+    "axis_l",
+    "broad_gauss_size",
+    "broad_gauss_strain",
+    "broad_lorentz_size",
+    "broad_lorentz_strain",
+    "ellipsoidal_form",
+    "parameters",
+    "size_mixing",
+    "size_model",
+    "strain_mixing",
+    "strain_model",
+    "structure_id"
+   ]
+  },
+  "MicrostructureCollection": {
+   "kind": "class",
+   "members": [
+    "add",
+    "clear",
+    "create",
+    "items",
+    "keys",
+    "names",
+    "remove",
+    "values"
+   ]
+  },
+  "MicrostructureShape": {
+   "kind": "class",
+   "members": [
+    "angle_1",
+    "angle_2",
+    "angle_3",
+    "length_1",
+    "length_2",
+    "length_3",
+    "parameters",
+    "shape",
+    "shape_axis",
+    "size_tau",
+    "structure_id"
+   ]
+  },
+  "MicrostructureShapeCollection": {
+   "kind": "class",
+   "members": [
+    "add",
+    "clear",
+    "items",
+    "keys",
+    "names",
+    "remove",
+    "values"
+   ]
+  },
   "NoAbsorption": {
    "kind": "class",
    "members": [
@@ -9797,48 +9971,6 @@
    "members": [
     "from_json",
     "to_json"
-   ]
-  },
-  "SampleBroadening": {
-   "kind": "class",
-   "members": [
-    "angle_1",
-    "angle_2",
-    "angle_3",
-    "axial_form",
-    "axis_h",
-    "axis_k",
-    "axis_l",
-    "broad_gauss_size",
-    "broad_gauss_strain",
-    "broad_lorentz_size",
-    "broad_lorentz_strain",
-    "ellipsoidal_form",
-    "length_1",
-    "length_2",
-    "length_3",
-    "parameters",
-    "shape",
-    "shape_axis",
-    "size_mixing",
-    "size_model",
-    "size_tau",
-    "strain_mixing",
-    "strain_model",
-    "structure_id"
-   ]
-  },
-  "SampleBroadeningCollection": {
-   "kind": "class",
-   "members": [
-    "add",
-    "clear",
-    "create",
-    "items",
-    "keys",
-    "names",
-    "remove",
-    "values"
    ]
   },
   "SampleFormEnum": {
@@ -10248,6 +10380,18 @@
    "reason": "renamed `BeamModeEnum` under the 2026-08-31 owner verbatim-name ruling (verbatim-names: our name IS diffraction-lib's name, Base/Enum and all); same concept, the upstream spelling",
    "removed_in": "necessity review (ADR-0011)"
   },
+  "BraggPdExperiment.sample_broadening": {
+   "reason": "renamed under the 2026-12-06 owner decision: the microstructure loops (_microstructure, _microstructure_shape, _microstructure_size_coefficient, _microstructure_strain_coefficient) and their Python names",
+   "removed_in": "E04-T76 (edi ADR-0128)"
+  },
+  "BraggPdExperiment.size_coefficients": {
+   "reason": "renamed under the 2026-12-06 owner decision: the microstructure loops (_microstructure, _microstructure_shape, _microstructure_size_coefficient, _microstructure_strain_coefficient) and their Python names",
+   "removed_in": "E04-T76 (edi ADR-0128)"
+  },
+  "BraggPdExperiment.strain_coefficients": {
+   "reason": "renamed under the 2026-12-06 owner decision: the microstructure loops (_microstructure, _microstructure_shape, _microstructure_size_coefficient, _microstructure_strain_coefficient) and their Python names",
+   "removed_in": "E04-T76 (edi ADR-0128)"
+  },
   "CachedModel": {
    "reason": "removed under the 2026-08-30 owner ruling (keep only on a strong justification): no consumer among edi's CLI, notebooks, verification pages, tools and the substitution scripts, and no diffraction-lib counterpart",
    "removed_in": "necessity review (ADR-0011)"
@@ -10583,6 +10727,14 @@
   "Reflection": {
    "reason": "dead C++ deleted under the 2026-08-31 seq-35 drive (the standing keep-only-on-strong-justification ruling): edi's own value type over crysta's now-deleted ReflectionRow, never bound to Python; its consumers (structure_factors / CachedModel) were removed in this task, leaving the bare struct in the public header",
    "removed_in": "necessity review (ADR-0011)"
+  },
+  "SampleBroadening": {
+   "reason": "renamed under the 2026-12-06 owner decision: the microstructure loops (_microstructure, _microstructure_shape, _microstructure_size_coefficient, _microstructure_strain_coefficient) and their Python names",
+   "removed_in": "E04-T76 (edi ADR-0128)"
+  },
+  "SampleBroadeningCollection": {
+   "reason": "renamed under the 2026-12-06 owner decision: the microstructure loops (_microstructure, _microstructure_shape, _microstructure_size_coefficient, _microstructure_strain_coefficient) and their Python names",
+   "removed_in": "E04-T76 (edi ADR-0128)"
   },
   "SampleForm": {
    "reason": "renamed `SampleFormEnum` under the 2026-08-31 owner verbatim-name ruling (verbatim-names: our name IS diffraction-lib's name, Base/Enum and all); same concept, the upstream spelling",
