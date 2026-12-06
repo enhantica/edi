@@ -619,10 +619,14 @@ def test_ci_runs_notebooks_for_every_result_changing_surface() -> None:
             'Notebooks and docs wait for source selection and Linux native completion'
         )
         assert_notebook_execution(notebooks, scenario)
+        from tests.integration.py.test_learning_path_ci import (  # noqa: PLC0415
+            assert_source_notebook_routes,
+        )
         from tests.system.py.test_e04_t12_public_release import (  # noqa: PLC0415 - avoid test-module import cycles
             test_public_ci_uses_hosted_runners_and_guards_private_tokens,
         )
 
+        assert_source_notebook_routes(data['docs'], scenario)
         test_public_ci_uses_hosted_runners_and_guards_private_tokens()
     commands = [
         'pixi run notebook-prepare',

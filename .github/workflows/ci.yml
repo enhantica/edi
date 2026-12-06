@@ -423,7 +423,7 @@ jobs:
             exit 0
           fi
           if [ "$FAST" = true ]; then
-            EDI_APP_TARGETS='edi_app edi_app_tests' pixi run -e app app-build
+            EDI_APP_TARGETS='edi_app edi_app_tests edi_assistant_ui_tests' pixi run -e app app-build
             exit 0
           fi
           app_targets="$(python3 tools/ci/app_test_artifact.py targets)"
@@ -1717,14 +1717,26 @@ jobs:
       - name: Strict docs build
         if: env.NIGHTLY == 'true'
         run: pixi run docs-build
-      # The repository keeps tutorial notebooks without outputs: run them, then build the public site from them.
+      - name: Prepare the candidate notebook collection
+        id: notebook-collection
+        if: ${{ env.NIGHTLY == 'true' && !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          collection=$(mktemp -d "$RUNNER_TEMP/notebook-collection.XXXXXX")
+          pixi run python tools/data/build_collection.py populate "$collection"
+          pixi run python tools/data/build_collection.py index "$collection"
+          pixi run python tools/data/build_collection.py check "$collection"
+          printf 'path=%s\n' "$collection" >> "$GITHUB_OUTPUT"
+      # Run the source notebooks against the examples from the same commit.
       - name: Run the tutorial notebooks
         id: tutorials
-        if: ${{ env.NIGHTLY == 'true' && (!cancelled() && steps.build.outcome == 'success') }}
+        if: ${{ !cancelled() && steps.notebook-collection.outcome == 'success' }}
+        env:
+          EDI_COLLECTION: ${{ steps.notebook-collection.outputs.path }}
         run: pixi run notebooks-run
-      # The learning path's lessons (edi ADR-0119), each notebook written from its record and run the same way.
       - name: Run the lesson notebooks
-        if: ${{ env.NIGHTLY == 'true' && (!cancelled() && steps.build.outcome == 'success') }}
+        if: ${{ !cancelled() && steps.notebook-collection.outcome == 'success' }}
+        env:
+          EDI_COLLECTION: ${{ steps.notebook-collection.outputs.path }}
         run: pixi run lessons-run
       - name: Build the public site
         if: ${{ env.NIGHTLY == 'true' && (!cancelled() && steps.tutorials.outcome == 'success') }}

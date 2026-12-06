@@ -283,6 +283,65 @@ def problems(workflow: dict, table: dict) -> list[str]:  # noqa: PLR0915
     return found
 
 
+def crysta_python_cache_shape(jobs: dict) -> list[str]:
+    """The Linux suite gets the producer's checked objects before installing its environment."""
+    producer = jobs.get('python-full-cache', {})
+    shards = jobs['python-full']
+    produced = {step.get('name'): step for step in producer.get('steps', [])}
+    consumed = {step.get('name'): step for step in shards.get('steps', [])}
+    dependency = 'python-full-cache' in needs(
+        shards
+    ) and "needs.python-full-cache.result == 'success'" in shards.get('if', '')
+    transport = consumed.get("Download this run's prepared Python compiler cache", {})
+    install = "Install crysta's environments"
+    found = []
+    if (
+        not dependency
+        or producer.get('runs-on') != shards.get('runs-on')
+        or producer.get('env') != shards.get('env')
+        or producer.get('strategy')
+    ):
+        found.append(
+            'Crysta Linux Python shards must depend on one producer on their own toolchain'
+        )
+    if (
+        producer.get('outputs', {}).get('artifact') != '${{ steps.cache-artifact.outputs.name }}'
+        or transport.get('uses') != 'actions/download-artifact@v4'
+        or transport.get('with', {}).get('name')
+        != '${{ needs.python-full-cache.outputs.artifact }}'
+        or install not in consumed
+        or list(consumed).index(transport['name']) >= list(consumed).index(install)
+    ):
+        found.append('Crysta Linux Python shards must restore the exact cache before installation')
+    restore = produced.get('Restore the prepared Python compiler cache', {}).get('with', {})
+    save = produced.get('Save the exact prepared cache for later runs', {}).get('with', {})
+    artifact = produced.get('Keep the prepared compiler objects for the shards', {})
+    stored = artifact.get('with', {})
+    key = restore.get('key')
+    if not key or key != save.get('key'):
+        found.append('Crysta Linux Python must restore and save the same exact cache key')
+    if (
+        artifact.get('uses') != './.github/actions/store'
+        or stored.get('artifact') != '${{ steps.cache-artifact.outputs.name }}'
+        or not stored.get('ccache')
+        or stored.get('path') != transport.get('with', {}).get('path')
+    ):
+        found.append('Crysta Linux Python must hand on only the checked exact-key compiler cache')
+    timeout = shards.get('timeout-minutes')
+    if type(timeout) is not int or not 0 < timeout <= 30:
+        found.append('Crysta Linux Python shards must finish within 30 minutes including setup')
+    suite = consumed.get('Hidden numerical suite with coverage (Python tiers)', {})
+    if (
+        '--dependencies-only'
+        not in produced.get('Prepare the numerical suite dependencies once', {}).get('run', '')
+        or type(suite.get('timeout-minutes')) is not int
+        or not 0 < suite['timeout-minutes'] <= 30
+        or 'cpp-ci suite-coverage' not in suite.get('run', '')
+    ):
+        found.append('Crysta Linux Python needs shared preparation and a bounded coverage step')
+    return found
+
+
 def crysta_full_shape(workflow: dict, table: dict) -> list[str]:
     """The full Crysta cohorts read their own matrices and select runtime shards."""
     found = []
@@ -321,6 +380,7 @@ def crysta_full_shape(workflow: dict, table: dict) -> list[str]:
             != '${{ matrix.shard }}'
         ):
             found.append(f'{key} must pass its shard to Crysta pytest')
+    found += crysta_python_cache_shape(jobs)
     runner = jobs['full-macos']['runs-on']
     guards = (
         "vars.EDI_MAC_MINI_ENABLED == 'true'",

@@ -16,7 +16,14 @@ from pathlib import Path
 
 import pytest
 
-from tests.fixtures.e09_t75_workflow import CI_ROUTES, ci_jobs, ci_route
+from tests.fixtures.e09_t75_workflow import (
+    CI_ROUTES,
+    active,
+    ci_jobs,
+    ci_route,
+    crysta_plan,
+    load_workflow,
+)
 from tests.fixtures.native_process import environment_bash
 
 
@@ -835,3 +842,94 @@ def test_c11_t41_edi_ci_tiers_name_pr_merge_and_local_surfaces() -> None:
     assert local.is_file()
     local_text = local.read_text(encoding='utf-8')
     assert 'tests/system' in local_text and 'tests/integration' in local_text
+
+
+def test_crysta_full_linux_keeps_all_runtime_balanced_coverage_shards() -> None:
+    jobs = load_workflow(ROOT / '.github/workflows/crysta.yml')['jobs']
+    shards = jobs['python-full']
+    assert (
+        shards['strategy']['matrix']['include']
+        == ('${{ fromJSON(needs.plan.outputs.python_full) }}')
+        and shards['strategy']['fail-fast'] is False
+    ), 'Every emitted Linux coverage shard runs independently'
+    # ADR-0121 fixes the nightly shard count. The other cohort keeps its banked partition.
+    table = json.loads((ROOT / 'tools/ci/ci-shards.json').read_text())
+    others = table['crysta_python_full']['Linux']['others']
+    expected = [
+        {'group': group, 'select': select, 'shard': f'{index}/{count}'}
+        for group, select, count in (('nightly', 'nightly', 24), ('others', '!nightly', others))
+        for index in range(1, count + 1)
+    ]
+    for scope in ('night', 'release'):
+        plan = crysta_plan(
+            jobs['plan'],
+            ROOT,
+            event='workflow_dispatch',
+            ref='refs/heads/dev',
+            inputs={'${{ inputs.set }}': scope},
+        )
+        assert 'python-full' in json.loads(plan['rows']), f'{scope} selects the full Python tier'
+        assert json.loads(plan['python_full']) == expected, (
+            f'{scope} emits every nightly and other-group shard and its exact selection'
+        )
+    suites = [step for step in shards['steps'] if 'cpp-ci suite-coverage' in step.get('run', '')]
+    assert len(suites) == 1 and not suites[0].get('continue-on-error'), (
+        'Each Linux part executes the required coverage task exactly once'
+    )
+    suite = suites[0]
+    assert (
+        suite['env']['CRYSTA_PYTEST_GROUP'] == '${{ matrix.select }}'
+        and suite['env']['CRYSTA_PYTEST_SHARD'] == '${{ matrix.shard }}'
+    ), 'The coverage command uses every selected group and shard verbatim'
+    assert '--record "$CRYSTA_PYTEST_RECORD" cpp-ci suite-coverage' in suite['run'], (
+        'Each shard retains its own pytest outcome receipt and coverage command'
+    )
+    assert active(suite, 'workflow_dispatch', bindings={'needs.plan.outputs.skip': 'false'}), (
+        'An executing shard reaches coverage after cached build setup'
+    )
+    assert not active(suite, 'workflow_dispatch', bindings={'needs.plan.outputs.skip': 'true'}), (
+        'The unchanged-input marker cannot claim execution of the coverage suite'
+    )
+    assert shards['timeout-minutes'] == 30 and suite['timeout-minutes'] == 24, (
+        'The Linux matrix and suite retain the separate ADR-0121 time bounds'
+    )
+
+
+def test_fast_app_witness_retains_the_required_app_checks_and_full_assistant_suite() -> None:
+    jobs = load_workflow(ROOT / '.github/workflows/ci.yml')['jobs']
+    fast, witness = (
+        next(step for step in jobs['build-linux']['steps'] if step.get('name') == name)
+        for name in (
+            'Check the selected App area',
+            'Check assistant UI witnesses before app artifact transfer',
+        )
+    )
+    assert shlex.split(witness['run']) == [
+        'QT_QPA_PLATFORM=offscreen',
+        'pixi',
+        'run',
+        '-e',
+        'app',
+        '--skip-deps',
+        './build/app/app/edi_assistant_ui_tests',
+        'sessionTitlesUseAvailableColumnWidth',
+        'shownActionsKeepWorkingIndicator',
+    ], 'Fast App runs both assistant witnesses offscreen from its existing build'
+    assert witness.get('continue-on-error') is True, (
+        'The targeted witness retains its advisory role in the App producer'
+    )
+    required = {'app-format-check', 'display-glyphs-check', 'native-wiring'}
+    assert not fast.get('continue-on-error') and all(
+        f'{task} || status=1' in fast['run'] for task in required
+    ), 'The fast App verdict still requires format, display glyph and wiring checks'
+    for platform in ('linux', 'macos'):
+        checked = next(
+            step
+            for step in jobs[f'test-{platform}']['steps']
+            if step.get('name') == 'Check assistant edits, controls and runtime lifetime'
+        )
+        assert 'pixi run -e app --skip-deps app-test-assistant-ui || status=1' in checked[
+            'run'
+        ] and not checked.get('continue-on-error'), (
+            f'{platform} retains the required full assistant UI suite after artifact restore'
+        )
