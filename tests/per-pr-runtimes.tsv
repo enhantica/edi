@@ -10,10 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-06T04:52:26Z
+# measured_utc = 2026-12-06T06:41:08Z
 #
-# Recorded from: measured test run (1657 node(s) measured once, 197004 banked, 0 stale row(s) dropped)
-# Collected tests: 277771; with a reported duration: 96121
+# Recorded from: measured test run (7 node(s) measured once, 198607 banked, 1 stale row(s) dropped)
+# Collected tests: 277771; with a reported duration: 96124
 # Module-scoped fixture costs recorded: 243
 #
 # Breaches are decided PER TIER against the table
@@ -31,8 +31,8 @@
 # measurement nobody took and which passes every tier threshold.
 # inventory_python = 277771
 # inventory_cpp = 23
-# inventory_measured = 198611
-# inventory_unmeasured = 79183
+# inventory_measured = 198614
+# inventory_unmeasured = 79180
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
 # inventory_pr_python = 94663
 
@@ -188297,7 +188297,7 @@ UNMEASURED:not-completed-in-this-run	tests/integration/py/test_e04_t11_science_i
 0.000	tests/integration/py/test_e04_t1_app_contract.py::test_adr_records_the_decision_and_comparison_plan
 0.010	tests/integration/py/test_e04_t1_app_contract.py::test_app_reachability_observer_rejects_missing_group_or_checker[empty-checker]
 0.010	tests/integration/py/test_e04_t1_app_contract.py::test_app_reachability_observer_rejects_missing_group_or_checker[missing-edge]
-0.770	tests/integration/py/test_e04_t1_app_contract.py::test_existing_projects_oracle_covers_the_registry_without_filters
+0.870	tests/integration/py/test_e04_t1_app_contract.py::test_existing_projects_oracle_covers_the_registry_without_filters
 0.620	tests/integration/py/test_e04_t1_app_contract.py::test_frozen_oracle_inputs_are_the_committed_fixture_bytes
 0.000	tests/integration/py/test_e04_t1_app_contract.py::test_gui_pin_rejects_identity_digest_and_declaration_escapes[archive]
 0.000	tests/integration/py/test_e04_t1_app_contract.py::test_gui_pin_rejects_identity_digest_and_declaration_escapes[comment]
@@ -191961,8 +191961,8 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_online_link_projects.py:
 UNMEASURED:failed-in-this-run	tests/integration/py/test_online_link_projects.py::test_incompatible_link_fields_are_refused_at_open[extra2-(?is)(?=.*member)(?=.*file_count)]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_online_link_projects.py::test_incompatible_link_fields_are_refused_at_open[extra3-(?is)(?=.*member)(?=.*sequential_fit)]
 0.020	tests/integration/py/test_online_link_projects.py::test_legacy_collection_link_can_coexist_with_a_folder_scan
-UNMEASURED:failed-in-this-run	tests/integration/py/test_online_link_projects.py::test_linked_scan_cold_open_and_save_preserve_selected_template[p002.xye]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_online_link_projects.py::test_linked_scan_cold_open_and_save_preserve_selected_template[p009.xye]
+0.180	tests/integration/py/test_online_link_projects.py::test_linked_scan_cold_open_and_save_preserve_selected_template[p002.xye]
+0.030	tests/integration/py/test_online_link_projects.py::test_linked_scan_cold_open_and_save_preserve_selected_template[p009.xye]
 0.010	tests/integration/py/test_online_link_projects.py::test_linked_scan_template_cannot_escape_member_directory
 UNMEASURED:failed-in-this-run	tests/integration/py/test_online_link_projects.py::test_multifile_link_cannot_compete_with_a_project_folder
 UNMEASURED:failed-in-this-run	tests/integration/py/test_online_link_projects.py::test_online_identity_round_trips_at_cold_open
@@ -194499,7 +194499,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_tutorial_case_records.py
 0.200	tests/integration/py/test_tutorial_case_records.py::test_each_record_carries_the_complete_ordered_tag_set[sc-neut-cwl_tb2ti2o7-heidi]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_tutorial_case_records.py::test_each_record_carries_the_complete_ordered_tag_set[sc-neut-cwl_tb2ti2o7-heidi_simulation]
 0.160	tests/integration/py/test_tutorial_case_records.py::test_each_record_carries_the_complete_ordered_tag_set[sc-neut-tof_taurine-senju]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_tutorial_case_records.py::test_owner_inventory_has_exactly_twenty_four_unique_case_records
+0.310	tests/integration/py/test_tutorial_case_records.py::test_owner_inventory_has_every_public_case_once_in_order
 0.030	tests/integration/py/test_tutorial_case_records.py::test_tutorial_intro_retains_caveats_without_code_or_stage_content
 UNMEASURED:failed-in-this-run	tests/integration/py/test_tutorial_docs_presentation.py::test_built_navigation_groups_short_titles_under_the_five_iconed_sections[Application]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_tutorial_docs_presentation.py::test_built_navigation_groups_short_titles_under_the_five_iconed_sections[Command line]
@@ -194548,7 +194548,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_tutorial_empty_project.p
 UNMEASURED:failed-in-this-run	tests/integration/py/test_tutorial_empty_project.py::test_step_display_namespace_has_the_workflow_operations[parameters.free]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_tutorial_empty_project.py::test_step_display_namespace_has_the_workflow_operations[pattern]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_tutorial_empty_project.py::test_step_display_namespace_has_the_workflow_operations[structure]
-0.240	tests/integration/py/test_tutorial_exclusion_workflows.py::test_c34_t1a_exclusion_declaration_is_exact_and_each_notebook_names_its_unblocker
+0.280	tests/integration/py/test_tutorial_exclusion_workflows.py::test_c34_t1a_exclusion_declaration_is_exact_and_each_notebook_names_its_unblocker
 0.350	tests/integration/py/test_tutorial_exclusion_workflows.py::test_c34_t1a_exclusion_gate_rehearses_each_local_red_and_a_clean_checkout
 0.290	tests/integration/py/test_tutorial_exclusion_workflows.py::test_c34_t1a_notebooks_are_stripped_and_execution_disabled
 0.230	tests/integration/py/test_tutorial_exclusion_workflows.py::test_c34_t1a_ports_replace_deferred_switches_and_delete_only_max_workers

@@ -1175,6 +1175,23 @@ def assert_nio_catalogue_input(nio, case):
     ), 'The simulated observations match the independent case provenance'
 
 
+def registry_order_with_additions(oracle):
+    from tests.fixtures.example_catalogue.current_selection import (  # noqa: PLC0415
+        D20_LINKED_SCAN,
+        LBCO_WEB,
+        NIO_TYPE_IV,
+    )
+
+    expected_ids = [project['id'] for project in oracle['projects']]
+    for predecessor, addition in [
+        ('pd-neut-cwl_cosio-d20_2k', NIO_TYPE_IV),
+        ('pd-neut-cwl_lbco-hrpt', LBCO_WEB),
+        ('pd-neut-cwl_cosio-d20_scan-213f', D20_LINKED_SCAN),
+    ]:
+        expected_ids.insert(expected_ids.index(predecessor) + 1, addition)
+    return expected_ids
+
+
 def test_existing_projects_oracle_covers_the_registry_without_filters():
     # The manual estimate extension changes only the LBCO experiment source hash;
     # all project-block values, other files and the complete registry stay pinned.
@@ -1185,12 +1202,15 @@ def test_existing_projects_oracle_covers_the_registry_without_filters():
     registry = yaml.safe_load((ROOT / 'docs/user/cli/projects.yml').read_text())
     ids = [p['id'] for p in registry['projects']]
     from tests.fixtures.example_catalogue.current_selection import (  # noqa: PLC0415
+        D20_LINKED_SCAN,
         NIO_TYPE_IV,
         public_case_ids,
     )
 
     expected_app_ids = public_case_ids()
-    historic_app_ids = [case for case in expected_app_ids if case != NIO_TYPE_IV]
+    historic_app_ids = [
+        case for case in expected_app_ids if case not in {NIO_TYPE_IV, D20_LINKED_SCAN}
+    ]
     app_only_ids = ['pd-neut-tof_ncaf-wish-5bank_synthetic-100p']
     assert oracle['app_only_ids'] == app_only_ids, (
         'The declared synthetic series is the sole app-only example beside the shared catalogue'
@@ -1214,9 +1234,9 @@ def test_existing_projects_oracle_covers_the_registry_without_filters():
     ] == expected_app_ids, (
         'App membership must agree with the independent catalogue; fixtures remain registered'
     )
-    assert [p['id'] for p in oracle['projects']] == [
-        case for case in ids if case != NIO_TYPE_IV
-    ], 'I19: the historical fixture follows registry order without executing/offline filters'
+    assert ids == registry_order_with_additions(oracle), (
+        'I19: the registry retains the frozen corpus and the three declared additions in order'
+    )
     assert set(ids) == {p.parent.name for p in (ROOT / 'docs/user/cli').glob('*/project')}, (
         'I19: every committed project directory is registered and exercised'
     )

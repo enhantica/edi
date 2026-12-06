@@ -80,7 +80,7 @@ def test_linked_scan_cold_open_and_save_preserve_selected_template(
     saved = tmp_path / 'saved'
 
     project = load(source)
-    assert len(project.experiment.data.intensity_meas) == 0, (
+    assert project.experiment.data is None, (
         'A cold linked scan opens without reading or fabricating its template data'
     )
     project.save_as(saved)
