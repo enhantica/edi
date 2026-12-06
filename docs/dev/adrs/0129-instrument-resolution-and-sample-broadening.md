@@ -78,14 +78,13 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    TOF γ and σ₀, CW type 3 X, Y and SH/L), so edi follows the GSAS manual and not that reader. MAUD's Caglioti loop
    is FWHM² = W + V t + U t² on tan θ or on 2θ in degrees, its "gaussian" loop the Lorentzian fraction η₀ + η₁·2θ;
    its asymmetry is an exponential tail over the pattern points with no edi equivalent, so it is converted to FCJ
-   S/L and D/L, and the note says so with the residual. The conversion has one definition: the range is the file's
-   (10–150° without one); six lines from 3° above its start to 86° and three above 90° (100° to 3° below its end, or
-   at a quarter, half and three quarters of the way from 90° to an end below 103°), each a pseudo-Voigt of the file's
-   width and mixing (η kept in [0, 1]) over twelve widths either side (at least 1°); MAUD's tail and FCJ are sampled
-   every 0.004°, whatever the measured step, and compared at unit area. S/L and D/L (each in [0, 0.5]) minimise the
-   summed squared relative L2 differences of the lines below 90°; the residual is the RMS of the relative L2
-   differences over every line, and above 90° alone, where FCJ's tail turns to the high-angle side and MAUD's does
-   not. A range with no line below 90°, or a conversion needing more than 2 × 10⁸ neighbour sums, is refused.
+   S/L and D/L, and the note says so with the residual. The conversion has one definition: ten lines at the middles
+   of ten equal parts of the data's 2θ range, each a pseudo-Voigt of the file's width and mixing (η kept in [0, 1])
+   over the truncation and twenty widths either side, sampled at the data's own step, since MAUD's discrete tail
+   depends on it (10–150° by 0.02° without a pattern). S/L and D/L (each in [0, 0.5]) minimise the summed squared
+   relative L2 differences of the lines below 90°. The residual is the RMS of the relative L2 differences over every
+   line, and above 90° alone, where FCJ's tail turns to the high-angle side and MAUD's does not. A range with no line
+   below 90°, or a conversion needing more than 2 × 10⁸ neighbour sums, is refused.
 
 ## Consequences
 
