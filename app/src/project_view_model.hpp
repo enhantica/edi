@@ -591,10 +591,11 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // snapshot if any and the nodes' meaning, comes from that graph, which must still be the one held and, from Find k,
     // still current; otherwise it refuses and nothing changes.
     Q_INVOKABLE bool addMagneticCandidates(int graph, const QList<int>& nodes, bool startMoments, bool select = true);
-    // The same, recording the order parameter: `chosenOrderOnly` restricts each class with a primary to its alternative
-    // `primaryChoice` (start: chosen order only); a class with several alternatives records the chosen one either way.
+    // The same, recording the order parameter: `chosenOrderOnly` restricts each class with a primary to its own
+    // alternative `primaryChoices[i]`, one per node (start: chosen order only); a class with several alternatives records
+    // its chosen one either way. A choice that is not one of its class's alternatives refuses.
     Q_INVOKABLE bool addMagneticCandidates(int graph, const QList<int>& nodes, bool startMoments, bool chosenOrderOnly,
-                                           int primaryChoice, bool select);
+                                           const QList<int>& primaryChoices, bool select);
     edi_app::KSearchState kSearch() const;
     // Turns marking on for the current experiment (its parent, its candidate peaks, the pre-marks) or off.
     Q_INVOKABLE void setKSearchActive(bool on);

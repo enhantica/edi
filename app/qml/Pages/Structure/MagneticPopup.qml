@@ -56,10 +56,15 @@ AppDialog {
     // start: chosen order only (ADR-0143): each added class with a primary order parameter is restricted to it, its
     // moments started inside it; a class without one gets full order.
     property bool chosenOrderOnly: false
-    // The first picked card's order-parameter alternatives, as its isotropy lists them; primary: picks one.
-    readonly property var primaryAlternatives: selected.length > 0 ? isotropyOf(nodes[selected[0]]).map(t => t.replace(" · inactive", "")) : []
-    property int primaryChoice: 0
-    onPrimaryAlternativesChanged: primaryChoice = 0
+    // A card's order-parameter alternatives, as its isotropy lists them; each picked card's primary: picks its own.
+    function alternativesOf(i) {
+        return isotropyOf(nodes[i]).map(t => t.replace(" · inactive", ""));
+    }
+    readonly property bool anyPrimary: selected.some(i => alternativesOf(i).length > 0)
+    // The picked cards with a choice to make, and each card's choice by its node (the first until changed).
+    readonly property var primaryCards: selected.filter(i => alternativesOf(i).length > 1)
+    property var primaryChoiceOf: ({})
+    onFoundChanged: primaryChoiceOf = ({})
     property bool listMode: false
     // The lines (owner, 2026-11-29 decision on the offline irreps): the covering edges of a group's lineage, or one
     // line from the parent grey card to each group that is the isotropy subgroup of a single irrep on the arm ±k.
@@ -670,12 +675,12 @@ AppDialog {
                     BoundedToolbarComboBox {
                         objectName: "magnetic.startMoments"
                         allocatedWidth: popup.availableWidth
-                        baseToolTip: popup.primaryAlternatives.length > 0 || popup.selected.length === 0
+                        baseToolTip: popup.anyPrimary || popup.selected.length === 0
                                      ? qsTr("The moments each new structure starts with: 2 to 3 μB along the allowed components, or zero; chosen order only keeps only the chosen order parameter's modes, the others held at zero")
                                      : qsTr("The moments each new structure starts with: 2 to 3 μB along the allowed components, or zero. Chosen order only needs a group that is the isotropy subgroup of an order parameter, and the picked one is not")
                         model: [qsTr("Non-zero"), qsTr("Zero"), qsTr("chosen order only")]
                         closedTexts: [qsTr("start: Non-zero"), qsTr("start: Zero"), qsTr("start: chosen order only")]
-                        disabledEntries: popup.primaryAlternatives.length > 0 || popup.selected.length === 0 ? [] : [2]
+                        disabledEntries: popup.anyPrimary || popup.selected.length === 0 ? [] : [2]
                         fitShown: true
                         shownIndex: popup.chosenOrderOnly ? 2 : popup.startMoments ? 0 : 1
                         onActivated: index => {
@@ -683,18 +688,31 @@ AppDialog {
                             popup.startMoments = index !== 1;
                         }
                     }
-                    // The order parameter Add records, when the picked card's group has several (ADR-0143 A6).
-                    BoundedToolbarComboBox {
-                        objectName: "magnetic.primary"
-                        visible: popup.primaryAlternatives.length > 1
-                        allocatedWidth: popup.availableWidth
-                        baseToolTip: qsTr("The order parameter Add records for the picked group, one of the irreps or sets of irreps it is the isotropy subgroup of")
-                        model: popup.primaryAlternatives
-                        // The labels only (`mGM7- + mX1-`); the list gives each with its direction.
-                        closedTexts: popup.primaryAlternatives.map(a => qsTr("primary: %1").arg(a.indexOf(" (") > 0 ? a.slice(0, a.indexOf(" (")) : a))
-                        fitShown: true
-                        shownIndex: popup.primaryChoice
-                        onActivated: index => popup.primaryChoice = index
+                    // The order parameter Add records for each picked card whose group has several (ADR-0143 A6): one box per
+                    // card, since an alternative of one group names nothing in another.
+                    Repeater {
+                        model: popup.primaryCards
+                        delegate: BoundedToolbarComboBox {
+                            id: primaryBox
+                            required property int modelData
+                            required property int index
+                            readonly property var alternatives: popup.alternativesOf(modelData)
+                            readonly property var node: popup.nodes[modelData]
+                            // Several boxes name their group; the labels only (`mGM7- + mX1-`), the list gives directions.
+                            readonly property string prefix: popup.primaryCards.length > 1 && node !== undefined ? qsTr("primary %1: %2").arg(node.name) : qsTr("primary: %1")
+                            objectName: index === 0 ? "magnetic.primary" : "magnetic.primary." + index
+                            allocatedWidth: popup.availableWidth
+                            baseToolTip: qsTr("The order parameter Add records for %1, one of the irreps or sets of irreps it is the isotropy subgroup of").arg(node !== undefined ? node.name : "")
+                            model: alternatives
+                            closedTexts: alternatives.map(a => primaryBox.prefix.arg(a.indexOf(" (") > 0 ? a.slice(0, a.indexOf(" (")) : a))
+                            fitShown: true
+                            shownIndex: popup.primaryChoiceOf[modelData] ?? 0
+                            onActivated: choice => {
+                                const next = Object.assign({}, popup.primaryChoiceOf);
+                                next[modelData] = choice;
+                                popup.primaryChoiceOf = next;
+                            }
+                        }
                     }
                     Item {
                         width: toolbar.groupGap
@@ -983,7 +1001,7 @@ AppDialog {
                 enabled: popup.selected.length > 0 && !popup.busy
                 onClicked: {
                     const count = popup.selected.length;
-                    if (popup.found !== null && popup.project.addMagneticCandidates(popup.found.graphId, popup.selected, popup.startMoments, popup.chosenOrderOnly, popup.primaryChoice, popup.selectAfterAdd)) {
+                    if (popup.found !== null && popup.project.addMagneticCandidates(popup.found.graphId, popup.selected, popup.startMoments, popup.chosenOrderOnly, popup.selected.map(i => popup.primaryChoiceOf[i] ?? 0), popup.selectAfterAdd)) {
                         popup.added(count);
                         popup.close();
                     } else {

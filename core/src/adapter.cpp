@@ -12215,12 +12215,17 @@ void carry_free_flags(const Structure& parent, Structure& child);
 
 namespace {
 // What Add records of a class's order parameter: nothing for a single alternative unless the user restricts to it.
+// The choice indexes this class's own alternatives; one that does not refuses rather than standing for another.
 crysta::OrderChoice order_choice(const std::vector<std::vector<crysta::IsotropyEntry>>& isotropy, std::size_t node,
-                                 bool chosen_order_only, std::size_t primary_choice) {
+                                 bool chosen_order_only, std::size_t primary_choice, const std::string& name) {
     crysta::OrderChoice out;
     const std::size_t alternatives = node < isotropy.size() ? isotropy[node].size() : 0;
+    if (primary_choice >= std::max<std::size_t>(alternatives, 1)) {
+        throw std::invalid_argument("order parameter " + std::to_string(primary_choice + 1) + " is not one of the " +
+                                    std::to_string(alternatives) + " of " + name);
+    }
     if (alternatives == 0 || (alternatives == 1 && !chosen_order_only)) return out;
-    out.primary_choice = primary_choice < alternatives ? primary_choice : 0;
+    out.primary_choice = primary_choice;
     if (chosen_order_only) out.admits = "listed";
     return out;
 }
@@ -12229,7 +12234,7 @@ crysta::OrderChoice order_choice(const std::vector<std::vector<crysta::IsotropyE
 std::shared_ptr<const PreparedMagneticCandidates> prepare_magnetic_candidates(
     const Project& project, std::size_t parent_index, const MagneticCandidateGraph& candidates,
     const std::vector<std::size_t>& nodes, bool start_moments, bool chosen_order_only,
-    std::size_t primary_choice) {
+    const std::vector<std::size_t>& primary_choices) {
     if (!candidates.engine) {
         throw std::invalid_argument("no magnetic groups have been found");
     }
@@ -12309,7 +12314,9 @@ std::shared_ptr<const PreparedMagneticCandidates> prepare_magnetic_candidates(
             name.append("_").append(bns).append("_").append(std::to_string(suffix));
         }
         names.insert(name);
-        const crysta::OrderChoice choice = order_choice(irreps_of(), nodes[i], chosen_order_only, primary_choice);
+        const crysta::OrderChoice choice = order_choice(irreps_of(), nodes[i], chosen_order_only,
+                                                        primary_choices.empty() ? 0 : primary_choices[i],
+                                                        c.name_bns + " " + c.number_bns);
         const std::string text =
             crysta::magnetic_child_text(engine, graph, nodes[i], sites, start_moments, name, choice);
         Structure child = structure_from_edi_text(text, name);

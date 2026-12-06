@@ -5152,11 +5152,11 @@ QString ProjectViewModel::magneticGroupMoments(int node) {
 }
 
 bool ProjectViewModel::addMagneticCandidates(int graph, const QList<int>& nodes, bool startMoments, bool select) {
-    return addMagneticCandidates(graph, nodes, startMoments, false, 0, select);
+    return addMagneticCandidates(graph, nodes, startMoments, false, QList<int>{}, select);
 }
 
 bool ProjectViewModel::addMagneticCandidates(int graph, const QList<int>& nodes, bool startMoments, bool chosenOrderOnly,
-                                             int primaryChoice, bool select) {
+                                             const QList<int>& primaryChoices, bool select) {
     // Everything below is derived from the graph the caller names, never passed beside it.
     const int index = magnetic_graph_structure_;
     const qint64 snapshot = magnetic_graph_snapshot_;
@@ -5178,9 +5178,16 @@ bool ProjectViewModel::addMagneticCandidates(int graph, const QList<int>& nodes,
         }
         std::vector<std::size_t> picked;
         for (const int n : nodes) picked.push_back(static_cast<std::size_t>(n));
+        // Each picked class's own order parameter, by position; none given means each class's first.
+        if (!primaryChoices.isEmpty() && primaryChoices.size() != nodes.size())
+            throw std::invalid_argument("each added magnetic group needs its own order-parameter choice");
+        std::vector<std::size_t> choices;
+        for (const int c : primaryChoices) {
+            if (c < 0) throw std::invalid_argument("no such order parameter");
+            choices.push_back(static_cast<std::size_t>(c));
+        }
         prepared = edi::prepare_magnetic_candidates(project, static_cast<std::size_t>(index), *magnetic_graph_, picked,
-                                                    startMoments, chosenOrderOnly,
-                                                    static_cast<std::size_t>(std::max(0, primaryChoice)));
+                                                    startMoments, chosenOrderOnly, choices);
         QStringList quiet;
         if (startMoments) {
             for (const std::string& name : edi::magnetic_candidates_without_intensity(project, *prepared)) {
