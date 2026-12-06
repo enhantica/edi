@@ -87,12 +87,15 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    supplied, so the record, the popup and the lock tell it from a file value.
    A term the profile cannot hold (a nonzero Res=6 reciprocal) is carried to the check and refused, never zeroed.
    Every reader of CIF text, MAUD's included, reads it with edi's one CIF lexer, the project reader's own
-   (`cif_lexer::tokenize`), refusing what it refuses (an unterminated quoted string, text field or list): which
+   (`cif_lexer::tokenize`), refusing what it refuses (an unterminated quoted string, text field or list), a line
+   ending in LF, CRLF or a lone CR as CIF 1.1 allows: which
    blocks there are, whether a file is MAUD's, whether it names its schema, which tokens are a MAUD instrument, a
    loop header or its values, so nothing inside a comment, a quoted value or a text field decides them; a CIF found
    to be MAUD's is read from the same bytes. MAUD or edi's own is told block by block, so a MAUD block beside native
    ones adds its instruments (named by the block) and never hides them; a file of MAUD blocks only is read as MAUD's
-   whole. A pdCIF calibration loop's coefficient is decoded like any value, never sliced as text. A CIF block must name `_peak.type` and state every resolution term its
+   whole. A pdCIF calibration loop's coefficient is decoded like any value, never sliced as text, and its power is the
+   Real pdCIF types it (`1.0` is power 1). A CIF 2.0 file keeps its heading first, so its lists read as they did. An
+   item named twice is refused before an unset occurrence could be dropped. A CIF block must name `_peak.type` and state every resolution term its
    kind and calibration law use; under the table kind that means the block's one `_peak_table` loop, with the axis
    and every width column its beam mode reads and no other column but `id` and `centre_shift`, the same loop a
    project's reader takes, which refuses a missing column as crysta's does rather than read it as zeros; and a
@@ -101,11 +104,16 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    lines do not frame or parse, in a file of several of any format, is refused only when chosen, and its lines never
    decide how a sibling is read (a FullProf TOF bank is Res=6 by its own lines unless the Res is stated, and the file
    states it only in its heading, before its first directive; nothing after the last END is read). A bank keeps the
-   name its file declares (a lone `#Bank 7` is bank 7), and a GSAS-II `Bank` item must agree with its header; a
+   name its file declares, a lone one included (a lone `#Bank 7` is bank 7, a GSAS bank its `INS n` number, a CIF
+   bank its block's name), and the record and the saved project keep that name; a GSAS-II `Bank` item must agree
+   with its header; a
    `#Bank` line inside an open multi-line item frames nothing. A GSAS record given twice refuses the banks it belongs
    to; a PRCF line is all numbers or label–value pairs, and past its stated count only zeros. A look-up table states
-   one count, and one broken by FullProf's D-spacing report without a count is refused. A MAUD loop whose last row is
-   short is refused. "Export instrument as…" writes FullProf `.irf`
+   one count on a line of its own, and one broken by FullProf's D-spacing report without a count is refused; a PRCF
+   header is its type, count and cut-off, all numbers. A MAUD loop whose last row is short or which has no values, and
+   a MAUD item with no value, refuse the instrument; a `data_` token opens a block wherever it stands on its line. A
+   MAUD tube is unpolarised (MAUD's default polarisation ratio 0); a stated nonzero ratio is refused, and the
+   monochromator angle is taken only when the file gives one. "Export instrument as…" writes FullProf `.irf`
    and GSAS-II `.instprm`.
 8. **FullProf.** A pcr beside an `.irf` imports as the file, locked, plus the pcr's own terms: U and X are the
    strains, Y with LorSiz the Lorentzian size, GauSiz the Gaussian size, V and W the correction; the export writes
