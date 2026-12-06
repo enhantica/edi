@@ -115,8 +115,9 @@ Bank cw_bank(const Source& file, int res) {
                 if (values.size() != 1 || values[0] < 1. || values[0] != std::floor(values[0])) {
                     file.fail("a Res=4 table starts with its number of points", i);
                 }
+                // The bound before the conversion, so a count no size_t holds is refused, not converted.
+                if (values[0] > 60.) file.fail("a Res=4 table holds at most 60 points", i);
                 count = static_cast<std::size_t>(values[0]);
-                if (*count > 60) file.fail("a Res=4 table holds at most 60 points", i);
                 continue;
             }
             // FullProf reads the counted table in free format, three values a point (fp2k 8.50: a fourth column
@@ -209,8 +210,15 @@ Bank tof_bank(const Source& file, std::size_t from, std::size_t to, int res) {
     std::optional<Row> d2tof, d2tot, sigma, gamma, alfbe, alfbt;
     std::optional<double> twoth;
     std::vector<Row> table;
-    bool listing = false;
+    bool listing = false, listed = false, interrupted = false;
     std::optional<double> points;
+    std::size_t list_line = from;
+    // A look-up count is stated once: a second one would leave which holds unsaid.
+    const auto count = [&](const std::string& text, std::size_t i, const std::string& what) {
+        if (points) file.fail("the look-up table states a second count", i);
+        points = parse_number(text);
+        if (!points) file.fail(what + " '" + text + "' is not a number", i);
+    };
     for (std::size_t i = from; i < to; ++i) {
         const auto fields = words(file.lines[i]);
         if (fields.empty()) continue;
@@ -226,21 +234,24 @@ Bank tof_bank(const Source& file, std::size_t from, std::size_t to, int res) {
             // Rows outside a LIST are FullProf's own report of the shape parameters (TOF_irf_ShapePar.irf); not read.
             continue;
         }
+        // FullProf's own report of the shape parameters at each d (TOF_irf_ShapePar.irf): its rows are not read. A
+        // report breaking into a look-up table leaves it short, which only a stated count would tell.
+        if (label == "d-spacing") {
+            interrupted = interrupted || listing;
+            listing = false;
+            continue;
+        }
         listing = false;
-        // FullProf's own report of the shape parameters at each d (TOF_irf_ShapePar.irf): its rows are not read.
-        if (label == "d-spacing") continue;
         if (label == "list_sig_gam_alf_bet_shift") {
-            listing = true;
-            if (fields.size() > 1) {
-                points = parse_number(fields[1]);
-                if (!points) file.fail("the look-up count '" + fields[1] + "' is not a number", i);
-            }
+            if (listed) file.fail("a second look-up table", i);
+            listing = listed = true;
+            list_line = i;
+            if (fields.size() > 1) count(fields[1], i, "the look-up count");
             continue;
         }
         // FullProf's generated look-up file states its count on a line of its own, after the rows.
         if (label == "npoints" && fields.size() > 1) {
-            points = parse_number(fields[1]);
-            if (!points) file.fail("NPOINTS '" + fields[1] + "' is not a number", i);
+            count(fields[1], i, "NPOINTS");
             continue;
         }
         if (label == "jobt") {
@@ -280,6 +291,12 @@ Bank tof_bank(const Source& file, std::size_t from, std::size_t to, int res) {
         } else {
             file.fail("unsupported directive " + fields[0], i);
         }
+    }
+    if (listed && table.empty()) file.fail("the look-up table holds no rows", list_line);
+    if (interrupted && !points) {
+        file.fail("the look-up table is broken by a report (D-spacing) and states no count, so where it ends is not "
+                  "stated",
+                  list_line);
     }
     if (points && *points != double(table.size())) {
         file.fail("the look-up table holds " + std::to_string(table.size()) + " rows, not its stated " + number(*points),
@@ -321,7 +338,8 @@ Bank tof_bank(const Source& file, std::size_t from, std::size_t to, int res) {
         // A four-field D2TOF states a reciprocal term, which the crossover law does not draw: it is carried so the
         // bank is refused for it (finish_instrument_bank), never read as 0.
         bank.item("_instrument.calib_d_to_tof_reciprocal", d.size() == 4 ? d[2] : 0., d.size() == 4);
-        bank.line("_instrument.calib_d_to_tof_offset 0");
+        // The zero as for Res=5: never the instrument's, kept for the pcr importer, which adds it to the pcr's.
+        bank.item("_instrument.calib_d_to_tof_offset", d.size() >= 3 ? d.back() : 0., false);
         for (const char* tag : {"_peak.rise_alpha_0", "_peak.rise_alpha_1", "_peak.decay_beta_0", "_peak.decay_beta_1"}) {
             bank.item(tag, 0., false);
         }
@@ -369,8 +387,28 @@ Bank tof_bank(const Source& file, std::size_t from, std::size_t to, int res) {
 
 InstrumentFile read_irf(const std::string& path, int res) {
     Source file(path);
+    // Nothing after the last END is the file's (a file of banks may end each with one).
+    for (std::size_t i = file.lines.size(); i-- > 0;) {
+        const auto fields = words(file.lines[i]);
+        if (!fields.empty() && lower(fields[0]) == "end") {
+            file.lines.resize(i + 1);
+            break;
+        }
+    }
+    // The file's Res note is in its heading, before its first directive or row: a note inside a bank is that bank's
+    // comment, never the file's.
     std::string text;
-    for (const auto& line : file.lines) text += line + "\n";
+    {
+        static const std::set<std::string> heading_ends{"jobt", "geom", "wave", "prof", "cthm", "thrg", "asym", "nprof",
+                                                        "tofrg", "d2tof", "zd2tof", "d2tot", "twoth", "sigma", "gamma",
+                                                        "alfbe", "alfbt", "list_sig_gam_alf_bet_shift", "end",
+                                                        "uvwxyz", "uvwxyz1", "uvwxyz2"};
+        for (std::size_t i = 0; i < file.lines.size(); ++i) {
+            const auto fields = words(file.lines[i]);
+            if (i > 0 && !fields.empty() && (numeric(fields) || heading_ends.contains(lower(fields[0])))) break;
+            text += file.lines[i] + "\n";
+        }
+    }
     // The first line is the file's title unless it is already a directive or a row (FullProf's own files title it).
     if (!file.lines.empty()) {
         static const std::set<std::string> directives{"jobt", "geom", "wave", "prof", "cthm", "thrg", "asym", "nprof",
