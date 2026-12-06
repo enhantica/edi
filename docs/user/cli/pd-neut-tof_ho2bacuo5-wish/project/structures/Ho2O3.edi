@@ -1,0 +1,29 @@
+data_Ho2O3
+
+_space_group.name_h_m "I a -3"
+_space_group.coord_system_code 1
+_space_group.it_number 206
+
+_cell.length_a 10.5767()
+_cell.length_b 10.5767
+_cell.length_c 10.5767
+_cell.angle_alpha 90
+_cell.angle_beta 90
+_cell.angle_gamma 90
+
+loop_
+_atom_site.id
+_atom_site.type_symbol
+_atom_site.fract_x
+_atom_site.fract_y
+_atom_site.fract_z
+_atom_site.wyckoff_letter
+_atom_site.multiplicity
+_atom_site.occupancy
+_atom_site.adp_iso
+_atom_site.adp_type
+Ho1 Ho 0.25 0.25 0.25 b 8 1 0.23928 Biso
+Ho2 Ho -0.03252 0 0.25 d 24 1 0.225 Biso
+O O 0.39074 0.15204 0.38012 e 48 1 0.2667 Biso
+
+_edi.schema_version 3
