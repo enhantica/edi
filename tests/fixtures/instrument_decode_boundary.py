@@ -281,7 +281,11 @@ def setup_cases():
         '_peak.broad_lorentz_z': 0,
     }
     for suffix in ('.prm', '.iparm'):
-        for label, raw in (('blank', ''), ('declared', '-19')):
+        for label, raw, chosen in (
+            ('cw-zero-blank', '', ''),
+            ('cw-zero-declared', '-19', ''),
+            ('single-bank-explicit', '-19', '1'),
+        ):
             text = (
                 'INS   BANK  1\nINS   HTYPE   PXCR\n'
                 f'INS  1 ICONS{"1.01":>10}{"0":>10}{raw:>10}\n'
@@ -291,8 +295,28 @@ def setup_cases():
             )
             expected_cw = setup | ({native.CW_ZERO: float(raw) / 100} if raw else {})
             yield banks.Case(
-                f'decode-gsas{suffix}-cw-zero-{label}', suffix, 'gsas-prm', text, expected_cw
+                f'decode-gsas{suffix}-{label}',
+                suffix,
+                'gsas-prm',
+                text,
+                expected_cw,
+                bank=chosen,
+                banks=('1',),
             )
+
+
+def singleton_instprm_cases():
+    case = base('instprm-bank-2')
+    heading = '#GSAS-II instrument\n'
+    values = case.text.split('#Bank 2:\n', 1)[1]
+    # The GSAS-II writer can emit the generic heading and numeric Bank item independently.
+    for name, text, bank, choices in (
+        ('unnamed', heading + values, '', ('',)),
+        ('section', heading + '#Bank 2:\n' + values, '', ('2',)),
+        ('item', heading + values + 'Bank:2.0\n', '', ('2',)),
+        ('item-explicit', heading + values + 'Bank:2.0\n', '2', ('2',)),
+    ):
+        yield changed(case, f'instprm-single-{name}', text, bank=bank, banks=choices)
 
 
 CASES = (
@@ -302,6 +326,7 @@ CASES = (
     *selection_cases(),
     *maud_token_cases(),
     *setup_cases(),
+    *singleton_instprm_cases(),
 )
 
 

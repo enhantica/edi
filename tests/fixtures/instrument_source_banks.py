@@ -57,12 +57,18 @@ class Case:
     def tof(self):
         return self.expected['_experiment_type.beam_mode'] == 'time-of-flight'
 
+    @property
+    def expected_bank(self):
+        if self.bank or len(self.banks) != 1:
+            return self.bank
+        return self.banks[0]
+
 
 def named_block(name, body):
     return body.replace('data_bank\n', f'data_{name}\n', 1)
 
 
-def cif_case(name, fields, *, text=None, knots=None, **options):
+def cif_case(name, fields, *, text=None, knots=None, banks=('bank',), **options):
     knots = knots or {}
     return Case(
         name,
@@ -71,6 +77,7 @@ def cif_case(name, fields, *, text=None, knots=None, **options):
         native.cif_text(fields, knots) if text is None else text,
         fields,
         knots=knots,
+        banks=banks,
         **options,
     )
 
@@ -95,6 +102,13 @@ def cif_cases():
             diagnostic=r'(?i)displacement|transparency|line shift',
         )
     cw = native.cif_text(native.CW_LAW, {})
+    yield cif_case(
+        'cif-single-declared-bank-explicit',
+        native.CW_LAW,
+        text=named_block('standard_7', cw),
+        bank='standard_7',
+        banks=('standard_7',),
+    )
     for name, text_value in (
         ('comment', '# _riet_par_caglioti_value appears only in a comment\n'),
         ('quoted', '_metadata.description "literal _riet_par_caglioti_value"\n'),
@@ -457,7 +471,6 @@ def maud_expected(wavelength, *, active, offset=None):
         native.WAVELENGTH: wavelength,
         native.RATIO: 0,
         POLARIZATION: 0.5,
-        MONOCHROMATOR: 0,
         GAUSS: 'tan',
         native.WIDTH: 0.00252935,
         '_peak.broad_gauss_v': 0.002716717,
@@ -573,7 +586,34 @@ def maud_cases():
     )
 
 
-CASES = (*cif_cases(), *fullprof_cases(), *gsas_cases(), *maud_cases())
+def maud_angle_cases():
+    device = maud_device('tube', wavelength=1.054, active=False)
+    expected = maud_expected(1.054, active=False)
+    # The receiver has a held 6-degree angle. The source pair differs only in the angle record.
+    for suffix in ('.par', '.mdb', '.cif'):
+        yield Case(
+            f'maud{suffix}-tube-declared-zero',
+            suffix,
+            'maud',
+            'data_tube\n' + device + '_pd_instr_2theta_monochr_pre 0\n',
+            expected | {MONOCHROMATOR: 0},
+        )
+    mixed = named_block('native', native.cif_text(native.CW_LAW, {})) + 'data_tube\n' + device
+    for name, angle in (('omitted', None), ('zero', 0), ('nonzero', 27.5)):
+        tags = {} if angle is None else {MONOCHROMATOR: angle}
+        tail = '' if angle is None else f'_pd_instr_2theta_monochr_post {angle}\n'
+        yield Case(
+            f'maud-cif-mixed-angle-{name}',
+            '.cif',
+            'cif',
+            mixed + tail,
+            expected | tags,
+            bank='tube',
+            banks=('native', 'tube'),
+        )
+
+
+CASES = (*cif_cases(), *fullprof_cases(), *gsas_cases(), *maud_cases(), *maud_angle_cases())
 
 
 def receiver_fields(case):
@@ -676,6 +716,10 @@ def assert_values(case, fields, block, receiver):
             assert (actual or scope.get(tag)) == str(wanted).strip("'"), (
                 f'{case.name} must persist the chosen selector {tag}, got {actual!r}.'
             )
+        if tag == MONOCHROMATOR:
+            assert (tag in reported) == (tag in case.expected), (
+                f'{case.name} must attribute the monochromator angle to an explicit source item.'
+            )
         if tag in OFFSET_TAGS:
             assert tag not in reported, (
                 f'{case.name} must keep the offset {tag} outside source locks.'
@@ -737,8 +781,8 @@ def assert_replaced(case, root, accepted, error, saved):
     assert token(block, '_instrument_file.format') == case.format, (
         f'{case.name} must detect the actual source format.'
     )
-    assert token(block, '_instrument_file.bank') == case.bank, (
-        f'{case.name} must record the exact selected bank.'
+    assert token(block, '_instrument_file.bank') == case.expected_bank, (
+        f'{case.name} must record the identifier of the selected source bank.'
     )
     assert token(block, '_instrument_file.locked') == 'yes', (
         f'{case.name} must lock the chosen source.'
@@ -753,6 +797,12 @@ def assert_replaced(case, root, accepted, error, saved):
     direct.save_as(root / 'reference')
     reference = native.profile(edi.Project.load(root / 'reference'))
     reopened = edi.Project.load(saved)
+    if len(case.banks) == 1 and case.expected_bank:
+        reopen_target = root / 'reopened'
+        reopened.save_as(reopen_target)
+        assert (
+            token(experiment_block(reopen_target), '_instrument_file.bank') == case.expected_bank
+        ), f'{case.name} must retain its single declared bank after native reopen.'
     sample = reopened.experiments['bank'].peak.broad_gauss_size
     assert sample.value == 0.023 and sample.free, 'Instrument admission must preserve the sample.'
     actual = native.profile(reopened)

@@ -137,10 +137,7 @@ def assert_admission(desktop_sources, case):
         )
     if not case.diagnostic or 'ambiguous' in case.name or case.name.endswith('bank-unknown'):
         offered = tuple(result['offered'])
-        permissible = {case.banks}
-        if case.format == 'cif' and case.banks == ('',):
-            permissible.add(('bank',))
-        assert offered in permissible, (
+        assert offered == case.banks, (
             f'{case.name} must offer only the real banks, found {offered!r}.'
         )
     if case.diagnostic:
