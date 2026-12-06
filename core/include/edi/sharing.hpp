@@ -2,7 +2,9 @@
 #ifndef EDI_SHARING_HPP
 #define EDI_SHARING_HPP
 
+#include <functional>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -96,6 +98,10 @@ std::map<std::string, std::string> phase_redirects(const Project& project);
 void append_phase(Project& project, ExperimentBase& experiment, LinkedStructure link);
 void retarget_phase(Project& project, ExperimentBase& experiment, LinkedStructure& link, const std::string& id);
 void remove_phase(Project& project, ExperimentBase& experiment, std::size_t index);
+/// A change that removes `going` (a size or strain model's coefficients, say), admitted as a phase's removal is: an
+/// alias reading one of them refuses, naming it, before anything changes; the returned step, run after the change,
+/// drops a listed group of a parameter that went and follows renamed names.
+std::function<void()> admit_parameter_removal(Project& project, const std::set<const Parameter*>& going);
 /// After links were changed by other means (the Python collection): the rows of a structure no longer linked go, as a
 /// removal takes them; an alias that only they held is left for the calculation to name.
 void settle_phase_rows(Project& project, ExperimentBase& experiment);

@@ -1255,6 +1255,21 @@ void drop_phase_rows(ExperimentBase& experiment, const std::string& key) {
 
 }  // namespace
 
+std::function<void()> admit_parameter_removal(Project& project, const std::set<const Parameter*>& going) {
+    Names before = names_by_parameter(project);
+    for (const auto& alias : project.aliases) {
+        const std::string target = alias->parameter_unique_name.value();
+        for (const Parameter* parameter : going) {
+            const auto name = before.find(parameter);
+            if (name != before.end() && name->second == target) {
+                throw std::invalid_argument("the alias '" + alias->id.value() + "' reads '" + target +
+                                            "', which this change removes; change or remove that alias first");
+            }
+        }
+    }
+    return [&project, before = std::move(before)] { follow_names(project, before, {}); };
+}
+
 void remove_phase(Project& project, ExperimentBase& experiment, std::size_t index) {
     if (index >= experiment.linked_structures.size()) {
         throw std::out_of_range("the experiment has no linked structure " + std::to_string(index));

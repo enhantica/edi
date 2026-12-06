@@ -9178,6 +9178,22 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
     if (next.size_model.value() == "shape") {
         crystallite_shape_fields(structure, next_shape.shape.value());  // throws for a shape the class does not offer
     }
+    // The coefficients the new model drops are admitted as a phase's removal is: an alias reading one refuses before
+    // anything changes, and a listed group of one goes after.
+    std::function<void()> follow;
+    if (Project* project = experiment.sample_broadening.host()) {
+        std::set<const Parameter*> going;
+        const auto gone = [&](const auto& coefficients, const auto& labels) {
+            for (const auto& coefficient : coefficients) {
+                if (datablock_key(coefficient->structure_id.value(), "structure") != key_of_phase) continue;
+                if (std::find(labels.begin(), labels.end(), coefficient->label.value()) == labels.end())
+                    going.insert(&coefficient->value);
+            }
+        };
+        gone(experiment.size_coefficients, size_labels);
+        gone(experiment.strain_coefficients, strain_labels);
+        follow = admit_parameter_removal(*project, going);
+    }
     std::shared_ptr<SampleBroadening> row = held;
     if (!row) {
         row = std::make_shared<SampleBroadening>();
@@ -9240,6 +9256,7 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
             coefficient->value.free = false;
         }
     }
+    if (follow) follow();
 }
 
 std::array<int, 2> crystallite_shape_fields(const Structure& structure, const std::string& shape) {
