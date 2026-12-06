@@ -143,12 +143,10 @@ QString shown_model(const std::string& model, const edi::Parameter& gauss, const
     return QString::fromStdString(model == "none" && (set(gauss) || set(lorentz)) ? "isotropic" : model);
 }
 
-// The size model shown: the five a user picks from (owner, 2026-12-06), so a phase with no size shows as Isotropic
-// with its terms at 0.
+// The size model shown: None for a phase with no size, else its model (Isotropic when only the terms are set).
 QString shown_size_model(const edi::SampleBroadening* row) {
-    if (row == nullptr) return QStringLiteral("isotropic");
-    const QString model = shown_model(row->size_model.value(), row->broad_gauss_size, row->broad_lorentz_size);
-    return model == QLatin1String("none") ? QStringLiteral("isotropic") : model;
+    return row ? shown_model(row->size_model.value(), row->broad_gauss_size, row->broad_lorentz_size)
+               : QStringLiteral("none");
 }
 
 // A Uniaxial's axis as the Shape axis cell writes it: [001], or [1 -1 0] when an index is not one digit.
@@ -315,9 +313,7 @@ ExperimentViewModel::ExperimentViewModel(const SavedFile& saved, edi::Project& p
             registry, this);
     }
     namespace names = crysta::microstructure;
-    std::vector<std::string> size_models = option_tokens(names::label("size_model"));
-    std::erase(size_models, std::string("none"));  // no size is an Isotropic size at 0
-    size_model_options_->setItemOptions(names::label("size_model"), size_models, "isotropic");
+    size_model_options_->setItemOptions(names::label("size_model"), option_tokens(names::label("size_model")), "none");
     strain_model_options_->setItemOptions(names::label("strain_model"), option_tokens(names::label("strain_model")),
                                           "none");
     crystallite_shape_options_->setItemOptions(names::label("shape"), option_tokens(names::label("shape")),
