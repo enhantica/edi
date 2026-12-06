@@ -9,6 +9,7 @@ import OnboardingAcceptance 1.0
 import EdiOnlineHttpFixture 1.0
 import "UiInteraction.js" as Ui
 import "RenderedTable.js" as Render
+import "MeasuredLoad.js" as MeasuredLoad
 
 PopupContractSession {
     function workflowFile(name) { return Qt.resolvedUrl("../../fixtures/experiment_workflow/" + name); }
@@ -50,7 +51,9 @@ PopupContractSession {
         const project = Session.project;
         if (data.tag !== "none") {
             verify(project.createExperiment(), "The measured-data target is explicitly created before any load");
-            if (data.tag === "loaded") verify(project.loadDataInto(project.currentExperiment, workflowFile("replacement.xye")), "The Replace-label witness starts with measured data");
+            if (data.tag === "loaded")
+                MeasuredLoad.run(this, app, project, () =>
+                    verify(project.loadDataInto(project.currentExperiment, workflowFile("replacement.xye")), "The Replace-label witness starts with measured data"), {uncheck: ["excludedRegions", "background", "scale"]});
         }
         menuAction({page:AppState.Page.Experiment, group:"experiments", action:"experimentWeb"});
         const menu = renderedLoadMenu;
@@ -81,7 +84,8 @@ PopupContractSession {
                 "Every newly created constant-wavelength experiment starts at one angstrom");
         for (const name of ["sampleForm", "beamMode", "radiationProbe"])
             verify(pageControl("experimentType." + name).enabled, "The created experiment's selectors remain editable while it has no data");
-        verify(project.loadDataInto(experiment, workflowFile("replacement.xye")), "The new experiment accepts its first measured dataset");
+        MeasuredLoad.run(this, app, project, () =>
+            verify(project.loadDataInto(experiment, workflowFile("replacement.xye")), "The new experiment accepts its first measured dataset"), {uncheck: ["excludedRegions", "background", "scale"]});
         settle();
         for (const name of ["sampleForm", "beamMode", "radiationProbe"])
             verify(!pageControl("experimentType." + name).enabled, "Measured data fixes the selected experiment's type selectors");
@@ -101,7 +105,8 @@ PopupContractSession {
         const project = Session.project;
         verify(project.loadStructure(fixture({file:"easydiffraction/structures/lbco.cif"})), "Replacement inputs use the retained independent LBCO structure");
         verify(project.createExperiment(), "The fresh reference is explicitly created with the same default type");
-        verify(project.loadDataInto(project.currentExperiment, workflowFile("replacement.xye")), "The fresh reference loads the independent replacement file");
+        MeasuredLoad.run(this, app, project, () =>
+            verify(project.loadDataInto(project.currentExperiment, workflowFile("replacement.xye")), "The fresh reference loads the independent replacement file"), {uncheck: ["excludedRegions", "background", "scale"]});
         const reference = measured(project.currentExperiment);
         verify(project.loadExperiments([fixture({file:"easydiffraction/experiments/lbco_hrpt.edi"})]), "The selected target starts with the retained full experiment and its parameters");
         const held = project.currentExperiment;
@@ -134,7 +139,8 @@ PopupContractSession {
     }
     function check_replace_model() {
         const before = prepareReplacement();
-        verify(Session.project.loadDataInto(Session.project.currentExperiment, workflowFile("replacement.xye")), "The ordinary selected-target loader accepts replacement data");
+        MeasuredLoad.run(this, app, Session.project, () =>
+            verify(Session.project.loadDataInto(Session.project.currentExperiment, workflowFile("replacement.xye")), "The ordinary selected-target loader accepts replacement data"), {uncheck: ["excludedRegions", "background", "scale"]});
         proveReplacement(before);
     }
     function check_replace_ui_data() { return ["file", "web"].map(tag => ({tag:tag})); }
@@ -146,7 +152,7 @@ PopupContractSession {
             entry.files = [{path:"data/replacement.xye", format:"xye"}];
             const search = searchDocument("data", {schema:"edi-data-index/1", entries:[entry]}, {id:entry.id});
             verify(OnlineHttpFixture.enqueueFile(200, workflowFile("replacement.xye")), "The actual web action receives the independent replacement bytes");
-            loadResult(0);
+            MeasuredLoad.run(this, app, Session.project, () => loadResult(0), {uncheck: ["excludedRegions", "background", "scale"]});
             tryCompare(search, "busy", false, 3000, "The web replacement completes through the shipped file callback");
         } else {
             const route = {page:AppState.Page.Experiment, group:"experiments", action:"dataFile"};
@@ -162,7 +168,7 @@ PopupContractSession {
             chooser.selectedFile = workflowFile("replacement.xye");
             click(menuAction(route));
             tryCompare(chooser, "visible", true, 3000, "The real Replace menu action reopens the prepared chooser");
-            chooser.accept();
+            MeasuredLoad.run(this, app, Session.project, () => chooser.accept(), {uncheck: ["excludedRegions", "background", "scale"]});
             tryCompare(chooser, "visible", false, 3000, "The actual accepted file closes its chooser");
         }
         tryVerify(() => !Session.project.calculating && Probe.datasetReady(Session.project), 5000,
@@ -177,7 +183,8 @@ PopupContractSession {
         // A successful same-format control proves this is a type refusal, not an unsupported-file escape.
         verify(project.createExperiment(), "The reflection-file control begins with explicit creation");
         verify(project.setExperimentType(project.currentExperimentIndex, "sampleForm", "single crystal"), "The positive reflection control uses its declared sample form");
-        verify(project.loadDataInto(project.currentExperiment, reflections), "The retained FullProf reflection input is valid for a single crystal");
+        MeasuredLoad.run(this, app, project, () =>
+            verify(project.loadDataInto(project.currentExperiment, reflections), "The retained FullProf reflection input is valid for a single crystal"));
         let file;
         if (data.tag === "powder-target") {
             project.currentExperimentIndex = before.index;

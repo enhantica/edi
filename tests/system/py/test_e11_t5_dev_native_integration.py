@@ -51,6 +51,15 @@ class MainActor:
         executable = folder / 'codex'
         executable.write_text(f'#!{sys.executable}\n' + (SUPPORT / 'codex_peer.py').read_text())
         executable.chmod(0o700)
+        isolated_home = {}
+        if sys.platform == 'darwin':
+            home = (folder / 'home').resolve()
+            home.mkdir()
+            isolated_home = {
+                'HOME': str(home),
+                'CFFIXED_USER_HOME': str(home),
+                'EDI_TEST_ASSISTANT_ISOLATED_HOME': str(home),
+            }
         self.stderr = (folder / 'host.stderr').open('w')
         self.process = subprocess.Popen(
             [str(binary), '--codex'],
@@ -62,6 +71,7 @@ class MainActor:
             bufsize=1,
             env={
                 **os.environ,
+                **isolated_home,
                 'EDI_CODEX_DEVELOPMENT_EXECUTABLE': str(executable),
                 'EDI_TEST_CODEX_PEER_INPUT': str(config_path),
                 'QT_QPA_PLATFORM': os.environ.get('QT_QPA_PLATFORM', 'offscreen'),
@@ -2695,10 +2705,25 @@ def test_ordinary_measurement_picker_keeps_its_original_experiment_intent(
         qml(actor, 'Session.project.removeExperiment(0)')
     elif boundary == 'current_changes':
         qml(actor, 'Session.project.currentExperimentIndex = 1')
+    previous_load = (
+        qml(actor, 'Session.project.startedDataLoad()') if boundary == 'current_changes' else None
+    )
     answer = actor.command('file_answer', path=str(data), reject=boundary == 'rejected')['reply']
     if boundary != 'removed':
         assert answer['answered'], (
             'The actual ordinary FileDialog consumes its real selection or rejection'
+        )
+    if boundary == 'current_changes':
+        load = qml(actor, 'Session.project.startedDataLoad()')
+        assert load > 0 and load != previous_load, (
+            'The file answer starts its own measured-data load'
+        )
+        ok = 'dataLoad.options.ok'
+        actor.until(lambda row: _unique_input_control(row, ok) is not None)
+        actor.command('click', name=ok)
+        actor.until(lambda _: qml(actor, '!Session.project.loadingData'))
+        assert qml(actor, 'Session.project.startedDataLoad()') == load, (
+            'The selected measured-data load settles before its owner and bytes are observed'
         )
     actor.until(lambda row: not row['ui']['project']['calculating'])
     after = actor.last['ui']['project']['backgrounds']
@@ -10229,17 +10254,31 @@ def test_exact_selection_bootstrap_refusal_releases_loading_without_success_or_r
 # Original public archive API, real current app snapshots, and the exact-path
 # read/sync/rename witness. No canonical rows or native receipts are invented.
 def _archive_candidates(actor):
-    storage = Path(actor.last['test_storage'])
     app_data = Path(actor.last['test_settings']['app_local_data'])
-    assert app_data.resolve().is_relative_to(storage.resolve()), (
-        'Archive capture first proves the actual Qt-owned app-cache root belongs to this run'
+    run_root = (
+        actor.folder / 'home' if sys.platform == 'darwin' else Path(actor.last['test_storage'])
     )
+    root = run_root.resolve(strict=True)
+    data = app_data.resolve()
     directory = app_data / 'assistant'
-    return [
+    assert (
+        (sys.platform != 'darwin' or root.parent == actor.folder.resolve())
+        and data != root
+        and data.is_relative_to(root)
+        and directory.resolve().is_relative_to(data)
+    ), (
+        f'Archive capture requires Qt data {app_data} ({data}) and assistant directory '
+        f'{directory.resolve()} to stay inside the isolated run root {root}'
+    )
+    candidates = [
         directory / 'history.json',
         *directory.glob('history-recovered-*.json'),
         *directory.joinpath('history').glob('*.json'),
     ]
+    assert all(path.resolve().is_relative_to(data) for path in candidates), (
+        f'Archive candidates must resolve inside Qt data {data} under the isolated run root {root}'
+    )
+    return candidates
 
 
 def _capture_genuine_archive(actor, label):  # noqa: PLR0915

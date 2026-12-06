@@ -71,7 +71,8 @@ owner asked for levels, a delay and a switch in the app bar, and for the app bar
    classification. `ChartToolButton` and `StatusBarItem` keep their own popups, which set the classification directly.
 
    A control may create its popup on demand (ADR-0102, rule 1). When it requests a help or warning tooltip, the popup
-   uses the current level and delay. The slider's value is a data tip. Its disabled reason is a help tip.
+   uses the current level and delay. A combo box starts the delay again when a warning replaces help or clears while
+   the pointer stays over the control. The slider's value is a data tip. Its disabled reason is a help tip.
 
    | Base owner | Help | Full text | Warning | Wrappers and callers give |
    |---|---|---|---|---|

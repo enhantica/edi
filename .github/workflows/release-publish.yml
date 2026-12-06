@@ -13,6 +13,7 @@ permissions:
 
 jobs:
   publish:
+    timeout-minutes: 55
     if: github.ref == 'refs/heads/main' && github.repository == 'enhantica/edi' && github.event.pull_request.head.repo.fork == false
     environment: crysta-sdk
     runs-on: ubuntu-24.04
@@ -214,6 +215,7 @@ jobs:
   # published release (edi ADR-0071): every release asks it for its own, so users get the update as soon as the
   # release is out rather than after the next nightly run.
   publish-downloads:
+    timeout-minutes: 3
     needs: publish
     if: github.ref == 'refs/heads/main' && github.repository == 'enhantica/edi' && github.event.pull_request.head.repo.fork == false
     environment: public-site
