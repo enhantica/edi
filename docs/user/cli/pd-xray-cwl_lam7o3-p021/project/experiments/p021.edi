@@ -39,9 +39,11 @@ lam7o3 0.000005()
 
 loop_
 _microstructure.structure_id
+_microstructure.size_model
 _microstructure.strain_model
+_microstructure.broad_gauss_strain
 _microstructure.broad_lorentz_strain
-lam7o3 isotropic 0.1()
+lam7o3 none isotropic 0 0.1()
 
 _background.type line-segment
 

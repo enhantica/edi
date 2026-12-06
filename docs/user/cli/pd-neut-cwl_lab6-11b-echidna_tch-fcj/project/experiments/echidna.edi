@@ -46,8 +46,10 @@ lab6 141.0817()
 loop_
 _microstructure.structure_id
 _microstructure.size_model
+_microstructure.strain_model
+_microstructure.broad_gauss_size
 _microstructure.broad_lorentz_size
-lab6 isotropic 0.052654()
+lab6 isotropic none 0 0.052654()
 
 _background.type polynomial
 _background.origin 80.0

@@ -46,8 +46,10 @@ lmo 10()
 loop_
 _microstructure.structure_id
 _microstructure.size_model
+_microstructure.strain_model
+_microstructure.broad_gauss_size
 _microstructure.broad_lorentz_size
-lmo isotropic 0.1()
+lmo isotropic none 0 0.1()
 
 _background.type line-segment
 

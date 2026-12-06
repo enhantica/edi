@@ -39,8 +39,10 @@ cosio 1()
 loop_
 _microstructure.structure_id
 _microstructure.size_model
+_microstructure.strain_model
+_microstructure.broad_gauss_size
 _microstructure.broad_lorentz_size
-cosio isotropic 0.0114
+cosio isotropic none 0 0.0114
 
 _background.type line-segment
 

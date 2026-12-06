@@ -48,19 +48,11 @@ _absorption.type none
 loop_
 _microstructure.structure_id
 _microstructure.size_model
-_microstructure.ellipsoidal_form
-_microstructure.axial_form
-_microstructure.axis_h
-_microstructure.axis_k
-_microstructure.axis_l
-_microstructure.size_mixing
 _microstructure.strain_model
 _microstructure.strain_mixing
 _microstructure.broad_gauss_size
-_microstructure.broad_gauss_strain
 _microstructure.broad_lorentz_size
-_microstructure.broad_lorentz_strain
-LaMnO3 isotropic isotropic platelet 0 0 1 1 stephens 0 0 0 0.033741() 0
+LaMnO3 isotropic stephens 0 0 0.033741()
 
 loop_
 _microstructure_strain_coefficient.structure_id
