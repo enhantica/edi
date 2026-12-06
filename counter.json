@@ -291,12 +291,18 @@
    "host": "visa-prod-2937",
    "mode": "development",
    "run": "local",
-   "sent": 21,
+   "sent": 22,
    "started": "2026-12-06T16:40:08Z"
   }
  ],
  "blocked": true,
  "day": "2026-12-06",
+ "lease": {
+  "attempt": 1,
+  "host": "visa-prod-2937",
+  "run": "local",
+  "until": "2026-12-06T16:50:15Z"
+ },
  "transactions": [
   {
    "attempt": 1,
@@ -7682,7 +7688,14 @@
    "run": "local",
    "step": "opd",
    "utc": "2026-12-06T16:45:00Z"
+  },
+  {
+   "attempt": 1,
+   "n": 1056,
+   "run": "local",
+   "step": "irreps",
+   "utc": "2026-12-06T16:45:15Z"
   }
  ],
- "used": 1055
+ "used": 1056
 }
