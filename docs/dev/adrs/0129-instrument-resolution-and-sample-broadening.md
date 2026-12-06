@@ -58,16 +58,13 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    then fixes every instrument parameter and the fit refines only the sample. "Instrument file ▾" is for users without
    `.edi` files: other programs' files and a CIF with an instrument block, of which it takes only the instrument part
    (its beam mode and probe must match; the peak type, laws, `role: instrument` items, table and calibration law),
-   recorded and locked as in item 3. Another program's file states the whole instrument and replaces it. A CIF
-   updates it: it changes a selector, table or term only where it names one, and a term it leaves keeps its value.
-   The record names one source, so a CIF becomes the source of exactly what it supplies: it is refused while the
-   instrument is locked and it leaves a locked term unsupplied (unlock first, or load a whole file), or while a term
-   it leaves keeps a correction to the previous file's value (unless the calibration law changes, which clears the
-   corrections). The update is admitted on the merged values, composed on a copy first: the result must save and
-   reopen unchanged through edi's reader and crysta's (a table kind with knots, a law kind with none, no table under
-   the crossover law, the crossover law's polynomial and rate terms 0 and fixed, a doublet ratio only with its second
-   wavelength, every other rule those readers hold); otherwise the file is refused, naming the value, and nothing
-   changes. "Export instrument as…" writes FullProf `.irf`
+   recorded and locked as in item 3. Every instrument file states the whole resolution and replaces it, corrections
+   included; a CIF is no exception (owner decision 2026-12-06, replacing the partial update of the earlier
+   amendments). A CIF block must name `_peak.type` and state every instrument term its resolution kind and calibration
+   law use (under the table kind, the table and every `_instrument` term); the 2θ offset is optional and, absent,
+   stays the experiment's own. A term the block does not state is one its resolution does not use: it leaves the
+   fit, and under the crossover law the polynomial quadratic and rates are 0. A block lacking any is refused with one
+   message naming every missing item, and nothing changes. "Export instrument as…" writes FullProf `.irf`
    and GSAS-II `.instprm`.
 8. **FullProf.** A pcr beside an `.irf` imports as the file, locked, plus the pcr's own terms: U and X are the
    strains, Y with LorSiz the Lorentzian size, GauSiz the Gaussian size, V and W the correction; the export writes
@@ -91,8 +88,11 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    S/L and D/L, and the note says so with the residual. The conversion has one definition: ten lines at the middles
    of ten equal parts of the data's 2θ range, each a pseudo-Voigt of the file's width and mixing (η kept in [0, 1])
    over the truncation and twenty widths either side, sampled at the data's own step, since MAUD's discrete tail
-   depends on it (10–150° by 0.02° without a pattern). The range, step and direction are the instrument's own data set's (the MAUD object
-   enclosing the instrument, within its data block; a file of its own is its data block): its processing range and
+   depends on it (10–150° by 0.02° without a pattern). The range, step and direction are the instrument's own
+   data set's: the innermost MAUD object enclosing the instrument other than its instrument object, within its data block (an instrument with no
+   enclosing object owns its block), skipping every object that holds another instrument. An owner without its end
+   marker is refused. In a file of several instruments, one whose data set or conversion fails is refused only when
+   chosen: its processing range and
    its first measured loop's `_pd_meas_position` column, wherever it sits in the loop; positions that are not numbers, a loop whose values do
    not fill its rows, or steps that differ by more than 1 % or change direction are refused. S/L and D/L (each in [0, 0.5]) minimise the summed squared
    relative L2 differences of the lines below 90°. The residual is the RMS of the relative L2 differences over every

@@ -121,8 +121,17 @@ inline InstrumentFile instrument_file(const std::string& path, const std::string
             continue;
         }
         const std::string block = "_edi.schema_version 3\n\ndata_bank" + std::to_string(k + 1) + "\n" + banks[k].text;
-        out.banks.push_back({name, instrument_bank_experiment(block, path + (name.empty() ? "" : " bank " + name)),
-                             banks[k].supplied, banks[k].range, banks[k].note});
+        // In a file of several banks one that does not read is refused when chosen; the others stand.
+        try {
+            out.banks.push_back({name, instrument_bank_experiment(block, path + (name.empty() ? "" : " bank " + name)),
+                                 banks[k].supplied, banks[k].range, banks[k].note, {}});
+        } catch (const std::exception& error) {
+            if (banks.size() == 1) throw;
+            InstrumentBank refused;
+            refused.name = name;
+            refused.refusal = error.what();
+            out.banks.push_back(std::move(refused));
+        }
     }
     return out;
 }

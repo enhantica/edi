@@ -337,44 +337,86 @@ struct Span {
     bool from_file = false;
 };
 
-// The lines of the data set an instrument belongs to: the MAUD object enclosing its own
-// (`#subordinateObject_<name>` … `#end_subordinateObject_<name>`), within its data block. An instrument file of its
-// own, with no enclosing object, owns its data block.
-std::pair<std::size_t, std::size_t> owner_lines(const Source& file, std::size_t start) {
+// The lines of the data set an instrument belongs to (edi ADR-0129 item 9): the innermost MAUD object enclosing it
+// (`#subordinateObject_<name>` … `#end_subordinateObject_<name>`) other than its own instrument object, within its data
+// block; an instrument with no enclosing object owns its data block. Inside that, the objects holding another
+// instrument are another data set's and are skipped. An owner whose end marker is missing is refused rather than
+// guessed at.
+struct Scope {
+    std::size_t from = 0, to = 0;
+    std::vector<std::pair<std::size_t, std::size_t>> foreign;  // [begin, end] of another instrument's objects
+    bool skips(std::size_t line) const {
+        return std::any_of(foreign.begin(), foreign.end(),
+                           [&](const auto& object) { return line >= object.first && line <= object.second; });
+    }
+};
+
+Scope owner_scope(const Source& file, std::size_t start) {
     constexpr std::string_view begin = "#subordinateObject_", end = "#end_subordinateObject_";
-    std::size_t from = 0, to = file.lines.size();
+    Scope scope;
+    scope.to = file.lines.size();
     for (std::size_t i = 0; i < file.lines.size(); ++i) {
         if (file.lines[i].rfind("data_", 0) != 0) continue;
-        if (i <= start) from = i;
-        else if (to == file.lines.size()) to = i;
+        if (i <= start) scope.from = i;
+        else if (scope.to == file.lines.size()) scope.to = i;
     }
-    // The objects open at the instrument, innermost last; the instrument's own object is not its owner.
-    std::vector<std::pair<std::string, std::size_t>> open;
-    for (std::size_t i = from; i < start; ++i) {
+    struct Object {
+        std::string name;
+        std::size_t first, last;
+        bool closed;
+    };
+    std::vector<Object> objects, open;
+    std::vector<std::size_t> devices;  // the lines naming an instrument
+    for (std::size_t i = scope.from; i < scope.to; ++i) {
         const std::string& line = file.lines[i];
-        if (line.rfind(begin, 0) == 0) open.emplace_back(line.substr(begin.size()), i);
-        else if (line.rfind(end, 0) == 0 && !open.empty() && open.back().first == line.substr(end.size())) open.pop_back();
+        if (line.rfind(begin, 0) == 0) {
+            open.push_back({line.substr(begin.size()), i, i, false});
+        } else if (line.rfind(end, 0) == 0 && !open.empty() && open.back().name == line.substr(end.size())) {
+            open.back().last = i;
+            open.back().closed = true;
+            objects.push_back(open.back());
+            open.pop_back();
+        } else {
+            const auto fields = tokens(line);
+            if (!fields.empty() && fields[0] == "_diffrn_measurement_device") devices.push_back(i);
+        }
     }
-    while (!open.empty() && open.back().first.rfind("Diffraction Instrument", 0) == 0) open.pop_back();
-    if (open.empty()) return {from, to};
-    const auto& [name, opened] = open.back();
-    int depth = 0;
-    for (std::size_t i = opened; i < to; ++i) {
-        const std::string& line = file.lines[i];
-        if (line.rfind(begin, 0) == 0 && line.substr(begin.size()) == name) ++depth;
-        if (line.rfind(end, 0) == 0 && line.substr(end.size()) == name && --depth == 0) return {opened, i};
+    for (Object& object : open) {
+        object.last = scope.to - 1;
+        objects.push_back(object);
     }
-    return {opened, to};
+    const auto holds = [](const Object& object, std::size_t line) { return line > object.first && line < object.last + 1; };
+    const Object* owner = nullptr;
+    for (const Object& object : objects) {
+        if (!holds(object, start) || object.name.rfind("Diffraction Instrument", 0) == 0) continue;
+        if (owner == nullptr || object.first > owner->first) owner = &object;
+    }
+    if (owner != nullptr) {
+        if (!owner->closed)
+            file.fail("the data set '" + owner->name + "' holding this instrument has no #end_subordinateObject_" +
+                          owner->name,
+                      owner->first);
+        scope.from = owner->first;
+        scope.to = owner->last;
+    }
+    for (const Object& object : objects) {
+        if (holds(object, start) || object.last < scope.from || object.first > scope.to) continue;
+        if (std::any_of(devices.begin(), devices.end(), [&](std::size_t line) { return holds(object, line); }))
+            scope.foreign.emplace_back(object.first, object.last);
+    }
+    return scope;
 }
 
 Span data_span(const Source& file, std::size_t start) {
     Span out;
     std::optional<double> low, high;
     // Only the instrument's own data set: another's range or scan is not this instrument's grid.
-    const auto [scope_from, scope_to] = owner_lines(file, start);
+    const Scope scope = owner_scope(file, start);
+    const std::size_t scope_from = scope.from, scope_to = scope.to;
     // The data set's range precedes its instrument in a MAUD analysis; an instrument file of its own lists it after.
     const auto read_range = [&](std::size_t from, std::size_t to, bool nearest_last) {
         for (std::size_t i = from; i < to && i < file.lines.size(); ++i) {
+            if (scope.skips(i)) continue;
             const auto fields = tokens(file.lines[i]);
             if (fields.size() < 2) continue;
             const auto value = parse_number(fields[1]);
@@ -395,6 +437,7 @@ Span data_span(const Source& file, std::size_t start) {
         return token.front() == '_' || word == "loop_" || word.rfind("data_", 0) == 0 || word.rfind("save_", 0) == 0;
     };
     for (std::size_t i = start; i < scope_to; ++i) {
+        if (scope.skips(i)) continue;
         const auto head = tokens(file.lines[i]);
         if (head.empty() || lower(head[0]) != "loop_") continue;
         std::vector<std::string> tags(head.begin() + 1, head.end());

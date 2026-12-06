@@ -13,7 +13,7 @@
 #include <stdexcept>
 
 #include "crysta/dictionary_items.hpp"
-#include "crysta/model.hpp"
+#include "edi/categories.hpp"
 #include "edi/fullprof_irf.hpp"
 #include "edi/gsas_instrument.hpp"
 #include "edi/maud_instrument.hpp"
@@ -220,6 +220,74 @@ std::set<std::string> supplied_tags(BraggPdExperiment& experiment, const std::ve
     return out;
 }
 
+// The polynomial law's terms the crossover law holds at 0.
+bool polynomial_only(const std::string& tag) {
+    static const std::set<std::string> terms{"_instrument.calib_d_to_tof_quadratic", "_peak.rise_alpha_0",
+                                             "_peak.rise_alpha_1", "_peak.decay_beta_0", "_peak.decay_beta_1"};
+    return terms.contains(tag);
+}
+
+// A CIF states the whole resolution, as every other instrument file does (owner decision 2026-12-06): what its
+// profile, resolution kind and calibration law use, as the parameter table lists them (peak_category,
+// instrument_category). The crossover law uses its own terms in place of the polynomial quadratic and rates; the table
+// kind uses its table, with the columns its beam mode reads, in place of the peak width terms; a second wavelength
+// and its ratio come together. The 2θ offset is optional (a lock never covers it; absent, the experiment keeps its
+// own), and the epithermal reciprocal is never drawn. Returns the missing items, in .edi order.
+std::vector<std::string> missing_terms(BraggPdExperiment& source, const std::vector<std::string>& tags,
+                                       const std::set<std::string>& supplied) {
+    std::vector<std::string> missing;
+    const auto names = [&](const std::string& tag) { return std::find(tags.begin(), tags.end(), tag) != tags.end(); };
+    if (!names("_peak.type")) missing.push_back("_peak.type");
+    const bool table = std::string(source.peak.resolution_kind) == "table";
+    const bool tof = source.effective_beam_mode() == BeamModeEnum::TIME_OF_FLIGHT;
+    const bool crossover = tof && std::string(source.instrument.calib_d_to_tof_law) == "crossover";
+    std::vector<const Parameter*> used;
+    const Category peak = peak_category(source), instrument = instrument_category(source);
+    if (!table) {
+        for (const auto* fields : {&peak.fields, &peak.asymmetry}) {
+            for (const CategoryField& field : *fields) {
+                if (field.used_by_profile) used.push_back(field.parameter);
+            }
+        }
+    }
+    for (const CategoryField& field : instrument.fields) {
+        if (field.used_by_profile) used.push_back(field.parameter);
+    }
+    if (crossover) {
+        for (const auto& slot : detail::peak_resolution_slots()) {
+            if (slot.family == detail::ResolutionFamily::Crossover && source.peak.*slot.field) {
+                used.push_back(&*(source.peak.*slot.field));
+            }
+        }
+        for (const auto& slot : detail::instrument_resolution_slots()) {
+            if (slot.family == detail::ResolutionFamily::Crossover && source.instrument.*slot.field) {
+                used.push_back(&*(source.instrument.*slot.field));
+            }
+        }
+    }
+    for (const Parameter* parameter : used) {
+        if (parameter == nullptr || parameter->spec == nullptr || !is_instrument_item(*parameter->spec)) continue;
+        const std::string tag = tag_of(*parameter);
+        if (zero_offset(tag) || tag == "_instrument.calib_d_to_tof_reciprocal" || supplied.contains(tag)) continue;
+        if (crossover && polynomial_only(tag)) continue;
+        if (std::find(missing.begin(), missing.end(), tag) == missing.end()) missing.push_back(tag);
+    }
+    if (table) {
+        if (!supplied.contains(kTableTag)) {
+            missing.push_back("_peak_table");
+        } else {
+            const std::vector<std::string> columns =
+                tof ? std::vector<std::string>{"d_spacing", "broad_gauss_variance", "broad_lorentz_fwhm", "rise_alpha",
+                                               "decay_beta"}
+                    : std::vector<std::string>{"two_theta", "broad_gauss_fwhm", "broad_lorentz_fwhm"};
+            for (const std::string& column : columns) {
+                if (!names("_peak_table." + column)) missing.push_back("_peak_table." + column);
+            }
+        }
+    }
+    return missing;
+}
+
 // A CIF with an instrument block: each data block describing an instrument a bank, read as an experiment of which
 // only the instrument part is taken, and only the items the block names.
 InstrumentFile read_cif(const std::string& path) {
@@ -243,93 +311,21 @@ InstrumentFile read_cif(const std::string& path) {
         if (std::any_of(tags.begin(), tags.end(), [](const std::string& tag) { return tag.starts_with("_peak_table."); })) {
             supplied.insert(kTableTag);
         }
+        const std::vector<std::string> missing = missing_terms(experiment, tags, supplied);
         InstrumentBank bank;
         bank.name = name;
         bank.experiment = std::move(experiment);
         bank.supplied = std::move(supplied);
-        bank.sparse = true;
+        if (!missing.empty()) {
+            std::string list;
+            for (const std::string& item : missing) list += (list.empty() ? "" : ", ") + item;
+            bank.refusal = where + " is an incomplete instrument: a CIF instrument block states the whole resolution, "
+                           "and this one is missing " + list;
+        }
         file.banks.push_back(std::move(bank));
     }
     if (file.banks.empty()) throw IoError(path + " holds no data block describing an instrument");
     return file;
-}
-
-// A sparse bank applied to `experiment` with profile `type` (and, with `law`, the bank's TOF law): every term it supplies
-// must have a slot there, and a crossover law it names must come with every crossover term. Checked before anything
-// changes, so a refused file leaves the experiment as it was.
-void check_sparse_bank(const ExperimentBase& experiment, const InstrumentBank& bank, const std::string& file,
-                       const std::string& type, bool law) {
-    auto& source = const_cast<BraggPdExperiment&>(bank.experiment);
-    PeakBase peak = experiment.peak;
-    InstrumentBase instrument = experiment.instrument;
-    conform_peak_slots(peak, type);
-    engage_tch_z(peak, type);
-    const bool crossover = law && source.instrument.calib_d_to_tof_law == "crossover";
-    std::set<std::string> held;
-    std::vector<std::string> crossover_tags;
-    for (const auto& slot : detail::peak_resolution_slots()) {
-        if (slot.family != detail::ResolutionFamily::Crossover || !(source.peak.*slot.field)) continue;
-        crossover_tags.push_back((source.peak.*slot.field)->spec->edi_names[0]);
-        if (crossover) peak.*slot.field = source.peak.*slot.field;
-    }
-    for (const auto& slot : detail::instrument_resolution_slots()) {
-        if (slot.family != detail::ResolutionFamily::Crossover || !(source.instrument.*slot.field)) continue;
-        crossover_tags.push_back((source.instrument.*slot.field)->spec->edi_names[0]);
-        if (crossover) instrument.*slot.field = source.instrument.*slot.field;
-    }
-    for (Parameter* parameter : peak.parameters()) {
-        if (parameter->spec != nullptr) held.insert(parameter->spec->edi_names[0]);
-    }
-    for (Parameter* parameter : instrument.parameters()) {
-        if (parameter->spec != nullptr) held.insert(parameter->spec->edi_names[0]);
-    }
-    // The CW instrument items a file may add to any experiment of its beam mode.
-    for (auto member : {&InstrumentBase::setup_wavelength, &InstrumentBase::setup_wavelength_2,
-                        &InstrumentBase::setup_wavelength_2_to_1_ratio, &InstrumentBase::setup_polarization_coefficient,
-                        &InstrumentBase::setup_monochromator_twotheta}) {
-        if (source.instrument.*member) held.insert((source.instrument.*member)->spec->edi_names[0]);
-    }
-    for (const std::string& tag : *bank.supplied) {
-        if (tag == kTableTag ||
-            std::find(std::begin(kSelectorTags), std::end(kSelectorTags), tag) != std::end(kSelectorTags)) {
-            continue;
-        }
-        if (!held.contains(tag)) {
-            throw std::invalid_argument(file + " supplies " + tag + ", which the '" + type +
-                                        "' profile does not hold; the file must name a profile that does");
-        }
-    }
-    // The kind, the table and the calibration law are one update, checked as the result will hold them: a table
-    // kind needs knots, a law kind none (a file naming the law retires the target's table), and the crossover law
-    // has no table form (crysta reads none of these combinations).
-    const bool kind_named = bank.supplied->contains("_peak.resolution_kind");
-    const std::string kind = kind_named ? source.peak.resolution_kind : experiment.peak.resolution_kind;
-    const bool table_named = bank.supplied->contains(kTableTag);
-    const std::size_t knots = table_named                    ? source.peak_table.size()
-                              : kind_named && kind != "table" ? 0
-                                                              : experiment.peak_table.size();
-    if (kind == "table" && knots == 0) {
-        throw std::invalid_argument(file + (kind_named ? " names" : " leaves") +
-                                    " the table resolution kind with no table rows; it must supply the table");
-    }
-    if (kind != "table" && knots > 0) {
-        throw std::invalid_argument(file + (table_named ? " supplies a resolution table" : " leaves the target's table") +
-                                    " beside the law resolution kind; it must name the table kind");
-    }
-    const std::string target_law = experiment.instrument.calib_d_to_tof_law;
-    const std::string tof_law = law ? std::string(source.instrument.calib_d_to_tof_law) : target_law;
-    if (experiment.effective_beam_mode() == BeamModeEnum::TIME_OF_FLIGHT && tof_law == "crossover" && kind == "table") {
-        throw std::invalid_argument(file + " would leave a resolution table under the crossover law, which has no table "
-                                    "form (" + (law ? "the file names the law" : "the experiment holds the law") + ", " +
-                                    (kind_named || table_named ? "the file the table" : "the experiment the table") + ")");
-    }
-    if (crossover) {
-        for (const std::string& tag : crossover_tags) {
-            if (!bank.supplied->contains(tag)) {
-                throw std::invalid_argument(file + " names the crossover law without " + tag);
-            }
-        }
-    }
 }
 
 }  // namespace
@@ -339,11 +335,10 @@ BraggPdExperiment instrument_bank_experiment(std::string text, const std::string
         try {
             return experiment_from_edi_text(text, where);
         } catch (const DomainValidationError& error) {
-            // A doublet ratio the block states without the second wavelength: the experiment it updates may hold one.
-            // The wavelength takes a placeholder, never applied; the merged values are checked when it is applied.
-            const bool doublet = std::any_of(error.diagnostics().begin(), error.diagnostics().end(), [](const auto& d) {
-                return d.code.ends_with("doublet-domain");
-            });
+            // A doublet ratio without its second wavelength: the wavelength takes a placeholder so the block reads, and
+            // the completeness check names it as missing.
+            const bool doublet = std::any_of(error.diagnostics().begin(), error.diagnostics().end(),
+                                             [](const auto& d) { return d.code.ends_with("doublet-domain"); });
             const auto tags = tags_of(text);
             if (attempt > 64 || !doublet ||
                 std::find(tags.begin(), tags.end(), "_instrument.setup_wavelength_2") != tags.end()) {
@@ -422,10 +417,8 @@ InstrumentFile read_instrument_file(const std::string& path) {
     return file;
 }
 
-namespace {
-
-// Returns whether the bank was sparse (an update, not a whole instrument).
-bool compose_instrument_file(ExperimentBase& experiment, const InstrumentFile& file, const std::string& bank) {
+// Every file states the whole resolution and replaces it; a CIF block that does not is refused when it is read.
+void apply_instrument_file(ExperimentBase& experiment, const InstrumentFile& file, const std::string& bank) {
     const InstrumentBank* chosen = nullptr;
     if (bank.empty()) {
         if (file.banks.size() != 1) {
@@ -454,12 +447,7 @@ bool compose_instrument_file(ExperimentBase& experiment, const InstrumentFile& f
         source.experiment_type.effective_radiation_probe() != experiment.experiment_type.effective_radiation_probe()) {
         throw std::invalid_argument(file.name + " is an instrument for another radiation probe");
     }
-    // A sparse bank (a CIF) changes a selector only when it names it; another program's file states them all.
-    const bool sparse = chosen->sparse && chosen->supplied;
-    const auto names = [&](const char* tag) { return !sparse || chosen->supplied->contains(tag); };
-    const std::string type = names("_peak.type") ? effective_peak_type(source) : effective_peak_type(experiment);
-    const bool law = names("_instrument.calib_d_to_tof_law");
-    if (sparse) check_sparse_bank(experiment, *chosen, file.name, type, law);
+    const std::string type = effective_peak_type(source);
     // The engine never draws the epithermal reciprocal TOF term: the polynomial law takes the offset, linear and
     // quadratic terms and the crossover its own thermal reciprocal, so a file stating one would be read and not drawn.
     const OptionalParameter& reciprocal = source.instrument.calib_d_to_tof_reciprocal;
@@ -468,60 +456,25 @@ bool compose_instrument_file(ExperimentBase& experiment, const InstrumentFile& f
         throw std::invalid_argument(file.name + " states a reciprocal d-to-TOF term (" + number(reciprocal->value.get()) +
                                     "), which edi does not draw (the crossover law has its own thermal reciprocal term)");
     }
-    // The record names one source (ADR-0129 I6). A whole file replaces it, corrections included (a caller with
-    // corrections of its own, the pcr, sets them again). A sparse bank becomes the source of exactly what it supplies,
-    // so it is refused where the previous source would stay behind under its name: a locked row it does not supply,
-    // or, under the same law, a correction to a term it does not supply (a correction belongs to the file whose term
-    // it corrects).
-    const auto supplies = [&](const std::string& tag) { return !sparse || chosen->supplied->contains(tag); };
-    const std::string previous = experiment.instrument_file_name.empty() ? std::string("the experiment's own lock")
-                                                                          : experiment.instrument_file_name;
-    if (sparse && experiment.instrument_file_locked == "yes") {
-        for (const auto& row : experiment.instrument_file_items) {
-            if (!supplies(row->tag.value())) {
-                throw std::invalid_argument(file.name + " does not supply " + row->tag.value() + ", which " +
-                                            previous + " locks; unlock the instrument first, or load a file that "
-                                            "states the whole instrument");
-            }
-        }
-    }
-    // A change of calibration law clears the corrections, which belong to the other law.
-    const bool law_changes = law && std::string(source.instrument.calib_d_to_tof_law) !=
-                                        std::string(experiment.instrument.calib_d_to_tof_law);
-    for (OptionalParameter* correction : instrument_corrections(experiment)) {
-        if (!*correction || !sparse || law_changes) continue;
-        std::string term = (*correction)->spec != nullptr ? (*correction)->spec->edi_names[0] : std::string();
-        // "_peak_correction.broad_gauss_w" corrects "_peak.broad_gauss_w".
-        if (const auto at = term.find("_correction."); at != std::string::npos) term.erase(at, 11);
-        const std::optional<double> su = (*correction)->uncertainty.get();
-        const bool says = (*correction)->value.get() != 0. || (*correction)->free.get() || (su && *su != 0.);
-        if (says && !supplies(term)) {
-            throw std::invalid_argument(file.name + " does not supply " + term + ", which keeps a correction to " +
-                                        previous + "'s value; load a file that states it");
-        }
-    }
+    // The file replaces the resolution and its record (ADR-0129 I6), corrections included (a caller with corrections of
+    // its own, the pcr, sets them again).
     for (OptionalParameter* correction : instrument_corrections(experiment)) correction->reset();
     // The profile and laws, then the instrument items over the slots that profile carries.
     experiment.peak.type = type;
     conform_peak_slots(experiment.peak, type);
-    if (names("_peak.gauss_law")) experiment.peak.gauss_law = source.peak.gauss_law;
-    if (names("_peak.lorentz_law")) experiment.peak.lorentz_law = source.peak.lorentz_law;
-    if (names("_peak.resolution_kind")) experiment.peak.resolution_kind = source.peak.resolution_kind;
-    if (law) experiment.instrument.calib_d_to_tof_law = source.instrument.calib_d_to_tof_law;
-    // A whole-profile file sets Z and the crossover blocks as it has them (absent included); a sparse bank sets only the
-    // values it supplies, below, and the crossover block with the law it names.
+    experiment.peak.gauss_law = source.peak.gauss_law;
+    experiment.peak.lorentz_law = source.peak.lorentz_law;
+    experiment.peak.resolution_kind = source.peak.resolution_kind;
+    experiment.instrument.calib_d_to_tof_law = source.instrument.calib_d_to_tof_law;
+    // Z and the crossover blocks as the file has them, absent included.
     for (const auto& slot : detail::peak_resolution_slots()) {
-        const bool crossover = slot.family == detail::ResolutionFamily::Crossover;
-        if ((!sparse && (crossover || slot.family == detail::ResolutionFamily::LorentzZ)) || (sparse && crossover && law)) {
+        if (slot.family == detail::ResolutionFamily::Crossover || slot.family == detail::ResolutionFamily::LorentzZ) {
             experiment.peak.*slot.field = source.peak.*slot.field;
         }
     }
     for (const auto& slot : detail::instrument_resolution_slots()) {
-        if (slot.family == detail::ResolutionFamily::Crossover && (!sparse || law)) {
-            experiment.instrument.*slot.field = source.instrument.*slot.field;
-        }
+        if (slot.family == detail::ResolutionFamily::Crossover) experiment.instrument.*slot.field = source.instrument.*slot.field;
     }
-    if (sparse) engage_tch_z(experiment.peak, type);
     // A slot the file supplies exists on the experiment before its value is copied (a profile selected by an importer
     // may not carry it yet).
     const auto offered = [&](const OptionalParameter& field) {
@@ -541,6 +494,8 @@ bool compose_instrument_file(ExperimentBase& experiment, const InstrumentFile& f
                         &InstrumentBase::setup_monochromator_twotheta}) {
         create(experiment.instrument.*member, source.instrument.*member);
     }
+    const bool crossover = source.effective_beam_mode() == BeamModeEnum::TIME_OF_FLIGHT &&
+                           std::string(source.instrument.calib_d_to_tof_law) == "crossover";
     std::map<std::string, const Parameter*> supplied;
     for (const Parameter* parameter : instrument_parameters(source)) {
         if (!chosen->supplied || chosen->supplied->contains(tag_of(*parameter))) {
@@ -550,7 +505,18 @@ bool compose_instrument_file(ExperimentBase& experiment, const InstrumentFile& f
     std::vector<std::shared_ptr<InstrumentFileItem>> items;
     for (Parameter* parameter : instrument_parameters(experiment)) {
         const auto found = supplied.find(tag_of(*parameter));
-        if (found == supplied.end()) continue;
+        if (found == supplied.end()) {
+            // A term the file does not state is one its resolution does not use: it leaves the fit, and under the
+            // crossover law the polynomial quadratic and rates are 0, as crysta requires.
+            const std::string tag = tag_of(*parameter);
+            if (zero_offset(tag)) continue;
+            parameter->free = false;
+            if (crossover && polynomial_only(tag)) {
+                parameter->value = 0.0;
+                parameter->uncertainty = std::nullopt;
+            }
+            continue;
+        }
         parameter->value = found->second->value.get();
         // A zero offset the file states is taken and stays free: never locked, never listed (I7).
         if (zero_offset(found->first)) continue;
@@ -572,80 +538,13 @@ bool compose_instrument_file(ExperimentBase& experiment, const InstrumentFile& f
         }
         table.push_back(std::move(copy));
     }
-    // A sparse bank keeps the target's table unless it supplies one, or names the law kind, which has none.
-    if (!sparse || chosen->supplied->contains(kTableTag)) {
-        experiment.peak_table.assign(std::move(table));
-    } else if (chosen->supplied->contains("_peak.resolution_kind") && experiment.peak.resolution_kind != "table") {
-        experiment.peak_table.assign({});
-    }
+    experiment.peak_table.assign(std::move(table));
     experiment.instrument_file_name = file.name;
     experiment.instrument_file_format = file.format;
     experiment.instrument_file_bank = file.banks.size() > 1 ? chosen->name : std::string();
     experiment.instrument_file_note = chosen->note;
     experiment.instrument_file_locked = "yes";
     experiment.instrument_file_items.assign(std::move(items));
-    return sparse;
-}
-
-// The instrument and peak values a save and reopen of the experiment would not bring back, as "tag value": what
-// the experiment's own rules do not hold (a term the calibration law holds at 0 and fixed, a doublet ratio without its
-// second wavelength, ...). A save the reader refuses throws.
-std::map<std::string, std::string> unsaved_values(const ExperimentBase& experiment, const std::string& file) {
-    BraggPdExperiment held(experiment);
-    held.linked_structures.assign({});  // the links name the project's structures, which this check leaves out
-    Project project = empty_project("instrument_check", "");
-    const std::string name = held.name;
-    add_loaded_experiment(project, held);
-    const std::string text = block_edi_text(project, BlockKind::EXPERIMENT, name);
-    crysta::experiment_from_edi_text(text);  // crysta's reader holds rules of its own (the crossover law's zeros)
-    BraggPdExperiment back = experiment_from_edi_text(text, file, [](const std::string&) {});
-    std::vector<Parameter*> mine = held.peak.parameters(), theirs = back.peak.parameters();
-    for (Parameter* parameter : held.instrument.parameters()) mine.push_back(parameter);
-    for (Parameter* parameter : back.instrument.parameters()) theirs.push_back(parameter);
-    std::map<std::string, std::string> out;
-    std::map<std::string, const Parameter*> reopened;
-    for (const Parameter* parameter : theirs) reopened.emplace(tag_of(*parameter), parameter);
-    for (const Parameter* parameter : mine) {
-        const auto found = reopened.find(tag_of(*parameter));
-        const double value = parameter->value;
-        // Within the writer's rounding: a save keeps about six significant digits.
-        const bool same = found != reopened.end() && found->second->free == parameter->free &&
-                          std::abs(found->second->value - value) <= 1e-5 * std::abs(value) + 1e-12;
-        if (!same) out.emplace(tag_of(*parameter), number(value) + (parameter->free ? " (free)" : ""));
-    }
-    return out;
-}
-
-// An update (a sparse bank) is admitted on what it leaves, the merged values, not on what the file supplied: the
-// result must save and reopen as it stands, apart from what the experiment already could not (that is not this file's
-// doing). A whole file replaces the instrument state and merges nothing.
-void check_composed(const ExperimentBase& before, const ExperimentBase& composed, const std::string& file) {
-    std::map<std::string, std::string> lost;
-    try {
-        lost = unsaved_values(composed, file);
-    } catch (const std::exception& refusal) {
-        throw std::invalid_argument(file + " would leave an instrument that does not read back: " + refusal.what());
-    }
-    std::map<std::string, std::string> already;
-    try {
-        already = unsaved_values(before, file);
-    } catch (const std::exception&) {
-        // The experiment before the update did not save either; every value the update leaves is checked.
-    }
-    for (const auto& [tag, value] : lost) {
-        if (const auto held = already.find(tag); held != already.end() && held->second == value) continue;
-        throw std::invalid_argument(file + " would leave " + tag + " at " + value + ", which the instrument's rules "
-                                    "do not hold (a save would not keep it); load a file that states it, or set it first");
-    }
-}
-
-}  // namespace
-
-// The update is composed on a copy and admitted only if that copy reads back, so a refusal changes nothing.
-void apply_instrument_file(ExperimentBase& experiment, const InstrumentFile& file, const std::string& bank) {
-    BraggPdExperiment composed(experiment);
-    if (compose_instrument_file(composed, file, bank)) check_composed(experiment, composed, file.name);
-    compose_instrument_file(experiment, file, bank);
 }
 
 void write_instrument_file(const ExperimentBase& experiment, const std::string& path, const std::string& format) {
