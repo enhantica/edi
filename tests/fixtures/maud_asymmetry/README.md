@@ -27,9 +27,19 @@ using edi's actual imported values and ordinary pattern calculation.
 | --- | ---: | ---: | ---: | ---: |
 | Shared | 65.07% | 15.66% | 19% | 28.96% |
 | cpd1h | 70.03% | 22.41% | 27% | 40.60% |
-| y2o3 | 41.37% | 5.74% | 8.5% | 12.16% |
+| y2o3 | 33.75% | 3.34% | 6.0% | 10.41% |
 | film1 | 121.97% | 57.93% | 65% | 86.44% |
 | default | 170.71% | 54.69% | 62% | 98.79% |
+
+For y2o3, U13 of the E04-T77 packet specifies a 0.02° default for an
+instrument without a measurement array. The original MAUD y2o3 pattern
+also uses 0.02°. The six low-angle and three high-angle validation
+centres stay fixed. The y2o3 row uses the independent FCJ quadrature
+with one aperture pair fitted to the below-90° members of the ten U13
+midpoint lines over the declared 15–150° range. The 6.0% limit allows
+2.66 percentage points above its 3.34% validation RMS, comparable to
+the previous 2.76-point margin on the 0.004° reference. The other
+examples retain their previous 0.004° witnesses.
 
 Above 90° FCJ reverses the side of its tail, while MAUD keeps the low-angle
 tail for every positive truncation example. The replay reports that

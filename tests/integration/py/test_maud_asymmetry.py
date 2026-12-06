@@ -20,7 +20,7 @@ FIXTURES = Path(__file__).resolve().parents[2] / 'fixtures' / 'maud_asymmetry'
 LOW_ANGLE_RMS_LIMIT = {
     'shared': 0.19,
     'cpd1h': 0.27,
-    'y2o3': 0.085,
+    'y2o3': 0.06,
     'film1': 0.65,
     'default': 0.62,
     'gtial1': 0.001,
@@ -118,7 +118,9 @@ def test_maud_import_reproduces_the_low_angle_profile(example):
     instrument = reference.read_fixture(source)
     project, bank = _import(source)
     low, high, symmetric_error = [], [], []
-    for centre, axis, symmetric, target in reference.isolated_peaks(instrument):
+    # The original y2o3 scan and the U13 default both use 0.02 degrees.
+    step = 0.02 if example == 'y2o3' else 0.004
+    for centre, axis, symmetric, target in reference.isolated_peaks(instrument, step=step):
         profile = _isolated_line(project, bank, centre, axis, instrument.wavelength)
         errors = low if centre < 90 else high
         usable = np.isfinite(profile).all() and profile.max() > 0

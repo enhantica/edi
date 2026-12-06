@@ -109,7 +109,7 @@ def maud_asymmetry(axis, symmetric, instrument):
     return numerator / normalizer
 
 
-def isolated_peaks(instrument):
+def isolated_peaks(instrument, *, step=0.004):
     low, high = instrument.limits
     if low == 20 and high == 170:
         # film1 crosses MAUD's sub-grid width floor between 80.74 and 139.66 degrees.
@@ -119,7 +119,8 @@ def isolated_peaks(instrument):
     for centre in centres:
         width, mixing = width_and_mixing(centre, instrument)
         half_window = min(max(1.0, 12 * width), 176 - centre)
-        offsets = 0.004 * np.arange(-int(half_window / 0.004), int(half_window / 0.004) + 1)
+        radius = int(half_window / step)
+        offsets = step * np.arange(-radius, radius + 1)
         symmetric = pseudo_voigt(offsets, width, mixing)
         axis = centre + offsets
         yield centre, axis, symmetric, maud_asymmetry(axis, symmetric, instrument)

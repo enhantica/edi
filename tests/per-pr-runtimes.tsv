@@ -10,9 +10,9 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-06T05:32:21Z
+# measured_utc = 2026-12-06T08:19:02Z
 #
-# Recorded from: E04-T77 seq13 no-sibling FullProf and scoped native magnetic replays
+# Recorded from: E04-T77 seq14 exact no-sibling MAUD y2o3 replay
 # Collected tests: 276133; with a reported duration: 94826
 # Module-scoped fixture costs recorded: 243
 #
@@ -190205,7 +190205,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_maud_asymmetry.py::test_
 0.170	tests/integration/py/test_maud_asymmetry.py::test_maud_import_reproduces_the_low_angle_profile[gtial1]
 0.050	tests/integration/py/test_maud_asymmetry.py::test_maud_import_reproduces_the_low_angle_profile[lcls]
 0.390	tests/integration/py/test_maud_asymmetry.py::test_maud_import_reproduces_the_low_angle_profile[shared]
-0.240	tests/integration/py/test_maud_asymmetry.py::test_maud_import_reproduces_the_low_angle_profile[y2o3]
+0.200	tests/integration/py/test_maud_asymmetry.py::test_maud_import_reproduces_the_low_angle_profile[y2o3]
 0.240	tests/integration/py/test_maud_asymmetry.py::test_maud_note_reports_residual_of_stored_apertures
 0.000	tests/integration/py/test_maud_asymmetry.py::test_maud_reference_follows_the_discrete_neighbour_boundary
 0.370	tests/integration/py/test_measured_calibration.py::test_archive_keeps_a_confirmed_calibration_at_its_start[pd-neut-cwl_cosio-d20_2k-d20.edi-setup_wavelength-1.0]
