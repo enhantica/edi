@@ -393,11 +393,23 @@ std::string publish_file(const std::string& digest, const std::string& name, con
     return publish_staged(digest, name, sha256, staged);
 }
 
-std::optional<std::string> adopt_legacy(const std::string& sha256, const std::string& name) {
+std::optional<std::string> adopt_legacy(const std::string& sha256, const std::string& given) {
     const std::string root = cache_root();
     if (root.empty() || !is_digest(sha256)) return std::nullopt;
-    const fs::path legacy = fs::path(root) / "collection" / (lower(sha256) + "-" + safe_relative_path(name).string());
+    const std::string prefix = lower(sha256) + "-";
     std::error_code ec;
+    std::string name = given;
+    if (name.empty()) {
+        // A link without its file's name: the one old file under this digest gives it.
+        for (fs::directory_iterator it(fs::path(root) / "collection", ec), end; !ec && it != end; it.increment(ec)) {
+            const std::string file = it->path().filename().string();
+            if (!file.starts_with(prefix)) continue;
+            if (!name.empty()) return std::nullopt;
+            name = file.substr(prefix.size());
+        }
+        if (name.empty() || !admitted_name(name)) return std::nullopt;
+    }
+    const fs::path legacy = fs::path(root) / "collection" / (prefix + safe_relative_path(name).string());
     if (!fs::is_regular_file(fs::symlink_status(legacy, ec))) return std::nullopt;
     std::string found;
     try {
@@ -462,6 +474,12 @@ void clear_cache(const std::vector<std::string>& keep) {
         fs::remove_all(it->path(), remove_ec);
     }
     fs::remove_all(fs::path(root) / "collection", ec);
+}
+
+bool cache_has_entry(const std::string& digest) {
+    if (!is_digest(digest) || cache_root().empty()) return false;
+    std::error_code ec;
+    return fs::is_directory(fs::symlink_status(entry_path(digest), ec));
 }
 
 std::optional<std::string> cached_files(const DataLink& link) {
@@ -549,7 +567,7 @@ std::string prepare_files(const DataLink& link, std::vector<ListedFile> members,
         if (file_list_digest(members) == lower(link.digest)) break;
         if (pass == 0 && trusted) continue;
         fs::remove_all(folder, ec);
-        throw std::invalid_argument("the source's files have changed since the project linked them");
+        throw std::invalid_argument("the source's files no longer match the file-list checksum the project saved");
     }
     touch(folder);
     return fs::absolute(folder).string();

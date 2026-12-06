@@ -165,7 +165,8 @@ std::string publish_staged(const std::string& digest, const std::string& name, c
 std::string staging_file(const std::string& digest, const std::string& name);
 
 /// The old app cache's file for a collection link, `<root>/collection/<sha256>-<name>`: moved into the entry when it
-/// still matches, deleted when it does not. Answers the entry's path, or nothing.
+/// still matches, deleted when it does not. An empty name takes the one such file's. Answers the entry's path, or
+/// nothing.
 std::optional<std::string> adopt_legacy(const std::string& sha256, const std::string& name);
 
 /// The cache's size in bytes, every entry counted.
@@ -192,6 +193,10 @@ using MemberFetch = std::function<MemberReply(const ListedFile& member)>;
 /// The cache entry of a linked source of several files when it holds exactly the link's files and nothing else, their
 /// file list hashing to `link.digest`: its absolute path, read with no network. Empty otherwise; nothing is removed.
 std::optional<std::string> cached_files(const DataLink& link);
+
+/// Whether the cache holds an entry folder for `digest`, whatever it contains: a cached read that then fails found a
+/// damaged copy, which a refusal names.
+bool cache_has_entry(const std::string& digest);
 
 /// Make the cache entry of a linked source of several files hold exactly its members, each checked, and answer the
 /// entry's absolute path. `members` are the source's files as its index or listing names them; a member without a

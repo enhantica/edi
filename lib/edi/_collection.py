@@ -73,6 +73,13 @@ def _reached(call: object, *args: object, **kwargs: object) -> object:
         raise ConnectionError(str(problem)) from None
 
 
+class LinkedDataUnavailableError(ConnectionError, RuntimeError):
+    """Linked data a fit needs is neither in the data cache nor reachable.
+
+    A ConnectionError like every collection read, and a RuntimeError like the fit's other refusals.
+    """
+
+
 def _fill_linked(project: object) -> None:
     """Read a project's linked collection data before a fit (edi ADR-0130).
 
@@ -83,7 +90,10 @@ def _fill_linked(project: object) -> None:
         return  # only a loaded core project carries links
     given = _os.environ.get('EDI_COLLECTION')
     sources = [given] if given else list(DEFAULT_SOURCES)
-    _reached(_fill_linked_data, project, sources, _transport)
+    try:
+        _fill_linked_data(project, sources, _transport)
+    except RuntimeError as problem:
+        raise LinkedDataUnavailableError(str(problem)) from None
 
 
 class Collection:
