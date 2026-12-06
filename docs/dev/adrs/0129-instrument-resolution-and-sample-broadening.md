@@ -19,7 +19,7 @@ An experiment's peak widths come from two causes: the instrument, measured once 
 for each sample. FullProf, GSAS-II and MAUD keep them apart (an IRF or a parameter file beside the sample's terms);
 edi kept one set of widths. Its FullProf import added an IRF's terms into the pcr's and kept only the sums
 (ADR-0096), its GSAS-II import added the size and microstrain into the widths (ADR-0097), and ADR-0098 rejected
-keeping the split. The owner reversed that on 2026-12-04. crysta ADR-0143 composes the two parts in one place
+keeping the split. That was reversed on 2026-12-04: crysta now composes the two parts in one place
 (Gaussian squares add, Lorentzian widths add), gives each dictionary row a `role`, and adds width laws,
 resolution tables, the instrument file record, corrections and the TOF crossover law.
 
@@ -59,12 +59,21 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    `.edi` files: other programs' files and a CIF with an instrument block, of which it takes only the instrument part
    (its beam mode and probe must match; the peak type, laws, `role: instrument` items, table and calibration law),
    recorded and locked as in item 3. Every instrument file states the whole resolution and replaces it, corrections
-   included; a CIF is no exception (owner decision 2026-12-06, replacing the partial update of the earlier
-   amendments). A CIF block must name `_peak.type` and state every instrument term its resolution kind and calibration
-   law use (under the table kind, the table and every `_instrument` term); the 2θ offset is optional and, absent,
-   stays the experiment's own. A term the block does not state is one its resolution does not use: it leaves the
-   fit, and under the crossover law the polynomial quadratic and rates are 0. A block lacking any is refused with one
-   message naming every missing item, and nothing changes. "Export instrument as…" writes FullProf `.irf`
+   included, a CIF too. Each instrument field has one of three roles:
+   - **Offset**: the 2θ or d→TOF zero and the CW line shifts (sample displacement and transparency), where the sample
+     sits in the beam. One the file states is taken and left free, never locked; one it does not stays as it was.
+   - **Setup**: the X-ray polarization and monochromator angle. One the file states is taken and locked; one it does
+     not stays as it was, since a FullProf `.irf` has no place for them and its `.pcr` does.
+   - **Resolution**: everything else. A stated term is taken and locked. One the file does not state is one its
+     resolution does not use: it leaves the fit, the epithermal reciprocal (never drawn) and, under the crossover
+     law, the polynomial quadratic and rates become 0, and a file stating one wavelength sets the second's ratio to 0.
+   A file states a value only when it gives one: `?` and `.` state nothing. A CIF block must name `_peak.type` and
+   state every resolution term its kind and calibration law use; under the table kind that means one `_peak_table`
+   loop holding the axis and every width column its beam mode reads, and a second wavelength comes with its ratio.
+   A block lacking any is refused with one message naming every missing item, and nothing changes. Every bank, of any
+   format, must then read as crysta's loader reads a resolution: the table kind exactly when there are knots, no
+   table under the crossover law, knots finite and ascending with a Gaussian width of at least 0, and under the
+   crossover law the polynomial quadratic and rates 0 and fixed. "Export instrument as…" writes FullProf `.irf`
    and GSAS-II `.instprm`.
 8. **FullProf.** A pcr beside an `.irf` imports as the file, locked, plus the pcr's own terms: U and X are the
    strains, Y with LorSiz the Lorentzian size, GauSiz the Gaussian size, V and W the correction; the export writes
@@ -90,8 +99,9 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    over the truncation and twenty widths either side, sampled at the data's own step, since MAUD's discrete tail
    depends on it (10–150° by 0.02° without a pattern). The range, step and direction are the instrument's own
    data set's: the innermost MAUD object enclosing the instrument other than its instrument object, within its data block (an instrument with no
-   enclosing object owns its block), skipping every object that holds another instrument. An owner without its end
-   marker is refused. In a file of several instruments, one whose data set or conversion fails is refused only when
+   enclosing object owns its block), skipping every object that holds another instrument; a measured loop ends at
+   the next object marker. An owner without its end marker is refused, and so is a range or scan in a data set two
+   instruments share outside data-set objects of their own, since nothing says whose it is. In a file of several instruments, one whose data set or conversion fails is refused only when
    chosen: its processing range and
    its first measured loop's `_pd_meas_position` column, wherever it sits in the loop; positions that are not numbers, a loop whose values do
    not fill its rows, or steps that differ by more than 1 % or change direction are refused. S/L and D/L (each in [0, 0.5]) minimise the summed squared

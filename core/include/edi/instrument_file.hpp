@@ -84,7 +84,7 @@ std::vector<InstrumentTerm> instrument_terms(ExperimentBase& experiment);
 // Reads one bank's `.edi` text as an experiment. An instrument file may carry only part of the instrument, so a tag
 // the experiment reader requires and the text lacks takes a placeholder; the caller applies only the tags the file
 // supplied.
-BraggPdExperiment instrument_bank_experiment(std::string text, const std::string& where);
+BraggPdExperiment instrument_bank_experiment(std::string text, const std::string& where, bool check = true);
 
 // Whether a parameter's dictionary item belongs to the instrument resolution (crysta's `role`, ADR-0143).
 bool is_instrument_item(const ParameterSpec& spec);
