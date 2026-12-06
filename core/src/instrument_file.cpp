@@ -338,6 +338,21 @@ BraggPdExperiment instrument_bank_experiment(std::string text, const std::string
     for (int attempt = 0;; ++attempt) {
         try {
             return experiment_from_edi_text(text, where);
+        } catch (const DomainValidationError& error) {
+            // A doublet ratio the block states without the second wavelength: the experiment it updates may hold one.
+            // The wavelength takes a placeholder, never applied; the merged values are checked when it is applied.
+            const bool doublet = std::any_of(error.diagnostics().begin(), error.diagnostics().end(), [](const auto& d) {
+                return d.code.ends_with("doublet-domain");
+            });
+            const auto tags = tags_of(text);
+            if (attempt > 64 || !doublet ||
+                std::find(tags.begin(), tags.end(), "_instrument.setup_wavelength_2") != tags.end()) {
+                throw;
+            }
+            const auto block = text.rfind("data_", 0) == 0 ? 0 : text.find("\ndata_");
+            const auto line_end = block == std::string::npos ? std::string::npos : text.find('\n', block + 1);
+            if (line_end == std::string::npos) throw;
+            text.insert(line_end + 1, "_instrument.setup_wavelength_2 1.\n");
         } catch (const SchemaValidationError& error) {
             if (attempt > 64 || error.diagnostics().empty()) throw;
             // After the first data block's header line, so the items belong to the bank.
@@ -593,8 +608,9 @@ std::map<std::string, std::string> unsaved_values(const ExperimentBase& experime
     for (const Parameter* parameter : mine) {
         const auto found = reopened.find(tag_of(*parameter));
         const double value = parameter->value;
+        // Within the writer's rounding: a save keeps about six significant digits.
         const bool same = found != reopened.end() && found->second->free == parameter->free &&
-                          std::abs(found->second->value - value) <= 1e-12 * std::max(1., std::abs(value));
+                          std::abs(found->second->value - value) <= 1e-5 * std::abs(value) + 1e-12;
         if (!same) out.emplace(tag_of(*parameter), number(value) + (parameter->free ? " (free)" : ""));
     }
     return out;
