@@ -485,6 +485,7 @@ Span data_span(const Source& file, std::size_t start) {
     // there), else the first after it (an instrument file of its own lists it after).
     {
         std::optional<double> low_after, high_after;
+        int seen_min = 0, seen_max = 0;
         // The data set's tokens in order, so a bound's value may sit on the next line, as an item's may.
         std::vector<std::pair<const CifToken*, std::size_t>> stream;
         for (std::size_t i = scope_from; i < scope_to && i < file.lines.size(); ++i) {
@@ -495,6 +496,10 @@ Span data_span(const Source& file, std::size_t start) {
             const bool min = is_word(*stream[f].first, "_pd_proc_2theta_range_min");
             if (!min && !is_word(*stream[f].first, "_pd_proc_2theta_range_max")) continue;
             const std::size_t i = stream[f].second;
+            // The data set declares each bound once: of two, neither is its range.
+            if (++(min ? seen_min : seen_max) > 1) {
+                file.fail(stream[f].first->text + " is declared twice in the data set", i);
+            }
             const CifToken* given = f + 1 < stream.size() ? stream[f + 1].first : nullptr;
             if (given == nullptr || (!given->quoted && given->text.starts_with('_'))) {
                 file.fail(stream[f].first->text + " has no value", i);
