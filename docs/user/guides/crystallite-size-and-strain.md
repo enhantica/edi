@@ -59,14 +59,15 @@ sets it from the shape itself.
 ## In the app
 
 On the Experiment page the **Peak profile** group has the profile function, then **Instrument**, then
-**Microstructure**: a table with one row per linked phase, its structure's colour, and its **Size model** and **Strain
-model** selectors, with the shape or the platelet or needle beside a model that has one. The selected row (the first at
+**Microstructure**: a table with one row per linked phase, its structure's colour, and its **Size model**, **Form** and
+**Strain model**. Form is the shape of a Crystallite shape or the platelet or needle of a Uniaxial; an imported law shows
+there read-only, and a model with no form shows "—". The selected row (the first at
 the start) is the phase whose numbers show below the table, six to a row: its size fields, then its strain fields from a
 new line.
 
 Choosing another model leaves the pattern as it was. A new Ellipsoid or Crystallite shape takes over the phase's
-Isotropic size as a sphere with the same widths, and the Isotropic terms go to 0; with no size it starts so large that
-it adds no width. A new Uniaxial keeps the Isotropic terms and starts its own term at 0. The new parameters start fixed.
+Isotropic size as a sphere with the same widths, and the Isotropic terms go to 0. With no size, an Ellipsoid starts
+with all its terms at 0 and a Crystallite shape with lengths shown as ∞, both no size broadening. A new Uniaxial keeps the Isotropic terms and starts its own term at 0. The new parameters start fixed.
 Choosing another model while an Isotropic term is non-zero or free, where the new model cannot take it over, is refused
 until it is 0 and fixed, so no term is dropped unseen. When a model cannot be calculated, the plot says why.
 

@@ -1014,15 +1014,14 @@ void MicrostructureTableModel::sync() {
         }
         for (const QString& name : line.choices.keys()) {
             if (!name.endsWith(QLatin1String("_options")) && !name.endsWith(QLatin1String("_readonly")) &&
+                !name.endsWith(QLatin1String("_item")) &&
                 !choice_columns.contains(name))
                 choice_columns.append(name);
         }
     }
-    // The models first, then what a model needs (owner, 2026-12-06), not the map's alphabetical order.
-    static const QStringList kOrder = {QStringLiteral("size_model"),       QStringLiteral("strain_model"),
-                                       QStringLiteral("shape"),            QStringLiteral("shape_axis"),
-                                       QStringLiteral("axial_form"),       QStringLiteral("ellipsoid_basis"),
-                                       QStringLiteral("uniaxial_basis")};
+    // Structure · Size model · Form · Strain model (owner, 2026-12-06), then an orthorhombic cylinder's axis.
+    static const QStringList kOrder = {QStringLiteral("size_model"), QStringLiteral("form"),
+                                       QStringLiteral("strain_model"), QStringLiteral("shape_axis")};
     std::stable_sort(choice_columns.begin(), choice_columns.end(), [](const QString& a, const QString& b) {
         const auto rank = [](const QString& name) {
             const qsizetype at = kOrder.indexOf(name);

@@ -11,10 +11,9 @@ import EasyApplication.Gui.Components as EaComponents
 import edi.app
 
 // The phases and their microstructure models as a table, like every other loop of edi (owner, 2026-12-06): one row per
-// phase with its structure's coloured icon as Linked structures has it, its model selectors, and the shape or the
-// model's form while a phase needs one, and the law an import set when it is not the native one, read-only (other
-// rows leave it empty). The row last clicked is the phase whose fields
-// show below the table, the first one at the start.
+// phase with its structure's coloured icon as Linked structures has it, then Size model · Form · Strain model. Form is
+// always there: a shape, a platelet or needle, or the law an import set (read-only), else edi's not-applicable "—". The
+// row last clicked is the phase whose fields show below the table, the first one at the start.
 DataTable {
     id: table
 
@@ -51,10 +50,13 @@ DataTable {
         }
         Repeater {
             model: table.choiceNames
+            // Form is no dictionary item, so its header reads its label by key.
             delegate: HeaderLabel {
                 required property string modelData
                 horizontalAlignment: Text.AlignLeft
-                uid: `${modelData === "shape" || modelData === "shape_axis" ? "microstructure_shape" : "microstructure"}.${modelData}`
+                uid: modelData === "form" ? "" : `${modelData === "shape_axis" ? "microstructure_shape" : "microstructure"}.${modelData}`
+                key: modelData === "form" ? "microstructure.form" : uid
+                toolTipText: modelData === "form" ? qsTr("A crystallite shape's shape, a uniaxial size's platelet or needle, or the law an import set") : ""
             }
         }
         Repeater {
@@ -103,15 +105,31 @@ DataTable {
                 id: choice
 
                 required property string modelData
-                readonly property OptionListModel options: table.choiceOptions[modelData] ?? null
+                // The item the cell sets: the column's, or for Form the one this row's model has.
+                readonly property string itemName: modelData === "form" ? (row.choices.form_item ?? "") : modelData
+                readonly property OptionListModel options: table.choiceOptions[itemName] ?? null
                 // The tokens this row may take, when the row lists them (a phase's shapes), else every option.
                 readonly property var allowed: row.choices[`${modelData}_options`] ?? null
                 readonly property string token: row.choices[modelData] ?? ""
-                readonly property string category: modelData === "shape" || modelData === "shape_axis" ? "microstructure_shape" : "microstructure"
+                readonly property string category: itemName === "shape" || itemName === "shape_axis" ? "microstructure_shape" : "microstructure"
 
                 // An option's words: the selector's own list, else the dictionary's label of the token.
                 function labelOf(value: string): string {
-                    return options ? options.labelOf(value) : Session.label(`${category}.${modelData}=${value}`);
+                    return options ? options.labelOf(value) : Session.label(`${category}.${itemName}=${value}`);
+                }
+
+                // A size model with no form: edi's not-applicable sign, as Linked structures' weight fraction.
+                EaElements.Label {
+                    objectName: `${table.prefix}.${choice.modelData}.none.${row.index}`
+                    visible: choice.modelData === "form" && choice.token === ""
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "—"
+                    color: EaStyle.Colors.themeForegroundMinor
+                    HoverHandler {
+                        id: noFormHover
+                    }
+                    ToolTip.visible: noFormHover.hovered
+                    ToolTip.text: qsTr("This size model has no form")
                 }
 
                 SearchableComboBox {
@@ -122,6 +140,7 @@ DataTable {
                     visible: choice.token !== ""
                     // An import's law shows what it is, never a choice (owner, 2026-12-06).
                     enabled: !(row.choices[`${choice.modelData}_readonly`] ?? false)
+                    indicator.visible: enabled
                     horizontalAlignment: Text.AlignLeft
                     anchors.verticalCenter: parent.verticalCenter
                     model: choice.allowed !== null ? choice.allowed.map(token => ({
@@ -133,7 +152,7 @@ DataTable {
                     currentIndex: choice.allowed !== null ? choice.allowed.indexOf(choice.token) : choice.options ? choice.options.indexOf(choice.token) : -1
                     displayText: choice.labelOf(choice.token)
                     onActivated: index => {
-                        const refusal = table.experiment.selectMicrostructure(row.structureId, choice.modelData, currentValue);
+                        const refusal = table.experiment.selectMicrostructure(row.structureId, choice.itemName, currentValue);
                         if (refusal !== "") {
                             currentIndex = Qt.binding(() => choice.allowed !== null ? choice.allowed.indexOf(choice.token) : choice.options ? choice.options.indexOf(choice.token) : -1);
                             Session.reportRefusal(refusal);

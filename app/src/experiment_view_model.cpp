@@ -149,9 +149,10 @@ QString shown_model(const std::string& model, const edi::Parameter& gauss, const
 // times d²; Stephens's sum in 10⁻¹² Å⁻⁴ (GSAS-II's microstrain).
 std::pair<QString, QString> coefficient_label(const std::string& model, const std::string& basis,
                                               const std::string& label) {
-    static const QHash<QString, QString> sizes{{QStringLiteral("D"), QObject::tr("Size")},
-                                              {QStringLiteral("D_perp"), QObject::tr("Size ⊥")},
-                                              {QStringLiteral("D_par"), QObject::tr("Size ∥")}};
+    // Symbols, as the instrument's and the other coefficients' (owner records, 2026-12-06).
+    static const QHash<QString, QString> sizes{{QStringLiteral("D"), QStringLiteral("D")},
+                                              {QStringLiteral("D_perp"), QStringLiteral("D⊥")},
+                                              {QStringLiteral("D_par"), QStringLiteral("D∥")}};
     const QString name = QString::fromStdString(label);
     if (model == "ellipsoid" && basis == "quadratic") return {name, QStringLiteral("10⁻³ Å⁻³")};
     if (model == "uniaxial" && basis != "gsas-ii") return {name, QStringLiteral("10⁻³ Å⁻¹")};
@@ -387,7 +388,20 @@ ExperimentViewModel::ExperimentViewModel(const SavedFile& saved, edi::Project& p
                         : QStringLiteral("none");
                 const edi::Structure* structure = structure_named(phase);
                 const edi::MicrostructureShape* shape = phase_shape(phase);
-                if (row != nullptr && row->size_model.value() == "shape" && shape != nullptr && structure != nullptr) {
+                // The Form column, always shown (owner, 2026-12-06): a Crystallite shape's shape, a native Uniaxial's
+                // platelet or needle, or the law an import set, read-only, when it is not the native one (how the model
+                // reproduces its source, never a choice); "—" for a size model with no form. `form_item` names the
+                // item the cell sets.
+                const auto form = [&line](const char* item, const std::string& token, const QStringList& options,
+                                          bool readonly) {
+                    line.choices["form"] = QString::fromStdString(token);
+                    line.choices["form_item"] = QString::fromLatin1(item);
+                    line.choices["form_options"] = options;
+                    line.choices["form_readonly"] = readonly;
+                };
+                line.choices["form"] = QString();
+                const std::string size_model = row != nullptr ? row->size_model.value() : std::string("none");
+                if (size_model == "shape" && shape != nullptr && structure != nullptr) {
                     // Only the shapes the phase's Laue class has, each asked of crysta.
                     QStringList shapes;
                     for (const std::string& token : option_tokens(crysta::microstructure::label("shape"))) {
@@ -397,31 +411,20 @@ ExperimentViewModel::ExperimentViewModel(const SavedFile& saved, edi::Project& p
                         } catch (const std::invalid_argument&) {  // NOLINT(bugprone-empty-catch) — not this class's shape
                         }
                     }
-                    line.choices["shape"] = QString::fromStdString(shape->shape.value());
-                    line.choices["shape_options"] = shapes;
+                    form("shape", shape->shape.value(), shapes, false);
                     if (shape->shape.value() == "cylinder" &&
                         edi::crystal_system_name(structure->space_group) == "orthorhombic") {
                         line.choices["shape_axis"] =
                             QString::fromStdString(shape->shape_axis.value().empty() ? "c" : shape->shape_axis.value());
                     }
-                }
-                // A native Uniaxial's platelet or needle beside it; the law an import set, read-only and only when it
-                // is not the native one (owner, 2026-12-06): it is how the model reproduces its source, never a choice.
-                if (row != nullptr && row->size_model.value() == "uniaxial") {
-                    if (row->uniaxial_basis.value() == "native") {
-                        line.choices["axial_form"] = QString::fromStdString(row->axial_form.value());
-                        line.choices["axial_form_options"] = to_qt(option_tokens("microstructure.axial_form"));
-                    } else {
-                        line.choices["uniaxial_basis"] = QString::fromStdString(row->uniaxial_basis.value());
-                        line.choices["uniaxial_basis_options"] = QStringList{line.choices["uniaxial_basis"].toString()};
-                        line.choices["uniaxial_basis_readonly"] = true;
-                    }
-                }
-                if (row != nullptr && row->size_model.value() == "ellipsoid" &&
-                    row->ellipsoid_basis.value() != "native") {
-                    line.choices["ellipsoid_basis"] = QString::fromStdString(row->ellipsoid_basis.value());
-                    line.choices["ellipsoid_basis_options"] = QStringList{line.choices["ellipsoid_basis"].toString()};
-                    line.choices["ellipsoid_basis_readonly"] = true;
+                } else if (size_model == "uniaxial" && row->uniaxial_basis.value() == "native") {
+                    form("axial_form", row->axial_form.value(), to_qt(option_tokens("microstructure.axial_form")), false);
+                } else if (size_model == "uniaxial") {
+                    form("uniaxial_basis", row->uniaxial_basis.value(),
+                         {QString::fromStdString(row->uniaxial_basis.value())}, true);
+                } else if (size_model == "ellipsoid" && row->ellipsoid_basis.value() != "native") {
+                    form("ellipsoid_basis", row->ellipsoid_basis.value(),
+                         {QString::fromStdString(row->ellipsoid_basis.value())}, true);
                 }
                 lines.push_back(std::move(line));
             }

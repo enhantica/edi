@@ -76,6 +76,13 @@ Column {
         visible: group.powder
         text: qsTr("Microstructure")
     }
+    // As far from its title as the Instrument boxes are from theirs, whose field titles stand above them (owner,
+    // 2026-12-06: equal space after each section title).
+    Item {
+        visible: group.powder
+        width: 1
+        height: Math.max(0, EaStyle.Sizes.fontPixelSize * 1.5 - group.spacing)
+    }
     MicrostructureTable {
         id: microstructure
 
@@ -86,19 +93,20 @@ Column {
         choiceOptions: group.experiment ? {
             "size_model": group.experiment.sizeModelOptions,
             "strain_model": group.experiment.strainModelOptions,
-            "shape": group.experiment.crystalliteShapeOptions,
+            "shape": group.experiment.crystalliteShapeOptions,  // the Form cell's options, by the item it sets
             "shape_axis": group.experiment.shapeAxisOptions,
             "axial_form": group.experiment.axialFormOptions
         } : ({})
     }
     // The selected phase's fields (owner, 2026-12-06): its size fields, then its strain fields from a new row, six to a
-    // row; the table's selected row says whose they are.
+    // row, a little apart from the size fields so the two read as two sets; the table's selected row says whose they are.
     Repeater {
         model: group.powder && group.experiment ? group.experiment.microstructureLines.filter(line => line.phase === microstructure.currentPhase) : []
         delegate: ParameterGrid {
             required property var modelData
 
             visible: fieldCount > 0
+            topPadding: modelData.kind === "strain" ? EaStyle.Sizes.fontPixelSize * 0.5 : 0
             fields: modelData.fields
             prefix: `microstructure.${modelData.phase}.${modelData.kind}`
             sharedColumns: group.gridColumns

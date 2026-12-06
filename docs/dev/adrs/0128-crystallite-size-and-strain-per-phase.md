@@ -53,8 +53,9 @@ terms, and its FullProf and GSAS-II imports folded anisotropic models away or re
    parameter names read as the group's name.
 6. **App.** The Experiment page's "Peak profile" group has the profile function, an "Instrument" section and a
    "Microstructure" section (owner, 2026-12-06), shown for every powder experiment that links a phase: a table with one
-   row per linked phase, its structure's colour as Linked structures shows it, its Size model and Strain model
-   selectors and, where a model has one, its shape, platelet or needle, or read-only import law; the selected row (the
+   row per linked phase, its structure's colour as Linked structures shows it, then Size model · Form · Strain model
+   (owner, 2026-12-06), Form always shown: the shape, the platelet or needle, or the read-only import law, else edi's
+   not-applicable "—"; the selected row (the
    first at the start) is the phase whose fields show below, six to a row (ADR-0017 §5), its size fields then its
    strain fields from a new line. "Isotropic" is a choice of each
    model and shows that kind's Gaussian and Lorentzian terms; an anisotropic model shows its own numbers, so the two
@@ -62,7 +63,8 @@ terms, and its FullProf and GSAS-II imports folded anisotropic models away or re
    so nothing is dropped unseen. An older file's terms with the model none load as Isotropic, and its one-microstrain
    model loads as the same Isotropic terms (crysta ADR-0144). A shape shows its lengths and the orientation angles its
    class has. A model switch leaves the pattern as it was (owner, 2026-12-06): a new shape or Ellipsoid takes over an
-   Isotropic size as a sphere with its widths, or starts so large it adds no width; a new Uniaxial keeps the Isotropic
+   Isotropic size as a sphere with its widths; with no size an Ellipsoid's terms start at 0 and a shape's lengths at
+   1e12 nm, shown as ∞; a new Uniaxial keeps the Isotropic
    terms and starts its own term at 0; the new parameters start fixed. A calculation that fails says why on the plot. There is no crystallite picture. The reflection table's size and strain columns are a view option
    on the page's Settings tab (ADR-0031 §2), Reflection columns, kept in the `Experiment` settings group.
 7. **TCH X and Y.** A constant-wavelength TCH profile's Lorentzian width X tan θ + Y / cos θ adds to each phase's

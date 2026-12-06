@@ -626,23 +626,24 @@ microstructure.axial_form=platelet	Platelet
 microstructure.axis_h	h		
 microstructure.axis_k	k		
 microstructure.axis_l	l		
-microstructure.broad_gauss_size	Size G		shapes
-microstructure.broad_gauss_size@constant wavelength	Size G		
-microstructure.broad_gauss_size@time-of-flight	Size G		
-microstructure.broad_gauss_strain	Strain G		shapes
-microstructure.broad_gauss_strain@constant wavelength	Strain G		
-microstructure.broad_gauss_strain@time-of-flight	Strain G		
-microstructure.broad_lorentz_size	Size L		shapes
-microstructure.broad_lorentz_size@constant wavelength	Size L		
-microstructure.broad_lorentz_size@time-of-flight	Size L		
-microstructure.broad_lorentz_strain	Strain L		shapes
-microstructure.broad_lorentz_strain@constant wavelength	Strain L		
-microstructure.broad_lorentz_strain@time-of-flight	Strain L		
+microstructure.broad_gauss_size	Size G	Gₛ	shapes
+microstructure.broad_gauss_size@constant wavelength	Size G	Gₛ	
+microstructure.broad_gauss_size@time-of-flight	Size G	Gₛ	
+microstructure.broad_gauss_strain	Strain G	Gₑ	shapes
+microstructure.broad_gauss_strain@constant wavelength	Strain G	Gₑ	
+microstructure.broad_gauss_strain@time-of-flight	Strain G	Gₑ	
+microstructure.broad_lorentz_size	Size L	Lₛ	shapes
+microstructure.broad_lorentz_size@constant wavelength	Size L	Lₛ	
+microstructure.broad_lorentz_size@time-of-flight	Size L	Lₛ	
+microstructure.broad_lorentz_strain	Strain L	Lₑ	shapes
+microstructure.broad_lorentz_strain@constant wavelength	Strain L	Lₑ	
+microstructure.broad_lorentz_strain@time-of-flight	Strain L	Lₑ	
 microstructure.ellipsoid_basis	Ellipsoid basis		
 microstructure.ellipsoid_basis=gsas-ii	GSAS-II		
 microstructure.ellipsoid_basis=native	Native		
 microstructure.ellipsoid_basis=quadratic	Quadratic form		
-microstructure.size_mixing	Size Lorentz fraction	ξ size	
+microstructure.form	Form	Form	
+microstructure.size_mixing	ξ size	ξₛ	
 microstructure.size_model	Size model		
 microstructure.size_model=ellipsoid	Ellipsoid		
 microstructure.size_model=harmonic	Spherical harmonics		
@@ -650,7 +651,7 @@ microstructure.size_model=isotropic	Isotropic
 microstructure.size_model=none	None		
 microstructure.size_model=shape	Crystallite shape		
 microstructure.size_model=uniaxial	Uniaxial		
-microstructure.strain_mixing	Strain Lorentz fraction	ξ strain	
+microstructure.strain_mixing	ξ strain	ξₑ	
 microstructure.strain_model	Strain model		
 microstructure.strain_model=isotropic	Isotropic		
 microstructure.strain_model=none	None		
