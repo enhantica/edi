@@ -1359,22 +1359,13 @@ void configure_pattern(const PCR& pcr, Pattern& pattern, Refinement& refine,
             instrument.calib_d_to_tof_law = "crossover";
             refine.set(instrument.calib_d_to_tof_thermal_offset, spec::instrument_calib_d_to_tof_thermal_offset,
                        cross.at(0));
-            if (const InstrumentBank* file = pattern.resolution_bank()) {
-                // As for Dtt1 below, the pcr's thermal line and crossover are the whole values beside a Res=6 file:
-                // the correction is what each adds to the file's, not the pcr's value again.
-                const auto& filed = file->experiment.instrument;
-                const auto beyond = [](Coded pcr_value, const OptionalParameter& file_value) {
-                    if (file_value) pcr_value.value -= file_value->value.get();
-                    return pcr_value;
-                };
-                correct(exp, refine, instrument.correction_calib_d_to_tof_thermal_linear,
-                        beyond(cross.at(1), filed.calib_d_to_tof_thermal_linear));
-                correct(exp, refine, instrument.correction_calib_d_to_tof_thermal_reciprocal,
-                        beyond(cross.at(2), filed.calib_d_to_tof_thermal_reciprocal));
-                correct(exp, refine, instrument.correction_calib_crossover_position,
-                        beyond(cross.at(3), filed.calib_crossover_position));
-                correct(exp, refine, instrument.correction_calib_crossover_width,
-                        beyond(cross.at(4), filed.calib_crossover_width));
+            if (pattern.resolution_bank() != nullptr) {
+                // FullProf adds the pcr's thermal line and crossover to the Res=6 file's (fp2k 8.50: a change of
+                // Dtt1t, x-cross or width in either file moves the pattern alike), so the pcr's are the corrections.
+                correct(exp, refine, instrument.correction_calib_d_to_tof_thermal_linear, cross.at(1));
+                correct(exp, refine, instrument.correction_calib_d_to_tof_thermal_reciprocal, cross.at(2));
+                correct(exp, refine, instrument.correction_calib_crossover_position, cross.at(3));
+                correct(exp, refine, instrument.correction_calib_crossover_width, cross.at(4));
             } else {
                 refine.set(instrument.calib_d_to_tof_thermal_linear, spec::instrument_calib_d_to_tof_thermal_linear,
                            cross.at(1));
