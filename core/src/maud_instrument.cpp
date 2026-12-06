@@ -48,6 +48,13 @@ bool line_starts(const Source& file, std::size_t i, std::string_view prefix) {
 // The unquoted token `word` (a tag or keyword: a quoted value is never one).
 bool is_word(const CifToken& token, std::string_view word) { return !token.quoted && token.text == word; }
 
+// A `data_` token opens a block wherever it stands on its line.
+bool opens_block(const CifToken& token) { return !token.quoted && lower(token.text).starts_with("data_"); }
+bool opens_block(const Source& file, std::size_t line) {
+    return std::any_of(file.line_tokens[line].begin(), file.line_tokens[line].end(),
+                       [](const CifToken& token) { return opens_block(token); });
+}
+
 std::vector<Instrument> instruments(const Source& file) {
     std::vector<Instrument> out;
     bool inside = false;
@@ -57,24 +64,47 @@ std::vector<Instrument> instruments(const Source& file) {
     std::string pending;  // an item tag whose value is on the next line
     std::size_t loop_line = 0;
     // A loop's values fill whole rows: a short last row gives no value to the columns it lacks.
+    // Each record of the instrument is whole, or the instrument is refused when chosen: never a value dropped.
+    const auto record_error = [&](const std::string& what, std::size_t line) {
+        if (inside && out.back().error.empty()) {
+            out.back().error = what;
+            out.back().error_line = line;
+        }
+    };
     const auto close_loop = [&]() {
-        if (in_loop && inside && !loop_tags.empty() && loop_column % loop_tags.size() != 0 && out.back().error.empty()) {
-            out.back().error = "the loop of " + loop_tags.front() + " has " + std::to_string(loop_column) +
-                               " values, which do not fill its " + std::to_string(loop_tags.size()) + " columns";
-            out.back().error_line = loop_line;
+        if (in_loop && !loop_tags.empty() && loop_column == 0) {
+            record_error("the loop of " + loop_tags.front() + " has no values", loop_line);
+        } else if (in_loop && !loop_tags.empty() && loop_column % loop_tags.size() != 0) {
+            record_error("the loop of " + loop_tags.front() + " has " + std::to_string(loop_column) +
+                             " values, which do not fill its " + std::to_string(loop_tags.size()) + " columns",
+                         loop_line);
         }
         in_loop = false;
     };
+    std::size_t pending_line = 0;
+    // An item tag followed by another tag, a loop or a block has no value.
+    const auto close_item = [&]() {
+        if (!pending.empty()) record_error(pending + " has no value", pending_line);
+        pending.clear();
+    };
     for (std::size_t i = 0; i < file.lines.size(); ++i) {
-        if (line_starts(file, i, "#end_subordinateObject_Diffraction Instrument") || line_starts(file, i, "data_")) {
+        if (line_starts(file, i, "#end_subordinateObject_Diffraction Instrument")) {
             close_loop();
+            close_item();
             inside = false;
             continue;
         }
         for (const CifToken& cif : file.line_tokens[i]) {
             const std::string& token = cif.text;
+            if (opens_block(cif)) {
+                close_loop();
+                close_item();
+                inside = false;
+                continue;
+            }
             if (is_word(cif, "loop_")) {
                 close_loop();
+                close_item();
                 loop_line = i;
                 in_loop = true;
                 loop_values = false;
@@ -90,12 +120,14 @@ std::vector<Instrument> instruments(const Source& file) {
                     continue;
                 }
                 close_loop();
+                close_item();
                 if (token == "_diffrn_measurement_device") {
                     out.push_back({});
                     out.back().start = i;
                     inside = true;
                 }
                 pending = token;
+                pending_line = i;
                 continue;
             }
             if (in_loop) {
@@ -111,6 +143,7 @@ std::vector<Instrument> instruments(const Source& file) {
         }
     }
     close_loop();
+    close_item();
     return out;
 }
 
@@ -360,7 +393,7 @@ Scope owner_scope(const Source& file, std::size_t start) {
     Scope scope;
     scope.to = file.lines.size();
     for (std::size_t i = 0; i < file.lines.size(); ++i) {
-        if (!line_starts(file, i, "data_")) continue;
+        if (!opens_block(file, i)) continue;
         if (i <= start) scope.from = i;
         else if (scope.to == file.lines.size()) scope.to = i;
     }
@@ -700,8 +733,18 @@ Bank maud_bank(const Source& file, const Instrument& instrument) {
         if (before != 0. && after != 0.) {
             file.fail("monochromators before and after the sample are not read", line_of("_pd_instr_2theta_monochr_pre"));
         }
+        // MAUD's tube is unpolarised unless its polarisation ratio says otherwise (GeometryDiffractometer, ratio 0 by
+        // default); a stated ratio is a correction edi does not read, so it is refused, never replaced.
+        const Row ratio = numbers("_diffrn_radiation_polarisn_ratio");
+        if (!ratio.empty() && ratio[0] != 0.) {
+            file.fail("a polarised MAUD tube (_diffrn_radiation_polarisn_ratio " + number(ratio[0]) + ") is not read",
+                      line_of("_diffrn_radiation_polarisn_ratio"));
+        }
         bank.item("_instrument.setup_polarization_coefficient", 0.5);
-        bank.item("_instrument.setup_monochromator_twotheta", before != 0. ? before : after);
+        // An angle the file does not give stays the experiment's own; a stated one, zero included, is taken.
+        if (!pre.empty() || !post.empty()) {
+            bank.item("_instrument.setup_monochromator_twotheta", before != 0. ? before : after);
+        }
     }
     if (wavelengths.empty()) {
         bank.line("_instrument.setup_wavelength ?");
