@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cctype>
 #include <charconv>
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <map>
@@ -12,6 +13,7 @@
 #include <stdexcept>
 
 #include "crysta/dictionary_items.hpp"
+#include "crysta/model.hpp"
 #include "edi/fullprof_irf.hpp"
 #include "edi/gsas_instrument.hpp"
 #include "edi/maud_instrument.hpp"
@@ -405,7 +407,10 @@ InstrumentFile read_instrument_file(const std::string& path) {
     return file;
 }
 
-void apply_instrument_file(ExperimentBase& experiment, const InstrumentFile& file, const std::string& bank) {
+namespace {
+
+// Returns whether the bank was sparse (an update, not a whole instrument).
+bool compose_instrument_file(ExperimentBase& experiment, const InstrumentFile& file, const std::string& bank) {
     const InstrumentBank* chosen = nullptr;
     if (bank.empty()) {
         if (file.banks.size() != 1) {
@@ -419,12 +424,12 @@ void apply_instrument_file(ExperimentBase& experiment, const InstrumentFile& fil
         }
         if (chosen == nullptr) throw std::invalid_argument(file.name + " has no bank '" + bank + "'");
     }
+    if (!chosen->refusal.empty()) throw std::invalid_argument(chosen->refusal);
     // Read only: the parameter walk is not const.
     auto& source = const_cast<BraggPdExperiment&>(chosen->experiment);
     if (source.effective_beam_mode() != experiment.effective_beam_mode()) {
         throw std::invalid_argument(file.name + " is a " +
                                     (source.effective_beam_mode() == BeamModeEnum::TIME_OF_FLIGHT
-    if (!chosen->refusal.empty()) throw std::invalid_argument(chosen->refusal);
                                          ? "time-of-flight"
                                          : "constant-wavelength") +
                                     " instrument; this experiment's beam mode differs");
@@ -448,26 +453,39 @@ void apply_instrument_file(ExperimentBase& experiment, const InstrumentFile& fil
         throw std::invalid_argument(file.name + " states a reciprocal d-to-TOF term (" + number(reciprocal->value.get()) +
                                     "), which edi does not draw (the crossover law has its own thermal reciprocal term)");
     }
-    // A whole file replaces the resolution state: the corrections a project kept to the previous file's terms do not
-    // carry over to another file's (a caller with corrections of its own, the pcr, sets them again). A sparse bank
-    // updates the current state: a term it does not supply keeps its value, its lock and its correction, unless the
-    // calibration law changes, whose corrections belong to the other law.
+    // The record names one source (ADR-0129 I6). A whole file replaces it, corrections included (a caller with
+    // corrections of its own, the pcr, sets them again). A sparse bank becomes the source of exactly what it supplies,
+    // so it is refused where the previous source would stay behind under its name: a locked row it does not supply,
+    // or, under the same law, a correction to a term it does not supply (a correction belongs to the file whose term
+    // it corrects).
     const auto supplies = [&](const std::string& tag) { return !sparse || chosen->supplied->contains(tag); };
-    const bool law_changes = law && std::string(source.instrument.calib_d_to_tof_law) !=
-                                        std::string(experiment.instrument.calib_d_to_tof_law);
-    std::map<std::string, std::string> kept;  // the previous source's locked rows a sparse bank does not supply
-    if (sparse) {
+    const std::string previous = experiment.instrument_file_name.empty() ? std::string("the experiment's own lock")
+                                                                          : experiment.instrument_file_name;
+    if (sparse && experiment.instrument_file_locked == "yes") {
         for (const auto& row : experiment.instrument_file_items) {
-            if (!supplies(row->tag.value())) kept.emplace(row->tag.value(), row->value.value());
+            if (!supplies(row->tag.value())) {
+                throw std::invalid_argument(file.name + " does not supply " + row->tag.value() + ", which " +
+                                            previous + " locks; unlock the instrument first, or load a file that "
+                                            "states the whole instrument");
+            }
         }
     }
+    // A change of calibration law clears the corrections, which belong to the other law.
+    const bool law_changes = law && std::string(source.instrument.calib_d_to_tof_law) !=
+                                        std::string(experiment.instrument.calib_d_to_tof_law);
     for (OptionalParameter* correction : instrument_corrections(experiment)) {
-        if (!*correction) continue;
+        if (!*correction || !sparse || law_changes) continue;
         std::string term = (*correction)->spec != nullptr ? (*correction)->spec->edi_names[0] : std::string();
         // "_peak_correction.broad_gauss_w" corrects "_peak.broad_gauss_w".
         if (const auto at = term.find("_correction."); at != std::string::npos) term.erase(at, 11);
-        if (!sparse || law_changes || term.empty() || supplies(term)) correction->reset();
+        const std::optional<double> su = (*correction)->uncertainty.get();
+        const bool says = (*correction)->value.get() != 0. || (*correction)->free.get() || (su && *su != 0.);
+        if (says && !supplies(term)) {
+            throw std::invalid_argument(file.name + " does not supply " + term + ", which keeps a correction to " +
+                                        previous + "'s value; load a file that states it");
+        }
     }
+    for (OptionalParameter* correction : instrument_corrections(experiment)) correction->reset();
     // The profile and laws, then the instrument items over the slots that profile carries.
     experiment.peak.type = type;
     conform_peak_slots(experiment.peak, type);
@@ -517,19 +535,7 @@ void apply_instrument_file(ExperimentBase& experiment, const InstrumentFile& fil
     std::vector<std::shared_ptr<InstrumentFileItem>> items;
     for (Parameter* parameter : instrument_parameters(experiment)) {
         const auto found = supplied.find(tag_of(*parameter));
-        if (found == supplied.end()) {
-            // A term the previous source locked and this bank leaves stays locked, its row as that source recorded
-            // it, while the experiment still has it.
-            if (const auto previous = kept.find(tag_of(*parameter));
-                previous != kept.end() && !zero_offset(previous->first)) {
-                parameter->free = false;
-                auto row = std::make_shared<InstrumentFileItem>();
-                row->tag = previous->first;
-                row->value = previous->second;
-                items.push_back(std::move(row));
-            }
-            continue;
-        }
+        if (found == supplied.end()) continue;
         parameter->value = found->second->value.get();
         // A zero offset the file states is taken and stays free: never locked, never listed (I7).
         if (zero_offset(found->first)) continue;
@@ -563,6 +569,67 @@ void apply_instrument_file(ExperimentBase& experiment, const InstrumentFile& fil
     experiment.instrument_file_note = chosen->note;
     experiment.instrument_file_locked = "yes";
     experiment.instrument_file_items.assign(std::move(items));
+    return sparse;
+}
+
+// The instrument and peak values a save and reopen of the experiment would not bring back, as "tag value": what
+// the experiment's own rules do not hold (a term the calibration law holds at 0 and fixed, a doublet ratio without its
+// second wavelength, ...). A save the reader refuses throws.
+std::map<std::string, std::string> unsaved_values(const ExperimentBase& experiment, const std::string& file) {
+    BraggPdExperiment held(experiment);
+    held.linked_structures.assign({});  // the links name the project's structures, which this check leaves out
+    Project project = empty_project("instrument_check", "");
+    const std::string name = held.name;
+    add_loaded_experiment(project, held);
+    const std::string text = block_edi_text(project, BlockKind::EXPERIMENT, name);
+    crysta::experiment_from_edi_text(text);  // crysta's reader holds rules of its own (the crossover law's zeros)
+    BraggPdExperiment back = experiment_from_edi_text(text, file, [](const std::string&) {});
+    std::vector<Parameter*> mine = held.peak.parameters(), theirs = back.peak.parameters();
+    for (Parameter* parameter : held.instrument.parameters()) mine.push_back(parameter);
+    for (Parameter* parameter : back.instrument.parameters()) theirs.push_back(parameter);
+    std::map<std::string, std::string> out;
+    std::map<std::string, const Parameter*> reopened;
+    for (const Parameter* parameter : theirs) reopened.emplace(tag_of(*parameter), parameter);
+    for (const Parameter* parameter : mine) {
+        const auto found = reopened.find(tag_of(*parameter));
+        const double value = parameter->value;
+        const bool same = found != reopened.end() && found->second->free == parameter->free &&
+                          std::abs(found->second->value - value) <= 1e-12 * std::max(1., std::abs(value));
+        if (!same) out.emplace(tag_of(*parameter), number(value) + (parameter->free ? " (free)" : ""));
+    }
+    return out;
+}
+
+// An update (a sparse bank) is admitted on what it leaves, the merged values, not on what the file supplied: the
+// result must save and reopen as it stands, apart from what the experiment already could not (that is not this file's
+// doing). A whole file replaces the instrument state and merges nothing.
+void check_composed(const ExperimentBase& before, const ExperimentBase& composed, const std::string& file) {
+    std::map<std::string, std::string> lost;
+    try {
+        lost = unsaved_values(composed, file);
+    } catch (const std::exception& refusal) {
+        throw std::invalid_argument(file + " would leave an instrument that does not read back: " + refusal.what());
+    }
+    std::map<std::string, std::string> already;
+    try {
+        already = unsaved_values(before, file);
+    } catch (const std::exception&) {
+        // The experiment before the update did not save either; every value the update leaves is checked.
+    }
+    for (const auto& [tag, value] : lost) {
+        if (const auto held = already.find(tag); held != already.end() && held->second == value) continue;
+        throw std::invalid_argument(file + " would leave " + tag + " at " + value + ", which the instrument's rules "
+                                    "do not hold (a save would not keep it); load a file that states it, or set it first");
+    }
+}
+
+}  // namespace
+
+// The update is composed on a copy and admitted only if that copy reads back, so a refusal changes nothing.
+void apply_instrument_file(ExperimentBase& experiment, const InstrumentFile& file, const std::string& bank) {
+    BraggPdExperiment composed(experiment);
+    if (compose_instrument_file(composed, file, bank)) check_composed(experiment, composed, file.name);
+    compose_instrument_file(experiment, file, bank);
 }
 
 void write_instrument_file(const ExperimentBase& experiment, const std::string& path, const std::string& format) {

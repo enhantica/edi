@@ -59,10 +59,15 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    `.edi` files: other programs' files and a CIF with an instrument block, of which it takes only the instrument part
    (its beam mode and probe must match; the peak type, laws, `role: instrument` items, table and calibration law),
    recorded and locked as in item 3. Another program's file states the whole instrument and replaces it. A CIF
-   updates it: it changes a selector, table or term only where it names one, and a term it leaves keeps its value,
-   its lock and its correction (unless the calibration law changes). The result must be one crysta reads: a table
-   kind with knots, a law kind with none (a CIF naming the law kind retires the table), and no table under the
-   crossover law; otherwise the file is refused and nothing changes. "Export instrument as…" writes FullProf `.irf`
+   updates it: it changes a selector, table or term only where it names one, and a term it leaves keeps its value.
+   The record names one source, so a CIF becomes the source of exactly what it supplies: it is refused while the
+   instrument is locked and it leaves a locked term unsupplied (unlock first, or load a whole file), or while a term
+   it leaves keeps a correction to the previous file's value (unless the calibration law changes, which clears the
+   corrections). The update is admitted on the merged values, composed on a copy first: the result must save and
+   reopen unchanged through edi's reader and crysta's (a table kind with knots, a law kind with none, no table under
+   the crossover law, the crossover law's polynomial and rate terms 0 and fixed, a doublet ratio only with its second
+   wavelength, every other rule those readers hold); otherwise the file is refused, naming the value, and nothing
+   changes. "Export instrument as…" writes FullProf `.irf`
    and GSAS-II `.instprm`.
 8. **FullProf.** A pcr beside an `.irf` imports as the file, locked, plus the pcr's own terms: U and X are the
    strains, Y with LorSiz the Lorentzian size, GauSiz the Gaussian size, V and W the correction; the export writes
