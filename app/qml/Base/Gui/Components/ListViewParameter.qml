@@ -271,7 +271,8 @@ EaElements.TextInput {
                 // Layout
 
                 // The popup that edits, as the sidebar's groups (the owner, 2026-11-30; ADR-0061): a top line naming the
-                // parameter, its short name in colour with its icons, its full name and its reference; under it the
+                // parameter, its short name in colour with its icons and its reference, then its full path on a second
+                // line (owner, 2026-12-06); under it the
                 // inputs with their titles above, the value, its s.u. and range, read-only, then Free and, in a joint
                 // fit, Shared, each in a field-high frame.
                 Column {
@@ -294,14 +295,6 @@ EaElements.TextInput {
 
                         IconLine {
                             segments: control.nameSegments
-                        }
-                        EaElements.Label {
-                            color: EaStyle.Colors.themeForegroundMinor
-                            text: "·"
-                        }
-                        EaElements.Label {
-                            color: EaStyle.Colors.themeForegroundMinor
-                            text: control.fullName !== '' ? control.fullName : `${control.category}.${control.name}`
                         }
                         EaElements.Label {
                             color: EaStyle.Colors.themeForegroundMinor
@@ -336,6 +329,15 @@ EaElements.TextInput {
                         }
                     }
 
+                    // The full parameter path on a line of its own (owner, 2026-12-06).
+                    EaElements.Label {
+                        objectName: control.objectName + ".popup.path"
+                        width: Math.min(implicitWidth, control.menuRowRoom)
+                        elide: Text.ElideMiddle
+                        color: EaStyle.Colors.themeForegroundMinor
+                        text: control.fullName !== '' ? control.fullName : `${control.category}.${control.name}`
+                    }
+
                     Flow {
                         id: inputRow
                         spacing: AppSizes.inputSpacing
@@ -343,7 +345,6 @@ EaElements.TextInput {
 
                         Column {
                             EaElements.Label {
-                                leftPadding: FieldTitles.inset
                                 color: EaStyle.Colors.themeForegroundMinor
                                 text: qsTr("Value")
                             }
@@ -362,7 +363,6 @@ EaElements.TextInput {
                         // keeps its layout (the owner, 2026-11-22, 2026-11-23).
                         Column {
                             EaElements.Label {
-                                leftPadding: FieldTitles.inset
                                 color: EaStyle.Colors.themeForegroundMinor
                                 text: control.errorTitle
                             }
@@ -379,7 +379,6 @@ EaElements.TextInput {
                         }
                         Column {
                             EaElements.Label {
-                                leftPadding: FieldTitles.inset
                                 color: EaStyle.Colors.themeForegroundMinor
                                 text: qsTr("Min")
                             }
@@ -394,7 +393,6 @@ EaElements.TextInput {
                         }
                         Column {
                             EaElements.Label {
-                                leftPadding: FieldTitles.inset
                                 color: EaStyle.Colors.themeForegroundMinor
                                 text: qsTr("Max")
                             }
@@ -410,12 +408,11 @@ EaElements.TextInput {
                         Column {
                             visible: control.fittable
                             EaElements.Label {
-                                leftPadding: FieldTitles.inset
                                 color: EaStyle.Colors.themeForegroundMinor
                                 text: control.fitTitle
                             }
                             Rectangle {
-                                width: Math.max(fitBox.implicitWidth, freeTitleMetrics.advanceWidth + FieldTitles.inset) + EaStyle.Sizes.fontPixelSize
+                                width: Math.max(fitBox.implicitWidth, freeTitleMetrics.advanceWidth) + EaStyle.Sizes.fontPixelSize
                                 height: editLayout.fieldHeight
                                 color: EaStyle.Colors.appBarComboBoxBackground
                                 border.color: EaStyle.Colors.appBarComboBoxBorder
@@ -440,12 +437,11 @@ EaElements.TextInput {
                         Column {
                             visible: control.sharedShown
                             EaElements.Label {
-                                leftPadding: FieldTitles.inset
                                 color: EaStyle.Colors.themeForegroundMinor
                                 text: qsTr("Shared")
                             }
                             Rectangle {
-                                width: Math.max(sharedBox.implicitWidth, sharedTitleMetrics.advanceWidth + FieldTitles.inset) + EaStyle.Sizes.fontPixelSize
+                                width: Math.max(sharedBox.implicitWidth, sharedTitleMetrics.advanceWidth) + EaStyle.Sizes.fontPixelSize
                                 height: editLayout.fieldHeight
                                 color: EaStyle.Colors.appBarComboBoxBackground
                                 border.color: EaStyle.Colors.appBarComboBoxBorder
