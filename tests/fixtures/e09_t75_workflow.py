@@ -160,15 +160,23 @@ def macos_plan_outputs(replay_app_from=''):
     return {('macos-plan', step_output): 'true' for step_output in MACOS_PLAN.values()}
 
 
+CADENCE_PLAN = {
+    'mode': ('cadence', 'mode'),
+    'fast_crysta': ('fast-crysta', 'run'),
+    **{f'fast_{group}': ('fast-inputs', group) for group in ('core', 'cli', 'app', 'lessons')},
+}
+
+
 def changes_outputs(event, base_ref, status, outputs, replay_app_from):
     """Project the named changes outputs from this scenario's predecessor."""
     if status != 'success':
-        return dict.fromkeys((*MACOS_PLAN, 'full', 'crysta_checks'), '')
+        return dict.fromkeys((*MACOS_PLAN, *CADENCE_PLAN, 'full', 'crysta_checks'), '')
     receipt = macos_plan_outputs(replay_app_from) | (outputs or {})
     return {
         **{name: receipt.get(('macos-plan', key), '') for name, key in MACOS_PLAN.items()},
         'full': str(event != 'pull_request' or base_ref != 'dev').lower(),
         'crysta_checks': str(receipt.get(('dev-crysta-inputs', 'run')) != 'false').lower(),
+        **{name: receipt[key] for name, key in CADENCE_PLAN.items() if key in receipt},
     }
 
 
