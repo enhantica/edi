@@ -145,6 +145,72 @@ def publication_problems(filename: str, workflow: dict) -> list[str]:
     return found
 
 
+def app_replay_problems(jobs: dict) -> list[str]:
+    """Keep the exact-head desktop replay separate from the build graph."""
+    replay = jobs.get('replay-app') or {}
+    matrix = replay.get('strategy', {}).get('matrix', {}).get('include', [])
+    if {item.get('platform') for item in matrix} != {'Linux', 'macOS', 'Windows'}:
+        return ['the app replay must cover all three desktop platforms']
+    if needs(replay) != {'changes'} or replay.get('env', {}).get('CRYSTA_SOURCE_SHA') != (
+        '${{ needs.changes.outputs.crysta_sha }}'
+    ):
+        return ['the app replay must use the shared Crysta pin']
+    changes = jobs.get('changes') or {}
+    plan = next((step for step in changes.get('steps', []) if step.get('id') == 'macos-plan'), {})
+    found = []
+    if (
+        changes.get('if')
+        or plan.get('env', {}).get('REPLAY_SOURCE') != '${{ inputs.replay_app_from }}'
+        or 'nightly_run=false' not in plan.get('run', '')
+        or "needs.changes.outputs.nightly_run == 'false'" not in replay.get('if', '')
+    ):
+        found.append('an app replay must resolve the shared pin and skip ordinary builds')
+    steps = replay.get('steps') or []
+    downloads = [
+        step.get('with') or {} for step in steps if 'download-artifact' in step.get('uses', '')
+    ]
+    required = {
+        ('build/earlier-app', '${{ steps.producer.outputs.artifact }}'),
+        ('crysta-sdk-archives', 'edi-crysta-sdk-${{ matrix.sdk }}'),
+    }
+    if {(item.get('path'), item.get('name')) for item in downloads} != required or any(
+        item.get('run-id') != '${{ steps.producer.outputs.run-id }}' for item in downloads
+    ):
+        found.append('the desktop replay must fetch both archives from the selected producer run')
+    commands = '\n'.join(step.get('run', '') for step in steps)
+    if (
+        'workflow_dispatch' not in replay.get('if', '')
+        or '--from-run "$REPLAY_SOURCE"' not in commands
+        or 'app_test_artifact.py restore' not in commands
+        or 'windows_app_artifact.py' not in commands
+        or re.search(r'\b(?:core-build|app-build|app-windows-build\.py)\b', commands)
+    ):
+        found.append('the desktop replay must verify the selected artifact without building')
+    return found
+
+
+def runner_timeouts(filename: str, workflow: dict) -> list[str]:
+    """Every runner job has a positive timeout within the hosted runner limit."""
+    found = []
+    for key, job in workflow.get('jobs', {}).items():
+        if 'runs-on' not in job:
+            continue
+        timeout = job.get('timeout-minutes')
+        limits = [timeout]
+        if (filename, key) == ('crysta-sdk.yml', 'build') and isinstance(timeout, str):
+            # The SDK build chooses a constant by platform, with a final default.
+            matrix = r"\$\{\{ (?:matrix\.platform == '[a-z0-9-]+' && \d+ \|\| )+\d+ }}"
+            if re.fullmatch(matrix, timeout):
+                limits = [
+                    int(limit) for limit in re.findall(r'(?:&& |\|\| )(\d+)(?= |})', timeout)
+                ]
+        if not limits or any(type(limit) is not int or not 0 < limit < 360 for limit in limits):
+            found.append(
+                f'{filename}: {key} needs an explicit timeout below the hosted runner limit'
+            )
+    return found
+
+
 def problems(workflow: dict, table: dict) -> list[str]:  # noqa: PLR0915
     """Every way ci.yml departs from the shape the table asks for."""
     jobs = workflow.get('jobs') or {}
@@ -207,7 +273,8 @@ def problems(workflow: dict, table: dict) -> list[str]:  # noqa: PLR0915
             found += moc_handoff(jobs.get(static, {}), static, moc)
         job(report, f'report · {platform}', set(keys))
         platform_jobs += [*keys, report]
-    found += report_needs(jobs, platform_jobs)
+    found += report_needs(jobs, [*platform_jobs, 'replay-app'])
+    found += app_replay_problems(jobs)
     for key in ('system', 'system-macos'):
         bounded(key)
     web_static = jobs.get('static-webassembly', {}).get('steps', [])
@@ -254,18 +321,78 @@ def crysta_full_shape(workflow: dict, table: dict) -> list[str]:
             != '${{ matrix.shard }}'
         ):
             found.append(f'{key} must pass its shard to Crysta pytest')
+    runner = jobs['full-macos']['runs-on']
+    guards = (
+        "vars.EDI_MAC_MINI_ENABLED == 'true'",
+        "github.repository == 'enhantica/edi'",
+        "matrix.check == 'cpp'",
+        "(github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main')",
+        "github.event_name == 'push' || github.event_name == 'schedule' ||",
+        "github.event_name == 'workflow_dispatch')",
+        '["self-hosted","macOS","mac-mini"]',
+        '["macos-15"]',
+    )
+    if 'pull_request' in runner or not all(guard in runner for guard in guards):
+        found.append(
+            'Crysta macOS C++ runner needs the fixed trusted Mac mini route with hosted fallback'
+        )
+    return found
+
+
+def macos_reuse_shape(workflow: dict, table: dict, spec: dict) -> list[str]:
+    """The evidence manifest follows the macOS matrix and the gates it can reuse."""
+    jobs = workflow['jobs']
+    report = 'report · macOS'
+    expected = {
+        'build': {'build · macOS'},
+        'app': {
+            report,
+            *(
+                f'test · macOS · {n}/{table["shards"]["macOS"]}'
+                for n in range(1, table['shards']['macOS'] + 1)
+            ),
+        },
+        'static': {
+            report,
+            'moc · macOS',
+            *(
+                f'static · macOS · {n}/{table["static_shards"]["macOS"]}'
+                for n in range(1, table['static_shards']['macOS'] + 1)
+            ),
+        },
+    }
+    found = []
+    roles = {'build': ('build', 'sdk'), 'app': ('test',), 'static': ('moc', 'static')}
+    for group, names in expected.items():
+        required = spec['groups'][group]['steps']
+        if required.keys() != names:
+            found.append(f'macOS {group} receipt does not cover its whole job matrix')
+        found.extend(
+            f'{role}-macos does not consume the {group} plan'
+            for role in roles[group]
+            if f"needs.changes.outputs.macos_{group} != 'false'" not in jobs[f'{role}-macos']['if']
+        )
+        for name, gates in required.items():
+            role = name.split(' · ', 1)[0]
+            declared = {step.get('name') for step in jobs[f'{role}-macos']['steps']}
+            if not set(gates) <= declared:
+                found.append(f'macOS receipt for {name} has a step absent from the job')
     return found
 
 
 def main(argv: list[str]) -> int:
     path = Path(argv[0]) if argv else WORKFLOWS / 'ci.yml'
     table = json.loads(TABLE.read_text(encoding='utf-8'))
-    found = problems(yaml.safe_load(path.read_text(encoding='utf-8')), table)
+    workflow = yaml.safe_load(path.read_text(encoding='utf-8'))
+    found = problems(workflow, table)
+    macos = json.loads((TABLE.parent / 'macos-ci.json').read_text(encoding='utf-8'))
+    found += macos_reuse_shape(workflow, table, macos)
     workflow_paths = set(WORKFLOWS.glob('*.yml')) | set(WORKFLOWS.glob('*.yaml'))
     workflow_paths.update(WORKFLOWS / filename for filename in PUBLICATION_ENVIRONMENTS)
     for publisher in sorted(workflow_paths):
         workflow = yaml.safe_load(publisher.read_text(encoding='utf-8')) or {}
         found += publication_problems(publisher.name, workflow)
+        found += runner_timeouts(publisher.name, workflow)
     crysta = ROOT / '.github/workflows/crysta.yml'
     found += crysta_full_shape(yaml.safe_load(crysta.read_text(encoding='utf-8')), table)
     tasks = tomllib.loads((ROOT / 'pixi.toml').read_text(encoding='utf-8'))['tasks']

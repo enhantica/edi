@@ -14,7 +14,9 @@ PREPARE = """import QtQuick
 import QtTest
 import edi.app
 import EdiAcceptance 1.0
+import "MeasuredLoad.js" as MeasuredLoad
 TestCase {
+    id: test
     name: "BrowserDatasetCopy"
     when: true
     function test_copy() {
@@ -23,14 +25,18 @@ TestCase {
         verify(project.loadStructure(Probe.referenceUrl("structure.cif")),
                "Load the authored structure");
         verify(project.createExperiment(), "Create the real measured-data target");
-        verify(project.loadDataInto(project.currentExperiment, Probe.referenceUrl("upload/a.xye")),
-               "Load the initial measured template");
+        const sample = Probe.referenceUrl("upload/a.xye");
+        MeasuredLoad.run(test, null, project, () =>
+            verify(project.loadDataInto(project.currentExperiment, sample),
+                   "Load the initial measured template"));
         if (SAVED)
             verify(Session.saveAs(Probe.referenceUrl("initial")),
                    "Save the ordinary project first");
         const beforePath = project.path;
         const beforeMetadata = project.metadataText.text;
-        project.loadDatasetFolder(project.currentExperiment, Probe.referenceUrl("upload"), true);
+        const folder = Probe.referenceUrl("upload");
+        MeasuredLoad.run(test, null, project, () =>
+            project.loadDatasetFolder(project.currentExperiment, folder, true));
         tryCompare(project, "listingDatasetFolder", false, 5000);
         verify(project.scan, "Copied folder becomes a real scan: " + project.lastError);
         compare(project.path, beforePath, "Copying datasets does not assign a project location");
@@ -144,6 +150,7 @@ def test_copied_folder_survives_save_upload_removal_and_reload(tmp_path, saved):
     }
     for name, data in originals.items():
         (upload / name).write_bytes(data)
+    shutil.copyfile(ROOT / 'tests/unit/app/MeasuredLoad.js', tmp_path / 'MeasuredLoad.js')
     actor(tmp_path, PREPARE.replace('SAVED', str(saved).lower()), 'copy')
     for name, data in originals.items():
         assert (upload / name).read_bytes() == data, (

@@ -122,7 +122,14 @@ def declared_tabs(root=ROOT):
     main = buttons(shared, 'tabs', 'mainArea.tab.')
     if keys != [r['key'] for r in main]:
         raise ValueError('Shared main-view keys and native tab objects must agree')
-    sidebar = buttons(source(qml / 'Components/WorkflowPage.qml'), 'tabs', 'sideBar.tab.')
+    workflow = source(qml / 'Components/WorkflowPage.qml')
+    bindings = list(re.finditer(r'\bsideBar\s*:', workflow))
+    if len(bindings) != 1:
+        raise ValueError('Workflow page must declare exactly one sidebar')
+    component = re.compile(r'\s*[\w.]+\s*\{').match(workflow, bindings[0].end())
+    if component is None:
+        raise ValueError('Workflow sidebar must be an explicit component')
+    sidebar = buttons(balanced(workflow, component.end() - 1), 'tabs', 'sideBar.tab.')
     if not sidebar:
         raise ValueError('Workflow sidebar inventory must be nonempty')
     result, used = {}, set()

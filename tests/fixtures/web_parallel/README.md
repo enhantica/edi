@@ -58,6 +58,10 @@ Run `pixi run wasm-parallel-check --controlled-benchmark <out dir>` on fixed
 hardware to enforce the 1.4× target. The workflow paths and scientific checks
 are required in both modes.
 
+CI runs the route and scientific matrix once per case and route. Its timing
+step uses fresh one-worker and Auto NCAF fits on one route. The threaded and
+SIMD observers have separate step budgets and still use the app's Crysta pin.
+
 The matrix also runs `tests/system/manual/web_parallel_routes.mjs` in WebKit
 against the shipped site: initial load, reload, a second page in the same browser
 context and its reload, for each of the two routes. Every load observes the
@@ -86,7 +90,7 @@ captures and cross-platform numeric tolerances remain unchanged.
 
 The diagnostics text contract adds `Engine backend`, `Engine workers`, and
 `WebAssembly SIMD`, retaining the existing ideal-thread, OpenMP-team and browser
-core labels. Both isolation routes report the std::thread pool and SIMD enabled. The speed baseline selects one worker through the real Performance preferences and requires diagnostics to confirm it; the parallel run selects Auto and requires multiple workers. Scientific and responsiveness checks run for both selections.
+core labels. Both isolation routes report the std::thread pool and SIMD enabled. The speed baseline selects one worker through the real Performance preferences and requires diagnostics to confirm it; the parallel run selects Auto and requires multiple workers.
 
 The separate executed-body witness lives in crysta's visible
 `tests/fixtures/web_parallel` builders and hidden browser driver. Build it from

@@ -10,6 +10,7 @@ import ChartBackendAcceptance 1.0
 import TooltipAcceptance 1.0
 import "UiInteraction.js" as Ui
 import "RenderedTable.js" as Render
+import "MeasuredLoad.js" as MeasuredLoad
 
 TestCase {
     id: test
@@ -97,9 +98,11 @@ TestCase {
             return dialogs.length === 1;
         }, 2000, "The row File action opens exactly one real system chooser");
         const file = Probe.referenceUrl(kind === "powder" ? "replacement.xye" : "replacement.dat");
-        verify(SettingsProof.chooseProjectLocation(dialogs[0], file, false), "The real chooser delivers the independently authored replacement file");
-        if (hoverTarget)
-            verify(TooltipClock.movePointer(hoverTarget, hoverTarget.width * 0.6, hoverTarget.height * 0.6), "A real hover reaches the previous drawing immediately after the chooser accepts replacement, before settling");
+        MeasuredLoad.run(this, app, Session.project, () => {
+            verify(SettingsProof.chooseProjectLocation(dialogs[0], file, false), "The real chooser delivers the independently authored replacement file");
+            if (hoverTarget)
+                verify(TooltipClock.movePointer(hoverTarget, hoverTarget.width * 0.6, hoverTarget.height * 0.6), "A real hover reaches the previous drawing immediately after the chooser accepts replacement, before settling");
+        });
         tryVerify(() => {
             const current = Session.project.currentExperiment;
             const measured = kind === "powder" ? current.measCalcPoints().meas : Probe.rows(current.singleCrystalReflections).map(row => row.intensityMeas);

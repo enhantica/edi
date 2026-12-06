@@ -94,9 +94,10 @@ QJsonObject linkedInventoryContract(const QString& source, const QStringList& sp
     if (!scan) {
         if (form.startsWith("single-crystal")) {
             while (!project->project().experiments.empty()) project->removeExperiment(0);
-            admitted = project->loadDataIntoNewExperiment(
-                files.front(), "single crystal",
-                form.endsWith("tof") ? "time-of-flight" : "constant wavelength", "neutron");
+            admitted = edi_app::wait_for_load_answered(
+                *project, project->loadDataIntoNewExperiment(
+                              files.front(), "single crystal",
+                              form.endsWith("tof") ? "time-of-flight" : "constant wavelength", "neutron"));
             if (admitted) linkedReady(session);
             if (admitted)
                 if (auto* wave = project->currentExperiment()->instrument()->parameterNamed(
@@ -105,7 +106,8 @@ QJsonObject linkedInventoryContract(const QString& source, const QStringList& sp
             linkedReady(session);
         }
         if (admitted)
-            admitted = project->loadDatasets(project->currentExperiment(), files, false, false);
+            admitted = edi_app::wait_for_load_answered(
+                *project, project->loadDatasets(project->currentExperiment(), files, false, false));
         if (admitted) {
             linkedReady(session);
             project->removeExperiment(0);

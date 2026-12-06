@@ -3,6 +3,7 @@ import QtTest
 import edi.app
 import EdiAcceptance 1.0
 import ReportAcceptance 1.0
+import "MeasuredLoad.js" as MeasuredLoad
 
 TestCase {
     id: test
@@ -161,7 +162,8 @@ TestCase {
                 } else
                     exp.backgroundEstimateMaxTerms = 1;
             } else {
-                verify(Session.project.loadDataInto(exp, Probe.repoUrl("tests/fixtures/background_estimate/fitted-baseline-shifted.xye")), "The actual data loader must replace measured data after fitting: " + Session.project.lastError);
+                MeasuredLoad.run(this, appWindow, Session.project, () =>
+                    verify(Session.project.loadDataInto(exp, Probe.repoUrl("tests/fixtures/background_estimate/fitted-baseline-shifted.xye")), "The actual data loader must replace measured data after fitting: " + Session.project.lastError));
             }
             tryVerify(() => {
                 const current = Session.project.currentExperiment;

@@ -104,8 +104,7 @@ Rectangle {
             Preferences.chartHighlightSelected = false;
             if (typeof Preferences.scanMapColours === "string")
                 Preferences.scanMapColours = "viridis";
-            if (typeof Preferences.scanStackedPalette === "string")
-                Preferences.scanStackedPalette = "earth";
+            Preferences.colourScheme = "main";
             const location = SettingsProof.copyProject(Qt.resolvedUrl("../../fixtures/scan_template/project"));
             projectLocation = location;
             Input.prepare(SettingsProof, location, mode === "stacked" && kind === "rows" ? "bounded-rows" : kind);
@@ -325,6 +324,17 @@ Rectangle {
                 b: 0
             }, blue), "The independent observer rejects ink of an unrelated colour");
         }
+        function stackedPaletteRows(dark) {
+            // ADR-0084 reserves positions 2–4 for structures before assigning the third dataset.
+            return ["main", "colour-blind-safe"].map((file, index) => {
+                const rows = SettingsProof.repoText("data/palettes/" + file + ".tsv").trim().split("\n").slice(1).map(row => row.split("\t"));
+                return {
+                    id: index === 0 ? "main" : "colourBlindSafe",
+                    label: index === 0 ? "Main" : "Colour-blind safe",
+                    colours: [0, 1, 5].map(position => rows[position][dark ? 3 : 2])
+                };
+            });
+        }
         function test_every_pattern_is_drawn_data() {
             return test_current_row_tracks_async_coordinates_data();
         }
@@ -333,7 +343,7 @@ Rectangle {
             ready(scan);
             exposeStack();
             const layer = named("layer"), axes = named("axes");
-            const colours = data.mode === "stacked" ? [0, 1, 3].map(position => JSON.parse(SettingsProof.repoText("tests/fixtures/chart_controls/owner.json")).palettes[0].light[position]) : ["#440154", "#21918c", "#fde725"];
+            const colours = data.mode === "stacked" ? stackedPaletteRows(false)[0].colours : ["#440154", "#21918c", "#fde725"];
             for (let index = 0; index < 3; ++index) {
                 if (data.mode === "map") {
                     Session.project.currentExperimentIndex = (index + 1) % 3;
@@ -404,19 +414,15 @@ Rectangle {
         }
         function preferenceColour(label) {
             openPreferences();
-            if (label === "Palette")
-                return findChild(preferencesDialog.contentItem, "preferences.colours");
-            const row = Render.descendants(preferencesDialog.contentItem).find(item => item.rowLabel === true && String(item.text).replace(/:$/, " ").trim() === label);
-            verify(row !== undefined, "Preferences contains its actual independently named " + label + " colour choice");
-            const siblings = row.parent.children, index = siblings.indexOf(row);
-            const box = siblings.slice(index + 1).find(item => item.rowBox === true);
-            verify(box !== undefined && box.count > 1, "The " + label + " colour choice has its actual populated Preferences selector");
+            const name = label === "Palette" ? "preferences.colours" : "preferences.mapColours";
+            const box = findChild(preferencesDialog.contentItem, name);
+            verify(box !== null && box.count > 1, "Preferences exposes the populated " + label + " selector");
             return box;
         }
         function paletteSelector(mode) {
             if (mode === "map")
                 return named("toolbar.colourMap");
-            preferencesSelector = preferenceColour("Stacked");
+            preferencesSelector = preferenceColour("Palette");
             return preferencesSelector;
         }
         function choose(control, index) {
@@ -513,21 +519,26 @@ Rectangle {
         function test_zoom_stays_on_and_reset_restores_axes(data) {
             const scan = open(data.mode);
             ready(scan);
-            const items = Render.descendants(chart);
-            const zoom = items.find(item => item.visible && typeof item.checked === "boolean" && /zoom/i.test(String(item.objectName) + " " + item.toolTip));
-            const reset = items.find(item => item.visible && /reset.*ax|ax.*reset/i.test(String(item.objectName) + " " + item.toolTip));
-            verify(zoom !== undefined && reset !== undefined, "Both scan toolbars carry the actual box-zoom toggle and reset-axes action");
-            compare(zoom.checked, true, "Scan box zoom starts on");
-            if (zoom.enabled)
-                mouseClick(zoom, zoom.width / 2, zoom.height / 2);
-            compare(zoom.checked, true, "A user cannot turn scan zoom off");
             const axes = named("axes"), pointer = named("pointer");
-            const full = [axes.axisX.min, axes.axisX.max, axes.axisY.min, axes.axisY.max];
-            mouseDrag(pointer, pointer.width * 0.2, pointer.height * 0.2, pointer.width * 0.5, pointer.height * 0.5);
-            tryVerify(() => axes.axisX.max - axes.axisX.min < full[1] - full[0] && axes.axisY.max - axes.axisY.min < full[3] - full[2], 1000, "Real box input zooms both scan axes");
-            mouseClick(reset, reset.width / 2, reset.height / 2);
-            tryVerify(() => [axes.axisX.min, axes.axisX.max, axes.axisY.min, axes.axisY.max].every((value, index) => Math.abs(value - full[index]) <= Math.max(1, Math.abs(full[index])) * 1e-9), 1000, "The real reset action restores both complete analytic scan ranges");
-            compare(zoom.checked, true, "Zoom remains on after reset");
+            const ranges = () => [axes.axisX.min, axes.axisX.max, axes.axisY.min, axes.axisY.max];
+            const full = ranges();
+            const drag = () => mouseDrag(pointer, pointer.width * 0.2, pointer.height * 0.2, pointer.width * 0.5, pointer.height * 0.5, Qt.LeftButton);
+            for (const reset of [
+                () => mouseClick(pointer, pointer.width * .45, pointer.height * .45, Qt.RightButton),
+                () => clickReset()
+            ]) {
+                drag();
+                tryVerify(() => axes.axisX.max - axes.axisX.min < full[1] - full[0] && axes.axisY.max - axes.axisY.min < full[3] - full[2], 1000, "Real box input zooms both scan axes, including after a reset");
+                reset();
+                tryVerify(() => ranges().every((value, index) => Math.abs(value - full[index]) <= Math.max(1, Math.abs(full[index])) * 1e-9), 1000, "Each real reset action restores both complete analytic scan ranges");
+            }
+
+            function clickReset() {
+                const reset = named("toolbar.reset");
+                const point = Ui.clickPoint(reset);
+                verify(reset.enabled && point !== null, "The Home reset is exposed for real input after zooming");
+                mouseClick(reset, point.x, point.y);
+            }
         }
         function test_background_to_experiment_ramp_data() {
             return [
@@ -584,9 +595,9 @@ Rectangle {
             Style.Colors.theme = data.dark ? Style.Colors.DarkTheme : Style.Colors.LightTheme;
             ready(scan);
             exposeStack();
-            const choices = chart.stackedChoices, schemes = Approved.reference(SettingsProof).schemes;
-            verify(choices.every(name => !String(name).startsWith("ramp:")), "Stacked offers no background-to-colour shades after the owner's removal decision");
+            const schemes = stackedPaletteRows(data.dark);
             const selector = paletteSelector("stacked");
+            compare(Array.from({length: selector.count}, (_, index) => selector.textAt(index)), schemes.map(scheme => scheme.label), "The shared Palette offers exactly the two ADR-0084 choices");
             const pattern = createTemporaryObject(patternReferenceFactory, surface, {
                 experiment: Session.project.currentExperiment
             });
@@ -594,14 +605,11 @@ Rectangle {
             const measured = Render.series(pattern).find(item => item.objectName === "chart.series.meas");
             verify(measured !== undefined, "The width comparison observes an actual Pattern measured line");
             compare(measured.width, 2, "The Pattern measured-line width is the owner's independently declared two logical pixels");
-            for (const scheme of schemes) {
-                const index = choices.indexOf(scheme.id);
-                verify(index >= 0, "Every approved categorical Edi scheme remains offered for Stacked");
+            for (const [index, scheme] of schemes.entries()) {
                 choose(selector, index);
+                tryCompare(chart, "stackedPalette", scheme.id, 1000, "The actual Stacked plot follows the shared Palette choice");
                 const layer = named("layer"), axes = named("axes"), frame = logicalImage(chart);
-                const colours = Approved.colours(SettingsProof, scheme.id, "measured", 3, data.dark, {
-                    scan: true
-                });
+                const colours = scheme.colours;
                 for (let row = 0; row < 3; ++row) {
                     const coordinate = stackedAt(row, 3, [0, 128, 255][row] / 255);
                     const py = Math.round((axes.axisY.max - coordinate) / (axes.axisY.max - axes.axisY.min) * layer.height), px = Math.round(layer.width * .4), expected = rgb(colours[row]);
@@ -656,23 +664,22 @@ Rectangle {
             ready(scan);
             exposeStack();
             const references = JSON.parse(SettingsProof.repoText("tests/fixtures/scan_views/maps.json"));
-            const choices = data.mode === "map" ? chart.mapChoices : chart.stackedChoices;
-            verify(choices !== undefined && choices.length > 1, "The real view exposes its offered palette choices for independent source matching");
             const selector = paletteSelector(data.mode);
-            verify(selector !== null, "The published-map observer uses the actual palette selector");
-            const categorical = ["earth", "classic", "soft", "natural", "colourBlindSafe"];
-            let offered = 0;
-            for (let index = 0; index < choices.length; ++index) {
-                const name = choices[index];
-                if (String(name).startsWith("ramp:") || categorical.includes(name))
-                    continue;
-                const reference = name === "blue-red" ? {
-                    license: "BSD-3-Clause",
-                    source: "Approved design, 2026-10-27"
-                } : references[name];
-                verify(reference !== undefined && reference.license && reference.source, "Every offered map has an independent published source and bundling licence, without a fixed whitelist: " + name);
-                ++offered;
-                if (offered <= data.first || offered > data.last)
+            const schemes = stackedPaletteRows(data.dark);
+            const choices = data.mode === "map" ? Array.from(chart.mapChoices) : schemes.map(scheme => scheme.id);
+            if (data.mode === "stacked")
+                compare(Array.from({length: selector.count}, (_, index) => selector.textAt(index)), schemes.map(scheme => scheme.label), "Stacked uses the complete ADR-0084 Palette selector");
+            else
+                compare(choices, JSON.parse(SettingsProof.repoText("tests/fixtures/scan_views/offered.json")).maps, "Map retains the complete independently approved map inventory");
+            for (const [index, name] of choices.entries()) {
+                if (data.mode === "map") {
+                    const reference = name === "blue-red" ? {
+                        license: "BSD-3-Clause",
+                        source: "Approved design, 2026-10-27"
+                    } : references[name];
+                    verify(reference !== undefined && reference.license && reference.source, "Every offered Map colour map has an independent published source and bundling licence: " + name);
+                }
+                if (index < data.first || index >= data.last)
                     continue;
                 choose(selector, index);
                 const layer = named("layer"), axes = named("axes");
@@ -686,6 +693,7 @@ Rectangle {
                             verify(Math.abs(Math.round(pixel[channel] * 255) - parseInt(expected.slice(offset, offset + 2), 16)) <= 1, "The actual Map retains a published interior intensity colour in both themes: " + name);
                     }
                 } else {
+                    tryCompare(chart, "stackedPalette", name, 1000, "The actual Stacked plot follows the selected shared palette");
                     for (let row = 0; row < 3; ++row) {
                         Session.project.currentExperimentIndex = (row + 1) % 3;
                         surface.Window.window.update();
@@ -694,23 +702,17 @@ Rectangle {
                         const coordinate = stackedAt(row, 3, [0, 128, 255][row] / 255);
                         const py = (axes.axisY.max - coordinate) / (axes.axisY.max - axes.axisY.min) * layer.height;
                         const point = layer.mapToItem(chart, layer.width * 0.4, py);
-                        const colour = mapSample(name, Math.round((0.1 + 0.8 * row / 2) * 255), data.dark, references);
-                        const expected = {
-                            r: parseInt(colour.slice(1, 3), 16) / 255,
-                            g: parseInt(colour.slice(3, 5), 16) / 255,
-                            b: parseInt(colour.slice(5, 7), 16) / 255
-                        };
-                        const bg = chart.colors.chartBackground;
+                        const colour = schemes[index].colours[row];
+                        const expected = rgb(colour), bg = chart.colors.chartBackground;
                         let present = false;
                         for (let dy = -2; dy <= 2; ++dy)
                             present = present || ink(frame.pixel(Math.round(point.x), Math.round(point.y) + dy), expected, bg);
-                        verify(present, "Each stacked pattern has real published-map ink against the current theme background: " + name + " row=" + row + " expected=" + colour + " background=" + bg + " samples=" + JSON.stringify([-2, -1, 0, 1, 2].map(dy => String(frame.pixel(Math.round(point.x), Math.round(point.y) + dy)))));
+                        verify(present, "Each Stacked pattern has the approved palette ink at its physical position in both themes: " + name + " row=" + row + " expected=" + colour + " background=" + bg + " samples=" + JSON.stringify([-2, -1, 0, 1, 2].map(dy => String(frame.pixel(Math.round(point.x), Math.round(point.y) + dy)))));
                     }
                 }
-                verify(chart.colors.chartLabels !== chart.colors.chartBackground, "The map's axis and key labels remain visible against the theme background");
+                verify(chart.colors.chartLabels !== chart.colors.chartBackground, "The scan axis and key labels remain visible against the theme background");
             }
-            verify(offered > 1, "Both views offer multiple sourced maps beside the background ramps");
-            compare(offered, data.count, "Separate map actors cover the entire independent map inventory");
+            compare(choices.length, data.mode === "map" ? data.count : 2, "Separate scan actors cover the complete map or palette inventory");
         }
         function mapSample(name, place, dark, references) {
             if (name !== "blue-red")
