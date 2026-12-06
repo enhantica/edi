@@ -108,6 +108,7 @@
     "app/tutorials/lessons/2.5.json",
     "app/tutorials/lessons/3.10.json",
     "app/tutorials/lessons/3.11.json",
+    "app/tutorials/lessons/3.12.json",
     "app/tutorials/lessons/3.3.json",
     "app/tutorials/lessons/3.4.json",
     "app/tutorials/lessons/3.5.json",
@@ -242,6 +243,7 @@
     "app/tutorials/lessons/3.1.json",
     "app/tutorials/lessons/3.10.json",
     "app/tutorials/lessons/3.11.json",
+    "app/tutorials/lessons/3.12.json",
     "app/tutorials/lessons/3.3.json",
     "app/tutorials/lessons/3.6.json",
     "app/tutorials/lessons/3.7.json",
@@ -501,6 +503,7 @@
     "app/examples/metadata.json",
     "app/qml/Pages/Structure/CellGroup.qml",
     "app/tutorials/lessons/3.10.json",
+    "app/tutorials/lessons/3.12.json",
     "app/tutorials/manifest.json"
    ],
    "drawn_by": "Noto Sans",
@@ -516,7 +519,8 @@
     "app/examples/metadata.json",
     "app/qml/Pages/Structure/CellGroup.qml",
     "app/src/parameter_item.cpp",
-    "app/tutorials/lessons/2.4.json"
+    "app/tutorials/lessons/2.4.json",
+    "app/tutorials/lessons/3.12.json"
    ],
    "drawn_by": "Noto Sans",
    "weight": 400
@@ -571,7 +575,8 @@
    "font": "PT Sans",
    "sites": [
     "crysta:data/dictionary/parameters.yaml",
-    "app/data/labels.tsv"
+    "app/data/labels.tsv",
+    "app/tutorials/lessons/3.12.json"
    ],
    "drawn_by": "Noto Sans",
    "weight": 400
@@ -586,6 +591,7 @@
     "app/qml/Components/PatternChart.qml",
     "app/qml/Components/ScanViewChart.qml",
     "app/src/demo_driver.cpp",
+    "app/tutorials/lessons/3.12.json",
     "app/tutorials/lessons/4.1.json",
     "app/tutorials/lessons/4.2.json",
     "app/tutorials/lessons/4.3.json",
@@ -678,6 +684,7 @@
     "app/tutorials/lessons/2.5.json",
     "app/tutorials/lessons/3.10.json",
     "app/tutorials/lessons/3.11.json",
+    "app/tutorials/lessons/3.12.json",
     "app/tutorials/lessons/3.3.json",
     "app/tutorials/lessons/3.4.json",
     "app/tutorials/lessons/3.5.json",
@@ -915,6 +922,7 @@
     "app/tutorials/lessons/3.1.json",
     "app/tutorials/lessons/3.10.json",
     "app/tutorials/lessons/3.11.json",
+    "app/tutorials/lessons/3.12.json",
     "app/tutorials/lessons/3.2.json",
     "app/tutorials/lessons/3.3.json",
     "app/tutorials/lessons/3.4.json",
@@ -1076,6 +1084,7 @@
     "app/tutorials/lessons/2.2.json",
     "app/tutorials/lessons/3.1.json",
     "app/tutorials/lessons/3.11.json",
+    "app/tutorials/lessons/3.12.json",
     "app/tutorials/lessons/3.2.json",
     "app/tutorials/lessons/3.3.json",
     "app/tutorials/lessons/3.6.json",
@@ -1098,6 +1107,7 @@
     "app/qml/Components/MeasCalcChart.qml",
     "app/qml/Pages/Structure/MagneticPopup.qml",
     "app/tutorials/lessons/3.10.json",
+    "app/tutorials/lessons/3.12.json",
     "app/tutorials/lessons/3.6.json",
     "app/tutorials/lessons/4.3.json",
     "app/tutorials/lessons/6.3.json",

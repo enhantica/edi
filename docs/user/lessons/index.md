@@ -35,6 +35,7 @@ The learning path, section by section. Each lesson also runs in the app, from **
 | 3.9. Calibrate with a standard | Intermediate |
 | 3.10. X-ray data | Intermediate |
 | 3.11. Le Bail and Pawley fitting | Advanced |
+| 3.12. Ikeda-Carpenter profile | Advanced |
 
 ## 4. Single-crystal diffraction
 

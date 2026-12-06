@@ -427,6 +427,27 @@
       ]
     },
     {
+      "id": "lesson-3.12",
+      "title": "3.12. Ikeda-Carpenter profile",
+      "description": "Switch a time-of-flight fit to the Ikeda-Carpenter pulse profile and compare it",
+      "project": "temporary",
+      "start": "aside",
+      "completion": [
+        "keep",
+        "discard"
+      ],
+      "stop": "restore-user-project",
+      "tour": "lessons/3.12.json",
+      "tags": [
+        "tutorial:Lesson",
+        "purpose:refinement",
+        "fittingMode:single",
+        "sampleForm:powder",
+        "probe:neutron",
+        "beamMode:time-of-flight"
+      ]
+    },
+    {
       "id": "lesson-4.1",
       "title": "4.1. Load reflections and set the experiment",
       "description": "Load single-crystal reflections and choose the ones the fit uses",

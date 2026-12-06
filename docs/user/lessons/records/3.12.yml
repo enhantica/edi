@@ -1,0 +1,262 @@
+id: '3.12'
+section: 3
+title: Ikeda-Carpenter profile
+summary: Switch a time-of-flight fit to the Ikeda-Carpenter pulse profile and compare it
+level: Advanced
+purpose:
+- refinement
+tags:
+  fittingMode:
+  - single
+  sampleForm:
+  - powder
+  probe:
+  - neutron
+  beamMode:
+  - time-of-flight
+minutes: 20
+prerequisites:
+- '3.8'
+before: Read time-of-flight data and its Jorgensen–Von Dreele fit (3.8).
+interfaces:
+- app
+- python
+- cli
+interfaces_note: App, Python and CLI. Use the Python package for `python -m edi` commands. On the command line the profile
+  is changed by editing the saved experiment file.
+learn:
+- Change the peak profile of a time-of-flight experiment.
+- Read the Ikeda–Carpenter pulse terms α₀, α₁, β₀ and κ.
+- Compare two profiles on the same data by Rwp.
+start:
+  note: The silicon example measured on SEPD, by time of flight, with the Jorgensen–Von Dreele profile of lesson 3.8.
+  cases:
+  - case: pd-neut-tof_si-sepd
+    files:
+    - analysis/analysis.edi
+    - experiments/sepd.edi
+    - project.edi
+    - structures/si.edi
+steps:
+- id: step-01
+  action: Open the silicon example.
+  interfaces:
+  - app
+  - python
+  - cli
+  page: project
+  app:
+  - platform:light
+  - theme:light
+  - home.start
+  - sideBar.tab.basic
+  - reveal:group.examples
+  - expand:group.examples
+  - reveal:examples.search
+  - fill:examples.search=pd-neut-tof_si-sepd
+  - reveal:examples.open.pd-neut-tof_si-sepd
+  - examples.open.pd-neut-tof_si-sepd
+  python: 'path = edi.download_data(''pd-neut-tof_si-sepd'', destination=''data'')
+
+    project = edi.Project.load(path)
+
+    experiment = project.experiments[''sepd'']'
+  cli: '# Run the commands in bash, in a new empty folder, with the python that has edi installed (lesson 1.1).
+
+    python -m edi download-data pd-neut-tof_si-sepd -d downloads
+
+    mv downloads/*/pd-neut-tof_si-sepd si'
+  callouts:
+  - title: Start on the Project page
+    text: 'Before this: lesson 3.8. This lesson opens the silicon SEPD example again, so it needs nothing saved from it.
+      Click **Start** to begin on the Project page.'
+    page: home
+    target: home.start
+    check: page:project
+  - title: Search the examples
+    text: In **Examples** on the Project page, replace any text in the search with **pd-neut-tof_si-sepd**.
+    page: project
+    target: examples.search
+    check: examples-search:pd-neut-tof_si-sepd
+  - title: Open the silicon example
+    text: 'Click **Silicon [Fd-3m] · SEPD @ Argonne** to open it: the example of lesson 3.8, with the Jorgensen-Von Dreele
+      profile.'
+    page: project
+    target: examples.open.pd-neut-tof_si-sepd
+    check: example:pd-neut-tof_si-sepd
+- id: step-02
+  action: Change the profile to Ikeda-Carpenter.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: |-
+    experiment.peak.type = 'tof-ikeda-carpenter'
+    # The profile decides which fields the peak has, so read it again after the change.
+    peak = experiment.peak
+    peak.show_supported()
+  cli: |-
+    # The profile type, and kappa in the line beta_1 had: Ikeda-Carpenter has no beta_1.
+    experiment=si/experiments/sepd.edi
+    sed -e 's/^_peak\.type .*/_peak.type tof-ikeda-carpenter/' \
+        -e 's/^_peak\.decay_beta_1 .*/_peak.storage_kappa 0/' "$experiment" > "$experiment.tmp"
+    mv "$experiment.tmp" "$experiment"
+    grep '^_peak\.type' "$experiment"
+  callouts:
+  - title: Open the Experiment page
+    text: Open the **Experiment** page.
+    page: project
+    target: appBar.tab.experiment
+    check: page:experiment
+  - title: Read the present profile
+    text: '**Profile** reads **Jorgensen-Von Dreele**: back-to-back exponentials, a sharp rise and a slower decay, on a
+      pseudo-Voigt.'
+    page: experiment
+    target: peak.type
+    tab: basic
+  - title: Choose Ikeda-Carpenter
+    text: 'Choose **Ikeda-Carpenter** in **Profile**. It describes the neutron pulse leaving the moderator: a fast rise,
+      a slow decay and a storage term that mixes the two, again on a pseudo-Voigt.'
+    page: experiment
+    target: peak.type
+    tab: basic
+    check: token:peak.type=tof-ikeda-carpenter
+  explain: The experiment now uses `tof-ikeda-carpenter`. In the Python list, the asterisk marks it. The width terms σ and γ
+    are shared by both profiles and keep their values.
+- id: step-03
+  action: Read the pulse terms.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: 'print(peak.rise_alpha_0)
+
+    print(peak.rise_alpha_1)
+
+    print(peak.decay_beta_0)
+
+    print(peak.storage_kappa)'
+  cli: grep -E '^_peak\.(rise|decay|storage)' si/experiments/sepd.edi
+  callouts:
+  - title: Read the pulse terms
+    text: 'The first row holds the pulse. The rise rate is α = 1/(α₀ + λ·α₁), with λ the neutron wavelength, the decay rate
+      β = 1/β₀, and **κ** sets the storage term. α₀ reads 0, α₁ 0.5971 and β₀ 0.04: the values the Jorgensen-Von Dreele
+      fields had, which mean something else here. κ starts at 0, which turns the storage term off.'
+    page: experiment
+    target: peak.rise_alpha_1
+    tab: basic
+  explain: α₀ is 0, α₁ 0.5971 and β₀ 0.04, kept from the Jorgensen–Von Dreele fields, and κ is 0. In this profile α = 1/(α₀
+    + λ·α₁) and β = 1/β₀, as in FullProf's profile 13, so the kept numbers do not describe this pulse yet.
+- id: step-04
+  action: Enter FullProf's pulse terms for this instrument.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: |-
+    peak.rise_alpha_1 = 0.879
+    peak.decay_beta_0 = 21.668
+    peak.storage_kappa = 75.32
+    print(peak.rise_alpha_1)
+    print(peak.decay_beta_0)
+    print(peak.storage_kappa)
+  cli: |-
+    # beta_0 is written without brackets, so it is fixed.
+    experiment=si/experiments/sepd.edi
+    sed -e 's/^_peak\.rise_alpha_1 .*/_peak.rise_alpha_1 0.879/' \
+        -e 's/^_peak\.decay_beta_0 .*/_peak.decay_beta_0 21.668/' \
+        -e 's/^_peak\.storage_kappa .*/_peak.storage_kappa 75.32/' "$experiment" > "$experiment.tmp"
+    mv "$experiment.tmp" "$experiment"
+    grep -E '^_peak\.(rise|decay|storage)' "$experiment"
+  callouts:
+  - title: Enter α₁
+    text: Enter `0.879` as **α₁**. With α₀ at 0, this gives the same rise on this bank as the Jorgensen-Von Dreele fit.
+    page: experiment
+    target: peak.rise_alpha_1
+    tab: basic
+    check: field:peak.rise_alpha_1=0.879
+  - title: Enter β₀
+    text: Enter `21.668` as **β₀**.
+    page: experiment
+    target: peak.decay_beta_0
+    tab: basic
+    check: field:peak.decay_beta_0=21.668
+  - title: Enter κ
+    text: Enter `75.32` as **κ**.
+    page: experiment
+    target: peak.storage_kappa
+    tab: basic
+    check: field:peak.storage_kappa=75.32
+  explain: 'These are the four pulse terms of FullProf''s fit of these data with its profile 13: α₀ 0, α₁ 0.879, β₀ 21.668
+    and κ 75.32. They stay fixed: freed together with the widths, they trade off against σ and γ and the fit does not
+    settle.'
+- id: step-05
+  action: Fix the decay terms.
+  interfaces:
+  - app
+  - python
+  callouts:
+  - title: Open the Analysis page
+    text: Open the **Analysis** page.
+    page: experiment
+    target: appBar.tab.analysis
+    check: page:analysis
+  - title: Fix β₀
+    text: Clear **Free** for **β₀**. It was free in the Jorgensen-Von Dreele start.
+    page: analysis
+    target: parameters.free@experiment.peak.decay_beta_0
+    check: untick:experiment.peak.decay_beta_0
+    tab: basic
+  - title: Fix β₁
+    text: Clear **Free** for **β₁**. Ikeda-Carpenter does not use it, so a free β₁ would stop the fit.
+    page: analysis
+    target: parameters.free@experiment.peak.decay_beta_1
+    check: untick:experiment.peak.decay_beta_1
+    tab: basic
+  python: |-
+    peak.decay_beta_0.free = False
+    # beta_1 has no field in this profile; it is still free from the start.
+    for parameter in project.free_parameters:
+        if parameter.name == 'decay_beta_1':
+            parameter.free = False
+    print(len(project.free_parameters))
+  explain: 21 parameters are free, the same set as the Jorgensen–Von Dreele fit without its two decay terms. On the command
+    line, step 4 already fixed β₀, and β₁ is gone from the file.
+- id: step-06
+  action: Run the fit and compare it with the Jorgensen-Von Dreele fit.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: 'result = project.analysis.fit()
+
+    print(f''reduced chi2 {result.reduced_chi_square:.2f}, Rwp {100 * result.rwp:.2f} %'')'
+  cli: |-
+    python -m edi fit si
+    grep -E '^_fit_result\.(success|reduced_chi_square) ' si/analysis/analysis.edi
+  callouts:
+  - title: Run the fit
+    text: Press **Fit** in the status bar.
+    page: analysis
+    target: statusBar.fit.button
+    check: fit-done
+  - title: Read the fit result
+    text: '**Overall status** reads **Success**, **Goodness-of-fit (reduced χ²)** is about 3.51 and Rwp about 6.85 %. The
+      Jorgensen-Von Dreele fit of lesson 3.8 ended at 3.61 and 6.94 %, with two more free parameters.'
+    page: analysis
+    target: fit.results.list
+  - title: Close the fit results
+    text: 'Close the results with **OK** in the dialog. Next: lesson 4.1, **4.1. Load reflections and set the experiment**,
+      in **Home › Tutorials**.'
+    page: analysis
+    target: fit.results.ok
+    check: results-closed
+  explain: The fit ends with a reduced χ² of 3.51 and Rwp 6.85 %, against 3.61 and 6.94 % for the Jorgensen–Von Dreele fit
+    with 23 free parameters. FullProf finds the same order on these data.
+results:
+- The Ikeda–Carpenter fit ends at reduced χ² 3.51 and Rwp 6.85 % with 21 free parameters. The Jorgensen–Von Dreele fit of
+  lesson 3.8 ends at 3.61 and 6.94 % with 23.
+- A rerun on another computer can differ by 1 in the last digit shown. Numbers of parameters, points and rows match exactly.
+data:
+- Catalogue project `pd-neut-tof_si-sepd` → `projects/pd-neut-tof_si-sepd.zip`, 33 kB. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+next: '4.1'
