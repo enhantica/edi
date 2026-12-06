@@ -306,11 +306,25 @@ Token list_token(const std::string& text, std::size_t& index, bool cif2, const s
     }
     const std::size_t begin = index;
     const std::size_t size = text.size();
-    int depth = 0;
+    // The brackets still open, innermost last: each closes with its own partner, `[` with `]` and `{` with `}`.
+    std::string open;
     while (index < size) {
         const char character = text[index];
+        const bool line_start = text[index - 1] == '\n' || text[index - 1] == '\r';
+        if (character == ';' && line_start) {
+            // A text field inside a list or table is one value, to the next line opening with `;`, whatever
+            // brackets it holds.
+            std::size_t close = index + 1;
+            while (close < size && !((text[close] == '\n' || text[close] == '\r') && close + 1 < size &&
+                                     text[close + 1] == ';')) {
+                ++close;
+            }
+            if (close >= size) break;
+            index = close + 2;
+            continue;
+        }
         if (character == '\'' || character == '"') {
-            // A triple-quoted string inside a list or table is skipped to its own triple close.
+            // A quoted string inside a list or table, triple-quoted or not, is skipped to its own close.
             const std::string triple(3, character);
             const bool tripled = text.compare(index, 3, triple) == 0;
             const std::size_t close = text.find(tripled ? triple : std::string(1, character), index + (tripled ? 3 : 1));
@@ -320,22 +334,31 @@ Token list_token(const std::string& text, std::size_t& index, bool cif2, const s
             index = close + (tripled ? 3 : 1);
             continue;
         }
-        if (character == '#' && (text[index - 1] == '[' || is_space(text[index - 1]))) {
+        if (character == '#' && (text[index - 1] == '[' || text[index - 1] == '{' || is_space(text[index - 1]))) {
             while (index < size && text[index] != '\n' && text[index] != '\r') {
                 ++index;
             }
             continue;
         }
-        // A CIF2 table, `{"key":value ...}`, nests with lists and closes the same way.
+        // A CIF2 table, `{"key":value ...}`, nests with lists.
         if (character == '[' || character == '{') {
-            ++depth;
-        } else if ((character == ']' || character == '}') && --depth == 0) {
-            ++index;
-            if (index < size && !is_space(text[index])) {
-                fail_syntax(where, "list-runs-into-value",
-                            "a list value runs into '" + text.substr(index, 20) + "' after its closing bracket");
+            open.push_back(character);
+        } else if (character == ']' || character == '}') {
+            const char partner = character == ']' ? '[' : '{';
+            if (open.empty() || open.back() != partner) {
+                fail_syntax(where, "mismatched-bracket",
+                            cif_line_prefix(text, index) + "'" + std::string(1, character) + "' closes a " +
+                                (open.empty() || open.back() == '[' ? "list" : "table") + " it does not match");
             }
-            return {text.substr(begin, index - begin), false, begin, index};
+            open.pop_back();
+            if (open.empty()) {
+                ++index;
+                if (index < size && !is_space(text[index])) {
+                    fail_syntax(where, "list-runs-into-value",
+                                "a list value runs into '" + text.substr(index, 20) + "' after its closing bracket");
+                }
+                return {text.substr(begin, index - begin), false, begin, index};
+            }
         }
         ++index;
     }
