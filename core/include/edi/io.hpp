@@ -159,6 +159,22 @@ Project empty_project(const std::string& name, const std::string& description);
 enum class BlockKind : std::uint8_t { PROJECT, STRUCTURE, EXPERIMENT, ANALYSIS };
 std::string block_edi_text(const Project& project, BlockKind kind, const std::string& name = {});
 
+// The instrument resolution as a project's reader admits it, the same check its load runs (crysta's loader holds the
+// same rules): the CW line shifts' sum finite; the table kind exactly when there are knots, none under the crossover
+// law; knots finite and strictly ascending with a Gaussian width of at least 0; and under the crossover law the
+// polynomial quadratic and rates 0 and fixed. Throws DomainValidationError naming `where`.
+void check_instrument_readable(const ExperimentBase& experiment, const std::string& where);
+namespace detail {
+// While one lives, an experiment read leaves check_instrument_readable to its caller: an instrument file's bank is
+// read first and checked as the profile it becomes (finish_instrument_bank).
+struct DeferInstrumentCheck {
+    DeferInstrumentCheck();
+    ~DeferInstrumentCheck();
+    DeferInstrumentCheck(const DeferInstrumentCheck&) = delete;
+    DeferInstrumentCheck& operator=(const DeferInstrumentCheck&) = delete;
+};
+}  // namespace detail
+
 // ADR-0016: THE composition of an entity document's path from a datablock name — crysta's
 // `datablock_key` (an empty name is `kind`'s default) and `entity_path`, reached through the
 // adapter, so edi has no naming policy of its own. `kind` is "structure" or "experiment"; the

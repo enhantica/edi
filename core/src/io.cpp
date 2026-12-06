@@ -69,6 +69,9 @@ namespace fs = std::filesystem;
 namespace edi {
 namespace {
 
+// Open DeferInstrumentCheck guards on this thread.
+thread_local int instrument_check_deferred = 0;
+
 // "'a', 'b' or 'c'", for a refusal naming the tokens a field admits.
 std::string spelled_tokens(const std::vector<std::string>& tokens) {
     std::string spelled;
@@ -1676,7 +1679,7 @@ void validate_experiment_selectors(const Block& block, const std::string& peak_t
     };
     if (mode == BeamModeEnum::CONSTANT_WAVELENGTH) {
         for (const char* tag : kTofFamilyTags) {
-            // ADR-0129 (crysta ADR-0143): the sample size and strain terms are a CW block's too.
+            // ADR-0129: the sample size and strain terms are a CW block's too.
             const std::string_view name(tag);
             if (name == spec::peak_broad_gauss_size.edi_names[0] || name == spec::peak_broad_gauss_strain.edi_names[0] ||
                 name == spec::peak_broad_lorentz_size.edi_names[0] || name == spec::peak_broad_lorentz_strain.edi_names[0]) {
@@ -2108,12 +2111,26 @@ void read_instrument_resolution(const Block& block, ExperimentBase& experiment, 
         fail_schema(where, "tof-item-on-cw", "_instrument.calib_d_to_tof_law belongs to a time-of-flight experiment");
     }
     read_token(block, "peak.resolution_kind", "_peak.resolution_kind", experiment.peak.resolution_kind, where);
-    // The ids are ordinal by default and then not written, so the loop is found by any of its columns.
+    // The ids are ordinal by default and then not written, so the loop is found by any of its columns. A block holds
+    // one table loop, whose columns are the beam mode's (crysta's read_peak_table), so what is read is what is checked.
     const Loop* table = nullptr;
-    for (const char* column : {"_peak_table.id", "_peak_table.two_theta", "_peak_table.d_spacing"}) {
-        if (table == nullptr) table = block.loop_with(column);
+    for (const Loop& loop : block.loops) {
+        if (!std::any_of(loop.tags.begin(), loop.tags.end(), [](const std::string& tag) { return tag.starts_with("_peak_table."); }))
+            continue;
+        if (table != nullptr) fail_schema(where, "table-loops", "a block holds one _peak_table loop");
+        table = &loop;
     }
     if (table != nullptr) {
+        const std::vector<std::string> required =
+            tof ? std::vector<std::string>{"d_spacing", "broad_gauss_variance", "broad_lorentz_fwhm", "rise_alpha", "decay_beta"}
+                : std::vector<std::string>{"two_theta", "broad_gauss_fwhm", "broad_lorentz_fwhm"};
+        for (const std::string& tag : table->tags) {
+            const std::string name = tag.starts_with("_peak_table.") ? tag.substr(12) : tag;
+            if (name != "id" && name != "centre_shift" && std::find(required.begin(), required.end(), name) == required.end())
+                fail_schema(where, "table-column", tag + " is not a column of a " +
+                                                       (tof ? "time-of-flight" : "constant-wavelength") + " resolution table");
+        }
+
         std::vector<std::shared_ptr<PeakTableRow>> rows;
         for (const auto& cells : table->rows) {
             auto row = std::make_shared<PeakTableRow>();
@@ -2814,22 +2831,7 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
             find_spec_parameter(block, spec::instrument_sample_displacement, where);
         experiment.instrument.calib_sample_transparency =
             find_spec_parameter(block, spec::instrument_sample_transparency, where);
-        // A finite pair whose |SyCos| + |SySin| overflows makes every reflection centre non-finite; crysta
-        // refuses it at every use (ADR-0070), so the load refuses it too.
-        {
-            const double displacement = experiment.instrument.calib_sample_displacement
-                                            ? experiment.instrument.calib_sample_displacement->value
-                                            : 0.0;
-            const double transparency = experiment.instrument.calib_sample_transparency
-                                            ? experiment.instrument.calib_sample_transparency->value
-                                            : 0.0;
-            if (!std::isfinite(std::abs(displacement) + std::abs(transparency))) {
-                fail_domain(where, "line-shift-domain",
-                            "|_instrument.calib_sample_displacement| + "
-                            "|_instrument.calib_sample_transparency| overflows: the shifted reflection "
-                            "centres would not be finite");
-            }
-        }
+        // The pair's sum is checked with the rest of the resolution (check_instrument_readable).
         // The monochromator polarization is the X-ray CW instrument's, optional with upstream's
         // default 0 and engaged on every X-ray CW load, as crysta's loader holds it. The default
         // carries NO uncertainty, so crysta's writer omits it and a file that never declared the
@@ -3117,6 +3119,7 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
                     "_excluded_reflection on a powder: only a single crystal leaves out reflections by their indices");
     }
     read_instrument_resolution(block, experiment, resolved.mode != BeamModeEnum::CONSTANT_WAVELENGTH, where);
+    if (instrument_check_deferred == 0) check_instrument_readable(experiment, where);
 
     // One region may be written as items rather than a loop, on the pattern's own axis.
     if (const std::vector<ExcludedRegionText> rows = excluded_region_rows(block, where); !rows.empty()) {
@@ -6780,6 +6783,54 @@ UnappliedItems unapplied_items(const Project& read, const std::string& relative,
         }
     }
     return refused;
+}
+
+detail::DeferInstrumentCheck::DeferInstrumentCheck() { ++instrument_check_deferred; }
+detail::DeferInstrumentCheck::~DeferInstrumentCheck() { --instrument_check_deferred; }
+
+void check_instrument_readable(const ExperimentBase& experiment, const std::string& where) {
+    const auto refuse = [&](const char* kind, const std::string& why) { fail_domain(where, kind, why); };
+    // A finite pair whose |SyCos| + |SySin| overflows makes every reflection centre non-finite; crysta refuses it at
+    // every use (ADR-0070).
+    const auto held = [](const OptionalParameter& field) { return field ? field->value.get() : 0.0; };
+    if (!std::isfinite(std::abs(held(experiment.instrument.calib_sample_displacement)) +
+                       std::abs(held(experiment.instrument.calib_sample_transparency)))) {
+        refuse("line-shift-domain", "|_instrument.calib_sample_displacement| + |_instrument.calib_sample_transparency| "
+                                    "overflows: the shifted reflection centres would not be finite");
+    }
+    const bool tof = experiment.effective_beam_mode() == BeamModeEnum::TIME_OF_FLIGHT;
+    const bool table = std::string(experiment.peak.resolution_kind) == "table";
+    const bool crossover = tof && std::string(experiment.instrument.calib_d_to_tof_law) == "crossover";
+    if (table && experiment.peak_table.empty())
+        refuse("resolution-table", "_peak.resolution_kind is table but no _peak_table rows are given");
+    if (!table && !experiment.peak_table.empty())
+        refuse("resolution-table", "_peak_table is given but _peak.resolution_kind is not table");
+    if (table && crossover)
+        refuse("resolution-table", "a resolution table has no crossover form; _instrument.calib_d_to_tof_law crossover "
+                                   "takes its rates from its own items");
+    double last = -std::numeric_limits<double>::infinity();
+    for (const auto& row : experiment.peak_table) {
+        std::vector<double> values = tof ? std::vector<double>{row->d_spacing.get(), row->broad_gauss_variance.get(),
+                                                               row->broad_lorentz_fwhm.get(), row->rise_alpha.get(),
+                                                               row->decay_beta.get()}
+                                         : std::vector<double>{row->two_theta.get(), row->broad_gauss_fwhm.get(),
+                                                               row->broad_lorentz_fwhm.get()};
+        values.push_back(row->centre_shift.get());
+        if (!std::all_of(values.begin(), values.end(), [](double x) { return std::isfinite(x); }) || values[1] < 0.)
+            refuse("resolution-table", "a _peak_table row holds a value that is not finite, or a negative Gaussian width");
+        if (!(values[0] > last)) refuse("resolution-table", "the _peak_table positions must ascend strictly");
+        last = values[0];
+    }
+    if (crossover) {
+        const Parameter* const polynomial[] = {&experiment.instrument.calib_d_to_tof_quadratic,
+                                               &experiment.peak.rise_alpha_0, &experiment.peak.rise_alpha_1,
+                                               &experiment.peak.decay_beta_0, &experiment.peak.decay_beta_1};
+        for (const Parameter* parameter : polynomial) {
+            if (parameter->value.get() != 0. || parameter->free.get())
+                refuse("crossover-domain", "_instrument.calib_d_to_tof_quadratic and the _peak rise_alpha and decay_beta "
+                                           "coefficients are not part of the crossover law and must be 0 and fixed");
+        }
+    }
 }
 
 std::string block_edi_text(const Project& project, BlockKind kind, const std::string& name) {
