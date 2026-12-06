@@ -22,6 +22,10 @@ struct Token {
 // The tokens of a CIF text; an unterminated quoted string, text field or list is refused (a syntax error).
 std::vector<Token> tokenize(const std::string& text, const std::string& where);
 
+// Where a CIF 2.0 file's heading line ends (after its line end, a byte-order mark before it allowed), or npos when the
+// text is not CIF 2.0: every reader and rewriter asks this one question.
+std::size_t cif2_heading_end(const std::string& text);
+
 }  // namespace edi::cif_lexer
 
 #endif

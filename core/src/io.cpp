@@ -293,11 +293,114 @@ std::string cif_line_prefix(const std::string& text, std::size_t index) {
 namespace cif_lexer {
 namespace {
 
-// A CIF2 list value, `[a b [c d]]`, read from its opening `[` at `index` to its matching `]` as one token: brackets
-// nest, quoted strings inside are skipped whole, and line ends and comments are white space between its values (the
-// CIF2 grammar). Only a CIF 2.0 file, whose first line is `#\#CIF_2.0`, may hold one: in CIF 1.1 `[` cannot open a
-// value. The token keeps the list's text; edi reads the categories that carry lists (crysta's per-structure
-// curves) as unmodelled.
+// A CIF2 compound value, a list `[a b [c d]]` or a table `{"k":v "l":[1 2]}`, read by the CIF2 grammar from its
+// opening bracket to its matching close as one token. Inside, values are separated by white space (line ends and
+// comments included) and each is a bare value, a quoted or triple-quoted string, a text field, or a nested compound;
+// a table's entry is a quoted key, a colon and a value. A bare value cannot start with a quote and may hold one
+// after its first character (`O'Brien`). Each bracket closes with its partner, and anything else (a missing colon,
+// key or value, values run together) is refused, as is a compound in a CIF 1.1 file, where `[` cannot open a value.
+// The token keeps the compound's text; edi reads the categories that carry compounds as unmodelled.
+class Compound {
+public:
+    Compound(const std::string& text, std::size_t& index, const std::string& where)
+        : text_(text), index_(index), where_(where) {}
+
+    void value() {
+        const char character = text_[index_];
+        if (character == '[') return compound(']');
+        if (character == '{') return compound('}');
+        if (character == ';' && line_start()) return text_field();
+        if (character == '\'' || character == '"') return quoted();
+        if (character == ']' || character == '}') fail("mismatched-bracket", "'" + std::string(1, character) + "' closes nothing");
+        const std::size_t begin = index_;
+        while (index_ < text_.size() && !is_space(text_[index_]) && !is_bracket(text_[index_])) ++index_;
+        if (index_ == begin) fail("unterminated-list", "a compound value does not close");
+    }
+
+private:
+    static bool is_bracket(char character) {
+        return character == '[' || character == ']' || character == '{' || character == '}';
+    }
+    bool line_start() const { return text_[index_ - 1] == '\n' || text_[index_ - 1] == '\r'; }
+    [[noreturn]] void fail(const char* code, const std::string& what) const {
+        fail_syntax(where_, code, cif_line_prefix(text_, index_) + what);
+    }
+    // White space and comments between values; whether there was any.
+    bool space() {
+        bool any = false;
+        while (index_ < text_.size()) {
+            const char character = text_[index_];
+            if (is_space(character)) {
+                ++index_;
+                any = true;
+            } else if (character == '#' && (any || text_[index_ - 1] == '[' || text_[index_ - 1] == '{')) {
+                while (index_ < text_.size() && text_[index_] != '\n' && text_[index_] != '\r') ++index_;
+                any = true;
+            } else {
+                break;
+            }
+        }
+        return any;
+    }
+    void compound(char close) {
+        const bool table = close == '}';
+        ++index_;
+        for (bool first = true;; first = false) {
+            const bool spaced = space();
+            if (index_ >= text_.size()) fail("unterminated-list", std::string("a ") + (table ? "table" : "list") + " does not close");
+            const char character = text_[index_];
+            if (character == close) {
+                ++index_;
+                return;
+            }
+            if (character == ']' || character == '}') {
+                fail("mismatched-bracket", "'" + std::string(1, character) + "' closes a " + (table ? "table" : "list") +
+                                               " it does not match");
+            }
+            if (!first && !spaced) fail("values-run-together", "two values of a compound run together");
+            if (table) {
+                if (character != '\'' && character != '"') fail("table-key", "a table entry needs a quoted key");
+                quoted();
+                if (index_ >= text_.size() || text_[index_] != ':') fail("table-key", "a table key needs a colon after it");
+                ++index_;
+                space();
+                if (index_ >= text_.size() || text_[index_] == '}' || text_[index_] == ']') {
+                    fail("table-value", "a table entry has no value");
+                }
+            }
+            value();
+        }
+    }
+    // A CIF2 quoted string ends at its own delimiter on the same line; a triple-quoted one at its own three.
+    void quoted() {
+        const char quote = text_[index_];
+        const std::string triple(3, quote);
+        if (text_.compare(index_, 3, triple) == 0) {
+            const std::size_t close = text_.find(triple, index_ + 3);
+            if (close == std::string::npos) fail("unterminated-string", "unterminated quoted string");
+            index_ = close + 3;
+            return;
+        }
+        std::size_t close = index_ + 1;
+        while (close < text_.size() && text_[close] != quote && text_[close] != '\n' && text_[close] != '\r') ++close;
+        if (close >= text_.size() || text_[close] != quote) fail("unterminated-string", "unterminated quoted string");
+        index_ = close + 1;
+    }
+    void text_field() {
+        std::size_t close = index_ + 1;
+        while (close < text_.size() &&
+               !((text_[close] == '\n' || text_[close] == '\r') && close + 1 < text_.size() && text_[close + 1] == ';')) {
+            ++close;
+        }
+        if (close >= text_.size()) fail("unterminated-text-field", "unterminated ; text field");
+        index_ = close + 2;
+    }
+
+    const std::string& text_;
+    std::size_t& index_;
+    const std::string& where_;
+};
+
 Token list_token(const std::string& text, std::size_t& index, bool cif2, const std::string& where) {
     if (!cif2) {
         fail_syntax(where, "list-without-cif2-heading",
@@ -305,80 +408,40 @@ Token list_token(const std::string& text, std::size_t& index, bool cif2, const s
                     "file's first line");
     }
     const std::size_t begin = index;
-    const std::size_t size = text.size();
-    // The brackets still open, innermost last: each closes with its own partner, `[` with `]` and `{` with `}`.
-    std::string open;
-    while (index < size) {
-        const char character = text[index];
-        const bool line_start = text[index - 1] == '\n' || text[index - 1] == '\r';
-        if (character == ';' && line_start) {
-            // A text field inside a list or table is one value, to the next line opening with `;`, whatever
-            // brackets it holds.
-            std::size_t close = index + 1;
-            while (close < size && !((text[close] == '\n' || text[close] == '\r') && close + 1 < size &&
-                                     text[close + 1] == ';')) {
-                ++close;
-            }
-            if (close >= size) break;
-            index = close + 2;
-            continue;
-        }
-        if (character == '\'' || character == '"') {
-            // A quoted string inside a list or table, triple-quoted or not, is skipped to its own close.
-            const std::string triple(3, character);
-            const bool tripled = text.compare(index, 3, triple) == 0;
-            const std::size_t close = text.find(tripled ? triple : std::string(1, character), index + (tripled ? 3 : 1));
-            if (close == std::string::npos) {
-                break;
-            }
-            index = close + (tripled ? 3 : 1);
-            continue;
-        }
-        if (character == '#' && (text[index - 1] == '[' || text[index - 1] == '{' || is_space(text[index - 1]))) {
-            while (index < size && text[index] != '\n' && text[index] != '\r') {
-                ++index;
-            }
-            continue;
-        }
-        // A CIF2 table, `{"key":value ...}`, nests with lists.
-        if (character == '[' || character == '{') {
-            open.push_back(character);
-        } else if (character == ']' || character == '}') {
-            const char partner = character == ']' ? '[' : '{';
-            if (open.empty() || open.back() != partner) {
-                fail_syntax(where, "mismatched-bracket",
-                            cif_line_prefix(text, index) + "'" + std::string(1, character) + "' closes a " +
-                                (open.empty() || open.back() == '[' ? "list" : "table") + " it does not match");
-            }
-            open.pop_back();
-            if (open.empty()) {
-                ++index;
-                if (index < size && !is_space(text[index])) {
-                    fail_syntax(where, "list-runs-into-value",
-                                "a list value runs into '" + text.substr(index, 20) + "' after its closing bracket");
-                }
-                return {text.substr(begin, index - begin), false, begin, index};
-            }
-        }
-        ++index;
+    Compound(text, index, where).value();
+    if (index < text.size() && !is_space(text[index])) {
+        fail_syntax(where, "list-runs-into-value",
+                    "a list value runs into '" + text.substr(index, 20) + "' after its closing bracket");
     }
-    fail_syntax(where, "unterminated-list",
-                cif_line_prefix(text, begin) + "a list value opened with [ does not close");
+    return {text.substr(begin, index - begin), false, begin, index};
 }
 }  // namespace
 
+std::size_t cif2_heading_end(const std::string& text) {
+    // An optional UTF-8 byte-order mark may come before the heading (the CIF2 grammar).
+    const std::size_t at = text.starts_with("\xEF\xBB\xBF") ? 3 : 0;
+    if (text.compare(at, 10, "#\\#CIF_2.0") != 0) return std::string::npos;
+    std::size_t end = at + 10;
+    if (end < text.size() && !is_space(text[end])) return std::string::npos;
+    while (end < text.size() && text[end] != '\n' && text[end] != '\r') ++end;
+    if (end < text.size() && text[end] == '\r' && end + 1 < text.size() && text[end + 1] == '\n') ++end;
+    return end < text.size() ? end + 1 : end;
+}
+
 std::vector<Token> tokenize(const std::string& text, const std::string& where) {
     std::vector<Token> tokens;
-    std::size_t index = 0;
+    // A UTF-8 byte-order mark is no token.
+    std::size_t index = text.starts_with("\xEF\xBB\xBF") ? 3 : 0;
     const std::size_t size = text.size();
-    const bool cif2 = text.starts_with("#\\#CIF_2.0") && (size == 10 || is_space(text[10]));
+    const bool cif2 = cif2_heading_end(text) != std::string::npos;
     while (index < size) {
         const char character = text[index];
         // A `;` in the first column of a line opens a CIF multi-line text field; its value runs to
         // the next line that begins with `;`. Consumed as a single token so published-CIF prose
         // (author lists, section titles with `~2~`/`^-^` markup) never leaks as stray tokens.
         // A line ends in LF, CRLF or a lone CR (old Mac files, as MAUD's database writes them), as CIF 1.1 allows.
-        if (character == ';' && (index == 0 || text[index - 1] == '\n' || text[index - 1] == '\r')) {
+        if (character == ';' && (index == 0 || text[index - 1] == '\n' || text[index - 1] == '\r' ||
+                                 (index == 3 && text.starts_with("\xEF\xBB\xBF")))) {
             const std::size_t opened = index;
             ++index;  // opening ';'
             std::string token;
