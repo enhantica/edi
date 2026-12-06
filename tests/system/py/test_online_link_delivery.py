@@ -159,13 +159,16 @@ def test_linked_fit_uses_only_verified_members_and_warm_cache(
         (ValueError, RuntimeError), match=r'(?i)unavailable|not found|offline|download'
     ):
         opened.analysis.fit(verbosity='off')
-    assert not (source / 'analysis/results.csv').exists(), 'No fit rows are written on a cold miss'
+    results_path = 'analysis/results.csv'
+    assert not (resaved / results_path).exists(), 'No fit rows are written on a cold miss'
+    assert not (source / results_path).exists(), 'Save as leaves the original project untouched'
 
     offline.clear()
     requests.clear()
     opened.analysis.fit(verbosity='off')
     expected = list(reversed(NAMES) if reverse else NAMES)
-    assert result_names(source) == expected, 'The scan follows verified bytewise order and reverse'
+    assert result_names(resaved) == expected, 'The scan follows bytewise order and reverse'
+    assert not (source / results_path).exists(), 'The fit writes to the project moved by Save as'
     assert {path.name: path.read_bytes() for path in cached.iterdir()} == files, (
         'A successful fetch publishes exactly the verified member bodies under the list digest'
     )
@@ -173,11 +176,17 @@ def test_linked_fit_uses_only_verified_members_and_warm_cache(
         'The first fit obtains each independently identified scan member'
     )
 
-    (cached / 'junk.xye').write_bytes(files[NAMES[0]])
+    (resaved / results_path).unlink()
     offline.set()
     requests.clear()
     edi().Project.load(resaved).analysis.fit(verbosity='off')
     assert requests == [], 'A verified warm cache supplies the same fit without network requests'
+    assert result_names(resaved) == expected, 'Offline results match the verified online order'
+
+    (resaved / results_path).unlink()
+    (cached / 'junk.xye').write_bytes(files[NAMES[0]])
+    edi().Project.load(resaved).analysis.fit(verbosity='off')
+    assert requests == [], 'An extra cache file does not require the verified members again'
     assert result_names(resaved) == expected, 'An unexpected cache file cannot become a scan point'
     assert not (cached / 'junk.xye').exists(), (
         'The cache folder is restricted to the verified list'
@@ -190,13 +199,15 @@ def test_linked_fit_uses_only_verified_members_and_warm_cache(
 def test_linked_fit_refuses_an_invalid_member_before_fitting(tmp_path, monkeypatch, host, failure):
     config = {}
     if failure == 'unselected':
-        config = {'pattern': 'p00[12].xye'}
+        config = {'pattern': 'p002.xy?'}
     if failure == 'missing-template':
         config = {'template': 'p009.xye'}
     source, cached, files = linked_scan(tmp_path, monkeypatch, host, **config)
     _, payloads, _, faults, _ = host
     name = NAMES[-1]
     diagnostic = name
+    if failure == 'unselected':
+        diagnostic = r'p001\.xye'
     if failure == 'changed-body':
         original = files[name]
         payloads[f'/data/{name}'] = bytes([original[0] ^ 1]) + original[1:]
@@ -222,9 +233,8 @@ def test_linked_fit_refuses_an_invalid_member_before_fitting(tmp_path, monkeypat
 def test_corrupted_warm_cache_cannot_supply_fit_inputs(tmp_path, monkeypatch, host):
     source, cached, files = linked_scan(tmp_path, monkeypatch, host)
     _, _, _, _, offline = host
-    cached.mkdir(parents=True)
-    for name, body in files.items():
-        (cached / name).write_bytes(body)
+    edi().Project.load(source).analysis.fit(verbosity='off')
+    (source / 'analysis/results.csv').unlink()
     (cached / NAMES[1]).write_bytes(b'x' * len(files[NAMES[1]]))
     offline.set()
     opened = edi().Project.load(source)

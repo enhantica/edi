@@ -35,7 +35,8 @@ DatasetLoadSession {
         Session.closeProject();
         verify(Session.openProject(expected.project),
                "The app opens an unavailable linked scan with a saved nondefault template");
-        verify(Session.save(), "The app can save a cold linked scan without downloading its data");
+        verify(Session.save(),
+               "The app can save a cold linked scan without downloading its data: " + Session.lastError);
         const project = Session.project;
         verify(project !== null && project.scan, "The cold project remains a declared scan");
         verify(project.pendingCollectionData !== "", "The missing online data is available through Download");

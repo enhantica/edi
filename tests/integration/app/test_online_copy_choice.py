@@ -43,7 +43,7 @@ def online_dataset_host(tmp_path_factory):
 )
 def test_one_online_entry_copy_defaults(online_dataset_host, tmp_path, count, size, copy):
     record = inputs(online_dataset_host, tmp_path / 'downloaded', count, size)
-    origins = [{'id': 'd20-fixture'} for _ in record['files']]
+    origins = [{'id': ENTRY, 'url': ''} for _ in record['files']]
     (online_dataset_host.mailbox / 'online-link.json').write_text(
         json.dumps({'origins': origins, 'copy': copy})
     )

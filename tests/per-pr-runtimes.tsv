@@ -10,11 +10,11 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-06T12:56:21Z
+# measured_utc = 2026-12-06T20:13:51Z
 #
-# Recorded from: measured test run (1 node(s) measured once, 197033 banked, 0 stale row(s) dropped)
-# Collected tests: 276100; with a reported duration: 94848
-# Module-scoped fixture costs recorded: 243
+# Recorded from: measured test run (9 node(s) measured once, 198656 banked, 0 stale row(s) dropped)
+# Collected tests: 277814; with a reported duration: 96172
+# Module-scoped fixture costs recorded: 245
 #
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
@@ -31,8 +31,8 @@
 # measurement nobody took and which passes every tier threshold.
 # inventory_python = 277814
 # inventory_cpp = 23
-# inventory_measured = 198656
-# inventory_unmeasured = 79181
+# inventory_measured = 198665
+# inventory_unmeasured = 79172
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
 # inventory_pr_python = 94706
 
@@ -618,15 +618,15 @@ UNMEASURED:not-completed-in-this-run	tests/integration/app/test_onboarding_views
 UNMEASURED:not-completed-in-this-run	tests/integration/app/test_online_copy_choice.py::test_app_cold_reopen_keeps_saved_scan_template
 UNMEASURED:not-completed-in-this-run	tests/integration/app/test_online_copy_choice.py::test_app_embeds_verified_scan_members[False]
 UNMEASURED:not-completed-in-this-run	tests/integration/app/test_online_copy_choice.py::test_app_embeds_verified_scan_members[True]
-UNMEASURED:not-completed-in-this-run	tests/integration/app/test_online_copy_choice.py::test_one_online_entry_copy_defaults[20-52428800-True]
-UNMEASURED:not-completed-in-this-run	tests/integration/app/test_online_copy_choice.py::test_one_online_entry_copy_defaults[20-52428801-False]
-UNMEASURED:not-completed-in-this-run	tests/integration/app/test_online_copy_choice.py::test_one_online_entry_copy_defaults[21-52428800-False]
+0.199	tests/integration/app/test_online_copy_choice.py::test_one_online_entry_copy_defaults[20-52428800-True]
+0.510	tests/integration/app/test_online_copy_choice.py::test_one_online_entry_copy_defaults[20-52428801-False]
+0.250	tests/integration/app/test_online_copy_choice.py::test_one_online_entry_copy_defaults[21-52428800-False]
 UNMEASURED:not-completed-in-this-run	tests/integration/app/test_online_copy_choice.py::test_single_measured_file_has_one_working_storage_choice
-UNMEASURED:not-completed-in-this-run	tests/integration/app/test_online_custom_addresses.py::test_custom_web_location_uses_existing_loader[direct-experiment]
-UNMEASURED:not-completed-in-this-run	tests/integration/app/test_online_custom_addresses.py::test_custom_web_location_uses_existing_loader[direct-folder]
-UNMEASURED:not-completed-in-this-run	tests/integration/app/test_online_custom_addresses.py::test_custom_web_location_uses_existing_loader[direct-structure]
-UNMEASURED:not-completed-in-this-run	tests/integration/app/test_online_custom_addresses.py::test_custom_web_location_uses_existing_loader[github-file]
-UNMEASURED:not-completed-in-this-run	tests/integration/app/test_online_custom_addresses.py::test_custom_web_location_uses_existing_loader[github-folder]
+0.330	tests/integration/app/test_online_custom_addresses.py::test_custom_web_location_uses_existing_loader[direct-experiment]
+0.280	tests/integration/app/test_online_custom_addresses.py::test_custom_web_location_uses_existing_loader[direct-folder]
+0.428	tests/integration/app/test_online_custom_addresses.py::test_custom_web_location_uses_existing_loader[direct-structure]
+0.380	tests/integration/app/test_online_custom_addresses.py::test_custom_web_location_uses_existing_loader[github-file]
+0.560	tests/integration/app/test_online_custom_addresses.py::test_custom_web_location_uses_existing_loader[github-folder]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_online_load.py::test_online_load_controls[from_web_opens_source_selector-experiment]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_online_load.py::test_online_load_controls[from_web_opens_source_selector-measured]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_online_load.py::test_online_load_controls[from_web_opens_source_selector-structure]
@@ -266474,7 +266474,7 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_online_link_delivery.py::test
 UNMEASURED:failed-in-this-run	tests/system/py/test_online_link_delivery.py::test_linked_fit_refuses_an_invalid_member_before_fitting[changed-body]
 UNMEASURED:failed-in-this-run	tests/system/py/test_online_link_delivery.py::test_linked_fit_refuses_an_invalid_member_before_fitting[interrupted]
 UNMEASURED:failed-in-this-run	tests/system/py/test_online_link_delivery.py::test_linked_fit_refuses_an_invalid_member_before_fitting[missing-template]
-UNMEASURED:failed-in-this-run	tests/system/py/test_online_link_delivery.py::test_linked_fit_refuses_an_invalid_member_before_fitting[unselected]
+0.120	tests/system/py/test_online_link_delivery.py::test_linked_fit_refuses_an_invalid_member_before_fitting[unselected]
 UNMEASURED:failed-in-this-run	tests/system/py/test_online_link_delivery.py::test_linked_fit_uses_only_verified_members_and_warm_cache[False]
 UNMEASURED:failed-in-this-run	tests/system/py/test_online_link_delivery.py::test_linked_fit_uses_only_verified_members_and_warm_cache[True]
 UNMEASURED:failed-in-this-run	tests/system/py/test_online_link_delivery.py::test_linked_hdf5_reads_verified_blocks_or_falls_back_to_whole_file[bad-block]
@@ -277903,6 +277903,8 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 10.317	tests/integration/app/test_legend_marks.py
 # module-cost: 9.753	tests/integration/app/test_magnetic_preview.py
 # module-cost: 2.087	tests/integration/app/test_measured_data_options.py
+# module-cost: 1.461	tests/integration/app/test_online_copy_choice.py
+# module-cost: 0.982	tests/integration/app/test_online_custom_addresses.py
 # module-cost: 5.691	tests/integration/app/test_online_load.py
 # module-cost: 1.077	tests/integration/app/test_online_structure_loading.py
 # module-cost: 0.258	tests/integration/app/test_phase_scan_state.py

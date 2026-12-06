@@ -19,7 +19,10 @@ OnlineLoadSession {
     }
 
     function check_address(data) {
-        resetProject(false);
+        if (data.structure)
+            resetProject(false);
+        else
+            prepare({kind: "Experiment"});
         const search = Session.onlineSearch;
         verify(OnlineHttpFixture.attach(search), "The web route uses an isolated scripted transport");
         OnlineHttpFixture.clear();
@@ -64,17 +67,13 @@ OnlineLoadSession {
                "The served file is the retained structure or experiment input");
         fields[0].forceActiveFocus();
         verify(SettingsProof.type(fields[0], address), "The address is entered into the ordinary input");
-        const controls = Render.descendants(onlineDialog.contentItem);
-        const load = controls.find(item => item.visible && item.text === "Load" && typeof item.clicked === "function");
-        verify(load !== undefined, "The custom address has a load action");
-        click(load);
+        click(onlineControl("search"));
         const model = data.structure ? Session.project.structures : Session.project.experiments;
         tryVerify(() => {
             settle();
-            return model.count === 1 || onlineDialog.opened && search.results.count > 0;
-        }, 5000, "The custom address reaches the normal loader or its ordinary results table");
-        if (model.count === 0)
-            loadResult(0);
+            return onlineDialog.opened && search.results.count > 0;
+        }, 5000, "The custom address returns a selectable result in the From web table");
+        loadResult(0);
         tryCompare(model, "count", 1, 5000, "The selected file reaches the existing model parser");
         if (data.structure)
             compare(Session.project.currentStructure.cell.lengthA.value, 3.88,
