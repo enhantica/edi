@@ -80,6 +80,62 @@ def constructed(case):
     return lines
 
 
+# FullProf Manual, Powder Data, LINE 36. 18 is the PbSO4/LaMnO3 control.
+# All other selectors get an admissible cell and general atomic position.
+HARMONICS = {
+    15: ('P 2/m', (5.6, 6.1, 7.3, 90, 104, 90), ('Y00 Y22+ Y22- Y20 Y44+ Y44-', 'Y42+ Y42- Y40')),
+    16: ('P -3 m 1', (5.6, 5.6, 7.3, 90, 90, 120), ('Y00 Y20 Y40 Y43- Y60 Y63-', 'Y66+')),
+    17: ('P a -3', (5.6, 5.6, 5.6, 90, 90, 90), ('K00 K41 K61 K62 K81',)),
+    19: ('P 6/m', (5.6, 5.6, 7.3, 90, 90, 120), ('Y00 Y20 Y40 Y60 Y66+ Y66-',)),
+    20: ('P -3', (5.6, 5.6, 7.3, 90, 90, 120), ('Y00 Y20 Y40 Y43- Y43+',)),
+    21: ('P 4/m', (5.6, 5.6, 7.3, 90, 90, 90), ('Y00 Y20 Y40 Y44+ Y44- Y60', 'Y64+ Y64-')),
+    22: ('P -1', (5.6, 6.1, 7.3, 84, 104, 93), ('Y00 Y20 Y21+ Y21- Y22+ Y22-',)),
+}
+
+
+def one_atom_cell(lines, group, cell):
+    symmetry = next(i for i, line in enumerate(lines) if '<--Space group symbol' in line)
+    lines[symmetry] = f'{group}   <--Space group symbol'
+    lines[indexed_line(lines, '!     a          b')] = ' '.join(map(str, cell))
+    set_field(lines, '!Nat Dis Ang ', 0, 1)
+    first = indexed_line(lines, '!Atom ')
+    end = next(i for i in range(first, len(lines)) if lines[i].startswith('!-------> Profile'))
+    lines[first:end] = [
+        'La LA 0.173 0.231 0.317 0.45 1.0 0 0 0 0',
+        '0 0 0 0 0',
+    ]
+
+
+def harmonic_case(base, mode, selector):
+    lines = base.copy()
+    group, cell, terms = HARMONICS[selector]
+    one_atom_cell(lines, group, cell)
+    set_field(lines, '!     Sig-2 ' if mode == 'tof' else '!       U ', -1, selector)
+    start = indexed_line(lines, '!   Y00 ' if mode == 'tof' else '! Y00 ') - 1
+    end = indexed_line(lines, '!  2Th1/TOF1 ') - 1
+
+    # Positive isotropic breadth plus all the allowed anisotropic terms.
+    # The monoclinic B8 witness isolates Y22+ so a mistaken frame cannot be
+    # concealed by another harmonic.
+    def amplitude(label, index):
+        if label in {'Y00', 'K00'}:
+            return 0.62 if mode == 'tof' else 4.8
+        if selector == 15:
+            return 0.16 if label == 'Y22+' else 0
+        return (-1) ** index * 0.06
+
+    block = []
+    for row in terms:
+        labels = row.split()
+        block.extend([
+            '! ' + row,
+            ' '.join(str(amplitude(label, index)) for index, label in enumerate(labels)),
+            ' '.join('0' for _ in labels),
+        ])
+    lines[start:end] = block
+    return lines
+
+
 def profile(contents):
     lines = contents.decode('latin-1').splitlines()
     count = int(lines[1].split()[1])
@@ -129,23 +185,83 @@ def calculate(binary, output, case, lines, dat, irf=None):
     }
 
 
-def calculate_positive_tof(binary, output, examples):
+def tof_models(binary, output, examples):
     positive = (examples / 'lamn_pol_size.pcr').read_text(encoding='latin-1').splitlines()
     set_field(positive, '!   Y00 ', 0, 0.62)
     set_field(positive, '!      S_400 ', 0, 0.025)
-    # ADR-0096 excludes TOF extinction. Disable its value and code while
-    # retaining the published TOF instrument, harmonics and Stephens terms.
+    # ADR-0096 excludes TOF extinction; retain the published TOF instrument.
     set_field(positive, '!  Scale       Extinc', 1, 0)
     set_field(positive, '!  Scale       Extinc', 1, 0, row_offset=1)
-    positive[2] = '! Files => DAT-file: lamn_pol.dat, PCR-file: lamn_pol_positive'
-    return calculate(
-        binary,
-        output,
+    for name in (
         'lamn_pol_positive',
-        positive,
-        examples / 'lamn_pol.dat',
-        examples / 'respol.irf',
-    )
+        'tof_harmonic',
+        'tof_platelet',
+        'tof_needle',
+        'tof_quadratic',
+        'tof_stephens',
+    ):
+        lines = positive.copy()
+        lines[2] = f'! Files => DAT-file: lamn_pol.dat, PCR-file: {name}'
+        if name != 'lamn_pol_positive':
+            # Leave data on both sides of the comparison band so a masked
+            # terminal channel in the forward run cannot become a target.
+            set_field(lines, '! Excluded regions ', 1, '2700.00')
+            set_field(lines, '! Excluded regions ', 0, '19100.00', row_offset=1)
+            set_field(lines, '!  2Th1/TOF1 ', 0, '2700.00')
+            set_field(lines, '!  2Th1/TOF1 ', 1, '19100.00')
+        has_harmonics = name in {'lamn_pol_positive', 'tof_harmonic'}
+        has_stephens = name in {'lamn_pol_positive', 'tof_stephens'}
+        if not has_stephens:
+            set_field(lines, '!Nat Dis Ang ', 9, 0)
+            set_field(lines, '!  Scale ', -1, 0)
+            start = indexed_line(lines, '!      S_400 ') - 1
+            end = indexed_line(lines, '!  2Th1/TOF1 ') - 1
+            del lines[start:end]
+        if not has_harmonics:
+            set_field(lines, '!     Sig-2 ', -1, 0)
+            start = indexed_line(lines, '!   Y00 ') - 1
+            del lines[start : start + 3]
+            if name in {'tof_platelet', 'tof_needle'}:
+                set_field(lines, '!     Sig-2 ', -1, 1 if name == 'tof_platelet' else -1)
+                set_field(lines, '!     Sig-2 ', -2, 1.47)
+                lines[start:start] = ['0.0000 0.0000 1.0000   Platelet-Needle vector (Size)']
+            elif name == 'tof_quadratic':
+                set_field(lines, '!Nat Dis Ang ', 9, 2)
+                lines[start:start] = [
+                    '! SZ1 SZ2 SZ3 SZ4 SZ5 SZ6',
+                    '0.65 0.72 0.58 0 0 0',
+                    '0 0 0 0 0 0',
+                ]
+        yield calculate(
+            binary,
+            output,
+            name,
+            lines,
+            examples / 'lamn_pol.dat',
+            examples / 'respol.irf',
+        )
+        if name == 'tof_harmonic':
+            for selector in HARMONICS:
+                yield calculate(
+                    binary,
+                    output,
+                    f'tof_harmonic_{selector}',
+                    harmonic_case(lines, 'tof', selector),
+                    examples / 'lamn_pol.dat',
+                    examples / 'respol.irf',
+                )
+        if name == 'tof_quadratic':
+            cross = lines.copy()
+            one_atom_cell(cross, 'P -1', (5.6, 6.1, 7.3, 84, 104, 93))
+            set_field(cross, '! SZ1 ', 3, 0.18)
+            yield calculate(
+                binary,
+                output,
+                'tof_quadratic_cross',
+                cross,
+                examples / 'lamn_pol.dat',
+                examples / 'respol.irf',
+            )
 
 
 def main():
@@ -174,10 +290,20 @@ def main():
                 args.examples / irf if irf else None,
             )
         )
-    records.append(calculate_positive_tof(binary, output, args.examples))
+    records.extend(tof_models(binary, output, args.examples))
     records.extend(
         calculate(binary, output, case, constructed(case), BASE / 'pbso4.dat')
         for case in ('harmonic', 'platelet', 'needle', 'quadratic', 'quadratic_cross', 'stephens')
+    )
+    records.extend(
+        calculate(
+            binary,
+            output,
+            f'harmonic_{selector}',
+            harmonic_case(constructed('harmonic'), 'cw', selector),
+            BASE / 'pbso4.dat',
+        )
+        for selector in HARMONICS
     )
     (output / 'fullprof-reference.json').write_text(json.dumps(records, indent=2) + '\n')
 

@@ -88,7 +88,7 @@ def test_manually_selected_spheroid_matches_gsas_import(tmp_path, mode, mixing):
 
     # GSAS-II Size lists equatorial first, axial second, in micrometres.
     # These are the non-equal dimensions and unique b axis in generate_gsas.py.
-    sample.axis_h, sample.axis_k, sample.axis_l = 0, 1, 0
+    sample.axis = (0, 1, 0)
     sample.size_mixing.value = float(mixing)
     coefficients = {
         row.label: row.value
@@ -169,6 +169,7 @@ def _compare_gsas_pattern(pattern, reference, case):
         ('quadratic', 'size'),
         ('quadratic_cross', 'size'),
         ('stephens', 'strain'),
+        *((f'harmonic_{code}', 'size') for code in (15, 16, 17, 19, 20, 21, 22)),
     ],
 )
 def test_fullprof_sample_broadening_matches_source_pattern(tmp_path, case, family):
@@ -200,7 +201,7 @@ def test_fullprof_sample_broadening_matches_source_pattern(tmp_path, case, famil
         'needle': 'uniaxial',
         'quadratic': 'ellipsoid',
         'quadratic_cross': 'ellipsoid',
-    }.get(case, case)
+    }.get(case, 'harmonic' if case.startswith('harmonic_') else case)
     project.calculate()
     compare_fullprof_pattern(experiment.data, reference_bytes, case)
     assert getattr(sample, f'{family}_model') == model, (
@@ -229,15 +230,33 @@ def compare_fullprof_pattern(pattern, reference_bytes, case):
     )
 
 
-def test_fullprof_tof_harmonics_and_stephens_match_source_pattern(tmp_path):
-    name = 'lamn_pol_positive'
+@pytest.mark.parametrize(
+    ('name', 'size_model', 'strain_model', 'axial_form'),
+    [
+        ('lamn_pol_positive', 'harmonic', 'stephens', None),
+        ('tof_harmonic', 'harmonic', 'none', None),
+        ('tof_platelet', 'uniaxial', 'none', 'platelet'),
+        ('tof_needle', 'uniaxial', 'none', 'needle'),
+        ('tof_quadratic', 'ellipsoid', 'none', None),
+        ('tof_stephens', 'none', 'stephens', None),
+        ('tof_quadratic_cross', 'ellipsoid', 'none', None),
+        *(
+            (f'tof_harmonic_{code}', 'harmonic', 'none', None)
+            for code in (15, 16, 17, 19, 20, 21, 22)
+        ),
+    ],
+)
+def test_fullprof_tof_models_match_source_pattern(
+    tmp_path, name, size_model, strain_model, axial_form
+):
     base = FIXTURE.parent / 'fullprof'
+    companion = base / 'lamn_pol_positive'
     manifest = json.loads((base / 'fullprof-reference.json').read_text(encoding='ascii'))
     evidence = next(profile for profile in manifest if profile['case'] == name)
     inputs = {
         f'{name}.pcr': (base / name / f'{name}.pcr').read_bytes(),
-        'respol.irf': (base / name / 'respol.irf').read_bytes(),
-        'lamn_pol.dat': gzip.decompress((base / name / 'lamn_pol.dat.gz').read_bytes()),
+        'respol.irf': (companion / 'respol.irf').read_bytes(),
+        'lamn_pol.dat': gzip.decompress((companion / 'lamn_pol.dat.gz').read_bytes()),
     }
     assert {key: hashlib.sha256(value).hexdigest() for key, value in inputs.items()} == evidence[
         'inputs'
@@ -252,18 +271,22 @@ def test_fullprof_tof_harmonics_and_stephens_match_source_pattern(tmp_path):
     project = edi.Project.load(tmp_path / f'{name}.pcr')
     experiment = project.experiments[0]
     sample = experiment.microstructure[experiment.linked_structures[0].structure_id]
-    assert (sample.size_model, sample.strain_model) == ('harmonic', 'stephens'), (
-        'LaMnO3 TOF import retains both anisotropic sample models.'
+    assert (sample.size_model, sample.strain_model) == (size_model, strain_model), (
+        'TOF import retains the size and strain models selected in the source PCR.'
     )
+    if axial_form is not None:
+        assert sample.axial_form == axial_form and tuple(sample.axis) == (0, 0, 1), (
+            'The FullProf vector selects the intended axial form and c axis.'
+        )
     project.calculate()
     reference = gzip.decompress((base / name / 'reference.tsv.gz').read_bytes())
     assert hashlib.sha256(reference).hexdigest() == evidence['profile_sha256'], (
         'The TOF reference is the fixed-parameter FullProf calculation.'
     )
-    _compare_fullprof_tof_pattern(experiment.data, reference, observations)
+    _compare_fullprof_tof_pattern(experiment.data, reference, observations, name)
 
 
-def _compare_fullprof_tof_pattern(pattern, reference, observations):
+def _compare_fullprof_tof_pattern(pattern, reference, observations, name):
     x, y = np.loadtxt(BytesIO(reference), unpack=True)
     observed_x = np.loadtxt(BytesIO(observations), usecols=0)
     native_x = np.asarray(pattern.axis())
@@ -288,5 +311,5 @@ def _compare_fullprof_tof_pattern(pattern, reference, observations):
     )
     expected = y[included]
     assert np.linalg.norm(actual - expected) / np.linalg.norm(expected) <= 0.01, (
-        'LaMnO3 TOF matches the independent FullProf pattern within 1% relative L2.'
+        f'{name} TOF must match the independent FullProf pattern within 1% relative L2.'
     )

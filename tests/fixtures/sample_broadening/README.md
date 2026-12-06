@@ -42,3 +42,15 @@ same control parameters, checks that their grids coincide, and records each
 profile's digest. The portable TOF GPX receives the stock observations. The
 published reference remains a convention diagnostic and does not stand in for
 the stock import target.
+
+### FullProf beam and model matrix
+
+The constructed CW and TOF controls cover Spherical harmonics selectors
+15–22, Platelet, Needle, the quadratic Ellipsoid and Stephens strain. A
+triclinic quadratic case has a nonzero SZ4 cross term on each beam. The
+monoclinic Size-Model 15 case isolates Y22+ beside Y00 to exercise the frame
+defined by the FullProf model. The isolated TOF controls calculate over
+2700–19100 µs, leaving padding around the same 3000–18700 µs comparison
+window as the original combined LaMnO₃ control. Both the unmodified combined
+control and the new sources and outputs are pinned to fp2k 8.50, as reported
+in `fullprof/fullprof-reference.json`. [FullProf manual and TOF notes](https://fullprof.gitlab-pages.ill.fr/fullprof/documentation.html)
