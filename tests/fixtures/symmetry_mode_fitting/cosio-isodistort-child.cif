@@ -1,0 +1,352 @@
+# ISODISTORT CoSiO Gamma all-distortions child.
+data_isodistort-output
+
+_cell_length_a     10.61731
+_cell_length_b     6.24227
+_cell_length_c     4.72037
+_cell_angle_alpha  90.00000
+_cell_angle_beta   90.00000
+_cell_angle_gamma  90.00000
+_cell_volume       312.84792
+
+_symmetry_space_group_name_H-M "P 21/n 21/m 21/a"
+_symmetry_Int_Tables_number 62
+_space_group.reference_setting '062:-P 2ac 2n'
+_space_group.transform_Pp_abc a,b,c;0,0,0
+
+loop_
+_space_group_symop_id
+_space_group_symop_operation_xyz
+1 x,y,z
+2 x+1/2,-y+1/2,-z+1/2
+3 -x,y+1/2,-z
+4 -x+1/2,-y,z+1/2
+5 -x,-y,-z
+6 -x+1/2,y+1/2,z+1/2
+7 x,-y+1/2,z
+8 x+1/2,y,-z+1/2
+
+loop_
+_atom_type_symbol
+Co
+Si
+O
+
+loop_
+_atom_site_label
+_atom_site_type_symbol
+_atom_site_symmetry_multiplicity
+_atom_site_Wyckoff_symbol
+_atom_site_fract_x
+_atom_site_fract_y
+_atom_site_fract_z
+_atom_site_occupancy
+_atom_site_fract_symmform
+Co1_1_1 Co   4 a  0.00000  0.00000  0.00000  1.01500 0,0,0
+Co2_1_1 Co   4 c  0.28236  0.25000 -0.01222  1.02000 Dx,0,Dz
+Si_1_1  Si   4 c  0.09262  0.25000  0.43093  0.99300 Dx,0,Dz
+O1_1_1  O    4 c  0.09154  0.25000  0.77154  1.01500 Dx,0,Dz
+O2_1_1  O    4 c  0.44926  0.25000  0.22208  1.02000 Dx,0,Dz
+O3_1_1  O    8 d  0.16342  0.03387  0.28345  0.99505 Dx,Dy,Dz
+
+loop_
+_atom_site_rotation.label
+_atom_site_rotation.crystalaxis_x
+_atom_site_rotation.crystalaxis_y
+_atom_site_rotation.crystalaxis_z
+_atom_site_rotation.symmform
+Co1_1_1 -0.00721  0.01560  0.01972 Rx,Ry,Rz
+Co2_1_1  0.00000 -0.00728  0.00000 0,Ry,0
+Si_1_1   0.00000  0.01560  0.00000 0,Ry,0
+O1_1_1   0.00000  0.02080  0.00000 0,Ry,0
+O2_1_1   0.00000 -0.00728  0.00000 0,Ry,0
+O3_1_1   0.01092  0.01471 -0.00488 Rx,Ry,Rz
+
+_iso_displacivemode_number   11
+
+loop_
+_iso_displacivemode_ID
+_iso_displacivemode_label
+_iso_displacivemode_value
+   1 Pnma[0,0,0]GM1+(a)[Co2_1:c:dsp]A'_1(a)  0.03000
+   2 Pnma[0,0,0]GM1+(a)[Co2_1:c:dsp]A'_2(a)  0.04000
+   3 Pnma[0,0,0]GM1+(a)[Si_1:c:dsp]A'_1(a) -0.01400
+   4 Pnma[0,0,0]GM1+(a)[Si_1:c:dsp]A'_2(a)  0.03000
+   5 Pnma[0,0,0]GM1+(a)[O1_1:c:dsp]A'_1(a)  0.04000
+   6 Pnma[0,0,0]GM1+(a)[O1_1:c:dsp]A'_2(a) -0.01400
+   7 Pnma[0,0,0]GM1+(a)[O2_1:c:dsp]A'_1(a)  0.03000
+   8 Pnma[0,0,0]GM1+(a)[O2_1:c:dsp]A'_2(a)  0.04000
+   9 Pnma[0,0,0]GM1+(a)[O3_1:d:dsp]A_1(a) -0.01400
+  10 Pnma[0,0,0]GM1+(a)[O3_1:d:dsp]A_2(a)  0.03000
+  11 Pnma[0,0,0]GM1+(a)[O3_1:d:dsp]A_3(a)  0.04000
+
+loop_
+_iso_displacivemodenorm_ID
+_iso_displacivemodenorm_value
+   1  0.04851
+   2  0.10444
+   3  0.04851
+   4  0.10444
+   5  0.04851
+   6  0.10444
+   7  0.04851
+   8  0.10444
+   9  0.03430
+  10  0.05890
+  11  0.07385
+
+loop_
+_iso_deltacoordinate_ID
+_iso_deltacoordinate_label
+_iso_deltacoordinate_value
+   1 Co2_1_1_dx   0.00146
+   2 Co2_1_1_dz   0.00418
+   3 Si_1_1_dx  -0.00068
+   4 Si_1_1_dz   0.00313
+   5 O1_1_1_dx   0.00194
+   6 O1_1_1_dz  -0.00146
+   7 O2_1_1_dx   0.00146
+   8 O2_1_1_dz   0.00418
+   9 O3_1_1_dx  -0.00048
+  10 O3_1_1_dy   0.00177
+  11 O3_1_1_dz   0.00295
+
+loop_
+_iso_coordinate_label
+_iso_coordinate_formula
+Co1_1_1_x               "0 + Co1_1_1_dx"
+Co1_1_1_y               "0 + Co1_1_1_dy"
+Co1_1_1_z               "0 + Co1_1_1_dz"
+Co2_1_1_x               "   0.28090 + Co2_1_1_dx"
+Co2_1_1_y               "1/4 + Co2_1_1_dy"
+Co2_1_1_z               "  -0.01640 + Co2_1_1_dz"
+Si_1_1_x                "   0.09330 + Si_1_1_dx"
+Si_1_1_y                "1/4 + Si_1_1_dy"
+Si_1_1_z                "   0.42780 + Si_1_1_dz"
+O1_1_1_x                "   0.08960 + O1_1_1_dx"
+O1_1_1_y                "1/4 + O1_1_1_dy"
+O1_1_1_z                "   0.77300 + O1_1_1_dz"
+O2_1_1_x                "   0.44780 + O2_1_1_dx"
+O2_1_1_y                "1/4 + O2_1_1_dy"
+O2_1_1_z                "   0.21790 + O2_1_1_dz"
+O3_1_1_x                "   0.16390 + O3_1_1_dx"
+O3_1_1_y                "   0.03210 + O3_1_1_dy"
+O3_1_1_z                "   0.28050 + O3_1_1_dz"
+
+# matrix conversion: deltacoords(lattice units) = matrix.(modeamplitudes*modenormfactors)
+# Square matrix with _iso_displacivemode_number rows and columns
+
+loop_
+_iso_displacivemodematrix_row
+_iso_displacivemodematrix_col
+_iso_displacivemodematrix_value
+    1    1   1.00000
+    2    2   1.00000
+    3    3   1.00000
+    4    4   1.00000
+    5    5   1.00000
+    6    6   1.00000
+    7    7   1.00000
+    8    8   1.00000
+    9    9   1.00000
+   10   10   1.00000
+   11   11   1.00000
+
+_iso_magneticmode_number    0
+
+
+_iso_rotationalmode_number   10
+
+loop_
+_iso_rotationalmode_ID
+_iso_rotationalmode_label
+_iso_rotationalmode_value
+   1 Pnma[0,0,0]GM1+(a)[Co1_1:a:rot]Ag_1(a) -0.01400
+   2 Pnma[0,0,0]GM1+(a)[Co1_1:a:rot]Ag_2(a)  0.03000
+   3 Pnma[0,0,0]GM1+(a)[Co1_1:a:rot]Ag_3(a)  0.04000
+   4 Pnma[0,0,0]GM1+(a)[Co2_1:c:rot]A'(a) -0.01400
+   5 Pnma[0,0,0]GM1+(a)[Si_1:c:rot]A'(a)  0.03000
+   6 Pnma[0,0,0]GM1+(a)[O1_1:c:rot]A'(a)  0.04000
+   7 Pnma[0,0,0]GM1+(a)[O2_1:c:rot]A'(a) -0.01400
+   8 Pnma[0,0,0]GM1+(a)[O3_1:d:rot]A_1(a)  0.03000
+   9 Pnma[0,0,0]GM1+(a)[O3_1:d:rot]A_2(a)  0.04000
+  10 Pnma[0,0,0]GM1+(a)[O3_1:d:rot]A_3(a) -0.01400
+
+loop_
+_iso_rotationalmodenorm_ID
+_iso_rotationalmodenorm_value
+   1  0.04851
+   2  0.08330
+   3  0.10444
+   4  0.08330
+   5  0.08330
+   6  0.08330
+   7  0.08330
+   8  0.03430
+   9  0.05890
+  10  0.07385
+
+loop_
+_iso_rotationmoment_ID
+_iso_rotationmoment_label
+_iso_rotationmoment_value
+   1 Co1_1_1_drx  -0.00721
+   2 Co1_1_1_dry   0.01560
+   3 Co1_1_1_drz   0.01972
+   4 Co2_1_1_dry  -0.00728
+   5 Si_1_1_dry   0.01560
+   6 O1_1_1_dry   0.02080
+   7 O2_1_1_dry  -0.00728
+   8 O3_1_1_drx   0.01092
+   9 O3_1_1_dry   0.01471
+  10 O3_1_1_drz  -0.00488
+
+loop_
+_iso_rotation_label
+_iso_rotation_formula
+Co1_1_1_rx          "0 + Co1_1_1_drx"
+Co1_1_1_ry          "0 + Co1_1_1_dry"
+Co1_1_1_rz          "0 + Co1_1_1_drz"
+Co2_1_1_rx          "0 + Co2_1_1_drx"
+Co2_1_1_ry          "0 + Co2_1_1_dry"
+Co2_1_1_rz          "0 + Co2_1_1_drz"
+Si_1_1_rx           "0 + Si_1_1_drx"
+Si_1_1_ry           "0 + Si_1_1_dry"
+Si_1_1_rz           "0 + Si_1_1_drz"
+O1_1_1_rx           "0 + O1_1_1_drx"
+O1_1_1_ry           "0 + O1_1_1_dry"
+O1_1_1_rz           "0 + O1_1_1_drz"
+O2_1_1_rx           "0 + O2_1_1_drx"
+O2_1_1_ry           "0 + O2_1_1_dry"
+O2_1_1_rz           "0 + O2_1_1_drz"
+O3_1_1_rx           "0 + O3_1_1_drx"
+O3_1_1_ry           "0 + O3_1_1_dry"
+O3_1_1_rz           "0 + O3_1_1_drz"
+
+# matrix conversion: deltamoments(lattice units) = matrix.(modeamplitudes*modenormfactors)
+# Note that deltamoment_i(crystalaxis units) = deltamoment_i(lattice units)*strained_cell_length_i
+# Square matrix with _iso_rotationalmode_number rows and columns
+
+loop_
+_iso_rotationalmodematrix_row
+_iso_rotationalmodematrix_col
+_iso_rotationalmodematrix_value
+    1    1   1.00000
+    2    2   1.00000
+    3    3   1.00000
+    4    4   1.00000
+    5    5   1.00000
+    6    6   1.00000
+    7    7   1.00000
+    8    8   1.00000
+    9    9   1.00000
+   10   10   1.00000
+
+_iso_occupancymode_number    6
+
+loop_
+_iso_occupancymode_ID
+_iso_occupancymode_label
+_iso_occupancymode_value
+   1 Pnma[0,0,0]GM1+(a)[Co1_1:a:occ]Ag(a)  0.03000
+   2 Pnma[0,0,0]GM1+(a)[Co2_1:c:occ]A'(a)  0.04000
+   3 Pnma[0,0,0]GM1+(a)[Si_1:c:occ]A'(a) -0.01400
+   4 Pnma[0,0,0]GM1+(a)[O1_1:c:occ]A'(a)  0.03000
+   5 Pnma[0,0,0]GM1+(a)[O2_1:c:occ]A'(a)  0.04000
+   6 Pnma[0,0,0]GM1+(a)[O3_1:d:occ]A(a) -0.01400
+
+loop_
+_iso_occupancymodenorm_ID
+_iso_occupancymodenorm_value
+   1  0.50000
+   2  0.50000
+   3  0.50000
+   4  0.50000
+   5  0.50000
+   6  0.35355
+
+loop_
+_iso_deltaoccupancy_ID
+_iso_deltaoccupancy_label
+_iso_deltaoccupancy_value
+   1 Co1_1_1_do   0.01500
+   2 Co2_1_1_do   0.02000
+   3 Si_1_1_do  -0.00700
+   4 O1_1_1_do   0.01500
+   5 O2_1_1_do   0.02000
+   6 O3_1_1_do  -0.00495
+
+loop_
+_iso_occupancy_label
+_iso_occupancy_formula
+Co1_1_1_occ         "1 + Co1_1_1_do"
+Co2_1_1_occ         "1 + Co2_1_1_do"
+Si_1_1_occ          "1 + Si_1_1_do"
+O1_1_1_occ          "1 + O1_1_1_do"
+O2_1_1_occ          "1 + O2_1_1_do"
+O3_1_1_occ          "1 + O3_1_1_do"
+
+# matrix conversion: deltaoccupancy = matrix.(modeamplitudes*modenormfactors)
+# Square matrix with _iso_occupancymode_number rows and columns
+
+loop_
+_iso_occupancymodematrix_row
+_iso_occupancymodematrix_col
+_iso_occupancymodematrix_value
+    1    1   1.00000
+    2    2   1.00000
+    3    3   1.00000
+    4    4   1.00000
+    5    5   1.00000
+    6    6   1.00000
+
+_iso_strainmode_number    3
+
+loop_
+_iso_strainmode_ID
+_iso_strainmode_label
+_iso_strainmode_value
+   1 Pnma[0,0,0]GM1+(a)strain_1(a)  0.03000
+   2 Pnma[0,0,0]GM1+(a)strain_2(a)  0.04000
+   3 Pnma[0,0,0]GM1+(a)strain_3(a) -0.01400
+
+loop_
+_iso_strainmodenorm_ID
+_iso_strainmodenorm_value
+   1  1.00000
+   2  1.00000
+   3  1.00000
+
+loop_
+_iso_strain_ID
+_iso_strain_label
+_iso_strain_value
+   1 E_1   0.03000
+   2 E_2   0.04000
+   3 E_3  -0.01400
+   4 E_4   0.00000
+   5 E_5   0.00000
+   6 E_6   0.00000
+
+# matrix conversion: strains(parent) = matrix * modeamplitudes
+# Rectangular matrix with 6 rows and _iso_strainmode_number columns
+
+loop_
+_iso_strainmodematrix_row
+_iso_strainmodematrix_col
+_iso_strainmodematrix_value
+    1    1   1.00000
+    2    2   1.00000
+    3    3   1.00000
+
+_iso_parentcell_length_a     10.30806
+_iso_parentcell_length_b     6.00219
+_iso_parentcell_length_c     4.78739
+_iso_parentcell_angle_alpha  90.00000
+_iso_parentcell_angle_beta   90.00000
+_iso_parentcell_angle_gamma  90.00000
+_iso_parentcell_volume       296.20051
+_iso_parent-to-child.transform_Pp_abc a,b,c;0,0,0
+
+# end of structure file
+# end of cif
