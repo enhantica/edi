@@ -148,6 +148,9 @@ std::string unknown_items_of(const ExperimentBase& e) {
     return {};
 }
 
+// A rotational mode amplitude: derived from the displacive modes, so it is shown and saved, never edited or fitted.
+bool rotational_row(const std::string& id) { return id.starts_with("rotational."); }
+
 crysta::Parameter param(const Parameter& p, const crysta::ParameterType& type, const char* name) {
     crysta::Parameter built(p.value, type, crysta::ParameterLabel(name), p.free, std::nullopt,
                             p.uncertainty);
@@ -200,9 +203,14 @@ void type_mode_amplitudes(const Structure& s, crysta::Structure& built) {
         crysta::type_kept_distortion_families(built);
         if (built.distortion_amplitudes.empty()) return;
         for (crysta::SymmetryModeAmplitude& row : built.distortion_amplitudes) {
+            if (rotational_row(row.id.value())) continue;  // listed, never edited or fitted
             for (const auto& item : s.mode_amplitudes) {
                 if (item->id.value() == row.id.value()) {
-                    row.value = param(item->value, crysta::MODE_AMPLITUDE, "value");
+                    // The host's state on the copy's own parameter, so its dictionary tag stays.
+                    row.value.set_value(item->value.value.get());
+                    row.value.set_free(item->value.free.get());
+                    row.value.set_uncertainty(item->value.uncertainty.get());
+                    row.value.set_fit_start(item->value.start_value.get(), item->value.start_uncertainty.get());
                 }
             }
         }
@@ -2222,6 +2230,7 @@ std::vector<std::pair<std::string, const crysta::Parameter*>> amplitude_rows_of(
         out.emplace_back("magnetic." + row.id.value(), &row.value);
     }
     for (const crysta::SymmetryModeAmplitude& row : built.distortion_amplitudes) {
+        if (rotational_row(row.id.value())) continue;  // kept as the file's text, listed read-only
         out.emplace_back(row.id.value(), &row.value);
     }
     return out;
@@ -2259,6 +2268,12 @@ void adopt_family_text(Structure& s, const crysta::Structure& built) {
         if (!distortion_declaration(declaration)) kept.push_back(declaration);
     }
     const std::string text = crysta::distortion_family_text(built);
+    if (text.find("_iso_rotationalmode_ID") != std::string::npos) {
+        std::erase_if(kept, [](const crysta::KeptDeclaration& declaration) {
+            return std::all_of(declaration.names.begin(), declaration.names.end(),
+                               [](const std::string& name) { return name.starts_with("_iso_rotationalmode_"); });
+        });
+    }
     if (!text.empty()) {
         for (crysta::KeptDeclaration& declaration : crysta::kept_iso_declarations_of("data_modes\n" + text)) {
             kept.push_back(std::move(declaration));
