@@ -154,8 +154,9 @@
   {
    "attempt": 1,
    "cleared_block": "conductor: the 02:51:33Z reply on case 34 was ISODISTORT's form-less distortion page, judged not a block (relay 6cb73142b, f88e591f0)",
+   "compared": 1,
    "created_day": "2026-12-06",
-   "final": false,
+   "final": true,
    "host": "visa-prod-2937",
    "mode": "development",
    "run": "local",
