@@ -50,11 +50,13 @@ Create or select an experiment first. Open **Load ▾** and choose **From file�
 Once the file is read, one popup asks only what the file cannot say and offers the automatic starting steps. A
 constant-wavelength experiment that still has the starting wavelength is asked for it, and a time-of-flight experiment
 for its d-to-TOF conversion (DIFC); an experiment that already has the value is not asked. Three check boxes follow,
-each checked: **Automatic excluded regions** lists the low-angle direct-beam region found in a constant-wavelength
-powder pattern as an editable suggestion, **Automatic background** sets the background to automatic estimation and
-estimates it from the data outside the excluded regions, and **Automatic scale** brings the calculated pattern to the
-data's level. A checked step computes its result for the new data in place of what the experiment had for earlier data;
-unchecking it keeps the existing values. **OK** loads the data and applies the checked steps as one
+each checked: **Automatic excluded regions** adds the regions found in the data (the low-angle direct beam of a
+constant-wavelength pattern, the unreliable short and long ends of a time-of-flight pattern), **Automatic background**
+sets the background to automatic estimation and estimates it from the data outside the excluded regions, and
+**Automatic scale** brings the calculated pattern to the data's level. The popup has no inputs for the regions: remove,
+adjust or re-estimate them afterwards in the **Excluded regions** group of the sidebar, whose **Estimate** button runs the
+same detection. For single-crystal data the popup offers only **Automatic scale**. A checked step computes its result
+for the new data in place of what the experiment had for earlier data; unchecking it keeps the existing values. **OK** loads the data and applies the checked steps as one
 step, so **Undo** restores the experiment as it was; **Cancel** loads nothing. The popup can be skipped for loads that
 ask no value with **Preferences → Projects → Loading measured data: Apply the defaults**.
 
