@@ -12,6 +12,8 @@
 #include <map>
 #include <stdexcept>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 #include <crysta/pattern.hpp>
@@ -335,9 +337,41 @@ struct Span {
     bool from_file = false;
 };
 
+// The lines of the data set an instrument belongs to: the MAUD object enclosing its own
+// (`#subordinateObject_<name>` … `#end_subordinateObject_<name>`), within its data block. An instrument file of its
+// own, with no enclosing object, owns its data block.
+std::pair<std::size_t, std::size_t> owner_lines(const Source& file, std::size_t start) {
+    constexpr std::string_view begin = "#subordinateObject_", end = "#end_subordinateObject_";
+    std::size_t from = 0, to = file.lines.size();
+    for (std::size_t i = 0; i < file.lines.size(); ++i) {
+        if (file.lines[i].rfind("data_", 0) != 0) continue;
+        if (i <= start) from = i;
+        else if (to == file.lines.size()) to = i;
+    }
+    // The objects open at the instrument, innermost last; the instrument's own object is not its owner.
+    std::vector<std::pair<std::string, std::size_t>> open;
+    for (std::size_t i = from; i < start; ++i) {
+        const std::string& line = file.lines[i];
+        if (line.rfind(begin, 0) == 0) open.emplace_back(line.substr(begin.size()), i);
+        else if (line.rfind(end, 0) == 0 && !open.empty() && open.back().first == line.substr(end.size())) open.pop_back();
+    }
+    while (!open.empty() && open.back().first.rfind("Diffraction Instrument", 0) == 0) open.pop_back();
+    if (open.empty()) return {from, to};
+    const auto& [name, opened] = open.back();
+    int depth = 0;
+    for (std::size_t i = opened; i < to; ++i) {
+        const std::string& line = file.lines[i];
+        if (line.rfind(begin, 0) == 0 && line.substr(begin.size()) == name) ++depth;
+        if (line.rfind(end, 0) == 0 && line.substr(end.size()) == name && --depth == 0) return {opened, i};
+    }
+    return {opened, to};
+}
+
 Span data_span(const Source& file, std::size_t start) {
     Span out;
     std::optional<double> low, high;
+    // Only the instrument's own data set: another's range or scan is not this instrument's grid.
+    const auto [scope_from, scope_to] = owner_lines(file, start);
     // The data set's range precedes its instrument in a MAUD analysis; an instrument file of its own lists it after.
     const auto read_range = [&](std::size_t from, std::size_t to, bool nearest_last) {
         for (std::size_t i = from; i < to && i < file.lines.size(); ++i) {
@@ -348,8 +382,8 @@ Span data_span(const Source& file, std::size_t start) {
             if (fields[0] == "_pd_proc_2theta_range_max" && (nearest_last || !high)) high = value;
         }
     };
-    read_range(0, start, true);
-    if (!low && !high) read_range(start, file.lines.size(), false);
+    read_range(scope_from, start, true);
+    if (!low && !high) read_range(start, scope_to, false);
     // The first measured loop after the instrument, its positions read from their own column. A loop's values may
     // wrap lines and share them with comments; the loop ends at the next tag, loop or block.
     const auto lower = [](std::string text) {
@@ -360,12 +394,12 @@ Span data_span(const Source& file, std::size_t start) {
         const auto word = lower(token);
         return token.front() == '_' || word == "loop_" || word.rfind("data_", 0) == 0 || word.rfind("save_", 0) == 0;
     };
-    for (std::size_t i = start; i < file.lines.size(); ++i) {
+    for (std::size_t i = start; i < scope_to; ++i) {
         const auto head = tokens(file.lines[i]);
         if (head.empty() || lower(head[0]) != "loop_") continue;
         std::vector<std::string> tags(head.begin() + 1, head.end());
         std::size_t k = i + 1;
-        for (; k < file.lines.size(); ++k) {
+        for (; k < scope_to; ++k) {
             const auto fields = tokens(file.lines[k]);
             if (fields.empty()) continue;
             if (fields[0].front() != '_') break;
@@ -375,7 +409,7 @@ Span data_span(const Source& file, std::size_t start) {
         if (found == tags.end()) continue;
         const std::size_t column = static_cast<std::size_t>(found - tags.begin());
         std::vector<std::pair<std::string, std::size_t>> values;
-        for (; k < file.lines.size(); ++k) {
+        for (; k < scope_to; ++k) {
             const auto fields = tokens(file.lines[k]);
             if (!fields.empty() && ends_loop(fields[0])) break;
             for (const auto& field : fields) values.emplace_back(field, k);
