@@ -125,6 +125,9 @@ struct ParsedBlock {
 
 ParsedBlock parse_block(const std::string& text) {
     ParsedBlock out;
+    // Two spellings of one item (a DDLm name and its alias, `_instrument.calib_twotheta_offset` and
+    // `_pd_calib.2theta_offset`) are one name, as the parser will read them.
+    const auto canonical = [](const std::string& tag) { return lower(crysta::current_edi_name(tag, true)); };
     const std::vector<CifToken> tokens = cif_tokens(text, "an instrument block");
     const auto keyword = [](const CifToken& token) {
         if (token.quoted) return false;
@@ -142,7 +145,7 @@ ParsedBlock parse_block(const std::string& text) {
             while (k < tokens.size() && !tokens[k].quoted && tokens[k].text.starts_with('_')) {
                 columns.push_back(lower(tokens[k++].text));
                 // A loop column declares its name as an item does: once in the block.
-                if (!seen.insert(columns.back()).second) out.repeated.push_back(columns.back());
+                if (!seen.insert(canonical(columns.back())).second) out.repeated.push_back(columns.back());
             }
             std::size_t end = k;
             while (end < tokens.size() && !keyword(tokens[end])) ++end;
@@ -163,7 +166,7 @@ ParsedBlock parse_block(const std::string& text) {
             i = end;
         } else if (word.starts_with('_')) {
             // A name given twice is the source's own error: refused here, before an unset occurrence is dropped.
-            if (!seen.insert(word).second) out.repeated.push_back(word);
+            if (!seen.insert(canonical(word)).second) out.repeated.push_back(word);
             if (i + 1 < tokens.size() && !keyword(tokens[i + 1])) {
                 if (has_value(tokens[i + 1])) {
                     out.valued.insert(word);
@@ -442,13 +445,13 @@ InstrumentFile read_cif(const std::string& path) {
             }
             std::string block = map_d_to_tof_loop(raw, where);
             const std::vector<std::string> tags = tags_of(block);
-            // The marker goes after a CIF 2.0 heading, which must stay the text's first line for its lists to read.
+            // The marker goes after a CIF 2.0 heading, which must stay the text's first line for its lists to read,
+            // and after a byte-order mark, found as the lexer finds them.
             if (std::find(tags.begin(), tags.end(), "_edi.schema_version") == tags.end()) {
-                const bool cif2 = block.starts_with("#\\#CIF_2.0");
-                const std::size_t after = cif2 ? block.find('\n') : std::string::npos;
-                if (cif2 && after == std::string::npos) block += "\n_edi.schema_version 3\n";
-                else if (cif2) block.insert(after + 1, "_edi.schema_version 3\n");
-                else block = "_edi.schema_version 3\n" + block;
+                const std::size_t heading = cif_lexer::cif2_heading_end(block);
+                const std::size_t at = heading != std::string::npos ? heading : block.starts_with("\xEF\xBB\xBF") ? 3 : 0;
+                const bool line_ended = at == 0 || block[at - 1] == '\n' || block[at - 1] == '\r';
+                block.insert(at, std::string(line_ended ? "" : "\n") + "_edi.schema_version 3\n");
             }
             const ParsedBlock parsed = parse_block(block);
             if (!parsed.repeated.empty()) throw IoError(where + ": " + parsed.repeated.front() + " is given twice");
