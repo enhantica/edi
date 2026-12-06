@@ -1973,11 +1973,32 @@ static void def_collection_views(nb::module_& m) {
         [](SampleBroadeningView& self, const nb::kwargs& kwargs) {
             auto built = std::make_shared<edi::SampleBroadening>();
             nb::object obj = nb::cast(built);
+            static const std::set<std::string> kShapeItems{"shape",   "shape_axis", "length_1", "length_2", "length_3",
+                                                           "angle_1", "angle_2",    "angle_3",  "size_tau"};
+            std::vector<std::pair<nb::handle, nb::handle>> later;  // the shape's items, set once its row exists
             for (auto kv : kwargs) {
-                nb::setattr(obj, kv.first, kv.second);
+                if (kShapeItems.contains(nb::cast<std::string>(kv.first))) {
+                    later.emplace_back(kv.first, kv.second);
+                } else {
+                    nb::setattr(obj, kv.first, kv.second);
+                }
             }
             const std::string key = built->structure_id;
+            const bool shaped = built->size_model.value() == "shape";
             self.set_item(key, std::move(built));
+            // A shape size model reads its crystallite from the structure's shape row, so one is added as the app adds
+            // it; its lengths and angles are then set on that row, or through this one.
+            if (shaped) {
+                auto& shapes = self.owner->microstructure_shape;
+                const bool held = std::any_of(shapes.begin(), shapes.end(),
+                                              [&key](const auto& row) { return row->structure_id.value() == key; });
+                if (!held) {
+                    auto shape = std::make_shared<edi::MicrostructureShape>();
+                    shape->structure_id = key;
+                    shapes.push_back(std::move(shape));
+                }
+            }
+            for (const auto& [name, value] : later) nb::setattr(obj, name, value);
         },
         "Create a structure's microstructure row from keyword attributes and add it.");
     nb::class_<MicrostructureShapeView> shape_view(
@@ -3356,6 +3377,38 @@ NB_MODULE(_edi, m) {
     def_parameter_field(microstructure_shape, "angle_2", &edi::MicrostructureShape::angle_2);
     def_parameter_field(microstructure_shape, "angle_3", &edi::MicrostructureShape::angle_3);
     def_parameter_field(microstructure_shape, "size_tau", &edi::MicrostructureShape::size_tau);
+    // A structure's shape items are reachable from its microstructure row too, so a script works with one
+    // object; the values stay on the _microstructure_shape row, which exists while the size model is shape.
+    const auto shape_of = [](const edi::SampleBroadening& self) -> std::shared_ptr<edi::MicrostructureShape> {
+        const edi::detail::KeyedBase* owner = self.structure_id.owner();
+        edi::Project* project = owner != nullptr ? owner->host() : nullptr;
+        if (project == nullptr) return nullptr;
+        for (const auto& experiment : project->experiments) {
+            if (static_cast<const edi::detail::KeyedBase*>(&experiment->sample_broadening) != owner) continue;
+            for (const auto& row : experiment->microstructure_shape) {
+                if (row->structure_id.value() == self.structure_id.value()) return row;
+            }
+        }
+        return nullptr;
+    };
+    for (const char* name : {"shape", "shape_axis", "length_1", "length_2", "length_3", "angle_1", "angle_2",
+                             "angle_3", "size_tau"}) {
+        const auto row_of = [shape_of, name](const edi::SampleBroadening& self) {
+            std::shared_ptr<edi::MicrostructureShape> row = shape_of(self);
+            if (row == nullptr) {
+                throw nb::attribute_error((std::string("structure '") + self.structure_id.value() +
+                                           "' has no crystallite shape: its size model is '" +
+                                           self.size_model.value() + "', not 'shape' (" + name + ")")
+                                              .c_str());
+            }
+            return nb::cast(row);
+        };
+        sample_broadening.def_prop_rw(
+            name, [row_of, name](const edi::SampleBroadening& self) { return nb::getattr(row_of(self), name); },
+            [row_of, name](const edi::SampleBroadening& self, nb::object value) {
+                nb::setattr(row_of(self), name, value);
+            });
+    }
     const auto coefficient_class = [&m](auto tag, const char* name) {
         using Row = typename decltype(tag)::type;
         nb::class_<Row> cls(m, name);
