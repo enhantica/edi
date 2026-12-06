@@ -6915,13 +6915,20 @@ inline std::vector<Parameter*> AbsorptionBase::parameters() {
 }
 // The blocks in category order (peak, instrument, linked_structure, absorption), then the
 // background points — the same elements in the same order as before the blocks carried their own.
+// A zero offset is never locked: it belongs to each measurement (ADR-0129, I7).
+inline bool is_zero_offset_tag(std::string_view tag) {
+    return tag == "_instrument.calib_twotheta_offset" || tag == "_instrument.calib_d_to_tof_offset" ||
+           tag == "_instrument.calib_d_to_tof_thermal_offset";
+}
+
 // ADR-0129: the row of a locked instrument file that supplied `parameter`, or null when nothing locks it. The lock
-// covers exactly the file's listed items, matched by the parameter's written tag.
+// covers exactly the file's listed items, matched by the parameter's written tag; a zero offset never.
 inline const InstrumentFileItem* locking_item(const ExperimentBase& experiment, const Parameter& parameter) {
     if (experiment.instrument_file_locked != "yes" || parameter.spec == nullptr || parameter.spec->edi_names.empty()) {
         return nullptr;
     }
     const std::string_view tag = parameter.spec->edi_names[0];
+    if (is_zero_offset_tag(tag)) return nullptr;
     for (const auto& row : experiment.instrument_file_items) {
         if (row->tag.value() == tag) return row.get();
     }
@@ -6938,6 +6945,17 @@ inline std::string lock_refusal(const ExperimentBase& experiment, const Paramete
                "; unlock the file to change it";
     }
     return {};
+}
+
+// Why a change of the peak profile is refused: a locked instrument's values live in the profile's slots, and another
+// profile would drop or reinterpret them under the lock. Empty when the instrument is not locked.
+inline std::string profile_lock_refusal(const ExperimentBase& experiment) {
+    if (experiment.instrument_file_locked != "yes") return {};
+    if (experiment.instrument_file_name.empty()) {
+        return "the peak profile is locked with the instrument; unlock the instrument to change it";
+    }
+    return "the peak profile is locked by the instrument file " + experiment.instrument_file_name +
+           "; unlock the file to change it";
 }
 
 // Unlocking keeps the file's name and its list of items, so the record still says where the values came from. A lock

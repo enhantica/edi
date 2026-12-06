@@ -3760,6 +3760,16 @@ NB_MODULE(_edi, m) {
                 // and the loader refuses a contradiction.
                 edi::PeakBase& peak = self.experiment->peak;
                 const bool declared = self.experiment->experiment_type.beam_mode.has_value();
+                // A locked instrument keeps its profile, whichever path names the new one (ADR-0129).
+                if (std::string refusal = edi::profile_lock_refusal(*self.experiment); !refusal.empty()) {
+                    const std::string current = edi::effective_peak_type(*self.experiment);
+                    const bool same = value && !value.is_none() &&
+                                      (nb::isinstance<nb::str>(value)
+                                           ? nb::cast<std::string>(value) == current
+                                           : std::string(edi::token(nb::cast<edi::PeakProfileTypeEnum>(value))) == current);
+                    if (!same) throw std::invalid_argument(refusal);
+                    return;
+                }
                 if (!value || value.is_none()) {
                     // No type: the beam mode's default, whose slots the block takes as any switch.
                     peak.type = std::nullopt;
