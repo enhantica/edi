@@ -10,10 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-06T18:28:54Z
+# measured_utc = 2026-12-06T18:30:37Z
 #
 # Recorded from: carried bank plus stock TOF, size transitions and Uniaxial axes (E04-T76 drive 15)
-# Collected tests: 277825; with a reported duration: 95731
+# Collected tests: 277827; with a reported duration: 95733
 #
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
@@ -28,12 +28,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 277808
+# inventory_python = 277810
 # inventory_cpp = 17
-# inventory_measured = 198265
+# inventory_measured = 198267
 # inventory_unmeasured = 79560
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 95900
+# inventory_pr_python = 95902
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -265627,6 +265627,8 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_microstructure_switch.py::tes
 0.550	tests/system/py/test_microstructure_switch.py::test_cli_model_switch_preserves_calculated_pattern[tof--trigonal-3m1--2--strain--isotropic]
 0.880	tests/system/py/test_microstructure_switch.py::test_cli_model_switch_preserves_calculated_pattern[tof--trigonal-3m1--2--strain--none]
 0.630	tests/system/py/test_microstructure_switch.py::test_cli_model_switch_preserves_calculated_pattern[tof--trigonal-3m1--2--strain--stephens]
+0.050	tests/system/py/test_microstructure_switch.py::test_doublet_allows_a_representable_zero_width_conversion[ellipsoid]
+0.050	tests/system/py/test_microstructure_switch.py::test_doublet_allows_a_representable_zero_width_conversion[shape]
 UNMEASURED:failed-in-this-run	tests/system/py/test_microstructure_switch.py::test_platelet_to_spheroid_preserves_both_wavelength_components
 0.940	tests/system/py/test_microstructure_switch.py::test_python_and_cli_explain_unavailable_calculation[cw--cubic-m3m--1--size--outside]
 0.830	tests/system/py/test_microstructure_switch.py::test_python_and_cli_explain_unavailable_calculation[cw--cubic-m3m--2--size--outside]

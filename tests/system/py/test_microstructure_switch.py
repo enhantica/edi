@@ -315,3 +315,16 @@ def _assert_component_preserving_edit(project, selector, model):
         )
     assert _free_names(project) == free, 'A size conversion preserves the unaffected free set.'
     _invariant(before, _components(project), LIMIT)
+
+
+@pytest.mark.parametrize('directional', ['shape', 'ellipsoid'])
+def test_doublet_allows_a_representable_zero_width_conversion(tmp_path, directional):
+    project = _doublet(tmp_path)
+    row = project.experiments[0].microstructure['phase']
+    row.broad_lorentz_size.value = 0
+    before = _components(project)
+    flags = _free_names(project)
+    for model in (directional, 'isotropic'):
+        _change_selector(project, 'size', model)
+        _invariant(before, _components(project), LIMIT)
+        assert _free_names(project) == flags, 'An exact doublet conversion preserves the free set.'
