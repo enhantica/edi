@@ -19,10 +19,18 @@ SETTINGS = (
     'cubic-m3',
     'cubic-m3m',
 )
+SIZE_OPTIONS = (
+    ('isotropic', 'Isotropic'),
+    ('uniaxial', 'Uniaxial'),
+    ('ellipsoid', 'Ellipsoid'),
+    ('shape', 'Crystallite shape'),
+    ('harmonic', 'Spherical harmonics'),
+)
 MODELS = {
-    'size': ('none', 'isotropic', 'shape', 'harmonic', 'quadratic', 'ellipsoidal', 'axial'),
+    'size': ('none', *(token for token, _label in SIZE_OPTIONS)),
     'strain': ('none', 'isotropic', 'stephens'),
 }
+CATALOGUES = [f'{mode}--orthorhombic--2--size--catalogue' for mode in ('cw', 'tof')]
 CASES = [
     f'{mode}--{setting}--{phases}--{family}--{model}'
     for (mode, setting, phases), (family, models) in product(
@@ -36,7 +44,7 @@ INVALID = [
 ]
 SEEDED = [
     f'{mode}--cubic-m3m--{phases}--size--carry-{model}'
-    for mode, phases, model in product(('cw', 'tof'), (1, 2), ('shape', 'ellipsoidal'))
+    for mode, phases, model in product(('cw', 'tof'), (1, 2), ('shape', 'ellipsoid'))
 ]
 
 COMMON = """data_pattern
@@ -92,10 +100,10 @@ def choices(case_id):
     )
 
 
-def cubic_axial(case_id):
+def cubic_uniaxial(case_id):
     _, setting, _, _, model = choices(case_id)
     # Cubic rotations permute coordinate axes with no common invariant line.
-    return setting.startswith('cubic') and model == 'axial'
+    return setting.startswith('cubic') and model == 'uniaxial'
 
 
 def _rows(mode, phases, family, model, stage):

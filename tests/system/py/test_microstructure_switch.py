@@ -14,7 +14,7 @@ from tests.fixtures.model_switch.generate import (
     INVALID,
     SEEDED,
     choices,
-    cubic_axial,
+    cubic_uniaxial,
     materialize,
 )
 from tests.fixtures.shape_freedom.cif_readback import microstructure_loops
@@ -76,7 +76,7 @@ def test_python_model_switch_preserves_calculated_pattern(tmp_path, case_id):
         assert np.linalg.norm(before[1][:, 1] - no_size[:, 1]) > 1e-3 * np.linalg.norm(
             no_size[:, 1]
         ), 'The incumbent isotropic size supplies observable broadening before transfer.'
-    if cubic_axial(case_id):
+    if cubic_uniaxial(case_id):
         with pytest.raises(ValueError, match=AXIS_REASON):
             _change_selector(project, family, model)
     else:
@@ -124,7 +124,7 @@ def test_cli_model_switch_preserves_calculated_pattern(tmp_path, case_id):
     else:
         materialize(target, case_id, 'selected')
     before = _cli_profile(source)
-    if cubic_axial(case_id):
+    if cubic_uniaxial(case_id):
         _assert_cli_refusal(_calc_command(target), AXIS_REASON)
         return
     # The CLI's serialized intensities carry six significant digits.

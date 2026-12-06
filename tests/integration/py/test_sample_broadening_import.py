@@ -14,9 +14,9 @@ import pytest
 
 FIXTURE = Path(__file__).resolve().parents[2] / 'fixtures' / 'sample_broadening' / 'gsas'
 SIZE_MODELS = {
-    'isotropic': 'ellipsoidal',
-    'uniaxial': 'ellipsoidal',
-    'ellipsoidal': 'ellipsoidal',
+    'isotropic': 'isotropic',
+    'uniaxial': 'uniaxial',
+    'ellipsoidal': 'ellipsoid',
 }
 STRAIN_MODELS = {'isotropic': 'isotropic', 'generalized': 'stephens'}
 
@@ -55,9 +55,6 @@ def test_gsas_sample_broadening_matches_source_pattern(tmp_path, mode, size, str
     project = edi.Project.load(source)
     experiment = project.experiments[0]
     sample = experiment.microstructure[experiment.linked_structures[0].structure_id]
-    assert sample.size_model == SIZE_MODELS[size], (
-        'Imported GSAS-II size resides in the phase sample model.'
-    )
     assert sample.strain_model == STRAIN_MODELS[strain], (
         'Imported GSAS-II microstrain resides in the phase sample model.'
     )
@@ -78,6 +75,9 @@ def test_gsas_sample_broadening_matches_source_pattern(tmp_path, mode, size, str
     relative_l2 = np.linalg.norm(candidate - reference_y) / np.linalg.norm(reference_y)
     assert relative_l2 <= 0.01, (
         f'{case} must reproduce the GSAS-II forward pattern within 1% relative L2.'
+    )
+    assert sample.size_model == SIZE_MODELS[size], (
+        f'GSAS-II {size} imports as the declared model {SIZE_MODELS[size]}.'
     )
 
 
@@ -116,14 +116,17 @@ def test_fullprof_sample_broadening_matches_source_pattern(tmp_path, case, famil
     project = edi.Project.load(source)
     experiment = project.experiments[0]
     sample = experiment.microstructure[experiment.linked_structures[0].structure_id]
-    model = {'platelet': 'axial', 'needle': 'axial', 'quadratic_cross': 'quadratic'}.get(
-        case, case
-    )
-    assert getattr(sample, f'{family}_model') == model, (
-        f'FullProf {case} is assigned to the imported phase sample model.'
-    )
+    model = {
+        'platelet': 'uniaxial',
+        'needle': 'uniaxial',
+        'quadratic': 'ellipsoid',
+        'quadratic_cross': 'ellipsoid',
+    }.get(case, case)
     project.calculate()
     compare_fullprof_pattern(experiment.data, reference_bytes, case)
+    assert getattr(sample, f'{family}_model') == model, (
+        f'FullProf {case} imports as the declared model {model}.'
+    )
 
 
 def compare_fullprof_pattern(pattern, reference_bytes, case):

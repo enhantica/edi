@@ -25,6 +25,8 @@ SWITCH = 'CrystalliteShapeFreedom::test_switch'
 SPARSE_SAVE = 'CrystalliteShapeFreedom::test_sparse_save'
 NEUTRAL = 'CrystalliteShapeFreedom::test_neutral_model_switch'
 REFUSAL = 'CrystalliteShapeFreedom::test_unavailable_pattern'
+CATALOGUE = 'CrystalliteShapeFreedom::test_size_catalogue'
+REMOVED_FORM = 'CrystalliteShapeFreedom::test_removed_ellipsoidal_form'
 SHAPE_CASES = [(setting, shape) for setting in CELLS for shape in SHAPES]
 SYSTEM_LIMIT = 5.0
 
@@ -40,7 +42,7 @@ def _model_switch_inputs(root, selected):
             'phases': phases,
             'family': family,
             'model': model,
-            'cubicAxial': model_switch.cubic_axial(tag),
+            'cubicUniaxial': model_switch.cubic_uniaxial(tag),
         }
         if tag in model_switch.INVALID:
             refusals.append(witness)
@@ -66,6 +68,9 @@ def shape_app_run(tmp_path_factory, request):
     for case in sparse:
         materialize(root / case['tag'] / 'starting-project', case['tag'])
     neutral, refusals = _model_switch_inputs(root, selected)
+    catalogue = [{'tag': tag, 'phases': 2} for tag in model_switch.CATALOGUES if tag in selected]
+    for case in catalogue:
+        model_switch.materialize(root / case['tag'] / 'starting-project', case['tag'])
     (root / 'cases.json').write_text(
         json.dumps({
             'switches': switches,
@@ -73,11 +78,20 @@ def shape_app_run(tmp_path_factory, request):
             'terms': sorted(TERMS),
             'neutral': neutral,
             'refusals': refusals,
+            'catalogue': catalogue,
+            'sizeOptions': model_switch.SIZE_OPTIONS,
         }),
         encoding='ascii',
     )
     report = root / 'qt.xml'
-    groups = ((SWITCH, switches), (SPARSE_SAVE, sparse), (NEUTRAL, neutral), (REFUSAL, refusals))
+    groups = (
+        (SWITCH, switches),
+        (SPARSE_SAVE, sparse),
+        (NEUTRAL, neutral),
+        (REFUSAL, refusals),
+        (CATALOGUE, catalogue),
+        (REMOVED_FORM, catalogue),
+    )
     functions = [name for name, cases in groups if cases]
     result = subprocess.run(
         [str(runner()), '-input', str(QML), *functions, '-o', f'{report},junitxml'],
@@ -167,3 +181,13 @@ def test_app_model_switch_preserves_calculated_pattern(shape_app_run, case_id):
 @pytest.mark.parametrize('case_id', model_switch.INVALID)
 def test_app_explains_unavailable_calculation(shape_app_run, case_id):
     _case_result(shape_app_run, REFUSAL, case_id)
+
+
+@pytest.mark.parametrize('case_id', model_switch.CATALOGUES)
+def test_app_offers_the_five_size_models(shape_app_run, case_id):
+    _case_result(shape_app_run, CATALOGUE, case_id)
+
+
+@pytest.mark.parametrize('case_id', model_switch.CATALOGUES)
+def test_app_ellipsoid_has_no_form_selector(shape_app_run, case_id):
+    _case_result(shape_app_run, REMOVED_FORM, case_id)

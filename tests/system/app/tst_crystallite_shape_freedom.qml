@@ -93,6 +93,22 @@ TestCase {
     }
     function test_neutral_model_switch_data() { return cases().neutral; }
     function test_unavailable_pattern_data() { return cases().refusals; }
+    function test_size_catalogue_data() { return cases().catalogue; }
+    function test_removed_ellipsoidal_form_data() { return cases().catalogue; }
+
+    function test_size_catalogue(input) {
+        const experiment = activePattern(input);
+        const ordered = rows => rows.sort((a, b) => a[0].localeCompare(b[0]));
+        compare(ordered(Probe.rows(experiment.sizeModelOptions).map(row => [row.token, row.label])),
+                ordered(cases().sizeOptions), "The size selector offers the five declared models");
+    }
+
+    function test_removed_ellipsoidal_form(input) {
+        const experiment = activePattern(input);
+        verify("sizeModelOptions" in experiment, "The active app model exposes its size selector");
+        verify(!("ellipsoidalFormOptions" in experiment),
+               "The merged Ellipsoid has no Ellipsoidal form selector");
+    }
 
     function activePattern(input) {
         verify(Session.openProject(Probe.referenceUrl(input.tag + "/starting-project")),
@@ -131,7 +147,7 @@ TestCase {
         verify(experiment[key] !== input.model, "The selector begins at a different model");
         const original = experiment[key];
         experiment[key] = input.model;
-        if (input.cubicAxial) {
+        if (input.cubicUniaxial) {
             compare(experiment[key], original, "An axis that breaks cubic symmetry leaves the old model selected");
             verify(/axis.*Laue class.*equivalent reflections/i.test(experiment.lastError),
                    "The rejected axis names the class and its equivalent reflections");
