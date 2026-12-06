@@ -242,14 +242,16 @@ std::string map_d_to_tof_loop(std::string text, const std::string& where) {
             for (std::size_t row = 0; row < values.size(); row += columns.size()) {
                 // The power is a bare integer; the coefficient a number as every reader decodes one (an
                 // uncertainty dropped), or `?`/`.`, which states the term as unknown.
-                // pdCIF types the power Real: 1, 1.0, +1 and 2e0 are the same powers.
+                // pdCIF types the power Real: 1, 1.0, +1 and 2e0 are the same powers. It is compared exactly, never
+                // rounded to a double first, so 1.00000000000000001 is a power edi does not draw.
                 const CifToken& power_token = *values[row + std::size_t(power)];
                 const auto power_value = instrument_text::decode(power_token);
-                const std::string exponent =
-                    power_value && power_value->known() && power_value->number == std::round(power_value->number) &&
-                            std::abs(power_value->number) <= 2.
-                        ? std::to_string(static_cast<int>(power_value->number))
-                        : std::string();
+                std::string exponent;
+                if (power_value && power_value->known()) {
+                    const std::string& written = power_token.text;
+                    exponent = instrument_text::whole_decimal(written.substr(0, written.find('(')), false, false)
+                                   .value_or(std::string());
+                }
                 const CifToken& coeff_token = *values[row + std::size_t(coeff)];
                 const auto decoded = instrument_text::decode(coeff_token);
                 if (!decoded || decoded->kind == instrument_text::Decoded::Kind::absent) {
