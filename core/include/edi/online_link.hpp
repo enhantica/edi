@@ -194,13 +194,19 @@ struct MemberReply {
 };
 using MemberFetch = std::function<MemberReply(const ListedFile& member)>;
 
-/// The cache entry of a linked source of several files when it holds exactly the link's files and nothing else, their
-/// file list hashing to `link.digest`: its absolute path, read with no network. Empty otherwise; nothing is removed.
+/// The cache entry of a linked source of several files when it holds the link's files, their file list hashing to
+/// `link.digest`: its absolute path, read with no network. Other files in the entry are removed, so it then holds
+/// exactly the link's files. Empty when the files are not there; nothing is removed then.
 std::optional<std::string> cached_files(const DataLink& link);
 
 /// Whether the cache holds an entry folder for `digest`, whatever it contains: a cached read that then fails found a
 /// damaged copy, which a refusal names.
 bool cache_has_entry(const std::string& digest);
+
+/// The members of a cached source of several files whose copy is missing or no longer matches the verified list
+/// written beside the entry when it was filled; their damaged copies are removed. Empty when nothing is known to be
+/// damaged.
+std::vector<std::string> damaged_members(const DataLink& link);
 
 /// Make the cache entry of a linked source of several files hold exactly its members, each checked, and answer the
 /// entry's absolute path. `members` are the source's files as its index or listing names them; a member without a

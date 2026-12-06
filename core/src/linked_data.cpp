@@ -290,8 +290,16 @@ void fill_linked_data(Project& project, const std::vector<std::string>& sources,
                 return reply;
             });
         } catch (const Unreachable& error) {
-            throw Unreachable("linked data not available offline: " + id + ": " +
-                              (held_before ? std::string(kDamaged) : std::string()) + error.what());
+            std::string damage = held_before ? std::string(kDamaged) : std::string();
+            if (held_before) {
+                const std::vector<std::string> damaged = damaged_members(data_link(*scan));
+                if (!damaged.empty()) {
+                    std::string names;
+                    for (const auto& name : damaged) names += (names.empty() ? "" : ", ") + name;
+                    damage = "the data cache's copy of " + names + " does not match its SHA-256 checksum, and ";
+                }
+            }
+            throw Unreachable("linked data not available offline: " + id + ": " + damage + error.what());
         }
     }
     // An HDF5 series' template point, from the file the project links.

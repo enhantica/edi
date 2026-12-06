@@ -475,6 +475,7 @@ std::uint64_t evict(std::uint64_t limit, const std::vector<std::string>& keep) {
         std::error_code remove_ec;
         fs::remove_all(entry.path, remove_ec);
         if (!remove_ec) freed += entry.size;
+        fs::remove(fs::path(entry.path.string() + ".files"), remove_ec);
     }
     return freed;
 }
@@ -484,11 +485,44 @@ void clear_cache(const std::vector<std::string>& keep) {
     if (root.empty()) return;
     std::error_code ec;
     for (fs::directory_iterator it(fs::path(root) / "data", ec), end; !ec && it != end; it.increment(ec)) {
-        if (kept(it->path().filename().string(), keep)) continue;
+        // An entry's verified file list (`<digest>.files`) goes and stays with its entry.
+        std::string name = it->path().filename().string();
+        if (name.size() > 6 && name.compare(name.size() - 6, 6, ".files") == 0) name.resize(name.size() - 6);
+        if (kept(name, keep)) continue;
         std::error_code remove_ec;
         fs::remove_all(it->path(), remove_ec);
     }
     fs::remove_all(fs::path(root) / "collection", ec);
+}
+
+std::vector<std::string> damaged_members(const DataLink& link) {
+    std::vector<std::string> damaged;
+    if (!link.several() || !is_digest(link.digest) || cache_root().empty()) return damaged;
+    const fs::path folder = entry_path(link.digest);
+    std::ifstream in(fs::path(folder.string() + ".files"), std::ios::binary);
+    if (!in) return damaged;
+    std::ostringstream text;
+    text << in.rdbuf();
+    if (sha256_hex(text.str()) != lower(link.digest)) return damaged;  // a list that is not the link's says nothing
+    std::istringstream lines(text.str());
+    for (std::string line; std::getline(lines, line);) {
+        const std::size_t tab = line.find('\t');
+        if (tab == std::string::npos) continue;
+        const std::string name = line.substr(0, tab);
+        const fs::path path = folder / name;
+        std::error_code ec;
+        bool intact = false;
+        if (fs::is_regular_file(fs::symlink_status(path, ec))) {
+            try {
+                intact = file_sha256(path.string()) == line.substr(tab + 1);
+            } catch (const std::invalid_argument&) {
+            }
+        }
+        if (intact) continue;
+        damaged.push_back(name);
+        fs::remove(path, ec);  // damaged bytes never stay where a later read could take them
+    }
+    return damaged;
 }
 
 bool cache_has_entry(const std::string& digest) {
@@ -511,15 +545,51 @@ std::optional<std::string> cached_files(const DataLink& link) {
             return std::nullopt;
         }
     }
-    if (ec || static_cast<long long>(files.size()) != link.file_count) return std::nullopt;
-    try {
-        sort_file_list(files);
-        if (file_list_digest(files) != lower(link.digest)) return std::nullopt;
-    } catch (const std::invalid_argument&) {
-        return std::nullopt;
+    if (ec || link.file_count < 1 || static_cast<long long>(files.size()) < link.file_count) return std::nullopt;
+    const std::string wanted = lower(link.digest);
+    const auto matches = [&](std::vector<ListedFile> chosen) {
+        try {
+            sort_file_list(chosen);
+            return file_list_digest(chosen) == wanted;
+        } catch (const std::invalid_argument&) {
+            return false;
+        }
+    };
+    if (static_cast<long long>(files.size()) == link.file_count) {
+        if (!matches(files)) return std::nullopt;
+        touch(folder);
+        return folder.string();
     }
-    touch(folder);
-    return folder.string();
+    // Files that are not the link's (copied in by hand, left by another program): the members are the subset whose
+    // list hashes to the link's digest. The others go, so the scan reads exactly the members (I13). Bounded: a
+    // folder with many strangers is fetched again instead.
+    const std::size_t count = static_cast<std::size_t>(link.file_count);
+    std::vector<std::size_t> pick(count);
+    for (std::size_t i = 0; i < count; ++i) pick[i] = i;
+    for (int tries = 0; tries < 4096; ++tries) {
+        std::vector<ListedFile> chosen;
+        chosen.reserve(count);
+        for (const std::size_t i : pick) chosen.push_back(files[i]);
+        if (matches(chosen)) {
+            std::set<std::string> keep;
+            for (const auto& file : chosen) keep.insert(file.name);
+            for (const auto& file : files) {
+                if (keep.count(file.name) != 0) continue;
+                std::error_code remove_ec;
+                fs::remove(folder / file.name, remove_ec);
+                if (remove_ec) return std::nullopt;
+            }
+            touch(folder);
+            return folder.string();
+        }
+        // The next combination of `count` indices out of files.size(), in lexicographic order.
+        std::size_t at = count;
+        while (at > 0 && pick[at - 1] == files.size() - count + at - 1) --at;
+        if (at == 0) break;
+        ++pick[at - 1];
+        for (std::size_t i = at; i < count; ++i) pick[i] = pick[i - 1] + 1;
+    }
+    return std::nullopt;
 }
 
 std::string prepare_files(const DataLink& link, std::vector<ListedFile> members, const MemberFetch& fetch) {
@@ -579,7 +649,13 @@ std::string prepare_files(const DataLink& link, std::vector<ListedFile> members,
             publish_file(link.digest, member.name, found, reply.bytes);
         }
         if (!unreachable.empty()) throw Unreachable("cannot reach " + join_names(unreachable));
-        if (file_list_digest(members) == lower(link.digest)) break;
+        if (file_list_digest(members) == lower(link.digest)) {
+            // The verified list beside the entry (outside it, so a scan never lists it): offline, it names a member
+            // whose cached copy was damaged later.
+            std::ofstream list(fs::path(folder.string() + ".files"), std::ios::binary | std::ios::trunc);
+            list << file_list_text(members);
+            break;
+        }
         if (pass == 0 && trusted) continue;
         fs::remove_all(folder, ec);
         throw std::invalid_argument("the source's files no longer match the file-list checksum the project saved");
