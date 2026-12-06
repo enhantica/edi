@@ -46,12 +46,12 @@
     "fp2k_sha256": "ef0905f7b4a5b1f8d4ab3ee3eb0d79addb880db2fe7ee25a057fb67a35fcb9d6",
     "stdin": "lamn_pol_positive\nlamn_pol\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n",
     "inputs": {
-      "lamn_pol_positive.pcr": "79ed5fc615e53f14e5a9932e5299cb5a3020822d73938c1bb0d7dc73d0035b45",
+      "lamn_pol_positive.pcr": "cc5bcf6ad324627167b4ea6178969419430aa6a47052ab9bd20245bac9e03160",
       "lamn_pol.dat": "8228dc184ac516b78a71f858ec6a503f4fba33cc1726d6cbd60dcb97ac841c4b",
       "respol.irf": "e4da5f9ae6c00cdcc37e215a27db0d5c43fae7fd8287fd0642d55de040345099"
     },
-    "prf_sha256": "cdd89e6a52ce42a8ced481250b7987cb69d087bb9dd6c20856fa172a45b2617e",
-    "profile_sha256": "c05d3efdc939f4f2d583ec8d8264dcebcd731e75c0cebcf9c18b08bb4d8789b7"
+    "prf_sha256": "173f3151d904d3f49700fc003a3e8ff0b57d07af9a09d84ab7a43f572f84ce2f",
+    "profile_sha256": "03b1d25949b07de6d5638d4998e18b3527189da290f770a5ad2f2eb46313c109"
   },
   {
     "case": "harmonic",

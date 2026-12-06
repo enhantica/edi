@@ -23,8 +23,8 @@ def indexed_line(lines, prefix):
     return next(i + 1 for i, line in enumerate(lines) if line.startswith(prefix))
 
 
-def set_field(lines, prefix, column, value):
-    index = indexed_line(lines, prefix)
+def set_field(lines, prefix, column, value, *, row_offset=0):
+    index = indexed_line(lines, prefix) + row_offset
     fields = lines[index].split()
     fields[column] = str(value)
     lines[index] = ' '.join(fields)
@@ -129,6 +129,25 @@ def calculate(binary, output, case, lines, dat, irf=None):
     }
 
 
+def calculate_positive_tof(binary, output, examples):
+    positive = (examples / 'lamn_pol_size.pcr').read_text(encoding='latin-1').splitlines()
+    set_field(positive, '!   Y00 ', 0, 0.62)
+    set_field(positive, '!      S_400 ', 0, 0.025)
+    # ADR-0096 excludes TOF extinction. Disable its value and code while
+    # retaining the published TOF instrument, harmonics and Stephens terms.
+    set_field(positive, '!  Scale       Extinc', 1, 0)
+    set_field(positive, '!  Scale       Extinc', 1, 0, row_offset=1)
+    positive[2] = '! Files => DAT-file: lamn_pol.dat, PCR-file: lamn_pol_positive'
+    return calculate(
+        binary,
+        output,
+        'lamn_pol_positive',
+        positive,
+        examples / 'lamn_pol.dat',
+        examples / 'respol.irf',
+    )
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('fp2k', type=Path)
@@ -155,22 +174,7 @@ def main():
                 args.examples / irf if irf else None,
             )
         )
-    # The archived example has a negative constant harmonic. Add a positive control
-    # with the same TOF and anisotropic model settings, inside the native width domain.
-    positive = (args.examples / 'lamn_pol_size.pcr').read_text(encoding='latin-1').splitlines()
-    set_field(positive, '!   Y00 ', 0, 0.62)
-    set_field(positive, '!      S_400 ', 0, 0.025)
-    positive[2] = '! Files => DAT-file: lamn_pol.dat, PCR-file: lamn_pol_positive'
-    records.append(
-        calculate(
-            binary,
-            output,
-            'lamn_pol_positive',
-            positive,
-            args.examples / 'lamn_pol.dat',
-            args.examples / 'respol.irf',
-        )
-    )
+    records.append(calculate_positive_tof(binary, output, args.examples))
     records.extend(
         calculate(binary, output, case, constructed(case), BASE / 'pbso4.dat')
         for case in ('harmonic', 'platelet', 'needle', 'quadratic', 'quadratic_cross', 'stephens')

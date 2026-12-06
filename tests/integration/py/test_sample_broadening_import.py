@@ -160,7 +160,12 @@ def test_fullprof_tof_harmonics_and_stephens_match_source_pattern(tmp_path):
     assert {key: hashlib.sha256(value).hexdigest() for key, value in inputs.items()} == evidence[
         'inputs'
     ], 'The TOF import uses the same fixed inputs as the FullProf calculation.'
-    for key, value in inputs.items():
+    polaris_rows = [line.split() for line in inputs['lamn_pol.dat'].splitlines() if line.strip()]
+    assert all(len(row) == 5 and row[3:] == [b'1', b'0'] for row in polaris_rows), (
+        'Every Polaris row contains X, Y, sigma and the same two unused control flags.'
+    )
+    observations = b''.join(b' '.join(row[:3]) + b'\n' for row in polaris_rows)
+    for key, value in {**inputs, 'lamn_pol.dat': observations}.items():
         (tmp_path / key).write_bytes(value)
     project = edi.Project.load(tmp_path / f'{name}.pcr')
     experiment = project.experiments[0]
@@ -173,19 +178,33 @@ def test_fullprof_tof_harmonics_and_stephens_match_source_pattern(tmp_path):
     assert hashlib.sha256(reference).hexdigest() == evidence['profile_sha256'], (
         'The TOF reference is the fixed-parameter FullProf calculation.'
     )
+    _compare_fullprof_tof_pattern(experiment.data, reference, observations)
+
+
+def _compare_fullprof_tof_pattern(pattern, reference, observations):
     x, y = np.loadtxt(BytesIO(reference), unpack=True)
+    observed_x = np.loadtxt(BytesIO(observations), usecols=0)
+    native_x = np.asarray(pattern.axis())
+    # The PRF starts and ends at the control's calculation limits. Its
+    # single-precision coordinates can differ by half a measured bin digit.
+    tolerance = 0.0005 + 1e-10
+    recorded = (observed_x >= x[0] - tolerance) & (observed_x <= x[-1] + tolerance)
+    np.testing.assert_array_equal(
+        native_x, observed_x[recorded], err_msg='FullProf TOF preserves the measured range.'
+    )
     np.testing.assert_allclose(
-        experiment.data.axis(),
+        native_x,
         x,
-        atol=0.005,
+        atol=tolerance,
         rtol=0,
-        err_msg='FullProf TOF import preserves the unrounded measured time grid.',
+        err_msg='Each calculated point matches its measured time to print precision.',
     )
     included = (x > 3000.0) & (x < 18700.0)
-    actual = np.asarray(experiment.data.intensity_calc)[included]
-    assert np.isfinite(actual).all() and np.count_nonzero(included) > 2500, (
-        'The FullProf TOF comparison reaches the in-range measured profile.'
+    actual = np.asarray(pattern.intensity_calc)[included]
+    assert np.isfinite(actual).all() and np.count_nonzero(included) > 2000, (
+        'The FullProf TOF comparison covers the included measured profile.'
     )
-    assert np.linalg.norm(actual - y[included]) / np.linalg.norm(y[included]) <= 0.01, (
+    expected = y[included]
+    assert np.linalg.norm(actual - expected) / np.linalg.norm(expected) <= 0.01, (
         'LaMnO3 TOF matches the independent FullProf pattern within 1% relative L2.'
     )

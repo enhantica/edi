@@ -34,6 +34,19 @@ def plain_unmasked_values(value):
     return value
 
 
+def save_with_observations(project, histogram, ycalc, portable_path):
+    project.data = plain_unmasked_values(project.data)
+    metadata, columns = project.data[histogram.name]['data'][:2]
+    # The importer reads observations, so put the independent zero-cycle signal
+    # in the observed channel with explicit unit weights. Keep the ycalc oracle.
+    metadata['Dummy'] = False
+    metadata['wtFactor'] = 1.0
+    columns[1] = ycalc.copy()
+    columns[2] = np.ones_like(ycalc)
+    columns[5] = np.zeros_like(ycalc)
+    project.save(str(portable_path))
+
+
 def simulate(work, mode, size, strain, mixing):
     case = f'{mode}-{size}-{strain}-{mixing:g}'
     project_path = work / f'{case}.gpx'
@@ -86,8 +99,7 @@ def simulate(work, mode, size, strain, mixing):
     profile = ''.join(f'{axis:.16g}\t{value:.16g}\n' for axis, value in zip(x, ycalc, strict=True))
     original = project_path.read_bytes()
     portable_path = work / f'{case}-portable.gpx'
-    project.data = plain_unmasked_values(project.data)
-    project.save(str(portable_path))
+    save_with_observations(project, histogram, ycalc, portable_path)
     normalized = portable_path.read_bytes()
     (work / f'{case}.gpx.gz').write_bytes(gzip.compress(normalized, mtime=0))
     (work / f'{case}.tsv.gz').write_bytes(gzip.compress(profile.encode(), mtime=0))
