@@ -59,7 +59,7 @@ $E_1$ is the exponential integral. At zero Lorentzian width the profile reduces 
 
 $$\alpha=\frac{1}{\alpha_0+\lambda\alpha_1},\qquad \beta=\frac{1}{\beta_0},\qquad R=\exp\!\left(-\frac{81.799}{\kappa\lambda^2}\right).$$
 
-Here $\alpha_0,\alpha_1,\beta_0$ are in microseconds, not inverse microseconds as for Jorgensen, and $\kappa$ (`storage_kappa`) sets the fraction $R$ of neutrons held in the moderator. With $k=0.05$ the slowing-down part becomes three exponentials, so the profile is a sum over four rates $a\in\{\alpha(1-k),\alpha(1+k),\alpha,\beta\}$ with weights $N_a$ that depend on $R$:
+Here $\alpha_0$ and $\beta_0$ are in µs and $\alpha_1$ in µs/Å, times rather than the rates Jorgensen uses, and $\kappa$ (`storage_kappa`, in meV, the unit of the neutron energy $81.799/\lambda^2$) sets the fraction $R$ of neutrons held in the moderator. With $k=0.05$ the slowing-down part becomes three exponentials, so the profile is a sum over four rates $a\in\{\alpha(1-k),\alpha(1+k),\alpha,\beta\}$ with weights $N_a$ that depend on $R$:
 
 $$\Omega=N\sum_a N_a\big[(1-\eta)\,e^{v_a}\operatorname{erfc}(y_a)-\eta\,\tfrac{2}{\pi}\operatorname{Im}[e^{z_a}E_1(z_a)]\big],\qquad N=\frac{\alpha(1-k^2)}{4k^2},$$
 
