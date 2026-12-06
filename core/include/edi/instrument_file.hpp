@@ -31,6 +31,8 @@ struct InstrumentBank {
     // it names them, and a supplied term the resulting profile cannot hold refuses. Another program's file states the
     // whole profile.
     bool sparse = false;
+    // A bank of a multi-bank file that could not be read: why. Choosing it refuses with this; the other banks stand.
+    std::string refusal;
 };
 
 struct InstrumentFile {

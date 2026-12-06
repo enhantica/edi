@@ -638,7 +638,14 @@ InstrumentFile read_maud(const std::string& path) {
     if (found.empty()) file.fail("no MAUD instrument (_diffrn_measurement_device) in the file", 0);
     std::vector<Bank> banks;
     for (std::size_t k = 0; k < found.size(); ++k) {
-        Bank bank = maud_bank(file, found[k]);
+        Bank bank;
+        // One instrument's data set that does not convert leaves the others of the file usable.
+        try {
+            bank = maud_bank(file, found[k]);
+        } catch (const IoError& error) {
+            if (found.size() == 1) throw;
+            bank.refusal = error.what();
+        }
         bank.name = found.size() > 1 ? std::to_string(k + 1) : std::string();
         banks.push_back(std::move(bank));
     }

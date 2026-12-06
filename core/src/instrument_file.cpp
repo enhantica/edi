@@ -424,6 +424,7 @@ void apply_instrument_file(ExperimentBase& experiment, const InstrumentFile& fil
     if (source.effective_beam_mode() != experiment.effective_beam_mode()) {
         throw std::invalid_argument(file.name + " is a " +
                                     (source.effective_beam_mode() == BeamModeEnum::TIME_OF_FLIGHT
+    if (!chosen->refusal.empty()) throw std::invalid_argument(chosen->refusal);
                                          ? "time-of-flight"
                                          : "constant-wavelength") +
                                     " instrument; this experiment's beam mode differs");

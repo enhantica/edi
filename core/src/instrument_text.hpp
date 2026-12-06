@@ -95,6 +95,7 @@ struct Bank {
     std::set<std::string> supplied;
     std::optional<std::array<double, 3>> range;
     std::string note;
+    std::string refusal;  // why the bank could not be read (InstrumentBank::refusal); its text is then not read
 
     // A value the file gives; `from_file` false keeps it on the bank without supplying it (a zero offset, or a term
     // the format has no place for, held at zero).
@@ -112,6 +113,13 @@ inline InstrumentFile instrument_file(const std::string& path, const std::string
     out.format = format;
     for (std::size_t k = 0; k < banks.size(); ++k) {
         const std::string& name = banks[k].name;
+        if (!banks[k].refusal.empty()) {
+            InstrumentBank refused;
+            refused.name = name;
+            refused.refusal = banks[k].refusal;
+            out.banks.push_back(std::move(refused));
+            continue;
+        }
         const std::string block = "_edi.schema_version 3\n\ndata_bank" + std::to_string(k + 1) + "\n" + banks[k].text;
         out.banks.push_back({name, instrument_bank_experiment(block, path + (name.empty() ? "" : " bank " + name)),
                              banks[k].supplied, banks[k].range, banks[k].note});
