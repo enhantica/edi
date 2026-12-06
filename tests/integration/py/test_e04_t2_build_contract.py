@@ -250,12 +250,11 @@ def test_ci_job_names_state_area_and_platform_and_share_matrices():
         'changes',
     }
     if public:
-        required |= {f'moc · {platform}' for platform in ('Linux', 'macOS', 'Windows')}
+        desktop_platforms = ('Linux', 'macOS', 'Windows')
+        required |= {f'moc · {platform}' for platform in desktop_platforms}
         # Parallel system parts and their duration collector identify
         # the same area/platform, with a concrete part suffix on every test job.
-        required |= {
-            f'crysta SDK ready · {platform}' for platform in ('Linux', 'macOS', 'Windows')
-        }
+        required |= {f'crysta SDK ready · {platform}' for platform in desktop_platforms}
         required |= (
             {'system time'}
             | {
@@ -266,6 +265,33 @@ def test_ci_job_names_state_area_and_platform_and_share_matrices():
             | {f'system durations · {platform}' for platform in ('Linux', 'macOS')}
         )
         required |= {'crysta', 'motif · Linux', 'Report'}
+        replay_names = {f'replay · {platform}' for platform in desktop_platforms}
+        required |= replay_names
+        replay_rows = [(key, name, job) for key, name, job in rows if name.startswith('replay · ')]
+        assert sorted(name for _, name, _ in replay_rows) == sorted(replay_names), (
+            'ADR-0121 requires one separately named replay per desktop platform'
+        )
+        assert len({key for key, _, _ in replay_rows}) == 1, (
+            'The desktop replay jobs share one dispatch matrix'
+        )
+        replay = replay_rows[0][2]
+        assert active(replay, 'workflow_dispatch', 'refs/heads/dev', replay_app_from='123/1'), (
+            'A dev dispatch can replay a named producer attempt'
+        )
+        assert not active(replay, 'workflow_dispatch', 'refs/heads/dev'), (
+            'An ordinary dev dispatch leaves the replay matrix idle'
+        )
+        replay_outputs = {('macos-plan', 'nightly_run'): 'false'}
+        for event, ref in (
+            ('pull_request', None),
+            ('push', 'refs/heads/main'),
+            ('push', 'refs/heads/dev'),
+            ('schedule', None),
+        ):
+            assert not active(replay, event, ref), f'{event} on {ref} leaves replay idle'
+            assert not active(replay, event, ref, outputs=replay_outputs), (
+                f'{event} on {ref} cannot launch replay when the planner disables nightly jobs'
+            )
         require_report(jobs())
         pages = yaml.safe_load((ROOT / '.github/workflows/pages.yml').read_text())
         assert {job.get('name') for job in pages['jobs'].values() if 'name' in job} == {
