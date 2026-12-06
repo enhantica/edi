@@ -41,7 +41,17 @@ AppDialog {
     }
     // The chosen k; the chart opens the analysis with it.
     // The chosen row: its k, and its rank in the search, by which the analysis names it to the project.
-    signal chosen(string k, int rank)
+    // A multi row also gives its members, possibly of several stars, which the analysis shows as chips; empty for one k.
+    signal chosen(string k, int rank, var members)
+    // k search: single ranks single propagation vectors, as before; multi adds the sets of the candidates' arms,
+    // across stars, that index more peaks than their parts (edi::magnetic_k_search).
+    property bool multi: false
+    function search() {
+        searching = true;
+        refusal = "";
+        rows = [];
+        project.findPropagationVectors(snapshot.id, multi);
+    }
     property bool searching: true
     property string refusal: ""
 
@@ -58,7 +68,7 @@ AppDialog {
     // Centred on whole pixels by AppDialog, as the app's other dialogs are, so its text is sharp (owner, Retina).
     onClosed: destroy()
 
-    Component.onCompleted: project.findPropagationVectors(snapshot.id)
+    Component.onCompleted: search()
 
     Connections {
         target: popup.project
@@ -88,6 +98,22 @@ AppDialog {
     ColumnLayout {
         anchors.fill: parent
         spacing: AppSizes.groupContentSpacing
+
+        // The symmetry dialog's toolbar grammar: one `name: value` box.
+        BoundedToolbarComboBox {
+            objectName: "kSearch.mode"
+            enabled: !popup.searching
+            allocatedWidth: popup.availableWidth
+            baseToolTip: qsTr("Single: one propagation vector per row. Multi: also sets of several propagation vectors, from one star or several, that index more peaks together")
+            model: [qsTr("single"), qsTr("multi")]
+            closedTexts: [qsTr("k search: single"), qsTr("k search: multi")]
+            fitShown: true
+            shownIndex: popup.multi ? 1 : 0
+            onActivated: index => {
+                popup.multi = index === 1;
+                popup.search();
+            }
+        }
 
         EaElements.Label {
             Layout.fillWidth: true
@@ -182,7 +208,8 @@ AppDialog {
                 EaComponents.ListViewLabel {
                     horizontalAlignment: Text.AlignLeft
                     elide: Text.ElideRight
-                    text: `(${row.modelData.k})`
+                    // A multi row: its members, `;` between them (the cell's own tooltip gives them whole when cut).
+                    text: (row.modelData.members.length > 0 ? row.modelData.members : [row.modelData.k]).map(m => `(${m})`).join("; ")
                 }
                 EaComponents.ListViewLabel {
                     id: indexedCell
@@ -270,8 +297,9 @@ AppDialog {
         }
         const k = rows[current].k;
         const rank = rows[current].rank;
+        const members = rows[current].members.slice();
         close();
-        chosen(k, rank);
+        chosen(k, rank, members);
     }
 
     // The app's dialog button row (DialogButtonBox), as every other dialog's: Cancel and the primary Analyse.
