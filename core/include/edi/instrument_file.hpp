@@ -4,6 +4,7 @@
 
 #include <array>
 #include <functional>
+#include <map>
 #include <optional>
 #include <set>
 #include <string>
@@ -17,6 +18,19 @@ namespace edi {
 // CIF with an instrument block (a user with the standard's `.edi` loads it as an experiment instead). A bank is held as
 // an experiment carrying only its instrument part: the beam mode, probe and peak type, the width laws, the instrument
 // items and the resolution table.
+// What loading one bank sets on an experiment (edi ADR-0129 item 7), worked out once when the bank is read and checked
+// as a whole before anything changes. `part` holds the instrument part the file states or replaces: the peak type,
+// laws, resolution kind, calibration law, every instrument item and slot, and the table. An item in `kept` is not
+// stated by the file and stays the experiment's own: an offset or setup item (`own`), or a term the file leaves
+// unknown, which stays but leaves the fit (`own_fixed`). `locked` is the record's list: the items the file states,
+// except the offsets.
+struct InstrumentProfile {
+    enum class Keep { own, own_fixed };
+    BraggPdExperiment part;
+    std::map<std::string, Keep> kept;
+    std::vector<std::pair<std::string, double>> locked;
+};
+
 struct InstrumentBank {
     std::string name;  // the bank's name in the file ("1", "lab6"); empty for a one-bank file
     BraggPdExperiment experiment;
@@ -29,7 +43,14 @@ struct InstrumentBank {
     std::string note;
     // A bank of a multi-bank file that could not be read: why. Choosing it refuses with this; the other banks stand.
     std::string refusal;
+    // What applying the bank sets (finish_instrument_bank).
+    InstrumentProfile profile;
 };
+
+// The one step every reader ends a bank with: works out its profile from the experiment read and the items the file
+// stated, and checks it as a project's reader checks an experiment (check_instrument_readable). Throws what it
+// refuses; `where` names the bank.
+void finish_instrument_bank(InstrumentBank& bank, const std::string& where);
 
 struct InstrumentFile {
     std::string name;    // the file's base name, as the experiment records it
@@ -81,10 +102,9 @@ struct InstrumentTerm {
 };
 std::vector<InstrumentTerm> instrument_terms(ExperimentBase& experiment);
 
-// Reads one bank's `.edi` text as an experiment. An instrument file may carry only part of the instrument, so a tag
-// the experiment reader requires and the text lacks takes a placeholder; the caller applies only the tags the file
-// supplied.
-BraggPdExperiment instrument_bank_experiment(std::string text, const std::string& where, bool check = true);
+// Reads one bank's `.edi` text as an experiment. A tag the experiment reader requires and the text lacks takes a
+// placeholder, marked as one, so it never counts as stated. Its readability is checked on the bank's profile.
+BraggPdExperiment instrument_bank_experiment(std::string text, const std::string& where);
 
 // Whether a parameter's dictionary item belongs to the instrument resolution (crysta's `role`, ADR-0143).
 bool is_instrument_item(const ParameterSpec& spec);

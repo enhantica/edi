@@ -106,7 +106,22 @@ struct Bank {
     void line(const std::string& text_line) { text += text_line + "\n"; }
 };
 
-// Reads each bank's text as an experiment and gathers them as the file.
+// One bank of a file of `count`, composed by `build`: in a file of several, a bank that does not parse is refused
+// only when chosen, its siblings standing; a file's only bank refuses the file.
+template <class Build>
+Bank compose_bank(std::size_t count, Build&& build) {
+    if (count <= 1) return build();
+    try {
+        return build();
+    } catch (const std::exception& error) {
+        Bank refused;
+        refused.refusal = error.what();
+        return refused;
+    }
+}
+
+// Reads each bank's text as an experiment, works out its profile (finish_instrument_bank) and gathers them as the
+// file: the one path every format's bank takes.
 inline InstrumentFile instrument_file(const std::string& path, const std::string& format, const std::vector<Bank>& banks) {
     InstrumentFile out;
     out.name = std::filesystem::path(path).filename().string();
@@ -122,9 +137,12 @@ inline InstrumentFile instrument_file(const std::string& path, const std::string
         }
         const std::string block = "_edi.schema_version 3\n\ndata_bank" + std::to_string(k + 1) + "\n" + banks[k].text;
         // In a file of several banks one that does not read is refused when chosen; the others stand.
+        const std::string where = path + (name.empty() ? "" : " bank " + name);
         try {
-            out.banks.push_back({name, instrument_bank_experiment(block, path + (name.empty() ? "" : " bank " + name)),
-                                 banks[k].supplied, banks[k].range, banks[k].note, {}});
+            InstrumentBank bank{name, instrument_bank_experiment(block, where), banks[k].supplied, banks[k].range,
+                                banks[k].note, {}, {}};
+            finish_instrument_bank(bank, where);
+            out.banks.push_back(std::move(bank));
         } catch (const std::exception& error) {
             if (banks.size() == 1) throw;
             InstrumentBank refused;

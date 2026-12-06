@@ -59,21 +59,31 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    `.edi` files: other programs' files and a CIF with an instrument block, of which it takes only the instrument part
    (its beam mode and probe must match; the peak type, laws, `role: instrument` items, table and calibration law),
    recorded and locked as in item 3. Every instrument file states the whole resolution and replaces it, corrections
-   included, a CIF too. Each instrument field has one of three roles:
-   - **Offset**: the 2θ or d→TOF zero and the CW line shifts (sample displacement and transparency), where the sample
-     sits in the beam. One the file states is taken and left free, never locked; one it does not stays as it was.
+   included, a CIF too, and every format takes one path. Reading a bank works out, once, its **profile**: the
+   instrument part loading it sets (peak type, laws, kind, calibration law, every instrument item and slot, the
+   table), the items it leaves the experiment's own, and the items its lock lists. The profile is checked as a
+   project's reader checks an experiment, with the same function its load runs (`check_instrument_readable`: the line
+   shifts' sum finite; the table kind exactly when there are knots, none under the crossover law; knots finite and
+   strictly ascending with a Gaussian width of at least 0; under the crossover law the polynomial quadratic and rates
+   0 and fixed). Loading swaps the profile into the experiment, after checking the result on a copy; nothing else
+   changes the experiment. Each instrument field has one role in the profile:
+   - **Offset**: the 2θ, d→TOF and thermal zeros and the CW line shifts, where the sample sits in the beam. One the
+     file states is taken, its free state the experiment's, never locked; one it does not (absent, `?` or `.`) stays
+     the experiment's own, each shift on its own, so what the result holds is checked whole before it is taken.
    - **Setup**: the X-ray polarization and monochromator angle. One the file states is taken and locked; one it does
-     not stays as it was, since a FullProf `.irf` has no place for them and its `.pcr` does.
-   - **Resolution**: everything else. A stated term is taken and locked. One the file does not state is one its
-     resolution does not use: it leaves the fit, the epithermal reciprocal (never drawn) and, under the crossover
-     law, the polynomial quadratic and rates become 0, and a file stating one wavelength sets the second's ratio to 0.
-   A file states a value only when it gives one: `?` and `.` state nothing. A CIF block must name `_peak.type` and
-   state every resolution term its kind and calibration law use; under the table kind that means one `_peak_table`
-   loop holding the axis and every width column its beam mode reads, and a second wavelength comes with its ratio.
-   A block lacking any is refused with one message naming every missing item, and nothing changes. Every bank, of any
-   format, must then read as crysta's loader reads a resolution: the table kind exactly when there are knots, no
-   table under the crossover law, knots finite and ascending with a Gaussian width of at least 0, and under the
-   crossover law the polynomial quadratic and rates 0 and fixed. "Export instrument as…" writes FullProf `.irf`
+     not stays the experiment's own, since a FullProf `.irf` has no place for them and its `.pcr` does.
+   - **Resolution**: everything else. A stated term is taken and locked. A term the file leaves unknown (`?`, or a
+     tag its reader had to fill in) stays the experiment's own value and leaves the fit. Any other is the file's own
+     value, out of the fit: 0 for the epithermal reciprocal (never drawn), under the crossover law for the polynomial
+     quadratic and rates, and for the second wavelength's ratio of a file stating one line.
+   A file states a value only when it gives one: `?` and `.` state nothing. A CIF is read as CIF tokens throughout
+   (which blocks there are, whether it is MAUD's, whether it names its schema), so nothing inside a comment or text
+   value decides them. A CIF block must name `_peak.type` and state every resolution term its kind and calibration
+   law use; under the table kind that means the block's one `_peak_table` loop, with the axis and every width column
+   its beam mode reads and no other column but `id` and `centre_shift`, the same loop a project's reader takes; and
+   a second wavelength comes with its ratio. A block lacking any is refused with one message naming every missing
+   item, and nothing changes. In a file of several banks, of any format, one that does not parse is refused only
+   when chosen. "Export instrument as…" writes FullProf `.irf`
    and GSAS-II `.instprm`.
 8. **FullProf.** A pcr beside an `.irf` imports as the file, locked, plus the pcr's own terms: U and X are the
    strains, Y with LorSiz the Lorentzian size, GauSiz the Gaussian size, V and W the correction; the export writes
@@ -101,7 +111,8 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    data set's: the innermost MAUD object enclosing the instrument other than its instrument object, within its data block (an instrument with no
    enclosing object owns its block), skipping every object that holds another instrument; a measured loop ends at
    the next object marker. An owner without its end marker is refused, and so is a range or scan in a data set two
-   instruments share outside data-set objects of their own, since nothing says whose it is. In a file of several instruments, one whose data set or conversion fails is refused only when
+   instruments share outside data-set objects of their own (two device tokens on one line included), wherever in
+   the data set the scan lies, since nothing says whose it is. In a file of several instruments, one whose data set or conversion fails is refused only when
    chosen: its processing range and
    its first measured loop's `_pd_meas_position` column, wherever it sits in the loop; positions that are not numbers, a loop whose values do
    not fill its rows, or steps that differ by more than 1 % or change direction are refused. S/L and D/L (each in [0, 0.5]) minimise the summed squared
