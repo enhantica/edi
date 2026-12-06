@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+#include "crysta/broadening_bases.hpp"
 #include "edi/fullprof.hpp"
 #include "edi/io.hpp"
 #include "edi/parameter_walk.hpp"
@@ -485,12 +486,14 @@ void write_calibration(std::ostream& out, const Bank& bank, Codes& codes, std::s
 }
 
 struct SizeModelLines {
+    bool quadratic = false;       // FullProf's quadratic size (Str=2 or -1), its SZ lines in `quadratic_lines`
+    std::string quadratic_lines;  // LINE 37 SZ1-SZ6
     int number = 0;
     Field lorentz{0.};  // CW LorSiz or TOF Ani-LSize for a platelet or needle
     std::string lines;  // LINE 36
 };
 
-// A phase's size and strain models in FullProf's terms (crysta ADR-0144): the harmonics as
+// A phase's size and strain models in FullProf's terms (ADR-0128): the harmonics as
 // Size-Model 15-22 with their coefficients as read, the axial model as Size-Model 1 or -1 with
 // LorSiz its width. Every other model is refused, naming it.
 SizeModelLines size_model_lines(const Bank& bank, const Structure& structure, const SampleBroadening* broadening,
@@ -500,9 +503,11 @@ SizeModelLines size_model_lines(const Bank& bank, const Structure& structure, co
     const std::string where = "structure '" + structure.name.value() + "'";
     const std::string& model = broadening->size_model.value();
     if (model == "none" || model == "isotropic") return out;  // the isotropic terms go with the profile
-    // FullProf has a Uniaxial's platelet and needle; a spheroid is GSAS-II's.
+    // FullProf has a Uniaxial's platelet and needle; a spheroid is GSAS-II's. An Ellipsoid on FullProf's law is its
+    // quadratic size, as the import reads it.
     const bool axial = model == "uniaxial" && broadening->axial_form.value() != "spheroid";
-    if (model != "harmonic" && !axial) {
+    const bool quadratic = model == "ellipsoid" && broadening->ellipsoid_basis.value() == "quadratic";
+    if (model != "harmonic" && !axial && !quadratic) {
         unsupported("FullProf has no " + model + " size model (" + where + ")");
     }
     const auto& mixing = broadening->size_mixing;
@@ -519,6 +524,50 @@ SizeModelLines size_model_lines(const Bank& bank, const Structure& structure, co
         return nullptr;
     };
     std::ostringstream lines;
+    if (quadratic) {
+        // SZ1-SZ6 are the h², k², l², kl, hl, hk terms of the form the native coefficients make, the cross terms
+        // halved as fp2k doubles them. A term that two free coefficients move cannot take one codeword.
+        static const std::array<std::array<int, 3>, 6> kPowers{
+            {{2, 0, 0}, {0, 2, 0}, {0, 0, 2}, {0, 1, 1}, {1, 0, 1}, {1, 1, 0}}};
+        std::vector<std::string> labels;
+        for (const auto& row : bank.model->size_coefficients) {
+            if (datablock_key(row->structure_id.value(), "structure") == key) labels.push_back(row->label.value());
+        }
+        const auto native = detail::sample_broadening_size_labels(structure, *broadening);
+        std::array<Field, 6> fields{};
+        std::array<const Parameter*, 6> moved_by{};
+        for (std::size_t t = 0; t < native.size(); ++t) {
+            const SizeCoefficient* row = coefficient(native[t]);
+            if (row == nullptr) continue;
+            std::vector<double> one(native.size(), 0.);
+            one[t] = 1.;
+            for (const auto& term : detail::engine_broadening_form(structure, 2, one)) {
+                const auto at = std::find(kPowers.begin(), kPowers.end(), term.powers);
+                if (at == kPowers.end() || term.coefficient == 0.) continue;
+                const auto i = static_cast<std::size_t>(at - kPowers.begin());
+                const double weight = term.coefficient / (i < 3 ? 1. : 2.);
+                fields[i].value += weight * row->value.value.get();
+                const Field coded = codes.field(row->value, weight);
+                if (coded.code == 0.) continue;
+                if (moved_by[i] != nullptr && moved_by[i] != &row->value) {
+                    unsupported("FullProf's quadratic size term SZ" + std::to_string(i + 1) + " of " + where +
+                                " would move with two free coefficients; it takes one codeword");
+                }
+                moved_by[i] = &row->value;
+                fields[i].code = coded.code;
+            }
+        }
+        for (const auto& label : labels) {
+            if (std::find(native.begin(), native.end(), label) == native.end()) {
+                unsupported("FullProf's quadratic size has no term " + label + " (" + where + ")");
+            }
+        }
+        std::ostringstream sz;
+        pair_rows(sz, "SZ1 SZ2 SZ3 SZ4 SZ5 SZ6", std::vector<Field>(fields.begin(), fields.end()));
+        out.quadratic = true;
+        out.quadratic_lines = sz.str();
+        return out;
+    }
     if (axial) {
         out.number = broadening->axial_form.value() == "needle" ? -1 : 1;
         // FullProf scales SZ by ks like the harmonic coefficients, so p is SZ as written.
@@ -567,6 +616,11 @@ const SampleBroadening* broadening_of(const Bank& bank, const Structure& structu
         }
     }
     return found;
+}
+
+bool quadratic_in(const Bank& bank, const Structure& structure) {
+    const SampleBroadening* row = broadening_of(bank, structure);
+    return row != nullptr && row->size_model.value() == "ellipsoid" && row->ellipsoid_basis.value() == "quadratic";
 }
 
 bool stephens_in(const Bank& bank, const Structure& structure) {
@@ -648,7 +702,7 @@ void write_profile(std::ostream& out, Structure& structure, const Bank& bank, st
     const auto& peak = bank.model->peak;
     const auto* texture = texture_for(bank, structure);
     const auto field = [&codes](const auto& parameter) { return codes.field(parameter); };
-    // The phase's own size and strain terms (crysta ADR-0144); a phase without a broadening row has none.
+    // The phase's own size and strain terms (ADR-0128); a phase without a broadening row has none.
     const SampleBroadening* broadening = broadening_of(bank, structure);
     out << "!-------> Profile Parameters for Pattern # " << index << " ----> Phase # " << phase << '\n';
     const StrainLines strain = strain_lines(bank, structure, broadening, codes);
@@ -660,7 +714,7 @@ void write_profile(std::ostream& out, Structure& structure, const Bank& bank, st
     const auto term = [&](Parameter SampleBroadening::*member) {
         return broadening != nullptr ? field(broadening->*member) : Field{0.};
     };
-    // The phase's anisotropic size model as FullProf's Size-Model and LINE 36 (crysta ADR-0144).
+    // The phase's anisotropic size model as FullProf's Size-Model and LINE 36 (ADR-0128).
     const SizeModelLines size = size_model_lines(bank, structure, broadening, codes);
     if (bank.tof()) {
         // FullProf's base rows include the separately declared size and strain contributions.
@@ -748,7 +802,7 @@ void write_profile(std::ostream& out, Structure& structure, const Bank& bank, st
         }
         pair_rows(out, "Pref1 Pref2 Asy1 Asy2 Asy3 Asy4 S_L D_L", shape);
     }
-    out << size.lines << strain.lines;
+    out << size.lines << strain.lines << size.quadratic_lines;
 }
 
 void require_structure(const Structure& structure, bool atoms_needed = true) {
@@ -1016,16 +1070,24 @@ void write_phase(std::ostream& out, Structure& structure, const std::vector<Bank
         unsupported(structure.name.value() + ": phase is unused");
     }
     // Str is one per phase: Stephens strain in every pattern it contributes to, or in none.
-    std::size_t stephens_patterns = 0, patterns = 0;
+    // So is its quadratic size.
+    std::size_t stephens_patterns = 0, quadratic_patterns = 0, patterns = 0;
     for (std::size_t i = 0; i < banks.size(); ++i) {
         if (!links[i]) continue;
         ++patterns;
         if (stephens_in(banks[i], structure)) ++stephens_patterns;
+        if (quadratic_in(banks[i], structure)) ++quadratic_patterns;
     }
     if (stephens_patterns != 0 && stephens_patterns != patterns) {
         unsupported(structure.name.value() + ": FullProf needs Stephens strain in every pattern of a phase, or in none");
     }
+    if (quadratic_patterns != 0 && quadratic_patterns != patterns) {
+        unsupported(structure.name.value() +
+                    ": FullProf needs the quadratic size in every pattern of a phase, or in none");
+    }
     const bool stephens = stephens_patterns != 0;
+    const bool quadratic = quadratic_patterns != 0;
+    const int str = stephens && quadratic ? -1 : stephens ? 1 : quadratic ? 2 : 0;
     for (std::size_t i = 0; listed && i < banks.size(); ++i) {
         if (links[i]) {
             write_reflection_list(folder / std::format("project{}_{}.hkl", number, i + 1), structure, banks[i]);
@@ -1037,7 +1099,7 @@ void write_phase(std::ostream& out, Structure& structure, const std::vector<Bank
         << structure.name.value() << (magnetic_only(structure) && !listed ? " mag_only\n" : "\n")
         << "!Nat Dis Ang Jbt Isy Str Furth ATZ Nvk More\n"
         << (listed ? 0 : structure.atom_sites.size())
-        << (le_bail ? " 0 0 2 0 " : magnetic ? " 0 0 10 2 " : " 0 0 0 0 ") << (stephens ? 1 : 0) << " 0 0 0 0\n"
+        << (le_bail ? " 0 0 2 0 " : magnetic ? " 0 0 10 2 " : " 0 0 0 0 ") << str << " 0 0 0 0\n"
         << "!Contributions (0/1) of this phase to the patterns\n";
     for (const auto* link : links) {
         out << (link ? " 1" : " 0");
