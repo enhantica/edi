@@ -9073,8 +9073,8 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
     if (new_shape) {
         const auto set = [](const Parameter& term) { return term.value.get() != 0. || term.free.get(); };
         if (set(next.broad_gauss_size) || set(next.broad_lorentz_size)) {
-            const bool width = next.broad_gauss_size.value.get() != 0. || next.broad_lorentz_size.value.get() != 0.;
-            if (width && !from_sphere && doublet_carry_inexact(experiment)) throw std::invalid_argument(inexact);
+            const bool sized = next.broad_gauss_size.value.get() != 0. || next.broad_lorentz_size.value.get() != 0.;
+            if (sized && !from_sphere && doublet_carry_inexact(experiment)) throw std::invalid_argument(inexact);
             const double lvol = isotropic_size_lvol(experiment, next);
             const auto widths = isotropic_size_widths(experiment, next);
             if (!(lvol > 0.) || !std::isfinite(lvol) || !widths) {
@@ -9120,8 +9120,8 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
     if (new_ellipsoid) {
         const auto set = [](const Parameter& term) { return term.value.get() != 0. || term.free.get(); };
         if (set(next.broad_gauss_size) || set(next.broad_lorentz_size)) {
-            const bool width = next.broad_gauss_size.value.get() != 0. || next.broad_lorentz_size.value.get() != 0.;
-            if (width && !from_sphere && doublet_carry_inexact(experiment)) throw std::invalid_argument(inexact);
+            const bool sized = next.broad_gauss_size.value.get() != 0. || next.broad_lorentz_size.value.get() != 0.;
+            if (sized && !from_sphere && doublet_carry_inexact(experiment)) throw std::invalid_argument(inexact);
             const auto widths = isotropic_size_widths(experiment, next);
             const double width = widths ? widths->first + widths->second : 0.;
             if (!(width > 0.) || !std::isfinite(width)) {
