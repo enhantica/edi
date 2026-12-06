@@ -112,8 +112,9 @@
   },
   {
    "attempt": 1,
+   "compared": 0,
    "created_day": "2026-12-06",
-   "final": false,
+   "final": true,
    "host": "visa-prod-2937",
    "run": "local",
    "sent": 72,
