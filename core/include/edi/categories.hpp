@@ -58,18 +58,19 @@ inline void mark_dependents(std::vector<Category>& categories) {
     }
 }
 
-// The TOF peak coefficients in the crysta writer's `.edi` order, and their storage.
+// The TOF peak coefficients in the order every listing shows them (owner, 2026-12-06): the widths, Gaussian then
+// Lorentzian, before the back-to-back exponentials, as the Experiment page has them; and their storage.
 inline std::vector<std::pair<const char*, Parameter PeakBase::*>> tof_peak_fields() {
-    return {{"rise_alpha_0", &PeakBase::rise_alpha_0},
-            {"rise_alpha_1", &PeakBase::rise_alpha_1},
-            {"decay_beta_0", &PeakBase::decay_beta_0},
-            {"decay_beta_1", &PeakBase::decay_beta_1},
-            {"broad_gauss_sigma_0", &PeakBase::broad_gauss_sigma_0},
+    return {{"broad_gauss_sigma_0", &PeakBase::broad_gauss_sigma_0},
             {"broad_gauss_sigma_1", &PeakBase::broad_gauss_sigma_1},
             {"broad_gauss_sigma_2", &PeakBase::broad_gauss_sigma_2},
             {"broad_lorentz_gamma_0", &PeakBase::broad_lorentz_gamma_0},
             {"broad_lorentz_gamma_1", &PeakBase::broad_lorentz_gamma_1},
-            {"broad_lorentz_gamma_2", &PeakBase::broad_lorentz_gamma_2}};
+            {"broad_lorentz_gamma_2", &PeakBase::broad_lorentz_gamma_2},
+            {"rise_alpha_0", &PeakBase::rise_alpha_0},
+            {"rise_alpha_1", &PeakBase::rise_alpha_1},
+            {"decay_beta_0", &PeakBase::decay_beta_0},
+            {"decay_beta_1", &PeakBase::decay_beta_1}};
 }
 
 // Which TOF coefficients each profile declares (diffraction-lib 0ffba46f peak/tof.py: Jorgensen =

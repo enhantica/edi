@@ -4113,13 +4113,14 @@ NB_MODULE(_edi, m) {
 
     nb::class_<edi::views::TofJorgensen, edi::views::PeakNode> tof_jorgensen(m, "TofJorgensen");
     tof_jorgensen.def(nb::init<edi::ExperimentBase*>(), "experiment"_a, nb::keep_alive<1, 2>());
+    // The widths before the back-to-back exponentials, as every listing orders them.
+    def_view_parameter_field(tof_jorgensen, "broad_gauss_sigma_0", &edi::PeakBase::broad_gauss_sigma_0);
+    def_view_parameter_field(tof_jorgensen, "broad_gauss_sigma_1", &edi::PeakBase::broad_gauss_sigma_1);
+    def_view_parameter_field(tof_jorgensen, "broad_gauss_sigma_2", &edi::PeakBase::broad_gauss_sigma_2);
     def_view_parameter_field(tof_jorgensen, "rise_alpha_0", &edi::PeakBase::rise_alpha_0);
     def_view_parameter_field(tof_jorgensen, "rise_alpha_1", &edi::PeakBase::rise_alpha_1);
     def_view_parameter_field(tof_jorgensen, "decay_beta_0", &edi::PeakBase::decay_beta_0);
     def_view_parameter_field(tof_jorgensen, "decay_beta_1", &edi::PeakBase::decay_beta_1);
-    def_view_parameter_field(tof_jorgensen, "broad_gauss_sigma_0", &edi::PeakBase::broad_gauss_sigma_0);
-    def_view_parameter_field(tof_jorgensen, "broad_gauss_sigma_1", &edi::PeakBase::broad_gauss_sigma_1);
-    def_view_parameter_field(tof_jorgensen, "broad_gauss_sigma_2", &edi::PeakBase::broad_gauss_sigma_2);
 
     nb::class_<edi::views::TofJorgensenVonDreele, edi::views::TofJorgensen> tof_jorgensen_von_dreele(
         m, "TofJorgensenVonDreele");
