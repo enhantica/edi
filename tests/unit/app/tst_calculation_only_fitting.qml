@@ -377,39 +377,72 @@ TestCase {
         for(let i=0;i<count;++i) Session.project.undo();
         ready();
     }
-    function powderStimulus() {
+    function unmaskedPowderRows() {
         open(false);
-        const count=removePowderRanges(), rows=Probe.rows(Session.project.currentExperiment.pattern);
-        let data="",wn=0,wd=0,un=0,ud=0,rn=0,rd=0,peak=0,peakRatio=0;
-        for(let i=0;i<rows.length;++i) {
-            const row=rows[i],net=row.intensityCalc-row.intensityBkg;
-            if(!isFinite(net)) continue;
-            // The engine profile is an input stimulus for a normal-equation invariant.
-            // Nonproportional net observations distinguish weighting and peak ratios.
-            const sigma=[1,4,2][i%3],ratio=rejectedPowderPoint(row.x)?1e10:1.2+0.35*(i%5);
-            const observed=row.intensityBkg+ratio*net+100+17*(i%7);
-            data+=row.x+" "+observed+" "+sigma+"\n";
-            rn+=net*(observed-row.intensityBkg)/(sigma*sigma); rd+=net*net/(sigma*sigma);
-            if(rejectedPowderPoint(row.x)) continue;
-            wn+=net*(observed-row.intensityBkg)/(sigma*sigma); wd+=net*net/(sigma*sigma);
-            un+=net*(observed-row.intensityBkg); ud+=net*net;
-            if(net>peak) {peak=net;peakRatio=(observed-row.intensityBkg)/net;}
-        }
+        const count = removePowderRanges();
+        const rows = Probe.rows(Session.project.currentExperiment.pattern)
+            .filter(row => Number.isFinite(row.intensityCalc) && Number.isFinite(row.intensityBkg));
         restorePowderRanges(count);
-        console.info("Independent scale stimuli:",JSON.stringify({weighted:wn/wd,unit:un/ud,raw:rn/rd,peak:peakRatio,admittedDenominator:wd,rawDenominator:rd}));
-        verify(wd>0 && rd>wd,"Admitted and rejected powder points both carry calculated Bragg intensity");
-        verify(Math.abs(wn/wd-un/ud)>1e-4,"The powder load witness separates inverse-variance weights from unit weights");
-        verify(Math.abs(wn/wd-peakRatio)>1e-4,"The powder load witness separates WLS from a background-subtracted peak ratio");
-        verify(Math.abs(wn/wd-rn/rd)>1e-3,"Rejected observations change the optimum if the automatic initializer bypasses admission");
-        verify(SettingsProof.write(source,"scaled.xye",data),"The powder scale witness stages nonproportional measurements and poisoned excluded points");
-        return {k:wn/wd,unit:un/ud,peak:peakRatio,raw:rn/rd,data:data};
+        return rows;
+    }
+    function powderPeakStimulus() {
+        const rows = unmaskedPowderRows();
+        const admitted = rows.filter(row => !rejectedPowderPoint(row.x));
+        const net = row => row.intensityCalc - row.intensityBkg;
+        const peak = Math.max(...admitted.map(net));
+        const unmaskedPeak = Math.max(...rows.map(net));
+        verify(peak > 0, "The admitted calculation contains a positive net peak");
+
+        const baseline = 100, low = 75;
+        const factor = 2.3;
+        const height = factor * peak;
+        const peakPosition = admitted.find(row => net(row) < peak / 100);
+        verify(peakPosition !== undefined, "The measured peak can be placed away from the calculated peaks");
+        const lowPosition = admitted[admitted.length - 1].x;
+        verify(admitted.length > 10 && lowPosition !== peakPosition.x,
+               "One admitted observation lies below the 10th-percentile baseline");
+        let observations = "", weightedCross = 0, weightedSquares = 0, cross = 0, squares = 0;
+        for (let i = 0; i < rows.length; ++i) {
+            const row = rows[i];
+            const excluded = rejectedPowderPoint(row.x);
+            const observed = excluded ? baseline + 10 * unmaskedPeak
+                : row.x === peakPosition.x ? baseline + height
+                : row.x === lowPosition ? low
+                : i % 2 === 0 ? baseline : baseline + height / 5;
+            const sigma = [1, 4, 2][i % 3];
+            observations += row.x + " " + observed + " " + sigma + "\n";
+            if (!excluded) {
+                const signal = net(row), residual = observed - row.intensityBkg;
+                weightedCross += signal * residual / (sigma * sigma);
+                weightedSquares += signal * signal / (sigma * sigma);
+                cross += signal * residual;
+                squares += signal * signal;
+            }
+        }
+        const alternatives = {
+            "inverse-variance least squares": weightedCross / weightedSquares,
+            "unit-weight least squares": cross / squares,
+            "unmasked peak height": 10,
+            "peak height without baseline subtraction": (baseline + height) / peak,
+            "peak height above the raw minimum": (baseline + height - low) / peak,
+            "unchanged scale": 1
+        };
+        return {factor, height, peak, alternatives, observations};
     }
     function loadPowderStimulus() {
-        const stimulus=powderStimulus();
+        const rows = unmaskedPowderRows();
+        let data = "";
+        for (let i = 0; i < rows.length; ++i) {
+            const row = rows[i], net = row.intensityCalc - row.intensityBkg;
+            const sigma = [1, 4, 2][i % 3];
+            const ratio = rejectedPowderPoint(row.x) ? 1e10 : 1.2 + 0.35 * (i % 5);
+            const observed = row.intensityBkg + ratio * net + 100 + 17 * (i % 7);
+            data += row.x + " " + observed + " " + sigma + "\n";
+        }
+        verify(SettingsProof.write(source, "scaled.xye", data), "The phase-edit witness stages its original nonproportional measurements and excluded points");
         MeasuredLoad.run(this, appWindow, Session.project, () =>
             verify(Session.project.loadDataInto(Session.project.currentExperiment,Qt.resolvedUrl(source+"/scaled.xye")),"The real powder data loader receives the admission-sensitive witness"), {uncheck: ["excludedRegions", "background"]});
         ready();
-        return stimulus;
     }
     function commonFactorWitness() {
         let wn=0,wd=0,un=0,ud=0;
@@ -435,24 +468,38 @@ TestCase {
     }
     function scaleMatches(actual,expected) { return isFinite(actual) && Math.abs(actual-expected)<=3e-5; }
     function test_scale_gate_rejects_competing_estimators_and_missing_trigger() {
-        const stimulus=powderStimulus();
-        verify(scaleMatches(stimulus.k,stimulus.k),"The scale gate accepts the independent admitted weighted optimum");
-        for(const wrong of [stimulus.unit,stimulus.peak,stimulus.raw,1])
-            verify(!scaleMatches(wrong,stimulus.k),"The actual scale comparison rejects unit weights, peak ratio, raw admission and an omitted load trigger");
+        const stimulus = powderPeakStimulus();
+        verify(scaleMatches(stimulus.height / stimulus.peak, stimulus.factor),
+               "The measured height over the admitted calculated net peak gives the authored factor");
+        for (const [name, alternative] of Object.entries(stimulus.alternatives))
+            verify(Number.isFinite(alternative) && !scaleMatches(alternative, stimulus.factor),
+                   "The powder load comparison rejects " + name);
     }
     function test_measured_load_fits_common_scale_with_fixed_background_and_one_undo() {
-        const stimulus=powderStimulus(), project=Session.project, before=scale().value;
-        MeasuredLoad.run(this, appWindow, Session.project, () =>
+        const stimulus = powderPeakStimulus(), project = Session.project, before = scale().value;
+        const beforeInput = project.currentExperiment.text.inputText;
+        verify(SettingsProof.write(source, "scaled.xye", stimulus.observations),
+               "The powder input declares a baseline, a displaced peak and taller excluded observations");
+        MeasuredLoad.run(this, appWindow, project, () =>
             verify(project.loadDataInto(project.currentExperiment,Qt.resolvedUrl(source+"/scaled.xye")),"Loading measurements exercises the actual automatic scale trigger"), {uncheck: ["excludedRegions", "background"]});
         ready();
-        const actual=scale().value;
-        // Also exercises the same admitted objective after initialization.
-        const remaining=commonFactorWitness();
-        project.undo();ready();
-        fuzzyCompare(scale().value,before,1e-12,"One undo restores the pre-load scale with the measurement load");
-        verify(project.currentExperiment.calculationOnly,"One undo restores the calculation-only experiment");
-        verify(scaleMatches(actual,before*stimulus.k),"Loading data applies the independent weighted admitted optimum rather than a peak or unit-weight estimator");
-        verify(scaleMatches(remaining,1),"The automatically scaled powder profile satisfies the admitted normal equation");
+        const actual = scale().value;
+        const admitted = Probe.rows(project.currentExperiment.pattern)
+            .filter(row => !rejectedPowderPoint(row.x) && Number.isFinite(row.intensityCalc));
+        for (const row of admitted) {
+            const background = 40 + (row.x - 10) / 2;
+            fuzzyCompare(row.intensityBkg, background, 1e-8, "Automatic scale holds the entered background fixed");
+        }
+        const calculatedPeak = Math.max(...admitted.map(row => row.intensityCalc - row.intensityBkg));
+        project.undo();
+        ready();
+        fuzzyCompare(scale().value, before, 1e-12, "One undo restores the pre-load scale with the measurement load");
+        verify(project.currentExperiment.calculationOnly, "One undo restores the calculation-only experiment");
+        compare(project.currentExperiment.text.inputText, beforeInput, "One undo restores the original powder experiment declaration");
+        verify(scaleMatches(actual, before * stimulus.factor),
+               "Loading powder data applies the admitted peak-height factor to the entered scale");
+        fuzzyCompare(calculatedPeak, stimulus.height, 3e-5 * stimulus.peak,
+                     "The published calculated net peak reaches the authored measured height above baseline");
     }
 
     function phaseScales() {
@@ -610,33 +657,33 @@ TestCase {
     }
 
     function test_common_scale_no_change_data() {
-        return [{tag:"zero-calculation",zero:true},{tag:"negative-optimum",zero:false}];
+        return [{tag: "zero-calculation", zero: true}, {tag: "flat-measurement", zero: false}];
     }
     function test_common_scale_no_change(data) {
         open(false);
-        const project=Session.project;
-        scale().value=data.zero?0:2.3;
+        const project = Session.project;
+        scale().value = data.zero ? 0 : 2.3;
         ready();
-        const before=scale().value;
-        let observations="", numerator=0, denominator=0;
-        const rows=Probe.rows(project.currentExperiment.pattern);
-        for(let index=0;index<rows.length;++index) {
-            const row=rows[index];
-            if(!isFinite(row.intensityCalc)||!isFinite(row.intensityBkg)) continue;
-            const observed=row.intensityBkg/2, sigma=1+index%3, net=row.intensityCalc-row.intensityBkg;
-            observations+=row.x+" "+observed+" "+sigma+"\n";
-            numerator+=net*(observed-row.intensityBkg)/(sigma*sigma);
-            denominator+=net*net/(sigma*sigma);
+        const before = scale().value;
+        const rows = Probe.rows(project.currentExperiment.pattern)
+            .filter(row => !rejectedPowderPoint(row.x) && Number.isFinite(row.intensityCalc));
+        const calculatedPeak = Math.max(...rows.map(row => row.intensityCalc - row.intensityBkg));
+        const levels = rows.map((row, i) => data.zero && i === 0 ? 180 : 120);
+        const observedHeight = Math.max(...levels) - 120;
+        if (data.zero) {
+            fuzzyCompare(calculatedPeak, 0, 1e-12, "The zero-calculation guard has no calculated net peak");
+            verify(observedHeight > 0, "The zero-calculation guard has a positive measured peak height");
+        } else {
+            verify(calculatedPeak > 0, "The flat-measurement guard has a positive calculated net peak");
+            compare(observedHeight, 0, "The flat positive measurement has no peak above its baseline");
         }
-        if(data.zero)
-            fuzzyCompare(denominator,0,1e-20,"The zero-signal guard genuinely has a zero normal-equation denominator");
-        else
-            verify(denominator>0 && numerator<0,"The nonpositive-factor guard genuinely has calculated signal and a negative weighted optimum");
-        verify(SettingsProof.write(source,"guard.xye",observations),"The no-change witness declares either zero calculated signal or a negative optimum");
+        const observations = rows.map((row, i) => row.x + " " + levels[i] + " " + (1 + i % 3)).join("\n") + "\n";
+        verify(SettingsProof.write(source, "guard.xye", observations),
+               "The no-change witness supplies admitted positive measurements for the selected peak-height guard");
         MeasuredLoad.run(this, appWindow, Session.project, () =>
             verify(project.loadDataInto(project.currentExperiment,Qt.resolvedUrl(source+"/guard.xye")),"The no-change guard is reached by a real measured-data load: "+project.lastError), {uncheck: ["excludedRegions", "background"]});
         ready();
-        fuzzyCompare(scale().value,before,1e-12,"A zero denominator or nonpositive common factor leaves scales unchanged");
+        fuzzyCompare(scale().value,before,1e-12,"A zero calculated or measured peak height leaves scales unchanged");
         const notes=Probe.rows(Session.loadWarnings).filter(row=>/phase scales.*left|scale.*unchanged/i.test(String(row.message)));
         compare(notes.length,1,"A skipped common factor posts one explanatory info line in Messages");
     }
