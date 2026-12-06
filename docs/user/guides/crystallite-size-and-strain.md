@@ -53,7 +53,7 @@ sets it from the shape itself.
 
 ## In the app
 
-On the Experiment page the **Peak profile · Sample** group follows **Peak profile · Instrument**. With several linked phases a phase
+On the Experiment page the **Peak profile · Microstructure** group follows **Peak profile · Instrument**. With several linked phases a phase
 selector at the top picks the one shown. Under it the **Size model**, **Strain model** and **Shape** selectors share one
 row, the shape's place left empty unless the size model is **Crystallite shape**. Then come the phase's numbers, six
 to a row: the Isotropic terms, a shape's lengths and the angles its Laue class has, or an anisotropic model's mixing,

@@ -103,24 +103,35 @@ steps:
     print(''strain model:'', broadening.strain_model)
 
     print(broadening.broad_lorentz_size)'
-  cli: "# A small awk program that reads or sets columns of the LaMnO3 row of the _microstructure loop\ncat > sample.awk\
-    \ <<'EOF'\n# awk -f sample.awk -v get='size_model strain_model' FILE       prints those columns\n# awk -f sample.awk -v\
-    \ set='strain_model=isotropic' FILE > NEW  the file with those columns set\nBEGIN {\n  n = split(get, names, \" \")\n\
-    \  m = split(set, pairs, \" \")\n  for (i = 1; i <= m; i++) { split(pairs[i], kv, \"=\"); want[\"_microstructure.\"\
-    \ kv[1]] = kv[2] }\n}\n/^loop_/ { loop = 1; cols = 0; if (m) print; next }\nloop && /^_/ { col[++cols] = $1; if (m) print;\
-    \ next }\nloop && !NF { loop = 0 }\nloop && col[1] == \"_microstructure.structure_id\" && $1 == \"LaMnO3\" {\n  for\
-    \ (i = 1; i <= cols; i++) {\n    if (col[i] in want) $i = want[col[i]]\n    for (j = 1; j <= n; j++) if (col[i] == \"\
-    _microstructure.\" names[j]) print names[j], $i\n  }\n}\nm { print }\nEOF\nawk -f sample.awk -v get='size_model strain_model\
-    \ broad_lorentz_size' lamn/experiments/pattern.edi\n# The Stephens coefficients; () marks the free one\ngrep '^LaMnO3\
-    \ S' lamn/experiments/pattern.edi"
+  cli: "# A small awk program that reads or sets items of the LaMnO3 rows of the microstructure loops\ncat > sample.awk <<'EOF'\n\
+    # awk -f sample.awk -v get='size_model strain_model' FILE       prints those items\n# awk -f sample.awk -v set='strain_model=isotropic'\
+    \ FILE > NEW  the file with those items set\n# A file has only the items its models use, so an item set here that a loop\
+    \ lacks is added\n# (other rows get .), and a shape item adds the _microstructure_shape loop if there is none.\nBEGIN {\n\
+    \  shape = \" shape shape_axis length_1 length_2 length_3 angle_1 angle_2 angle_3 size_tau \"\n  n = split(get, names, \"\
+    \ \")\n  m = split(set, pairs, \" \")\n  for (i = 1; i <= m; i++) {\n    split(pairs[i], kv, \"=\")\n    item[i] = kv[1];\
+    \ want[kv[1]] = kv[2]\n    home[kv[1]] = index(shape, \" \" kv[1] \" \") ? \"_microstructure_shape\" : \"_microstructure\"\
+    \n  }\n}\nfunction flush(   i, j, k, line, it) {\n  if (!cols) return\n  for (i = 1; i <= m; i++) if (home[item[i]] == cat)\
+    \ {\n    for (j = 1; j <= cols && col[j] != cat \".\" item[i]; j++);\n    if (j > cols) col[++cols] = cat \".\" item[i]\n\
+    \  }\n  if (m) { print \"loop_\"; for (j = 1; j <= cols; j++) print col[j] }\n  for (r = 1; r <= rows; r++) {\n    k = split(row[r],\
+    \ cell, \" \")\n    for (j = k + 1; j <= cols; j++) cell[j] = \".\"\n    if (cell[1] == \"LaMnO3\") for (j = 1; j <= cols;\
+    \ j++) {\n      it = substr(col[j], length(cat) + 2)\n      if (it in want) cell[j] = want[it]\n      for (i = 1; i <= n;\
+    \ i++) if (it == names[i]) print it, cell[j]\n    }\n    line = cell[1]; for (j = 2; j <= cols; j++) line = line \" \" cell[j]\n\
+    \    if (m) print line\n  }\n  done[cat] = 1; cols = 0; rows = 0\n}\n/^loop_/ { flush(); pending = 1; next }\npending &&\
+    \ /^_/ {\n  if (!cols) { cat = $1; sub(/\\.[^.]*$/, \"\", cat) }\n  if (cat == \"_microstructure\" || cat == \"_microstructure_shape\"\
+    ) { col[++cols] = $1; next }\n  if (m) print \"loop_\"; pending = 0\n}\ncols && NF && !/^_/ { row[++rows] = $0; next }\n\
+    cols { flush(); pending = 0 }\n{ pending = 0; if (m) print }\nEND {\n  flush()\n  for (i = 1; i <= m; i++) if (home[item[i]]\
+    \ == \"_microstructure_shape\" && !done[\"_microstructure_shape\"]) {\n    cat = \"_microstructure_shape\"; col[++cols]\
+    \ = cat \".structure_id\"; row[++rows] = \"LaMnO3\"\n    if (m) print \"\"\n    flush()\n  }\n}\nEOF\nawk -f sample.awk\
+    \ -v get='size_model strain_model broad_lorentz_size' lamn/experiments/pattern.edi\n# The Stephens coefficients; () marks\
+    \ the free one\ngrep '^LaMnO3 S' lamn/experiments/pattern.edi"
   callouts:
   - title: Open the Experiment page
     text: Open the **Experiment** page.
     page: project
     target: appBar.tab.experiment
     check: page:experiment
-  - title: Open Peak profile · Sample
-    text: 'Open the **Peak profile · Sample** group in the sidebar: the size and strain of the phase.'
+  - title: Open Peak profile · Microstructure
+    text: 'Open the **Peak profile · Microstructure** group in the sidebar: the size and strain of the phase.'
     page: experiment
     target: group.microstructure
     check: open:group.microstructure
@@ -273,7 +284,7 @@ steps:
     target: appBar.tab.experiment
     check: page:experiment
   - title: Set Strain L to 0
-    text: Enter `0` in **Strain L** in **Peak profile · Sample**. Another strain model can be chosen only once both isotropic
+    text: Enter `0` in **Strain L** in **Peak profile · Microstructure**. Another strain model can be chosen only once both isotropic
       terms are 0 and fixed, so no width is dropped unseen.
     page: experiment
     target: microstructure.broad_lorentz_strain
@@ -379,7 +390,7 @@ steps:
     target: appBar.tab.experiment
     check: page:experiment
   - title: Set Size L to 0
-    text: Enter `0` in **Size L** in **Peak profile · Sample**.
+    text: Enter `0` in **Size L** in **Peak profile · Microstructure**.
     page: experiment
     target: microstructure.broad_lorentz_size
     check: field:microstructure.broad_lorentz_size=0

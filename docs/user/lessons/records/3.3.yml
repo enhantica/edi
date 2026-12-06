@@ -378,11 +378,11 @@ steps:
     target: parameters.free@experiment.peak.broad_gauss_w
     check: tick:experiment.peak.broad_gauss_w
     tab: basic
-  - title: Show the Peak profile · Sample parameters
-    text: Choose **Peak profile · Sample** as the category filter above the **Parameters** table.
+  - title: Show the Peak profile · Microstructure parameters
+    text: Choose **Peak profile · Microstructure** as the category filter above the **Parameters** table.
     page: analysis
     target: parameters.category
-    check: pick:parameters.category=Peak profile · Sample
+    check: pick:parameters.category=Peak profile · Microstructure
     tab: basic
   - title: Free Size L
     text: Tick **Free** for **Size L**. It widens the long-tailed (Lorentzian) part of the peaks, the broadening that small

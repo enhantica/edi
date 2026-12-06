@@ -194,11 +194,11 @@
           "tab": "basic"
         },
         {
-          "title": "Show the Peak profile · Sample parameters",
-          "text": "Choose **Peak profile · Sample** as the category filter above the **Parameters** table.",
+          "title": "Show the Peak profile · Microstructure parameters",
+          "text": "Choose **Peak profile · Microstructure** as the category filter above the **Parameters** table.",
           "page": "analysis",
           "target": "parameters.category",
-          "check": "pick:parameters.category=Peak profile · Sample",
+          "check": "pick:parameters.category=Peak profile · Microstructure",
           "tab": "basic"
         },
         {

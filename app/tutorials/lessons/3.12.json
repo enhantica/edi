@@ -32,8 +32,8 @@
           "check": "page:experiment"
         },
         {
-          "title": "Open Peak profile · Sample",
-          "text": "Open the **Peak profile · Sample** group in the sidebar: the size and strain of the phase.",
+          "title": "Open Peak profile · Microstructure",
+          "text": "Open the **Peak profile · Microstructure** group in the sidebar: the size and strain of the phase.",
           "page": "experiment",
           "target": "group.microstructure",
           "check": "open:group.microstructure",
@@ -107,7 +107,7 @@
         },
         {
           "title": "Set Strain L to 0",
-          "text": "Enter `0` in **Strain L** in **Peak profile · Sample**. Another strain model can be chosen only once both isotropic terms are 0 and fixed, so no width is dropped unseen.",
+          "text": "Enter `0` in **Strain L** in **Peak profile · Microstructure**. Another strain model can be chosen only once both isotropic terms are 0 and fixed, so no width is dropped unseen.",
           "page": "experiment",
           "target": "microstructure.broad_lorentz_strain",
           "check": "field:microstructure.broad_lorentz_strain=0",
@@ -174,7 +174,7 @@
         },
         {
           "title": "Set Size L to 0",
-          "text": "Enter `0` in **Size L** in **Peak profile · Sample**.",
+          "text": "Enter `0` in **Size L** in **Peak profile · Microstructure**.",
           "page": "experiment",
           "target": "microstructure.broad_lorentz_size",
           "check": "field:microstructure.broad_lorentz_size=0",
