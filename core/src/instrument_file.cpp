@@ -517,13 +517,14 @@ void apply_instrument_file(ExperimentBase& experiment, const InstrumentFile& fil
     for (Parameter* parameter : instrument_parameters(experiment)) {
         const auto found = supplied.find(tag_of(*parameter));
         if (found == supplied.end()) {
-            // A term the previous source locked and this bank leaves stays locked at its current value, while the
-            // experiment still has it.
-            if (kept.contains(tag_of(*parameter)) && !zero_offset(tag_of(*parameter))) {
+            // A term the previous source locked and this bank leaves stays locked, its row as that source recorded
+            // it, while the experiment still has it.
+            if (const auto previous = kept.find(tag_of(*parameter));
+                previous != kept.end() && !zero_offset(previous->first)) {
                 parameter->free = false;
                 auto row = std::make_shared<InstrumentFileItem>();
-                row->tag = tag_of(*parameter);
-                row->value = number(parameter->value.get());
+                row->tag = previous->first;
+                row->value = previous->second;
                 items.push_back(std::move(row));
             }
             continue;
