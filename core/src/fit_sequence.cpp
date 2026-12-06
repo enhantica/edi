@@ -636,28 +636,39 @@ std::string physical_check(Project& accepted, Project& candidate) {
         const auto fitted = [&](double x) { return x >= low && x <= high && included(x); };
         bool any = false;
         for (const auto& [structure_id, rows] : rows_of) {
-            std::vector<std::array<int, 3>> hkl;
-            std::vector<double> d;
-            for (const std::size_t row : rows) {
-                hkl.push_back({refln.index_h[row], refln.index_k[row], refln.index_l[row]});
-                d.push_back(refln.d_spacing[row]);
-            }
-            std::vector<ReflectionWidth> widths;
-            try {
-                widths = reflection_widths(candidate, bank, structure_id, hkl, d);
-            } catch (const std::exception&) {
-                return "width:" + name;  // crysta cannot evaluate a width there (a tensor that is not positive definite)
-            }
-            if (widths.size() != rows.size()) return unavailable;
-            for (std::size_t i = 0; i < rows.size(); ++i) {
-                const double x = refln.position[rows[i]];
-                if (fitted(x)) {
-                    any = true;
-                    if (!widths[i].valid) return "width:" + name;
+            // A reflection whose first line is in range must have widths there; one outside is read only for a
+            // doublet's second line, which may fall inside, and adds nothing when crysta has no width for it.
+            for (const bool inside : {true, false}) {
+                std::vector<std::size_t> chosen;
+                std::vector<std::array<int, 3>> hkl;
+                std::vector<double> d;
+                for (const std::size_t row : rows) {
+                    if (fitted(refln.position[row]) != inside) continue;
+                    chosen.push_back(row);
+                    hkl.push_back({refln.index_h[row], refln.index_k[row], refln.index_l[row]});
+                    d.push_back(refln.d_spacing[row]);
                 }
-                if (widths[i].second && fitted(x + widths[i].second_shift)) {
-                    any = true;
-                    if (!widths[i].second_valid) return "width:" + name;
+                if (chosen.empty()) continue;
+                std::vector<ReflectionWidth> widths;
+                try {
+                    widths = reflection_widths(candidate, bank, structure_id, hkl, d);
+                } catch (const std::exception&) {
+                    if (!inside) continue;
+                    return "width:" + name;  // crysta cannot evaluate a width there (a tensor not positive definite)
+                }
+                if (widths.size() != chosen.size()) {
+                    if (!inside) continue;
+                    return unavailable;
+                }
+                for (std::size_t i = 0; i < chosen.size(); ++i) {
+                    if (inside) {
+                        any = true;
+                        if (!widths[i].valid) return "width:" + name;
+                    }
+                    if (widths[i].second && fitted(refln.position[chosen[i]] + widths[i].second_shift)) {
+                        any = true;
+                        if (!widths[i].second_valid) return "width:" + name;
+                    }
                 }
             }
         }
