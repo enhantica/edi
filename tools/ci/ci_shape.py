@@ -157,14 +157,12 @@ def app_replay_problems(jobs: dict) -> list[str]:
         '${{ needs.changes.outputs.crysta_sha }}'
     ):
         return ['the app replay must use the shared Crysta pin']
-    changes = jobs.get('changes') or {}
-    plan = next((step for step in changes.get('steps', []) if step.get('id') == 'macos-plan'), {})
     found = []
+    changes = jobs.get('changes') or {}
     if (
         changes.get('if')
-        or plan.get('env', {}).get('REPLAY_SOURCE') != '${{ inputs.replay_app_from }}'
-        or 'nightly_run=false' not in plan.get('run', '')
-        or "needs.changes.outputs.nightly_run == 'false'" not in replay.get('if', '')
+        or changes.get('outputs', {}).get('mode') != '${{ steps.cadence.outputs.mode }}'
+        or "needs.changes.outputs.mode == 'replay'" not in replay.get('if', '')
     ):
         found.append('an app replay must resolve the shared pin and skip ordinary builds')
     steps = replay.get('steps') or []
@@ -341,44 +339,35 @@ def crysta_full_shape(workflow: dict, table: dict) -> list[str]:
     return found
 
 
-def macos_reuse_shape(workflow: dict, table: dict, spec: dict) -> list[str]:
-    """The evidence manifest follows the macOS matrix and the gates it can reuse."""
+def cadence_problems(workflow: dict, schedule: dict) -> list[str]:
+    """The fast gate proves the selected Linux work. Full jobs depend on the cadence plan."""
     jobs = workflow['jobs']
-    report = 'report · macOS'
-    expected = {
-        'build': {'build · macOS'},
-        'app': {
-            report,
-            *(
-                f'test · macOS · {n}/{table["shards"]["macOS"]}'
-                for n in range(1, table['shards']['macOS'] + 1)
-            ),
-        },
-        'static': {
-            report,
-            'moc · macOS',
-            *(
-                f'static · macOS · {n}/{table["static_shards"]["macOS"]}'
-                for n in range(1, table['static_shards']['macOS'] + 1)
-            ),
-        },
-    }
     found = []
-    roles = {'build': ('build', 'sdk'), 'app': ('test',), 'static': ('moc', 'static')}
-    for group, names in expected.items():
-        required = spec['groups'][group]['steps']
-        if required.keys() != names:
-            found.append(f'macOS {group} receipt does not cover its whole job matrix')
-        found.extend(
-            f'{role}-macos does not consume the {group} plan'
-            for role in roles[group]
-            if f"needs.changes.outputs.macos_{group} != 'false'" not in jobs[f'{role}-macos']['if']
-        )
-        for name, gates in required.items():
-            role = name.split(' · ', 1)[0]
-            declared = {step.get('name') for step in jobs[f'{role}-macos']['steps']}
-            if not set(gates) <= declared:
-                found.append(f'macOS receipt for {name} has a step absent from the job')
+    fast = jobs.get('fast-gate', {})
+    if (
+        needs(fast) != {'changes', 'lint', 'build-linux', 'test-linux', 'crysta'}
+        or fast.get('runs-on') != jobs['build-linux']['runs-on']
+        or "needs.changes.outputs.mode == 'fast'" not in fast.get('if', '')
+    ):
+        found.append('Fast gate must check the Linux build, lint and selected test jobs')
+    found += report_needs(jobs, ['fast-gate'])
+    absent = [
+        key
+        for key in ('crysta-sdk', 'crysta')
+        if jobs.get(key, {}).get('with', {}).get('linux-only')
+        != "${{ needs.changes.outputs.mode == 'fast' }}"
+    ]
+    if absent:
+        found.append(f'fast mode must keep {", ".join(absent)} on Linux')
+    for key in ('sdk-macos', 'sdk-windows', 'build-webassembly'):
+        if "needs.changes.outputs.mode == 'full'" not in jobs.get(key, {}).get('if', ''):
+            found.append(f'{key} must stay off the fast route')
+    events = schedule.get('on', schedule.get(True, {}))
+    if [row.get('cron') for row in events.get('schedule', [])] != ['0 5 * * *', '0 13 * * *']:
+        found.append('the dev schedule must dispatch at 05:00 and 13:00 UTC')
+    steps = schedule.get('jobs', {}).get('dispatch', {}).get('steps', [])
+    if not any('--ref dev -f scheduled=true' in step.get('run', '') for step in steps):
+        found.append('the schedule must dispatch the full workflow on dev')
     return found
 
 
@@ -387,8 +376,8 @@ def main(argv: list[str]) -> int:
     table = json.loads(TABLE.read_text(encoding='utf-8'))
     workflow = yaml.safe_load(path.read_text(encoding='utf-8'))
     found = problems(workflow, table)
-    macos = json.loads((TABLE.parent / 'macos-ci.json').read_text(encoding='utf-8'))
-    found += macos_reuse_shape(workflow, table, macos)
+    schedule = yaml.safe_load((WORKFLOWS / 'dev-nightly.yml').read_text(encoding='utf-8'))
+    found += cadence_problems(workflow, schedule)
     workflow_paths = set(WORKFLOWS.glob('*.yml')) | set(WORKFLOWS.glob('*.yaml'))
     workflow_paths.update(WORKFLOWS / filename for filename in PUBLICATION_ENVIRONMENTS)
     for publisher in sorted(workflow_paths):

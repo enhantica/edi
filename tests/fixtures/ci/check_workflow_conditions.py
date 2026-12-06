@@ -4,83 +4,71 @@ from pathlib import Path
 
 import pytest
 
-from tests.fixtures.e09_t75_workflow import (
-    MACOS_PLAN,
-    active,
-    crysta_macos_host,
-    expression_value,
-    load_workflow,
-)
+from tests.fixtures.e09_t75_workflow import active, ci_route, crysta_macos_host, load_workflow
 
 WORKFLOWS = Path(__file__).resolve().parents[3] / '.github/workflows'
 CI = load_workflow(WORKFLOWS / 'ci.yml')['jobs']
 CRYSTA = load_workflow(WORKFLOWS / 'crysta.yml')['jobs']
 
 
-@pytest.mark.parametrize('event', ['push', 'pull_request', 'workflow_dispatch'])
-def test_full_checks_run_after_the_changes_plan(event):
-    assert active(CI['lint'], event)
-    assert active(CI['motif-check'], event)
-    assert active(CI['report'], event)
-
-
-@pytest.mark.parametrize('job', ['lint', 'motif-check'])
-def test_nightly_stand_down_blocks_normal_jobs(job):
-    assert not active(CI[job], 'schedule', outputs={('macos-plan', 'nightly_run'): 'false'})
+@pytest.mark.parametrize(
+    ('event', 'base'), [('push', ''), ('pull_request', 'main'), ('workflow_dispatch', '')]
+)
+def test_full_checks_run_after_the_changes_plan(event, base):
+    route = ci_route(CI, event, base)
+    assert active(CI['lint'], event, **route)
+    assert active(CI['motif-check'], event, **route)
+    assert active(CI['report'], event, **route)
 
 
 def test_replay_route_uses_the_changes_plan():
-    assert not active(CI['replay-app'], 'workflow_dispatch')
-    assert active(CI['replay-app'], 'workflow_dispatch', replay_app_from='123/1')
-    assert not active(CI['lint'], 'workflow_dispatch', replay_app_from='123/1')
-    assert active(CI['report'], 'workflow_dispatch', replay_app_from='123/1')
-    assert not active(CI['replay-app'], 'push', replay_app_from='123/1')
+    event = 'workflow_dispatch'
+    default = ci_route(CI, event)
+    replay = ci_route(CI, event, bindings={'inputs.replay_app_from': '123/1'})
+    assert CI['replay-app']['name'] == 'replay · ${{ matrix.platform }}'
+    assert not active(CI['replay-app'], event, **default)
+    assert active(CI['replay-app'], event, **replay)
+    assert active(CI['cli-native'], event, **replay)
+    assert not active(CI['lint'], event, **replay)
+    assert not active(CI['motif-check'], event, **replay)
+    assert active(CI['report'], event, **replay)
+    assert not active(CI['replay-app'], 'push', **ci_route(CI, 'push'))
 
 
-def test_report_remains_reachable_after_a_nightly_stand_down():
-    assert active(CI['report'], 'schedule', outputs={('macos-plan', 'nightly_run'): 'false'})
-
-
-def test_changes_publishes_all_named_macos_outputs():
+def test_changes_publishes_cadence_and_fast_groups():
     outputs = CI['changes']['outputs']
-    for name, step_output in MACOS_PLAN.items():
-        assert outputs[name] == f'${{{{ steps.macos-plan.outputs.{step_output} }}}}'
+    assert outputs['mode'] == '${{ steps.cadence.outputs.mode }}'
+    for group in ('core', 'cli', 'app', 'lessons'):
+        assert outputs[f'fast_{group}'] == '${{ steps.fast-inputs.outputs.' + group + ' }}'
+    assert outputs['fast_crysta'] == '${{ steps.fast-crysta.outputs.run }}'
 
 
-@pytest.mark.parametrize(
-    ('job', 'output'),
-    [
-        ('sdk-macos', 'build'),
-        ('build-macos', 'build'),
-        ('test-macos', 'app'),
-        ('moc-macos', 'static'),
-        ('static-macos', 'static'),
-    ],
-)
-def test_macos_reuse_uses_each_preceding_output(job, output):
-    assert active(CI[job], 'push')
-    assert not active(CI[job], 'push', outputs={('macos-plan', output): 'false'})
+@pytest.mark.parametrize('job', ['sdk-macos', 'moc-macos', 'static-macos', 'report-macos'])
+def test_macos_reachable_only_on_full_native_routes(job):
+    assert active(CI[job], 'push', **ci_route(CI, 'push'))
+    assert not active(CI[job], 'push', **ci_route(CI, 'push', ref='refs/heads/dev'))
+    assert not active(
+        CI[job],
+        'workflow_dispatch',
+        **ci_route(CI, 'workflow_dispatch', bindings={'inputs.replay_app_from': '123/1'}),
+    )
 
 
-def test_macos_report_uses_the_app_receipt():
+def test_macos_test_uses_its_build_result():
+    route = ci_route(CI, 'push')
+    assert active(CI['test-macos'], 'push', **route)
+    assert not active(CI['test-macos'], 'push', states={'build-macos': 'skipped'}, **route)
     report = CI['report-macos']
     step = next(s for s in report['steps'] if s.get('name') == 'C++ unit tests')
-    for outcome in ('true', 'false'):
-        macos_app = expression_value(
-            report['env']['MACOS_APP'],
-            'push',
-            states={'changes': 'success'},
-            outputs={('macos-plan', 'app'): outcome},
-        )
-        expected = outcome == 'true'
-        assert active(step, 'push', bindings={'env.MACOS_APP': macos_app}) is expected
+    assert active(step, 'push', **route)
 
 
 def test_undelivered_and_unknown_outputs_remain_distinct():
-    assert not active(CI['lint'], 'push', states={'changes': 'failure'})
+    missing = {'needs.changes.outputs.mode': ''}
+    assert not active(CI['lint'], 'push', states={'changes': 'failure'}, bindings=missing)
     assert active(CI['report'], 'push', states={'changes': 'failure'})
     with pytest.raises(AssertionError, match='preceding outputs'):
-        active({'if': "needs.changes.outputs.nightly_run != 'false'"}, 'push')
+        active({'if': "needs.changes.outputs.mode == 'fast'"}, 'push')
     with pytest.raises(AssertionError, match='preceding outputs'):
         active({'needs': 'changes', 'if': "needs.changes.outputs.unknown == ''"}, 'push')
 
