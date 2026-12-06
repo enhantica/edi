@@ -14,6 +14,7 @@
 #include <numbers>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "edi/data_load.hpp"
@@ -87,6 +88,9 @@ O O c Biso 0.25 0.25 0.25 1 0.14489
         experiment << std::setprecision(16) << "data_ceria\n_edi.schema_version 3\n"
                    << "_experiment_type.sample_form powder\n_experiment_type.radiation_probe "
                    << measurement.probe << "\n_experiment_type.scattering_type bragg\n";
+        if (measurement.probe == std::string_view{"xray"}) {
+            experiment << "_scattering_source.xray_dispersion none\n";
+        }
         if (tof) {
             experiment << R"(_experiment_type.beam_mode 'time-of-flight'
 _peak.type tof-jorgensen-von-dreele
@@ -119,6 +123,7 @@ _peak.broad_gauss_v 0
 _peak.broad_gauss_w 0.007
 _peak.broad_lorentz_x 0
 _peak.broad_lorentz_y 0.025
+_peak.broad_lorentz_z 0
 _instrument.calib_twotheta_offset 0()
 _instrument.setup_wavelength )"
                        << measurement.wavelength << '\n';
@@ -222,16 +227,6 @@ bool lock_native_calibration(Experiment& experiment) {
     }
 }
 
-template <class Experiment>
-bool unlock_native_calibration(Experiment& experiment) {
-    if constexpr (requires { unlock_instrument(experiment); }) {
-        unlock_instrument(experiment);
-        return true;
-    } else {
-        return false;
-    }
-}
-
 void check_transfer(Measurement measurement) {
     const TemporaryProjects temporary;
     const bool tof = measurement.wavelength == 0;
@@ -257,8 +252,25 @@ void check_transfer(Measurement measurement) {
         (std::array{standard_widths[0]->value.get(), standard_widths[1]->value.get()} != start),
         "The measured sharp fit must move at least one instrument-width coefficient");
     const auto fitted_instrument = calibration_values(standard_slots);
+    std::map<std::string, double> save_tolerance;
+    for (const auto& [tag, parameter] : standard_slots) {
+        const double value = fitted_instrument.at(tag);
+        const double su = parameter->free.get() ? parameter->uncertainty.get().value_or(0) : 0;
+        const double six_digits =
+            value == 0 ? 0 : 0.5 * std::pow(10., std::floor(std::log10(std::abs(value))) - 5);
+        // ADR-0092 allows half a last digit, at most 5% of the default two-digit s.u.
+        save_tolerance.emplace(tag, std::max(six_digits, 0.05 * su) + 1e-12);
+    }
     const auto saved = temporary.root / "calibrated";
-    edi::save_project(standard, saved.string());
+    edi::save_project_as(standard, saved.string());
+    edi::adopt_saved_project(standard, saved.string());
+    const auto saved_slots = calibration_slots(*standard.experiments[0], tof);
+    const auto saved_instrument = calibration_values(saved_slots);
+    for (const auto& [tag, value] : saved_instrument) {
+        CAPTURE(tag);
+        CHECK_MESSAGE(std::abs(value - fitted_instrument.at(tag)) <= save_tolerance.at(tag),
+                      "Native Save must preserve the fitted calibration to its declared precision");
+    }
 
     auto target = load_measurement(temporary.root / "broadened", measurement, "broadened");
     const auto measured = target.experiments[0];
@@ -267,8 +279,8 @@ void check_transfer(Measurement measurement) {
     edi::add_loaded_experiment(
         target, edi::load_experiment_file((saved / "experiments/ceria.edi").string()));
     const auto loaded = target.experiments[0];
-    CHECK_MESSAGE(calibration_values(calibration_slots(*loaded, tof)) == fitted_instrument,
-                  "Loading the saved standard as an experiment must preserve its fitted values");
+    CHECK_MESSAGE(calibration_values(calibration_slots(*loaded, tof)) == saved_instrument,
+                  "The loaded experiment must match the saved standard calibration exactly");
     REQUIRE_MESSAGE(
         (loaded->data.has_value() && loaded->data->intensity_meas.get() != observations),
         "The saved experiment must initially carry the sharp observations");
@@ -285,8 +297,8 @@ void check_transfer(Measurement measurement) {
         experiment.data->intensity_meas_su.get() == measured->data->intensity_meas_su.get(),
         "Replacing Data file must publish the independent measurement uncertainties");
     const auto target_slots = calibration_slots(experiment, tof);
-    CHECK_MESSAGE(calibration_values(target_slots) == fitted_instrument,
-                  "Replacing Data file must keep every fitted instrument value exactly");
+    CHECK_MESSAGE(calibration_values(target_slots) == saved_instrument,
+                  "Replacing Data file must keep every saved calibration value exactly");
     for (const auto& [tag, parameter] : target_slots) {
         CAPTURE(tag);
         REQUIRE_MESSAGE(
@@ -299,9 +311,17 @@ void check_transfer(Measurement measurement) {
     edi::refresh_fittability(target);
     for (const auto& [tag, parameter] : target_slots) {
         CAPTURE(tag);
+        if (tag == "_instrument.calib_twotheta_offset" ||
+            tag == "_instrument.calib_d_to_tof_offset") {
+            CHECK_MESSAGE(
+                (parameter->free.get() && parameter->fit_blocker == edi::FitBlocker::None),
+                "I7 requires the measurement zero offset to stay fittable under Lock");
+            parameter->free = false;
+            continue;
+        }
         CHECK_MESSAGE(
             (!parameter->free.get() && parameter->fit_blocker == edi::FitBlocker::Locked),
-            "Explicit Lock must fix every parameter of the loaded standard");
+            "Explicit Lock must fix the wavelength, conversion and width terms of the standard");
         CHECK_THROWS_WITH_AS_MESSAGE(
             edi::set_free(*parameter, true), doctest::Contains("lock"), std::invalid_argument,
             "The owner parameter must refuse freeing until calibration is unlocked");
@@ -320,8 +340,8 @@ void check_transfer(Measurement measurement) {
     REQUIRE_MESSAGE(broadened.status == edi::FitStatus::DONE,
                     "The broadened specimen fit must converge with the calibration locked");
     CHECK_MESSAGE(
-        calibration_values(target_slots) == fitted_instrument,
-        "Fitting the broadened specimen must leave every fitted instrument value unchanged");
+        calibration_values(target_slots) == saved_instrument,
+        "Fitting the broadened specimen must preserve every saved calibration value exactly");
     CHECK_MESSAGE((experiment.peak.broad_gauss_size.value.get() != gaussian_start ||
                    experiment.peak.broad_lorentz_size.value.get() != lorentz_start),
                   "The broadened specimen must move at least one requested sample-width column");
@@ -340,8 +360,9 @@ void check_transfer(Measurement measurement) {
     CAPTURE(observed);
     CHECK_MESSAGE(std::abs(observed / measurement.domain_size - 1) < 0.10,
                   "The single-line volume-weighted size must agree with the zero-strain table");
-    REQUIRE_MESSAGE(unlock_native_calibration(experiment),
-                    "The experiment's native calibration must support Unlock");
+    edi::unlock_instrument_file(experiment);
+    CHECK_MESSAGE(experiment.instrument_file_locked != "yes",
+                  "Unlock must clear the experiment's native calibration lock");
     edi::refresh_fittability(target);
     for (const auto& [tag, parameter] : target_slots) {
         CAPTURE(tag);
