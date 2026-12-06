@@ -1464,16 +1464,28 @@ void configure_pattern(const PCR& pcr, Pattern& pattern, Refinement& refine,
 // The resolution file's part becomes the experiment's instrument resolution, locked and named (ADR-0129). FullProf
 // refining a term the file supplies has nothing to refine in EDI: the file's term is fixed and the pcr's is the
 // correction, so a code on the file's own item is refused.
-void apply_resolution(const PCR& pcr, Pattern& pattern, const Refinement& refine) {
+void apply_resolution(const PCR& pcr, Pattern& pattern, Refinement& refine) {
     if (!pattern.resolution) return;
     auto& exp = *pattern.model;
-    // The pcr's own corrections to the file's terms, read before the file is applied, which clears any it finds.
+    // The pcr's own corrections to the file's terms, read before the file is applied, which clears any it finds. A
+    // restored correction is a new cell, so the refinement code read for the old one moves with it.
     std::vector<OptionalParameter> corrections;
-    for (OptionalParameter* correction : instrument_corrections(exp)) corrections.push_back(*correction);
+    std::vector<Parameter*> cells;
+    for (OptionalParameter* correction : instrument_corrections(exp)) {
+        corrections.push_back(*correction);
+        cells.push_back(*correction ? &correction->value() : nullptr);
+    }
     try {
         apply_instrument_file(exp, *pattern.resolution);
         const auto targets = instrument_corrections(exp);
-        for (std::size_t i = 0; i < targets.size(); ++i) *targets[i] = corrections[i];
+        for (std::size_t i = 0; i < targets.size(); ++i) {
+            *targets[i] = corrections[i];
+            const auto code = cells[i] == nullptr ? refine.codes.end() : refine.codes.find(cells[i]);
+            if (code == refine.codes.end() || !*targets[i]) continue;
+            const Coded coded = code->second;
+            refine.codes.erase(code);
+            refine.codes.emplace(&targets[i]->value(), coded);
+        }
     } catch (const std::invalid_argument& error) {
         pcr.fail(error.what());
     }

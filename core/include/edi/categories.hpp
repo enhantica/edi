@@ -265,6 +265,24 @@ inline std::vector<Category> experiment_categories(ExperimentBase& experiment, b
     }
     categories.push_back(instrument_category(experiment));
     categories.push_back(peak_category(experiment, every_carried));
+    if (every_carried) {
+        // What a fit can vary also holds the engaged resolution slots (edi ADR-0129): the crossover law's terms and
+        // the corrections to an instrument file's terms, each by the name its label resolves (a correction by its
+        // category and leaf).
+        const auto engaged = [](Category& category, const auto& table, auto& owner) {
+            for (const auto& slot : table) {
+                OptionalParameter& field = owner.*slot.field;
+                if (!field) continue;
+                const std::string kind = slot.spec->category;
+                const bool correction = kind == ::edi::spec::peak_correction_broad_gauss_u.category ||
+                                        kind == ::edi::spec::instrument_correction_calib_d_to_tof_linear.category;
+                category.fields.push_back(
+                    {correction ? kind + "." + slot.spec->name : std::string(slot.spec->name), &*field, true});
+            }
+        };
+        engaged(categories[categories.size() - 2], detail::instrument_resolution_slots(), experiment.instrument);
+        engaged(categories.back(), detail::peak_resolution_slots(), experiment.peak);
+    }
     // The declared model's rows — the line-segment points, or a polynomial or Chebyshev model's
     // terms.
     if (experiment.background_type == "line-segment") {
