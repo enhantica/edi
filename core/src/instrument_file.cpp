@@ -139,7 +139,11 @@ ParsedBlock parse_block(const std::string& text) {
         if (word == "loop_") {
             std::vector<std::string> columns;
             std::size_t k = i + 1;
-            while (k < tokens.size() && !tokens[k].quoted && tokens[k].text.starts_with('_')) columns.push_back(lower(tokens[k++].text));
+            while (k < tokens.size() && !tokens[k].quoted && tokens[k].text.starts_with('_')) {
+                columns.push_back(lower(tokens[k++].text));
+                // A loop column declares its name as an item does: once in the block.
+                if (!seen.insert(columns.back()).second) out.repeated.push_back(columns.back());
+            }
             std::size_t end = k;
             while (end < tokens.size() && !keyword(tokens[end])) ++end;
             std::vector<std::string> valued;
@@ -431,6 +435,11 @@ InstrumentFile read_cif(const std::string& path) {
         InstrumentBank bank;
         bank.name = name;
         try {
+            // Every name is declared once, as an item or a loop column, checked on the source's own text before any
+            // loop is mapped away.
+            if (const ParsedBlock source = parse_block(raw); !source.repeated.empty()) {
+                throw IoError(where + ": " + source.repeated.front() + " is given twice");
+            }
             std::string block = map_d_to_tof_loop(raw, where);
             const std::vector<std::string> tags = tags_of(block);
             // The marker goes after a CIF 2.0 heading, which must stay the text's first line for its lists to read.
