@@ -281,7 +281,7 @@ CalcMethodOutcome select_calc_method(Structure& structure, const std::string& to
 // edit that calls it stays whole: when crysta cannot read the project the rows stay, and its calculation says why.
 void rekey_extracted_intensities(Structure& structure);
 // crysta ADR-0144 (edi ADR-0128): set one token of the microstructure row of `structure` in `experiment` (`item` one
-// of size_model, strain_model, ellipsoidal_form, axial_form), or of its crystallite shape row (shape, shape_axis, for a
+// of size_model, strain_model, axial_form; never an import-set ellipsoid_basis or uniaxial_basis), or of its crystallite shape row (shape, shape_axis, for a
 // structure whose size model is a shape), creating the row when the structure has none. Refuses, before any change, a token crysta does not know, a structure the experiment does not link, and a
 // model, shape or axis the structure's Laue class does not offer, with crysta's reason. Then the coefficient rows are
 // made the new models' labels: a label both models have keeps its value, a new one starts at 0, the rest go.

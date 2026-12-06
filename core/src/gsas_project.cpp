@@ -463,8 +463,8 @@ std::vector<std::pair<std::string, std::vector<crysta::HklTerm>>> mustrain_terms
     return out;
 }
 
-// One phase's GSAS-II size and mustrain as its broadening row (crysta ADR-0144): the ellipsoidal
-// size model and the isotropic or Stephens strain model, mx as each part's Lorentzian fraction.
+// One phase's GSAS-II size and mustrain as its broadening row (crysta ADR-0144): the Isotropic, Uniaxial or
+// Ellipsoid size model and the isotropic or Stephens strain model, mx as each part's Lorentzian fraction.
 void phase_broadening(BraggPdExperiment& experiment, const Structure& structure, const Value& phase,
                       const Value& link, bool tof) {
     const auto model_of = [&](const char* key, const char* value_key, const char* refine_key) {
@@ -512,21 +512,36 @@ void phase_broadening(BraggPdExperiment& experiment, const Structure& structure,
                form.laue_class + "; the equivalent reflections " + hkl(form.reflection) + " and " +
                hkl(form.equivalent) + " would differ in width");
     };
-    // Size: GSAS-II's isotropic, uniaxial and ellipsoidal models are crysta's ellipsoidal forms.
+    // Size: GSAS-II's isotropic size is the phase's Isotropic terms; its uniaxial and general ellipsoids are a
+    // Uniaxial and an Ellipsoid on GSAS-II's law, so each reproduces GSAS-II (crysta ADR-0144).
     {
         const std::string model = size.at("model").string("size model");
         const auto values = numbers(size, "values");
         const auto refine = flags(size, "refine");
-        row->size_model = "ellipsoidal";
         mixing(row->size_mixing, size);
         if (model == "isotropic") {
-            row->ellipsoidal_form = "isotropic";
             require(values[0] > 0, where + ": crystallite size must be positive");
-            auto coefficient = std::make_shared<SizeCoefficient>(id, "D", values[0]);
-            coefficient->value.free = refine[0];
-            experiment.size_coefficients.push_back(coefficient);
+            // As the strain's: one free value (the size or mx alone) moves both terms along one curve.
+            const double xi = row->size_mixing.value.get();
+            const bool size_free = refine[0], xi_free = refine[2];
+            if ((size_free && !xi_free && xi > 0 && xi < 1) || (xi_free && !size_free))
+                refuse(where + ": GSAS-II refines only one of the crystallite size and its mx, which the isotropic "
+                               "Gaussian and Lorentzian size terms cannot repeat; refine both or neither in GSAS-II");
+            const double wavelength =
+                experiment.instrument.setup_wavelength ? experiment.instrument.setup_wavelength->value.get() : 0.;
+            const auto terms = crysta::isotropic_size_terms(
+                values[0], xi, tof, tof ? experiment.instrument.calib_d_to_tof_linear.value.get() : 0., wavelength);
+            const bool free = size_free || xi_free;
+            row->size_model = "isotropic";
+            row->broad_gauss_size.value = terms[0];
+            row->broad_gauss_size.free = free && (xi_free || xi < 1);
+            row->broad_lorentz_size.value = terms[1];
+            row->broad_lorentz_size.free = free && (xi_free || xi > 0);
+            row->size_mixing.value = 1.;
+            row->size_mixing.free = false;
         } else if (model == "uniaxial") {
-            row->ellipsoidal_form = "uniaxial";
+            row->size_model = "uniaxial";
+            row->uniaxial_basis = "gsas-ii";
             const auto axis = numbers(size, "axis");
             require(axis.size() == 3, "invalid GSAS-II size axis");
             row->axis_h = static_cast<int>(axis[0]);
@@ -541,7 +556,8 @@ void phase_broadening(BraggPdExperiment& experiment, const Structure& structure,
             }
         } else {
             require(model == "ellipsoidal", where + ": unsupported GSAS-II size model '" + model + "'");
-            row->ellipsoidal_form = "general-gsas-ii";
+            row->size_model = "ellipsoid";
+            row->ellipsoid_basis = "gsas-ii";
             const auto terms = numbers(size, "terms");
             const auto terms_refine = flags(size, "terms_refine");
             require(terms.size() == 6 && terms_refine.size() == 6, "invalid GSAS-II size ellipsoid");

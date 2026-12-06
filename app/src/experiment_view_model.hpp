@@ -114,7 +114,6 @@ class ExperimentViewModel : public QObject {
     // lengths make it flat or long, empty otherwise.
     Q_PROPERTY(edi_app::OptionListModel* shapeAxisOptions READ shapeAxisOptions CONSTANT)
     // The ellipsoid's form and the axial model's platelet or needle, the Microstructure table's selectors for them.
-    Q_PROPERTY(edi_app::OptionListModel* ellipsoidalFormOptions READ ellipsoidalFormOptions CONSTANT)
     Q_PROPERTY(edi_app::OptionListModel* axialFormOptions READ axialFormOptions CONSTANT)
     Q_PROPERTY(QString shapeAxis READ shapeAxis WRITE setShapeAxis NOTIFY shapeAxisChanged)
     Q_PROPERTY(bool showsShapeAxis READ showsShapeAxis NOTIFY showsShapeAxisChanged)
@@ -290,7 +289,6 @@ class ExperimentViewModel : public QObject {
     QString strainModel() const { return strain_model_; }
     QString crystalliteShape() const { return crystallite_shape_; }
     OptionListModel* shapeAxisOptions() const { return shape_axis_options_; }
-    OptionListModel* ellipsoidalFormOptions() const { return ellipsoidal_form_options_; }
     OptionListModel* axialFormOptions() const { return axial_form_options_; }
     QString shapeAxis() const { return shape_axis_; }
     bool showsShapeAxis() const { return shows_shape_axis_; }
@@ -596,7 +594,6 @@ class ExperimentViewModel : public QObject {
     OptionListModel* strain_model_options_;
     OptionListModel* crystallite_shape_options_;
     OptionListModel* shape_axis_options_;
-    OptionListModel* ellipsoidal_form_options_;
     OptionListModel* axial_form_options_;
     OptionListModel* absorption_type_options_;
     OptionListModel* facility_options_;

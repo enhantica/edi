@@ -1754,7 +1754,7 @@ bool anisotropic_size(const PCR& pcr, Pattern& pattern, Refinement& refine, cons
             }
             if (axis.empty()) pcr.fail("Missing FullProf platelet or needle vector (LINE 36)", begin);
         }
-        row.size_model = "axial";
+        row.size_model = "uniaxial";
         row.axial_form = size_model == 1 ? "platelet" : "needle";
         row.axis_h = integer(axis[0], pcr.path.string());
         row.axis_k = integer(axis[1], pcr.path.string());
@@ -1981,7 +1981,10 @@ void quadratic_size(const PCR& pcr, Pattern& pattern, Refinement& refine, const 
                  header);
     }
     SampleBroadening& row = broadening_row(pattern, structure);
-    row.size_model = "quadratic";
+    // FullProf's quadratic form is an Ellipsoid on FullProf's law, linear in the direction's quadratic form, so the
+    // imported pattern is FullProf's (crysta ADR-0144).
+    row.size_model = "ellipsoid";
+    row.ellipsoid_basis = "quadratic";
     row.size_mixing.value = 1.;  // FullProf's quadratic size is Lorentzian
     // As for Stephens' terms: one fitted direction per codeword parameter number, taken by the native coefficients.
     const auto group_of = [](double code) { return static_cast<int>(std::floor(std::abs(code) / 10.)); };

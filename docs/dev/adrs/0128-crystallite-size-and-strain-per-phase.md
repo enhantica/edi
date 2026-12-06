@@ -8,7 +8,7 @@ Extends [ADR-0116](0116-shared-parameters-and-the-parametric-mode.md).
 ## Context
 
 crysta ADR-0144 gives each phase of an experiment its own size and strain model: a crystallite
-shape, spherical harmonics, a quadratic form, an ellipsoid or an axial form for size, and an
+shape, spherical harmonics, an ellipsoid or a uniaxial (platelet or needle) form for size, and an
 isotropic or Stephens model for strain. The coefficients depend on the phase's Laue class, so
 they cannot be fixed `_peak` columns. Edi held only the experiment's isotropic TOF size and strain
 terms, and its FullProf and GSAS-II imports folded anisotropic models away or refused them.
@@ -24,7 +24,7 @@ terms, and its FullProf and GSAS-II imports folded anisotropic models away or re
    `_microstructure_size_coefficient` and `_microstructure_strain_coefficient` after the texture
    loop (crysta ADR-0144; the names are the owner's of 2026-12-06). Only what the chosen models use
    is written: a column no row uses is left out, a cell one row does not use is `.`, and a phase
-   with neither a size nor a strain model has no row. The Miller axis of the axial model and the uniaxial ellipsoid
+   with neither a size nor a strain model has no row. The Miller axis of a Uniaxial size
    (`axis_h`, `axis_k`, `axis_l`) is in `_microstructure`, since those models have no shape row; `_microstructure_shape`
    holds the shape, its orthorhombic cylinder axis, lengths, angles and τ. Python also reaches a phase's shape items
    from its `microstructure` row. Every experiment file crysta writes is `_edi.schema_version 5`. The computed `_refln` size and strain columns and the shape's crystallite values
@@ -32,8 +32,11 @@ terms, and its FullProf and GSAS-II imports folded anisotropic models away or re
 3. **Calculation.** The adapter passes the rows to crysta beside the linked structures. A row or
    coefficient naming a structure the experiment does not link is refused, as for texture.
 4. **Imports.** FullProf's size models 15 to 22 and its strain models for the Laue classes, and
-   GSAS-II's uniaxial and generalized size and mustrain, become the phase's models. GSAS-II's general size ellipsoid
-   becomes the `general-gsas-ii` form, read along A⁻¹h as GSAS-II reads it (crysta ADR-0144). A coefficient
+   GSAS-II's uniaxial and generalized size and mustrain, become the phase's models (owner, 2026-12-06): GSAS-II's
+   isotropic size the Isotropic terms, its uniaxial size a Uniaxial and its general ellipsoid an Ellipsoid on GSAS-II's
+   law (read along A⁻¹h as GSAS-II reads it), FullProf's platelet or needle a Uniaxial and its quadratic form an
+   Ellipsoid on FullProf's law (crysta ADR-0144 decision 13). The law is written to the file and shown read-only in the
+   app when it is not the native one; it is never a choice. A coefficient
    outside crysta's basis for the class is refused, naming it. This replaces ADR-0096's refusal of
    anisotropic size models and ADR-0097's fold of size and microstrain into the widths. What the
    source refines carries over as a subspace, not by name: a native coefficient is free when the
@@ -48,17 +51,19 @@ terms, and its FullProf and GSAS-II imports folded anisotropic models away or re
    group, so the fitted value is still one number. Such a group spans the phases of one
    experiment and its ties are built in every fit kind, not only in a joint fit. The old
    parameter names read as the group's name.
-6. **App.** The Experiment page has a "Peak profile · Microstructure" group of its own, right after "Peak profile ·
-   Instrument", shown for every powder experiment that links a phase. Its grid has six columns (ADR-0017
-   §5): a phase selector when several are linked, then the Size model, Strain model and Shape selectors as thirds of one
-   row (the shape's third empty unless the size model is a shape, so the others never resize), then the phase's
-   numbers and its coefficients six to a row, so Stephens' six terms are one row. "Isotropic" is a choice of each
+6. **App.** The Experiment page's "Peak profile" group has the profile function, an "Instrument" section and a
+   "Microstructure" section (owner, 2026-12-06), shown for every powder experiment that links a phase: a table with one
+   row per linked phase, its structure's colour as Linked structures shows it, its Size model and Strain model
+   selectors and, where a model has one, its shape, platelet or needle, or read-only import law; the selected row (the
+   first at the start) is the phase whose fields show below, six to a row (ADR-0017 §5), its size fields then its
+   strain fields from a new line. "Isotropic" is a choice of each
    model and shows that kind's Gaussian and Lorentzian terms; an anisotropic model shows its own numbers, so the two
    are never set together and no note is needed. Leaving Isotropic is refused while its terms are not 0 and fixed,
    so nothing is dropped unseen. An older file's terms with the model none load as Isotropic, and its one-microstrain
    model loads as the same Isotropic terms (crysta ADR-0144). A shape shows its lengths and the orientation angles its
-   class has, and a new shape starts from unequal lengths (50, 80 and 120 nm), so each length the class keeps shows
-   its own effect. There is no crystallite picture. The reflection table's size and strain columns are a view option
+   class has. A model switch leaves the pattern as it was (owner, 2026-12-06): a new shape or Ellipsoid takes over an
+   Isotropic size as a sphere with its widths, or starts so large it adds no width; a new Uniaxial keeps the Isotropic
+   terms and starts its own term at 0; the new parameters start fixed. A calculation that fails says why on the plot. There is no crystallite picture. The reflection table's size and strain columns are a view option
    on the page's Settings tab (ADR-0031 §2), Reflection columns, kept in the `Experiment` settings group.
 7. **TCH X and Y.** A constant-wavelength TCH profile's Lorentzian width X tan θ + Y / cos θ adds to each phase's
    Lorentzian strain and size terms, which have the same angle dependence. X, Y and Z stay instrument terms in Peak

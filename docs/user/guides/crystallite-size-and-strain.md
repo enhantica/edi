@@ -31,14 +31,19 @@ Choose one size model per phase:
 | --- | --- |
 | None | no size broadening |
 | Isotropic | a Gaussian and a Lorentzian size term |
+| Uniaxial | a platelet or a needle: broadening along or across one axis, beside the isotropic terms (FullProf's size models 1 and -1) |
+| Ellipsoid | a size ellipsoid, one coefficient per tensor term the phase's symmetry keeps |
 | Crystallite shape | an ellipsoid, a cylinder or a prism, given by its lengths and angles |
 | Spherical harmonics | FullProf's size models 15 to 22, one coefficient per harmonic the phase's symmetry keeps |
-| Quadratic form | a quadratic form in h, k, l (FullProf `Str=2`) |
-| Ellipsoidal | GSAS-II's isotropic, uniaxial or general size |
-| Platelet or needle | FullProf's size models 1 and -1, broadening along or across one axis |
 
-Only the coefficients the phase's Laue class allows are listed, each by its usual label (K41, S400 and so on), so a
+Only the coefficients the phase's Laue class allows are listed, each by its usual label (K41, S11 and so on), so a
 model cannot break the symmetry of the pattern.
+
+An imported Ellipsoid or Uniaxial keeps the law of the program it came from, so it gives that program's pattern:
+FullProf's quadratic form (`Str=2`) is an Ellipsoid linear in h, k, l squared, and GSAS-II's general and uniaxial
+ellipsoids keep GSAS-II's own frame and their sizes across and along the axis. The project file writes that law
+(`ellipsoid_basis` or `uniaxial_basis`), and the app shows it read-only next to the model. It is never a choice: picking
+a size model gives that model's own law.
 
 ## Anisotropic strain
 
@@ -53,13 +58,17 @@ sets it from the shape itself.
 
 ## In the app
 
-On the Experiment page the **Peak profile · Microstructure** group follows **Peak profile · Instrument**. With several linked phases a phase
-selector at the top picks the one shown. Under it the **Size model**, **Strain model** and **Shape** selectors share one
-row, the shape's place left empty unless the size model is **Crystallite shape**. Then come the phase's numbers, six
-to a row: the Isotropic terms, a shape's lengths and the angles its Laue class has, or an anisotropic model's mixing,
-then the size and strain coefficients by label, so the six Stephens terms fill one row. A new shape starts from three unequal
-lengths, so each length the class keeps has its own effect. Choosing another model while an Isotropic term is
-non-zero or free is refused until it is 0 and fixed, so no term is dropped unseen.
+On the Experiment page the **Peak profile** group has the profile function, then **Instrument**, then
+**Microstructure**: a table with one row per linked phase, its structure's colour, and its **Size model** and **Strain
+model** selectors, with the shape or the platelet or needle beside a model that has one. The selected row (the first at
+the start) is the phase whose numbers show below the table, six to a row: its size fields, then its strain fields from a
+new line.
+
+Choosing another model leaves the pattern as it was. A new Ellipsoid or Crystallite shape takes over the phase's
+Isotropic size as a sphere with the same widths, and the Isotropic terms go to 0; with no size it starts so large that
+it adds no width. A new Uniaxial keeps the Isotropic terms and starts its own term at 0. The new parameters start fixed.
+Choosing another model while an Isotropic term is non-zero or free, where the new model cannot take it over, is refused
+until it is 0 and fixed, so no term is dropped unseen. When a model cannot be calculated, the plot says why.
 
 With **Sizes and strain** ticked in the page's **Settings** tab (Reflection columns), the **Reflections** table adds
 each reflection's volume-weighted and area-weighted sizes (LVol, LArea) and its apparent strain after a calculation.
@@ -78,10 +87,10 @@ POLARIS) fits three Stephens coefficients on time-of-flight data, also against F
 
 | Program | Read | Written |
 | --- | --- | --- |
-| FullProf | per-phase isotropic terms, size models 1, -1 and 15 to 22, Stephens strain | the same; Stephens strain on constant wavelength, for the monoclinic, orthorhombic, tetragonal and cubic classes |
-| GSAS-II | isotropic, uniaxial and ellipsoidal size; isotropic and generalized microstrain | — |
+| FullProf | per-phase isotropic terms, size models 1 and -1 (Uniaxial), 15 to 22, the quadratic form (Ellipsoid), Stephens strain | the same except the quadratic form; Stephens strain on constant wavelength, for the monoclinic, orthorhombic, tetragonal and cubic classes |
+| GSAS-II | isotropic size (Isotropic), uniaxial (Uniaxial) and ellipsoidal (Ellipsoid); isotropic and generalized microstrain | — |
 
-A source coefficient that the phase's symmetry does not allow, or one edi cannot yet read (FullProf's quadratic size and
-GSAS-II uniaxial microstrain), is refused with the item named, so nothing is imported in a different meaning. A term the
+A source coefficient that the phase's symmetry does not allow, or one edi cannot yet read (GSAS-II uniaxial
+microstrain), is refused with the item named, so nothing is imported in a different meaning. A term the
 source refines keeps the same freedom in edi: when the phase's symmetry cannot repeat that freedom, the import is
 refused, naming the term.

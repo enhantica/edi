@@ -638,26 +638,27 @@ microstructure.broad_lorentz_size@time-of-flight	Size L
 microstructure.broad_lorentz_strain	Strain L		shapes
 microstructure.broad_lorentz_strain@constant wavelength	Strain L		
 microstructure.broad_lorentz_strain@time-of-flight	Strain L		
-microstructure.ellipsoidal_form	Ellipsoidal form		
-microstructure.ellipsoidal_form=general	General		
-microstructure.ellipsoidal_form=general-gsas-ii	General (GSAS-II)		
-microstructure.ellipsoidal_form=isotropic	Isotropic		
-microstructure.ellipsoidal_form=uniaxial	Uniaxial		
+microstructure.ellipsoid_basis	Ellipsoid basis		
+microstructure.ellipsoid_basis=gsas-ii	GSAS-II		
+microstructure.ellipsoid_basis=native	Native		
+microstructure.ellipsoid_basis=quadratic	Quadratic form		
 microstructure.size_mixing	Size Lorentz fraction	ξ size	
 microstructure.size_model	Size model		
-microstructure.size_model=axial	Platelet or needle		
-microstructure.size_model=ellipsoidal	Ellipsoidal		
+microstructure.size_model=ellipsoid	Ellipsoid		
 microstructure.size_model=harmonic	Spherical harmonics		
 microstructure.size_model=isotropic	Isotropic		
 microstructure.size_model=none	None		
-microstructure.size_model=quadratic	Quadratic form		
 microstructure.size_model=shape	Crystallite shape		
+microstructure.size_model=uniaxial	Uniaxial		
 microstructure.strain_mixing	Strain Lorentz fraction	ξ strain	
 microstructure.strain_model	Strain model		
 microstructure.strain_model=isotropic	Isotropic		
 microstructure.strain_model=none	None		
 microstructure.strain_model=stephens	Stephens		
 microstructure.structure_id	Structure		
+microstructure.uniaxial_basis	Uniaxial basis		
+microstructure.uniaxial_basis=gsas-ii	GSAS-II		
+microstructure.uniaxial_basis=native	Native		
 microstructure_shape	Crystallite shapes		shapes
 microstructure_shape.angle_1	φ₁		
 microstructure_shape.angle_2	φ₂		

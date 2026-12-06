@@ -6762,7 +6762,8 @@ void apply_post_build_fields(const ExperimentBase& e, crysta::ExperimentBase& bu
                  param(row.broad_lorentz_size, crysta::PROFILE, "broad_lorentz_size"),
                  param(row.broad_lorentz_strain, crysta::PROFILE, "broad_lorentz_strain")});
             built_row.size_model = row.size_model.value();
-            built_row.ellipsoidal_form = row.ellipsoidal_form.value();
+            built_row.ellipsoid_basis = row.ellipsoid_basis.value();
+            built_row.uniaxial_basis = row.uniaxial_basis.value();
             built_row.axial_form = row.axial_form.value();
             built_row.axis = std::array<int, 3>{row.axis_h.get(), row.axis_k.get(), row.axis_l.get()};
             built_row.strain_model = row.strain_model.value();
@@ -8779,7 +8780,8 @@ std::pair<std::vector<std::string>, std::vector<std::string>> broadening_labels_
     crysta::PhaseBroadening built(row.structure_id.value(), value(row.size_mixing, "size_mixing"),
                                   value(row.strain_mixing, "strain_mixing"));
     built.size_model = row.size_model.value();
-    built.ellipsoidal_form = row.ellipsoidal_form.value();
+    built.ellipsoid_basis = row.ellipsoid_basis.value();
+    built.uniaxial_basis = row.uniaxial_basis.value();
     built.axial_form = row.axial_form.value();
     built.axis = std::array<int, 3>{row.axis_h.get(), row.axis_k.get(), row.axis_l.get()};
     built.strain_model = row.strain_model.value();
@@ -8872,6 +8874,12 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
     if (!tokens->contains(token)) {
         throw std::invalid_argument(crysta::microstructure::tag(item) + " '" + token + "' is not one of its tokens");
     }
+    // An Ellipsoid's or a Uniaxial's law is what an importer read, so the model reproduces its source (crysta
+    // ADR-0144); it is never chosen.
+    if (item == "ellipsoid_basis" || item == "uniaxial_basis") {
+        throw std::invalid_argument(crysta::microstructure::tag(item) +
+                                    " is set by an import so the model reproduces its source; it is not a choice");
+    }
     const std::string key = datablock_key(structure.name, "structure");
     const bool linked = std::any_of(experiment.linked_structures.begin(), experiment.linked_structures.end(),
                                     [&key](const auto& link) {
@@ -8942,26 +8950,13 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
     }
     // A new ellipsoid starts as a sphere with the width the phase has now (crysta ADR-0144: its FWHM is 1e-4/D in
     // 1/Å, D in µm, split by the size mixing): an Isotropic size moves into it exactly, and with no size it is so
-    // large that it adds no width. Never 0, an infinite width. A new ellipsoidal form starts from the old form's size.
+    // large that it adds no width. Never 0, an infinite width. A new Uniaxial reads the isotropic size beside its own
+    // term, which starts at 0, so it needs nothing.
     const std::string key_of_phase = datablock_key(structure.name, "structure");
-    const auto ellipsoid_size = [&]() -> std::optional<double> {
-        if (next.size_model.value() != "ellipsoidal") return std::nullopt;
-        for (const auto& row : experiment.size_coefficients) {
-            if (datablock_key(row->structure_id.value(), "structure") != key_of_phase) continue;
-            const std::string& label = row->label.value();
-            const double value = row->value.value.get();
-            if ((label == "D" || label == "D_perp") && value > 0.) return value;
-            if ((label == "S11" || label == "S22" || label == "S33") && value > 0.) return 1. / std::sqrt(value);
-        }
-        return std::nullopt;
-    };
-    const bool new_ellipsoid = item == "size_model" && token == "ellipsoidal" && next.size_model.value() != "ellipsoidal";
-    const bool new_form = item == "ellipsoidal_form" && next.ellipsoidal_form.value() != token;
+    const bool new_size_model = item == "size_model" && next.size_model.value() != token;
+    const bool new_ellipsoid = new_size_model && token == "ellipsoid";
     std::optional<double> sphere;
     std::optional<double> sphere_mixing;
-    if (new_form) {
-        sphere = ellipsoid_size();
-    }
     if (new_ellipsoid) {
         const auto set = [](const Parameter& term) { return term.value.get() != 0. || term.free.get(); };
         if (set(next.broad_gauss_size) || set(next.broad_lorentz_size)) {
@@ -8980,8 +8975,13 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
             }
         }
     }
-    if ((new_ellipsoid || new_form) && !sphere) {
+    if (new_ellipsoid && !sphere) {
         sphere = kNoWidthSize;
+    }
+    // A model the user picks computes on its own law; an import's law goes with the model it came with.
+    if (new_size_model) {
+        next.ellipsoid_basis = std::string("native");
+        next.uniaxial_basis = std::string("native");
     }
     if (shape_item) {
         set_microstructure_shape_token(next_shape, item, token);
@@ -9028,6 +9028,10 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
     if (!shape_item) {
         (*row).*sample_broadening_field(item) = token;
     }
+    if (new_size_model) {
+        row->ellipsoid_basis = next.ellipsoid_basis;
+        row->uniaxial_basis = next.uniaxial_basis;
+    }
     for (Parameter SampleBroadening::*member : {&SampleBroadening::broad_gauss_size, &SampleBroadening::broad_lorentz_size}) {
         ((*row).*member).value = (next.*member).value.get();
         ((*row).*member).free = (next.*member).free.get();
@@ -9065,15 +9069,14 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
     }
     conform_coefficients(experiment.size_coefficients, structure.name, size_labels);
     conform_coefficients(experiment.strain_coefficients, structure.name, strain_labels);
-    // The sphere in the new form's terms: D, or D across and along, or the diagonal of the inverse-squared size
-    // tensor, whose diagonal terms together are its trace in every Laue class (crysta's invariant_tensor_basis).
+    // The sphere in the ellipsoid's terms: the diagonal of the inverse-squared size tensor, whose diagonal terms
+    // together are its trace in every Laue class (crysta's invariant_tensor_basis).
     if (sphere) {
         for (const auto& coefficient : experiment.size_coefficients) {
             if (datablock_key(coefficient->structure_id.value(), "structure") != key_of_phase) continue;
             const std::string& label = coefficient->label.value();
             const bool diagonal = label == "S11" || label == "S22" || label == "S33";
-            const bool length = label == "D" || label == "D_perp" || label == "D_par";
-            coefficient->value.value = length ? *sphere : diagonal ? 1. / (*sphere * *sphere) : 0.;
+            coefficient->value.value = diagonal ? 1. / (*sphere * *sphere) : 0.;
             coefficient->value.free = false;
         }
     }
@@ -9084,8 +9087,9 @@ std::array<int, 2> crystallite_shape_fields(const Structure& structure, const st
 }
 
 void set_sample_broadening_token(SampleBroadening& row, const std::string& item, const std::string& token) {
-    if ((item == "size_model" || item == "strain_model") && token != "isotropic" &&
-        !(item == "size_model" && token == "axial")) {
+    // A Uniaxial on its native law (FullProf's platelet or needle) reads the isotropic size beside its own term.
+    const bool reads_size = item == "size_model" && token == "uniaxial" && row.uniaxial_basis.value() != "gsas-ii";
+    if ((item == "size_model" || item == "strain_model") && token != "isotropic" && !reads_size) {
         const bool size = item == "size_model";
         const std::array<const Parameter*, 2> terms =
             size ? std::array<const Parameter*, 2>{&row.broad_gauss_size, &row.broad_lorentz_size}
@@ -9109,7 +9113,8 @@ detail::WrittenText SampleBroadening::* sample_broadening_field(const std::strin
     static const std::map<std::string, detail::WrittenText SampleBroadening::*> fields{
         {"size_model", &SampleBroadening::size_model},
         {"strain_model", &SampleBroadening::strain_model},
-        {"ellipsoidal_form", &SampleBroadening::ellipsoidal_form},
+        {"ellipsoid_basis", &SampleBroadening::ellipsoid_basis},
+        {"uniaxial_basis", &SampleBroadening::uniaxial_basis},
         {"axial_form", &SampleBroadening::axial_form}};
     const auto found = fields.find(item);
     if (found == fields.end()) throw std::invalid_argument("'" + item + "' is not a microstructure choice");
@@ -9161,7 +9166,7 @@ void settle_isotropic_models(ExperimentBase& experiment) {
             const auto set = [](const Parameter& term) { return term.value.get() != 0. || term.free.get(); };
             // FullProf's platelet/needle model reads the isotropic size as its own isotropic part (Y + LorSiz f).
             if (!(set(gauss) || set(lorentz)) || model.value() == "isotropic" ||
-                (kind == "size" && model.value() == "axial")) {
+                (kind == "size" && reads_isotropic_size(*row))) {
                 return;
             }
             if (model.value() == "none") {
@@ -9235,7 +9240,7 @@ std::vector<std::pair<std::string, std::string>> move_tch_lorentz(ExperimentBase
             if (row == nullptr) continue;
             const std::string& model = ((*row).*kind.model).value();
             const bool reads = model == "none" || model == "isotropic" ||
-                               (std::string(kind.kind) == "size" && model == "axial");
+                               (std::string(kind.kind) == "size" && reads_isotropic_size(*row));
             if (!reads) {
                 const std::string message =
                     "experiment '" + experiment.name.value() + "' sets the TCH " + (kind.kind[1] == 't' ? "X" : "Y") +

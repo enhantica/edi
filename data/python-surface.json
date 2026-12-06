@@ -3904,7 +3904,7 @@
      "reason": "C",
      "verdict": "public"
     },
-    "ellipsoidal_form": {
+    "ellipsoid_basis": {
      "need": {
       "by": "deviation",
       "ref": "D104",
@@ -4013,6 +4013,15 @@
      "verdict": "public"
     },
     "structure_id": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "uniaxial_basis": {
      "need": {
       "by": "deviation",
       "ref": "D104",
@@ -9686,7 +9695,7 @@
     "broad_gauss_strain",
     "broad_lorentz_size",
     "broad_lorentz_strain",
-    "ellipsoidal_form",
+    "ellipsoid_basis",
     "length_1",
     "length_2",
     "length_3",
@@ -9698,7 +9707,8 @@
     "size_tau",
     "strain_mixing",
     "strain_model",
-    "structure_id"
+    "structure_id",
+    "uniaxial_basis"
    ]
   },
   "MicrostructureCollection": {

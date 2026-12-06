@@ -42,7 +42,7 @@ roadmap stays authoritative for milestone status.
 | InstrumentBase / peak-profile / background configuration | ☐ | ☐ | ☐ | ☐ | E02 · |
 | Excluded regions | ☐ | ☐ | ☐ | ☐ | E02 |
 | Multi-experiment (multi-bank) projects | ☐ | ☐ | ☐ | ☐ | E02 |
-| Per-phase crystallite size and strain (isotropic terms, shape, harmonics, quadratic, ellipsoidal, platelet/needle, Stephens) | 🚧 | 🚧 | 🚧 | 🚧 | E04 |
+| Per-phase crystallite size and strain (isotropic, uniaxial, ellipsoid, shape, harmonics, Stephens) | 🚧 | 🚧 | 🚧 | 🚧 | E04 |
 | Size and strain import from FullProf and GSAS-II, export to FullProf | 🚧 | 🚧 | 🚧 | 🚧 | E04 |
 
 ## 4. Analysis & refinement

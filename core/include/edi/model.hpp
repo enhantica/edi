@@ -4201,15 +4201,21 @@ struct RowTraits<PrefOrient> {
 // for another item.
 inline const std::set<std::string>* sample_broadening_tokens(const std::string& item) {
     static const std::map<std::string, std::set<std::string>> kTokens{
-        {"size_model", {"none", "isotropic", "shape", "harmonic", "quadratic", "ellipsoidal", "axial"}},
+        {"size_model", {"none", "isotropic", "uniaxial", "ellipsoid", "shape", "harmonic"}},
         {"strain_model", {"none", "isotropic", "stephens"}},
         {"shape", {"ellipsoid", "cylinder", "prism"}},
         {"shape_axis", {"a", "b", "c"}},
-        {"ellipsoidal_form", {"isotropic", "uniaxial", "general"}},
+        {"ellipsoid_basis", {"native", "gsas-ii", "quadratic"}},
+        {"uniaxial_basis", {"native", "gsas-ii"}},
         {"axial_form", {"platelet", "needle"}}};
     const auto found = kTokens.find(item);
     return found == kTokens.end() ? nullptr : &found->second;
 }
+
+struct SampleBroadening;
+// FullProf's platelet or needle (a Uniaxial size on its native law) reads the isotropic size beside its own term
+// (Y + LorSiz f), so the two are set together.
+inline bool reads_isotropic_size(const SampleBroadening& row);
 
 // crysta ADR-0144: the size and strain model of the structure `structure_id` names, a row of
 // `_microstructure`. The tokens choose the models and their forms; the isotropic terms and the two
@@ -4218,7 +4224,10 @@ inline const std::set<std::string>* sample_broadening_tokens(const std::string& 
 struct SampleBroadening : std::enable_shared_from_this<SampleBroadening> {
     ItemKey structure_id;  // Owned by the experiment's sample_broadening
     detail::WrittenText size_model{"none"};
-    detail::WrittenText ellipsoidal_form{"isotropic"};
+    // The law an importer set so an Ellipsoid or a Uniaxial reproduces its source (crysta ADR-0144); "native" unless
+    // read from GSAS-II or FullProf's quadratic form, and never a model choice of its own.
+    detail::WrittenText ellipsoid_basis{"native"};
+    detail::WrittenText uniaxial_basis{"native"};
     detail::WrittenText axial_form{"platelet"};
     detail::Written<int> axis_h{0};
     detail::Written<int> axis_k{0};
@@ -4249,6 +4258,10 @@ struct SampleBroadening : std::enable_shared_from_this<SampleBroadening> {
     detail::RowLink row;
     detail::Epoch epoch;
 };
+
+inline bool reads_isotropic_size(const SampleBroadening& row) {
+    return row.size_model.value() == "uniaxial" && row.uniaxial_basis.value() != "gsas-ii";
+}
 
 // crysta ADR-0144: the crystallite shape of the structure `structure_id` names, a row of
 // `_microstructure_shape`, for a phase whose size model is `shape`. The lengths (nm), angles
@@ -4416,13 +4429,14 @@ struct RowSchema<edi::SampleBroadening> {
     static constexpr const char* name = "_microstructure";
     static constexpr auto fields = std::tuple{
         &edi::SampleBroadening::structure_id, &edi::SampleBroadening::size_model,
-        &edi::SampleBroadening::ellipsoidal_form, &edi::SampleBroadening::axial_form, &edi::SampleBroadening::axis_h,
+        &edi::SampleBroadening::ellipsoid_basis, &edi::SampleBroadening::uniaxial_basis,
+        &edi::SampleBroadening::axial_form, &edi::SampleBroadening::axis_h,
         &edi::SampleBroadening::axis_k, &edi::SampleBroadening::axis_l, &edi::SampleBroadening::size_mixing,
         &edi::SampleBroadening::strain_model, &edi::SampleBroadening::strain_mixing,
         &edi::SampleBroadening::broad_gauss_size, &edi::SampleBroadening::broad_gauss_strain,
         &edi::SampleBroadening::broad_lorentz_size, &edi::SampleBroadening::broad_lorentz_strain};
-    static constexpr std::array items{"structure_id",       "size_model",         "ellipsoidal_form",
-                                      "axial_form",         "axis_h",             "axis_k",
+    static constexpr std::array items{"structure_id",       "size_model",         "ellipsoid_basis",
+                                      "uniaxial_basis",     "axial_form",         "axis_h",             "axis_k",
                                       "axis_l",             "size_mixing",        "strain_model",
                                       "strain_mixing",      "broad_gauss_size",   "broad_gauss_strain",
                                       "broad_lorentz_size", "broad_lorentz_strain"};

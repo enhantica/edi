@@ -143,15 +143,19 @@ QString shown_model(const std::string& model, const edi::Parameter& gauss, const
     return QString::fromStdString(model == "none" && (set(gauss) || set(lorentz)) ? "isotropic" : model);
 }
 
-// A size or strain coefficient's title and units, by its model and basis label (crysta ADR-0144, broadening_models.hpp):
-// an ellipsoid's sizes in µm and its inverse-squared tensor in µm⁻²; the harmonic and axial sums an integral breadth in
-// 10⁻³ Å⁻¹ (FullProf's), the quadratic one times d²; Stephens's sum in 10⁻¹² Å⁻⁴ (GSAS-II's microstrain).
-std::pair<QString, QString> coefficient_label(const std::string& model, const std::string& label) {
+// A size or strain coefficient's title and units, by its model, the law an import set and its basis label (crysta
+// ADR-0144, broadening_models.hpp): GSAS-II's uniaxial sizes in µm and an ellipsoid's inverse-squared tensor in µm⁻²;
+// the harmonic and platelet or needle sums an integral breadth in 10⁻³ Å⁻¹ (FullProf's), FullProf's quadratic form
+// times d²; Stephens's sum in 10⁻¹² Å⁻⁴ (GSAS-II's microstrain).
+std::pair<QString, QString> coefficient_label(const std::string& model, const std::string& basis,
+                                              const std::string& label) {
     static const QHash<QString, QString> sizes{{QStringLiteral("D"), QObject::tr("Size")},
                                               {QStringLiteral("D_perp"), QObject::tr("Size ⊥")},
                                               {QStringLiteral("D_par"), QObject::tr("Size ∥")}};
     const QString name = QString::fromStdString(label);
-    if (model == "ellipsoidal") {
+    if (model == "ellipsoid" && basis == "quadratic") return {name, QStringLiteral("10⁻³ Å⁻³")};
+    if (model == "uniaxial" && basis != "gsas-ii") return {name, QStringLiteral("10⁻³ Å⁻¹")};
+    if (model == "ellipsoid" || model == "uniaxial") {
         if (sizes.contains(name)) return {sizes.value(name), QStringLiteral("µm")};
         if (name.size() == 3 && name.startsWith(QLatin1Char('S'))) {
             const QString subscripts = QStringLiteral("₀₁₂₃");
@@ -159,8 +163,7 @@ std::pair<QString, QString> coefficient_label(const std::string& model, const st
                     QStringLiteral("µm⁻²")};
         }
     }
-    if (model == "harmonic" || model == "axial") return {name, QStringLiteral("10⁻³ Å⁻¹")};
-    if (model == "quadratic") return {name, QStringLiteral("10⁻³ Å⁻³")};
+    if (model == "harmonic") return {name, QStringLiteral("10⁻³ Å⁻¹")};
     if (model == "stephens") return {name, QStringLiteral("10⁻¹² Å⁻⁴")};
     return {name, QString()};
 }
@@ -187,7 +190,6 @@ ExperimentViewModel::ExperimentViewModel(const SavedFile& saved, edi::Project& p
       strain_model_options_(new OptionListModel(this)),
       crystallite_shape_options_(new OptionListModel(this)),
       shape_axis_options_(new OptionListModel(this)),
-      ellipsoidal_form_options_(new OptionListModel(this)),
       axial_form_options_(new OptionListModel(this)),
       absorption_type_options_(new OptionListModel(this)),
       facility_options_(new OptionListModel(this)),
@@ -302,8 +304,6 @@ ExperimentViewModel::ExperimentViewModel(const SavedFile& saved, edi::Project& p
     crystallite_shape_options_->setItemOptions(names::label("shape"), option_tokens(names::label("shape")),
                                                "ellipsoid");
     shape_axis_options_->setItemOptions(names::label("shape_axis"), option_tokens(names::label("shape_axis")), "c");
-    ellipsoidal_form_options_->setItemOptions(names::label("ellipsoidal_form"),
-                                              option_tokens(names::label("ellipsoidal_form")), "isotropic");
     axial_form_options_->setItemOptions(names::label("axial_form"), option_tokens(names::label("axial_form")),
                                         "platelet");
     // The shown phase's fields as the categories list them (crysta ADR-0144: those its models read), a shape's lengths
@@ -405,14 +405,23 @@ ExperimentViewModel::ExperimentViewModel(const SavedFile& saved, edi::Project& p
                             QString::fromStdString(shape->shape_axis.value().empty() ? "c" : shape->shape_axis.value());
                     }
                 }
-                // The ellipsoid's form and the axial model's platelet or needle, beside the model that has them.
-                if (row != nullptr && row->size_model.value() == "ellipsoidal") {
-                    line.choices["ellipsoidal_form"] = QString::fromStdString(row->ellipsoidal_form.value());
-                    line.choices["ellipsoidal_form_options"] = to_qt(option_tokens("microstructure.ellipsoidal_form"));
+                // A native Uniaxial's platelet or needle beside it; the law an import set, read-only and only when it
+                // is not the native one (owner, 2026-12-06): it is how the model reproduces its source, never a choice.
+                if (row != nullptr && row->size_model.value() == "uniaxial") {
+                    if (row->uniaxial_basis.value() == "native") {
+                        line.choices["axial_form"] = QString::fromStdString(row->axial_form.value());
+                        line.choices["axial_form_options"] = to_qt(option_tokens("microstructure.axial_form"));
+                    } else {
+                        line.choices["uniaxial_basis"] = QString::fromStdString(row->uniaxial_basis.value());
+                        line.choices["uniaxial_basis_options"] = QStringList{line.choices["uniaxial_basis"].toString()};
+                        line.choices["uniaxial_basis_readonly"] = true;
+                    }
                 }
-                if (row != nullptr && row->size_model.value() == "axial") {
-                    line.choices["axial_form"] = QString::fromStdString(row->axial_form.value());
-                    line.choices["axial_form_options"] = to_qt(option_tokens("microstructure.axial_form"));
+                if (row != nullptr && row->size_model.value() == "ellipsoid" &&
+                    row->ellipsoid_basis.value() != "native") {
+                    line.choices["ellipsoid_basis"] = QString::fromStdString(row->ellipsoid_basis.value());
+                    line.choices["ellipsoid_basis_options"] = QStringList{line.choices["ellipsoid_basis"].toString()};
+                    line.choices["ellipsoid_basis_readonly"] = true;
                 }
                 lines.push_back(std::move(line));
             }
@@ -632,11 +641,14 @@ void ExperimentViewModel::syncMicrostructureLines() {
                                                      row->broad_lorentz_strain);
             if (model == QLatin1String("none")) continue;
             // A coefficient's title and units, which the dictionary gives no coefficient of its own.
-            const auto label = [this, &phase, &model](const auto& coefficients) {
+            const std::string basis = !size                             ? std::string()
+                                      : row->size_model.value() == "ellipsoid" ? row->ellipsoid_basis.value()
+                                                                               : row->uniaxial_basis.value();
+            const auto label = [this, &phase, &model, &basis](const auto& coefficients) {
                 for (const auto& coefficient : coefficients) {
                     if (coefficient->structure_id.value() != phase) continue;
                     if (ParameterItem* item = registry_.find(&coefficient->value)) {
-                        const auto [title, units] = coefficient_label(model.toStdString(), coefficient->label.value());
+                        const auto [title, units] = coefficient_label(model.toStdString(), basis, coefficient->label.value());
                         item->setLabel(title, units);
                     }
                 }

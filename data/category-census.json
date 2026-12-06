@@ -813,10 +813,20 @@
           ]
         },
         {
-          "member": "SampleBroadening::ellipsoidal_form",
+          "member": "SampleBroadening::ellipsoid_basis",
           "type": "detail::WrittenText",
           "items": [
-            "ellipsoidal_form"
+            "ellipsoid_basis"
+          ],
+          "storage": [
+            "crysta::Column<std::string>"
+          ]
+        },
+        {
+          "member": "SampleBroadening::uniaxial_basis",
+          "type": "detail::WrittenText",
+          "items": [
+            "uniaxial_basis"
           ],
           "storage": [
             "crysta::Column<std::string>"
@@ -5638,7 +5648,12 @@
       "category": "_microstructure"
     },
     {
-      "member": "SampleBroadening::ellipsoidal_form",
+      "member": "SampleBroadening::ellipsoid_basis",
+      "type": "detail::WrittenText",
+      "category": "_microstructure"
+    },
+    {
+      "member": "SampleBroadening::uniaxial_basis",
       "type": "detail::WrittenText",
       "category": "_microstructure"
     },

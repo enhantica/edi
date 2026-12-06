@@ -500,7 +500,9 @@ SizeModelLines size_model_lines(const Bank& bank, const Structure& structure, co
     const std::string where = "structure '" + structure.name.value() + "'";
     const std::string& model = broadening->size_model.value();
     if (model == "none" || model == "isotropic") return out;  // the isotropic terms go with the profile
-    if (model != "harmonic" && model != "axial") {
+    // FullProf's platelet or needle is a Uniaxial on its native law; GSAS-II's uniaxial ellipsoid is not FullProf's.
+    const bool axial = model == "uniaxial" && broadening->uniaxial_basis.value() == "native";
+    if (model != "harmonic" && !axial) {
         unsupported("FullProf has no " + model + " size model (" + where + ")");
     }
     const auto& mixing = broadening->size_mixing;
@@ -517,7 +519,7 @@ SizeModelLines size_model_lines(const Bank& bank, const Structure& structure, co
         return nullptr;
     };
     std::ostringstream lines;
-    if (model == "axial") {
+    if (axial) {
         out.number = broadening->axial_form.value() == "needle" ? -1 : 1;
         // FullProf scales SZ by ks like the harmonic coefficients, so p is SZ as written.
         const SizeCoefficient* p = coefficient("p");

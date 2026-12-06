@@ -88,7 +88,6 @@ Column {
             "strain_model": group.experiment.strainModelOptions,
             "shape": group.experiment.crystalliteShapeOptions,
             "shape_axis": group.experiment.shapeAxisOptions,
-            "ellipsoidal_form": group.experiment.ellipsoidalFormOptions,
             "axial_form": group.experiment.axialFormOptions
         } : ({})
     }

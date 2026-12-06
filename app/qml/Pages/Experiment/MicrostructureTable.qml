@@ -12,7 +12,8 @@ import edi.app
 
 // The phases and their microstructure models as a table, like every other loop of edi (owner, 2026-12-06): one row per
 // phase with its structure's coloured icon as Linked structures has it, its model selectors, and the shape or the
-// model's form while a phase needs one (other rows leave it empty). The row last clicked is the phase whose fields
+// model's form while a phase needs one, and the law an import set when it is not the native one, read-only (other
+// rows leave it empty). The row last clicked is the phase whose fields
 // show below the table, the first one at the start.
 DataTable {
     id: table
@@ -119,6 +120,8 @@ DataTable {
                     objectName: `${table.prefix}.${choice.modelData}.${row.index}`
                     inTable: true
                     visible: choice.token !== ""
+                    // An import's law shows what it is, never a choice (owner, 2026-12-06).
+                    enabled: !(row.choices[`${choice.modelData}_readonly`] ?? false)
                     horizontalAlignment: Text.AlignLeft
                     anchors.verticalCenter: parent.verticalCenter
                     model: choice.allowed !== null ? choice.allowed.map(token => ({
