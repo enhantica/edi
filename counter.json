@@ -162,6 +162,17 @@
    "run": "local",
    "sent": 15,
    "started": "2026-12-06T15:24:10Z"
+  },
+  {
+   "attempt": 1,
+   "cleared_block": "conductor: the 02:51:33Z reply on case 34 was ISODISTORT's form-less distortion page, judged not a block (relay 6cb73142b, f88e591f0)",
+   "created_day": "2026-12-06",
+   "final": false,
+   "host": "visa-prod-2937",
+   "mode": "development",
+   "run": "local",
+   "sent": 0,
+   "started": "2026-12-06T15:27:49Z"
   }
  ],
  "blocked": true,
