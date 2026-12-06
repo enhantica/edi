@@ -104,9 +104,14 @@ def dispatch(tmp_path, program, owed):
 
 
 def require_parallel_browser_step(browser_steps):
-    parallel = next(
-        s for s in browser_steps if s.get('name') == 'Check the parallel engine in the browser'
-    )
+    phases = ('--ci-timing-only', '--ci-functional-only', '--ci-one-worker-only')
+    selected = []
+    for phase in phases:
+        steps = [step for step in browser_steps if phase in step.get('run', '').split()]
+        assert len(steps) == 1, f'The hosted browser job must schedule {phase} exactly once'
+        step = steps[0]
+        assert not step.get('continue-on-error', False), f'The hosted phase {phase} is blocking'
+        selected.append(step)
     for event, release in (
         ('pull_request', False),
         ('push', False),
@@ -115,14 +120,16 @@ def require_parallel_browser_step(browser_steps):
         ('workflow_dispatch', True),
     ):
         for outcome in ('success', 'failure', 'skipped'):
-            assert active(
-                parallel,
-                event,
-                outputs={('site', 'outcome'): outcome},
-                bindings={'inputs.release': release},
-            ) == (outcome == 'success' and (event in {'push', 'schedule'} or release)), (
-                'The parallel browser proof needs a successful site on push, nightly or release'
-            )
+            for step in selected:
+                assert active(
+                    step,
+                    event,
+                    outputs={('site', 'outcome'): outcome},
+                    bindings={'inputs.release': release},
+                ) == (outcome == 'success' and (event in {'push', 'schedule'} or release)), (
+                    'Timing and both independent browser science phases require a successful site '
+                    'on push, nightly or release'
+                )
 
 
 @pytest.mark.parametrize('owed', ['true', 'false'])
@@ -138,7 +145,11 @@ def test_required_linux_wasm_compile_routes_through_sdk_build_and_exclusion_chec
         'build-webassembly',
     }, 'The browser build starts from the pin and its test shard waits for the build'
     selected = active(
-        job, 'pull_request', states={'changes': 'success'}, wasm_build=owed == 'true'
+        job,
+        'pull_request',
+        states={'changes': 'success'},
+        wasm_build=owed == 'true',
+        bindings={'needs.changes.outputs.nightly_run': 'true'},
     )
     assert selected == (owed == 'true'), (
         'The dedicated browser job consumes the real changed-input decision on PRs'
