@@ -486,21 +486,32 @@ InstrumentFile read_instprm(const std::string& path) {
     }
     if (banked && !names.empty() && names.front().empty()) file.fail("an item outside a #Bank section", 0);
     if (sections.empty()) file.fail("the file holds no items", 0);
-    // A section's Bank item, when given, is its header's number: otherwise which bank it is is not stated.
-    for (std::size_t k = 0; banked && k < sections.size(); ++k) {
+    // A Bank item, when given, is a bank number: in a section it must be the header's, and in a file without
+    // sections it names the file's one bank (GSAS-II writes it so). Anything else is the bank's error.
+    for (std::size_t k = 0; k < sections.size(); ++k) {
         Items& items = sections[k].first;
         const auto found = items.values.find("Bank");
         if (found == items.values.end() || !items.error.empty()) continue;
+        const std::string at = file.path + ":" + std::to_string(items.lines.at("Bank") + 1) + ": ";
         const auto stated = decode(found->second);
-        if (stated && stated->known() && stated->number == std::stod(names[k])) continue;
-        items.error = file.path + ":" + std::to_string(items.lines.at("Bank") + 1) + ": the Bank item " + found->second +
-                      " is not the section's #Bank " + names[k];
+        if (!stated || !stated->known() || stated->number < 1. || stated->number > 999. ||
+            stated->number != std::floor(stated->number)) {
+            items.error = at + "the Bank item " + found->second + " is not a bank number";
+            if (!banked) file.fail("the Bank item " + found->second + " is not a bank number", items.lines.at("Bank"));
+            continue;
+        }
+        const std::string number = std::to_string(static_cast<int>(stated->number));
+        if (!banked) {
+            names[k] = number;
+        } else if (number != std::to_string(std::stoi(names[k]))) {
+            items.error = at + "the Bank item " + found->second + " is not the section's #Bank " + names[k];
+        }
     }
     std::vector<Bank> banks;
     for (std::size_t k = 0; k < sections.size(); ++k) {
         Bank bank = compose_bank(sections.size(), [&] { return instprm_bank(file, sections[k].first, sections[k].second); });
-        // A bank keeps the number its header declares, a lone one included.
-        bank.name = banked ? names[k] : std::string();
+        // A bank keeps the number its header or its Bank item declares, a lone one included.
+        bank.name = names[k];
         banks.push_back(std::move(bank));
     }
     return instrument_file(path, "gsas-ii-instprm", banks);
