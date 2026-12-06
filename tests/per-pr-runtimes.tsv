@@ -10,10 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-06T21:07:12Z
+# measured_utc = 2026-12-06T21:20:03Z
 #
-# Recorded from: E04-T77 seq21 declared instrument setup and bank replay
-# Collected tests: 276881; with a reported duration: 95328
+# Recorded from: E04-T77 seq22 corrected GSAS-II parity and HRPD edge replay
+# Collected tests: 276885; with a reported duration: 95335
 # Module-scoped fixture costs recorded: 245
 #
 # Breaches are decided PER TIER against the table
@@ -29,12 +29,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 276881
+# inventory_python = 276885
 # inventory_cpp = 22
-# inventory_measured = 197566
-# inventory_unmeasured = 79337
+# inventory_measured = 197573
+# inventory_unmeasured = 79334
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 94973
+# inventory_pr_python = 94977
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -189139,20 +189139,24 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_cif_source.py
 UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_cif_source.py::test_python_complete_instrument_source[tof-missing-polynomial-terms]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_cif_source.py::test_python_complete_instrument_source[tof-missing-table-width-and-rate]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_resolution.py::test_cli_sample_fit_keeps_the_native_standard_calibration
+0.030	tests/integration/py/test_instrument_resolution.py::test_hrpd_bank_2_keeps_tail_from_below_measured_range
 0.060	tests/integration/py/test_instrument_resolution.py::test_instprm_export_preserves_gsas_instrument_values[cw]
 0.010	tests/integration/py/test_instrument_resolution.py::test_instprm_export_preserves_gsas_instrument_values[tof-bank-1]
 0.000	tests/integration/py/test_instrument_resolution.py::test_instprm_export_preserves_gsas_instrument_values[tof-bank-2]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_resolution.py::test_instrument_plus_sample_matches_gsas_forward_profile[cw]
+0.100	tests/integration/py/test_instrument_resolution.py::test_instrument_plus_sample_matches_gsas_forward_profile[cw]
 0.010	tests/integration/py/test_instrument_resolution.py::test_instrument_plus_sample_matches_gsas_forward_profile[direct-cw-instprm]
 0.020	tests/integration/py/test_instrument_resolution.py::test_instrument_plus_sample_matches_gsas_forward_profile[direct-tof-prm]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_resolution.py::test_instrument_plus_sample_matches_gsas_forward_profile[tof-bank-1]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_resolution.py::test_instrument_plus_sample_matches_gsas_forward_profile[tof-bank-2]
+0.030	tests/integration/py/test_instrument_resolution.py::test_instrument_plus_sample_matches_gsas_forward_profile[tof-bank-1]
+0.030	tests/integration/py/test_instrument_resolution.py::test_instrument_plus_sample_matches_gsas_forward_profile[tof-bank-2]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_resolution.py::test_irf_export_preserves_fullprof_cw_calibration_through_the_reader
 UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_resolution.py::test_native_instrument_round_trip_keeps_independent_cw_laws
 UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_resolution.py::test_native_instrument_round_trip_keeps_the_tof_crossover_law
 UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_resolution.py::test_native_instrument_round_trip_preserves_every_table_knot[cw-table]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_resolution.py::test_native_instrument_round_trip_preserves_every_table_knot[tof-table]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_resolution.py::test_native_reopen_keeps_the_loaded_instrument_locked_until_unlock
+0.010	tests/integration/py/test_instrument_resolution.py::test_raw_gsas_profile_defect_regression_pin[hb2a-fcj-quadrature]
+0.020	tests/integration/py/test_instrument_resolution.py::test_raw_gsas_profile_defect_regression_pin[hrpd1-tof-rise-sign]
+0.030	tests/integration/py/test_instrument_resolution.py::test_raw_gsas_profile_defect_regression_pin[hrpd2-tof-rise-sign-and-edge]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_source_banks.py::test_paired_fullprof_crossover_keeps_both_pcr_zeros
 0.010	tests/integration/py/test_instrument_source_banks.py::test_paired_fullprof_cw_keeps_all_pcr_line_shifts
 0.140	tests/integration/py/test_instrument_source_banks.py::test_python_chosen_instrument_source[cif-bank-ambiguous]

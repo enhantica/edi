@@ -175,17 +175,13 @@ def test_native_reopen_keeps_the_loaded_instrument_locked_until_unlock(tmp_path)
     )
 
 
-def _profile_arrays(oracle):
-    filename = oracle['input']
-    archive = FIXTURES / f'{Path(filename).stem}-bank{oracle["bank"]}'
-    x_path, y_path = archive / 'x.npy', archive / 'ycalc.npy'
-    for path, key in [(x_path, 'x_sha256'), (y_path, 'ycalc_sha256')]:
-        assert hashlib.sha256(path.read_bytes()).hexdigest() == oracle[key], (
-            f'The reference array {path.name} must be the output recorded by the GSAS-II pin.'
-        )
-    axis = np.load(x_path, allow_pickle=False)
-    reference = np.load(y_path, allow_pickle=False)
-    return axis, reference, archive
+def _gsas_array(oracle, filename, digest_key):
+    archive = FIXTURES / f'{Path(oracle["input"]).stem}-bank{oracle["bank"]}'
+    path = archive / filename
+    assert hashlib.sha256(path.read_bytes()).hexdigest() == oracle[digest_key], (
+        f'The GSAS-II fixture {filename} must match its recorded digest.'
+    )
+    return np.load(path, allow_pickle=False)
 
 
 def _scaled_profile_error(profile, reference):
@@ -195,41 +191,7 @@ def _scaled_profile_error(profile, reference):
     return scale, mismatch
 
 
-def _report_gsas_profile_errors(oracle, axis, profile, reference, archive):
-    scale, mismatch = _scaled_profile_error(profile, reference)
-    grid = (
-        f'{axis[0]:g} to {axis[-1]:g} μs at 2θ {oracle["instrument"]["2-theta"]:g}°'
-        if oracle['instrument']['Type'] == 'PNT'
-        else f'2θ {axis[0]:g} to {axis[-1]:g}°'
-    )
-    case = f'{oracle["input"]} bank {oracle["bank"]} ({grid})'
-    log = logging.getLogger(__name__)
-    log.info('%s: original GSAS-II ycalc relative L2 %.6f%%', case, 100 * mismatch)
-
-    # The separately generated control helps attribute residuals without changing the oracle.
-    if 'kernel_control_sha256' in oracle:
-        path = archive / 'kernel-control.npy'
-        if (
-            not path.is_file()
-            or hashlib.sha256(path.read_bytes()).hexdigest() != oracle['kernel_control_sha256']
-        ):
-            log.warning('%s: GSAS-II kernel control is missing or has an unexpected digest', case)
-        else:
-            control = np.load(path, allow_pickle=False)
-            _, control_error = _scaled_profile_error(profile, control)
-            log.info(
-                '%s: independent kernel control relative L2 %.6f%%', case, 100 * control_error
-            )
-    return scale, mismatch
-
-
-@pytest.mark.parametrize(
-    'oracle',
-    REFERENCE['profiles'] + REFERENCE['direct_profiles'],
-    ids=['cw', 'tof-bank-1', 'tof-bank-2', 'direct-cw-instprm', 'direct-tof-prm'],
-)
-def test_instrument_plus_sample_matches_gsas_forward_profile(oracle):
-    axis, reference, archive = _profile_arrays(oracle)
+def _calculate_gsas_profile(oracle, axis):
     tof = oracle['instrument']['Type'] == 'PNT'
 
     project = edi.Project(name='ceria')
@@ -266,17 +228,86 @@ def test_instrument_plus_sample_matches_gsas_forward_profile(oracle):
     project.calculate()
 
     profile = np.asarray(experiment.data.intensity_calc)
-    assert profile.shape == reference.shape == axis.shape, (
+    assert profile.shape == axis.shape, (
         'The calculated powder pattern must cover the independent GSAS-II axis.'
     )
     assert np.isfinite(profile).all() and np.count_nonzero(profile) > 40, (
         'The generated profile must contain finite intensities from resolved ceria peaks.'
     )
-    scale, mismatch = _report_gsas_profile_errors(oracle, axis, profile, reference, archive)
+    return profile
+
+
+@pytest.mark.parametrize(
+    'oracle',
+    REFERENCE['profiles'] + REFERENCE['direct_profiles'],
+    ids=['cw', 'tof-bank-1', 'tof-bank-2', 'direct-cw-instprm', 'direct-tof-prm'],
+)
+def test_instrument_plus_sample_matches_gsas_forward_profile(oracle):
+    axis = _gsas_array(oracle, 'x.npy', 'x_sha256')
+    profile = _calculate_gsas_profile(oracle, axis)
+    if 'kernel_control_sha256' in oracle:
+        reference_file, digest_key = 'kernel-control.npy', 'kernel_control_sha256'
+    else:
+        reference_file, digest_key = 'ycalc.npy', 'ycalc_sha256'
+    reference = _gsas_array(oracle, reference_file, digest_key)
+    scale, mismatch = _scaled_profile_error(profile, reference)
+    logging.getLogger(__name__).info('%s relative L2 %.6f%%', reference_file, 100 * mismatch)
     assert scale > 0 and mismatch < 0.01, (
-        'Instrument plus sample must reproduce the original GSAS-II ycalc within 1% relative L2 '
-        f'after one global scale factor. {oracle["input"]} bank {oracle["bank"]} '
-        f'differs by {mismatch:.4%}.'
+        'Instrument plus sample must reproduce the independent GSAS-II reference within '
+        f'1% relative L2 after one global scale factor. {oracle["input"]} bank {oracle["bank"]} '
+        f'differs from {reference_file} by {mismatch:.4%}.'
+    )
+
+
+@pytest.mark.parametrize(
+    ('oracle', 'recorded'),
+    zip(REFERENCE['profiles'], (0.0359, 0.0494, 0.0347), strict=True),
+    ids=['hb2a-fcj-quadrature', 'hrpd1-tof-rise-sign', 'hrpd2-tof-rise-sign-and-edge'],
+)
+def test_raw_gsas_profile_defect_regression_pin(oracle, recorded):
+    # Regression values from the raw-ycalc replay, measured against this Edi implementation.
+    axis = _gsas_array(oracle, 'x.npy', 'x_sha256')
+    raw = _gsas_array(oracle, 'ycalc.npy', 'ycalc_sha256')
+    _, mismatch = _scaled_profile_error(_calculate_gsas_profile(oracle, axis), raw)
+    logging.getLogger(__name__).info('Raw GSAS-II defect residual %.6f%%', 100 * mismatch)
+    # Allow one unit of the last reported digit in percentage points.
+    assert mismatch == pytest.approx(recorded, abs=0.0001), (
+        f'The raw GSAS-II defect residual must retain its regression value of {recorded:.2%}.'
+    )
+
+
+def test_hrpd_bank_2_keeps_tail_from_below_measured_range():
+    oracle = REFERENCE['profiles'][2]
+    instrument = oracle['instrument']
+    axis = _gsas_array(oracle, 'x.npy', 'x_sha256')
+    reference = _gsas_array(oracle, 'kernel-control.npy', 'kernel_control_sha256')
+
+    # The cubic ceria cell and the published HRPD bank calibration locate (664).
+    d_spacing = 5.411858 / math.sqrt(6**2 + 6**2 + 4**2)
+    centre = (
+        instrument['Zero'] + instrument['difC'] * d_spacing + instrument['difA'] * d_spacing**2
+    )
+    assert centre == pytest.approx(19986.682, abs=0.001) and centre < axis[0], (
+        'The ceria (664) reflection must be centred just below the first measured TOF bin.'
+    )
+
+    profile = _calculate_gsas_profile(oracle, axis)
+    # The first 200 microseconds cover the visible (664) wing before the next centre.
+    # Fit the single global scale on the remaining bins so the wing cannot set its own amplitude.
+    edge = axis < axis[0] + 200
+    scale, _ = _scaled_profile_error(profile[~edge], reference[~edge])
+    mismatch = np.linalg.norm(scale * profile[edge] - reference[edge]) / np.linalg.norm(
+        reference[edge]
+    )
+    logging.getLogger(__name__).info(
+        'HRPD bank 2 (664) at %.3f μs, first %d bins relative L2 %.6f%%',
+        centre,
+        np.count_nonzero(edge),
+        100 * mismatch,
+    )
+    assert scale > 0 and mismatch < 0.01, (
+        'The reflection below the HRPD bank 2 measured range must contribute its first 200 μs '
+        f'of visible tail within 1% relative L2 of the padded reference. Observed {mismatch:.4%}.'
     )
 
 

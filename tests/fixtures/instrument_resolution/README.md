@@ -54,16 +54,19 @@ It replaces the CW FCJ quadrature with the FCJ integral in axial-displacement
 coordinates. For TOF it evaluates the two sides of the exponential convolution
 with opposite signs in the Lorentzian integrals. The original `ycalc.npy`
 files are retained. The kernel control hashes in `gsas-reference.json` cover
-the separate `kernel-control.npy` files. The parity gate compares every case
-with the original `ycalc.npy` at 1% relative L2 after one global scale.
-Run the gate with `--log-cli-level=INFO` to see the separate kernel-control
-residuals for attribution.
+the separate `kernel-control.npy` files. The parity gate compares these
+three cases to the independent corrected controls at 1% relative L2 after
+one global scale. The originals are labelled regression pins for the
+known GSAS-II defects. The two direct cases below still compare against
+unmodified `ycalc.npy`.
 
 The bank 2 kernel control prepends 25 logarithmic grid points during
-the calculation. GSAS-II then includes the reflection centred at
-19986.68 µs. The generator removes those points from the result and
-checks the retained axis against the original. This preserves the
-reflection tail on the original bank 2 grid without interpolating.
+the calculation. GSAS-II then includes the ceria (664) reflection centred
+at 19986.682 µs. The generator removes those points from the result and
+checks the retained axis against the original. The edge gate separately
+checks the first 200 µs of the original grid against that padded
+reference using the scale from the remaining bins.
+
 
 ## Direct profiles from the pinned GSAS-II code
 
