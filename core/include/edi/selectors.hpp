@@ -292,6 +292,8 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
 // `mu` becomes the same isotropic terms with its fit freedom (crysta::isotropic_strain_terms), refusing a freedom the
 // two terms cannot repeat. Throws std::invalid_argument naming the structure.
 void settle_isotropic_models(ExperimentBase& experiment);
+// A phase with neither model and no isotropic term set has no row (crysta ADR-0144), as in a saved file.
+void drop_unused_microstructure_rows(ExperimentBase& experiment);
 // A constant-wavelength TCH profile's Lorentzian X tan(theta) and Y / cos(theta) add to every phase's Isotropic Lorentzian
 // strain and size terms, so a non-zero or free X or Y adds to each linked phase's term, with its freedom, and is left at
 // 0 and fixed. When a phase's model of that kind reads no isotropic term (Stephens strain, a shape), that term stays on the

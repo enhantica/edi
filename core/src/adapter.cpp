@@ -9084,6 +9084,21 @@ void settle_isotropic_models(ExperimentBase& experiment) {
         settle("strain", row->strain_model, row->broad_gauss_strain, row->broad_lorentz_strain, "broad_gauss_strain",
                "broad_lorentz_strain");
     }
+    drop_unused_microstructure_rows(experiment);
+}
+
+// A phase with neither a size nor a strain model, and no isotropic term set, has no row in a saved file (crysta
+// ADR-0144), so it has none in the project either: what is saved reopens as the same project.
+void drop_unused_microstructure_rows(ExperimentBase& experiment) {
+    const auto set = [](const Parameter& term) { return term.value.get() != 0. || term.free.get(); };
+    for (std::size_t i = experiment.sample_broadening.size(); i-- > 0;) {
+        const SampleBroadening& row = *experiment.sample_broadening[i];
+        if (row.size_model.value() == "none" && row.strain_model.value() == "none" && !set(row.broad_gauss_size) &&
+            !set(row.broad_lorentz_size) && !set(row.broad_gauss_strain) && !set(row.broad_lorentz_strain) &&
+            !row.size_mixing.free.get() && !row.strain_mixing.free.get()) {
+            experiment.sample_broadening.erase_at(i);
+        }
+    }
 }
 
 std::vector<std::pair<std::string, std::string>> move_tch_lorentz(ExperimentBase& experiment, Project* project,
