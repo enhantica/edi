@@ -1756,10 +1756,10 @@ bool anisotropic_size(const PCR& pcr, Pattern& pattern, Refinement& refine, cons
         }
         row.size_model = "uniaxial";
         row.axial_form = size_model == 1 ? "platelet" : "needle";
-        // The axis admission every entry point shares (edi::admit_axis).
+        // The axis admission every entry point shares, with the structure's Laue class.
         std::array<int, 3> admitted{};
         try {
-            admitted = edi::admit_axis({axis[0], axis[1], axis[2]});
+            admitted = edi::admit_structure_axis(structure, {axis[0], axis[1], axis[2]});
         } catch (const std::invalid_argument& error) {
             pcr.fail(std::string("FullProf platelet or needle vector: ") + error.what(), begin);
         }

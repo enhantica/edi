@@ -8983,8 +8983,9 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
     if (item == "axis") {
         const auto parsed = parse_axis(token);
         if (!parsed) throw std::invalid_argument("the axis '" + token + "' is not three indices, as [001] or [1 -1 0]");
-        // The axis admission every entry point shares (edi::admit_axis).
-        const std::optional<std::array<int, 3>> axis = edi::admit_axis(
+        // The axis admission every entry point shares, with the structure's Laue class.
+        const std::optional<std::array<int, 3>> axis = admit_structure_axis(
+            structure,
             {static_cast<double>((*parsed)[0]), static_cast<double>((*parsed)[1]), static_cast<double>((*parsed)[2])});
         const std::string key = datablock_key(structure.name, "structure");
         for (const auto& row : experiment.sample_broadening) {
@@ -9195,6 +9196,14 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
         };
         gone(experiment.size_coefficients, size_labels);
         gone(experiment.strain_coefficients, strain_labels);
+        // A phase that leaves Shape drops its shape row, which a save would not write either.
+        if (held_shape && next.size_model.value() != "shape") {
+            for (Parameter MicrostructureShape::*member :
+                 {&MicrostructureShape::length_1, &MicrostructureShape::length_2, &MicrostructureShape::length_3,
+                  &MicrostructureShape::angle_1, &MicrostructureShape::angle_2, &MicrostructureShape::angle_3,
+                  &MicrostructureShape::size_tau})
+                going.insert(&((*held_shape).*member));
+        }
         follow = admit_parameter_removal(*project, going);
     }
     std::shared_ptr<SampleBroadening> row = held;
@@ -9240,6 +9249,11 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
         if (!held_shape) {
             experiment.microstructure_shape.push_back(shape);
         }
+    } else if (held_shape) {
+        std::vector<std::shared_ptr<MicrostructureShape>> kept;
+        for (const auto& shape : experiment.microstructure_shape)
+            if (shape != held_shape) kept.push_back(shape);
+        experiment.microstructure_shape.assign(std::move(kept));
     }
     if (sphere_mixing) {
         row->size_mixing.value = *sphere_mixing;
@@ -9260,6 +9274,10 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
         }
     }
     if (follow) follow();
+}
+
+std::array<int, 3> admit_structure_axis(const Structure& structure, const std::array<double, 3>& hkl) {
+    return crysta::admit_structure_axis(to_crysta_structure(structure), hkl);
 }
 
 std::array<int, 2> crystallite_shape_fields(const Structure& structure, const std::string& shape) {

@@ -309,6 +309,10 @@ std::vector<std::pair<std::string, std::string>> move_tch_lorentz(
 // Python): three integers, not all zero, each at most kPreferredOrientationAxisBound in magnitude, kept as written.
 // crysta's own reader and model apply the same rule (crysta::admit_axis). Throws std::invalid_argument naming why.
 std::array<int, 3> admit_axis(const std::array<double, 3>& hkl);
+// The same axis for `structure`, also kept by every rotation of its Laue class, as equivalent reflections must share a
+// width (crysta::admit_structure_axis): the rule a selector and an import apply. Python's per-index setters pass
+// through other axes, so they apply admit_axis and leave the class to the calculation.
+std::array<int, 3> admit_structure_axis(const Structure& structure, const std::array<double, 3>& hkl);
 // Set one token of `row` (`item` as select_sample_broadening's) by the model rules: leaving a kind's Isotropic model is
 // refused while its terms are not 0 and fixed, so no term is dropped unseen. The token itself is not checked.
 void set_sample_broadening_token(SampleBroadening& row, const std::string& item, const std::string& token);

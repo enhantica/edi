@@ -547,7 +547,7 @@ void phase_broadening(BraggPdExperiment& experiment, const Structure& structure,
             // The axis admission every entry point shares: a non-integral GSAS-II direction is refused, not truncated.
             std::array<int, 3> admitted{};
             try {
-                admitted = edi::admit_axis({axis[0], axis[1], axis[2]});
+                admitted = edi::admit_structure_axis(structure, {axis[0], axis[1], axis[2]});
             } catch (const std::invalid_argument& error) {
                 require(false, where + ": GSAS-II size axis: " + error.what());
             }
