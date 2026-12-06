@@ -338,7 +338,7 @@ steps:
   - parameters.freeHeader.free
   - parameters.clearFilters
   python: "for parameter in (\n    experiment.peak.broad_gauss_u,\n    experiment.peak.broad_gauss_v,\n    experiment.peak.broad_gauss_w,\n\
-    \    experiment.sample_broadening['lbco'].broad_lorentz_size,\n):\n    parameter.free = True"
+    \    experiment.microstructure['lbco'].broad_lorentz_size,\n):\n    parameter.free = True"
   cli: '# Free the peak widths U, V and W, and the phase''s Lorentzian size (the lbco row)
 
     perl -pi -e ''s/^_peak\.broad_gauss_[uvw] \S+$/$&()/'' lbco/experiments/hrpt.edi
@@ -346,8 +346,8 @@ steps:
     awk ''/^loop_/ {n = 0; loop = 1; print; next}
       loop && /^_/ {col[++n] = $1; print; next}
       loop && !NF {loop = 0}
-      loop && col[1] == "_sample_broadening.structure_id" && $1 == "lbco" {
-        for (i = 1; i <= n; i++) if (col[i] == "_sample_broadening.broad_lorentz_size") $i = $i "()"
+      loop && col[1] == "_microstructure.structure_id" && $1 == "lbco" {
+        for (i = 1; i <= n; i++) if (col[i] == "_microstructure.broad_lorentz_size") $i = $i "()"
       }
       {print}'' lbco/experiments/hrpt.edi > hrpt.edi && mv hrpt.edi lbco/experiments/hrpt.edi
 
@@ -388,8 +388,8 @@ steps:
     text: Tick **Free** for **Size L**. It widens the long-tailed (Lorentzian) part of the peaks, the broadening that small
       crystallites give; keep it fixed when the pattern shows no such tails or the fit becomes unstable.
     page: analysis
-    target: parameters.free@experiment.sample_broadening.lbco.broad_lorentz_size
-    check: tick:experiment.sample_broadening.lbco.broad_lorentz_size
+    target: parameters.free@experiment.microstructure.lbco.broad_lorentz_size
+    check: tick:experiment.microstructure.lbco.broad_lorentz_size
     tab: basic
 - id: step-09
   action: Fit the peak-width stage.

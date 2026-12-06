@@ -123,7 +123,7 @@ experiment.excluded_regions.create(start=165, end=180)
 
 # %%
 experiment.linked_structures.create(structure_id='lbco', scale=9)
-experiment.sample_broadening.create(
+experiment.microstructure.create(
     structure_id='lbco', size_model='isotropic', broad_lorentz_size=0.08
 )
 
@@ -182,7 +182,7 @@ for parameter in (
     experiment.peak.broad_gauss_u,
     experiment.peak.broad_gauss_v,
     experiment.peak.broad_gauss_w,
-    experiment.sample_broadening['lbco'].broad_lorentz_size,
+    experiment.microstructure['lbco'].broad_lorentz_size,
 ):
     parameter.free = True
 

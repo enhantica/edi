@@ -75,7 +75,7 @@ experiment.excluded_regions.create(start=0, end=6)
 experiment.excluded_regions.create(start=64.65, end=64.74)
 experiment.excluded_regions.create(start=150, end=180)
 experiment.linked_structures.create(structure_id='cosio', scale=1.817226)
-experiment.sample_broadening.create(
+experiment.microstructure.create(
     structure_id='cosio', size_model='isotropic', broad_lorentz_size=0.017548
 )
 experiment.background.create(position=6, intensity=603.5)
@@ -202,7 +202,7 @@ for parameter in (
     experiment.peak.broad_gauss_u,
     experiment.peak.broad_gauss_v,
     experiment.peak.broad_gauss_w,
-    experiment.sample_broadening['cosio'].broad_lorentz_size,
+    experiment.microstructure['cosio'].broad_lorentz_size,
 ):
     parameter.free = True
 

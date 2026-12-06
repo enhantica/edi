@@ -35,23 +35,23 @@
           "title": "Open Peak profile · Sample",
           "text": "Open the **Peak profile · Sample** group in the sidebar: the size and strain of the phase.",
           "page": "experiment",
-          "target": "group.sample_broadening",
-          "check": "open:group.sample_broadening",
+          "target": "group.microstructure",
+          "check": "open:group.microstructure",
           "tab": "basic"
         },
         {
           "title": "Read the two models",
           "text": "**Size model** is **Isotropic**, with **Size L**, the Lorentzian size FullProf calls Y, at about 0.034°. **Strain model** is **Stephens**: one coefficient per term the orthorhombic class keeps, of which FullProf fits S040.",
           "page": "experiment",
-          "target": "sample_broadening.strain_model",
+          "target": "microstructure.strain_model",
           "tab": "basic"
         },
         {
           "title": "Choose Isotropic strain",
           "text": "Choose **Isotropic** in **Strain model**: one strain for every direction. The Stephens coefficients go, and **Strain G** and **Strain L** appear.",
           "page": "experiment",
-          "target": "sample_broadening.strain_model",
-          "check": "pick:sample_broadening.strain_model=Isotropic",
+          "target": "microstructure.strain_model",
+          "check": "pick:microstructure.strain_model=Isotropic",
           "tab": "basic"
         },
         {
@@ -65,8 +65,8 @@
           "title": "Free Strain L",
           "text": "Tick **Free** for **LaMnO3 Strain L** in the **Parameters** table.",
           "page": "analysis",
-          "target": "parameters.free@experiment.sample_broadening.LaMnO3.broad_lorentz_strain",
-          "check": "tick:experiment.sample_broadening.LaMnO3.broad_lorentz_strain",
+          "target": "parameters.free@experiment.microstructure.LaMnO3.broad_lorentz_strain",
+          "check": "tick:experiment.microstructure.LaMnO3.broad_lorentz_strain",
           "tab": "basic"
         },
         {
@@ -94,8 +94,8 @@
           "title": "Fix Strain L",
           "text": "Clear **Free** for **LaMnO3 Strain L**.",
           "page": "analysis",
-          "target": "parameters.free@experiment.sample_broadening.LaMnO3.broad_lorentz_strain",
-          "check": "untick:experiment.sample_broadening.LaMnO3.broad_lorentz_strain",
+          "target": "parameters.free@experiment.microstructure.LaMnO3.broad_lorentz_strain",
+          "check": "untick:experiment.microstructure.LaMnO3.broad_lorentz_strain",
           "tab": "basic"
         },
         {
@@ -109,16 +109,16 @@
           "title": "Set Strain L to 0",
           "text": "Enter `0` in **Strain L** in **Peak profile · Sample**. Another strain model can be chosen only once both isotropic terms are 0 and fixed, so no width is dropped unseen.",
           "page": "experiment",
-          "target": "sample_broadening.broad_lorentz_strain",
-          "check": "field:sample_broadening.broad_lorentz_strain=0",
+          "target": "microstructure.broad_lorentz_strain",
+          "check": "field:microstructure.broad_lorentz_strain=0",
           "tab": "basic"
         },
         {
           "title": "Choose Stephens strain",
           "text": "Choose **Stephens** in **Strain model**. Its six coefficients appear at 0: S400, S040, S004, S220, S202 and S022.",
           "page": "experiment",
-          "target": "sample_broadening.strain_model",
-          "check": "pick:sample_broadening.strain_model=Stephens",
+          "target": "microstructure.strain_model",
+          "check": "pick:microstructure.strain_model=Stephens",
           "tab": "basic"
         },
         {
@@ -132,8 +132,8 @@
           "title": "Free S040",
           "text": "Tick **Free** for **LaMnO3 S040**, the coefficient FullProf fits.",
           "page": "analysis",
-          "target": "parameters.free@experiment.sample_broadening.LaMnO3.strain_coefficient.S040",
-          "check": "tick:experiment.sample_broadening.LaMnO3.strain_coefficient.S040",
+          "target": "parameters.free@experiment.microstructure_strain_coefficient.LaMnO3.S040",
+          "check": "tick:experiment.microstructure_strain_coefficient.LaMnO3.S040",
           "tab": "basic"
         },
         {
@@ -161,8 +161,8 @@
           "title": "Fix Size L",
           "text": "Clear **Free** for **LaMnO3 Size L**.",
           "page": "analysis",
-          "target": "parameters.free@experiment.sample_broadening.LaMnO3.broad_lorentz_size",
-          "check": "untick:experiment.sample_broadening.LaMnO3.broad_lorentz_size",
+          "target": "parameters.free@experiment.microstructure.LaMnO3.broad_lorentz_size",
+          "check": "untick:experiment.microstructure.LaMnO3.broad_lorentz_size",
           "tab": "basic"
         },
         {
@@ -176,16 +176,16 @@
           "title": "Set Size L to 0",
           "text": "Enter `0` in **Size L** in **Peak profile · Sample**.",
           "page": "experiment",
-          "target": "sample_broadening.broad_lorentz_size",
-          "check": "field:sample_broadening.broad_lorentz_size=0",
+          "target": "microstructure.broad_lorentz_size",
+          "check": "field:microstructure.broad_lorentz_size=0",
           "tab": "basic"
         },
         {
           "title": "Choose a crystallite shape",
           "text": "Choose **Crystallite shape** in **Size model**. **Shape** appears beside it, set to **Ellipsoid**, with its three lengths along a, b and c: 50, 80 and 120 nm, so each length has its own effect.",
           "page": "experiment",
-          "target": "sample_broadening.size_model",
-          "check": "pick:sample_broadening.size_model=Crystallite shape",
+          "target": "microstructure.size_model",
+          "check": "pick:microstructure.size_model=Crystallite shape",
           "tab": "basic"
         },
         {
@@ -199,24 +199,24 @@
           "title": "Free L₁",
           "text": "Tick **Free** for **LaMnO3 L₁**, the length along a.",
           "page": "analysis",
-          "target": "parameters.free@experiment.sample_broadening.LaMnO3.length_1",
-          "check": "tick:experiment.sample_broadening.LaMnO3.length_1",
+          "target": "parameters.free@experiment.microstructure_shape.LaMnO3.length_1",
+          "check": "tick:experiment.microstructure_shape.LaMnO3.length_1",
           "tab": "basic"
         },
         {
           "title": "Free L₂",
           "text": "Tick **Free** for **LaMnO3 L₂**, the length along b.",
           "page": "analysis",
-          "target": "parameters.free@experiment.sample_broadening.LaMnO3.length_2",
-          "check": "tick:experiment.sample_broadening.LaMnO3.length_2",
+          "target": "parameters.free@experiment.microstructure_shape.LaMnO3.length_2",
+          "check": "tick:experiment.microstructure_shape.LaMnO3.length_2",
           "tab": "basic"
         },
         {
           "title": "Free L₃",
           "text": "Tick **Free** for **LaMnO3 L₃**, the length along c.",
           "page": "analysis",
-          "target": "parameters.free@experiment.sample_broadening.LaMnO3.length_3",
-          "check": "tick:experiment.sample_broadening.LaMnO3.length_3",
+          "target": "parameters.free@experiment.microstructure_shape.LaMnO3.length_3",
+          "check": "tick:experiment.microstructure_shape.LaMnO3.length_3",
           "tab": "basic"
         },
         {

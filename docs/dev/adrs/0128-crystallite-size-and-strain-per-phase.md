@@ -15,13 +15,16 @@ terms, and its FullProf and GSAS-II imports folded anisotropic models away or re
 
 ## Decision
 
-1. **Model.** An experiment holds a `sample_broadening` row per linked structure, keyed by
-   `structure_id` like the texture row, and the `size_coefficients` and `strain_coefficients`
-   loops keyed by structure and basis label. Field names, units and tokens are crysta's
+1. **Model.** An experiment holds a `microstructure` row per linked structure, keyed by
+   `structure_id` like the texture row, a `microstructure_shape` row for each structure whose size
+   model is a crystallite shape, and the `microstructure_size_coefficients` and
+   `microstructure_strain_coefficients` loops keyed by structure and basis label. Field names, units and tokens are crysta's
    dictionary rows, so the file items are the same in both programs.
-2. **File.** The `.edi` file writes `_sample_broadening`, `_size_coefficient` and
-   `_strain_coefficient` after the texture loop. A row whose models are both `none` is not
-   written. The computed `_refln` size and strain columns and the shape's crystallite values
+2. **File.** The `.edi` file writes `_microstructure`, `_microstructure_shape`,
+   `_microstructure_size_coefficient` and `_microstructure_strain_coefficient` after the texture
+   loop (crysta ADR-0144; the names are the owner's of 2026-12-06). Only what the chosen models use
+   is written: a column no row uses is left out, a cell one row does not use is `.`, and a phase
+   with neither a size nor a strain model has no row. The computed `_refln` size and strain columns and the shape's crystallite values
    are written by crysta and are never read back.
 3. **Calculation.** The adapter passes the rows to crysta beside the linked structures. A row or
    coefficient naming a structure the experiment does not link is refused, as for texture.
@@ -41,7 +44,7 @@ terms, and its FullProf and GSAS-II imports folded anisotropic models away or re
    group, so the fitted value is still one number. Such a group spans the phases of one
    experiment and its ties are built in every fit kind, not only in a joint fit. The old
    parameter names read as the group's name.
-6. **App.** The Experiment page has a "Peak profile · Sample" group of its own, right after "Peak profile ·
+6. **App.** The Experiment page has a "Peak profile · Microstructure" group of its own, right after "Peak profile ·
    Instrument", shown for every powder experiment that links a phase. Its grid has six columns (ADR-0017
    §5): a phase selector when several are linked, then the Size model, Strain model and Shape selectors as thirds of one
    row (the shape's third empty unless the size model is a shape, so the others never resize), then the phase's
@@ -56,7 +59,7 @@ terms, and its FullProf and GSAS-II imports folded anisotropic models away or re
 7. **TCH X and Y.** A constant-wavelength TCH profile's Lorentzian width X tan θ + Y / cos θ adds to each phase's
    Lorentzian strain and size terms, which have the same angle dependence. X, Y and Z stay instrument terms in Peak
    profile · Instrument, filled from an instrument file and fittable on a standard. An older project's X and Y were
-   fitted to the sample, so reading an older file (one with no `_sample_broadening` loop) or a Python spec adds a
+   fitted to the sample, so reading an older file (one with no `_microstructure` loop) or a Python spec adds a
    non-zero or free X to every linked phase's Lorentzian strain and Y to its Lorentzian size, with the free flag,
    and leaves X and Y at 0 and fixed. The old parameter names read as the first phase's copy, and with several phases
    the copies are one shared group, as in item 5, so the pattern and the fit do not change. A kind stays on the
@@ -71,5 +74,6 @@ terms, and its FullProf and GSAS-II imports folded anisotropic models away or re
 - A project without anisotropic broadening keeps its numbers. A file from before this change
   reads, fits and saves with one value per experiment for each isotropic term, now written
   per phase.
-- Python reaches the rows as `experiment.sample_broadening['<phase>']` and the reflection table
+- Python reaches the rows as `experiment.microstructure['<phase>']` and
+  `experiment.microstructure_shape['<phase>']`, and the reflection table
   through `experiment.apparent_sizes()`.

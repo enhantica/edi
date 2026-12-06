@@ -28,9 +28,9 @@ _linked_structure.scale
 nio 0.07()
 
 loop_
-_sample_broadening.structure_id
-_sample_broadening.size_model
-_sample_broadening.broad_lorentz_size
+_microstructure.structure_id
+_microstructure.size_model
+_microstructure.broad_lorentz_size
 nio isotropic 0.02
 
 _background.type line-segment

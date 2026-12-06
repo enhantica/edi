@@ -65,7 +65,7 @@ steps:
 
     experiment = project.experiments[''pattern'']
 
-    broadening = experiment.sample_broadening[''LaMnO3'']'
+    broadening = experiment.microstructure[''LaMnO3'']'
   cli: '# Run the commands in bash, in a new empty folder, with the python that has edi installed (lesson 1.1).
 
     python -m edi download-data pd-neut-cwl_lamn-3t2 -d downloads
@@ -103,14 +103,14 @@ steps:
     print(''strain model:'', broadening.strain_model)
 
     print(broadening.broad_lorentz_size)'
-  cli: "# A small awk program that reads or sets columns of the LaMnO3 row of the _sample_broadening loop\ncat > sample.awk\
+  cli: "# A small awk program that reads or sets columns of the LaMnO3 row of the _microstructure loop\ncat > sample.awk\
     \ <<'EOF'\n# awk -f sample.awk -v get='size_model strain_model' FILE       prints those columns\n# awk -f sample.awk -v\
     \ set='strain_model=isotropic' FILE > NEW  the file with those columns set\nBEGIN {\n  n = split(get, names, \" \")\n\
-    \  m = split(set, pairs, \" \")\n  for (i = 1; i <= m; i++) { split(pairs[i], kv, \"=\"); want[\"_sample_broadening.\"\
+    \  m = split(set, pairs, \" \")\n  for (i = 1; i <= m; i++) { split(pairs[i], kv, \"=\"); want[\"_microstructure.\"\
     \ kv[1]] = kv[2] }\n}\n/^loop_/ { loop = 1; cols = 0; if (m) print; next }\nloop && /^_/ { col[++cols] = $1; if (m) print;\
-    \ next }\nloop && !NF { loop = 0 }\nloop && col[1] == \"_sample_broadening.structure_id\" && $1 == \"LaMnO3\" {\n  for\
+    \ next }\nloop && !NF { loop = 0 }\nloop && col[1] == \"_microstructure.structure_id\" && $1 == \"LaMnO3\" {\n  for\
     \ (i = 1; i <= cols; i++) {\n    if (col[i] in want) $i = want[col[i]]\n    for (j = 1; j <= n; j++) if (col[i] == \"\
-    _sample_broadening.\" names[j]) print names[j], $i\n  }\n}\nm { print }\nEOF\nawk -f sample.awk -v get='size_model strain_model\
+    _microstructure.\" names[j]) print names[j], $i\n  }\n}\nm { print }\nEOF\nawk -f sample.awk -v get='size_model strain_model\
     \ broad_lorentz_size' lamn/experiments/pattern.edi\n# The Stephens coefficients; () marks the free one\ngrep '^LaMnO3\
     \ S' lamn/experiments/pattern.edi"
   callouts:
@@ -122,14 +122,14 @@ steps:
   - title: Open Peak profile · Sample
     text: 'Open the **Peak profile · Sample** group in the sidebar: the size and strain of the phase.'
     page: experiment
-    target: group.sample_broadening
-    check: open:group.sample_broadening
+    target: group.microstructure
+    check: open:group.microstructure
     tab: basic
   - title: Read the two models
     text: '**Size model** is **Isotropic**, with **Size L**, the Lorentzian size FullProf calls Y, at about 0.034°. **Strain model** is
       **Stephens**: one coefficient per term the orthorhombic class keeps, of which FullProf fits S040.'
     page: experiment
-    target: sample_broadening.strain_model
+    target: microstructure.strain_model
     tab: basic
   explain: Each phase linked to an experiment has its own size and strain. Here the size model is Isotropic, its Lorentzian
     size 0.033741° (FullProf's Y), and the strain model is Stephens with S040 free at 1656.
@@ -149,7 +149,7 @@ steps:
 
     mv pattern.edi lamn/experiments/pattern.edi
 
-    awk ''BEGIN {RS = ""; ORS = "\n\n"} !/^loop_\n_strain_coefficient\./'' lamn/experiments/pattern.edi > pattern.edi
+    awk ''BEGIN {RS = ""; ORS = "\n\n"} !/^loop_\n_microstructure_strain_coefficient\./'' lamn/experiments/pattern.edi > pattern.edi
 
     mv pattern.edi lamn/experiments/pattern.edi
 
@@ -159,8 +159,8 @@ steps:
     text: 'Choose **Isotropic** in **Strain model**: one strain for every direction. The Stephens coefficients go, and **Strain
       G** and **Strain L** appear.'
     page: experiment
-    target: sample_broadening.strain_model
-    check: pick:sample_broadening.strain_model=Isotropic
+    target: microstructure.strain_model
+    check: pick:microstructure.strain_model=Isotropic
     tab: basic
   - title: Open the Analysis page
     text: Open the **Analysis** page.
@@ -170,8 +170,8 @@ steps:
   - title: Free Strain L
     text: Tick **Free** for **LaMnO3 Strain L** in the **Parameters** table.
     page: analysis
-    target: parameters.free@experiment.sample_broadening.LaMnO3.broad_lorentz_strain
-    check: tick:experiment.sample_broadening.LaMnO3.broad_lorentz_strain
+    target: parameters.free@experiment.microstructure.LaMnO3.broad_lorentz_strain
+    check: tick:experiment.microstructure.LaMnO3.broad_lorentz_strain
     tab: basic
   explain: The Isotropic strain model has a Gaussian and a Lorentzian term; the Lorentzian one is now free, beside the Lorentzian
     size.
@@ -227,7 +227,7 @@ steps:
   - cli
   page: analysis
   python: "# An isotropic term must be 0 and fixed before another model of its kind is chosen\nbroadening.broad_lorentz_strain\
-    \ = 0\nbroadening.broad_lorentz_strain.free = False\nbroadening.strain_model = 'stephens'\nfor coefficient in experiment.strain_coefficients:\n\
+    \ = 0\nbroadening.broad_lorentz_strain.free = False\nbroadening.strain_model = 'stephens'\nfor coefficient in experiment.microstructure_strain_coefficients:\n\
     \    coefficient.value.free = coefficient.label == 'S040'\n    print(coefficient.label, coefficient.value)"
   cli: '# Stephens strain, the isotropic term back at 0 and fixed, and its six coefficients with S040 free
 
@@ -239,11 +239,11 @@ steps:
 
     loop_
 
-    _strain_coefficient.structure_id
+    _microstructure_strain_coefficient.structure_id
 
-    _strain_coefficient.label
+    _microstructure_strain_coefficient.label
 
-    _strain_coefficient.value
+    _microstructure_strain_coefficient.value
 
     LaMnO3 S400 0
 
@@ -264,8 +264,8 @@ steps:
   - title: Fix Strain L
     text: Clear **Free** for **LaMnO3 Strain L**.
     page: analysis
-    target: parameters.free@experiment.sample_broadening.LaMnO3.broad_lorentz_strain
-    check: untick:experiment.sample_broadening.LaMnO3.broad_lorentz_strain
+    target: parameters.free@experiment.microstructure.LaMnO3.broad_lorentz_strain
+    check: untick:experiment.microstructure.LaMnO3.broad_lorentz_strain
     tab: basic
   - title: Open the Experiment page
     text: Open the **Experiment** page.
@@ -276,15 +276,15 @@ steps:
     text: Enter `0` in **Strain L** in **Peak profile · Sample**. Another strain model can be chosen only once both isotropic
       terms are 0 and fixed, so no width is dropped unseen.
     page: experiment
-    target: sample_broadening.broad_lorentz_strain
-    check: field:sample_broadening.broad_lorentz_strain=0
+    target: microstructure.broad_lorentz_strain
+    check: field:microstructure.broad_lorentz_strain=0
     tab: basic
   - title: Choose Stephens strain
     text: 'Choose **Stephens** in **Strain model**. Its six coefficients appear at 0: S400, S040, S004, S220, S202
       and S022.'
     page: experiment
-    target: sample_broadening.strain_model
-    check: pick:sample_broadening.strain_model=Stephens
+    target: microstructure.strain_model
+    check: pick:microstructure.strain_model=Stephens
     tab: basic
   - title: Open the Analysis page
     text: Open the **Analysis** page.
@@ -294,8 +294,8 @@ steps:
   - title: Free S040
     text: Tick **Free** for **LaMnO3 S040**, the coefficient FullProf fits.
     page: analysis
-    target: parameters.free@experiment.sample_broadening.LaMnO3.strain_coefficient.S040
-    check: tick:experiment.sample_broadening.LaMnO3.strain_coefficient.S040
+    target: parameters.free@experiment.microstructure_strain_coefficient.LaMnO3.S040
+    check: tick:experiment.microstructure_strain_coefficient.LaMnO3.S040
     tab: basic
   explain: Stephens' model gives each direction its own strain through one coefficient per term the Laue class keeps; orthorhombic
     mmm keeps six. They start at 0, and S040 is free.
@@ -307,7 +307,7 @@ steps:
   - cli
   page: analysis
   python: "result = project.analysis.fit()\nproject.display.fit.results()\nprint(f'reduced χ² {result.reduced_chi_square:.2f},\
-    \ Rwp {result.rwp:.2%}')\nfor coefficient in experiment.strain_coefficients:\n    print(coefficient.label, coefficient.value)"
+    \ Rwp {result.rwp:.2%}')\nfor coefficient in experiment.microstructure_strain_coefficients:\n    print(coefficient.label, coefficient.value)"
   cli: 'python -m edi fit lamn
 
     # The saved reduced χ²
@@ -347,15 +347,17 @@ steps:
 
     broadening.size_model = ''shape''
 
-    broadening.shape = ''ellipsoid''
+    shape = experiment.microstructure_shape[''LaMnO3'']
+
+    shape.shape = ''ellipsoid''
 
     # A new shape starts from 50, 80 and 120 nm along a, b and c
 
-    broadening.length_1.free = True
+    shape.length_1.free = True
 
-    broadening.length_2.free = True
+    shape.length_2.free = True
 
-    broadening.length_3.free = True'
+    shape.length_3.free = True'
   cli: '# An ellipsoid of three free lengths in nm along a, b and c, the isotropic size back at 0 and fixed
 
     awk -f sample.awk -v set=''size_model=shape shape=ellipsoid broad_lorentz_size=0 length_1=50() length_2=80() length_3=120()''
@@ -368,8 +370,8 @@ steps:
   - title: Fix Size L
     text: Clear **Free** for **LaMnO3 Size L**.
     page: analysis
-    target: parameters.free@experiment.sample_broadening.LaMnO3.broad_lorentz_size
-    check: untick:experiment.sample_broadening.LaMnO3.broad_lorentz_size
+    target: parameters.free@experiment.microstructure.LaMnO3.broad_lorentz_size
+    check: untick:experiment.microstructure.LaMnO3.broad_lorentz_size
     tab: basic
   - title: Open the Experiment page
     text: Open the **Experiment** page.
@@ -379,15 +381,15 @@ steps:
   - title: Set Size L to 0
     text: Enter `0` in **Size L** in **Peak profile · Sample**.
     page: experiment
-    target: sample_broadening.broad_lorentz_size
-    check: field:sample_broadening.broad_lorentz_size=0
+    target: microstructure.broad_lorentz_size
+    check: field:microstructure.broad_lorentz_size=0
     tab: basic
   - title: Choose a crystallite shape
     text: 'Choose **Crystallite shape** in **Size model**. **Shape** appears beside it, set to **Ellipsoid**, with its three lengths
       along a, b and c: 50, 80 and 120 nm, so each length has its own effect.'
     page: experiment
-    target: sample_broadening.size_model
-    check: pick:sample_broadening.size_model=Crystallite shape
+    target: microstructure.size_model
+    check: pick:microstructure.size_model=Crystallite shape
     tab: basic
   - title: Open the Analysis page
     text: Open the **Analysis** page.
@@ -397,20 +399,20 @@ steps:
   - title: Free L₁
     text: Tick **Free** for **LaMnO3 L₁**, the length along a.
     page: analysis
-    target: parameters.free@experiment.sample_broadening.LaMnO3.length_1
-    check: tick:experiment.sample_broadening.LaMnO3.length_1
+    target: parameters.free@experiment.microstructure_shape.LaMnO3.length_1
+    check: tick:experiment.microstructure_shape.LaMnO3.length_1
     tab: basic
   - title: Free L₂
     text: Tick **Free** for **LaMnO3 L₂**, the length along b.
     page: analysis
-    target: parameters.free@experiment.sample_broadening.LaMnO3.length_2
-    check: tick:experiment.sample_broadening.LaMnO3.length_2
+    target: parameters.free@experiment.microstructure_shape.LaMnO3.length_2
+    check: tick:experiment.microstructure_shape.LaMnO3.length_2
     tab: basic
   - title: Free L₃
     text: Tick **Free** for **LaMnO3 L₃**, the length along c.
     page: analysis
-    target: parameters.free@experiment.sample_broadening.LaMnO3.length_3
-    check: tick:experiment.sample_broadening.LaMnO3.length_3
+    target: parameters.free@experiment.microstructure_shape.LaMnO3.length_3
+    check: tick:experiment.microstructure_shape.LaMnO3.length_3
     tab: basic
   explain: 'The size now comes from the shape of the crystallites: an ellipsoid whose three lengths are fitted. Each reflection
     sees the ellipsoid along its own direction.'
@@ -422,8 +424,8 @@ steps:
   - cli
   page: analysis
   python: "result = project.analysis.fit()\nproject.display.fit.results()\nprint(f'reduced χ² {result.reduced_chi_square:.2f},\
-    \ Rwp {result.rwp:.2%}')\nprint(broadening.length_1)\nprint(broadening.length_2)\nprint(broadening.length_3)\nfor coefficient\
-    \ in experiment.strain_coefficients:\n    print(coefficient.label, coefficient.value)"
+    \ Rwp {result.rwp:.2%}')\nprint(shape.length_1)\nprint(shape.length_2)\nprint(shape.length_3)\nfor coefficient\
+    \ in experiment.microstructure_strain_coefficients:\n    print(coefficient.label, coefficient.value)"
   cli: 'python -m edi fit lamn
 
     # The saved reduced χ²

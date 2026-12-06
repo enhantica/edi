@@ -27,7 +27,7 @@ import easydiffraction as edi
 project_path = edi.download_data('pd-neut-cwl_lamn-3t2', destination='data')
 project = edi.Project.load(project_path)
 experiment = project.experiments['pattern']
-broadening = experiment.sample_broadening['LaMnO3']
+broadening = experiment.microstructure['LaMnO3']
 
 # %% [markdown]
 # Each phase linked to an experiment has its own size and strain. Here the size model is
@@ -70,21 +70,21 @@ print(broadening.broad_lorentz_strain)
 broadening.broad_lorentz_strain = 0
 broadening.broad_lorentz_strain.free = False
 broadening.strain_model = 'stephens'
-for coefficient in experiment.strain_coefficients:
+for coefficient in experiment.microstructure_strain_coefficients:
     print(coefficient.label, coefficient.value.value)
 
 # %% [markdown]
 # Free S040, as FullProf does, and fit again.
 
 # %%
-for coefficient in experiment.strain_coefficients:
+for coefficient in experiment.microstructure_strain_coefficients:
     coefficient.value.free = coefficient.label == 'S040'
 
 # %%
 result = project.analysis.fit()
 project.display.fit.results()
 print(f'reduced χ² {result.reduced_chi_square:.2f}, Rwp {result.rwp:.2%}')
-for coefficient in experiment.strain_coefficients:
+for coefficient in experiment.microstructure_strain_coefficients:
     print(coefficient.label, coefficient.value)
 
 # %% [markdown]
@@ -101,8 +101,9 @@ for coefficient in experiment.strain_coefficients:
 broadening.broad_lorentz_size = 0
 broadening.broad_lorentz_size.free = False
 broadening.size_model = 'shape'
-broadening.shape = 'ellipsoid'
-for length in (broadening.length_1, broadening.length_2, broadening.length_3):
+shape = experiment.microstructure_shape['LaMnO3']
+shape.shape = 'ellipsoid'
+for length in (shape.length_1, shape.length_2, shape.length_3):
     length.free = True
 
 # %%
@@ -111,10 +112,10 @@ project.display.fit.results()
 print(f'reduced χ² {result.reduced_chi_square:.2f}, Rwp {result.rwp:.2%}')
 
 # %%
-print(broadening.length_1)
-print(broadening.length_2)
-print(broadening.length_3)
-for coefficient in experiment.strain_coefficients:
+print(shape.length_1)
+print(shape.length_2)
+print(shape.length_3)
+for coefficient in experiment.microstructure_strain_coefficients:
     print(coefficient.label, coefficient.value)
 
 # %% [markdown]

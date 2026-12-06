@@ -80,7 +80,7 @@ experiment.peak.broad_gauss_v = -0.59
 experiment.peak.broad_gauss_w = 0.6
 experiment.peak.cutoff_fwhm = 8
 experiment.linked_structures.create(structure_id='nio', scale=0.07)
-experiment.sample_broadening.create(
+experiment.microstructure.create(
     structure_id='nio', size_model='isotropic', broad_lorentz_size=0.02
 )
 experiment.background.create(position=10, intensity=300)

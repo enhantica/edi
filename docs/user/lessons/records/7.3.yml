@@ -690,7 +690,7 @@ steps:
     ):
         near(f'peak {name}', actual.value, expected.value, tolerance)
     # TCH X and Y open as the phase's Lorentzian strain and size
-    mine, theirs = e.sample_broadening['lbco'], f.sample_broadening['lbco']
+    mine, theirs = e.microstructure['lbco'], f.microstructure['lbco']
     near('Lorentzian strain', mine.broad_lorentz_strain.value, theirs.broad_lorentz_strain.value, 0)
     near('Lorentzian size', mine.broad_lorentz_size.value, theirs.broad_lorentz_size.value, 0.002)
     check('linked structures and whether they are enabled',
@@ -894,8 +894,8 @@ steps:
         loop && /^_/ {col[++n] = $1; next}
         loop && !NF {loop = 0; next}
         $1 == "_peak.broad_lorentz_" x {v = $2; sub(/\(.*/, "", v); sum += v}
-        loop && n && col[1] ~ /^_sample_broadening\./ {
-          for (i = 1; i <= n; i++) if (col[i] == "_sample_broadening.broad_lorentz_" t) {v = $i; sub(/\(.*/, "", v); sum += v}
+        loop && n && col[1] ~ /^_microstructure\./ {
+          for (i = 1; i <= n; i++) if (col[i] == "_microstructure.broad_lorentz_" t) {v = $i; sub(/\(.*/, "", v); sum += v}
         }
         END {print "value", sum + 0}' "$1/experiments/hrpt.edi"
     }

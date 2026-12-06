@@ -205,8 +205,8 @@
           "title": "Free Size L",
           "text": "Tick **Free** for **Size L**. It widens the long-tailed (Lorentzian) part of the peaks, the broadening that small crystallites give; keep it fixed when the pattern shows no such tails or the fit becomes unstable.",
           "page": "analysis",
-          "target": "parameters.free@experiment.sample_broadening.lbco.broad_lorentz_size",
-          "check": "tick:experiment.sample_broadening.lbco.broad_lorentz_size",
+          "target": "parameters.free@experiment.microstructure.lbco.broad_lorentz_size",
+          "check": "tick:experiment.microstructure.lbco.broad_lorentz_size",
           "tab": "basic"
         },
         {

@@ -55,35 +55,26 @@ _absorption.type cylinder
 _absorption.abscor1 0.11624()
 
 loop_
-_sample_broadening.structure_id
-_sample_broadening.size_model
-_sample_broadening.shape
-_sample_broadening.shape_axis
-_sample_broadening.ellipsoidal_form
-_sample_broadening.axial_form
-_sample_broadening.axis_h
-_sample_broadening.axis_k
-_sample_broadening.axis_l
-_sample_broadening.length_1
-_sample_broadening.length_2
-_sample_broadening.length_3
-_sample_broadening.angle_1
-_sample_broadening.angle_2
-_sample_broadening.angle_3
-_sample_broadening.size_tau
-_sample_broadening.size_mixing
-_sample_broadening.strain_model
-_sample_broadening.strain_mixing
-_sample_broadening.broad_gauss_size
-_sample_broadening.broad_gauss_strain
-_sample_broadening.broad_lorentz_size
-_sample_broadening.broad_lorentz_strain
-LaMnO3 none ellipsoid c isotropic platelet 0 0 1 100 100 100 0 0 0 1 1 stephens 0 0 0 0 0
+_microstructure.structure_id
+_microstructure.size_model
+_microstructure.ellipsoidal_form
+_microstructure.axial_form
+_microstructure.axis_h
+_microstructure.axis_k
+_microstructure.axis_l
+_microstructure.size_mixing
+_microstructure.strain_model
+_microstructure.strain_mixing
+_microstructure.broad_gauss_size
+_microstructure.broad_gauss_strain
+_microstructure.broad_lorentz_size
+_microstructure.broad_lorentz_strain
+LaMnO3 none isotropic platelet 0 0 1 1 stephens 0 0 0 0 0
 
 loop_
-_strain_coefficient.structure_id
-_strain_coefficient.label
-_strain_coefficient.value
+_microstructure_strain_coefficient.structure_id
+_microstructure_strain_coefficient.label
+_microstructure_strain_coefficient.value
 LaMnO3 S400 0
 LaMnO3 S040 2546.19()
 LaMnO3 S004 171.124()

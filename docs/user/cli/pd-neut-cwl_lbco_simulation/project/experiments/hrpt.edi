@@ -32,9 +32,9 @@ _linked_structure.scale
 lbco 10.0
 
 loop_
-_sample_broadening.structure_id
-_sample_broadening.size_model
-_sample_broadening.broad_lorentz_size
+_microstructure.structure_id
+_microstructure.size_model
+_microstructure.broad_lorentz_size
 lbco isotropic 0.1
 
 _background.type line-segment

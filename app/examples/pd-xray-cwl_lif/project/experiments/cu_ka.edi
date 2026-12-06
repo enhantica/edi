@@ -35,7 +35,7 @@ _linked_structure.scale
 lif 0.01
 
 loop_
-_sample_broadening.structure_id
-_sample_broadening.size_model
-_sample_broadening.broad_lorentz_size
+_microstructure.structure_id
+_microstructure.size_model
+_microstructure.broad_lorentz_size
 lif isotropic 0.049268

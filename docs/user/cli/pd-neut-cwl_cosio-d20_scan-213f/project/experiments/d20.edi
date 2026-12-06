@@ -41,9 +41,9 @@ _linked_structure.scale
 cosio 1.817226()
 
 loop_
-_sample_broadening.structure_id
-_sample_broadening.size_model
-_sample_broadening.broad_lorentz_size
+_microstructure.structure_id
+_microstructure.size_model
+_microstructure.broad_lorentz_size
 cosio isotropic 0.0114
 
 _background.type line-segment

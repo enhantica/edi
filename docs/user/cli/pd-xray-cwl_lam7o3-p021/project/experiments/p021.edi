@@ -38,9 +38,9 @@ _linked_structure.scale
 lam7o3 0.000005()
 
 loop_
-_sample_broadening.structure_id
-_sample_broadening.strain_model
-_sample_broadening.broad_lorentz_strain
+_microstructure.structure_id
+_microstructure.strain_model
+_microstructure.broad_lorentz_strain
 lam7o3 isotropic 0.1()
 
 _background.type line-segment

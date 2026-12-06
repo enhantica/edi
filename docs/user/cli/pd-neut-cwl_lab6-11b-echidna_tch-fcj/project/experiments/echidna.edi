@@ -44,9 +44,9 @@ _linked_structure.scale
 lab6 141.0817()
 
 loop_
-_sample_broadening.structure_id
-_sample_broadening.size_model
-_sample_broadening.broad_lorentz_size
+_microstructure.structure_id
+_microstructure.size_model
+_microstructure.broad_lorentz_size
 lab6 isotropic 0.052654()
 
 _background.type polynomial

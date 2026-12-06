@@ -184,8 +184,8 @@ def _mode(experiment) -> str:
 
 def _phase_term(experiment, name: str, what: str) -> float:
     """A size or strain term, each phase's own: one value for every linked structure."""
-    values = {_fixed(getattr(row, name), what) for row in experiment.sample_broadening}
-    if len(list(experiment.sample_broadening)) < len(list(experiment.linked_structures)):
+    values = {_fixed(getattr(row, name), what) for row in experiment.microstructure}
+    if len(list(experiment.microstructure)) < len(list(experiment.linked_structures)):
         values.add(0.0)
     require(len(values) <= 1, f'Expected one {what} for every phase')
     return values.pop() if values else 0.0
