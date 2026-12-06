@@ -128,7 +128,7 @@ Bank instprm_bank(const Source& file, const Items& items, std::size_t at) {
         bank.item("_instrument.calib_d_to_tof_quadratic", value("difA", 0.));
         bank.item("_instrument.calib_d_to_tof_reciprocal", 0.);
         // The zero is the instrument's in GSAS-II: taken on load, never locked (I7).
-        bank.item("_instrument.calib_d_to_tof_offset", value("Zero", 0.));
+        if (has("Zero")) bank.item("_instrument.calib_d_to_tof_offset", value("Zero"));
         // GSAS-II's α is α₁/d alone (GSASIIpwd); edi's α₀ is then 0.
         bank.item("_peak.rise_alpha_0", 0.);
         bank.item("_peak.rise_alpha_1", value("alpha"));
@@ -157,7 +157,8 @@ Bank instprm_bank(const Source& file, const Items& items, std::size_t at) {
     } else {
         bank.item("_instrument.setup_wavelength", value("Lam"));
     }
-    bank.item("_instrument.calib_twotheta_offset", value("Zero", 0.));
+    // A file without a Zero leaves the experiment's own (an offset, edi ADR-0129 item 7).
+    if (has("Zero")) bank.item("_instrument.calib_twotheta_offset", value("Zero"));
     if (xray) {
         bank.item("_instrument.setup_polarization_coefficient",
                   polarization_coefficient(value("Polariz.", 0.), value("Azimuth", 0.)));
@@ -400,7 +401,7 @@ InstrumentFile read_instprm(const std::string& path) {
     if (sections.empty()) file.fail("the file holds no items", 0);
     std::vector<Bank> banks;
     for (std::size_t k = 0; k < sections.size(); ++k) {
-        Bank bank = instprm_bank(file, sections[k].first, sections[k].second);
+        Bank bank = compose_bank(sections.size(), [&] { return instprm_bank(file, sections[k].first, sections[k].second); });
         bank.name = sections.size() > 1 ? names[k] : std::string();
         banks.push_back(std::move(bank));
     }
@@ -436,7 +437,7 @@ InstrumentFile read_gsas_prm(const std::string& path) {
     }
     std::vector<Bank> banks;
     for (int k = 1; k <= count; ++k) {
-        Bank bank = prm_bank(file, records, type, k);
+        Bank bank = compose_bank(count, [&] { return prm_bank(file, records, type, k); });
         bank.name = count > 1 ? std::to_string(k) : std::string();
         banks.push_back(std::move(bank));
     }

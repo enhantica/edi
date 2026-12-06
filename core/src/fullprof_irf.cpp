@@ -414,7 +414,9 @@ InstrumentFile read_irf(const std::string& path, int res) {
             }
             if (title) parts.erase(parts.begin());
         }
-        for (const auto& [from, to] : parts) banks.push_back(tof_bank(file, from, to, res));
+        for (const auto& [from, to] : parts) {
+            banks.push_back(compose_bank(parts.size(), [&, from = from, to = to] { return tof_bank(file, from, to, res); }));
+        }
     }
     for (std::size_t k = 0; k < banks.size(); ++k) {
         if (banks.size() > 1) banks[k].name = std::to_string(k + 1);
