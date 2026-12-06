@@ -13,12 +13,12 @@ opens the same folder, and every part can hand it on as one `.zip` file that the
 - Right after a project opens, its pages are prepared one after another; the status bar shows how many are ready, and a
   page's button in the top bar becomes available once its page is ready.
 - If the project has unsaved changes when you open another project, create one or quit, edi asks whether to save them.
-- **Save project as…** asks first for the format, **Folder** or **Zip archive**, and whether to **Save a copy**, then
-  where. A project saved as a zip archive keeps that `.zip` as its location, and later saves rewrite it. A copy is
-  written as the project stands now, and you keep working where you were.
-- The zip archive choice can also save the project as one NeXus (HDF5) file: pick **NeXus projects (\*.h5)** in the file
-  dialog. The `.h5` holds the project folder's files unchanged (in `/entry/edi_project`), opens like a `.zip`, and
-  later saves rewrite it. The edi command line and Python open it too.
+- **Save project as…** asks first for the format, **Folder**, **Zip archive** or **NeXus file (.h5)**, and whether
+  to **Save a copy**, then where. A project saved as a zip archive or a NeXus file keeps that file as its location, and
+  later saves rewrite it. A copy is written as the project stands now, and you keep working where you were.
+- A NeXus file (**As NeXus file…** in the Save menu) holds the project folder's files unchanged (in
+  `/entry/edi_project`), opens like a `.zip`, and other programs that read NeXus can plot its data. The edi command
+  line and Python open it too. The web app does not save NeXus files yet.
 
 ## In the web app
 
