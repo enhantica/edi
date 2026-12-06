@@ -709,7 +709,7 @@ preferences	Preferences
 preferences.ai.sources.add	Add skill source		plus-circle
 preferences.ai.sources.folder	Choose a skill folder or collection		
 preferences.ai.sources.webDialog	Add skills from web		
-preferences.dataCache.clear	Clear data cache		ed:eraser
+preferences.dataCache.clear	Clear data cache		eraser
 preferences.diagnostics	Show diagnostics		info-circle
 preferences.includeTestBuilds	Include test builds		
 preferences.online.sources.add	Add online source		plus-circle
