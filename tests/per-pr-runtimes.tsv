@@ -10,10 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-06T17:15:51Z
+# measured_utc = 2026-12-06T20:34:17Z
 #
-# Recorded from: E04-T77 seq19 instrument decode and bank selection replay
-# Collected tests: 276829; with a reported duration: 95145
+# Recorded from: E04-T77 seq20 raw GSAS-II profile replay
+# Collected tests: 276829; with a reported duration: 95144
 # Module-scoped fixture costs recorded: 245
 #
 # Breaches are decided PER TIER against the table
@@ -31,8 +31,8 @@
 # measurement nobody took and which passes every tier threshold.
 # inventory_python = 276829
 # inventory_cpp = 22
-# inventory_measured = 197383
-# inventory_unmeasured = 79468
+# inventory_measured = 197382
+# inventory_unmeasured = 79469
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
 # inventory_pr_python = 94921
 
@@ -189146,7 +189146,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_resolution.py
 0.010	tests/integration/py/test_instrument_resolution.py::test_instrument_plus_sample_matches_gsas_forward_profile[direct-cw-instprm]
 0.020	tests/integration/py/test_instrument_resolution.py::test_instrument_plus_sample_matches_gsas_forward_profile[direct-tof-prm]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_resolution.py::test_instrument_plus_sample_matches_gsas_forward_profile[tof-bank-1]
-0.030	tests/integration/py/test_instrument_resolution.py::test_instrument_plus_sample_matches_gsas_forward_profile[tof-bank-2]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_resolution.py::test_instrument_plus_sample_matches_gsas_forward_profile[tof-bank-2]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_resolution.py::test_irf_export_preserves_fullprof_cw_calibration_through_the_reader
 UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_resolution.py::test_native_instrument_round_trip_keeps_independent_cw_laws
 UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_resolution.py::test_native_instrument_round_trip_keeps_the_tof_crossover_law

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import math
 import os
 import shutil
@@ -177,18 +178,49 @@ def test_native_reopen_keeps_the_loaded_instrument_locked_until_unlock(tmp_path)
 def _profile_arrays(oracle):
     filename = oracle['input']
     archive = FIXTURES / f'{Path(filename).stem}-bank{oracle["bank"]}'
-    if 'kernel_control_sha256' in oracle:
-        y_path, y_key = archive / 'kernel-control.npy', 'kernel_control_sha256'
-    else:
-        y_path, y_key = archive / 'ycalc.npy', 'ycalc_sha256'
-    x_path = archive / 'x.npy'
-    for path, key in [(x_path, 'x_sha256'), (y_path, y_key)]:
+    x_path, y_path = archive / 'x.npy', archive / 'ycalc.npy'
+    for path, key in [(x_path, 'x_sha256'), (y_path, 'ycalc_sha256')]:
         assert hashlib.sha256(path.read_bytes()).hexdigest() == oracle[key], (
             f'The reference array {path.name} must be the output recorded by the GSAS-II pin.'
         )
     axis = np.load(x_path, allow_pickle=False)
     reference = np.load(y_path, allow_pickle=False)
-    return axis, reference
+    return axis, reference, archive
+
+
+def _scaled_profile_error(profile, reference):
+    # The two engines use different overall scale conventions for a simulated histogram.
+    scale = np.dot(profile, reference) / np.dot(profile, profile)
+    mismatch = np.linalg.norm(scale * profile - reference) / np.linalg.norm(reference)
+    return scale, mismatch
+
+
+def _report_gsas_profile_errors(oracle, axis, profile, reference, archive):
+    scale, mismatch = _scaled_profile_error(profile, reference)
+    grid = (
+        f'{axis[0]:g} to {axis[-1]:g} μs at 2θ {oracle["instrument"]["2-theta"]:g}°'
+        if oracle['instrument']['Type'] == 'PNT'
+        else f'2θ {axis[0]:g} to {axis[-1]:g}°'
+    )
+    case = f'{oracle["input"]} bank {oracle["bank"]} ({grid})'
+    log = logging.getLogger(__name__)
+    log.info('%s: original GSAS-II ycalc relative L2 %.6f%%', case, 100 * mismatch)
+
+    # The separately generated control helps attribute residuals without changing the oracle.
+    if 'kernel_control_sha256' in oracle:
+        path = archive / 'kernel-control.npy'
+        if (
+            not path.is_file()
+            or hashlib.sha256(path.read_bytes()).hexdigest() != oracle['kernel_control_sha256']
+        ):
+            log.warning('%s: GSAS-II kernel control is missing or has an unexpected digest', case)
+        else:
+            control = np.load(path, allow_pickle=False)
+            _, control_error = _scaled_profile_error(profile, control)
+            log.info(
+                '%s: independent kernel control relative L2 %.6f%%', case, 100 * control_error
+            )
+    return scale, mismatch
 
 
 @pytest.mark.parametrize(
@@ -197,7 +229,7 @@ def _profile_arrays(oracle):
     ids=['cw', 'tof-bank-1', 'tof-bank-2', 'direct-cw-instprm', 'direct-tof-prm'],
 )
 def test_instrument_plus_sample_matches_gsas_forward_profile(oracle):
-    axis, reference = _profile_arrays(oracle)
+    axis, reference, archive = _profile_arrays(oracle)
     tof = oracle['instrument']['Type'] == 'PNT'
 
     project = edi.Project(name='ceria')
@@ -240,12 +272,11 @@ def test_instrument_plus_sample_matches_gsas_forward_profile(oracle):
     assert np.isfinite(profile).all() and np.count_nonzero(profile) > 40, (
         'The generated profile must contain finite intensities from resolved ceria peaks.'
     )
-    # The two engines use different overall scale conventions for a simulated histogram.
-    scale = np.dot(profile, reference) / np.dot(profile, profile)
-    mismatch = np.linalg.norm(scale * profile - reference) / np.linalg.norm(reference)
+    scale, mismatch = _report_gsas_profile_errors(oracle, axis, profile, reference, archive)
     assert scale > 0 and mismatch < 0.01, (
-        'Instrument plus sample must reproduce the GSAS-II reference within 1% relative L2 '
-        f'after one global scale factor; observed {mismatch:.4%}.'
+        'Instrument plus sample must reproduce the original GSAS-II ycalc within 1% relative L2 '
+        f'after one global scale factor. {oracle["input"]} bank {oracle["bank"]} '
+        f'differs by {mismatch:.4%}.'
     )
 
 

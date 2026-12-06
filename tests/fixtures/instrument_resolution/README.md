@@ -54,7 +54,10 @@ It replaces the CW FCJ quadrature with the FCJ integral in axial-displacement
 coordinates. For TOF it evaluates the two sides of the exponential convolution
 with opposite signs in the Lorentzian integrals. The original `ycalc.npy`
 files are retained. The kernel control hashes in `gsas-reference.json` cover
-the separate `kernel-control.npy` files.
+the separate `kernel-control.npy` files. The parity gate compares every case
+with the original `ycalc.npy` at 1% relative L2 after one global scale.
+Run the gate with `--log-cli-level=INFO` to see the separate kernel-control
+residuals for attribution.
 
 The bank 2 kernel control prepends 25 logarithmic grid points during
 the calculation. GSAS-II then includes the reflection centred at
