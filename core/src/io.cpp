@@ -310,11 +310,14 @@ Token list_token(const std::string& text, std::size_t& index, bool cif2, const s
     while (index < size) {
         const char character = text[index];
         if (character == '\'' || character == '"') {
-            const std::size_t close = text.find(character, index + 1);
+            // A triple-quoted string inside a list or table is skipped to its own triple close.
+            const std::string triple(3, character);
+            const bool tripled = text.compare(index, 3, triple) == 0;
+            const std::size_t close = text.find(tripled ? triple : std::string(1, character), index + (tripled ? 3 : 1));
             if (close == std::string::npos) {
                 break;
             }
-            index = close + 1;
+            index = close + (tripled ? 3 : 1);
             continue;
         }
         if (character == '#' && (text[index - 1] == '[' || is_space(text[index - 1]))) {
@@ -323,13 +326,14 @@ Token list_token(const std::string& text, std::size_t& index, bool cif2, const s
             }
             continue;
         }
-        if (character == '[') {
+        // A CIF2 table, `{"key":value ...}`, nests with lists and closes the same way.
+        if (character == '[' || character == '{') {
             ++depth;
-        } else if (character == ']' && --depth == 0) {
+        } else if ((character == ']' || character == '}') && --depth == 0) {
             ++index;
             if (index < size && !is_space(text[index])) {
                 fail_syntax(where, "list-runs-into-value",
-                            "a list value runs into '" + text.substr(index, 20) + "' after its closing ]");
+                            "a list value runs into '" + text.substr(index, 20) + "' after its closing bracket");
             }
             return {text.substr(begin, index - begin), false, begin, index};
         }
@@ -385,6 +389,18 @@ std::vector<Token> tokenize(const std::string& text, const std::string& where) {
             }
             continue;
         }
+        // A CIF2 triple-quoted string runs to the same three quotes, line ends and lone quotes included.
+        if (cif2 && (character == '\'' || character == '"') && text.compare(index, 3, std::string(3, character)) == 0) {
+            const std::string triple(3, character);
+            const std::size_t opened = index;
+            const std::size_t close = text.find(triple, index + 3);
+            if (close == std::string::npos) {
+                fail_syntax(where, "unterminated-string", cif_line_prefix(text, opened) + "unterminated quoted string");
+            }
+            index = close + 3;
+            tokens.push_back({text.substr(opened + 3, close - opened - 3), true, opened, index});
+            continue;
+        }
         if (character == '\'' || character == '"') {  // quoted string
             const char quote = character;
             const std::size_t opened = index;
@@ -406,7 +422,7 @@ std::vector<Token> tokenize(const std::string& text, const std::string& where) {
             tokens.push_back({token, true, opened, index});
             continue;
         }
-        if (character == '[') {
+        if (character == '[' || (cif2 && character == '{')) {
             tokens.push_back(list_token(text, index, cif2, where));
             continue;
         }
@@ -430,12 +446,24 @@ bool starts_with(const std::string& text, const std::string& prefix) {
     return text.size() >= prefix.size() && text.compare(0, prefix.size(), prefix) == 0;
 }
 
+// CIF's reserved words are case-insensitive: `DATA_x` and `LOOP_` are `data_x` and `loop_`.
+bool starts_with_word(const std::string& text, std::string_view word) {
+    if (text.size() < word.size()) return false;
+    for (std::size_t i = 0; i < word.size(); ++i) {
+        if (std::tolower(static_cast<unsigned char>(text[i])) != word[i]) return false;
+    }
+    return true;
+}
+
+bool is_loop_word(const Token& token) { return !token.quoted && token.text.size() == 5 && starts_with_word(token.text, "loop_"); }
+bool is_data_word(const Token& token) { return !token.quoted && starts_with_word(token.text, "data_"); }
+
 bool is_control(const Token& token) {
     if (token.quoted) {
         return false;  // A delimited token is always a value
     }
     const std::string& text = token.text;
-    return text == "loop_" || (!text.empty() && text[0] == '_') || starts_with(text, "data_");
+    return is_loop_word(token) || (!text.empty() && text[0] == '_') || is_data_word(token);
 }
 
 // An unquoted `?` (unknown) or `.` (inapplicable): no value, unlike the quoted literal character. The kind comes
@@ -492,7 +520,7 @@ Block parse_block(const std::string& text, const std::string& where, bool requir
     const std::size_t size = tokens.size();
     while (index < size) {
         const Token& token = tokens[index];
-        if (!token.quoted && starts_with(token.text, "data_")) {
+        if (is_data_word(token)) {
             // A structure/experiment file is exactly one data_ block; the analysis body has none. A
             // second (or, for the headerless analysis, any) data_ header is unexpected — fail closed
             // rather than silently dropping the trailing block.
@@ -503,7 +531,7 @@ Block parse_block(const std::string& text, const std::string& where, bool requir
             block.name = token.text.substr(5);
             have_data = true;
             ++index;
-        } else if (!token.quoted && token.text == "loop_") {
+        } else if (is_loop_word(token)) {
             ++index;
             std::vector<std::string> tags;
             std::vector<std::vector<std::string>> rows;
