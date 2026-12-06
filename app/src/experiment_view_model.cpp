@@ -603,7 +603,9 @@ void ExperimentViewModel::setRange(double start, double end, double step) {
 }
 
 void ExperimentViewModel::setPeakType(const QString& token) {
-    if (token.toStdString() == edi::effective_peak_type_view(experiment_)) {
+    // Choosing the current profile again changes nothing, except that a TCH profile read without Z gains it.
+    if (token.toStdString() == edi::effective_peak_type_view(experiment_) &&
+        !edi::tch_z_missing(experiment_.peak, token.toStdString())) {
         return;
     }
     const QPointer<ExperimentViewModel> self(this);

@@ -144,10 +144,12 @@ void select_peak_profile(ExperimentBase& experiment, const std::string& token) {
 void engage_tch_z(PeakBase& peak, const std::string& token) {
     // ADR-0129: a TCH profile chosen by the user takes Z at 0, so a calibration can free it. A file read or imported
     // without Z keeps it absent and saves as it was.
-    if (peak_type_beam_mode(token) == BeamModeEnum::CONSTANT_WAVELENGTH && cwl_profile_slots(token).lorentz_xy &&
-        !peak.broad_lorentz_z) {
-        peak.broad_lorentz_z = defaulted(spec::peak_broad_lorentz_z, 0.0);
-    }
+    if (tch_z_missing(peak, token)) peak.broad_lorentz_z = defaulted(spec::peak_broad_lorentz_z, 0.0);
+}
+
+bool tch_z_missing(const PeakBase& peak, const std::string& token) {
+    return peak_type_beam_mode(token) == BeamModeEnum::CONSTANT_WAVELENGTH && cwl_profile_slots(token).lorentz_xy &&
+           !peak.broad_lorentz_z;
 }
 
 void conform_peak_slots(PeakBase& peak, const std::string& token) {

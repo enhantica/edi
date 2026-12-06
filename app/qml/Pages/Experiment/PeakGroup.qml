@@ -33,6 +33,7 @@ Column {
             uid: "peak.type"
             options: group.experiment ? group.experiment.peakTypeOptions : null
             token: group.experiment ? group.experiment.peakType : ""
+            reselect: true
             onSelected: token => group.experiment.peakType = token
             // A locked instrument's values live in the profile's slots, so its profile is locked with it (ADR-0129).
             writable: group.experiment === null || group.experiment.instrumentLock !== "locked"

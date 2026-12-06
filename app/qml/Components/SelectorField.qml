@@ -30,6 +30,8 @@ EaElements.ParamComboBox {
     // A help text of the caller's own, shown instead of the dictionary's; set it here, not as `ToolTip.text`, which this
     // component derives so that a refusal and a disabled reason come first.
     property string helpText: ""
+    // Choosing the stored token again is passed on as a choice (the peak profile: a TCH profile read without Z gains it).
+    property bool reselect: false
     signal selected(string token)
     property var editorLife: ({
             alive: true
@@ -110,6 +112,10 @@ EaElements.ParamComboBox {
         // A ruled-out option reached by key or wheel is not taken.
         if (options && !options.isEnabled(options.tokenAt(index))) {
             currentIndex = Qt.binding(() => options && options.revision >= 0 ? options.indexOf(selector.token) : -1);
+            return;
+        }
+        if (reselect && options && options.tokenAt(index) === selector.token) {
+            selector.selected(selector.token);
             return;
         }
         ApplicationInfo.activateSelector(index, () => {
