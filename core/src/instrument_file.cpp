@@ -684,4 +684,12 @@ void lock_instrument(ExperimentBase& experiment) {
     experiment.instrument_file_locked = "yes";
 }
 
+std::vector<InstrumentTerm> instrument_terms(ExperimentBase& experiment) {
+    std::vector<InstrumentTerm> out;
+    for (Parameter* parameter : instrument_parameters(experiment)) {
+        out.push_back({tag_of(*parameter), parameter->value.get(), !lock_refusal(experiment, *parameter).empty()});
+    }
+    return out;
+}
+
 }  // namespace edi

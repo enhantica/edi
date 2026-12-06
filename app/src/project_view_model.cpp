@@ -3,6 +3,7 @@
 #include "project_view_model.hpp"
 #include "load_attempt.hpp"
 
+#include "edi/instrument_file.hpp"
 #include "edi/project_archive.hpp"
 #include "edi/correlation_matrix.hpp"
 #include "option_list_model.hpp"
@@ -1360,6 +1361,26 @@ std::shared_ptr<ProjectViewModel::WidgetFileInput> ProjectViewModel::prepareWidg
 }
 void ProjectViewModel::finishWidgetFile(const std::shared_ptr<WidgetFileInput>& input) noexcept {
     if (widget_file_input_ == input) widget_file_input_.reset();
+}
+
+QVariantMap ProjectViewModel::instrumentTerms(const QString& experiment) const {
+    QVariantMap out;
+    for (const auto& held : project_->experiments) {
+        if (QString::fromStdString(held->name) != experiment) continue;
+        for (const edi::InstrumentTerm& term : edi::instrument_terms(*held)) {
+            out.insert(QString::fromStdString(term.tag), QVariantMap{{"value", term.value}, {"locked", term.locked}});
+        }
+    }
+    return out;
+}
+
+QVariantMap ProjectViewModel::instrumentTermsByExperiment() const {
+    QVariantMap out;
+    for (const auto& held : project_->experiments) {
+        const QString name = QString::fromStdString(held->name);
+        out.insert(name, instrumentTerms(name));
+    }
+    return out;
 }
 
 bool ProjectViewModel::loadStructure(const QUrl& file) {

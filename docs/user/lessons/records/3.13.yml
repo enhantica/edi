@@ -344,14 +344,15 @@ steps:
     tab: basic
     check: menu:project.saveAs.folder
   - title: Save as a project folder
-    text: Choose **As project folder…**.
+    text: Choose **As project folder…**. In a browser that cannot write a folder, choose **As project zip…**.
     page: project
     target: project.saveAs.folder
     tab: basic
     check: menu-closed:project.saveAs.folder
   - title: Name it ceo2_calibrated
     text: In the file dialog that opens, save the project as a new folder named `ceo2_calibrated`. Its
-      `experiments/standard.edi` holds the standard's fitted instrument.
+      `experiments/standard.edi` holds the standard's fitted instrument. In a browser the project downloads as
+      `ceo2_calibrated.zip`; unzip it to open its files below.
     page: project
     tab: basic
     check: saved-as:ceo2_calibrated
@@ -388,8 +389,8 @@ steps:
     tab: basic
     check: menu-closed:structures.load.file
   - title: Open annealed.edi
-    text: In the file dialog, open `structures/annealed.edi` in the `ceo2_calibrated` folder. The sample is CeO₂ too, so
-      the standard's structure serves.
+    text: In the file dialog, open `structures/annealed.edi` in the `ceo2_calibrated` folder you saved (in a browser,
+      the unzipped download). The sample is CeO₂ too, so the standard's structure serves.
     page: structure
     tab: basic
     check: saved-structure:ceo2_calibrated/structures/annealed.edi
@@ -411,8 +412,8 @@ steps:
     tab: basic
     check: menu-closed:experiments.load.experimentFile
   - title: Open standard.edi
-    text: In the file dialog, open `experiments/standard.edi` in the `ceo2_calibrated` folder. The **standard** row
-      arrives with the standard's pattern and its fitted instrument.
+    text: In the file dialog, open `experiments/standard.edi` in the same `ceo2_calibrated` folder. The **standard**
+      row arrives with the standard's pattern and its fitted instrument, every value as saved.
     page: experiment
     tab: basic
     check: saved-experiment:ceo2_calibrated/experiments/standard.edi
@@ -454,7 +455,7 @@ steps:
       values and become read only; the 2θ offset is not locked.
     page: experiment
     target: peak.instrumentLock
-    check: token:peak.instrumentLock=locked
+    check: token:peak.instrumentLock=locked;adopted
     tab: basic
   - title: Open the Analysis page
     text: Open the **Analysis** page.
@@ -502,17 +503,18 @@ steps:
     target: appBar.tab.experiment
     check: page:experiment
   - title: Check the standard's instrument
-    text: U, V, W, X, Y and the wavelength still read the values `standard.edi` brought, through the data swap and the
-      sample's fit. The 2θ offset is not locked.
+    text: Every instrument value `standard.edi` brought, U, V, W, X, Y and the wavelength among them, is still locked at
+      its saved value, through the data swap and the sample's fit. The 2θ offset is not locked.
     page: experiment
     target: peak.instrumentLock
     tab: basic
     check: adopted
   - title: Unlock the instrument
-    text: Set **Lock** back to **Unlocked**. A calibration fit can then vary the instrument again.
+    text: Set **Lock** back to **Unlocked**. The instrument keeps its values, none is locked any more, and a calibration
+      fit can vary them again.
     page: experiment
     target: peak.instrumentLock
-    check: token:peak.instrumentLock=unlocked
+    check: token:peak.instrumentLock=unlocked;released
     tab: basic
   explain: A project edi saved needs no instrument file. Its standard's experiment, loaded into a new project, keeps the fitted
     instrument; with the sample's pattern in place of its own and the instrument locked, the fit refines only the sample's

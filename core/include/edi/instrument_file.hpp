@@ -76,6 +76,15 @@ std::vector<OptionalParameter*> instrument_corrections(ExperimentBase& experimen
 
 void lock_instrument(ExperimentBase& experiment);
 
+// The experiment's instrument terms, every one a lock may cover plus the zero offset it never does, by tag, with
+// each value and whether it is locked now (lock_refusal).
+struct InstrumentTerm {
+    std::string tag;
+    double value = 0.;
+    bool locked = false;
+};
+std::vector<InstrumentTerm> instrument_terms(ExperimentBase& experiment);
+
 // Reads one bank's `.edi` text as an experiment. An instrument file may carry only part of the instrument, so a tag
 // the experiment reader requires and the text lacks takes a placeholder; the caller applies only the tags the file
 // supplied.
