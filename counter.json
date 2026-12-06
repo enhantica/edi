@@ -46,7 +46,7 @@
    "final": false,
    "host": "visa-prod-2937",
    "run": "local",
-   "sent": 16,
+   "sent": 17,
    "started": "2026-12-06T00:13:47Z"
   }
  ],
@@ -633,7 +633,14 @@
    "run": "local",
    "step": "method 4 form",
    "utc": "2026-12-06T00:15:45Z"
+  },
+  {
+   "attempt": 1,
+   "n": 84,
+   "run": "local",
+   "step": "method 4 basis",
+   "utc": "2026-12-06T00:15:52Z"
   }
  ],
- "used": 83
+ "used": 84
 }
