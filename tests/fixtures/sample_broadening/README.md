@@ -4,7 +4,15 @@
 records the pinned commit, lock digest, input digests, grid and calculated
 intensity digests, and both GPX file digests. The import copy uses equivalent array serialization
 and places the same `ycalc` signal in the observed channel with unit weights.
-The sidecar profiles retain the original independent `ycalc` values.
+The sidecar profiles are the independent `ycalc` values. For CW the calculation
+extends 8° at each end and writes the full original 18–115° observation range at
+0.05° intervals. The padding keeps the tails of reflections centered outside the
+observations. For TOF, GSAS-II supplies the reflection intensities, width laws and
+windows. The value kernel evaluates the published TCH pseudo-Voigt convolved
+with back-to-back exponentials. Its Lorentzian rising argument is
+`alpha * delta + i * alpha * H / 2`, as defined in the FullProf TOF notes.
+The pinned GSAS-II `EPSVOIGT` routine uses a negative real part for that term.
+[Published TOF definition, panels 1–5](https://fpsuite-doc.readthedocs.io/en/latest/_downloads/9e18bc6050f851b6a6e0bfd4e8fd7b39/TOF_FullProf.pdf)
 
 `generate_fullprof.py` runs `fp2k` on three examples from the FullProf testing
 archive and on constructed PbSO4 cases using the repository's existing measured

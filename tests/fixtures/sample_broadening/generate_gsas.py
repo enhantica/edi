@@ -6,14 +6,22 @@ import argparse
 import gzip
 import hashlib
 import json
+from contextlib import nullcontext
 from importlib.metadata import distribution
 from pathlib import Path
+from unittest.mock import patch
 
 import numpy as np
+from GSASII import GSASIIpwd, GSASIIstrMath
 from GSASII.GSASIIscriptable import G2Project
+from scipy.special import exp1, log_ndtr
 
 ROOT = Path(__file__).resolve().parent
 PIN = '46b3d7b541d344f9506848c37b35737b1a87ddac'
+CW_RANGE = (18.0, 115.0)
+CW_PADDING = 8.0
+CW_STEP = 0.05
+TOF_CALCULATION = 'GSAS-II with published TCH and back-to-back exponential convolution'
 
 
 def digest(data):
@@ -34,11 +42,78 @@ def plain_unmasked_values(value):
     return value
 
 
-def save_with_observations(project, histogram, ycalc, portable_path):
+def _scaled_exp1(z):
+    ordinary = np.abs(z.real) < 500
+    value = np.empty_like(z)
+    value[ordinary] = np.exp(z[ordinary]) * exp1(z[ordinary])
+    # DLMF 8.20.2: scaled large-argument expansion avoids exp overflow.
+    inverse = 1 / z[~ordinary]
+    term = inverse.copy()
+    tail = term.copy()
+    for order in range(1, 8):
+        term = -order * inverse * term
+        tail += term
+    value[~ordinary] = tail
+    return value
+
+
+def published_tof_peak(pos, alpha, beta, variance, lorentzian_fwhm, x):
+    """Rodríguez-Carvajal (2003), TOF panels 1-5, on GSAS-II's reflection inputs."""
+    # Thompson-Cox-Hastings combined FWHM and mixture, as used in GSAS-II EPSVOIGT.
+    gaussian_fwhm = np.sqrt(8 * np.log(2) * variance)
+    ratio = lorentzian_fwhm / gaussian_fwhm
+    width = (
+        gaussian_fwhm
+        * np.polynomial.polynomial.polyval(ratio, [1, 2.69269, 2.42843, 4.47163, 0.07842, 1])
+        ** 0.2
+    )
+    fraction = lorentzian_fwhm / width
+    eta = np.polynomial.polynomial.polyval(fraction, [0, 1.36603, -0.47719, 0.11116])
+    sigma = width / np.sqrt(8 * np.log(2))
+    delta = x - pos
+    rising = alpha * delta + 1j * alpha * width / 2
+    falling = -beta * delta + 1j * beta * width / 2
+    lorentz = -(_scaled_exp1(rising) + _scaled_exp1(falling)).imag / np.pi
+    gauss = np.exp(
+        rising.real + (alpha * sigma) ** 2 / 2 + log_ndtr(-delta / sigma - alpha * sigma)
+    )
+    gauss += np.exp(
+        falling.real + (beta * sigma) ** 2 / 2 + log_ndtr(delta / sigma - beta * sigma)
+    )
+    profile = (alpha * beta / (alpha + beta)) * ((1 - eta) * gauss + eta * lorentz)
+    bin_width = np.diff(x, append=2 * x[-1] - x[-2])
+    return profile, np.dot(profile, bin_width)
+
+
+def reference_signal(project, histogram, mode):
+    # Keep GSAS-II's reflection list, intensities, windows and width laws. Replace
+    # its TOF value kernel only. A single-process calculation uses this hook.
+    with (
+        patch.object(GSASIIstrMath.G2mp, 'InitMP', return_value=(False, 1)),
+        patch.object(GSASIIpwd, 'getEpsVoigt', published_tof_peak)
+        if mode == 'tof'
+        else nullcontext(),
+    ):
+        project.do_refinements([{}])
+    x = np.asarray(histogram.getdata('x'))
+    ycalc = np.asarray(histogram.getdata('ycalc'))
+    if mode == 'cw':
+        include = (x >= CW_RANGE[0] - 1e-8) & (x <= CW_RANGE[1] + 1e-8)
+        x, ycalc = x[include], ycalc[include]
+    return x, ycalc
+
+
+def save_with_observations(project, histogram, x, ycalc, portable_path):
     project.data = plain_unmasked_values(project.data)
-    metadata, columns = project.data[histogram.name]['data'][:2]
+    data = project.data[histogram.name]['data']
+    metadata, columns = data[:2]
     # The importer reads observations, so put the independent zero-cycle signal
     # in the observed channel with explicit unit weights. Keep the ycalc oracle.
+    if len(columns[0]) != len(x):
+        indices = np.searchsorted(columns[0], x)
+        columns = np.asarray(columns)[:, indices]
+        data[1] = columns
+        project.data[histogram.name]['Limits'] = [(x[0], x[-1]), [x[0], x[-1]]]
     metadata['Dummy'] = False
     metadata['wtFactor'] = 1.0
     columns[1] = ycalc.copy()
@@ -47,12 +122,19 @@ def save_with_observations(project, histogram, ycalc, portable_path):
     project.save(str(portable_path))
 
 
-def simulate(work, mode, size, strain, mixing):
+def histogram_grid(mode, cw_padding):
+    if mode == 'tof':
+        return 20.0, 85.0, 3251
+    start, stop = CW_RANGE[0] - cw_padding, CW_RANGE[1] + cw_padding
+    return start, stop, round((stop - start) / CW_STEP) + 1
+
+
+def simulate(work, mode, size, strain, mixing, *, cw_padding=CW_PADDING):
     case = f'{mode}-{size}-{strain}-{mixing:g}'
     project_path = work / f'{case}.gpx'
     project = G2Project(newgpx=str(project_path))
     phase = project.add_phase(str(ROOT / 'monoclinic.cif'), phasename='phase', fmthint='CIF')
-    start, stop, points = (18.0, 115.0, 1941) if mode == 'cw' else (20.0, 85.0, 3251)
+    start, stop, points = histogram_grid(mode, cw_padding)
     histogram = project.add_simulated_powder_histogram(
         'pattern',
         str(ROOT / f'{mode}.instprm'),
@@ -86,11 +168,9 @@ def simulate(work, mode, size, strain, mixing):
     histogram.data['Background'][0][3:] = [0.0, 0.0, 0.0]
     histogram.data['Sample Parameters']['Scale'][1] = False
     project.data['Controls']['data']['max cyc'] = 0
-    project.do_refinements([{}])
-    x = np.asarray(histogram.getdata('x'))
-    ycalc = np.asarray(histogram.getdata('ycalc'))
+    x, ycalc = reference_signal(project, histogram, mode)
     if (
-        len(x) not in {points - 1, points}
+        len(x) not in ({1941} if mode == 'cw' else {points - 1, points})
         or len(ycalc) != len(x)
         or not np.isfinite(ycalc).all()
         or not (ycalc > 0).any()
@@ -99,7 +179,7 @@ def simulate(work, mode, size, strain, mixing):
     profile = ''.join(f'{axis:.16g}\t{value:.16g}\n' for axis, value in zip(x, ycalc, strict=True))
     original = project_path.read_bytes()
     portable_path = work / f'{case}-portable.gpx'
-    save_with_observations(project, histogram, ycalc, portable_path)
+    save_with_observations(project, histogram, x, ycalc, portable_path)
     normalized = portable_path.read_bytes()
     (work / f'{case}.gpx.gz').write_bytes(gzip.compress(normalized, mtime=0))
     (work / f'{case}.tsv.gz').write_bytes(gzip.compress(profile.encode(), mtime=0))
@@ -126,6 +206,12 @@ def main():
     lock = ROOT.parents[2] / 'tools/deps/gsas-ii/pixi.lock'
     manifest = {
         'gsas_ii_commit': PIN,
+        'calculation': {
+            'cw_evaluation_range_deg': list(CW_RANGE),
+            'cw_padding_deg': CW_PADDING,
+            'tof_kernel': TOF_CALCULATION,
+            'tof_definition': 'Rodríguez-Carvajal (2003), TOF_FullProf panels 1-5',
+        },
         'pixi_lock_sha256': digest(lock.read_bytes()),
         'inputs': {
             name: digest((ROOT / name).read_bytes())
