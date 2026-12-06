@@ -121,7 +121,7 @@ jobs:
             round) rows='checks tidy python edi-verification' ;;
             final) rows='checks tidy python-full edi-verification cpp-full full-macos cppcheck asan release performance' ;;
             main) rows='checks tidy python-full cpp-full full-macos cppcheck asan release performance coverage' ;;
-            night | release) rows='checks tidy python-full cpp-full full-macos cppcheck asan release performance coverage seeded' ;;
+            night | release) rows='checks tidy python-full edi-verification cpp-full full-macos cppcheck asan release performance coverage seeded' ;;
             coverage) rows='coverage' ;;
             wheels) rows='wheels' ;;
             probe) rows='checks tidy python python-full edi-verification cpp-full full-macos cppcheck asan release performance coverage wheels seeded' ;;

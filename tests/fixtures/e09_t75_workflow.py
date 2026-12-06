@@ -160,15 +160,23 @@ def macos_plan_outputs(replay_app_from=''):
     return {('macos-plan', step_output): 'true' for step_output in MACOS_PLAN.values()}
 
 
+CADENCE_PLAN = {
+    'mode': ('cadence', 'mode'),
+    'fast_crysta': ('fast-crysta', 'run'),
+    **{f'fast_{group}': ('fast-inputs', group) for group in ('core', 'cli', 'app', 'lessons')},
+}
+
+
 def changes_outputs(event, base_ref, status, outputs, replay_app_from):
     """Project the named changes outputs from this scenario's predecessor."""
     if status != 'success':
-        return dict.fromkeys((*MACOS_PLAN, 'full', 'crysta_checks'), '')
+        return dict.fromkeys((*MACOS_PLAN, *CADENCE_PLAN, 'full', 'crysta_checks'), '')
     receipt = macos_plan_outputs(replay_app_from) | (outputs or {})
     return {
         **{name: receipt.get(('macos-plan', key), '') for name, key in MACOS_PLAN.items()},
         'full': str(event != 'pull_request' or base_ref != 'dev').lower(),
         'crysta_checks': str(receipt.get(('dev-crysta-inputs', 'run')) != 'false').lower(),
+        **{name: receipt[key] for name, key in CADENCE_PLAN.items() if key in receipt},
     }
 
 
@@ -219,6 +227,8 @@ def expression_value(  # noqa: PLR0913 - each keyword is one workflow context in
         'inputs.core_only': core_only,
         'inputs.replay_app_from': replay_app_from,
         'inputs.release': False,
+        'inputs.scheduled': False,
+        'inputs.weekly': False,
         'inputs.component': component,
         'needs.changes.outputs.wasm_build': str(wasm_build).lower(),
         'github.repository': repository,
@@ -256,7 +266,7 @@ def expression_value(  # noqa: PLR0913 - each keyword is one workflow context in
     value = re.sub(r'\btrue\b', 'True', value)
     value = re.sub(r'\bfalse\b', 'False', value)
     try:
-        parsed = ast.parse(value.strip(), mode='eval')
+        parsed = ast.parse(f'({value.strip()})', mode='eval')
     except SyntaxError as error:
         message = ' workflow condition is outside the bounded supported shape'
         raise AssertionError(message) from error
@@ -563,12 +573,14 @@ CI_ROUTES = (
 )
 
 
-def ci_route(jobs, event, base_ref=''):
+def ci_route(jobs, event, base_ref='', *, ref=None, bindings=None):
     """Evaluate the changes outputs at the selected source and target."""
     head_ref = {'dev': 'task-branch', 'main': 'dev'}.get(base_ref, '')
     context = {'base_ref': base_ref, 'head_ref': head_ref}
     if event == 'workflow_dispatch':
         context['ref'] = 'refs/heads/dev'
+    if ref is not None:
+        context['ref'] = ref
     declared = jobs.get('changes', {}).get('outputs', {})
     outputs = macos_plan_outputs()
     outputs['dev-crysta-inputs', 'run'] = 'true'
@@ -589,7 +601,15 @@ def ci_route(jobs, event, base_ref=''):
         )
         if key in declared
     }
-    return {**context, 'bindings': values}
+    if 'mode' in declared:
+        steps = jobs['changes']['steps']
+        cadence = next(step for step in steps if step.get('id') == 'cadence')
+        values['needs.changes.outputs.mode'] = expression_value(
+            cadence['env']['MODE'], event, **context, bindings=bindings
+        )
+        for group in ('core', 'cli', 'app', 'lessons', 'crysta'):
+            values[f'needs.changes.outputs.fast_{group}'] = 'true'
+    return {**context, 'bindings': values | (bindings or {})}
 
 
 def ci_jobs(jobs, event='push', base_ref=''):

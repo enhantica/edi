@@ -75,17 +75,33 @@ TestCase {
     }
     function replacement(kind, hoverTarget = null) {
         Ui.click(test, Probe, app, "appBar.tab.experiment");
-        Ui.click(test, Probe, app, "sideBar.tab.basic");
+        let sidebar, main, point;
+        tryVerify(() => {
+            sidebar = findChild(Ui.page(app), "workflow.experiment.manualSidebar");
+            main = sidebar && findChild(sidebar, "sideBar.tab.basic");
+            point = Ui.clickPoint(main);
+            return point !== null && main.enabled;
+        }, 5000, "The active Experiment sidebar exposes its Main tab for input");
+        mouseClick(main, point.x, point.y);
+        tryCompare(main, "checked", true, 2000, "Pointer input selects the Experiment sidebar Main tab");
         let group;
         tryVerify(() => {
-            group = Ui.find(Ui.page(app), "experiments.group", true);
+            group = Ui.find(sidebar, "group.experiments", true);
             return group !== null;
-        }, 2000, "The selected Basic tab exposes its actual Experiments group");
+        }, 2000, "The selected Main sidebar exposes its actual Experiments group");
         Ui.scrollIntoView(group.titleArea);
         if (group.collapsed)
             press(group.titleArea);
         tryVerify(() => !group.collapsed && !group.folding, 2000, "The actual Experiments table finishes expanding before its row menu is used");
-        Ui.click(test, Probe, app, "experiments.dataMore.0");
+        let menu;
+        tryVerify(() => {
+            const table = findChild(group, "experiments.list");
+            menu = Ui.find(group, "experiments.dataMore.0", true);
+            return table && table.count > 0 && table.roomColumn && table.roomColumn.height > 0 &&
+                   menu && menu.enabled;
+        }, 3000, "The populated Experiments table in Main exposes a usable first-row menu");
+        Ui.scrollIntoView(menu);
+        press(menu);
         let action;
         tryVerify(() => {
             action = Probe.objectsWithProperty(app, "objectName").find(item => item.objectName === "experiments.load.dataFile" && Ui.exposed(item));

@@ -154,6 +154,8 @@ in the same change — see `AGENTS.md` §ADRs.
 | [0127](0127-shared-icon-fonts.md) | Shared icon fonts for the app and website | Proposed | 🟡 | Medium | one SVG catalogue and glyph map for the three Edi families in Qt and Zensical, built in motif and pinned in edi |
 | [0130](0130-copy-or-link-online-data.md) | Copy or link online data | Proposed | 🟡 | High | web addresses, collection scans of several files and large files linked by one source and one digest on `_data_source` (new `url`, `bytes`, `blocks_digest`, `member`, `file_count`); file-list digest in bytewise name order; 4 MiB verified blocks bound by `blocks_digest`; one cache for the app, CLI and Python (`data/<digest>/`, 5 GB, Preferences size and Clear); ADR-0069's Copy check box is the one storage choice; NeXus reading and `.h5` saving |
 
+| [0128](0128-fast-dev-checks-and-full-ci.md) | Fast dev checks and full CI | Accepted | 🟡 | High | Build and test changed areas on Linux for dev changes; run the full matrix twice daily on dev and require strict release checks |
+
 New cross-cutting decisions that should also bind crysta are authored as **(shared)** and, once the
 Copier agent-OS template exists (ADR-0004), live in its shared-ADR range so `copier update`
 propagates them to both repos.

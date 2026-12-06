@@ -47,9 +47,9 @@ on:
       - tools/release/assistants.py
       - data/distribution.json
 
-  # Every release pull request (into main) qualifies the installers; a task's pull request into dev runs none
-  # (ADR-0115), so the jobs below check the base.
+  # Only the release pull request qualifies the installers (ADR-0128).
   pull_request:
+    branches: [main]
     types: [ready_for_review]
 
 permissions:
@@ -67,7 +67,7 @@ jobs:
   # The crysta commit this run builds and tests: pixi.toml's pin, read once and passed on (edi ADR-0083).
   pin:
     timeout-minutes: 3
-    if: inputs.verify_published_preview == '' && (github.event_name != 'pull_request' || github.base_ref == 'main')
+    if: inputs.verify_published_preview == '' && (github.event_name != 'pull_request' || (github.base_ref == 'main' && github.head_ref == 'dev' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))
     runs-on: ubuntu-24.04
     outputs:
       sha: ${{ steps.pin.outputs.sha }}
@@ -160,7 +160,7 @@ jobs:
       github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && !cancelled() && inputs.preview_run == '' && !inputs.capture_pages
       && inputs.verify_published_preview == ''
       && (needs.preview-version.result == 'success' || needs.preview-version.result == 'skipped')
-      && (github.event_name != 'pull_request' || github.base_ref == 'main')
+      && (github.event_name != 'pull_request' || (github.base_ref == 'main' && github.head_ref == 'dev' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))
     name: installer · ${{ matrix.runner == 'windows-2022' && 'Windows' || matrix.runner == 'macos-15' && 'macOS' || 'Linux' }}
     # Select the environment and signing flag from the same route (edi ADR-0091).
     environment: ${{ fromJSON(needs.pin.outputs.signing)[matrix.runner] && 'codesign' || 'crysta-sdk' }}
