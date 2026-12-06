@@ -41,6 +41,7 @@ WorkflowPage {
             "iso_displacivemode": displaciveModesContent,
             "iso_occupancymode": occupancyModesContent,
             "iso_strainmode": strainModesContent,
+            "iso_rotationalmode": rotationalModesContent,
             "scattering_length": scatteringLengthsContent,
             "geom": geomContent,
             "geom_bond": bondsContent
@@ -222,6 +223,12 @@ WorkflowPage {
         DistortionModesGroup {
             structure: page.structure
             modeType: "strain"
+        }
+    }
+    Component {
+        id: rotationalModesContent
+        RotationalModesGroup {
+            structure: page.structure
         }
     }
     Component {

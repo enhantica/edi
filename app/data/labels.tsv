@@ -576,6 +576,10 @@ iso_occupancymode	Occupancy modes		wave-square
 iso_occupancymode.id	ID		
 iso_occupancymode.label	Mode		
 iso_occupancymode.value	Amplitude		
+iso_rotationalmode	Rotational modes		wave-square
+iso_rotationalmode.id	ID		
+iso_rotationalmode.label	Mode		
+iso_rotationalmode.value	Amplitude		
 iso_strainmode	Strain modes		wave-square
 iso_strainmode.id	ID		
 iso_strainmode.label	Mode		

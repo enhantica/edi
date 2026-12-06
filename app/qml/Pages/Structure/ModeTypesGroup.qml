@@ -18,8 +18,9 @@ Column {
 
     property StructureViewModel structure: null
     readonly property ProjectViewModel project: Session.project
-    readonly property var types: ["displacive", "occupancy", "strain"]
-    readonly property var typeNames: [qsTr("Displacive"), qsTr("Occupancy"), qsTr("Strain")]
+    // A magnetic structure's moments are a mode type too, listed first.
+    readonly property var types: structure && structure.magnetic ? ["magnetic", "displacive", "occupancy", "strain"] : ["displacive", "occupancy", "strain"]
+    readonly property var typeNames: ({ "magnetic": qsTr("Magnetic"), "displacive": qsTr("Displacive"), "occupancy": qsTr("Occupancy"), "strain": qsTr("Strain") })
     readonly property var descriptions: [qsTr("Atom-based"), qsTr("Mode-based")]
     // The parents a type can be decomposed from: the parent record, then the project's other structures.
     readonly property string parentRecord: {
@@ -101,7 +102,7 @@ Column {
                 elide: Text.ElideRight
                 horizontalAlignment: Text.AlignLeft
                 objectName: `modeTypes.${row.modelData}.type`
-                text: group.typeNames[row.index]
+                text: group.typeNames[row.modelData]
             }
             // Choosing the other value converts: Mode-based decomposes the structure from its parent record into the
             // type's modes and amplitudes, Atom-based drops the modes and keeps the values they give.
@@ -125,11 +126,11 @@ Column {
                 }
             }
             // Only a Mode-based row has a parent: choosing another structure (in the parent's cell and group)
-            // decomposes the type from it instead.
+            // decomposes the type from it instead. A magnetic family's reference is no moment, so it has none.
             ComboCell {
                 SearchableComboBox {
                     objectName: `modeTypes.${row.modelData}.parent`
-                    visible: row.modeBased
+                    visible: row.modeBased && row.modelData !== "magnetic"
                     horizontalAlignment: Text.AlignLeft
                     inTable: true
                     anchors.verticalCenter: parent.verticalCenter

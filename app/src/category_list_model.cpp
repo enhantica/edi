@@ -39,6 +39,7 @@ CategoryPresentation category_presentation(const QString& id) {
         {QStringLiteral("iso_displacivemode"), {T::Basic}},
         {QStringLiteral("iso_occupancymode"), {T::Basic}},
         {QStringLiteral("iso_strainmode"), {T::Basic}},
+        {QStringLiteral("iso_rotationalmode"), {T::Basic}},
         {QStringLiteral("atom_site_moment"), {T::Basic}},
         {QStringLiteral("data_range"), {T::Basic}},       {QStringLiteral("instrument"), {T::Basic}},
         {QStringLiteral("peak"), {T::Basic, true}},

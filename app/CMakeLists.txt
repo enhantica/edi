@@ -389,6 +389,7 @@ qt_add_qml_module(edi_app_module
         qml/Pages/Structure/PropagationVectorsGroup.qml
         qml/Pages/Structure/DistortionModesGroup.qml
         qml/Pages/Structure/ModeTypesGroup.qml
+        qml/Pages/Structure/RotationalModesGroup.qml
         qml/Pages/Structure/SymmetryModesGroup.qml
         qml/Pages/Structure/AtomSitesGroup.qml
         qml/Pages/Structure/CellGroup.qml

@@ -373,24 +373,36 @@ class SymmetryModeListModel : public RowTableModel {
     QML_UNCREATABLE("Belongs to a structure")
     Q_PROPERTY(QString refusal READ refusal NOTIFY refusalChanged)
     Q_PROPERTY(int modeCount READ modeCount NOTIFY modeCountChanged)
+    Q_PROPERTY(QStringList species READ species NOTIFY speciesChanged)
 
    public:
     SymmetryModeListModel(edi::Structure& structure, ProjectEditor& editor, QObject* parent);
     void sync();
     QString refusal() const { return refusal_; }
     int modeCount() const { return static_cast<int>(modes_.size()); }
+    // The elements the modes' parent sites hold, the columns of the type x species grid; empty unless the structure
+    // is Mode-based for its moments, when the amplitudes are fit parameters.
+    QStringList species() const { return species_; }
     // Set one mode's amplitude (a "mode" row): the moments of every site follow through the basis, in one edit.
     // Returns why it was refused, or an empty text.
     Q_INVOKABLE QString setAmplitude(int row, double value);
+    // Free or fix one mode's amplitude, by the mode's index (the row's modeIndex), as the distortion modes are.
+    Q_INVOKABLE QString setFree(int mode, bool free);
+    // 0: none of the species' modes is free, 1: some are, 2: all are.
+    Q_INVOKABLE int speciesFree(const QString& species) const;
+    Q_INVOKABLE QString setSpeciesFree(const QString& species, bool free);
 
    signals:
     void refusalChanged();
     void modeCountChanged();
+    void speciesChanged();
 
    private:
     edi::Structure& structure_;
     ProjectEditor& editor_;
     std::vector<edi::SymmetryModeRow> modes_;
+    std::vector<QString> mode_species_;
+    QStringList species_;
     QString refusal_;
 };
 
@@ -513,6 +525,9 @@ class StructureViewModel : public QObject {
     Q_PROPERTY(double minBondDistance READ minBondDistance WRITE setMinBondDistance NOTIFY minBondDistanceChanged)
     Q_PROPERTY(double bondDistanceIncrement READ bondDistanceIncrement WRITE setBondDistanceIncrement NOTIFY bondDistanceIncrementChanged)
     Q_PROPERTY(QVariantList bonds READ bonds NOTIFY bondsChanged)
+    // Imported rotational modes, read-only (decision record 2026-12-04: crysta has no rigid-unit model to fit them):
+    // each a map of its number, ISODISTORT label and amplitude text, as the file gives them.
+    Q_PROPERTY(QVariantList rotationalModes READ rotationalModes NOTIFY modeBasedChanged)
     // How the structure's intensities are calculated (edi ADR-0114): crysta's token, `rietveld`, `le_bail` or
     // `pawley`; the methods crysta offers it, Rietveld first, and its own method after them when crysta no longer
     // offers it; crysta's reason when it offers Rietveld alone (a link to a single crystal or a total-scattering
@@ -581,6 +596,7 @@ class StructureViewModel : public QObject {
     double bondDistanceIncrement() const;
     void setBondDistanceIncrement(double increment);
     QVariantList bonds() const;
+    QVariantList rotationalModes() const;
     QString calcMethod() const { return calc_method_; }
     OptionListModel* calcMethodOptions() const { return calc_method_options_; }
     QString calcMethodReason() const { return calc_method_reason_; }
