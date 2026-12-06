@@ -79,8 +79,8 @@ steps:
     target: examples.search
     check: examples-search:pd-neut-tof_si-sepd
   - title: Open the silicon example
-    text: 'Click **Silicon [Fd-3m] · SEPD @ Argonne** to open it: the example of lesson 3.8, with the Jorgensen-Von Dreele
-      profile.'
+    text: 'The search shows two **Silicon [Fd-3m] · SEPD @ Argonne** examples. Click the one whose detail reads **Silicon
+      standard · Jorgensen–Von Dreele profile**: the example of lesson 3.8.'
     page: project
     target: examples.open.pd-neut-tof_si-sepd
     check: example:pd-neut-tof_si-sepd
