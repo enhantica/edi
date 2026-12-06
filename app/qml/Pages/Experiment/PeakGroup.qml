@@ -53,8 +53,21 @@ Column {
         sharedColumns: group.gridColumns
     }
 
+    // Each section title stands one group spacing above its content's first visible line (owner, 2026-12-06): the
+    // Microstructure table's border, or here the capitals of the first field title, whose label carries its font's
+    // room above them; so this title gives that room back.
+    EaElements.Label {
+        id: fieldTitleProbe
+        visible: false
+        text: "U"
+    }
+    FontMetrics {
+        id: fieldTitleMetrics
+        font: fieldTitleProbe.font
+    }
     SectionTitle {
         objectName: "peak.section.instrument"
+        height: implicitHeight - Math.max(0, Math.round(fieldTitleMetrics.ascent - fieldTitleMetrics.capHeight))
         text: qsTr("Instrument")
     }
     // The width (CW U V W X Y, or TOF σ), the TOF Lorentzian γ, the back-to-back exponentials α β, then the
@@ -75,13 +88,6 @@ Column {
         objectName: "peak.section.microstructure"
         visible: group.powder
         text: qsTr("Microstructure")
-    }
-    // As far from its title as the Instrument boxes are from theirs, whose field titles stand above them (owner,
-    // 2026-12-06: equal space after each section title).
-    Item {
-        visible: group.powder
-        width: 1
-        height: Math.max(0, EaStyle.Sizes.fontPixelSize * 1.5 - group.spacing)
     }
     MicrostructureTable {
         id: microstructure

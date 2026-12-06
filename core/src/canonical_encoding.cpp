@@ -191,7 +191,7 @@ void put_experiment(Output& out, const ExperimentBase& experiment, Scope scope) 
     put_u64(out, experiment.sample_broadening.size());
     for (const auto& row : experiment.sample_broadening) {
         put_text(out, row->structure_id.value());
-        for (const auto* token : {&row->size_model, &row->ellipsoid_basis, &row->uniaxial_basis, &row->axial_form,
+        for (const auto* token : {&row->size_model, &row->ellipsoid_basis, &row->axial_form,
                                   &row->strain_model}) {
             put_text(out, token->value());
         }

@@ -4020,15 +4020,6 @@
      },
      "reason": "C",
      "verdict": "public"
-    },
-    "uniaxial_basis": {
-     "need": {
-      "by": "deviation",
-      "ref": "D104",
-      "verdict": "keep"
-     },
-     "reason": "C",
-     "verdict": "public"
     }
    },
    "MicrostructureCollection": {
@@ -9707,8 +9698,7 @@
     "size_tau",
     "strain_mixing",
     "strain_model",
-    "structure_id",
-    "uniaxial_basis"
+    "structure_id"
    ]
   },
   "MicrostructureCollection": {

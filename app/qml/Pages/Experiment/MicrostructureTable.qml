@@ -11,8 +11,9 @@ import EasyApplication.Gui.Components as EaComponents
 import edi.app
 
 // The phases and their microstructure models as a table, like every other loop of edi (owner, 2026-12-06): one row per
-// phase with its structure's coloured icon as Linked structures has it, then Size model · Form · Strain model. Form is
-// always there: a shape, a platelet or needle, or the law an import set (read-only), else edi's not-applicable "—". The
+// phase with its structure's coloured icon as Linked structures has it, then Size model · Form · Shape axis · Strain
+// model. Form and Shape axis are always there: a shape, a platelet, needle or spheroid, or the frame an import set
+// (read-only); an orthorhombic cylinder's axis; else edi's not-applicable "—". The
 // row last clicked is the phase whose fields show below the table, the first one at the start.
 DataTable {
     id: table
@@ -56,7 +57,7 @@ DataTable {
                 horizontalAlignment: Text.AlignLeft
                 uid: modelData === "form" ? "" : `${modelData === "shape_axis" ? "microstructure_shape" : "microstructure"}.${modelData}`
                 key: modelData === "form" ? "microstructure.form" : uid
-                toolTipText: modelData === "form" ? qsTr("A crystallite shape's shape, a uniaxial size's platelet or needle, or the law an import set") : ""
+                toolTipText: modelData === "form" ? qsTr("A crystallite shape's shape, a uniaxial size's platelet, needle or spheroid, or the frame an import set") : ""
             }
         }
         Repeater {
@@ -118,10 +119,10 @@ DataTable {
                     return options ? options.labelOf(value) : Session.optionLabel(`${category}.${itemName}`, value);
                 }
 
-                // A size model with no form: edi's not-applicable sign, as Linked structures' weight fraction.
+                // A size model with no form or axis: edi's not-applicable sign, as Linked structures' weight fraction.
                 EaElements.Label {
                     objectName: `${table.prefix}.${choice.modelData}.none.${row.index}`
-                    visible: choice.modelData === "form" && choice.token === ""
+                    visible: choice.token === "" && (choice.modelData === "form" || choice.modelData === "shape_axis")
                     anchors.verticalCenter: parent.verticalCenter
                     text: "—"
                     color: EaStyle.Colors.themeForegroundMinor
@@ -129,7 +130,7 @@ DataTable {
                         id: noFormHover
                     }
                     ToolTip.visible: noFormHover.hovered
-                    ToolTip.text: qsTr("This size model has no form")
+                    ToolTip.text: choice.modelData === "form" ? qsTr("This size model has no form") : qsTr("This size model has no axis")
                 }
 
                 SearchableComboBox {

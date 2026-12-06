@@ -541,7 +541,7 @@ void phase_broadening(BraggPdExperiment& experiment, const Structure& structure,
             row->size_mixing.free = false;
         } else if (model == "uniaxial") {
             row->size_model = "uniaxial";
-            row->uniaxial_basis = "gsas-ii";
+            row->axial_form = "spheroid";
             const auto axis = numbers(size, "axis");
             require(axis.size() == 3, "invalid GSAS-II size axis");
             row->axis_h = static_cast<int>(axis[0]);

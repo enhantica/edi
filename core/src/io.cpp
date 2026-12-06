@@ -882,7 +882,7 @@ const std::set<std::string>& known_covered_tags() {
         // _microstructure, _microstructure_shape and the coefficient loops (crysta ADR-0144); the
         // crystallite columns are derived values crysta writes and are never read back.
         "_microstructure.structure_id", "_microstructure_shape.structure_id", "_microstructure.size_model", "_microstructure_shape.shape",
-        "_microstructure_shape.shape_axis", "_microstructure.ellipsoid_basis", "_microstructure.uniaxial_basis",
+        "_microstructure_shape.shape_axis", "_microstructure.ellipsoid_basis",
         "_microstructure.axial_form", "_microstructure.axis_h", "_microstructure.axis_k",
         "_microstructure.axis_l", "_microstructure_shape.length_1", "_microstructure_shape.length_2",
         "_microstructure_shape.length_3", "_microstructure_shape.angle_1", "_microstructure_shape.angle_2",
@@ -3174,7 +3174,6 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
                 item->structure_id = structure_of(*loop, row, sb);
                 token(*loop, row, sb, item->size_model, "size_model");
                 token(*loop, row, sb, item->ellipsoid_basis, "ellipsoid_basis");
-                token(*loop, row, sb, item->uniaxial_basis, "uniaxial_basis");
                 token(*loop, row, sb, item->axial_form, "axial_form");
                 token(*loop, row, sb, item->strain_model, "strain_model");
                 detail::Written<int>* const axis[3] = {&item->axis_h, &item->axis_k, &item->axis_l};

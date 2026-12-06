@@ -1019,9 +1019,9 @@ void MicrostructureTableModel::sync() {
                 choice_columns.append(name);
         }
     }
-    // Structure · Size model · Form · Strain model (owner, 2026-12-06), then an orthorhombic cylinder's axis.
+    // Structure · Size model · Form · Shape axis · Strain model (owner, 2026-12-06).
     static const QStringList kOrder = {QStringLiteral("size_model"), QStringLiteral("form"),
-                                       QStringLiteral("strain_model"), QStringLiteral("shape_axis")};
+                                       QStringLiteral("shape_axis"), QStringLiteral("strain_model")};
     std::stable_sort(choice_columns.begin(), choice_columns.end(), [](const QString& a, const QString& b) {
         const auto rank = [](const QString& name) {
             const qsizetype at = kOrder.indexOf(name);

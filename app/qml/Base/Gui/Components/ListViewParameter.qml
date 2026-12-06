@@ -296,6 +296,21 @@ EaElements.TextInput {
                         IconLine {
                             segments: control.nameSegments
                         }
+                    }
+
+                    // The full parameter path on a line of its own, then its docs link (owner, 2026-12-06).
+                    Flow {
+                        id: pathRow
+                        spacing: 0.5 * EaStyle.Sizes.fontPixelSize
+                        width: Math.min(control.naturalRowWidth(pathRow, spacing), control.menuRowRoom)
+
+                        EaElements.Label {
+                            objectName: control.objectName + ".popup.path"
+                            width: Math.min(implicitWidth, control.menuRowRoom - 4 * EaStyle.Sizes.fontPixelSize)
+                            elide: Text.ElideMiddle
+                            color: EaStyle.Colors.themeForegroundMinor
+                            text: control.fullName !== '' ? control.fullName : `${control.category}.${control.name}`
+                        }
                         EaElements.Label {
                             color: EaStyle.Colors.themeForegroundMinor
                             text: "·"
@@ -327,15 +342,6 @@ EaElements.TextInput {
                                 onTapped: Qt.openUrlExternally(control.url)
                             }
                         }
-                    }
-
-                    // The full parameter path on a line of its own (owner, 2026-12-06).
-                    EaElements.Label {
-                        objectName: control.objectName + ".popup.path"
-                        width: Math.min(implicitWidth, control.menuRowRoom)
-                        elide: Text.ElideMiddle
-                        color: EaStyle.Colors.themeForegroundMinor
-                        text: control.fullName !== '' ? control.fullName : `${control.category}.${control.name}`
                     }
 
                     Flow {
@@ -412,16 +418,11 @@ EaElements.TextInput {
                                 text: control.fitTitle
                             }
                             Rectangle {
-                                width: Math.max(fitBox.implicitWidth, freeTitleMetrics.advanceWidth) + EaStyle.Sizes.fontPixelSize
+                                // Sized to the checkbox, as much room beside it as above and below (owner, 2026-12-06).
+                                width: fitBox.implicitWidth + Math.max(0, editLayout.fieldHeight - fitBox.implicitHeight)
                                 height: editLayout.fieldHeight
                                 color: EaStyle.Colors.appBarComboBoxBackground
                                 border.color: EaStyle.Colors.appBarComboBoxBorder
-                                TextMetrics {
-                                    id: freeTitleMetrics
-                                    font.family: EaStyle.Fonts.fontFamily
-                                    font.pixelSize: EaStyle.Sizes.fontPixelSize
-                                    text: control.fitTitle
-                                }
                                 EaElements.CheckBox {
                                     id: fitBox
                                     objectName: control.objectName + ".popup.free"
@@ -441,16 +442,11 @@ EaElements.TextInput {
                                 text: qsTr("Shared")
                             }
                             Rectangle {
-                                width: Math.max(sharedBox.implicitWidth, sharedTitleMetrics.advanceWidth) + EaStyle.Sizes.fontPixelSize
+                                // Sized to the checkbox, as much room beside it as above and below (owner, 2026-12-06).
+                                width: sharedBox.implicitWidth + Math.max(0, editLayout.fieldHeight - sharedBox.implicitHeight)
                                 height: editLayout.fieldHeight
                                 color: EaStyle.Colors.appBarComboBoxBackground
                                 border.color: EaStyle.Colors.appBarComboBoxBorder
-                                TextMetrics {
-                                    id: sharedTitleMetrics
-                                    font.family: EaStyle.Fonts.fontFamily
-                                    font.pixelSize: EaStyle.Sizes.fontPixelSize
-                                    text: qsTr("Shared")
-                                }
                                 EaElements.CheckBox {
                                     id: sharedBox
                                     objectName: control.objectName + ".popup.shared"

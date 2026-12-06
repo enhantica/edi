@@ -6763,7 +6763,6 @@ void apply_post_build_fields(const ExperimentBase& e, crysta::ExperimentBase& bu
                  param(row.broad_lorentz_strain, crysta::PROFILE, "broad_lorentz_strain")});
             built_row.size_model = row.size_model.value();
             built_row.ellipsoid_basis = row.ellipsoid_basis.value();
-            built_row.uniaxial_basis = row.uniaxial_basis.value();
             built_row.axial_form = row.axial_form.value();
             built_row.axis = std::array<int, 3>{row.axis_h.get(), row.axis_k.get(), row.axis_l.get()};
             built_row.strain_model = row.strain_model.value();
@@ -8781,7 +8780,6 @@ std::pair<std::vector<std::string>, std::vector<std::string>> broadening_labels_
                                   value(row.strain_mixing, "strain_mixing"));
     built.size_model = row.size_model.value();
     built.ellipsoid_basis = row.ellipsoid_basis.value();
-    built.uniaxial_basis = row.uniaxial_basis.value();
     built.axial_form = row.axial_form.value();
     built.axis = std::array<int, 3>{row.axis_h.get(), row.axis_k.get(), row.axis_l.get()};
     built.strain_model = row.strain_model.value();
@@ -8874,9 +8872,9 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
     if (!tokens->contains(token)) {
         throw std::invalid_argument(crysta::microstructure::tag(item) + " '" + token + "' is not one of its tokens");
     }
-    // An Ellipsoid's or a Uniaxial's law is what an importer read, so the model reproduces its source (crysta
-    // ADR-0144); it is never chosen.
-    if (item == "ellipsoid_basis" || item == "uniaxial_basis") {
+    // An Ellipsoid's frame is what an importer read, so the model reproduces its source (crysta ADR-0144); it is
+    // never chosen.
+    if (item == "ellipsoid_basis") {
         throw std::invalid_argument(crysta::microstructure::tag(item) +
                                     " is set by an import so the model reproduces its source; it is not a choice");
     }
@@ -8954,7 +8952,10 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
     // term, which starts at 0, so it needs nothing.
     const std::string key_of_phase = datablock_key(structure.name, "structure");
     const bool new_size_model = item == "size_model" && next.size_model.value() != token;
-    const bool new_ellipsoid = new_size_model && token == "ellipsoid";
+    // A spheroid (a Uniaxial's GSAS-II form) starts as the same sphere, its two sizes equal.
+    const bool new_spheroid = item == "axial_form" && token == "spheroid" && next.size_model.value() == "uniaxial" &&
+                              next.axial_form.value() != "spheroid";
+    const bool new_ellipsoid = (new_size_model && token == "ellipsoid") || new_spheroid;
     std::optional<double> sphere;
     std::optional<double> sphere_mixing;
     if (new_ellipsoid) {
@@ -8973,12 +8974,14 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
                 term->value = 0.;
                 term->free = false;
             }
+        } else if (new_spheroid) {
+            sphere = kNoWidthSize;  // sizes too large to add width, shown as ∞
         }
     }
     // A model the user picks computes on its own law; an import's law goes with the model it came with.
     if (new_size_model) {
         next.ellipsoid_basis = std::string("native");
-        next.uniaxial_basis = std::string("native");
+        next.axial_form = std::string("platelet");
     }
     if (shape_item) {
         set_microstructure_shape_token(next_shape, item, token);
@@ -9027,7 +9030,7 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
     }
     if (new_size_model) {
         row->ellipsoid_basis = next.ellipsoid_basis;
-        row->uniaxial_basis = next.uniaxial_basis;
+        row->axial_form = next.axial_form;
     }
     for (Parameter SampleBroadening::*member : {&SampleBroadening::broad_gauss_size, &SampleBroadening::broad_lorentz_size}) {
         ((*row).*member).value = (next.*member).value.get();
@@ -9073,7 +9076,9 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
             if (datablock_key(coefficient->structure_id.value(), "structure") != key_of_phase) continue;
             const std::string& label = coefficient->label.value();
             const bool diagonal = label == "S11" || label == "S22" || label == "S33";
-            coefficient->value.value = diagonal ? 1. / (*sphere * *sphere) : 0.;
+            coefficient->value.value = label == "D_perp" || label == "D_par" ? *sphere
+                                       : diagonal                           ? 1. / (*sphere * *sphere)
+                                                                            : 0.;
             coefficient->value.free = false;
         }
     }
@@ -9084,8 +9089,8 @@ std::array<int, 2> crystallite_shape_fields(const Structure& structure, const st
 }
 
 void set_sample_broadening_token(SampleBroadening& row, const std::string& item, const std::string& token) {
-    // A Uniaxial on its native law (FullProf's platelet or needle) reads the isotropic size beside its own term.
-    const bool reads_size = item == "size_model" && token == "uniaxial" && row.uniaxial_basis.value() != "gsas-ii";
+    // A platelet or needle Uniaxial reads the isotropic size beside its own term.
+    const bool reads_size = item == "size_model" && token == "uniaxial";
     if ((item == "size_model" || item == "strain_model") && token != "isotropic" && !reads_size) {
         const bool size = item == "size_model";
         const std::array<const Parameter*, 2> terms =
@@ -9111,7 +9116,6 @@ detail::WrittenText SampleBroadening::* sample_broadening_field(const std::strin
         {"size_model", &SampleBroadening::size_model},
         {"strain_model", &SampleBroadening::strain_model},
         {"ellipsoid_basis", &SampleBroadening::ellipsoid_basis},
-        {"uniaxial_basis", &SampleBroadening::uniaxial_basis},
         {"axial_form", &SampleBroadening::axial_form}};
     const auto found = fields.find(item);
     if (found == fields.end()) throw std::invalid_argument("'" + item + "' is not a microstructure choice");

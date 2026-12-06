@@ -3314,8 +3314,8 @@ NB_MODULE(_edi, m) {
         .def_prop_rw(
             "structure_id", [](const edi::SampleBroadening& self) { return self.structure_id.value(); },
             [](edi::SampleBroadening& self, std::string value) { self.structure_id = std::move(value); });
-    // An Ellipsoid's and a Uniaxial's law is what an import read (crysta ADR-0144): shown, never set.
-    for (const char* name : {"ellipsoid_basis", "uniaxial_basis"}) {
+    // An Ellipsoid's frame is what an import read (crysta ADR-0144): shown, never set.
+    for (const char* name : {"ellipsoid_basis"}) {
         const auto member = edi::sample_broadening_field(name);
         sample_broadening.def_prop_ro(name,
                                       [member](const edi::SampleBroadening& self) { return (self.*member).value(); });

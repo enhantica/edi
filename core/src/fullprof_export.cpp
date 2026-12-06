@@ -500,8 +500,8 @@ SizeModelLines size_model_lines(const Bank& bank, const Structure& structure, co
     const std::string where = "structure '" + structure.name.value() + "'";
     const std::string& model = broadening->size_model.value();
     if (model == "none" || model == "isotropic") return out;  // the isotropic terms go with the profile
-    // FullProf's platelet or needle is a Uniaxial on its native law; GSAS-II's uniaxial ellipsoid is not FullProf's.
-    const bool axial = model == "uniaxial" && broadening->uniaxial_basis.value() == "native";
+    // FullProf has a Uniaxial's platelet and needle; a spheroid is GSAS-II's.
+    const bool axial = model == "uniaxial" && broadening->axial_form.value() != "spheroid";
     if (model != "harmonic" && !axial) {
         unsupported("FullProf has no " + model + " size model (" + where + ")");
     }

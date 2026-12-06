@@ -39,11 +39,14 @@ Choose one size model per phase:
 Only the coefficients the phase's Laue class allows are listed, each by its usual label (K41, S11 and so on), so a
 model cannot break the symmetry of the pattern.
 
-An imported Ellipsoid or Uniaxial keeps the law of the program it came from, so it gives that program's pattern:
-FullProf's quadratic form (`Str=2`) is an Ellipsoid linear in h, k, l squared, and GSAS-II's general and uniaxial
-ellipsoids keep GSAS-II's own frame and their sizes across and along the axis. The project file writes that law
-(`ellipsoid_basis` or `uniaxial_basis`), and the app shows it read-only next to the model. It is never a choice: picking
-a size model gives that model's own law.
+A Uniaxial size is a platelet or a needle, which add to the isotropic size along or across the axis (FullProf's size
+models 1 and -1), or a spheroid, an ellipsoid of revolution given by its sizes across and along the axis (GSAS-II's
+uniaxial size). Choose the form in the Form column.
+
+An imported Ellipsoid keeps the frame its program writes it in, so it gives that program's pattern: FullProf's quadratic
+form (`Str=2`) is linear in h, k and l squared ("Quadratic form in hkl"), and a GSAS-II ellipsoid is written along the
+direct axes ("Direct-axes frame"). The project file writes that frame (`ellipsoid_basis`), and the app shows it
+read-only in the Form column. It is never a choice: picking a size model gives it the Cartesian frame.
 
 ## Anisotropic strain
 

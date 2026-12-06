@@ -623,6 +623,7 @@ microstructure	Peak profile · Microstructure		shapes
 microstructure.axial_form	Axial form		
 microstructure.axial_form=needle	Needle		
 microstructure.axial_form=platelet	Platelet		
+microstructure.axial_form=spheroid	Spheroid		
 microstructure.axis_h	h		
 microstructure.axis_k	k		
 microstructure.axis_l	l		
@@ -639,9 +640,9 @@ microstructure.broad_lorentz_strain	Strain L	Lₑ	shapes
 microstructure.broad_lorentz_strain@constant wavelength	Strain L	Lₑ	
 microstructure.broad_lorentz_strain@time-of-flight	Strain L	Lₑ	
 microstructure.ellipsoid_basis	Ellipsoid basis		
-microstructure.ellipsoid_basis=gsas-ii	GSAS-II		
-microstructure.ellipsoid_basis=native	Native		
-microstructure.ellipsoid_basis=quadratic	Quadratic form		
+microstructure.ellipsoid_basis=gsas-ii	Direct-axes frame		
+microstructure.ellipsoid_basis=native	Cartesian frame		
+microstructure.ellipsoid_basis=quadratic	Quadratic form in hkl		
 microstructure.form	Form	Form	
 microstructure.size_mixing	ξ size	ξₛ	
 microstructure.size_model	Size model		
@@ -657,9 +658,6 @@ microstructure.strain_model=isotropic	Isotropic
 microstructure.strain_model=none	None		
 microstructure.strain_model=stephens	Stephens		
 microstructure.structure_id	Structure		
-microstructure.uniaxial_basis	Uniaxial basis		
-microstructure.uniaxial_basis=gsas-ii	GSAS-II		
-microstructure.uniaxial_basis=native	Native		
 microstructure_shape	Crystallite shapes		shapes
 microstructure_shape.angle_1	φ₁		
 microstructure_shape.angle_2	φ₂		

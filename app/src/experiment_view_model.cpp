@@ -155,7 +155,7 @@ std::pair<QString, QString> coefficient_label(const std::string& model, const st
                                               {QStringLiteral("D_par"), QStringLiteral("D∥")}};
     const QString name = QString::fromStdString(label);
     if (model == "ellipsoid" && basis == "quadratic") return {name, QStringLiteral("10⁻³ Å⁻³")};
-    if (model == "uniaxial" && basis != "gsas-ii") return {name, QStringLiteral("10⁻³ Å⁻¹")};
+    if (model == "uniaxial" && basis != "spheroid") return {name, QStringLiteral("10⁻³ Å⁻¹")};
     if (model == "ellipsoid" || model == "uniaxial") {
         if (sizes.contains(name)) return {sizes.value(name), QStringLiteral("µm")};
         if (name.size() == 3 && name.startsWith(QLatin1Char('S'))) {
@@ -400,6 +400,7 @@ ExperimentViewModel::ExperimentViewModel(const SavedFile& saved, edi::Project& p
                     line.choices["form_readonly"] = readonly;
                 };
                 line.choices["form"] = QString();
+                line.choices["shape_axis"] = QString();  // shown as "—" where the model has no axis
                 const std::string size_model = row != nullptr ? row->size_model.value() : std::string("none");
                 if (size_model == "shape" && shape != nullptr && structure != nullptr) {
                     // Only the shapes the phase's Laue class has, each asked of crysta.
@@ -417,11 +418,8 @@ ExperimentViewModel::ExperimentViewModel(const SavedFile& saved, edi::Project& p
                         line.choices["shape_axis"] =
                             QString::fromStdString(shape->shape_axis.value().empty() ? "c" : shape->shape_axis.value());
                     }
-                } else if (size_model == "uniaxial" && row->uniaxial_basis.value() == "native") {
-                    form("axial_form", row->axial_form.value(), to_qt(option_tokens("microstructure.axial_form")), false);
                 } else if (size_model == "uniaxial") {
-                    form("uniaxial_basis", row->uniaxial_basis.value(),
-                         {QString::fromStdString(row->uniaxial_basis.value())}, true);
+                    form("axial_form", row->axial_form.value(), to_qt(option_tokens("microstructure.axial_form")), false);
                 } else if (size_model == "ellipsoid" && row->ellipsoid_basis.value() != "native") {
                     form("ellipsoid_basis", row->ellipsoid_basis.value(),
                          {QString::fromStdString(row->ellipsoid_basis.value())}, true);
@@ -646,7 +644,7 @@ void ExperimentViewModel::syncMicrostructureLines() {
             // A coefficient's title and units, which the dictionary gives no coefficient of its own.
             const std::string basis = !size                             ? std::string()
                                       : row->size_model.value() == "ellipsoid" ? row->ellipsoid_basis.value()
-                                                                               : row->uniaxial_basis.value();
+                                                                               : row->axial_form.value();
             const auto label = [this, &phase, &model, &basis](const auto& coefficients) {
                 for (const auto& coefficient : coefficients) {
                     if (coefficient->structure_id.value() != phase) continue;
