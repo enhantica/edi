@@ -166,7 +166,7 @@ std::pair<QString, QString> coefficient_label(const std::string& model, const st
     // Symbols, as the instrument's and the other coefficients' (owner records, 2026-12-06).
     static const QHash<QString, QString> sizes{{QStringLiteral("D"), QStringLiteral("D")},
                                               {QStringLiteral("D_perp"), QStringLiteral("D⊥")},
-                                              {QStringLiteral("D_par"), QStringLiteral("D∥")}};
+                                              {QStringLiteral("D_par"), QStringLiteral("D‖")}};
     const QString name = QString::fromStdString(label);
     if (model == "ellipsoid" && basis == "quadratic") return {name, QStringLiteral("10⁻³ Å⁻³")};
     if (model == "uniaxial" && basis != "spheroid") return {name, QStringLiteral("10⁻³ Å⁻¹")};
