@@ -15,13 +15,13 @@ from __future__ import annotations
 import argparse
 import subprocess
 import sys
+from importlib import import_module
 from pathlib import Path
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'installer'))
 
 import windows_app_artifact
 
-import build  # the installer's helpers, found through the path above
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'installer'))
+build = import_module('build')
 
 
 def main() -> None:
