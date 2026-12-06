@@ -89,15 +89,18 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    Every reader of CIF text, MAUD's included, reads it with edi's one CIF lexer, the project reader's own
    (`cif_lexer::tokenize`), refusing what it refuses (an unterminated quoted string, text field or list), a line
    ending in LF, CRLF or a lone CR as CIF 1.1 allows, names and the words `data_` and `loop_` in any case, and a CIF
-   2.0 triple-quoted string, list or table as one value, its brackets closing in pairs and a text field inside it
-   read whole: which
+   2.0 triple-quoted string, list or table as one value, read by the CIF2 grammar (values apart by white space, a
+   table's entries a quoted key, a colon and a value, a bare value holding a quote after its first character, a
+   text field whole, each bracket closing with its partner; anything else refused), and the CIF 2.0 heading found
+   after an optional byte-order mark by every pass: which
    blocks there are, whether a file is MAUD's, whether it names its schema, which tokens are a MAUD instrument, a
    loop header or its values, so nothing inside a comment, a quoted value or a text field decides them; a CIF found
    to be MAUD's is read from the same bytes. MAUD or edi's own is told block by block, so a MAUD block beside native
    ones adds its instruments (named by the block) and never hides them; a file of MAUD blocks only is read as MAUD's
    whole. A pdCIF calibration loop's coefficient is decoded like any value, never sliced as text, and its power is the
    Real pdCIF types it (`1.0` is power 1); a column the loop names twice, in either spelling, is refused. A block declares each name once, as an item or a loop
-   column, checked on its own text before any loop is mapped. A CIF 2.0 file keeps its heading first, so its lists read as they did. An
+   column, two spellings of one item (a name and its alias) counting as one, checked on its own text before any loop
+   is mapped. A CIF 2.0 file keeps its heading first, so its lists read as they did. An
    item named twice is refused before an unset occurrence could be dropped. A CIF block must name `_peak.type` and state every resolution term its
    kind and calibration law use; under the table kind that means the block's one `_peak_table` loop, with the axis
    and every width column its beam mode reads and no other column but `id` and `centre_shift`, the same loop a
@@ -109,14 +112,16 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    states it only in its heading, before its first directive; nothing after the last END is read). A bank keeps the
    name its file declares, a lone one included (a lone `#Bank 7` is bank 7, a GSAS bank its `INS n` number, a CIF
    bank its block's name), and the record and the saved project keep that name; a GSAS-II `Bank` item must agree
-   with its header, and in a file without headers names its one bank (`Bank:1.0` is bank 1). A header's number and a Bank item follow one rule, GSAS-II's `int`:
-   any whole number not below 0, named by its plain decimal (`#Bank 0001` is bank 1); anything else is refused; a
+   with its header, and in a file without headers names its one bank (`Bank:1.0` is bank 1). Any comment naming `Bank` is a bank header, as GSAS-II reads it (its number
+   the second word before the colon), and one whose number does not read refuses the file. A header's number and a
+   Bank item follow one grammar: a decimal number whose exact value is whole, never rounded, named by its plain
+   decimal (`+2`, `0002` and `2.0` are bank 2); anything else is refused; a
    `#Bank` line inside an open multi-line item frames nothing. A GSAS record given twice refuses the banks it belongs
    to; a PRCF line is all numbers or label–value pairs, and past its stated count only zeros. A look-up table states
    one count on a line of its own, and one broken by FullProf's D-spacing report without a count is refused; a PRCF
    header is its type, count and cut-off, all numbers. A MAUD loop whose last row is short, which has no values or
    values without names, a MAUD item with no value, and a name the instrument reads declared twice (an item, a loop column, or both),
-   refuse the instrument; a `data_` token opens a block wherever it stands on its line. A
+   refuse the instrument, and so does a measured loop naming a column twice; a `data_` token opens a block wherever it stands on its line. A
    MAUD tube is unpolarised (MAUD's default polarisation ratio 0); a stated nonzero ratio is refused, and the
    monochromator angle is taken only when the file gives one. "Export instrument as…" writes FullProf `.irf`
    and GSAS-II `.instprm`.
