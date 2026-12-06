@@ -163,6 +163,7 @@ nav:
           - "ADR-0125 Bundled fonts for public text": dev/adrs/0125-bundled-fonts-for-public-text.md
           - "ADR-0126 Loading measured data": dev/adrs/0126-loading-measured-data-essential-values-and-automatic-options.md
           - "ADR-0127 Shared icon fonts": dev/adrs/0127-shared-icon-fonts.md
+          - "ADR-0128 Crystallite size and strain per phase": dev/adrs/0128-crystallite-size-and-strain-per-phase.md
           - dev/adrs/template.md
       - Design:
           - dev/design/api-types.md
