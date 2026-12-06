@@ -1183,8 +1183,11 @@ QStringList ExperimentViewModel::instrumentExportFilters() {
 
 QStringList ExperimentViewModel::instrumentFileBanks(const QString& path) {
     QStringList banks;
+    listed_instrument_.reset();
     try {
-        for (const edi::InstrumentBank& bank : edi::read_instrument_file(path.toStdString()).banks) {
+        listed_instrument_ = std::make_shared<const edi::InstrumentFile>(edi::read_instrument_file(path.toStdString()));
+        listed_instrument_path_ = path;
+        for (const edi::InstrumentBank& bank : listed_instrument_->banks) {
             banks.append(QString::fromStdString(bank.name));
         }
     } catch (const std::exception& error) {
@@ -1197,8 +1200,10 @@ QStringList ExperimentViewModel::instrumentFileBanks(const QString& path) {
 
 bool ExperimentViewModel::loadInstrumentFile(const QString& path, const QString& bank) {
     std::shared_ptr<const edi::InstrumentFile> file;
+    if (listed_instrument_ && listed_instrument_path_ == path) file = std::move(listed_instrument_);
+    listed_instrument_.reset();
     try {
-        file = std::make_shared<const edi::InstrumentFile>(edi::read_instrument_file(path.toStdString()));
+        if (!file) file = std::make_shared<const edi::InstrumentFile>(edi::read_instrument_file(path.toStdString()));
     } catch (const std::exception& error) {
         setLastError(QString::fromStdString(error.what()));
         return false;

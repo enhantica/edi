@@ -10,6 +10,7 @@
 #include <cmath>
 #include <cstdio>
 #include <map>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -169,15 +170,18 @@ struct MaudAsymmetry {
     }
 };
 
-// The FCJ S/L and D/L that best draw MAUD's asymmetry: ten peaks spread over the 2θ range, each with the file's own
-// width and mixing, tailed by MAUD's routine on a grid of the data's step, and S/L, D/L fitted to all of them at once
-// (a simplex from four starts, both kept in [0, 0.5]), on the peaks below 90°. The residual is the root mean square of
-// each peak's relative L2 difference, over all peaks and over those above 90°, where MAUD's tail stays on the low-angle
-// side and FCJ's turns to the high-angle side.
+// The FCJ S/L and D/L that best draw MAUD's asymmetry: six lines below 90° and three above, each with the file's
+// own width and mixing, tailed by MAUD's routine on a grid no coarser than 0.004°. S/L and D/L are fitted to the peaks below
+// 90° at once (a simplex from four starts, both kept in [0, 0.5]). The residual is the root mean square of each peak's
+// relative L2 difference over all peaks, and separately above 90°, where MAUD's tail stays on the low-angle side and FCJ's
+// turns to the high-angle side.
 struct FcjConversion {
     double s_l = 0., d_l = 0., residual = 0.;
     std::optional<double> high_residual;
 };
+
+// A grid the conversion can afford on the import path: at most this many simulated points over all its peaks.
+constexpr double kMaxConversionPoints = 2e6;
 
 FcjConversion convert_to_fcj(const MaudAsymmetry& asymmetry, const std::function<std::pair<double, double>(double)>& width,
                              double low, double high, double step, bool increasing) {
@@ -186,32 +190,86 @@ FcjConversion convert_to_fcj(const MaudAsymmetry& asymmetry, const std::function
         Row x, tailed;
         double norm;
     };
+    if (!(std::isfinite(low) && std::isfinite(high) && low > 0. && high > low && high < 180.)) {
+        throw std::invalid_argument("MAUD's asymmetry cannot be converted over 2θ " + number(low) + "–" + number(high) + "°");
+    }
+    if (!(std::isfinite(step) && step > 0.)) {
+        throw std::invalid_argument("MAUD's asymmetry cannot be converted at a 2θ step of " + number(step) + "°");
+    }
+    // MAUD's tail is a weighted sum over neighbouring points, so a coarse step distorts it; the shape is sampled at
+    // most 0.004° apart, as fine as MAUD's own fine instrument grids.
+    const double grid = std::min(step, 0.004);
+    // Each line spans twelve widths either side, at least 1°, and stops short of 176°.
+    const auto window = [](double centre, double h) { return std::min(std::max(1., 12. * h), 176. - centre); };
     std::vector<Peak> peaks;
-    for (int k = 0; k < 10; ++k) {
-        const double centre = low + (k + 0.5) * (high - low) / 10.;
+    std::vector<std::pair<double, double>> centres;
+    double points = 0.;
+    // Six lines from 3° above the range's start to 86°, where the fit is made, and three from 100° to 3° below its end,
+    // whose residual is reported alongside.
+    std::vector<double> at;
+    const double first = low + 3., last_low = std::min(86., high - 3.);
+    if (first <= last_low) {
+        for (int k = 0; k < 6; ++k) at.push_back(first + k * (last_low - first) / 5.);
+    }
+    if (high - 3. > 100.) {
+        for (int k = 0; k < 3; ++k) at.push_back(100. + k * (high - 3. - 100.) / 2.);
+    }
+    for (const double centre : at) {
         const auto [h, eta] = width(centre);
-        if (!(h > 0.) || !std::isfinite(eta)) continue;
-        const double reach = std::abs(asymmetry.truncation) + 20. * h;
+        if (!(h > 0.) || !std::isfinite(h) || !std::isfinite(eta)) continue;
+        centres.emplace_back(centre, h);
+        points += 2. * window(centre, h) / grid + 1.;
+    }
+    if (centres.empty()) {
+        throw std::invalid_argument("MAUD's asymmetry cannot be converted: the Caglioti width is not positive anywhere over 2θ " +
+                                    number(low) + "–" + number(high) + "°");
+    }
+    if (points > kMaxConversionPoints) {
+        throw std::invalid_argument("MAUD's asymmetry cannot be converted at a 2θ step of " + number(step) +
+                                    "°: its peaks would need more than " + number(kMaxConversionPoints) + " points");
+    }
+    for (const auto& [centre, h] : centres) {
+        const double eta = width(centre).second;
+        const double reach = window(centre, h);
         Peak peak{centre, h, eta, {}, {}, 0.};
-        for (double x = centre - reach; x <= centre + reach; x += step) peak.x.push_back(x);
+        const auto count = static_cast<long>(std::floor(2. * reach / grid));
+        for (long i = 0; i <= count; ++i) peak.x.push_back(centre - reach + double(i) * grid);
         peak.tailed = asymmetry.apply(peak.x, crysta::cwl_pseudo_voigt_fcj_peak(peak.x, centre, h, eta, 0., 0.), increasing);
+        // Each line's shape is compared at unit area, so neither profile's normalization enters the residual.
+        double area = 0.;
+        for (double v : peak.tailed) area += v;
+        if (area > 0.) {
+            for (double& v : peak.tailed) v /= area;
+        }
         for (double v : peak.tailed) peak.norm += v * v;
         if (peak.norm > 0.) peaks.push_back(std::move(peak));
     }
+    if (peaks.empty()) {
+        throw std::invalid_argument("MAUD's asymmetry cannot be converted: no peak over 2θ " + number(low) + "–" +
+                                    number(high) + "° has an intensity");
+    }
     const auto misfit = [&](const Peak& peak, double s, double d) {
-        const Row fcj = crysta::cwl_pseudo_voigt_fcj_peak(peak.x, peak.centre, peak.h, peak.eta, s, d);
+        Row fcj = crysta::cwl_pseudo_voigt_fcj_peak(peak.x, peak.centre, peak.h, peak.eta, s, d);
+        double area = 0.;
+        for (double v : fcj) area += v;
+        if (area > 0.) {
+            for (double& v : fcj) v /= area;
+        }
         double sum = 0.;
         for (std::size_t i = 0; i < fcj.size(); ++i) sum += (fcj[i] - peak.tailed[i]) * (fcj[i] - peak.tailed[i]);
         return sum / peak.norm;
     };
     const auto clamp = [](double v) { return std::clamp(v, 0., 0.5); };
-    // Above 90° FCJ's tail turns to the high-angle side while MAUD's stays low, so no S/L, D/L draws those peaks;
-    // the fit takes the peaks below 90° when there are any, and the residual above 90° is reported.
-    const bool low_only = std::any_of(peaks.begin(), peaks.end(), [](const Peak& p) { return p.centre < 90.; });
+    // Above 90° FCJ's tail turns to the high-angle side while MAUD's stays low, so no S/L, D/L draws those peaks:
+    // the fit takes the peaks below 90° and a range without one has nothing to fit; the residual above 90° is reported.
+    if (std::none_of(peaks.begin(), peaks.end(), [](const Peak& p) { return p.centre < 90.; })) {
+        throw std::invalid_argument("the asymmetry cannot be converted: the range has no peak below 90°, where FCJ can "
+                                    "draw MAUD's profile");
+    }
     const auto cost = [&](std::array<double, 2> v) {
         double sum = 0.;
         for (const Peak& peak : peaks) {
-            if (!low_only || peak.centre < 90.) sum += misfit(peak, clamp(v[0]), clamp(v[1]));
+            if (peak.centre < 90.) sum += misfit(peak, clamp(v[0]), clamp(v[1]));
         }
         return sum;
     };
@@ -265,6 +323,7 @@ FcjConversion convert_to_fcj(const MaudAsymmetry& asymmetry, const std::function
         }
     }
     FcjConversion out;
+    // Starting values, to be refined on a standard. They are written as fitted, so the residual is theirs.
     out.s_l = best[0];
     out.d_l = best[1];
     double all = 0., above = 0.;
@@ -277,7 +336,7 @@ FcjConversion convert_to_fcj(const MaudAsymmetry& asymmetry, const std::function
             ++high_count;
         }
     }
-    out.residual = peaks.empty() ? 0. : std::sqrt(all / double(peaks.size()));
+    out.residual = std::sqrt(all / double(peaks.size()));
     if (high_count > 0) out.high_residual = std::sqrt(above / high_count);
     return out;
 }
@@ -293,13 +352,18 @@ struct Span {
 Span data_span(const Source& file, std::size_t start) {
     Span out;
     std::optional<double> low, high;
-    for (std::size_t i = 0; i < start && i < file.lines.size(); ++i) {
-        const auto fields = tokens(file.lines[i]);
-        if (fields.size() < 2) continue;
-        const auto value = parse_number(fields[1]);
-        if (fields[0] == "_pd_proc_2theta_range_min") low = value;
-        if (fields[0] == "_pd_proc_2theta_range_max") high = value;
-    }
+    // The data set's range precedes its instrument in a MAUD analysis; an instrument file of its own lists it after.
+    const auto read_range = [&](std::size_t from, std::size_t to, bool nearest_last) {
+        for (std::size_t i = from; i < to && i < file.lines.size(); ++i) {
+            const auto fields = tokens(file.lines[i]);
+            if (fields.size() < 2) continue;
+            const auto value = parse_number(fields[1]);
+            if (fields[0] == "_pd_proc_2theta_range_min" && (nearest_last || !low)) low = value;
+            if (fields[0] == "_pd_proc_2theta_range_max" && (nearest_last || !high)) high = value;
+        }
+    };
+    read_range(0, start, true);
+    if (!low && !high) read_range(start, file.lines.size(), false);
     Row positions;
     for (std::size_t i = start; i < file.lines.size(); ++i) {
         const auto fields = tokens(file.lines[i]);
@@ -317,7 +381,9 @@ Span data_span(const Source& file, std::size_t start) {
     }
     if (positions.size() >= 2 && positions[1] != positions[0]) {
         // The step as the file means it: the difference of two printed positions carries rounding noise.
-        out.step = std::round(std::abs(positions[1] - positions[0]) * 1e6) / 1e6;
+        const double step = std::abs(positions[1] - positions[0]);
+        const double rounded = std::round(step * 1e6) / 1e6;
+        out.step = rounded > 0. ? rounded : step;
         out.increasing = positions[1] > positions[0];
         out.low = std::min(positions.front(), positions.back());
         out.high = std::max(positions.front(), positions.back());
@@ -443,20 +509,27 @@ Bank maud_bank(const Source& file, const Instrument& instrument) {
         const Span span = data_span(file, instrument.start);
         const auto width = [&](double two_theta) {
             const double t = tan_law ? std::tan(two_theta * M_PI / 360.) : two_theta;
-            return std::pair{std::sqrt(term(0) + term(1) * t + term(2) * t * t), eta_0 + eta_1 * two_theta};
+            // MAUD keeps the mixing within [0, 1] at every angle.
+            return std::pair{std::sqrt(term(0) + term(1) * t + term(2) * t * t),
+                             std::clamp(eta_0 + eta_1 * two_theta, 0., 1.)};
         };
-        const FcjConversion fcj = convert_to_fcj(asymmetry, width, span.low, span.high, span.step, span.increasing);
-        // Starting values, to be refined on a standard: four decimals are as many as the conversion supports.
-        const double s_l = std::round(fcj.s_l * 1e4) / 1e4, d_l = std::round(fcj.d_l * 1e4) / 1e4;
+        FcjConversion fcj;
+        try {
+            fcj = convert_to_fcj(asymmetry, width, span.low, span.high, span.step, span.increasing);
+        } catch (const std::invalid_argument& error) {
+            file.fail(error.what(), line_of("_riet_par_asymmetry_value"));
+        }
+        const double s_l = fcj.s_l, d_l = fcj.d_l;
         bank.item("_peak.asym_fcj_1", s_l);
         bank.item("_peak.asym_fcj_2", d_l);
         std::string note = "MAUD asymmetry (coefficients " + listed(asymmetry.value);
         if (!asymmetry.exponent.empty()) note += ", exponent " + listed(asymmetry.exponent);
         note += std::string(asymmetry.tan_dep ? ", times tan θ" : "") + (asymmetry.reciprocal ? ", reciprocal" : "") +
-                ", truncation " + number(asymmetry.truncation) + "°) converted to FCJ S/L " + number(s_l) + ", D/L " +
-                number(d_l) + " over 2θ " + fixed(span.low, 1) + "–" + fixed(span.high, 1) + "° in steps of " +
+                ", truncation " + number(asymmetry.truncation) + "°) converted to FCJ S/L " + fixed(s_l, 4) + ", D/L " +
+                fixed(d_l, 4) + " over 2θ " + fixed(span.low, 1) + "–" + fixed(span.high, 1) + "° in steps of " +
                 number(span.step) + "°" + (span.from_file ? "" : " (no pattern in the file: edi's default)") +
-                "; residual " + fixed(100. * fcj.residual, 1) + " %";
+                "; residual " +
+                fixed(100. * fcj.residual, 1) + " %";
         if (fcj.high_residual) {
             note += ", " + fixed(100. * *fcj.high_residual, 1) +
                     " % above 90°, where MAUD's tail stays on the low-angle side and FCJ's turns to the high-angle side";

@@ -11,12 +11,14 @@
 #include <QtQml/qqmlregistration.h>
 #include <array>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <vector>
 
 #include "block_text.hpp"
 #include "category_list_model.hpp"
 #include "edi/background_estimate.hpp"
+#include "edi/instrument_file.hpp"
 #include "edi/model.hpp"
 #include "edi/presentation.hpp"
 #include "experiment_models.hpp"
@@ -554,6 +556,9 @@ class ExperimentViewModel : public QObject {
     ProjectEditor& editor_;
     bool can_load_data_ = false;
     QString instrument_file_;
+    // The file the bank menu last listed, so choosing a bank applies that read instead of reading (and converting) again.
+    QString listed_instrument_path_;
+    std::shared_ptr<const edi::InstrumentFile> listed_instrument_;
     QString instrument_lock_;
     bool holds_instrument_ = false;
     bool resolution_table_ = false;
