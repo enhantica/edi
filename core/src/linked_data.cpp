@@ -4,7 +4,6 @@
 #include <algorithm>
 #include <cstdint>
 #include <fstream>
-#include <iterator>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -38,6 +37,13 @@ std::string file_bytes(const std::string& path, std::uint64_t first, std::uint64
     return bytes;
 }
 
+std::string whole_file(const std::string& path) {
+    std::ifstream in(path, std::ios::binary | std::ios::ate);
+    if (!in) return {};
+    const std::streamoff size = in.tellg();
+    return size > 0 ? file_bytes(path, 0, static_cast<std::uint64_t>(size)) : std::string();
+}
+
 // Every read a fit makes of a series: its layout, each point's rows and what the file says of its instrument.
 void read_series(const std::string& path) {
     const nexus::Layout layout = nexus::layout(path);
@@ -61,8 +67,7 @@ std::optional<std::string> read_blocks(const BraggPdExperiment& experiment, cons
     std::string text;
     const std::optional<std::string> cached = cached_file(digest, table_name, experiment.data_blocks_digest);
     if (cached) {
-        std::ifstream in(*cached, std::ios::binary);
-        text.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+        text = whole_file(*cached);
     } else {
         std::string address = experiment.data_url;
         if (const std::size_t query = address.find_first_of("?#"); query != std::string::npos) address.resize(query);
@@ -126,8 +131,7 @@ std::optional<std::string> read_blocks(const BraggPdExperiment& experiment, cons
     if (present < table.blocks.size()) return copy;
     // Every block is here: the whole file is checked once and published in place of the copy.
     nexus::stop_serving(copy);
-    std::ifstream in(copy, std::ios::binary);
-    const std::string whole((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    const std::string whole = whole_file(copy);
     if (sha256_hex(whole) != lower_digest(digest))
         throw std::invalid_argument("experiment '" + experiment.name + "': the data at " + experiment.data_url +
                                     " no longer matches the SHA-256 checksum the project saved");
