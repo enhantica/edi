@@ -10,10 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-06T05:38:53Z
+# measured_utc = 2026-12-06T14:58:44Z
 #
-# Recorded from: measured test run (7 node(s) measured once, 197279 banked, 1 stale row(s) dropped)
-# Collected tests: 276392; with a reported duration: 95006
+# Recorded from: measured test run (28 node(s) measured once, 197325 banked, 0 stale row(s) dropped)
+# Collected tests: 276462; with a reported duration: 95045
 # Module-scoped fixture costs recorded: 244
 #
 # Breaches are decided PER TIER against the table
@@ -29,12 +29,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 276435
+# inventory_python = 276462
 # inventory_cpp = 17
 # inventory_measured = 197326
-# inventory_unmeasured = 79126
+# inventory_unmeasured = 79153
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 94287
+# inventory_pr_python = 94314
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -193450,7 +193450,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_table_and_about_contract
 0.650	tests/integration/py/test_table_display.py::test_scan_consumer_gate_rejects_disconnected_or_coloured_zero_display[unused-formatter]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_table_display.py::test_scientific_thresholds_and_signed_three_digit_values
 0.640	tests/integration/py/test_table_display.py::test_sequential_count_colours_follow_zero_and_nonzero_state
-0.100	tests/integration/py/test_tof_ikeda_carpenter.py::test_declared_ikeda_carpenter_round_trips_and_selects_its_calculation
+0.159	tests/integration/py/test_tof_ikeda_carpenter.py::test_declared_ikeda_carpenter_round_trips_and_selects_its_calculation
 0.020	tests/integration/py/test_tof_ikeda_carpenter.py::test_ikeda_carpenter_cli_project_is_in_the_ci_registry
 0.408	tests/integration/py/test_tof_ikeda_carpenter.py::test_ikeda_carpenter_matches_fullprof_on_the_sepd_grid
 0.710	tests/integration/py/test_tof_ikeda_carpenter.py::test_ikeda_carpenter_zero_storage_matches_fullprof_limit
@@ -267430,6 +267430,7 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_required_tutorial_repl
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_required_tutorial_replays.py::test_each_required_tutorial_replays_to_the_end_and_resolves_every_current_target[lesson-2.5]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_required_tutorial_replays.py::test_each_required_tutorial_replays_to_the_end_and_resolves_every_current_target[lesson-3.10]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_required_tutorial_replays.py::test_each_required_tutorial_replays_to_the_end_and_resolves_every_current_target[lesson-3.11]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_required_tutorial_replays.py::test_each_required_tutorial_replays_to_the_end_and_resolves_every_current_target[lesson-3.13]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_required_tutorial_replays.py::test_each_required_tutorial_replays_to_the_end_and_resolves_every_current_target[lesson-3.1]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_required_tutorial_replays.py::test_each_required_tutorial_replays_to_the_end_and_resolves_every_current_target[lesson-3.2]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_required_tutorial_replays.py::test_each_required_tutorial_replays_to_the_end_and_resolves_every_current_target[lesson-3.3]
@@ -270384,6 +270385,7 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_callout_markup.py::t
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_callout_markup.py::test_every_manifest_title_and_callout_renders_emphasis_without_raw_markers[lesson-2.5]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_callout_markup.py::test_every_manifest_title_and_callout_renders_emphasis_without_raw_markers[lesson-3.10]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_callout_markup.py::test_every_manifest_title_and_callout_renders_emphasis_without_raw_markers[lesson-3.11]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_callout_markup.py::test_every_manifest_title_and_callout_renders_emphasis_without_raw_markers[lesson-3.13]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_callout_markup.py::test_every_manifest_title_and_callout_renders_emphasis_without_raw_markers[lesson-3.1]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_callout_markup.py::test_every_manifest_title_and_callout_renders_emphasis_without_raw_markers[lesson-3.2]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_callout_markup.py::test_every_manifest_title_and_callout_renders_emphasis_without_raw_markers[lesson-3.3]
@@ -271088,6 +271090,18 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-3.11-5]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-3.11-6]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-3.11-9]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-3.13-10]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-3.13-12]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-3.13-14]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-3.13-15]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-3.13-1]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-3.13-2]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-3.13-3]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-3.13-5]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-3.13-6]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-3.13-7]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-3.13-8]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-3.13-9]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-3.2-10]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-3.2-11]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_has_an_explicit_group_and_tab_predecessor:lesson-3.2-13]
@@ -271775,6 +271789,18 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.11-5]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.11-6]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.11-9]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.13-10]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.13-12]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.13-14]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.13-15]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.13-1]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.13-2]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.13-3]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.13-5]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.13-6]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.13-7]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.13-8]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.13-9]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.2-10]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.2-11]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_tutorial_navigation.py::test_written_tutorial_navigation[field_pointer_aims_at_the_input_center:lesson-3.2-14]
@@ -272816,6 +272842,7 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_visible_tutorial_actions.py::
 UNMEASURED:failed-in-this-run	tests/system/py/test_visible_tutorial_actions.py::test_every_authored_step_is_one_visible_operation[lesson-2.5]
 UNMEASURED:failed-in-this-run	tests/system/py/test_visible_tutorial_actions.py::test_every_authored_step_is_one_visible_operation[lesson-3.10]
 UNMEASURED:failed-in-this-run	tests/system/py/test_visible_tutorial_actions.py::test_every_authored_step_is_one_visible_operation[lesson-3.11]
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_visible_tutorial_actions.py::test_every_authored_step_is_one_visible_operation[lesson-3.13]
 UNMEASURED:failed-in-this-run	tests/system/py/test_visible_tutorial_actions.py::test_every_authored_step_is_one_visible_operation[lesson-3.1]
 UNMEASURED:failed-in-this-run	tests/system/py/test_visible_tutorial_actions.py::test_every_authored_step_is_one_visible_operation[lesson-3.2]
 UNMEASURED:failed-in-this-run	tests/system/py/test_visible_tutorial_actions.py::test_every_authored_step_is_one_visible_operation[lesson-3.3]
@@ -276553,7 +276580,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 0.257	tests/integration/py/test_scan_notes_diagnostics.py
 # module-cost: 0.352	tests/integration/py/test_scan_notes_resume.py
 # module-cost: 7.014	tests/integration/py/test_scan_undefined_magnetic_su.py
-# module-cost: 0.092	tests/integration/py/test_tof_ikeda_carpenter.py
+# module-cost: 0.011	tests/integration/py/test_tof_ikeda_carpenter.py
 # module-cost: 0.197	tests/integration/py/test_tutorial_case_records.py
 # module-cost: 1.020	tests/integration/py/test_tutorial_fit_stages.py
 # module-cost: 6.489	tests/integration/py/test_tutorial_strategy.py

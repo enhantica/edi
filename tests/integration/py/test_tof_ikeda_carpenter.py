@@ -30,7 +30,7 @@ def fullprof():
     return axis, bragg + aligned, aligned
 
 
-def project_at_sepd_settings(axis, background, *, profile=IKEDA_CARPENTER, kappa=KAPPA):
+def project_at_sepd_settings(axis, background, *, kappa=KAPPA):
     # The parameters are from the fixed FullProf verification PCR. FullProf's 8/192
     # occupancy notation represents a fully occupied 8a site in the declared setting.
     project = edi.Project()
@@ -48,18 +48,6 @@ def project_at_sepd_settings(axis, background, *, profile=IKEDA_CARPENTER, kappa
             }
         ],
     })
-    if profile == IKEDA_CARPENTER:
-        pulse = f"""_peak.rise_alpha_0 0
-_peak.rise_alpha_1 .879
-_peak.decay_beta_0 21.668488
-_peak.storage_kappa {kappa}
-"""
-    else:
-        pulse = """_peak.rise_alpha_0 0
-_peak.rise_alpha_1 .597100
-_peak.decay_beta_0 .042210
-_peak.decay_beta_1 .009460
-"""
     anchors = '\n'.join(
         f'{index} {x} {y}'
         for index, (x, y) in enumerate(zip(axis, background, strict=True), start=1)
@@ -70,8 +58,12 @@ _experiment_type.sample_form powder
 _experiment_type.beam_mode time-of-flight
 _experiment_type.radiation_probe neutron
 _experiment_type.scattering_type bragg
-_peak.type {profile}
-{pulse}_peak.broad_gauss_sigma_0 8.4088
+_peak.type {IKEDA_CARPENTER}
+_peak.rise_alpha_0 0
+_peak.rise_alpha_1 .879
+_peak.decay_beta_0 21.668488
+_peak.storage_kappa {kappa}
+_peak.broad_gauss_sigma_0 8.4088
 _peak.broad_gauss_sigma_1 33.0362
 _peak.broad_gauss_sigma_2 0
 _peak.broad_gauss_size 0
@@ -141,18 +133,40 @@ def test_declared_ikeda_carpenter_round_trips_and_selects_its_calculation(fullpr
     folder = tmp_path / 'sepd'
     project.save_as(folder)
 
-    assert IKEDA_CARPENTER in loaded_settings(folder), (
+    ic_settings = loaded_settings(folder)
+    assert IKEDA_CARPENTER in ic_settings, (
         'The declared Ikeda-Carpenter profile must survive saving and reopening a project'
     )
     reopened = edi.Project.load(folder)
     assert reopened.experiment.peak.storage_kappa.value == pytest.approx(KAPPA), (
         'The FullProf storage coefficient must survive saving and reopening a project'
     )
-    assert_fullprof_agreement(reference, calculate(reopened))
-    comparison = project_at_sepd_settings(axis, background, profile=JVD)
-    alternate = verification.pattern_closeness(reference, calculate(comparison))
+    ic_pattern = calculate(reopened)
+    assert_fullprof_agreement(reference, ic_pattern)
+
+    experiment = folder / 'experiments' / 'sepd.edi'
+    declaration = experiment.read_text(encoding='utf-8')
+    experiment.write_text(
+        declaration.replace(IKEDA_CARPENTER, JVD).replace(
+            '_peak.storage_kappa', '_peak.decay_beta_1'
+        ),
+        encoding='utf-8',
+    )
+    jvd_settings = loaded_settings(folder)
+    assert JVD in jvd_settings, 'The same saved experiment must reopen with the JvD declaration'
+    shared = ('rise_alpha_0', 'rise_alpha_1', 'decay_beta_0')
+    assert all(ic_settings[key] == jvd_settings[key] for key in shared), (
+        'Switching the declaration must preserve the shared pulse coefficients'
+    )
+    comparison = edi.Project.load(folder)
+    assert (
+        comparison.experiment.peak.decay_beta_1.value
+        == reopened.experiment.peak.storage_kappa.value
+    ), 'The profile-specific fourth slots must carry the same numeric input for the comparison'
+    alternate = verification.pattern_closeness(ic_pattern, calculate(comparison))
     assert alternate.profile_difference_percent > 3.0, (
-        'Declaring Jorgensen-Von Dreele must select a distinguishable calculation on Si SEPD'
+        'Changing only the profile declaration must change the Si SEPD calculation by over 3% '
+        f'relative RMS: {alternate}'
     )
 
 
