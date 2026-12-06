@@ -176,7 +176,7 @@ def calculate(binary, output, case, lines, dat, irf=None):
     return {
         'case': case,
         'fullprof_version': version[1].decode('ascii'),
-        'fp2k': str(binary),
+        'fp2k': binary.name,  # the sha256 below names the binary; no local path
         'fp2k_sha256': digest(binary.read_bytes()),
         'stdin': stdin,
         'inputs': {path.name: digest(path.read_bytes()) for path in (pcr, dat, irf) if path},

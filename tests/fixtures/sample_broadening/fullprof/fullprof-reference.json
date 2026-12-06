@@ -2,7 +2,7 @@
   {
     "case": "lamn_pol_size",
     "fullprof_version": "8.50 - Jun2026-ILL JRC",
-    "fp2k": "/home/andrewsazonov/Applications/fullprof/fp2k",
+    "fp2k": "fp2k",
     "fp2k_sha256": "ef0905f7b4a5b1f8d4ab3ee3eb0d79addb880db2fe7ee25a057fb67a35fcb9d6",
     "stdin": "lamn_pol_size\nlamn_pol\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n",
     "inputs": {
@@ -16,7 +16,7 @@
   {
     "case": "highpress",
     "fullprof_version": "8.50 - Jun2026-ILL JRC",
-    "fp2k": "/home/andrewsazonov/Applications/fullprof/fp2k",
+    "fp2k": "fp2k",
     "fp2k_sha256": "ef0905f7b4a5b1f8d4ab3ee3eb0d79addb880db2fe7ee25a057fb67a35fcb9d6",
     "stdin": "highpress\nhighpress\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n",
     "inputs": {
@@ -29,7 +29,7 @@
   {
     "case": "prba10k",
     "fullprof_version": "8.50 - Jun2026-ILL JRC",
-    "fp2k": "/home/andrewsazonov/Applications/fullprof/fp2k",
+    "fp2k": "fp2k",
     "fp2k_sha256": "ef0905f7b4a5b1f8d4ab3ee3eb0d79addb880db2fe7ee25a057fb67a35fcb9d6",
     "stdin": "prba10k\nprbaco10k\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n",
     "inputs": {
@@ -42,7 +42,7 @@
   {
     "case": "lamn_pol_positive",
     "fullprof_version": "8.50 - Jun2026-ILL JRC",
-    "fp2k": "/home/andrewsazonov/Applications/fullprof/fp2k",
+    "fp2k": "fp2k",
     "fp2k_sha256": "ef0905f7b4a5b1f8d4ab3ee3eb0d79addb880db2fe7ee25a057fb67a35fcb9d6",
     "stdin": "lamn_pol_positive\nlamn_pol\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n",
     "inputs": {
@@ -56,7 +56,7 @@
   {
     "case": "harmonic",
     "fullprof_version": "8.50 - Jun2026-ILL JRC",
-    "fp2k": "/home/andrewsazonov/Applications/fullprof/fp2k",
+    "fp2k": "fp2k",
     "fp2k_sha256": "ef0905f7b4a5b1f8d4ab3ee3eb0d79addb880db2fe7ee25a057fb67a35fcb9d6",
     "stdin": "harmonic\npbso4\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n",
     "inputs": {
@@ -69,7 +69,7 @@
   {
     "case": "platelet",
     "fullprof_version": "8.50 - Jun2026-ILL JRC",
-    "fp2k": "/home/andrewsazonov/Applications/fullprof/fp2k",
+    "fp2k": "fp2k",
     "fp2k_sha256": "ef0905f7b4a5b1f8d4ab3ee3eb0d79addb880db2fe7ee25a057fb67a35fcb9d6",
     "stdin": "platelet\npbso4\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n",
     "inputs": {
@@ -82,7 +82,7 @@
   {
     "case": "needle",
     "fullprof_version": "8.50 - Jun2026-ILL JRC",
-    "fp2k": "/home/andrewsazonov/Applications/fullprof/fp2k",
+    "fp2k": "fp2k",
     "fp2k_sha256": "ef0905f7b4a5b1f8d4ab3ee3eb0d79addb880db2fe7ee25a057fb67a35fcb9d6",
     "stdin": "needle\npbso4\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n",
     "inputs": {
@@ -95,7 +95,7 @@
   {
     "case": "quadratic",
     "fullprof_version": "8.50 - Jun2026-ILL JRC",
-    "fp2k": "/home/andrewsazonov/Applications/fullprof/fp2k",
+    "fp2k": "fp2k",
     "fp2k_sha256": "ef0905f7b4a5b1f8d4ab3ee3eb0d79addb880db2fe7ee25a057fb67a35fcb9d6",
     "stdin": "quadratic\npbso4\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n",
     "inputs": {
@@ -108,7 +108,7 @@
   {
     "case": "quadratic_cross",
     "fullprof_version": "8.50 - Jun2026-ILL JRC",
-    "fp2k": "/home/andrewsazonov/Applications/fullprof/fp2k",
+    "fp2k": "fp2k",
     "fp2k_sha256": "ef0905f7b4a5b1f8d4ab3ee3eb0d79addb880db2fe7ee25a057fb67a35fcb9d6",
     "stdin": "quadratic_cross\npbso4\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n",
     "inputs": {
@@ -121,7 +121,7 @@
   {
     "case": "stephens",
     "fullprof_version": "8.50 - Jun2026-ILL JRC",
-    "fp2k": "/home/andrewsazonov/Applications/fullprof/fp2k",
+    "fp2k": "fp2k",
     "fp2k_sha256": "ef0905f7b4a5b1f8d4ab3ee3eb0d79addb880db2fe7ee25a057fb67a35fcb9d6",
     "stdin": "stephens\npbso4\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n",
     "inputs": {
@@ -134,7 +134,7 @@
   {
     "case": "tof_harmonic",
     "fullprof_version": "8.50 - Jun2026-ILL JRC",
-    "fp2k": "/home/andrewsazonov/Applications/fullprof/fp2k",
+    "fp2k": "fp2k",
     "fp2k_sha256": "ef0905f7b4a5b1f8d4ab3ee3eb0d79addb880db2fe7ee25a057fb67a35fcb9d6",
     "stdin": "tof_harmonic\nlamn_pol\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n",
     "inputs": {
@@ -148,7 +148,7 @@
   {
     "case": "tof_platelet",
     "fullprof_version": "8.50 - Jun2026-ILL JRC",
-    "fp2k": "/home/andrewsazonov/Applications/fullprof/fp2k",
+    "fp2k": "fp2k",
     "fp2k_sha256": "ef0905f7b4a5b1f8d4ab3ee3eb0d79addb880db2fe7ee25a057fb67a35fcb9d6",
     "stdin": "tof_platelet\nlamn_pol\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n",
     "inputs": {
@@ -162,7 +162,7 @@
   {
     "case": "tof_needle",
     "fullprof_version": "8.50 - Jun2026-ILL JRC",
-    "fp2k": "/home/andrewsazonov/Applications/fullprof/fp2k",
+    "fp2k": "fp2k",
     "fp2k_sha256": "ef0905f7b4a5b1f8d4ab3ee3eb0d79addb880db2fe7ee25a057fb67a35fcb9d6",
     "stdin": "tof_needle\nlamn_pol\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n",
     "inputs": {
@@ -176,7 +176,7 @@
   {
     "case": "tof_quadratic",
     "fullprof_version": "8.50 - Jun2026-ILL JRC",
-    "fp2k": "/home/andrewsazonov/Applications/fullprof/fp2k",
+    "fp2k": "fp2k",
     "fp2k_sha256": "ef0905f7b4a5b1f8d4ab3ee3eb0d79addb880db2fe7ee25a057fb67a35fcb9d6",
     "stdin": "tof_quadratic\nlamn_pol\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n",
     "inputs": {
@@ -190,7 +190,7 @@
   {
     "case": "tof_stephens",
     "fullprof_version": "8.50 - Jun2026-ILL JRC",
-    "fp2k": "/home/andrewsazonov/Applications/fullprof/fp2k",
+    "fp2k": "fp2k",
     "fp2k_sha256": "ef0905f7b4a5b1f8d4ab3ee3eb0d79addb880db2fe7ee25a057fb67a35fcb9d6",
     "stdin": "tof_stephens\nlamn_pol\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n",
     "inputs": {
@@ -204,7 +204,7 @@
   {
     "case": "tof_harmonic_15",
     "fullprof_version": "8.50 - Jun2026-ILL JRC",
-    "fp2k": "/home/andrewsazonov/Applications/fullprof/fp2k",
+    "fp2k": "fp2k",
     "fp2k_sha256": "ef0905f7b4a5b1f8d4ab3ee3eb0d79addb880db2fe7ee25a057fb67a35fcb9d6",
     "stdin": "tof_harmonic_15\nlamn_pol\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n",
     "inputs": {
@@ -218,7 +218,7 @@
   {
     "case": "tof_harmonic_16",
     "fullprof_version": "8.50 - Jun2026-ILL JRC",
-    "fp2k": "/home/andrewsazonov/Applications/fullprof/fp2k",
+    "fp2k": "fp2k",
     "fp2k_sha256": "ef0905f7b4a5b1f8d4ab3ee3eb0d79addb880db2fe7ee25a057fb67a35fcb9d6",
     "stdin": "tof_harmonic_16\nlamn_pol\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n",
     "inputs": {
@@ -232,7 +232,7 @@
   {
     "case": "tof_harmonic_17",
     "fullprof_version": "8.50 - Jun2026-ILL JRC",
-    "fp2k": "/home/andrewsazonov/Applications/fullprof/fp2k",
+    "fp2k": "fp2k",
     "fp2k_sha256": "ef0905f7b4a5b1f8d4ab3ee3eb0d79addb880db2fe7ee25a057fb67a35fcb9d6",
     "stdin": "tof_harmonic_17\nlamn_pol\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n",
     "inputs": {
@@ -246,7 +246,7 @@
   {
     "case": "tof_harmonic_19",
     "fullprof_version": "8.50 - Jun2026-ILL JRC",
-    "fp2k": "/home/andrewsazonov/Applications/fullprof/fp2k",
+    "fp2k": "fp2k",
     "fp2k_sha256": "ef0905f7b4a5b1f8d4ab3ee3eb0d79addb880db2fe7ee25a057fb67a35fcb9d6",
     "stdin": "tof_harmonic_19\nlamn_pol\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n",
     "inputs": {
@@ -260,7 +260,7 @@
   {
     "case": "tof_harmonic_20",
     "fullprof_version": "8.50 - Jun2026-ILL JRC",
-    "fp2k": "/home/andrewsazonov/Applications/fullprof/fp2k",
+    "fp2k": "fp2k",
     "fp2k_sha256": "ef0905f7b4a5b1f8d4ab3ee3eb0d79addb880db2fe7ee25a057fb67a35fcb9d6",
     "stdin": "tof_harmonic_20\nlamn_pol\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n",
     "inputs": {
@@ -274,7 +274,7 @@
   {
     "case": "tof_harmonic_21",
     "fullprof_version": "8.50 - Jun2026-ILL JRC",
-    "fp2k": "/home/andrewsazonov/Applications/fullprof/fp2k",
+    "fp2k": "fp2k",
     "fp2k_sha256": "ef0905f7b4a5b1f8d4ab3ee3eb0d79addb880db2fe7ee25a057fb67a35fcb9d6",
     "stdin": "tof_harmonic_21\nlamn_pol\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n",
     "inputs": {
@@ -288,7 +288,7 @@
   {
     "case": "tof_harmonic_22",
     "fullprof_version": "8.50 - Jun2026-ILL JRC",
-    "fp2k": "/home/andrewsazonov/Applications/fullprof/fp2k",
+    "fp2k": "fp2k",
     "fp2k_sha256": "ef0905f7b4a5b1f8d4ab3ee3eb0d79addb880db2fe7ee25a057fb67a35fcb9d6",
     "stdin": "tof_harmonic_22\nlamn_pol\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n",
     "inputs": {
@@ -302,7 +302,7 @@
   {
     "case": "tof_quadratic_cross",
     "fullprof_version": "8.50 - Jun2026-ILL JRC",
-    "fp2k": "/home/andrewsazonov/Applications/fullprof/fp2k",
+    "fp2k": "fp2k",
     "fp2k_sha256": "ef0905f7b4a5b1f8d4ab3ee3eb0d79addb880db2fe7ee25a057fb67a35fcb9d6",
     "stdin": "tof_quadratic_cross\nlamn_pol\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n",
     "inputs": {
@@ -316,7 +316,7 @@
   {
     "case": "harmonic_15",
     "fullprof_version": "8.50 - Jun2026-ILL JRC",
-    "fp2k": "/home/andrewsazonov/Applications/fullprof/fp2k",
+    "fp2k": "fp2k",
     "fp2k_sha256": "ef0905f7b4a5b1f8d4ab3ee3eb0d79addb880db2fe7ee25a057fb67a35fcb9d6",
     "stdin": "harmonic_15\npbso4\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n",
     "inputs": {
@@ -329,7 +329,7 @@
   {
     "case": "harmonic_16",
     "fullprof_version": "8.50 - Jun2026-ILL JRC",
-    "fp2k": "/home/andrewsazonov/Applications/fullprof/fp2k",
+    "fp2k": "fp2k",
     "fp2k_sha256": "ef0905f7b4a5b1f8d4ab3ee3eb0d79addb880db2fe7ee25a057fb67a35fcb9d6",
     "stdin": "harmonic_16\npbso4\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n",
     "inputs": {
@@ -342,7 +342,7 @@
   {
     "case": "harmonic_17",
     "fullprof_version": "8.50 - Jun2026-ILL JRC",
-    "fp2k": "/home/andrewsazonov/Applications/fullprof/fp2k",
+    "fp2k": "fp2k",
     "fp2k_sha256": "ef0905f7b4a5b1f8d4ab3ee3eb0d79addb880db2fe7ee25a057fb67a35fcb9d6",
     "stdin": "harmonic_17\npbso4\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n",
     "inputs": {
@@ -355,7 +355,7 @@
   {
     "case": "harmonic_19",
     "fullprof_version": "8.50 - Jun2026-ILL JRC",
-    "fp2k": "/home/andrewsazonov/Applications/fullprof/fp2k",
+    "fp2k": "fp2k",
     "fp2k_sha256": "ef0905f7b4a5b1f8d4ab3ee3eb0d79addb880db2fe7ee25a057fb67a35fcb9d6",
     "stdin": "harmonic_19\npbso4\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n",
     "inputs": {
@@ -368,7 +368,7 @@
   {
     "case": "harmonic_20",
     "fullprof_version": "8.50 - Jun2026-ILL JRC",
-    "fp2k": "/home/andrewsazonov/Applications/fullprof/fp2k",
+    "fp2k": "fp2k",
     "fp2k_sha256": "ef0905f7b4a5b1f8d4ab3ee3eb0d79addb880db2fe7ee25a057fb67a35fcb9d6",
     "stdin": "harmonic_20\npbso4\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n",
     "inputs": {
@@ -381,7 +381,7 @@
   {
     "case": "harmonic_21",
     "fullprof_version": "8.50 - Jun2026-ILL JRC",
-    "fp2k": "/home/andrewsazonov/Applications/fullprof/fp2k",
+    "fp2k": "fp2k",
     "fp2k_sha256": "ef0905f7b4a5b1f8d4ab3ee3eb0d79addb880db2fe7ee25a057fb67a35fcb9d6",
     "stdin": "harmonic_21\npbso4\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n",
     "inputs": {
@@ -394,7 +394,7 @@
   {
     "case": "harmonic_22",
     "fullprof_version": "8.50 - Jun2026-ILL JRC",
-    "fp2k": "/home/andrewsazonov/Applications/fullprof/fp2k",
+    "fp2k": "fp2k",
     "fp2k_sha256": "ef0905f7b4a5b1f8d4ab3ee3eb0d79addb880db2fe7ee25a057fb67a35fcb9d6",
     "stdin": "harmonic_22\npbso4\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n",
     "inputs": {
