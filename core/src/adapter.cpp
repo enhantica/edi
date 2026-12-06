@@ -4035,6 +4035,12 @@ std::size_t missing_factor_columns(const std::vector<std::string>& header, const
     return factors;
 }
 
+// The folder a scan's result rows name their files under: a linked scan runs from its downloaded copy.
+std::string scan_rows_directory(const Project& project) {
+    const bool linked = linked_scan_experiment(project) != nullptr && !project.linked_scan_folder.empty();
+    return (linked ? project.linked_scan_folder : project.sequential_fit.data_dir) + "/";
+}
+
 void check_scan_header(const Project& project, ScanResultIndex& index) {
     const auto refuse = [](const std::string& why) {
         throw std::invalid_argument("analysis/results.csv: " + why);
@@ -4056,7 +4062,7 @@ void check_scan_header(const Project& project, ScanResultIndex& index) {
     // A series of joint fits names its points; a scan of one experiment its files under the folder.
     const bool joint = project.sequential_fit.joint();
     index.file = required(joint ? "point" : "file_path");
-    index.directory = joint ? std::string() : project.sequential_fit.data_dir + "/";
+    index.directory = joint ? std::string() : scan_rows_directory(project);
     index.chi = required("fit_result.reduced_chi_square");
     index.success = required("fit_result.success");
     index.iterations = required("fit_result.iterations");
@@ -4326,7 +4332,7 @@ std::int64_t read_scan_notes(const Project& project, const ScanPlaces& places, S
             refuse("it could not be read from where the last read stopped");
         }
     }
-    const std::string directory = project.sequential_fit.data_dir + "/";
+    const std::string directory = scan_rows_directory(project);
     // A point of a series of joint fits is noted once per file it names.
     const bool joint = project.sequential_fit.joint();
     std::set<std::string> noted_files;
