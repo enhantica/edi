@@ -267,10 +267,15 @@ data_range.two_theta_max	Max
 data_range.two_theta_min	Min		
 data_range.two_theta_step	Step		
 data_source	Data source		file-import
+data_source.blocks_digest	Block table digest		
+data_source.bytes	Data size		
 data_source.collection_id	Collection entry		
 data_source.digest	Data digest		
+data_source.file_count	File count		
 data_source.file_name	Data file		
+data_source.member	Data member		
 data_source.path	Data path		
+data_source.url	Data address		
 datasets.copy	Copy data into the project		
 datasets.replaceScan	Replace the scan		
 datasets.scan	Sequential fit: one experiment for all datasets		
