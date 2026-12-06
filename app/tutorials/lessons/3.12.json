@@ -32,8 +32,8 @@
           "check": "page:experiment"
         },
         {
-          "title": "Open Peak profile · Microstructure",
-          "text": "Open the **Peak profile · Microstructure** group in the sidebar: the size and strain of the phase.",
+          "title": "Open Peak profile",
+          "text": "Open the **Peak profile** group in the sidebar: its **Microstructure** table holds the size and strain of the phase.",
           "page": "experiment",
           "target": "group.microstructure",
           "check": "open:group.microstructure",
@@ -41,14 +41,14 @@
         },
         {
           "title": "Read the two models",
-          "text": "**Size model** is **Isotropic**, with **Size L**, the Lorentzian size FullProf calls Y, at about 0.034°. **Strain model** is **Stephens**: one coefficient per term the orthorhombic class keeps, of which FullProf fits S040.",
+          "text": "**Size model** is **Isotropic**, with **Lₛ**, the Lorentzian size FullProf calls Y, at about 0.034°. **Strain model** is **Stephens**: one coefficient per term the orthorhombic class keeps, of which FullProf fits S040.",
           "page": "experiment",
           "target": "microstructure.strain_model",
           "tab": "basic"
         },
         {
           "title": "Choose Isotropic strain",
-          "text": "Choose **Isotropic** in **Strain model**: one strain for every direction. The Stephens coefficients go, and **Strain G** and **Strain L** appear.",
+          "text": "Choose **Isotropic** in **Strain model**: one strain for every direction. The Stephens coefficients go, and **Gₑ** and **Lₑ**, its Gaussian and Lorentzian strain, appear.",
           "page": "experiment",
           "target": "microstructure.strain_model",
           "check": "pick:microstructure.strain_model=Isotropic",
@@ -62,8 +62,8 @@
           "check": "page:analysis"
         },
         {
-          "title": "Free Strain L",
-          "text": "Tick **Free** for **LaMnO3 Strain L** in the **Parameters** table.",
+          "title": "Free Lₑ",
+          "text": "Tick **Free** for **LaMnO3 Lₑ** in the **Parameters** table.",
           "page": "analysis",
           "target": "parameters.free@experiment.microstructure.LaMnO3.broad_lorentz_strain",
           "check": "tick:experiment.microstructure.LaMnO3.broad_lorentz_strain",
@@ -79,7 +79,7 @@
         {
           "title": "Read the fit result",
           "expectChi2": 2.54,
-          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.54, above the 2.48 the project started at. In the table, **Strain L** comes out negative, about -0.019°: one strain for every direction does not describe this sample.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.54, above the 2.48 the project started at. In the table, **Lₑ** comes out negative, about -0.019°: one strain for every direction does not describe this sample.",
           "page": "analysis",
           "target": "fit.results.list"
         },
@@ -91,8 +91,8 @@
           "check": "results-closed"
         },
         {
-          "title": "Fix Strain L",
-          "text": "Clear **Free** for **LaMnO3 Strain L**.",
+          "title": "Fix Lₑ",
+          "text": "Clear **Free** for **LaMnO3 Lₑ**.",
           "page": "analysis",
           "target": "parameters.free@experiment.microstructure.LaMnO3.broad_lorentz_strain",
           "check": "untick:experiment.microstructure.LaMnO3.broad_lorentz_strain",
@@ -106,8 +106,8 @@
           "check": "page:experiment"
         },
         {
-          "title": "Set Strain L to 0",
-          "text": "Enter `0` in **Strain L** in **Peak profile · Microstructure**. Another strain model can be chosen only once both isotropic terms are 0 and fixed, so no width is dropped unseen.",
+          "title": "Set Lₑ to 0",
+          "text": "Enter `0` in **Lₑ** under the **Microstructure** table. Another strain model can be chosen only once both isotropic terms are 0 and fixed, so no width is dropped unseen.",
           "page": "experiment",
           "target": "microstructure.broad_lorentz_strain",
           "check": "field:microstructure.broad_lorentz_strain=0",
@@ -158,8 +158,8 @@
           "check": "results-closed"
         },
         {
-          "title": "Fix Size L",
-          "text": "Clear **Free** for **LaMnO3 Size L**.",
+          "title": "Fix Lₛ",
+          "text": "Clear **Free** for **LaMnO3 Lₛ**.",
           "page": "analysis",
           "target": "parameters.free@experiment.microstructure.LaMnO3.broad_lorentz_size",
           "check": "untick:experiment.microstructure.LaMnO3.broad_lorentz_size",
@@ -173,8 +173,8 @@
           "check": "page:experiment"
         },
         {
-          "title": "Set Size L to 0",
-          "text": "Enter `0` in **Size L** in **Peak profile · Microstructure**.",
+          "title": "Set Lₛ to 0",
+          "text": "Enter `0` in **Lₛ** under the **Microstructure** table.",
           "page": "experiment",
           "target": "microstructure.broad_lorentz_size",
           "check": "field:microstructure.broad_lorentz_size=0",
@@ -182,7 +182,7 @@
         },
         {
           "title": "Choose a crystallite shape",
-          "text": "Choose **Crystallite shape** in **Size model**. **Shape** appears beside it, set to **Ellipsoid**, with its three lengths along a, b and c: 50, 80 and 120 nm, so each length has its own effect.",
+          "text": "Choose **Crystallite shape** in **Size model**. the **Form** column shows **Ellipsoid**, with its three lengths along a, b and c: 50, 80 and 120 nm, so each length has its own effect.",
           "page": "experiment",
           "target": "microstructure.size_model",
           "check": "pick:microstructure.size_model=Crystallite shape",

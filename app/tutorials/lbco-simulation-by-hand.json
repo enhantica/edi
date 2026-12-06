@@ -384,11 +384,11 @@
     },
     {
       "title": "Show the peak",
-      "text": "Choose Peak profile · Instrument in the category filter.",
+      "text": "Choose Peak profile in the category filter.",
       "page": "analysis",
       "target": "parameters.category",
       "expected": "The table lists the peak profile.",
-      "check": "category:Peak profile · Instrument"
+      "check": "category:Peak profile"
     },
     {
       "title": "Select peak width",

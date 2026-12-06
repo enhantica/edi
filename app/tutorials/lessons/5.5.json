@@ -132,11 +132,11 @@
           "tab": "basic"
         },
         {
-          "title": "Show the Peak profile · Instrument parameters",
-          "text": "Choose **Peak profile · Instrument** as the category filter above **Parameters**.",
+          "title": "Show the Peak profile parameters",
+          "text": "Choose **Peak profile** as the category filter above **Parameters**.",
           "page": "analysis",
           "target": "parameters.category",
-          "check": "pick:parameters.category=Peak profile · Instrument",
+          "check": "pick:parameters.category=Peak profile",
           "tab": "basic"
         },
         {

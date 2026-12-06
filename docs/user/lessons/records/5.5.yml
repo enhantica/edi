@@ -307,11 +307,11 @@ steps:
     page: analysis
     target: parameters.value@experiment.linked_structures.nio.scale
     tab: basic
-  - title: Show the Peak profile · Instrument parameters
-    text: Choose **Peak profile · Instrument** as the category filter above **Parameters**.
+  - title: Show the Peak profile parameters
+    text: Choose **Peak profile** as the category filter above **Parameters**.
     page: analysis
     target: parameters.category
-    check: pick:parameters.category=Peak profile · Instrument
+    check: pick:parameters.category=Peak profile
     tab: basic
   - title: Read the fitted width term
     text: The fitted **W** is 0.4093(7) degrees squared. The simulated pattern used 0.4100 degrees squared.

@@ -176,7 +176,7 @@ steps:
   - cli
   callouts:
   - title: Read the shared peak profile
-    text: This model uses one **Peak profile · Instrument** for both phases. They share the instrument contribution. Different crystallite
+    text: This model uses one **Peak profile** for both phases. They share the instrument contribution. Different crystallite
       sizes or strain could give the phases different widths.
     page: experiment
     target: group.peak

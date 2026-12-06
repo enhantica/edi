@@ -321,7 +321,7 @@ steps:
     anything.'
 - id: step-08
   action: Free the peak widths U, V, W and the Lorentzian size.
-  explain: Size L is the phase's Lorentzian size broadening; keep it fixed when the pattern shows no Lorentzian tails or the fit becomes
+  explain: Lₛ is the phase's Lorentzian size broadening; keep it fixed when the pattern shows no Lorentzian tails or the fit becomes
     unstable.
   interfaces:
   - app
@@ -353,11 +353,11 @@ steps:
 
     grep -E ''^_peak.broad|^lbco isotropic'' lbco/experiments/hrpt.edi'
   callouts:
-  - title: Show the Peak profile · Instrument parameters
-    text: Choose **Peak profile · Instrument** as the category filter above the **Parameters** table.
+  - title: Show the Peak profile parameters
+    text: Choose **Peak profile** as the category filter above the **Parameters** table.
     page: analysis
     target: parameters.category
-    check: pick:parameters.category=Peak profile · Instrument
+    check: pick:parameters.category=Peak profile
     tab: basic
   - title: Free U
     text: Tick **Free** for **U**. U, V and W set the width of the bell-shaped (Gaussian) part of each peak and how it changes
@@ -384,8 +384,8 @@ steps:
     target: parameters.category
     check: pick:parameters.category=Peak profile · Microstructure
     tab: basic
-  - title: Free Size L
-    text: Tick **Free** for **Size L**. It widens the long-tailed (Lorentzian) part of the peaks, the broadening that small
+  - title: Free Lₛ
+    text: Tick **Free** for **Lₛ**. It widens the long-tailed (Lorentzian) part of the peaks, the broadening that small
       crystallites give; keep it fixed when the pattern shows no such tails or the fit becomes unstable.
     page: analysis
     target: parameters.free@experiment.microstructure.lbco.broad_lorentz_size
@@ -412,7 +412,7 @@ steps:
   - title: Read the peak-width result
     expectChi2: 2.86
     text: 'In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.86. It was
-      2.95: the peak widths U, V, W and Size L improve the peak shapes, a smaller gain.'
+      2.95: the peak widths U, V, W and Lₛ improve the peak shapes, a smaller gain.'
     page: analysis
     target: fit.results.list
   - title: Close the fit results
