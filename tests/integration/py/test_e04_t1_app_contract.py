@@ -921,7 +921,10 @@ def test_local_and_ci_gates_reach_app_tests():
         ], f'gate 6/7: {name} exits on a verified reuse before either build'
         assert [line.strip() for line in commands[4:10]] == [
             'if [ "$FAST" = true ]; then',
-            "EDI_APP_TARGETS='edi_app edi_app_tests' pixi run -e app app-build",
+            (
+                "EDI_APP_TARGETS='edi_app edi_app_tests edi_assistant_ui_tests' "
+                'pixi run -e app app-build'
+            ),
             'exit 0',
             'fi',
             'app_targets="$(python3 tools/ci/app_test_artifact.py targets)"',

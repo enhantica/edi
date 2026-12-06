@@ -423,7 +423,7 @@ jobs:
             exit 0
           fi
           if [ "$FAST" = true ]; then
-            EDI_APP_TARGETS='edi_app edi_app_tests' pixi run -e app app-build
+            EDI_APP_TARGETS='edi_app edi_app_tests edi_assistant_ui_tests' pixi run -e app app-build
             exit 0
           fi
           app_targets="$(python3 tools/ci/app_test_artifact.py targets)"

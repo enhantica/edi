@@ -15,6 +15,7 @@ from tests.fixtures.e09_t75_workflow import (
     artifact_options,
     ci_jobs,
     ci_route,
+    load_workflow,
     require_reporting_step,
 )
 from tests.fixtures.native_process import environment_bash
@@ -535,3 +536,103 @@ def test_browser_work_is_full_only_even_when_browser_sources_change(changed):
     assert not active(job, 'workflow_dispatch', states=states, **repair), (
         'A core-only repair cannot qualify the browser'
     )
+
+
+def assert_crysta_python_cache_order(producer, shards):
+    def order(steps, *selectors):
+        positions = []
+        for label, selected in selectors:
+            indices = [index for index, step in enumerate(steps) if selected(step)]
+            assert len(indices) == 1, f'Crysta cache handoff requires exactly one {label}'
+            positions.extend(indices)
+        assert positions == sorted(set(positions)), (
+            'Crysta cache restore precedes editable installation, build and suite work'
+        )
+
+    def installs(step):
+        return 'pixi install ' in step.get('run', '')
+
+    for job in (producer, shards):
+        pixi = [
+            step for step in job['steps'] if step.get('uses') == './.github/actions/setup-pixi'
+        ]
+        assert len(pixi) == 1 and pixi[0]['with']['install'] is False, (
+            'The Pixi setup wrapper cannot install the editable package before cache restoration'
+        )
+    order(
+        producer['steps'],
+        ('cache root', lambda step: 'CCACHE_BASEDIR=$RUNNER_TEMP/crysta' in step.get('run', '')),
+        ('persistent cache restore', lambda step: step.get('id') == 'warm-cache'),
+        ('locked install', installs),
+        ('dependency preparation', lambda step: '--dependencies-only' in step.get('run', '')),
+        ('run-local upload', lambda step: 'artifact' in step.get('with', {})),
+    )
+    order(
+        shards['steps'],
+        ('cache root', lambda step: 'CCACHE_BASEDIR=$RUNNER_TEMP/crysta' in step.get('run', '')),
+        (
+            'run-local cache download',
+            lambda step: step.get('uses') == 'actions/download-artifact@v4',
+        ),
+        ('locked install', installs),
+        ('native build', lambda step: 'pixi run -e cpp-ci cpp-build' in step.get('run', '')),
+        ('coverage suite', lambda step: 'cpp-ci suite-coverage' in step.get('run', '')),
+    )
+
+
+def test_crysta_python_cache_restores_before_install_and_build():
+    jobs = load_workflow(ROOT / '.github/workflows/crysta.yml')['jobs']
+    producer, shards = jobs['python-full-cache'], jobs['python-full']
+    assert_crysta_python_cache_order(producer, shards)
+    broken = copy.deepcopy(shards)
+    steps = broken['steps']
+    download = next(step for step in steps if step.get('uses') == 'actions/download-artifact@v4')
+    steps.remove(download)
+    index = next(i for i, step in enumerate(steps) if 'pixi install ' in step.get('run', ''))
+    steps.insert(index + 1, download)
+    with pytest.raises(AssertionError, match='restore precedes editable installation'):
+        assert_crysta_python_cache_order(producer, broken)
+    for skip in ('true', 'false'):
+        assert active(
+            download, 'workflow_dispatch', bindings={'needs.plan.outputs.skip': skip}
+        ) is (skip == 'false'), (
+            'Only a plan that executes its suite needs a run-local cache download'
+        )
+
+
+def test_fast_assistant_witness_follows_the_current_app_build():
+    jobs = load_workflow(ROOT / '.github/workflows/ci.yml')['jobs']
+    steps = jobs['build-linux']['steps']
+    build = next(step for step in steps if step.get('id') == 'apphost')
+    witness = next(
+        step
+        for step in steps
+        if step.get('name') == 'Check assistant UI witnesses before app artifact transfer'
+    )
+    packed = next(step for step in steps if step.get('id') == 'app-artifact')
+    assert steps.index(build) < steps.index(witness) < steps.index(packed), (
+        'The assistant witness sees this App build before the artifact boundary'
+    )
+    for event, base, ref in (
+        ('pull_request', 'dev', None),
+        ('push', '', 'refs/heads/dev'),
+    ):
+        route = ci_route(jobs, event, base, ref=ref)
+        assert active(
+            witness,
+            event,
+            outputs={('apphost', 'outcome'): 'success'},
+            states={'app-lint': 'failure'},
+            **route,
+        ), 'An earlier lint failure cannot suppress the fast assistant witness'
+        for outcome in ('failure', 'skipped', 'cancelled'):
+            assert not active(
+                witness, event, outputs={('apphost', 'outcome'): outcome}, **route
+            ), 'A missing successful App build cannot run the witness'
+        assert not active(
+            witness,
+            event,
+            outputs={('apphost', 'outcome'): 'success'},
+            cancelled=True,
+            **route,
+        ), 'Cancellation stops the fast assistant witness'
