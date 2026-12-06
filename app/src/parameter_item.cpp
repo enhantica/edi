@@ -13,6 +13,7 @@
 
 #include "category_list_model.hpp"
 #include "edi/display.hpp"
+#include "label_registry.hpp"
 #include "edi/fittability.hpp"
 #include "edi/parameter_spec.hpp"
 #include "edi/report.hpp"
@@ -44,6 +45,13 @@ ParameterItem::ParameterItem(const edi::ParameterEntry& entry, ProjectEditor& ed
     display_units_ = spec != nullptr ? QString::fromStdString(edi::units_label(uid_.toStdString())) : QString();
     // The short name is the field's title, so it follows the label rule; the display name stays as the dictionary writes it.
     short_name_ = spec != nullptr ? label_case(QString::fromStdString(edi::label(uid_.toStdString()))) : name_;
+    // A phase's isotropic terms and Lorentzian fractions take the registry's short symbol (Gₛ, ξₑ), in the style of the
+    // instrument's U and σ₀² beside them (owner records, 2026-12-06).
+    if (uid_.startsWith(QLatin1String("microstructure."))) {
+        if (const LabelForms* forms = find_label_forms(uid_); forms != nullptr && !forms->short_text.isEmpty()) {
+            short_name_ = forms->short_text;
+        }
+    }
     // A size or strain coefficient is told apart by its basis label (S040), the last part of its path, not by
     // "Value", which every one of them has.
     if (category_.startsWith(QLatin1String("microstructure_")) && category_.endsWith(QLatin1String("_coefficient"))) {

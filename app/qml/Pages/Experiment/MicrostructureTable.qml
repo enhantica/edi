@@ -115,7 +115,7 @@ DataTable {
 
                 // An option's words: the selector's own list, else the dictionary's label of the token.
                 function labelOf(value: string): string {
-                    return options ? options.labelOf(value) : Session.label(`${category}.${itemName}=${value}`);
+                    return options ? options.labelOf(value) : Session.optionLabel(`${category}.${itemName}`, value);
                 }
 
                 // A size model with no form: edi's not-applicable sign, as Linked structures' weight fraction.
