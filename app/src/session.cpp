@@ -1518,6 +1518,16 @@ bool Session::stageCopy(const SaveOperation& operation, const char* purpose, con
     // What the save wrote itself (a linked scan copied into scans/<name>) is not a carried file.
     QStringList written;
     if (!included.isEmpty() && staged.project) written << QString::fromStdString(staged.project->sequential_fit.data_dir);
+    // So is a linked HDF5 series' file, copied in where the series now reads it.
+    if (includedAny && staged.project && operation.snapshot) {
+        const auto& before = operation.snapshot->experiments;
+        const auto& after = staged.project->experiments;
+        for (std::size_t i = 0; i < before.size() && i < after.size(); ++i) {
+            const bool was_linked = !before[i]->collection_id.empty() || !before[i]->data_url.empty();
+            if (was_linked && !after[i]->data_member.empty() && !after[i]->data_path.empty())
+                written << QString::fromStdString(after[i]->data_path);
+        }
+    }
     if (const QString changed = project_->carriedBytesDiffer(operation.inputs, staged.folder, written);
         !changed.isEmpty()) {
         edi::remove_archive_directory(staged.root.toStdString());

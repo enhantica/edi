@@ -2267,9 +2267,11 @@ QString ProjectViewModel::includeDataInto(edi::Project& written, const QString& 
                             experiment.data_bytes, experiment.data_file_count});
         edi::online::clear_data_link(experiment);
     }
-    // A linked scan folder: its files are copied into scans/<name>.
+    // A linked scan folder: its files are copied into scans/<name>. An HDF5 series has no folder: its points are rows
+    // of the one file handled above.
     QString source;
-    if (scan_ && scan_session_ != nullptr && written.sequential_fit.declared()) {
+    if (scan_ && scan_session_ != nullptr && written.sequential_fit.declared() &&
+        edi::hdf5_series_experiment(written) == nullptr) {
         source = QDir::cleanPath(QString::fromStdString(scan_session_->datasets().directory));
         if (!outside_project(where, source)) source.clear();
     }

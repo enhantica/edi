@@ -4,6 +4,8 @@
 // started while another is being reported, and an example whose download answers after another open failed.
 #include <QCryptographicHash>
 #include <QDir>
+#include <QScopeGuard>
+#include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
 #include <QSignalSpy>
@@ -11,7 +13,9 @@
 #include <QtTest/QtTest>
 #include <cmath>
 
+#include "edi/online_link.hpp"
 #include "edi/project_archive.hpp"
+#include "collection_origin.hpp"
 #include "engine_setup.hpp"
 #include "example_list_model.hpp"
 #include "experiment_view_model.hpp"
@@ -303,6 +307,58 @@ private slots:
         QVERIFY(!session.openProject(fixture(QStringLiteral("bad_structure"))));
         // The nested failure is announced inside the first one, so the spy, connected first, sees the first first.
         QCOMPARE(loadFailures(failed), (QStringList{"phase.edi", "bank.edi"}));
+    }
+
+    // A series linked from a web address, saved with its data copied in: the file goes to scans/<experiment>/, the
+    // saved series reads it there with its dataset kept and no address, and the copy reopens with the cache empty.
+    void linkedSeriesIsCopiedIntoTheSavedProject() {
+        QTemporaryDir cache;
+        QTemporaryDir root;
+        QVERIFY(cache.isValid() && root.isValid());
+        edi::online::set_cache_root(cache.path().toStdString());
+        const auto reset = qScopeGuard([] { edi::online::set_cache_root({}); });
+        const QString series = QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/online_links/series.h5");
+
+        Session session(nullptr);
+        // A saved project of one constant-wavelength experiment, which becomes the series' template.
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(
+                     QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_y2o3-spodi/project"))),
+                 qPrintable(session.lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(session.project()->readyForEdit(), 15000);
+        QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(root.filePath(QStringLiteral("linked"))), false, false),
+                 qPrintable(session.lastError()));
+        ProjectViewModel* project = session.project();
+        QCOMPARE(project->experimentModels().size(), 1);
+        ExperimentViewModel* experiment = project->experimentModels().constFirst();
+        CollectionOrigin origin;
+        origin.url = QStringLiteral("https://example.org/data/series.h5");
+        QVERIFY2(wait_for_load(*project, project->loadDatasets(experiment, {QUrl::fromLocalFile(series)}, true, false,
+                                                               {origin})),
+                 qPrintable(project->lastError()));
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+
+        const QString saved = root.filePath(QStringLiteral("copied"));
+        session.setNextSaveData(QStringLiteral("copy"));  // Save as's "Copy into the project", answered up front
+        QVERIFY2(session.saveProjectAs(QUrl::fromLocalFile(saved), false, false), qPrintable(session.lastError()));
+        QDirIterator copies(saved + QStringLiteral("/scans"), {QStringLiteral("series.h5")}, QDir::Files,
+                            QDirIterator::Subdirectories);
+        QVERIFY2(copies.hasNext(), "the series file was not copied under scans/");
+        const QString copy = copies.next();
+        QCOMPARE(bytes(copy), bytes(series));
+        QString text;
+        QDirIterator experiments(saved + QStringLiteral("/experiments"), {QStringLiteral("*.edi")}, QDir::Files);
+        while (experiments.hasNext()) text += QString::fromUtf8(bytes(experiments.next()));
+        QVERIFY2(text.contains(QStringLiteral("_data_source.member")), qPrintable(text));
+        QVERIFY2(!text.contains(QStringLiteral("example.org")), qPrintable(text));
+        QVERIFY2(text.contains(QDir(saved).relativeFilePath(copy)), qPrintable(text));
+
+        session.closeProject();
+        QVERIFY(QDir(cache.path()).removeRecursively());
+        QVERIFY2(session.openProject(QUrl::fromLocalFile(saved)), qPrintable(session.lastError()));
+        project = session.project();
+        QTRY_VERIFY_WITH_TIMEOUT(project->readyForEdit(), 15000);
+        QVERIFY(!project->needsCollectionData());
+        QVERIFY(!QDir(cache.path()).exists() || QDir(cache.path()).isEmpty());
     }
 };
 
