@@ -427,8 +427,8 @@
       ]
     },
     {
-      "id": "lesson-3.12",
-      "title": "3.12. Ikeda-Carpenter profile",
+      "id": "lesson-3.13",
+      "title": "3.13. Ikeda-Carpenter profile",
       "description": "Switch a time-of-flight fit to the Ikeda-Carpenter pulse profile and compare it",
       "project": "temporary",
       "start": "aside",
@@ -437,7 +437,7 @@
         "discard"
       ],
       "stop": "restore-user-project",
-      "tour": "lessons/3.12.json",
+      "tour": "lessons/3.13.json",
       "tags": [
         "tutorial:Lesson",
         "purpose:refinement",

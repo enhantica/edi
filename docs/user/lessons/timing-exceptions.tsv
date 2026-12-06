@@ -5,7 +5,7 @@
 2.3 2.4 2.5	Symmetry, displacement and user constraints use different structures or starting states so the learner can isolate each edit.
 3.1 3.2 3.3	Loading data, editing background and running the first fit are separately repeatable stages of one powder workflow.
 3.4 3.5	The fitted start is shared, but reporting and correlation checks ask different questions and have distinct results.
-3.6 3.7 3.8 3.9 3.10 3.11 3.12	These lessons change one powder technique or data mode at a time, with its own inputs and expected results.
+3.6 3.7 3.8 3.9 3.10 3.11 3.13	These lessons change one powder technique or data mode at a time, with its own inputs and expected results.
 4.1 4.2 4.3	Loading reflections, fitting them and using time-of-flight data have distinct prepared starts and diagnostics.
 5.1 5.2 5.3 5.4 5.5 5.6	The magnetic examples isolate known models, k search, symmetry selection, candidate comparison and fits in different data modes.
 6.1 6.2 6.3 6.4	The examples test separate fit configurations: phases, datasets, detector banks and parameters shared across banks.

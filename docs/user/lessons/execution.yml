@@ -279,7 +279,7 @@
         - '^397 extracted intensities$'
         - '^52 held at zero$'
 
-'3.12':
+'3.13':
   app:
     manual: Inspect the pulse terms or fit values in the App.
   python:
