@@ -10,6 +10,11 @@ Fit silicon to time-of-flight neutron powder data from SEPD at Argonne, with the
 
 The Ikeda-Carpenter profile describes the neutron pulse leaving a moderator: a fast rise (α₀, α₁), a slow decay (β₀)
 and a storage term (κ) that mixes the two. It is convolved with a pseudo-Voigt for the instrument and sample widths.
+
+The rise time α₀ + λα₁ (λ the neutron wavelength) and the decay time β₀ are in µs and must lie between 0.001 and
+100 000 µs over the whole data range, which covers every moderator. A project outside that range does not load, and a
+fit step that leaves it is rejected. A time of exactly 0 still loads, and a fit that frees it starts from a typical
+value.
 The case [Si on SEPD](../pd-neut-tof_si-sepd/index.md) fits the same data with the Jorgensen-Von Dreele profile, so the
 two results can be compared.
 
