@@ -3,6 +3,9 @@
 # the crysta corpus authority; tools/testing/fit_policy.py validates both before admitting a fit.
 schema: 1
 sites:
+  - file: tests/system/py/test_microstructure_switch.py
+    generated_projects: model_switch/generate.py
+    why: A fit of an independently generated out-of-domain sphere must explain its refusal.
   - file: tests/system/py/test_crystallite_shape_freedom.py
     generated_projects: shape_freedom/generate.py
     why: The CLI exercises the independently derived shape freedom matrix on generated cells.
