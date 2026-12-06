@@ -37,13 +37,14 @@ report zero varied parameters and complete their PLT output before the same
 final-write crash. The executable, control, companion and output hashes are
 in `fixed-per-bank/manifest.json`.
 
-Reproduce just these four profiles from the frozen fixture:
+With `FULLPROF` set to the suite directory and `CAPTURE_DIR` set to a new
+directory, reproduce just these four profiles from the frozen fixture:
 
 ```sh
 python tests/fixtures/symmetry_mode_fitting/capture_wish.py \
   --suite "$FULLPROF" \
   --per-bank-from tests/fixtures/symmetry_mode_fitting/wish \
-  --output "$HOME/runs/wish-per-bank"
+  --output "$CAPTURE_DIR"
 ```
 
 Both calculations reach FullProf's “Normal end, final calculations and writing”
@@ -54,11 +55,11 @@ its per-cycle PLT is the fixed calculation itself. A separate diagnostic with
 Ls2=0 also crashed and produced no final PRF; it is retained under the authoring
 run directory, not substituted for the captured profile.
 
-Reproduce from a short persistent directory, with `FULLPROF` naming the suite:
+To reproduce the full capture, choose a new short, persistent `CAPTURE_DIR`:
 
 ```sh
 python tests/fixtures/symmetry_mode_fitting/capture_wish.py \
-  --suite "$FULLPROF" --output "$HOME/runs/wish-capture"
+  --suite "$FULLPROF" --output "$CAPTURE_DIR"
 ```
 
 The generator refuses an existing output directory. It sets the FullProf

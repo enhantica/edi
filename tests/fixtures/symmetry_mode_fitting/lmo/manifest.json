@@ -6,6 +6,9 @@
   "executable": "$FULLPROF/fp2k",
   "executable_sha256": "ef0905f7b4a5b1f8d4ab3ee3eb0d79addb880db2fe7ee25a057fb67a35fcb9d6",
   "command": "printf 'LMO_Modes_Pnma\\nlamn_3t2\\n\\n' | fp2k",
+  "environment": [
+    "FULLPROF"
+  ],
   "fit": "Only A_MODES varied. Every amplitude starts at 80% of the fixed capture.",
   "files": {
     "LMO_Modes_Pnma.prf": "74c37eb8c46830015261759761ce83359967d440ed04e31be2c252452640bb3c",

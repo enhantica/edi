@@ -23,10 +23,10 @@ are the only two input corrections.
 1. Copy the archive's `Sequential-Modes/hkl2.hkl` byte for byte to `hkl2_1.hkl`.
    FullProf 8.50 opens that name for the second phase's `Irf=2` reflection list.
 
-Run from the control directory with the adjacent `Data-D1B` directory in place.
+Set and export `FULLPROF` to the suite directory containing `fp2k`. Run from
+the control directory with the adjacent `Data-D1B` directory in place.
 
 ```bash
-export FULLPROF="$HOME/Applications/fullprof"
 "$FULLPROF/fp2k" HoBaCuO-HT_y0modes </dev/null
 "$FULLPROF/fp2k" HoBaCuO-LT_y0modes </dev/null
 ```

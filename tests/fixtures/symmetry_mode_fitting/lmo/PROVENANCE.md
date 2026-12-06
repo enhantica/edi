@@ -16,18 +16,18 @@ Both decks received these changes.
 - Set `Iwg` from 1 to 0 for ordinary chi-squared weighting.
 
 The visible generator `../capture_lmo.py` ran **FullProf.2k 8.50 (Jun2026-ILL
-JRC)** using `~/Applications/fullprof/fp2k` with `FULLPROF` set to its containing
-directory. Each invocation received `LMO_Modes_Pnma`, `lamn_3t2`, and an empty
+JRC)** using `$FULLPROF/fp2k` with `FULLPROF` set to the suite directory. Each invocation received `LMO_Modes_Pnma`, `lamn_3t2`, and an empty
 line on standard input. The manifest pins the executable, the two PCRs, the
 observations, the fixed calculation's `LMO_Modes_Pnma.prf`, and the shifted
 fit's `fit.sum`. Trailing spaces are removed from the summary lines.
 
 From the edi root, set `CRYSTA_SOURCE` to the checkout supplying the frozen
-input and choose a new output directory.
+input, set `FULLPROF` to the suite directory, and set `CAPTURE_DIR` to a new
+output directory.
 
 ```sh
-FULLPROF="$HOME/Applications/fullprof" python \
+python \
   tests/fixtures/symmetry_mode_fitting/capture_lmo.py \
   --fixed-capture "$CRYSTA_SOURCE/tests/fixtures/symmetry_mode_fitting/lmo" \
-  --output "$HOME/runs/lmo-symmetric-pv" --fp2k "$HOME/Applications/fullprof/fp2k"
+  --output "$CAPTURE_DIR" --fp2k "$FULLPROF/fp2k"
 ```

@@ -124,9 +124,10 @@ def capture(source, output, binary):
         'original_control_sha256': fixed_manifest['original_control_sha256'],
         'fixed_control_sha256': fixed_manifest['files'][f'{STEM}.pcr'],
         'version': version,
-        'executable': str(binary),
+        'executable': '$FULLPROF/fp2k',
         'executable_sha256': digest(binary),
         'command': "printf 'LMO_Modes_Pnma\\nlamn_3t2\\n\\n' | fp2k",
+        'environment': ['FULLPROF'],
         'fit': 'Only A_MODES varied. Every amplitude starts at 80% of the fixed capture.',
         'files': {path.name: digest(path) for path in sorted(output.iterdir())},
     }
