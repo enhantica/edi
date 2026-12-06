@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <cstdio>
 #include <map>
 #include <optional>
 #include <regex>
@@ -408,6 +409,22 @@ Bank prm_bank(const Source& file, const Records& records, const std::string& hty
 
 }  // namespace
 
+namespace {
+// A bank number, from a `#Bank n:` header or a Bank item alike: GSAS-II writes `int(bank)` in both and reads them
+// with `int()`, so any whole number that is not negative (and exact as a double), its name the plain decimal
+// (`1.0` and `0001` are bank 1).
+std::optional<std::string> bank_number(const std::string& text) {
+    const auto stated = decode(text);
+    if (!stated || !stated->known() || stated->number < 0. || stated->number != std::floor(stated->number) ||
+        stated->number >= 9007199254740992.) {
+        return std::nullopt;
+    }
+    char digits[32];
+    std::snprintf(digits, sizeof digits, "%.0f", stated->number);
+    return std::string(digits);
+}
+}  // namespace
+
 InstrumentFile read_instprm(const std::string& path) {
     Source file(path);
     if (file.lines.empty() || file.lines.front().find("GSAS-II") == std::string::npos) {
@@ -431,7 +448,10 @@ InstrumentFile read_instprm(const std::string& path) {
             std::smatch found;
             if (std::regex_search(raw, found, header)) {
                 banked = true;
-                names.push_back(found[1]);
+                // The header's number is read by the same rule as a Bank item, so one bank has one name.
+                const auto number = bank_number(found[1]);
+                if (!number) file.fail("#Bank " + std::string(found[1]) + " is not a bank number", i);
+                names.push_back(*number);
                 sections.push_back({{}, i});
             }
             continue;
@@ -493,17 +513,15 @@ InstrumentFile read_instprm(const std::string& path) {
         const auto found = items.values.find("Bank");
         if (found == items.values.end() || !items.error.empty()) continue;
         const std::string at = file.path + ":" + std::to_string(items.lines.at("Bank") + 1) + ": ";
-        const auto stated = decode(found->second);
-        if (!stated || !stated->known() || stated->number < 1. || stated->number > 999. ||
-            stated->number != std::floor(stated->number)) {
+        const auto number = bank_number(found->second);
+        if (!number) {
             items.error = at + "the Bank item " + found->second + " is not a bank number";
             if (!banked) file.fail("the Bank item " + found->second + " is not a bank number", items.lines.at("Bank"));
             continue;
         }
-        const std::string number = std::to_string(static_cast<int>(stated->number));
         if (!banked) {
-            names[k] = number;
-        } else if (number != std::to_string(std::stoi(names[k]))) {
+            names[k] = *number;
+        } else if (*number != names[k]) {
             items.error = at + "the Bank item " + found->second + " is not the section's #Bank " + names[k];
         }
     }
