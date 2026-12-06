@@ -11,6 +11,7 @@
 #include <cstdio>
 #include <map>
 #include <stdexcept>
+#include <set>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -30,6 +31,8 @@ using namespace instrument_text;
 struct Instrument {
     std::map<std::string, std::vector<CifToken>> values;  // each value as the lexer read it, its quote bit kept
     std::map<std::string, std::size_t> lines;
+    std::set<std::string> declared;                 // each name declared in the instrument's scope
+    std::map<std::string, std::size_t> redeclared;  // a name declared again, with the line of its second declaration
     std::size_t start = 0;
     std::string error;  // a loop of the instrument whose last row is short, refused when the bank is chosen
     std::size_t error_line = 0;
@@ -90,6 +93,13 @@ std::vector<Instrument> instruments(const Source& file) {
         if (!pending.empty()) record_error(pending + " has no value", pending_line);
         pending.clear();
     };
+    // A name is declared once in an instrument, as an item or as one loop column: a second declaration (a column
+    // named twice, two loops of one name, an item and a loop of one name) is the source's error once the
+    // instrument reads that name. A column's rows are many values under one declaration, and the measured scans a
+    // data set may repeat are not the instrument's to read.
+    const auto declare = [&](const std::string& tag, std::size_t line) {
+        if (inside && !out.back().declared.insert(tag).second) out.back().redeclared.emplace(tag, line);
+    };
     for (std::size_t i = 0; i < file.lines.size(); ++i) {
         if (line_starts(file, i, "#end_subordinateObject_Diffraction Instrument")) {
             close_loop();
@@ -119,6 +129,7 @@ std::vector<Instrument> instruments(const Source& file) {
             if (!cif.quoted && token.front() == '_' &&
                 !(in_loop && loop_values && token.size() > 1 && std::isdigit(token[1]))) {
                 if (in_loop && !loop_values) {
+                    declare(token, i);
                     loop_tags.push_back(token);
                     continue;
                 }
@@ -129,6 +140,7 @@ std::vector<Instrument> instruments(const Source& file) {
                     out.back().start = i;
                     inside = true;
                 }
+                declare(token, i);
                 pending = token;
                 pending_line = i;
                 continue;
@@ -140,8 +152,6 @@ std::vector<Instrument> instruments(const Source& file) {
                 continue;
             }
             if (!pending.empty()) {
-                // An item is given once; a second value is the source's error, never the first one taken.
-                if (inside && out.back().values.contains(pending)) record_error(pending + " is given twice", i);
                 if (inside) out.back().add(pending, cif, i);
                 pending.clear();
             }
@@ -594,6 +604,9 @@ Bank maud_bank(const Source& file, const Instrument& instrument) {
     }
     if (!instrument.error.empty()) file.fail(instrument.error, instrument.error_line);
     const auto tokens = [&](const std::string& tag) {
+        if (const auto twice = instrument.redeclared.find(tag); twice != instrument.redeclared.end()) {
+            file.fail(tag + " is declared twice", twice->second);
+        }
         const auto found = instrument.values.find(tag);
         return found == instrument.values.end() ? std::vector<CifToken>{} : found->second;
     };
