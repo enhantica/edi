@@ -10,7 +10,7 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-06T05:26:18Z
+# measured_utc = 2026-12-06T05:32:21Z
 #
 # Recorded from: E04-T77 seq13 no-sibling FullProf and scoped native magnetic replays
 # Collected tests: 276133; with a reported duration: 94826
@@ -188874,12 +188874,12 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_fitting_mode_weights.py:
 0.040	tests/integration/py/test_fullprof_project_import.py::test_fullprof_twin_layout_with_independent_reflections
 0.040	tests/integration/py/test_fullprof_public_logs.py::test_authoring_capture_scrubs_paths_and_preserves_program_evidence
 0.030	tests/integration/py/test_fullprof_public_logs.py::test_every_committed_fullprof_log_is_scrubbed_and_its_receipt_matches
-0.120	tests/integration/py/test_fullprof_resolution_external.py::test_fullprof_resolution_and_sample_match_direct_calculation[cw-1]
-0.020	tests/integration/py/test_fullprof_resolution_external.py::test_fullprof_resolution_and_sample_match_direct_calculation[cw-2]
-0.020	tests/integration/py/test_fullprof_resolution_external.py::test_fullprof_resolution_and_sample_match_direct_calculation[cw-3]
+0.750	tests/integration/py/test_fullprof_resolution_external.py::test_fullprof_resolution_and_sample_match_direct_calculation[cw-1]
+0.030	tests/integration/py/test_fullprof_resolution_external.py::test_fullprof_resolution_and_sample_match_direct_calculation[cw-2]
+0.030	tests/integration/py/test_fullprof_resolution_external.py::test_fullprof_resolution_and_sample_match_direct_calculation[cw-3]
 0.020	tests/integration/py/test_fullprof_resolution_external.py::test_fullprof_resolution_and_sample_match_direct_calculation[cw-4]
-0.030	tests/integration/py/test_fullprof_resolution_external.py::test_fullprof_resolution_and_sample_match_direct_calculation[res5-table]
-0.030	tests/integration/py/test_fullprof_resolution_external.py::test_fullprof_resolution_and_sample_match_direct_calculation[res5]
+0.050	tests/integration/py/test_fullprof_resolution_external.py::test_fullprof_resolution_and_sample_match_direct_calculation[res5-table]
+0.040	tests/integration/py/test_fullprof_resolution_external.py::test_fullprof_resolution_and_sample_match_direct_calculation[res5]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_fullprof_resolution_external.py::test_fullprof_resolution_and_sample_match_direct_calculation[res6-file]
 0.000	tests/integration/py/test_gsas_project_import.py::test_gsas_cw_import_uses_native_parameter_metadata_before_save
 0.020	tests/integration/py/test_gsas_project_import.py::test_gsas_free_axial_aperture_is_one_parameter_after_save

@@ -86,8 +86,9 @@ zero quadratic term. The PCR supplies the epithermal linear calibration.
 The thermal, crossover and rate inputs come from the IRF, with zero PCR
 increments in those fields. This encodes the S21 values once. The
 generator checks fp2k's indexed reflection centres against the S21
-closed form and the silicon lattice. Every PCR retains nonzero sample
-profile terms. The synthetic observations provide a grid and fixed
+closed form and the silicon lattice. The TOF PCRs supply a nonzero Gaussian
+sample contribution alongside their Sigma coefficients. The gate checks it
+survives import as a distinct sample parameter. The synthetic observations provide a grid and fixed
 uncertainties, and FullProf calculates with zero variable parameters.
 
 The two Res=5 reference calculations extend through 18475 µs so fp2k

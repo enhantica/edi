@@ -28,6 +28,13 @@ GRIDS = {
 # Give the oracle room to generate it while retaining the original scored rows.
 PEARL_REFERENCE_STOP = 18475
 PADDED_CASES = {'res5', 'res5-table'}
+# The labelled isotropic contributions exercise the sample share of the TOF profile.
+# The Edi import must keep them distinct from the instrument widths.
+SAMPLE_PARAMETERS = {
+    'res5': {'broad_gauss_size': 1.5},
+    'res5-table': {'broad_gauss_size': 1.5},
+    'res6-file': {'broad_gauss_strain': 12.0},
+}
 
 
 def digest(path):
@@ -153,6 +160,8 @@ def run_case(executable, version, run, name, grid):
     if name == 'res6-file':
         check_silicon_crossover(hkl)
         reference['hkl_sha256'] = digest(hkl)
+    if name in SAMPLE_PARAMETERS:
+        reference['sample_parameters'] = SAMPLE_PARAMETERS[name]
     return profile, {
         'grid': grid,
         'inputs_sha256': input_hashes,

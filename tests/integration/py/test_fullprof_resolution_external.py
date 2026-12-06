@@ -38,6 +38,10 @@ def test_fullprof_resolution_and_sample_match_direct_calculation(tmp_path, case)
 
     project = edi.Project.load(tmp_path / 'case.pcr')
     experiment = project.experiments[0]
+    for parameter, contribution in inputs.get('sample_parameters', {}).items():
+        assert getattr(experiment.peak, parameter).value == contribution, (
+            f'{case} must import the labelled {parameter} as a distinct nonzero sample term.'
+        )
     values = np.full_like(axis, 100)
     sigma = np.full_like(axis, 10)
     if case.startswith('cw'):
