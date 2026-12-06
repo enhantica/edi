@@ -24,7 +24,10 @@ terms, and its FullProf and GSAS-II imports folded anisotropic models away or re
    `_microstructure_size_coefficient` and `_microstructure_strain_coefficient` after the texture
    loop (crysta ADR-0144; the names are the owner's of 2026-12-06). Only what the chosen models use
    is written: a column no row uses is left out, a cell one row does not use is `.`, and a phase
-   with neither a size nor a strain model has no row. The computed `_refln` size and strain columns and the shape's crystallite values
+   with neither a size nor a strain model has no row. The Miller axis of the axial model and the uniaxial ellipsoid
+   (`axis_h`, `axis_k`, `axis_l`) is in `_microstructure`, since those models have no shape row; `_microstructure_shape`
+   holds the shape, its orthorhombic cylinder axis, lengths, angles and τ. Python also reaches a phase's shape items
+   from its `microstructure` row. Every experiment file crysta writes is `_edi.schema_version 5`. The computed `_refln` size and strain columns and the shape's crystallite values
    are written by crysta and are never read back.
 3. **Calculation.** The adapter passes the rows to crysta beside the linked structures. A row or
    coefficient naming a structure the experiment does not link is refused, as for texture.
@@ -59,12 +62,12 @@ terms, and its FullProf and GSAS-II imports folded anisotropic models away or re
 7. **TCH X and Y.** A constant-wavelength TCH profile's Lorentzian width X tan θ + Y / cos θ adds to each phase's
    Lorentzian strain and size terms, which have the same angle dependence. X, Y and Z stay instrument terms in Peak
    profile · Instrument, filled from an instrument file and fittable on a standard. An older project's X and Y were
-   fitted to the sample, so reading an older file (one with no `_microstructure` loop) or a Python spec adds a
+   fitted to the sample, so reading an older file (below schema 5, with no `_microstructure` loop) or a Python spec adds a
    non-zero or free X to every linked phase's Lorentzian strain and Y to its Lorentzian size, with the free flag,
    and leaves X and Y at 0 and fixed. The old parameter names read as the first phase's copy, and with several phases
    the copies are one shared group, as in item 5, so the pattern and the fit do not change. A kind stays on the
-   instrument when a phase's model of that kind has no isotropic term. A current file writes the loop whenever X or
-   Y is set, so its instrument X and Y reopen as they were. Imports keep the source's instrument X and Y; a FullProf
+   instrument when a phase's model of that kind has no isotropic term. A schema-5 file's X and Y are instrument terms,
+   so they reopen as they were, also when no phase has a model and the file has no loop. Imports keep the source's instrument X and Y; a FullProf
    pcr's own X and Y, refined on the sample, are read as each phase's terms. The FullProf export writes a phase's
    Lorentzian strain into its X; the CrysPy export, whose X and Y belong to the experiment, writes the one value all
    phases hold.
