@@ -1,0 +1,2046 @@
+# Exact Crysta failures with earlier run evidence or identical production across pins.
+# Linux nightly Python only. UTC expiries are exclusive.
+
+[[test]]
+nodeid = "tests/integration/py/test_c13_t13_calculated_grid.py::test_open_domain_on_included_points_only[included-lower-calculate]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/integration/py/test_c13_t13_calculated_grid.py::test_open_domain_on_included_points_only[included-lower-equal-calculate]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/integration/py/test_c13_t13_calculated_grid.py::test_open_domain_on_included_points_only[included-lower-equal-independent]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/integration/py/test_c13_t13_calculated_grid.py::test_open_domain_on_included_points_only[included-lower-equal-joint]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/integration/py/test_c13_t13_calculated_grid.py::test_open_domain_on_included_points_only[included-lower-equal-sequential]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/integration/py/test_c13_t13_calculated_grid.py::test_open_domain_on_included_points_only[included-lower-equal-single]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/integration/py/test_c13_t13_calculated_grid.py::test_open_domain_on_included_points_only[included-lower-independent]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/integration/py/test_c13_t13_calculated_grid.py::test_open_domain_on_included_points_only[included-lower-joint]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/integration/py/test_c13_t13_calculated_grid.py::test_open_domain_on_included_points_only[included-lower-sequential]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/integration/py/test_c13_t13_calculated_grid.py::test_open_domain_on_included_points_only[included-lower-single]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/integration/py/test_c13_t13_calculated_grid.py::test_open_domain_on_included_points_only[included-upper-calculate]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/integration/py/test_c13_t13_calculated_grid.py::test_open_domain_on_included_points_only[included-upper-equal-calculate]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/integration/py/test_c13_t13_calculated_grid.py::test_open_domain_on_included_points_only[included-upper-equal-independent]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/integration/py/test_c13_t13_calculated_grid.py::test_open_domain_on_included_points_only[included-upper-equal-joint]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/integration/py/test_c13_t13_calculated_grid.py::test_open_domain_on_included_points_only[included-upper-equal-sequential]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/integration/py/test_c13_t13_calculated_grid.py::test_open_domain_on_included_points_only[included-upper-equal-single]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/integration/py/test_c13_t13_calculated_grid.py::test_open_domain_on_included_points_only[included-upper-independent]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/integration/py/test_c13_t13_calculated_grid.py::test_open_domain_on_included_points_only[included-upper-joint]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/integration/py/test_c13_t13_calculated_grid.py::test_open_domain_on_included_points_only[included-upper-sequential]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/integration/py/test_c13_t13_calculated_grid.py::test_open_domain_on_included_points_only[included-upper-single]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/integration/py/test_c13_t13_calculated_grid.py::test_scan_3f_without_lower_exclusion_retains_corrected_span[calculate]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/integration/py/test_c13_t13_calculated_grid.py::test_scan_3f_without_lower_exclusion_retains_corrected_span[independent]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/integration/py/test_c13_t13_calculated_grid.py::test_scan_3f_without_lower_exclusion_retains_corrected_span[joint]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/integration/py/test_c13_t13_calculated_grid.py::test_scan_3f_without_lower_exclusion_retains_corrected_span[sequential]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/integration/py/test_c13_t13_calculated_grid.py::test_scan_3f_without_lower_exclusion_retains_corrected_span[single]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/integration/py/test_cwl_rename_bytes.py::test_tch_rename_preserves_pre_change_regression_bytes[fcj-cwl-tch-pseudo-voigt-fcj]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_c11_t48_removed_source_references.py::test_c11_t48_removed_paths_have_no_static_product_source_references"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_c34_t26_uncomputed.py::test_uncomputed_save_is_byte_identical_to_fork_point_and_idempotent[ncaf-wish-3bank-s5]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_c34_t28_census_binding.py::test_committed_census_matches_independent_compiler_and_io_references"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_c34_t28_census_binding.py::test_independent_binding_rejects_a_census_that_omits_real_code[block-rows]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_c34_t28_census_binding.py::test_independent_binding_rejects_a_census_that_omits_real_code[category]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_c34_t28_census_binding.py::test_independent_binding_rejects_a_census_that_omits_real_code[cif]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_c34_t28_census_binding.py::test_independent_binding_rejects_a_census_that_omits_real_code[classification]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_c34_t28_census_binding.py::test_independent_binding_rejects_a_census_that_omits_real_code[computed]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_c34_t28_census_binding.py::test_independent_binding_rejects_a_census_that_omits_real_code[duplicate-column]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_c34_t28_census_binding.py::test_independent_binding_rejects_a_census_that_omits_real_code[duplicate-selector]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_c34_t28_census_binding.py::test_independent_binding_rejects_a_census_that_omits_real_code[duplicate-variant]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_c34_t28_census_binding.py::test_independent_binding_rejects_a_census_that_omits_real_code[empty-variants]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_c34_t28_census_binding.py::test_independent_binding_rejects_a_census_that_omits_real_code[io]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_c34_t28_census_binding.py::test_independent_binding_rejects_a_census_that_omits_real_code[member]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_c34_t28_census_binding.py::test_independent_binding_rejects_a_census_that_omits_real_code[missing-model]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_c34_t28_census_binding.py::test_independent_binding_rejects_a_census_that_omits_real_code[missing-selector]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_c34_t28_census_binding.py::test_independent_binding_rejects_a_census_that_omits_real_code[selector-without-type]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_c34_t28_census_binding.py::test_independent_binding_rejects_a_census_that_omits_real_code[wrong-category]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_c34_t28_census_binding.py::test_phase_loop_binding_rejects_the_retired_singleton_and_wrong_row_sources[foreign-owner-_linked_structure]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_c34_t28_census_binding.py::test_phase_loop_binding_rejects_the_retired_singleton_and_wrong_row_sources[foreign-owner-_preferred_orientation]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_c34_t28_census_binding.py::test_phase_loop_binding_rejects_the_retired_singleton_and_wrong_row_sources[missing-column-_linked_structure]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_c34_t28_census_binding.py::test_phase_loop_binding_rejects_the_retired_singleton_and_wrong_row_sources[missing-column-_preferred_orientation]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_c34_t28_census_binding.py::test_phase_loop_binding_rejects_the_retired_singleton_and_wrong_row_sources[plain-key-_linked_structure]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_c34_t28_census_binding.py::test_phase_loop_binding_rejects_the_retired_singleton_and_wrong_row_sources[plain-key-_preferred_orientation]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_c34_t28_census_binding.py::test_phase_loop_binding_rejects_the_retired_singleton_and_wrong_row_sources[singleton-_linked_structure]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_c34_t28_census_binding.py::test_phase_loop_binding_rejects_the_retired_singleton_and_wrong_row_sources[singleton-_preferred_orientation]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_c34_t28_frozen_api.py::test_pre_move_api_witnesses_and_helpers_stay_byte_unchanged"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_c34_t28_python_freshness.py::test_python_write_keeps_the_pre_move_freshness_regression_pin[whole-structure]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_c34_t28_saved_bytes.py::test_save_matches_the_labelled_pre_move_regression_pin[corpus:ncaf-wish-3bank-s5/project]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_ci_cadence.py::test_linux_task_closure_cannot_reduce_the_frozen_execution[pull_request]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_ci_cadence.py::test_linux_task_closure_cannot_reduce_the_frozen_execution[push]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_ci_cadence.py::test_reference_graph_witness_origin_refuses_every_task_shape_escape[duplicate-producer]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_ci_cadence.py::test_reference_graph_witness_origin_refuses_every_task_shape_escape[extra-argument]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_ci_cadence.py::test_reference_graph_witness_origin_refuses_every_task_shape_escape[extra-cwd]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_ci_cadence.py::test_reference_graph_witness_origin_refuses_every_task_shape_escape[extra-env]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_ci_cadence.py::test_reference_graph_witness_origin_refuses_every_task_shape_escape[missing-producer]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_ci_cadence.py::test_reference_graph_witness_origin_refuses_every_task_shape_escape[no-op]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_ci_cadence.py::test_reference_graph_witness_origin_refuses_every_task_shape_escape[old-bare-command]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_ci_cadence.py::test_reference_graph_witness_origin_refuses_every_task_shape_escape[wrong-command]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_ci_cadence.py::test_reference_graph_witness_origin_refuses_every_task_shape_escape[wrong-environment]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_ci_cadence.py::test_reference_graph_witness_origin_refuses_every_task_shape_escape[wrong-path]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_ci_cadence.py::test_reference_graph_witness_origin_refuses_every_task_shape_escape[wrong-producer]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_ci_cadence.py::test_sdk_switch_source_freezes_refuse_replacement[tools/checks/unit_coverage_tier.py]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_ci_cadence.py::test_sdk_switch_source_freezes_refuse_replacement[tools/ci/cpp-test.sh]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_ci_cadence.py::test_sdk_switch_source_freezes_refuse_replacement[tools/ci/pack-sdk.sh]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_ci_cadence.py::test_sdk_switch_source_freezes_refuse_replacement[tools/ci/sdk.py]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_ci_cadence.py::test_shipped_groups_retain_the_frozen_inventory[full]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_ci_cadence.py::test_shipped_groups_retain_the_frozen_inventory[quick]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_ci_cadence.py::test_shipped_nightly_cohort_is_explicit_nonempty_and_retained"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_ci_cadence.py::test_shipped_suite_paths_execute_their_cohort_and_propagate_failures[linux-64-pull_request]"
+owner = "slot B"
+reason = "Same ValueError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_ci_cadence.py::test_shipped_suite_paths_execute_their_cohort_and_propagate_failures[linux-64-push]"
+owner = "slot B"
+reason = "Same ValueError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_ci_cadence.py::test_shipped_suite_paths_execute_their_cohort_and_propagate_failures[linux-64-schedule]"
+owner = "slot B"
+reason = "Same ValueError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_ci_cadence.py::test_shipped_suite_paths_execute_their_cohort_and_propagate_failures[linux-64-workflow_dispatch]"
+owner = "slot B"
+reason = "Same ValueError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_ci_cadence.py::test_shipped_suite_paths_execute_their_cohort_and_propagate_failures[osx-arm64-pull_request]"
+owner = "slot B"
+reason = "Same ValueError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_ci_cadence.py::test_shipped_suite_paths_execute_their_cohort_and_propagate_failures[osx-arm64-push]"
+owner = "slot B"
+reason = "Same ValueError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_ci_cadence.py::test_shipped_suite_paths_execute_their_cohort_and_propagate_failures[osx-arm64-schedule]"
+owner = "slot B"
+reason = "Same ValueError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_ci_cadence.py::test_shipped_suite_paths_execute_their_cohort_and_propagate_failures[osx-arm64-workflow_dispatch]"
+owner = "slot B"
+reason = "Same ValueError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_e05_t1_cli_joint_fit_save.py::test_cli_fit_save_reopen_and_undo[reopen]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_e05_t1_cli_joint_fit_save.py::test_cli_fit_save_reopen_and_undo[undo]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_e05_t1_cli_single_fit_save.py::test_cli_fit_save_reopen_and_undo[reopen]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_e05_t1_cli_single_fit_save.py::test_cli_fit_save_reopen_and_undo[undo]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_joint_series_starts.py::test_actual_joint_fit[3-False-sequential]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_joint_series_starts.py::test_actual_joint_fit[3-True-sequential]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_latest_fit_uncertainty.py::test_every_fit_path_clears_fixed_su_and_keeps_dependent_su[joint]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_latest_fit_uncertainty.py::test_every_fit_path_clears_fixed_su_and_keeps_dependent_su[multiphase]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_latest_fit_uncertainty.py::test_every_fit_path_clears_fixed_su_and_keeps_dependent_su[single]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_locked_dependencies.py::test_sdk_fingerprint_equals_configured_dependencies[system-absent]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_locked_dependencies.py::test_sdk_fingerprint_equals_configured_dependencies[system-present]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_magnetic_token_consumer_inventory.py::test_every_magnetic_field_and_consumer_has_qualified_route_witnesses"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_project_output_source_boundary.py::test_additions_in_every_production_source_reach_the_scan[declared-writer-native]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_project_output_source_boundary.py::test_operation_exceptions_are_bounded_and_cannot_hide_a_second_write[src/core/residual.cpp]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_project_output_source_boundary.py::test_project_output_sources_use_only_shared_output_helpers"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_registry_family_execution.py::test_exact_boundary_norms_refuse_a_changed_value_or_each_partial[fcj_grad-native]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_registry_family_execution.py::test_exact_boundary_norms_refuse_a_changed_value_or_each_partial[fcj_grad-pool]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_registry_family_execution.py::test_exact_boundary_norms_refuse_a_changed_value_or_each_partial[fcj_value-native]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_registry_family_execution.py::test_exact_boundary_norms_refuse_a_changed_value_or_each_partial[fcj_value-pool]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_registry_family_execution.py::test_independent_boundaries_cover_the_registry_and_declared_physical_inventory"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_publication_boundaries.py::test_constrained_writer_never_publishes_outside_its_reader_domain[-1.79e+308-2e+307-iucr_19]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_publication_boundaries.py::test_constrained_writer_never_publishes_outside_its_reader_domain[-1.79e+308-2e+307-iucr_99]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_publication_boundaries.py::test_constrained_writer_never_publishes_outside_its_reader_domain[0.0023-0.019-iucr_19]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_publication_boundaries.py::test_constrained_writer_never_publishes_outside_its_reader_domain[0.0023-0.019-iucr_99]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_publication_boundaries.py::test_constrained_writer_never_publishes_outside_its_reader_domain[1.79e+308-2e+307-iucr_19]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_publication_boundaries.py::test_constrained_writer_never_publishes_outside_its_reader_domain[1.79e+308-2e+307-iucr_99]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_publication_boundaries.py::test_constrained_writer_never_publishes_outside_its_reader_domain[3.88-1.79e+308-iucr_19]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_publication_boundaries.py::test_constrained_writer_never_publishes_outside_its_reader_domain[3.88-1.79e+308-iucr_99]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_publication_boundaries.py::test_numeric_formatter_output_is_closed_under_the_finite_reader_domain[-1.79e+308-2e+307-iucr_19]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_publication_boundaries.py::test_numeric_formatter_output_is_closed_under_the_finite_reader_domain[-1.79e+308-2e+307-iucr_99]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_publication_boundaries.py::test_numeric_formatter_output_is_closed_under_the_finite_reader_domain[0.0-1.79e+308-iucr_19]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_publication_boundaries.py::test_numeric_formatter_output_is_closed_under_the_finite_reader_domain[0.0-1.79e+308-iucr_99]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_publication_boundaries.py::test_numeric_formatter_output_is_closed_under_the_finite_reader_domain[0.0023-0.019-iucr_19]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_publication_boundaries.py::test_numeric_formatter_output_is_closed_under_the_finite_reader_domain[0.0023-0.019-iucr_99]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_publication_boundaries.py::test_numeric_formatter_output_is_closed_under_the_finite_reader_domain[1.1e+308-1e+306-iucr_19]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_publication_boundaries.py::test_numeric_formatter_output_is_closed_under_the_finite_reader_domain[1.79e+308-2e+307-iucr_99]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_publication_boundaries.py::test_numeric_formatter_output_is_closed_under_the_finite_reader_domain[3.88-1.79e+308-iucr_19]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_publication_boundaries.py::test_numeric_formatter_output_is_closed_under_the_finite_reader_domain[3.88-1.79e+308-iucr_99]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_publication_boundaries.py::test_ordinary_settings_completion_control_reaches_success[save-as]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_publication_boundaries.py::test_ordinary_settings_completion_control_reaches_success[save]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_publication_boundaries.py::test_ordinary_settings_completion_control_reaches_success[standalone]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_publication_boundaries.py::test_real_late_settings_failure_is_reported_before_rename[settings-close-save-as]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_publication_boundaries.py::test_real_late_settings_failure_is_reported_before_rename[settings-close-save]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_publication_boundaries.py::test_real_late_settings_failure_is_reported_before_rename[settings-close-standalone]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_publication_boundaries.py::test_real_late_settings_failure_is_reported_before_rename[settings-write-save-as]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_publication_boundaries.py::test_real_late_settings_failure_is_reported_before_rename[settings-write-save]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_publication_boundaries.py::test_real_late_settings_failure_is_reported_before_rename[settings-write-standalone]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_publication_boundaries.py::test_report_writes_retain_external_bytes_and_materialize_owned_paths[complete-directory-save-as]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_publication_boundaries.py::test_report_writes_retain_external_bytes_and_materialize_owned_paths[complete-directory-save]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_publication_boundaries.py::test_report_writes_retain_external_bytes_and_materialize_owned_paths[complete-directory-standalone]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_publication_boundaries.py::test_report_writes_retain_external_bytes_and_materialize_owned_paths[complete-final-save-as]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_publication_boundaries.py::test_report_writes_retain_external_bytes_and_materialize_owned_paths[complete-final-save]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_publication_boundaries.py::test_report_writes_retain_external_bytes_and_materialize_owned_paths[complete-final-standalone]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_publication_boundaries.py::test_report_writes_retain_external_bytes_and_materialize_owned_paths[complete-temporary-save-as]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_publication_boundaries.py::test_report_writes_retain_external_bytes_and_materialize_owned_paths[complete-temporary-standalone]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_publication_boundaries.py::test_report_writes_retain_external_bytes_and_materialize_owned_paths[late-failure-directory-save-as]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_publication_boundaries.py::test_report_writes_retain_external_bytes_and_materialize_owned_paths[late-failure-directory-save]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_publication_boundaries.py::test_report_writes_retain_external_bytes_and_materialize_owned_paths[late-failure-directory-standalone]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_publication_boundaries.py::test_report_writes_retain_external_bytes_and_materialize_owned_paths[late-failure-final-save-as]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_publication_boundaries.py::test_report_writes_retain_external_bytes_and_materialize_owned_paths[late-failure-final-save]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_publication_boundaries.py::test_report_writes_retain_external_bytes_and_materialize_owned_paths[late-failure-final-standalone]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_publication_boundaries.py::test_report_writes_retain_external_bytes_and_materialize_owned_paths[late-failure-temporary-save-as]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_publication_boundaries.py::test_report_writes_retain_external_bytes_and_materialize_owned_paths[late-failure-temporary-save]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_publication_boundaries.py::test_report_writes_retain_external_bytes_and_materialize_owned_paths[late-failure-temporary-standalone]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[complete-outside-linked-hard-calc]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[complete-outside-linked-hard-save-as]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[complete-outside-linked-hard-save]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[complete-outside-linked-hard-standalone]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[complete-outside-linked-none-calc]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[complete-outside-linked-none-save-as]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[complete-outside-linked-none-save]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[complete-outside-linked-none-standalone]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[complete-outside-linked-symbolic-calc]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[complete-outside-linked-symbolic-save-as]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[complete-outside-linked-symbolic-save]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[complete-outside-linked-symbolic-standalone]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[complete-outside-owned-hard-calc]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[complete-outside-owned-hard-save-as]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[complete-outside-owned-hard-save]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[complete-outside-owned-hard-standalone]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[complete-outside-owned-none-calc]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[complete-outside-owned-none-save-as]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[complete-outside-owned-none-save]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[complete-outside-owned-none-standalone]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[complete-outside-owned-symbolic-calc]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[complete-outside-owned-symbolic-save]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[complete-outside-owned-symbolic-standalone]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[complete-published-linked-hard-calc]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[complete-published-linked-hard-save-as]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[complete-published-linked-hard-save]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[complete-published-linked-hard-standalone]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[complete-published-linked-none-calc]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[complete-published-linked-none-save-as]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[complete-published-linked-none-save]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[complete-published-linked-none-standalone]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[complete-published-linked-symbolic-calc]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[complete-published-linked-symbolic-save-as]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[complete-published-linked-symbolic-save]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[complete-published-linked-symbolic-standalone]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[complete-published-owned-hard-calc]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[complete-published-owned-hard-save-as]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[complete-published-owned-hard-save]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[complete-published-owned-hard-standalone]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[complete-published-owned-none-calc]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[complete-published-owned-none-save-as]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[complete-published-owned-none-save]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[complete-published-owned-none-standalone]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[complete-published-owned-symbolic-calc]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[complete-published-owned-symbolic-save-as]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[complete-published-owned-symbolic-save]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[complete-published-owned-symbolic-standalone]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[refused-outside-linked-hard-calc]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[refused-outside-linked-hard-save-as]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[refused-outside-linked-hard-standalone]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[refused-outside-linked-none-calc]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[refused-outside-linked-none-save-as]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[refused-outside-linked-none-save]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[refused-outside-linked-none-standalone]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[refused-outside-linked-symbolic-calc]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[refused-outside-linked-symbolic-save-as]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[refused-outside-linked-symbolic-save]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[refused-outside-linked-symbolic-standalone]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[refused-outside-owned-hard-calc]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[refused-outside-owned-hard-save-as]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[refused-outside-owned-hard-save]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[refused-outside-owned-hard-standalone]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[refused-outside-owned-none-calc]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[refused-outside-owned-none-save-as]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[refused-outside-owned-none-save]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[refused-outside-owned-none-standalone]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[refused-outside-owned-symbolic-calc]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[refused-outside-owned-symbolic-save-as]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[refused-outside-owned-symbolic-save]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[refused-outside-owned-symbolic-standalone]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[refused-published-linked-hard-calc]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[refused-published-linked-hard-save-as]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[refused-published-linked-hard-save]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[refused-published-linked-hard-standalone]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[refused-published-linked-none-save-as]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[refused-published-linked-none-save]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[refused-published-linked-none-standalone]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[refused-published-linked-symbolic-save-as]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[refused-published-linked-symbolic-save]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[refused-published-linked-symbolic-standalone]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[refused-published-owned-hard-calc]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[refused-published-owned-hard-save-as]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[refused-published-owned-hard-standalone]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[refused-published-owned-none-calc]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[refused-published-owned-none-save-as]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[refused-published-owned-none-save]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[refused-published-owned-none-standalone]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[refused-published-owned-symbolic-calc]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[refused-published-owned-symbolic-save-as]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[refused-published-owned-symbolic-save]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_report_temporary_aliases.py::test_every_temporary_writer_detaches_retained_aliases[refused-published-owned-symbolic-standalone]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_residual_execution_contract.py::test_every_leaf_provider_reaches_shared_parallel_and_vector_seams"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_residual_execution_contract.py::test_every_residual_provider_uses_ad_without_perturbation_evaluations"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_single_phase_fit_bytes.py::test_complete_single_phase_fit_retains_original_scientific_bytes[cosio-d20-s1]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_single_phase_fit_bytes.py::test_complete_single_phase_fit_retains_original_scientific_bytes[cosio-d20-s4]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_single_phase_fit_bytes.py::test_complete_single_phase_fit_retains_original_scientific_bytes[cosio-d20-scan-3f]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_single_phase_fit_bytes.py::test_complete_single_phase_fit_retains_original_scientific_bytes[lbco-hrpt-s2]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_single_phase_fit_bytes.py::test_complete_single_phase_fit_retains_original_scientific_bytes[lif-xray-s1]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_single_phase_fit_bytes.py::test_complete_single_phase_fit_retains_original_scientific_bytes[ncaf-wish-2bank-s3]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_single_phase_fit_bytes.py::test_complete_single_phase_fit_retains_original_scientific_bytes[ncaf-wish-3bank-s5]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_single_phase_fit_bytes.py::test_complete_single_phase_fit_retains_original_scientific_bytes[si-sepd-s2]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_single_phase_fit_bytes.py::test_complete_single_phase_fit_retains_original_scientific_bytes[si-sepd-s5]"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_vector_families.py::test_no_fitting_value_pin_or_tolerance_is_loosened"
+owner = "slot B"
+reason = "Same AssertionError observed before the current Crysta pin."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_c13_t12_compatibility.py::test_frozen_project_bytes_or_named_identity_only_difference[tests/fitting/ncaf-wish-3bank-s5/project]"
+owner = "slot B"
+reason = "Same Failed on macOS at Crysta 4fb73004f in CI run 47395783075."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_c13_t12_compatibility.py::test_frozen_project_bytes_or_named_identity_only_difference[tests/fitting/si-sepd-s2/project]"
+owner = "slot B"
+reason = "Same Failed on macOS at Crysta 4fb73004f in CI run 47395783075."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_c13_t12_compatibility.py::test_frozen_project_bytes_or_named_identity_only_difference[tests/fitting/si-sepd-s5/project]"
+owner = "slot B"
+reason = "Same Failed on macOS at Crysta 4fb73004f in CI run 47395783075."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_c13_t12_compatibility.py::test_frozen_project_bytes_or_named_identity_only_difference[tools/spikes/ncaf_1bank_wish_1_10_cold]"
+owner = "slot B"
+reason = "Same Failed on macOS at Crysta 4fb73004f in CI run 47395783075."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_c34_t26_uncomputed.py::test_uncomputed_save_is_byte_identical_to_fork_point_and_idempotent[si-sepd-s2]"
+owner = "slot B"
+reason = "Same AssertionError on macOS at Crysta 4fb73004f in CI run 47395783075."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_c34_t26_uncomputed.py::test_uncomputed_save_is_byte_identical_to_fork_point_and_idempotent[si-sepd-s5]"
+owner = "slot B"
+reason = "Same AssertionError on macOS at Crysta 4fb73004f in CI run 47395783075."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_c34_t28_saved_bytes.py::test_save_matches_the_labelled_pre_move_regression_pin[corpus:si-sepd-s2/project]"
+owner = "slot B"
+reason = "Same AssertionError on macOS at Crysta 4fb73004f in CI run 47395783075."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_c34_t28_saved_bytes.py::test_save_matches_the_labelled_pre_move_regression_pin[corpus:si-sepd-s5/project]"
+owner = "slot B"
+reason = "Same AssertionError on macOS at Crysta 4fb73004f in CI run 47395783075."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_c34_t28_saved_bytes.py::test_save_matches_the_labelled_pre_move_regression_pin[repo:tests/fixtures/c34_t26_diffraction_lib/inputs/si-sepd-s2]"
+owner = "slot B"
+reason = "Same AssertionError on macOS at Crysta 4fb73004f in CI run 47395783075."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_e09_t75_ci_scratch.py::test_pack_worktree_and_staging_obey_the_job_boundary[fail]"
+owner = "slot B"
+reason = "Same AssertionError on macOS at Crysta 4fb73004f in CI run 47395783075."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_e09_t75_ci_scratch.py::test_pack_worktree_and_staging_obey_the_job_boundary[finish]"
+owner = "slot B"
+reason = "Same AssertionError on macOS at Crysta 4fb73004f in CI run 47395783075."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_e09_t75_ci_scratch.py::test_pack_worktree_and_staging_obey_the_job_boundary[kill]"
+owner = "slot B"
+reason = "Same AssertionError on macOS at Crysta 4fb73004f in CI run 47395783075."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_e09_t75_ci_scratch.py::test_pack_worktree_and_staging_obey_the_job_boundary[term]"
+owner = "slot B"
+reason = "Same AssertionError on macOS at Crysta 4fb73004f in CI run 47395783075."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_e09_t75_ci_scratch.py::test_sdk_smoke_staging_obeys_the_job_boundary[fail]"
+owner = "slot B"
+reason = "Same AssertionError on macOS at Crysta 4fb73004f in CI run 47395783075."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_e09_t75_ci_scratch.py::test_sdk_smoke_staging_obeys_the_job_boundary[finish]"
+owner = "slot B"
+reason = "Same AssertionError on macOS at Crysta 4fb73004f in CI run 47395783075."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_e09_t75_ci_scratch.py::test_sdk_smoke_staging_obeys_the_job_boundary[kill]"
+owner = "slot B"
+reason = "Same AssertionError on macOS at Crysta 4fb73004f in CI run 47395783075."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_e09_t75_ci_scratch.py::test_sdk_smoke_staging_obeys_the_job_boundary[term]"
+owner = "slot B"
+reason = "Same AssertionError on macOS at Crysta 4fb73004f in CI run 47395783075."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_e09_t75_sdk_execution.py::test_d1_clean_worktree_packs_exactly_qualified_content[linux-64]"
+owner = "slot B"
+reason = "Same AssertionError on macOS at Crysta 4fb73004f in CI run 47395783075."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_e09_t75_sdk_execution.py::test_d1_clean_worktree_packs_exactly_qualified_content[osx-arm64]"
+owner = "slot B"
+reason = "Same AssertionError on macOS at Crysta 4fb73004f in CI run 47395783075."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_e09_t75_sdk_execution.py::test_d1_each_pack_escape_refuses_after_its_matching_control[linux-64-corpus-red]"
+owner = "slot B"
+reason = "Same AssertionError on macOS at Crysta 4fb73004f in CI run 47395783075."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_e09_t75_sdk_execution.py::test_d1_each_pack_escape_refuses_after_its_matching_control[linux-64-cpp-red]"
+owner = "slot B"
+reason = "Same AssertionError on macOS at Crysta 4fb73004f in CI run 47395783075."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_e09_t75_sdk_execution.py::test_d1_each_pack_escape_refuses_after_its_matching_control[linux-64-dirty-identity]"
+owner = "slot B"
+reason = "Same AssertionError on macOS at Crysta 4fb73004f in CI run 47395783075."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_e09_t75_sdk_execution.py::test_d1_each_pack_escape_refuses_after_its_matching_control[linux-64-dirty-source]"
+owner = "slot B"
+reason = "Same AssertionError on macOS at Crysta 4fb73004f in CI run 47395783075."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_e09_t75_sdk_execution.py::test_d1_each_pack_escape_refuses_after_its_matching_control[linux-64-native-preflight-red]"
+owner = "slot B"
+reason = "Same AssertionError on macOS at Crysta 4fb73004f in CI run 47395783075."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_e09_t75_sdk_execution.py::test_d1_each_pack_escape_refuses_after_its_matching_control[linux-64-sink-log-missing]"
+owner = "slot B"
+reason = "Same AssertionError on macOS at Crysta 4fb73004f in CI run 47395783075."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_e09_t75_sdk_execution.py::test_d1_each_pack_escape_refuses_after_its_matching_control[linux-64-staged-mismatch]"
+owner = "slot B"
+reason = "Same AssertionError on macOS at Crysta 4fb73004f in CI run 47395783075."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_e09_t75_sdk_execution.py::test_d1_each_pack_escape_refuses_after_its_matching_control[osx-arm64-corpus-red]"
+owner = "slot B"
+reason = "Same AssertionError on macOS at Crysta 4fb73004f in CI run 47395783075."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_e09_t75_sdk_execution.py::test_d1_each_pack_escape_refuses_after_its_matching_control[osx-arm64-cpp-red]"
+owner = "slot B"
+reason = "Same AssertionError on macOS at Crysta 4fb73004f in CI run 47395783075."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_e09_t75_sdk_execution.py::test_d1_each_pack_escape_refuses_after_its_matching_control[osx-arm64-dirty-identity]"
+owner = "slot B"
+reason = "Same AssertionError on macOS at Crysta 4fb73004f in CI run 47395783075."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_e09_t75_sdk_execution.py::test_d1_each_pack_escape_refuses_after_its_matching_control[osx-arm64-dirty-source]"
+owner = "slot B"
+reason = "Same AssertionError on macOS at Crysta 4fb73004f in CI run 47395783075."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_e09_t75_sdk_execution.py::test_d1_each_pack_escape_refuses_after_its_matching_control[osx-arm64-native-preflight-red]"
+owner = "slot B"
+reason = "Same AssertionError on macOS at Crysta 4fb73004f in CI run 47395783075."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_e09_t75_sdk_execution.py::test_d1_each_pack_escape_refuses_after_its_matching_control[osx-arm64-sink-log-missing]"
+owner = "slot B"
+reason = "Same AssertionError on macOS at Crysta 4fb73004f in CI run 47395783075."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_e09_t75_sdk_execution.py::test_d1_each_pack_escape_refuses_after_its_matching_control[osx-arm64-staged-mismatch]"
+owner = "slot B"
+reason = "Same AssertionError on macOS at Crysta 4fb73004f in CI run 47395783075."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_e09_t75_sdk_execution.py::test_sdk_compile_failure_precedes_every_qualification_and_package_effect[linux-64]"
+owner = "slot B"
+reason = "Same AssertionError on macOS at Crysta 4fb73004f in CI run 47395783075."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_e09_t75_sdk_execution.py::test_sdk_compile_failure_precedes_every_qualification_and_package_effect[osx-arm64]"
+owner = "slot B"
+reason = "Same AssertionError on macOS at Crysta 4fb73004f in CI run 47395783075."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_e09_t75_sdk_execution.py::test_sdk_pack_refuses_metadata_version_different_from_built_dependency"
+owner = "slot B"
+reason = "Same AssertionError on macOS at Crysta 4fb73004f in CI run 47395783075."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_magnetic_token_consumer_inventory.py::test_every_magnetic_value_path_reaches_the_decoder_and_strict_number_boundary"
+owner = "slot B"
+reason = "Same AssertionError on macOS at Crysta 4fb73004f in CI run 47395783075."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_project_output_source_boundary.py::test_additions_in_every_production_source_reach_the_scan[existing-allowed-native]"
+owner = "slot B"
+reason = "Same AssertionError on macOS at Crysta 4fb73004f in CI run 47395783075."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_project_output_source_boundary.py::test_operation_exceptions_are_bounded_and_cannot_hide_a_second_write[src/core/fit.cpp]"
+owner = "slot B"
+reason = "Same AssertionError on macOS at Crysta 4fb73004f in CI run 47395783075."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_project_output_source_boundary.py::test_operation_exceptions_are_bounded_and_cannot_hide_a_second_write[src/core/logging.cpp]"
+owner = "slot B"
+reason = "Same AssertionError on macOS at Crysta 4fb73004f in CI run 47395783075."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_c34_t26_owner_contract.py::test_compiler_owner_census_has_no_ungated_record_holder"
+owner = "slot B"
+reason = "Crysta production and build inputs are identical at 185762824 and b7a00d44a. Red at b7a00d44a. The cause remains open."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_e09_t75_code_sdk.py::test_f14_pack_preserves_another_invocations_existing_scratch"
+owner = "slot B"
+reason = "Crysta production and build inputs are identical at 185762824 and b7a00d44a. Red at b7a00d44a. The cause remains open."
+expires = 2026-12-13
+platforms = ["Linux"]

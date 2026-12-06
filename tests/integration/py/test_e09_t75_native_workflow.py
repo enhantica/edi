@@ -20,6 +20,7 @@ from tests.fixtures.e09_t75_workflow import (
 )
 from tests.fixtures.native_process import environment_bash
 from tests.integration.py.ci_runner_contract import platform_job, self_hosted_runners
+from tests.integration.py.test_learning_path_ci import source_notebook_steps
 
 ROOT = Path(__file__).resolve().parents[3]
 CONSUMERS = ['audit', 'core', 'system', 'notebooks', 'cli-python', 'docs', 'app']
@@ -370,6 +371,8 @@ def require_static_steps(data, key, platform):
 
 
 def require_nightly_work(job, marker_name):
+    if marker_name == NIGHTLY_MARKERS['docs']:
+        source_notebook_steps(job)
     nightly = {'if': job.get('env', {}).get('NIGHTLY', False)}
     markers = [step for step in job['steps'] if step.get('name') == marker_name]
     assert len(markers) == 1, 'A single skip receipt keeps the required check name'
@@ -415,7 +418,10 @@ def require_nightly_work(job, marker_name):
             if active(
                 step,
                 event,
-                outputs=outcomes,
+                outputs={
+                    **outcomes,
+                    ('notebook-collection', 'outcome'): 'success' if enabled else 'skipped',
+                },
                 bindings={
                     'env.NIGHTLY': str(enabled).lower(),
                     'inputs.release': release,

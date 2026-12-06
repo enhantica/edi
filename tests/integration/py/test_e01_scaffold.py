@@ -197,6 +197,8 @@ def test_ci_routes_surfaces_and_uses_strict_self_hosted_jobs() -> None:
                 assert active(jobs[name], event, core_only=True) == (name in {'native', 'core'}), (
                     f'only explicit core-only repair skips downstream {name}'
                 )
+    if public:
+        assert_docs_collection_uses_the_candidate_checkout(jobs['docs'])
     native = 'build-linux' if public else 'native'
     assert 'pixi run core-build' in job_body(native), (
         'E01/ the native jobs produce the core once per platform'
@@ -241,6 +243,23 @@ def test_ci_routes_surfaces_and_uses_strict_self_hosted_jobs() -> None:
         'E01/ executable passenger jobs must not run re\x6cay-owned machinery'
     )
     assert 'roadmap-consistency.py' not in workflow
+
+
+def assert_docs_collection_uses_the_candidate_checkout(job):
+    steps = job['steps']
+    checkouts = [step for step in steps if step.get('uses', '').startswith('actions/checkout@')]
+    assert len(checkouts) == 1, 'Docs prepares notebook inputs after one checkout of this run'
+    checkout = checkouts[0]
+    assert not {'ref', 'repository', 'path'} & checkout.get('with', {}).keys(), (
+        'Docs checks out the candidate repository and ref into the job workspace'
+    )
+    collection = next(step for step in steps if step.get('id') == 'notebook-collection')
+    assert steps.index(checkout) < steps.index(collection), (
+        'The candidate workspace exists before its collection is populated'
+    )
+    assert 'working-directory' not in collection and 'working-directory' not in job.get(
+        'defaults', {}
+    ).get('run', {}), 'The collection builder uses the candidate workspace'
 
 
 def test_crysta_python_preparation_and_shards_build_the_edi_pin() -> None:

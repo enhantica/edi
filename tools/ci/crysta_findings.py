@@ -193,11 +193,12 @@ def pytest(report: Path) -> tuple[list[str], Counter]:
             counts[str(outcome)] += 1
         else:
             counts[f'error in {when}'] += 1
-        if outcome == 'failed':
+        if outcome in {'failed', 'known-red'}:
+            label = 'KNOWN RED' if outcome == 'known-red' else 'FAILED'
             error = f', {row["error"]}' if row.get('error') else ''
             error += f', missing {row["missing"]}' if row.get('missing') else ''
             found.append(
-                f'FAILED {row.get("nodeid")} ({row.get("file")}:{row.get("line")}, {when}{error})'
+                f'{label} {row.get("nodeid")} ({row.get("file")}:{row.get("line")}, {when}{error})'
             )
     return found, counts
 
@@ -252,14 +253,31 @@ def show(
         raise SystemExit(f'crysta_findings: unknown kind {kind}')
     for line in found:
         print(f'{kind}: {line}')
+    findings = (
+        sum(line.startswith('FAILED ') for line in found) if kind == 'pytest' else len(found)
+    )
     tally = ', '.join(f'{n} {name}' for name, n in sorted(counts.items()))
-    print(f'{kind}: {len(found)} finding(s){"; " + tally if tally else ""}')
+    print(f'{kind}: {findings} finding(s){"; " + tally if tally else ""}')
     # A warning or a passed workload fails nothing, so the end of the output still shows.
     if kind == 'build':
         return sum(' warning' not in line for line in found)
     if kind == 'perf':
         return sum(' FAIL' in line for line in found)
-    return len(found)
+    return findings
+
+
+def pytest_tail(lines: list[str], report: Path) -> list[str]:
+    """The original pytest summary also labels known cases as failures."""
+    known = {row['nodeid'] for row in records(report) if row.get('outcome') == 'known-red'}
+    kept = []
+    for line in lines:
+        summary = line.removeprefix('FAILED ')
+        if summary != line and any(
+            summary == node or summary.startswith(node + ' - ') for node in known
+        ):
+            continue
+        kept.append(line)
+    return kept
 
 
 def run(kind: str, report: Path, command: list[str], root: Path | None) -> int:
@@ -276,6 +294,8 @@ def run(kind: str, report: Path, command: list[str], root: Path | None) -> int:
     if status:
         print(f'{kind}: the command ended with exit {status}; the end of its output:')
         lines = log.read_text(encoding='utf-8', errors='replace').splitlines()
+        if kind == 'pytest':
+            lines = pytest_tail(lines, report)
         for line in lines[-TAIL:]:
             print(f'  {line}')
     print(f'{kind}: exit {status}')

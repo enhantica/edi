@@ -523,7 +523,7 @@ def nonfork(condition):
     condition = re.sub(r'\bfalse\b', 'False', condition)
     condition = re.sub(r'\btrue\b', 'True', condition)
     try:
-        node = ast.parse(condition.strip(), mode='eval').body
+        node = ast.parse(f'({condition})', mode='eval').body
     except SyntaxError:
         return False
 

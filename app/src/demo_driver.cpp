@@ -4740,8 +4740,9 @@ void DemoDriver::next_action() {
             run_step();
             return;
         }
-        // EDI_DEMO_NO_IMAGES: the checks alone, no frame saved (a long width series).
-        if (!steps_[current_].capture || qEnvironmentVariableIsSet("EDI_DEMO_NO_IMAGES")) {
+        // Result checks have no capture to save.
+        if (!steps_[current_].capture || qEnvironmentVariableIsSet("EDI_DEMO_NO_IMAGES") ||
+            qEnvironmentVariableIsSet("EDI_DEMO_CHECK_LESSON_RESULTS")) {
             ++current_;
             run_step();
             return;
@@ -6894,7 +6895,7 @@ void DemoDriver::park_pointer() {
 }
 
 void DemoDriver::settle_then(const std::function<void()>& next) {
-    if (replay_) {
+    if (replay_ || qEnvironmentVariableIsSet("EDI_DEMO_CHECK_LESSON_RESULTS")) {
         replay_settle_then(next, 0, 0);
         return;
     }

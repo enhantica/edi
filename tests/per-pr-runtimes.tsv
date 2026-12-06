@@ -10,10 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-06T11:05:49Z
+# measured_utc = 2026-12-06T12:56:21Z
 #
-# Recorded from: measured test run (4 node(s) measured once, 197029 banked, 0 stale row(s) dropped)
-# Collected tests: 276099; with a reported duration: 94847
+# Recorded from: measured test run (1 node(s) measured once, 197033 banked, 0 stale row(s) dropped)
+# Collected tests: 276100; with a reported duration: 94848
 # Module-scoped fixture costs recorded: 243
 #
 # Breaches are decided PER TIER against the table
@@ -29,12 +29,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 277813
+# inventory_python = 277814
 # inventory_cpp = 23
-# inventory_measured = 198655
+# inventory_measured = 198656
 # inventory_unmeasured = 79181
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 94705
+# inventory_pr_python = 94706
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -192364,6 +192364,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_provider_installer.py::t
 0.160	tests/integration/py/test_public_workflow_ownership.py::test_each_component_publication_refuses_a_foreign_or_bypassed_transport[foreign-run]
 0.160	tests/integration/py/test_public_workflow_ownership.py::test_each_component_publication_refuses_a_foreign_or_bypassed_transport[needs]
 0.160	tests/integration/py/test_public_workflow_ownership.py::test_each_component_publication_refuses_a_foreign_or_bypassed_transport[optional]
+0.520	tests/integration/py/test_public_workflow_ownership.py::test_multiline_crysta_guard_retains_the_fork_boundary
 0.170	tests/integration/py/test_public_workflow_ownership.py::test_reusable_workflow_allowance_refuses_unknown_or_missing_ownership[missing-producer]
 0.170	tests/integration/py/test_public_workflow_ownership.py::test_reusable_workflow_allowance_refuses_unknown_or_missing_ownership[not-callable]
 0.170	tests/integration/py/test_public_workflow_ownership.py::test_reusable_workflow_allowance_refuses_unknown_or_missing_ownership[other-local]
