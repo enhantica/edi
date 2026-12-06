@@ -162,8 +162,9 @@ bool adopt_magnetic_family_setting(Structure& structure, bool reinfer_letters = 
 bool bns_transform_consistent(const MagneticDescription& magnetic);
 // Crystal or Magnetic (edi ADR-0078). Magnetic: a structure whose symmetry is a magnetic space group.
 bool structure_magnetic(const Structure& structure);
-// Whether the structure is described by symmetry modes: its file holds a displacive, occupancy or strain mode family
-// with at least one mode, whose amplitudes crysta fits.
+// Whether the structure is described by symmetry modes: crysta admitted a magnetic, displacive, occupancy or strain
+// mode family, so the structure holds its amplitude rows. A family crysta refuses stays text and leaves the
+// structure atom-based.
 bool structure_mode_based(const Structure& structure);
 // The amplitude rows made to match the families the structure's `_iso_` text holds: one per mode, a magnetic mode's
 // valued as its moments give it, a displacive, occupancy or strain mode's as the text gives it. A file read calls it.
