@@ -29,11 +29,11 @@ its per-cycle PLT is the fixed calculation itself. A separate diagnostic with
 Ls2=0 also crashed and produced no final PRF; it is retained under the authoring
 run directory, not substituted for the captured profile.
 
-Reproduce from a short persistent directory, with `FULLPROF` naming the suite:
+To reproduce the full capture, choose a new short, persistent `CAPTURE_DIR`:
 
 ```sh
 python tests/fixtures/symmetry_mode_fitting/capture_wish.py \
-  --suite "$FULLPROF" --output "$HOME/runs/wish-capture"
+  --suite "$FULLPROF" --output "$CAPTURE_DIR"
 ```
 
 The generator refuses an existing output directory. It sets the FullProf

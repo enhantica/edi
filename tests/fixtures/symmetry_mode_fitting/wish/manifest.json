@@ -5,15 +5,15 @@
   "archive_directory": "Ho2BaCuO5/TOF/",
   "captured_utc": "2026-12-04T16:36:37.880233+00:00",
   "version": "8.50 - Jun2026-ILL JRC",
-  "executable": "/home/andrewsazonov/Applications/fullprof/fp2k",
+  "executable": "$FULLPROF/fp2k",
   "executable_sha256": "ef0905f7b4a5b1f8d4ab3ee3eb0d79addb880db2fe7ee25a057fb67a35fcb9d6",
   "command": "printf 'wish\\n\\n' | fp2k",
   "control_changes": [
     "Rename the original control to wish.pcr; no content changes."
   ],
-  "environment": {
-    "FULLPROF": "/home/andrewsazonov/Applications/fullprof"
-  },
+  "environment": [
+    "FULLPROF"
+  ],
   "exit_code": 174,
   "parameters": 248,
   "amplitudes": "amplitudes.json",
