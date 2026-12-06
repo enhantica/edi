@@ -4,10 +4,16 @@
 // calibration. Each is written as `.edi` text and read by edi's own reader, as the other instrument files are.
 #include "edi/maud_instrument.hpp"
 
+#include <algorithm>
+#include <array>
 #include <cctype>
+#include <cmath>
+#include <cstdio>
 #include <map>
 #include <string>
 #include <vector>
+
+#include <crysta/pattern.hpp>
 
 #include "edi/io.hpp"
 #include "instrument_text.hpp"
@@ -111,6 +117,231 @@ double value_of(const Source& file, const std::string& text, std::size_t line) {
     return *value;
 }
 
+// MAUD's asymmetry: after the peaks are summed, each point becomes a weighted mean of itself and the points that
+// follow it, weight exp(-a |Δ2θ|^p), stopping where a weight falls below 0.001 or the truncation angle is passed
+// (InstrumentBroadeningPVCaglioti.computeAsymmetry and getInstrumentalAsymmetry, ported line by line). a is the
+// coefficient polynomial in 2θ, times tan θ unless the file says otherwise, floored at 1 (MAUD's default preference);
+// p is 1 plus the exponent polynomial. A positive truncation draws the tail toward low angle at every angle.
+struct MaudAsymmetry {
+    Row value, exponent;
+    double truncation = 0.;
+    bool tan_dep = true, reciprocal = false;
+
+    bool on() const {
+        return truncation != 0. && std::any_of(value.begin(), value.end(), [](double v) { return v != 0.; });
+    }
+    double a(double x) const {
+        double out = 0.;
+        for (std::size_t i = 0; i < value.size(); ++i) out += value[i] * std::pow(x, double(i));
+        if (tan_dep) out *= std::tan(x * M_PI / 360.);
+        if (reciprocal && out != 0.) out = 1. / out;
+        if ((out < 1. || std::isnan(out)) && out != 0.) out = 1.;
+        return out;
+    }
+    double p(double x) const {
+        double out = 1.;
+        for (std::size_t i = 0; i < exponent.size(); ++i) out += exponent[i] * std::pow(x, double(i));
+        return out;
+    }
+    // `f` on the increasing grid `x`; `increasing` is the measured data's own direction.
+    Row apply(const Row& x, const Row& f, bool increasing) const {
+        const long direction = (increasing ? 1 : -1) * (truncation > 0. ? 1 : -1);
+        const double cut = std::abs(truncation);
+        const long n = long(x.size());
+        Row out = f;
+        for (long j = 0; j < n; ++j) {
+            const double weight_of = a(x[j]), power = p(x[j]);
+            if (weight_of == 0.) continue;
+            double sum = f[j], norm = 1.;
+            long ij = j + direction;
+            if (ij >= 0 && ij < n) {
+                double difference = std::abs(x[ij] - x[j]), weight = 1.;
+                for (; weight > 0.001 && difference < cut && ij >= 0 && ij < n; ij += direction) {
+                    difference = std::abs(x[ij] - x[j]);
+                    weight = std::exp(-std::pow(difference, power) * weight_of);
+                    sum += f[ij] * weight;
+                    norm += weight;
+                }
+            }
+            out[j] = sum / norm;
+        }
+        return out;
+    }
+};
+
+// The FCJ S/L and D/L that best draw MAUD's asymmetry: ten peaks spread over the 2θ range, each with the file's own
+// width and mixing, tailed by MAUD's routine on a grid of the data's step, and S/L, D/L fitted to all of them at once
+// (a simplex from four starts, both kept in [0, 0.5]), on the peaks below 90°. The residual is the root mean square of
+// each peak's relative L2 difference, over all peaks and over those above 90°, where MAUD's tail stays on the low-angle
+// side and FCJ's turns to the high-angle side.
+struct FcjConversion {
+    double s_l = 0., d_l = 0., residual = 0.;
+    std::optional<double> high_residual;
+};
+
+FcjConversion convert_to_fcj(const MaudAsymmetry& asymmetry, const std::function<std::pair<double, double>(double)>& width,
+                             double low, double high, double step, bool increasing) {
+    struct Peak {
+        double centre, h, eta;
+        Row x, tailed;
+        double norm;
+    };
+    std::vector<Peak> peaks;
+    for (int k = 0; k < 10; ++k) {
+        const double centre = low + (k + 0.5) * (high - low) / 10.;
+        const auto [h, eta] = width(centre);
+        if (!(h > 0.) || !std::isfinite(eta)) continue;
+        const double reach = std::abs(asymmetry.truncation) + 20. * h;
+        Peak peak{centre, h, eta, {}, {}, 0.};
+        for (double x = centre - reach; x <= centre + reach; x += step) peak.x.push_back(x);
+        peak.tailed = asymmetry.apply(peak.x, crysta::cwl_pseudo_voigt_fcj_peak(peak.x, centre, h, eta, 0., 0.), increasing);
+        for (double v : peak.tailed) peak.norm += v * v;
+        if (peak.norm > 0.) peaks.push_back(std::move(peak));
+    }
+    const auto misfit = [&](const Peak& peak, double s, double d) {
+        const Row fcj = crysta::cwl_pseudo_voigt_fcj_peak(peak.x, peak.centre, peak.h, peak.eta, s, d);
+        double sum = 0.;
+        for (std::size_t i = 0; i < fcj.size(); ++i) sum += (fcj[i] - peak.tailed[i]) * (fcj[i] - peak.tailed[i]);
+        return sum / peak.norm;
+    };
+    const auto clamp = [](double v) { return std::clamp(v, 0., 0.5); };
+    // Above 90° FCJ's tail turns to the high-angle side while MAUD's stays low, so no S/L, D/L draws those peaks;
+    // the fit takes the peaks below 90° when there are any, and the residual above 90° is reported.
+    const bool low_only = std::any_of(peaks.begin(), peaks.end(), [](const Peak& p) { return p.centre < 90.; });
+    const auto cost = [&](std::array<double, 2> v) {
+        double sum = 0.;
+        for (const Peak& peak : peaks) {
+            if (!low_only || peak.centre < 90.) sum += misfit(peak, clamp(v[0]), clamp(v[1]));
+        }
+        return sum;
+    };
+    std::array<double, 2> best{0., 0.};
+    double best_cost = cost(best);
+    for (const auto& start : {std::array{0.005, 0.03}, std::array{0.03, 0.005}, std::array{0.02, 0.02}, std::array{0.05, 0.01}}) {
+        std::array<std::array<double, 2>, 3> simplex{start, start, start};
+        simplex[1][0] += 0.01;
+        simplex[2][1] += 0.01;
+        std::array<double, 3> value{};
+        for (int i = 0; i < 3; ++i) value[i] = cost(simplex[i]);
+        for (int iteration = 0; iteration < 300; ++iteration) {
+            std::array<int, 3> order{0, 1, 2};
+            std::sort(order.begin(), order.end(), [&](int a, int b) { return value[a] < value[b]; });
+            const int lo = order[0], mid = order[1], hi = order[2];
+            if (std::abs(simplex[hi][0] - simplex[lo][0]) + std::abs(simplex[hi][1] - simplex[lo][1]) < 1e-7) break;
+            const std::array<double, 2> centroid{(simplex[lo][0] + simplex[mid][0]) / 2, (simplex[lo][1] + simplex[mid][1]) / 2};
+            const auto along = [&](double t) {
+                return std::array<double, 2>{centroid[0] + t * (simplex[hi][0] - centroid[0]),
+                                             centroid[1] + t * (simplex[hi][1] - centroid[1])};
+            };
+            const auto reflected = along(-1.);
+            const double reflected_value = cost(reflected);
+            if (reflected_value < value[lo]) {
+                const auto expanded = along(-2.);
+                const double expanded_value = cost(expanded);
+                simplex[hi] = expanded_value < reflected_value ? expanded : reflected;
+                value[hi] = std::min(expanded_value, reflected_value);
+            } else if (reflected_value < value[mid]) {
+                simplex[hi] = reflected;
+                value[hi] = reflected_value;
+            } else {
+                const auto contracted = along(0.5);
+                const double contracted_value = cost(contracted);
+                if (contracted_value < value[hi]) {
+                    simplex[hi] = contracted;
+                    value[hi] = contracted_value;
+                } else {
+                    for (const int i : {mid, hi}) {
+                        simplex[i] = {(simplex[i][0] + simplex[lo][0]) / 2, (simplex[i][1] + simplex[lo][1]) / 2};
+                        value[i] = cost(simplex[i]);
+                    }
+                }
+            }
+        }
+        for (int i = 0; i < 3; ++i) {
+            if (value[i] < best_cost) {
+                best_cost = value[i];
+                best = {clamp(simplex[i][0]), clamp(simplex[i][1])};
+            }
+        }
+    }
+    FcjConversion out;
+    out.s_l = best[0];
+    out.d_l = best[1];
+    double all = 0., above = 0.;
+    int high_count = 0;
+    for (const Peak& peak : peaks) {
+        const double m = misfit(peak, out.s_l, out.d_l);
+        all += m;
+        if (peak.centre > 90.) {
+            above += m;
+            ++high_count;
+        }
+    }
+    out.residual = peaks.empty() ? 0. : std::sqrt(all / double(peaks.size()));
+    if (high_count > 0) out.high_residual = std::sqrt(above / high_count);
+    return out;
+}
+
+// The 2θ range and step of the data the instrument was used with: the processing range the file sets before the
+// instrument, else the first measured pattern after it; without either, 10° to 150° in steps of 0.02°.
+struct Span {
+    double low = 10., high = 150., step = 0.02;
+    bool increasing = true;
+    bool from_file = false;
+};
+
+Span data_span(const Source& file, std::size_t start) {
+    Span out;
+    std::optional<double> low, high;
+    for (std::size_t i = 0; i < start && i < file.lines.size(); ++i) {
+        const auto fields = tokens(file.lines[i]);
+        if (fields.size() < 2) continue;
+        const auto value = parse_number(fields[1]);
+        if (fields[0] == "_pd_proc_2theta_range_min") low = value;
+        if (fields[0] == "_pd_proc_2theta_range_max") high = value;
+    }
+    Row positions;
+    for (std::size_t i = start; i < file.lines.size(); ++i) {
+        const auto fields = tokens(file.lines[i]);
+        if (fields.empty() || fields[0] != "_pd_meas_position") continue;
+        std::size_t k = i + 1;
+        while (k < file.lines.size() && !tokens(file.lines[k]).empty() && tokens(file.lines[k])[0].front() == '_') ++k;
+        for (; k < file.lines.size(); ++k) {
+            const auto row = tokens(file.lines[k]);
+            if (row.empty()) break;
+            const auto value = parse_number(row[0]);
+            if (!value) break;
+            positions.push_back(*value);
+        }
+        break;
+    }
+    if (positions.size() >= 2 && positions[1] != positions[0]) {
+        // The step as the file means it: the difference of two printed positions carries rounding noise.
+        out.step = std::round(std::abs(positions[1] - positions[0]) * 1e6) / 1e6;
+        out.increasing = positions[1] > positions[0];
+        out.low = std::min(positions.front(), positions.back());
+        out.high = std::max(positions.front(), positions.back());
+        out.from_file = true;
+    }
+    if (low && high && *low > 0. && *high > *low) {
+        out.low = *low;
+        out.high = *high;
+    }
+    return out;
+}
+
+std::string fixed(double value, int digits) {
+    char buffer[64];
+    std::snprintf(buffer, sizeof buffer, "%.*f", digits, value);
+    return buffer;
+}
+
+std::string listed(const Row& row) {
+    std::string out;
+    for (const double value : row) out += (out.empty() ? "" : ", ") + number(value);
+    return out;
+}
+
 Bank maud_bank(const Source& file, const Instrument& instrument) {
     const auto all = [&](const std::string& tag) {
         const auto found = instrument.values.find(tag);
@@ -161,11 +392,20 @@ Bank maud_bank(const Source& file, const Instrument& instrument) {
     const Row mixing = numbers("_riet_par_gaussian_value");
     beyond("_riet_par_gaussian_value", mixing, 2, "a mixing polynomial above degree 1 is not read");
     // MAUD's asymmetry is an exponential tail drawn over the pattern's own points after the peaks are summed; it is
-    // off when every coefficient or the truncation angle is zero (InstrumentBroadeningPVCaglioti.computeAsymmetry).
+    // off when every coefficient or the truncation angle is zero. edi converts it once, here, to FCJ S/L and D/L.
+    MaudAsymmetry asymmetry;
     const auto truncation = all("_riet_par_asymmetry_truncation");
-    const double cut = truncation.empty() ? 0.4 : value_of(file, truncation.front(), line_of("_riet_par_asymmetry_truncation"));
-    if (cut != 0.) beyond("_riet_par_asymmetry_value", numbers("_riet_par_asymmetry_value"), 0,
-                          "MAUD's asymmetry (an exponential tail over the pattern points) is not read");
+    asymmetry.truncation =
+        truncation.empty() ? 0.4 : value_of(file, truncation.front(), line_of("_riet_par_asymmetry_truncation"));
+    asymmetry.value = numbers("_riet_par_asymmetry_value");
+    asymmetry.exponent = numbers("_riet_par_asymmetry_exp");
+    const auto flag = [&](const std::string& tag, bool fallback) {
+        const auto found = all(tag);
+        if (found.empty() || found.front() == "?") return fallback;
+        return lower(found.front()) == "true";
+    };
+    asymmetry.tan_dep = flag("_riet_asymmetry_tan_dep", true);
+    asymmetry.reciprocal = flag("_riet_par_asymmetry_reciprocal", false);
     for (const auto& [tag, what] : std::vector<std::pair<std::string, std::string>>{
              {"_riet_par_broadening_omega", "ω broadening"},
              {"_riet_par_broadening_chi", "χ broadening"},
@@ -189,15 +429,40 @@ Bank maud_bank(const Source& file, const Instrument& instrument) {
     bank.line("_experiment_type.beam_mode 'constant wavelength'");
     if (!probe.empty()) bank.line("_experiment_type.radiation_probe " + probe);
     bank.line("_experiment_type.scattering_type bragg");
-    bank.line("_peak.type cwl-pseudo-voigt");
+    bank.line(std::string("_peak.type ") + (asymmetry.on() ? "cwl-pseudo-voigt-fcj" : "cwl-pseudo-voigt"));
     bank.line(std::string("_peak.gauss_law ") + (tan_law ? "tan" : "two_theta"));
     // FWHM² = W + V t + U t² with t = tan θ or 2θ (MAUD: HWHM = √(c₀ + c₁t + c₂t²)/2).
     const auto term = [&](std::size_t k) { return k < caglioti.size() ? caglioti[k] : 0.; };
+    const double eta_0 = mixing.empty() ? 0. : mixing[0], eta_1 = mixing.size() > 1 ? mixing[1] : 0.;
     bank.item("_peak.broad_gauss_u", term(2));
     bank.item("_peak.broad_gauss_v", term(1));
     bank.item("_peak.broad_gauss_w", term(0));
-    bank.item("_peak.mixing_eta_0", mixing.empty() ? 0. : mixing[0]);
-    bank.item("_peak.mixing_eta_1", mixing.size() > 1 ? mixing[1] : 0.);
+    bank.item("_peak.mixing_eta_0", eta_0);
+    bank.item("_peak.mixing_eta_1", eta_1);
+    if (asymmetry.on()) {
+        const Span span = data_span(file, instrument.start);
+        const auto width = [&](double two_theta) {
+            const double t = tan_law ? std::tan(two_theta * M_PI / 360.) : two_theta;
+            return std::pair{std::sqrt(term(0) + term(1) * t + term(2) * t * t), eta_0 + eta_1 * two_theta};
+        };
+        const FcjConversion fcj = convert_to_fcj(asymmetry, width, span.low, span.high, span.step, span.increasing);
+        // Starting values, to be refined on a standard: four decimals are as many as the conversion supports.
+        const double s_l = std::round(fcj.s_l * 1e4) / 1e4, d_l = std::round(fcj.d_l * 1e4) / 1e4;
+        bank.item("_peak.asym_fcj_1", s_l);
+        bank.item("_peak.asym_fcj_2", d_l);
+        std::string note = "MAUD asymmetry (coefficients " + listed(asymmetry.value);
+        if (!asymmetry.exponent.empty()) note += ", exponent " + listed(asymmetry.exponent);
+        note += std::string(asymmetry.tan_dep ? ", times tan θ" : "") + (asymmetry.reciprocal ? ", reciprocal" : "") +
+                ", truncation " + number(asymmetry.truncation) + "°) converted to FCJ S/L " + number(s_l) + ", D/L " +
+                number(d_l) + " over 2θ " + fixed(span.low, 1) + "–" + fixed(span.high, 1) + "° in steps of " +
+                number(span.step) + "°" + (span.from_file ? "" : " (no pattern in the file: edi's default)") +
+                "; residual " + fixed(100. * fcj.residual, 1) + " %";
+        if (fcj.high_residual) {
+            note += ", " + fixed(100. * *fcj.high_residual, 1) +
+                    " % above 90°, where MAUD's tail stays on the low-angle side and FCJ's turns to the high-angle side";
+        }
+        bank.note = note + ". Refine S/L and D/L on a standard.";
+    }
     // An unpolarised tube with an analyser crystal: MAUD's (1 + Pm cos²2θ)/2 with Pm = cos²2θm is edi's K = 1/2
     // (GeometryDiffractometer.polarization at η = 0).
     if (tube) {
