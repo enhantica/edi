@@ -9,6 +9,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from coverage import CoverageData
 
 CI = Path(__file__).resolve().parents[3] / 'tools/ci'
 KNOWN = 'tests/test_sample.py::test_known'
@@ -94,9 +95,11 @@ def run_checks(
     }
     if completed.returncode == 0:
         assert (tmp_path / 'coverage.data').is_file()
-        assert (
-            'pytest: completed with only registered failures (command exit 1)' in completed.stdout
-        )
+        if 'known-red' in rows.values():
+            assert (
+                'pytest: completed with only registered failures (command exit 1)'
+                in completed.stdout
+            )
     return completed, rows
 
 
@@ -234,3 +237,44 @@ def test_crysta_known_red_does_not_hide_signal(tmp_path):
     assert rows == {(KNOWN, 'call'): 'known-red'}
     assert 'pytest: 0 finding(s)' in completed.stdout
     assert 'pytest: exit -11' in completed.stdout
+
+
+@pytest.mark.skipif(sys.platform != 'linux', reason='CI coverage process uses POSIX signal exits')
+@pytest.mark.parametrize(
+    ('workflow', 'body', 'expected_exit', 'shutdown_called'),
+    [
+        ('Tests', 'pass', 0, False),
+        ('Tests', 'assert False', 1, False),
+        ('crysta diagnostic', 'pass', -11, True),
+    ],
+)
+def test_crysta_saves_coverage_before_interpreter_shutdown(
+    tmp_path, workflow, body, expected_exit, shutdown_called
+):
+    source = (
+        'import atexit, os, resource, signal\n'
+        'from pathlib import Path\n'
+        'def crash_at_shutdown():\n'
+        '    Path("shutdown-called").touch()\n'
+        '    resource.setrlimit(resource.RLIMIT_CORE, (0, 0))\n'
+        '    os.kill(os.getpid(), signal.SIGSEGV)\n'
+        'class Cleanup:\n'
+        '    def pytest_unconfigure(self):\n'
+        '        Path("pytest-cleaned-up").touch()\n'
+        'def test_new(pytestconfig):\n'
+        '    pytestconfig.pluginmanager.register(Cleanup())\n'
+        '    atexit.register(crash_at_shutdown)\n'
+        f'    {body}\n'
+    )
+    completed, rows = run_checks(
+        tmp_path, source, 'tests/test_sample.py', runner=('Linux', workflow)
+    )
+    assert f'pytest: exit {expected_exit}' in completed.stdout, completed.stdout + completed.stderr
+    assert (completed.returncode == 0) is (expected_exit == 0)
+    assert rows[NEW, 'call'] == ('failed' if body == 'assert False' else 'passed')
+    assert (tmp_path / 'pytest-cleaned-up').is_file()
+    assert (tmp_path / 'shutdown-called').exists() is shutdown_called
+    measured = CoverageData(basename=str(tmp_path / 'coverage.data'))
+    measured.read()
+    executed_line = source.splitlines().index('    atexit.register(crash_at_shutdown)') + 1
+    assert executed_line in measured.lines(str(tmp_path / 'tests/test_sample.py'))
