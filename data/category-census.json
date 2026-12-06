@@ -6825,6 +6825,21 @@
       "not_storage": "a reflection's composed peak widths, computed by crysta on each read"
     },
     {
+      "member": "ReflectionWidth::second",
+      "type": "bool",
+      "not_storage": "a reflection's composed peak widths, computed by crysta on each read"
+    },
+    {
+      "member": "ReflectionWidth::second_shift",
+      "type": "double",
+      "not_storage": "a reflection's composed peak widths, computed by crysta on each read"
+    },
+    {
+      "member": "ReflectionWidth::second_valid",
+      "type": "bool",
+      "not_storage": "a reflection's composed peak widths, computed by crysta on each read"
+    },
+    {
       "member": "DerivedQuantity::value",
       "type": "double",
       "not_storage": "a derived value with its s.u., computed from the model on each read"
