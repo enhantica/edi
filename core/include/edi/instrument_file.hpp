@@ -27,6 +27,10 @@ struct InstrumentBank {
     std::optional<std::array<double, 3>> tof_range;
     // What reading the bank converted, with the source values and the residual; empty when nothing was.
     std::string note;
+    // A bank that may state only part of the instrument (a CIF): its profile, laws and table kind are applied only when
+    // it names them, and a supplied term the resulting profile cannot hold refuses. Another program's file states the
+    // whole profile.
+    bool sparse = false;
 };
 
 struct InstrumentFile {

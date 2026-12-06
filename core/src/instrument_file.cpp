@@ -102,60 +102,104 @@ bool describes_instrument(const std::vector<std::string>& tags) {
 
 // pdCIF's `_pd_calib_d_to_tof` loop (power −1, 0, 1, 2) written as edi's reciprocal, offset, linear and quadratic
 // d→TOF items, which the experiment reader takes (ADR-0129, S13). Any other power is refused.
-std::string map_d_to_tof_loop(const std::string& text, const std::string& where) {
-    std::istringstream in(text);
-    std::vector<std::string> lines;
-    for (std::string line; std::getline(in, line);) lines.push_back(line);
-    const auto trimmed = [](const std::string& line) {
-        const auto a = line.find_first_not_of(" \t\r");
-        return a == std::string::npos ? std::string() : line.substr(a, line.find_last_not_of(" \t\r") - a + 1);
-    };
-    for (std::size_t i = 0; i < lines.size(); ++i) {
-        if (lower(trimmed(lines[i])) != "loop_") continue;
-        std::vector<std::string> columns;
-        std::size_t k = i + 1;
-        while (k < lines.size() && trimmed(lines[k]).starts_with('_')) columns.push_back(lower(trimmed(lines[k++])));
-        const auto column = [&](const char* dotted, const char* underscored) {
-            for (std::size_t c = 0; c < columns.size(); ++c) {
-                if (columns[c] == dotted || columns[c] == underscored) return int(c);
-            }
-            return -1;
-        };
-        const int power = column("_pd_calib_d_to_tof.power", "_pd_calib_d_to_tof_power");
-        const int coeff = column("_pd_calib_d_to_tof.coeff", "_pd_calib_d_to_tof_coeff");
-        if (power < 0 && coeff < 0) continue;
-        if (power < 0 || coeff < 0) throw IoError(where + ": _pd_calib_d_to_tof needs its power and coeff columns");
-        std::string items;
-        std::size_t end = k;
-        for (; end < lines.size(); ++end) {
-            const std::string row = trimmed(lines[end]);
-            if (row.empty() || row.starts_with('_') || row.starts_with('#') || lower(row) == "loop_" ||
-                lower(row).starts_with("data_")) {
-                break;
-            }
-            std::istringstream cells(row);
-            std::vector<std::string> values;
-            for (std::string cell; cells >> cell;) values.push_back(cell);
-            if (values.size() != columns.size()) throw IoError(where + ": a _pd_calib_d_to_tof row has the wrong number of values");
-            const std::string& exponent = values[std::size_t(power)];
-            std::string value = values[std::size_t(coeff)];
-            value = value.substr(0, value.find('('));  // an uncertainty is not part of an instrument file's value
-            static const std::map<std::string, std::string> by_power{
-                {"-1", "reciprocal"}, {"0", "offset"}, {"1", "linear"}, {"2", "quadratic"}};
-            const auto name = by_power.find(exponent);
-            if (name == by_power.end()) {
-                throw IoError(where + ": _pd_calib_d_to_tof power " + exponent + " is not one of -1, 0, 1, 2");
-            }
-            items += "_instrument.calib_d_to_tof_" + name->second + " " + value + "\n";
+// The tags choosing a bank's profile, width laws, resolution kind and TOF law.
+constexpr const char* kSelectorTags[] = {"_peak.type", "_peak.gauss_law", "_peak.lorentz_law", "_peak.resolution_kind",
+                                         "_instrument.calib_d_to_tof_law"};
+
+// A CIF token and where it lies in the text. Comments are skipped; a quoted value is one token without its quotes.
+struct CifToken {
+    std::string text;
+    std::size_t begin = 0, end = 0;
+    bool quoted = false;
+};
+
+std::vector<CifToken> cif_tokens(const std::string& text) {
+    std::vector<CifToken> out;
+    std::size_t i = 0;
+    const auto space = [](char c) { return c == ' ' || c == '\t' || c == '\r' || c == '\n'; };
+    while (i < text.size()) {
+        if (space(text[i])) {
+            ++i;
+        } else if (text[i] == '#') {
+            while (i < text.size() && text[i] != '\n') ++i;
+        } else if (text[i] == ';' && (i == 0 || text[i - 1] == '\n')) {
+            const auto close = text.find("\n;", i + 1);
+            const std::size_t stop = close == std::string::npos ? text.size() : close + 2;
+            out.push_back({text.substr(i + 1, (close == std::string::npos ? text.size() : close) - i - 1), i, stop, true});
+            i = stop;
+        } else if (text[i] == '\'' || text[i] == '"') {
+            const char quote = text[i];
+            std::size_t j = i + 1;
+            // A quote closes a value only before white space or the end.
+            while (j < text.size() && !(text[j] == quote && (j + 1 == text.size() || space(text[j + 1])))) ++j;
+            out.push_back({text.substr(i + 1, j - i - 1), i, std::min(j + 1, text.size()), true});
+            i = std::min(j + 1, text.size());
+        } else {
+            std::size_t j = i;
+            while (j < text.size() && !space(text[j])) ++j;
+            out.push_back({text.substr(i, j - i), i, j, false});
+            i = j;
         }
-        std::string out;
-        for (std::size_t j = 0; j < lines.size(); ++j) {
-            if (j < i || j >= end) out += lines[j] + "\n";
-            if (j == end - 1) out += items;
-        }
-        return out;
     }
-    return text;
+    return out;
+}
+
+// pdCIF's `_pd_calib_d_to_tof` loop (DDLm `.power`/`.coeff`, DDL1 `_power`/`_coeff`) as the calibration items: power
+// -1, 0, 1 and 2 are the reciprocal, offset, linear and quadratic terms (S13). Every such loop of the block is mapped,
+// its rows read as CIF reads them (across lines, past comments).
+std::string map_d_to_tof_loop(std::string text, const std::string& where) {
+    for (;;) {
+        const std::vector<CifToken> tokens = cif_tokens(text);
+        bool mapped = false;
+        for (std::size_t i = 0; i < tokens.size() && !mapped; ++i) {
+            if (tokens[i].quoted || lower(tokens[i].text) != "loop_") continue;
+            std::vector<std::string> columns;
+            std::size_t k = i + 1;
+            while (k < tokens.size() && !tokens[k].quoted && tokens[k].text.starts_with('_')) {
+                columns.push_back(lower(tokens[k++].text));
+            }
+            const auto column = [&](const char* dotted, const char* underscored) {
+                for (std::size_t c = 0; c < columns.size(); ++c) {
+                    if (columns[c] == dotted || columns[c] == underscored) return int(c);
+                }
+                return -1;
+            };
+            const int power = column("_pd_calib_d_to_tof.power", "_pd_calib_d_to_tof_power");
+            const int coeff = column("_pd_calib_d_to_tof.coeff", "_pd_calib_d_to_tof_coeff");
+            if (power < 0 && coeff < 0) continue;
+            if (power < 0 || coeff < 0) throw IoError(where + ": _pd_calib_d_to_tof needs its power and coeff columns");
+            std::vector<std::string> values;
+            std::size_t end = k;
+            for (; end < tokens.size(); ++end) {
+                const std::string word = lower(tokens[end].text);
+                if (!tokens[end].quoted && (word.starts_with('_') || word == "loop_" || word.starts_with("data_") ||
+                                            word.starts_with("save_") || word == "global_" || word == "stop_")) {
+                    break;
+                }
+                values.push_back(tokens[end].text);
+            }
+            if (values.empty() || values.size() % columns.size() != 0) {
+                throw IoError(where + ": the _pd_calib_d_to_tof loop's values do not fill its rows");
+            }
+            std::string items;
+            for (std::size_t row = 0; row < values.size(); row += columns.size()) {
+                const std::string& exponent = values[row + std::size_t(power)];
+                std::string value = values[row + std::size_t(coeff)];
+                value = value.substr(0, value.find('('));  // an uncertainty is not part of an instrument file's value
+                static const std::map<std::string, std::string> by_power{
+                    {"-1", "reciprocal"}, {"0", "offset"}, {"1", "linear"}, {"2", "quadratic"}};
+                const auto name = by_power.find(exponent);
+                if (name == by_power.end()) {
+                    throw IoError(where + ": _pd_calib_d_to_tof power " + exponent + " is not one of -1, 0, 1, 2");
+                }
+                items += "_instrument.calib_d_to_tof_" + name->second + " " + value + "\n";
+            }
+            const std::size_t from = tokens[i].begin, to = tokens[end - 1].end;
+            text = text.substr(0, from) + items + text.substr(to);
+            mapped = true;
+        }
+        if (!mapped) return text;
+    }
 }
 
 // The `.edi` tags of the instrument items a block names, by their own name or any CIF spelling the reader accepts.
@@ -187,10 +231,69 @@ InstrumentFile read_cif(const std::string& path) {
         if (block.find("_edi.schema_version") == std::string::npos) block = "_edi.schema_version 3\n" + block;
         BraggPdExperiment experiment = instrument_bank_experiment(block, where);
         std::set<std::string> supplied = supplied_tags(experiment, tags);
-        file.banks.push_back({name, std::move(experiment), std::move(supplied)});
+        for (const char* selector : kSelectorTags) {
+            if (std::find(tags.begin(), tags.end(), selector) != tags.end()) supplied.insert(selector);
+        }
+        InstrumentBank bank;
+        bank.name = name;
+        bank.experiment = std::move(experiment);
+        bank.supplied = std::move(supplied);
+        bank.sparse = true;
+        file.banks.push_back(std::move(bank));
     }
     if (file.banks.empty()) throw IoError(path + " holds no data block describing an instrument");
     return file;
+}
+
+// A sparse bank applied to `experiment` with profile `type` (and, with `law`, the bank's TOF law): every term it supplies
+// must have a slot there, and a crossover law it names must come with every crossover term. Checked before anything
+// changes, so a refused file leaves the experiment as it was.
+void check_sparse_bank(const ExperimentBase& experiment, const InstrumentBank& bank, const std::string& file,
+                       const std::string& type, bool law) {
+    auto& source = const_cast<BraggPdExperiment&>(bank.experiment);
+    PeakBase peak = experiment.peak;
+    InstrumentBase instrument = experiment.instrument;
+    conform_peak_slots(peak, type);
+    engage_tch_z(peak, type);
+    const bool crossover = law && source.instrument.calib_d_to_tof_law == "crossover";
+    std::set<std::string> held;
+    std::vector<std::string> crossover_tags;
+    for (const auto& slot : detail::peak_resolution_slots()) {
+        if (slot.family != detail::ResolutionFamily::Crossover || !(source.peak.*slot.field)) continue;
+        crossover_tags.push_back((source.peak.*slot.field)->spec->edi_names[0]);
+        if (crossover) peak.*slot.field = source.peak.*slot.field;
+    }
+    for (const auto& slot : detail::instrument_resolution_slots()) {
+        if (slot.family != detail::ResolutionFamily::Crossover || !(source.instrument.*slot.field)) continue;
+        crossover_tags.push_back((source.instrument.*slot.field)->spec->edi_names[0]);
+        if (crossover) instrument.*slot.field = source.instrument.*slot.field;
+    }
+    for (Parameter* parameter : peak.parameters()) {
+        if (parameter->spec != nullptr) held.insert(parameter->spec->edi_names[0]);
+    }
+    for (Parameter* parameter : instrument.parameters()) {
+        if (parameter->spec != nullptr) held.insert(parameter->spec->edi_names[0]);
+    }
+    // The CW instrument items a file may add to any experiment of its beam mode.
+    for (auto member : {&InstrumentBase::setup_wavelength, &InstrumentBase::setup_wavelength_2,
+                        &InstrumentBase::setup_wavelength_2_to_1_ratio, &InstrumentBase::setup_polarization_coefficient,
+                        &InstrumentBase::setup_monochromator_twotheta}) {
+        if (source.instrument.*member) held.insert((source.instrument.*member)->spec->edi_names[0]);
+    }
+    for (const std::string& tag : *bank.supplied) {
+        if (std::find(std::begin(kSelectorTags), std::end(kSelectorTags), tag) != std::end(kSelectorTags)) continue;
+        if (!held.contains(tag)) {
+            throw std::invalid_argument(file + " supplies " + tag + ", which the '" + type +
+                                        "' profile does not hold; the file must name a profile that does");
+        }
+    }
+    if (crossover) {
+        for (const std::string& tag : crossover_tags) {
+            if (!bank.supplied->contains(tag)) {
+                throw std::invalid_argument(file + " names the crossover law without " + tag);
+            }
+        }
+    }
 }
 
 }  // namespace
@@ -296,27 +399,45 @@ void apply_instrument_file(ExperimentBase& experiment, const InstrumentFile& fil
         source.experiment_type.effective_radiation_probe() != experiment.experiment_type.effective_radiation_probe()) {
         throw std::invalid_argument(file.name + " is an instrument for another radiation probe");
     }
+    // A sparse bank (a CIF) changes a selector only when it names it; another program's file states them all.
+    const bool sparse = chosen->sparse && chosen->supplied;
+    const auto names = [&](const char* tag) { return !sparse || chosen->supplied->contains(tag); };
+    const std::string type = names("_peak.type") ? effective_peak_type(source) : effective_peak_type(experiment);
+    const bool law = names("_instrument.calib_d_to_tof_law");
+    if (sparse) check_sparse_bank(experiment, *chosen, file.name, type, law);
+    // The engine draws the reciprocal TOF term only inside the crossover law (crysta's calibration takes the offset,
+    // linear and quadratic terms), so a file stating one otherwise would be read and silently not drawn.
+    const OptionalParameter& reciprocal = source.instrument.calib_d_to_tof_reciprocal;
+    if (reciprocal && reciprocal->value.get() != 0. &&
+        (!chosen->supplied || chosen->supplied->contains("_instrument.calib_d_to_tof_reciprocal")) &&
+        (law ? source.instrument.calib_d_to_tof_law : experiment.instrument.calib_d_to_tof_law) != "crossover") {
+        throw std::invalid_argument(file.name + " states a reciprocal d-to-TOF term (" + number(reciprocal->value.get()) +
+                                    "), which edi does not draw outside the crossover law");
+    }
     // The new source replaces the whole resolution state: the corrections a project kept to the previous file's terms
     // do not carry over to another file's (a caller with corrections of its own, the pcr, sets them again).
     for (OptionalParameter* correction : instrument_corrections(experiment)) correction->reset();
-    // The file's profile and laws, then its instrument items over the slots that profile carries.
-    const std::string type = effective_peak_type(source);
+    // The profile and laws, then the instrument items over the slots that profile carries.
     experiment.peak.type = type;
     conform_peak_slots(experiment.peak, type);
-    experiment.peak.gauss_law = source.peak.gauss_law;
-    experiment.peak.lorentz_law = source.peak.lorentz_law;
-    experiment.peak.resolution_kind = source.peak.resolution_kind;
-    experiment.instrument.calib_d_to_tof_law = source.instrument.calib_d_to_tof_law;
+    if (names("_peak.gauss_law")) experiment.peak.gauss_law = source.peak.gauss_law;
+    if (names("_peak.lorentz_law")) experiment.peak.lorentz_law = source.peak.lorentz_law;
+    if (names("_peak.resolution_kind")) experiment.peak.resolution_kind = source.peak.resolution_kind;
+    if (law) experiment.instrument.calib_d_to_tof_law = source.instrument.calib_d_to_tof_law;
+    // A whole-profile file sets Z and the crossover blocks as it has them (absent included); a sparse bank sets only the
+    // values it supplies, below, and the crossover block with the law it names.
     for (const auto& slot : detail::peak_resolution_slots()) {
-        if (slot.family == detail::ResolutionFamily::LorentzZ || slot.family == detail::ResolutionFamily::Crossover) {
+        const bool crossover = slot.family == detail::ResolutionFamily::Crossover;
+        if ((!sparse && (crossover || slot.family == detail::ResolutionFamily::LorentzZ)) || (sparse && crossover && law)) {
             experiment.peak.*slot.field = source.peak.*slot.field;
         }
     }
     for (const auto& slot : detail::instrument_resolution_slots()) {
-        if (slot.family == detail::ResolutionFamily::Crossover) {
+        if (slot.family == detail::ResolutionFamily::Crossover && (!sparse || law)) {
             experiment.instrument.*slot.field = source.instrument.*slot.field;
         }
     }
+    if (sparse) engage_tch_z(experiment.peak, type);
     // A slot the file supplies exists on the experiment before its value is copied (a profile selected by an importer
     // may not carry it yet).
     const auto offered = [&](const OptionalParameter& field) {
