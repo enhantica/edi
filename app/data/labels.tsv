@@ -750,6 +750,7 @@ project.openZipChooser	Open an edi project archive
 project.saveAs	Save project as		file-export
 project.saveAs.copy	Save a copy		
 project.saveAs.folder	As project folder…		folder-open
+project.saveAs.h5	As NeXus file…		archive
 project.saveAs.zip	As project zip…		archive
 propagationVectors.append	Add vector		plus-circle
 refine_ls	Fitted reflections		cut
@@ -812,6 +813,7 @@ saveAs.copy	Save a copy
 saveAs.dataCopy	Copy into the project		
 saveAs.dataLinked	Keep linked		
 saveAs.folder	Folder		
+saveAs.h5	NeXus file (.h5)		
 saveAs.zip	Zip archive		
 scatteringLengths.append	Append a scattering length		plus-circle
 scattering_length	Scattering lengths		ruler
