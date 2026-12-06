@@ -6,12 +6,20 @@
    "final": false,
    "host": "visa-prod-2937",
    "run": "local",
-   "sent": 0,
+   "sent": 1,
    "started": "2026-12-06T00:00:50Z"
   }
  ],
  "blocked": false,
  "day": "2026-12-06",
- "transactions": [],
- "used": 0
+ "transactions": [
+  {
+   "attempt": 1,
+   "n": 1,
+   "run": "local",
+   "step": "upload parent",
+   "utc": "2026-12-06T00:02:37Z"
+  }
+ ],
+ "used": 1
 }
