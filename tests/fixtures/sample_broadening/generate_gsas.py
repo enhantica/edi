@@ -85,13 +85,13 @@ def published_tof_peak(pos, alpha, beta, variance, lorentzian_fwhm, x):
     return profile, np.dot(profile, bin_width)
 
 
-def reference_signal(project, histogram, mode):
+def reference_signal(project, histogram, mode, *, stock_tof=False):
     # Keep GSAS-II's reflection list, intensities, windows and width laws. Replace
     # its TOF value kernel only. A single-process calculation uses this hook.
     with (
         patch.object(GSASIIstrMath.G2mp, 'InitMP', return_value=(False, 1)),
         patch.object(GSASIIpwd, 'getEpsVoigt', published_tof_peak)
-        if mode == 'tof'
+        if mode == 'tof' and not stock_tof
         else nullcontext(),
     ):
         project.do_refinements([{}])
@@ -118,8 +118,35 @@ def save_with_observations(project, histogram, x, ycalc, portable_path):
     metadata['wtFactor'] = 1.0
     columns[1] = ycalc.copy()
     columns[2] = np.ones_like(ycalc)
+    columns[3] = ycalc.copy()
     columns[5] = np.zeros_like(ycalc)
     project.save(str(portable_path))
+    return portable_path.read_bytes()
+
+
+def write_profile(path, x, y):
+    profile = ''.join(
+        f'{axis:.16g}\t{value:.16g}\n' for axis, value in zip(x, y, strict=True)
+    ).encode()
+    path.write_bytes(gzip.compress(profile, mtime=0))
+    return digest(profile)
+
+
+def stock_tof_reference(work, case, project, histogram):
+    x, y = reference_signal(project, histogram, 'tof', stock_tof=True)
+    if not np.isfinite(y).all() or not (y > 0).any():
+        raise ValueError(f'{case} produced no finite, positive stock calculation')
+    target = work / 'stock-tof'
+    target.mkdir(exist_ok=True)
+    return (
+        x.copy(),
+        y.copy(),
+        {
+            'original_gpx_sha256': digest((work / f'{case}.gpx').read_bytes()),
+            'stock_profile_sha256': write_profile(target / f'{case}.tsv.gz', x, y),
+            'stock_ycalc_sha256': digest(y.astype('<f8').tobytes()),
+        },
+    )
 
 
 def histogram_grid(mode, cw_padding):
@@ -168,7 +195,10 @@ def simulate(work, mode, size, strain, mixing, *, cw_padding=CW_PADDING):
     histogram.data['Background'][0][3:] = [0.0, 0.0, 0.0]
     histogram.data['Sample Parameters']['Scale'][1] = False
     project.data['Controls']['data']['max cyc'] = 0
+    stock = stock_tof_reference(work, case, project, histogram) if mode == 'tof' else None
     x, ycalc = reference_signal(project, histogram, mode)
+    if stock is not None and not np.array_equal(stock[0], x):
+        raise ValueError(f'{case} stock and published-convolution grids differ')
     if (
         len(x) not in ({1941} if mode == 'cw' else {points - 1, points})
         or len(ycalc) != len(x)
@@ -176,22 +206,21 @@ def simulate(work, mode, size, strain, mixing, *, cw_padding=CW_PADDING):
         or not (ycalc > 0).any()
     ):
         raise ValueError(f'{case} produced no finite, positive calculation')
-    profile = ''.join(f'{axis:.16g}\t{value:.16g}\n' for axis, value in zip(x, ycalc, strict=True))
-    original = project_path.read_bytes()
-    portable_path = work / f'{case}-portable.gpx'
-    save_with_observations(project, histogram, x, ycalc, portable_path)
-    normalized = portable_path.read_bytes()
+    profile_sha = write_profile(work / f'{case}.tsv.gz', x, ycalc)
+    normalized = save_with_observations(
+        project, histogram, x, ycalc, work / f'{case}-portable.gpx'
+    )
     (work / f'{case}.gpx.gz').write_bytes(gzip.compress(normalized, mtime=0))
-    (work / f'{case}.tsv.gz').write_bytes(gzip.compress(profile.encode(), mtime=0))
     return {
         'case': case,
         'instrument': f'{mode}.instprm',
         'x_sha256': digest(x.astype('<f8').tobytes()),
         'ycalc_sha256': digest(ycalc.astype('<f8').tobytes()),
-        'profile_sha256': digest(profile.encode()),
+        'profile_sha256': profile_sha,
         'gpx_sha256': digest(normalized),
-        'original_gpx_sha256': digest(original),
+        'original_gpx_sha256': digest(project_path.read_bytes()),
         'points': len(x),
+        **({} if stock is None else stock[2]),
     }
 
 
@@ -211,6 +240,7 @@ def main():
             'cw_padding_deg': CW_PADDING,
             'tof_kernel': TOF_CALCULATION,
             'tof_definition': 'Rodríguez-Carvajal (2003), TOF_FullProf panels 1-5',
+            'stock_tof_kernel': 'Unmodified compiled GSAS-II peak function',
         },
         'pixi_lock_sha256': digest(lock.read_bytes()),
         'inputs': {

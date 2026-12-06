@@ -7,7 +7,8 @@
     ],
     "cw_padding_deg": 8.0,
     "tof_kernel": "GSAS-II with published TCH and back-to-back exponential convolution",
-    "tof_definition": "Rodr\u00edguez-Carvajal (2003), TOF_FullProf panels 1-5"
+    "tof_definition": "Rodr\u00edguez-Carvajal (2003), TOF_FullProf panels 1-5",
+    "stock_tof_kernel": "Unmodified compiled GSAS-II peak function"
   },
   "pixi_lock_sha256": "933556fb1f1fd63a139a32de31ad593a1e6806d40cff567a8e4900a78675e2c2",
   "inputs": {
@@ -122,9 +123,11 @@
       "x_sha256": "b4d2958cd2757b0009b5df90f5dc55d26274692a401c138540beba38ef4819ad",
       "ycalc_sha256": "a25eb877c30c1b63613de3fcccb1474b51a4a4d2e7630cd411b726100260329d",
       "profile_sha256": "76698b35abc5f0a4eab9c60f74f892f878e73977c2f013477aabe83b775cd228",
-      "gpx_sha256": "0fb7de93341b641f83cf1936c01f25dde43ee5809dcbaa6b791d67ddd28e9ebc",
-      "original_gpx_sha256": "1114ac15f1f2a5477a484d8ee36d664b657d0c540d1630f38964a28f97c270d6",
-      "points": 3250
+      "gpx_sha256": "2e97cb564e04b074944b17a42cabe5fb4dfbcadab615b3f35e0ae4154803247f",
+      "original_gpx_sha256": "8c680d47b045a1e6cf8f875ff08cf343fdbafd83f8baf58dc06abfab33f93b40",
+      "points": 3250,
+      "stock_profile_sha256": "adacbc8e7eb2761fa41da6ac60c6cc3a5c38ef8406195d46ab34aeee3a7bbb02",
+      "stock_ycalc_sha256": "83142a927d352214c87b9b05821845281cfc2ea07072370cbe960b922b12426e"
     },
     {
       "case": "tof-isotropic-isotropic-0.5",
@@ -132,9 +135,11 @@
       "x_sha256": "b4d2958cd2757b0009b5df90f5dc55d26274692a401c138540beba38ef4819ad",
       "ycalc_sha256": "c6e3288a38b5089fb0aab06eb8b607f27a30acd15a5e2190f61e78b858d7f508",
       "profile_sha256": "c16bee0f074ddf68f77d35ae0c4ae82e41bd3302d7bfefed8b47ef35f95ee453",
-      "gpx_sha256": "598359cc95b79ca9cefffe095c9de2f61827b11163f478a96c0c4d789a3a6bc1",
-      "original_gpx_sha256": "994bff76f5d3f956c8f2a9c08fe8e56d8cc8d6345b8a773702889991f6ab44d6",
-      "points": 3250
+      "gpx_sha256": "08f22780cf0ed8eda118c3d973b6bf12a23e05bd501915808f8d9adba1366c43",
+      "original_gpx_sha256": "be4851ddc4d60e021e2a0838be281d290238ead35f99b19f6f971849a4e931ad",
+      "points": 3250,
+      "stock_profile_sha256": "efa199e595d576d39239f67ff4de87872487c0a10cf4f4294ed0f83fbeb65255",
+      "stock_ycalc_sha256": "82ac400c3300267233e04dafb99128427a2f5feecb2afc1a649d23b1a40db696"
     },
     {
       "case": "tof-uniaxial-isotropic-1",
@@ -142,9 +147,11 @@
       "x_sha256": "b4d2958cd2757b0009b5df90f5dc55d26274692a401c138540beba38ef4819ad",
       "ycalc_sha256": "bf8570124d24d354399af46bf790ac074db7588a0740423a166d75093d85109b",
       "profile_sha256": "b998d5bd3a12ad8c5f7171e7d9bf68319a602c1333a045e23b11cf2af49d27be",
-      "gpx_sha256": "114edc07b32f1d19e4390c5c8db0f02847083ce2e5395b774080ac63f7184620",
-      "original_gpx_sha256": "45175fc6f37bd8e4b83ed4fa13b4224e715d05f16de090cbd22af35a1198743e",
-      "points": 3250
+      "gpx_sha256": "c698855ab91c16ac621172f6e7d3b5f7684972966767d28c14925f1478d3489f",
+      "original_gpx_sha256": "67a1ed15f806bf47111f6b1f7b8d6f94d260424bf09796cab34431490ef017e7",
+      "points": 3250,
+      "stock_profile_sha256": "5a184dd7c35369bedf1df9e2710ed1a7fcea7b8523dfd36f811e7e4c77ab451c",
+      "stock_ycalc_sha256": "efe1083b83db0bdd8d63a100bd334aca1679d62e642073d308d54614fec689ed"
     },
     {
       "case": "tof-uniaxial-isotropic-0.5",
@@ -152,9 +159,11 @@
       "x_sha256": "b4d2958cd2757b0009b5df90f5dc55d26274692a401c138540beba38ef4819ad",
       "ycalc_sha256": "5976cbf5e50bc3bd23322b904c7a2c1524e59db736ef016214ffd6d7f490d758",
       "profile_sha256": "8fb135c53673ff6a01071afc6402805a60fd10228c4ec89b2ca27e42d8dc5283",
-      "gpx_sha256": "05b947d7979657d6feeeefe5e82dee762ac2693ec0fb42c867260348190c8df1",
-      "original_gpx_sha256": "3464f5aa254a9c8b4c252eae13ff2207746a6c55b892ac45955362dc1409a1fd",
-      "points": 3250
+      "gpx_sha256": "6ad3b1006ccdf4e8e2979b0cbc1d002c345c1a1f3bfdcef8d22e2fb63ba23ea4",
+      "original_gpx_sha256": "61b4ed26899dabde6060a0f6cdfde91217fb19e2c0fe379979d6370778254ef6",
+      "points": 3250,
+      "stock_profile_sha256": "2b25f4ab5efc49a9abed47867b36e3587929c031a99c1e93edaa3645d065f62c",
+      "stock_ycalc_sha256": "81fd5c22cb7e6a6788e3a8ae865129b5e34337c82fa1aaa15bb0bc7c82c763c2"
     },
     {
       "case": "tof-ellipsoidal-isotropic-1",
@@ -162,9 +171,11 @@
       "x_sha256": "b4d2958cd2757b0009b5df90f5dc55d26274692a401c138540beba38ef4819ad",
       "ycalc_sha256": "42cb5716ed4f88180eebc0bfac7acd0ca6fe2128ec6c3594b8d10fec11e1ca15",
       "profile_sha256": "eb6e41eb4a33163b9795329e9bba4834789426127155a9bdaddb9089af3eb879",
-      "gpx_sha256": "9a43000cbe748cc3a7bbe5cedc5d11b58a30dfe1a1060e4a6c206fc62bb083ed",
-      "original_gpx_sha256": "7ee360c0f9e3fd8996e3daecb71b5729da8f0a5d26d678b0ebd25197d3013b31",
-      "points": 3250
+      "gpx_sha256": "7f110aac73d52b3b473f9ed137c0cade06ca871c7b688286ee89a089bdada122",
+      "original_gpx_sha256": "f2a61fed50d76dc03595f4073b42230a35fc9a0efb98897b7ad1302d52d3088c",
+      "points": 3250,
+      "stock_profile_sha256": "a865356e804820e0e75ce9fd46e519354912c3267d9118ff6fd6c52bf67d8791",
+      "stock_ycalc_sha256": "5379956fcc13824823ba7b1355ce3957de07dd37ce720e4ec9876bb3c46729aa"
     },
     {
       "case": "tof-ellipsoidal-isotropic-0.5",
@@ -172,9 +183,11 @@
       "x_sha256": "b4d2958cd2757b0009b5df90f5dc55d26274692a401c138540beba38ef4819ad",
       "ycalc_sha256": "2b8b8b8bfdf5a27079daea8a3a163fd814a4840eb57c233d2de4f8634bc375f3",
       "profile_sha256": "4f4a9d9636a73bef8e336ffe3a393909df92c5bc8ca6f8edc8b4c3d0d6491fde",
-      "gpx_sha256": "9cf43cfa0db88ddd0f9c29d88d15f61be9206fb4051f5751d62002e8e8a60f4c",
-      "original_gpx_sha256": "a0d40dab78a40e9544bd6275a1b3f1e98f00d913695a4993205daccf550fa724",
-      "points": 3250
+      "gpx_sha256": "c8f764700ce1a6f0a902440f89305dbc6e36a43fc25b500993dae791f0a72f04",
+      "original_gpx_sha256": "6bab5b69e645d254cfe3525e12f9b76045e6746105ceedcd06f49d1d42920da9",
+      "points": 3250,
+      "stock_profile_sha256": "ac53da4d9dc02369a9c64e97c0c03a6d7a151425bf56d620c14f4f0d08ec3b96",
+      "stock_ycalc_sha256": "f20414bad7f9b0a64c6e7930e92ca6558771b6ba6399ddb69f7c7197bf75d4b0"
     },
     {
       "case": "tof-isotropic-generalized-1",
@@ -182,9 +195,11 @@
       "x_sha256": "b4d2958cd2757b0009b5df90f5dc55d26274692a401c138540beba38ef4819ad",
       "ycalc_sha256": "15a8d1fc410bcdb4cf0fe6389a0d6d2cfe904c606e50044dee04dadcf336f823",
       "profile_sha256": "178bc09c3cbe1d0cb3d12675fea218fa75a5fd97c09d90ffea278def71f9486d",
-      "gpx_sha256": "3304acef457e253ea5e5d688de414ab444f4dbcca3b688c21fae4a34d43d96f6",
-      "original_gpx_sha256": "bbd821d0a207ffc571ea73103e4581dedfe673a4d6b6ec42203ac7fe11a1cfb4",
-      "points": 3250
+      "gpx_sha256": "e0c62680a3ae6efdada4609edaafc45e0c350e90da2a7fceceea1cbfc7ea048a",
+      "original_gpx_sha256": "29a6a32397c53897a2f28f8897fc1be2cf3b43edd7f2aea37569768a95f9fb0f",
+      "points": 3250,
+      "stock_profile_sha256": "b68216b06176a4a5fcdfa708461003c6ae30cf07a169047d1674c87cb9a63c36",
+      "stock_ycalc_sha256": "8133700cefc02187363c1bcc7ee5ccdd7962154fee08508020ef98c0c943b167"
     },
     {
       "case": "tof-isotropic-generalized-0.5",
@@ -192,9 +207,11 @@
       "x_sha256": "b4d2958cd2757b0009b5df90f5dc55d26274692a401c138540beba38ef4819ad",
       "ycalc_sha256": "e5bbbb34b76a3b4b7f1600f970825d6e462cc7a88d0c4eeceba4a7d568bbfa9f",
       "profile_sha256": "ab752149ef9f4fb2419aad0a7cd1ba6eadc17e1edb0299e36c41b682898cc41a",
-      "gpx_sha256": "e61c3ba8e48ae2368c680a74a505fc506b289bffd58bfc828b4ed4b7ba04f66d",
-      "original_gpx_sha256": "df5f42412a71520ec569f0254ffc957e3615b3d53edcc59bace5e70dba4d83a1",
-      "points": 3250
+      "gpx_sha256": "257ee7f7f6c9fa982e63d1f1075eedda35e35b54fd170fc2ac50899d30918b69",
+      "original_gpx_sha256": "b51bf6d3bf9c49f2b47314120af1493ed149931388ad757b4c38250387b68747",
+      "points": 3250,
+      "stock_profile_sha256": "dbc93a90658b2cb658a78970e4bf475473b400ea3c5165919f217ff90ba09734",
+      "stock_ycalc_sha256": "104b522869c759e1b59de0fe07dc11f09eb4cf8160cf8403a0b17ad1714d1c4c"
     },
     {
       "case": "tof-ellipsoidal-generalized-1",
@@ -202,9 +219,11 @@
       "x_sha256": "b4d2958cd2757b0009b5df90f5dc55d26274692a401c138540beba38ef4819ad",
       "ycalc_sha256": "acea03d634c1a222e939e4157cf943bd9e663f35ed3bf7f8384ee9d9c72133c2",
       "profile_sha256": "76c420f72428e58630e8892cd8351da0d157e2c01fc256a81d8797e4452d7cc0",
-      "gpx_sha256": "c8ebd9cff71a863db03d90f790fe6fd80a49583bcd56513454e2d7de793c51d1",
-      "original_gpx_sha256": "0bc276d67c280fd3a5331b5c5faeeb1e08772880d7d6ac74e4d2fc785e5a0d95",
-      "points": 3250
+      "gpx_sha256": "54b95f1181b77804fccfc659d3f013073506772bea320a04fcec6f5f8ec0179c",
+      "original_gpx_sha256": "44e2c8a5ce2ec485a5ff5313a1cc2409e14a1586179980b9e79f266270d50704",
+      "points": 3250,
+      "stock_profile_sha256": "666be42ca05668ec4f95e3d5c91ce6cadfbf56bbda45c9beb18108d4d3bea885",
+      "stock_ycalc_sha256": "248312eb5337f4161bd126904a419ed13c028bb0c6a8a0705761c5a55586b957"
     },
     {
       "case": "tof-ellipsoidal-generalized-0.5",
@@ -212,9 +231,11 @@
       "x_sha256": "b4d2958cd2757b0009b5df90f5dc55d26274692a401c138540beba38ef4819ad",
       "ycalc_sha256": "c9aea20747d6a663079b21b45437c1242986ec430316ad883e5ab1cdc21592d2",
       "profile_sha256": "a6cc21bf605eac28154b213a89ac1c561545fcc04005750392e79b61cdf7dba5",
-      "gpx_sha256": "cbc4e80931e88d1aa54578fc09cf3d72674ea04f82b2509b02ee0f02f56b9242",
-      "original_gpx_sha256": "b7622bb6eb81029a8b7a4d09777b65821f7ac14da85dccd86587123ebb997437",
-      "points": 3250
+      "gpx_sha256": "2868d4e6e8a92c91d99aab764bbea31d8a43f061f76657874cedda742b76b5b6",
+      "original_gpx_sha256": "08209422f72c36d0dc21c2baddcc954f048de0995fd31dd77577f5c50c34eb6b",
+      "points": 3250,
+      "stock_profile_sha256": "a0249e0727f2a5a217f2c2ec8fb08127c8fea9fec4e5babc1d1028a9eeff0f26",
+      "stock_ycalc_sha256": "ad82e0e77e6a2ee2f6865c5a4b836445d45ffa52fb073b19d3f676a5e1d20f1d"
     }
   ]
 }

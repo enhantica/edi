@@ -31,6 +31,14 @@ REMOVED_FORM = 'CrystalliteShapeFreedom::test_removed_ellipsoidal_form'
 UNIAXIAL_FORMS = 'CrystalliteShapeFreedom::test_uniaxial_forms'
 AXIS_COLUMN = 'CrystalliteShapeFreedom::test_shape_axis_column'
 IMPORTED_FORM = 'CrystalliteShapeFreedom::test_imported_form_label'
+AXIS_ADMISSION = 'CrystalliteShapeFreedom::test_uniaxial_axis_admission'
+AXIS_INPUTS = {
+    'axis-zero': (('0', '0', '0'), False),
+    'axis-oversized': (('1001', '0', '1'), False),
+    'axis-fractional': (('0.5', '0', '1'), False),
+    'axis-broken-orbit': (('1', '1', '1'), False),
+    'axis-valid-nonprincipal': (('1', '0', '1'), True),
+}
 IMPORTED_FORMS = {
     'uniaxial': 'cw-uniaxial-isotropic-0.5',
     'ellipsoid': 'cw-ellipsoidal-isotropic-0.5',
@@ -90,6 +98,17 @@ def _imported_forms(root, selected):
     return inputs
 
 
+def _axis_inputs(root, selected):
+    inputs = []
+    for tag, (axis, valid) in AXIS_INPUTS.items():
+        if tag in selected:
+            model_switch.materialize(
+                root / tag / 'starting-project', 'cw--monoclinic-b--2--size--catalogue'
+            )
+            inputs.append({'tag': tag, 'axis': axis, 'valid': valid, 'phases': 2})
+    return inputs
+
+
 @pytest.fixture(scope='module')
 def shape_app_run(tmp_path_factory, request):
     root = tmp_path_factory.mktemp('shape-app')
@@ -108,6 +127,7 @@ def shape_app_run(tmp_path_factory, request):
     for case in catalogue:
         model_switch.materialize(root / case['tag'] / 'starting-project', case['tag'])
     imports = _imported_forms(root, selected)
+    axes = _axis_inputs(root, selected)
     (root / 'cases.json').write_text(
         json.dumps({
             'switches': switches,
@@ -119,6 +139,7 @@ def shape_app_run(tmp_path_factory, request):
             'sizeOptions': model_switch.SIZE_OPTIONS,
             'strainOptions': model_switch.STRAIN_OPTIONS,
             'importedForms': imports,
+            'axes': axes,
         }),
         encoding='ascii',
     )
@@ -133,6 +154,7 @@ def shape_app_run(tmp_path_factory, request):
         (UNIAXIAL_FORMS, catalogue),
         (AXIS_COLUMN, catalogue),
         (IMPORTED_FORM, imports),
+        (AXIS_ADMISSION, axes),
     )
     result = subprocess.run(
         [
@@ -162,10 +184,9 @@ def shape_app_run(tmp_path_factory, request):
     (root / 'qt.log').write_text(result.stdout + result.stderr, encoding='utf-8')
     assert report.is_file(), 'The shared host must publish native case results.'
     suite = ElementTree.parse(report).getroot()
-    has_failures = int(suite.attrib['failures']) + int(suite.attrib['errors']) > 0
-    assert result.returncode >= 0 and (result.returncode != 0) == has_failures, (
-        'The Qt host exit must agree with the reported case outcomes.'
-    )
+    assert result.returncode >= 0 and (result.returncode != 0) == any(
+        int(suite.attrib[key]) for key in ('failures', 'errors')
+    ), 'The Qt host exit must agree with the reported case outcomes.'
     for stage in ('initTestCase', 'cleanupTestCase'):
         case = suite.find(f"testcase[@name='CrystalliteShapeFreedom::{stage}']")
         assert case is not None and case.find('failure') is None, (
@@ -254,3 +275,8 @@ def test_app_shape_axis_follows_form(shape_app_run, case_id):
 @pytest.mark.parametrize('case_id', [f'import-{model}' for model in IMPORTED_FORMS])
 def test_app_imported_size_uses_physical_form_label(shape_app_run, case_id):
     _case_result(shape_app_run, IMPORTED_FORM, case_id)
+
+
+@pytest.mark.parametrize('case_id', AXIS_INPUTS)
+def test_app_uniaxial_axis_admission(shape_app_run, case_id):
+    _case_result(shape_app_run, AXIS_ADMISSION, case_id)

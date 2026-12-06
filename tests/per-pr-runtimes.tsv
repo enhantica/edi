@@ -10,10 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-06T16:16:09Z
+# measured_utc = 2026-12-06T18:28:54Z
 #
-# Recorded from: carried bank plus ordered size and strain catalogue app replay (E04-T76 drive 14)
-# Collected tests: 277786; with a reported duration: 95728
+# Recorded from: carried bank plus stock TOF, size transitions and Uniaxial axes (E04-T76 drive 15)
+# Collected tests: 277825; with a reported duration: 95731
 #
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
@@ -28,12 +28,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 277769
+# inventory_python = 277808
 # inventory_cpp = 17
-# inventory_measured = 198255
-# inventory_unmeasured = 79531
+# inventory_measured = 198265
+# inventory_unmeasured = 79560
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 95861
+# inventory_pr_python = 95900
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -191901,35 +191901,35 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_report_storage.py::test_
 0.000	tests/integration/py/test_runtime_update_index.py::test_indexed_update_preserves_measurements_holes_foreign_rows_and_stale_removal[True]
 0.000	tests/integration/py/test_runtime_update_index.py::test_unknown_remeasurement_still_refuses_before_writing
 0.020	tests/integration/py/test_sample_broadening_import.py::test_fullprof_sample_broadening_matches_source_pattern[harmonic-size]
-0.020	tests/integration/py/test_sample_broadening_import.py::test_fullprof_sample_broadening_matches_source_pattern[needle-size]
+0.010	tests/integration/py/test_sample_broadening_import.py::test_fullprof_sample_broadening_matches_source_pattern[needle-size]
 0.010	tests/integration/py/test_sample_broadening_import.py::test_fullprof_sample_broadening_matches_source_pattern[platelet-size]
 0.020	tests/integration/py/test_sample_broadening_import.py::test_fullprof_sample_broadening_matches_source_pattern[quadratic-size]
 0.050	tests/integration/py/test_sample_broadening_import.py::test_fullprof_sample_broadening_matches_source_pattern[quadratic_cross-size]
 0.020	tests/integration/py/test_sample_broadening_import.py::test_fullprof_sample_broadening_matches_source_pattern[stephens-strain]
-0.130	tests/integration/py/test_sample_broadening_import.py::test_fullprof_tof_harmonics_and_stephens_match_source_pattern
+0.120	tests/integration/py/test_sample_broadening_import.py::test_fullprof_tof_harmonics_and_stephens_match_source_pattern
 0.040	tests/integration/py/test_sample_broadening_import.py::test_gsas_sample_broadening_matches_source_pattern[ellipsoidal-generalized-0.5-cw]
-0.130	tests/integration/py/test_sample_broadening_import.py::test_gsas_sample_broadening_matches_source_pattern[ellipsoidal-generalized-0.5-tof]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_sample_broadening_import.py::test_gsas_sample_broadening_matches_source_pattern[ellipsoidal-generalized-0.5-tof]
 0.050	tests/integration/py/test_sample_broadening_import.py::test_gsas_sample_broadening_matches_source_pattern[ellipsoidal-generalized-1-cw]
-0.150	tests/integration/py/test_sample_broadening_import.py::test_gsas_sample_broadening_matches_source_pattern[ellipsoidal-generalized-1-tof]
-0.040	tests/integration/py/test_sample_broadening_import.py::test_gsas_sample_broadening_matches_source_pattern[ellipsoidal-isotropic-0.5-cw]
-0.120	tests/integration/py/test_sample_broadening_import.py::test_gsas_sample_broadening_matches_source_pattern[ellipsoidal-isotropic-0.5-tof]
-0.040	tests/integration/py/test_sample_broadening_import.py::test_gsas_sample_broadening_matches_source_pattern[ellipsoidal-isotropic-1-cw]
-0.120	tests/integration/py/test_sample_broadening_import.py::test_gsas_sample_broadening_matches_source_pattern[ellipsoidal-isotropic-1-tof]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_sample_broadening_import.py::test_gsas_sample_broadening_matches_source_pattern[ellipsoidal-generalized-1-tof]
+0.030	tests/integration/py/test_sample_broadening_import.py::test_gsas_sample_broadening_matches_source_pattern[ellipsoidal-isotropic-0.5-cw]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_sample_broadening_import.py::test_gsas_sample_broadening_matches_source_pattern[ellipsoidal-isotropic-0.5-tof]
+0.030	tests/integration/py/test_sample_broadening_import.py::test_gsas_sample_broadening_matches_source_pattern[ellipsoidal-isotropic-1-cw]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_sample_broadening_import.py::test_gsas_sample_broadening_matches_source_pattern[ellipsoidal-isotropic-1-tof]
 0.040	tests/integration/py/test_sample_broadening_import.py::test_gsas_sample_broadening_matches_source_pattern[isotropic-generalized-0.5-cw]
-0.130	tests/integration/py/test_sample_broadening_import.py::test_gsas_sample_broadening_matches_source_pattern[isotropic-generalized-0.5-tof]
-0.050	tests/integration/py/test_sample_broadening_import.py::test_gsas_sample_broadening_matches_source_pattern[isotropic-generalized-1-cw]
-0.140	tests/integration/py/test_sample_broadening_import.py::test_gsas_sample_broadening_matches_source_pattern[isotropic-generalized-1-tof]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_sample_broadening_import.py::test_gsas_sample_broadening_matches_source_pattern[isotropic-generalized-0.5-tof]
+0.040	tests/integration/py/test_sample_broadening_import.py::test_gsas_sample_broadening_matches_source_pattern[isotropic-generalized-1-cw]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_sample_broadening_import.py::test_gsas_sample_broadening_matches_source_pattern[isotropic-generalized-1-tof]
 0.030	tests/integration/py/test_sample_broadening_import.py::test_gsas_sample_broadening_matches_source_pattern[isotropic-isotropic-0.5-cw]
-0.110	tests/integration/py/test_sample_broadening_import.py::test_gsas_sample_broadening_matches_source_pattern[isotropic-isotropic-0.5-tof]
-0.190	tests/integration/py/test_sample_broadening_import.py::test_gsas_sample_broadening_matches_source_pattern[isotropic-isotropic-1-cw]
-0.120	tests/integration/py/test_sample_broadening_import.py::test_gsas_sample_broadening_matches_source_pattern[isotropic-isotropic-1-tof]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_sample_broadening_import.py::test_gsas_sample_broadening_matches_source_pattern[uniaxial-isotropic-0.5-cw]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_sample_broadening_import.py::test_gsas_sample_broadening_matches_source_pattern[isotropic-isotropic-0.5-tof]
+0.050	tests/integration/py/test_sample_broadening_import.py::test_gsas_sample_broadening_matches_source_pattern[isotropic-isotropic-1-cw]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_sample_broadening_import.py::test_gsas_sample_broadening_matches_source_pattern[isotropic-isotropic-1-tof]
+0.050	tests/integration/py/test_sample_broadening_import.py::test_gsas_sample_broadening_matches_source_pattern[uniaxial-isotropic-0.5-cw]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_sample_broadening_import.py::test_gsas_sample_broadening_matches_source_pattern[uniaxial-isotropic-0.5-tof]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_sample_broadening_import.py::test_gsas_sample_broadening_matches_source_pattern[uniaxial-isotropic-1-cw]
+0.050	tests/integration/py/test_sample_broadening_import.py::test_gsas_sample_broadening_matches_source_pattern[uniaxial-isotropic-1-cw]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_sample_broadening_import.py::test_gsas_sample_broadening_matches_source_pattern[uniaxial-isotropic-1-tof]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_sample_broadening_import.py::test_manually_selected_spheroid_matches_gsas_import[0.5-cw]
+0.060	tests/integration/py/test_sample_broadening_import.py::test_manually_selected_spheroid_matches_gsas_import[0.5-cw]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_sample_broadening_import.py::test_manually_selected_spheroid_matches_gsas_import[0.5-tof]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_sample_broadening_import.py::test_manually_selected_spheroid_matches_gsas_import[1-cw]
+0.080	tests/integration/py/test_sample_broadening_import.py::test_manually_selected_spheroid_matches_gsas_import[1-cw]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_sample_broadening_import.py::test_manually_selected_spheroid_matches_gsas_import[1-tof]
 0.000	tests/integration/py/test_saved_stop_rule_adaptations.py::test_saved_stop_set_projection_refuses_changed_or_ambiguous_choices[changed]
 0.000	tests/integration/py/test_saved_stop_rule_adaptations.py::test_saved_stop_set_projection_refuses_changed_or_ambiguous_choices[duplicate-input]
@@ -195030,6 +195030,11 @@ UNMEASURED:failed-in-this-run	tests/system/app/test_app_crystallite_shape_freedo
 0.000	tests/system/app/test_app_crystallite_shape_freedom.py::test_app_shape_edit_uses_only_independent_fixed_fields[trigonal-3m1-cylinder]
 0.000	tests/system/app/test_app_crystallite_shape_freedom.py::test_app_shape_edit_uses_only_independent_fixed_fields[trigonal-3m1-ellipsoid]
 0.000	tests/system/app/test_app_crystallite_shape_freedom.py::test_app_shape_edit_uses_only_independent_fixed_fields[trigonal-3m1-prism]
+UNMEASURED:failed-in-this-run	tests/system/app/test_app_crystallite_shape_freedom.py::test_app_uniaxial_axis_admission[axis-broken-orbit]
+0.000	tests/system/app/test_app_crystallite_shape_freedom.py::test_app_uniaxial_axis_admission[axis-fractional]
+UNMEASURED:failed-in-this-run	tests/system/app/test_app_crystallite_shape_freedom.py::test_app_uniaxial_axis_admission[axis-oversized]
+0.000	tests/system/app/test_app_crystallite_shape_freedom.py::test_app_uniaxial_axis_admission[axis-valid-nonprincipal]
+0.004	tests/system/app/test_app_crystallite_shape_freedom.py::test_app_uniaxial_axis_admission[axis-zero]
 UNMEASURED:failed-in-this-run	tests/system/app/test_app_crystallite_shape_freedom.py::test_app_uniaxial_offers_all_three_physical_forms[cw--orthorhombic--2--size--catalogue]
 UNMEASURED:failed-in-this-run	tests/system/app/test_app_crystallite_shape_freedom.py::test_app_uniaxial_offers_all_three_physical_forms[tof--orthorhombic--2--size--catalogue]
 UNMEASURED:failed-in-this-run	tests/system/app/test_assistant_cif_attachment.py::test_assistant_reads_the_selected_cif[iso-8859-1]
@@ -265622,6 +265627,7 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_microstructure_switch.py::tes
 0.550	tests/system/py/test_microstructure_switch.py::test_cli_model_switch_preserves_calculated_pattern[tof--trigonal-3m1--2--strain--isotropic]
 0.880	tests/system/py/test_microstructure_switch.py::test_cli_model_switch_preserves_calculated_pattern[tof--trigonal-3m1--2--strain--none]
 0.630	tests/system/py/test_microstructure_switch.py::test_cli_model_switch_preserves_calculated_pattern[tof--trigonal-3m1--2--strain--stephens]
+UNMEASURED:failed-in-this-run	tests/system/py/test_microstructure_switch.py::test_platelet_to_spheroid_preserves_both_wavelength_components
 0.940	tests/system/py/test_microstructure_switch.py::test_python_and_cli_explain_unavailable_calculation[cw--cubic-m3m--1--size--outside]
 0.830	tests/system/py/test_microstructure_switch.py::test_python_and_cli_explain_unavailable_calculation[cw--cubic-m3m--2--size--outside]
 0.770	tests/system/py/test_microstructure_switch.py::test_python_and_cli_explain_unavailable_calculation[tof--cubic-m3m--1--size--outside]
@@ -266066,6 +266072,18 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_microstructure_switch.py::tes
 0.050	tests/system/py/test_microstructure_switch.py::test_python_model_switch_preserves_calculated_pattern[tof--trigonal-3m1--2--strain--isotropic]
 0.050	tests/system/py/test_microstructure_switch.py::test_python_model_switch_preserves_calculated_pattern[tof--trigonal-3m1--2--strain--none]
 0.050	tests/system/py/test_microstructure_switch.py::test_python_model_switch_preserves_calculated_pattern[tof--trigonal-3m1--2--strain--stephens]
+UNMEASURED:failed-in-this-run	tests/system/py/test_microstructure_switch.py::test_resuming_shape_starts_from_the_active_no_size_state[fixed-live-cw]
+UNMEASURED:failed-in-this-run	tests/system/py/test_microstructure_switch.py::test_resuming_shape_starts_from_the_active_no_size_state[fixed-live-tof]
+UNMEASURED:failed-in-this-run	tests/system/py/test_microstructure_switch.py::test_resuming_shape_starts_from_the_active_no_size_state[fixed-reopened-cw]
+UNMEASURED:failed-in-this-run	tests/system/py/test_microstructure_switch.py::test_resuming_shape_starts_from_the_active_no_size_state[fixed-reopened-tof]
+UNMEASURED:failed-in-this-run	tests/system/py/test_microstructure_switch.py::test_resuming_shape_starts_from_the_active_no_size_state[free-live-cw]
+UNMEASURED:failed-in-this-run	tests/system/py/test_microstructure_switch.py::test_resuming_shape_starts_from_the_active_no_size_state[free-live-tof]
+UNMEASURED:failed-in-this-run	tests/system/py/test_microstructure_switch.py::test_resuming_shape_starts_from_the_active_no_size_state[free-reopened-cw]
+UNMEASURED:failed-in-this-run	tests/system/py/test_microstructure_switch.py::test_resuming_shape_starts_from_the_active_no_size_state[free-reopened-tof]
+UNMEASURED:failed-in-this-run	tests/system/py/test_microstructure_switch.py::test_size_representation_change_preserves_both_wavelength_components[outbound-ellipsoid]
+UNMEASURED:failed-in-this-run	tests/system/py/test_microstructure_switch.py::test_size_representation_change_preserves_both_wavelength_components[outbound-shape]
+UNMEASURED:failed-in-this-run	tests/system/py/test_microstructure_switch.py::test_size_representation_change_preserves_both_wavelength_components[return-ellipsoid]
+UNMEASURED:failed-in-this-run	tests/system/py/test_microstructure_switch.py::test_size_representation_change_preserves_both_wavelength_components[return-shape]
 1.050	tests/system/py/test_motif_sync_overlap.py::test_overlapping_motif_syncs_leave_one_complete_revision
 UNMEASURED:failed-in-this-run	tests/system/py/test_multiphase.py::test_disabled_link_is_retained_but_excluded_from_calculation_and_fit
 UNMEASURED:failed-in-this-run	tests/system/py/test_multiphase.py::test_phase_sum_is_linear_and_warm_edits_reach_only_their_phase
@@ -274102,6 +274120,27 @@ UNMEASURED:awaiting working feature and runner qualification	tests/system/py/tes
 UNMEASURED:awaiting working feature and runner qualification	tests/system/py/test_two_figure_palettes.py::test_pattern_threshold_reservations_and_oklab[dark-main]
 UNMEASURED:awaiting working feature and runner qualification	tests/system/py/test_two_figure_palettes.py::test_pattern_threshold_reservations_and_oklab[light-colourBlindSafe]
 UNMEASURED:awaiting working feature and runner qualification	tests/system/py/test_two_figure_palettes.py::test_pattern_threshold_reservations_and_oklab[light-main]
+UNMEASURED:failed-in-this-run	tests/system/py/test_uniaxial_axis_admission.py::test_oversized_equivalent_axis_has_one_admission_policy
+0.030	tests/system/py/test_uniaxial_axis_admission.py::test_uniaxial_entrances_preserve_valid_nonprincipal_axis[file]
+0.140	tests/system/py/test_uniaxial_axis_admission.py::test_uniaxial_entrances_preserve_valid_nonprincipal_axis[fullprof]
+0.130	tests/system/py/test_uniaxial_axis_admission.py::test_uniaxial_entrances_preserve_valid_nonprincipal_axis[gsas]
+0.030	tests/system/py/test_uniaxial_axis_admission.py::test_uniaxial_entrances_preserve_valid_nonprincipal_axis[live]
+0.000	tests/system/py/test_uniaxial_axis_admission.py::test_uniaxial_entrances_refuse_invalid_axes_before_use[broken-orbit-file]
+0.000	tests/system/py/test_uniaxial_axis_admission.py::test_uniaxial_entrances_refuse_invalid_axes_before_use[broken-orbit-fullprof]
+UNMEASURED:failed-in-this-run	tests/system/py/test_uniaxial_axis_admission.py::test_uniaxial_entrances_refuse_invalid_axes_before_use[broken-orbit-gsas]
+UNMEASURED:failed-in-this-run	tests/system/py/test_uniaxial_axis_admission.py::test_uniaxial_entrances_refuse_invalid_axes_before_use[broken-orbit-live]
+0.000	tests/system/py/test_uniaxial_axis_admission.py::test_uniaxial_entrances_refuse_invalid_axes_before_use[fractional-file]
+0.000	tests/system/py/test_uniaxial_axis_admission.py::test_uniaxial_entrances_refuse_invalid_axes_before_use[fractional-fullprof]
+UNMEASURED:failed-in-this-run	tests/system/py/test_uniaxial_axis_admission.py::test_uniaxial_entrances_refuse_invalid_axes_before_use[fractional-gsas]
+0.010	tests/system/py/test_uniaxial_axis_admission.py::test_uniaxial_entrances_refuse_invalid_axes_before_use[fractional-live]
+0.000	tests/system/py/test_uniaxial_axis_admission.py::test_uniaxial_entrances_refuse_invalid_axes_before_use[oversized-file]
+UNMEASURED:failed-in-this-run	tests/system/py/test_uniaxial_axis_admission.py::test_uniaxial_entrances_refuse_invalid_axes_before_use[oversized-fullprof]
+UNMEASURED:failed-in-this-run	tests/system/py/test_uniaxial_axis_admission.py::test_uniaxial_entrances_refuse_invalid_axes_before_use[oversized-gsas]
+UNMEASURED:failed-in-this-run	tests/system/py/test_uniaxial_axis_admission.py::test_uniaxial_entrances_refuse_invalid_axes_before_use[oversized-live]
+UNMEASURED:failed-in-this-run	tests/system/py/test_uniaxial_axis_admission.py::test_uniaxial_entrances_refuse_invalid_axes_before_use[zero-file]
+UNMEASURED:failed-in-this-run	tests/system/py/test_uniaxial_axis_admission.py::test_uniaxial_entrances_refuse_invalid_axes_before_use[zero-fullprof]
+UNMEASURED:failed-in-this-run	tests/system/py/test_uniaxial_axis_admission.py::test_uniaxial_entrances_refuse_invalid_axes_before_use[zero-gsas]
+0.020	tests/system/py/test_uniaxial_axis_admission.py::test_uniaxial_entrances_refuse_invalid_axes_before_use[zero-live]
 UNMEASURED:failed-in-this-run	tests/system/py/test_untitled_recovery.py::test_untitled_edits_reach_autosave
 UNMEASURED:failed-in-this-run	tests/system/py/test_untitled_recovery.py::test_untitled_recovery_restores_science_and_save_state
 0.000	tests/system/py/test_user_action_logging.py::test_real_user_action_receipts[shared_control_has_one_private_info_receipt:affiliation]

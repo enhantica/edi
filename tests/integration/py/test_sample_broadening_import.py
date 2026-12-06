@@ -21,18 +21,18 @@ SIZE_MODELS = {
 STRAIN_MODELS = {'isotropic': 'isotropic', 'generalized': 'stephens'}
 
 
+GSAS_MODELS = [
+    ('isotropic', 'isotropic'),
+    ('uniaxial', 'isotropic'),
+    ('ellipsoidal', 'isotropic'),
+    ('isotropic', 'generalized'),
+    ('ellipsoidal', 'generalized'),
+]
+
+
 @pytest.mark.parametrize('mode', ['cw', 'tof'])
 @pytest.mark.parametrize('mixing', ['1', '0.5'])
-@pytest.mark.parametrize(
-    ('size', 'strain'),
-    [
-        ('isotropic', 'isotropic'),
-        ('uniaxial', 'isotropic'),
-        ('ellipsoidal', 'isotropic'),
-        ('isotropic', 'generalized'),
-        ('ellipsoidal', 'generalized'),
-    ],
-)
+@pytest.mark.parametrize(('size', 'strain'), GSAS_MODELS)
 def test_gsas_sample_broadening_matches_source_pattern(tmp_path, mode, size, strain, mixing):
     case = f'{mode}-{size}-{strain}-{mixing}'
     project_bytes, reference = _gsas_case(case)
@@ -66,7 +66,7 @@ def test_manually_selected_spheroid_matches_gsas_import(tmp_path, mode, mixing):
     imported = edi.Project.load(source)
     imported.calculate()
     imported_data = imported.experiments[0].data
-    imported_curve = _compare_gsas_pattern(imported_data, reference, case)
+    imported_curve = np.asarray(imported_data.intensity_calc).copy()
 
     # The generator uses the same phase, instrument and isotropic strain for
     # these two inputs. Begin with the isotropic source so no imported axis,
@@ -101,24 +101,37 @@ def test_manually_selected_spheroid_matches_gsas_import(tmp_path, mode, mixing):
     coefficients['D_perp'].value = 0.043
     coefficients['D_par'].value = 0.017
     manual.calculate()
-    manual_curve = _compare_gsas_pattern(experiment.data, reference, case)
+    np.testing.assert_array_equal(
+        experiment.data.axis(),
+        imported_data.axis(),
+        err_msg='Manual and imported Spheroids use the same observation coordinates.',
+    )
+    manual_curve = np.asarray(experiment.data.intensity_calc)
     difference = np.linalg.norm(manual_curve - imported_curve) / np.linalg.norm(imported_curve)
     assert difference <= 1e-8, (
         f'Manual and imported Spheroid give the same {mode} pattern, relative L2 {difference}.'
     )
+    _compare_gsas_pattern(imported_data, reference, case)
+    _compare_gsas_pattern(experiment.data, reference, case)
 
 
 def _gsas_case(case):
     manifest = json.loads((FIXTURE / 'gsas-reference.json').read_text(encoding='ascii'))
     evidence = next(profile for profile in manifest['profiles'] if profile['case'] == case)
     project_bytes = gzip.decompress((FIXTURE / f'{case}.gpx.gz').read_bytes())
-    reference_bytes = gzip.decompress((FIXTURE / f'{case}.tsv.gz').read_bytes())
+    published = gzip.decompress((FIXTURE / f'{case}.tsv.gz').read_bytes())
     assert hashlib.sha256(project_bytes).hexdigest() == evidence['gpx_sha256'], (
         'The imported GPX must preserve the project used by the independent pattern generator.'
     )
-    assert hashlib.sha256(reference_bytes).hexdigest() == evidence['profile_sha256'], (
-        'The reference profile must contain the pinned zero-cycle source calculation.'
+    assert hashlib.sha256(published).hexdigest() == evidence['profile_sha256'], (
+        'The separate published-convolution and CW witnesses retain their original provenance.'
     )
+    reference_bytes = published
+    if case.startswith('tof-'):
+        reference_bytes = gzip.decompress((FIXTURE / 'stock-tof' / f'{case}.tsv.gz').read_bytes())
+        assert hashlib.sha256(reference_bytes).hexdigest() == evidence['stock_profile_sha256'], (
+            'The TOF import target is the unmodified GSAS-II zero-cycle profile.'
+        )
     reference_x, reference_y = np.loadtxt(BytesIO(reference_bytes), unpack=True)
     assert reference_x.size == evidence['points'] and np.linalg.norm(reference_y) > 0, (
         'The reference must cover the recorded grid and contain a nonzero powder signal.'

@@ -182,6 +182,28 @@ TestCase {
         }
     }
 
+    function test_uniaxial_axis_admission_data() { return cases().axes; }
+
+    function test_uniaxial_axis_admission(input) {
+        const experiment = activePattern(input);
+        compare(experiment.selectMicrostructure("phase", "size_model", "uniaxial"), "",
+                "The monoclinic phase has an admitted starting direction");
+        const starting = phaseChoices(experiment, "phase").shape_axis;
+        verify(typeof starting === "string" && starting.length > 0,
+               "The working phase exposes an actual axis in its table row");
+        const refusal = experiment.selectMicrostructure("phase", "axis", "[" + input.axis.join(" ") + "]");
+        const displayed = phaseChoices(experiment, "phase").shape_axis;
+        if (input.valid) {
+            compare(refusal, "", "The reciprocal ac plane contains allowed nonprincipal directions");
+            compare(displayed.replace(/[^0-9-]/g, ""), input.axis.join(""),
+                    "The app's table reports the accepted direction without rounding");
+        } else {
+            verify(/axis|equivalent reflections|Laue class/i.test(refusal),
+                   "The typed axis edit must refuse a direction outside the integer and symmetry domain");
+            compare(displayed, starting, "A refused axis edit leaves the previous direction active");
+        }
+    }
+
     function activePattern(input) {
         verify(Session.openProject(Probe.referenceUrl(input.tag + "/starting-project")),
                "The phase fixture opens through the ordinary app model");

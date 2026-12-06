@@ -3,6 +3,7 @@
 import re
 import subprocess
 import sys
+from collections import Counter
 
 import edi
 import gemmi
@@ -18,10 +19,13 @@ from tests.fixtures.model_switch.generate import (
     materialize,
 )
 from tests.fixtures.shape_freedom.cif_readback import microstructure_loops
+from tests.fixtures.shape_freedom.generate import TERMS
 from tests.system.py.test_powder_calculation_cli import cli
 
 DOMAIN_REASON = r'tau.*(?:outside|must be|bound)'
 AXIS_REASON = r'axis.*Laue class.*equivalent reflections'
+LIMIT = 1e-8
+DOUBLET_REASON = r'(?i)doublet|wavelength|component'
 
 
 def _profile(project, phases):
@@ -171,3 +175,143 @@ def _assert_cli_refusal(result, reason):
     assert re.search(reason, result.stderr, re.IGNORECASE), (
         'The CLI explains the physical cause of the refused pattern: ' + result.stderr
     )
+
+
+def _free_names(project):
+    return Counter(parameter.name for parameter in project.free_parameters)
+
+
+@pytest.mark.parametrize('mode', ['cw', 'tof'])
+@pytest.mark.parametrize('reopen', [False, True], ids=['live', 'reopened'])
+@pytest.mark.parametrize('free_length', [False, True], ids=['fixed', 'free'])
+def test_resuming_shape_starts_from_the_active_no_size_state(tmp_path, mode, reopen, free_length):
+    case = f'{mode}--triclinic--2--size--shape'
+    project = edi.Project.load(materialize(tmp_path / 'working', case))
+    initial = _profile(project, 2)
+    baseline_free = _free_names(project)
+    assert baseline_free['scale'] > 0, 'An unrelated scale stays free across the whole transition.'
+    _change_selector(project, 'size', 'shape')
+    _invariant(initial, _profile(project, 2), LIMIT)
+    assert _free_names(project) == baseline_free, 'A new Shape starts with its fields fixed.'
+
+    shape = project.experiments[0].microstructure_shape['phase']
+    shape.length_1.value, shape.length_2.value, shape.length_3.value = 11, 16, 23
+    shape.size_tau.value = 1.16
+    shape.length_1.free = free_length
+    assert _free_names(project) == baseline_free + Counter({'length_1': int(free_length)}), (
+        'The active anisotropic shape carries the requested state of its independent length.'
+    )
+    old_shape = _profile(project, 2)
+    assert np.linalg.norm(old_shape[1][:, 1] - initial[1][:, 1]) > 1e-3 * np.linalg.norm(
+        initial[1][:, 1]
+    ), 'The old shape has resolved broadening that would reveal resurrection.'
+
+    _change_selector(project, 'size', 'none')
+    if reopen:
+        saved = tmp_path / 'inactive'
+        project.save_as(saved)
+        project = edi.Project.load(saved)
+    _invariant(initial, _profile(project, 2), LIMIT)
+    assert _free_names(project) == baseline_free, 'An inactive shape has no free parameters.'
+    _change_selector(project, 'size', 'shape')
+    assert not (set(_free_names(project)) - set(baseline_free)) & TERMS, (
+        'Reselecting Shape never revives its inactive fit flags.'
+    )
+    _invariant(initial, _profile(project, 2), LIMIT)
+    assert _free_names(project) == baseline_free, 'Shape reselection preserves the full free set.'
+
+
+def _doublet(tmp_path, setting='cubic-m3m'):
+    project = materialize(
+        tmp_path / 'doublet', f'cw--{setting}--1--size--carry-ellipsoid', 'seeded'
+    )
+    experiment = project / 'experiments/pattern.edi'
+    text = experiment.read_text()
+    text = text.replace(
+        '_experiment_type.radiation_probe neutron',
+        """_experiment_type.radiation_probe xray
+_scattering_source.xray_dispersion none
+_instrument.setup_polarization_coefficient 0.5
+_instrument.setup_monochromator_twotheta 0
+_instrument.setup_wavelength_2 1.615
+_instrument.setup_wavelength_2_to_1_ratio 0.62""",
+    )
+    experiment.write_text(text)
+    return edi.Project.load(project)
+
+
+def _components(project):
+    ratio = project.experiments[0].instrument.setup_wavelength_2_to_1_ratio
+    original = ratio.value
+    x, total = _profile(project, 1)
+    try:
+        ratio.value = 0
+        primary_x, primary = _profile(project, 1)
+    finally:
+        ratio.value = original
+    np.testing.assert_array_equal(primary_x, x, err_msg='Component isolation preserves the grid.')
+    secondary = total[:, 0] - primary[:, 0]
+    assert np.linalg.norm(secondary) > 0.1 * np.linalg.norm(primary[:, 0]), (
+        'The unequal-wavelength line contributes a detectable second component.'
+    )
+    return x, np.column_stack((primary[:, 0], secondary))
+
+
+@pytest.mark.parametrize('directional', ['shape', 'ellipsoid'])
+@pytest.mark.parametrize('reverse', [False, True], ids=['outbound', 'return'])
+def test_size_representation_change_preserves_both_wavelength_components(
+    tmp_path, directional, reverse
+):
+    project = _doublet(tmp_path)
+    experiment = project.experiments[0]
+    ratio = experiment.instrument.setup_wavelength_2_to_1_ratio
+    if reverse:
+        old_ratio = ratio.value
+        ratio.value = 0
+        _change_selector(project, 'size', directional)
+        ratio.value = old_ratio
+    _assert_component_preserving_edit(
+        project, 'size_model', 'isotropic' if reverse else directional
+    )
+
+
+def test_platelet_to_spheroid_preserves_both_wavelength_components(tmp_path):
+    project = _doublet(tmp_path, 'orthorhombic')
+    ratio = project.experiments[0].instrument.setup_wavelength_2_to_1_ratio
+    old_ratio = ratio.value
+    ratio.value = 0
+    _change_selector(project, 'size', 'uniaxial')
+    ratio.value = old_ratio
+    row = project.experiments[0].microstructure['phase']
+    assert row.axial_form == 'platelet', 'The Uniaxial phase begins with its Platelet form.'
+    _assert_component_preserving_edit(project, 'axial_form', 'spheroid')
+
+
+def _assert_component_preserving_edit(project, selector, model):
+    experiment = project.experiments[0]
+    row = experiment.microstructure['phase']
+    ratio = experiment.instrument.setup_wavelength_2_to_1_ratio
+    original = getattr(row, selector)
+    before = _components(project)
+    free = _free_names(project)
+    assert free['scale'] > 0 and ratio.value > 0, (
+        'Both wavelengths are active at the edit and an unrelated scale is free.'
+    )
+    refusal = None
+    try:
+        setattr(row, selector, model)
+    except (ValueError, RuntimeError) as error:
+        refusal = str(error)
+    if refusal is not None:
+        assert re.search(DOUBLET_REASON, refusal), (
+            'A refused conversion explains the two-wavelength representation limit.'
+        )
+        assert getattr(row, selector) == original, (
+            'A non-equivalent conversion is refused before replacing the active model.'
+        )
+    else:
+        assert getattr(row, selector) == model, (
+            'A representation-preserving conversion selects its target.'
+        )
+    assert _free_names(project) == free, 'A size conversion preserves the unaffected free set.'
+    _invariant(before, _components(project), LIMIT)

@@ -28,3 +28,17 @@ The positive LaMnO₃ TOF control disables extinction and its code because TOF
 extinction is outside native import support. FullProf uses the original Polaris
 observations. The import gate removes the two uniform row flags, retaining every
 TOF, intensity and sigma token, and checks the calculation range against FullProf.
+
+### Stock and published TOF curves
+
+The TOF import uses the portable GPX and the unmodified GSAS-II profile in
+`gsas/stock-tof`. Both files were recovered from edi `23ccbada5`, which ran
+the pinned GSAS-II at zero cycles. The adapter faces a 1% relative L2
+requirement on that full grid, as it does for the unchanged padded CW cases.
+
+The neighbouring TOF TSV files still record the separately evaluated published
+convolution. The generator runs the stock and published calculations with the
+same control parameters, checks that their grids coincide, and records each
+profile's digest. The portable TOF GPX receives the stock observations. The
+published reference remains a convention diagnostic and does not stand in for
+the stock import target.
