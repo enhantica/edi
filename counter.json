@@ -139,7 +139,7 @@
    "started": "2026-12-06T02:32:04Z"
   }
  ],
- "blocked": false,
+ "blocked": true,
  "day": "2026-12-06",
  "transactions": [
   {
