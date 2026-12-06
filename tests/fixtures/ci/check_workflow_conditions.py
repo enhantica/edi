@@ -63,9 +63,26 @@ def test_macos_test_uses_its_build_result():
     assert active(step, 'push', **route)
 
 
+@pytest.mark.parametrize('selected', [True, False])
+def test_fast_checks_use_the_declared_predecessor_receipts(selected):
+    event, ref = 'push', 'refs/heads/dev'
+    outputs = {
+        ('cadence', 'mode'): 'fast',
+        ('fast-inputs', 'core'): str(selected).lower(),
+        ('fast-inputs', 'cli'): 'false',
+        ('fast-crysta', 'run'): str(selected).lower(),
+    }
+    assert active(CI['lint'], event, ref, outputs=outputs)
+    assert active(CI['test-linux'], event, ref, outputs=outputs) is selected
+    assert active(CI['crysta'], event, ref, outputs=outputs) is selected
+    assert not active(CI['build-webassembly'], event, ref, outputs=outputs)
+    assert not active(CI['notebooks'], event, ref, outputs=outputs)
+
+
 def test_undelivered_and_unknown_outputs_remain_distinct():
-    missing = {'needs.changes.outputs.mode': ''}
-    assert not active(CI['lint'], 'push', states={'changes': 'failure'}, bindings=missing)
+    assert not active(CI['lint'], 'push', states={'changes': 'failure'})
+    with pytest.raises(AssertionError, match='preceding outputs'):
+        active(CI['lint'], 'push')
     assert active(CI['report'], 'push', states={'changes': 'failure'})
     with pytest.raises(AssertionError, match='preceding outputs'):
         active({'if': "needs.changes.outputs.mode == 'fast'"}, 'push')

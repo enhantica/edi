@@ -31,21 +31,23 @@ def entry(node, expiry='2099-12-01'):
     return (
         f'[[test]]\nnodeid="{node}"\nowner="Simulation"\n'
         f'reason="Existing failure in the fixture"\nexpires={expiry}\n'
+        'platforms=["Linux"]\n'
     )
 
 
 @pytest.mark.parametrize(
-    ('nodes', 'selected', 'plugin', 'exitcode', 'reports'),
+    ('nodes', 'selected', 'plugin', 'exitcode', 'reports', 'runner'),
     [
-        (['test_calls[old]'], 'test_calls[old]', True, 0, True),
-        (['test_calls[old]'], 'test_calls', True, 1, True),
-        (['test_calls'], 'test_calls[old]', True, 1, False),
-        (['test_setup'], 'test_setup', True, 1, False),
-        (['test_calls[old]'], 'test_calls[old]', False, 1, False),
+        (['test_calls[old]'], 'test_calls[old]', True, 0, True, 'Linux'),
+        (['test_calls[old]'], 'test_calls', True, 1, True, 'Linux'),
+        (['test_calls'], 'test_calls[old]', True, 1, False, 'Linux'),
+        (['test_setup'], 'test_setup', True, 1, False, 'Linux'),
+        (['test_calls[old]'], 'test_calls[old]', False, 1, False, 'Linux'),
+        (['test_calls[old]'], 'test_calls[old]', True, 1, False, 'macOS'),
     ],
 )
 def test_registry_normalizes_only_exact_known_call_failures(
-    tmp_path, nodes, selected, plugin, exitcode, reports
+    tmp_path, nodes, selected, plugin, exitcode, reports, runner
 ):
     test_dir = tmp_path / 'tests'
     test_dir.mkdir()
@@ -60,6 +62,8 @@ def test_registry_normalizes_only_exact_known_call_failures(
         **os.environ,
         'PYTEST_DISABLE_PLUGIN_AUTOLOAD': '1',
         'GITHUB_STEP_SUMMARY': str(summary),
+        'RUNNER_OS': runner,
+        'GITHUB_JOB': 'test-desktop',
     }
     for key in ('PYTEST_ADDOPTS', 'PYTEST_PLUGINS'):
         env.pop(key, None)
@@ -92,6 +96,14 @@ def test_expired_entries_refuse_before_test_selection(tmp_path, expiry):
     registry = tmp_path / 'known-reds.toml'
     registry.write_text(entry('tests/test_control.py::test_calls[old]', expiry))
     with pytest.raises(ValueError, match='future UTC date'):
+        read(registry, today=date(2026, 12, 6))
+
+
+def test_entries_without_platforms_refuse_before_test_selection(tmp_path):
+    registry = tmp_path / 'known-reds.toml'
+    text = entry('tests/test_control.py::test_calls[old]')
+    registry.write_text(text.replace('platforms=["Linux"]\n', ''))
+    with pytest.raises(ValueError, match='needs nodeid, owner, reason, expires and platforms'):
         read(registry, today=date(2026, 12, 6))
 
 
