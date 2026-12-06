@@ -379,8 +379,10 @@ Scope owner_scope(const Source& file, std::size_t start) {
             open.pop_back();
         } else {
             // The same token the bank enumeration counts (instruments()), wherever it sits on the line.
-            const auto fields = tokens(line);
-            if (std::find(fields.begin(), fields.end(), "_diffrn_measurement_device") != fields.end()) devices.push_back(i);
+            // Each token is an instrument, as the bank enumeration counts them (instruments()), two on a line included.
+            for (const auto& field : tokens(line)) {
+                if (field == "_diffrn_measurement_device") devices.push_back(i);
+            }
         }
     }
     for (Object& object : open) {
@@ -408,13 +410,18 @@ Scope owner_scope(const Source& file, std::size_t start) {
     }
     // Another instrument shares the data set unless a data-set object of its own holds it: its instrument object
     // alone does not say which scan is whose.
+    bool own_token = false;  // the selected instrument's own token on its line; any other there shares
     for (std::size_t line : devices) {
-        if (line == start || line < scope.from || line > scope.to) continue;
+        if (line == start && !own_token) {
+            own_token = true;
+            continue;
+        }
+        if (line < scope.from || line > scope.to) continue;
         const bool own_set = std::any_of(objects.begin(), objects.end(), [&](const Object& object) {
             return holds(object, line) && !holds(object, start) && object.name.rfind("Diffraction Instrument", 0) != 0 &&
                    object.first >= scope.from && object.last <= scope.to;
         });
-        if (!own_set) ++scope.sharing;
+        if (line == start || !own_set) ++scope.sharing;
     }
     return scope;
 }
@@ -438,7 +445,7 @@ Span data_span(const Source& file, std::size_t start) {
     };
     read_range(scope_from, start, true);
     if (!low && !high) read_range(start, scope_to, false);
-    // The first measured loop after the instrument, its positions read from their own column. A loop's values may
+    // The data set's first measured loop, its positions read from their own column. A loop's values may
     // wrap lines and share them with comments; the loop ends at the next tag, loop or block.
     const auto lower = [](std::string text) {
         for (char& c : text) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
@@ -448,7 +455,8 @@ Span data_span(const Source& file, std::size_t start) {
         const auto word = lower(token);
         return token.front() == '_' || word == "loop_" || word.rfind("data_", 0) == 0 || word.rfind("save_", 0) == 0;
     };
-    for (std::size_t i = start; i < scope_to; ++i) {
+    // The data set's scan wherever it lies in the data set, before the instrument or after it.
+    for (std::size_t i = scope_from; i < scope_to; ++i) {
         if (scope.skips(i)) continue;
         const auto head = tokens(file.lines[i]);
         if (head.empty() || lower(head[0]) != "loop_") continue;
@@ -523,6 +531,13 @@ std::string listed(const Row& row) {
 }
 
 Bank maud_bank(const Source& file, const Instrument& instrument) {
+    // Two instruments named on one line share their data set and every item after it: nothing says whose they are.
+    const auto named = tokens(file.lines[instrument.start]);
+    if (std::count(named.begin(), named.end(), std::string("_diffrn_measurement_device")) > 1) {
+        file.fail("this instrument shares its data set with another instrument named on its line, so which items, "
+                  "range or scan are its own is not stated",
+                  instrument.start);
+    }
     const auto all = [&](const std::string& tag) {
         const auto found = instrument.values.find(tag);
         return found == instrument.values.end() ? std::vector<std::string>{} : found->second;
@@ -685,7 +700,39 @@ Bank maud_bank(const Source& file, const Instrument& instrument) {
 
 }  // namespace
 
-bool is_maud_instrument(const std::string& text) { return text.find("_riet_par_caglioti_value") != std::string::npos; }
+// A MAUD instrument names `_riet_par_caglioti_value` as an item: not inside a comment, a quoted value or a semicolon
+// text field. MAUD's database writes old Mac line ends, so both break a line.
+bool is_maud_instrument(const std::string& text) {
+    bool in_text = false;
+    std::size_t from = 0;
+    while (from <= text.size()) {
+        std::size_t end = text.find_first_of("\r\n", from);
+        if (end == std::string::npos) end = text.size();
+        const std::string line = text.substr(from, end - from);
+        from = end + 1;
+        if (!line.empty() && line.front() == ';') {
+            in_text = !in_text;
+            continue;
+        }
+        if (in_text) continue;
+        for (std::size_t i = 0; i < line.size();) {
+            const char c = line[i];
+            if (c == ' ' || c == '\t') {
+                ++i;
+            } else if (c == '#') {
+                break;
+            } else if (c == '\'' || c == '"') {
+                const auto close = line.find(c, i + 1);
+                i = close == std::string::npos ? line.size() : close + 1;
+            } else {
+                const auto stop = std::min(line.find_first_of(" \t", i), line.size());
+                if (line.compare(i, stop - i, "_riet_par_caglioti_value") == 0) return true;
+                i = stop;
+            }
+        }
+    }
+    return false;
+}
 
 InstrumentFile read_maud(const std::string& path) {
     Source file(path);
