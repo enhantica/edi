@@ -242,8 +242,9 @@ std::pair<int, Row> profile(const Source& file, const Records& records, int bank
     if (head.size() > 3) file.fail("a PRCF record is the profile type, its number of terms and the cut-off", header->second);
     const Row numbers = file.numbers(head, 0, header->second);
     // Whole numbers in range before either is converted.
-    if (!(numbers[0] >= 1. && numbers[0] <= 99. && numbers[0] == std::floor(numbers[0])) ||
-        !(numbers[1] >= 1. && numbers[1] <= 99. && numbers[1] == std::floor(numbers[1]))) {
+    // GSAS-II reads the type with int(), so each is an integer as written.
+    if (!(integer_word(head[0]) && numbers[0] >= 1. && numbers[0] <= 99.) ||
+        !(integer_word(head[1]) && numbers[1] >= 1. && numbers[1] <= 99.)) {
         file.fail("a PRCF record is the profile type, its number of terms and the cut-off", header->second);
     }
     const int type = static_cast<int>(numbers[0]);
@@ -411,52 +412,12 @@ Bank prm_bank(const Source& file, const Records& records, const std::string& hty
 }  // namespace
 
 namespace {
-// A bank number, from a `#Bank n:` header or a Bank item alike, read by one grammar: a decimal number (sign, digits,
-// fraction, exponent) whose exact value is a whole number, named by its plain decimal (`+2`, `0002`, `2.0` and `2e0`
-// are bank 2). It is never rounded through a double, so `2.00000000000000001` is no bank and a number of any length
-// keeps its identity. GSAS-II writes `int(bank)` in a header and the instrument's Bank value as an item.
-std::optional<std::string> bank_number(std::string_view text) {
-    while (!text.empty() && std::isspace(static_cast<unsigned char>(text.front()))) text.remove_prefix(1);
-    while (!text.empty() && std::isspace(static_cast<unsigned char>(text.back()))) text.remove_suffix(1);
-    std::size_t at = 0;
-    const bool negative = at < text.size() && text[at] == '-';
-    if (at < text.size() && (text[at] == '+' || text[at] == '-')) ++at;
-    const auto digits = [&] {
-        const std::size_t from = at;
-        while (at < text.size() && std::isdigit(static_cast<unsigned char>(text[at]))) ++at;
-        return std::string(text.substr(from, at - from));
-    };
-    const std::string whole = digits();
-    std::string fraction;
-    if (at < text.size() && text[at] == '.') {
-        ++at;
-        fraction = digits();
-    }
-    if (whole.empty() && fraction.empty()) return std::nullopt;
-    long long exponent = 0;
-    if (at < text.size() && (text[at] == 'e' || text[at] == 'E')) {
-        ++at;
-        const bool down = at < text.size() && text[at] == '-';
-        if (at < text.size() && (text[at] == '+' || text[at] == '-')) ++at;
-        const std::string power = digits();
-        // A bank number is short: an exponent past a few digits is no bank anyone wrote.
-        if (power.empty() || power.size() > 4) return std::nullopt;
-        exponent = down ? -std::stoll(power) : std::stoll(power);
-    }
-    if (at != text.size()) return std::nullopt;
-    std::string mantissa = whole + fraction;
-    exponent -= static_cast<long long>(fraction.size());
-    if (exponent >= 0) {
-        mantissa.append(static_cast<std::size_t>(exponent), '0');
-    } else {
-        const std::size_t cut = static_cast<std::size_t>(-exponent);
-        const std::size_t keep = cut >= mantissa.size() ? 0 : mantissa.size() - cut;
-        if (mantissa.find_first_not_of('0', keep) != std::string::npos) return std::nullopt;
-        mantissa.resize(keep);
-    }
-    const std::size_t lead = mantissa.find_first_not_of('0');
-    if (lead == std::string::npos) return std::string("0");
-    return (negative ? "-" : "") + mantissa.substr(lead);
+// The two places a bank number appears are read as GSAS-II reads them. A `#Bank n:` header is `int(n)`: a sign and
+// digits, an underscore allowed between two digits, nothing else (`2.0` is no header). A Bank item is `float(value)`,
+// which must be a whole number, read exactly (whole_decimal), so `2.00000000000000001` is no bank. Either is named by
+// its plain decimal (`+2`, `0002` and `2e0` are bank 2), so a number of any length keeps its identity.
+std::optional<std::string> bank_number(std::string_view text, bool header) {
+    return instrument_text::whole_decimal(text, header, true);
 }
 }  // namespace
 
@@ -469,6 +430,8 @@ InstrumentFile read_instprm(const std::string& path) {
     std::vector<std::string> names;
     bool banked = false;
     std::string open_quote;  // the triple quote of a multi-line item still open: its lines are its value, never a header
+    // GSAS-II stops reading a bank at the first comment after its records, so a record past that comment is no record.
+    bool begun = false, closed = false;
     for (std::size_t i = 0; i < file.lines.size(); ++i) {
         const std::string& raw = file.lines[i];
         if (!open_quote.empty()) {
@@ -477,20 +440,23 @@ InstrumentFile read_instprm(const std::string& path) {
             if (count % 2 == 1) open_quote.clear();
             continue;
         }
-        if (raw.empty()) continue;
-        if (raw.front() == '#') {
+        if (!raw.empty() && raw.front() == '#') {
             // GSAS-II takes any comment naming Bank as a bank header, its number the second word before the colon
             // (`int(S.split(':')[0].split()[1])`). So such a line is a valid header, or the file's error: never a
             // comment that leaves the records below it to the bank before.
-            if (raw.find("Bank") == std::string::npos) continue;
+            if (raw.find("Bank") == std::string::npos) {
+                closed = begun;
+                continue;
+            }
             std::istringstream words(raw.substr(0, raw.find(':')));
             std::string first, second;
             words >> first >> second;
-            const auto number = bank_number(second);
+            const auto number = bank_number(second, true);
             if (!number) file.fail("a bank header without a bank number: " + raw, i);
             banked = true;
             names.push_back(*number);
             sections.push_back({{}, i});
+            begun = closed = false;
             continue;
         }
         if (sections.empty()) {
@@ -505,6 +471,11 @@ InstrumentFile read_instprm(const std::string& path) {
             if (!banked) file.fail(what, i);
             if (items.error.empty()) items.error = file.path + ":" + std::to_string(i + 1) + ": " + what;
         };
+        if (closed) {
+            refuse("an item after a comment: GSAS-II stops reading a bank at a comment");
+            continue;
+        }
+        begun = true;
         for (const std::string quote : {"\"\"\"", "'''"}) {
             std::size_t count = 0;
             for (std::size_t at = raw.find(quote); at != std::string::npos; at = raw.find(quote, at + 3)) ++count;
@@ -514,14 +485,22 @@ InstrumentFile read_instprm(const std::string& path) {
             refuse("a multi-line item (a pdabc look-up table) is not read");
             continue;
         }
-        // GSAS-II drops every space and splits on ';' (GSASIIfiles.ReadInstprm).
+        // GSAS-II drops every space and splits on ';' (GSASIIfiles.ReadInstprm). Every record it splits must be
+        // name:value, so a blank line, `;;` or a trailing `;` is an empty record and refused.
         std::string line;
         for (char c : raw) {
             if (c != ' ' && c != '\t') line += c;
         }
-        std::istringstream parts(line);
-        for (std::string part; std::getline(parts, part, ';');) {
-            if (part.empty()) continue;
+        std::vector<std::string> fields(1);
+        for (char c : line) {
+            if (c == ';') fields.emplace_back();
+            else fields.back() += c;
+        }
+        for (const std::string& part : fields) {
+            if (part.empty()) {
+                refuse("an empty record");
+                break;
+            }
             const auto colon = part.find(':');
             if (colon == std::string::npos) {
                 refuse("an item is name:value");
@@ -543,24 +522,21 @@ InstrumentFile read_instprm(const std::string& path) {
     }
     if (banked && !names.empty() && names.front().empty()) file.fail("an item outside a #Bank section", 0);
     if (sections.empty()) file.fail("the file holds no items", 0);
-    // A Bank item, when given, is a bank number: in a section it must be the header's, and in a file without
-    // sections it names the file's one bank (GSAS-II writes it so). Anything else is the bank's error.
+    // A Bank item, when given, is a bank number. In a file without sections it names the file's one bank. In a section
+    // the header names the bank, as GSAS-II selects it: WriteInstprm writes its bank argument there and the
+    // instrument's own Bank value as an item, so the two may differ.
     for (std::size_t k = 0; k < sections.size(); ++k) {
         Items& items = sections[k].first;
         const auto found = items.values.find("Bank");
         if (found == items.values.end() || !items.error.empty()) continue;
         const std::string at = file.path + ":" + std::to_string(items.lines.at("Bank") + 1) + ": ";
-        const auto number = bank_number(found->second);
+        const auto number = bank_number(found->second, false);
         if (!number) {
             items.error = at + "the Bank item " + found->second + " is not a bank number";
             if (!banked) file.fail("the Bank item " + found->second + " is not a bank number", items.lines.at("Bank"));
             continue;
         }
-        if (!banked) {
-            names[k] = *number;
-        } else if (*number != names[k]) {
-            items.error = at + "the Bank item " + found->second + " is not the section's #Bank " + names[k];
-        }
+        if (!banked) names[k] = *number;
     }
     std::vector<Bank> banks;
     for (std::size_t k = 0; k < sections.size(); ++k) {
@@ -596,7 +572,7 @@ InstrumentFile read_gsas_prm(const std::string& path) {
     int count = 1;
     if (const auto* bank = records.find(0, "BANK  ")) {
         const Row n = file.numbers(words(bank->first), 0, bank->second);
-        if (n.size() != 1 || n[0] < 1 || n[0] != std::floor(n[0]) || n[0] > 99) {
+        if (n.size() != 1 || !integer_word(words(bank->first)[0]) || n[0] < 1 || n[0] > 99) {
             file.fail("BANK is the number of banks", bank->second);
         }
         count = static_cast<int>(n[0]);
