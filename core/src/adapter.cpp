@@ -8814,27 +8814,38 @@ std::vector<std::string> detail::sample_broadening_size_labels(const Structure& 
 }
 
 namespace {
-// The volume-weighted size (nm) an Isotropic size model's terms give, every reflection alike: the beam's
-// widths turned back into 1/Å FWHMs as crysta turns them (CW (180/π)·λ/cos θ, TOF DIFC·d² with the Gaussian a
-// variance), then 1/β of their Voigt. NaN when the beam's scale is unknown.
-double isotropic_size_lvol(const ExperimentBase& experiment, const SampleBroadening& row) {
+// An Isotropic size model's Lorentzian and Gaussian FWHMs in 1/Å, every reflection alike: the beam's widths turned
+// back as crysta turns them (CW (180/π)·λ/cos θ, TOF DIFC·d² with the Gaussian a variance). Empty when the beam's
+// scale is unknown.
+std::optional<std::pair<double, double>> isotropic_size_widths(const ExperimentBase& experiment,
+                                                               const SampleBroadening& row) {
     const double gauss = row.broad_gauss_size.value.get();
     const double lorentz = row.broad_lorentz_size.value.get();
     double fwhm_l = 0.;
     double fwhm_g2 = 0.;
     if (experiment.effective_beam_mode() == BeamModeEnum::TIME_OF_FLIGHT) {
         const double difc = experiment.instrument.calib_d_to_tof_linear.value.get();
-        if (!(difc > 0.)) return std::numeric_limits<double>::quiet_NaN();
+        if (!(difc > 0.)) return std::nullopt;
         fwhm_l = lorentz / difc;
         fwhm_g2 = 8. * std::numbers::ln2 * gauss / (difc * difc);
     } else {
-        if (!experiment.instrument.setup_wavelength.has_value()) return std::numeric_limits<double>::quiet_NaN();
+        if (!experiment.instrument.setup_wavelength.has_value()) return std::nullopt;
         const double wavelength = experiment.instrument.setup_wavelength->value.get();
-        if (!(wavelength > 0.)) return std::numeric_limits<double>::quiet_NaN();
+        if (!(wavelength > 0.)) return std::nullopt;
         const double factor = std::numbers::pi / 180. / wavelength;
         fwhm_l = lorentz * factor;
         fwhm_g2 = gauss * factor * factor;
     }
+    return std::pair{fwhm_l, std::sqrt(std::max(0., fwhm_g2))};
+}
+
+// The volume-weighted size (nm) an Isotropic size model's terms give: 1/β of the Voigt of its widths. NaN when the
+// beam's scale is unknown.
+double isotropic_size_lvol(const ExperimentBase& experiment, const SampleBroadening& row) {
+    const auto widths = isotropic_size_widths(experiment, row);
+    if (!widths) return std::numeric_limits<double>::quiet_NaN();
+    const double fwhm_l = widths->first;
+    const double fwhm_g2 = widths->second * widths->second;
     const double beta_l = 0.5 * std::numbers::pi * fwhm_l;
     const double beta_g = std::sqrt(std::max(0., fwhm_g2) * std::numbers::pi / (4. * std::numbers::ln2));
     double beta_v = beta_l;
@@ -8909,6 +8920,50 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
             }
         }
     }
+    // A new ellipsoid starts as a sphere with the width the phase has now (crysta ADR-0144: its FWHM is 1/D in 1/Å,
+    // D in µm, split by the size mixing): an Isotropic size moves into it as the shape's does, and with no size it is
+    // 10 µm, which barely widens a peak. Never 0, an infinite width. A new ellipsoidal form starts from the old
+    // form's size, so the pattern stays as it was.
+    const std::string key_of_phase = datablock_key(structure.name, "structure");
+    const auto ellipsoid_size = [&]() -> std::optional<double> {
+        if (next.size_model.value() != "ellipsoidal") return std::nullopt;
+        for (const auto& row : experiment.size_coefficients) {
+            if (datablock_key(row->structure_id.value(), "structure") != key_of_phase) continue;
+            const std::string& label = row->label.value();
+            const double value = row->value.value.get();
+            if ((label == "D" || label == "D_perp") && value > 0.) return value;
+            if ((label == "S11" || label == "S22" || label == "S33") && value > 0.) return 1. / std::sqrt(value);
+        }
+        return std::nullopt;
+    };
+    const bool new_ellipsoid = item == "size_model" && token == "ellipsoidal" && next.size_model.value() != "ellipsoidal";
+    const bool new_form = item == "ellipsoidal_form" && next.ellipsoidal_form.value() != token;
+    std::optional<double> sphere;
+    std::optional<double> sphere_mixing;
+    if (new_form) {
+        sphere = ellipsoid_size();
+    }
+    if (new_ellipsoid) {
+        const auto set = [](const Parameter& term) { return term.value.get() != 0. || term.free.get(); };
+        if (set(next.broad_gauss_size) || set(next.broad_lorentz_size)) {
+            const auto widths = isotropic_size_widths(experiment, next);
+            const double width = widths ? widths->first + widths->second : 0.;
+            if (!(width > 0.) || !std::isfinite(width)) {
+                throw std::invalid_argument("structure '" + structure.name +
+                                            "' has an isotropic size with no positive width to start an "
+                                            "ellipsoid from; set its terms to 0 and fixed first");
+            }
+            sphere = 1.e-4 / width;
+            sphere_mixing = widths->first / width;
+            for (Parameter* term : {&next.broad_gauss_size, &next.broad_lorentz_size}) {
+                term->value = 0.;
+                term->free = false;
+            }
+        }
+    }
+    if ((new_ellipsoid || new_form) && !sphere) {
+        sphere = 10.;
+    }
     if (shape_item) {
         set_microstructure_shape_token(next_shape, item, token);
     } else {
@@ -8981,8 +9036,23 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
             experiment.microstructure_shape.push_back(shape);
         }
     }
+    if (sphere_mixing) {
+        row->size_mixing.value = *sphere_mixing;
+    }
     conform_coefficients(experiment.size_coefficients, structure.name, size_labels);
     conform_coefficients(experiment.strain_coefficients, structure.name, strain_labels);
+    // The sphere in the new form's terms: D, or D across and along, or the diagonal of the inverse-squared size
+    // tensor, whose diagonal terms together are its trace in every Laue class (crysta's invariant_tensor_basis).
+    if (sphere) {
+        for (const auto& coefficient : experiment.size_coefficients) {
+            if (datablock_key(coefficient->structure_id.value(), "structure") != key_of_phase) continue;
+            const std::string& label = coefficient->label.value();
+            const bool diagonal = label == "S11" || label == "S22" || label == "S33";
+            const bool length = label == "D" || label == "D_perp" || label == "D_par";
+            coefficient->value.value = length ? *sphere : diagonal ? 1. / (*sphere * *sphere) : 0.;
+            coefficient->value.free = false;
+        }
+    }
 }
 
 std::array<int, 2> crystallite_shape_fields(const Structure& structure, const std::string& shape) {
