@@ -102,6 +102,9 @@ bool describes_instrument(const std::vector<std::string>& tags) {
 
 // pdCIF's `_pd_calib_d_to_tof` loop (power −1, 0, 1, 2) written as edi's reciprocal, offset, linear and quadratic
 // d→TOF items, which the experiment reader takes (ADR-0129, S13). Any other power is refused.
+// The supplied-set key of a block's `_peak_table` loop.
+constexpr const char* kTableTag = "_peak_table";
+
 // The tags choosing a bank's profile, width laws, resolution kind and TOF law.
 constexpr const char* kSelectorTags[] = {"_peak.type", "_peak.gauss_law", "_peak.lorentz_law", "_peak.resolution_kind",
                                          "_instrument.calib_d_to_tof_law"};
@@ -234,6 +237,10 @@ InstrumentFile read_cif(const std::string& path) {
         for (const char* selector : kSelectorTags) {
             if (std::find(tags.begin(), tags.end(), selector) != tags.end()) supplied.insert(selector);
         }
+        // The resolution table counts as supplied when the block holds its loop.
+        if (std::any_of(tags.begin(), tags.end(), [](const std::string& tag) { return tag.starts_with("_peak_table."); })) {
+            supplied.insert(kTableTag);
+        }
         InstrumentBank bank;
         bank.name = name;
         bank.experiment = std::move(experiment);
@@ -281,11 +288,23 @@ void check_sparse_bank(const ExperimentBase& experiment, const InstrumentBank& b
         if (source.instrument.*member) held.insert((source.instrument.*member)->spec->edi_names[0]);
     }
     for (const std::string& tag : *bank.supplied) {
-        if (std::find(std::begin(kSelectorTags), std::end(kSelectorTags), tag) != std::end(kSelectorTags)) continue;
+        if (tag == kTableTag ||
+            std::find(std::begin(kSelectorTags), std::end(kSelectorTags), tag) != std::end(kSelectorTags)) {
+            continue;
+        }
         if (!held.contains(tag)) {
             throw std::invalid_argument(file + " supplies " + tag + ", which the '" + type +
                                         "' profile does not hold; the file must name a profile that does");
         }
+    }
+    // The kind and the table are one update: a table kind needs knots in the result, the file's or the target's.
+    const bool kind_named = bank.supplied->contains("_peak.resolution_kind");
+    const std::string kind = kind_named ? source.peak.resolution_kind : experiment.peak.resolution_kind;
+    const bool table_named = bank.supplied->contains(kTableTag);
+    const std::size_t knots = table_named ? source.peak_table.size() : experiment.peak_table.size();
+    if (kind == "table" && knots == 0) {
+        throw std::invalid_argument(file + (kind_named ? " names" : " leaves") +
+                                    " the table resolution kind with no table rows; it must supply the table");
     }
     if (crossover) {
         for (const std::string& tag : crossover_tags) {
@@ -405,14 +424,13 @@ void apply_instrument_file(ExperimentBase& experiment, const InstrumentFile& fil
     const std::string type = names("_peak.type") ? effective_peak_type(source) : effective_peak_type(experiment);
     const bool law = names("_instrument.calib_d_to_tof_law");
     if (sparse) check_sparse_bank(experiment, *chosen, file.name, type, law);
-    // The engine draws the reciprocal TOF term only inside the crossover law (crysta's calibration takes the offset,
-    // linear and quadratic terms), so a file stating one otherwise would be read and silently not drawn.
+    // The engine never draws the epithermal reciprocal TOF term: the polynomial law takes the offset, linear and
+    // quadratic terms and the crossover its own thermal reciprocal, so a file stating one would be read and not drawn.
     const OptionalParameter& reciprocal = source.instrument.calib_d_to_tof_reciprocal;
     if (reciprocal && reciprocal->value.get() != 0. &&
-        (!chosen->supplied || chosen->supplied->contains("_instrument.calib_d_to_tof_reciprocal")) &&
-        (law ? source.instrument.calib_d_to_tof_law : experiment.instrument.calib_d_to_tof_law) != "crossover") {
+        (!chosen->supplied || chosen->supplied->contains("_instrument.calib_d_to_tof_reciprocal"))) {
         throw std::invalid_argument(file.name + " states a reciprocal d-to-TOF term (" + number(reciprocal->value.get()) +
-                                    "), which edi does not draw outside the crossover law");
+                                    "), which edi does not draw (the crossover law has its own thermal reciprocal term)");
     }
     // The new source replaces the whole resolution state: the corrections a project kept to the previous file's terms
     // do not carry over to another file's (a caller with corrections of its own, the pcr, sets them again).
@@ -488,7 +506,8 @@ void apply_instrument_file(ExperimentBase& experiment, const InstrumentFile& fil
         }
         table.push_back(std::move(copy));
     }
-    experiment.peak_table.assign(std::move(table));
+    // A sparse bank keeps the target's table unless it supplies one.
+    if (!sparse || chosen->supplied->contains(kTableTag)) experiment.peak_table.assign(std::move(table));
     experiment.instrument_file_name = file.name;
     experiment.instrument_file_format = file.format;
     experiment.instrument_file_bank = file.banks.size() > 1 ? chosen->name : std::string();
