@@ -132,8 +132,13 @@ inline Category peak_category(ExperimentBase& experiment, bool every_carried = f
         detail::add_optional(category.asymmetry, "asym_beba_a1", peak.asym_beba_a1);
         detail::add_optional(category.asymmetry, "asym_beba_b1", peak.asym_beba_b1);
         detail::add_optional(category.asymmetry, "asym_beba_limit", peak.asym_beba_limit);
-        for (const auto& [name, member] : detail::tof_peak_fields()) {  // inert on CW: only if free
-            detail::add_if_shown(category.fields, name, peak.*member, false);
+        // The sample's size and strain terms are crysta's trailing CW slots (ADR-0129), engaged once one says anything,
+        // so the list of what a fit can vary (`every_carried`) holds them to free; the other time-of-flight coefficients
+        // are inert on CW: only if free.
+        for (const auto& [name, member] : detail::tof_peak_fields()) {
+            const std::string_view field = name;
+            const bool sample = field.ends_with("_size") || field.ends_with("_strain");
+            detail::add_if_shown(category.fields, name, peak.*member, sample && every_carried);
         }
     } else {
         for (const auto& [name, member] : detail::tof_peak_fields()) {
