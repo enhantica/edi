@@ -64,6 +64,8 @@
 #include <vector>
 #include <iomanip>
 
+#include "cif_lexer.hpp"
+
 namespace fs = std::filesystem;
 
 namespace edi {
@@ -286,13 +288,10 @@ std::string cif_line_prefix(const std::string& text, std::size_t index) {
     return "CIF line " + std::to_string(1 + std::count(text.begin(), end, '\n')) + ": ";
 }
 
-// ADR-0016: a token is decoded exactly once, here, and remembers whether it was delimited — a
-// quoted `'data_x'`, `'_x'` or `'loop_'` is a VALUE, never a control word.
-struct Token {
-    std::string text;
-    bool quoted = false;
-    std::size_t offset = 0;  // where the token starts in the text, for a refusal's line
-};
+}  // namespace
+
+namespace cif_lexer {
+namespace {
 
 // A CIF2 list value, `[a b [c d]]`, read from its opening `[` at `index` to its matching `]` as one token: brackets
 // nest, quoted strings inside are skipped whole, and line ends and comments are white space between its values (the
@@ -332,13 +331,14 @@ Token list_token(const std::string& text, std::size_t& index, bool cif2, const s
                 fail_syntax(where, "list-runs-into-value",
                             "a list value runs into '" + text.substr(index, 20) + "' after its closing ]");
             }
-            return {text.substr(begin, index - begin), false, begin};
+            return {text.substr(begin, index - begin), false, begin, index};
         }
         ++index;
     }
     fail_syntax(where, "unterminated-list",
                 cif_line_prefix(text, begin) + "a list value opened with [ does not close");
 }
+}  // namespace
 
 std::vector<Token> tokenize(const std::string& text, const std::string& where) {
     std::vector<Token> tokens;
@@ -371,7 +371,7 @@ std::vector<Token> tokenize(const std::string& text, const std::string& where) {
                 fail_syntax(where, "unterminated-text-field",
                             cif_line_prefix(text, opened) + "unterminated ; text field");
             }
-            tokens.push_back({token, true, opened});
+            tokens.push_back({token, true, opened, index});
             continue;
         }
         if (is_space(character)) {
@@ -402,7 +402,7 @@ std::vector<Token> tokenize(const std::string& text, const std::string& where) {
             if (!closed) {
                 fail_syntax(where, "unterminated-string", cif_line_prefix(text, opened) + "unterminated quoted string");
             }
-            tokens.push_back({token, true, opened});
+            tokens.push_back({token, true, opened, index});
             continue;
         }
         if (character == '[') {
@@ -414,10 +414,16 @@ std::vector<Token> tokenize(const std::string& text, const std::string& where) {
         while (index < size && !is_space(text[index])) {
             token += text[index++];
         }
-        tokens.push_back({token, false, opened});
+        tokens.push_back({token, false, opened, index});
     }
     return tokens;
 }
+
+}  // namespace cif_lexer
+
+namespace {
+using cif_lexer::Token;
+using cif_lexer::tokenize;
 
 bool starts_with(const std::string& text, const std::string& prefix) {
     return text.size() >= prefix.size() && text.compare(0, prefix.size(), prefix) == 0;

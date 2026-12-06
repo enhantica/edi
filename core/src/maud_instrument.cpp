@@ -28,15 +28,14 @@ using namespace instrument_text;
 
 // The items and loop values of one instrument, in file order, with the line each came from.
 struct Instrument {
-    std::map<std::string, std::vector<std::string>> values;   // the text of each value
-    std::map<std::string, std::vector<std::string>> spelled;  // as written, a quoted value with its quotes
+    std::map<std::string, std::vector<CifToken>> values;  // each value as the lexer read it, its quote bit kept
     std::map<std::string, std::size_t> lines;
     std::size_t start = 0;
+    std::string error;  // a loop of the instrument whose last row is short, refused when the bank is chosen
+    std::size_t error_line = 0;
 
     void add(const std::string& tag, const CifToken& value, std::size_t line) {
-        values[tag].push_back(value.text);
-        // decode() reads a quoted `?` as text, never as unknown.
-        spelled[tag].push_back(value.quoted ? "'" + value.text + "'" : value.text);
+        values[tag].push_back(value);
         lines.emplace(tag, line);
     }
 };
@@ -56,15 +55,27 @@ std::vector<Instrument> instruments(const Source& file) {
     std::size_t loop_column = 0;
     bool in_loop = false, loop_values = false;
     std::string pending;  // an item tag whose value is on the next line
+    std::size_t loop_line = 0;
+    // A loop's values fill whole rows: a short last row gives no value to the columns it lacks.
+    const auto close_loop = [&]() {
+        if (in_loop && inside && !loop_tags.empty() && loop_column % loop_tags.size() != 0 && out.back().error.empty()) {
+            out.back().error = "the loop of " + loop_tags.front() + " has " + std::to_string(loop_column) +
+                               " values, which do not fill its " + std::to_string(loop_tags.size()) + " columns";
+            out.back().error_line = loop_line;
+        }
+        in_loop = false;
+    };
     for (std::size_t i = 0; i < file.lines.size(); ++i) {
         if (line_starts(file, i, "#end_subordinateObject_Diffraction Instrument") || line_starts(file, i, "data_")) {
+            close_loop();
             inside = false;
-            in_loop = false;
             continue;
         }
         for (const CifToken& cif : file.line_tokens[i]) {
             const std::string& token = cif.text;
             if (is_word(cif, "loop_")) {
+                close_loop();
+                loop_line = i;
                 in_loop = true;
                 loop_values = false;
                 loop_tags.clear();
@@ -78,7 +89,7 @@ std::vector<Instrument> instruments(const Source& file) {
                     loop_tags.push_back(token);
                     continue;
                 }
-                in_loop = false;
+                close_loop();
                 if (token == "_diffrn_measurement_device") {
                     out.push_back({});
                     out.back().start = i;
@@ -99,13 +110,16 @@ std::vector<Instrument> instruments(const Source& file) {
             }
         }
     }
+    close_loop();
     return out;
 }
 
-// A MAUD number, decoded as every reader decodes one (a standard uncertainty in brackets dropped).
-double value_of(const Source& file, const std::string& text, std::size_t line) {
-    const auto value = decode(text);
-    if (!value || !value->known()) file.fail("'" + text + "' is not a number", line);
+// A MAUD number, decoded as every reader decodes one, its quote bit kept: a quoted `'?'` is no number.
+double value_of(const Source& file, const CifToken& token, std::size_t line) {
+    const auto value = decode(token);
+    if (!value || !value->known()) {
+        file.fail((token.quoted ? "'" + token.text + "'" : token.text) + " is not a number", line);
+    }
     return value->number;
 }
 
@@ -366,12 +380,11 @@ Scope owner_scope(const Source& file, std::size_t start) {
             open.back().closed = true;
             objects.push_back(open.back());
             open.pop_back();
-        } else {
-            // Each token is an instrument, as the bank enumeration counts them (instruments()), two on a line included.
-            for (const CifToken& field : file.line_tokens[i]) {
-                if (is_word(field, "_diffrn_measurement_device")) devices.push_back(i);
-            }
         }
+    }
+    // The instruments as the bank enumeration finds them (a device tag heading a loop column names none).
+    for (const Instrument& found : instruments(file)) {
+        if (found.start >= scope.from && found.start < scope.to) devices.push_back(found.start);
     }
     for (Object& object : open) {
         object.last = scope.to - 1;
@@ -424,18 +437,25 @@ Span data_span(const Source& file, std::size_t start) {
     // there), else the first after it (an instrument file of its own lists it after).
     {
         std::optional<double> low_after, high_after;
+        // The data set's tokens in order, so a bound's value may sit on the next line, as an item's may.
+        std::vector<std::pair<const CifToken*, std::size_t>> stream;
         for (std::size_t i = scope_from; i < scope_to && i < file.lines.size(); ++i) {
             if (scope.skips(i) || i == start) continue;
-            const auto& fields = file.line_tokens[i];
-            for (std::size_t f = 0; f + 1 < fields.size(); ++f) {
-                const bool min = is_word(fields[f], "_pd_proc_2theta_range_min");
-                if (!min && !is_word(fields[f], "_pd_proc_2theta_range_max")) continue;
-                const auto value = decode(fields[f + 1].text);
-                if (!value) file.fail("'" + fields[f + 1].text + "' is not a number", i);
-                if (!value->known()) continue;
-                if (i < start) (min ? low : high) = value->number;
-                else if (!(min ? low_after : high_after)) (min ? low_after : high_after) = value->number;
+            for (const CifToken& token : file.line_tokens[i]) stream.emplace_back(&token, i);
+        }
+        for (std::size_t f = 0; f < stream.size(); ++f) {
+            const bool min = is_word(*stream[f].first, "_pd_proc_2theta_range_min");
+            if (!min && !is_word(*stream[f].first, "_pd_proc_2theta_range_max")) continue;
+            const std::size_t i = stream[f].second;
+            const CifToken* given = f + 1 < stream.size() ? stream[f + 1].first : nullptr;
+            if (given == nullptr || (!given->quoted && given->text.starts_with('_'))) {
+                file.fail(stream[f].first->text + " has no value", i);
             }
+            const auto value = decode(*given);
+            if (!value) file.fail((given->quoted ? "'" + given->text + "'" : given->text) + " is not a number", i);
+            if (!value->known()) continue;
+            if (i < start) (min ? low : high) = value->number;
+            else if (!(min ? low_after : high_after)) (min ? low_after : high_after) = value->number;
         }
         if (!low) low = low_after;
         if (!high) high = high_after;
@@ -474,15 +494,15 @@ Span data_span(const Source& file, std::size_t start) {
         const auto found = std::find(tags.begin(), tags.end(), "_pd_meas_position");
         if (found == tags.end()) continue;
         const std::size_t column = static_cast<std::size_t>(found - tags.begin());
-        std::vector<std::pair<std::string, std::size_t>> values;
-        for (; n < after.size() && !keyword(*after[n].first); ++n) values.emplace_back(after[n].first->text, after[n].second);
+        std::vector<std::pair<const CifToken*, std::size_t>> values;
+        for (; n < after.size() && !keyword(*after[n].first); ++n) values.emplace_back(after[n].first, after[n].second);
         if (values.size() % tags.size() != 0)
             file.fail("the measured loop's values do not fill its " + std::to_string(tags.size()) + " columns", i);
         Row positions;
         for (std::size_t v = column; v < values.size(); v += tags.size()) {
-            const auto value = decode(values[v].first);
+            const auto value = decode(*values[v].first);
             if (!value || !value->known())
-                file.fail("'" + values[v].first + "' is not a measured 2θ position", values[v].second);
+                file.fail("'" + values[v].first->text + "' is not a measured 2θ position", values[v].second);
             positions.push_back(value->number);
         }
         if (positions.size() < 2) file.fail("the measured loop needs two positions to give its 2θ step", i);
@@ -534,13 +554,15 @@ Bank maud_bank(const Source& file, const Instrument& instrument) {
                   "range or scan are its own is not stated",
                   instrument.start);
     }
-    const auto all = [&](const std::string& tag) {
+    if (!instrument.error.empty()) file.fail(instrument.error, instrument.error_line);
+    const auto tokens = [&](const std::string& tag) {
         const auto found = instrument.values.find(tag);
-        return found == instrument.values.end() ? std::vector<std::string>{} : found->second;
+        return found == instrument.values.end() ? std::vector<CifToken>{} : found->second;
     };
-    const auto spelled = [&](const std::string& tag) {
-        const auto found = instrument.spelled.find(tag);
-        return found == instrument.spelled.end() ? std::vector<std::string>{} : found->second;
+    const auto all = [&](const std::string& tag) {
+        std::vector<std::string> out;
+        for (const CifToken& token : tokens(tag)) out.push_back(token.text);
+        return out;
     };
     const auto line_of = [&](const std::string& tag) {
         const auto found = instrument.lines.find(tag);
@@ -548,7 +570,7 @@ Bank maud_bank(const Source& file, const Instrument& instrument) {
     };
     const auto numbers = [&](const std::string& tag) {
         Row out;
-        for (const auto& text : spelled(tag)) out.push_back(value_of(file, text, line_of(tag)));
+        for (const CifToken& token : tokens(tag)) out.push_back(value_of(file, token, line_of(tag)));
         return out;
     };
     // Coefficients past `keep` must be zero.
@@ -589,15 +611,15 @@ Bank maud_bank(const Source& file, const Instrument& instrument) {
     // MAUD's asymmetry is an exponential tail drawn over the pattern's own points after the peaks are summed; it is
     // off when every coefficient or the truncation angle is zero. edi converts it once, here, to FCJ S/L and D/L.
     MaudAsymmetry asymmetry;
-    const auto truncation = all("_riet_par_asymmetry_truncation");
+    const auto truncation = tokens("_riet_par_asymmetry_truncation");
     asymmetry.truncation =
         truncation.empty() ? 0.4 : value_of(file, truncation.front(), line_of("_riet_par_asymmetry_truncation"));
     asymmetry.value = numbers("_riet_par_asymmetry_value");
     asymmetry.exponent = numbers("_riet_par_asymmetry_exp");
     const auto flag = [&](const std::string& tag, bool fallback) {
-        const auto found = all(tag);
-        if (found.empty() || found.front() == "?") return fallback;
-        return lower(found.front()) == "true";
+        const auto found = tokens(tag);
+        if (found.empty() || (decode(found.front()) && decode(found.front())->kind == Decoded::Kind::unknown)) return fallback;
+        return lower(found.front().text) == "true";
     };
     asymmetry.tan_dep = flag("_riet_asymmetry_tan_dep", true);
     asymmetry.reciprocal = flag("_riet_par_asymmetry_reciprocal", false);
@@ -612,7 +634,7 @@ Bank maud_bank(const Source& file, const Instrument& instrument) {
         beyond(tag, numbers(tag), 0, "MAUD's " + what + " is not read");
     }
     // The 2θ offset is optional: given as `?` or `.` it states nothing, and the experiment keeps its own.
-    const auto offset_given = spelled("_riet_par_2-theta_offset");
+    const auto offset_given = tokens("_riet_par_2-theta_offset");
     const bool offset_unknown = offset_given.size() == 1 && decode(offset_given.front()) &&
                                 decode(offset_given.front())->kind == Decoded::Kind::unknown;
     const Row offset = offset_unknown ? Row{} : numbers("_riet_par_2-theta_offset");
@@ -633,11 +655,12 @@ Bank maud_bank(const Source& file, const Instrument& instrument) {
     // FWHM² = W + V t + U t² with t = tan θ or 2θ (MAUD: HWHM = √(c₀ + c₁t + c₂t²)/2).
     const auto term = [&](std::size_t k) { return k < caglioti.size() ? caglioti[k] : 0.; };
     const double eta_0 = mixing.empty() ? 0. : mixing[0], eta_1 = mixing.size() > 1 ? mixing[1] : 0.;
-    bank.item("_peak.broad_gauss_u", term(2));
-    bank.item("_peak.broad_gauss_v", term(1));
+    // A term the file's loop does not reach is MAUD's zero: held, never counted as given.
+    bank.item("_peak.broad_gauss_u", term(2), caglioti.size() > 2);
+    bank.item("_peak.broad_gauss_v", term(1), caglioti.size() > 1);
     bank.item("_peak.broad_gauss_w", term(0));
-    bank.item("_peak.mixing_eta_0", eta_0);
-    bank.item("_peak.mixing_eta_1", eta_1);
+    bank.item("_peak.mixing_eta_0", eta_0, !mixing.empty());
+    bank.item("_peak.mixing_eta_1", eta_1, mixing.size() > 1);
     if (asymmetry.on()) {
         const Span span = data_span(file, instrument.start);
         const auto width = [&](double two_theta) {
@@ -707,7 +730,7 @@ Bank maud_bank(const Source& file, const Instrument& instrument) {
 // A MAUD instrument names `_riet_par_caglioti_value` as an item, read with the CIF tokenizer every instrument reader
 // uses: not inside a comment, a quoted value or a text field.
 bool is_maud_instrument(const std::string& text) {
-    const auto tokens = cif_tokens(text);
+    const auto tokens = cif_tokens(text, "a MAUD instrument");
     return std::any_of(tokens.begin(), tokens.end(),
                        [](const CifToken& token) { return is_word(token, "_riet_par_caglioti_value"); });
 }

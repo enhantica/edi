@@ -87,7 +87,7 @@ constexpr const char* kSelectorTags[] = {"_peak.type", "_peak.gauss_law", "_peak
 // value never does unquoted (a line inside semicolon text is part of a value).
 std::vector<std::string> tags_of(const std::string& text) {
     std::vector<std::string> tags;
-    for (const CifToken& token : cif_tokens(text)) {
+    for (const CifToken& token : cif_tokens(text, "an instrument block")) {
         if (!token.quoted && token.text.starts_with('_')) tags.push_back(lower(token.text));
     }
     return tags;
@@ -95,10 +95,10 @@ std::vector<std::string> tags_of(const std::string& text) {
 
 // Each data block of a CIF text, its name and text (the text before the first block included, as a global part).
 // A block starts at a `data_` token, never at a line inside a quoted or semicolon value.
-std::vector<std::pair<std::string, std::string>> blocks_of(const std::string& text) {
+std::vector<std::pair<std::string, std::string>> blocks_of(const std::string& text, const std::string& where) {
     std::vector<std::pair<std::string, std::size_t>> starts;
-    for (const CifToken& token : cif_tokens(text)) {
-        if (!token.quoted && lower(token.text).starts_with("data_")) starts.emplace_back(token.text.substr(5), token.begin);
+    for (const CifToken& token : cif_tokens(text, where)) {
+        if (!token.quoted && lower(token.text).starts_with("data_")) starts.emplace_back(token.text.substr(5), token.offset);
     }
     std::vector<std::pair<std::string, std::string>> blocks;
     const std::string header = starts.empty() ? std::string() : text.substr(0, starts.front().second);
@@ -124,7 +124,7 @@ struct ParsedBlock {
 
 ParsedBlock parse_block(const std::string& text) {
     ParsedBlock out;
-    const std::vector<CifToken> tokens = cif_tokens(text);
+    const std::vector<CifToken> tokens = cif_tokens(text, "an instrument block");
     const auto keyword = [](const CifToken& token) {
         if (token.quoted) return false;
         const std::string word = lower(token.text);
@@ -160,7 +160,7 @@ ParsedBlock parse_block(const std::string& text) {
                 if (has_value(tokens[i + 1])) {
                     out.valued.insert(word);
                 } else {
-                    out.unvalued.push_back({word, tokens[i].begin, tokens[i + 1].end});
+                    out.unvalued.push_back({word, tokens[i].offset, tokens[i + 1].end});
                 }
                 i += 2;
             } else {
@@ -178,7 +178,7 @@ ParsedBlock parse_block(const std::string& text) {
 // its rows read as CIF reads them (across lines, past comments).
 std::string map_d_to_tof_loop(std::string text, const std::string& where) {
     for (;;) {
-        const std::vector<CifToken> tokens = cif_tokens(text);
+        const std::vector<CifToken> tokens = cif_tokens(text, where);
         bool mapped = false;
         for (std::size_t i = 0; i < tokens.size() && !mapped; ++i) {
             if (tokens[i].quoted || lower(tokens[i].text) != "loop_") continue;
@@ -197,7 +197,7 @@ std::string map_d_to_tof_loop(std::string text, const std::string& where) {
             const int coeff = column("_pd_calib_d_to_tof.coeff", "_pd_calib_d_to_tof_coeff");
             if (power < 0 && coeff < 0) continue;
             if (power < 0 || coeff < 0) throw IoError(where + ": _pd_calib_d_to_tof needs its power and coeff columns");
-            std::vector<std::string> values;
+            std::vector<const CifToken*> values;
             std::size_t end = k;
             for (; end < tokens.size(); ++end) {
                 const std::string word = lower(tokens[end].text);
@@ -205,25 +205,34 @@ std::string map_d_to_tof_loop(std::string text, const std::string& where) {
                                             word.starts_with("save_") || word == "global_" || word == "stop_")) {
                     break;
                 }
-                values.push_back(tokens[end].text);
+                values.push_back(&tokens[end]);
             }
             if (values.empty() || values.size() % columns.size() != 0) {
                 throw IoError(where + ": the _pd_calib_d_to_tof loop's values do not fill its rows");
             }
             std::string items;
             for (std::size_t row = 0; row < values.size(); row += columns.size()) {
-                const std::string& exponent = values[row + std::size_t(power)];
-                std::string value = values[row + std::size_t(coeff)];
-                value = value.substr(0, value.find('('));  // an uncertainty is not part of an instrument file's value
+                // The power is a bare integer; the coefficient a number as every reader decodes one (an
+                // uncertainty dropped), or `?`/`.`, which states the term as unknown.
+                const CifToken& power_token = *values[row + std::size_t(power)];
+                const std::string exponent = power_token.quoted ? std::string() : power_token.text;
+                const CifToken& coeff_token = *values[row + std::size_t(coeff)];
+                const auto decoded = instrument_text::decode(coeff_token);
+                if (!decoded || decoded->kind == instrument_text::Decoded::Kind::absent) {
+                    throw IoError(where + ": _pd_calib_d_to_tof coefficient " +
+                                  (coeff_token.quoted ? "'" + coeff_token.text + "'" : coeff_token.text) +
+                                  " is not a number");
+                }
+                const std::string value = decoded->known() ? instrument_text::number(decoded->number) : "?";
                 static const std::map<std::string, std::string> by_power{
                     {"-1", "reciprocal"}, {"0", "offset"}, {"1", "linear"}, {"2", "quadratic"}};
                 const auto name = by_power.find(exponent);
                 if (name == by_power.end()) {
-                    throw IoError(where + ": _pd_calib_d_to_tof power " + exponent + " is not one of -1, 0, 1, 2");
+                    throw IoError(where + ": _pd_calib_d_to_tof power " + power_token.text + " is not one of -1, 0, 1, 2");
                 }
                 items += "_instrument.calib_d_to_tof_" + name->second + " " + value + "\n";
             }
-            const std::size_t from = tokens[i].begin, to = tokens[end - 1].end;
+            const std::size_t from = tokens[i].offset, to = tokens[end - 1].end;
             text = text.substr(0, from) + items + text.substr(to);
             mapped = true;
         }
@@ -355,16 +364,41 @@ std::vector<std::string> missing_terms(BraggPdExperiment& source, const ParsedBl
 // refused when chosen; one that does not parse refuses the file only when it is the file's only bank.
 InstrumentFile read_cif(const std::string& path) {
     const std::string text = read_text(path);
-    // MAUD exports its instrument as CIF-like text of its own.
-    if (is_maud_instrument(text)) return read_maud_text(path, text);
+    // One lexer frames the file (refusing what it refuses), and each block is told MAUD's or edi's by its own tags: a
+    // MAUD block never hides a native one beside it.
+    const auto blocks = blocks_of(text, path);
+    const auto maud = [](const std::string& block) { return is_maud_instrument(block); };
+    const std::size_t native = std::count_if(blocks.begin(), blocks.end(), [&](const auto& block) {
+        return !maud(block.second) && describes_instrument(tags_of(block.second));
+    });
+    // MAUD exports its instrument as CIF-like text of its own, its instruments counted over the whole file.
+    if (native == 0 && is_maud_instrument(text)) return read_maud_text(path, text);
     InstrumentFile file;
     file.name = base_name(path);
     file.format = "cif";
-    const auto blocks = blocks_of(text);
-    const std::size_t instruments = std::count_if(blocks.begin(), blocks.end(), [](const auto& block) {
-        return describes_instrument(tags_of(block.second));
+    const std::size_t instruments = std::count_if(blocks.begin(), blocks.end(), [&](const auto& block) {
+        return maud(block.second) || describes_instrument(tags_of(block.second));
     });
     for (const auto& [name, raw] : blocks) {
+        if (maud(raw)) {
+            // A MAUD block beside native ones: its instruments are banks named by the block (and their place in it).
+            InstrumentFile part;
+            try {
+                part = read_maud_text(path, raw);
+            } catch (const std::exception& error) {
+                if (instruments == 1) throw;
+                InstrumentBank refused;
+                refused.name = name;
+                refused.refusal = error.what();
+                file.banks.push_back(std::move(refused));
+                continue;
+            }
+            for (InstrumentBank& bank : part.banks) {
+                bank.name = bank.name.empty() ? name : name + "/" + bank.name;
+                file.banks.push_back(std::move(bank));
+            }
+            continue;
+        }
         if (!describes_instrument(tags_of(raw))) continue;
         const std::string where = path + " (block " + name + ")";
         InstrumentBank bank;

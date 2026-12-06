@@ -1,0 +1,27 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// edi's one CIF lexer (ADR-0016), shared by the project reader and the instrument file readers so a file's tokens
+// mean the same in both: a format sniff or a bank count never sees a token the parse would not.
+#ifndef EDI_CIF_LEXER_HPP
+#define EDI_CIF_LEXER_HPP
+
+#include <cstddef>
+#include <string>
+#include <vector>
+
+namespace edi::cif_lexer {
+
+// A token is decoded exactly once, here, and remembers whether it was delimited: a quoted `'data_x'`, `'_x'` or
+// `'loop_'` is a value, never a control word.
+struct Token {
+    std::string text;
+    bool quoted = false;
+    std::size_t offset = 0;  // where the token starts in the text, for a refusal's line
+    std::size_t end = 0;     // one past its last character
+};
+
+// The tokens of a CIF text; an unterminated quoted string, text field or list is refused (a syntax error).
+std::vector<Token> tokenize(const std::string& text, const std::string& where);
+
+}  // namespace edi::cif_lexer
+
+#endif
