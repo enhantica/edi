@@ -69,17 +69,22 @@ class Reporter:
         self.new = False
         self.finished = 0
 
+    def matches(self, report) -> bool:
+        """Only exact, ordinary call failures can be reported as known."""
+        return (
+            report.failed
+            and report.when == 'call'
+            and report.nodeid in self.entries
+            and not str(report.longrepr).startswith('[XPASS(strict)]')
+        )
+
     def pytest_runtest_logreport(self, report) -> None:
         """Record failures and check that every selected case reached teardown."""
         if report.when == 'teardown':
             self.finished += 1
         if not report.failed:
             return
-        if (
-            report.when == 'call'
-            and report.nodeid in self.entries
-            and not str(report.longrepr).startswith('[XPASS(strict)]')
-        ):
+        if self.matches(report):
             self.known[report.nodeid] = self.entries[report.nodeid]
         else:
             self.new = True
@@ -111,6 +116,18 @@ class Reporter:
             session.exitstatus = 0
 
 
+def for_runner(entries: dict[str, KnownRed]) -> Reporter:
+    """Select the exact registry entries enabled for this runner."""
+    platform = (
+        'WebAssembly'
+        if os.environ.get('GITHUB_JOB') == 'test-webassembly'
+        else os.environ.get('RUNNER_OS')
+    )
+    return Reporter({
+        nodeid: entry for nodeid, entry in entries.items() if platform in entry.platforms
+    })
+
+
 def pytest_configure(config) -> None:
     """Load only in jobs that select the known-red policy."""
     import pytest  # noqa: PLC0415 - validating the TOML needs only the standard library
@@ -119,19 +136,9 @@ def pytest_configure(config) -> None:
         os.environ.pop('PYTEST_PLUGINS')
 
     try:
-        entries = read()
+        config.pluginmanager.register(for_runner(read()))
     except (ValueError, OSError) as exc:
         raise pytest.UsageError(f'known reds: {exc}') from exc
-    platform = (
-        'WebAssembly'
-        if os.environ.get('GITHUB_JOB') == 'test-webassembly'
-        else os.environ.get('RUNNER_OS')
-    )
-    config.pluginmanager.register(
-        Reporter({
-            nodeid: entry for nodeid, entry in entries.items() if platform in entry.platforms
-        })
-    )
 
 
 if __name__ == '__main__':

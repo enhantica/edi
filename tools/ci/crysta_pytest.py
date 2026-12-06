@@ -25,10 +25,12 @@ import sys
 from collections.abc import Generator
 from typing import Any
 
+import known_reds
 import pytest
 
 PART = re.compile(r'^([1-9][0-9]*)/([1-9][0-9]*)$')
 HERE = pathlib.Path(__file__).resolve().parent
+KNOWN_REDS = HERE / 'crysta-known-reds.toml'
 
 
 def _elsewhere(entry: str) -> bool:
@@ -52,6 +54,21 @@ if kept := os.pathsep.join(filter(_elsewhere, os.environ.pop('PYTHONPATH', '').s
 sys.path[:] = [entry for entry in sys.path if not entry or _elsewhere(entry)]
 # crysta's tools take the repository they work on from GitHub's variable, which names edi here.
 os.environ['GITHUB_REPOSITORY'] = 'enhantica/crysta'
+
+
+def pytest_configure(config) -> None:
+    """Apply the registry only to edi's Linux nightly and release numerical suite."""
+    if (
+        ASKED['CRYSTA_PYTEST_GROUP'],
+        os.environ.get('RUNNER_OS'),
+        os.environ.get('GITHUB_WORKFLOW'),
+    ) != ('nightly', 'Linux', 'Tests'):
+        return
+    try:
+        reporter = known_reds.for_runner(known_reds.read(KNOWN_REDS))
+    except (ValueError, OSError) as exc:
+        raise pytest.UsageError(f'Crysta known reds: {exc}') from exc
+    config.pluginmanager.register(reporter, 'crysta-known-reds')
 
 
 def part(name: str = 'CRYSTA_PYTEST_PART') -> tuple[int, int] | None:
@@ -137,13 +154,15 @@ def pytest_collection_modifyitems(config, items) -> None:
 
 
 @pytest.hookimpl(hookwrapper=True)
-def pytest_runtest_makereport(call) -> Generator[None, Any, None]:
+def pytest_runtest_makereport(item, call) -> Generator[None, Any, None]:
     """Keep the class of a failure's exception; its message can quote crysta's source.
 
     A missing file also keeps its path, which names the file and quotes nothing.
     """
     outcome = yield
     report = outcome.get_result()
+    reporter = item.config.pluginmanager.get_plugin('crysta-known-reds')
+    report.crysta_known_red = reporter is not None and reporter.matches(report)
     report.crysta_error = call.excinfo.typename if call.excinfo else None
     error = call.excinfo.value if call.excinfo else None
     report.crysta_missing = str(error.filename) if isinstance(error, FileNotFoundError) else None
@@ -160,7 +179,7 @@ def pytest_runtest_logreport(report) -> None:
         'file': file,
         'line': None if line is None else line + 1,
         'when': report.when,
-        'outcome': report.outcome,
+        'outcome': 'known-red' if getattr(report, 'crysta_known_red', False) else report.outcome,
         'seconds': round(report.duration, 3),
         'error': getattr(report, 'crysta_error', None) if report.failed else None,
         'missing': getattr(report, 'crysta_missing', None) if report.failed else None,
