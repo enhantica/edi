@@ -1407,4 +1407,18 @@ Item {
             color: chart.colors.themeForeground
         }
     }
+    // A calculation that failed says why over the plot, so a blank calculated curve is never read as a result.
+    EaElements.Label {
+        objectName: "chart.calculationError"
+        readonly property string error: chart.experiment !== null && chart.experiment.pattern !== null ? chart.experiment.pattern.calculationError : ""
+        visible: error !== "" && chart.report === null
+        x: patternFrame.x + (patternFrame.width - width) / 2
+        y: patternFrame.y + EaStyle.Sizes.fontPixelSize * 2
+        z: 10
+        width: Math.min(patternFrame.width - EaStyle.Sizes.fontPixelSize * 4, implicitWidth)
+        wrapMode: Text.Wrap
+        horizontalAlignment: Text.AlignHCenter
+        color: EaStyle.Colors.red
+        text: qsTr("No calculated pattern: %1").arg(error)
+    }
 }

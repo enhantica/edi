@@ -643,7 +643,7 @@ microstructure.ellipsoidal_form=general	General
 microstructure.ellipsoidal_form=general-gsas-ii	General (GSAS-II)		
 microstructure.ellipsoidal_form=isotropic	Isotropic		
 microstructure.ellipsoidal_form=uniaxial	Uniaxial		
-microstructure.size_mixing	ξ size		
+microstructure.size_mixing	Size Lorentz fraction	ξ size	
 microstructure.size_model	Size model		
 microstructure.size_model=axial	Platelet or needle		
 microstructure.size_model=ellipsoidal	Ellipsoidal		
@@ -652,7 +652,7 @@ microstructure.size_model=isotropic	Isotropic
 microstructure.size_model=none	None		
 microstructure.size_model=quadratic	Quadratic form		
 microstructure.size_model=shape	Crystallite shape		
-microstructure.strain_mixing	ξ strain		
+microstructure.strain_mixing	Strain Lorentz fraction	ξ strain	
 microstructure.strain_model	Strain model		
 microstructure.strain_model=isotropic	Isotropic		
 microstructure.strain_model=none	None		
