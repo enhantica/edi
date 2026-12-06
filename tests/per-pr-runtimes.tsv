@@ -10,10 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-06T20:30:21Z
+# measured_utc = 2026-12-06T20:40:17Z
 #
 # Recorded from: carried bank plus E04-T76 adaptation and forward-pattern runs
-# Collected tests: 277851; with a reported duration: 95752
+# Collected tests: 277854; with a reported duration: 95754
 #
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
@@ -28,12 +28,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 277834
+# inventory_python = 277837
 # inventory_cpp = 17
-# inventory_measured = 198307
-# inventory_unmeasured = 79544
+# inventory_measured = 198308
+# inventory_unmeasured = 79546
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 95926
+# inventory_pr_python = 95929
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -264289,6 +264289,9 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_latest_fit_uncertainty.py::te
 UNMEASURED:failed-in-this-run	tests/system/py/test_latest_fit_uncertainty.py::test_unchecking_free_then_fitting_clears_su_and_undo_restores_it[sequential]
 UNMEASURED:failed-in-this-run	tests/system/py/test_latest_fit_uncertainty.py::test_unchecking_free_then_fitting_clears_su_and_undo_restores_it[single]
 0.000	tests/system/py/test_learning_path_notebooks.py::test_notebook_batch_executes_each_input_and_fails_on_a_bad_cell
+UNMEASURED:failed-in-this-run	tests/system/py/test_legacy_microstructure_fit.py::test_dormant_legacy_size_reopens_and_follows_the_remaining_phase
+1.680	tests/system/py/test_legacy_microstructure_fit.py::test_legacy_sample_fit_matches_pre_migration_executable[both-si]
+UNMEASURED:failed-in-this-run	tests/system/py/test_legacy_microstructure_fit.py::test_legacy_sample_fit_matches_pre_migration_executable[phase-b-second]
 0.000	tests/system/py/test_legend_symbols.py::test_hidden_entry_retains_its_own_drawn_symbols[test_strip:analysis-many-bragg0]
 0.000	tests/system/py/test_legend_symbols.py::test_hidden_entry_retains_its_own_drawn_symbols[test_strip:analysis-many-bragg1]
 0.000	tests/system/py/test_legend_symbols.py::test_hidden_entry_retains_its_own_drawn_symbols[test_strip:analysis-one-bragg0]
@@ -275840,11 +275843,11 @@ UNMEASURED:failed-in-this-run	tests/unit/py/test_catalogue_agreement_factors.py:
 0.000	tests/unit/py/test_constraint_app_structure.py::test_analysis_groups_read_core_rows_without_preview_data[alias-AliasesGroup-aliases]
 0.000	tests/unit/py/test_constraint_app_structure.py::test_analysis_groups_read_core_rows_without_preview_data[constraint-ConstraintsGroup-constraints]
 0.000	tests/unit/py/test_constraint_app_structure.py::test_analysis_text_uses_the_saved_core_block_and_invalidates_after_edits
-0.000	tests/unit/py/test_constraint_app_structure.py::test_cwl_width_row_combines_uvw_xy_and_keeps_tof_lorentzian_separate
 0.000	tests/unit/py/test_constraint_app_structure.py::test_excluded_regions_are_in_the_basic_category_tier
 0.000	tests/unit/py/test_constraint_app_structure.py::test_linked_structures_are_explicitly_moved_to_the_end_of_presentation_order
 0.000	tests/unit/py/test_constraint_app_structure.py::test_load_warnings_reach_the_app_message_model
 0.020	tests/unit/py/test_constraint_app_structure.py::test_preview_projects_cannot_be_bundled_as_application_resources
+0.000	tests/unit/py/test_constraint_app_structure.py::test_profile_instrument_display_places_each_beams_widths_before_asymmetry
 0.000	tests/unit/py/test_constraint_app_structure.py::test_relation_tables_expose_live_append_duplicate_and_remove_actions[AliasesGroup]
 0.000	tests/unit/py/test_constraint_app_structure.py::test_relation_tables_expose_live_append_duplicate_and_remove_actions[ConstraintsGroup]
 0.000	tests/unit/py/test_corpus_parameter_paths.py::test_corpus_identity_mapping_refuses_incomplete_input_rows
@@ -277644,7 +277647,7 @@ UNMEASURED:failed-in-this-run	tests/unit/py/test_report_model_json.py::test_repo
 0.010	tests/unit/py/test_source_uncertainty_projection.py::test_free_marker_projection_is_bound_to_whole_inputs_and_six_significant_digits
 0.004	tests/unit/py/test_task_input_domains.py::test_actual_current_catalogue_inputs_preserve_their_original_raw_custody[lbco]
 0.000	tests/unit/py/test_task_input_domains.py::test_actual_current_catalogue_inputs_preserve_their_original_raw_custody[ncaf]
-0.000	tests/unit/py/test_task_input_domains.py::test_each_catalogue_source_pair_is_exact_and_idempotent[lbco]
+0.010	tests/unit/py/test_task_input_domains.py::test_each_catalogue_source_pair_is_exact_and_idempotent[lbco]
 0.000	tests/unit/py/test_task_input_domains.py::test_each_catalogue_source_pair_is_exact_and_idempotent[ncaf]
 0.000	tests/unit/py/test_task_input_domains.py::test_source_pair_refuses_unarchived_science_condition_or_metadata[\n_metadata.description "unrecorded input"\n-lbco]
 0.000	tests/unit/py/test_task_input_domains.py::test_source_pair_refuses_unarchived_science_condition_or_metadata[\n_metadata.description "unrecorded input"\n-ncaf]
@@ -277951,7 +277954,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 0.257	tests/integration/py/test_scan_notes_diagnostics.py
 # module-cost: 0.352	tests/integration/py/test_scan_notes_resume.py
 # module-cost: 7.014	tests/integration/py/test_scan_undefined_magnetic_su.py
-# module-cost: 0.197	tests/integration/py/test_tutorial_case_records.py
+# module-cost: 0.139	tests/integration/py/test_tutorial_case_records.py
 # module-cost: 1.020	tests/integration/py/test_tutorial_fit_stages.py
 # module-cost: 6.489	tests/integration/py/test_tutorial_strategy.py
 # module-cost: 2.933	tests/integration/py/test_weight_fraction_app.py
@@ -278136,4 +278139,4 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 3.595	tests/unit/py/test_browser_solver_vehicles.py
 # module-cost: 2.483	tests/unit/py/test_e04_t9_latency_ratchet.py
 # module-cost: 0.262	tests/unit/py/test_e09_t55_unit_coverage_contract.py
-# module-cost: 2.426	tests/unit/py/test_task_input_domains.py
+# module-cost: 3.026	tests/unit/py/test_task_input_domains.py

@@ -3,6 +3,9 @@
 # the crysta corpus authority; tools/testing/fit_policy.py validates both before admitting a fit.
 schema: 1
 sites:
+  - file: tests/system/py/test_legacy_microstructure_fit.py
+    generated_projects: sample_broadening/legacy_fit/generate.py
+    why: The two-phase SEPD project is an exact historical fit-identity input.
   - file: tests/system/py/test_balzar_ceria_fit.py
     generated_projects: sample_broadening/balzar/generate.py
     why: Balzar D1A annealed and broadened observations independently constrain ceria apparent sizes.
