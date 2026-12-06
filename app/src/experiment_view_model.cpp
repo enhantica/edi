@@ -432,8 +432,14 @@ ExperimentViewModel::ExperimentViewModel(const SavedFile& saved, edi::Project& p
                     }
                 } else if (size_model == "uniaxial") {
                     form("axial_form", row->axial_form.value(), to_qt(option_tokens("microstructure.axial_form")), false);
-                    // Its axis, typed as [hkl] (owner, 2026-12-06).
-                    line.choices["shape_axis"] = axis_text(*row);
+                    // Its axis as [hkl] (owner, 2026-12-06): the current one or a common direction.
+                    const QString axis = axis_text(*row);
+                    QStringList axes{axis};
+                    for (const char* common : {"[100]", "[010]", "[001]", "[110]", "[101]", "[011]", "[111]"}) {
+                        if (!axes.contains(QLatin1String(common))) axes.append(QString::fromLatin1(common));
+                    }
+                    line.choices["shape_axis"] = axis;
+                    line.choices["shape_axis_options"] = axes;
                     line.choices["shape_axis_typed"] = true;
                 } else if (size_model == "ellipsoid" && row->ellipsoid_basis.value() != "native") {
                     form("ellipsoid_basis", row->ellipsoid_basis.value(),

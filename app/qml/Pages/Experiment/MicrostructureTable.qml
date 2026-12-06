@@ -107,7 +107,9 @@ DataTable {
 
                 required property string modelData
                 // The item the cell sets: the column's, or for Form the one this row's model has.
-                readonly property string itemName: modelData === "form" ? (row.choices.form_item ?? "") : modelData
+                // A Uniaxial's axis, an [hkl] in the Shape axis column, is set as "axis".
+                readonly property bool typed: row.choices[`${modelData}_typed`] ?? false
+                readonly property string itemName: modelData === "form" ? (row.choices.form_item ?? "") : typed ? "axis" : modelData
                 readonly property OptionListModel options: table.choiceOptions[itemName] ?? null
                 // The tokens this row may take, when the row lists them (a phase's shapes), else every option.
                 readonly property var allowed: row.choices[`${modelData}_options`] ?? null
@@ -118,6 +120,8 @@ DataTable {
                 function labelOf(value: string): string {
                     if (itemName === "" || value === "")
                         return "";  // no form or axis: the cell shows "—"
+                    if (typed)
+                        return value;
                     return options ? options.labelOf(value) : Session.optionLabel(`${category}.${itemName}`, value);
                 }
 
@@ -135,33 +139,12 @@ DataTable {
                     ToolTip.text: choice.modelData === "form" ? qsTr("This size model has no form") : qsTr("This size model has no axis")
                 }
 
-                // A Uniaxial's axis, typed as [hkl] (owner, 2026-12-06).
-                EaElements.TextField {
-                    objectName: `${table.prefix}.${choice.modelData}.axis.${row.index}`
-                    readonly property bool typed: row.choices[`${choice.modelData}_typed`] ?? false
-                    visible: typed
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: parent.width
-                    text: choice.token
-                    ToolTip.visible: hovered
-                    ToolTip.text: qsTr("The axis of the uniaxial size, as [001] or [1 -1 0]")
-                    onEditingFinished: {
-                        if (text === choice.token)
-                            return;
-                        const refusal = table.experiment.selectMicrostructure(row.structureId, "axis", text);
-                        if (refusal !== "") {
-                            text = Qt.binding(() => choice.token);
-                            Session.reportRefusal(refusal);
-                        }
-                    }
-                }
-
                 SearchableComboBox {
                     id: box
 
                     objectName: `${table.prefix}.${choice.modelData}.${row.index}`
                     inTable: true
-                    visible: choice.token !== "" && !(row.choices[`${choice.modelData}_typed`] ?? false)
+                    visible: choice.token !== ""
                     // An import's law shows what it is, never a choice (owner, 2026-12-06).
                     enabled: !(row.choices[`${choice.modelData}_readonly`] ?? false)
                     indicator.visible: enabled
