@@ -430,7 +430,8 @@ std::string row(std::initializer_list<double> values) {
 }
 }  // namespace
 
-void write_irf(const ExperimentBase& experiment, const std::string& path) {
+namespace {
+void write_irf_file(const ExperimentBase& experiment, const std::string& path, bool standalone) {
     std::ostringstream out;
     const PeakBase& peak = experiment.peak;
     const InstrumentBase& instrument = experiment.instrument;
@@ -443,6 +444,23 @@ void write_irf(const ExperimentBase& experiment, const std::string& path) {
         const bool g2 = peak.gauss_law == "two_theta", l2 = peak.lorentz_law == "two_theta";
         if (g2 && !l2) throw IoError("FullProf has no Res for a 2θ Gaussian law with a tan Lorentzian law");
         const int res = table ? 4 : (g2 ? 3 : (l2 ? 2 : 1));
+        // A file that cannot hold an active term is refused, naming it, rather than written without it.
+        if (standalone &&
+            (held(instrument.calib_sample_displacement) != 0. || held(instrument.calib_sample_transparency) != 0.)) {
+            throw IoError("a FullProf .irf holds no sample displacement or transparency shift; this experiment has one");
+        }
+        if (standalone && table) {
+            if (type == "cwl-tch-pseudo-voigt-fcj" &&
+                (held(peak.asym_fcj_1) != 0. || held(peak.asym_fcj_2) != 0.)) {
+                throw IoError("FullProf's Res=4 table holds no FCJ asymmetry; this experiment has S/L, D/L");
+            }
+            if (held(instrument.setup_polarization_coefficient) != 0.) {
+                throw IoError("FullProf's Res=4 table holds no monochromator polarization; this experiment has one");
+            }
+            if (held(instrument.setup_wavelength_2_to_1_ratio) > 0.) {
+                throw IoError("FullProf's Res=4 table holds no second wavelength; this experiment has a doublet");
+            }
+        }
         out << "! Instrument resolution written by EasyDiffraction\n";
         out << "! To be used with IRESO=" << res << " in FullProf\n";
         if (table) {
@@ -480,6 +498,18 @@ void write_irf(const ExperimentBase& experiment, const std::string& path) {
         }
     } else {
         const bool crossover = instrument.calib_d_to_tof_law == "crossover";
+        const std::string type = effective_peak_type(experiment);
+        // NPROF 9 and 10 are FullProf's back-to-back exponentials convolved with a pseudo-Voigt: edi's
+        // Jorgensen-Von Dreele. A Gaussian Jorgensen profile would read back as that family, a symmetric pseudo-Voigt
+        // is not one.
+        if (type != "tof-jorgensen-von-dreele" && (standalone || type != "tof-jorgensen")) {
+            throw IoError("a FullProf TOF .irf holds a Jorgensen-Von Dreele profile (NPROF 9 or 10); this experiment's is " +
+                          type);
+        }
+        if (crossover && (held(instrument.calib_d_to_tof_quadratic) != 0. || held(instrument.calib_d_to_tof_reciprocal) != 0.)) {
+            throw IoError("FullProf's crossover D2TOF holds the epithermal Dtt1 only; this experiment has a quadratic or "
+                          "reciprocal epithermal term");
+        }
         out << "  Instrumental resolution parameters for TOF written by EasyDiffraction\n";
         out << "! To be used with NPROF=" << (crossover ? 10 : 9) << " in FullProf (Res=" << (crossover ? 6 : 5) << ")\n";
         out << "NPROF   " << (crossover ? 10 : 9) << "\n";
@@ -531,6 +561,13 @@ void write_irf(const ExperimentBase& experiment, const std::string& path) {
         out << "END\n";
     }
     write_text(path, out.str());
+}
+}  // namespace
+
+void write_irf(const ExperimentBase& experiment, const std::string& path) { write_irf_file(experiment, path, true); }
+
+void write_irf_beside_pcr(const ExperimentBase& experiment, const std::string& path) {
+    write_irf_file(experiment, path, false);
 }
 
 }  // namespace edi

@@ -21,6 +21,9 @@ InstrumentFile read_irf(const std::string& path, int res = 0);
 
 // Writes the experiment's instrument part as an `.irf` of the Res its laws or table call for.
 void write_irf(const ExperimentBase& experiment, const std::string& path);
+// The `.irf` a `.pcr` names beside it: the pcr carries the wavelengths, the monochromator, the asymmetry and the line
+// shifts itself, so the file holds the widths alone and refuses only what neither file can hold.
+void write_irf_beside_pcr(const ExperimentBase& experiment, const std::string& path);
 
 }  // namespace edi
 

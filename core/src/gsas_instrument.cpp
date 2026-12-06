@@ -468,6 +468,10 @@ void write_instprm(const ExperimentBase& experiment, const std::string& path) {
         if (held(instrument.setup_monochromator_twotheta) != 0.) {
             throw IoError("GSAS-II's polarization has no monochromator angle");
         }
+        // GSAS-II keeps its displacement and transparency with the sample, not in .instprm.
+        if (held(instrument.calib_sample_displacement) != 0. || held(instrument.calib_sample_transparency) != 0.) {
+            throw IoError("GSAS-II's .instprm holds no sample displacement or transparency shift; this experiment has one");
+        }
         out << "Type:" << (xray ? "PXC" : "PNC") << "\nBank:1.0\n";
         if (doublet) {
             put("Lam1", held(instrument.setup_wavelength));
@@ -488,7 +492,8 @@ void write_instprm(const ExperimentBase& experiment, const std::string& path) {
         put("SH/L", fcj ? held(peak.asym_fcj_1) + held(peak.asym_fcj_2) : 0.);
     } else {
         const std::string type = effective_peak_type(experiment);
-        if (type != "tof-jorgensen-von-dreele" && type != "tof-jorgensen") {
+        // A Gaussian Jorgensen profile would read back as Jorgensen-Von Dreele, so only that family is written.
+        if (type != "tof-jorgensen-von-dreele") {
             throw IoError("GSAS-II's TOF profile is Jorgensen–Von Dreele; this experiment's is " + type);
         }
         if (instrument.calib_d_to_tof_law == "crossover") throw IoError("GSAS-II has no thermal/epithermal crossover");
@@ -500,7 +505,6 @@ void write_instprm(const ExperimentBase& experiment, const std::string& path) {
         const double linear = held(instrument.calib_d_to_tof_linear);
         const double sine = std::sin(radians(twotheta) / 2.);
         if (sine <= 0.) throw IoError("the bank's 2θ is 0");
-        const bool lorentz = type == "tof-jorgensen-von-dreele";
         out << "Type:PNT\nBank:1.0\n";
         // GSAS-II needs a flight path; the one its difC law gives for this difC and bank angle.
         put("fltPath", linear / (kDifcPerMetre * sine));
@@ -517,9 +521,9 @@ void write_instprm(const ExperimentBase& experiment, const std::string& path) {
         put("sig-1", held(peak.broad_gauss_sigma_1));
         put("sig-2", held(peak.broad_gauss_sigma_2));
         put("sig-q", 0.);
-        put("X", lorentz ? held(peak.broad_lorentz_gamma_1) : 0.);
-        put("Y", lorentz ? held(peak.broad_lorentz_gamma_2) : 0.);
-        put("Z", lorentz ? held(peak.broad_lorentz_gamma_0) : 0.);
+        put("X", held(peak.broad_lorentz_gamma_1));
+        put("Y", held(peak.broad_lorentz_gamma_2));
+        put("Z", held(peak.broad_lorentz_gamma_0));
         put("Azimuth", 0.);
     }
     write_text(path, out.str());

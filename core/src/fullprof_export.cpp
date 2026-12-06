@@ -1296,7 +1296,7 @@ void write_pcr(Project& project, const fs::path& folder, bool fixed) {
     for (std::size_t i = 0; i < banks.size(); ++i) {
         if (banks[i].res == 0) continue;
         out << "!  Resolution file for Pattern#   " << i + 1 << '\n' << banks[i].resolution_file << '\n';
-        write_irf(*banks[i].model, (folder / banks[i].resolution_file).string());
+        write_irf_beside_pcr(*banks[i].model, (folder / banks[i].resolution_file).string());
     }
     out << "!Mat Pcr NLI Rpa Sym Sho\n0 2 0 1 0 0\n!Ipr Ppl Ioc Ls1 Ls2 Ls3 Prf Ins Hkl Fou Ana\n";
     for (std::size_t i = 0; i < banks.size(); ++i) {
