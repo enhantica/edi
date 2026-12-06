@@ -2202,7 +2202,9 @@ QString ProjectViewModel::includeDataInto(edi::Project& written, const QString& 
         std::optional<std::uint64_t> file_count;
     };
     std::vector<Embedded> embedded;
+    QStringList series_copies;  // a series file copied in, removed again if the save fails
     const auto restore = [&] {
+        for (const QString& copy : series_copies) QFile::remove(copy);
         for (const Embedded& each : embedded) {
             edi::BraggPdExperiment& experiment = *written.experiments[each.index];
             experiment.data_path = each.path;
@@ -2224,9 +2226,38 @@ QString ProjectViewModel::includeDataInto(edi::Project& written, const QString& 
             return tr("%1's data is not here (not downloaded, or not found): download or locate it before a save "
                       "includes it").arg(QString::fromStdString(experiment.name.value()));
         }
+        // A linked HDF5 series: its verified file is copied into scans/<name>/ and the series reads it there, the
+        // member kept. A series already reading a local file keeps it.
+        if (!experiment.data_member.empty()) {
+            if (!online) continue;
+            const QString file = QString::fromStdString(written.linked_series_file);
+            if (file.isEmpty() || !QFileInfo(file).isFile()) {
+                restore();
+                return tr("%1's data is not here (not downloaded, or not found): download or locate it before a save "
+                          "includes it").arg(QString::fromStdString(experiment.name.value()));
+            }
+            const QDir root(directory);
+            const QString name = QString::fromStdString(experiment.name.value());
+            QString folder = QStringLiteral("scans/") + name;
+            for (int n = 2; root.exists(folder); ++n) folder = QStringLiteral("scans/%1_%2").arg(name).arg(n);
+            std::string leaf = QFileInfo(file).fileName().toStdString();
+            if (!edi::admitted_name(leaf)) leaf = experiment.name.value() + ".h5";
+            const QString target = root.filePath(folder + QLatin1Char('/') + QString::fromStdString(leaf));
+            if (!root.mkpath(folder) || !QFile::copy(file, target)) {
+                restore();
+                return tr("%1 could not be copied into the saved project").arg(QString::fromStdString(leaf));
+            }
+            embedded.push_back({i, experiment.data_path, experiment.collection_id, experiment.data_digest,
+                                experiment.data_url, experiment.data_blocks_digest, experiment.data_member,
+                                experiment.data_bytes, experiment.data_file_count});
+            const std::string member = experiment.data_member;
+            edi::online::clear_data_link(experiment);
+            experiment.data_path = (folder + QLatin1Char('/') + QString::fromStdString(leaf)).toStdString();
+            experiment.data_member = member;
+            series_copies.push_back(target);
+            continue;
+        }
         if (!edi::holds_measured_data(experiment)) continue;
-        // An HDF5 series keeps its link: its points are read from the linked file.
-        if (!experiment.data_member.empty()) continue;
         if (!online && (experiment.data_path.empty() ||
                             !outside_project(where, QString::fromStdString(
                                                         edi::linked_data_file(where, experiment.data_path)))))
@@ -2295,6 +2326,17 @@ void ProjectViewModel::pointAtIncluded(const edi::Project& written) {
         }
         for (std::size_t i = 0; i < held->experiments.size() && i < written.experiments.size(); ++i) {
             const edi::BraggPdExperiment& saved = *written.experiments[i];
+            // A series the save copied in reads its copy, the member kept.
+            const edi::BraggPdExperiment& was = *held->experiments[i];
+            if (!saved.data_member.empty() && saved.collection_id.empty() && saved.data_url.empty() &&
+                (!was.collection_id.empty() || !was.data_url.empty())) {
+                const std::string member = saved.data_member;
+                edi::online::clear_data_link(*held->experiments[i]);
+                held->experiments[i]->data_path = saved.data_path;
+                held->experiments[i]->data_member = member;
+                held->linked_series_file.clear();
+                continue;
+            }
             // An experiment the save embedded keeps no online link; a local path it did not embed stays.
             if (saved.collection_id.empty() && saved.data_url.empty() && saved.data_member.empty()) {
                 const std::string path = saved.data_path.empty() ? std::string() : held->experiments[i]->data_path;
