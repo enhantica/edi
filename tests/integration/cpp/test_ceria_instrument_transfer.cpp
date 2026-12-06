@@ -22,6 +22,7 @@
 #include "edi/fittability.hpp"
 #include "edi/io.hpp"
 #include "edi/model.hpp"
+#include "edi/selectors.hpp"
 
 namespace {
 const auto fixtures =
@@ -422,4 +423,39 @@ TEST_CASE("A loaded instrument supplies the data-load wavelength after reopen") 
 #else
     FAIL_CHECK("The data-load wavelength must carry its loaded instrument provenance");
 #endif
+}
+
+TEST_CASE("Locked instrument identities govern native profile and data-load edits") {
+    auto experiment = edi::experiment_from_edi_text(R"(data_cw
+_edi.schema_version 3
+_experiment_type.sample_form powder
+_experiment_type.radiation_probe neutron
+_experiment_type.scattering_type bragg
+_experiment_type.beam_mode 'constant wavelength'
+_instrument.setup_wavelength 1.31
+_instrument.calib_twotheta_offset 0.125
+_peak.type cwl-tch-pseudo-voigt
+_peak.cutoff_fwhm 10
+_peak.broad_gauss_u 0
+_peak.broad_gauss_v 0
+_peak.broad_gauss_w 0.02
+_peak.broad_lorentz_x 0
+_peak.broad_lorentz_y 0.01
+_instrument_file.name source.irf
+_instrument_file.locked yes
+loop_
+_instrument_file_item.tag
+_instrument_file_item.value
+'_instrument.setup_wavelength' 1.31
+'_peak.broad_lorentz_y' 0.01
+)", "instrument lock control");
+    CHECK_THROWS_WITH_AS_MESSAGE(
+        edi::select_peak_profile(experiment, "cwl-gaussian"), doctest::Contains("lock"),
+        std::invalid_argument, "A native profile selector must preserve locked carried items");
+    edi::unlock_instrument_file(experiment);
+    experiment.instrument.setup_wavelength->value = 1.42;
+    const auto values = edi::essential_values(experiment);
+    REQUIRE_MESSAGE(!values.empty(), "The wavelength must be available to prefill the data form");
+    CHECK_MESSAGE((values.front().source.empty() && values.front().value == 1.42),
+                  "An edited wavelength must remain editable without a foreign source label");
 }

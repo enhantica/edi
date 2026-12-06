@@ -1,0 +1,16 @@
+Instrumental resolution function for PEARL at ISIS  ireso: 5
+! 90 bank: To be used with NPROF=9 in FullProf  (Res=5)
+NPROF  9
+!       Tof-min(us)    step      Tof-max(us)
+TOFRG   1500.2500      2.0000  19380.7813
+!        Dtt1      Dtt2     Zero
+D2TOF  4678.414   1.491     3.033
+!     TOF-TWOTH of the bank
+TWOTH      90.000
+!       Sig-2     Sig-1     Sig-0
+SIGMA    0.000   92.069     0.0
+!       Gam-2     Gam-1     Gam-0
+GAMMA   0.000     4.937     0.000
+!          alph0       beta0       alph1       beta1
+ALFBE    0.000000    0.025080    0.248176    0.030461
+END

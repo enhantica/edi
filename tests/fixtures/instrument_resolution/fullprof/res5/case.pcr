@@ -1,0 +1,62 @@
+COMM  Measurement of instrumental parameters of PEARL (NPROF=9)
+! Current global Chi2 (Bragg contrib.) =     0.5241E-03
+! Files => DAT-file: case.dat, PCR-file: case
+!Job Npr Nph Nba Nex Nsc Nor Dum Iwg Ilo Ias Res Ste Nre Cry Uni Cor Opt Aut
+-1 9 1 0 0 0 0 1 0 0 1 5 0 0 0 1 0 0 0
+!
+! Resolution file for Pattern# 1
+PEARL_ISIS.irf
+!Ipr Ppl Ioc Mat Pcr Ls1 Ls2 Ls3 NLI Prf Ins Rpa Sym Hkl Fou Sho Ana
+0 0 1 0 1 0 4 0 0 2 10 1 1 0 0 0 0
+!
+!  Bkpos        Wdt    Iabscor for Pattern#  1
+    7000.000    8.00     2
+!
+!NCY  Eps  R_at  R_an  R_pr  R_gl    TOF-min      <Step>       TOF-max
+1 0.05 1.00 1.00 1.00 1.00 2500 5 17600
+!
+!
+!
+ 0    !Number of refined parameters
+!
+!    Zero       Code      Dtt1      Code       Dtt2     Code  Dtt_1overd    Code  2ThetaBank  -> Patt#  1
+3.05169 0 4677.88477 0 1.75900 0 0.00000 0 90.000
+!
+!   Background coefficients/codes  for Pattern#  1  (Chebychev polynomials, up to 24 coefficients)
+  0 0 0 0 0 0
+  0 0 0 0 0 0
+!-------------------------------------------------------------------------------
+!  Data for PHASE number:   1  ==> Current R_Bragg for Pattern#  1:   1.8263
+!-------------------------------------------------------------------------------
+LaMnO3
+!
+!Nat Dis Ang Pr1 Pr2 Pr3 Jbt Irf Isy Str Furth       ATZ    Nvk Npr More
+   2   0   0 0.0 0.0 1.0   0   0   0   0   0     396561.688   0   9   0
+!
+!
+F m 3 m                  <--Space group symbol
+!Atom   Typ       X        Y        Z     Biso       Occ     In Fin N_t Spc /Codes
+Ce     CE      0.00000  0.00000  0.00000  0.30405   0.50000   0   0   0    0
+0 0 0 0 0
+O      O       0.25000  0.25000  0.25000  0.49749   1.00000   0   0   0    0
+0 0 0 0 0
+!-------> Profile Parameters for Pattern #   1  ----> Phase #   1
+!  Scale          Extinc       Bov      Str1      Str2      Str3    Strain-Mode
+  3.683427        0.0000    0.0000    0.0000    0.0000    0.0000         0
+0 0 0 0 0 0
+!      Sigma-2       Sigma-1       Sigma-0       Sigma-Q   Iso-GStrain     Iso-GSize     Ani-LSize   Size-Model
+        3.5236       83.9669        0.0000        0.0000        0.0000        0.0000        0.0000       0
+         21.00        101.00          0.00          0.00          0.00          0.00          0.00
+!      Gamma-2       Gamma-1       Gamma-0   Iso-LorStrain   Iso-LorSize
+        0.0000        4.9022        0.0000        0.0000        0.0000
+          0.00        111.00          0.00          0.00          0.00
+!     a          b         c        alpha      beta       gamma      # Cell Info
+   5.410495   5.410495   5.410495  90.000000  90.000000  90.000000
+0 0 0 0 0 0
+!      Pref1      Pref2        alph0       beta0       alph1       beta1       alphQ       betaQ
+    0.000000    0.000000    0.000000    0.025473    0.255543    0.029052    0.000000    0.000000
+0 0 0 0 0 0 0 0
+!Absorption correction parameters
+   0.00084   71.00   0.00000    0.00            ABS: ABSCOR1  ABSCOR2
+!  2Th1/TOF1    2Th2/TOF2  Pattern to plot
+    2000.000   18700.000       1

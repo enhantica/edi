@@ -71,6 +71,9 @@ def test_instprm_export_preserves_gsas_instrument_values(tmp_path, oracle):
     experiment.save_instrument_file(str(exported))
     reopened = _experiment('reopened', tof=tof)
     reopened.load_instrument_file(str(exported))
+    assert reopened.peak.type == experiment.peak.type, (
+        'Standalone GSAS-II export must preserve the effective profile family on reread.'
+    )
     reexported = tmp_path / 'reopened.instprm'
     reopened.save_instrument_file(str(reexported))
 
@@ -174,8 +177,12 @@ def test_native_reopen_keeps_the_loaded_instrument_locked_until_unlock(tmp_path)
 def _profile_arrays(oracle):
     filename = oracle['input']
     archive = FIXTURES / f'{Path(filename).stem}-bank{oracle["bank"]}'
-    x_path, y_path = archive / 'x.npy', archive / 'kernel-control.npy'
-    for path, key in [(x_path, 'x_sha256'), (y_path, 'kernel_control_sha256')]:
+    if 'kernel_control_sha256' in oracle:
+        y_path, y_key = archive / 'kernel-control.npy', 'kernel_control_sha256'
+    else:
+        y_path, y_key = archive / 'ycalc.npy', 'ycalc_sha256'
+    x_path = archive / 'x.npy'
+    for path, key in [(x_path, 'x_sha256'), (y_path, y_key)]:
         assert hashlib.sha256(path.read_bytes()).hexdigest() == oracle[key], (
             f'The reference array {path.name} must be the output recorded by the GSAS-II pin.'
         )
@@ -184,7 +191,11 @@ def _profile_arrays(oracle):
     return axis, reference
 
 
-@pytest.mark.parametrize('oracle', REFERENCE['profiles'], ids=['cw', 'tof-bank-1', 'tof-bank-2'])
+@pytest.mark.parametrize(
+    'oracle',
+    REFERENCE['profiles'] + REFERENCE['direct_profiles'],
+    ids=['cw', 'tof-bank-1', 'tof-bank-2', 'direct-cw-instprm', 'direct-tof-prm'],
+)
 def test_instrument_plus_sample_matches_gsas_forward_profile(oracle):
     axis, reference = _profile_arrays(oracle)
     tof = oracle['instrument']['Type'] == 'PNT'
@@ -199,7 +210,8 @@ def test_instrument_plus_sample_matches_gsas_forward_profile(oracle):
     experiment.load_instrument_file(
         str(FIXTURES / oracle['input']), bank=oracle['bank'] if tof else None
     )
-    size, strain = REFERENCE['size_um'], REFERENCE['microstrain_ppm']
+    size = oracle.get('size_um', REFERENCE['size_um'])
+    strain = oracle.get('microstrain_ppm', REFERENCE['microstrain_ppm'])
     if tof:
         difc = oracle['instrument']['difC']
         experiment.peak.broad_lorentz_size.value = 1e-4 * difc / size
@@ -232,7 +244,7 @@ def test_instrument_plus_sample_matches_gsas_forward_profile(oracle):
     scale = np.dot(profile, reference) / np.dot(profile, profile)
     mismatch = np.linalg.norm(scale * profile - reference) / np.linalg.norm(reference)
     assert scale > 0 and mismatch < 0.01, (
-        f'Instrument plus sample must reproduce the GSAS-II kernel control within 1% relative L2 '
+        'Instrument plus sample must reproduce the GSAS-II reference within 1% relative L2 '
         f'after one global scale factor; observed {mismatch:.4%}.'
     )
 

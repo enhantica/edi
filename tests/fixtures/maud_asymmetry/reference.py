@@ -132,3 +132,49 @@ def normalized_shape(profile):
 def relative_l2(actual, expected):
     reference = normalized_shape(expected)
     return np.linalg.norm(normalized_shape(actual) - reference) / np.linalg.norm(reference)
+
+
+def fcj_profile(axis, centre, width, mixing, apertures):
+    """Integrate the Finger-Cox-Jephcoat overlap over the axial divergence."""
+    small, large = sorted(apertures)
+    cosine = np.cos(np.deg2rad(centre))
+    end = min(small + large, abs(np.tan(np.deg2rad(centre))))
+    kink = min(end, large - small)
+    integral, mass = np.zeros_like(axis), 0.0
+    nodes, weights = np.polynomial.legendre.leggauss(48)
+    for left, right in ((0.0, kink), (kink, end)):
+        if left == right:
+            continue
+        divergence = left + (nodes + 1) * (right - left) / 2
+        diffracted_cosine = cosine * np.sqrt(1 + divergence**2)
+        shift = np.rad2deg(np.arccos(diffracted_cosine))
+        overlap = (
+            np.minimum(1, (small + large - divergence) / (2 * small))
+            if small
+            else np.ones_like(divergence)
+        )
+        weight = (
+            (right - left)
+            * weights
+            * overlap
+            / ((1 + divergence**2) * np.sqrt(1 - diffracted_cosine**2))
+        )
+        mass += weight.sum()
+        integral += weight @ pseudo_voigt(axis[None, :] - shift[:, None], width, mixing)
+    return integral / mass if mass else pseudo_voigt(axis - centre, width, mixing)
+
+
+def conversion_note_residual(instrument, apertures):
+    """The note uses ten midpoint peaks on the default 10 to 150 degree scan."""
+    squared_errors = []
+    centres = 10 + (np.arange(10) + 0.5) * 14
+    for centre in centres:
+        width, mixing = width_and_mixing(centre, instrument)
+        reach = abs(instrument.truncation) + 20 * width
+        axis = centre - reach + np.arange(int(2 * reach / 0.02) + 1) * 0.02
+        symmetric = pseudo_voigt(axis - centre, width, mixing)
+        maud = maud_asymmetry(axis, symmetric, instrument)
+        fcj = fcj_profile(axis, centre, width, mixing, apertures)
+        squared_errors.append((np.linalg.norm(fcj - maud) / np.linalg.norm(maud)) ** 2)
+    errors = np.array(squared_errors)
+    return 100 * np.sqrt(np.mean(errors)), 100 * np.sqrt(np.mean(errors[centres > 90]))

@@ -199,3 +199,30 @@ def test_maud_conversion_note_survives_without_reapplying_conversion(tmp_path, e
     assert _save_note(edited) == note, (
         'Native edits must retain the original MAUD conversion note as provenance.'
     )
+
+
+def test_maud_note_reports_residual_of_stored_apertures(tmp_path):
+    source = tmp_path / 'residual.par'
+    text = (FIXTURES / 'shared.par').read_text()
+    # Keep the mixing law within [0,1] and move the truncation off a grid point.
+    source.write_text(
+        text.replace('0.012', '0.0012').replace('truncation 0.4', 'truncation 0.417')
+    )
+    instrument = reference.read_fixture(source)
+    project, _ = _import(source)
+    saved = tmp_path / 'residual'
+    project.save_as(saved)
+    block = gemmi.cif.read_file(str(saved / 'experiments/bank.edi')).sole_block()
+    apertures = tuple(float(block.find_value(f'_peak.asym_fcj_{i}')) for i in (1, 2))
+    match = re.search(
+        r'residual\s+(\d+(?:\.\d+)?)\s*%,\s*(\d+(?:\.\d+)?)\s*%\s+above\s+90',
+        _save_note(saved),
+    )
+    assert match, 'The note must report the complete and above-90-degree discrepancies.'
+
+    expected = reference.conversion_note_residual(instrument, apertures)
+    reported = tuple(map(float, match.groups()))
+    print(f'MAUD stored apertures {apertures}: independent RMS {expected}; note {reported}')
+    assert reported == pytest.approx(expected, abs=0.06), (
+        'The conversion note must agree with the independent MAUD/FCJ RMS for saved apertures.'
+    )

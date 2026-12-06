@@ -57,11 +57,11 @@ def simulate(
     output: Path,
     filename: str,
     bank: int,
-    start: float,
-    stop: float,
+    limits: tuple[float, float],
     points: int,
     *,
     lower_padding: int = 0,
+    specimen: tuple[float, float] = (0.12, 350.0),
 ) -> dict:
     run = output / f'{Path(filename).stem}-bank{bank}'
     run.mkdir(exist_ok=True)
@@ -70,8 +70,7 @@ def simulate(
     histogram = project.add_simulated_powder_histogram(
         'ceria',
         str(FIXTURES / filename),
-        start,
-        stop,
+        *limits,
         Npoints=points,
         phases=[phase],
         ibank=bank,
@@ -81,10 +80,11 @@ def simulate(
     if filename == 'isishrpd.prm':
         restore_hrpd_profile(FIXTURES / filename, bank, instrument)
     hap = phase.data['Histograms'][histogram.name]
+    size_um, microstrain_ppm = specimen
     hap['Size'][0] = 'isotropic'
-    hap['Size'][1] = [0.12, 0.12, 1.0]
+    hap['Size'][1] = [size_um, size_um, 1.0]
     hap['Mustrain'][0] = 'isotropic'
-    hap['Mustrain'][1] = [350.0, 350.0, 1.0]
+    hap['Mustrain'][1] = [microstrain_ppm, microstrain_ppm, 1.0]
     histogram.data['Background'][0][1] = False
     histogram.data['Background'][0][3:] = [0.0, 0.0, 0.0]
     histogram.data['Sample Parameters']['Scale'][1] = False
@@ -125,9 +125,9 @@ def main() -> None:
         'size_um': 0.12,
         'microstrain_ppm': 350,
         'profiles': [
-            simulate(output, 'gsas2_hb2a.instprm', 1, 25.0, 115.0, 4501),
-            simulate(output, 'isishrpd.prm', 1, 25.0, 110.0, 5000),
-            simulate(output, 'isishrpd.prm', 2, 20.0, 80.0, 4500),
+            simulate(output, 'gsas2_hb2a.instprm', 1, (25.0, 115.0), 4501),
+            simulate(output, 'isishrpd.prm', 1, (25.0, 110.0), 5000),
+            simulate(output, 'isishrpd.prm', 2, (20.0, 80.0), 4500),
         ],
     }
     (output / 'gsas-reference.json').write_text(json.dumps(manifest, indent=2) + '\n')

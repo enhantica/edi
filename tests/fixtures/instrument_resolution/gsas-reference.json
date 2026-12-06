@@ -92,5 +92,62 @@
       "kernel_control_sha256": "8e0e30bbcee7dbd564f366a3e358cc419a997033d7062af92499941b7c13f9ce",
       "kernel_control_lower_padding_points": 25
     }
+  ],
+  "direct_profiles": [
+    {
+      "input": "hb2a-low-axial.instprm",
+      "input_sha256": "cad2f304b17d44b9cde8359c4abb5c57dd176e2be9e09f180efe26815bfb42e4",
+      "bank": 1,
+      "x_sha256": "af002a505fd63d1734643070962707c079404a41079949c5e286c87441c02de2",
+      "ycalc_sha256": "9e40577cb78e0db0875a7408a36d701e7eeff6215fe41f72331fd944855453ec",
+      "points": 4501,
+      "instrument": {
+        "Type": "PNC",
+        "Bank": 1.0,
+        "Lam": 2.4062686168735197,
+        "Zero": -0.009602591470493875,
+        "Polariz.": 0.0,
+        "Azimuth": 0.0,
+        "U": 798.889,
+        "V": -444.367,
+        "W": 242.406,
+        "X": 0.0,
+        "Y": 0.0,
+        "Z": 0.0,
+        "SH/L": 0.002
+      }
+    },
+    {
+      "input": "hrpd-gaussian.prm",
+      "input_sha256": "7c6e50884be7c46425b8fdd8139e0b7a591626edcb07510cd0b462d834ce6d8c",
+      "bank": 1,
+      "x_sha256": "56c6e5b47d53a5a553fa7a9a9dbe8f7c1193ef0aab6ebd7f4033e775613e85d9",
+      "ycalc_sha256": "af6b0b2cd6619b66174772646bad3c32b97e43924bf4e72b0804af3df741cb3f",
+      "points": 4999,
+      "instrument": {
+        "Type": "PNT",
+        "fltPath": 95.8918,
+        "2-theta": 168.33,
+        "difC": 48235.19,
+        "difA": 1.72,
+        "difB": 0.0,
+        "Zero": 8.0,
+        "alpha": 0.1272,
+        "beta-0": 0.025998,
+        "beta-1": 0.007945,
+        "beta-q": 0.0,
+        "sig-0": 0.0,
+        "sig-1": 221.2,
+        "sig-2": 0.0,
+        "sig-q": 0.0,
+        "X": 0.0,
+        "Y": 0.0,
+        "Z": 0.0,
+        "Azimuth": 0.0,
+        "Bank": 1
+      },
+      "size_um": 10.0,
+      "microstrain_ppm": 3.0
+    }
   ]
 }

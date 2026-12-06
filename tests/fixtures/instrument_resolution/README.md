@@ -61,3 +61,36 @@ the calculation. GSAS-II then includes the reflection centred at
 19986.68 µs. The generator removes those points from the result and
 checks the retained axis against the original. This preserves the
 reflection tail on the original bank 2 grid without interpolating.
+
+## Direct profiles from the pinned GSAS-II code
+
+`generate_gsas_direct.py` leaves the installed GSAS-II kernels and legacy
+reader untouched. It reads two authored instruments. The CW case uses the
+HB-2A coefficients with SH/L 0.002 and the original nonzero sample terms.
+The HRPD case uses bank 1 with zero instrument Lorentzian coefficients and
+sample size 10 µm and microstrain 3 ppm. The moderate Lorentzian sample
+contribution and the lower axial divergence stay in regimes where the
+direct GSAS-II predictions can be compared at the same 1% relative L2
+limit. The respective raw GSAS-II `ycalc` arrays are hashed under
+`direct_profiles`. The two grids and the original kernel controls remain
+available under `profiles`.
+
+## Direct FullProf profiles
+
+`fullprof/` contains four CW controls and three TOF controls. CW uses the
+FullProf CeO₂ `ceo2mic.pcr` model with the Res=1–3 polynomial inputs and
+the bundled LaB₆ Res=4 table. TOF uses the PEARL ISIS polynomial IRF and
+a positive, ordered table on the same proton-pulse instrument family.
+Res=6 uses the S21 Si model and its Argonne crossover IRF with an explicit
+zero quadratic term. Every PCR retains nonzero sample profile terms.
+The observation grids have constant counts and uncertainties. They carry
+no measured intensity information and FullProf calculates with zero
+variable parameters. All computed points printed in the pattern block
+are compared, with one global intensity scale and a 1% relative L2 limit.
+
+Run `generate_fullprof_references.py /path/to/fp2k /path/to/run-directory`
+with the FullProf.2k 8.50 executable. The generator records the version,
+binary SHA-256, exact input hashes and raw `.prf` hashes. `profiles.npz`
+stores the printed axis and Icalc columns. The packet names 8.40 as its
+independent reference version. Requalification with that executable uses
+`--version 8.40`.
