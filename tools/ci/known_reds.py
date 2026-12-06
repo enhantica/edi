@@ -69,8 +69,9 @@ def read(path: Path = LIST, *, today: date | None = None) -> dict[str, KnownRed]
 class Reporter:
     """Keep normal failure reports, changing only a known-only pytest exit code."""
 
-    def __init__(self, entries: dict[str, KnownRed]) -> None:
+    def __init__(self, entries: dict[str, KnownRed], *, adjust_exit: bool = True) -> None:
         self.entries = entries
+        self.adjust_exit = adjust_exit
         self.known = {}
         self.new = False
         self.finished = 0
@@ -106,6 +107,10 @@ class Reporter:
         if report.failed:
             self.new = True
 
+    def known_only(self) -> bool:
+        """A session with a recorded failure, a test body, and no unknown failure."""
+        return bool(self.known and self.called and not self.new)
+
     def pytest_sessionfinish(self, session, exitstatus) -> None:
         """Publish the known outcomes before setting the final exit code."""
         if not self.known:
@@ -127,24 +132,25 @@ class Reporter:
                     + '\n'
                 )
         if (
-            exitstatus == 1
-            and not self.new
-            and self.called
+            self.adjust_exit
+            and exitstatus == 1
+            and self.known_only()
             and self.finished == session.testscollected
         ):
             session.exitstatus = 0
 
 
-def for_runner(entries: dict[str, KnownRed]) -> Reporter:
+def for_runner(entries: dict[str, KnownRed], *, adjust_exit: bool = True) -> Reporter:
     """Select the exact registry entries enabled for this runner."""
     platform = (
         'WebAssembly'
         if os.environ.get('GITHUB_JOB') == 'test-webassembly'
         else os.environ.get('RUNNER_OS')
     )
-    return Reporter({
-        nodeid: entry for nodeid, entry in entries.items() if platform in entry.platforms
-    })
+    return Reporter(
+        {nodeid: entry for nodeid, entry in entries.items() if platform in entry.platforms},
+        adjust_exit=adjust_exit,
+    )
 
 
 def pytest_configure(config) -> None:

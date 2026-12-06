@@ -12,7 +12,8 @@ longest tests first, each to the shard with the least time so far, a test the ta
 as its mean, so the shards take about equal time. CRYSTA_PYTEST_RECORD names a
 file that gets one JSON line per test phase: node id, file, line, phase, outcome and seconds. It
 never holds a test's message or traceback, which can quote crysta's source (ADR-0083), only the
-class of a failure's exception.
+class of a failure's exception. A completed registry-only failure appends a session receipt for
+the command wrapper to use after coverage has exited.
 """
 
 from __future__ import annotations
@@ -31,6 +32,7 @@ import pytest
 PART = re.compile(r'^([1-9][0-9]*)/([1-9][0-9]*)$')
 HERE = pathlib.Path(__file__).resolve().parent
 KNOWN_REDS = HERE / 'crysta-known-reds.toml'
+COMPLETED = pytest.StashKey[bool]()
 
 
 def _elsewhere(entry: str) -> bool:
@@ -65,7 +67,7 @@ def pytest_configure(config) -> None:
     ) != ('nightly', 'Linux', 'Tests'):
         return
     try:
-        reporter = known_reds.for_runner(known_reds.read(KNOWN_REDS))
+        reporter = known_reds.for_runner(known_reds.read(KNOWN_REDS), adjust_exit=False)
     except (ValueError, OSError) as exc:
         raise pytest.UsageError(f'Crysta known reds: {exc}') from exc
     config.pluginmanager.register(reporter, 'crysta-known-reds')
@@ -153,6 +155,39 @@ def pytest_collection_modifyitems(config, items) -> None:
     items[:] = kept
 
 
+@pytest.hookimpl(hookwrapper=True, tryfirst=True)
+def pytest_runtestloop(session) -> Generator[None, Any, None]:
+    """Remember whether the selected tests completed without an early stop."""
+    selected = len(session.items)
+    outcome = yield
+    reporter = session.config.pluginmanager.get_plugin('crysta-known-reds')
+    if reporter is not None:
+        session.config.stash[COMPLETED] = (
+            outcome.excinfo is None and selected > 0 and reporter.finished == selected
+        )
+
+
+@pytest.hookimpl(hookwrapper=True, tryfirst=True)
+def pytest_sessionfinish(session, exitstatus) -> Generator[None, Any, None]:
+    """Certify a normal, fully executed run whose failures match the active registry."""
+    outcome = yield
+    reporter = session.config.pluginmanager.get_plugin('crysta-known-reds')
+    if (
+        outcome.excinfo is None
+        and exitstatus == session.exitstatus == pytest.ExitCode.TESTS_FAILED
+        and session.config.stash.get(COMPLETED, False)
+        and reporter is not None
+        and reporter.known_only()
+    ):
+        append_record({'session': 'complete-known-reds'})
+
+
+def append_record(row: dict) -> None:
+    if path := ASKED['CRYSTA_PYTEST_RECORD']:
+        with pathlib.Path(path).open('a', encoding='utf-8') as sink:
+            sink.write(json.dumps(row) + '\n')
+
+
 @pytest.hookimpl(hookwrapper=True)
 def pytest_runtest_makereport(item, call) -> Generator[None, Any, None]:
     """Keep the class of a failure's exception; its message can quote crysta's source.
@@ -170,8 +205,7 @@ def pytest_runtest_makereport(item, call) -> Generator[None, Any, None]:
 
 def pytest_runtest_logreport(report) -> None:
     """One line per phase; a passed setup or teardown is left out."""
-    path = ASKED['CRYSTA_PYTEST_RECORD']
-    if not path or (report.when != 'call' and report.passed):
+    if not ASKED['CRYSTA_PYTEST_RECORD'] or (report.when != 'call' and report.passed):
         return
     file, line, _ = report.location
     row = {
@@ -184,5 +218,4 @@ def pytest_runtest_logreport(report) -> None:
         'error': getattr(report, 'crysta_error', None) if report.failed else None,
         'missing': getattr(report, 'crysta_missing', None) if report.failed else None,
     }
-    with pathlib.Path(path).open('a', encoding='utf-8') as sink:
-        sink.write(json.dumps(row) + '\n')
+    append_record(row)

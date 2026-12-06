@@ -21,7 +21,8 @@ KIND is
     quiet       nothing but the exit code
 
 --root makes the paths printed relative to DIR. `run` prints the findings and exits with the
-command's own code; doctest reports older than the command are left out. A command that failed
+command's own code, except for a completed pytest run with only registered failures. Doctest
+reports older than the command are left out. A command that failed
 shows the end of its output, which the step's filter still checks line by line.
 """
 
@@ -187,6 +188,8 @@ def pytest(report: Path) -> tuple[list[str], Counter]:
     found, counts = [], Counter()
     for row in records(report):
         when, outcome = row.get('when'), row.get('outcome')
+        if when is None:
+            continue
         if outcome == 'known-red' and when == 'setup':
             counts['known-red in setup'] += 1
         elif outcome == 'skipped' or when == 'call':
@@ -290,12 +293,24 @@ def run(kind: str, report: Path, command: list[str], root: Path | None) -> int:
     kept = Path(os.environ.get('RUNNER_TEMP', report.parent)) / 'findings'
     log = report if kind in OUTPUT_KINDS else kept / f'{kind}.log'
     log.parent.mkdir(parents=True, exist_ok=True)
+    if kind == 'pytest':
+        report.unlink(missing_ok=True)
     started = time.time() - 1
     with log.open('wb') as sink:
         status = subprocess.run(
             command, stdout=sink, stderr=subprocess.STDOUT, check=False
         ).returncode
-    show(kind, report, root, started, named(command), console_log=log if status else None)
+    findings = show(
+        kind, report, root, started, named(command), console_log=log if status else None
+    )
+    if kind == 'pytest':
+        if findings:
+            status = status or 1
+        elif status == 1:
+            rows = records(report)
+            if rows and rows[-1] == {'session': 'complete-known-reds'}:
+                print('pytest: completed with only registered failures (command exit 1)')
+                status = 0
     if status:
         print(f'{kind}: the command ended with exit {status}; the end of its output:')
         lines = log.read_text(encoding='utf-8', errors='replace').splitlines()

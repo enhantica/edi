@@ -16,8 +16,15 @@ NEW = 'tests/test_sample.py::test_new'
 
 
 def run_checks(
-    tmp_path, source, target, *, platform='Linux', workflow='Tests', setup_error=None, node=KNOWN
+    tmp_path,
+    source,
+    *pytest_args,
+    runner=('Linux', 'Tests'),
+    setup_error=None,
+    node=KNOWN,
+    expires='2099-12-13',
 ):
+    platform, workflow = runner
     tests = tmp_path / 'tests'
     tests.mkdir()
     (tests / 'test_sample.py').write_text(source, encoding='utf-8')
@@ -30,7 +37,7 @@ def run_checks(
         shutil.copyfile(CI / name, plugins / name)
     (plugins / 'crysta-known-reds.toml').write_text(
         f'[[test]]\nnodeid="{node}"\nowner="slot B"\nreason="Earlier failure"\n'
-        'expires=2099-12-13\nplatforms=["Linux"]\n'
+        f'expires={expires}\nplatforms=["Linux"]\n'
         + (f'setup_error="{setup_error}"\n' if setup_error else ''),
         encoding='utf-8',
     )
@@ -56,7 +63,7 @@ def run_checks(
         str(tmp_path),
         '-p',
         'crysta_pytest',
-        target,
+        *pytest_args,
     ]
     completed = subprocess.run(
         command,
@@ -79,11 +86,17 @@ def run_checks(
         capture_output=True,
         timeout=15,
     )
-    assert (tmp_path / 'coverage.data').is_file()
+    lines = record.read_text().splitlines() if record.exists() else []
     rows = {
         (row['nodeid'], row['when']): row['outcome']
-        for row in map(json.loads, record.read_text().splitlines())
+        for row in map(json.loads, lines)
+        if 'when' in row
     }
+    if completed.returncode == 0:
+        assert (tmp_path / 'coverage.data').is_file()
+        assert (
+            'pytest: completed with only registered failures (command exit 1)' in completed.stdout
+        )
     return completed, rows
 
 
@@ -104,8 +117,7 @@ def test_crysta_records_known_calls_without_hiding_new_reds(
         tmp_path,
         'def test_known():\n    assert False\n\ndef test_new():\n    assert False\n',
         target,
-        platform=platform,
-        workflow=workflow,
+        runner=(platform, workflow),
     )
     assert completed.returncode == status, completed.stdout + completed.stderr
     assert rows[KNOWN, 'call'] == ('known-red' if known else 'failed')
@@ -179,3 +191,46 @@ def test_crysta_setup_registry_keeps_unlisted_parameters_red(tmp_path):
     assert rows[registered, 'setup'] == 'known-red'
     assert rows[new, 'setup'] == 'failed'
     assert f'pytest: FAILED {new}' in completed.stdout
+
+
+def test_crysta_known_only_partial_run_keeps_exit_one(tmp_path):
+    completed, rows = run_checks(
+        tmp_path,
+        'def test_known():\n    assert False\n\ndef test_new():\n    pass\n',
+        '-x',
+        'tests/test_sample.py',
+    )
+    assert completed.returncode == 1, completed.stdout + completed.stderr
+    assert rows == {(KNOWN, 'call'): 'known-red'}
+    assert 'pytest: 0 finding(s)' in completed.stdout
+    assert 'pytest: exit 1' in completed.stdout
+
+
+def test_crysta_expired_entry_fails_before_running(tmp_path):
+    completed, rows = run_checks(
+        tmp_path,
+        'def test_known():\n    assert False\n',
+        'tests/test_sample.py',
+        expires='2000-01-01',
+    )
+    assert completed.returncode == 4, completed.stdout + completed.stderr
+    assert not rows
+    assert 'expiry' in completed.stdout
+    assert 'pytest: exit 4' in completed.stdout
+
+
+@pytest.mark.skipif(sys.platform != 'linux', reason='CI coverage process uses POSIX signal exits')
+def test_crysta_known_red_does_not_hide_signal(tmp_path):
+    completed, rows = run_checks(
+        tmp_path,
+        'import os, resource, signal\n'
+        'def test_known():\n    assert False\n'
+        'def test_new():\n'
+        '    resource.setrlimit(resource.RLIMIT_CORE, (0, 0))\n'
+        '    os.kill(os.getpid(), signal.SIGSEGV)\n',
+        'tests/test_sample.py',
+    )
+    assert completed.returncode != 0, completed.stdout + completed.stderr
+    assert rows == {(KNOWN, 'call'): 'known-red'}
+    assert 'pytest: 0 finding(s)' in completed.stdout
+    assert 'pytest: exit -11' in completed.stdout
