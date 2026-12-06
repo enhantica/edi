@@ -246,11 +246,13 @@ Bank tof_bank(const Source& file, std::size_t from, std::size_t to, int res) {
             if (listed) file.fail("a second look-up table", i);
             listing = listed = true;
             list_line = i;
+            if (fields.size() > 2) file.fail("LIST_SIG_GAM_ALF_BET_SHIFT takes only its count", i);
             if (fields.size() > 1) count(fields[1], i, "the look-up count");
             continue;
         }
         // FullProf's generated look-up file states its count on a line of its own, after the rows.
-        if (label == "npoints" && fields.size() > 1) {
+        if (label == "npoints") {
+            if (fields.size() != 2) file.fail("NPOINTS is the look-up table's count alone", i);
             count(fields[1], i, "NPOINTS");
             continue;
         }

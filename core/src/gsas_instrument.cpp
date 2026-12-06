@@ -236,7 +236,9 @@ std::pair<int, Row> profile(const Source& file, const Records& records, int bank
     if (header == nullptr) file.fail("bank " + std::to_string(bank) + " has no PRCF profile", at);
     const auto head = words(header->first);
     if (head.size() < 2) file.fail("a PRCF record is the profile type, its number of terms and the cut-off", header->second);
-    const Row numbers = file.numbers({head.begin(), head.begin() + 2}, 0, header->second);
+    // Type, count and cut-off, each a number; nothing else on the record.
+    if (head.size() > 3) file.fail("a PRCF record is the profile type, its number of terms and the cut-off", header->second);
+    const Row numbers = file.numbers(head, 0, header->second);
     // Whole numbers in range before either is converted.
     if (!(numbers[0] >= 1. && numbers[0] <= 99. && numbers[0] == std::floor(numbers[0])) ||
         !(numbers[1] >= 1. && numbers[1] <= 99. && numbers[1] == std::floor(numbers[1]))) {
@@ -259,7 +261,9 @@ std::pair<int, Row> profile(const Source& file, const Records& records, int bank
         std::vector<std::string> fields;
         for (std::size_t w = 0; w < line_words.size(); ++w) {
             if (labelled && w % 2 == 0) {
-                if (parse_number(line_words[w])) file.fail("a labelled PRCF value '" + line_words[w] + "' has no label", line->second);
+                if (!std::isalpha(static_cast<unsigned char>(line_words[w].front()))) {
+                    file.fail("'" + line_words[w] + "' stands where a PRCF label is", line->second);
+                }
                 continue;
             }
             fields.push_back(line_words[w]);
@@ -534,7 +538,8 @@ InstrumentFile read_gsas_prm(const std::string& path) {
     std::vector<Bank> banks;
     for (int k = 1; k <= count; ++k) {
         Bank bank = compose_bank(count, [&] { return prm_bank(file, records, type, k); });
-        bank.name = count > 1 ? std::to_string(k) : std::string();
+        // A bank is named by its record number (`INS  1`), a lone one included.
+        bank.name = std::to_string(k);
         banks.push_back(std::move(bank));
     }
     return instrument_file(path, "gsas-prm", banks);
