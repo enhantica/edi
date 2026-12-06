@@ -341,7 +341,7 @@ inline const ParameterSpec extinction_coefficient_23{"extinction", "coefficient_
 // and the setters refuse 0, which a closed range cannot say.
 inline const ParameterSpec preferred_orientation_march_r{"preferred_orientation", "march_r", "dimensionless", {0.0, detail::kInf}, detail::kMarchR, detail::kMarchRCif};
 inline const ParameterSpec preferred_orientation_march_random_fract{"preferred_orientation", "march_random_fract", "dimensionless", {0.0, 1.0}, detail::kMarchRandomFract, detail::kMarchRandomFractCif};
-// ADR-0128: a structure's crystallite lengths (nm) and orientation angles (degrees), the
+// ADR-0129: a structure's crystallite lengths (nm) and orientation angles (degrees), the
 // size-distribution parameter tau (its upper bound depends on the shape, which crysta checks) and
 // the size and strain Lorentzian fractions; and the value of a size or strain coefficient.
 inline const ParameterSpec sample_broadening_length_1{"microstructure_shape", "length_1", "nanometres", {0.0, detail::kInf}, detail::kSampleBroadeningLength1, {}};

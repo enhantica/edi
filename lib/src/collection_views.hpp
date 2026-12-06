@@ -136,7 +136,7 @@ inline void validate_insert(const PrefOrientsView& view, const PrefOrient& row) 
 }
 
 // A size and strain row, or a coefficient, is admitted only when its structure is one the experiment links (the
-// loader's rule, ADR-0128).
+// loader's rule, ADR-0129).
 inline void require_broadening_link(const ExperimentBase& experiment, const std::string& id, const char* tag) {
     const bool named = std::any_of(experiment.linked_structures.begin(), experiment.linked_structures.end(),
                                    [&](const auto& link) {

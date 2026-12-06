@@ -25,7 +25,7 @@ std::string inferred_wyckoff_letter(const Structure& structure,const AtomSite& s
 // File import dialects may use a known alternate spelling of one exact setting.
 std::optional<SpaceGroupSettingName> unambiguous_space_group_alias(const std::string& name);
 std::optional<double> import_atomic_mass(const std::string& type_symbol);
-// An engine's broadening form in the structure's native basis, and back (ADR-0128).
+// An engine's broadening form in the structure's native basis, and back (ADR-0129).
 crysta::NativeForm native_broadening_form(const Structure& structure, int degree,
                                           const std::vector<crysta::HklTerm>& form);
 crysta::NativeForm native_broadening_tensor(const Structure& structure, const std::array<double, 6>& tensor);

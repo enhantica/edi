@@ -10482,15 +10482,15 @@
   },
   "BraggPdExperiment.sample_broadening": {
    "reason": "renamed under the 2026-12-06 owner decision: the microstructure loops (_microstructure, _microstructure_shape, _microstructure_size_coefficient, _microstructure_strain_coefficient) and their Python names",
-   "removed_in": "per-phase size and strain (ADR-0128)"
+   "removed_in": "per-phase size and strain (ADR-0129)"
   },
   "BraggPdExperiment.size_coefficients": {
    "reason": "renamed under the 2026-12-06 owner decision: the microstructure loops (_microstructure, _microstructure_shape, _microstructure_size_coefficient, _microstructure_strain_coefficient) and their Python names",
-   "removed_in": "per-phase size and strain (ADR-0128)"
+   "removed_in": "per-phase size and strain (ADR-0129)"
   },
   "BraggPdExperiment.strain_coefficients": {
    "reason": "renamed under the 2026-12-06 owner decision: the microstructure loops (_microstructure, _microstructure_shape, _microstructure_size_coefficient, _microstructure_strain_coefficient) and their Python names",
-   "removed_in": "per-phase size and strain (ADR-0128)"
+   "removed_in": "per-phase size and strain (ADR-0129)"
   },
   "CachedModel": {
    "reason": "removed under the 2026-08-30 owner ruling (keep only on a strong justification): no consumer among edi's CLI, notebooks, verification pages, tools and the substitution scripts, and no diffraction-lib counterpart",
@@ -10830,11 +10830,11 @@
   },
   "SampleBroadening": {
    "reason": "renamed under the 2026-12-06 owner decision: the microstructure loops (_microstructure, _microstructure_shape, _microstructure_size_coefficient, _microstructure_strain_coefficient) and their Python names",
-   "removed_in": "per-phase size and strain (ADR-0128)"
+   "removed_in": "per-phase size and strain (ADR-0129)"
   },
   "SampleBroadeningCollection": {
    "reason": "renamed under the 2026-12-06 owner decision: the microstructure loops (_microstructure, _microstructure_shape, _microstructure_size_coefficient, _microstructure_strain_coefficient) and their Python names",
-   "removed_in": "per-phase size and strain (ADR-0128)"
+   "removed_in": "per-phase size and strain (ADR-0129)"
   },
   "SampleForm": {
    "reason": "renamed `SampleFormEnum` under the 2026-08-31 owner verbatim-name ruling (verbatim-names: our name IS diffraction-lib's name, Base/Enum and all); same concept, the upstream spelling",
@@ -10853,44 +10853,44 @@
    "removed_in": "necessity review (ADR-0011)"
   },
   "TofJorgensen.broad_gauss_size": {
-   "reason": "moved to each linked structure's `SampleBroadening` row (ADR-0128): the size and strain terms are a phase's",
-   "removed_in": "per-phase size and strain (ADR-0128)"
+   "reason": "moved to each linked structure's `SampleBroadening` row (ADR-0129): the size and strain terms are a phase's",
+   "removed_in": "per-phase size and strain (ADR-0129)"
   },
   "TofJorgensen.broad_gauss_strain": {
-   "reason": "moved to each linked structure's `SampleBroadening` row (ADR-0128): the size and strain terms are a phase's",
-   "removed_in": "per-phase size and strain (ADR-0128)"
+   "reason": "moved to each linked structure's `SampleBroadening` row (ADR-0129): the size and strain terms are a phase's",
+   "removed_in": "per-phase size and strain (ADR-0129)"
   },
   "TofJorgensenVonDreele.broad_gauss_size": {
-   "reason": "moved to each linked structure's `SampleBroadening` row (ADR-0128): the size and strain terms are a phase's",
-   "removed_in": "per-phase size and strain (ADR-0128)"
+   "reason": "moved to each linked structure's `SampleBroadening` row (ADR-0129): the size and strain terms are a phase's",
+   "removed_in": "per-phase size and strain (ADR-0129)"
   },
   "TofJorgensenVonDreele.broad_gauss_strain": {
-   "reason": "moved to each linked structure's `SampleBroadening` row (ADR-0128): the size and strain terms are a phase's",
-   "removed_in": "per-phase size and strain (ADR-0128)"
+   "reason": "moved to each linked structure's `SampleBroadening` row (ADR-0129): the size and strain terms are a phase's",
+   "removed_in": "per-phase size and strain (ADR-0129)"
   },
   "TofJorgensenVonDreele.broad_lorentz_size": {
-   "reason": "moved to each linked structure's `SampleBroadening` row (ADR-0128): the size and strain terms are a phase's",
-   "removed_in": "per-phase size and strain (ADR-0128)"
+   "reason": "moved to each linked structure's `SampleBroadening` row (ADR-0129): the size and strain terms are a phase's",
+   "removed_in": "per-phase size and strain (ADR-0129)"
   },
   "TofJorgensenVonDreele.broad_lorentz_strain": {
-   "reason": "moved to each linked structure's `SampleBroadening` row (ADR-0128): the size and strain terms are a phase's",
-   "removed_in": "per-phase size and strain (ADR-0128)"
+   "reason": "moved to each linked structure's `SampleBroadening` row (ADR-0129): the size and strain terms are a phase's",
+   "removed_in": "per-phase size and strain (ADR-0129)"
   },
   "TofPseudoVoigt.broad_gauss_size": {
-   "reason": "moved to each linked structure's `SampleBroadening` row (ADR-0128): the size and strain terms are a phase's",
-   "removed_in": "per-phase size and strain (ADR-0128)"
+   "reason": "moved to each linked structure's `SampleBroadening` row (ADR-0129): the size and strain terms are a phase's",
+   "removed_in": "per-phase size and strain (ADR-0129)"
   },
   "TofPseudoVoigt.broad_gauss_strain": {
-   "reason": "moved to each linked structure's `SampleBroadening` row (ADR-0128): the size and strain terms are a phase's",
-   "removed_in": "per-phase size and strain (ADR-0128)"
+   "reason": "moved to each linked structure's `SampleBroadening` row (ADR-0129): the size and strain terms are a phase's",
+   "removed_in": "per-phase size and strain (ADR-0129)"
   },
   "TofPseudoVoigt.broad_lorentz_size": {
-   "reason": "moved to each linked structure's `SampleBroadening` row (ADR-0128): the size and strain terms are a phase's",
-   "removed_in": "per-phase size and strain (ADR-0128)"
+   "reason": "moved to each linked structure's `SampleBroadening` row (ADR-0129): the size and strain terms are a phase's",
+   "removed_in": "per-phase size and strain (ADR-0129)"
   },
   "TofPseudoVoigt.broad_lorentz_strain": {
-   "reason": "moved to each linked structure's `SampleBroadening` row (ADR-0128): the size and strain terms are a phase's",
-   "removed_in": "per-phase size and strain (ADR-0128)"
+   "reason": "moved to each linked structure's `SampleBroadening` row (ADR-0129): the size and strain terms are a phase's",
+   "removed_in": "per-phase size and strain (ADR-0129)"
   },
   "Verbosity": {
    "reason": "renamed `VerbosityEnum` under the 2026-08-31 owner verbatim-name ruling (verbatim-names: our name IS diffraction-lib's name, Base/Enum and all); same concept, the upstream spelling",

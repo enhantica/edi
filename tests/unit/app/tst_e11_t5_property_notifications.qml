@@ -4,6 +4,7 @@ import edi.app
 import EdiAcceptance 1.0
 import ReportAcceptance 1.0
 import PropertyNotificationAcceptance 1.0
+import "MeasuredLoad.js" as MeasuredLoad
 
 Item {
     id: surface
@@ -59,8 +60,9 @@ Item {
             verify(SettingsProof.write(directory, "observed.xye",
                     "10 100 2\n20 110 2\n30 120 2\n40 130 2\n50 140 2\n60 150 2\n70 160 2\n80 170 2\n90 180 2\n"));
             verify(Session.openProject(directory), Session.lastError);
-            verify(Session.project.loadDataInto(Session.project.currentExperiment,
-                    Qt.resolvedUrl(directory + "/observed.xye")), Session.project.lastError);
+            MeasuredLoad.run(this, null, Session.project, () =>
+                verify(Session.project.loadDataInto(Session.project.currentExperiment,
+                    Qt.resolvedUrl(directory + "/observed.xye")), Session.project.lastError));
             const owner = Session.project.currentExperiment;
             verify(owner.descriptionEditable, "The normal plain-data source makes description selectors editable");
             result(proof.experiment(owner, Session, data.boundary));

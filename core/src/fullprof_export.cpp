@@ -493,7 +493,7 @@ struct SizeModelLines {
     std::string lines;  // LINE 36
 };
 
-// A phase's size and strain models in FullProf's terms (ADR-0128): the harmonics as
+// A phase's size and strain models in FullProf's terms (ADR-0129): the harmonics as
 // Size-Model 15-22 with their coefficients as read, the axial model as Size-Model 1 or -1 with
 // LorSiz its width. Every other model is refused, naming it.
 SizeModelLines size_model_lines(const Bank& bank, const Structure& structure, const SampleBroadening* broadening,
@@ -702,7 +702,7 @@ void write_profile(std::ostream& out, Structure& structure, const Bank& bank, st
     const auto& peak = bank.model->peak;
     const auto* texture = texture_for(bank, structure);
     const auto field = [&codes](const auto& parameter) { return codes.field(parameter); };
-    // The phase's own size and strain terms (ADR-0128); a phase without a broadening row has none.
+    // The phase's own size and strain terms (ADR-0129); a phase without a broadening row has none.
     const SampleBroadening* broadening = broadening_of(bank, structure);
     out << "!-------> Profile Parameters for Pattern # " << index << " ----> Phase # " << phase << '\n';
     const StrainLines strain = strain_lines(bank, structure, broadening, codes);
@@ -714,7 +714,7 @@ void write_profile(std::ostream& out, Structure& structure, const Bank& bank, st
     const auto term = [&](Parameter SampleBroadening::*member) {
         return broadening != nullptr ? field(broadening->*member) : Field{0.};
     };
-    // The phase's anisotropic size model as FullProf's Size-Model and LINE 36 (ADR-0128).
+    // The phase's anisotropic size model as FullProf's Size-Model and LINE 36 (ADR-0129).
     const SizeModelLines size = size_model_lines(bank, structure, broadening, codes);
     if (bank.tof()) {
         // FullProf's base rows include the separately declared size and strain contributions.

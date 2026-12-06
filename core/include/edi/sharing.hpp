@@ -81,7 +81,7 @@ void write_values(Project& project, const std::vector<std::pair<Parameter*, doub
 /// without the datablock and the leader's place in `project.experiments`.
 std::vector<std::pair<std::string, std::size_t>> experiment_shared_paths(const Project& project);
 
-/// ADR-0128: each listed group of a time-of-flight experiment's isotropic size or strain term across its
+/// ADR-0129: each listed group of a time-of-flight experiment's isotropic size or strain term across its
 /// phases, as one fit ties it: the unique names of the members whose link takes part, the leader first. Only groups
 /// with more than one such member.
 std::vector<std::vector<std::string>> phase_ties(const Project& project);
@@ -90,7 +90,7 @@ std::vector<std::vector<std::string>> phase_ties(const Project& project);
 /// reading one of them reads the leader instead. Nothing for a group no member of which takes part.
 std::map<std::string, std::string> phase_redirects(const Project& project);
 
-/// ADR-0128: a change of an experiment's links that keeps each phase's size and strain with it.
+/// ADR-0129: a change of an experiment's links that keeps each phase's size and strain with it.
 /// Appending links `link`; a phase of an experiment whose terms are shared starts at the groups' values. Retargeting
 /// moves the phase's row to the new structure, its models back to none (the new class may not allow them). Removing
 /// drops the phase's rows. A listed group named after a copy that goes is renamed after the next phase's copy, and an

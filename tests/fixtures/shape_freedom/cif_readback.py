@@ -7,7 +7,7 @@ import gemmi
 
 from tests.fixtures.shape_freedom.generate import CATEGORIES
 
-# ADR-0128 point 2: these computed readouts are written by Crysta. They are
+# ADR-0129 point 2: these computed readouts are written by Crysta. They are
 # outside the shape inputs consumed when a project reopens.
 SHAPE_READOUTS = {
     'crystallite_volume',

@@ -157,6 +157,25 @@
         }
       },
       {
+        "page": "application/structure/symmetry-modes.md",
+        "title": "Symmetry modes",
+        "tab": "Main",
+        "icon": "wave-square",
+        "category": "iso_magneticmode",
+        "components": [
+          "SymmetryModesGroup"
+        ],
+        "when": "Magnetic structure with symmetry modes",
+        "tags": {
+          "sampleForm": [
+            "powder"
+          ],
+          "probe": [
+            "neutron"
+          ]
+        }
+      },
+      {
         "page": "application/structure/magnetic-moments.md",
         "title": "Magnetic moments",
         "tab": "Main",
@@ -229,6 +248,7 @@
         "tab": "Extra",
         "icon": "ed:bonds",
         "category": "geom",
+        "app_group": "geom_bond",
         "components": [
           "GeomGroup",
           "BondsGroup"

@@ -308,7 +308,7 @@ struct Pattern {
     double step = 0.;
     double scale_factor = 1.;
     std::vector<Row> profile_rows;
-    // The isotropic size and strain terms of the pattern's profile rows, given to each phase (ADR-0128):
+    // The isotropic size and strain terms of the pattern's profile rows, given to each phase (ADR-0129):
     // gauss size, gauss strain, Lorentz size, Lorentz strain.
     std::array<Coded, 4> isotropic_terms{};
     // The phase whose Y and LorSiz beside a quadratic size went into this pattern's TCH Y (quadratic_size).
@@ -1693,7 +1693,7 @@ std::array<Coded, 4> tof_sample_terms(Refinement& refine, const CodedRow& sigma,
             own(gamma.at(1), gamma.at(3))};
 }
 
-// FullProf's TOF base widths include the phase's own size and strain terms (ADR-0128): the phases share only
+// FullProf's TOF base widths include the phase's own size and strain terms (ADR-0129): the phases share only
 // what is left, the instrument's part. A term's code stays in it while its base width is refined, since the
 // instrument's direction is then a combination of the two.
 void tof_instrument_part(CodedRow& sigma, CodedRow& gamma) {
@@ -1711,7 +1711,7 @@ void tof_instrument_part(CodedRow& sigma, CodedRow& gamma) {
     for (std::size_t column = 6; column < sigma.codes.size(); ++column) sigma.codes[column] = 0.;
 }
 
-// The CW width row without GauSiz, LorSiz and Size-Model, which are the phase's own (ADR-0128).
+// The CW width row without GauSiz, LorSiz and Size-Model, which are the phase's own (ADR-0129).
 CodedRow cw_instrument_part(CodedRow width) {
     for (std::size_t column = 5; column < width.values.size(); ++column) width.values[column] = 0.;
     for (std::size_t column = 5; column < width.codes.size(); ++column) width.codes[column] = 0.;
@@ -1731,7 +1731,7 @@ SampleBroadening& broadening_row(Pattern& pattern, const Structure& structure) {
 }
 
 // FullProf's anisotropic size of one phase (Size-Model, LINE 36) as crysta's harmonic or axial
-// model (ADR-0128). `lorentz_size` is CW LorSiz or TOF Ani-LSize, the platelet's SZ.
+// model (ADR-0129). `lorentz_size` is CW LorSiz or TOF Ani-LSize, the platelet's SZ.
 // Returns whether it took `lorentz_size`, which is then not the phase's isotropic term.
 bool anisotropic_size(const PCR& pcr, Pattern& pattern, Refinement& refine, const Structure& structure,
                       std::size_t begin, std::size_t limit, double model, const Coded& lorentz_size) {
@@ -1932,7 +1932,7 @@ void stephens_strain(const PCR& pcr, Pattern& pattern, Refinement& refine, const
 
 // FullProf's quadratic size form (Str=2 or -1; LINE 37 SZ1-SZ6): H_L = ks d² (SZ1 h² + SZ2 k² + SZ3 l² + 2 SZ4 kl +
 // 2 SZ5 hl + 2 SZ6 hk) / cos θ (2θ) or d² times it (TOF), ks = 360/π² λ 10⁻³ or 2/π Dtt1 10⁻³. The manual writes the
-// cross terms without the 2; fp2k applies it. That is crysta's quadratic model, b = (2/π) 10⁻³ d² Σ (ADR-0128),
+// cross terms without the 2; fp2k applies it. That is crysta's quadratic model, b = (2/π) 10⁻³ d² Σ (ADR-0129),
 // read into the phase's native basis as Stephens' terms are. `isotropic`, a Lorentzian size in the pattern's width
 // units (Y + LorSiz), is a width over cos θ that does not depend on the cell. Folded into the quadratic form it would
 // keep the import's metric and wavelength through a later cell or wavelength fit, so it is kept as the pattern's TCH
@@ -1989,7 +1989,7 @@ void quadratic_size(const PCR& pcr, Pattern& pattern, Refinement& refine, const 
     }
     SampleBroadening& row = broadening_row(pattern, structure);
     // FullProf's quadratic form is an Ellipsoid on FullProf's law, linear in the direction's quadratic form, so the
-    // imported pattern is FullProf's (ADR-0128).
+    // imported pattern is FullProf's (ADR-0129).
     row.size_model = "ellipsoid";
     row.ellipsoid_basis = "quadratic";
     row.size_mixing.value = 1.;  // FullProf's quadratic size is Lorentzian

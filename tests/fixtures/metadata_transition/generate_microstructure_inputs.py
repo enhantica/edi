@@ -1,4 +1,4 @@
-"""Record complete source identities across the ADR-0128 example migration."""
+"""Record complete source identities across the ADR-0129 example migration."""
 
 import difflib
 import hashlib

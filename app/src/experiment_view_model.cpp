@@ -137,7 +137,7 @@ void set_description_options(OptionListModel* options, std::vector<std::string> 
     }
     options->setOptions(tokens, "", labels);
 }
-// A kind's isotropic terms set beside the model none read as its Isotropic model (ADR-0128).
+// A kind's isotropic terms set beside the model none read as its Isotropic model (ADR-0129).
 QString shown_model(const std::string& model, const edi::Parameter& gauss, const edi::Parameter& lorentz) {
     const auto set = [](const edi::Parameter& term) { return term.value.get() != 0. || term.free.get(); };
     return QString::fromStdString(model == "none" && (set(gauss) || set(lorentz)) ? "isotropic" : model);
@@ -321,7 +321,7 @@ ExperimentViewModel::ExperimentViewModel(const SavedFile& saved, edi::Project& p
     shape_axis_options_->setItemOptions(names::label("shape_axis"), option_tokens(names::label("shape_axis")), "c");
     axial_form_options_->setItemOptions(names::label("axial_form"), option_tokens(names::label("axial_form")),
                                         "platelet");
-    // The shown phase's fields as the categories list them (ADR-0128: those its models read), a shape's lengths
+    // The shown phase's fields as the categories list them (ADR-0129: those its models read), a shape's lengths
     // and angles only those its Laue class has, and its size and strain coefficients each named by its basis label.
     const auto row_fields = [this](const std::string& id, const void* row, std::size_t size, const auto& kept) {
         std::vector<edi::CategoryField> fields;

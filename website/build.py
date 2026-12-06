@@ -1129,12 +1129,13 @@ def _feedback_dialog_texts(qml: str) -> dict:
         'close': close,
         'files': files,
         'contact': contact,
-        'message': one(
-            r'areaObjectName: "feedback\.text"[^}]*?placeholderText: qsTr\("([^"]+)"\)',
-            'the message prompt',
-        )
-        .group(1)
-        .replace(r'\n', ' '),  # the app's line break; the site's field wraps by itself
+        'message': json.loads(
+            one(
+                r'areaObjectName: "feedback\.text"[^}]*?'
+                r'placeholderText: qsTr\(("(?:[^"\\]|\\.)+")\)',
+                'the message prompt',
+            ).group(1)
+        ),
         'privacy': f'{privacy.group(1)} {privacy.group(2)}',
     }
 

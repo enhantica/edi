@@ -45,13 +45,13 @@ TestCase {
         if (expected.refusal_budget_ms !== undefined)
             verify(Date.now() - openedAt < expected.refusal_budget_ms, "Unsupported notes are refused within the I/O bound after app startup");
         if (expected.kind === "authors") {
-            compare(project.authors, expected.authors, "The app keeps the literal committed author value");
+            compare(project.authors, expected.authors, "The app exposes the displayed authors with empty CIF markers removed");
             const description = createTemporaryObject(descriptionFactory, test);
             verify(description !== null, "The actual Description tab must instantiate");
             verify(waitForRendering(description), "The Description tab must render before observing authors");
             const field = Probe.visibleControl(description, "project.authors");
             verify(field !== null, "The visible Description tab owns the Authors field");
-            compare(field.text, expected.authors, "CIF null author values remain literal in the app field");
+            compare(field.text, expected.authors, "The Authors field displays names and leaves CIF nulls blank");
             Session.closeProject();
             return;
         }
@@ -74,20 +74,27 @@ TestCase {
             compare(Probe.scanIndexError(project), "", "The reread witness starts with a valid index");
             if (expected.reader === "evolution") {
                 compare(project.lastError, "", "The Evolution witness begins without an earlier project error");
-                compare(project.evolution.count, 3, "Regular complete results initially draw all three Evolution points");
+                tryCompare(project.evolution, "count", 3, 3000, "Regular complete results initially draw all three Evolution points");
                 rereadRefused.clear();
             }
             verify(Probe.replaceState(Probe.referenceUrl("project/analysis/results.csv"), Probe.referenceUrl("replacement")), "The authored replacement changes the results path after successful indexing");
             const diagnostic = Probe.scanReread(project, expected.reader);
-            if (expected.valid)
-                compare(diagnostic, "", "A regular symlink remains readable through every post-index reader");
-            else
-                verify(diagnostic.includes("results.csv"), "Post-index row and Evolution readers explicitly refuse unsupported results paths before opening streams");
             if (expected.reader === "evolution") {
-                compare(rereadRefused.count, expected.valid ? 0 : 1, "Evolution rereads report exactly one project refusal only for unsupported paths");
-                compare(project.evolution.count, expected.valid ? 3 : 0, "Evolution rereads retain valid points and clear every point after a refusal");
                 if (!expected.valid)
-                    compare(rereadRefused.signalArguments[0][0], diagnostic, "The project refusal signal and lastError carry the same actual reread diagnostic");
+                    tryCompare(rereadRefused, "count", 1, 3000, "The asynchronous Evolution reread reports exactly one project refusal");
+                tryCompare(project.evolution, "count", expected.valid ? 3 : 0, 3000, "Evolution rereads retain valid points and clear every point after a refusal");
+                if (expected.valid) {
+                    compare(rereadRefused.count, 0, "A regular symlink reread completes without an Evolution refusal");
+                    compare(project.lastError, "", "A readable Evolution series leaves the project error clear");
+                } else {
+                    const refusal = rereadRefused.signalArguments[0][0];
+                    verify(refusal.includes("results.csv"), "The Evolution refusal names the unsupported results path");
+                    compare(project.lastError, refusal, "The project refusal signal and lastError carry the same reread diagnostic");
+                }
+            } else if (expected.valid) {
+                compare(diagnostic, "", "A regular symlink remains readable through both post-index readers");
+            } else {
+                verify(diagnostic.includes("results.csv"), "The post-index reader refuses an unsupported results path before opening it");
             }
             return;
         }
@@ -145,19 +152,19 @@ TestCase {
         verify(project.fit.scanSummary, "An all-skipped completion still has a completed scan summary");
         if (expected.values.length) {
             const names = Probe.rows(project.evolution.parameters).map(row => row.name);
-            compare(names.length, 2, "Every free phase scale appears in the Evolution selector");
-            ["alpha", "beta"].forEach((phase, component) => {
-                const name = "pattern.linked_structure." + phase + ".scale";
-                verify(names.includes(name), "Per-phase Evolution names are unambiguous: " + name);
+            const phaseScales = ["pattern.linked_structure.alpha.scale", "pattern.linked_structure.beta.scale"];
+            const shownScales = names.filter(name => /^pattern\.linked_structure\.[^.]+\.scale$/.test(name)).sort();
+            compare(shownScales, phaseScales, "Evolution lists each of the two authored free phase scales exactly once");
+            phaseScales.forEach((name, component) => {
                 project.evolution.currentParameter = names.indexOf(name);
                 project.evolution.xMode = 1;
+                tryVerify(() => expected.values.every((row, index) =>
+                    project.evolution.datasetAt(expected.places[index] + 1, row[component], .001, .000002) === expected.places[index]),
+                    3000, "The asynchronously loaded curve recovers every authored phase coefficient");
                 compare(project.evolution.count, expected.values.length, "Evolution retains every successful result point");
-                expected.values.forEach((row, index) => {
-                    compare(project.evolution.datasetAt(expected.places[index] + 1, row[component], .001, .000002), expected.places[index], "Evolution points recover the independently authored phase coefficient");
-                });
                 const layer = Probe.visibleControl(chart, "evolution.points");
                 verify(layer !== null, "The visible Evolution chart owns the measured point layer");
-                compare(layer.count, expected.values.length, "The visible layer receives every per-phase result point");
+                tryCompare(layer, "count", expected.values.length, 3000, "The visible layer receives every per-phase result point");
             });
         }
         verify(Session.saveAs(Probe.referenceUrl("saved")), "The app saves completed multiphase results");

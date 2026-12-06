@@ -27,25 +27,19 @@ def test_actual_shared_sdk_exposes_all_platform_runners_and_only_source_read_sco
         for step in child.get('steps', [])
         if step.get('uses') == source_action
     ]
-    source_shas = {
-        'sdk/resolve': '${{ steps.pin.outputs.sha }}',
-        'sdk/build': '${{ needs.resolve.outputs.sha }}',
-    }
-    assert sorted(name for name, _ in calls) == sorted(source_shas), (
-        'Only the cache-hit resolver and the build job call the local source action, once each'
+    assert calls == [
+        (
+            'sdk/build',
+            {
+                'sha': '${{ needs.resolve.outputs.sha }}',
+                'app-id': '${{ vars.ENHANTICA_APP_ID }}',
+                'private-key': '${{ secrets.CRYSTA_READ_KEY }}',
+            },
+        )
+    ], 'Only the requested platform job delegates an exact pinned read to the source action'
+    assert dict(expanded)['sdk/resolve']['outputs']['sha'] == '${{ steps.pin.outputs.sha }}', (
+        'The resolver exposes the requested revision without acquiring private source'
     )
-    assert dict(expanded)['sdk/resolve']['outputs']['sha'] == source_shas['sdk/resolve'], (
-        'The resolver exposes the same pinned revision to the build job that it reads on a hit'
-    )
-    assert all(
-        options
-        == {
-            'sha': source_shas[name],
-            'app-id': '${{ vars.ENHANTICA_APP_ID }}',
-            'private-key': '${{ secrets.CRYSTA_READ_KEY }}',
-        }
-        for name, options in calls
-    ), 'Both SDK paths delegate the exact pinned read to the local source action'
     action = yaml.safe_load((ROOT / source_action / 'action.yml').read_text())
     caller_steps = [step for _, child in expanded for step in child.get('steps', [])]
     tokens = [

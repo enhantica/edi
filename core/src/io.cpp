@@ -761,7 +761,7 @@ void require_edi_schema(const Block& block, const std::string& where) {
     // presence-tracked). Schema 4 is an experiment file crysta saved with its computed `_data`
     // columns, `_refln` and their provenance. Those are crysta's to trust: edi reads the file's
     // inputs as before, carries `_refln` read-only, and takes computed values only from a
-    // calculation. Schema 5 is every experiment file crysta now writes (ADR-0128): its TCH X and Y are
+    // calculation. Schema 5 is every experiment file crysta now writes (ADR-0129): its TCH X and Y are
     // instrument terms, never an older file's sample terms.
     if (version != "2" && version != "3" && version != "4" && version != "5") {
         fail_schema(where, "unsupported-schema-version",
@@ -898,7 +898,7 @@ const std::set<std::string>& known_covered_tags() {
         "_preferred_orientation.index_h", "_preferred_orientation.index_k",
         "_preferred_orientation.index_l", "_preferred_orientation.march_r",
         "_preferred_orientation.march_random_fract", "_preferred_orientation.structure_id",
-        // _microstructure, _microstructure_shape and the coefficient loops (ADR-0128); the
+        // _microstructure, _microstructure_shape and the coefficient loops (ADR-0129); the
         // crystallite columns are derived values crysta writes and are never read back.
         "_microstructure.structure_id", "_microstructure_shape.structure_id", "_microstructure.size_model", "_microstructure_shape.shape",
         "_microstructure_shape.shape_axis", "_microstructure.ellipsoid_basis",
@@ -1526,7 +1526,7 @@ bool block_has_tag(const Block& block, const std::string& tag) {
 const std::array<const char*, 3> kLorentzTags{{spec::peak_broad_lorentz_gamma_0.edi_names[0],
                                                spec::peak_broad_lorentz_gamma_1.edi_names[0],
                                                spec::peak_broad_lorentz_gamma_2.edi_names[0]}};
-// An older file's experiment-level size and strain terms (ADR-0128), read into every
+// An older file's experiment-level size and strain terms (ADR-0129), read into every
 // linked phase's sample-broadening row.
 const std::array<const char*, 4> kLegacyIsotropicTags{
     {"_peak.broad_gauss_size", "_peak.broad_gauss_strain", "_peak.broad_lorentz_size", "_peak.broad_lorentz_strain"}};
@@ -1596,7 +1596,7 @@ std::string current_name(const std::map<std::string, std::string>& legacy, const
     return found == legacy.end() ? name : found->second;
 }
 
-// ADR-0128, after the analysis is read: an older experiment's term, now every linked phase's copy, is one
+// ADR-0129, after the analysis is read: an older experiment's term, now every linked phase's copy, is one
 // shared group across its phases, named after the first phase's copy. A term a relation sets is not shared: its relation
 // is repeated for each other phase, every source that was such a term reading that phase's copy.
 void group_legacy_isotropic(Project& project, const LegacyTerms& legacy) {
@@ -3142,7 +3142,7 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
         }
     }
 
-    // ADR-0128: each linked structure's size and strain model, and the models' coefficients.
+    // ADR-0129: each linked structure's size and strain model, and the models' coefficients.
     // The tokens are checked here; the basis labels against the structure's Laue class are checked
     // by crysta when the experiment is calculated.
     {
@@ -3863,7 +3863,7 @@ auto parameter_slots(ProjectT& project, const KeyRename* rename = nullptr, const
             add(&row->march_r,[&] {return std::pair<std::string,std::string>{phase_prefix(row->structure_id) + "march_r",texture() + "march_r"};});
             add(&row->march_random_fract,[&] {return std::pair<std::string,std::string>{phase_prefix(row->structure_id) + "march_random_fract",texture() + "march_random_fract"};});
         }
-        // ADR-0128: each phase's crystallite shape, its microstructure row, then each coefficient by its label
+        // ADR-0129: each phase's crystallite shape, its microstructure row, then each coefficient by its label
         // (fit_state.hpp's order).
         const auto microstructure = [&](const std::string& id) {
             return [&, id](ParameterPtr parameter, const char* name) {
@@ -4889,7 +4889,7 @@ static Project load_project_folder(const std::string& directory, const WarningSi
     // value, exactly as the minimizer below does, and the calculation runs with crysta. The category is
     // not modelled, so the value is not kept.
     std::set<std::string> warned_calculators;
-    LegacyTerms legacy_isotropic;  // ADR-0128
+    LegacyTerms legacy_isotropic;  // ADR-0129
     // crysta's rule, as for structures.
     for (const std::string& path : experiment_files) {
         const fs::path file(path);
@@ -6798,7 +6798,7 @@ void require_saved_parameters(const Project& project, const std::string& directo
         }
     }
     // A phase with no size or strain model and its isotropic terms at 0 and fixed has no row in the file (the sparse
-    // writer, ADR-0128), so its row's parameters are not written either.
+    // writer, ADR-0129), so its row's parameters are not written either.
     for (const auto& experiment : project.experiments) {
         for (const auto& row : experiment->sample_broadening) {
             const std::array<const Parameter*, 4> terms{&row->broad_gauss_size, &row->broad_lorentz_size,

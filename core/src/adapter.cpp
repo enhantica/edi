@@ -3250,7 +3250,7 @@ Index build_index(Project& model, crysta::Project& cproject) {
         index.emplace(texture + "march_random_fract",
                       Slot{cexperiment.texture()->march.data() + 1, &row.march_random_fract});
     }
-    // ADR-0128: the microstructure and shape rows and the coefficients, built one to one in this order, under
+    // ADR-0129: the microstructure and shape rows and the coefficients, built one to one in this order, under
     // the paths parameter_paths gives them.
     namespace names = crysta::microstructure;
     if (experiment.sample_broadening.size() == cexperiment.sample_broadening.size()) {
@@ -5606,7 +5606,7 @@ namespace {
 void fill_crysta_relations(const Project& model, crysta::Project& converted, bool ties = true) {
     converted.aliases.clear();
     converted.aliases.reserve(model.aliases.size());
-    // ADR-0128: in a fit or calculation, a relation reading a phase's copy of a shared term whose link takes
+    // ADR-0129: in a fit or calculation, a relation reading a phase's copy of a shared term whose link takes
     // no part reads the group's leader; a save keeps the alias as declared.
     const std::map<std::string, std::string> redirects =
         ties ? phase_redirects(model) : std::map<std::string, std::string>{};
@@ -5630,7 +5630,7 @@ void fill_crysta_relations(const Project& model, crysta::Project& converted, boo
     for (const auto& member : model.experiment_set_members) {
         converted.experiment_set_members.push_back({member->experiment_id.value(), member->set_id.value()});
     }
-    // ADR-0128: a shared size or strain term of an experiment's phases follows the first phase that takes
+    // ADR-0129: a shared size or strain term of an experiment's phases follows the first phase that takes
     // part, in every fit and calculation, through ties built here only and never saved.
     if (!ties) return;
     std::set<std::string> taken;
@@ -6738,7 +6738,7 @@ void apply_post_build_fields(const ExperimentBase& e, crysta::ExperimentBase& bu
                               std::array<int, 3>{row.index_h, row.index_k, row.index_l});
     }
     built.preferred_orientations.assign(textures);
-    // ADR-0128: each structure's size and strain model and the models' coefficients. A row or a
+    // ADR-0129: each structure's size and strain model and the models' coefficients. A row or a
     // coefficient must name a structure the experiment links; crysta checks the rest.
     {
         const auto linked = [&](const std::string& id) {
@@ -7893,7 +7893,7 @@ void mark_dependents(Project& model, const crysta::RelationGraph& relations, con
     }
     for (const crysta::Relation& relation : relations.relations()) {
         const auto found = by_name.find(relation.target_name);
-        // ADR-0116: a shared group's generated tie, across experiments or a phase's copies (ADR-0128), leaves its
+        // ADR-0116: a shared group's generated tie, across experiments or a phase's copies (ADR-0129), leaves its
         // member independent, its free flag the group's.
         if (found == by_name.end() || relation.constraint_id.rfind("shared_tie_", 0) == 0 ||
             relation.constraint_id.rfind("phase_tie_", 0) == 0) {
@@ -8770,7 +8770,7 @@ void rekey_extracted_intensities(Structure& structure) {
 
 namespace {
 
-// The labels crysta's size and strain models need for `row` on `structure` (ADR-0128); throws crysta's
+// The labels crysta's size and strain models need for `row` on `structure` (ADR-0129); throws crysta's
 // reason when the structure's Laue class does not offer the row's model, shape or axis.
 std::pair<std::vector<std::string>, std::vector<std::string>> broadening_labels_of(const Structure& structure,
                                                                                    const SampleBroadening& row) {
@@ -8920,7 +8920,7 @@ bool doublet_carry_inexact(const ExperimentBase& experiment) {
 
 // The Isotropic terms a size equals when it is a sphere: an Ellipsoid in its Cartesian frame whose diagonal terms are
 // equal and the rest 0 (1e-4/D in 1/Å, D in µm, split by the size mixing), or an ellipsoid crystallite with equal
-// lengths and no tilt (βL = 1/(2 LA), βV = 1/(τ LV) with LA = 2L/3, LV = 3L/4, ADR-0128). Empty for any other
+// lengths and no tilt (βL = 1/(2 LA), βV = 1/(τ LV) with LA = 2L/3, LV = 3L/4, ADR-0129). Empty for any other
 // size, and for one too large to add width.
 std::optional<std::array<double, 2>> sphere_terms(const ExperimentBase& experiment, const SampleBroadening& row,
                                                   const MicrostructureShape* shape) {
@@ -9005,7 +9005,7 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
     if (!tokens->contains(token)) {
         throw std::invalid_argument(crysta::microstructure::tag(item) + " '" + token + "' is not one of its tokens");
     }
-    // An Ellipsoid's frame is what an importer read, so the model reproduces its source (ADR-0128); it is
+    // An Ellipsoid's frame is what an importer read, so the model reproduces its source (ADR-0129); it is
     // never chosen.
     if (item == "ellipsoid_basis") {
         throw std::invalid_argument(crysta::microstructure::tag(item) +
@@ -9106,9 +9106,9 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
         next_shape = MicrostructureShape();
         next_shape.structure_id = structure.name;
     }
-    // A new ellipsoid starts as a sphere with the width the phase has now (ADR-0128: its FWHM is 1e-4/D in
+    // A new ellipsoid starts as a sphere with the width the phase has now (ADR-0129: its FWHM is 1e-4/D in
     // 1/Å, D in µm, split by the size mixing): an Isotropic size moves into it exactly. With no size its tensor starts
-    // at 0, no size broadening (ADR-0128). A new Uniaxial reads the isotropic size beside its own
+    // at 0, no size broadening (ADR-0129). A new Uniaxial reads the isotropic size beside its own
     // term, which starts at 0, so it needs nothing.
     const std::string key_of_phase = datablock_key(structure.name, "structure");
     const bool new_size_model = item == "size_model" && next.size_model.value() != token;
@@ -13365,7 +13365,7 @@ std::shared_ptr<const PreparedMagneticCandidates> prepare_magnetic_candidates(
         names.insert(s->name.value());
     }
     // A size or strain model's coefficients belong to the parent's Laue class; a candidate's class differs, so they are
-    // not carried (ADR-0128).
+    // not carried (ADR-0129).
     for (const auto& experiment : project.experiments) {
         for (const auto& row : experiment->sample_broadening) {
             const auto anisotropic = [](const std::string& model) { return model != "none" && model != "isotropic"; };
@@ -13628,7 +13628,7 @@ namespace {
 // Bound to `phase`, each experiment keeps only that phase's link, enabled or not, and its texture row, and no relation
 // (their values are already applied): crysta's bank context reads one link, so a valid bank that also enables other
 // phases is searched as the phase's own. The other phases stay in the edi-side veto, which reads the edi project.
-// Keeps an experiment's broadening rows and coefficients (ADR-0128) of the structures `keep` names, as the
+// Keeps an experiment's broadening rows and coefficients (ADR-0129) of the structures `keep` names, as the
 // texture rows are kept.
 template <class Keep>
 void keep_broadening(BraggPdExperiment& experiment, const Keep& keep) {

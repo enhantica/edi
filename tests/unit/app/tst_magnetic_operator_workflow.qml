@@ -777,15 +777,34 @@ Co1 Co a .13 .23 .31 1 .17 Biso
         tryVerify(() => !popup(), 3000, "Adding the magnetic candidate closes the real dialog");
         const candidate = Probe.rows(Session.project.structures).find(row => row.name.endsWith("_14_82"));
         verify(candidate, "The magnetic analysis adds the selected BNS 14.82 structure to the project");
-        Session.project.currentStructureIndex = Session.project.structureIndex(candidate.name);
-        tryVerify(() => Session.project.currentStructure?.name === candidate.name, 3000,
-            "The Structure page selects the actual magnetic child it just added");
+        // Start sidebar inspection from a row selection made after Add publishes its calculation.
+        tryCompare(Session.project, "calculating", false, 5000, "The Add calculation publishes its result before the next selection");
+        if (!Ui.control(Probe, app, "appBar.tab.structure")?.checked)
+            Ui.click(test, Probe, app, "appBar.tab.structure");
+        const page = Ui.page(app);
+        const main = Ui.selectSidebarTab(test, page, "basic");
+        const table = Ui.find(main, "structures.list");
+        const index = Session.project.structureIndex(candidate.name);
+        verify(table && index >= 0, "Main lists the newly added magnetic structure");
+        table.positionViewAtIndex(index, ListView.Contain);
+        table.forceLayout();
+        let row;
+        tryVerify(() => {
+            row = table.itemAtIndex(index);
+            return row && row.name === candidate.name;
+        }, 2000, "The actual Structures list renders the added candidate's row");
+        const marker = Render.descendants(row).find(item => item.marksCurrentRow === true &&
+            String(item.text) === String(index + 1));
+        verify(marker, "The candidate row has its own pointer-selectable index cell");
+        press(marker);
+        tryVerify(() => page.item?.structure?.name === candidate.name &&
+            Session.project.currentStructure?.name === candidate.name, 3000,
+            "The real row selection makes the added magnetic child current in both the project and the Structure page");
         compare(Session.project.currentStructure.magneticGroup.number_bns, "14.82",
             "The selected child has the independently known BNS identity");
-        tryCompare(Session.project, "calculating", false, 5000, "The added structure publishes its sidebar output");
         let settingsGroup;
         tryVerify(() => {
-            settingsGroup = Render.descendants(Ui.page(app)).find(item =>
+            settingsGroup = Render.descendants(main).find(item =>
                 item.categoryId === "space_group_magn" && item.shown && Ui.inPane(Ui.target(item)));
             return !!settingsGroup;
         }, 3000, "The selected magnetic child's settings group reaches the Main pane");
@@ -815,7 +834,6 @@ Co1 Co a .13 .23 .31 1 .17 Biso
         }
         if (setting.displayText.includes("operators only"))
             settingsFailures.push("The Setting field still appends operators only");
-        const page = Ui.page(app);
         const paneCategories = tier => {
             const pane = Ui.selectSidebarTab(test, page, tier);
             let visible = [];
@@ -846,7 +864,13 @@ Co1 Co a .13 .23 .31 1 .17 Biso
             }
             const readout = field => symbolGroup && findChild(symbolGroup, "magneticSymbols." + field);
             // OG identity and transform come from crysta's magnetic_space_groups.tsv row for 14.82.
-            const symbols = {numberOg: "11.7.65", nameOg: "P_2c2_1/m'", ogSetting: "a,b,2c;0,0,1/2"};
+            const symbols = {
+                numberOg: "11.7.65",
+                nameOg: "P_2c2_1/m'",
+                // This candidate holds a transformed BNS basis. The tabulated
+                // transform starts in the reference basis and must say so.
+                ogSetting: "BNSreferencetoOG(a,b,2c;0,0,1/2)"
+            };
             for (const [field, expected] of Object.entries(symbols)) {
                 const value = readout(field);
                 const shown = String(value?.fieldValue ?? value?.text ?? "").replace(/\s/g, "");

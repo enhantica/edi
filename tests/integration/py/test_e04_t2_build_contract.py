@@ -13,17 +13,26 @@ import shutil
 import subprocess
 import sys
 import tomllib
+from contextlib import redirect_stdout
+from io import StringIO
 from pathlib import Path
 
 import pytest
 import yaml
 
 from tests.fixtures.cwl_family.historical import original_tokens
-from tests.fixtures.e09_t75_workflow import active
+from tests.fixtures.e09_t75_workflow import active, ci_route, expression_value, load_workflow
 from tests.fixtures.metadata_transition.source_bytes import read_previous
 from tests.fixtures.native_process import environment_bash, fixture_program
 from tests.fixtures.table_display.metadata_bytes import pre_catalogue_bytes
-from tests.integration.py.test_e04_t1_app_contract import APP_OUTPUTS
+from tests.integration.py.test_e04_t1_app_contract import (
+    APP_IMAGE_UPLOAD_TITLE,
+    APP_OUTPUTS,
+    CADENCE_ROUTES,
+    cadence_route,
+    producer_runs,
+)
+from tools.ci import ci_shard
 
 ROOT = Path(__file__).resolve().parents[3]
 MANIFEST = tomllib.loads((ROOT / 'pixi.toml').read_text())
@@ -235,7 +244,6 @@ def test_ci_job_names_state_area_and_platform_and_share_matrices():
         public_profile,
     )
 
-    public = public_profile(jobs())
     required = {
         'crysta-sdk',
         'cli-native · Linux',
@@ -246,13 +254,12 @@ def test_ci_job_names_state_area_and_platform_and_share_matrices():
         'audit',
         'changes',
     }
-    if public:
-        required |= {f'moc · {platform}' for platform in ('Linux', 'macOS', 'Windows')}
+    if public_profile(jobs()):
+        desktop_platforms = ('Linux', 'macOS', 'Windows')
+        required |= {f'moc · {platform}' for platform in desktop_platforms}
         # Parallel system parts and their duration collector identify
         # the same area/platform, with a concrete part suffix on every test job.
-        required |= {
-            f'crysta SDK ready · {platform}' for platform in ('Linux', 'macOS', 'Windows')
-        }
+        required |= {f'crysta SDK ready · {platform}' for platform in desktop_platforms}
         required |= (
             {'system time'}
             | {
@@ -262,7 +269,26 @@ def test_ci_job_names_state_area_and_platform_and_share_matrices():
             }
             | {f'system durations · {platform}' for platform in ('Linux', 'macOS')}
         )
-        required |= {'crysta', 'motif · Linux', 'Report'}
+        required |= {'crysta', 'motif · Linux', 'Fast gate', 'Report'}
+        replay_names = {f'replay · {platform}' for platform in desktop_platforms}
+        required |= replay_names
+        replay_rows = [(key, name, job) for key, name, job in rows if name.startswith('replay · ')]
+        assert sorted(name for _, name, _ in replay_rows) == sorted(replay_names), (
+            'ADR-0121 requires one separately named replay per desktop platform'
+        )
+        assert len({key for key, _, _ in replay_rows}) == 1, (
+            'The desktop replay jobs share one dispatch matrix'
+        )
+        replay = replay_rows[0][2]
+        workflow_jobs = jobs()
+        event = 'workflow_dispatch'
+        replay_route = ci_route(workflow_jobs, event, bindings={'inputs.replay_app_from': '123/1'})
+        assert active(replay, event, **replay_route), 'A dev dispatch can replay a named attempt'
+        for route_name in CADENCE_ROUTES:
+            event, route, _ = cadence_route(workflow_jobs, route_name)
+            assert not active(replay, event, **route), (
+                f'{route_name} leaves replay idle when it names no producer attempt'
+            )
         require_report(jobs())
         pages = yaml.safe_load((ROOT / '.github/workflows/pages.yml').read_text())
         assert {job.get('name') for job in pages['jobs'].values() if 'name' in job} == {
@@ -281,8 +307,31 @@ def test_ci_job_names_state_area_and_platform_and_share_matrices():
         assert [(ident, name) for ident, name, _ in rows if name == title] == [
             (f'build-{key}', title)
         ], f'note 18: {platform} has one producer job identity'
+    assert_platform_routes(jobs())
     cli_keys = {key for key, name, _ in rows if name.startswith('cli-native · ')}
     assert cli_keys == {'cli-native'}, 'The native CLI placeholders share their dispatch matrix'
+
+
+def assert_platform_routes(workflow_jobs):
+    for route_name in CADENCE_ROUTES:
+        event, route, full = cadence_route(workflow_jobs, route_name)
+        assert active(workflow_jobs['fast-gate'], event, **route) is not full, (
+            f'Only the fast cadence has the Fast gate on {route_name}'
+        )
+        for key in ('linux', 'macos', 'windows', 'webassembly'):
+            build = f'build-{key}'
+            test = workflow_jobs[f'test-{key}']
+            expected = full or key == 'linux'
+            builds = producer_runs(workflow_jobs, build, event, route)
+            assert builds is expected, f'{build} has the prescribed scope on {route_name}'
+            assert build in test['needs'], f'{test["name"]} waits for its own platform build'
+            assert (
+                active(test, event, states={build: 'success' if builds else 'skipped'}, **route)
+                is expected
+            ), f'{test["name"]} follows its own build on {route_name}'
+            assert not active(test, event, states={build: 'failure'}, **route), (
+                f'{test["name"]} cannot test a failed native build'
+            )
 
 
 def test_native_cli_placeholder_is_dispatch_only_and_honest():
@@ -535,17 +584,18 @@ def sequence_sandbox(tmp_path, *, copy_fixtures=True):
     # A local task or fresh producer has not verified a transferred app.
     env.pop('EDI_CI_APP_TRANSFER', None)
     shutil.copyfile(ROOT / 'pixi.toml', tmp_path / 'pixi.toml')
-    for name in ('docs/user/cli/projects.yml', 'app/examples/metadata.json'):
-        target = tmp_path / name
-        target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(ROOT / name, target)
-    for source in (ROOT / 'docs/user/cli', ROOT / 'app/examples'):
-        for project in source.glob('*/project'):
-            for child in ('', 'experiments', 'structures', 'analysis'):
-                for path in (project / child).glob('*.edi'):
-                    target = tmp_path / path.relative_to(ROOT)
-                    target.parent.mkdir(parents=True, exist_ok=True)
-                    shutil.copyfile(path, target)
+    if copy_fixtures:
+        for name in ('docs/user/cli/projects.yml', 'app/examples/metadata.json'):
+            target = tmp_path / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(ROOT / name, target)
+        for source in (ROOT / 'docs/user/cli', ROOT / 'app/examples'):
+            for project in source.glob('*/project'):
+                for child in ('', 'experiments', 'structures', 'analysis'):
+                    for path in (project / child).glob('*.edi'):
+                        target = tmp_path / path.relative_to(ROOT)
+                        target.parent.mkdir(parents=True, exist_ok=True)
+                        shutil.copyfile(path, target)
     dispatcher = ROOT / 'tests/fixtures/e04_t2/task_spy.py'
     shutil.copyfile(dispatcher, tmp_path / 'task_spy.py')
     env['CONDA_PREFIX'] = str(tmp_path / 'prefix')
@@ -579,7 +629,9 @@ def sequence_sandbox(tmp_path, *, copy_fixtures=True):
     script('prefix/lib/qt6/bin/qmllint', 'echo check:app-lint >> "$E04_CALLS"')
     script(
         'prefix/lib/qt6/bin/qmlformat',
-        'echo check:app-format-check >> "$E04_CALLS"\ncat "$1"',
+        'echo check:app-format-check >> "$E04_CALLS"\n'
+        'cat "$1"\n'
+        'if [ "${E04_BAD_QML_FORMAT:-false}" = true ]; then echo "// changed"; fi',
     )
     script(
         'build/app/app/edi_app_tests',
@@ -697,27 +749,122 @@ def test_full_sequence_builds_once_before_checks(tmp_path, name):
     )
 
 
-@pytest.mark.parametrize('platform', ['Linux', 'macOS'])
+def app_shard_outputs(jobs, job, platform, event, route, full):
+    settings = job['env']
+    assert settings['APP_PLATFORM'] == platform and settings['SHARD'] == '${{ matrix.shard }}', (
+        'Each App shard receives its own platform and matrix row'
+    )
+    matrix_output = f'shards_{platform.lower()}'
+    changes = jobs['changes']
+    assert job['strategy']['matrix']['shard'] == (
+        '${{ fromJSON(needs.changes.outputs.' + matrix_output + ') }}'
+    ) and changes['outputs'][matrix_output] == ('${{ steps.shards.outputs.' + platform + ' }}'), (
+        'The App matrix uses the platform shard inventory from the changes job'
+    )
+    matrix_step = next(step for step in changes['steps'] if step.get('id') == 'shards')
+    assert (
+        'echo "$platform=$(python3 tools/ci/ci_shard.py matrix "$platform")"' in matrix_step['run']
+    ), 'The changes job emits a matrix from the committed planner for each platform'
+    shard_step = next(step for step in job['steps'] if step.get('id') == 'shard')
+    planner_command = (
+        'python3 tools/ci/ci_shard.py steps "$APP_PLATFORM" "$SHARD" "$CI_CADENCE" '
+        '>> "$GITHUB_OUTPUT"'
+    )
+    assert shard_step['run'].splitlines() == [
+        planner_command,
+        'echo "k=${SHARD%%/*}" >> "$GITHUB_OUTPUT"',
+    ], 'The shard calls the planner with the workflow platform, matrix row and cadence'
+    cadence = expression_value(settings['CI_CADENCE'], event, **route)
+    assert cadence == ('night' if full else 'pr'), (
+        'The workflow passes full or fast cadence to the actual shard planner'
+    )
+    with redirect_stdout(StringIO()) as output:
+        matrix_result = ci_shard.main(['matrix', platform])
+    matrix = json.loads(output.getvalue())
+    assert matrix_result == 0 and matrix and len(matrix) == len(set(matrix)), (
+        'The platform planner publishes distinct shard rows'
+    )
+    for shard in matrix:
+        with redirect_stdout(StringIO()) as output:
+            result = ci_shard.main(['steps', platform, shard, cadence])
+        assert result == 0, f'The actual App planner publishes steps for shard {shard}'
+        switches = dict(line.split('=', 1) for line in output.getvalue().splitlines())
+        yield {f'steps.shard.outputs.{key}': value for key, value in switches.items()}
+
+
+def assert_app_shard_cadence(jobs, job, platform, event, route, full):
+    steps = job['steps']
+    checks = {}
+    for task in ('app-lint', 'app-format-check', 'group-app', 'app-test', 'app-ui-test'):
+        matches = [step for step in steps if step.get('run', '').endswith(' ' + task)]
+        assert len(matches) == 1, f'The desktop test job declares one {task} step'
+        checks[task] = matches[0]
+    checks['images'] = next(step for step in steps if step.get('name') == APP_IMAGE_UPLOAD_TITLE)
+    group_env = checks['group-app']['env']
+    assert (
+        group_env['EDI_APP_TEST_SHARD'] == '${{ matrix.shard }}'
+        and group_env['EDI_APP_TEST_PLATFORM'] == '${{ env.APP_PLATFORM }}'
+        and '-p tools.ci.app_test_shard' in group_env['PYTEST_ADDOPTS']
+    ), 'Every Python App invocation runs its own slice for this platform'
+    cohorts = qml_cohorts = 0
+    for switches in app_shard_outputs(jobs, job, platform, event, route, full):
+        bindings = {
+            **route['bindings'],
+            'runner.os': platform,
+            'env.APP_PLATFORM': platform,
+            **switches,
+        }
+        assert switches['steps.shard.outputs.app_tiers'] == str(full).lower(), (
+            'Every full shard is assigned a Python App slice'
+        )
+        native_due = switches['steps.shard.outputs.app_nightly'] == 'true'
+        cohorts += native_due
+        qml_shard = switches['steps.shard.outputs.qml'] == 'true'
+        qml_cohorts += qml_shard
+        expected = {
+            'app-lint': full and qml_shard,
+            'app-format-check': full and qml_shard,
+            'group-app': full,
+            'app-test': native_due,
+            'app-ui-test': native_due,
+            'images': native_due,
+        }
+        for task, step in checks.items():
+            assert active(step, event, outputs=APP_OUTPUTS, bindings=bindings) is expected[task], (
+                f'{task} follows its own shard, cadence and producer condition'
+            )
+            assert not active(
+                step, event, outputs=APP_OUTPUTS, bindings={**bindings, 'runner.os': 'Windows'}
+            ), f'{task} stays on its hosted Unix platform'
+    assert qml_cohorts == 1, 'The planner identifies one QML shard at each cadence'
+    assert cohorts == int(full), (
+        'Qt Quick Test, UI Test and image upload share one shard on each full-route host'
+    )
+
+
 @pytest.mark.parametrize(
-    ('event', 'enabled'),
-    [('pull_request', False), ('push', False), ('schedule', True), ('workflow_dispatch', True)],
+    ('route_name', 'platform'),
+    [
+        (route_name, platform)
+        for route_name, (*_, full) in CADENCE_ROUTES.items()
+        for platform in (('Linux', 'macOS') if full else ('Linux',))
+    ],
 )
-def test_desktop_ci_sequence_builds_once_before_checks(tmp_path, platform, event, enabled):
+def test_desktop_ci_sequence_builds_once_before_checks(tmp_path, platform, route_name):
     env = sequence_sandbox(tmp_path, copy_fixtures=False)
-    rows = expanded_jobs()
-    producer, job = next((key, job) for key, name, job in rows if name == f'build · {platform}')
-    shard = next(job for key, _, job in rows if key == producer.replace('build-', 'test-'))
+    jobs = load_workflow(ROOT / '.github/workflows/ci.yml')['jobs']
+    producer = f'build-{platform.lower()}'
+    producer_steps = jobs[producer]['steps']
+    shard = jobs[producer.replace('build-', 'test-')]
     assert producer in shard['needs'], 'App checks wait for the producer on their own platform'
-    release = event == 'workflow_dispatch'
+    event, route, full = cadence_route(jobs, route_name)
+    assert producer_runs(jobs, producer, event, route), 'The witnessed producer is selected'
     bindings = {
+        **route['bindings'],
         'runner.os': platform,
         'env.APP_PLATFORM': platform,
-        'inputs.release': release,
-        'steps.shard.outputs.app_tiers': 'true',
-        'steps.shard.outputs.qml': 'true',
     }
     outcomes = {**APP_OUTPUTS, ('build', 'outcome'): 'success'}
-    producer_steps = job['steps']
     native = next(step for step in producer_steps if step.get('run') == 'pixi run core-build')
     apphost = next(step for step in producer_steps if step.get('id') == 'apphost')
     lint = next(step for step in producer_steps if step.get('id') == 'app-lint')
@@ -739,26 +886,58 @@ def test_desktop_ci_sequence_builds_once_before_checks(tmp_path, platform, event
         apphost, event, outputs={**outcomes, ('inputs', 'run'): 'false'}, bindings=bindings
     ), 'The App producer keeps the changed-input guard'
 
-    commands = {
-        'app-format-check': True,
-        'group-app': event != 'pull_request',
-        'app-test': enabled,
-        'app-ui-test': enabled,
-    }
-    for task, expected in commands.items():
-        [step] = [step for step in shard['steps'] if step.get('run', '').endswith(' ' + task)]
-        assert active(step, event, outputs=outcomes, bindings=bindings) is expected, (
-            f'{task} follows its own declared platform, cadence and producer condition'
-        )
-        assert not active(
-            step, event, outputs=outcomes, bindings={**bindings, 'runner.os': 'Windows'}
-        ), f'{task} stays on its hosted Unix platform'
+    assert_app_shard_cadence(jobs, shard, platform, event, route, full)
+    fast = expression_value(apphost['env']['FAST'], event, **route)
+    assert fast is (not full), 'The App producer takes the cold branch for the selected cadence'
+    fast_checks = assert_fast_qml_producer(producer_steps, lint, event, outcomes, bindings, fast)
+    assert_cold_desktop_order(tmp_path, env, platform, fast, (native, apphost, lint, *fast_checks))
 
-    env.update(APP_PLATFORM=platform, REUSED='false', GITHUB_WORKSPACE=str(tmp_path))
+
+def assert_fast_qml_producer(producer_steps, lint, event, outcomes, bindings, fast):
+    fast_checks = [step for step in producer_steps if 'app-format-check' in step.get('run', '')]
+    assert len(fast_checks) == 1, 'The desktop producer has one fast QML format step'
+    [fast_check] = fast_checks
+    assert producer_steps.index(lint) < producer_steps.index(fast_check), (
+        'The fast App verdict follows the producer QML lint'
+    )
+    assert not fast_check.get('continue-on-error'), 'Fast QML failures fail the producer'
+    assert active(fast_check, event, outputs=outcomes, bindings=bindings) is fast, (
+        'Only the fast App route runs the producer QML format check'
+    )
+    assert not active(
+        fast_check,
+        event,
+        outputs=outcomes,
+        bindings={**bindings, 'needs.changes.outputs.fast_app': 'false'},
+    ), 'Fast format checking follows the selected App area'
+    assert not active(
+        fast_check,
+        event,
+        outputs={**outcomes, ('apphost', 'outcome'): 'failure'},
+        bindings=bindings,
+    ), 'Fast format checking requires a successful App build'
+    assert not active(fast_check, event, outputs=outcomes, bindings=bindings, cancelled=True), (
+        'A cancelled workflow stops the fast App checks'
+    )
+    return (fast_check,) if fast else ()
+
+
+def assert_cold_desktop_order(tmp_path, env, platform, fast, steps):
+    env.update(
+        APP_PLATFORM=platform,
+        FAST=str(fast).lower(),
+        REUSED='false',
+        GITHUB_WORKSPACE=str(tmp_path),
+    )
     (tmp_path / 'bin/cmake').write_text('#!/bin/sh\ntest "$1" = --install\n')
-    for step in (native, apphost, lint):
+    for step in steps:
         result = subprocess.run(
-            [environment_bash(), '-e', '-c', step['run']],
+            [
+                environment_bash(),
+                '-e',
+                '-c',
+                step['run'].replace('${{ steps.app-lint.outcome }}', 'success'),
+            ],
             cwd=tmp_path,
             env=env,
             capture_output=True,
@@ -773,9 +952,9 @@ def test_desktop_ci_sequence_builds_once_before_checks(tmp_path, platform, event
     assert observed.count('build:core-build') == 1 and observed.index(
         'build:core-build'
     ) < observed.index('build:app-build'), 'The platform builds native once before the App'
-    assert_sequence(observed, ('app-lint',))
+    assert_sequence(observed, ('app-lint', 'app-format-check') if fast else ('app-lint',))
     result = subprocess.run(
-        [environment_bash(), '-e', '-c', apphost['run']],
+        [environment_bash(), '-e', '-c', steps[1]['run']],
         cwd=tmp_path,
         env={**env, 'REUSED': 'true'},
         capture_output=True,
@@ -786,6 +965,26 @@ def test_desktop_ci_sequence_builds_once_before_checks(tmp_path, platform, event
     assert result.returncode == 0 and calls(tmp_path) == observed, (
         'A verified earlier App takes the reuse branch without invoking a second build'
     )
+    if fast:
+        fast_check = steps[-1]['run']
+        for lint_outcome, bad_format in (('failure', 'false'), ('success', 'true')):
+            result = subprocess.run(
+                [
+                    environment_bash(),
+                    '-e',
+                    '-c',
+                    fast_check.replace('${{ steps.app-lint.outcome }}', lint_outcome),
+                ],
+                cwd=tmp_path,
+                env={**env, 'E04_BAD_QML_FORMAT': bad_format},
+                capture_output=True,
+                text=True,
+                timeout=10,
+                check=False,
+            )
+            assert result.returncode == 1, (
+                'Either a lint failure or a format difference fails the fast App verdict'
+            )
 
 
 @pytest.mark.parametrize(
@@ -899,3 +1098,143 @@ def test_loop_row_count_rejects_incomplete_or_extra_columns(row, tmp_path):
     producer = runpy.run_path(str(ROOT / 'tests/fixtures/e04_t2/generate.py'))
     with pytest.raises(ValueError, match='malformed fixture loop'):
         producer['loops'](path)
+
+
+def test_crysta_compiler_cache_binds_pin_recipe_scope_and_attempt():
+    jobs = load_workflow(ROOT / '.github/workflows/crysta.yml')['jobs']
+    producer = jobs['python-full-cache']
+    steps = producer['steps']
+    restore = next(step for step in steps if step.get('id') == 'warm-cache')
+    key, prefix = (restore['with'][field] for field in ('key', 'restore-keys'))
+    scope = "${{ contains(fromJSON(needs.plan.outputs.rows), 'seeded') && 'all' || 'others' }}"
+    assert restore['with']['path'] == '${{ runner.temp }}/crysta-ccache', (
+        'The restored cache uses the runner directory that ccache reads'
+    )
+    assert key == prefix + scope and re.fullmatch(
+        r'ccache2-crysta-python-full-v\d+-ubuntu22-'
+        r"\$\{\{ hashFiles\('\.github/workflows/crysta\.yml', 'tools/ci/crysta_tasks\.py'\) \}\}-"
+        r'\$\{\{ steps\.ccache\.outputs\.lock \}\}-\$\{\{ inputs\.crysta-sha \}\}-',
+        prefix,
+    ), 'Even a prefix match retains the runner, recipe, lock and exact Crysta pin'
+    assert producer['outputs']['artifact'] == '${{ steps.cache-artifact.outputs.name }}', (
+        'The cache producer exports its own exact run-local artifact identity'
+    )
+    names = next(step for step in steps if step.get('id') == 'cache-artifact')
+    assert '$CRYSTA_SHA-$GITHUB_RUN_ATTEMPT$DIAGNOSTIC' in names['run'], (
+        'A different pin, attempt or diagnostic cannot reuse a run-local cache name'
+    )
+    download = next(
+        step
+        for step in jobs['python-full']['steps']
+        if step.get('uses') == 'actions/download-artifact@v4'
+    )
+    assert download['with'] == {
+        'name': '${{ needs.python-full-cache.outputs.artifact }}',
+        'path': restore['with']['path'],
+    } and not download.get('continue-on-error'), (
+        'Shards require the exact cache from their producer in the same run and directory'
+    )
+    assert_crysta_cache_publication(steps, key, restore['with']['path'])
+
+
+def assert_crysta_cache_publication(steps, key, path):
+    stores = [step for step in steps if step.get('uses') == './.github/actions/store']
+    assert len(stores) == 2, (
+        'The producer publishes one run-local artifact and one persistent cache'
+    )
+    share, save = stores
+    assert share['with']['path'] == save['with']['path'] == path, (
+        'Both destinations carry the same compiler objects the shards restore'
+    )
+    assert share['with']['artifact'] == '${{ steps.cache-artifact.outputs.name }}' and (
+        share['with']['if-no-files-found'] == 'error' and not share.get('continue-on-error')
+    ), 'Missing compiler objects fail the required same-run handoff'
+    assert save['with']['key'] == key, 'Persistent save and exact restore use the same identity'
+    prepare = next(step for step in steps if '--dependencies-only' in step.get('run', ''))
+    install = next(step for step in steps if 'pixi install ' in step.get('run', ''))
+    assert install['env']['CACHE_HIT'] == '${{ steps.warm-cache.outputs.cache-hit }}' and (
+        'if [ "$CACHE_HIT" = true ]; then options=(--skip crysta); fi' in install['run']
+        and '"${options[@]}"' in install['run']
+        and '--frozen' in install['run']
+    ), 'An exact cache hit can install just the locked cache tooling'
+    for hit, diagnostic in itertools.product((False, True), repeat=2):
+        outputs = {('warm-cache', 'cache-hit'): str(hit).lower()}
+        bindings = {'inputs.diagnostic': diagnostic}
+        assert active(prepare, 'workflow_dispatch', outputs=outputs, bindings=bindings) is (
+            not hit
+        ), 'Only a miss warms the full suite dependency graph'
+        assert active(share, 'workflow_dispatch', outputs=outputs, bindings=bindings), (
+            'Every successful preparation publishes a run-local artifact, including diagnostics'
+        )
+        assert active(save, 'workflow_dispatch', outputs=outputs, bindings=bindings) is (
+            not hit and not diagnostic
+        ), 'Only a regular miss saves the persistent cache'
+
+
+def test_fast_app_build_makes_the_assistant_witness_executable(tmp_path):
+    workflow = load_workflow(ROOT / '.github/workflows/ci.yml')
+    steps = workflow['jobs']['build-linux']['steps']
+    build = next(step for step in steps if step.get('id') == 'apphost')
+    witness = next(
+        step
+        for step in steps
+        if step.get('name') == 'Check assistant UI witnesses before app artifact transfer'
+    )
+    pixi = tmp_path / 'pixi'
+    pixi.write_text(
+        '#!/bin/sh\n'
+        'set -eu\n'
+        'if [ "$*" = "run -e app app-build" ]; then\n'
+        '  printf "%s\\n" "$EDI_APP_TARGETS" > built-targets\n'
+        '  mkdir -p build/app/app\n'
+        '  for target in $EDI_APP_TARGETS; do\n'
+        '    printf \'#!/bin/sh\\ntest "$QT_QPA_PLATFORM" = offscreen\\n\' '
+        '      > "build/app/app/$target"\n'
+        '    chmod +x "build/app/app/$target"\n'
+        '  done\n'
+        '  exit 0\n'
+        'fi\n'
+        'test "$1 $2 $3 $4" = "run -e app --skip-deps"\n'
+        'shift 4\n'
+        'exec "$@"\n',
+        encoding='utf-8',
+    )
+    pixi.chmod(0o755)
+    env = {
+        **os.environ,
+        'PATH': str(tmp_path) + os.pathsep + os.environ['PATH'],
+        'FAST': 'true',
+        'REUSED': 'false',
+    }
+
+    def run(script):
+        return subprocess.run(
+            [environment_bash(), '-e', '-c', script],
+            cwd=tmp_path,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
+        )
+
+    previous = build['run'].replace(' edi_assistant_ui_tests', '', 1)
+    assert previous != build['run'], 'The fast target list contains the assistant executable'
+    prior = run(previous)
+    assert prior.returncode == 0, f'The original fast App build is valid: {prior.stderr}'
+    missing = run(witness['run'])
+    assert missing.returncode == 127 and 'edi_assistant_ui_tests' in missing.stderr, (
+        'Omitting the assistant target leaves the real witness command without its executable'
+    )
+
+    built = run(build['run'])
+    assert built.returncode == 0, f'The corrected fast build emits its targets: {built.stderr}'
+    assert (tmp_path / 'built-targets').read_text(encoding='utf-8').split() == [
+        'edi_app',
+        'edi_app_tests',
+        'edi_assistant_ui_tests',
+    ], 'The fast App build retains the host and wiring runner and builds the assistant witness'
+    checked = run(witness['run'])
+    assert checked.returncode == 0, (
+        f'The real witness command executes the executable just built: {checked.stderr}'
+    )

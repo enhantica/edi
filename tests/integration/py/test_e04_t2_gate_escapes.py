@@ -172,7 +172,7 @@ def windows_job_escapes(workflow):
     'damage', ['duplicate-platform', 'missing-platform', 'wrong-binding', 'wrong-row']
 )
 def test_live_app_gate_rejects_matrix_damage(tmp_path, monkeypatch, damage):
-    """Reject damage to static platform jobs under the frozen matrix gate name."""
+    """Reject each matrix mutation after a positive full-route witness."""
     workflow = load_workflow(app_contract.ROOT / '.github/workflows/ci.yml')
     app_contract.test_local_and_ci_gates_reach_app_tests()
     job = workflow['jobs']['build-linux']
@@ -199,5 +199,11 @@ def test_live_app_gate_rejects_matrix_damage(tmp_path, monkeypatch, damage):
                     app_contract.test_local_and_ci_gates_reach_app_tests()
         workflow_path.write_text(yaml.dump(workflow, Dumper=dumper))
     monkeypatch.setattr(app_contract, 'ROOT', tmp_path)
-    with pytest.raises(AssertionError, match=r'gate 7:|E01:'):
+    diagnostic = {
+        'duplicate-platform': 'one fixed producer job per platform',
+        'missing-platform': 'one fixed producer job per platform',
+        'wrong-binding': r'gate 7:|E01:',
+        'wrong-row': r'gate 7:|E01:',
+    }[damage]
+    with pytest.raises(AssertionError, match=diagnostic):
         app_contract.test_local_and_ci_gates_reach_app_tests()

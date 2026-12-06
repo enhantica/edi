@@ -33,6 +33,6 @@ def current_cases():
 def public_case_ids():
     result = [row['id'] for row in current_cases()]
     insert = result.index('pd-neut-cwl_cosio-d20_2k') + 1
-    # ADR-0128 adds the CW LaMnO3 tutorial (d451b7a12, aadb1fe35).
+    # ADR-0129 adds the CW LaMnO3 tutorial (d451b7a12, aadb1fe35).
     result[insert:insert] = [NIO_TYPE_IV, LAMN_3T2]
     return result

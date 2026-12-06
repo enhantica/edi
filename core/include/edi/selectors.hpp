@@ -280,7 +280,7 @@ CalcMethodOutcome select_calc_method(Structure& structure, const std::string& to
 // rekey (rows that land on one orbit merge). Nothing without a project or rows. It never refuses, so the symmetry
 // edit that calls it stays whole: when crysta cannot read the project the rows stay, and its calculation says why.
 void rekey_extracted_intensities(Structure& structure);
-// ADR-0128: set one token of the microstructure row of `structure` in `experiment` (`item` one
+// ADR-0129: set one token of the microstructure row of `structure` in `experiment` (`item` one
 // of size_model, strain_model, axial_form, or "axis" for a Uniaxial's axis written [001] or [1 -1 0]; never an import-set
 // ellipsoid_basis), or of its crystallite shape row (shape, shape_axis, for a
 // structure whose size model is a shape), creating the row when the structure has none. Refuses, before any change, a token crysta does not know, a structure the experiment does not link, and a
@@ -288,12 +288,12 @@ void rekey_extracted_intensities(Structure& structure);
 // made the new models' labels: a label both models have keeps its value, a new one starts at 0, the rest go.
 void select_sample_broadening(ExperimentBase& experiment, Structure& structure, const std::string& item,
                               const std::string& token);
-// ADR-0128: on reading, a kind's isotropic terms are its Isotropic model. A row declaring none with such a term
+// ADR-0129: on reading, a kind's isotropic terms are its Isotropic model. A row declaring none with such a term
 // set reads as Isotropic, an anisotropic model beside one refuses, and an older strain row's one-microstrain coefficient
 // `mu` becomes the same isotropic terms with its fit freedom (crysta::isotropic_strain_terms), refusing a freedom the
 // two terms cannot repeat. Throws std::invalid_argument naming the structure.
 void settle_isotropic_models(ExperimentBase& experiment);
-// A phase with neither model and no isotropic term set has no row (ADR-0128), as in a saved file.
+// A phase with neither model and no isotropic term set has no row (ADR-0129), as in a saved file.
 void drop_unused_microstructure_rows(ExperimentBase& experiment);
 // A constant-wavelength TCH profile's Lorentzian X tan(theta) and Y / cos(theta) add to every phase's Isotropic Lorentzian
 // strain and size terms, so a non-zero or free X or Y adds to each linked phase's term, with its freedom, and is left at

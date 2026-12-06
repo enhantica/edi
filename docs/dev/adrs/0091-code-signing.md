@@ -104,9 +104,9 @@ outside the guarded installer job, so there is no separate check workflow.
 - Windows, with DigiCert's `smctl` and the four `SM_` variables set: `smctl sign --simple --keypair-alias
   <alias> --input <copy of a small .exe>` then `signtool verify /pa` signs and checks a test file.
 
-**What is signed.** Gatekeeper and SmartScreen check downloads. Windows App Control can also check
-executables and libraries loaded from the installed application. The downloads are signed: the
-installers on both systems, the command-line `edi.exe` on Windows (its ZIP passes
+**What is signed.** macOS and Windows check only files marked as downloaded (Gatekeeper and quarantine on
+macOS, SmartScreen and the Mark of the Web on Windows); files an installer writes are not checked. So the
+downloads are signed: the installers on both systems, the command-line `edi.exe` on Windows (its ZIP passes
 the mark to the extracted files) and the command-line `edi` on macOS. The EasyDiffraction app is signed too, on
 both systems, so it shows its publisher and passes institutional policies and antivirus checks more easily.
 The assistant's helper programs (the guard, and the runtime's code-mode host, ripgrep and sandbox helpers) and
@@ -157,19 +157,16 @@ them, and the installed payload is checked against the signed bytes.
 1. Decode the client `.p12` and set `SM_CLIENT_CERT_FILE`. `digicert/code-signing-software-trust-action@v1` in
    simple-signing mode, without an input, installs `smctl`. `SM_HOST`, `SM_API_KEY` and
    `SM_CLIENT_CERT_PASSWORD` are set only on the steps that sign.
-2. With `smctl sign --simple`, `tools/installer/build.py` signs the staged Windows executable images,
-   including Qt and voice libraries and plugins, before the installer records their checksums. Libraries
-   with a valid timestamped signature keep it, including the Microsoft runtime. ADR-0108's vendor
-   runtime rules still apply. `standalone_cli.py` signs `edi.exe` before archiving the command-line
+2. With `smctl sign --simple`, `tools/installer/build.py` signs every `.exe` of the stage (the app, the assistant
+   guard and the runtime's helpers), `standalone_cli.py` signs `edi.exe` before archiving the command-line
    download, `package.py maintenance-tool` signs the maintenance tool, and `package.py seal` signs each installer.
 3. **The maintenance tool** takes the macOS path, except that Windows' `binarycreator` has no `--mt`: the tool is
    the Framework's own `installerbase.exe`, which the installer runs from as is, keeping its pages and data in
    `maintenancetool.dat` beside it. It is signed and shipped in the
    same hidden component, whose script calls `installer.setInstallerBaseBinary` on the shipped
    `MaintenanceTool.exe`. Each test installation checks that the installed tool is the shipped one (checksum)
-   and, on release builds, its signature and timestamp.
-4. `signtool verify /pa /tw` checks the signature and timestamp on each file signed by the release
-   and on the installed app of each test installation.
+   and, on release builds, its signature with `signtool verify /pa`.
+4. `signtool verify /pa` checks each signed file and the installed app of each test installation.
 
 **Linux** has no separately signed tool: Linux installers are not signed, and the Framework writes the tool from
 its own binary. The tool's component exists on Linux too, but carries only `installer-runtime/`, the libraries the

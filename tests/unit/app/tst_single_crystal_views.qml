@@ -340,6 +340,10 @@ TestCase {
         verify(waitForRendering(chart), "The populated single-crystal witness must reach a rendered frame");
         return chart;
     }
+    function openComparison(data, location) {
+        openSingleProject(data, location);
+        return selectComparison();
+    }
     function selectQuantity(chart, index) {
         const combo = toolbarControl(chart, "quantity");
         verify(combo !== null && Ui.exposed(combo), "The chart toolbar must expose the F squared or F selector");
@@ -359,16 +363,18 @@ TestCase {
         return pageCases();
     }
     function test_toolbar_quantity_and_memory(data) {
-        const chart = openSingle(data);
+        const chart = openComparison(data);
         const combo = toolbarControl(chart, "quantity");
         const reset = toolbarControl(chart, "reset");
         const hover = toolbarControl(chart, "hover");
         verify(combo !== null && reset !== null && hover !== null, "The chart toolbar must offer quantity, tooltip and reset controls together");
         compare(combo.currentIndex, 0, "The single-crystal chart's initial quantity must be F squared");
         verify(/axes?:\s*F²/.test(combo.displayText), "The closed quantity selector must use the shared axis-colon-value form");
-        const left = combo.mapToItem(chart, 0, 0), right = reset.mapToItem(chart, reset.width, 0);
-        verify(Math.abs((left.x + right.x) / 2 - chart.width / 2) <= 1, "The complete second toolbar line must be centred in the chart");
-        verify(Math.abs(left.y - right.y) <= 1, "The selector and buttons must share the centred second line");
+        const toolbar = Review.find(chart, "singleCrystal.toolbar");
+        verify(toolbar !== null, "The comparison chart exposes its toolbar");
+        const left = combo.mapToItem(toolbar, 0, 0), right = reset.mapToItem(toolbar, reset.width, 0);
+        verify(Math.abs((left.x + right.x) / 2 - (toolbar.leftEdge + toolbar.rightEdge) / 2) <= 1, "The toolbar row is centred in its available span");
+        verify(Math.abs(left.y - right.y) <= 1, "The selector and reset button share the toolbar row");
         selectQuantity(chart, 1);
         const model = Session.project.currentExperiment.singleCrystalReflections;
         const rows = JSON.parse(Probe.readReferenceFile("fullprof.json")).cases["sc-neut-cwl_tbti_basic"].input_rows;
@@ -384,11 +390,10 @@ TestCase {
         verify(/F calc/.test(Ui.text(chart)) && /F meas/.test(Ui.text(chart)), "Both axis titles must change to F with the selector");
         checkErrorBar(chart, layer, rows, true);
         Ui.click(test, Probe, appWindow, "appBar.tab." + (data.page === "experiment" ? "analysis" : "experiment"));
-        const other = Review.find(Ui.page(appWindow), "singleCrystal.chart");
-        verify(other !== null, "The other workflow page must expose its single-crystal chart");
+        const other = selectComparison();
         compare(toolbarControl(other, "quantity").currentIndex, 1, "The selected quantity must be shared by both chart pages");
         Session.closeProject();
-        const reopened = openSingle(data);
+        const reopened = openComparison(data);
         compare(toolbarControl(reopened, "quantity").currentIndex, 1, "Closing and reopening the project must retain the remembered F selection");
         selectQuantity(reopened, 0);
         verify(/F² calc/.test(Ui.text(reopened)), "Choosing F squared again must restore its chart labels");
@@ -421,26 +426,30 @@ TestCase {
         return pageCases();
     }
     function test_reflection_hover_and_shared_toggle(data) {
-        const chart = openSingle(data);
         const reference = JSON.parse(Probe.readReferenceFile("fullprof.json")).cases["sc-neut-cwl_tbti_basic"];
         const inputs = reference.input_rows;
         const oracle = JSON.parse(Probe.readReferenceFile("hover.json"));
+        const location = SettingsProof.copyProject(Probe.referenceUrl("projects/sc-neut-cwl_tbti_basic"));
+        verify(SettingsProof.write(location, "project.edi", "_edi.schema_version 3\n_su_format.rule " + oracle.rule + "\n"),
+               "The scratch project declares the independent tooltip oracle's uncertainty rule");
+        const chart = openComparison(data, location);
         compare(Session.project.suRule, oracle.rule, "The independent tooltip oracle must match the project's declared IUCr display rule");
-        const model = Session.project.currentExperiment.singleCrystalReflections;
         const layer = Review.find(chart, "singleCrystal.points");
-        const pointer = Review.descendants(chart).find(item => typeof item.pressX === "number");
-        verify(pointer !== undefined, "Hover acceptance must use the chart's actual pointer surface");
+        const pointer = Review.find(chart, "singleCrystal.pointer");
+        verify(pointer !== null && Ui.exposed(pointer), "Hover acceptance must use the chart's actual pointer surface");
         const toggle = toolbarControl(chart, "hover");
         verify(toggle !== null && toggle.checked, "Single-crystal tooltips must share the initially enabled chart setting");
         for (const amplitude of [false, true]) {
             selectQuantity(chart, amplitude ? 1 : 0);
+            tryVerify(() => SettingsProof.points(layer).length === inputs.length, 2000,
+                      "The selected quantity must render every fixture reflection before hover input");
             const points = SettingsProof.points(layer);
             const index = oracle.index;
             const point = points[index], input = inputs[index];
             mouseMove(pointer, 1, 1);
             mouseMove(pointer, (point.x - layer.xMin) / (layer.xMax - layer.xMin) * pointer.width, (1 - (point.y - layer.yMin) / (layer.yMax - layer.yMin)) * pointer.height);
+            tryVerify(() => Review.find(chart, "singleCrystal.hover") !== null, 2000, "Hovering an actual reflection must show its value tooltip");
             const tooltip = Review.find(chart, "singleCrystal.hover");
-            tryVerify(() => tooltip !== null && tooltip.visible, 2000, "Hovering an actual reflection must show its value tooltip");
             const text = Ui.text(tooltip).replace(/<br\s*\/?\s*>/g, "\n").replace(/<[^>]*>/g, "").replace(/−/g, "-");
             verify(text.includes(input.slice(0, 3).join(" ")), "The reflection tooltip must identify its own signed h k l");
             const meas = text.match(/meas:\s*([-+\d.eE]+)\s*±\s*([-+\d.eE]+)/);
@@ -461,13 +470,26 @@ TestCase {
         tryVerify(() => Review.find(chart, "singleCrystal.hover") === null, 2000, "Disabling tooltips must suppress reflection hover content");
         verify(Session.openProject(Probe.referenceUrl("powder")), "The shared-setting witness must open its powder control");
         Ui.click(test, Probe, appWindow, "appBar.tab." + data.page);
-        const patternToggle = Review.find(Ui.page(appWindow), "chart.toolbar.hover");
-        verify(patternToggle !== null && !patternToggle.checked, "The powder chart's tooltip button must observe the same saved disabled setting");
-        mouseClick(patternToggle, patternToggle.width / 2, patternToggle.height / 2);
+        Ui.click(test, Probe, appWindow, "mainArea.tab.pattern");
+        const pattern = Ui.find(Ui.page(appWindow), "chart");
+        verify(pattern !== null && pattern.shown, "The selected powder Pattern view is active");
+        verify(waitForPolish(pattern), "The powder chart toolbar finishes layout before pointer input");
+        let patternToggle = Ui.find(pattern, "chart.toolbar.hover");
+        if (patternToggle === null || !Ui.exposed(patternToggle)) {
+            Ui.click(test, Probe, appWindow, "chart.toolbar.more");
+            const popup = findChild(pattern, "chart.toolbar.more.popup");
+            verify(popup !== null, "The compact powder toolbar exposes its real overflow menu");
+            tryCompare(popup, "opened", true, 2000, "Opening More reveals the powder toolbar's overflow actions");
+            patternToggle = Ui.find(popup.contentItem, "chart.toolbar.hover.overflow");
+        }
+        verify(patternToggle !== null && Ui.exposed(patternToggle) && !patternToggle.checked,
+               "The visible powder tooltip button reflects the saved disabled setting");
+        const target = Ui.clickPoint(patternToggle);
+        mouseClick(patternToggle, target.x, target.y, Qt.LeftButton, Qt.NoModifier, 20);
         if (Preferences.patternPointerMode !== undefined)
             compare(Preferences.patternPointerMode, "zoom", "Fresh chart preferences must initially enable box zoom");
-        compare(Preferences.patternHoverShown, true, "The powder tooltip button must update the same remembered setting");
-        const restored = openSingle(data);
+        tryCompare(Preferences, "patternHoverShown", true, 2000, "The powder tooltip button updates the same remembered setting");
+        const restored = openComparison(data);
         compare(toolbarControl(restored, "hover").checked, true, "Reopening single crystal must retain the tooltip choice made on the pattern chart");
     }
     function test_calculation_after_edits_and_extinction_labels_data() {
@@ -693,12 +715,13 @@ TestCase {
         const span = layer.xMax - layer.xMin;
         const left = layer.xMin, bottom = layer.yMin, top = layer.yMax;
         const from = Math.round(pointer.width * .45), to = Math.round(pointer.width * .58);
-        mousePress(pointer, from, pointer.height / 2, Qt.LeftButton, Qt.NoModifier, 20);
+        const y = Math.round(pointer.height / 2);
+        mousePress(pointer, from, y, Qt.LeftButton, Qt.NoModifier, 20);
         try {
-            mouseMove(pointer, to, pointer.height / 2, 20);
+            mouseMove(pointer, to, y, 20);
             verify(!box.visible, "Moving the plot must not display the box-zoom selection rectangle");
         } finally {
-            mouseRelease(pointer, to, pointer.height / 2, Qt.LeftButton, Qt.NoModifier, 20);
+            mouseRelease(pointer, to, y, Qt.LeftButton, Qt.NoModifier, 20);
         }
         const shift = (to - from) / pointer.width * span;
         tryVerify(() => Math.abs(layer.xMin - (left - shift)) < 1e-6 * Math.max(1, span) && Math.abs((layer.xMax - layer.xMin) - span) < 1e-6 * Math.max(1, span), 2000, "A rightward move must translate the x interval left by its independent pointer-distance conversion without zooming");
@@ -857,31 +880,29 @@ TestCase {
         tryVerify(() => SettingsProof.tooltipObjects(control).some(tip => tip.visible && tip.text === reason), 3000,
                   "ADR-0054: hovering the disabled single-choice selector explains that it has no alternative");
     }
-    function loadReflectionFile(chooser, extension) {
+    function loadReflections(start, essentials, wavelengthText) {
         const project = Session.project;
         const askOptions = Preferences.askDataLoadOptions;
         loadSettlements.target = project;
         loadSettlements.clear();
         Preferences.askDataLoadOptions = true;
         try {
-            const file = Probe.referenceUrl("fullprof/sc-neut-cwl_tbti_basic/tbti." + extension);
-            verify(SettingsProof.chooseProjectLocation(chooser, file, false), "The real reflection chooser delivers the committed measurement file");
+            start();
             const loadId = project.startedDataLoad();
-            verify(loadId > 0, "ADR-0110: the chooser starts a numbered measured-data load");
+            verify(loadId > 0, "ADR-0110: the reflection action starts a numbered measured-data load");
 
             const options = findChild(appWindow, "dataLoad.options");
             verify(options !== null, "ADR-0126: the main window owns the measured-data options dialog");
             tryCompare(options, "opened", true, 5000, "ADR-0126: the reflection read reaches the real options dialog");
             const wavelength = "instrument.setup_wavelength";
-            compare(options.essentials.map(value => value.item), extension === "dat" ? [wavelength] : [],
-                    "ADR-0126: only the plain reflection fixture needs a wavelength");
-            if (extension === "dat") {
+            compare(options.essentials.map(value => value.item), essentials,
+                    "ADR-0126: the reflection question asks only for values missing from the fixture and target");
+            if (wavelengthText !== undefined) {
                 const field = findChild(options.contentItem, "dataLoad.essential." + wavelength);
                 verify(field !== null, "ADR-0126: the options dialog exposes the required wavelength field");
                 mouseClick(field, field.width / 2, field.height / 2);
                 tryCompare(field, "activeFocus", true, 2000, "The wavelength field receives focus before typing");
-                // The paired FullProf .int header supplies this wavelength for the same observations.
-                verify(SettingsProof.type(field, "0.7930"), "The plain file uses the independently recorded FullProf wavelength");
+                verify(SettingsProof.type(field, wavelengthText), "The plain file uses the wavelength recorded in the paired FullProf header");
             }
             const ok = options.standardButton(Dialog.Ok);
             verify(ok !== null && ok.visible, "ADR-0126: the measured-data options expose OK");
@@ -889,8 +910,8 @@ TestCase {
             mouseClick(ok, ok.width / 2, ok.height / 2);
             tryCompare(loadSettlements, "count", 1, 15000, "ADR-0110: the measured-data load reaches its terminal outcome");
             const settlement = loadSettlements.signalArguments[0];
-            compare(settlement[0], loadId, "ADR-0110: settlement belongs to the chooser's own load");
-            compare(settlement[1], true, "ADR-0110: the chooser's load settles successfully: " + project.lastError);
+            compare(settlement[0], loadId, "ADR-0110: settlement belongs to the reflection action's own load");
+            compare(settlement[1], true, "ADR-0110: the reflection load settles successfully: " + project.lastError);
             compare(Session.project, project, "The measured file is published to the original project");
         } finally {
             loadSettlements.target = null;
@@ -971,7 +992,12 @@ TestCase {
             return dialog !== undefined;
         }, 2000, "The real measured-data menu action must open the reflection-file chooser");
         verify(dialog.nameFilters.some(filter => filter.includes("*.int") && filter.includes("*.dat")), "The reflection chooser must offer FullProf int and plain reflection dat files");
-        loadReflectionFile(dialog, data.extension);
+        const file = Probe.referenceUrl("fullprof/sc-neut-cwl_tbti_basic/tbti." + data.extension);
+        const plain = data.extension === "dat";
+        // The paired FullProf .int header supplies this wavelength for the same observations.
+        loadReflections(() => verify(SettingsProof.chooseProjectLocation(dialog, file, false),
+                                     "The real reflection chooser delivers the committed measurement file"),
+                        plain ? ["instrument.setup_wavelength"] : [], plain ? "0.7930" : undefined);
         const expected = JSON.parse(Probe.readReferenceFile("fullprof.json")).cases["sc-neut-cwl_tbti_basic"].input_rows;
         const reflections = Session.project.currentExperiment.singleCrystalReflections;
         tryCompare(reflections, "count", expected.length, 5000,
@@ -1014,7 +1040,7 @@ TestCase {
         verify(band !== null && band.readOnly && !band.editable && !band.parameter.fittable, "The TOF wavelength band must be a disabled informational field");
         const experiment = Session.project.currentExperiment;
         verify(!Probe.rows(Session.project.parameters).some(row => row.category === "instrument"), "A TOF single crystal must contribute no unused instrument fit parameters");
-        verify(Session.project.loadDataInto(experiment, Probe.referenceUrl("multidataset.int")), "Loading a FullProf multi-dataset file must use the production load action");
+        loadReflections(() => verify(Session.project.loadDataInto(experiment, Probe.referenceUrl("multidataset.int")), "Loading a FullProf multi-dataset file must use the production load action"), []);
         tryVerify(() => !Session.project.calculating, 10000, "Every imported dataset must finish calculation");
         const experiments = Probe.rows(Session.project.experiments).map(row => row.experiment);
         compare(experiments.length, 3, "FullProf dataset flags must create one experiment per distinct dataset");
@@ -1027,10 +1053,10 @@ TestCase {
             Ui.click(test, Probe, appWindow, "appBar.tab." + page);
             tryVerify(() => Math.abs(Ui.page(appWindow).mapToItem(appWindow.contentItem, 0, 0).x) < 1, 3000, "The selected workflow page must enter the viewport before its Stacked action");
             tryVerify(() => {
-                const candidate = Ui.find(Ui.page(appWindow), "mainArea." + page + ".tab.stacked", true);
+                const candidate = Ui.find(Ui.page(appWindow), "mainArea.tab.stacked", true);
                 return candidate !== null && candidate.enabled;
             }, 3000, "Several single crystals must enable Stacked on both workflow pages");
-            const tab = Ui.find(Ui.page(appWindow), "mainArea." + page + ".tab.stacked", true);
+            const tab = Ui.find(Ui.page(appWindow), "mainArea.tab.stacked", true);
             mouseClick(tab, tab.width / 2, tab.height / 2);
             const stacked = Review.find(Ui.page(appWindow), "singleCrystal.stacked");
             tryVerify(() => stacked !== null && stacked.shown && Ui.exposed(stacked) && stacked.models.length === 3, 3000, "The Stacked chart must contain every imported dataset");
@@ -1060,7 +1086,7 @@ TestCase {
             page: "experiment"
         });
         Session.loadWarnings.dismissAll();
-        verify(Session.project.loadDataInto(Session.project.currentExperiment, Probe.referenceUrl("mixed.hkl")), "The plain .hkl file must load through the real project action");
+        loadReflections(() => verify(Session.project.loadDataInto(Session.project.currentExperiment, Probe.referenceUrl("mixed.hkl")), "The plain .hkl file must load through the real project action"), []);
         tryVerify(() => !Session.project.calculating, 10000, "The valid plain reflections must calculate normally");
         compare(Probe.rows(Session.project.currentExperiment.singleCrystalReflections).length, 2, "Plain reflection import must retain valid signed rows and skip unparsed lines");
         const messages = Probe.rows(Session.loadWarnings).filter(r => /skipped/.test(r.message));

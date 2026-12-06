@@ -69,11 +69,15 @@ Item {
             tryVerify(() => !Ui.moving(app.contentItem), 2000, "Page navigation finishes moving before chart input");
             verify(waitForPolish(app), "The application completes layout before observing its chart");
             if (pattern) {
-                const tab = Array.from(current.mainTabs).find(item => item.text === "Pattern");
-                verify(tab !== undefined && tab.enabled, "Each page offers an enabled Pattern tab while an experiment exists");
+                const view = current.pageViewItem;
+                verify(view && view.shown, "The current workflow page exposes its active MainView");
+                const tab = Array.from(view.tabs).find(item => item.objectName === "mainArea.tab.pattern");
+                verify(tab !== undefined && tab.visible && tab.enabled, "Each page offers an enabled Pattern tab while an experiment exists");
                 if (!tab.checked)
                     click(tab);
                 tryCompare(tab, "checked", true, 1000, "Real input selects the Pattern main-area tab");
+                tryCompare(view, "displayedKey", "pattern", 2000, "The active MainView displays the selected Pattern pane");
+                compare(current.mainTabIndex, view.tabIndex, "WorkflowPage reports the selected index from its active MainView");
                 tryVerify(() => !Ui.moving(app.contentItem), 2000, "The Pattern pane finishes moving before chart input");
                 app.update();
                 verify(waitForRendering(app.contentItem), "The selected Pattern tab completes an explicitly requested application frame");
@@ -108,20 +112,55 @@ Item {
             app.update();
             verify(waitForRendering(app.contentItem), "Real pointer input is followed by a rendered frame");
         }
+        function toolbarInput(control) {
+            const row = control.parent;
+            if (row.objectName !== "chart.toolbar" || !row.overflow.includes(control))
+                return {control, popup: null};
+            verify(!Ui.exposed(control), "The overflow control is outside the visible chart toolbar");
+            click(named(row, "chart.toolbar.more"));
+            const popup = named(row, "chart.toolbar.more.popup");
+            tryCompare(popup, "opened", true, 1000, "Real input opens the active chart toolbar's More menu");
+            let copy;
+            tryVerify(() => {
+                copy = Ui.find(popup.contentItem, control.objectName + ".overflow");
+                return copy !== null && copy.enabled && Ui.exposed(copy);
+            }, 1000, "More exposes the corresponding enabled chart control: " + control.objectName);
+            return {control: copy, popup};
+        }
+        function closeToolbarMenu(input) {
+            if (input.popup && input.popup.opened) {
+                verify(SettingsProof.key(input.control, Qt.Key_Escape), "Escape reaches the active chart toolbar menu");
+                tryCompare(input.popup, "opened", false, 1000, "The chart toolbar menu closes before the next input");
+            }
+        }
+        function clickToolbar(control) {
+            const input = toolbarInput(control);
+            compare(input.control.checked, control.checked, "The exposed chart toggle reflects the original control's checked state");
+            click(input.control);
+            closeToolbarMenu(input);
+        }
         function select(combo, index) {
             verify(combo.count > index, "The actual selector contains the non-default witness option");
-            combo.forceActiveFocus();
-            click(combo);
-            verify(SettingsProof.key(combo, Qt.Key_Home), "Home reaches the real selector window");
+            const input = toolbarInput(combo);
+            const selector = input.control;
+            compare(selector.currentIndex, combo.currentIndex, "The exposed selector reflects the original control's current choice");
+            selector.forceActiveFocus();
+            click(selector);
+            verify(SettingsProof.key(selector, Qt.Key_Home), "Home reaches the real selector window");
             for (let row = 0; row < index; ++row)
-                verify(SettingsProof.key(combo, Qt.Key_Down), "Down reaches the real selector window");
-            verify(SettingsProof.key(combo, Qt.Key_Return), "Return reaches the real selector window");
-            tryCompare(combo, "currentIndex", index, 1000, "Keyboard input changes the real selector");
+                verify(SettingsProof.key(selector, Qt.Key_Down), "Down reaches the real selector window");
+            verify(SettingsProof.key(selector, Qt.Key_Return), "Return reaches the real selector window");
+            tryCompare(combo, "currentIndex", index, 1000, "Keyboard input changes the original selector");
+            closeToolbarMenu(input);
+        }
+        function toolbarToggles(chart) {
+            const actions = ["chart.toolbar.more", "chart.toolbar.reset"];
+            return Render.descendants(chart).filter(item => item.visible && typeof item.checked === "boolean" && item.objectName.startsWith("chart.toolbar.") && !actions.includes(item.objectName) && !item.objectName.endsWith(".overflow"));
         }
         function viewState(chart) {
             const x = named(chart, "chart.axis.x");
             const y = named(chart, "chart.axis.y");
-            const toggles = Render.descendants(chart).filter(item => String(item.objectName).startsWith("chart.toolbar.") && typeof item.checked === "boolean" && item.visible).map(item => [item.objectName, item.checked]);
+            const toggles = toolbarToggles(chart).map(item => [item.objectName, item.checked]);
             toggles.sort((left, right) => left[0].localeCompare(right[0]));
             return {
                 experiment: chart.experiment,
@@ -148,9 +187,9 @@ Item {
             const chart = shownChart("experiment");
             const legend = named(chart, "chart.toolbar.legend");
             const original = legend.checked;
-            click(legend);
+            clickToolbar(legend);
             tryCompare(legend, "checked", !original, 1000, "The real-window input control changes the actual legend toggle");
-            click(legend);
+            clickToolbar(legend);
             tryCompare(legend, "checked", original, 1000, "The real-window input control restores the actual legend toggle");
             const scale = named(chart, "chart.toolbar.yscale");
             const next = (scale.currentIndex + 1) % scale.count;
@@ -173,21 +212,31 @@ Item {
                 Session.project.removeExperiment(0);
             compare(Session.project.experiments.count, 0, "The disabled-tab witness really has no experiment");
             const current = showPage("structure", false);
-            const tabs = Array.from(current.mainTabs);
-            compare(tabs.length, 2, "Structure and Pattern are the Structure page's two main-area tabs");
-            compare(tabs[0].text, "Structure", "The existing Structure view remains the first tab");
-            compare(tabs[1].text, "Pattern", "Pattern is the second Structure main-area tab");
+            const view = current.pageViewItem;
+            verify(view && view.shown, "The Structure page exposes its active MainView");
+            const tabs = Array.from(view.tabs).filter(tab => tab.visible);
+            compare(tabs.map(tab => tab.text), ["Structure", "Pattern"], "Structure and Pattern are the ordered visible Structure tabs");
+            compare(tabs.map(tab => tab.enabled), [true, false], "Only Structure is enabled without an experiment");
+            const routedTabs = Array.from(current.mainTabs);
+            compare(routedTabs.length, view.tabs.length, "WorkflowPage exposes the complete active view tab model");
+            verify(routedTabs.every((tab, index) => tab === view.tabs[index]), "WorkflowPage routes each tab to the matching active view button");
             compare(tabs[1].enabled, false, "The Pattern tab is disabled without an experiment");
             verify(Session.project.createExperiment(), "Adding a real experiment changes the disabled-tab precondition");
             tryCompare(tabs[1], "enabled", true, 1000, "The same Pattern tab enables when an experiment is created");
             Session.project.removeExperiment(0);
             tryCompare(tabs[1], "enabled", false, 1000, "Removing the last experiment disables Pattern again");
+            verify(current.pageViewItem === view, "Experiment changes preserve the Structure page's MainView identity");
         }
         function test_all_hosts_follow_one_shared_view() {
             openExample();
             const original = shownChart("experiment");
+            const retained = {experiment: page("experiment").pageViewItem};
             for (const name of ["analysis", "structure", "experiment", "analysis", "structure"]) {
                 const shown = shownChart(name);
+                const view = page(name).pageViewItem;
+                if (retained[name] === undefined)
+                    retained[name] = view;
+                verify(view === retained[name], "Returning to a page preserves its active MainView identity: " + name);
                 verify(shown.experiment === Session.project.currentExperiment, "Every retained host shows the selected shared experiment");
                 const all = charts(app.contentItem);
                 verify(all.includes(original) && all.includes(shown), "The census includes the original and current chart without requiring reparenting");
@@ -216,9 +265,9 @@ Item {
             openExample();
             const chart = shownChart(data.origin);
             const before = viewState(chart);
-            click(named(chart, "chart.toolbar.legend"));
-            click(named(chart, "chart.toolbar.hover"));
-            click(named(chart, "chart.toolbar.pan"));
+            clickToolbar(named(chart, "chart.toolbar.legend"));
+            clickToolbar(named(chart, "chart.toolbar.hover"));
+            clickToolbar(named(chart, "chart.toolbar.pan"));
             select(named(chart, "chart.toolbar.yscale"), before.yScale === 0 ? 1 : 0);
             select(named(chart, "chart.toolbar.xaxis"), before.xAxis === 0 ? 1 : 0);
             const actualSelector = Render.descendants(page(data.origin)).find(item => item.model === Session.project.experiments && typeof item.currentIndex === "number" && item.visible);
@@ -227,13 +276,13 @@ Item {
             tryVerify(() => chart.experiment === Session.project.currentExperiment, 1000, "The chart follows the new experiment selected through its real control");
             const pointer = named(chart, "chart.pointer");
             verify(pointer.width > 100 && pointer.height > 50, "The zoom witness has a real nonempty chart plot");
-            click(named(chart, "chart.toolbar.zoom"));
+            clickToolbar(named(chart, "chart.toolbar.zoom"));
             const wide = viewState(chart);
             mouseDrag(pointer, pointer.width * 0.2, pointer.height * 0.2, pointer.width * 0.5, pointer.height * 0.5);
             wait(350);
             const zoomed = viewState(chart);
             verify(zoomed.xMax - zoomed.xMin < wide.xMax - wide.xMin, "Box input actually narrows the x range before navigation");
-            click(named(chart, "chart.toolbar.pan"));
+            clickToolbar(named(chart, "chart.toolbar.pan"));
             mouseDrag(pointer, pointer.width * 0.5, pointer.height * 0.5, pointer.width * 0.1, 0);
             wait(350);
             const expected = viewState(chart);
@@ -259,17 +308,17 @@ Item {
         function test_toolbar_toggles_follow_every_page(data) {
             openExample();
             const chart = shownChart(data.origin);
-            const buttons = Render.descendants(chart).filter(item => String(item.objectName).startsWith("chart.toolbar.") && typeof item.checked === "boolean" && item.visible && item.objectName !== "chart.toolbar.reset");
+            const buttons = toolbarToggles(chart);
             verify(buttons.length >= 4, "The toggle witness includes the real legend, tooltip and pointer-mode controls");
-            compare(buttons.map(button => button.objectName).sort().join(), toolbarNames().map(name => "chart.toolbar." + name).sort().join(), "Separate toolbar actors must cover every visible toggle exactly");
+            compare(buttons.map(button => button.objectName).sort().join(), toolbarNames().map(name => "chart.toolbar." + name).sort().join(), "Separate toolbar actors cover every chart setting toggle exactly, including overflow");
             const target = named(chart, "chart.toolbar." + data.button);
             if (["pan", "zoom"].includes(data.button) && target.checked) {
-                click(named(chart, "chart.toolbar." + (data.button === "pan" ? "zoom" : "pan")));
+                clickToolbar(named(chart, "chart.toolbar." + (data.button === "pan" ? "zoom" : "pan")));
                 tryCompare(target, "checked", false, 1000, "The exclusive pointer control starts from a changed-state witness");
             }
             for (const button of buttons.filter(item => item === target)) {
                 const old = button.checked;
-                click(button);
+                clickToolbar(button);
                 tryCompare(button, "checked", !old, 1000, "The actual toolbar toggle changes before its cross-page comparison: " + button.objectName);
                 const expected = viewState(chart);
                 for (const destination of ["experiment", "analysis", "structure", data.origin])

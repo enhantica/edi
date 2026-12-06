@@ -9,7 +9,7 @@ import EasyApplication.Gui.Elements as EaElements
 
 import edi.app
 
-// `microstructure`, the Peak profile · Microstructure group (ADR-0128): the phase, when several are linked, then its
+// `microstructure`, the Peak profile · Microstructure group (ADR-0129): the phase, when several are linked, then its
 // size and strain models, the crystallite shape when the size model is one, the fields its models read (the isotropic
 // terms of an Isotropic model, a shape's lengths and the angles its class has), then the models' coefficients by basis
 // label. Six columns: the three selectors share one row, and the numbers run six to a row, so a model's terms (the six

@@ -169,7 +169,7 @@ struct StructuresUndo {
         std::vector<PrefOrient> texture;
         // The structures' extracted intensities (edi ADR-0114), which a switch of method or a removal changes.
         std::vector<ExtractedIntensity> extracted{};
-        // Each structure's size and strain rows (ADR-0128), which a removal changes.
+        // Each structure's size and strain rows (ADR-0129), which a removal changes.
         std::vector<SampleBroadening> broadening{};
         std::vector<MicrostructureShape> shape{};
         std::vector<SizeCoefficient> size{};
@@ -924,7 +924,7 @@ class Edit {
     static Edit peak_profile(ExperimentBase& experiment, std::string token) {
         return Edit([&experiment, token = std::move(token)] { select_peak_profile(experiment, token); });
     }
-    // ADR-0128: a linked structure's size model, strain model and crystallite shape
+    // ADR-0129: a linked structure's size model, strain model and crystallite shape
     // (select_sample_broadening, which refuses what the structure's Laue class does not offer).
     static Edit size_model(ExperimentBase& experiment, Structure& structure, std::string token) {
         return Edit([&experiment, &structure, token = std::move(token)] {
@@ -1288,7 +1288,7 @@ class Edit {
     static Edit append(ItemVec<LineSegment>& rows, const LineSegment& row) { return appending(rows, row); }
     static Edit append(ItemVec<PrefOrient>& rows, const PrefOrient& row) { return appending(rows, row); }
     static Edit append(ItemVec<LinkedStructure>& rows, const LinkedStructure& row) { return appending(rows, row); }
-    // A structure's size and strain row and its models' coefficients (ADR-0128); the tokens are assign edits.
+    // A structure's size and strain row and its models' coefficients (ADR-0129); the tokens are assign edits.
     static Edit append(ItemVec<SampleBroadening>& rows, const SampleBroadening& row) { return appending(rows, row); }
     static Edit append(ItemVec<SizeCoefficient>& rows, const SizeCoefficient& row) { return appending(rows, row); }
     static Edit append(ItemVec<StrainCoefficient>& rows, const StrainCoefficient& row) { return appending(rows, row); }

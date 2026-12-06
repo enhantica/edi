@@ -4216,14 +4216,14 @@ struct SampleBroadening;
 // (Y + LorSiz f), so the two are set together.
 inline bool reads_isotropic_size(const SampleBroadening& row);
 
-// ADR-0128: the size and strain model of the structure `structure_id` names, a row of
+// ADR-0129: the size and strain model of the structure `structure_id` names, a row of
 // `_microstructure`. The tokens choose the models and their forms; the isotropic terms and the two
 // Lorentzian fractions are parameters. A crystallite shape is the phase's MicrostructureShape row,
 // and the models' coefficients are rows of `size_coefficients` and `strain_coefficients`.
 struct SampleBroadening : std::enable_shared_from_this<SampleBroadening> {
     ItemKey structure_id;  // Owned by the experiment's sample_broadening
     detail::WrittenText size_model{"none"};
-    // The frame an importer set so an Ellipsoid reproduces its source (ADR-0128); "native" unless read from
+    // The frame an importer set so an Ellipsoid reproduces its source (ADR-0129); "native" unless read from
     // GSAS-II or FullProf's quadratic form, and never a model choice of its own.
     detail::WrittenText ellipsoid_basis{"native"};
     // A Uniaxial's form: platelet or needle (FullProf's) or spheroid (GSAS-II's ellipsoid of revolution).
@@ -4234,7 +4234,7 @@ struct SampleBroadening : std::enable_shared_from_this<SampleBroadening> {
     detail::WrittenText strain_model{"none"};
     Parameter size_mixing{1.0};
     Parameter strain_mixing{0.0};
-    // The phase's isotropic size and strain terms (ADR-0128), shared across the
+    // The phase's isotropic size and strain terms (ADR-0129), shared across the
     // experiment's phases when an older file declared them once for the experiment.
     Parameter broad_gauss_size{0.0};
     Parameter broad_gauss_strain{0.0};
@@ -4262,7 +4262,7 @@ inline bool reads_isotropic_size(const SampleBroadening& row) {
     return row.size_model.value() == "uniaxial" && row.axial_form.value() != "spheroid";
 }
 
-// ADR-0128: the crystallite shape of the structure `structure_id` names, a row of
+// ADR-0129: the crystallite shape of the structure `structure_id` names, a row of
 // `_microstructure_shape`, for a phase whose size model is `shape`. The lengths (nm), angles
 // (degrees) and tau are parameters; the structure's Laue class ties the lengths and fixes the
 // angles it has not.
@@ -4420,7 +4420,7 @@ struct RowSchema<edi::PrefOrient> {
 };
 }  // namespace crysta
 
-// ADR-0128: the columns of the `_microstructure`, `_microstructure_shape` and the two
+// ADR-0129: the columns of the `_microstructure`, `_microstructure_shape` and the two
 // coefficient tables (names: crysta/microstructure_names.hpp).
 namespace crysta {
 template <>
@@ -4494,7 +4494,7 @@ struct PowderReflnDataBase {
     ComputedColumn<double> f_squared_meas;
     ComputedColumn<double> f_squared_meas_su;
     ComputedColumn<double> position;
-    // ADR-0128: the reflection's volume- and area-weighted apparent sizes (nm) and its apparent strain (10⁻⁶),
+    // ADR-0129: the reflection's volume- and area-weighted apparent sizes (nm) and its apparent strain (10⁻⁶),
     // as crysta reports them for a phase with a size or strain model (NaN for a part it does not model); empty when
     // no phase has one.
     ComputedColumn<double> size_lvol;
@@ -4648,7 +4648,7 @@ struct ExperimentBase : std::enable_shared_from_this<ExperimentBase> {
     const LinkedStructure& linked_structure() const;
     AbsorptionBase absorption;
     ItemVec<PrefOrient> preferred_orientation;  // One row per textured linked structure
-    // ADR-0128: one row per linked structure with a size or strain model, and the models'
+    // ADR-0129: one row per linked structure with a size or strain model, and the models'
     // coefficients.
     ItemVec<SampleBroadening> sample_broadening;
     ItemVec<MicrostructureShape> microstructure_shape;  // One row per phase whose size model is a shape
@@ -4805,7 +4805,7 @@ struct ExperimentBase : std::enable_shared_from_this<ExperimentBase> {
     // field order, engaged optionals only; and the free subset.
     std::vector<Parameter*> parameters();
     std::vector<Parameter*> free_parameters();
-    // ADR-0128: the broadening row's parameters and the coefficients of one structure.
+    // ADR-0129: the broadening row's parameters and the coefficients of one structure.
     std::vector<Parameter*> broadening_parameters(const std::string& structure_id);
     // ADR-0018: the row of this object's non-loop categories.
     detail::CategoryRow table_row;
@@ -5309,7 +5309,7 @@ struct WeightFraction {
 /// or a structure's cell mass is unknown.
 std::optional<WeightFraction> weight_fraction(const LinkedStructure& link);
 
-/// One value of a shape model's crystallite (ADR-0128) and its s.u. from the last fit: "crystallite_volume"
+/// One value of a shape model's crystallite (ADR-0129) and its s.u. from the last fit: "crystallite_volume"
 /// (nm³), "crystallite_diameter" (the equivalent sphere's, nm), and "crystallite_lvol_<n>", "crystallite_larea_<n>"
 /// along shape axis n (nm).
 struct CrystalliteQuantity {
@@ -5321,7 +5321,7 @@ struct CrystalliteQuantity {
 std::vector<CrystalliteQuantity> crystallite_values(const Project& project, const ExperimentBase& experiment,
                                                     const std::string& structure_id);
 /// The standard uncertainties of the reported LVol, LArea, apparent size and strain of each of `hkl` for the phase
-/// `structure_id` (ADR-0128, crysta::apparent_size_uncertainties): from the held fit's covariance; NaN where
+/// `structure_id` (ADR-0129, crysta::apparent_size_uncertainties): from the held fit's covariance; NaN where
 /// no broadening parameter carries one.
 std::vector<std::array<double, 4>> apparent_size_uncertainties(const Project& project, const ExperimentBase& experiment,
                                                                const std::string& structure_id,
