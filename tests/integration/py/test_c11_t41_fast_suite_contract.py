@@ -893,3 +893,43 @@ def test_crysta_full_linux_keeps_all_runtime_balanced_coverage_shards() -> None:
     assert shards['timeout-minutes'] == 30 and suite['timeout-minutes'] == 24, (
         'The Linux matrix and suite retain the separate ADR-0121 time bounds'
     )
+
+
+def test_fast_app_witness_retains_the_required_app_checks_and_full_assistant_suite() -> None:
+    jobs = load_workflow(ROOT / '.github/workflows/ci.yml')['jobs']
+    fast, witness = (
+        next(step for step in jobs['build-linux']['steps'] if step.get('name') == name)
+        for name in (
+            'Check the selected App area',
+            'Check assistant UI witnesses before app artifact transfer',
+        )
+    )
+    assert shlex.split(witness['run']) == [
+        'QT_QPA_PLATFORM=offscreen',
+        'pixi',
+        'run',
+        '-e',
+        'app',
+        '--skip-deps',
+        './build/app/app/edi_assistant_ui_tests',
+        'sessionTitlesUseAvailableColumnWidth',
+        'shownActionsKeepWorkingIndicator',
+    ], 'Fast App runs both assistant witnesses offscreen from its existing build'
+    assert witness.get('continue-on-error') is True, (
+        'The targeted witness retains its advisory role in the App producer'
+    )
+    required = {'app-format-check', 'display-glyphs-check', 'native-wiring'}
+    assert not fast.get('continue-on-error') and all(
+        f'{task} || status=1' in fast['run'] for task in required
+    ), 'The fast App verdict still requires format, display glyph and wiring checks'
+    for platform in ('linux', 'macos'):
+        checked = next(
+            step
+            for step in jobs[f'test-{platform}']['steps']
+            if step.get('name') == 'Check assistant edits, controls and runtime lifetime'
+        )
+        assert 'pixi run -e app --skip-deps app-test-assistant-ui || status=1' in checked[
+            'run'
+        ] and not checked.get('continue-on-error'), (
+            f'{platform} retains the required full assistant UI suite after artifact restore'
+        )

@@ -10,10 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-06T10:37:40Z
+# measured_utc = 2026-12-06T11:05:49Z
 #
-# Recorded from: measured test run (5 node(s) measured once, 197024 banked, 0 stale row(s) dropped)
-# Collected tests: 276095; with a reported duration: 94843
+# Recorded from: measured test run (4 node(s) measured once, 197029 banked, 0 stale row(s) dropped)
+# Collected tests: 276099; with a reported duration: 94847
 # Module-scoped fixture costs recorded: 243
 #
 # Breaches are decided PER TIER against the table
@@ -29,12 +29,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 276095
+# inventory_python = 276099
 # inventory_cpp = 17
-# inventory_measured = 197029
+# inventory_measured = 197033
 # inventory_unmeasured = 79083
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 94187
+# inventory_pr_python = 94191
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -2125,6 +2125,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_background_term_ids.py::
 0.080	tests/integration/py/test_c11_t41_fast_suite_contract.py::test_c11_t41_edi_uses_only_the_ruled_category_language_layout
 0.130	tests/integration/py/test_c11_t41_fast_suite_contract.py::test_c11_t41_two_pytest_workers_cannot_enter_the_shared_core_build
 0.410	tests/integration/py/test_c11_t41_fast_suite_contract.py::test_crysta_full_linux_keeps_all_runtime_balanced_coverage_shards
+0.020	tests/integration/py/test_c11_t41_fast_suite_contract.py::test_fast_app_witness_retains_the_required_app_checks_and_full_assistant_suite
 0.000	tests/integration/py/test_c11_t41_measurement_provenance.py::test_i5_a_partial_artifact_refuses_rather_than_zeroing
 0.000	tests/integration/py/test_c11_t41_measurement_provenance.py::test_i5_a_pre_f1_artifact_shape_is_refused
 0.000	tests/integration/py/test_c11_t41_measurement_provenance.py::test_i5_an_interrupted_artifact_holes_end_to_end
@@ -186869,6 +186870,7 @@ UNMEASURED:not-completed-in-this-run	tests/integration/py/test_e01_scaffold.py::
 0.000	tests/integration/py/test_e04_t11_ci_order.py::test_condition_observer_distinguishes_implicit_success_and_reporting[skipped]
 0.000	tests/integration/py/test_e04_t11_ci_order.py::test_condition_observer_distinguishes_implicit_success_and_reporting[success]
 0.010	tests/integration/py/test_e04_t11_ci_order.py::test_crysta_python_cache_restores_before_install_and_build
+0.020	tests/integration/py/test_e04_t11_ci_order.py::test_fast_assistant_witness_follows_the_current_app_build
 0.070	tests/integration/py/test_e04_t11_ci_order.py::test_full_ci_consumers_run_on_every_event_and_only_skip_core_only_repairs
 0.070	tests/integration/py/test_e04_t11_ci_order.py::test_later_jobs_report_after_core_and_native_results[failure-pull_request]
 0.060	tests/integration/py/test_e04_t11_ci_order.py::test_later_jobs_report_after_core_and_native_results[failure-push]
@@ -187155,6 +187157,7 @@ UNMEASURED:not-completed-in-this-run	tests/integration/py/test_e04_t1_app_contra
 0.430	tests/integration/py/test_e04_t2_build_contract.py::test_dispatcher_skip_deps_keeps_checker_and_environment[True-options0]
 0.430	tests/integration/py/test_e04_t2_build_contract.py::test_dispatcher_skip_deps_keeps_checker_and_environment[True-options1]
 0.480	tests/integration/py/test_e04_t2_build_contract.py::test_dispatcher_skip_deps_keeps_checker_and_environment[True-options2]
+0.090	tests/integration/py/test_e04_t2_build_contract.py::test_fast_app_build_makes_the_assistant_witness_executable
 0.260	tests/integration/py/test_e04_t2_build_contract.py::test_full_sequence_builds_once_before_checks[app-gates]
 0.280	tests/integration/py/test_e04_t2_build_contract.py::test_full_sequence_builds_once_before_checks[app-verify]
 0.280	tests/integration/py/test_e04_t2_build_contract.py::test_full_sequence_builds_once_before_checks[merge-tasks]
@@ -187990,6 +187993,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_e05_t1_physical_domain.p
 0.060	tests/integration/py/test_e09_t75_native_workflow.py::test_d6_explicit_restore_runs_between_exact_download_and_first_native_use[system-osx-arm64]
 0.060	tests/integration/py/test_e09_t75_native_workflow.py::test_d6_one_unfiltered_native_matrix_uploads_the_prescribed_artifacts
 0.060	tests/integration/py/test_e09_t75_native_workflow.py::test_every_actual_native_artifact_reuser_waits_for_completed_producer
+0.160	tests/integration/py/test_e09_t75_native_workflow.py::test_fast_assistant_witness_uses_no_full_app_artifact
 0.010	tests/integration/py/test_e09_t75_native_workflow.py::test_native_action_refuses_foreign_optional_and_fallback_routes[cache]
 0.010	tests/integration/py/test_e09_t75_native_workflow.py::test_native_action_refuses_foreign_optional_and_fallback_routes[disabled]
 0.010	tests/integration/py/test_e09_t75_native_workflow.py::test_native_action_refuses_foreign_optional_and_fallback_routes[merge-multiple]

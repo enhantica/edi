@@ -1112,3 +1112,72 @@ def assert_crysta_cache_publication(steps, key, path):
         assert active(save, 'workflow_dispatch', outputs=outputs, bindings=bindings) is (
             not hit and not diagnostic
         ), 'Only a regular miss saves the persistent cache'
+
+
+def test_fast_app_build_makes_the_assistant_witness_executable(tmp_path):
+    workflow = load_workflow(ROOT / '.github/workflows/ci.yml')
+    steps = workflow['jobs']['build-linux']['steps']
+    build = next(step for step in steps if step.get('id') == 'apphost')
+    witness = next(
+        step
+        for step in steps
+        if step.get('name') == 'Check assistant UI witnesses before app artifact transfer'
+    )
+    pixi = tmp_path / 'pixi'
+    pixi.write_text(
+        '#!/bin/sh\n'
+        'set -eu\n'
+        'if [ "$*" = "run -e app app-build" ]; then\n'
+        '  printf "%s\\n" "$EDI_APP_TARGETS" > built-targets\n'
+        '  mkdir -p build/app/app\n'
+        '  for target in $EDI_APP_TARGETS; do\n'
+        '    printf \'#!/bin/sh\\ntest "$QT_QPA_PLATFORM" = offscreen\\n\' '
+        '      > "build/app/app/$target"\n'
+        '    chmod +x "build/app/app/$target"\n'
+        '  done\n'
+        '  exit 0\n'
+        'fi\n'
+        'test "$1 $2 $3 $4" = "run -e app --skip-deps"\n'
+        'shift 4\n'
+        'exec "$@"\n',
+        encoding='utf-8',
+    )
+    pixi.chmod(0o755)
+    env = {
+        **os.environ,
+        'PATH': str(tmp_path) + os.pathsep + os.environ['PATH'],
+        'FAST': 'true',
+        'REUSED': 'false',
+    }
+
+    def run(script):
+        return subprocess.run(
+            [environment_bash(), '-e', '-c', script],
+            cwd=tmp_path,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
+        )
+
+    previous = build['run'].replace(' edi_assistant_ui_tests', '', 1)
+    assert previous != build['run'], 'The fast target list contains the assistant executable'
+    prior = run(previous)
+    assert prior.returncode == 0, f'The original fast App build is valid: {prior.stderr}'
+    missing = run(witness['run'])
+    assert missing.returncode == 127 and 'edi_assistant_ui_tests' in missing.stderr, (
+        'Omitting the assistant target leaves the real witness command without its executable'
+    )
+
+    built = run(build['run'])
+    assert built.returncode == 0, f'The corrected fast build emits its targets: {built.stderr}'
+    assert (tmp_path / 'built-targets').read_text(encoding='utf-8').split() == [
+        'edi_app',
+        'edi_app_tests',
+        'edi_assistant_ui_tests',
+    ], 'The fast App build retains the host and wiring runner and builds the assistant witness'
+    checked = run(witness['run'])
+    assert checked.returncode == 0, (
+        f'The real witness command executes the executable just built: {checked.stderr}'
+    )

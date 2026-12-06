@@ -598,3 +598,41 @@ def test_crysta_python_cache_restores_before_install_and_build():
         ) is (skip == 'false'), (
             'Only a plan that executes its suite needs a run-local cache download'
         )
+
+
+def test_fast_assistant_witness_follows_the_current_app_build():
+    jobs = load_workflow(ROOT / '.github/workflows/ci.yml')['jobs']
+    steps = jobs['build-linux']['steps']
+    build = next(step for step in steps if step.get('id') == 'apphost')
+    witness = next(
+        step
+        for step in steps
+        if step.get('name') == 'Check assistant UI witnesses before app artifact transfer'
+    )
+    packed = next(step for step in steps if step.get('id') == 'app-artifact')
+    assert steps.index(build) < steps.index(witness) < steps.index(packed), (
+        'The assistant witness sees this App build before the artifact boundary'
+    )
+    for event, base, ref in (
+        ('pull_request', 'dev', None),
+        ('push', '', 'refs/heads/dev'),
+    ):
+        route = ci_route(jobs, event, base, ref=ref)
+        assert active(
+            witness,
+            event,
+            outputs={('apphost', 'outcome'): 'success'},
+            states={'app-lint': 'failure'},
+            **route,
+        ), 'An earlier lint failure cannot suppress the fast assistant witness'
+        for outcome in ('failure', 'skipped', 'cancelled'):
+            assert not active(
+                witness, event, outputs={('apphost', 'outcome'): outcome}, **route
+            ), 'A missing successful App build cannot run the witness'
+        assert not active(
+            witness,
+            event,
+            outputs={('apphost', 'outcome'): 'success'},
+            cancelled=True,
+            **route,
+        ), 'Cancellation stops the fast assistant witness'
