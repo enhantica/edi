@@ -101,7 +101,7 @@ class ExperimentViewModel : public QObject {
     Q_PROPERTY(edi_app::OptionListModel* polarisationOptions READ polarisationOptions CONSTANT)
     Q_PROPERTY(QString peakType READ peakType WRITE setPeakType NOTIFY peakTypeChanged)
     Q_PROPERTY(edi_app::OptionListModel* peakTypeOptions READ peakTypeOptions CONSTANT)
-    // crysta ADR-0144: one linked structure's size and strain models (the Peak profile · Microstructure group).
+    // ADR-0128: one linked structure's size and strain models (the Peak profile · Microstructure group).
     Q_PROPERTY(edi_app::OptionListModel* broadeningPhaseOptions READ broadeningPhaseOptions CONSTANT)
     Q_PROPERTY(QString broadeningPhase READ broadeningPhase WRITE setBroadeningPhase NOTIFY broadeningPhaseChanged)
     Q_PROPERTY(edi_app::OptionListModel* sizeModelOptions READ sizeModelOptions CONSTANT)

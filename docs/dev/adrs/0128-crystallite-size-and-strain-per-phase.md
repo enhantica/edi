@@ -7,7 +7,7 @@ Extends [ADR-0116](0116-shared-parameters-and-the-parametric-mode.md).
 
 ## Context
 
-crysta ADR-0144 gives each phase of an experiment its own size and strain model: a crystallite
+crysta gives each phase of an experiment its own size and strain model: a crystallite
 shape, spherical harmonics, an ellipsoid or a uniaxial (platelet or needle) form for size, and an
 isotropic or Stephens model for strain. The coefficients depend on the phase's Laue class, so
 they cannot be fixed `_peak` columns. Edi held only the experiment's isotropic TOF size and strain
@@ -22,7 +22,7 @@ terms, and its FullProf and GSAS-II imports folded anisotropic models away or re
    dictionary rows, so the file items are the same in both programs.
 2. **File.** The `.edi` file writes `_microstructure`, `_microstructure_shape`,
    `_microstructure_size_coefficient` and `_microstructure_strain_coefficient` after the texture
-   loop (crysta ADR-0144; the names are the owner's of 2026-12-06). Only what the chosen models use
+   loop (names chosen 2026-12-06). Only what the chosen models use
    is written: a column no row uses is left out, a cell one row does not use is `.`, and a phase
    with neither a size nor a strain model has no row. The Miller axis of a Uniaxial size
    (`axis_h`, `axis_k`, `axis_l`) is in `_microstructure`, since those models have no shape row; `_microstructure_shape`
@@ -35,7 +35,7 @@ terms, and its FullProf and GSAS-II imports folded anisotropic models away or re
    GSAS-II's uniaxial and generalized size and mustrain, become the phase's models (owner, 2026-12-06): GSAS-II's
    isotropic size the Isotropic terms, its uniaxial size a Uniaxial and its general ellipsoid an Ellipsoid on GSAS-II's
    law (read along A⁻¹h as GSAS-II reads it), FullProf's platelet or needle a Uniaxial and its quadratic form an
-   Ellipsoid on FullProf's law (crysta ADR-0144 decision 13). The law is written to the file and shown read-only in the
+   Ellipsoid on FullProf's law. The law is written to the file and shown read-only in the
    app when it is not the native one; it is never a choice. A coefficient
    outside crysta's basis for the class is refused, naming it. This replaces ADR-0096's refusal of
    anisotropic size models and ADR-0097's fold of size and microstrain into the widths. What the
@@ -61,7 +61,7 @@ terms, and its FullProf and GSAS-II imports folded anisotropic models away or re
    model and shows that kind's Gaussian and Lorentzian terms; an anisotropic model shows its own numbers, so the two
    are never set together and no note is needed. Leaving Isotropic is refused while its terms are not 0 and fixed,
    so nothing is dropped unseen. An older file's terms with the model none load as Isotropic, and its one-microstrain
-   model loads as the same Isotropic terms (crysta ADR-0144). A shape shows its lengths and the orientation angles its
+   model loads as the same Isotropic terms. A shape shows its lengths and the orientation angles its
    class has. A model switch leaves the pattern as it was (owner, 2026-12-06): a new shape or Ellipsoid takes over an
    Isotropic size as a sphere with its widths; with no size an Ellipsoid's terms start at 0 and a shape's lengths at
    1e12 nm, shown as ∞; a new Uniaxial keeps the Isotropic

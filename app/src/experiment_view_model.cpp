@@ -51,9 +51,9 @@ QStringList to_qt(const std::vector<std::string>& tokens) {
     return out;
 }
 
-// A peak field's family, its sidebar row (edi ADR-0017 §5; owner 2026-12-05 and 2026-12-06, six columns): 0 the
-// back-to-back exponentials (α₀ α₁ β₀ β₁), 1 the widths, Gaussian then Lorentzian (CW U V W X Y Z, TOF σ₀² σ₁² σ₂²
-// γ₀ γ₁ γ₂, each on one row), 3 the pseudo-Voigt mixing and any other; 2 is left empty.
+// A peak field's family, its sidebar row (edi ADR-0017 §5): 0 the back-to-back exponentials (α₀ α₁ β₀ β₁), 1 the
+// widths, Gaussian then Lorentzian (CW U V W X Y Z, TOF σ₀² σ₁² σ₂² γ₀ γ₁ γ₂, each on one row), 3 the pseudo-Voigt
+// mixing and any other; 2 is left empty.
 int peak_family(const std::string& name) {
     const auto starts = [&name](const char* prefix) { return name.rfind(prefix, 0) == 0; };
     if (starts("rise_") || starts("decay_")) {
@@ -137,7 +137,7 @@ void set_description_options(OptionListModel* options, std::vector<std::string> 
     }
     options->setOptions(tokens, "", labels);
 }
-// A kind's isotropic terms set beside the model none read as its Isotropic model (crysta ADR-0144).
+// A kind's isotropic terms set beside the model none read as its Isotropic model (ADR-0128).
 QString shown_model(const std::string& model, const edi::Parameter& gauss, const edi::Parameter& lorentz) {
     const auto set = [](const edi::Parameter& term) { return term.value.get() != 0. || term.free.get(); };
     return QString::fromStdString(model == "none" && (set(gauss) || set(lorentz)) ? "isotropic" : model);
@@ -157,10 +157,10 @@ QString axis_text(const edi::SampleBroadening& row) {
                   : QStringLiteral("[%1 %2 %3]").arg(axis[0]).arg(axis[1]).arg(axis[2]);
 }
 
-// A size or strain coefficient's title and units, by its model, the law an import set and its basis label (crysta
-// ADR-0144, broadening_models.hpp): GSAS-II's uniaxial sizes in µm and an ellipsoid's inverse-squared tensor in µm⁻²;
-// the harmonic and platelet or needle sums an integral breadth in 10⁻³ Å⁻¹ (FullProf's), FullProf's quadratic form
-// times d²; Stephens's sum in 10⁻¹² Å⁻⁴ (GSAS-II's microstrain).
+// A size or strain coefficient's title and units, by its model, the law an import set and its basis label: GSAS-II's
+// uniaxial sizes in µm and an ellipsoid's inverse-squared tensor in µm⁻²; the harmonic and platelet or needle sums an
+// integral breadth in 10⁻³ Å⁻¹ (FullProf's), FullProf's quadratic form times d²; Stephens's sum in 10⁻¹² Å⁻⁴
+// (GSAS-II's microstrain).
 std::pair<QString, QString> coefficient_label(const std::string& model, const std::string& basis,
                                               const std::string& label) {
     // Symbols, as the instrument's and the other coefficients' (owner records, 2026-12-06).
@@ -300,8 +300,8 @@ ExperimentViewModel::ExperimentViewModel(const SavedFile& saved, edi::Project& p
     for (int family = 0; family < 4; ++family) {
         peak_families_[family] = new ParameterListModel(
             [this, family] {
-                // TCH's X and Y are instrument terms (owner 2026-12-05), shown with U V W; a phase's own
-                // Lorentzian size and strain are its Isotropic models in Peak profile · Microstructure.
+                // TCH's X and Y are instrument terms, shown with U V W; a phase's own Lorentzian size
+                // and strain are its Isotropic models in Peak profile · Microstructure.
                 std::vector<edi::CategoryField> fields = category("peak").fields;
                 fields.erase(std::remove_if(fields.begin(), fields.end(),
                                             [family](const edi::CategoryField& field) {
@@ -321,7 +321,7 @@ ExperimentViewModel::ExperimentViewModel(const SavedFile& saved, edi::Project& p
     shape_axis_options_->setItemOptions(names::label("shape_axis"), option_tokens(names::label("shape_axis")), "c");
     axial_form_options_->setItemOptions(names::label("axial_form"), option_tokens(names::label("axial_form")),
                                         "platelet");
-    // The shown phase's fields as the categories list them (crysta ADR-0144: those its models read), a shape's lengths
+    // The shown phase's fields as the categories list them (ADR-0128: those its models read), a shape's lengths
     // and angles only those its Laue class has, and its size and strain coefficients each named by its basis label.
     const auto row_fields = [this](const std::string& id, const void* row, std::size_t size, const auto& kept) {
         std::vector<edi::CategoryField> fields;

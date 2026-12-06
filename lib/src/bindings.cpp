@@ -1960,7 +1960,7 @@ static void def_collection_views(nb::module_& m) {
         "Create a preferred-orientation row from keyword attributes and add it (upstream "
         "CategoryCollection.create).");
 
-    // crysta ADR-0144: each linked structure's size and strain row (key: structure_id), and its models' coefficients
+    // ADR-0128: each linked structure's size and strain row (key: structure_id), and its models' coefficients
     // (key: the row's ordinal id; a row is named by its structure and label).
     nb::class_<SampleBroadeningView> sample_broadening_view(
         m, "MicrostructureCollection",
@@ -3281,7 +3281,7 @@ NB_MODULE(_edi, m) {
     def_parameter_field(pref_orient, "march_r", &edi::PrefOrient::march_r);
     def_parameter_field(pref_orient, "march_random_fract", &edi::PrefOrient::march_random_fract);
 
-    // crysta ADR-0144: one structure's size and strain models, their shape, axis and fit parameters.
+    // ADR-0128: one structure's size and strain models, their shape, axis and fit parameters.
     // In a project a token's row and coefficients follow the new choice, as the app's selectors do; a lone row takes
     // the token as it is.
     const auto select_in_project = [](const auto& self, bool shape, const std::string& item,
@@ -3314,7 +3314,7 @@ NB_MODULE(_edi, m) {
         .def_prop_rw(
             "structure_id", [](const edi::SampleBroadening& self) { return self.structure_id.value(); },
             [](edi::SampleBroadening& self, std::string value) { self.structure_id = std::move(value); });
-    // An Ellipsoid's frame is what an import read (crysta ADR-0144): shown, never set.
+    // An Ellipsoid's frame is what an import read (ADR-0128): shown, never set.
     for (const char* name : {"ellipsoid_basis"}) {
         const auto member = edi::sample_broadening_field(name);
         sample_broadening.def_prop_ro(name,
@@ -3355,7 +3355,7 @@ NB_MODULE(_edi, m) {
     def_parameter_walks(sample_broadening);
     def_parameter_field(sample_broadening, "size_mixing", &edi::SampleBroadening::size_mixing);
     def_parameter_field(sample_broadening, "strain_mixing", &edi::SampleBroadening::strain_mixing);
-    // The phase's isotropic size and strain terms (crysta ADR-0144).
+    // The phase's isotropic size and strain terms (ADR-0128).
     def_parameter_field(sample_broadening, "broad_gauss_size", &edi::SampleBroadening::broad_gauss_size);
     def_parameter_field(sample_broadening, "broad_gauss_strain", &edi::SampleBroadening::broad_gauss_strain);
     def_parameter_field(sample_broadening, "broad_lorentz_size", &edi::SampleBroadening::broad_lorentz_size);
@@ -4590,7 +4590,7 @@ NB_MODULE(_edi, m) {
                 self.refln.clear();
             },
             nb::for_getter(nb::keep_alive<0, 1>()))
-        // crysta ADR-0144: each reflection's apparent sizes and strain, of one structure or all: its structure, hkl
+        // ADR-0128: each reflection's apparent sizes and strain, of one structure or all: its structure, hkl
         // and d, LVol and LArea (nm), FullProf's apparent size 1/β_V (Å) and the apparent strain (10⁻⁶). Read from
         // `refln`, so it calculates first when needed; NaN where a phase models no size or strain.
         .def(
@@ -4622,7 +4622,7 @@ NB_MODULE(_edi, m) {
                 out["size_larea"] = column("size_larea")[keep];
                 out["apparent_size"] = (lvol * nb::int_(10))[keep];
                 out["strain"] = column("strain")[keep];
-                // Their s.u. from the held fit's covariance, per structure (crysta ADR-0144 §2.5).
+                // Their s.u. from the held fit's covariance, per structure (ADR-0128).
                 std::vector<double> su_lvol(count), su_larea(count), su_apparent(count), su_strain(count);
                 const auto h = nb::cast<std::vector<int>>(np.attr("asarray")(refln.attr("index_h"), "int64").attr("tolist")());
                 const auto k = nb::cast<std::vector<int>>(np.attr("asarray")(refln.attr("index_k"), "int64").attr("tolist")());
@@ -4659,7 +4659,7 @@ NB_MODULE(_edi, m) {
             },
             nb::arg("structure_id") = nb::none(),
             "Each reflection's apparent sizes and strain, of one structure or all, with their s.u. from the held fit "
-            "(crysta ADR-0144).")
+            "(ADR-0128).")
         .def(
             "crystallite",
             [](const edi::ExperimentBase& self, const std::string& structure_id) -> nb::dict {
@@ -4677,7 +4677,7 @@ NB_MODULE(_edi, m) {
                 return out;
             },
             nb::arg("structure_id"),
-            "A shape model's crystallite (crysta ADR-0144): its volume (nm³), equivalent-sphere diameter (nm) and "
+            "A shape model's crystallite (ADR-0128): its volume (nm³), equivalent-sphere diameter (nm) and "
             "LVol and LArea along each shape axis (nm), each as (value, s.u.); empty unless the phase has a shape model.")
         // The reflections crysta computed, as the leaf matching the beam mode. The getter itself
         // never calculates; a column read does (live_refln).
@@ -4874,7 +4874,7 @@ NB_MODULE(_edi, m) {
                 return edi::views::SampleBroadeningView{&self, &edi::ExperimentBase::sample_broadening,
                                                         &edi::SampleBroadening::structure_id};
             },
-            nb::keep_alive<0, 1>(), "Each linked structure's size and strain models (crysta ADR-0144).")
+            nb::keep_alive<0, 1>(), "Each linked structure's size and strain models (ADR-0128).")
         .def_prop_ro(
             "microstructure_shape",
             [](edi::ExperimentBase& self) {
@@ -5303,7 +5303,7 @@ NB_MODULE(_edi, m) {
         .def_prop_ro("f_squared_total_calc", [live_refln](const edi::PowderReflnDataBase& r) {
             return readonly_array(live_refln(r).f_squared_total_calc);
         })
-        // crysta ADR-0144: each reflection's LVol and LArea (nm) and apparent strain (10⁻⁶), NaN for a part its phase
+        // ADR-0128: each reflection's LVol and LArea (nm) and apparent strain (10⁻⁶), NaN for a part its phase
         // does not model; empty when no phase has a size or strain model.
         .def_prop_ro("size_lvol",
                      [live_refln](const edi::PowderReflnDataBase& r) { return readonly_array(live_refln(r).size_lvol); })

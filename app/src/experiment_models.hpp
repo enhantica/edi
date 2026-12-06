@@ -143,7 +143,7 @@ class ReflectionListModel : public RowTableModel {
     Q_PROPERTY(bool extracted READ extracted NOTIFY extractedChanged)
     Q_PROPERTY(bool extractedSu READ extractedSu NOTIFY extractedSuChanged)
     Q_PROPERTY(bool calculated READ calculated NOTIFY calculatedChanged)
-    // Some row carries a phase's reported size or strain (crysta ADR-0144: LVol, LArea, the apparent strain).
+    // Some row carries a phase's reported size or strain (ADR-0128: LVol, LArea, the apparent strain).
     Q_PROPERTY(bool sized READ sized NOTIFY sizedChanged)
 
    public:

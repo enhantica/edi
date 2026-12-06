@@ -186,7 +186,7 @@ void put_experiment(Output& out, const ExperimentBase& experiment, Scope scope) 
         put_u64(out, static_cast<std::uint64_t>(static_cast<std::int64_t>(row->index_k)));
         put_u64(out, static_cast<std::uint64_t>(static_cast<std::int64_t>(row->index_l)));
     }
-    // crysta ADR-0144: each phase's broadening row, its model tokens and axis select the model; then the
+    // ADR-0128: each phase's broadening row, its model tokens and axis select the model; then the
     // coefficients by structure and label.
     put_u64(out, experiment.sample_broadening.size());
     for (const auto& row : experiment.sample_broadening) {

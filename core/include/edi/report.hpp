@@ -137,7 +137,7 @@ std::string metric_variant(const Project& project);
 // With `project`, each ADP is labelled and rounded by its site's type and values with an s.u. by the project's rule.
 std::string parameter_table(const FitResultBase& outcome, const Project* project = nullptr);
 
-// Per experiment and linked phase with a size or strain model (crysta ADR-0144): the models, and a shape's LVol and
+// Per experiment and linked phase with a size or strain model (ADR-0128): the models, and a shape's LVol and
 // LArea along each axis with their s.u. by the project's rule. Empty when no phase has such a model.
 std::string sample_broadening_summary(const Project& project);
 

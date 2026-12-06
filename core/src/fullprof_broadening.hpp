@@ -5,7 +5,7 @@
 #include <vector>
 
 // FullProf's anisotropic size models (Size-Model on the profile line, LINE 36) as crysta's
-// harmonic and axial models (crysta ADR-0144). The reader and the writer share these tables.
+// harmonic and axial models (ADR-0128). The reader and the writer share these tables.
 
 namespace edi::fullprof_broadening {
 

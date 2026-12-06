@@ -61,7 +61,7 @@ std::optional<std::size_t> cell_path_slot(const std::string& path) {
 // `experiments[<bank>].` for a joint one), so both entry points share ONE label table and cannot
 // drift apart. Returns nullopt if `label` is not an instrument label at all (the caller then tries
 // the structural half) or names a field this experiment does not carry.
-// crysta ADR-0144: a broadening label of the structure `key` names (`microstructure.<item>`,
+// ADR-0128: a broadening label of the structure `key` names (`microstructure.<item>`,
 // `microstructure_shape.<item>`, `microstructure_size_coefficient.<label>`, …); its path is the
 // structure's row of that category, `microstructure[<structure>].<item>` and so on.
 std::optional<ResolvedParameter> resolve_broadening_label(ExperimentBase& experiment, const std::string& key,
@@ -706,7 +706,7 @@ std::vector<ParameterEntry> parameter_entries(Project& project) {
                     entry.row_label = experiment->preferred_orientation[i / 2]->structure_id.value();
                     spelled = prefix + "preferred_orientation[" + entry.row_label + "]." + field.name;
                 } else if (detail::is_broadening_label(category.id + ".")) {
-                    // crysta ADR-0144: a field of a structure's microstructure or shape row, or one of its
+                    // ADR-0128: a field of a structure's microstructure or shape row, or one of its
                     // coefficients, named by the structure, and a coefficient by its label.
                     namespace names = crysta::microstructure;
                     std::string structure;

@@ -430,7 +430,7 @@ bool active(const Project& project) {
     return project.fitting_mode == "joint";
 }
 
-// crysta ADR-0144 §2.6: a phase's isotropic TOF term (`<experiment>.microstructure.<phase>.<term>`) is shared across
+// ADR-0128: a phase's isotropic TOF term (`<experiment>.microstructure.<phase>.<term>`) is shared across
 // the phases of its experiment, in every fit. Each member, with whether a relation sets it and whether its link takes
 // part.
 struct PhaseMember {

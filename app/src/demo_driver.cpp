@@ -758,7 +758,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
             first = false;
         }
     }
-    // E04-T76's other views, light (owner, 2026-12-06): the Peak profile group on CW and on TOF, the parameter popup
+    // The size and strain views, light: the Peak profile group on CW and on TOF, the parameter popup
     // on an instrument field and on a microstructure field, and the Reflections table's size and strain columns with
     // their Settings group. Run only when asked (`--demo-only t76shots-`).
     if (only.startsWith(QLatin1String("t76shots-"))) {

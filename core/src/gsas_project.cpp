@@ -463,7 +463,7 @@ std::vector<std::pair<std::string, std::vector<crysta::HklTerm>>> mustrain_terms
     return out;
 }
 
-// One phase's GSAS-II size and mustrain as its broadening row (crysta ADR-0144): the Isotropic, Uniaxial or
+// One phase's GSAS-II size and mustrain as its broadening row (ADR-0128): the Isotropic, Uniaxial or
 // Ellipsoid size model and the isotropic or Stephens strain model, mx as each part's Lorentzian fraction.
 void phase_broadening(BraggPdExperiment& experiment, const Structure& structure, const Value& phase,
                       const Value& link, bool tof) {
@@ -513,7 +513,7 @@ void phase_broadening(BraggPdExperiment& experiment, const Structure& structure,
                hkl(form.equivalent) + " would differ in width");
     };
     // Size: GSAS-II's isotropic size is the phase's Isotropic terms; its uniaxial and general ellipsoids are a
-    // Uniaxial and an Ellipsoid on GSAS-II's law, so each reproduces GSAS-II (crysta ADR-0144).
+    // Uniaxial and an Ellipsoid on GSAS-II's law, so each reproduces GSAS-II (ADR-0128).
     {
         const std::string model = size.at("model").string("size model");
         const auto values = numbers(size, "values");

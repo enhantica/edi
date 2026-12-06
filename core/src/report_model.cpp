@@ -820,7 +820,7 @@ ReportExperiment experiment_of(const BraggPdExperiment& experiment, const std::s
                                            value_of(row->march_random_fract, rule).text});
             }
         } else if (listed.id == crysta::microstructure::kCategory || listed.id == crysta::microstructure::kShapeCategory) {
-            // crysta ADR-0144: one row per field a structure's models read, or a free one, as the page shows them.
+            // ADR-0128: one row per field a structure's models read, or a free one, as the page shows them.
             namespace names = crysta::microstructure;
             const std::string category_id(listed.id);
             const bool shape = listed.id == names::kShapeCategory;
@@ -926,7 +926,7 @@ ReportExperiment experiment_of(const BraggPdExperiment& experiment, const std::s
             next.table.columns.push_back(header("refln.f_squared_total_calc"));
         }
         next.table.columns.push_back(header(position_uid));
-        // crysta ADR-0144: a phase's apparent sizes and strain after the position, when some phase models them.
+        // ADR-0128: a phase's apparent sizes and strain after the position, when some phase models them.
         const bool sized = refln.size_lvol.size() == refln.size() && refln.size_larea.size() == refln.size() &&
                            refln.strain.size() == refln.size();
         if (sized) {
