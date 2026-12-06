@@ -28,38 +28,26 @@ using namespace instrument_text;
 
 // The items and loop values of one instrument, in file order, with the line each came from.
 struct Instrument {
-    std::map<std::string, std::vector<std::string>> values;
+    std::map<std::string, std::vector<std::string>> values;   // the text of each value
+    std::map<std::string, std::vector<std::string>> spelled;  // as written, a quoted value with its quotes
     std::map<std::string, std::size_t> lines;
     std::size_t start = 0;
 
-    void add(const std::string& tag, const std::string& value, std::size_t line) {
-        values[tag].push_back(value);
+    void add(const std::string& tag, const CifToken& value, std::size_t line) {
+        values[tag].push_back(value.text);
+        // decode() reads a quoted `?` as text, never as unknown.
+        spelled[tag].push_back(value.quoted ? "'" + value.text + "'" : value.text);
         lines.emplace(tag, line);
     }
 };
 
-// A line's CIF tokens: quoted strings kept whole, a `#` outside quotes ending the line.
-std::vector<std::string> tokens(const std::string& line) {
-    std::vector<std::string> out;
-    std::size_t i = 0;
-    while (i < line.size()) {
-        const char c = line[i];
-        if (c == ' ' || c == '\t') {
-            ++i;
-        } else if (c == '#') {
-            break;
-        } else if (c == '\'' || c == '"') {
-            const auto end = line.find(c, i + 1);
-            out.push_back(line.substr(i + 1, (end == std::string::npos ? line.size() : end) - i - 1));
-            i = end == std::string::npos ? line.size() : end + 1;
-        } else {
-            const auto end = line.find_first_of(" \t", i);
-            out.push_back(line.substr(i, (end == std::string::npos ? line.size() : end) - i));
-            i = end == std::string::npos ? line.size() : end;
-        }
-    }
-    return out;
+// Whether a line is an object marker or starts a data block, as MAUD writes them; never a line inside a text field.
+bool line_starts(const Source& file, std::size_t i, std::string_view prefix) {
+    return !file.in_text[i] && file.lines[i].rfind(prefix, 0) == 0;
 }
+
+// The unquoted token `word` (a tag or keyword: a quoted value is never one).
+bool is_word(const CifToken& token, std::string_view word) { return !token.quoted && token.text == word; }
 
 std::vector<Instrument> instruments(const Source& file) {
     std::vector<Instrument> out;
@@ -69,14 +57,14 @@ std::vector<Instrument> instruments(const Source& file) {
     bool in_loop = false, loop_values = false;
     std::string pending;  // an item tag whose value is on the next line
     for (std::size_t i = 0; i < file.lines.size(); ++i) {
-        const std::string& line = file.lines[i];
-        if (line.rfind("#end_subordinateObject_Diffraction Instrument", 0) == 0 || line.rfind("data_", 0) == 0) {
+        if (line_starts(file, i, "#end_subordinateObject_Diffraction Instrument") || line_starts(file, i, "data_")) {
             inside = false;
             in_loop = false;
             continue;
         }
-        for (const std::string& token : tokens(line)) {
-            if (token == "loop_") {
+        for (const CifToken& cif : file.line_tokens[i]) {
+            const std::string& token = cif.text;
+            if (is_word(cif, "loop_")) {
                 in_loop = true;
                 loop_values = false;
                 loop_tags.clear();
@@ -84,7 +72,8 @@ std::vector<Instrument> instruments(const Source& file) {
                 pending.clear();
                 continue;
             }
-            if (token.front() == '_' && !(in_loop && loop_values && token.size() > 1 && std::isdigit(token[1]))) {
+            if (!cif.quoted && token.front() == '_' &&
+                !(in_loop && loop_values && token.size() > 1 && std::isdigit(token[1]))) {
                 if (in_loop && !loop_values) {
                     loop_tags.push_back(token);
                     continue;
@@ -100,12 +89,12 @@ std::vector<Instrument> instruments(const Source& file) {
             }
             if (in_loop) {
                 loop_values = true;
-                if (inside && !loop_tags.empty()) out.back().add(loop_tags[loop_column % loop_tags.size()], token, i);
+                if (inside && !loop_tags.empty()) out.back().add(loop_tags[loop_column % loop_tags.size()], cif, i);
                 ++loop_column;
                 continue;
             }
             if (!pending.empty()) {
-                if (inside) out.back().add(pending, token, i);
+                if (inside) out.back().add(pending, cif, i);
                 pending.clear();
             }
         }
@@ -113,11 +102,11 @@ std::vector<Instrument> instruments(const Source& file) {
     return out;
 }
 
-// A MAUD number: a standard uncertainty in brackets is dropped.
+// A MAUD number, decoded as every reader decodes one (a standard uncertainty in brackets dropped).
 double value_of(const Source& file, const std::string& text, std::size_t line) {
-    const auto value = parse_number(text.substr(0, text.find('(')));
-    if (!value) file.fail("'" + text + "' is not a number", line);
-    return *value;
+    const auto value = decode(text);
+    if (!value || !value->known()) file.fail("'" + text + "' is not a number", line);
+    return value->number;
 }
 
 // MAUD's asymmetry: after the peaks are summed, each point becomes a weighted mean of itself and the points that
@@ -357,7 +346,7 @@ Scope owner_scope(const Source& file, std::size_t start) {
     Scope scope;
     scope.to = file.lines.size();
     for (std::size_t i = 0; i < file.lines.size(); ++i) {
-        if (file.lines[i].rfind("data_", 0) != 0) continue;
+        if (!line_starts(file, i, "data_")) continue;
         if (i <= start) scope.from = i;
         else if (scope.to == file.lines.size()) scope.to = i;
     }
@@ -370,18 +359,17 @@ Scope owner_scope(const Source& file, std::size_t start) {
     std::vector<std::size_t> devices;  // the lines naming an instrument
     for (std::size_t i = scope.from; i < scope.to; ++i) {
         const std::string& line = file.lines[i];
-        if (line.rfind(begin, 0) == 0) {
+        if (line_starts(file, i, begin)) {
             open.push_back({line.substr(begin.size()), i, i, false});
-        } else if (line.rfind(end, 0) == 0 && !open.empty() && open.back().name == line.substr(end.size())) {
+        } else if (line_starts(file, i, end) && !open.empty() && open.back().name == line.substr(end.size())) {
             open.back().last = i;
             open.back().closed = true;
             objects.push_back(open.back());
             open.pop_back();
         } else {
-            // The same token the bank enumeration counts (instruments()), wherever it sits on the line.
             // Each token is an instrument, as the bank enumeration counts them (instruments()), two on a line included.
-            for (const auto& field : tokens(line)) {
-                if (field == "_diffrn_measurement_device") devices.push_back(i);
+            for (const CifToken& field : file.line_tokens[i]) {
+                if (is_word(field, "_diffrn_measurement_device")) devices.push_back(i);
             }
         }
     }
@@ -432,64 +420,70 @@ Span data_span(const Source& file, std::size_t start) {
     // Only the instrument's own data set: another's range or scan is not this instrument's grid.
     const Scope scope = owner_scope(file, start);
     const std::size_t scope_from = scope.from, scope_to = scope.to;
-    // The data set's range precedes its instrument in a MAUD analysis; an instrument file of its own lists it after.
-    const auto read_range = [&](std::size_t from, std::size_t to, bool nearest_last) {
-        for (std::size_t i = from; i < to && i < file.lines.size(); ++i) {
-            if (scope.skips(i)) continue;
-            const auto fields = tokens(file.lines[i]);
-            if (fields.size() < 2) continue;
-            const auto value = parse_number(fields[1]);
-            if (fields[0] == "_pd_proc_2theta_range_min" && (nearest_last || !low)) low = value;
-            if (fields[0] == "_pd_proc_2theta_range_max" && (nearest_last || !high)) high = value;
+    // Each end of the data set's range on its own: the nearest before the instrument (a MAUD analysis lists the range
+    // there), else the first after it (an instrument file of its own lists it after).
+    {
+        std::optional<double> low_after, high_after;
+        for (std::size_t i = scope_from; i < scope_to && i < file.lines.size(); ++i) {
+            if (scope.skips(i) || i == start) continue;
+            const auto& fields = file.line_tokens[i];
+            for (std::size_t f = 0; f + 1 < fields.size(); ++f) {
+                const bool min = is_word(fields[f], "_pd_proc_2theta_range_min");
+                if (!min && !is_word(fields[f], "_pd_proc_2theta_range_max")) continue;
+                const auto value = decode(fields[f + 1].text);
+                if (!value) file.fail("'" + fields[f + 1].text + "' is not a number", i);
+                if (!value->known()) continue;
+                if (i < start) (min ? low : high) = value->number;
+                else if (!(min ? low_after : high_after)) (min ? low_after : high_after) = value->number;
+            }
         }
+        if (!low) low = low_after;
+        if (!high) high = high_after;
+    }
+    // The data set's first measured loop, its positions read from their own column, wherever the loop lies in the
+    // data set. Its header is the tags after `loop_`, its values every token after them, on the same line or the
+    // next ones, up to the next tag, loop or block. An object marker ends it: MAUD writes one as a comment, and the
+    // lines after it are another object's.
+    const auto keyword = [](const CifToken& token) {
+        if (token.quoted) return false;
+        const std::string word = lower(token.text);
+        return word.front() == '_' || word == "loop_" || word.starts_with("data_") || word.starts_with("save_");
     };
-    read_range(scope_from, start, true);
-    if (!low && !high) read_range(start, scope_to, false);
-    // The data set's first measured loop, its positions read from their own column. A loop's values may
-    // wrap lines and share them with comments; the loop ends at the next tag, loop or block.
-    const auto lower = [](std::string text) {
-        for (char& c : text) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-        return text;
+    const auto marker = [&](std::size_t line) {
+        return scope.skips(line) || line_starts(file, line, "#subordinateObject_") ||
+               line_starts(file, line, "#end_subordinateObject_");
     };
-    const auto ends_loop = [&](const std::string& token) {
-        const auto word = lower(token);
-        return token.front() == '_' || word == "loop_" || word.rfind("data_", 0) == 0 || word.rfind("save_", 0) == 0;
-    };
-    // The data set's scan wherever it lies in the data set, before the instrument or after it.
     for (std::size_t i = scope_from; i < scope_to; ++i) {
         if (scope.skips(i)) continue;
-        const auto head = tokens(file.lines[i]);
-        if (head.empty() || lower(head[0]) != "loop_") continue;
-        std::vector<std::string> tags(head.begin() + 1, head.end());
-        std::size_t k = i + 1;
-        // An object marker ends the loop: MAUD writes it as a comment, but the next lines are another object's.
-        const auto marker = [&](std::size_t line) {
-            return scope.skips(line) || file.lines[line].rfind("#subordinateObject_", 0) == 0 ||
-                   file.lines[line].rfind("#end_subordinateObject_", 0) == 0;
-        };
-        for (; k < scope_to && !marker(k); ++k) {
-            const auto fields = tokens(file.lines[k]);
-            if (fields.empty()) continue;
-            if (fields[0].front() != '_') break;
-            for (const auto& tag : fields) tags.push_back(lower(tag));
+        const auto& head = file.line_tokens[i];
+        const auto opening = std::find_if(head.begin(), head.end(), [&](const CifToken& token) {
+            return !token.quoted && lower(token.text) == "loop_";
+        });
+        if (opening == head.end()) continue;
+        // The tokens after `loop_`, each with its line, as far as the data set goes.
+        std::vector<std::pair<const CifToken*, std::size_t>> after;
+        for (auto it = opening + 1; it != head.end(); ++it) after.emplace_back(&*it, i);
+        for (std::size_t k = i + 1; k < scope_to && !marker(k); ++k) {
+            for (const CifToken& token : file.line_tokens[k]) after.emplace_back(&token, k);
+        }
+        std::vector<std::string> tags;
+        std::size_t n = 0;
+        while (n < after.size() && !after[n].first->quoted && after[n].first->text.starts_with('_')) {
+            tags.push_back(lower(after[n++].first->text));
         }
         const auto found = std::find(tags.begin(), tags.end(), "_pd_meas_position");
         if (found == tags.end()) continue;
         const std::size_t column = static_cast<std::size_t>(found - tags.begin());
         std::vector<std::pair<std::string, std::size_t>> values;
-        for (; k < scope_to && !marker(k); ++k) {
-            const auto fields = tokens(file.lines[k]);
-            if (!fields.empty() && ends_loop(fields[0])) break;
-            for (const auto& field : fields) values.emplace_back(field, k);
-        }
+        for (; n < after.size() && !keyword(*after[n].first); ++n) values.emplace_back(after[n].first->text, after[n].second);
         if (values.size() % tags.size() != 0)
             file.fail("the measured loop's values do not fill its " + std::to_string(tags.size()) + " columns", i);
         Row positions;
         for (std::size_t v = column; v < values.size(); v += tags.size()) {
-            const auto value = parse_number(values[v].first);
-            if (!value || !std::isfinite(*value))
+            const auto value = decode(values[v].first);
+            if (!value || !value->known())
                 file.fail("'" + values[v].first + "' is not a measured 2θ position", values[v].second);
-            positions.push_back(*value);
+            positions.push_back(value->number);
         }
         if (positions.size() < 2) file.fail("the measured loop needs two positions to give its 2θ step", i);
         // The step as the file means it: the difference of two printed positions carries rounding noise. Every
@@ -532,8 +526,10 @@ std::string listed(const Row& row) {
 
 Bank maud_bank(const Source& file, const Instrument& instrument) {
     // Two instruments named on one line share their data set and every item after it: nothing says whose they are.
-    const auto named = tokens(file.lines[instrument.start]);
-    if (std::count(named.begin(), named.end(), std::string("_diffrn_measurement_device")) > 1) {
+    const auto& named = file.line_tokens[instrument.start];
+    if (std::count_if(named.begin(), named.end(), [](const CifToken& token) {
+            return is_word(token, "_diffrn_measurement_device");
+        }) > 1) {
         file.fail("this instrument shares its data set with another instrument named on its line, so which items, "
                   "range or scan are its own is not stated",
                   instrument.start);
@@ -542,13 +538,17 @@ Bank maud_bank(const Source& file, const Instrument& instrument) {
         const auto found = instrument.values.find(tag);
         return found == instrument.values.end() ? std::vector<std::string>{} : found->second;
     };
+    const auto spelled = [&](const std::string& tag) {
+        const auto found = instrument.spelled.find(tag);
+        return found == instrument.spelled.end() ? std::vector<std::string>{} : found->second;
+    };
     const auto line_of = [&](const std::string& tag) {
         const auto found = instrument.lines.find(tag);
         return found == instrument.lines.end() ? instrument.start : found->second;
     };
     const auto numbers = [&](const std::string& tag) {
         Row out;
-        for (const auto& text : all(tag)) out.push_back(value_of(file, text, line_of(tag)));
+        for (const auto& text : spelled(tag)) out.push_back(value_of(file, text, line_of(tag)));
         return out;
     };
     // Coefficients past `keep` must be zero.
@@ -611,7 +611,11 @@ Bank maud_bank(const Source& file, const Instrument& instrument) {
              {"_riet_par_broadening_texture", "texture broadening"}}) {
         beyond(tag, numbers(tag), 0, "MAUD's " + what + " is not read");
     }
-    const Row offset = numbers("_riet_par_2-theta_offset");
+    // The 2θ offset is optional: given as `?` or `.` it states nothing, and the experiment keeps its own.
+    const auto offset_given = spelled("_riet_par_2-theta_offset");
+    const bool offset_unknown = offset_given.size() == 1 && decode(offset_given.front()) &&
+                                decode(offset_given.front())->kind == Decoded::Kind::unknown;
+    const Row offset = offset_unknown ? Row{} : numbers("_riet_par_2-theta_offset");
     beyond("_riet_par_2-theta_offset", offset, 1, "a 2θ-dependent MAUD offset is not read");
     const Row wavelengths = numbers("_diffrn_radiation_wavelength");
     const Row weights = numbers("_diffrn_radiation_wavelength_wt");
@@ -700,42 +704,31 @@ Bank maud_bank(const Source& file, const Instrument& instrument) {
 
 }  // namespace
 
-// A MAUD instrument names `_riet_par_caglioti_value` as an item: not inside a comment, a quoted value or a semicolon
-// text field. MAUD's database writes old Mac line ends, so both break a line.
+// A MAUD instrument names `_riet_par_caglioti_value` as an item, read with the CIF tokenizer every instrument reader
+// uses: not inside a comment, a quoted value or a text field.
 bool is_maud_instrument(const std::string& text) {
-    bool in_text = false;
-    std::size_t from = 0;
-    while (from <= text.size()) {
-        std::size_t end = text.find_first_of("\r\n", from);
-        if (end == std::string::npos) end = text.size();
-        const std::string line = text.substr(from, end - from);
-        from = end + 1;
-        if (!line.empty() && line.front() == ';') {
-            in_text = !in_text;
-            continue;
-        }
-        if (in_text) continue;
-        for (std::size_t i = 0; i < line.size();) {
-            const char c = line[i];
-            if (c == ' ' || c == '\t') {
-                ++i;
-            } else if (c == '#') {
-                break;
-            } else if (c == '\'' || c == '"') {
-                const auto close = line.find(c, i + 1);
-                i = close == std::string::npos ? line.size() : close + 1;
-            } else {
-                const auto stop = std::min(line.find_first_of(" \t", i), line.size());
-                if (line.compare(i, stop - i, "_riet_par_caglioti_value") == 0) return true;
-                i = stop;
-            }
-        }
-    }
-    return false;
+    const auto tokens = cif_tokens(text);
+    return std::any_of(tokens.begin(), tokens.end(),
+                       [](const CifToken& token) { return is_word(token, "_riet_par_caglioti_value"); });
 }
+
+namespace {
+InstrumentFile maud_file(Source& file);
+}  // namespace
 
 InstrumentFile read_maud(const std::string& path) {
     Source file(path);
+    return maud_file(file);
+}
+
+InstrumentFile read_maud_text(const std::string& path, const std::string& text) {
+    Source file(path, text);
+    return maud_file(file);
+}
+
+namespace {
+InstrumentFile maud_file(Source& file) {
+    const std::string& path = file.path;
     // MAUD's instrument database writes old Mac line ends.
     std::vector<std::string> lines;
     for (const auto& line : file.lines) {
@@ -746,6 +739,7 @@ InstrumentFile read_maud(const std::string& path) {
         lines.push_back(line.substr(from));
     }
     file.lines = std::move(lines);
+    file.tokenize();
     std::vector<Instrument> found = instruments(file);
     if (found.empty()) file.fail("no MAUD instrument (_diffrn_measurement_device) in the file", 0);
     std::vector<Bank> banks;
@@ -763,5 +757,6 @@ InstrumentFile read_maud(const std::string& path) {
     }
     return instrument_file(path, "maud", banks);
 }
+}  // namespace
 
 }  // namespace edi

@@ -85,19 +85,26 @@ void sample_terms(Bank& bank) {
 struct Items {
     std::map<std::string, std::string> values;
     std::map<std::string, std::size_t> lines;
+    std::string error;  // the first line of the section that does not frame as items: the bank is refused with it
 };
 
 Bank instprm_bank(const Source& file, const Items& items, std::size_t at) {
+    if (!items.error.empty()) throw IoError(items.error);
     const auto has = [&](const std::string& key) { return items.values.contains(key); };
     const auto line_of = [&](const std::string& key) { return has(key) ? items.lines.at(key) : at; };
-    const auto value = [&](const std::string& key, std::optional<double> otherwise = std::nullopt) {
-        if (!has(key)) {
-            if (otherwise) return *otherwise;
-            file.fail("the bank has no " + key + " item", at);
-        }
-        const auto read = parse_number(items.values.at(key));
+    // An item's value, decoded as every reader decodes one; an item named without a value is not given.
+    const auto decoded = [&](const std::string& key) {
+        if (!items.values.contains(key)) return Decoded{};
+        const auto read = decode(items.values.at(key));
         if (!read) file.fail(key + " '" + items.values.at(key) + "' is not a number", line_of(key));
         return *read;
+    };
+    const auto given = [&](const std::string& key) { return decoded(key).known(); };
+    const auto value = [&](const std::string& key, std::optional<double> otherwise = std::nullopt) {
+        const Decoded read = decoded(key);
+        if (read.known()) return read.number;
+        if (otherwise) return *otherwise;
+        file.fail("the bank has no number for " + key + (has(key) ? " (its value is missing)" : ""), line_of(key));
     };
     const auto zero = [&](const std::string& key) {
         if (value(key, 0.) != 0.) file.fail("a non-zero " + key + " is not read", line_of(key));
@@ -128,7 +135,7 @@ Bank instprm_bank(const Source& file, const Items& items, std::size_t at) {
         bank.item("_instrument.calib_d_to_tof_quadratic", value("difA", 0.));
         bank.item("_instrument.calib_d_to_tof_reciprocal", 0.);
         // The zero is the instrument's in GSAS-II: taken on load, never locked (I7).
-        if (has("Zero")) bank.item("_instrument.calib_d_to_tof_offset", value("Zero"));
+        if (given("Zero")) bank.item("_instrument.calib_d_to_tof_offset", value("Zero"));
         // GSAS-II's α is α₁/d alone (GSASIIpwd); edi's α₀ is then 0.
         bank.item("_peak.rise_alpha_0", 0.);
         bank.item("_peak.rise_alpha_1", value("alpha"));
@@ -158,11 +165,12 @@ Bank instprm_bank(const Source& file, const Items& items, std::size_t at) {
         bank.item("_instrument.setup_wavelength", value("Lam"));
     }
     // A file without a Zero leaves the experiment's own (an offset, edi ADR-0129 item 7).
-    if (has("Zero")) bank.item("_instrument.calib_twotheta_offset", value("Zero"));
-    if (xray) {
+    if (given("Zero")) bank.item("_instrument.calib_twotheta_offset", value("Zero"));
+    // GSAS-II states a polarization fraction and no monochromator angle: a file without Polariz. states no
+    // polarization, and the angle stays the experiment's own (setup items, edi ADR-0129 item 7).
+    if (xray && given("Polariz.")) {
         bank.item("_instrument.setup_polarization_coefficient",
-                  polarization_coefficient(value("Polariz.", 0.), value("Azimuth", 0.)));
-        bank.item("_instrument.setup_monochromator_twotheta", 0.);
+                  polarization_coefficient(value("Polariz."), value("Azimuth", 0.)));
     }
     sample_terms(bank);
     return bank;
@@ -252,11 +260,15 @@ Bank prm_bank(const Source& file, const Records& records, const std::string& hty
     const std::size_t at = icons->second;
     Bank bank;
     const auto [type, terms] = profile(file, records, index, at);
-    const auto number_at = [&](const std::string& text) {
-        if (text.empty()) return 0.;
-        const auto value = parse_number(text);
+    // A fixed-width field, decoded as every reader decodes a value: blank is absent, never 0.
+    const auto decoded_at = [&](const std::string& text) {
+        const auto value = decode(text);
         if (!value) file.fail("'" + text + "' is not a number", at);
         return *value;
+    };
+    const auto number_at = [&](const std::string& text) {
+        const Decoded value = decoded_at(text);
+        return value.known() ? value.number : 0.;
     };
     if (htype[2] == 'T') {
         // ICONS: DIFC DIFA ZERO [DIFB].
@@ -303,7 +315,7 @@ Bank prm_bank(const Source& file, const Records& records, const std::string& hty
     // ICONS by column, as the GSAS manual and GSAS-II read it: LAM1 LAM2 ZERO (centidegrees), POLA IPOLA KRATIO.
     const std::string& text = icons->first;
     const double lam1 = number_at(field(text, 0, 10)), lam2 = number_at(field(text, 10, 20));
-    const double zero = number_at(field(text, 20, 30)) / 100., pola = number_at(field(text, 40, 50));
+    const Decoded zero = decoded_at(field(text, 20, 30)), pola = decoded_at(field(text, 40, 50));
     const double ipola = number_at(field(text, 50, 55)), kratio = number_at(field(text, 55, 65));
     if (lam1 <= 0.) file.fail("ICONS states no wavelength", at);
     const bool xray = htype[1] == 'X';
@@ -334,7 +346,8 @@ Bank prm_bank(const Source& file, const Records& records, const std::string& hty
     } else {
         bank.item("_instrument.setup_wavelength", lam1);
     }
-    bank.item("_instrument.calib_twotheta_offset", zero);
+    // A blank ZERO leaves the experiment's own (an offset); ICONS gives it in centidegrees.
+    if (zero.known()) bank.item("_instrument.calib_twotheta_offset", zero.number / 100.);
     if (xray) {
         if (ipola != 0.) file.fail("IPOLA " + number(ipola) + " is not read (0, a polarization fraction, is)", at);
         double azimuth = 0.;
@@ -342,8 +355,10 @@ Bank prm_bank(const Source& file, const Records& records, const std::string& hty
             const Row a = file.numbers(words(detazm->first), 0, detazm->second);
             if (!a.empty()) azimuth = a[0];
         }
-        bank.item("_instrument.setup_polarization_coefficient", polarization_coefficient(pola, azimuth));
-        bank.item("_instrument.setup_monochromator_twotheta", 0.);
+        // A blank POLA states no polarization; GSAS states no monochromator angle (setup items).
+        if (pola.known()) {
+            bank.item("_instrument.setup_polarization_coefficient", polarization_coefficient(pola.number, azimuth));
+        }
     }
     sample_terms(bank);
     return bank;
@@ -372,13 +387,21 @@ InstrumentFile read_instprm(const std::string& path) {
             }
             continue;
         }
-        if (raw.find("\"\"\"") != std::string::npos || raw.find("'''") != std::string::npos) {
-            file.fail("a multi-line item (a pdabc look-up table) is not read", i);
-        }
         if (sections.empty()) {
             if (banked) file.fail("an item outside a #Bank section", i);
             names.push_back("");
             sections.push_back({{}, i});
+        }
+        // A line that does not frame as items belongs to its bank: in a file of banks, that bank is refused when it
+        // is chosen and the others stand.
+        auto& items = sections.back().first;
+        const auto refuse = [&](const std::string& what) {
+            if (!banked) file.fail(what, i);
+            if (items.error.empty()) items.error = file.path + ":" + std::to_string(i + 1) + ": " + what;
+        };
+        if (raw.find("\"\"\"") != std::string::npos || raw.find("'''") != std::string::npos) {
+            refuse("a multi-line item (a pdabc look-up table) is not read");
+            continue;
         }
         // GSAS-II drops every space and splits on ';' (GSASIIfiles.ReadInstprm).
         std::string line;
@@ -389,10 +412,15 @@ InstrumentFile read_instprm(const std::string& path) {
         for (std::string part; std::getline(parts, part, ';');) {
             if (part.empty()) continue;
             const auto colon = part.find(':');
-            if (colon == std::string::npos) file.fail("an item is name:value", i);
+            if (colon == std::string::npos) {
+                refuse("an item is name:value");
+                break;
+            }
             const std::string key = part.substr(0, colon);
-            auto& items = sections.back().first;
-            if (items.values.contains(key)) file.fail("a repeated item " + key, i);
+            if (items.values.contains(key)) {
+                refuse("a repeated item " + key);
+                break;
+            }
             items.values[key] = part.substr(colon + 1);
             items.lines[key] = i;
         }

@@ -231,7 +231,10 @@ Bank tof_bank(const Source& file, std::size_t from, std::size_t to, int res) {
         if (label == "d-spacing") continue;
         if (label == "list_sig_gam_alf_bet_shift") {
             listing = true;
-            if (fields.size() > 1) points = parse_number(fields[1]);
+            if (fields.size() > 1) {
+                points = parse_number(fields[1]);
+                if (!points) file.fail("the look-up count '" + fields[1] + "' is not a number", i);
+            }
             continue;
         }
         // FullProf's generated look-up file states its count on a line of its own, after the rows.
@@ -315,7 +318,9 @@ Bank tof_bank(const Source& file, std::size_t from, std::size_t to, int res) {
         if (d.size() > 1 && d[1] != 0.) file.fail("D2TOF Dtt2 is 0 under the crossover law", from);
         bank.line("_instrument.calib_d_to_tof_law crossover");
         bank.item("_instrument.calib_d_to_tof_quadratic", 0., false);
-        bank.item("_instrument.calib_d_to_tof_reciprocal", 0., false);
+        // A four-field D2TOF states a reciprocal term, which the crossover law does not draw: it is carried so the
+        // bank is refused for it (finish_instrument_bank), never read as 0.
+        bank.item("_instrument.calib_d_to_tof_reciprocal", d.size() == 4 ? d[2] : 0., d.size() == 4);
         bank.line("_instrument.calib_d_to_tof_offset 0");
         for (const char* tag : {"_peak.rise_alpha_0", "_peak.rise_alpha_1", "_peak.decay_beta_0", "_peak.decay_beta_1"}) {
             bank.item(tag, 0., false);
@@ -375,16 +380,18 @@ InstrumentFile read_irf(const std::string& path, int res) {
         if (!fields.empty() && !numeric(fields) && !directives.contains(lower(fields[0]))) file.lines.front().clear();
     }
     if (res == 0) res = res_note(text);
-    bool tof = false, crossover = false, keyword_rows = false;
+    // A Res the caller or the file's note states holds for every bank; otherwise each TOF bank's own lines say
+    // whether it is Res=6, so one bank never decides how its siblings are read.
+    const bool stated = res != 0;
+    bool tof = false, keyword_rows = false;
     for (const auto& line : file.lines) {
         const auto fields = words(line);
         if (fields.empty()) continue;
         const std::string label = lower(fields[0]);
         if (label == "d2tof" || label == "zd2tof" || label == "tofrg" || label == "sigma") tof = true;
-        if (label == "d2tot" || (label == "nprof" && fields.size() > 1 && fields[1] == "10")) crossover = true;
         if (numeric(fields) && fields.size() == 6) keyword_rows = true;
     }
-    if (res == 0) res = tof ? (crossover ? 6 : 5) : (keyword_rows ? 1 : 4);
+    if (res == 0) res = tof ? 5 : (keyword_rows ? 1 : 4);
     if (res < 1 || res > 6) throw IoError(path + ": Res=" + std::to_string(res) + " is not an instrument resolution file");
     if ((res >= 5) != tof) {
         throw IoError(path + ": Res=" + std::to_string(res) + " is a " + (res >= 5 ? "time-of-flight" : "constant-wavelength") +
@@ -414,8 +421,18 @@ InstrumentFile read_irf(const std::string& path, int res) {
             }
             if (title) parts.erase(parts.begin());
         }
+        const auto crossover = [&](std::size_t from, std::size_t to) {
+            for (std::size_t i = from; i < to; ++i) {
+                const auto fields = words(file.lines[i]);
+                if (fields.empty()) continue;
+                const std::string label = lower(fields[0]);
+                if (label == "d2tot" || (label == "nprof" && fields.size() > 1 && fields[1] == "10")) return true;
+            }
+            return false;
+        };
         for (const auto& [from, to] : parts) {
-            banks.push_back(compose_bank(parts.size(), [&, from = from, to = to] { return tof_bank(file, from, to, res); }));
+            const int own = stated ? res : (crossover(from, to) ? 6 : 5);
+            banks.push_back(compose_bank(parts.size(), [&, from = from, to = to, own] { return tof_bank(file, from, to, own); }));
         }
     }
     for (std::size_t k = 0; k < banks.size(); ++k) {

@@ -13,6 +13,8 @@ namespace edi {
 // tan θ, or on 2θ in degrees; the "gaussian" loop is the pseudo-Voigt's Lorentzian fraction η₀ + η₁·2θ (MAUD's
 // InstrumentBroadeningPVCaglioti and PseudoVoigtPeak).
 InstrumentFile read_maud(const std::string& path);
+// The same, from the file's text already read (a CIF found to be MAUD's is read from the bytes that were checked).
+InstrumentFile read_maud_text(const std::string& path, const std::string& text);
 
 // Whether the text holds a MAUD instrument (its Caglioti loop), for a `.cif` that is MAUD's and not a CIF instrument
 // block.
