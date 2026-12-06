@@ -32,7 +32,8 @@ terms, and its FullProf and GSAS-II imports folded anisotropic models away or re
 3. **Calculation.** The adapter passes the rows to crysta beside the linked structures. A row or
    coefficient naming a structure the experiment does not link is refused, as for texture.
 4. **Imports.** FullProf's size models 15 to 22 and its strain models for the Laue classes, and
-   GSAS-II's uniaxial and generalized size and mustrain, become the phase's models. A coefficient
+   GSAS-II's uniaxial and generalized size and mustrain, become the phase's models. GSAS-II's general size ellipsoid
+   becomes the `general-gsas-ii` form, read along A⁻¹h as GSAS-II reads it (crysta ADR-0144). A coefficient
    outside crysta's basis for the class is refused, naming it. This replaces ADR-0096's refusal of
    anisotropic size models and ADR-0097's fold of size and microstrain into the widths. What the
    source refines carries over as a subspace, not by name: a native coefficient is free when the

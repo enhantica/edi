@@ -640,6 +640,7 @@ microstructure.broad_lorentz_strain@constant wavelength	Strain L
 microstructure.broad_lorentz_strain@time-of-flight	Strain L		
 microstructure.ellipsoidal_form	Ellipsoidal form		
 microstructure.ellipsoidal_form=general	General		
+microstructure.ellipsoidal_form=general-gsas-ii	General (GSAS-II)		
 microstructure.ellipsoidal_form=isotropic	Isotropic		
 microstructure.ellipsoidal_form=uniaxial	Uniaxial		
 microstructure.size_mixing	ξ size		

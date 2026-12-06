@@ -541,7 +541,7 @@ void phase_broadening(BraggPdExperiment& experiment, const Structure& structure,
             }
         } else {
             require(model == "ellipsoidal", where + ": unsupported GSAS-II size model '" + model + "'");
-            row->ellipsoidal_form = "general";
+            row->ellipsoidal_form = "general-gsas-ii";
             const auto terms = numbers(size, "terms");
             const auto terms_refine = flags(size, "terms_refine");
             require(terms.size() == 6 && terms_refine.size() == 6, "invalid GSAS-II size ellipsoid");
