@@ -463,7 +463,8 @@ void apply_instrument_file(ExperimentBase& experiment, const InstrumentFile& fil
     for (OptionalParameter* correction : instrument_corrections(experiment)) {
         if (!*correction) continue;
         std::string term = (*correction)->spec != nullptr ? (*correction)->spec->edi_names[0] : std::string();
-        if (const auto at = term.find("correction_"); at != std::string::npos) term.erase(at, 11);
+        // "_peak_correction.broad_gauss_w" corrects "_peak.broad_gauss_w".
+        if (const auto at = term.find("_correction."); at != std::string::npos) term.erase(at, 11);
         if (!sparse || law_changes || term.empty() || supplies(term)) correction->reset();
     }
     // The profile and laws, then the instrument items over the slots that profile carries.
