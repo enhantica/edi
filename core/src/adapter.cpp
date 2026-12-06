@@ -8904,6 +8904,19 @@ std::optional<std::array<double, 2>> isotropic_terms_of(const ExperimentBase& ex
     return std::array<double, 2>{fwhm_g * fwhm_g / (factor * factor), fwhm_l / factor};
 }
 
+// Whether a carry between the Isotropic terms and a size model cannot hold both lines of a CW doublet: the Isotropic
+// terms give each line the same width per 1/cos θ, a size model gives each line its own wavelength's (crysta
+// ADR-0144), so with a second line at another wavelength only the first would keep its width.
+bool doublet_carry_inexact(const ExperimentBase& experiment) {
+    if (experiment.effective_beam_mode() == BeamModeEnum::TIME_OF_FLIGHT) return false;
+    const auto& instrument = experiment.instrument;
+    if (!instrument.setup_wavelength_2.has_value() || !instrument.setup_wavelength_2_to_1_ratio.has_value()) return false;
+    if (instrument.setup_wavelength_2_to_1_ratio->value.get() == 0.) return false;
+    const double second = instrument.setup_wavelength_2->value.get();
+    return second > 0. && (!instrument.setup_wavelength.has_value() ||
+                           second != instrument.setup_wavelength->value.get());
+}
+
 // The Isotropic terms a size equals when it is a sphere: an Ellipsoid in its Cartesian frame whose diagonal terms are
 // equal and the rest 0 (1e-4/D in 1/Å, D in µm, split by the size mixing), or an ellipsoid crystallite with equal
 // lengths and no tilt (βL = 1/(2 LA), βV = 1/(τ LV) with LA = 2L/3, LV = 3L/4, crysta ADR-0144). Empty for any other
@@ -9028,8 +9041,18 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
     }
     // A sphere keeps its size across a switch (owner, 2026-12-06: a switch keeps the pattern): an Ellipsoid or a
     // crystallite that is a sphere becomes the Isotropic terms it equals, which the new model then starts from.
+    // Through the Isotropic terms a sphere reaches another size model exactly, as both scale with each line's
+    // wavelength; a model that reads the Isotropic terms themselves cannot hold a doublet, so that carry refuses.
+    const bool reads_terms = token == "isotropic" || token == "uniaxial";
+    const std::string inexact = "structure '" + structure.name + "': its size cannot move to " + token +
+                                " exactly, as the Isotropic terms give both lines of the doublet one width per " +
+                                "1/cos θ and a size model gives each line its own wavelength's; choose None first, " +
+                                "or set the size terms to 0 and fixed";
+    bool from_sphere = false;
     if (item == "size_model" && token != next.size_model.value() && token != "harmonic" && token != "none") {
         if (const auto terms = sphere_terms(experiment, next, held_shape.get())) {
+            if (reads_terms && doublet_carry_inexact(experiment)) throw std::invalid_argument(inexact);
+            from_sphere = true;
             next.broad_gauss_size.value = (*terms)[0];
             next.broad_lorentz_size.value = (*terms)[1];
             next.broad_gauss_size.free = false;
@@ -9048,6 +9071,7 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
     if (new_shape) {
         const auto set = [](const Parameter& term) { return term.value.get() != 0. || term.free.get(); };
         if (set(next.broad_gauss_size) || set(next.broad_lorentz_size)) {
+            if (!from_sphere && doublet_carry_inexact(experiment)) throw std::invalid_argument(inexact);
             const double lvol = isotropic_size_lvol(experiment, next);
             const auto widths = isotropic_size_widths(experiment, next);
             if (!(lvol > 0.) || !std::isfinite(lvol) || !widths) {
@@ -9069,11 +9093,14 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
                 term->value = 0.;
                 term->free = false;
             }
-        } else if (!held_shape || !(held_shape->length_1.value.get() > 0.)) {
-            // A phase whose file keeps a shape with its lengths starts from it; otherwise the shape adds no width.
-            start = kNoWidthSize * 1.e3;  // nm
+        } else {
+            start = kNoWidthSize * 1.e3;  // nm: a shape so large that it adds no width
             start_tau = 1.;
         }
+        // A new shape starts afresh: a shape left in memory by an earlier switch is never written, so it does not
+        // come back either, with or without a save between.
+        next_shape = MicrostructureShape();
+        next_shape.structure_id = structure.name;
     }
     // A new ellipsoid starts as a sphere with the width the phase has now (crysta ADR-0144: its FWHM is 1e-4/D in
     // 1/Å, D in µm, split by the size mixing): an Isotropic size moves into it exactly. With no size its tensor starts
@@ -9090,6 +9117,7 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
     if (new_ellipsoid) {
         const auto set = [](const Parameter& term) { return term.value.get() != 0. || term.free.get(); };
         if (set(next.broad_gauss_size) || set(next.broad_lorentz_size)) {
+            if (!from_sphere && doublet_carry_inexact(experiment)) throw std::invalid_argument(inexact);
             const auto widths = isotropic_size_widths(experiment, next);
             const double width = widths ? widths->first + widths->second : 0.;
             if (!(width > 0.) || !std::isfinite(width)) {

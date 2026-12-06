@@ -65,7 +65,10 @@ terms, and its FullProf and GSAS-II imports folded anisotropic models away or re
    class has. A model switch leaves the pattern as it was (owner, 2026-12-06): a new shape or Ellipsoid takes over an
    Isotropic size as a sphere with its widths; with no size an Ellipsoid's terms start at 0 and a shape's lengths at
    1e12 nm, shown as ∞; a new Uniaxial keeps the Isotropic
-   terms and starts its own term at 0; the new parameters start fixed. A calculation that fails says why on the plot. There is no crystallite picture. The reflection table's size and strain columns are a view option
+   terms and starts its own term at 0; the new parameters start fixed. A new shape starts afresh, never from a shape an
+   earlier switch left unwritten. A CW doublet whose second line has another wavelength refuses a carry between the
+   Isotropic terms and a size model, which only one line would keep, until the size is None or its terms are 0 and
+   fixed; between two size models the carry stays exact. A calculation that fails says why on the plot. There is no crystallite picture. The reflection table's size and strain columns are a view option
    on the page's Settings tab (ADR-0031 §2), Reflection columns, kept in the `Experiment` settings group.
 7. **TCH X and Y.** A constant-wavelength TCH profile's Lorentzian width X tan θ + Y / cos θ adds to each phase's
    Lorentzian strain and size terms, which have the same angle dependence. X, Y and Z stay instrument terms in Peak
