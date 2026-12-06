@@ -16,7 +16,7 @@ opens the same folder, and every part can hand it on as one `.zip` file that the
 - **Save project as…** asks first for the format, **Folder** or **Zip archive**, and whether to **Save a copy**, then
   where. A project saved as a zip archive keeps that `.zip` as its location, and later saves rewrite it. A copy is
   written as the project stands now, and you keep working where you were.
-- The zip archive choice can also save the project as one HDF5 file: pick **HDF5 projects (\*.h5)** in the file
+- The zip archive choice can also save the project as one NeXus (HDF5) file: pick **NeXus projects (\*.h5)** in the file
   dialog. The `.h5` holds the project folder's files unchanged (in `/entry/edi_project`), opens like a `.zip`, and
   later saves rewrite it. The edi command line and Python open it too.
 

@@ -945,7 +945,7 @@ SideBarGroup {
             // Files from a web address link their address, digest and size like a collection's files (ADR-0130).
             // A collection entry of several files (a folder's row) links only whole, as one scan (ADR-0130).
             readonly property bool oneEntry: datasetsChoice.origins.length > 1 && datasetsChoice.origins.every(origin => origin.id !== "" && origin.id === datasetsChoice.origins[0].id && origin.url === "")
-            readonly property bool mustCopy: datasetsChoice.origins.length > 0 && (datasetsChoice.asSeries || (datasetsChoice.asScan ? !datasetsChoice.oneEntry : datasetsChoice.oneEntry))
+            readonly property bool mustCopy: datasetsChoice.origins.length > 0 && (datasetsChoice.asSeries || (datasetsChoice.asScan && !datasetsChoice.oneEntry))
             title: qsTr("Load %1 datasets as").arg(files.length)
             standardButtons: Dialog.Ok | Dialog.Cancel
             contentWidth: AppSizes.messagesDialogContentWidth

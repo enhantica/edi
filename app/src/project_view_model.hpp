@@ -757,6 +757,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         // own documents instead, from the data the project holds.
         int scanFiles = 0;
         qint64 scanBytes = 0;
+        // A linked input whose data is not here (not downloaded, or not found): the default save keeps the links.
+        bool missing = false;
     };
     LinkedInventory linkedInventory() const;
     // Whether the project reads data from outside its folder, and the copy-or-link choice Save as presets (edi

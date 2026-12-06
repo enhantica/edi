@@ -1256,7 +1256,7 @@ EaComponents.ApplicationWindow {
         title: saveAsChoice.copy ? qsTr("Save a copy of the project as one file") : qsTr("Save the project as one file")
         fileMode: FileDialog.SaveFile
         defaultSuffix: "zip"
-        nameFilters: [qsTr("Zip archives (*.zip)"), qsTr("HDF5 projects (*.h5)")]
+        nameFilters: [qsTr("Zip archives (*.zip)"), qsTr("NeXus projects (*.h5)")]
         acceptLabel: qsTr("Save")
         onAccepted: {
             if (!ApplicationInfo.takeProjectSavePicker())

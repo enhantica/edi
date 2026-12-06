@@ -267,6 +267,8 @@ QString link_downloaded(edi::BraggPdExperiment& bank, const CollectionOrigin& or
     if (!origin.id.isEmpty()) {
         bank.collection_id = origin.id.toStdString();
         bank.data_digest = origin.digest.toStdString();
+        // The file's own name, which picks it out of an entry of several files.
+        if (bank.data_file.empty()) bank.data_file = shown.toStdString();
         return {};
     }
     std::error_code size_error;
@@ -1716,6 +1718,14 @@ ProjectViewModel::LinkedInventory ProjectViewModel::linkedInventory() const {
     // the link, and including data that is not here is refused at the save.
     for (const auto& experiment : project.experiments) {
         QString file;
+        if (!experiment->data_url.empty()) {
+            // A web address: the size its link records, as the data cache keeps the file under its digest.
+            inventory.linked = true;
+            inventory.bytes += experiment->data_bytes ? static_cast<qint64>(*experiment->data_bytes) : 0;
+            ++inventory.files;
+            inventory.missing = inventory.missing || !edi::holds_measured_data(*experiment);
+            continue;
+        }
         if (!experiment->collection_id.empty()) {
             file = collection_cache_file(*experiment);  // collection data: the copy the app keeps
         } else if (!experiment->data_path.empty()) {
@@ -1727,6 +1737,7 @@ ProjectViewModel::LinkedInventory ProjectViewModel::linkedInventory() const {
         inventory.linked = true;
         inventory.bytes += QFileInfo(file).size();
         ++inventory.files;
+        inventory.missing = inventory.missing || !edi::holds_measured_data(*experiment);
     }
     return inventory;
 }
@@ -2069,10 +2080,8 @@ SaveDataPlan ProjectViewModel::saveDataPlan(bool wholeTree, bool countCarried, b
         if (including) {
             embedded = project;
             for (const auto& experiment : embedded->experiments) {
-                if (!edi::holds_measured_data(*experiment)) continue;
-                experiment->data_path.clear();
-                experiment->collection_id.clear();
-                experiment->data_digest.clear();
+                if (!edi::holds_measured_data(*experiment) || !experiment->data_member.empty()) continue;
+                edi::online::clear_data_link(*experiment);
             }
         }
         const auto texts = embedded ? edi::project_edi_files(*embedded) : savedFiles();
@@ -2158,8 +2167,10 @@ QString ProjectViewModel::includeDataOnSave() const {
         }
     }
     if (include_data_on_save_.has_value()) return *include_data_on_save_;
-    // Until chosen, by the copy rule over every linked input, scan files and experiment files alike.
+    // Until chosen, by the copy rule over every linked input, scan files and experiment files alike. Data that is not
+    // here keeps its link, so a project opened offline saves back as it was (I4).
     const LinkedInventory inventory = linkedInventory();
+    if (inventory.missing) return QStringLiteral("linked");
     return inventory.files <= kCopyFiles && inventory.bytes <= kCopyBytes ? QStringLiteral("all")
                                                                           : QStringLiteral("linked");
 }
@@ -2183,33 +2194,47 @@ QString ProjectViewModel::includeDataInto(edi::Project& written, const QString& 
     const std::string where = directory.toStdString();
     // Linked experiment files: the copy holds their data, read when the project opened, so it is
     // written into the experiment instead of the path.
+    // Every _data_source field is kept, so a save that fails puts the link back whole.
     struct Embedded {
         std::size_t index = 0;
-        std::string path, collection_id, digest;
+        std::string path, collection_id, digest, url, blocks_digest, member;
+        std::optional<std::uint64_t> bytes;
+        std::optional<std::uint64_t> file_count;
     };
     std::vector<Embedded> embedded;
+    const auto restore = [&] {
+        for (const Embedded& each : embedded) {
+            edi::BraggPdExperiment& experiment = *written.experiments[each.index];
+            experiment.data_path = each.path;
+            experiment.collection_id = each.collection_id;
+            experiment.data_digest = each.digest;
+            experiment.data_url = each.url;
+            experiment.data_blocks_digest = each.blocks_digest;
+            experiment.data_member = each.member;
+            experiment.data_bytes = each.bytes;
+            experiment.data_file_count = each.file_count;
+        }
+    };
     for (std::size_t i = 0; i < written.experiments.size(); ++i) {
         edi::BraggPdExperiment& experiment = *written.experiments[i];
-        const bool declared = !experiment.collection_id.empty() || !experiment.data_path.empty();
+        const bool online = !experiment.collection_id.empty() || !experiment.data_url.empty();
+        const bool declared = online || !experiment.data_path.empty();
         if (declared && !edi::holds_measured_data(experiment)) {
-            for (const Embedded& each : embedded) {  // nothing included so far stays half done
-                written.experiments[each.index]->data_path = each.path;
-                written.experiments[each.index]->collection_id = each.collection_id;
-                written.experiments[each.index]->data_digest = each.digest;
-            }
+            restore();  // nothing included so far stays half done
             return tr("%1's data is not here (not downloaded, or not found): download or locate it before a save "
                       "includes it").arg(QString::fromStdString(experiment.name.value()));
         }
         if (!edi::holds_measured_data(experiment)) continue;
-        const bool collection = !experiment.collection_id.empty();
-        if (!collection && (experiment.data_path.empty() ||
+        // An HDF5 series keeps its link: its points are read from the linked file.
+        if (!experiment.data_member.empty()) continue;
+        if (!online && (experiment.data_path.empty() ||
                             !outside_project(where, QString::fromStdString(
                                                         edi::linked_data_file(where, experiment.data_path)))))
             continue;
-        embedded.push_back({i, experiment.data_path, experiment.collection_id, experiment.data_digest});
-        experiment.data_path.clear();
-        experiment.collection_id.clear();
-        experiment.data_digest.clear();
+        embedded.push_back({i, experiment.data_path, experiment.collection_id, experiment.data_digest,
+                            experiment.data_url, experiment.data_blocks_digest, experiment.data_member,
+                            experiment.data_bytes, experiment.data_file_count});
+        edi::online::clear_data_link(experiment);
     }
     // A linked scan folder: its files are copied into scans/<name>.
     QString source;
@@ -2217,14 +2242,6 @@ QString ProjectViewModel::includeDataInto(edi::Project& written, const QString& 
         source = QDir::cleanPath(QString::fromStdString(scan_session_->datasets().directory));
         if (!outside_project(where, source)) source.clear();
     }
-    const auto restore = [&] {
-        for (const Embedded& each : embedded) {
-            edi::BraggPdExperiment& experiment = *written.experiments[each.index];
-            experiment.data_path = each.path;
-            experiment.collection_id = each.collection_id;
-            experiment.data_digest = each.digest;
-        }
-    };
     if (embedded.empty() && source.isEmpty()) return {};
     const std::string before = written.sequential_fit.data_dir;
     const std::string before_root = written.scan_data_root;
@@ -2277,10 +2294,12 @@ void ProjectViewModel::pointAtIncluded(const edi::Project& written) {
             held->scan_data_root.clear();
         }
         for (std::size_t i = 0; i < held->experiments.size() && i < written.experiments.size(); ++i) {
-            if (written.experiments[i]->data_path.empty()) held->experiments[i]->data_path.clear();
-            if (written.experiments[i]->collection_id.empty()) {
-                held->experiments[i]->collection_id.clear();
-                held->experiments[i]->data_digest.clear();
+            const edi::BraggPdExperiment& saved = *written.experiments[i];
+            // An experiment the save embedded keeps no online link; a local path it did not embed stays.
+            if (saved.collection_id.empty() && saved.data_url.empty() && saved.data_member.empty()) {
+                const std::string path = saved.data_path.empty() ? std::string() : held->experiments[i]->data_path;
+                edi::online::clear_data_link(*held->experiments[i]);
+                held->experiments[i]->data_path = path;
             }
         }
     }
@@ -4740,10 +4759,16 @@ void ProjectViewModel::prepareLoadPlan(PendingLoad pending, LoadPlan plan, std::
                 notes.emplace_back(bank.name.value(), edi::apply_load_options(*next, at, options));
                 // ADR-0130: the storage choice. Linked, the experiment keeps its data in this session and saves the
                 // collection entry or web address with the digest of the bytes received.
-                if (choices && !choices->copy && produced.size() == 1)
-                    if (const QString refusal = link_downloaded(*next->experiments[at], choices->origin, file);
-                        !refusal.isEmpty())
+                // A local file is linked by its path, as Load N datasets as links a folder's files.
+                if (choices && !choices->copy && produced.size() == 1) {
+                    if (choices->origin.id.isEmpty() && choices->origin.url.isEmpty()) {
+                        next->experiments[at]->data_path =
+                            declared_folder(next->path, QString::fromStdString(file)).toStdString();
+                    } else if (const QString refusal = link_downloaded(*next->experiments[at], choices->origin, file);
+                               !refusal.isEmpty()) {
                         throw std::invalid_argument(refusal.toStdString());
+                    }
+                }
             }
         } catch (const std::exception& refusal) {
             error = QString::fromUtf8(refusal.what());
@@ -4850,6 +4875,12 @@ bool ProjectViewModel::applyDataLoad(const QList<DataLoadAnswer>& essentials, bo
     PendingLoad pending = std::move(*pending_load_);
     pending_load_.reset();
     const QPointer<ProjectViewModel> self(this);
+    // A file the user chose to link stays linked when the project is saved: the save's copy rule would otherwise
+    // copy small linked data back in (ADR-0069 point 5). This session only, unless a mode is already chosen.
+    if (!copy && data_load_question_.linkable && !include_data_on_save_.has_value()) {
+        include_data_on_save_ = QStringLiteral("linked");
+        emit includeDataOnSaveChanged();
+    }
     data_load_question_ = {};
     emit dataLoadQuestionChanged();
     if (!self || retired_) return false;
@@ -4971,11 +5002,15 @@ DataLoadQuestion ProjectViewModel::dataLoadQuestionFor(const PendingLoad& pendin
         question.timeOfFlight = question.timeOfFlight && !constant_wavelength;
         question.hasRegions = question.hasRegions || !preview.regions.empty();
     }
-    // ADR-0130 and I9: one measured-data file from a collection or a web address always shows its storage choice,
-    // preset by ADR-0069's rule.
-    if (previews.size() == 1 && (!pending.origin.id.isEmpty() || !pending.origin.url.isEmpty())) {
+    // ADR-0130 and I9: one measured-data file, local or from a collection or a web address, always shows its storage
+    // choice, preset by ADR-0069's rule. An HDF5 series keeps its own Keep linked choice.
+    if (previews.size() == 1 && previews.front().experiment->data_member.empty()) {
+        const bool online = !pending.origin.id.isEmpty() || !pending.origin.url.isEmpty();
+        const qint64 bytes =
+            online ? pending.origin_bytes : QFileInfo(QString::fromStdString(previews.front().file)).size();
         question.linkable = true;
-        question.copy = pending.origin_bytes >= 0 && pending.origin_bytes <= kCopyPresetBytes;
+        question.online = online;
+        question.copy = bytes >= 0 && bytes <= kCopyPresetBytes;
     }
     if (!ask_data_load_options_ && question.essentials.isEmpty() && !question.linkable) return {};
     question.active = true;
