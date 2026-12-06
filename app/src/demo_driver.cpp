@@ -773,6 +773,23 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                 steps_.push_back({name + "x-restore", {experiment, basic, "microstructure.strain_model", "choose:Stephens"}});
             }
         }
+        // A cubic phase (LBCO, P m -3 m): the switch to a shape adds only the lengths the class leaves free, fixed,
+        // for the ellipsoid and the prism, in every theme and style.
+        steps_.push_back({"sizestrain-z-cubic-open", QStringList{"theme:light", "preference:iconStyle=ed-solid"} +
+                                                         open_cli_project("pd-neut-cwl_lbco-hrpt")});
+        for (const QString& theme : {QStringLiteral("light"), QStringLiteral("dark")}) {
+            for (const QString& style : {QStringLiteral("ed-solid"), QStringLiteral("ed-light"), QStringLiteral("ed-tech")}) {
+                const QString name =
+                    QStringLiteral("sizestrain-z-cubic-") + theme + QLatin1Char('-') + style.mid(3) + QLatin1Char('-');
+                steps_.push_back({name + "ellipsoid",
+                                  {"theme:" + theme, "preference:iconStyle=" + style, experiment, basic,
+                                   "expand:group.microstructure", "microstructure.size_model", "choose:Crystallite shape",
+                                   "reveal:group.microstructure", "wait-settled"}});
+                steps_.push_back({name + "prism", {"microstructure_shape.shape", "choose:Prism",
+                                                   "reveal:group.microstructure", "wait-settled"}});
+                steps_.push_back({name + "x-restore", {"microstructure.size_model", "choose:None"}});
+            }
+        }
         // Peak profile · Instrument on time of flight: σ, γ and α β rows in the same six-column grid.
         steps_.push_back({"sizestrain-y-tof-peak", QStringList{"theme:light", "preference:iconStyle=ed-solid"} +
                                                        open_cli_project("pd-neut-tof_lamn-pol-str") +
