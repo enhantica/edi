@@ -178,3 +178,33 @@ project.report.save_html('pd-xray-cwl_ceo2-round-robin.html')
 
 # %%
 project.save_as('pd-xray-cwl_ceo2-round-robin')
+
+# %% [markdown]
+# ## The same without a file: the standard's own experiment
+#
+# A project edi saved needs no instrument file. Load its standard's experiment into a new project,
+# give it the sample's measured pattern in place of its own, and lock its instrument: the fit then
+# refines only the sample's terms and leaves every instrument value as the standard's fit left it.
+# The sample is CeO₂ too, so the standard's structure serves.
+
+# %%
+native = edi.Project(name='ceo2-native')
+native.structures.add_from_edi_path('pd-xray-cwl_ceo2-round-robin/structures/annealed.edi')
+native.experiments.add_from_edi_path('pd-xray-cwl_ceo2-round-robin/experiments/standard.edi')
+swapped = native.experiments['standard']
+swapped.data = sample.data
+swapped.instrument_locked = True
+swapped.peak.broad_lorentz_size = 0.1
+swapped.peak.broad_gauss_size = 0.03
+for parameter in [swapped.peak.broad_lorentz_size, swapped.peak.broad_gauss_size]:
+    parameter.free = True
+
+# %%
+native.analysis.fit()
+native.display.fit.results()
+
+# %% [markdown]
+# Unlocking lets a calibration fit vary the instrument parameters again.
+
+# %%
+swapped.instrument_locked = False

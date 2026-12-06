@@ -289,7 +289,7 @@
       step-07:
         - '^volume-weighted size: 228 Å$'
   cli:
-    commands: [step-01, step-02, step-03, step-04, step-05, step-06, step-07]
+    commands: [step-01, step-02, step-03, step-04, step-05, step-06, step-07, step-08]
     result:
       step-07:
         - '^_peak\.broad_gauss_size 0\.0417[0-9]*\([0-9]+\)$'

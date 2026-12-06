@@ -130,8 +130,8 @@ steps:
   - title: Export the instrument
     text: Choose **Export instrument as…** and save the file as `lemans.irf`, FullProf's instrument resolution format.
     page: experiment
-    target: ''
-    check: instrument-exported:lemans.irf
+    target: experiments.instrument.export
+    check: menu-closed:experiments.instrument.export;instrument-exported:lemans.irf
     tab: basic
   explain: The file holds the fitted U, V, W, X and Y, the two wavelengths with their ratio and the monochromator.
 - id: step-04
@@ -160,8 +160,8 @@ steps:
     text: Choose **From file…** and open `lemans.irf`. The cell now reads **lemans.irf**, and the sample's instrument
       values are the file's.
     page: experiment
-    target: ''
-    check: instrument-file:lemans.irf
+    target: experiments.instrument.fromFile
+    check: menu-closed:experiments.instrument.fromFile;instrument-file:lemans.irf
     tab: basic
   - title: See the instrument locked
     text: 'Expand **Peak profile · Instrument**: U, V, W, X and Y show the file''s values, read only, and **Lock** reads
@@ -310,6 +310,28 @@ steps:
     volume-weighted size is λ divided by it at cos θ = 1: about 228 Å. The round robin found 224 (1) Å on this instrument
     with the standard''s strain, and between 216 Å and 227 Å on the others (D. Balzar et al., J. Appl. Cryst. 37, 911
     (2004), Table 4).'
+- id: step-08
+  action: Do the same without a file, from the standard's own experiment.
+  interfaces:
+  - python
+  - cli
+  python: "project.save_as('ceo2_calibrated')\nnative = edi.Project(name='ceo2_native')\nnative.structures.add_from_edi_path('ceo2_calibrated/structures/annealed.edi')\n\
+    native.experiments.add_from_edi_path('ceo2_calibrated/experiments/standard.edi')\nswapped = native.experiments['standard']\n\
+    swapped.data = sample.data\nswapped.instrument_locked = True\nswapped.peak.broad_lorentz_size = 0.1\nswapped.peak.broad_gauss_size\
+    \ = 0.03\nswapped.peak.broad_lorentz_size.free = True\nswapped.peak.broad_gauss_size.free = True\nnative.analysis.fit()\n\
+    native.display.fit.results()\nswapped.instrument_locked = False"
+  cli: 'python -c "import easydiffraction as edi; a = edi.Project.load(''ceo2''); b = edi.Project(name=''ceo2_native'');
+    b.structures.add_from_edi_path(''ceo2/structures/annealed.edi''); b.experiments.add_from_edi_path(''ceo2/experiments/standard.edi'');
+    e = b.experiments[''standard'']; e.data = a.experiments[''sample''].data; e.instrument_locked = True; e.peak.broad_lorentz_size
+    = 0.1; e.peak.broad_gauss_size = 0.03; e.peak.broad_lorentz_size.free = True; e.peak.broad_gauss_size.free = True; b.save_as(''ceo2_native'')"
+
+    python -m edi fit ceo2_native
+
+    python -c "import easydiffraction as edi; b = edi.Project.load(''ceo2_native''); b.experiments[''standard''].instrument_locked
+    = False; b.save()"'
+  explain: A project edi saved needs no instrument file. Its standard's experiment, loaded into a new project, keeps the fitted
+    instrument; with the sample's pattern in place of its own and the instrument locked, the fit refines only the sample's
+    terms and leaves every instrument value as the standard's fit left it. Unlocking lets a calibration fit vary them again.
 results:
 - 'Calibration: **Success**, 14 free parameters, reduced χ² 16.79 with the sample not yet calibrated.'
 - 'Sample: **Success**, 11 free parameters, reduced χ² 9.38 over both patterns, Size L 0.1502° and Size G 0.04178°², volume-weighted

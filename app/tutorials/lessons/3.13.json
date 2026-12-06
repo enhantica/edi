@@ -72,8 +72,8 @@
           "title": "Export the instrument",
           "text": "Choose **Export instrument as…** and save the file as `lemans.irf`, FullProf's instrument resolution format.",
           "page": "experiment",
-          "target": "",
-          "check": "instrument-exported:lemans.irf",
+          "target": "experiments.instrument.export",
+          "check": "menu-closed:experiments.instrument.export;instrument-exported:lemans.irf",
           "tab": "basic"
         },
         {
@@ -96,8 +96,8 @@
           "title": "Load the instrument file",
           "text": "Choose **From file…** and open `lemans.irf`. The cell now reads **lemans.irf**, and the sample's instrument values are the file's.",
           "page": "experiment",
-          "target": "",
-          "check": "instrument-file:lemans.irf",
+          "target": "experiments.instrument.fromFile",
+          "check": "menu-closed:experiments.instrument.fromFile;instrument-file:lemans.irf",
           "tab": "basic"
         },
         {
