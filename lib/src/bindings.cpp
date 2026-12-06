@@ -2748,9 +2748,27 @@ NB_MODULE(_edi, m) {
                                                       python_transport(transport)));
     }, "sources"_a, "text"_a, "name"_a, "kind"_a, "format"_a, "destination"_a, "overwrite"_a, "transport"_a);
     m.def("_fill_linked_data", [python_transport](edi::Project& project, const std::vector<std::string>& sources,
-                                                  const nb::callable& transport) {
-        edi::online::fill_linked_data(project, sources, python_transport(transport));
-    }, "project"_a, "sources"_a, "transport"_a);
+                                                  const nb::callable& transport, const nb::object& ranges) {
+        edi::online::RangeTransport range_transport;
+        if (!ranges.is_none()) {
+            range_transport = [ranges](const std::string& url, std::uint64_t first, std::uint64_t last) {
+                const nb::tuple answer = nb::cast<nb::tuple>(ranges(url, first, last));
+                edi::online::RangeReply reply;
+                reply.status = nb::cast<int>(answer[1]);
+                reply.content_range = nb::cast<std::string>(answer[2]);
+                if (answer[0].is_none()) {
+                    reply.reply.error = nb::cast<std::string>(answer[3]);
+                    reply.reply.outage = nb::cast<bool>(answer[4]);
+                } else {
+                    const nb::bytes bytes = nb::cast<nb::bytes>(answer[0]);
+                    reply.reply.ok = true;
+                    reply.reply.bytes.assign(bytes.c_str(), bytes.size());
+                }
+                return reply;
+            };
+        }
+        edi::online::fill_linked_data(project, sources, python_transport(transport), range_transport);
+    }, "project"_a, "sources"_a, "transport"_a, "ranges"_a = nb::none());
     m.def("_sha256_hex", [](const nb::bytes& bytes) { return edi::online::sha256_hex(std::string_view(bytes.c_str(), bytes.size())); },
           "bytes"_a);
     m.def("_descent_ids", [] { return edi::descent_ids(); },

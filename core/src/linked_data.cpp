@@ -2,13 +2,18 @@
 #include "edi/linked_data.hpp"
 
 #include <algorithm>
+#include <cstdint>
+#include <fstream>
+#include <iterator>
 #include <optional>
 #include <stdexcept>
 #include <string>
 #include <string_view>
 
+#include "edi/hdf5_blocks.hpp"
 #include "edi/io.hpp"
 #include "edi/model.hpp"
+#include "edi/nexus.hpp"
 #include "edi/online_link.hpp"
 #include "edi/safe_names.hpp"
 #include "edi/scan.hpp"
@@ -23,9 +28,115 @@ std::string lower_digest(std::string digest) {
     for (char& c : digest) c = static_cast<char>(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c);
     return digest;
 }
+
+std::string file_bytes(const std::string& path, std::uint64_t first, std::uint64_t count) {
+    std::ifstream in(path, std::ios::binary);
+    std::string bytes(static_cast<std::size_t>(count), '\0');
+    in.seekg(static_cast<std::streamoff>(first));
+    in.read(bytes.data(), static_cast<std::streamsize>(count));
+    if (!in) return {};
+    return bytes;
+}
+
+// Every read a fit makes of a series: its layout, each point's rows and what the file says of its instrument.
+void read_series(const std::string& path) {
+    const nexus::Layout layout = nexus::layout(path);
+    for (std::size_t point = 0; point < layout.points(); ++point) nexus::read_rows(path, layout, point);
+    try {
+        nexus::metadata(path, layout);
+    } catch (const std::invalid_argument&) {
+        if (nexus::missing_block(path)) throw;  // a refused value is the loader's to report, not this read's
+    }
+}
+
+// A web-linked HDF5 series read block by block (I7): the block table from the cache, else from `<address>.blocks`,
+// must match the link before any block is used; each block comes from the sparse copy when it still matches the
+// table, else by HTTP range, checked against the table before libhdf5 sees it. Nothing, so the caller reads the file
+// whole, when no table matches or the host does not serve the range asked. Once every block is here the whole file
+// is checked against the link's digest and becomes the cached file.
+std::optional<std::string> read_blocks(const BraggPdExperiment& experiment, const std::string& name,
+                                       const Transport& transport, const RangeTransport& ranges) {
+    const std::string& digest = experiment.data_digest;
+    const std::string table_name = name + ".blocks";
+    std::string text;
+    const std::optional<std::string> cached = cached_file(digest, table_name, experiment.data_blocks_digest);
+    if (cached) {
+        std::ifstream in(*cached, std::ios::binary);
+        text.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+    } else {
+        std::string address = experiment.data_url;
+        if (const std::size_t query = address.find_first_of("?#"); query != std::string::npos) address.resize(query);
+        const Reply reply = transport(address + ".blocks");
+        if (!reply.ok) {
+            if (reply.outage) throw Unreachable(reply.error);
+            return std::nullopt;
+        }
+        text = reply.bytes;
+    }
+    if (!block_table_problem(text, data_link(experiment)).empty()) return std::nullopt;
+    if (!cached) publish_file(digest, table_name, experiment.data_blocks_digest, text);
+    const BlockTable table = parse_block_table(text);
+    std::string copy = block_copy(digest, name, table.bytes);
+    nexus::serve_blocks(copy, table.bytes, table.block);
+    std::size_t present = 0;
+    for (;;) {
+        try {
+            read_series(copy);
+            break;
+        } catch (const std::invalid_argument&) {
+            const std::optional<std::uint64_t> missing = nexus::missing_block(copy);
+            if (!missing || *missing >= table.blocks.size()) {
+                nexus::stop_serving(copy);
+                throw;
+            }
+            const BlockRange asked{*missing, *missing * table.block,
+                                   std::min(*missing * table.block + table.block, table.bytes) - 1};
+            const std::uint64_t count = asked.last - asked.first + 1;
+            if (sha256_hex(file_bytes(copy, asked.first, count)) != table.blocks[*missing]) {
+                const RangeReply answer = ranges(experiment.data_url, asked.first, asked.last);
+                if (!answer.reply.ok) {
+                    nexus::stop_serving(copy);
+                    if (answer.reply.outage) throw Unreachable(answer.reply.error);
+                    return std::nullopt;
+                }
+                if (!serves_range(answer.status, answer.content_range, asked, table.bytes) ||
+                    answer.reply.bytes.size() != count) {
+                    nexus::stop_serving(copy);
+                    return std::nullopt;
+                }
+                if (sha256_hex(answer.reply.bytes) != table.blocks[*missing]) {
+                    nexus::stop_serving(copy);
+                    throw std::invalid_argument("experiment '" + experiment.name + "': block " +
+                                                std::to_string(*missing) + " of " + experiment.data_url +
+                                                " does not match the SHA-256 checksum of its block table");
+                }
+                std::fstream out(copy, std::ios::binary | std::ios::in | std::ios::out);
+                out.seekp(static_cast<std::streamoff>(asked.first));
+                out.write(answer.reply.bytes.data(), static_cast<std::streamsize>(count));
+                out.close();
+                if (!out) {
+                    nexus::stop_serving(copy);
+                    throw std::invalid_argument("cannot write " + copy);
+                }
+            }
+            nexus::add_block(copy, *missing);
+            ++present;
+        }
+    }
+    if (present < table.blocks.size()) return copy;
+    // Every block is here: the whole file is checked once and published in place of the copy.
+    nexus::stop_serving(copy);
+    std::ifstream in(copy, std::ios::binary);
+    const std::string whole((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    if (sha256_hex(whole) != lower_digest(digest))
+        throw std::invalid_argument("experiment '" + experiment.name + "': the data at " + experiment.data_url +
+                                    " no longer matches the SHA-256 checksum the project saved");
+    return publish_file(digest, name, digest, whole);
+}
 }  // namespace
 
-void fill_linked_data(Project& project, const std::vector<std::string>& sources, const Transport& transport) {
+void fill_linked_data(Project& project, const std::vector<std::string>& sources, const Transport& transport,
+                      const RangeTransport& ranges) {
     std::optional<Index> index;
     std::vector<std::string> bases = sources;
     std::string unreachable;
@@ -52,6 +163,14 @@ void fill_linked_data(Project& project, const std::vector<std::string>& sources,
             if (!admitted_name(name)) name = "data";
             const bool held_before = cache_has_entry(experiment.data_digest);
             std::optional<std::string> path = cached_file(experiment.data_digest, name, experiment.data_digest);
+            if (!path && ranges && !experiment.data_member.empty() && !experiment.data_blocks_digest.empty()) {
+                try {
+                    path = read_blocks(experiment, name, transport, ranges);
+                } catch (const Unreachable& error) {
+                    unreachable += (unreachable.empty() ? "" : "; ") + experiment.data_url + ": " + error.what();
+                    continue;
+                }
+            }
             if (!path) {
                 const Reply reply = transport(experiment.data_url);
                 if (!reply.ok) {

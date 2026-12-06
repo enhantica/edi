@@ -19,7 +19,10 @@ namespace edi::online {
 /// cached, and read into the experiment. A linked scan's files (`_data_source.file_count` above 1) are then
 /// prepared from its collection entry (prepare_scan). An HDF5 series is left to its reader. Nothing is read for a project
 /// without such links. Throws Unreachable naming the files no location could serve, std::invalid_argument for a
-/// file that does not match its link.
-void fill_linked_data(Project& project, const std::vector<std::string>& sources, const Transport& transport);
+/// file that does not match its link. A web-linked HDF5 series with a block table (`blocks_digest`) is read block by
+/// block through `ranges` when the host serves ranges, each block checked against the table, and otherwise
+/// downloaded whole (I7).
+void fill_linked_data(Project& project, const std::vector<std::string>& sources, const Transport& transport,
+                      const RangeTransport& ranges = {});
 
 }  // namespace edi::online

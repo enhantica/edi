@@ -65,6 +65,28 @@ def _transport(url: str) -> tuple[bytes | None, str, bool]:
         return None, f'{url}: {problem}', False
 
 
+def _range_transport(url: str, first: int, last: int) -> tuple[bytes | None, int, str, str, bool]:
+    """Read bytes ``first`` to ``last`` of a web file for the core's block reads.
+
+    Answers the bytes with the status and ``Content-Range``, which the core checks against the
+    range asked; or no bytes, why not and whether it was an outage. Never more than one byte past
+    the range is read, so a host that ignores the range costs one block.
+    """
+    if not url.startswith(('http://', 'https://')):
+        return None, 0, '', f'{url} is not a web address', False
+    asked = _request.Request(url, headers={'Range': f'bytes={first}-{last}'})  # noqa: S310 - http(s) only
+    try:
+        with _request.urlopen(asked, timeout=30) as answer:  # noqa: S310 - http(s) only
+            body = answer.read(last - first + 2)
+            return body, answer.status, answer.headers.get('Content-Range', ''), '', False
+    except _error.HTTPError as problem:
+        return None, problem.code, '', f'{url} answered {problem.code}', problem.code >= 500
+    except (_error.URLError, TimeoutError, ConnectionError) as problem:
+        return None, 0, '', f'{url}: {problem}', True
+    except OSError as problem:
+        return None, 0, '', f'{url}: {problem}', False
+
+
 def _reached(call: object, *args: object, **kwargs: object) -> object:
     """Run a core read, turning 'no location could be reached' into ConnectionError."""
     try:
@@ -91,7 +113,7 @@ def _fill_linked(project: object) -> None:
     given = _os.environ.get('EDI_COLLECTION')
     sources = [given] if given else list(DEFAULT_SOURCES)
     try:
-        _fill_linked_data(project, sources, _transport)
+        _fill_linked_data(project, sources, _transport, _range_transport)
     except RuntimeError as problem:
         raise LinkedDataUnavailableError(str(problem)) from None
 

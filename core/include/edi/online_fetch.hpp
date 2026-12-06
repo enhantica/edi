@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #pragma once
+#include <cstdint>
 #include <functional>
 #include <stdexcept>
 #include <string>
@@ -106,6 +107,16 @@ struct Reply {
     bool outage = false;
 };
 using Transport = std::function<Reply(const std::string& url)>;
+
+/// One HTTP range request's answer: the reply, its status and its `Content-Range`, which decide whether the host
+/// served the range asked.
+struct RangeReply {
+    Reply reply;
+    int status = 0;
+    std::string content_range;
+};
+using RangeTransport =
+    std::function<RangeReply(const std::string& url, std::uint64_t first, std::uint64_t last)>;
 
 /// Every location of a read was unreachable.
 struct Unreachable : std::runtime_error {

@@ -164,6 +164,10 @@ std::string publish_staged(const std::string& digest, const std::string& name, c
 /// A staging path for a download into the entry `digest`, private to this call.
 std::string staging_file(const std::string& digest, const std::string& name);
 
+/// The entry `digest`'s sparse copy of a file read block by block (I7): `size` bytes, holding only the blocks written
+/// into it. Made when missing; never used as the verified whole file.
+std::string block_copy(const std::string& digest, const std::string& name, std::uint64_t size);
+
 /// The old app cache's file for a collection link, `<root>/collection/<sha256>-<name>`: moved into the entry when it
 /// still matches, deleted when it does not. An empty name takes the one such file's. Answers the entry's path, or
 /// nothing.

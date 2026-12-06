@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include <algorithm>
 #include <cctype>
+#include <cstdint>
 #include <condition_variable>
 #include <deque>
 #include <initializer_list>
@@ -9,6 +10,7 @@
 #include <stdexcept>
 #include <thread>
 
+#include "edi/hdf5_blocks.hpp"
 #include "edi/nexus.hpp"
 
 #ifdef EDI_HAS_HDF5
@@ -123,6 +125,23 @@ bool available() { return true; }
 
 namespace {
 
+// A file served block by block (hdf5_blocks.hpp) is read through its driver, any other directly. Its reads fail
+// whenever a block is still missing, so libhdf5 does not print them.
+struct BlockDriver {
+    hid_t id;
+    void apply(hid_t list) const {
+        if (H5Pset_driver(list, id, nullptr) < 0) throw HighFive::PropertyException("cannot set the block driver");
+    }
+};
+
+HighFive::File open_read(const std::string& path) {
+    const std::int64_t id = block_driver_for(path);
+    if (id < 0) return HighFive::File(path, HighFive::File::ReadOnly);
+    HighFive::FileAccessProps access;
+    access.add(BlockDriver{static_cast<hid_t>(id)});
+    return HighFive::File(path, HighFive::File::ReadOnly, access);
+}
+
 // A string attribute, or a list's first entry; empty when absent.
 std::string text_attribute(const HighFive::Object& object, const std::string& name) {
     const auto read = [&](const auto& holder) -> std::string {
@@ -185,7 +204,8 @@ std::vector<std::size_t> dimensions(const HighFive::DataSet& dataset) {
 Layout layout(const std::string& path) {
     return Worker::instance().run([&path] {
         try {
-            const HighFive::File file(path, HighFive::File::ReadOnly);
+            const HighFive::SilenceHDF5 quiet(block_driver_for(path) >= 0);
+            const HighFive::File file = open_read(path);
             const HighFive::Group root = file.getGroup("/");
             const std::string entry = child_of_class(root, "NXentry", "the file");
             const HighFive::Group entry_group = root.getGroup(entry);
@@ -315,7 +335,8 @@ Metadata metadata(const std::string& path, const Layout& layout) {
     const std::string data = layout.signal.substr(second + 1, third - second - 1);
     return Worker::instance().run([&] {
         try {
-            const HighFive::File file(path, HighFive::File::ReadOnly);
+            const HighFive::SilenceHDF5 quiet(block_driver_for(path) >= 0);
+            const HighFive::File file = open_read(path);
             Metadata found;
             const std::string mono = entry + "/instrument/monochromator";
             if (file.exist(mono) && file.getObjectType(mono) == HighFive::ObjectType::Group)
@@ -352,7 +373,8 @@ Rows read_rows(const std::string& path, const Layout& layout, std::size_t point)
                                     std::to_string(layout.points()) + " points");
     return Worker::instance().run([&] {
         try {
-            const HighFive::File file(path, HighFive::File::ReadOnly);
+            const HighFive::SilenceHDF5 quiet(block_driver_for(path) >= 0);
+            const HighFive::File file = open_read(path);
             const auto row_of = [&](const std::string& name) {
                 const HighFive::DataSet set = file.getDataSet(name);
                 std::vector<double> values;

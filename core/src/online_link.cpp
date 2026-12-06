@@ -357,6 +357,21 @@ std::string staging_file(const std::string& digest, const std::string& name) {
     return (target.parent_path() / ("." + target.filename().string() + "." + private_suffix() + ".partial")).string();
 }
 
+std::string block_copy(const std::string& digest, const std::string& name, std::uint64_t size) {
+    const fs::path target = member_path(digest, name);
+    std::error_code ec;
+    fs::create_directories(target.parent_path(), ec);
+    if (ec) throw std::invalid_argument("cannot create " + target.parent_path().string());
+    // A hidden name, so no reader takes it for the checked whole file; the extension stays, so it reads as HDF5.
+    const fs::path copy = target.parent_path() / (".blocks-" + target.filename().string());
+    if (!fs::is_regular_file(fs::symlink_status(copy, ec)) || fs::file_size(copy, ec) != size) {
+        { std::ofstream made(copy, std::ios::binary | std::ios::trunc); }
+        fs::resize_file(copy, size, ec);  // sparse where the file system allows
+        if (ec) throw std::invalid_argument("cannot make " + copy.string());
+    }
+    return copy.string();
+}
+
 std::string publish_staged(const std::string& digest, const std::string& name, const std::string& sha256,
                            const std::string& staged) {
     const fs::path target = member_path(digest, name);

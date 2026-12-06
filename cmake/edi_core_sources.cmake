@@ -38,6 +38,7 @@ function(edi_core_sources root out)
         ${root}/core/src/online_index.cpp
         ${root}/core/src/online_link.cpp
         ${root}/core/src/nexus_read.cpp
+        ${root}/core/src/hdf5_blocks.cpp
         ${root}/core/src/project_h5.cpp
         ${root}/core/src/online_location.cpp
         ${root}/core/src/linked_data.cpp
