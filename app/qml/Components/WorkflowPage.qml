@@ -41,7 +41,7 @@ EaComponents.ContentPage {
         active: page.pageView !== null
         sourceComponent: page.pageView
     }
-    property list<QtObject> mainTabs: pageViewItem ? pageViewItem.tabs : []
+    property list<QtObject> mainTabs: pageViewItem === null ? [] : pageViewItem.tabs
     property alias mainItems: mainContent.items
     property alias basicItem: basicLoader.sourceComponent
     // The page and its Main sidebar tab are both current: what that tab's groups show is on screen.
@@ -287,7 +287,11 @@ EaComponents.ContentPage {
     mainView: EaComponents.MainContent {
         id: mainContent
 
-        tabs: page.pageViewItem ? [] : page.mainTabs
+        // Pages without a MainView supply their own main-area tabs, separate from the shared sidebar tabs below.
+        Binding on tabs {
+            when: page.pageView === null
+            value: page.mainTabs
+        }
 
         MainAreaBlockSelector {
             id: blockSelector
