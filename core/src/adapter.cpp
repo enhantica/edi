@@ -7741,7 +7741,8 @@ std::vector<ReflectionWidth> reflection_widths(const Project& project, const Exp
         if (structure == nullptr) return {};
         std::vector<ReflectionWidth> out;
         for (const crysta::ReflectionWidth& width : crysta::reflection_widths(*structure, built, hkl, d_spacing)) {
-            out.push_back({width.gauss, width.lorentz, width.fwhm, width.valid});
+            out.push_back({width.gauss, width.lorentz, width.fwhm, width.valid, width.second, width.second_shift,
+                           width.second_valid});
         }
         return out;
     }

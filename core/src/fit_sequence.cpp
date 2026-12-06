@@ -620,20 +620,21 @@ std::string physical_check(Project& accepted, Project& candidate) {
             if (included(x)) { low = std::min(low, x); high = std::max(high, x); }
 
         // Each reflection's widths as crysta's calculation composes them: the instrument's terms, Z included, and the
-        // phase's isotropic and directional sample terms. A duplicate formula here once missed Z and every
-        // directional model.
+        // phase's isotropic and directional sample terms, for each line of a CW doublet at its own wavelength. A
+        // duplicate formula here once missed Z and every directional model. Every reflection is evaluated, as one
+        // whose first line falls outside the fitted range may have its second line inside.
         std::map<std::string, std::vector<std::size_t>> rows_of;
         for (std::size_t row = 0; row < refln.position.size(); ++row) {
             const double x = refln.position[row];
             if (!std::isfinite(x)) return unavailable;
-            if (x < low || x > high || !included(x)) continue;
             if (row >= refln.structure_id.size() || row >= refln.index_h.size() || row >= refln.index_k.size() ||
                 row >= refln.index_l.size()) return unavailable;
             const double d = refln.d_spacing[row];
             if (!std::isfinite(d) || d <= 0) return unavailable;
             rows_of[refln.structure_id[row]].push_back(row);
         }
-        if (rows_of.empty()) return unavailable;
+        const auto fitted = [&](double x) { return x >= low && x <= high && included(x); };
+        bool any = false;
         for (const auto& [structure_id, rows] : rows_of) {
             std::vector<std::array<int, 3>> hkl;
             std::vector<double> d;
@@ -648,9 +649,19 @@ std::string physical_check(Project& accepted, Project& candidate) {
                 return "width:" + name;  // crysta cannot evaluate a width there (a tensor that is not positive definite)
             }
             if (widths.size() != rows.size()) return unavailable;
-            for (const auto& width : widths)
-                if (!width.valid) return "width:" + name;
+            for (std::size_t i = 0; i < rows.size(); ++i) {
+                const double x = refln.position[rows[i]];
+                if (fitted(x)) {
+                    any = true;
+                    if (!widths[i].valid) return "width:" + name;
+                }
+                if (widths[i].second && fitted(x + widths[i].second_shift)) {
+                    any = true;
+                    if (!widths[i].second_valid) return "width:" + name;
+                }
+            }
         }
+        if (!any) return unavailable;
     }
     return {};
 }

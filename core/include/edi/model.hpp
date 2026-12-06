@@ -5328,12 +5328,16 @@ std::vector<std::array<double, 4>> apparent_size_uncertainties(const Project& pr
                                                                const std::vector<std::array<int, 3>>& hkl);
 /// One reflection's composed peak widths as crysta's calculation builds them (crysta::reflection_widths): `gauss` is
 /// H_G² (CW, deg²) or σ² (TOF, µs²), `lorentz` the Lorentzian FWHM, `fwhm` the profile's FWHM; `valid` false where the
-/// calculation has no width.
+/// calculation has no width. These are the first line's; a CW doublet's second line (`second`, where it diffracts)
+/// sits `second_shift` degrees of 2θ from the first, and `second_valid` says whether it has a width.
 struct ReflectionWidth {
     double gauss = 0.0;
     double lorentz = 0.0;
     double fwhm = 0.0;
     bool valid = false;
+    bool second = false;
+    double second_shift = 0.0;
+    bool second_valid = true;
 };
 /// The widths of `hkl` (with their d-spacings) for the phase `structure_id` in `experiment` at the project's current
 /// values: instrument, isotropic and directional sample terms together. Empty when no enabled link names the phase.
