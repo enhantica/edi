@@ -1,0 +1,16 @@
+{
+  "source": "FullProf Suite Examples/LMO_Modes_Pnma.pcr",
+  "original_control_sha256": "e4d4e2780bc0ad3db79fa24d1cc6844b824c46e5c9e32276a6a29d1ec14038b1",
+  "fixed_control_sha256": "77a34b562dd52eac9a29a596b7f23b6e04777496a19101ff077a2da3fe7b068d",
+  "version": "8.50 - Jun2026-ILL JRC",
+  "executable_sha256": "ef0905f7b4a5b1f8d4ab3ee3eb0d79addb880db2fe7ee25a057fb67a35fcb9d6",
+  "command": "printf 'LMO_Modes_Pnma\\nlamn_3t2\\n\\n' | fp2k",
+  "fit": "Only A_MODES varied. Every amplitude starts at 80% of the fixed capture.",
+  "files": {
+    "LMO_Modes_Pnma.prf": "374cecd33060988edd30b1c5e0012236fddfee65fafad52bb6b5cf401204cf78",
+    "fit.pcr": "22e8ab5663387c8851ce4bce7f242719123431c735a1b831a3a7277b39bdbfe9",
+    "fit.sum": "c70d4a7014ab90af7a7ec29c8b5225196b7e25a405affaccdbdfe96a886e3077",
+    "fixed.pcr": "f6ac6ef1bcf48979902f76cdd56f6af0c17b344f09771d81a316aa937f686b48",
+    "lamn_3t2.dat": "ca382a76170613ffb5e408e7c670e541448ff392daeaa083a1050371c866305b"
+  }
+}
