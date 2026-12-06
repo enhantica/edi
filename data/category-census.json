@@ -2419,6 +2419,13 @@
           ]
         },
         {
+          "member": "ExperimentBase::instrument_file_note",
+          "type": "std::string",
+          "items": [
+            "note"
+          ]
+        },
+        {
           "member": "ExperimentBase::instrument_file_locked",
           "type": "std::string",
           "items": [
@@ -6487,6 +6494,11 @@
     },
     {
       "member": "ExperimentBase::instrument_file_bank",
+      "type": "std::string",
+      "category": "_instrument_file"
+    },
+    {
+      "member": "ExperimentBase::instrument_file_note",
       "type": "std::string",
       "category": "_instrument_file"
     },

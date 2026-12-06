@@ -980,6 +980,15 @@
      "reason": "C",
      "verdict": "public"
     },
+    "instrument_file_note": {
+     "need": {
+      "by": "deviation",
+      "ref": "D107",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
     "instrument_locked": {
      "need": {
       "by": "deviation",
@@ -2115,6 +2124,143 @@
      "need": {
       "by": "deviation",
       "ref": "D78",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    }
+   },
+   "CwlPseudoVoigtFcj": {
+    "asym_fcj_1": {
+     "need": {
+      "by": "deviation",
+      "ref": "D107",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "asym_fcj_2": {
+     "need": {
+      "by": "deviation",
+      "ref": "D107",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "broad_gauss_size": {
+     "need": {
+      "by": "deviation",
+      "ref": "D107",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "broad_gauss_strain": {
+     "need": {
+      "by": "deviation",
+      "ref": "D107",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "broad_gauss_u": {
+     "need": {
+      "by": "deviation",
+      "ref": "D107",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "broad_gauss_v": {
+     "need": {
+      "by": "deviation",
+      "ref": "D107",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "broad_gauss_w": {
+     "need": {
+      "by": "deviation",
+      "ref": "D107",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "broad_lorentz_size": {
+     "need": {
+      "by": "deviation",
+      "ref": "D107",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "broad_lorentz_strain": {
+     "need": {
+      "by": "deviation",
+      "ref": "D107",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "cutoff_fwhm": {
+     "need": {
+      "by": "deviation",
+      "ref": "D107",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "mixing_eta_0": {
+     "need": {
+      "by": "deviation",
+      "ref": "D107",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "mixing_eta_1": {
+     "need": {
+      "by": "deviation",
+      "ref": "D107",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "parameters": {
+     "need": {
+      "by": "deviation",
+      "ref": "D107",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "show_supported": {
+     "need": {
+      "by": "deviation",
+      "ref": "D107",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "type": {
+     "need": {
+      "by": "deviation",
+      "ref": "D107",
       "verdict": "keep"
      },
      "reason": "C",
@@ -4479,6 +4625,15 @@
      "reason": "C",
      "verdict": "public"
     },
+    "instrument_file_note": {
+     "need": {
+      "by": "deviation",
+      "ref": "D107",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
     "instrument_locked": {
      "need": {
       "by": "deviation",
@@ -4845,6 +5000,14 @@
      "verdict": "public"
     },
     "CWL_PSEUDO_VOIGT_BERAR_BALDINOZZI": {
+     "need": {
+      "by": "owner",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "CWL_PSEUDO_VOIGT_FCJ": {
      "need": {
       "by": "owner",
       "verdict": "keep"
@@ -7548,6 +7711,15 @@
     "reason": "C",
     "verdict": "public"
    },
+   "CwlPseudoVoigtFcj": {
+    "need": {
+     "by": "deviation",
+     "ref": "D107",
+     "verdict": "keep"
+    },
+    "reason": "C",
+    "verdict": "public"
+   },
    "CwlTchPseudoVoigt": {
     "need": {
      "by": "deviation",
@@ -8648,6 +8820,7 @@
     "extracted_intensities",
     "instrument",
     "instrument_file",
+    "instrument_file_note",
     "instrument_locked",
     "linked_structure",
     "linked_structures",
@@ -8819,6 +8992,26 @@
     "asym_beba_b0",
     "asym_beba_b1",
     "asym_beba_limit",
+    "broad_gauss_size",
+    "broad_gauss_strain",
+    "broad_gauss_u",
+    "broad_gauss_v",
+    "broad_gauss_w",
+    "broad_lorentz_size",
+    "broad_lorentz_strain",
+    "cutoff_fwhm",
+    "mixing_eta_0",
+    "mixing_eta_1",
+    "parameters",
+    "show_supported",
+    "type"
+   ]
+  },
+  "CwlPseudoVoigtFcj": {
+   "kind": "class",
+   "members": [
+    "asym_fcj_1",
+    "asym_fcj_2",
     "broad_gauss_size",
     "broad_gauss_strain",
     "broad_gauss_u",
@@ -9258,6 +9451,7 @@
     "extinction",
     "extracted_intensities",
     "instrument_file",
+    "instrument_file_note",
     "instrument_locked",
     "linked_structure",
     "linked_structures",
@@ -9319,6 +9513,7 @@
     "CWL_LORENTZIAN",
     "CWL_PSEUDO_VOIGT",
     "CWL_PSEUDO_VOIGT_BERAR_BALDINOZZI",
+    "CWL_PSEUDO_VOIGT_FCJ",
     "CWL_TCH_PSEUDO_VOIGT",
     "CWL_TCH_PSEUDO_VOIGT_FCJ",
     "TOF_JORGENSEN",

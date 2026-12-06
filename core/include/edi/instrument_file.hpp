@@ -24,6 +24,8 @@ struct InstrumentBank {
     std::optional<std::set<std::string>> supplied;
     // The TOF range the file states (FullProf's TOFRG: minimum, step, maximum), when it does.
     std::optional<std::array<double, 3>> tof_range;
+    // What reading the bank converted, with the source values and the residual; empty when nothing was.
+    std::string note;
 };
 
 struct InstrumentFile {

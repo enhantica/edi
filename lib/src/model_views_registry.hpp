@@ -52,6 +52,11 @@ struct CwlTchPseudoVoigtFcj final : PeakNode {
     const char* profile() const override { return "cwl-tch-pseudo-voigt-fcj"; }
 };
 
+struct CwlPseudoVoigtFcj final : PeakNode {
+    using PeakNode::PeakNode;
+    const char* profile() const override { return "cwl-pseudo-voigt-fcj"; }
+};
+
 struct TofPseudoVoigt final : PeakNode {
     using PeakNode::PeakNode;
     const char* profile() const override { return "tof-pseudo-voigt"; }
@@ -103,6 +108,12 @@ inline const bool cwl_tch_pseudo_voigt_fcj_registered = PeakFactory::register_ty
     "cwl-tch-pseudo-voigt-fcj",
     {[](edi::ExperimentBase* experiment) -> std::unique_ptr<PeakNode> {
         return std::make_unique<CwlTchPseudoVoigtFcj>(experiment);
+    }});
+
+inline const bool cwl_pseudo_voigt_fcj_registered = PeakFactory::register_type(
+    "cwl-pseudo-voigt-fcj",
+    {[](edi::ExperimentBase* experiment) -> std::unique_ptr<PeakNode> {
+        return std::make_unique<CwlPseudoVoigtFcj>(experiment);
     }});
 
 inline const bool tof_pseudo_voigt_registered = PeakFactory::register_type(

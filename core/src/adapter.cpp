@@ -6441,6 +6441,7 @@ void apply_post_build_fields(const ExperimentBase& e, crysta::ExperimentBase& bu
     built.instrument_file_name = e.instrument_file_name;
     built.instrument_file_format = e.instrument_file_format;
     built.instrument_file_bank = e.instrument_file_bank;
+    built.instrument_file_note = e.instrument_file_note;
     built.instrument_file_locked = e.instrument_file_locked;
     {
         std::vector<crysta::InstrumentFileItemRow> supplied;

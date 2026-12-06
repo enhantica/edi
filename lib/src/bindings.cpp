@@ -3656,6 +3656,7 @@ NB_MODULE(_edi, m) {
         .value("CWL_PSEUDO_VOIGT_BERAR_BALDINOZZI", edi::PeakProfileTypeEnum::CWL_PSEUDO_VOIGT_BERAR_BALDINOZZI)
         .value("CWL_TCH_PSEUDO_VOIGT", edi::PeakProfileTypeEnum::CWL_TCH_PSEUDO_VOIGT)
         .value("CWL_TCH_PSEUDO_VOIGT_FCJ", edi::PeakProfileTypeEnum::CWL_TCH_PSEUDO_VOIGT_FCJ)
+        .value("CWL_PSEUDO_VOIGT_FCJ", edi::PeakProfileTypeEnum::CWL_PSEUDO_VOIGT_FCJ)
         .value("TOF_PSEUDO_VOIGT", edi::PeakProfileTypeEnum::TOF_PSEUDO_VOIGT);
 
     // The experiment-type category: presence-tracked axes read as their EFFECTIVE value (the
@@ -3742,6 +3743,7 @@ NB_MODULE(_edi, m) {
                       edi::PeakProfileTypeEnum::CWL_PSEUDO_VOIGT_BERAR_BALDINOZZI,
                       edi::PeakProfileTypeEnum::CWL_TCH_PSEUDO_VOIGT,
                       edi::PeakProfileTypeEnum::CWL_TCH_PSEUDO_VOIGT_FCJ,
+                      edi::PeakProfileTypeEnum::CWL_PSEUDO_VOIGT_FCJ,
                       edi::PeakProfileTypeEnum::TOF_PSEUDO_VOIGT}) {
                     if (stored == edi::token(profile)) {
                         return nb::cast(profile);
@@ -3873,6 +3875,15 @@ NB_MODULE(_edi, m) {
     def_view_optional_parameter_field(cwl_tch_pseudo_voigt_fcj, "asym_fcj_1",
                                       &edi::PeakBase::asym_fcj_1, edi::spec::peak_asym_fcj_1);
     def_view_optional_parameter_field(cwl_tch_pseudo_voigt_fcj, "asym_fcj_2",
+                                      &edi::PeakBase::asym_fcj_2, edi::spec::peak_asym_fcj_2);
+    nb::class_<edi::views::CwlPseudoVoigtFcj, edi::views::PeakNode> cwl_pseudo_voigt_fcj(
+        m, "CwlPseudoVoigtFcj");
+    cwl_pseudo_voigt_fcj.def(nb::init<edi::ExperimentBase*>(), "experiment"_a,
+                             nb::keep_alive<1, 2>());
+    def_pseudo_voigt(cwl_pseudo_voigt_fcj);
+    def_view_optional_parameter_field(cwl_pseudo_voigt_fcj, "asym_fcj_1",
+                                      &edi::PeakBase::asym_fcj_1, edi::spec::peak_asym_fcj_1);
+    def_view_optional_parameter_field(cwl_pseudo_voigt_fcj, "asym_fcj_2",
                                       &edi::PeakBase::asym_fcj_2, edi::spec::peak_asym_fcj_2);
 
     nb::class_<edi::views::CwlPseudoVoigtBerarBaldinozzi, edi::views::PeakNode> cwl_beba(
@@ -4378,6 +4389,13 @@ NB_MODULE(_edi, m) {
                 return self.instrument_file_name;
             },
             "The name of the instrument file the resolution came from, or None.")
+        .def_prop_ro(
+            "instrument_file_note",
+            [](const edi::ExperimentBase& self) -> std::optional<std::string> {
+                if (self.instrument_file_note.empty()) return std::nullopt;
+                return self.instrument_file_note;
+            },
+            "What reading the instrument file converted (a MAUD asymmetry to S/L, D/L), or None.")
         .def_prop_rw(
             "instrument_locked",
             [](const edi::ExperimentBase& self) { return self.instrument_file_locked == "yes"; },
@@ -4741,6 +4759,7 @@ NB_MODULE(_edi, m) {
         m.attr("CwlPseudoVoigtBerarBaldinozzi");
     (*g_peak_registry)["cwl-tch-pseudo-voigt"] = m.attr("CwlTchPseudoVoigt");
     (*g_peak_registry)["cwl-tch-pseudo-voigt-fcj"] = m.attr("CwlTchPseudoVoigtFcj");
+    (*g_peak_registry)["cwl-pseudo-voigt-fcj"] = m.attr("CwlPseudoVoigtFcj");
     (*g_peak_registry)["tof-pseudo-voigt"] = m.attr("TofPseudoVoigt");
     g_instrument_registry = new nb::object(nb::dict());
     (*g_instrument_registry)["tof-pd"] = m.attr("TofPdInstrument");

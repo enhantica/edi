@@ -700,6 +700,7 @@ peak.type=cwl-gaussian	Gaussian
 peak.type=cwl-lorentzian	Lorentzian		
 peak.type=cwl-pseudo-voigt	Pseudo-Voigt		
 peak.type=cwl-pseudo-voigt-berar-baldinozzi	Pseudo-Voigt + Bérar-Baldinozzi asymmetry		
+peak.type=cwl-pseudo-voigt-fcj	Pseudo-Voigt + Finger-Cox-Jephcoat asymmetry (FCJ)		
 peak.type=cwl-tch-pseudo-voigt	Thompson-Cox-Hastings pseudo-Voigt (TCH)		
 peak.type=cwl-tch-pseudo-voigt-fcj	Thompson-Cox-Hastings pseudo-Voigt (TCH) + Finger-Cox-Jephcoat asymmetry (FCJ)		
 peak.type=tof-jorgensen	Jorgensen		

@@ -94,6 +94,7 @@ struct Bank {
     std::string text;
     std::set<std::string> supplied;
     std::optional<std::array<double, 3>> range;
+    std::string note;
 
     // A value the file gives; `from_file` false keeps it on the bank without supplying it (a zero offset, or a term
     // the format has no place for, held at zero).
@@ -113,7 +114,7 @@ inline InstrumentFile instrument_file(const std::string& path, const std::string
         const std::string& name = banks[k].name;
         const std::string block = "_edi.schema_version 3\n\ndata_bank" + std::to_string(k + 1) + "\n" + banks[k].text;
         out.banks.push_back({name, instrument_bank_experiment(block, path + (name.empty() ? "" : " bank " + name)),
-                             banks[k].supplied, banks[k].range});
+                             banks[k].supplied, banks[k].range, banks[k].note});
     }
     return out;
 }

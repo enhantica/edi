@@ -30,7 +30,8 @@ namespace {
 const std::vector<std::string>& shipped_peak_profiles(BeamModeEnum mode) {
     static const std::vector<std::string> constant_wavelength{
         "cwl-gaussian",         "cwl-lorentzian",          "cwl-pseudo-voigt",
-        "cwl-pseudo-voigt-berar-baldinozzi", "cwl-tch-pseudo-voigt", "cwl-tch-pseudo-voigt-fcj"};
+        "cwl-pseudo-voigt-berar-baldinozzi", "cwl-pseudo-voigt-fcj",
+        "cwl-tch-pseudo-voigt",              "cwl-tch-pseudo-voigt-fcj"};
     static const std::vector<std::string> time_of_flight{
         "tof-jorgensen", "tof-jorgensen-von-dreele", "tof-pseudo-voigt"};
     return mode == BeamModeEnum::CONSTANT_WAVELENGTH ? constant_wavelength : time_of_flight;

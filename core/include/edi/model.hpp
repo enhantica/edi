@@ -3680,6 +3680,7 @@ enum class PeakProfileTypeEnum : std::uint8_t {
     CWL_GAUSSIAN,
     CWL_LORENTZIAN,
     CWL_PSEUDO_VOIGT,
+    CWL_PSEUDO_VOIGT_FCJ,
 };
 
 // Verbatim tokens (the `.edi` spellings; the CW beam mode has a SPACE and is quoted on write).
@@ -3706,6 +3707,7 @@ inline const char* token(PeakProfileTypeEnum value) {
             return "cwl-pseudo-voigt-berar-baldinozzi";
         case PeakProfileTypeEnum::CWL_TCH_PSEUDO_VOIGT: return "cwl-tch-pseudo-voigt";
         case PeakProfileTypeEnum::CWL_TCH_PSEUDO_VOIGT_FCJ: return "cwl-tch-pseudo-voigt-fcj";
+        case PeakProfileTypeEnum::CWL_PSEUDO_VOIGT_FCJ: return "cwl-pseudo-voigt-fcj";
         case PeakProfileTypeEnum::TOF_PSEUDO_VOIGT: return "tof-pseudo-voigt";
     }
     return "tof-jorgensen";
@@ -3723,8 +3725,9 @@ struct CwlProfileSlots {
 inline CwlProfileSlots cwl_profile_slots(const std::string& token) {
     CwlProfileSlots result;
     result.beba = token == "cwl-pseudo-voigt-berar-baldinozzi";
-    result.mixing_eta = result.beba || token == "cwl-pseudo-voigt";
-    result.fcj = token == "cwl-tch-pseudo-voigt-fcj";
+    result.fcj = token == "cwl-tch-pseudo-voigt-fcj" || token == "cwl-pseudo-voigt-fcj";
+    result.mixing_eta =
+        result.beba || token == "cwl-pseudo-voigt" || token == "cwl-pseudo-voigt-fcj";
     result.lorentz_xy = !result.mixing_eta && token != "cwl-gaussian" && token != "cwl-lorentzian";
     return result;
 }
@@ -3891,7 +3894,7 @@ struct PeakBase {
     OptionalParameter broad_lorentz_x, broad_lorentz_y;
     OptionalParameter mixing_eta_0, mixing_eta_1;
     // The CW asymmetry coefficients, likewise — Finger-Cox-Jephcoat (S/L, D/L) on
-    // `cwl-tch-pseudo-voigt-fcj`, Berar-Baldinozzi on `cwl-pseudo-voigt-berar-baldinozzi`.
+    // `cwl-tch-pseudo-voigt-fcj` and `cwl-pseudo-voigt-fcj`, Berar-Baldinozzi on `cwl-pseudo-voigt-berar-baldinozzi`.
     OptionalParameter asym_fcj_1, asym_fcj_2;
     OptionalParameter asym_beba_a0, asym_beba_b0, asym_beba_a1, asym_beba_b1;
     OptionalParameter asym_beba_limit;  // FullProf AsyLim, deg; default 180
@@ -4563,6 +4566,8 @@ struct ExperimentBase : std::enable_shared_from_this<ExperimentBase> {
     std::string instrument_file_name;
     std::string instrument_file_format;
     std::string instrument_file_bank;
+    // What reading the file converted (a MAUD asymmetry to S/L, D/L), so a reopened project does not convert again.
+    std::string instrument_file_note;
     std::string instrument_file_locked;
     ItemVec<InstrumentFileItem> instrument_file_items;
     // The intensities a Le Bail or Pawley fit holds for the structures of this powder experiment, one row per Laue
@@ -6361,8 +6366,9 @@ struct InstrumentFileCategory {
     using Owner = ExperimentBase;
     static constexpr const char* name = "_instrument_file";
     static constexpr auto columns = std::tuple{&ExperimentBase::instrument_file_name, &ExperimentBase::instrument_file_format,
-                                               &ExperimentBase::instrument_file_bank, &ExperimentBase::instrument_file_locked};
-    static constexpr std::array items{"name", "format", "bank", "locked"};
+                                               &ExperimentBase::instrument_file_bank, &ExperimentBase::instrument_file_note,
+                                               &ExperimentBase::instrument_file_locked};
+    static constexpr std::array items{"name", "format", "bank", "note", "locked"};
 };
 static_assert(detail::one_entry_per_column(InstrumentFileCategory::columns, InstrumentFileCategory::items));
 

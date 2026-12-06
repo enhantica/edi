@@ -624,7 +624,8 @@ std::string physical_check(Project& accepted, Project& candidate) {
                   profile == "tof-pseudo-voigt") || !peak.contains("broad_gauss_sigma_0")) return unavailable;
         } else if (!(profile == "cwl-gaussian" || profile == "cwl-lorentzian" ||
                      profile == "cwl-pseudo-voigt" || profile == "cwl-pseudo-voigt-berar-baldinozzi" ||
-                     profile == "cwl-tch-pseudo-voigt" || profile == "cwl-tch-pseudo-voigt-fcj") ||
+                     profile == "cwl-pseudo-voigt-fcj" || profile == "cwl-tch-pseudo-voigt" ||
+                     profile == "cwl-tch-pseudo-voigt-fcj") ||
                    !peak.contains("broad_gauss_u") || !peak.contains("broad_gauss_v") ||
                    !peak.contains("broad_gauss_w") || (tch &&
                        (!peak.contains("broad_lorentz_x") || !peak.contains("broad_lorentz_y")))) {

@@ -264,6 +264,7 @@ void apply_instrument_file(ExperimentBase& experiment, const InstrumentFile& fil
     experiment.instrument_file_name = file.name;
     experiment.instrument_file_format = file.format;
     experiment.instrument_file_bank = file.banks.size() > 1 ? chosen->name : std::string();
+    experiment.instrument_file_note = chosen->note;
     experiment.instrument_file_locked = "yes";
     experiment.instrument_file_items.assign(std::move(items));
 }

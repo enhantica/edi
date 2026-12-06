@@ -820,7 +820,7 @@ const std::set<std::string>& known_covered_tags() {
         "_peak_table.id", "_peak_table.two_theta", "_peak_table.d_spacing", "_peak_table.broad_gauss_fwhm",
         "_peak_table.broad_gauss_variance", "_peak_table.broad_lorentz_fwhm", "_peak_table.rise_alpha",
         "_peak_table.decay_beta", "_peak_table.centre_shift", "_instrument_file.name", "_instrument_file.format",
-        "_instrument_file.bank", "_instrument_file.locked", "_instrument_file_item.id", "_instrument_file_item.tag",
+        "_instrument_file.bank", "_instrument_file.note", "_instrument_file.locked", "_instrument_file_item.id", "_instrument_file_item.tag",
         "_instrument_file_item.value",
         // ADR-0129: the TCH Z, the crossover items and the corrections
         "_peak.broad_lorentz_z", "_peak.rise_epithermal_0", "_peak.decay_epithermal_0", "_peak.rise_epithermal_1",
@@ -1547,6 +1547,7 @@ std::map<std::string, PeakTypeRow>& peak_type_rows() {
         {"cwl-lorentzian", {BeamModeEnum::CONSTANT_WAVELENGTH, true}},
         {"cwl-pseudo-voigt", {BeamModeEnum::CONSTANT_WAVELENGTH, true}},
         {"cwl-pseudo-voigt-berar-baldinozzi", {BeamModeEnum::CONSTANT_WAVELENGTH, true}},
+        {"cwl-pseudo-voigt-fcj", {BeamModeEnum::CONSTANT_WAVELENGTH, true}},
         {"cwl-tch-pseudo-voigt", {BeamModeEnum::CONSTANT_WAVELENGTH, true}},
         {"cwl-tch-pseudo-voigt-fcj", {BeamModeEnum::CONSTANT_WAVELENGTH, true}},
         {kPeakTofPseudoVoigt, {BeamModeEnum::TIME_OF_FLIGHT, true}},
@@ -2141,6 +2142,7 @@ void read_instrument_resolution(const Block& block, ExperimentBase& experiment, 
     if (const std::string* name = block.find("_instrument_file.name")) experiment.instrument_file_name = *name;
     if (const std::string* format = block.find("_instrument_file.format")) experiment.instrument_file_format = *format;
     if (const std::string* bank = block.find("_instrument_file.bank")) experiment.instrument_file_bank = *bank;
+    if (const std::string* note = block.find("_instrument_file.note")) experiment.instrument_file_note = *note;
     if (const std::string* locked = block.find("_instrument_file.locked")) {
         if (*locked != "yes" && *locked != "no") {
             fail_schema(where, "unknown-token", "_instrument_file.locked '" + *locked + "' is not yes or no");
@@ -2174,8 +2176,9 @@ void read_instrument_resolution(const Block& block, ExperimentBase& experiment, 
         fail_schema(where, "missing-required-tag", "_instrument_file_item needs _instrument_file.name or _instrument_file.locked");
     }
     if (experiment.instrument_file_name.empty() &&
-        (!experiment.instrument_file_format.empty() || !experiment.instrument_file_bank.empty())) {
-        fail_schema(where, "missing-required-tag", "_instrument_file.format and .bank need _instrument_file.name");
+        (!experiment.instrument_file_format.empty() || !experiment.instrument_file_bank.empty() ||
+         !experiment.instrument_file_note.empty())) {
+        fail_schema(where, "missing-required-tag", "_instrument_file.format, .bank and .note need _instrument_file.name");
     }
     read_resolution_items(block, experiment, tof, where);
 }

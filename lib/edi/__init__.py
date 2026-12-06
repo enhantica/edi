@@ -187,6 +187,7 @@ from edi._edi import (  # noqa: E402 - the __path__ resolution above must run fi
     CwlPdXrayInstrument,
     CwlPseudoVoigt,
     CwlPseudoVoigtBerarBaldinozzi,
+    CwlPseudoVoigtFcj,
     CwlTchPseudoVoigt,
     CwlTchPseudoVoigtFcj,
     CylinderHewatAbsorption,
@@ -363,6 +364,7 @@ __all__ = [
     'CwlPdXrayInstrument',
     'CwlPseudoVoigt',
     'CwlPseudoVoigtBerarBaldinozzi',
+    'CwlPseudoVoigtFcj',
     'CwlTchPseudoVoigt',
     'CwlTchPseudoVoigtFcj',
     'CylinderHewatAbsorption',
@@ -1254,6 +1256,7 @@ _CW_PEAK_TYPES = frozenset({
     'cwl-lorentzian',
     'cwl-pseudo-voigt',
     'cwl-pseudo-voigt-berar-baldinozzi',
+    'cwl-pseudo-voigt-fcj',
     'cwl-tch-pseudo-voigt',
     'cwl-tch-pseudo-voigt-fcj',
 })
@@ -1273,6 +1276,7 @@ _CW_PROFILE_KEYS = {
         'asym_beba_b1': 0.0,
         'asym_beba_limit': 180.0,
     },
+    'cwl-pseudo-voigt-fcj': {**_MIXING_KEYS, 'asym_fcj_1': 0.0, 'asym_fcj_2': 0.0},
     'cwl-tch-pseudo-voigt': _TCH_KEYS,
     'cwl-tch-pseudo-voigt-fcj': {**_TCH_KEYS, 'asym_fcj_1': 0.0, 'asym_fcj_2': 0.0},
 }
@@ -1327,6 +1331,7 @@ _PEAK_PROFILE_BY_TOKEN = {
     'cwl-pseudo-voigt-berar-baldinozzi': PeakProfileTypeEnum.CWL_PSEUDO_VOIGT_BERAR_BALDINOZZI,
     'cwl-tch-pseudo-voigt': PeakProfileTypeEnum.CWL_TCH_PSEUDO_VOIGT,
     'cwl-tch-pseudo-voigt-fcj': PeakProfileTypeEnum.CWL_TCH_PSEUDO_VOIGT_FCJ,
+    'cwl-pseudo-voigt-fcj': PeakProfileTypeEnum.CWL_PSEUDO_VOIGT_FCJ,
     'tof-pseudo-voigt': PeakProfileTypeEnum.TOF_PSEUDO_VOIGT,
 }
 _BEAM_MODE_BY_TOKEN = {
