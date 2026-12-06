@@ -26,6 +26,8 @@
 namespace edi {
 namespace {
 
+using instrument_text::cif_tokens;
+using instrument_text::CifToken;
 using instrument_text::lower;
 using instrument_text::number;
 
@@ -80,44 +82,6 @@ constexpr const char* kTableTag = "_peak_table";
 // The tags choosing a bank's profile, width laws, resolution kind and TOF law.
 constexpr const char* kSelectorTags[] = {"_peak.type", "_peak.gauss_law", "_peak.lorentz_law", "_peak.resolution_kind",
                                          "_instrument.calib_d_to_tof_law"};
-
-// A CIF token and where it lies in the text. Comments are skipped; a quoted value is one token without its quotes.
-struct CifToken {
-    std::string text;
-    std::size_t begin = 0, end = 0;
-    bool quoted = false;
-};
-
-std::vector<CifToken> cif_tokens(const std::string& text) {
-    std::vector<CifToken> out;
-    std::size_t i = 0;
-    const auto space = [](char c) { return c == ' ' || c == '\t' || c == '\r' || c == '\n'; };
-    while (i < text.size()) {
-        if (space(text[i])) {
-            ++i;
-        } else if (text[i] == '#') {
-            while (i < text.size() && text[i] != '\n') ++i;
-        } else if (text[i] == ';' && (i == 0 || text[i - 1] == '\n')) {
-            const auto close = text.find("\n;", i + 1);
-            const std::size_t stop = close == std::string::npos ? text.size() : close + 2;
-            out.push_back({text.substr(i + 1, (close == std::string::npos ? text.size() : close) - i - 1), i, stop, true});
-            i = stop;
-        } else if (text[i] == '\'' || text[i] == '"') {
-            const char quote = text[i];
-            std::size_t j = i + 1;
-            // A quote closes a value only before white space or the end.
-            while (j < text.size() && !(text[j] == quote && (j + 1 == text.size() || space(text[j + 1])))) ++j;
-            out.push_back({text.substr(i + 1, j - i - 1), i, std::min(j + 1, text.size()), true});
-            i = std::min(j + 1, text.size());
-        } else {
-            std::size_t j = i;
-            while (j < text.size() && !space(text[j])) ++j;
-            out.push_back({text.substr(i, j - i), i, j, false});
-            i = j;
-        }
-    }
-    return out;
-}
 
 // The tags a block's text names, lower case, in order: every unquoted token starting with an underscore, as a CIF
 // value never does unquoted (a line inside semicolon text is part of a value).
@@ -392,7 +356,7 @@ std::vector<std::string> missing_terms(BraggPdExperiment& source, const ParsedBl
 InstrumentFile read_cif(const std::string& path) {
     const std::string text = read_text(path);
     // MAUD exports its instrument as CIF-like text of its own.
-    if (is_maud_instrument(text)) return read_maud(path);
+    if (is_maud_instrument(text)) return read_maud_text(path, text);
     InstrumentFile file;
     file.name = base_name(path);
     file.format = "cif";
@@ -416,7 +380,8 @@ InstrumentFile read_cif(const std::string& path) {
             for (auto span = parsed.unvalued.rbegin(); span != parsed.unvalued.rend(); ++span) {
                 if (field_role(span->tag) != FieldRole::Resolution) block.erase(span->begin, span->end - span->begin);
             }
-            bank.experiment = instrument_bank_experiment(block, where);
+            std::vector<std::string> missing_columns;
+            bank.experiment = instrument_bank_experiment(block, where, &missing_columns);
             std::set<std::string> supplied = supplied_tags(bank.experiment, parsed.valued);
             for (const char* selector : kSelectorTags) {
                 if (parsed.valued.contains(selector)) supplied.insert(selector);
@@ -427,7 +392,10 @@ InstrumentFile read_cif(const std::string& path) {
                 supplied.insert(kTableTag);
             }
             // Completeness is told first, then whether what is complete reads.
-            const std::vector<std::string> missing = missing_terms(bank.experiment, parsed, supplied);
+            std::vector<std::string> missing = missing_terms(bank.experiment, parsed, supplied);
+            for (const std::string& column : missing_columns) {
+                if (std::find(missing.begin(), missing.end(), column) == missing.end()) missing.push_back(column);
+            }
             bank.supplied = std::move(supplied);
             if (!missing.empty()) {
                 std::string list;
@@ -455,14 +423,24 @@ InstrumentFile read_cif(const std::string& path) {
 
 }  // namespace
 
-BraggPdExperiment instrument_bank_experiment(std::string text, const std::string& where) {
-    const detail::DeferInstrumentCheck deferred;  // the bank is checked as its profile (finish_instrument_bank)
+BraggPdExperiment instrument_bank_experiment(std::string text, const std::string& where,
+                                             std::vector<std::string>* missing_columns) {
+    detail::DeferInstrumentCheck deferred;  // the bank is checked as its profile (finish_instrument_bank)
     std::set<std::string> inserted;  // the tags given a value here so the block reads: the file supplies none of them
     for (int attempt = 0;; ++attempt) {
         try {
+            deferred.missing_columns.clear();
             BraggPdExperiment experiment = experiment_from_edi_text(text, where);
             for (Parameter* parameter : instrument_parameters(experiment)) {
                 if (inserted.contains(tag_of(*parameter))) parameter->placeholder = true;
+            }
+            // A table column the text lacks is told to the caller, or refused: never read as a column of zeros.
+            if (missing_columns != nullptr) {
+                *missing_columns = deferred.missing_columns;
+            } else if (!deferred.missing_columns.empty()) {
+                std::string list;
+                for (const std::string& tag : deferred.missing_columns) list += (list.empty() ? "" : ", ") + tag;
+                throw IoError(where + ": the resolution table has no " + list + " column");
             }
             return experiment;
         } catch (const DomainValidationError& error) {
@@ -547,6 +525,17 @@ InstrumentFile read_instrument_file(const std::string& path) {
     InstrumentFile file = format->read(path);
     // A reader that recognised another format inside the suffix (MAUD's CIF) keeps its own.
     if (file.format.empty()) file.format = format->key;
+    // A bank is chosen by its own name, so banks sharing one are listed once, as one bank refused for it.
+    std::vector<InstrumentBank> banks;
+    for (InstrumentBank& bank : file.banks) {
+        const auto same = std::find_if(banks.begin(), banks.end(), [&](const auto& kept) { return kept.name == bank.name; });
+        if (same == banks.end()) {
+            banks.push_back(std::move(bank));
+        } else {
+            same->refusal = "the bank '" + bank.name + "' of " + file.name + " is ambiguous: banks have the same name";
+        }
+    }
+    file.banks = std::move(banks);
     return file;
 }
 
@@ -727,10 +716,18 @@ void apply_instrument_file(ExperimentBase& experiment, const InstrumentFile& fil
         }
         chosen = &file.banks.front();
     } else {
+        // A bank is chosen by its own name, which must name one bank only.
+        std::size_t named = 0;
         for (const InstrumentBank& candidate : file.banks) {
-            if (candidate.name == bank) chosen = &candidate;
+            if (candidate.name != bank) continue;
+            chosen = &candidate;
+            ++named;
         }
         if (chosen == nullptr) throw std::invalid_argument(file.name + " has no bank '" + bank + "'");
+        if (named > 1) {
+            throw std::invalid_argument("the bank '" + bank + "' of " + file.name + " is ambiguous: " +
+                                        std::to_string(named) + " banks have the same name");
+        }
     }
     if (!chosen->refusal.empty()) throw std::invalid_argument(chosen->refusal);
     const BraggPdExperiment& source = chosen->profile.part;

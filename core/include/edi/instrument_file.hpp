@@ -104,7 +104,9 @@ std::vector<InstrumentTerm> instrument_terms(ExperimentBase& experiment);
 
 // Reads one bank's `.edi` text as an experiment. A tag the experiment reader requires and the text lacks takes a
 // placeholder, marked as one, so it never counts as stated. Its readability is checked on the bank's profile.
-BraggPdExperiment instrument_bank_experiment(std::string text, const std::string& where);
+// A resolution table column the text lacks is listed in `missing_columns` when given, else refused.
+BraggPdExperiment instrument_bank_experiment(std::string text, const std::string& where,
+                                             std::vector<std::string>* missing_columns = nullptr);
 
 // Whether a parameter's dictionary item belongs to the instrument resolution (crysta's `role`, ADR-0143).
 bool is_instrument_item(const ParameterSpec& spec);

@@ -166,12 +166,19 @@ std::string block_edi_text(const Project& project, BlockKind kind, const std::st
 void check_instrument_readable(const ExperimentBase& experiment, const std::string& where);
 namespace detail {
 // While one lives, an experiment read leaves check_instrument_readable to its caller: an instrument file's bank is
-// read first and checked as the profile it becomes (finish_instrument_bank).
+// read first and checked as the profile it becomes (finish_instrument_bank). A resolution table column the read
+// finds missing is listed in `missing_columns` instead of refused, so the caller can name every missing item at once;
+// it never becomes a column of zeros.
 struct DeferInstrumentCheck {
     DeferInstrumentCheck();
     ~DeferInstrumentCheck();
+    std::vector<std::string> missing_columns;
+    static DeferInstrumentCheck* current();
     DeferInstrumentCheck(const DeferInstrumentCheck&) = delete;
     DeferInstrumentCheck& operator=(const DeferInstrumentCheck&) = delete;
+
+private:
+    DeferInstrumentCheck* outer_;
 };
 }  // namespace detail
 

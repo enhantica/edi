@@ -69,8 +69,8 @@ namespace fs = std::filesystem;
 namespace edi {
 namespace {
 
-// Open DeferInstrumentCheck guards on this thread.
-thread_local int instrument_check_deferred = 0;
+// The innermost open DeferInstrumentCheck on this thread.
+thread_local detail::DeferInstrumentCheck* instrument_check_deferred = nullptr;
 
 // "'a', 'b' or 'c'", for a refusal naming the tokens a field admits.
 std::string spelled_tokens(const std::vector<std::string>& tokens) {
@@ -2130,6 +2130,18 @@ void read_instrument_resolution(const Block& block, ExperimentBase& experiment, 
                 fail_schema(where, "table-column", tag + " is not a column of a " +
                                                        (tof ? "time-of-flight" : "constant-wavelength") + " resolution table");
         }
+        // Every column the beam mode reads is required (crysta's read_peak_table): a missing one is never a column
+        // of zeros.
+        std::string missing;
+        for (const std::string& name : required) {
+            if (table->column("_peak_table." + name) >= 0) continue;
+            if (auto* deferred = detail::DeferInstrumentCheck::current()) {
+                deferred->missing_columns.push_back("_peak_table." + name);
+            } else {
+                missing += (missing.empty() ? "" : ", ") + std::string("_peak_table.") + name;
+            }
+        }
+        if (!missing.empty()) fail_schema(where, "table-column", "the _peak_table loop has no " + missing + " column");
 
         std::vector<std::shared_ptr<PeakTableRow>> rows;
         for (const auto& cells : table->rows) {
@@ -3119,7 +3131,7 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
                     "_excluded_reflection on a powder: only a single crystal leaves out reflections by their indices");
     }
     read_instrument_resolution(block, experiment, resolved.mode != BeamModeEnum::CONSTANT_WAVELENGTH, where);
-    if (instrument_check_deferred == 0) check_instrument_readable(experiment, where);
+    if (instrument_check_deferred == nullptr) check_instrument_readable(experiment, where);
 
     // One region may be written as items rather than a loop, on the pattern's own axis.
     if (const std::vector<ExcludedRegionText> rows = excluded_region_rows(block, where); !rows.empty()) {
@@ -6785,8 +6797,11 @@ UnappliedItems unapplied_items(const Project& read, const std::string& relative,
     return refused;
 }
 
-detail::DeferInstrumentCheck::DeferInstrumentCheck() { ++instrument_check_deferred; }
-detail::DeferInstrumentCheck::~DeferInstrumentCheck() { --instrument_check_deferred; }
+detail::DeferInstrumentCheck::DeferInstrumentCheck() : outer_(instrument_check_deferred) {
+    instrument_check_deferred = this;
+}
+detail::DeferInstrumentCheck::~DeferInstrumentCheck() { instrument_check_deferred = outer_; }
+detail::DeferInstrumentCheck* detail::DeferInstrumentCheck::current() { return instrument_check_deferred; }
 
 void check_instrument_readable(const ExperimentBase& experiment, const std::string& where) {
     const auto refuse = [&](const char* kind, const std::string& why) { fail_domain(where, kind, why); };
