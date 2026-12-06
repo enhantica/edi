@@ -126,7 +126,7 @@
    "final": false,
    "host": "visa-prod-2937",
    "run": "local",
-   "sent": 116,
+   "sent": 117,
    "started": "2026-12-06T01:10:03Z"
   }
  ],
@@ -3051,7 +3051,14 @@
    "run": "local",
    "step": "search",
    "utc": "2026-12-06T01:24:02Z"
+  },
+  {
+   "attempt": 1,
+   "n": 418,
+   "run": "local",
+   "step": "k",
+   "utc": "2026-12-06T01:24:09Z"
   }
  ],
- "used": 417
+ "used": 418
 }
