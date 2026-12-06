@@ -308,6 +308,8 @@ std::string content_problem(std::string_view bytes, const File& file, const std:
 }
 
 std::string location_url(const std::string& base, const std::string& path) {
+    // A web address's file has no base: its path is the full URL.
+    if (base.empty()) return path;
     std::string root = base;
     while (!root.empty() && root.back() == '/') root.pop_back();
     return root + '/' + path;
