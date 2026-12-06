@@ -29,12 +29,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 276392
+# inventory_python = 276419
 # inventory_cpp = 17
-# inventory_measured = 197284
-# inventory_unmeasured = 79125
+# inventory_measured = 197310
+# inventory_unmeasured = 79126
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 94244
+# inventory_pr_python = 94271
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -187103,8 +187103,8 @@ UNMEASURED:not-completed-in-this-run	tests/integration/py/test_e01_scaffold.py::
 0.000	tests/integration/py/test_e01_scaffold.py::test_verify_requires_core_build
 0.080	tests/integration/py/test_e02_t2_io_parity_integration.py::test_e02_t2_edi_save_reload_preserves_semantics
 0.080	tests/integration/py/test_e02_t2_io_parity_integration.py::test_e02_t2_save_as_replaces_the_complete_destination_without_stale_files
-0.060	tests/integration/py/test_e04_t11_ci_order.py::test_browser_source_changes_are_qualified_on_trusted_pull_requests[False]
-0.060	tests/integration/py/test_e04_t11_ci_order.py::test_browser_source_changes_are_qualified_on_trusted_pull_requests[True]
+0.200	tests/integration/py/test_e04_t11_ci_order.py::test_browser_work_is_full_only_even_when_browser_sources_change[False]
+0.200	tests/integration/py/test_e04_t11_ci_order.py::test_browser_work_is_full_only_even_when_browser_sources_change[True]
 0.000	tests/integration/py/test_e04_t11_ci_order.py::test_condition_observer_distinguishes_implicit_success_and_reporting[failure]
 0.000	tests/integration/py/test_e04_t11_ci_order.py::test_condition_observer_distinguishes_implicit_success_and_reporting[skipped]
 0.000	tests/integration/py/test_e04_t11_ci_order.py::test_condition_observer_distinguishes_implicit_success_and_reporting[success]
@@ -189353,6 +189353,25 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_issue_forms.py::test_iss
 UNMEASURED:failed-in-this-run	tests/integration/py/test_issue_forms.py::test_issue_form_validator_refuses_one_damaged_field[feedback-only-label]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_issue_forms.py::test_issue_form_validator_refuses_one_damaged_field[legacy-label]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_issue_forms.py::test_issue_ownership_policy_uses_the_project_column
+0.000	tests/integration/py/test_known_red_cadence.py::test_expired_entries_refuse_before_test_selection[2026-12-05]
+0.000	tests/integration/py/test_known_red_cadence.py::test_expired_entries_refuse_before_test_selection[2026-12-06]
+0.130	tests/integration/py/test_known_red_cadence.py::test_fast_gate_requires_a_real_selected_result
+0.010	tests/integration/py/test_known_red_cadence.py::test_installers_only_qualify_the_trusted_release_pull_request[dev-topic-False-False]
+0.010	tests/integration/py/test_known_red_cadence.py::test_installers_only_qualify_the_trusted_release_pull_request[main-dev-False-True]
+0.010	tests/integration/py/test_known_red_cadence.py::test_installers_only_qualify_the_trusted_release_pull_request[main-dev-True-False]
+0.010	tests/integration/py/test_known_red_cadence.py::test_installers_only_qualify_the_trusted_release_pull_request[main-topic-False-False]
+0.290	tests/integration/py/test_known_red_cadence.py::test_registry_normalizes_only_exact_known_call_failures[nodes0-test_calls[old]-True-0-True]
+0.290	tests/integration/py/test_known_red_cadence.py::test_registry_normalizes_only_exact_known_call_failures[nodes1-test_calls-True-1-True]
+0.280	tests/integration/py/test_known_red_cadence.py::test_registry_normalizes_only_exact_known_call_failures[nodes2-test_calls[old]-True-1-False]
+0.280	tests/integration/py/test_known_red_cadence.py::test_registry_normalizes_only_exact_known_call_failures[nodes3-test_setup-True-1-False]
+0.270	tests/integration/py/test_known_red_cadence.py::test_registry_normalizes_only_exact_known_call_failures[nodes4-test_calls[old]-False-1-False]
+0.020	tests/integration/py/test_known_red_cadence.py::test_strict_release_and_main_do_not_load_the_registry[pull_request-dev-None-inputs2-True]
+0.020	tests/integration/py/test_known_red_cadence.py::test_strict_release_and_main_do_not_load_the_registry[pull_request-main-None-inputs3-False]
+0.020	tests/integration/py/test_known_red_cadence.py::test_strict_release_and_main_do_not_load_the_registry[push--refs/heads/dev-inputs0-True]
+0.020	tests/integration/py/test_known_red_cadence.py::test_strict_release_and_main_do_not_load_the_registry[push--refs/heads/main-inputs1-False]
+0.020	tests/integration/py/test_known_red_cadence.py::test_strict_release_and_main_do_not_load_the_registry[workflow_dispatch--refs/heads/dev-inputs4-True]
+0.020	tests/integration/py/test_known_red_cadence.py::test_strict_release_and_main_do_not_load_the_registry[workflow_dispatch--refs/heads/dev-inputs5-True]
+0.020	tests/integration/py/test_known_red_cadence.py::test_strict_release_and_main_do_not_load_the_registry[workflow_dispatch--refs/heads/dev-inputs6-False]
 0.000	tests/integration/py/test_latp_reference.py::test_latp_reference_quantities_are_fullprof_values_not_scan_regression_pins
 UNMEASURED:failed-in-this-run	tests/integration/py/test_learning_path_ci.py::test_notebook_execution_is_a_required_step_of_notebook_ci
 UNMEASURED:failed-in-this-run	tests/integration/py/test_learning_path_ci.py::test_sidebar_tab_order_in_the_workflow_page
@@ -190465,12 +190484,14 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_model_concept_limits.py:
 0.870	tests/integration/py/test_motif_sync.py::test_motif_lint_rejects_modified_copy_with_refreshed_pin_hash[dist/ed-tech.woff2]
 0.930	tests/integration/py/test_motif_sync.py::test_motif_lint_rejects_modified_copy_with_refreshed_pin_hash[dist/icons.json]
 0.890	tests/integration/py/test_motif_sync.py::test_motif_lint_rejects_modified_copy_with_refreshed_pin_hash[dist/report-icons.js]
-0.020	tests/integration/py/test_motif_sync.py::test_motif_lint_workflow_respects_token_boundary[pull_request-enhantica/edi-False-True]
-0.010	tests/integration/py/test_motif_sync.py::test_motif_lint_workflow_respects_token_boundary[pull_request-enhantica/edi-True-False]
-0.010	tests/integration/py/test_motif_sync.py::test_motif_lint_workflow_respects_token_boundary[push-contributor/edi-False-False]
-0.010	tests/integration/py/test_motif_sync.py::test_motif_lint_workflow_respects_token_boundary[push-enhantica/edi-False-True]
-0.010	tests/integration/py/test_motif_sync.py::test_motif_lint_workflow_respects_token_boundary[workflow_dispatch-contributor/edi-False-False]
-0.010	tests/integration/py/test_motif_sync.py::test_motif_lint_workflow_respects_token_boundary[workflow_dispatch-enhantica/edi-False-True]
+0.020	tests/integration/py/test_motif_sync.py::test_motif_lint_workflow_respects_token_boundary[pull_request-enhantica/edi-False-False-False]
+0.020	tests/integration/py/test_motif_sync.py::test_motif_lint_workflow_respects_token_boundary[pull_request-enhantica/edi-False-True-True]
+0.100	tests/integration/py/test_motif_sync.py::test_motif_lint_workflow_respects_token_boundary[pull_request-enhantica/edi-True-False-True]
+0.020	tests/integration/py/test_motif_sync.py::test_motif_lint_workflow_respects_token_boundary[push-contributor/edi-False-False-True]
+0.020	tests/integration/py/test_motif_sync.py::test_motif_lint_workflow_respects_token_boundary[push-enhantica/edi-False-False-False]
+0.020	tests/integration/py/test_motif_sync.py::test_motif_lint_workflow_respects_token_boundary[push-enhantica/edi-False-True-True]
+0.020	tests/integration/py/test_motif_sync.py::test_motif_lint_workflow_respects_token_boundary[workflow_dispatch-contributor/edi-False-False-True]
+0.020	tests/integration/py/test_motif_sync.py::test_motif_lint_workflow_respects_token_boundary[workflow_dispatch-enhantica/edi-False-True-True]
 0.360	tests/integration/py/test_motif_sync.py::test_motif_sync_updates_copies_and_pin_together
 0.000	tests/integration/py/test_multiphase_app_contract.py::test_linked_structure_rows_use_available_names_and_add_remove_disable_actions
 0.000	tests/integration/py/test_multiphase_app_contract.py::test_phase_capture_requires_real_shared_grouping[comment]
@@ -190960,10 +190981,12 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_nightly_and_branch_artif
 0.000	tests/integration/py/test_nightly_and_branch_artifacts.py::test_artifact_cleanup_admits_only_a_merged_requests_own_runs[short-runs]
 0.000	tests/integration/py/test_nightly_and_branch_artifacts.py::test_artifact_cleanup_admits_only_a_merged_requests_own_runs[unmerged]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_nightly_and_branch_artifacts.py::test_artifact_cleanup_admits_only_a_merged_requests_own_runs[unnamed-artifact]
-0.020	tests/integration/py/test_nightly_and_branch_artifacts.py::test_nightly_baseline_uses_parsed_order_and_complete_no_baseline
+UNMEASURED:failed-in-this-run	tests/integration/py/test_nightly_and_branch_artifacts.py::test_nightly_baseline_uses_parsed_order_and_complete_no_baseline[dev-dispatch]
+0.020	tests/integration/py/test_nightly_and_branch_artifacts.py::test_nightly_baseline_uses_parsed_order_and_complete_no_baseline[legacy-main-schedule]
 0.010	tests/integration/py/test_nightly_and_branch_artifacts.py::test_nightly_never_judges_unobserved_or_inconsistent_history[cap]
 0.010	tests/integration/py/test_nightly_and_branch_artifacts.py::test_nightly_never_judges_unobserved_or_inconsistent_history[current-identity]
 0.010	tests/integration/py/test_nightly_and_branch_artifacts.py::test_nightly_never_judges_unobserved_or_inconsistent_history[current-time]
+0.010	tests/integration/py/test_nightly_and_branch_artifacts.py::test_nightly_never_judges_unobserved_or_inconsistent_history[current-title]
 0.010	tests/integration/py/test_nightly_and_branch_artifacts.py::test_nightly_never_judges_unobserved_or_inconsistent_history[detail-head]
 0.010	tests/integration/py/test_nightly_and_branch_artifacts.py::test_nightly_never_judges_unobserved_or_inconsistent_history[detail-path]
 0.010	tests/integration/py/test_nightly_and_branch_artifacts.py::test_nightly_never_judges_unobserved_or_inconsistent_history[detail-time]
@@ -194628,9 +194651,14 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_ui_gate_repair_models.py
 0.000	tests/integration/py/test_unified_native_packaging.py::test_shared_process_qualification_uses_outer_locked_python_and_exact_installed_wheel[macos]
 0.000	tests/integration/py/test_unified_native_packaging.py::test_shared_process_qualification_uses_outer_locked_python_and_exact_installed_wheel[windows]
 0.110	tests/integration/py/test_unified_native_packaging.py::test_wheel_carries_nested_runtime_notices_and_hashes_every_one_in_record
+0.210	tests/integration/py/test_wasm_ci_inputs.py::test_browser_build_and_tests_follow_full_matrix[pull_request-dev-None-False-False]
+0.200	tests/integration/py/test_wasm_ci_inputs.py::test_browser_build_and_tests_follow_full_matrix[pull_request-main-None-False-True]
+0.190	tests/integration/py/test_wasm_ci_inputs.py::test_browser_build_and_tests_follow_full_matrix[push--refs/heads/dev-False-False]
+0.250	tests/integration/py/test_wasm_ci_inputs.py::test_browser_build_and_tests_follow_full_matrix[push--refs/heads/main-False-True]
+0.190	tests/integration/py/test_wasm_ci_inputs.py::test_browser_build_and_tests_follow_full_matrix[workflow_dispatch--refs/heads/dev-False-True]
+0.190	tests/integration/py/test_wasm_ci_inputs.py::test_browser_build_and_tests_follow_full_matrix[workflow_dispatch--refs/heads/dev-True-True]
 0.080	tests/integration/py/test_wasm_ci_inputs.py::test_every_wasm_route_uses_shared_toolchain_and_compiler_caches_and_rejects_partial_restore
-0.070	tests/integration/py/test_wasm_ci_inputs.py::test_required_linux_wasm_compile_routes_through_sdk_build_and_exclusion_check[false]
-0.180	tests/integration/py/test_wasm_ci_inputs.py::test_required_linux_wasm_compile_routes_through_sdk_build_and_exclusion_check[true]
+0.350	tests/integration/py/test_wasm_ci_inputs.py::test_required_linux_wasm_compile_routes_through_sdk_build_and_exclusion_check
 0.000	tests/integration/py/test_wasm_ci_inputs.py::test_shared_cache_rejects_missing_save_wrong_identity_and_bypassed_validation
 0.090	tests/integration/py/test_wasm_ci_inputs.py::test_shared_cache_route_cannot_select_any_retired_operation[RESTORE]
 0.090	tests/integration/py/test_wasm_ci_inputs.py::test_shared_cache_route_cannot_select_any_retired_operation[]
@@ -194639,7 +194667,6 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_ui_gate_repair_models.py
 0.090	tests/integration/py/test_wasm_ci_inputs.py::test_shared_cache_route_cannot_select_any_retired_operation[save]
 0.090	tests/integration/py/test_wasm_ci_inputs.py::test_shared_cache_route_cannot_select_any_retired_operation[upload]
 0.110	tests/integration/py/test_wasm_ci_inputs.py::test_survey_browser_checks_run_after_the_shared_chrome_toolchain_is_installed
-0.060	tests/integration/py/test_wasm_ci_inputs.py::test_wasm_change_filter_covers_every_shared_build_input_and_rejects_omissions
 0.577	tests/integration/py/test_weight_fraction_app.py::test_linked_structure_table_displays_weight_fraction_without_an_editor
 0.200	tests/integration/py/test_weight_fraction_app.py::test_single_fraction_cell_renders_unity_and_preserves_multiphase_formatting
 0.020	tests/integration/py/test_weight_fraction_app.py::test_weight_fraction_role_and_menu_preserve_live_uncertainty_and_single_phase_unity

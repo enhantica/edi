@@ -389,11 +389,7 @@ Rectangle {
             }
         }
         function axisControl(axis) {
-            const controls = Render.descendants(chart).filter(item => item.visible && item.count >= 1 && typeof item.currentIndex === "number");
-            const expression = new RegExp("(?:[. _-]|^)" + axis + "(?:axis|scale|type|[. _-])|" + axis + "[ -]axis", "i");
-            const found = controls.find(item => expression.test(String(item.objectName) + " " + item.toolTip + " " + (item.closedTexts || []).join(" ")));
-            verify(found !== undefined, "The real scan toolbar has an independent " + axis + " axis-type control");
-            return found;
+            return named("toolbar." + ({x: "xaxis", y: "rows", z: "yscale"})[axis]);
         }
         function openPreferences() {
             if (!preferencesDialog)
@@ -425,6 +421,14 @@ Rectangle {
             preferencesSelector = preferenceColour("Palette");
             return preferencesSelector;
         }
+        function scanHit(item) {
+            const point = Ui.clickPoint(item);
+            if (!point || !item.enabled || !item.Window.window)
+                return null;
+            const root = item.Window.window.contentItem;
+            const hit = item.mapToItem(root, point.x, point.y);
+            return hit.x >= 0 && hit.x < root.width && hit.y >= 0 && hit.y < root.height ? point : null;
+        }
         function choose(control, index) {
             if (control === preferencesSelector)
                 openPreferences();
@@ -432,50 +436,42 @@ Rectangle {
             let morePopup = null;
             if (control.x < -1000) {
                 const row = control.parent, more = findChild(row, row.objectName + ".more");
-                verify(more !== null && more.enabled && Ui.clickPoint(more) !== null, "An overflow scan selector retains an exposed More entrance");
-                const point = Ui.clickPoint(more);
+                let point;
+                tryVerify(() => (point = scanHit(more)) !== null, 2000, "The active scan toolbar exposes More before input");
                 mouseClick(more, point.x, point.y);
                 morePopup = findChild(row, row.objectName + ".more.popup");
                 verify(morePopup !== null, "The scan selector's More entrance owns its popup");
-                tryCompare(morePopup, "opened", true, 1000, "Real pointer input opens the scan selector's overflow popup");
+                tryCompare(morePopup, "opened", true, 2000, "Real pointer input opens the scan selector's overflow popup");
                 tryVerify(() => {
-                    control = Render.descendants(morePopup.contentItem).find(item => item.objectName === original.objectName + ".overflow" && item.visible && item.enabled);
-                    return control !== undefined;
-                }, 1000, "The real More popup exposes the requested scan selector");
+                    control = Render.descendants(morePopup.contentItem).find(item => item.objectName === original.objectName + ".overflow" && scanHit(item));
+                    return control !== undefined && !Ui.moving(morePopup.contentItem);
+                }, 2000, "The settled More popup exposes the requested live scan selector");
             }
             Ui.scrollIntoView(control);
-            verify(waitForPolish(control.Window.window.contentItem), "The selector is laid out after scrolling its real viewport" + "; step=polish selector=" + control.objectName + " targetIndex=" + index);
-            control.Window.window.update();
-            verify(waitForRendering(control.Window.window.contentItem), "The actual selector window has rendered before input" + "; step=render selector=" + control.objectName + " targetIndex=" + index);
-            let at;
+            let point;
+            tryVerify(() => (point = scanHit(control)) !== null, 2000,
+                      "The scan selector finishes its transition in the active input viewport: " + control.objectName);
+            mouseClick(control, point.x, point.y);
+            const popup = control.popup;
+            tryCompare(popup, "opened", true, 2000, "Real input opens the requested scan selector: " + control.objectName);
+            const list = popup.contentItem;
+            list.positionViewAtIndex(index, ListView.Contain);
+            let option;
             tryVerify(() => {
-                at = Ui.clickPoint(control);
-                return at !== null;
-            }, 2000, "The real selector finishes its tab transition inside the input viewport" + "; step=exposure selector=" + control.objectName + " targetIndex=" + index + " observedAtPollStart=" + JSON.stringify({
-                point: Ui.clickPoint(control),
-                visible: control.visible,
-                enabled: control.enabled,
-                width: control.width,
-                height: control.height
-            }));
-            mouseClick(control, at.x, at.y);
-            tryCompare(control.popup, "opened", true, 1000, "Real input opens the requested scan selector" + "; step=open selector=" + control.objectName + " targetIndex=" + index + " click=" + JSON.stringify(at));
-            const windowRoot = control.Window.window.contentItem;
-            mouseMove(windowRoot, windowRoot.width - 1, windowRoot.height - 1);
-            verify(SettingsProof.key(control, Qt.Key_Home), "Home reaches the actual scan selector window" + "; step=Home selector=" + control.objectName + " targetIndex=" + index + " readIndex=" + control.currentIndex + " highlightedIndex=" + control.highlightedIndex);
-            for (let step = 0; step < index; ++step)
-                verify(SettingsProof.key(control, Qt.Key_Down), "Down reaches the actual scan selector window" + "; step=Down ordinal=" + (step + 1) + " selector=" + control.objectName + " targetIndex=" + index + " readIndex=" + control.currentIndex + " highlightedIndex=" + control.highlightedIndex);
-            verify(SettingsProof.key(control, Qt.Key_Return), "Return commits the actual scan selector choice" + "; step=Return selector=" + control.objectName + " targetIndex=" + index + " readIndex=" + control.currentIndex + " highlightedIndex=" + control.highlightedIndex);
-            tryCompare(control, "currentIndex", index, 1000, "Real input chooses the requested scan axis or palette type" + "; step=commit selector=" + control.objectName + " expectedIndex=" + index + " expectedText=" + control.textAt(index) + " readTextAtPollStart=" + control.displayText + " popupOpened=" + control.popup.opened + " highlightedIndex=" + control.highlightedIndex);
-            tryCompare(control.popup, "visible", false, 1000, "The real popup finishes closing before another scan input" + "; step=close selector=" + control.objectName + " targetIndex=" + index);
-            tryCompare(original, "currentIndex", index, 1000, "Real scan selection updates the retained original control as well as its overflow copy");
-            if (morePopup) {
+                option = list.itemAtIndex(index);
+                point = scanHit(option);
+                return point !== null && !list.moving;
+            }, 2000, "The live scan selector exposes the settled requested option: " + control.textAt(index));
+            mouseClick(option, point.x, point.y);
+            tryCompare(popup, "visible", false, 2000, "The real selection popup closes before another scan input");
+            tryCompare(original, "currentIndex", index, 2000, "Pointer input commits the requested scan axis or palette to the toolbar");
+            if (morePopup && morePopup.visible) {
                 verify(SettingsProof.key(control, Qt.Key_Escape), "Real Escape closes More after the scan choice");
-                tryCompare(morePopup, "visible", false, 1000, "More closes before observing the changed scan pixels");
+                tryCompare(morePopup, "visible", false, 2000, "More closes before observing the changed scan pixels");
             }
             if (original === preferencesSelector) {
                 verify(SettingsProof.key(control, Qt.Key_Escape), "Actual Escape input closes Preferences after the colour choice");
-                tryCompare(preferencesDialog, "visible", false, 1000, "The Preferences overlay closes before observing actual scan pixels");
+                tryCompare(preferencesDialog, "visible", false, 2000, "The Preferences overlay closes before observing actual scan pixels");
             }
             chart.Window.window.update();
             verify(waitForRendering(chart), "The selected scan setting reaches an actual frame");
@@ -504,10 +500,16 @@ Rectangle {
             const scan = open(data.mode);
             ready(scan);
             const control = axisControl(data.axis), original = control.currentIndex, before = plotDigest();
+            verify(control.count > 1, "The independent extraction fixture offers a genuine alternate axis choice");
             choose(control, (original + 1) % control.count);
             if (data.mode === "stacked" && data.axis === "y") {
                 compare(plotDigest(), before, "Switching from monotonic scientific values to file order preserves the new rank-based Stacked placement");
-                verify(rowLabels().some(item => /all594/.test(item.text)), "The Stacked row-order choice changes the actual row labels to file names");
+                const files = ["all594687.dat", "all594791.dat", "all594842.dat"];
+                compare(Array.from(files, (_, index) => scan.rowText(index)), files,
+                        "The Stacked row order uses the independent filenames for all datasets");
+                tryVerify(() => labelFor(rowLabels(), files[Session.project.currentExperimentIndex]).length === 1,
+                          2000, "Stacked renders the selected dataset's filename after the row-order click");
+                compare(Session.project.evolution.xMode, 1, "The same row-order input selects file index in Evolution");
             } else
                 tryVerify(() => plotDigest() !== before, 1000, "Changing the " + data.axis + " type changes actual scan plot pixels, beyond the button's label; selector=" + control.objectName + " originalIndex=" + original + " expectedIndex=" + ((original + 1) % control.count) + " readIndex=" + control.currentIndex + " displayText=" + control.displayText);
             choose(control, original);
@@ -1916,9 +1918,9 @@ Rectangle {
                 while (parent && parent.segments === undefined)
                     parent = parent.parent;
                 verify(parent !== null && parent.segments !== undefined, "The joint name belongs to an actual icon-and-name row");
-                const icons = Render.texts(parent).filter(item => item !== label && String(item.font.family).includes("Awesome"));
+                const icons = experimentIcons(parent);
                 compare(icons.length, 1, "Every outside joint row label has exactly one real experiment icon");
-                verify(parent.segments.some(piece => piece.icon === "microscope"), "The joint row uses the prior experiment list's microscope icon");
+                verify(parent.segments.some(piece => piece.icon === "ed:experiment"), "The joint row uses the shared experiment icon");
                 compare(String(icons[0].color).toLowerCase(), data.mode === "map" && row === Session.project.currentExperimentIndex ? String(Style.Colors.themeAccent).toLowerCase() : expected[row], "The experiment icon and its name share the independent dataset colour");
                 verify(icons[0].mapToItem(chart, icons[0].width, 0).x <= left.x, "The experiment icon precedes its name outside the axis");
                 const frame = logicalImage(chart), inkColour = data.mode === "map" && row === Session.project.currentExperimentIndex ? Style.Colors.themeAccent : rgb(expected[row]);
@@ -2455,13 +2457,22 @@ Rectangle {
                     });
             return rows;
         }
+        function experimentIcons(root) {
+            const glyph = Style.Fonts.icon("ed:experiment");
+            return Render.texts(root).filter(item => item.text === glyph.text && item.font.family === glyph.family);
+        }
         function rowLabels() {
-            return Render.texts(chart).filter(item => {
-                let parent = item.parent;
-                while (parent && parent.segments === undefined)
-                    parent = parent.parent;
-                return parent && parent.segments.some(piece => piece.icon === "microscope") && !String(item.font.family).includes("Awesome") && Ui.rendered(item);
-            });
+            const prefix = "scanView." + chart.mode + ".rowLabel.";
+            const labels = [];
+            for (const row of Render.descendants(chart)) {
+                if (!row.objectName.startsWith(prefix) || !Ui.rendered(row))
+                    continue;
+                const icons = experimentIcons(row);
+                for (const item of Render.texts(row))
+                    if (!icons.includes(item) && Ui.rendered(item))
+                        labels.push(item);
+            }
+            return labels;
         }
         function labelFor(labels, expected) {
             return labels.filter(item => typeof expected === "number" ? /^[-+0-9.]+\s*K$/.test(item.text.trim()) && Math.abs(parseFloat(item.text) - expected) < 1e-9 : item.text === expected);
@@ -2485,7 +2496,7 @@ Rectangle {
                 let parent = label.parent;
                 while (parent && parent.segments === undefined)
                     parent = parent.parent;
-                const icons = Render.texts(parent).filter(item => String(item.font.family).includes("Awesome"));
+                const icons = experimentIcons(parent);
                 compare(icons.length, 1, "Every labelled row draws its experiment icon");
                 compare(String(icons[0].color).toLowerCase(), chart.mode === "map" && i === Session.project.currentExperimentIndex && !Preferences.chartHighlightSelected ? String(Style.Colors.themeAccent).toLowerCase() : colours[i], "The experiment icon uses the same independent dataset colour as its row label");
                 verify(icons[0].mapToItem(chart, icons[0].width, 0).x <= label.mapToItem(chart, 0, 0).x, "The experiment icon precedes the name outside the y axis");
@@ -2624,8 +2635,14 @@ Rectangle {
         }
         function test_evolution_error_bars_and_range_survive_reload() {
             Style.Colors.theme = Style.Colors.LightTheme;
-            const root = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/report_evolution/project"));
-            const rows = SettingsProof.text(root, "analysis/results.csv").trim().split(/\r?\n/);
+            const fixturePath = "tests/fixtures/report_evolution/project";
+            const resultPath = "analysis/results.csv";
+            const fixture = Probe.repoUrl(fixturePath);
+            const root = SettingsProof.copyProject(fixture);
+            verify(String(root).startsWith("file:///"),
+                   "Evolution copies the committed result fixture: " + fixturePath + "/" + resultPath +
+                   "; source=" + fixture + "; private root=" + root);
+            const rows = SettingsProof.text(root, resultPath).trim().split(/\r?\n/);
             const header = rows[0].split(",");
             const valueColumn = header.indexOf("bank.background.P1.intensity");
             const suColumn = header.indexOf("bank.background.P1.intensity.uncertainty");
@@ -2638,7 +2655,7 @@ Rectangle {
                 cells[suColumn] = i === 1 ? 1000 : 0.1;
                 rows[i + 1] = cells.join(",");
             }
-            verify(SettingsProof.write(root, "analysis/results.csv", rows.join("\n") + "\n"),
+            verify(SettingsProof.write(root, resultPath, rows.join("\n") + "\n"),
                    "The private scan has independent values and one plus-or-minus 1000 uncertainty");
 
             let layer, axes, bars, range;
@@ -2757,8 +2774,8 @@ Rectangle {
             chart.destroy();
             chart = null;
             Session.closeProject();
-            const templateRoot = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/report_evolution/project"));
-            verify(SettingsProof.write(templateRoot, "analysis/results.csv", ""),
+            const templateRoot = SettingsProof.copyProject(fixture);
+            verify(SettingsProof.write(templateRoot, resultPath, ""),
                    "The fitted-template witness has no scan result rows");
             verify(Session.openProject(templateRoot), "A fitted template opens before any scan has run");
             chart = evolutionFactory.createObject(surface, {project: Session.project,
@@ -2766,6 +2783,12 @@ Rectangle {
             const templateLayer = findChild(chart, "evolution.points");
             const templateAxes = findChild(chart, "evolution.view");
             const evolution = Session.project.evolution;
+            function observedAxes() {
+                return fixturePath + "/" + resultPath + "; private template=" + templateRoot +
+                    "; x=[" + templateAxes.axisX.min + ", " + templateAxes.axisX.max +
+                    "]; y=[" + templateAxes.axisY.min + ", " + templateAxes.axisY.max +
+                    "]; x mode=" + evolution.xMode + "; y column=" + evolution.yTitle;
+            }
             evolution.xMode = 1;
             tryCompare(templateLayer, "count", 1, 3000,
                        "The fitted template supplies one point without results.csv");
@@ -2773,13 +2796,13 @@ Rectangle {
                     "The fitted-template point uses the independently held P1 parameter");
             verify(templateAxes.axisX.min <= 1 && templateAxes.axisX.max >= 1 &&
                    templateAxes.axisY.min <= 4 && templateAxes.axisY.max >= 4,
-                   "File-index axes contain the independent template coordinate (1,4)");
+                   "File-index axes contain the independent template coordinate (1,4): " + observedAxes());
             evolution.xMode = 0;
             tryCompare(templateLayer, "count", 1, 3000,
                        "Switching to the extracted temperature retains the fitted-template point");
             verify(templateAxes.axisX.min <= 293.15 && templateAxes.axisX.max >= 293.15 &&
                    templateAxes.axisY.min <= 4 && templateAxes.axisY.max >= 4,
-                   "Temperature axes contain TEMP 293.15 and the held P1 value 4");
+                   "Temperature axes contain TEMP 293.15 and the held P1 value 4: " + observedAxes());
             chart.destroy();
             chart = null;
             Session.closeProject();

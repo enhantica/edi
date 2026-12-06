@@ -60,6 +60,7 @@ class MainActor:
                 'CFFIXED_USER_HOME': str(home),
                 'EDI_TEST_ASSISTANT_ISOLATED_HOME': str(home),
             }
+        self.qt_platform = os.environ.get('QT_QPA_PLATFORM', 'offscreen')
         self.stderr = (folder / 'host.stderr').open('w')
         self.process = subprocess.Popen(
             [str(binary), '--codex'],
@@ -74,23 +75,48 @@ class MainActor:
                 **isolated_home,
                 'EDI_CODEX_DEVELOPMENT_EXECUTABLE': str(executable),
                 'EDI_TEST_CODEX_PEER_INPUT': str(config_path),
-                'QT_QPA_PLATFORM': os.environ.get('QT_QPA_PLATFORM', 'offscreen'),
+                'QT_QPA_PLATFORM': self.qt_platform,
                 'QT_QUICK_BACKEND': os.environ.get('QT_QUICK_BACKEND', 'software'),
             },
         )
-        self.last = self.command('show_actions', enabled=show_actions)
-        qml(self, '(function(){raise();requestActivate();return true;})()')
-        self.until(lambda _row: qml(self, 'active'))
-        self.until(
-            lambda row: (
-                not any(
-                    c['name'] == 'home.intro.skip' and c['visible'] for c in row['ui']['controls']
+        try:
+            self.last = self.command('show_actions', enabled=show_actions)
+            qml(self, '(function(){raise();requestActivate();return true;})()')
+            self.until(lambda _row: qml(self, 'active'))
+            self.until(
+                lambda row: (
+                    not any(
+                        c['name'] == 'home.intro.skip' and c['visible']
+                        for c in row['ui']['controls']
+                    )
                 )
             )
-        )
-        (folder / 'environment.json').write_text(
-            json.dumps(self.last['ui'].get('environment', {}), indent=2) + '\n'
-        )
+            (folder / 'environment.json').write_text(
+                json.dumps(self.last['ui'].get('environment', {}), indent=2) + '\n'
+            )
+        except (AssertionError, OSError, RuntimeError, ValueError) as failure:
+            host_exit = self._stop()
+            with (folder / 'host.stderr').open('rb') as stderr:
+                first = stderr.read(1024)
+                size = stderr.seek(0, os.SEEK_END)
+                stderr.seek(max(0, size - 4096))
+                tail = stderr.read(4096).decode('utf-8', errors='replace')
+            platform = re.search(rb'^MainActor Qt platform: ([^\r\n]+)', first, re.MULTILINE)
+            status = host_exit['exit_before_cleanup']
+            observation = {
+                **host_exit,
+                'status': status if status is not None and status >= 0 else None,
+                'signal': -status if status is not None and status < 0 else None,
+                'requested_qt_platform': self.qt_platform,
+                'effective_qt_platform': platform[1].decode('utf-8', errors='replace')
+                if platform
+                else None,
+                'stderr_bytes': size,
+                'stderr_tail': tail,
+            }
+            evidence = json.dumps(observation, indent=2)
+            (folder / 'host-startup-failure.json').write_text(evidence + '\n', encoding='utf-8')
+            raise AssertionError(f'{failure}\nMainActor startup: {evidence}') from failure
 
     def configure_turns(self, turns):
         requests = (
@@ -201,6 +227,8 @@ class MainActor:
                     unsettled('stdout read failed before original reply', buffered)
                     raise
                 if not chunk:
+                    with contextlib.suppress(subprocess.TimeoutExpired):
+                        self.process.wait(timeout=0.25)
                     unsettled('stdout EOF before the original complete reply', buffered)
                     raise AssertionError(f'The actual Main host closed during {op}')
                 reads.append({'monotonic': time.monotonic(), 'bytes': len(chunk)})
@@ -480,8 +508,9 @@ class MainActor:
                 (self.folder / 'failure-tail-gap.json').write_text(
                     json.dumps({'exception_class': type(error).__name__}) + '\n'
                 )
-        # A dead child is itself evidence; cleanup must not erase its real exit
-        # status behind a secondary BrokenPipe from closing the command stream.
+        self._stop()
+
+    def _stop(self):
         before = self.process.poll()
         with contextlib.suppress(BrokenPipeError):
             self.process.stdin.close()
@@ -492,20 +521,18 @@ class MainActor:
             killed = True
             self.process.kill()
             self.process.wait(timeout=2)
+        outcome = {
+            'pid': self.process.pid,
+            'exit_before_cleanup': before,
+            'exit': self.process.returncode,
+            'cleanup_killed_after_deadline': killed,
+        }
         (self.folder / 'host-exit.json').write_text(
-            json.dumps(
-                {
-                    'pid': self.process.pid,
-                    'exit_before_cleanup': before,
-                    'exit': self.process.returncode,
-                    'cleanup_killed_after_deadline': killed,
-                },
-                indent=2,
-            )
-            + '\n'
+            json.dumps(outcome, indent=2) + '\n', encoding='utf-8'
         )
         self.process.stdout.close()
         self.stderr.close()
+        return outcome
 
 
 def _frozen_main_probe(source, parent):

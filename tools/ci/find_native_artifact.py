@@ -12,6 +12,7 @@ import subprocess
 from pathlib import Path
 from urllib.parse import urlencode
 
+DEV_FULL_TITLES = {'Tests full dev', 'Tests scheduled dev', 'Tests release'}
 APP_LINT = 'The app producer passed QML lint'
 
 
@@ -64,10 +65,17 @@ def find_app(
     ]
     for run in sorted(runs, key=operator.itemgetter('id'), reverse=True):
         ident, latest = run['id'], run['run_attempt']
+        dev_producer = run.get('head_branch') == 'dev' and (
+            run.get('event') == 'push'
+            or (
+                run.get('event') == 'workflow_dispatch'
+                and run.get('display_title') in DEV_FULL_TITLES
+            )
+        )
         if producer and (
             ident != producer[0]
             or str(ident) == current_run
-            or (run.get('head_branch'), run.get('event')) != ('dev', 'push')
+            or not dev_producer
             or producer[1] > latest
         ):
             continue
@@ -125,7 +133,7 @@ def main() -> None:
     if args.app:
         run, attempt, artifact = find_app(repository, sha, args.app, producer=args.from_run)
         if args.from_run and not run:
-            raise SystemExit(f'No qualified {args.app} artifact in that dev push attempt at {sha}')
+            raise SystemExit(f'No qualified {args.app} artifact in that dev run attempt at {sha}')
         with Path(os.environ['GITHUB_OUTPUT']).open('a', encoding='utf-8') as output:
             print(f'run-id={run}\nattempt={attempt}\nartifact={artifact}', file=output)
         print(f'App build at {sha}: reuse {run}/{attempt}' if run else 'No matching app build')

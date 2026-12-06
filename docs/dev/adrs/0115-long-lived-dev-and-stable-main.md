@@ -8,6 +8,8 @@
   full CI is green at its head and every task merged into `dev` since the last release has its review accept. No task
   merges into `main` directly, and `main` is never rewritten.
 
+[ADR-0128](0128-fast-dev-checks-and-full-ci.md) updates the CI gates and run schedule below.
+
 ## Context
 
 Every task used to take its own full CI round before it merged into `main`: Linux, macOS, Windows, the installers and

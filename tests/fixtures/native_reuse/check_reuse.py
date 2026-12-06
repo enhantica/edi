@@ -167,6 +167,18 @@ def test_replay_requires_its_exact_distinct_dev_producer(
     ), 'A replay must consume its declared dev push attempt without falling back'
 
 
+@pytest.mark.parametrize('title', ['Tests scheduled dev', 'Tests full dev', 'Tests release'])
+def test_replay_can_use_the_full_dev_dispatch(monkeypatch, title):
+    producer = run(20, run_attempt=1, head_branch='dev', event='workflow_dispatch')
+    producer['display_title'] = title
+    candidates = {1: [app_job(20, 1, 'Linux')]}
+    assert find_app(monkeypatch, 'Linux', producer, candidates, requested=(20, 1)) == (
+        '20',
+        '1',
+        'edi-app-test-Linux-1',
+    )
+
+
 @pytest.mark.parametrize(
     'changes',
     [

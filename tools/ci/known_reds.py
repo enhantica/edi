@@ -1,0 +1,141 @@
+# SPDX-License-Identifier: BSD-3-Clause
+"""Validate the known-red list and report exact, already-known pytest failures."""
+
+from __future__ import annotations
+
+import os
+import re
+import sys
+import tomllib
+from dataclasses import dataclass
+from datetime import UTC, date, datetime
+from pathlib import Path
+
+LIST = Path(__file__).with_name('known-reds.toml')
+NODE = re.compile(r'(?:tests|docs)/[^:\r\n]+::[^\r\n]+')
+ISSUE = re.compile(r'https?://|\b[A-Z]+\d*-T\d+\b|#\d+|\bI-\d+\b', re.IGNORECASE)
+PLATFORMS = ('Linux', 'macOS', 'Windows', 'WebAssembly')
+
+
+@dataclass(frozen=True)
+class KnownRed:
+    """One exact, time-limited test failure."""
+
+    owner: str
+    reason: str
+    expires: date
+    platforms: tuple[str, ...]
+
+
+def read(path: Path = LIST, *, today: date | None = None) -> dict[str, KnownRed]:
+    """Refuse malformed, duplicate or expired entries, even if a test is deselected."""
+    document = tomllib.loads(path.read_text(encoding='utf-8'))
+    if document.keys() - {'test'} or not isinstance(document.get('test', []), list):
+        raise ValueError('expected a list of test entries')
+    today = today or datetime.now(UTC).date()
+    found = {}
+    for row in document.get('test', []):
+        fields = ('nodeid', 'owner', 'reason', 'expires', 'platforms')
+        if not isinstance(row, dict) or set(row) != set(fields):
+            raise ValueError('each test needs nodeid, owner, reason, expires and platforms')
+        nodeid, owner, reason, expires, platforms = (row[key] for key in fields)
+        if not isinstance(nodeid, str) or not NODE.fullmatch(nodeid) or nodeid in found:
+            raise ValueError(f'invalid or duplicate test node id: {nodeid!r}')
+        if not all(
+            isinstance(value, str) and value.strip() for value in (owner, reason)
+        ) or ISSUE.search(reason):
+            raise ValueError(
+                f'{nodeid}: give the owner and describe the failure without an issue reference'
+            )
+        if type(expires) is not date or today >= expires:
+            raise ValueError(f'{nodeid}: expiry {expires!s} must be a future UTC date')
+        if (
+            not isinstance(platforms, list)
+            or not platforms
+            or any(platform not in PLATFORMS for platform in platforms)
+            or len(platforms) != len(set(platforms))
+        ):
+            raise ValueError(f'{nodeid}: give distinct platforms from {", ".join(PLATFORMS)}')
+        found[nodeid] = KnownRed(owner, reason, expires, tuple(platforms))
+    return found
+
+
+class Reporter:
+    """Keep normal failure reports, changing only a known-only pytest exit code."""
+
+    def __init__(self, entries: dict[str, KnownRed]) -> None:
+        self.entries = entries
+        self.known = {}
+        self.new = False
+        self.finished = 0
+
+    def pytest_runtest_logreport(self, report) -> None:
+        """Record failures and check that every selected case reached teardown."""
+        if report.when == 'teardown':
+            self.finished += 1
+        if not report.failed:
+            return
+        if (
+            report.when == 'call'
+            and report.nodeid in self.entries
+            and not str(report.longrepr).startswith('[XPASS(strict)]')
+        ):
+            self.known[report.nodeid] = self.entries[report.nodeid]
+        else:
+            self.new = True
+
+    def pytest_collectreport(self, report) -> None:
+        """Collection errors are always red."""
+        if report.failed:
+            self.new = True
+
+    def pytest_sessionfinish(self, session, exitstatus) -> None:
+        """Publish the known outcomes before setting the final exit code."""
+        if not self.known:
+            return
+        lines = [
+            f'KNOWN RED: {nodeid} — {entry.owner}, expires {entry.expires}: {entry.reason}'
+            for nodeid, entry in sorted(self.known.items())
+        ]
+        for line in lines:
+            print(line)
+        summary = os.environ.get('GITHUB_STEP_SUMMARY')
+        if summary:
+            with Path(summary).open('a', encoding='utf-8') as output:
+                output.write(
+                    '\n### Known test failures\n\n'
+                    + '\n'.join(f'- {line}' for line in lines)
+                    + '\n'
+                )
+        if exitstatus == 1 and not self.new and self.finished == session.testscollected:
+            session.exitstatus = 0
+
+
+def pytest_configure(config) -> None:
+    """Load only in jobs that select the known-red policy."""
+    import pytest  # noqa: PLC0415 - validating the TOML needs only the standard library
+
+    if os.environ.get('PYTEST_PLUGINS') == __name__:
+        os.environ.pop('PYTEST_PLUGINS')
+
+    try:
+        entries = read()
+    except (ValueError, OSError) as exc:
+        raise pytest.UsageError(f'known reds: {exc}') from exc
+    platform = (
+        'WebAssembly'
+        if os.environ.get('GITHUB_JOB') == 'test-webassembly'
+        else os.environ.get('RUNNER_OS')
+    )
+    config.pluginmanager.register(
+        Reporter({
+            nodeid: entry for nodeid, entry in entries.items() if platform in entry.platforms
+        })
+    )
+
+
+if __name__ == '__main__':
+    try:
+        print(f'known reds: {len(read())} active entries')
+    except (ValueError, OSError) as error:
+        sys.exit(f'known reds: {error}')

@@ -1,0 +1,214 @@
+# SPDX-License-Identifier: BSD-3-Clause
+"""Exercise the CI route, dependencies and pytest verdict with public inputs."""
+
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from tests.fixtures.e09_t75_workflow import active, ci_route, expression_value, load_workflow
+from tests.fixtures.fast_ci.generate import run_record
+from tools.ci import fast_inputs, known_reds, system_shard_time
+
+ROOT = Path(__file__).resolve().parents[3]
+WORKFLOWS = Path(os.environ.get('EDI_CADENCE_WORKFLOWS', ROOT / '.github/workflows'))
+
+
+def reach(jobs, event, route):
+    pending = dict(jobs)
+    results = {}
+    while pending:
+        ready = []
+        for name, job in pending.items():
+            dependencies = job.get('needs', [])
+            dependencies = [dependencies] if isinstance(dependencies, str) else dependencies
+            if set(dependencies) <= results.keys():
+                states = {dep: results[dep] for dep in dependencies}
+                result = 'success' if active(job, event, states=states, **route) else 'skipped'
+                results[name] = result
+                ready.append(name)
+        assert ready, f'Unresolved dependencies for {sorted(pending)}'
+        for name in ready:
+            del pending[name]
+    return {name for name, result in results.items() if result == 'success'}
+
+
+@pytest.mark.parametrize('event', ['push', 'pull_request'])
+def test_dev_gate_uses_linux_only(event):
+    jobs = load_workflow(WORKFLOWS / 'ci.yml')['jobs']
+    route = ci_route(
+        jobs,
+        event,
+        'dev' if event == 'pull_request' else '',
+        ref='refs/heads/dev' if event == 'push' else None,
+    )
+    ran = reach(jobs, event, route)
+    assert ran == {
+        'changes',
+        'crysta-sdk',
+        'crysta',
+        'sdk-linux',
+        'lint',
+        'build-linux',
+        'test-linux',
+        'fast-gate',
+        'report',
+    }
+    for key in ('crysta', 'crysta-sdk'):
+        assert expression_value(jobs[key]['with']['linux-only'], event, **route) is True
+
+
+@pytest.mark.parametrize(
+    ('event', 'base', 'ref', 'options', 'allow_known'),
+    [
+        ('push', 'dev', 'refs/heads/main', {}, False),
+        ('pull_request', 'main', None, {}, False),
+        ('workflow_dispatch', '', 'refs/heads/dev', {'inputs.scheduled': True}, True),
+        ('workflow_dispatch', '', 'refs/heads/dev', {}, True),
+        ('workflow_dispatch', '', 'refs/heads/dev', {'inputs.release': True}, False),
+    ],
+)
+def test_full_route_covers_all_platforms(event, base, ref, options, allow_known):
+    workflow = load_workflow(WORKFLOWS / 'ci.yml')
+    jobs = workflow['jobs']
+    route = ci_route(jobs, event, base, ref=ref, bindings=options)
+    ran = reach(jobs, event, route)
+    assert {'audit', 'docs', 'notebooks', 'system', 'system-macos', 'report'} <= ran
+    assert ran >= {
+        f'{role}-{platform}'
+        for platform in ('linux', 'macos', 'windows', 'webassembly')
+        for role in ('build', 'test', 'static', 'report')
+    }
+    assert 'fast-gate' not in ran
+    assert bool(expression_value(workflow['env']['PYTEST_PLUGINS'], event, **route)) == allow_known
+
+
+def test_dev_schedule_and_push_groups_are_independent():
+    workflow = load_workflow(WORKFLOWS / 'ci.yml')
+    schedule = load_workflow(WORKFLOWS / 'dev-nightly.yml')
+    assert schedule[True]['schedule'] == [{'cron': '0 5 * * *'}, {'cron': '0 13 * * *'}]
+    assert 'gh workflow run ci.yml' in schedule['jobs']['dispatch']['steps'][0]['run']
+    group = workflow['concurrency']['group']
+    assert "inputs.scheduled == true && 'schedule' || github.event_name" in group
+    cancel = workflow['concurrency']['cancel-in-progress']
+    for event, expected in [('push', True), ('workflow_dispatch', False)]:
+        assert expression_value(cancel, event, ref='refs/heads/dev') == expected
+
+
+@pytest.mark.parametrize(
+    ('head', 'base', 'fork', 'release'),
+    [
+        ('dev', 'main', False, True),
+        ('feature', 'dev', False, False),
+        ('feature', 'main', False, False),
+        ('dev', 'main', True, False),
+    ],
+)
+def test_only_release_pull_requests_build_installers(head, base, fork, release):
+    jobs = load_workflow(WORKFLOWS / 'installers.yml')['jobs']
+    options = {'base_ref': base, 'head_ref': head, 'fork': fork}
+    inputs = {
+        'inputs.verify_published_preview': '',
+        'inputs.preview_run': '',
+        'inputs.capture_pages': False,
+    }
+    assert active(jobs['pin'], 'pull_request', **options, bindings=inputs) is release
+    states = {'preview-version': 'skipped'}
+    assert (
+        active(jobs['installers'], 'pull_request', **options, bindings=inputs, states=states)
+        is release
+    )
+
+
+def test_known_red_executes_and_is_reported(tmp_path, monkeypatch):
+    sample = tmp_path / 'test_sample.py'
+    sample.write_text('def test_known():\n    assert False\n\ndef test_new():\n    assert False\n')
+    nodeid = 'test_sample.py::test_known'
+    entry = known_reds.KnownRed(
+        'maintainer', 'comparison falls outside its bound', known_reds.date(2099, 1, 1), ('Linux',)
+    )
+    summary = tmp_path / 'summary.md'
+    monkeypatch.setenv('GITHUB_STEP_SUMMARY', str(summary))
+    options = ['-q', '-c', '/dev/null', '--rootdir', str(tmp_path)]
+    monkeypatch.setattr(known_reds, 'read', lambda: {nodeid: entry})
+    monkeypatch.delenv('GITHUB_JOB', raising=False)
+    monkeypatch.setenv('RUNNER_OS', 'Linux')
+    selected = [*options, str(sample) + '::test_known']
+    assert pytest.main(selected, plugins=[known_reds]) == 0
+    assert 'KNOWN RED' in summary.read_text()
+    monkeypatch.setenv('RUNNER_OS', 'macOS')
+    assert pytest.main(selected, plugins=[known_reds]) == 1
+    monkeypatch.setenv('RUNNER_OS', 'Linux')
+    monkeypatch.setenv('GITHUB_JOB', 'test-webassembly')
+    assert pytest.main(selected, plugins=[known_reds]) == 1
+    mixed = known_reds.Reporter({nodeid: entry})
+    assert pytest.main([*options, str(sample)], plugins=[mixed]) == 1
+    stopped = known_reds.Reporter({nodeid: entry})
+    assert pytest.main([*options, str(sample), '-x'], plugins=[stopped]) == 1
+    assert pytest.main([*options, str(sample) + '::test_known']) == 1
+
+
+def test_expired_entry_fails_before_any_test(tmp_path):
+    registry = tmp_path / 'known-reds.toml'
+    registry.write_text(
+        '[[test]]\nnodeid="tests/test_sample.py::test_known"\nowner="maintainer"\n'
+        'reason="comparison outside bound"\nexpires=2026-01-01\nplatforms=["Linux"]\n'
+    )
+    with pytest.raises(ValueError, match='expiry'):
+        known_reds.read(registry, today=known_reds.date(2026, 1, 1))
+
+
+def test_missing_comparison_selects_every_fast_group():
+    run = subprocess.run(
+        [
+            sys.executable,
+            '-m',
+            'tools.ci.fast_inputs',
+            '--event',
+            'dev-push',
+            '--head',
+            'HEAD',
+            '--base',
+            '',
+        ],
+        cwd=ROOT,
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=5,
+    )
+    assert dict(line.split('=') for line in run.stdout.splitlines()) == dict.fromkeys(
+        ('core', 'cli', 'app', 'lessons'), 'true'
+    )
+
+
+@pytest.mark.parametrize(
+    ('paths', 'expected'),
+    [
+        (['core/src/fit.cpp'], {'core'}),
+        (['lib/edi/__main__.py'], {'cli'}),
+        (['app/qml/Panel.qml'], {'app'}),
+        (['docs/user/lessons/records/intro.yml'], {'app', 'cli', 'lessons'}),
+        (['docs/dev/overview.md'], set()),
+        (['unclassified.toml'], set(fast_inputs.GROUPS)),
+    ],
+)
+def test_changed_areas_select_their_fast_groups(paths, expected):
+    assert fast_inputs.groups(paths) == expected
+
+
+def test_scheduled_dev_timing_uses_a_scheduled_dev_baseline():
+    identity = {
+        'event': 'workflow_dispatch',
+        'display_title': 'Tests scheduled dev',
+        'path': '.github/workflows/ci.yml',
+    }
+    current = run_record('dev', [90], current=True) | identity
+    scheduled = run_record('dev', [60]) | identity
+    report = system_shard_time.compare(current, scheduled, event='schedule')
+    assert len(report) == 1 and 'dev took 1m00s' in report[0]
+    manual = scheduled | {'display_title': 'Tests full dev'}
+    with pytest.raises(system_shard_time.RefusedError, match='scheduled Tests dispatch'):
+        system_shard_time.compare(current, manual, event='schedule')

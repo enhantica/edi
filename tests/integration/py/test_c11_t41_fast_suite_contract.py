@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.fixtures.e09_t75_workflow import ci_jobs
+from tests.fixtures.e09_t75_workflow import CI_ROUTES, ci_jobs, ci_route
 from tests.fixtures.native_process import environment_bash
 
 
@@ -358,17 +358,10 @@ def _partition_transport(groups, omitted, *, core=False, weekly_omitted=True):
 
 
 def _assert_nightly_inclusion(switch, active):
-    # Include literals from the switch so a newly named event cannot escape the check.
-    events = {'pull_request', 'push', 'schedule', 'workflow_dispatch', 'other-event'}
-    events.update(re.findall(r"['\"]([^'\"]+)['\"]", str(switch)))
-    for platform in ('Linux', 'macOS'):
-        expression = str(switch).replace('matrix.platform', repr(platform))
-        for event in sorted(events):
-            for release in (False, True) if event == 'workflow_dispatch' else (False,):
-                included = active({'if': expression}, event, bindings={'inputs.release': release})
-                assert included is (event == 'schedule' or release), (
-                    'Nightly app builders require a schedule or an explicit release dispatch'
-                )
+    for mode in ('fast', 'full', 'core', 'replay'):
+        assert active(
+            {'if': switch}, 'workflow_dispatch', bindings={'needs.changes.outputs.mode': mode}
+        ) == (mode == 'full'), 'The exclusive nightly cohort is selected only by the full matrix'
 
 
 LICENCE_ROUTES = {
@@ -417,10 +410,17 @@ def _assert_licence_delivery(jobs, active):
             step.get('continue-on-error') for step in (restore, stage_step, check_step)
         ), 'Delegated licence checks cannot forgive a failed producer or consumer'
         marker = stage_step['id']
-        for event in ('push', 'schedule', 'workflow_dispatch'):
-            assert active(job, event, states={producer: 'success'}), (
-                'Delegated licence checks remain reachable on push, nightly and release'
-            )
+        for event in ('push', 'workflow_dispatch'):
+            assert active(
+                job,
+                event,
+                states={producer: 'success'},
+                bindings={
+                    'needs.changes.outputs.mode': 'full',
+                    'needs.changes.outputs.fast_core': 'false',
+                    'needs.changes.outputs.fast_cli': 'false',
+                },
+            ), 'Delegated licence checks remain reachable on push, nightly and release'
             for platform in ('Linux', 'macOS'):
                 bindings = {
                     'runner.os': platform,
@@ -645,29 +645,27 @@ def _assert_core_and_system_scopes(jobs, triggers, active):
         assert len(transfers) == 2 and all(selects_sdk(step, sdk) for step in transfers), (
             f'{platform} system shards restore both artifacts for their own platform'
         )
-        for event, release in (
-            ('pull_request', False),
-            ('push', False),
-            ('schedule', False),
-            ('workflow_dispatch', False),
-            ('workflow_dispatch', True),
-        ):
-            bindings = {'inputs.release': release}
-            states = {'changes': 'success', app: 'success'}
-            assert active(jobs[TEST_JOBS[sdk]], event, states=states, bindings=bindings), (
-                'Core executes on both dispatch routes and every regular event'
+        for event, base in CI_ROUTES:
+            route = ci_route(jobs, event, base)
+            fast = base == 'dev' or event == 'schedule'
+            states = {
+                'changes': 'success',
+                app: 'skipped' if fast and sdk != 'linux-64' else 'success',
+            }
+            assert active(jobs[TEST_JOBS[sdk]], event, states=states, **route) is (
+                not fast or sdk == 'linux-64'
+            ), 'Core executes on full routes and selected Linux fast checks'
+            assert active(job, event, states=states, **route) is (not fast), (
+                f'{platform} system shards execute only in the full matrix'
             )
-            assert active(job, event, states=states, bindings=bindings) is (
-                event == 'schedule' or release
-            ), f'{platform} system shards execute only on the nightly and release routes'
-            assert not active(job, event, states=states, bindings=bindings, cancelled=True), (
+            assert not active(job, event, states=states, **route, cancelled=True), (
                 f'{platform} system shards stop when the run is cancelled'
             )
         assert not active(
             jobs[app],
             'pull_request',
             states={'changes': 'success'},
-            bindings={'needs.changes.outputs.full': 'true'},
+            **ci_route(jobs, 'pull_request', 'main'),
             fork=True,
         ), 'The private SDK build is absent for fork pull requests'
         for node in (job, jobs[TEST_JOBS[sdk]]):
@@ -675,15 +673,38 @@ def _assert_core_and_system_scopes(jobs, triggers, active):
                 node,
                 'pull_request',
                 states={'changes': 'success', app: 'skipped'},
-                bindings={'inputs.release': False},
+                **ci_route(jobs, 'pull_request', 'main'),
                 fork=True,
             ), 'Private SDK consumers exclude forked pull requests'
     durations = jobs['system-durations']
-    assert durations.get('if') == "github.event_name == 'schedule'" and set(
-        durations['needs']
-    ) == {'system', 'system-macos'}, (
+    assert set(durations['needs']) == {'system', 'system-macos'}, (
         'Nightly duration refresh follows all system parts on both platforms'
     )
+    for scheduled in (False, True):
+        assert (
+            active(
+                durations,
+                'workflow_dispatch',
+                bindings={'inputs.scheduled': scheduled},
+            )
+            is scheduled
+        ), 'Timing refresh stays scoped to scheduled dispatches'
+    weekly = next(
+        step['env']['EDI_RUN_WEEKLY_ONLY']
+        for step in jobs['test-linux']['steps']
+        if 'EDI_RUN_WEEKLY_ONLY' in step.get('env', {})
+    )
+    for ref, requested, expected in (
+        ('refs/heads/dev', True, True),
+        ('refs/heads/dev', False, False),
+        ('refs/heads/main', True, False),
+    ):
+        assert (
+            active(
+                {'if': weekly}, 'workflow_dispatch', ref=ref, bindings={'inputs.weekly': requested}
+            )
+            is expected
+        ), 'Only an explicitly weekly dev dispatch includes the weekly CIF cases'
 
 
 def test_c11_t41_edi_ci_tiers_name_pr_merge_and_local_surfaces() -> None:
@@ -701,8 +722,17 @@ def test_c11_t41_edi_ci_tiers_name_pr_merge_and_local_surfaces() -> None:
     declared = yaml.safe_load(workflow)
     jobs = ci_jobs(declared['jobs'])
     triggers = declared.get('on', declared.get(True))
-    assert {'pull_request', 'push', 'schedule', 'workflow_dispatch'} <= set(triggers), (
+    assert {'pull_request', 'push', 'workflow_dispatch'} <= set(triggers), (
         'complete system selections retain PR, main, nightly and on-demand workflow triggers'
+    )
+    scheduler = yaml.safe_load((ROOT / '.github/workflows/dev-nightly.yml').read_text())
+    schedule = scheduler.get('on', scheduler.get(True))['schedule']
+    assert [row['cron'] for row in schedule] == ['0 5 * * *', '0 13 * * *'], (
+        'The scheduler dispatches from the default branch twice on a UTC day'
+    )
+    dispatch = scheduler['jobs']['dispatch']['steps'][0]['run']
+    assert '--ref dev -f scheduled=true -f weekly=' in dispatch and 'date -u +%u' in dispatch, (
+        'The scheduler sends the full test request to dev, with a separate Sunday flag'
     )
     assert set(triggers['push']['branches']) == {'main', 'dev'}, (
         'The protected push route covers main and dev'
