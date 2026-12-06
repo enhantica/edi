@@ -16,6 +16,7 @@
 #include <numbers>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "edi/io.hpp"
@@ -410,18 +411,52 @@ Bank prm_bank(const Source& file, const Records& records, const std::string& hty
 }  // namespace
 
 namespace {
-// A bank number, from a `#Bank n:` header or a Bank item alike: GSAS-II writes `int(bank)` in both and reads them
-// with `int()`, so any whole number that is not negative (and exact as a double), its name the plain decimal
-// (`1.0` and `0001` are bank 1).
-std::optional<std::string> bank_number(const std::string& text) {
-    const auto stated = decode(text);
-    if (!stated || !stated->known() || stated->number < 0. || stated->number != std::floor(stated->number) ||
-        stated->number >= 9007199254740992.) {
-        return std::nullopt;
+// A bank number, from a `#Bank n:` header or a Bank item alike, read by one grammar: a decimal number (sign, digits,
+// fraction, exponent) whose exact value is a whole number, named by its plain decimal (`+2`, `0002`, `2.0` and `2e0`
+// are bank 2). It is never rounded through a double, so `2.00000000000000001` is no bank and a number of any length
+// keeps its identity. GSAS-II writes `int(bank)` in a header and the instrument's Bank value as an item.
+std::optional<std::string> bank_number(std::string_view text) {
+    while (!text.empty() && std::isspace(static_cast<unsigned char>(text.front()))) text.remove_prefix(1);
+    while (!text.empty() && std::isspace(static_cast<unsigned char>(text.back()))) text.remove_suffix(1);
+    std::size_t at = 0;
+    const bool negative = at < text.size() && text[at] == '-';
+    if (at < text.size() && (text[at] == '+' || text[at] == '-')) ++at;
+    const auto digits = [&] {
+        const std::size_t from = at;
+        while (at < text.size() && std::isdigit(static_cast<unsigned char>(text[at]))) ++at;
+        return std::string(text.substr(from, at - from));
+    };
+    const std::string whole = digits();
+    std::string fraction;
+    if (at < text.size() && text[at] == '.') {
+        ++at;
+        fraction = digits();
     }
-    char digits[32];
-    std::snprintf(digits, sizeof digits, "%.0f", stated->number);
-    return std::string(digits);
+    if (whole.empty() && fraction.empty()) return std::nullopt;
+    long long exponent = 0;
+    if (at < text.size() && (text[at] == 'e' || text[at] == 'E')) {
+        ++at;
+        const bool down = at < text.size() && text[at] == '-';
+        if (at < text.size() && (text[at] == '+' || text[at] == '-')) ++at;
+        const std::string power = digits();
+        // A bank number is short: an exponent past a few digits is no bank anyone wrote.
+        if (power.empty() || power.size() > 4) return std::nullopt;
+        exponent = down ? -std::stoll(power) : std::stoll(power);
+    }
+    if (at != text.size()) return std::nullopt;
+    std::string mantissa = whole + fraction;
+    exponent -= static_cast<long long>(fraction.size());
+    if (exponent >= 0) {
+        mantissa.append(static_cast<std::size_t>(exponent), '0');
+    } else {
+        const std::size_t cut = static_cast<std::size_t>(-exponent);
+        const std::size_t keep = cut >= mantissa.size() ? 0 : mantissa.size() - cut;
+        if (mantissa.find_first_not_of('0', keep) != std::string::npos) return std::nullopt;
+        mantissa.resize(keep);
+    }
+    const std::size_t lead = mantissa.find_first_not_of('0');
+    if (lead == std::string::npos) return std::string("0");
+    return (negative ? "-" : "") + mantissa.substr(lead);
 }
 }  // namespace
 
@@ -444,16 +479,18 @@ InstrumentFile read_instprm(const std::string& path) {
         }
         if (raw.empty()) continue;
         if (raw.front() == '#') {
-            static const std::regex header(R"(^#\s*Bank\s+(\d+)\s*:)", std::regex::icase);
-            std::smatch found;
-            if (std::regex_search(raw, found, header)) {
-                banked = true;
-                // The header's number is read by the same rule as a Bank item, so one bank has one name.
-                const auto number = bank_number(found[1]);
-                if (!number) file.fail("#Bank " + std::string(found[1]) + " is not a bank number", i);
-                names.push_back(*number);
-                sections.push_back({{}, i});
-            }
+            // GSAS-II takes any comment naming Bank as a bank header, its number the second word before the colon
+            // (`int(S.split(':')[0].split()[1])`). So such a line is a valid header, or the file's error: never a
+            // comment that leaves the records below it to the bank before.
+            if (raw.find("Bank") == std::string::npos) continue;
+            std::istringstream words(raw.substr(0, raw.find(':')));
+            std::string first, second;
+            words >> first >> second;
+            const auto number = bank_number(second);
+            if (!number) file.fail("a bank header without a bank number: " + raw, i);
+            banked = true;
+            names.push_back(*number);
+            sections.push_back({{}, i});
             continue;
         }
         if (sections.empty()) {
