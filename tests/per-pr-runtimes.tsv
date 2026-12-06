@@ -10,10 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-06T00:52:36Z
+# measured_utc = 2026-12-06T02:50:52Z
 #
-# Recorded from: isolated serial instrument reference and MAUD replay
-# Collected tests: 276101; with a reported duration: 94815
+# Recorded from: E04-T77 seq12 exact serial replays (embedded-gates.log and edi-cpp-exact.log)
+# Collected tests: 276133; with a reported duration: 94824
 # Module-scoped fixture costs recorded: 243
 #
 # Breaches are decided PER TIER against the table
@@ -29,12 +29,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 276080
-# inventory_cpp = 21
-# inventory_measured = 196998
-# inventory_unmeasured = 79103
+# inventory_python = 276111
+# inventory_cpp = 22
+# inventory_measured = 197008
+# inventory_unmeasured = 79125
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 94172
+# inventory_pr_python = 94203
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -1429,6 +1429,7 @@ UNMEASURED:failed-in-this-run	tests/integration/app/test_web_control_geometry.py
 0.684	tests/integration/cpp/test_assistant_sequence_stage_trace.cpp::Assistant native iterations retain free membership and the weighted stage objective
 0.556	tests/integration/cpp/test_assistant_sequence_stage_trace.cpp::Assistant reduced retry retains the previously accepted scale on the engine boundary
 UNMEASURED:failed-in-this-run	tests/integration/cpp/test_ceria_instrument_transfer.cpp::A loaded instrument supplies the data-load wavelength after reopen
+UNMEASURED:failed-in-this-run	tests/integration/cpp/test_ceria_instrument_transfer.cpp::Locked instrument identities govern native profile and data-load edits
 UNMEASURED:failed-in-this-run	tests/integration/cpp/test_ceria_instrument_transfer.cpp::The Birmingham ceria calibration transfers to the broadened measurement
 UNMEASURED:failed-in-this-run	tests/integration/cpp/test_ceria_instrument_transfer.cpp::The ILL ceria calibration transfers to the broadened measurement
 UNMEASURED:failed-in-this-run	tests/integration/cpp/test_ceria_instrument_transfer.cpp::The ISIS ceria calibration transfers to the broadened measurement
@@ -188873,6 +188874,13 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_fitting_mode_weights.py:
 0.040	tests/integration/py/test_fullprof_project_import.py::test_fullprof_twin_layout_with_independent_reflections
 0.040	tests/integration/py/test_fullprof_public_logs.py::test_authoring_capture_scrubs_paths_and_preserves_program_evidence
 0.030	tests/integration/py/test_fullprof_public_logs.py::test_every_committed_fullprof_log_is_scrubbed_and_its_receipt_matches
+0.230	tests/integration/py/test_fullprof_resolution_external.py::test_fullprof_resolution_and_sample_match_direct_calculation[cw-1]
+0.090	tests/integration/py/test_fullprof_resolution_external.py::test_fullprof_resolution_and_sample_match_direct_calculation[cw-2]
+0.050	tests/integration/py/test_fullprof_resolution_external.py::test_fullprof_resolution_and_sample_match_direct_calculation[cw-3]
+0.040	tests/integration/py/test_fullprof_resolution_external.py::test_fullprof_resolution_and_sample_match_direct_calculation[cw-4]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_fullprof_resolution_external.py::test_fullprof_resolution_and_sample_match_direct_calculation[res5-table]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_fullprof_resolution_external.py::test_fullprof_resolution_and_sample_match_direct_calculation[res5]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_fullprof_resolution_external.py::test_fullprof_resolution_and_sample_match_direct_calculation[res6-file]
 0.000	tests/integration/py/test_gsas_project_import.py::test_gsas_cw_import_uses_native_parameter_metadata_before_save
 0.020	tests/integration/py/test_gsas_project_import.py::test_gsas_free_axial_aperture_is_one_parameter_after_save
 0.030	tests/integration/py/test_gsas_project_import.py::test_gsas_powder_bundle_preserves_zero_weight_and_fit_range
@@ -189096,11 +189104,34 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_installer_identity.py::t
 0.000	tests/integration/py/test_installer_identity.py::test_windows_installation_defaults[AdminTargetDir-@ApplicationsDirX64@/EasyDiffraction]
 0.000	tests/integration/py/test_installer_identity.py::test_windows_installation_defaults[StartMenuDir-EasyDiffraction]
 0.000	tests/integration/py/test_installer_identity.py::test_windows_installation_defaults[TargetDir-@ApplicationsDirUser@/EasyDiffraction]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_admission_regressions.py::test_instrument_replacement_discards_previous_correction
+UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_admission_regressions.py::test_locked_resolution_rejects_profile_replacement[None]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_admission_regressions.py::test_locked_resolution_rejects_profile_replacement[PeakProfileTypeEnum.CWL_GAUSSIAN]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_admission_regressions.py::test_locked_resolution_rejects_profile_replacement[cwl-gaussian]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_admission_regressions.py::test_maud_refuses_unusable_conversion_without_hanging[high-only]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_admission_regressions.py::test_maud_refuses_unusable_conversion_without_hanging[no-valid-width]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_admission_regressions.py::test_maud_refuses_unusable_conversion_without_hanging[rounded-zero]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_admission_regressions.py::test_maud_refuses_unusable_conversion_without_hanging[very-fine]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_admission_regressions.py::test_native_lock_admission_refuses_ineligible_provenance[cw-zero]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_admission_regressions.py::test_native_lock_admission_refuses_ineligible_provenance[sample-width]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_admission_regressions.py::test_native_lock_admission_refuses_ineligible_provenance[tof-thermal-zero]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_admission_regressions.py::test_native_lock_admission_refuses_ineligible_provenance[tof-zero]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_admission_regressions.py::test_native_lock_admission_refuses_ineligible_provenance[unknown]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_admission_regressions.py::test_pdcif_calibration_loop_transfers_supplied_powers
+UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_admission_regressions.py::test_sparse_cif_applies_only_supplied_instrument_values[instrument-only]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_admission_regressions.py::test_sparse_cif_applies_only_supplied_instrument_values[mixed-blocks]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_admission_regressions.py::test_standalone_export_refuses_to_drop_effective_calibration[cw-displacement-.instprm-(?i)displacement]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_admission_regressions.py::test_standalone_export_refuses_to_drop_effective_calibration[cw-table-.irf-(?i)(wavelength|asymmetry|polarization|aperture|res.?4)]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_admission_regressions.py::test_standalone_export_refuses_to_drop_effective_calibration[cw-transparency-.instprm-(?i)transparency]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_admission_regressions.py::test_standalone_export_refuses_to_drop_effective_calibration[tof-jorgensen-.instprm-(?i)(jorgensen|profile)]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_admission_regressions.py::test_standalone_export_refuses_to_drop_effective_calibration[tof-pseudo-voigt-.irf-(?i)(pseudo.voigt|profile)]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_resolution.py::test_cli_sample_fit_keeps_the_native_standard_calibration
-UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_resolution.py::test_instprm_export_preserves_gsas_instrument_values[cw]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_resolution.py::test_instprm_export_preserves_gsas_instrument_values[tof-bank-1]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_resolution.py::test_instprm_export_preserves_gsas_instrument_values[tof-bank-2]
+0.060	tests/integration/py/test_instrument_resolution.py::test_instprm_export_preserves_gsas_instrument_values[cw]
+0.010	tests/integration/py/test_instrument_resolution.py::test_instprm_export_preserves_gsas_instrument_values[tof-bank-1]
+0.000	tests/integration/py/test_instrument_resolution.py::test_instprm_export_preserves_gsas_instrument_values[tof-bank-2]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_resolution.py::test_instrument_plus_sample_matches_gsas_forward_profile[cw]
+0.010	tests/integration/py/test_instrument_resolution.py::test_instrument_plus_sample_matches_gsas_forward_profile[direct-cw-instprm]
+0.020	tests/integration/py/test_instrument_resolution.py::test_instrument_plus_sample_matches_gsas_forward_profile[direct-tof-prm]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_resolution.py::test_instrument_plus_sample_matches_gsas_forward_profile[tof-bank-1]
 0.030	tests/integration/py/test_instrument_resolution.py::test_instrument_plus_sample_matches_gsas_forward_profile[tof-bank-2]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_instrument_resolution.py::test_irf_export_preserves_fullprof_cw_calibration_through_the_reader
@@ -190175,6 +190206,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_maud_asymmetry.py::test_
 0.050	tests/integration/py/test_maud_asymmetry.py::test_maud_import_reproduces_the_low_angle_profile[lcls]
 0.390	tests/integration/py/test_maud_asymmetry.py::test_maud_import_reproduces_the_low_angle_profile[shared]
 0.240	tests/integration/py/test_maud_asymmetry.py::test_maud_import_reproduces_the_low_angle_profile[y2o3]
+0.240	tests/integration/py/test_maud_asymmetry.py::test_maud_note_reports_residual_of_stored_apertures
 0.000	tests/integration/py/test_maud_asymmetry.py::test_maud_reference_follows_the_discrete_neighbour_boundary
 0.370	tests/integration/py/test_measured_calibration.py::test_archive_keeps_a_confirmed_calibration_at_its_start[pd-neut-cwl_cosio-d20_2k-d20.edi-setup_wavelength-1.0]
 0.650	tests/integration/py/test_measured_calibration.py::test_archive_keeps_a_confirmed_calibration_at_its_start[pd-neut-tof_si-sepd_start-5-sepd.edi-calib_d_to_tof_linear-7000.0]
