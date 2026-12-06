@@ -553,6 +553,10 @@ AppDialog {
                 required property string referenceStyled
                 required property string referenceUrl
                 objectName: `onlineLoad.row.${row.index}`
+                // A plain click on the row, for a tutorial step that names the row as its control.
+                function click() {
+                    dialog.loadRow(row.index);
+                }
                 // A click loads the row's entry (the owner, 2026-11-04); in the measured-data popup Ctrl or Shift selects
                 // several rows instead, for Load N. Above the row's own selection input, which would take the click; a
                 // reference's link is opened from here.
