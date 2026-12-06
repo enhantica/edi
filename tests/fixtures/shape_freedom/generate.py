@@ -54,8 +54,10 @@ def fields(setting, shape):
     return (*dimensions, *rotation, 'size_tau')
 
 
-def _structure(setting, phase='phase'):
+def structure_document(setting, phase='phase', *, dilation=1.0):
     symbol, number, setting_code, cell = CELLS[setting]
+    if dilation != 1.0:
+        cell = tuple(value * dilation for value in cell[:3]) + cell[3:]
     names = ('length_a', 'length_b', 'length_c', 'angle_alpha', 'angle_beta', 'angle_gamma')
     cell_text = ''.join(f'_cell.{key} {value}\n' for key, value in zip(names, cell, strict=True))
     space_group = f"_space_group.name_h_m '{symbol}'\n_space_group.it_number {number}\n"
@@ -163,7 +165,7 @@ def project_files(case_id):
         'analysis/analysis.edi': (
             b'_edi.schema_version 3\n_fitting_mode.type single\n_minimizer.max_iterations 1\n'
         ),
-        'structures/phase.edi': _structure(setting).encode('ascii'),
+        'structures/phase.edi': structure_document(setting).encode('ascii'),
         'experiments/pattern.edi': _experiment(
             setting, shape, freedom, switch=stage == 'switch'
         ).encode('ascii'),
@@ -260,7 +262,7 @@ def _writing_project(case_id):
     phases += tuple(row['structure_id'] for row in models.get('microstructure', ()))
     for phase in phases:
         setting = 'orthorhombic' if phase == 'rod' else 'cubic-m3m'
-        documents[f'structures/{phase}.edi'] = _structure(setting, phase).encode('ascii')
+        documents[f'structures/{phase}.edi'] = structure_document(setting, phase).encode('ascii')
     links = cif_loop(
         'linked_structure', [{'structure_id': phase, 'scale': '0.005'} for phase in phases]
     )

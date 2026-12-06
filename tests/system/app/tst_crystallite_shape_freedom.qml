@@ -91,4 +91,84 @@ TestCase {
         compare(preserved(reopened.parameters, excluded), before,
                 "The application save preserves the unrelated fit flags");
     }
+    function test_neutral_model_switch_data() { return cases().neutral; }
+    function test_unavailable_pattern_data() { return cases().refusals; }
+
+    function activePattern(input) {
+        verify(Session.openProject(Probe.referenceUrl(input.tag + "/starting-project")),
+               "The phase fixture opens through the ordinary app model");
+        const experiment = Session.project.currentExperiment;
+        experiment.broadeningPhase = "phase";
+        compare(experiment.broadeningPhase, "phase", "The switch edits the intended phase");
+        tryVerify(() => !Session.project.calculating && !experiment.pattern.stale, 3000,
+                  "The working pattern has been published before the model edit");
+        return experiment;
+    }
+
+    function checkedRows(experiment, phases) {
+        const pattern = experiment.pattern;
+        verify(pattern.calculationError === "", "The calculated curve is unavailable: " + pattern.calculationError);
+        const rows = Probe.rows(pattern);
+        verify(rows.length > 100 && rows.every(row => Number.isFinite(row.intensityCalc)
+               && Number.isFinite(row.residual)), "Every observation has a finite curve and residual");
+        verify(Probe.rows(experiment.reflections).length > 0, "The pattern keeps its Bragg reflections");
+        compare(pattern.componentNames.length, phases, "The curve contains every linked phase");
+        verify(rows.every(row => row.componentIntensities.length === phases
+               && row.componentIntensities.every(Number.isFinite)), "Each phase publishes finite intensities");
+        const curves = Array.from({length: phases}, (_, phase) =>
+            rows.map(row => row.componentIntensities[phase]));
+        verify(curves.every(curve => curve.some(value => value > 0)),
+               "Each linked phase has positive Bragg signal");
+        return {x: rows.map(row => row.x), curves: [rows.map(row => row.intensityCalc), ...curves]};
+    }
+
+    function test_neutral_model_switch(input) {
+        const experiment = activePattern(input);
+        const before = checkedRows(experiment, input.phases);
+        let published = false;
+        Session.project.recalculated.connect(() => published = true);
+        const key = input.family === "size" ? "sizeModel" : "strainModel";
+        verify(experiment[key] !== input.model, "The selector begins at a different model");
+        const original = experiment[key];
+        experiment[key] = input.model;
+        if (input.cubicAxial) {
+            compare(experiment[key], original, "An axis that breaks cubic symmetry leaves the old model selected");
+            verify(/axis.*Laue class.*equivalent reflections/i.test(experiment.lastError),
+                   "The rejected axis names the class and its equivalent reflections");
+        } else {
+            compare(experiment[key], input.model, "The app selects the requested model: " + experiment.lastError);
+            tryVerify(() => published && !Session.project.calculating, 3000,
+                      "The changed model must publish a new calculation outcome");
+        }
+        const after = checkedRows(experiment, input.phases);
+        compare(after.x, before.x, "The model switch does not change observation coordinates");
+        for (let column = 0; column < before.curves.length; column++) {
+            const y = before.curves[column];
+            const actual = after.curves[column];
+            const norm = y.reduce((sum, value) => sum + value * value, 0);
+            const squared = y.reduce((sum, value, index) => sum + (actual[index] - value) ** 2, 0);
+            verify(Math.sqrt(squared / norm) <= 1e-8,
+                   "Untouched model terms preserve the total and individual phase profiles");
+        }
+    }
+
+    function test_unavailable_pattern(input) {
+        const experiment = activePattern(input);
+        checkedRows(experiment, input.phases);
+        const tau = shapeRows(experiment, ["size_tau"])[0].parameter;
+        tau.value = 2;
+        compare(tau.value, 2, "The invalid value reaches the model and its physical calculation");
+        const diagnostic = () => [experiment.pattern.calculationError, experiment.lastError,
+            Session.project.lastError, Session.project.fit.unavailableReason].join(" ");
+        tryVerify(() => !Session.project.calculating && /tau.*(?:outside|must be|bound)/i.test(diagnostic()),
+                  3000, "An unavailable calculated curve must explain its physical domain error");
+        const fit = Session.project.fit;
+        fit.start();
+        tryVerify(() => !fit.running, 3000, "The refused fit returns control to the user");
+        verify(!/success|^(?:done|converged)$/i.test(fit.status)
+               && !/success|^(?:done|converged)$/i.test(fit.outcome),
+               "The app does not report Success for an unavailable pattern");
+        verify(/tau.*(?:outside|must be|bound)/i.test(diagnostic()),
+               "The physical reason for the unavailable pattern stays visible after trying a fit");
+    }
 }

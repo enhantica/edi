@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 from defusedxml import ElementTree
 
+from tests.fixtures.model_switch import generate as model_switch
 from tests.fixtures.shape_freedom.cif_readback import assert_written_model, microstructure_loops
 from tests.fixtures.shape_freedom.generate import (
     CELLS,
@@ -22,8 +23,33 @@ from tests.integration.app.test_e04_t1_projects import runner
 QML = Path(__file__).with_name('tst_crystallite_shape_freedom.qml')
 SWITCH = 'CrystalliteShapeFreedom::test_switch'
 SPARSE_SAVE = 'CrystalliteShapeFreedom::test_sparse_save'
+NEUTRAL = 'CrystalliteShapeFreedom::test_neutral_model_switch'
+REFUSAL = 'CrystalliteShapeFreedom::test_unavailable_pattern'
 SHAPE_CASES = [(setting, shape) for setting in CELLS for shape in SHAPES]
 SYSTEM_LIMIT = 5.0
+
+
+def _model_switch_inputs(root, selected):
+    neutral = []
+    refusals = []
+    model_cases = set(model_switch.CASES + model_switch.SEEDED + model_switch.INVALID)
+    for tag in sorted(selected & model_cases):
+        _, _, phases, family, model = model_switch.choices(tag)
+        witness = {
+            'tag': tag,
+            'phases': phases,
+            'family': family,
+            'model': model,
+            'cubicAxial': model_switch.cubic_axial(tag),
+        }
+        if tag in model_switch.INVALID:
+            refusals.append(witness)
+            stage = 'valid-shape'
+        else:
+            neutral.append(witness)
+            stage = 'seeded' if tag in model_switch.SEEDED else 'working'
+        model_switch.materialize(root / tag / 'starting-project', tag, stage)
+    return neutral, refusals
 
 
 @pytest.fixture(scope='module')
@@ -39,12 +65,20 @@ def shape_app_run(tmp_path_factory, request):
     sparse = [{'tag': case_id} for case_id in WRITE_CASES if case_id in selected]
     for case in sparse:
         materialize(root / case['tag'] / 'starting-project', case['tag'])
+    neutral, refusals = _model_switch_inputs(root, selected)
     (root / 'cases.json').write_text(
-        json.dumps({'switches': switches, 'sparse': sparse, 'terms': sorted(TERMS)}),
+        json.dumps({
+            'switches': switches,
+            'sparse': sparse,
+            'terms': sorted(TERMS),
+            'neutral': neutral,
+            'refusals': refusals,
+        }),
         encoding='ascii',
     )
     report = root / 'qt.xml'
-    functions = [name for name, cases in ((SWITCH, switches), (SPARSE_SAVE, sparse)) if cases]
+    groups = ((SWITCH, switches), (SPARSE_SAVE, sparse), (NEUTRAL, neutral), (REFUSAL, refusals))
+    functions = [name for name, cases in groups if cases]
     result = subprocess.run(
         [str(runner()), '-input', str(QML), *functions, '-o', f'{report},junitxml'],
         env={
@@ -60,7 +94,7 @@ def shape_app_run(tmp_path_factory, request):
         errors='replace',
         # One process startup and all independent case budgets. The XML still
         # checks each native case against its own unchanged system budget.
-        timeout=30 + SYSTEM_LIMIT * (len(switches) + len(sparse)),
+        timeout=30 + SYSTEM_LIMIT * sum(len(cases) for _, cases in groups),
         check=False,
     )
     (root / 'qt.log').write_text(result.stdout + result.stderr, encoding='utf-8')
@@ -123,3 +157,13 @@ def test_app_microstructure_writes_only_chosen_models(shape_app_run, case_id):
     case_root = _case_result(shape_app_run, SPARSE_SAVE, case_id)
     for saved in ('saved-project', 'reopened-project'):
         assert_written_model(case_root / saved, WRITE_CASES[case_id])
+
+
+@pytest.mark.parametrize('case_id', model_switch.CASES + model_switch.SEEDED)
+def test_app_model_switch_preserves_calculated_pattern(shape_app_run, case_id):
+    _case_result(shape_app_run, NEUTRAL, case_id)
+
+
+@pytest.mark.parametrize('case_id', model_switch.INVALID)
+def test_app_explains_unavailable_calculation(shape_app_run, case_id):
+    _case_result(shape_app_run, REFUSAL, case_id)
