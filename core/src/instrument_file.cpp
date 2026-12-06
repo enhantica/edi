@@ -120,6 +120,7 @@ struct ParsedBlock {
         std::size_t begin, end;
     };
     std::vector<Span> unvalued;  // the items named with `?` or `.`, where they stand in the text
+    std::vector<std::string> repeated;  // the items named more than once
 };
 
 ParsedBlock parse_block(const std::string& text) {
@@ -132,6 +133,7 @@ ParsedBlock parse_block(const std::string& text) {
                word == "global_" || word == "stop_";
     };
     const auto has_value = [](const CifToken& token) { return token.quoted || (token.text != "?" && token.text != "."); };
+    std::set<std::string> seen;
     for (std::size_t i = 0; i < tokens.size();) {
         const std::string word = tokens[i].quoted ? std::string() : lower(tokens[i].text);
         if (word == "loop_") {
@@ -156,6 +158,8 @@ ParsedBlock parse_block(const std::string& text) {
             out.loop_tags.push_back(std::move(columns));
             i = end;
         } else if (word.starts_with('_')) {
+            // A name given twice is the source's own error: refused here, before an unset occurrence is dropped.
+            if (!seen.insert(word).second) out.repeated.push_back(word);
             if (i + 1 < tokens.size() && !keyword(tokens[i + 1])) {
                 if (has_value(tokens[i + 1])) {
                     out.valued.insert(word);
@@ -214,8 +218,14 @@ std::string map_d_to_tof_loop(std::string text, const std::string& where) {
             for (std::size_t row = 0; row < values.size(); row += columns.size()) {
                 // The power is a bare integer; the coefficient a number as every reader decodes one (an
                 // uncertainty dropped), or `?`/`.`, which states the term as unknown.
+                // pdCIF types the power Real: 1, 1.0, +1 and 2e0 are the same powers.
                 const CifToken& power_token = *values[row + std::size_t(power)];
-                const std::string exponent = power_token.quoted ? std::string() : power_token.text;
+                const auto power_value = instrument_text::decode(power_token);
+                const std::string exponent =
+                    power_value && power_value->known() && power_value->number == std::round(power_value->number) &&
+                            std::abs(power_value->number) <= 2.
+                        ? std::to_string(static_cast<int>(power_value->number))
+                        : std::string();
                 const CifToken& coeff_token = *values[row + std::size_t(coeff)];
                 const auto decoded = instrument_text::decode(coeff_token);
                 if (!decoded || decoded->kind == instrument_text::Decoded::Kind::absent) {
@@ -406,9 +416,16 @@ InstrumentFile read_cif(const std::string& path) {
         try {
             std::string block = map_d_to_tof_loop(raw, where);
             const std::vector<std::string> tags = tags_of(block);
-            if (std::find(tags.begin(), tags.end(), "_edi.schema_version") == tags.end())
-                block = "_edi.schema_version 3\n" + block;
+            // The marker goes after a CIF 2.0 heading, which must stay the text's first line for its lists to read.
+            if (std::find(tags.begin(), tags.end(), "_edi.schema_version") == tags.end()) {
+                const bool cif2 = block.starts_with("#\\#CIF_2.0");
+                const std::size_t after = cif2 ? block.find('\n') : std::string::npos;
+                if (cif2 && after == std::string::npos) block += "\n_edi.schema_version 3\n";
+                else if (cif2) block.insert(after + 1, "_edi.schema_version 3\n");
+                else block = "_edi.schema_version 3\n" + block;
+            }
             const ParsedBlock parsed = parse_block(block);
+            if (!parsed.repeated.empty()) throw IoError(where + ": " + parsed.repeated.front() + " is given twice");
             // An offset or setup item named without a value states nothing, so the experiment keeps its own; it is
             // left out of what is read, as an item the file does not name.
             for (auto span = parsed.unvalued.rbegin(); span != parsed.unvalued.rend(); ++span) {
@@ -798,7 +815,8 @@ void apply_instrument_file(ExperimentBase& experiment, const InstrumentFile& fil
     }
     experiment.instrument_file_name = file.name;
     experiment.instrument_file_format = file.format;
-    experiment.instrument_file_bank = file.banks.size() > 1 ? chosen->name : std::string();
+    // The bank the file declares, a lone one included: its provenance does not depend on its siblings.
+    experiment.instrument_file_bank = chosen->name;
     experiment.instrument_file_note = chosen->note;
     experiment.instrument_file_locked = "yes";
     experiment.instrument_file_items.assign(std::move(items));
