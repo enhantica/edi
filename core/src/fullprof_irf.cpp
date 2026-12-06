@@ -90,7 +90,7 @@ Bank cw_bank(const Source& file, int res) {
                 // One wavelength (CrysFML's IRF reader takes it so).
                 wave = Row{values[0], values[0], 0.};
             } else if (label == "prof" && !values.empty()) {
-                if (values[0] != 7.) file.fail("PROF " + number(values[0]) + ": only PROF 7 (TCH pseudo-Voigt) is read", i);
+                if (integer_word(fields[1]) != 7) file.fail("PROF " + fields[1] + ": only PROF 7 (TCH pseudo-Voigt) is read", i);
             } else if (label == "cthm" && values.size() == 1 && values[0] >= 0. && values[0] <= 1.) {
                 polarization = values[0];
             } else if (label == "asym" && values.size() == 2) {
@@ -112,7 +112,7 @@ Bank cw_bank(const Source& file, int res) {
         const Row values = file.numbers(fields, 0, i);
         if (res == 4) {
             if (!count) {
-                if (values.size() != 1 || values[0] < 1. || values[0] != std::floor(values[0])) {
+                if (values.size() != 1 || !integer_word(fields[0]) || values[0] < 1.) {
                     file.fail("a Res=4 table starts with its number of points", i);
                 }
                 // The bound before the conversion, so a count no size_t holds is refused, not converted.
@@ -216,8 +216,9 @@ Bank tof_bank(const Source& file, std::size_t from, std::size_t to, int res) {
     // A look-up count is stated once: a second one would leave which holds unsaid.
     const auto count = [&](const std::string& text, std::size_t i, const std::string& what) {
         if (points) file.fail("the look-up table states a second count", i);
-        points = parse_number(text);
-        if (!points) file.fail(what + " '" + text + "' is not a number", i);
+        const auto whole = integer_word(text);
+        if (!whole) file.fail(what + " '" + text + "' is not a whole number", i);
+        points = double(*whole);
     };
     for (std::size_t i = from; i < to; ++i) {
         const auto fields = words(file.lines[i]);
@@ -263,8 +264,9 @@ Bank tof_bank(const Source& file, std::size_t from, std::size_t to, int res) {
         }
         const Row values = file.numbers(fields, 1, i);
         if (label == "nprof") {
-            const double want = res == 6 ? 10. : 9.;
-            if (values.empty() || (values[0] != want && !(res == 5 && values[0] == 13.))) {
+            const long long want = res == 6 ? 10 : 9;
+            const auto nprof = values.empty() ? std::nullopt : integer_word(fields[1]);
+            if (!nprof || (*nprof != want && !(res == 5 && *nprof == 13))) {
                 file.fail("NPROF " + (values.empty() ? std::string("?") : number(values[0])) + " is not read with Res=" +
                               std::to_string(res),
                           i);
