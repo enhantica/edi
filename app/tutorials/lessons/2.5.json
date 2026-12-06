@@ -195,6 +195,14 @@
           "check": "page:structure"
         },
         {
+          "title": "Expand Atom sites",
+          "text": "Expand **Atom sites** to see the species, positions and occupancies.",
+          "page": "structure",
+          "target": "group.atom_site",
+          "tab": "basic",
+          "check": "open:group.atom_site"
+        },
+        {
           "title": "Find the shared position",
           "text": "In **Atom sites**, read the Ti row. Ti, Cr, Mn, Fe, Co, Ni and Cu occupy the same position (0, 0, 0) on Wyckoff site a. Each row represents one species at that position.",
           "page": "structure",
@@ -203,16 +211,19 @@
         },
         {
           "title": "Check the last species",
-          "text": "The Cu row has the same position as Ti. The different species labels describe who occupies the site.",
+          "text": "Scroll to Cu if needed. The Cu row has the same position as Ti. The different species labels describe who occupies the site.",
           "page": "structure",
           "target": "atomSite.label.7",
           "tab": "basic"
         },
         {
           "title": "Check the fractions",
-          "text": "In **Occ**, check the equal fractions from Ti through Cu. Each is fixed at 1/7, stored as 0.14286. Their sum is 1.00002 to the saved precision, so the model fills one site. Next, open lesson **3.1. Load powder data and set the experiment** in **Home › Tutorials**.",
+          "text": "Read **Occ** for Ti and Cr. Scroll down to compare the other five fractions. Each is fixed at 1/7, stored as 0.14286. Their sum is 1.00002 to the saved precision, so the model fills one site. Next, open lesson **3.1. Load powder data and set the experiment** in **Home › Tutorials**.",
           "page": "structure",
-          "target": "atomSite.occupancy.7",
+          "target": "atomSite.occupancy.1",
+          "reads": [
+            "atomSite.occupancy.2"
+          ],
           "tab": "basic"
         }
       ]

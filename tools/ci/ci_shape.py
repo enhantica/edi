@@ -148,15 +148,23 @@ def publication_problems(filename: str, workflow: dict) -> list[str]:
 def app_replay_problems(jobs: dict) -> list[str]:
     """Keep the exact-head desktop replay separate from the build graph."""
     replay = jobs.get('replay-app') or {}
+    if replay.get('name') != 'replay · ${{ matrix.platform }}':
+        return ['the desktop replay must have a separate job name from the ordinary test shards']
     matrix = replay.get('strategy', {}).get('matrix', {}).get('include', [])
-    if {item.get('platform') for item in matrix} != {'Linux', 'macOS', 'Windows'} or needs(replay):
-        return ['the app replay must independently cover all three desktop platforms']
-    guards = {'report', *(name for name, job in jobs.items() if not needs(job))} - {'replay-app'}
-    found = [
-        f'{name} must skip the desktop replay dispatch'
-        for name in sorted(guards)
-        if "inputs.replay_app_from == ''" not in jobs.get(name, {}).get('if', '')
-    ]
+    if {item.get('platform') for item in matrix} != {'Linux', 'macOS', 'Windows'}:
+        return ['the app replay must cover all three desktop platforms']
+    if needs(replay) != {'changes'} or replay.get('env', {}).get('CRYSTA_SOURCE_SHA') != (
+        '${{ needs.changes.outputs.crysta_sha }}'
+    ):
+        return ['the app replay must use the shared Crysta pin']
+    found = []
+    changes = jobs.get('changes') or {}
+    if (
+        changes.get('if')
+        or changes.get('outputs', {}).get('mode') != '${{ steps.cadence.outputs.mode }}'
+        or "needs.changes.outputs.mode == 'replay'" not in replay.get('if', '')
+    ):
+        found.append('an app replay must resolve the shared pin and skip ordinary builds')
     steps = replay.get('steps') or []
     downloads = [
         step.get('with') or {} for step in steps if 'download-artifact' in step.get('uses', '')
@@ -265,13 +273,72 @@ def problems(workflow: dict, table: dict) -> list[str]:  # noqa: PLR0915
             found += moc_handoff(jobs.get(static, {}), static, moc)
         job(report, f'report · {platform}', set(keys))
         platform_jobs += [*keys, report]
-    found += report_needs(jobs, platform_jobs)
+    found += report_needs(jobs, [*platform_jobs, 'replay-app'])
     found += app_replay_problems(jobs)
     for key in ('system', 'system-macos'):
         bounded(key)
     web_static = jobs.get('static-webassembly', {}).get('steps', [])
     if not any('tools/ci/wasm_static.py' in step.get('run', '') for step in web_static):
         found.append('WebAssembly static checks must run the browser startup syntax check')
+    return found
+
+
+def crysta_python_cache_shape(jobs: dict) -> list[str]:
+    """The Linux suite gets the producer's checked objects before installing its environment."""
+    producer = jobs.get('python-full-cache', {})
+    shards = jobs['python-full']
+    produced = {step.get('name'): step for step in producer.get('steps', [])}
+    consumed = {step.get('name'): step for step in shards.get('steps', [])}
+    dependency = 'python-full-cache' in needs(
+        shards
+    ) and "needs.python-full-cache.result == 'success'" in shards.get('if', '')
+    transport = consumed.get("Download this run's prepared Python compiler cache", {})
+    install = "Install crysta's environments"
+    found = []
+    if (
+        not dependency
+        or producer.get('runs-on') != shards.get('runs-on')
+        or producer.get('env') != shards.get('env')
+        or producer.get('strategy')
+    ):
+        found.append(
+            'Crysta Linux Python shards must depend on one producer on their own toolchain'
+        )
+    if (
+        producer.get('outputs', {}).get('artifact') != '${{ steps.cache-artifact.outputs.name }}'
+        or transport.get('uses') != 'actions/download-artifact@v4'
+        or transport.get('with', {}).get('name')
+        != '${{ needs.python-full-cache.outputs.artifact }}'
+        or install not in consumed
+        or list(consumed).index(transport['name']) >= list(consumed).index(install)
+    ):
+        found.append('Crysta Linux Python shards must restore the exact cache before installation')
+    restore = produced.get('Restore the prepared Python compiler cache', {}).get('with', {})
+    save = produced.get('Save the exact prepared cache for later runs', {}).get('with', {})
+    artifact = produced.get('Keep the prepared compiler objects for the shards', {})
+    stored = artifact.get('with', {})
+    key = restore.get('key')
+    if not key or key != save.get('key'):
+        found.append('Crysta Linux Python must restore and save the same exact cache key')
+    if (
+        artifact.get('uses') != './.github/actions/store'
+        or stored.get('artifact') != '${{ steps.cache-artifact.outputs.name }}'
+        or not stored.get('ccache')
+        or stored.get('path') != transport.get('with', {}).get('path')
+    ):
+        found.append('Crysta Linux Python must hand on only the checked exact-key compiler cache')
+    timeout = shards.get('timeout-minutes')
+    if type(timeout) is not int or not 0 < timeout <= 30:
+        found.append('Crysta Linux Python shards must finish within 30 minutes including setup')
+    suite = consumed.get('Hidden numerical suite with coverage (Python tiers)', {})
+    if (
+        '--dependencies-only'
+        not in produced.get('Prepare the numerical suite dependencies once', {}).get('run', '')
+        or type(suite.get('timeout-minutes')) is not int
+        or not 0 < suite['timeout-minutes'] <= 30
+        or 'cpp-ci suite-coverage' not in suite.get('run', '')
+    ):
+        found.append('Crysta Linux Python needs shared preparation and a bounded coverage step')
     return found
 
 
@@ -313,61 +380,54 @@ def crysta_full_shape(workflow: dict, table: dict) -> list[str]:
             != '${{ matrix.shard }}'
         ):
             found.append(f'{key} must pass its shard to Crysta pytest')
+    found += crysta_python_cache_shape(jobs)
     runner = jobs['full-macos']['runs-on']
     guards = (
         "vars.EDI_MAC_MINI_ENABLED == 'true'",
         "github.repository == 'enhantica/edi'",
         "matrix.check == 'cpp'",
-        'github.event.pull_request.head.repo.full_name == github.repository',
-        'github.event.pull_request.head.repo.fork == false',
+        "(github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main')",
+        "github.event_name == 'push' || github.event_name == 'schedule' ||",
+        "github.event_name == 'workflow_dispatch')",
         '["self-hosted","macOS","mac-mini"]',
         '["macos-15"]',
     )
-    if not all(guard in runner for guard in guards):
+    if 'pull_request' in runner or not all(guard in runner for guard in guards):
         found.append(
             'Crysta macOS C++ runner needs the fixed trusted Mac mini route with hosted fallback'
         )
     return found
 
 
-def macos_reuse_shape(workflow: dict, table: dict, spec: dict) -> list[str]:
-    """The evidence manifest follows the macOS matrix and the gates it can reuse."""
+def cadence_problems(workflow: dict, schedule: dict) -> list[str]:
+    """The fast gate proves the selected Linux work. Full jobs depend on the cadence plan."""
     jobs = workflow['jobs']
-    report = 'report · macOS'
-    expected = {
-        'build': {'build · macOS'},
-        'app': {
-            report,
-            *(
-                f'test · macOS · {n}/{table["shards"]["macOS"]}'
-                for n in range(1, table['shards']['macOS'] + 1)
-            ),
-        },
-        'static': {
-            report,
-            'moc · macOS',
-            *(
-                f'static · macOS · {n}/{table["static_shards"]["macOS"]}'
-                for n in range(1, table['static_shards']['macOS'] + 1)
-            ),
-        },
-    }
     found = []
-    roles = {'build': ('build', 'sdk'), 'app': ('test',), 'static': ('moc', 'static')}
-    for group, names in expected.items():
-        required = spec['groups'][group]['steps']
-        if required.keys() != names:
-            found.append(f'macOS {group} receipt does not cover its whole job matrix')
-        found.extend(
-            f'{role}-macos does not consume the {group} plan'
-            for role in roles[group]
-            if f"needs.changes.outputs.macos_{group} != 'false'" not in jobs[f'{role}-macos']['if']
-        )
-        for name, gates in required.items():
-            role = name.split(' · ', 1)[0]
-            declared = {step.get('name') for step in jobs[f'{role}-macos']['steps']}
-            if not set(gates) <= declared:
-                found.append(f'macOS receipt for {name} has a step absent from the job')
+    fast = jobs.get('fast-gate', {})
+    if (
+        needs(fast) != {'changes', 'lint', 'build-linux', 'test-linux', 'crysta'}
+        or fast.get('runs-on') != jobs['build-linux']['runs-on']
+        or "needs.changes.outputs.mode == 'fast'" not in fast.get('if', '')
+    ):
+        found.append('Fast gate must check the Linux build, lint and selected test jobs')
+    found += report_needs(jobs, ['fast-gate'])
+    absent = [
+        key
+        for key in ('crysta-sdk', 'crysta')
+        if jobs.get(key, {}).get('with', {}).get('linux-only')
+        != "${{ needs.changes.outputs.mode == 'fast' }}"
+    ]
+    if absent:
+        found.append(f'fast mode must keep {", ".join(absent)} on Linux')
+    for key in ('sdk-macos', 'sdk-windows', 'build-webassembly'):
+        if "needs.changes.outputs.mode == 'full'" not in jobs.get(key, {}).get('if', ''):
+            found.append(f'{key} must stay off the fast route')
+    events = schedule.get('on', schedule.get(True, {}))
+    if [row.get('cron') for row in events.get('schedule', [])] != ['0 5 * * *', '0 13 * * *']:
+        found.append('the dev schedule must dispatch at 05:00 and 13:00 UTC')
+    steps = schedule.get('jobs', {}).get('dispatch', {}).get('steps', [])
+    if not any('--ref dev -f scheduled=true' in step.get('run', '') for step in steps):
+        found.append('the schedule must dispatch the full workflow on dev')
     return found
 
 
@@ -376,8 +436,8 @@ def main(argv: list[str]) -> int:
     table = json.loads(TABLE.read_text(encoding='utf-8'))
     workflow = yaml.safe_load(path.read_text(encoding='utf-8'))
     found = problems(workflow, table)
-    macos = json.loads((TABLE.parent / 'macos-ci.json').read_text(encoding='utf-8'))
-    found += macos_reuse_shape(workflow, table, macos)
+    schedule = yaml.safe_load((WORKFLOWS / 'dev-nightly.yml').read_text(encoding='utf-8'))
+    found += cadence_problems(workflow, schedule)
     workflow_paths = set(WORKFLOWS.glob('*.yml')) | set(WORKFLOWS.glob('*.yaml'))
     workflow_paths.update(WORKFLOWS / filename for filename in PUBLICATION_ENVIRONMENTS)
     for publisher in sorted(workflow_paths):

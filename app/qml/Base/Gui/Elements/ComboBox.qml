@@ -44,14 +44,27 @@ T.ComboBox {
     // Made only while it can show (edi: ADR-0102 R1; one per combo box, most never shown, was thousands of objects).
     Loader {
         id: toolTipLoader
-        readonly property string message: control.toolTipWarning || control.ToolTip.text
-        active: toolTipHover.hovered && !control.popup.visible && message !== ""
-        sourceComponent: EaElements.ToolTip {
-            parent: control
-            text: toolTipLoader.message
-            requested: true
-            warning: control.toolTipWarning !== ""
-            selfExplanatory: !warning && control.toolTipSelfExplanatory
+        readonly property bool showsWarning: control.toolTipWarning !== ""
+        active: toolTipHover.hovered && !control.popup.visible && (showsWarning || control.ToolTip.text !== "")
+        // Recreate the popup to restart the delay when a refusal appears or clears under a stationary pointer (ADR-0076).
+        sourceComponent: showsWarning ? warningToolTip : helpToolTip
+    }
+    component ComboToolTip: EaElements.ToolTip {
+        parent: control
+        requested: true
+    }
+    Component {
+        id: warningToolTip
+        ComboToolTip {
+            text: control.toolTipWarning
+            warning: true
+        }
+    }
+    Component {
+        id: helpToolTip
+        ComboToolTip {
+            text: control.ToolTip.text
+            selfExplanatory: control.toolTipSelfExplanatory
         }
     }
     HoverHandler {

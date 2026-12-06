@@ -125,6 +125,23 @@ run's tree. They defer while dev Tests is queued or running. The schedule check 
 on Linux before any macOS jobs start.
 
 The owner may enable `EDI_MAC_MINI_ENABLED` after assigning the Mac mini to a runner
-group that permits edi and restricts access to trusted workflows. Crysta's macOS C++ job can then use the mini for same-repository events. It builds in
-its own workspace and uses job-local caches, capped build parallelism and cleanup.
-Diagnostic and timing probes use hosted runners.
+group that permits edi and restricts access to the trusted workflow refs. Crysta's
+macOS C++ job can then use the mini for pushes, schedules and dispatches on dev
+and main. Pull requests, diagnostic runs and timing probes use hosted runners.
+The mini job uses its own workspace, job-local caches, capped build parallelism
+and cleanup.
+
+## Crysta Linux Python preparation
+
+The full Linux Python matrix waits for one compiler-cache producer. On a miss
+it runs the suite's existing dependency graph once, including the native test
+binaries and web observers needed by the nightly group. The lock, commit,
+runner family, preparation recipe and suite scope identify the checked cache.
+On an exact hit the producer installs only the locked cache tooling and hands on
+the existing objects. A run-local artifact supplies every shard before Pixi
+installs the editable module, including in diagnostic runs that save no cache.
+
+The 24 release and nightly shards retain the existing runtime-balanced Python
+selection and coverage command. Each shard has 24 minutes for its suite step
+and 30 minutes including setup. The cold producer has a separate limit and an
+unchanged pin can reuse a previous cache in GitHub's available cache scope.

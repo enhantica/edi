@@ -1,0 +1,207 @@
+"""Known failures retain their pytest identity and never qualify strict CI."""
+
+import os
+import subprocess
+import sys
+from datetime import date
+from pathlib import Path
+
+import pytest
+
+from tests.fixtures.e09_t75_workflow import ci_route, expression_value, load_workflow
+from tests.fixtures.native_process import environment_bash
+from tools.ci.known_reds import read
+
+ROOT = Path(__file__).resolve().parents[3]
+CASES = """import pytest
+
+@pytest.fixture
+def setup():
+    raise RuntimeError('setup failed')
+
+@pytest.mark.parametrize('value', ['old', 'new'])
+def test_calls(value):
+    assert False, value
+
+def test_setup(setup):
+    pass
+"""
+
+
+def entry(node, expiry='2099-12-01'):
+    return (
+        f'[[test]]\nnodeid="{node}"\nowner="Simulation"\n'
+        f'reason="Existing failure in the fixture"\nexpires={expiry}\n'
+        'platforms=["Linux"]\n'
+    )
+
+
+@pytest.mark.parametrize(
+    ('nodes', 'selected', 'plugin', 'exitcode', 'reports', 'runner'),
+    [
+        (['test_calls[old]'], 'test_calls[old]', True, 0, True, 'Linux'),
+        (['test_calls[old]'], 'test_calls', True, 1, True, 'Linux'),
+        (['test_calls'], 'test_calls[old]', True, 1, False, 'Linux'),
+        (['test_setup'], 'test_setup', True, 1, False, 'Linux'),
+        (['test_calls[old]'], 'test_calls[old]', False, 1, False, 'Linux'),
+        (['test_calls[old]'], 'test_calls[old]', True, 1, False, 'macOS'),
+    ],
+)
+def test_registry_normalizes_only_exact_known_call_failures(
+    tmp_path, nodes, selected, plugin, exitcode, reports, runner
+):
+    test_dir = tmp_path / 'tests'
+    test_dir.mkdir()
+    (test_dir / 'test_control.py').write_text(CASES)
+    registry = ROOT / 'tools/ci/known_reds.py'
+    (tmp_path / 'known_reds.py').write_text(registry.read_text())
+    (tmp_path / 'known-reds.toml').write_text(
+        ''.join(entry(f'tests/test_control.py::{node}') for node in nodes)
+    )
+    summary = tmp_path / 'summary'
+    env = {
+        **os.environ,
+        'PYTEST_DISABLE_PLUGIN_AUTOLOAD': '1',
+        'GITHUB_STEP_SUMMARY': str(summary),
+        'RUNNER_OS': runner,
+        'GITHUB_JOB': 'test-desktop',
+    }
+    for key in ('PYTEST_ADDOPTS', 'PYTEST_PLUGINS'):
+        env.pop(key, None)
+    if plugin:
+        env['PYTEST_PLUGINS'] = 'known_reds'
+    result = subprocess.run(
+        [sys.executable, '-m', 'pytest', '-q', f'tests/test_control.py::{selected}'],
+        cwd=tmp_path,
+        env=env,
+        text=True,
+        capture_output=True,
+        check=False,
+        timeout=10,
+    )
+    assert result.returncode == exitcode, (
+        f'Known reds must preserve pytest outcomes: {result.stdout}{result.stderr}'
+    )
+    assert ('KNOWN RED: ' in result.stdout) is reports, (
+        'Known call failures must remain visible alongside normal pytest output'
+    )
+    assert summary.exists() is reports, 'Only observed known calls enter the Actions summary'
+    if reports:
+        assert 'Simulation, expires 2099-12-01' in summary.read_text(), (
+            'The summary identifies the owner and expiry of the observed failure'
+        )
+
+
+@pytest.mark.parametrize('expiry', ['2026-12-05', '2026-12-06'])
+def test_expired_entries_refuse_before_test_selection(tmp_path, expiry):
+    registry = tmp_path / 'known-reds.toml'
+    registry.write_text(entry('tests/test_control.py::test_calls[old]', expiry))
+    with pytest.raises(ValueError, match='future UTC date'):
+        read(registry, today=date(2026, 12, 6))
+
+
+def test_entries_without_platforms_refuse_before_test_selection(tmp_path):
+    registry = tmp_path / 'known-reds.toml'
+    text = entry('tests/test_control.py::test_calls[old]')
+    registry.write_text(text.replace('platforms=["Linux"]\n', ''))
+    with pytest.raises(ValueError, match='needs nodeid, owner, reason, expires and platforms'):
+        read(registry, today=date(2026, 12, 6))
+
+
+@pytest.mark.parametrize(
+    ('event', 'base', 'ref', 'inputs', 'expected'),
+    [
+        ('push', '', 'refs/heads/dev', {}, True),
+        ('push', '', 'refs/heads/main', {}, False),
+        ('pull_request', 'dev', None, {}, True),
+        ('pull_request', 'main', None, {}, False),
+        ('workflow_dispatch', '', 'refs/heads/dev', {'inputs.scheduled': True}, True),
+        ('workflow_dispatch', '', 'refs/heads/dev', {}, True),
+        ('workflow_dispatch', '', 'refs/heads/dev', {'inputs.release': True}, False),
+    ],
+)
+def test_strict_release_and_main_do_not_load_the_registry(event, base, ref, inputs, expected):
+    workflow = load_workflow(ROOT / '.github/workflows/ci.yml')
+    route = ci_route(workflow['jobs'], event, base, ref=ref, bindings=inputs)
+    plugin = expression_value(workflow['env']['PYTEST_PLUGINS'], event, **route)
+    assert plugin == ('tools.ci.known_reds' if expected else ''), (
+        'Only eligible development routes can change a known-red pytest exit'
+    )
+
+
+@pytest.mark.parametrize(
+    ('base', 'head', 'fork', 'qualified'),
+    [
+        ('main', 'dev', False, True),
+        ('main', 'topic', False, False),
+        ('dev', 'topic', False, False),
+        ('main', 'dev', True, False),
+    ],
+)
+def test_installers_only_qualify_the_trusted_release_pull_request(base, head, fork, qualified):
+    workflow = load_workflow(ROOT / '.github/workflows/installers.yml')
+    assert workflow.get('on', workflow.get(True))['pull_request'] == {
+        'branches': ['main'],
+        'types': ['ready_for_review'],
+    }, 'Installer pull requests target the protected release branch'
+    reached = expression_value(
+        workflow['jobs']['pin']['if'],
+        'pull_request',
+        base_ref=base,
+        head_ref=head,
+        fork=fork,
+        bindings={'inputs.verify_published_preview': ''},
+    )
+    assert reached is qualified, 'Only a trusted dev-to-main pull request can qualify installers'
+
+
+def test_fast_gate_requires_a_real_selected_result(tmp_path):
+    workflow = load_workflow(ROOT / '.github/workflows/ci.yml')
+    gate = workflow['jobs']['fast-gate']
+    assert set(gate['needs']) == {'changes', 'lint', 'build-linux', 'test-linux', 'crysta'}, (
+        'The fast gate observes the Linux build and every selected test cohort'
+    )
+    step = next(
+        step
+        for step in gate['steps']
+        if step['name'] == 'The Linux build and selected tests passed'
+    )
+    for core, cli, crysta in (
+        (False, False, False),
+        (True, False, False),
+        (False, True, False),
+        (False, False, True),
+    ):
+        expected = 'success' if core or cli else 'skipped'
+        expected_crysta = 'success' if crysta else 'skipped'
+        for tests, engine in (
+            (expected, expected_crysta),
+            ('failure', expected_crysta),
+            (expected, 'failure'),
+            ('skipped' if expected == 'success' else 'success', expected_crysta),
+        ):
+            states = {
+                'lint': 'success',
+                'build-linux': 'success',
+                'test-linux': tests,
+                'crysta': engine,
+            }
+            bindings = {
+                f'needs.changes.outputs.fast_{name}': str(selected).lower()
+                for name, selected in {'core': core, 'cli': cli, 'crysta': crysta}.items()
+            }
+            env = {
+                key: expression_value(value, 'push', states=states, bindings=bindings)
+                for key, value in step['env'].items()
+            }
+            result = subprocess.run(
+                [environment_bash(), '-eu', '-c', step['run']],
+                cwd=tmp_path,
+                env={**os.environ, **env},
+                capture_output=True,
+                check=False,
+                timeout=5,
+            )
+            assert (result.returncode == 0) is (tests == expected and engine == expected_crysta), (
+                'The actual fast verdict accepts precisely the due test and Crysta results'
+            )

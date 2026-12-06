@@ -1,6 +1,5 @@
 edi fit: project starting, 2509 pts fitted / 3060 loaded, 2 free
    iter   time (s)   Rwp (%)  reduced χ²   change
-                        7.88        40.51
-      1      0.067      3.06         6.11   84.9% ↓
-      2      0.078      3.06         6.11
-  done · converged · 2 iters · reduced χ² 6.11 · Rwp 3.06 % · 0.08 s
+                        3.50         8.01
+      1      0.053      3.08         6.20   22.6% ↓
+  done · converged · 1 iters · reduced χ² 6.20 · Rwp 3.08 % · 0.06 s

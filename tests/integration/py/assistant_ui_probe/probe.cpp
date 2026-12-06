@@ -683,6 +683,8 @@ int main(int argc,char** argv) {
     user_dirs.close();
 #endif
     FixtureApplication app(argc,argv);
+    if (codex_mode)
+        std::fprintf(stderr, "MainActor Qt platform: %s\n", qPrintable(QGuiApplication::platformName()));
     std::unique_ptr<PassiveDispatchTrace> dispatch_trace;
     const auto dispatch_trace_path = qEnvironmentVariable("EDI_TEST_UI_DISPATCH_TRACE");
     if (!dispatch_trace_path.isEmpty()) {
@@ -694,6 +696,18 @@ int main(int argc,char** argv) {
     const auto test_application_name=qEnvironmentVariable("EDI_TEST_ASSISTANT_APPLICATION_NAME");
     if(!test_application_name.isEmpty() && qEnvironmentVariable("EDI_TEST_ASSISTANT_RESTORE_SETTINGS").isEmpty())return 78;
     QGuiApplication::setApplicationName(test_application_name.isEmpty()?"assistant-"+QUuid::createUuid().toString(QUuid::WithoutBraces):test_application_name);
+    const auto isolated_home = qEnvironmentVariable("EDI_TEST_ASSISTANT_ISOLATED_HOME");
+    if (!isolated_home.isEmpty()) {
+        const auto root = QFileInfo(isolated_home).canonicalFilePath();
+        const auto data = edi_app::app_local_data_location();
+        const auto relative = QDir(root).relativeFilePath(data);
+        if (root.isEmpty() || QFileInfo(QDir::homePath()).canonicalFilePath() != root ||
+            relative == "." || relative == ".." || relative.startsWith("../") ||
+            QDir::isAbsolutePath(relative)) {
+            qCritical().noquote() << "Assistant fixture Qt data" << data << "is outside isolated home" << root;
+            return 91;
+        }
+    }
     edi_app::use_design_font();
     edi_app::use_fresh_settings();
     const auto fixture_provider = qEnvironmentVariable("EDI_TEST_REPLAY_PROVIDER");
@@ -742,7 +756,7 @@ int main(int argc,char** argv) {
         QFile original(history_restore_source);
         if(!QFileInfo(history_restore_source).isAbsolute() || !original.open(QIODevice::ReadOnly))return 87;
         const auto bytes=original.readAll();original.close();
-        const auto destination=QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)+"/assistant/history.json";
+        const auto destination=edi_app::app_local_data_location()+"/assistant/history.json";
         if(!QDir().mkpath(QFileInfo(destination).absolutePath()) || QFileInfo::exists(destination))return 86;
         QFile copy(destination);if(!copy.open(QIODevice::WriteOnly)||copy.write(bytes)!=bytes.size())return 85;copy.close();
         QFile verify(destination);if(!verify.open(QIODevice::ReadOnly)||verify.readAll()!=bytes)return 84;
@@ -757,7 +771,7 @@ int main(int argc,char** argv) {
         const auto document=QJsonDocument::fromJson(manifest_bytes,&parse_error);
         if(parse_error.error!=QJsonParseError::NoError || !document.isObject() || !document.object()["files"].isArray())return 75;
         const auto capture_root=QFileInfo(cache_manifest_source).canonicalPath()+"/cache-files/";
-        const auto app_root=QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
+        const auto app_root=edi_app::app_local_data_location();
         Array copied;QSet<QString> seen;
         for(const auto& row:document.object()["files"].toArray()) {
             if(!row.isObject())return 74;const auto entry=row.toObject();
@@ -781,7 +795,7 @@ int main(int argc,char** argv) {
     const auto initial_read_relative=qEnvironmentVariable("EDI_TEST_ASSISTANT_INITIAL_CACHE_READ");
     if(!initial_read_relative.isEmpty()) {
         if(!codex_mode || cache_manifest_source.isEmpty() || qEnvironmentVariable("EDI_TEST_CODEX_PEER_INPUT").isEmpty())return 67;
-        const auto app_root=QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
+        const auto app_root=edi_app::app_local_data_location();
         const auto target=QDir::cleanPath(app_root+"/"+initial_read_relative);
         const auto control=qEnvironmentVariable("EDI_TEST_HISTORY_CONTROL"),release=qEnvironmentVariable("EDI_TEST_HISTORY_RELEASE");
         const auto fixture_root=QFileInfo(qEnvironmentVariable("EDI_TEST_CODEX_PEER_INPUT")).dir().absolutePath();
@@ -1918,7 +1932,7 @@ int main(int argc,char** argv) {
                             reopen_fault["changed"]=!token.isEmpty() && vm->addSkillSource(token,QUrl::fromLocalFile(location));
                         } else {
                             QDir root(location);
-                            const auto local=QDir(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation));
+                            const auto local=QDir(edi_app::app_local_data_location());
                             if(!root.canonicalPath().startsWith(local.canonicalPath()+'/'))return;
                             QStringList workspaces;
                             for(const auto& child:root.entryList(QDir::Dirs|QDir::NoDotAndDotDot))
@@ -2324,7 +2338,7 @@ int main(int argc,char** argv) {
             }
             else if(op=="archive_probe_open") {
                 const auto key=input["key"].toString(),relative=input["relative"].toString();
-                const auto root=QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
+                const auto root=edi_app::app_local_data_location();
                 const auto path=QDir::cleanPath(root+"/"+relative);
                 if(key.isEmpty() || public_archives.count(key) || relative.isEmpty() || QDir::isAbsolutePath(relative)
                     || !(relative=="assistant/history.json" || relative.startsWith("assistant/history/"))
@@ -2943,7 +2957,7 @@ int main(int argc,char** argv) {
             if (dispatch_trace && !dispatch_trace->healthy()) throw std::runtime_error("passive dispatch trace is incomplete");
             auto output=fixture.snapshot();output["reply"]=result;
             output["ui"]=(op=="messages_probe" || op=="message_input") ? Object{{"alive",bool(observed)&&bool(window)},{"state",observed?observed->assistant()->state():QString()},{"connected",observed&&observed->assistant()->connected()},{"can_cancel",observed&&observed->assistant()->canCancel()}} : ui_snapshot();
-            output["test_storage"]=storage.path();output["history_restore"]=history_restore_info;output["settings_restore"]=settings_restore_info;output["cache_restore"]=cache_restore_info;output["initial_cache_read_binding"]=initial_cache_read_binding;output["test_settings"]=Object{{"path",edi_app::settings_file_path()},{"native_store_path",edi_app::settings_store_path()},{"default_qsettings_path",QSettings().fileName()},{"application_name",QGuiApplication::applicationName()},{"organization_name",QGuiApplication::organizationName()},{"application_name_override",test_application_name},{"app_local_data",QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)}};
+            output["test_storage"]=storage.path();output["history_restore"]=history_restore_info;output["settings_restore"]=settings_restore_info;output["cache_restore"]=cache_restore_info;output["initial_cache_read_binding"]=initial_cache_read_binding;output["test_settings"]=Object{{"path",edi_app::settings_file_path()},{"native_store_path",edi_app::settings_store_path()},{"default_qsettings_path",QSettings().fileName()},{"application_name",QGuiApplication::applicationName()},{"organization_name",QGuiApplication::organizationName()},{"application_name_override",test_application_name},{"app_local_data",edi_app::app_local_data_location()}};
             output["state"]=observed ? Object{{"last_error",observed->assistant()->lastError()}} : QJsonValue();
             output["image_requests"]=urls.image_requests;output["activated_urls"]=urls.activated;
             output["image_url"]=QString("http://127.0.0.1:%1/untrusted.png").arg(urls.images.serverPort());

@@ -6,6 +6,7 @@ import json
 import os
 import tempfile
 from pathlib import Path
+from subprocess import CompletedProcess
 from unittest.mock import patch
 
 import pytest
@@ -166,6 +167,18 @@ def test_replay_requires_its_exact_distinct_dev_producer(
     ), 'A replay must consume its declared dev push attempt without falling back'
 
 
+@pytest.mark.parametrize('title', ['Tests scheduled dev', 'Tests full dev', 'Tests release'])
+def test_replay_can_use_the_full_dev_dispatch(monkeypatch, title):
+    producer = run(20, run_attempt=1, head_branch='dev', event='workflow_dispatch')
+    producer['display_title'] = title
+    candidates = {1: [app_job(20, 1, 'Linux')]}
+    assert find_app(monkeypatch, 'Linux', producer, candidates, requested=(20, 1)) == (
+        '20',
+        '1',
+        'edi-app-test-Linux-1',
+    )
+
+
 @pytest.mark.parametrize(
     'changes',
     [
@@ -192,6 +205,19 @@ def test_api_failure_is_not_absence():
         pytest.raises(RuntimeError),
     ):
         finder.find('enhantica/edi', 'a' * 40, 'linux-64')
+
+
+def test_app_job_keeps_its_utf8_name_with_a_windows_code_page():
+    job = app_job(20, 1, 'Windows', steps=[])
+    raw = json.dumps([{'jobs': [job]}], ensure_ascii=False).encode('utf-8')
+
+    def run_gh(args, *, check, capture_output, text=False, encoding=None):
+        assert check and capture_output
+        output = raw.decode(encoding or 'cp1252') if text or encoding else raw
+        return CompletedProcess(args, 0, stdout=output)
+
+    with patch.object(finder.subprocess, 'run', side_effect=run_gh):
+        assert finder.approved_app_job('enhantica/edi', 'a' * 40, 'Windows', 20, 1)
 
 
 def test_restore_rejects_wrong_producer_or_source():
