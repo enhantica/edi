@@ -238,6 +238,172 @@
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
+        },
+        {
+          "title": "Open the Experiment page",
+          "text": "Open the **Experiment** page.",
+          "page": "analysis",
+          "target": "appBar.tab.experiment",
+          "check": "page:experiment"
+        },
+        {
+          "title": "Select the standard",
+          "text": "Select the **standard** row in **Experiments**. Its instrument is the one the calibration fit left.",
+          "page": "experiment",
+          "target": "experiments.list",
+          "check": "current:experiments.list=0",
+          "tab": "basic"
+        },
+        {
+          "title": "Duplicate the standard",
+          "text": "Click **Duplicate**. The new row, **standard_copy**, is the standard's experiment with its fitted instrument and its pattern.",
+          "page": "experiment",
+          "target": "experiments.duplicate",
+          "check": "experiment:standard_copy",
+          "tab": "basic"
+        },
+        {
+          "title": "Open the copy's Data file menu",
+          "text": "Click the **Data file** cell of **standard_copy**. The button opens a menu.",
+          "page": "experiment",
+          "target": "experiments.loadData.2",
+          "check": "menu:experiments.load.dataWeb",
+          "tab": "basic"
+        },
+        {
+          "title": "Choose From the web",
+          "text": "Choose **From the web…**.",
+          "page": "experiment",
+          "target": "experiments.load.dataWeb",
+          "check": "web-dialog:data"
+        },
+        {
+          "title": "Enter the data ID",
+          "text": "Enter `pd-xray-cwl_ceo2-round-robin-sample-data` in the **ID** field, the sample's measured pattern. The **Source** is already **EasyDiffraction Database**.",
+          "page": "experiment",
+          "target": "onlineLoad.field.id",
+          "check": "field:onlineLoad.field.id=pd-xray-cwl_ceo2-round-robin-sample-data"
+        },
+        {
+          "title": "Search the collection",
+          "text": "Press **Search**.",
+          "page": "experiment",
+          "target": "onlineLoad.search",
+          "check": "web-search:data:pd-xray-cwl_ceo2-round-robin-sample-data"
+        },
+        {
+          "title": "Load the result row",
+          "text": "Click the row named **CeO₂ [Fm-3m]** to load the sample's pattern into **standard_copy**, in place of the standard's.",
+          "page": "experiment",
+          "target": "onlineLoad.row.0",
+          "check": "load-options:data:pd-xray-cwl_ceo2-round-robin-sample-data"
+        },
+        {
+          "title": "Load with the proposed options",
+          "text": "When **Load measured data** opens, keep the values it shows, the copy's own, and click **OK**.",
+          "page": "experiment",
+          "target": "dataLoad.options.ok",
+          "check": "web-row:data:pd-xray-cwl_ceo2-round-robin-sample-data=standard_copy"
+        },
+        {
+          "title": "Lock the copy's instrument",
+          "text": "In **Peak profile · Instrument**, set **Lock** to **Locked**. U, V, W, X and Y keep the standard's fitted values and become read only; the 2θ offset stays free to fit.",
+          "page": "experiment",
+          "target": "peak.instrumentLock",
+          "check": "token:peak.instrumentLock=locked",
+          "tab": "basic"
+        },
+        {
+          "title": "Open the Analysis page",
+          "text": "Open the **Analysis** page.",
+          "page": "experiment",
+          "target": "appBar.tab.analysis",
+          "check": "page:analysis"
+        },
+        {
+          "title": "Open the Free column menu",
+          "text": "Click the **Free** column header of the **Parameters** table.",
+          "page": "analysis",
+          "target": "parameters.freeHeader",
+          "check": "free-menu",
+          "tab": "basic"
+        },
+        {
+          "title": "Fix every parameter",
+          "text": "Choose **Fixed · all**, so the fit refines only what the next steps free.",
+          "page": "analysis",
+          "target": "parameters.freeHeader.fixed",
+          "check": "free-choice:fixed:All categories",
+          "tab": "basic"
+        },
+        {
+          "title": "Show the copy's parameters",
+          "text": "Choose **standard_copy** as the datablock filter above **Parameters**.",
+          "page": "analysis",
+          "target": "parameters.datablock",
+          "check": "pick:parameters.datablock=standard_copy",
+          "tab": "basic"
+        },
+        {
+          "title": "Start Size L",
+          "text": "Enter **0.1** as the value of **Size L**.",
+          "page": "analysis",
+          "target": "parameters.value@experiments.standard_copy.peak.broad_lorentz_size",
+          "check": "param:peak.broad_lorentz_size=0.1",
+          "tab": "basic"
+        },
+        {
+          "title": "Start Size G",
+          "text": "Enter **0.03** as the value of **Size G**.",
+          "page": "analysis",
+          "target": "parameters.value@experiments.standard_copy.peak.broad_gauss_size",
+          "check": "param:peak.broad_gauss_size=0.03",
+          "tab": "basic"
+        },
+        {
+          "title": "Free Size L",
+          "text": "Tick **Free** for **Size L**.",
+          "page": "analysis",
+          "target": "parameters.free@experiments.standard_copy.peak.broad_lorentz_size",
+          "check": "tick:experiments.standard_copy.peak.broad_lorentz_size",
+          "tab": "basic"
+        },
+        {
+          "title": "Free Size G",
+          "text": "Tick **Free** for **Size G**.",
+          "page": "analysis",
+          "target": "parameters.free@experiments.standard_copy.peak.broad_gauss_size",
+          "check": "tick:experiments.standard_copy.peak.broad_gauss_size",
+          "tab": "basic"
+        },
+        {
+          "title": "Run the fit",
+          "text": "Press **Fit** in the status bar.",
+          "page": "analysis",
+          "target": "statusBar.fit.button",
+          "check": "fit-done"
+        },
+        {
+          "title": "Close the fit results",
+          "text": "Close the results with **OK** in the dialog. U, V, W, X and Y of **standard_copy** are still the standard's.",
+          "page": "analysis",
+          "target": "fit.results.ok",
+          "check": "results-closed"
+        },
+        {
+          "title": "Open the Experiment page",
+          "text": "Open the **Experiment** page.",
+          "page": "analysis",
+          "target": "appBar.tab.experiment",
+          "check": "page:experiment"
+        },
+        {
+          "title": "Unlock the instrument",
+          "text": "Set **Lock** back to **Unlocked**. A calibration fit can then vary the instrument again.",
+          "page": "experiment",
+          "target": "peak.instrumentLock",
+          "check": "token:peak.instrumentLock=unlocked",
+          "tab": "basic"
         }
       ]
     }
