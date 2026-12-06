@@ -3910,8 +3910,32 @@ NB_MODULE(_edi, m) {
     def_view_parameter_field(tof_ikeda_carpenter, "rise_alpha_0", &edi::PeakBase::rise_alpha_0);
     def_view_parameter_field(tof_ikeda_carpenter, "rise_alpha_1", &edi::PeakBase::rise_alpha_1);
     def_view_parameter_field(tof_ikeda_carpenter, "decay_beta_0", &edi::PeakBase::decay_beta_0);
-    def_view_optional_parameter_field(tof_ikeda_carpenter, "storage_kappa",
-                                      &edi::PeakBase::storage_kappa, edi::spec::peak_storage_kappa);
+    // kappa is the fourth slot while the profile is Ikeda-Carpenter and absent otherwise, so it can be neither
+    // cleared on that profile nor set through a view kept from before a switch away.
+    tof_ikeda_carpenter.def_prop_rw(
+        "storage_kappa",
+        [](edi::views::TofIkedaCarpenter& self) -> edi::Parameter* {
+            edi::OptionalParameter& field = self.storage().storage_kappa;
+            if (!field) {
+                return nullptr;
+            }
+            field->category.point_at(self.storage().row);
+            held_by_experiment(self, *field);
+            return &*field;
+        },
+        [](edi::views::TofIkedaCarpenter& self, std::optional<ParameterOrNumber> incoming) {
+            refuse_detached(self.storage().row.detached(), "storage_kappa");
+            if (edi::effective_peak_type_view(*self.experiment) != "tof-ikeda-carpenter") {
+                throw nb::attribute_error(
+                    "storage_kappa: the peak type is no longer tof-ikeda-carpenter; read experiment.peak again");
+            }
+            if (!incoming) {
+                throw nb::value_error("storage_kappa: an Ikeda-Carpenter profile always has kappa; set a value");
+            }
+            assign_optional_parameter_slot(self.storage().storage_kappa, std::move(incoming),
+                                           edi::spec::peak_storage_kappa, "storage_kappa");
+        },
+        nb::rv_policy::reference_internal);
     for (const auto& [name, member] :
          {std::pair{"broad_gauss_sigma_0", &edi::PeakBase::broad_gauss_sigma_0},
           std::pair{"broad_gauss_sigma_1", &edi::PeakBase::broad_gauss_sigma_1},

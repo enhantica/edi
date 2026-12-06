@@ -140,12 +140,18 @@ inline Category peak_category(ExperimentBase& experiment, bool every_carried = f
             detail::add_if_shown(category.fields, name, peak.*member, false);
         }
     } else {
+        // The fourth slot is kappa on Ikeda-Carpenter and beta_1 on every other profile, never both, so every list
+        // of the experiment's values names the one its file, fit and Python view carry.
+        const bool kappa = profile == "tof-ikeda-carpenter";
         for (const auto& [name, member] : detail::tof_peak_fields()) {
+            if (std::string_view(name) == "decay_beta_1") {
+                if (kappa) {
+                    detail::add_optional(category.fields, "storage_kappa", peak.storage_kappa);
+                    continue;
+                }
+            }
             detail::add_if_shown(category.fields, name, peak.*member,
                                  detail::tof_profile_declares(profile, name), every_carried);
-            if (std::string_view(name) == "decay_beta_1") {
-                detail::add_optional(category.fields, "storage_kappa", peak.storage_kappa);
-            }
         }
     }
     return category;

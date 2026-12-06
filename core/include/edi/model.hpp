@@ -6828,6 +6828,20 @@ inline std::string effective_peak_type(const ExperimentBase& experiment) {
     return std::string(effective_peak_type_view(experiment));
 }
 
+// Whether a time-of-flight experiment's fourth peak slot is Ikeda-Carpenter's storage constant kappa rather than
+// beta_1. The declared profile decides; a kappa missing on Ikeda-Carpenter, or engaged on another profile, refuses,
+// since the slot would otherwise be read, fitted or saved as the other quantity.
+inline bool ikeda_carpenter_slot(const ExperimentBase& experiment) {
+    const bool declared = effective_peak_type_view(experiment) == "tof-ikeda-carpenter";
+    if (declared != experiment.peak.storage_kappa.has_value()) {
+        throw std::invalid_argument("experiment '" + experiment.name + "': " +
+                                    (declared ? "peak type tof-ikeda-carpenter has no storage_kappa"
+                                              : "storage_kappa is set but the peak type is " +
+                                                    effective_peak_type(experiment)));
+    }
+    return declared;
+}
+
 namespace detail {
 // The constant-wavelength peak slots: each field, the metadata its parameter carries, and its tag.
 struct CwlPeakSlot {

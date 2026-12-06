@@ -3330,7 +3330,7 @@ auto parameter_slots(ProjectT& project, const KeyRename* rename = nullptr, const
             peak("rise_alpha_0", &experiment.peak.rise_alpha_0);
             peak("rise_alpha_1", &experiment.peak.rise_alpha_1);
             peak("decay_beta_0", &experiment.peak.decay_beta_0);
-            if (experiment.peak.storage_kappa) {
+            if (ikeda_carpenter_slot(experiment)) {
                 peak("storage_kappa", &*experiment.peak.storage_kappa);
             } else {
                 peak("decay_beta_1", &experiment.peak.decay_beta_1);
