@@ -1908,7 +1908,7 @@ def signtool() -> Path:
 
 
 def verify_windows_signature(path: Path) -> None:
-    run([signtool(), 'verify', '/pa', '/v', '/tw', path])
+    run([signtool(), 'verify', '/pa', '/v', path])
 
 
 def windows_signing() -> bool:

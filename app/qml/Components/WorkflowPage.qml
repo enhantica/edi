@@ -41,7 +41,7 @@ EaComponents.ContentPage {
         active: page.pageView !== null
         sourceComponent: page.pageView
     }
-    property alias mainTabs: mainContent.tabs
+    property list<QtObject> mainTabs: pageViewItem === null ? [] : pageViewItem.tabs
     property alias mainItems: mainContent.items
     property alias basicItem: basicLoader.sourceComponent
     // The page and its Main sidebar tab are both current: what that tab's groups show is on screen.
@@ -88,16 +88,18 @@ EaComponents.ContentPage {
         ApplicationInfo.showWorkflowSidebarTab(extra);
     }
 
-    // Shows one of the main area's tabs (the base's tab bar is the main content's first child).
-    // The main area's shown tab.
-    readonly property int mainTabIndex: mainContent.children.length > 0 ? mainContent.children[0].currentIndex : 0
+    // The default view's tab bar is the main content's first child.
+    readonly property int mainTabIndex: pageViewItem ? pageViewItem.tabIndex : (mainContent.children.length > 0 ? mainContent.children[0].currentIndex : 0)
 
     function showMainTab(index) {
-        ApplicationInfo.showWorkflowMainTab(index);
+        if (pageViewItem)
+            pageViewItem.showMainTab(index);
+        else
+            ApplicationInfo.showWorkflowMainTab(index);
     }
     // The run log's line for a main-view tab chosen on the shown page (edi ADR-0062).
     onMainTabIndexChanged: {
-        if (page.current)
+        if (page.current && page.mainTabIndex >= 0)
             RunLog.note(`${page.pageName} main tab: ${page.mainTabs[page.mainTabIndex]?.objectName ?? page.mainTabIndex}`);
     }
 
@@ -284,6 +286,12 @@ EaComponents.ContentPage {
 
     mainView: EaComponents.MainContent {
         id: mainContent
+
+        // Pages without a MainView supply their own main-area tabs, separate from the shared sidebar tabs below.
+        Binding on tabs {
+            when: page.pageView === null
+            value: page.mainTabs
+        }
 
         MainAreaBlockSelector {
             id: blockSelector

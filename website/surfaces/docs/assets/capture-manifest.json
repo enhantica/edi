@@ -59,11 +59,27 @@
   },
   {
    "theme": "light",
+   "path": "assets/gui/y2o3/05-project-info.webp"
+  },
+  {
+   "theme": "dark",
+   "path": "assets/gui/y2o3/dark/05-project-info.webp"
+  },
+  {
+   "theme": "light",
    "path": "assets/gui/y2o3/05-project-text.webp"
   },
   {
    "theme": "dark",
    "path": "assets/gui/y2o3/dark/05-project-text.webp"
+  },
+  {
+   "theme": "light",
+   "path": "assets/gui/y2o3/05-project-tools.webp"
+  },
+  {
+   "theme": "dark",
+   "path": "assets/gui/y2o3/dark/05-project-tools.webp"
   },
   {
    "theme": "light",
@@ -107,11 +123,27 @@
   },
   {
    "theme": "light",
+   "path": "assets/gui/y2o3/08-structure-info.webp"
+  },
+  {
+   "theme": "dark",
+   "path": "assets/gui/y2o3/dark/08-structure-info.webp"
+  },
+  {
+   "theme": "light",
    "path": "assets/gui/y2o3/08-structure-text.webp"
   },
   {
    "theme": "dark",
    "path": "assets/gui/y2o3/dark/08-structure-text.webp"
+  },
+  {
+   "theme": "light",
+   "path": "assets/gui/y2o3/08-structure-tools.webp"
+  },
+  {
+   "theme": "dark",
+   "path": "assets/gui/y2o3/dark/08-structure-tools.webp"
   },
   {
    "theme": "light",
@@ -152,6 +184,14 @@
   {
    "theme": "dark",
    "path": "assets/gui/y2o3/dark/09-experiment-data.webp"
+  },
+  {
+   "theme": "light",
+   "path": "assets/gui/y2o3/09-experiment-data-loaded.webp"
+  },
+  {
+   "theme": "dark",
+   "path": "assets/gui/y2o3/dark/09-experiment-data-loaded.webp"
   },
   {
    "theme": "light",
@@ -251,11 +291,27 @@
   },
   {
    "theme": "light",
+   "path": "assets/gui/y2o3/11-experiment-info.webp"
+  },
+  {
+   "theme": "dark",
+   "path": "assets/gui/y2o3/dark/11-experiment-info.webp"
+  },
+  {
+   "theme": "light",
    "path": "assets/gui/y2o3/11-experiment-text.webp"
   },
   {
    "theme": "dark",
    "path": "assets/gui/y2o3/dark/11-experiment-text.webp"
+  },
+  {
+   "theme": "light",
+   "path": "assets/gui/y2o3/11-experiment-tools.webp"
+  },
+  {
+   "theme": "dark",
+   "path": "assets/gui/y2o3/dark/11-experiment-tools.webp"
   },
   {
    "theme": "light",
@@ -315,11 +371,27 @@
   },
   {
    "theme": "light",
+   "path": "assets/gui/y2o3/13-analysis-info.webp"
+  },
+  {
+   "theme": "dark",
+   "path": "assets/gui/y2o3/dark/13-analysis-info.webp"
+  },
+  {
+   "theme": "light",
    "path": "assets/gui/y2o3/13-analysis-text.webp"
   },
   {
    "theme": "dark",
    "path": "assets/gui/y2o3/dark/13-analysis-text.webp"
+  },
+  {
+   "theme": "light",
+   "path": "assets/gui/y2o3/13-analysis-tools.webp"
+  },
+  {
+   "theme": "dark",
+   "path": "assets/gui/y2o3/dark/13-analysis-tools.webp"
   },
   {
    "theme": "light",
@@ -347,11 +419,27 @@
   },
   {
    "theme": "light",
+   "path": "assets/gui/y2o3/14-report-info.webp"
+  },
+  {
+   "theme": "dark",
+   "path": "assets/gui/y2o3/dark/14-report-info.webp"
+  },
+  {
+   "theme": "light",
    "path": "assets/gui/y2o3/14-report-text.webp"
   },
   {
    "theme": "dark",
    "path": "assets/gui/y2o3/dark/14-report-text.webp"
+  },
+  {
+   "theme": "light",
+   "path": "assets/gui/y2o3/14-report-tools.webp"
+  },
+  {
+   "theme": "dark",
+   "path": "assets/gui/y2o3/dark/14-report-tools.webp"
   },
   {
    "theme": "light",

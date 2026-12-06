@@ -154,6 +154,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     const QString experiment = QStringLiteral("appBar.tab.experiment");
     const QString basic = QStringLiteral("sideBar.tab.basic");
     const QString extras = QStringLiteral("sideBar.tab.extras");
+    const QString settings = QStringLiteral("sideBar.tab.settings");
     // The read-only output groups (edi ADR-0118): measured data, a powder's reflections, the symmetry operators, the
     // atoms in the cell, the fit's start values and results.
     const QString info = QStringLiteral("sideBar.tab.info");
@@ -267,7 +268,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                                                         + QStringList{"appBar.tab.structure", basic,
                                                                       "group.atom_site_aniso"}});
     steps_.push_back({"c13-02-adp-uani", {"atomSiteAdp.type.1", "choose:Uani"}});
-    steps_.push_back({"c13-03-adp-view", {extras, "group.appearance", "structure.appearance.atomView", "choose:adp"}});
+    steps_.push_back({"c13-03-adp-view", {settings, "expand:group.appearance", "structure.appearance.atomView", "choose:adp"}});
     steps_.push_back({"c13-04-space-group-name", {basic, "group.space_group", "spaceGroup.nameHM"}});
     // A name typed into the search field: red while it matches nothing, then a whole space group, whose
     // structure the view redraws.
@@ -857,7 +858,6 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     // The sidebar's pins, empty tabs and Performance row, the structure view's atom view names, in both themes (the
     // owner, 2026-11-10). Run only when asked (`--demo-only sidebar-`).
     if (only.startsWith(QLatin1String("sidebar-"))) {
-        const QString settings = QStringLiteral("sideBar.tab.settings");
         for (const QString& theme : {QStringLiteral("light"), QStringLiteral("dark")}) {
             const QString name = QStringLiteral("sidebar-") + theme + QStringLiteral("-");
             const QStringList open = theme == QLatin1String("light")
@@ -4740,8 +4740,9 @@ void DemoDriver::next_action() {
             run_step();
             return;
         }
-        // EDI_DEMO_NO_IMAGES: the checks alone, no frame saved (a long width series).
-        if (!steps_[current_].capture || qEnvironmentVariableIsSet("EDI_DEMO_NO_IMAGES")) {
+        // Result checks have no capture to save.
+        if (!steps_[current_].capture || qEnvironmentVariableIsSet("EDI_DEMO_NO_IMAGES") ||
+            qEnvironmentVariableIsSet("EDI_DEMO_CHECK_LESSON_RESULTS")) {
             ++current_;
             run_step();
             return;
@@ -4749,26 +4750,26 @@ void DemoDriver::next_action() {
         // Every documentation screenshot is WebP at quality 85 (owner record 2026-11-10); other captures stay PNG.
         const bool webp = documentation_;
         const QString path = output_dir_.filePath(steps_[current_].image + (webp ? QStringLiteral(".webp") : QStringLiteral(".png")));
-        // While traced, the image is written on a worker, so writing it is not the GUI thread's work.
-        bool saved = true;
-#if EDI_UI_INSTRUMENTATION
-        if (ui_trace_on() && !webp) {
-            // A copy of its own: the worker never shares image data with the GUI thread, which frees and replaces
-            // previous_frame_ while the image is written.
-            run_in_background([image = previous_frame_.copy(), path] { image.save(path); });
-        } else
-#endif
-        {
-            saved = webp ? previous_frame_.save(path, "WEBP", 85) : previous_frame_.save(path);
-        }
-        if (!saved) {
-            fail(QStringLiteral("cannot write %1").arg(path));
-            return;
-        }
         if (documentation_) {
             QString error;
             if (!saveDocumentationFrame(path, &error)) {
                 fail(error);
+                return;
+            }
+        } else {
+            // While traced, writing the image does not delay the GUI thread.
+            bool saved = true;
+#if EDI_UI_INSTRUMENTATION
+            if (ui_trace_on()) {
+                // The worker needs its own copy because the GUI thread replaces previous_frame_.
+                run_in_background([image = previous_frame_.copy(), path] { image.save(path); });
+            } else
+#endif
+            {
+                saved = previous_frame_.save(path);
+            }
+            if (!saved) {
+                fail(QStringLiteral("cannot write %1").arg(path));
                 return;
             }
         }
@@ -6894,7 +6895,7 @@ void DemoDriver::park_pointer() {
 }
 
 void DemoDriver::settle_then(const std::function<void()>& next) {
-    if (replay_) {
+    if (replay_ || qEnvironmentVariableIsSet("EDI_DEMO_CHECK_LESSON_RESULTS")) {
         replay_settle_then(next, 0, 0);
         return;
     }

@@ -523,7 +523,7 @@ def nonfork(condition):
     condition = re.sub(r'\bfalse\b', 'False', condition)
     condition = re.sub(r'\btrue\b', 'True', condition)
     try:
-        node = ast.parse(condition.strip(), mode='eval').body
+        node = ast.parse(f'({condition})', mode='eval').body
     except SyntaxError:
         return False
 
@@ -617,7 +617,7 @@ def public_token_findings(documents):
     publisher_environments = {
         ('pages.yml', 'publish-docs'): 'public-site',
         ('pages.yml', 'publish-wasm'): 'public-site',
-        ('installers.yml', 'publish-installers'): 'crysta-sdk',  # ADR-0071 testing publication
+        ('installers.yml', 'publish-installers'): 'testing-feed',
         ('release-publish.yml', 'publish-downloads'): 'public-site',
     }
     findings = []
@@ -1667,10 +1667,16 @@ def test_public_site_tokens_require_the_reviewed_environment(workflow, job, defe
     if defect == 'missing':
         target.pop('environment')
     else:
-        target['environment'] = 'public-site' if workflow == 'installers.yml' else 'crysta-sdk'
-        assert f'{workflow}:{job}:token outside reviewed environment' in public_token_findings(
-            damaged
-        ), 'An environment reviewed for a different publisher cannot supply these credentials'
+        alternatives = (
+            ('crysta-sdk', 'public-site')
+            if workflow == 'installers.yml'
+            else ('crysta-sdk', 'testing-feed')
+        )
+        for environment in alternatives:
+            target['environment'] = environment
+            assert f'{workflow}:{job}:token outside reviewed environment' in public_token_findings(
+                damaged
+            ), 'An environment reviewed for a different job cannot supply these credentials'
         target['environment'] = 'github-pages'
     assert f'{workflow}:{job}:token outside reviewed environment' in public_token_findings(
         damaged

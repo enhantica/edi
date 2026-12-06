@@ -17,7 +17,7 @@ shard and main's time.
 
 With --nightly the run is a scheduled one and the baseline is the newest earlier scheduled run of
 ci.yml on main that the comparison accepts: every declared shard once and a finished success, and
-the same shards as this run. The current record must be this scheduled ci.yml run on main at the
+the same shards as this run. The current record must be this scheduled Tests run at the
 given head. The search reads GitHub's whole listing first: every page, each run id once, exactly
 the total GitHub reports, that total unchanged between pages and under GitHub's listing cap. Every
 entry must be a complete record (id, head, branch, event, path, status, conclusion, attempt,
@@ -222,23 +222,30 @@ def require_identity(current: dict, run_id: str, head_sha: str) -> None:
 
 def compare(current: dict, main: dict, event: str = 'push') -> list[str]:
     """The shards over the limit, one line each."""
-    if main.get('head_branch') != 'main' or main.get('event') != event:
+    branch = 'main'
+    if event == 'schedule' and is_dev_schedule(current):
+        branch = 'dev'
+        require_scheduled(current, 'the current record')
+        if not is_dev_schedule(main):
+            raise RefusedError('the baseline must be a scheduled Tests dispatch on dev')
+        require_scheduled(main, 'the baseline dev run')
+    elif main.get('head_branch') != 'main' or main.get('event') != event:
         raise RefusedError(
             f'the baseline must be a {event} run on main, '
             f'not {main.get("event")} on {main.get("head_branch")}'
         )
-    if outcome(main, 'the baseline main run')[0] != 'completed':
-        raise RefusedError('the baseline main run has not finished')
+    if outcome(main, f'the baseline {branch} run')[0] != 'completed':
+        raise RefusedError(f'the baseline {branch} run has not finished')
     if current.get('expected_system_shards') != main.get('expected_system_shards'):
-        raise RefusedError('this run and main declare different system shards')
-    now, base = shards(current, 'current'), shards(main, 'main')
+        raise RefusedError(f'this run and {branch} declare different system shards')
+    now, base = shards(current, 'current'), shards(main, branch)
     if set(now) != set(base):
         raise RefusedError(
-            f'the shards differ from main: only here {sorted(set(now) - set(base))}, '
-            f'only on main {sorted(set(base) - set(now))}'
+            f'the shards differ from {branch}: only here {sorted(set(now) - set(base))}, '
+            f'only on {branch} {sorted(set(base) - set(now))}'
         )
     return [
-        f'{name} took {minutes(now[name])}, main took {minutes(base[name])}: '
+        f'{name} took {minutes(now[name])}, {branch} took {minutes(base[name])}: '
         f'{float(now[name] / base[name]):.2f}x, over the {float(LIMIT):.1f}x limit'
         for name in sorted(now)
         if now[name] > base[name] * LIMIT
@@ -294,11 +301,20 @@ def require_same(before: dict, after: dict, fields: tuple[str, ...], what: str) 
         raise RefusedError(f'{what}: {moved}')
 
 
+def is_dev_schedule(run: dict) -> bool:
+    return (run.get('head_branch'), run.get('event'), run.get('display_title')) == (
+        'dev',
+        'workflow_dispatch',
+        'Tests scheduled dev',
+    )
+
+
 def require_scheduled(run: dict, what: str) -> None:
-    if run['event'] != 'schedule' or run['head_branch'] != 'main' or workflow(run) != WORKFLOW:
+    legacy = (run['head_branch'], run['event']) == ('main', 'schedule')
+    if workflow(run) != WORKFLOW or not (legacy or is_dev_schedule(run)):
         raise RefusedError(
             f'{what} is a {run["event"]} run of {run["path"]} on {run["head_branch"]}, '
-            'not a scheduled ci.yml run on main'
+            'not a scheduled Tests run'
         )
 
 
@@ -383,6 +399,8 @@ class History:
         """
         run = self.detail(run_id)
         fields = IDENTITY if listed is None else BOUND
+        if is_dev_schedule(run) or (listed and is_dev_schedule(listed)):
+            fields += ('display_title',)
         if listed is not None:
             require_same(listed, run, fields, f'run {run_id} reads differently from its listing')
         jobs = self.listing(f'runs/{run_id}/attempts/{run["run_attempt"]}/jobs?', 'jobs')
@@ -392,15 +410,16 @@ class History:
         declared = declared_shards(self.declare(run['head_sha']), f'run {run_id}')
         return run | {'jobs': jobs, 'expected_system_shards': declared}
 
-    def candidates(self) -> list[dict]:
-        """Every scheduled ci.yml run on main GitHub lists, newest first by its created_at.
+    def candidates(self, *, dev: bool = False) -> list[dict]:
+        """Every matching scheduled Tests run GitHub lists, newest first by its created_at.
 
         Each entry is a complete record that agrees with the filter it was listed under. The order
         comes from the parsed timestamps, not from the listing's order.
         """
-        rows = self.listing(
-            'workflows/ci.yml/runs?branch=main&event=schedule&', 'workflow_runs', LISTING_CAP
-        )
+        query = 'branch=dev&event=workflow_dispatch' if dev else 'branch=main&event=schedule'
+        rows = self.listing(f'workflows/ci.yml/runs?{query}&', 'workflow_runs', LISTING_CAP)
+        if dev:
+            rows = [row for row in rows if is_dev_schedule(row)]
         for row in rows:
             what = f'the listing entry of run {row["id"]}'
             require_scheduled(require_run(row, what), what)
@@ -412,7 +431,7 @@ class History:
 
 
 def require_nightly(current: dict, run_id: str, head_sha: str) -> None:
-    """The current record is this scheduled ci.yml run on main, at this head."""
+    """The current record is this scheduled Tests run, at this head."""
     require_identity(current, run_id, head_sha)
     require_scheduled(current, 'the current record')
 
@@ -437,7 +456,7 @@ def baseline(current: dict, history: History) -> tuple[dict | None, list[dict]]:
     shards(current, 'current')
     created = moment(current, 'created_at', 'the current run')
     skipped = []
-    rows = history.candidates()
+    rows = history.candidates(dev=True) if is_dev_schedule(current) else history.candidates()
     mine = [row for row in rows if row['id'] == current['id']]
     if not mine:
         raise RefusedError(f'the listing does not have this run {current["id"]}')

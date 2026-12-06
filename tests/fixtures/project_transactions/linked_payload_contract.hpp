@@ -144,9 +144,11 @@ QJsonObject linkedPayload(const QString& source, const QStringList& spec) {
     auto* project = session.project();
     while (!project->project().experiments.empty()) project->removeExperiment(0);
     const bool sc = form.startsWith("single-crystal"), tof = form.endsWith("tof");
-    const bool created = project->loadDataIntoNewExperiment(
-        QUrl::fromLocalFile(a), sc ? "single crystal" : "powder",
-        tof ? "time-of-flight" : "constant wavelength", "neutron");
+    const bool created = edi_app::wait_for_load_answered(
+        *project, project->loadDataIntoNewExperiment(QUrl::fromLocalFile(a),
+                                                     sc ? "single crystal" : "powder",
+                                                     tof ? "time-of-flight" : "constant wavelength",
+                                                     "neutron"));
     if (!created) return {{"admitted", false}, {"error", project->lastError()}};
     linkedReady(session);
     if (auto* item =
@@ -156,8 +158,9 @@ QJsonObject linkedPayload(const QString& source, const QStringList& spec) {
             project->currentExperiment()->instrument()->parameterNamed("calib_d_to_tof_linear"))
         item->setValue(10000);
     linkedReady(session);
-    const bool linked = project->loadDatasets(project->currentExperiment(),
-                                              {QUrl::fromLocalFile(a)}, false, false);
+    const bool linked = edi_app::wait_for_load_answered(
+        *project, project->loadDatasets(project->currentExperiment(),
+                                        {QUrl::fromLocalFile(a)}, false, false));
     if (!linked) return {{"admitted", false}, {"error", project->lastError()}};
     linkedReady(session);
     project->removeExperiment(0);
@@ -172,7 +175,8 @@ QJsonObject linkedPayload(const QString& source, const QStringList& spec) {
     project = session.project();
     bool replaced = true;
     if (transition == "ordinary")
-        replaced = project->loadDataInto(project->currentExperiment(), QUrl::fromLocalFile(b));
+        replaced = edi_app::wait_for_load_answered(
+            *project, project->loadDataInto(project->currentExperiment(), QUrl::fromLocalFile(b)));
     else if (transition == "full-experiment") {
         const auto directory = temp.filePath("full-source");
         need(QDir().mkpath(directory),
@@ -214,16 +218,18 @@ QJsonObject linkedPayload(const QString& source, const QStringList& spec) {
                 "Dataset witness\n(3i4,2f12.4,i4)\n1.6 0 0\n2 1 3 9 .3 2\n1 2 3 -4 .7 7\n2 1 3 12 "
                 ".4 2\n3 1 2 5 .2 4\n0 0 0 0 0 7\n");
         out.close();
-        replaced = project->loadDatasets(project->currentExperiment(), {QUrl::fromLocalFile(file)},
-                                         false, true);
+        replaced = edi_app::wait_for_load_answered(
+            *project, project->loadDatasets(project->currentExperiment(),
+                                            {QUrl::fromLocalFile(file)}, false, true));
         if (replaced) {
             linkedReady(session);
             project->removeExperiment(0);
             project->setCurrentExperimentIndex(0);
         }
     } else if (transition == "batch-copy" || transition == "batch-link") {
-        replaced = project->loadDatasets(project->currentExperiment(), {QUrl::fromLocalFile(b)},
-                                         false, transition == "batch-copy");
+        replaced = edi_app::wait_for_load_answered(
+            *project, project->loadDatasets(project->currentExperiment(),
+                                            {QUrl::fromLocalFile(b)}, false, transition == "batch-copy"));
         if (replaced) {
             linkedReady(session);
             project->removeExperiment(0);
@@ -236,12 +242,14 @@ QJsonObject linkedPayload(const QString& source, const QStringList& spec) {
         const QList<QUrl> files =
             replacing ? QList<QUrl>{QUrl::fromLocalFile(a), QUrl::fromLocalFile(a2)}
                       : QList<QUrl>{QUrl::fromLocalFile(b), QUrl::fromLocalFile(c)};
-        replaced = project->loadDatasets(project->currentExperiment(), files, true, copying);
+        replaced = edi_app::wait_for_load_answered(
+            *project, project->loadDatasets(project->currentExperiment(), files, true, copying));
         linkedReady(session);
         project->setCurrentExperimentIndex(0);
         linkedReady(session);
         if (replaced && replacing)
-            replaced = project->loadDataInto(project->currentExperiment(), QUrl::fromLocalFile(b));
+            replaced = edi_app::wait_for_load_answered(
+            *project, project->loadDataInto(project->currentExperiment(), QUrl::fromLocalFile(b)));
         linkedReady(session);
     } else if (transition != "unchanged" && transition != "relocate")
         need(false, "The experiment replacement is a declared public boundary");

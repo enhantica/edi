@@ -43,7 +43,8 @@ owner asked for levels, a delay and a switch in the app bar, and for the app bar
 6. **Who owns a control's popup.** A control shows at most one popup at a time, and the base control it is built on
    owns it. A wrapper or a caller gives text and flags through the inputs below, never a popup of its own. A popup can
    carry three kinds of text, in this order of precedence:
-   - **A warning** (a refused value, a value outside its range, a domain warning). The wrapper that knows why sets
+   - **A warning** (a refused value, a value outside its range, a domain warning). A combo box uses its own popup for
+     `toolTipWarning`, which takes precedence over help. For text and table inputs, the wrapper that knows why sets
      the base's `warned` and shows its `WarningToolTip` with the warning's text. While `warned` is set, the base asks
      for nothing, so the warning is the one popup; once it clears, the base's popup is asked for again. A wrapper
      that sets `warned` always has a warning text: a typed text its rule refuses shows that rule. The warning owners
@@ -70,7 +71,8 @@ owner asked for levels, a delay and a switch in the app bar, and for the app bar
    classification. `ChartToolButton` and `StatusBarItem` keep their own popups, which set the classification directly.
 
    A control may create its popup on demand (ADR-0102, rule 1). When it requests a help or warning tooltip, the popup
-   uses the current level and delay. The slider's value is a data tip. Its disabled reason is a help tip.
+   uses the current level and delay. A combo box starts the delay again when a warning replaces help or clears while
+   the pointer stays over the control. The slider's value is a data tip. Its disabled reason is a help tip.
 
    | Base owner | Help | Full text | Warning | Wrappers and callers give |
    |---|---|---|---|---|
@@ -78,7 +80,7 @@ owner asked for levels, a delay and a switch in the app bar, and for the app bar
    | `ListViewLabel` | `ToolTip.text`, on hover, fitting or not | `fullText` while `shortened` (elided) | none | `NumberLabel`: `fullText` the number in full, `shortened` while shown shorter or elided; `HeaderLabel` and table titles: the dictionary help; a file-name link: its action |
    | `ListViewTextInput` | `ToolTip.text`, on hover without focus | `fullText` while `shortened` (overflowing) | `warned` steps aside | `TextCell`: `fullText` as the file writes it or in full, `shortened` while shown shorter or overflowing, `warned` and its `WarningToolTip` for a refusal |
    | `TextField` | `ToolTip.text`, on hover | `fullText` while `shortened` (no default) | `warned` steps aside | `ValueField`: help or its disabled reason, `warned` and the refusal or its rule; `ParameterField`: the item's help or its hint, `fullText` its value while shown shorter, `warned` and the warning |
-   | `ComboBox` | `ToolTip.text`, on hover while closed | none | `warned` steps aside | `SelectorField`: its help (the caller's `helpText`, else the dictionary's option help) or its disabled reason, `warned` and the refusal; `ToolbarComboBox` and callers: `ToolTip.text` |
+   | `ComboBox` | `ToolTip.text`, on hover while closed | none | `toolTipWarning`, in the same popup | `SelectorField`: its help (the caller's `helpText`, else the dictionary's option help) or its disabled reason, and the refusal in `toolTipWarning`; `ToolbarComboBox` and callers: `ToolTip.text` |
    | `Slider` | `ToolTip.text` while disabled (the reason) | `toolTipText` while enabled, the value by default | none | callers: the reason and, if they want, `toolTipText` |
 
    Every base owner above also takes `toolTipSelfExplanatory`.

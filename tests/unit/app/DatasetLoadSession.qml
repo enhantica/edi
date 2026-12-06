@@ -8,6 +8,7 @@ import ReportAcceptance 1.0
 import OnboardingAcceptance 1.0
 import "UiInteraction.js" as Ui
 import "RenderedTable.js" as Render
+import "MeasuredLoad.js" as MeasuredLoad
 
 ExperimentWorkflowSession {
     function cleanup() {
@@ -72,13 +73,15 @@ ExperimentWorkflowSession {
         for (const file of datasetInputs.files) {
             project.currentExperimentIndex = 0;
             verify(project.duplicateExperiment(), "Each independent reference copies the selected experiment setup");
-            verify(project.loadDataInto(project.currentExperiment, file), "Each reference uses the ordinary single-file data reader");
+            MeasuredLoad.run(this, app, project, () =>
+                verify(project.loadDataInto(project.currentExperiment, file), "Each reference uses the ordinary single-file data reader"), {uncheck: ["excludedRegions", "background", "scale"]});
             reference.push(measured(project.currentExperiment));
         }
         for (let index = project.experiments.count-1; index > 0; --index) project.removeExperiment(index);
         project.currentExperimentIndex = 0;
         const before = {count:project.experiments.count, data:measured(selected), setup:parameters(selected)};
-        verify(project.loadDatasets(selected, datasetInputs.files, false, true), "The separate route admits the independently authored files");
+        MeasuredLoad.run(this, app, project, () =>
+            verify(project.loadDatasets(selected, datasetInputs.files, false, true), "The separate route admits the independently authored files"), {uncheck: ["excludedRegions", "background", "scale"]});
         compare(project.experiments.count, before.count + datasetInputs.files.length, "Separate loading adds exactly one experiment per file");
         compare(project.analysis.fittingMode, "joint", "Separate loading switches Analysis to joint automatically");
         for (let index = 0; index < datasetInputs.files.length; ++index) {
@@ -95,7 +98,8 @@ ExperimentWorkflowSession {
     }
     function check_dataset_scan() {
         const project = prepareDatasets();
-        verify(project.loadDatasets(project.currentExperiment, datasetInputs.files, true, false), "A scan may link its independently authored files outside the project");
+        MeasuredLoad.run(this, app, project, () =>
+            verify(project.loadDatasets(project.currentExperiment, datasetInputs.files, true, false), "A scan may link its independently authored files outside the project"), {uncheck: ["excludedRegions", "background", "scale"]});
         tryCompare(project, "scan", true, 5000, "The scan choice creates a declared scan");
         compare(project.analysis.fittingMode, "single", "The scan starts in single mode until the user chooses sequential");
         compare(project.experiments.count, datasetInputs.files.length, "The Experiments table lists every scan dataset");
@@ -110,7 +114,8 @@ ExperimentWorkflowSession {
     }
     function check_dataset_template() {
         const project = prepareDatasets();
-        verify(project.loadDatasets(project.currentExperiment, datasetInputs.files, true, false), "The template witness starts with an external linked scan");
+        MeasuredLoad.run(this, app, project, () =>
+            verify(project.loadDatasets(project.currentExperiment, datasetInputs.files, true, false), "The template witness starts with an external linked scan"), {uncheck: ["excludedRegions", "background", "scale"]});
         tryCompare(project, "scan", true, 5000, "The template scan is published before its rows are used");
         selectDataset(project, project.templateIndex);
         const old = project.templateIndex;
@@ -125,7 +130,8 @@ ExperimentWorkflowSession {
     }
     function check_linked_prepare() {
         const project = prepareDatasets();
-        verify(project.loadDatasets(project.currentExperiment, datasetInputs.files, true, false), "The reopen witness links a folder outside the project");
+        MeasuredLoad.run(this, app, project, () =>
+            verify(project.loadDatasets(project.currentExperiment, datasetInputs.files, true, false), "The reopen witness links a folder outside the project"), {uncheck: ["excludedRegions", "background", "scale"]});
         tryCompare(project, "scan", true, 5000, "The linked scan is fully published before it is saved");
         selectDataset(project, project.templateIndex);
         project.includeDataOnSave = "linked";
@@ -145,7 +151,8 @@ ExperimentWorkflowSession {
     }
     function check_included_prepare() {
         const project = prepareDatasets();
-        verify(project.loadDatasets(project.currentExperiment, datasetInputs.files, true, false), "The include-data roundtrip starts with the same external scan inputs");
+        MeasuredLoad.run(this, app, project, () =>
+            verify(project.loadDatasets(project.currentExperiment, datasetInputs.files, true, false), "The include-data roundtrip starts with the same external scan inputs"), {uncheck: ["excludedRegions", "background", "scale"]});
         tryCompare(project, "scan", true, 5000, "The include-data scan is published before its explicit save choice");
         selectDataset(project, project.templateIndex);
         project.includeDataOnSave = "all";
@@ -165,7 +172,8 @@ ExperimentWorkflowSession {
     }
     function check_save_policy() {
         const project = prepareDatasets();
-        verify(project.loadDatasets(project.currentExperiment, datasetInputs.files, true, false), "The save policy starts with external linked datasets");
+        MeasuredLoad.run(this, app, project, () =>
+            verify(project.loadDatasets(project.currentExperiment, datasetInputs.files, true, false), "The save policy starts with external linked datasets"), {uncheck: ["excludedRegions", "background", "scale"]});
         tryCompare(project, "scan", true, 5000, "The linked scan is published before its save policy is chosen");
         AppState.open(AppState.Page.Project);
         settle();

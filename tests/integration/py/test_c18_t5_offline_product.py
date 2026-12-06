@@ -27,7 +27,8 @@ def test_product_service_call_is_rejected(access_check, tmp_path, relative):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text('client.post("https://iso.byu.edu/isodistortform.php", data)\n')
     failures = access_check.sites(tmp_path)
-    assert any(relative in str(item) for item in failures), (
+    expected_site = f'{path.relative_to(tmp_path)}:1: '
+    assert any(item.startswith(expected_site) for item in failures), (
         'A service request in every product language reaches the rejection gate'
     )
 

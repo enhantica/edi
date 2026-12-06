@@ -28,6 +28,12 @@ if [ "$(cat "$PW/.edi-installed" 2>/dev/null)" != "$lock_id" ]; then
   printf '%s\n' "$lock_id" >"$PW/.edi-installed"
 fi
 
+# A restored browser cache does not install libraries on a fresh hosted runner. Install the
+# pinned driver's dependency group even when its validation reports package names, not sonames.
+if [ "${GITHUB_ACTIONS:-}" = true ] && [ "${RUNNER_ENVIRONMENT:-}" = github-hosted ]; then
+  node "$CLI" install-deps webkit >/dev/null
+fi
+
 # The system libraries WebKit lacks, as Playwright's own host check names them (it re-checks on every install).
 missing_libraries() {
   node "$CLI" install webkit 2>&1 | sed -n 's/^║[[:space:]]*\(lib[^[:space:]]*\.so[^[:space:]]*\)[[:space:]]*║$/\1/p' | sort -u

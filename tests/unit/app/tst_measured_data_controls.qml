@@ -9,6 +9,7 @@ import EasyApplication.Gui.Globals as Globals
 import EasyApplication.Gui.Style as Style
 import "RenderedTable.js" as Render
 import "UiInteraction.js" as Ui
+import "MeasuredLoad.js" as MeasuredLoad
 
 TestCase {
     id: test
@@ -91,7 +92,8 @@ TestCase {
     }
     function loadMeasurements() {
         const original = Session.project;
-        verify(original.loadDataInto(original.currentExperiment, Probe.repoUrl("tests/fixtures/background_estimate/meas-lbco-hrpt.xye")), "The production data loader adds independent measured LBCO observations: " + original.lastError);
+        MeasuredLoad.run(this, appWindow, original, () =>
+            verify(original.loadDataInto(original.currentExperiment, Probe.repoUrl("tests/fixtures/background_estimate/meas-lbco-hrpt.xye")), "The production data loader adds independent measured LBCO observations: " + original.lastError));
         ready();
         compare(Session.project, original, "Loading data keeps the same application project open");
         verify(!original.currentExperiment.calculationOnly && original.fit.measured, "Loaded observations change actual experiment and project data presence");

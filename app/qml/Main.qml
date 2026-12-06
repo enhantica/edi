@@ -562,21 +562,24 @@ EaComponents.ApplicationWindow {
         onUpdateRequested: updateAvailableNotice.open()
     }
 
-    // The rare "Enjoying EasyDiffraction?" bar, just above the status bar (edi ADR-0063).
-    LikesBar {
-        id: likesBar
-
-        // At the window's bottom edge: standing on the status bar while it shows (its strip is the window's bottom
-        // statusBarHeight), at the very bottom while it is hidden (Home with no project), never over it.
+    // Clip the Likes bar's slide at the status bar, or at the bottom of Home while the status bar is hidden.
+    Item {
         parent: window.contentItem
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.bottom: parent.bottom
+        anchors.fill: parent
         anchors.bottomMargin: appStatusBar.visible ? EaStyle.Sizes.statusBarHeight : 0
+        clip: true
         z: 50  // above the window's overlay hosts (the sidebar host is 20)
-        fit: Session.project ? Session.project.fit : null
-        tutorialRunning: AppState.tutorialRunning
-        survey: surveyBar
+
+        LikesBar {
+            id: likesBar
+
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            fit: Session.project ? Session.project.fit : null
+            tutorialRunning: AppState.tutorialRunning
+            survey: surveyBar
+        }
     }
     // The survey invitation, in the same place; never in the same session as the likes bar.
     SurveyBar {

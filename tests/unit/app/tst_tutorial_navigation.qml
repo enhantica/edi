@@ -863,7 +863,7 @@ TestCase {
         tryCompare(panel, "opened", true, 2000, "The original tutorial callout reopens after loading the independent placement project");
         placementTutorial = id;
     }
-    function isolateLessonStep(data) {
+    function isolateLessonStep(data, selectStep = true) {
         // Placement and predecessor checks isolate a script step in the real host.
         // Sequential user navigation has its own gate; this does not pretend to replay it.
         if (!placementRow() || placementTutorial !== data.tutorial || Session.project === null)
@@ -878,10 +878,12 @@ TestCase {
             OnboardingProbe.incubate(app);
             return app.appBarCentralTabs.currentIndex === pageIndex;
         }, 2000, "The isolated census starts with the authored workflow page selected");
-        selectAuthoredStep(data.index);
-        panel.show();
-        settleTour();
-        verify(waitForPolish(app), "The isolated script step and its actual workflow page finish layout");
+        if (selectStep) {
+            selectAuthoredStep(data.index);
+            panel.show();
+            settleTour();
+            verify(waitForPolish(app), "The isolated script step and its actual workflow page finish layout");
+        }
         return steps;
     }
     function openCensusGroup(name) {
@@ -987,7 +989,9 @@ TestCase {
             const adpRow = /^atomSiteAdp\.type\.(\d+)$/.exec(step.target);
             if (adpRow)
                 openCensusGroup("group.atom_site_aniso");
-            const list = adpRow ? Ui.find(page, "atomSiteAdps.list", true) : null;
+            const backgroundRow = /^background\.position\.(\d+)$/.exec(step.target);
+            const listName = adpRow ? "atomSiteAdps.list" : backgroundRow ? "background.list" : "";
+            const list = listName ? Ui.find(page, listName, true) : null;
             const candidate = list ?? Ui.find(page, step.target, true);
             if (candidate) {
                 const groups = [];
@@ -998,7 +1002,8 @@ TestCase {
                     if (group.collapsed)
                         openCensusGroup(group.objectName);
                 if (list) {
-                    verify(list.revealRow(Number(adpRow[1])), "The authored ADP row is revealed in the real site table");
+                    const row = Number((adpRow ?? backgroundRow)[1]);
+                    verify(list.revealRow(row), "The authored row is revealed in the real " + listName + " table: " + step.target);
                     OnboardingProbe.incubate(app);
                 }
                 const found = list ? Ui.find(list, step.target, true) : candidate;
@@ -1057,24 +1062,31 @@ TestCase {
         const step = scripts().find(entry => entry.id === data.tutorial).steps[data.index];
         if (/^(appBar|workflow|mainArea|statusBar)\./.test(step.target))
             return; // A page or global description is not an input-field target.
-        const steps = isolateLessonStep(data), found = discoverStepControl(steps[data.index]);
+        const backgroundPosition = step.target.startsWith("background.position.");
+        // The lesson selects the row before its position card. Prepare that
+        // viewport before measuring the card's first placement.
+        const steps = isolateLessonStep(data, !backgroundPosition);
+        const found = discoverStepControl(steps[data.index]);
         const inputs = Render.descendants(found.item).filter(item =>
             (item instanceof TextInput || item instanceof TextEdit || item instanceof ComboBox)
             && item.background && Ui.rendered(item) && Ui.rendered(item.background));
+        if (backgroundPosition)
+            compare(inputs.length, 1, "The revealed background position has one rendered editable input");
         if (!inputs.length)
             return; // The rule applies to fields and combo boxes, not page descriptions.
         const input = inputs[0], surface = input.background;
         Ui.scrollIntoView(input);
         selectAuthoredStep(data.index);
         panel.show();
-        settleTour();
-        verify(waitForPolish(app), "The pointer and the actual input finish layout before geometry is measured");
-        verify(Ui.rendered(surface), "The target input surface is actually visible");
+        if (!backgroundPosition)
+            settleTour();
         tryVerify(() => {
             OnboardingProbe.advanceClock(100);
             OnboardingProbe.incubate(app);
             return panel.opened && !panel.settling && panel.shownStep === panel.firstStep + data.index && panel.opacity === 1 && Ui.rendered(panel.background);
         }, 2000, "The actual selected callout completes its fade and positional settling before pixel measurement");
+        verify(waitForPolish(app), "The pointer and the actual input finish layout before geometry is measured");
+        verify(Ui.rendered(surface), "The target input surface is actually visible");
         compare(authoredStep, data.index, "A placement census leaves the explicitly selected authored step unchanged");
         const pointer = paintedPointer(), field = Geometry.rect(input, app.contentItem);
         verify(Math.abs(pointer.tip.y - Geometry.center(field).y) <= 1, "The single outline's tip aligns with the input's vertical centre, excluding its title: " + JSON.stringify({target: step.target, input: String(input), field: field, tip: pointer.tip}));

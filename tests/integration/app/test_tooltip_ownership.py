@@ -446,6 +446,19 @@ class Census:
         for tip in owner.nodes:
             if not self.tip(tip) or self.warning(tip) or not self.root_target(tip, owner.root):
                 continue
+            if owner.name == 'ComboBox' and 'toolTipWarning' in owner.root.props:
+                warning, _ = self.effective(node, 'toolTipWarning')
+                supplied = text_states(self.expand_refusal(warning, node, names), names)
+                separate = any(
+                    self.warning(child) and self.root_target(child, node)
+                    for child in node.component.nodes
+                    if child is not node.component.root
+                )
+                if supplied != {'refusal'} or separate:
+                    self.failure(
+                        node, 'ComboBox must supply its own refusal to the single base popup'
+                    )
+                continue
             words = self.expand_refusal(tip.props.get('text', []), node, names)
             requests = [tip.props.get('requested', tip.props.get('visible', []))]
             ancestor = tip.parent
@@ -567,9 +580,36 @@ CONTRACT_OWNERS = {
         'warned',
         'toolTipSelfExplanatory',
     },
-    'EasyApplication.Gui.Elements.ComboBox': {'warned', 'toolTipSelfExplanatory'},
+    'EasyApplication.Gui.Elements.ComboBox': {'toolTipWarning', 'toolTipSelfExplanatory'},
     'EasyApplication.Gui.Elements.Slider': {'toolTipText', 'toolTipSelfExplanatory'},
 }
+
+
+def combo_binding(tip, property_name):
+    words = tip.props.get(property_name, [])
+    binding = words[0].split('.', 1) if len(words) == 1 else []
+    ancestor = tip.parent
+    while ancestor and len(binding) == 2:
+        if ancestor.props.get('id') == binding[:1]:
+            return ancestor.props.get(binding[1], [])
+        ancestor = ancestor.parent
+    return words
+
+
+def check_combo_popup(census, component, ordinary):
+    if any(
+        census.warning(tip) and census.root_target(tip, component.root)
+        for tip in component.nodes
+        if tip is not component.root
+    ):
+        census.failure(component.root, 'ADR-0076 ComboBox must use its single popup for warnings')
+    control = component.root.props.get('id', [''])[0]
+    warning, help_text = f'{control}.toolTipWarning', f'{control}.ToolTip.text'
+    for tip in ordinary:
+        if combo_binding(tip, 'text') != [warning, '|', '|', help_text]:
+            census.failure(tip, 'ADR-0076 ComboBox popup must give its own warning priority')
+        if combo_binding(tip, 'warning') != [warning, '!', '=', '=', '""']:
+            census.failure(tip, 'ADR-0076 ComboBox popup must classify its own warning')
 
 
 def contract_owner_issues(inventory):
@@ -597,6 +637,8 @@ def contract_owner_issues(inventory):
         ]
         if len(ordinary) != 1:
             census.failure(component.root, 'ADR-0076 base declares exactly one ordinary popup')
+        if 'toolTipWarning' in inputs:
+            check_combo_popup(census, component, ordinary)
         if 'warned' not in inputs:
             continue
         names = {'warned'} | {
@@ -633,19 +675,30 @@ def test_contract_input_and_warning_boundary_controls():
     clean = {}
     for name, inputs in CONTRACT_OWNERS.items():
         path = 'base/' + name.removeprefix('EasyApplication.').replace('.', '/') + '.qml'
+        string_inputs = {'fullText', 'toolTipText', 'toolTipWarning'}
         declarations = ''.join(
             'property '
-            + ('string ' if prop in {'fullText', 'toolTipText'} else 'bool ')
+            + ('string ' if prop in string_inputs else 'bool ')
             + prop
             + ': '
-            + ('"";' if prop in {'fullText', 'toolTipText'} else 'false;')
+            + ('"";' if prop in string_inputs else 'false;')
             for prop in sorted(inputs)
         )
         request = 'control.hovered && !control.warned' if 'warned' in inputs else 'control.hovered'
+        text = (
+            'control.toolTipWarning || control.ToolTip.text; '
+            'warning: control.toolTipWarning !== "";'
+            if 'toolTipWarning' in inputs
+            else 'control.ToolTip.text;'
+        )
         clean[path] = (
-            'import QtQuick.Templates as T; T.Control { id: control; '
+            'import QtQuick.Templates as T; '
+            + ('T.ComboBox' if 'toolTipWarning' in inputs else 'T.Control')
+            + ' { id: control; '
             + declarations
-            + 'ToolTip { text: control.ToolTip.text; requested: '
+            + 'ToolTip { text: '
+            + text
+            + ' requested: '
             + request
             + '; selfExplanatory: control.toolTipSelfExplanatory } }'
         )
@@ -662,6 +715,48 @@ def test_contract_input_and_warning_boundary_controls():
             assert any(
                 'input is missing: ' + prop in issue for issue in contract_owner_issues(damaged)
             ), 'ADR-0076 a missing caller input is rejected at every assigned base owner: ' + name
+        if 'toolTipWarning' in inputs:
+            for good, wrong, requirement in (
+                (
+                    'control.toolTipWarning || control.ToolTip.text',
+                    'control.ToolTip.text',
+                    'warning priority',
+                ),
+                (
+                    'control.toolTipWarning || control.ToolTip.text',
+                    'control.ToolTip.text || control.toolTipWarning',
+                    'warning priority',
+                ),
+                (
+                    'control.toolTipWarning || control.ToolTip.text',
+                    'other.toolTipWarning || control.ToolTip.text',
+                    'warning priority',
+                ),
+                ('control.toolTipWarning !== ""', 'false', 'classify its own warning'),
+            ):
+                damaged = clean[path].replace(good, wrong)
+                assert any(
+                    requirement in issue
+                    for issue in contract_owner_issues({**clean, path: damaged})
+                ), 'ADR-0076 the ComboBox popup retains priority and warning classification'
+            separate = clean[path][:-1] + 'WarningToolTip { text: control.toolTipWarning } }'
+            assert any(
+                'single popup for warnings' in issue
+                for issue in contract_owner_issues({**clean, path: separate})
+            ), 'ADR-0076 the ComboBox base cannot add a second warning popup'
+            selector = 'ComboBox { property string refusal: ""; toolTipWarning: refusal }'
+            wrapped = {**clean, 'app/qml/SelectorField.qml': selector}
+            assert not Census(wrapped).run(), (
+                'ADR-0076 a selector gives its refusal to the same inherited ComboBox popup'
+            )
+            for changed in (
+                selector.replace('toolTipWarning: refusal', 'toolTipWarning: other.refusal'),
+                selector.replace('toolTipWarning: refusal', 'toolTipWarning: ""'),
+                selector[:-1] + 'WarningToolTip { text: refusal; requested: true } }',
+            ):
+                assert Census({**wrapped, 'app/qml/SelectorField.qml': changed}).run(), (
+                    'ADR-0076 selectors reject foreign or missing warnings and extra popups'
+                )
         if 'warned' not in inputs:
             continue
         for wrong in (
