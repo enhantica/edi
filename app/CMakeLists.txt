@@ -499,7 +499,8 @@ foreach(id IN LISTS EDI_APP_EXAMPLE_IDS)
     endif()
 endforeach()
 # Keep small lesson starts that require the current app's version of the project (ADR-0068).
-set(_lesson_starts pd-neut-cwl_nio-d20_synthetic sc-neut-tof_taurine-senju pd-neut-tof_ferrite-austenite-beer)
+set(_lesson_starts pd-neut-cwl_nio-d20_synthetic sc-neut-tof_taurine-senju pd-neut-tof_ferrite-austenite-beer
+    pd-neut-cwl_cosio-d20_scan-linked)
 set(_lesson_archives)
 foreach(id IN LISTS _lesson_starts)
     set(_lesson_project "${_cli}/${id}/project")
