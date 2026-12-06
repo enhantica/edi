@@ -2420,6 +2420,10 @@ jobs:
         timeout-minutes: 35
         if: *wasm-parallel-phase
         run: pixi run --skip-deps wasm-parallel-check --ci-functional-only "$RUNNER_TEMP/edi-webapp-checks/parallel"
+      - name: Check the one-worker browser fits and science
+        timeout-minutes: 30
+        if: *wasm-parallel-phase
+        run: pixi run --skip-deps wasm-parallel-check --ci-one-worker-only "$RUNNER_TEMP/edi-webapp-checks/parallel"
       - name: Check the parallel worker observers
         timeout-minutes: 30
         if: *wasm-parallel-phase
