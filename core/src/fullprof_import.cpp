@@ -1756,9 +1756,16 @@ bool anisotropic_size(const PCR& pcr, Pattern& pattern, Refinement& refine, cons
         }
         row.size_model = "uniaxial";
         row.axial_form = size_model == 1 ? "platelet" : "needle";
-        row.axis_h = integer(axis[0], pcr.path.string());
-        row.axis_k = integer(axis[1], pcr.path.string());
-        row.axis_l = integer(axis[2], pcr.path.string());
+        // The axis admission every entry point shares (edi::admit_axis).
+        std::array<int, 3> admitted{};
+        try {
+            admitted = edi::admit_axis({axis[0], axis[1], axis[2]});
+        } catch (const std::invalid_argument& error) {
+            pcr.fail(std::string("FullProf platelet or needle vector: ") + error.what(), begin);
+        }
+        row.axis_h = admitted[0];
+        row.axis_k = admitted[1];
+        row.axis_l = admitted[2];
         // FullProf's axial width is wholly Lorentzian, and SZ carries the ks scale as the harmonic coefficients do
         // (checked against fp2k), so p is SZ.
         row.size_mixing.value = 1.;

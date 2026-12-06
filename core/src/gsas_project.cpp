@@ -544,9 +544,16 @@ void phase_broadening(BraggPdExperiment& experiment, const Structure& structure,
             row->axial_form = "spheroid";
             const auto axis = numbers(size, "axis");
             require(axis.size() == 3, "invalid GSAS-II size axis");
-            row->axis_h = static_cast<int>(axis[0]);
-            row->axis_k = static_cast<int>(axis[1]);
-            row->axis_l = static_cast<int>(axis[2]);
+            // The axis admission every entry point shares: a non-integral GSAS-II direction is refused, not truncated.
+            std::array<int, 3> admitted{};
+            try {
+                admitted = edi::admit_axis({axis[0], axis[1], axis[2]});
+            } catch (const std::invalid_argument& error) {
+                require(false, where + ": GSAS-II size axis: " + error.what());
+            }
+            row->axis_h = admitted[0];
+            row->axis_k = admitted[1];
+            row->axis_l = admitted[2];
             const std::array<std::pair<const char*, std::size_t>, 2> items{{{"D_perp", 0}, {"D_par", 1}}};
             for (const auto& [label, index] : items) {
                 require(values[index] > 0, where + ": crystallite size must be positive");

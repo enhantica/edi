@@ -305,6 +305,10 @@ void drop_unused_microstructure_rows(ExperimentBase& experiment);
 std::vector<std::pair<std::string, std::string>> move_tch_lorentz(
     ExperimentBase& experiment, Project* project = nullptr,
     const std::function<void(const std::string&)>& on_kept = {});
+// A Uniaxial's axis [h k l] as every edi entry point admits it (file, FullProf and GSAS-II imports, the app's cell,
+// Python): three integers, not all zero, each at most kPreferredOrientationAxisBound in magnitude, kept as written.
+// crysta's own reader and model apply the same rule (crysta::admit_axis). Throws std::invalid_argument naming why.
+std::array<int, 3> admit_axis(const std::array<double, 3>& hkl);
 // Set one token of `row` (`item` as select_sample_broadening's) by the model rules: leaving a kind's Isotropic model is
 // refused while its terms are not 0 and fixed, so no term is dropped unseen. The token itself is not checked.
 void set_sample_broadening_token(SampleBroadening& row, const std::string& item, const std::string& token);

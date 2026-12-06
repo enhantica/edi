@@ -66,6 +66,25 @@
 namespace fs = std::filesystem;
 
 namespace edi {
+
+std::array<int, 3> admit_axis(const std::array<double, 3>& hkl) {
+    std::ostringstream shown;
+    shown << "[" << hkl[0] << " " << hkl[1] << " " << hkl[2] << "]";
+    std::array<int, 3> out{};
+    for (std::size_t i = 0; i < 3; ++i) {
+        if (!std::isfinite(hkl[i]) || hkl[i] != std::round(hkl[i])) {
+            throw std::invalid_argument("the axis " + shown.str() + " is not three integer Miller indices");
+        }
+        if (std::abs(hkl[i]) > kPreferredOrientationAxisBound) {
+            throw std::invalid_argument("the axis " + shown.str() + " has an index above " +
+                                        std::to_string(kPreferredOrientationAxisBound) + " in magnitude");
+        }
+        out[i] = static_cast<int>(hkl[i]);
+    }
+    if (out == std::array<int, 3>{0, 0, 0}) throw std::invalid_argument("the axis [0 0 0] has no direction");
+    return out;
+}
+
 namespace {
 
 // "'a', 'b' or 'c'", for a refusal naming the tokens a field admits.
@@ -3178,16 +3197,23 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
                 token(*loop, row, sb, item->strain_model, "strain_model");
                 detail::Written<int>* const axis[3] = {&item->axis_h, &item->axis_k, &item->axis_l};
                 static const char* const kAxisItems[3] = {"axis_h", "axis_k", "axis_l"};
+                std::array<double, 3> read{0., 0., 1.};
+                bool written[3] = {false, false, false};
                 for (std::size_t i = 0; i < 3; ++i) {
                     const std::optional<std::string> text = cell(*loop, row, sb + kAxisItems[i]);
                     if (!text) continue;
-                    const double value = to_double(*text, where);
-                    if (value != std::round(value) ||
-                        std::abs(value) > static_cast<double>(kPreferredOrientationAxisBound)) {
-                        fail_domain(where, "sample-broadening-axis",
-                                    sb + kAxisItems[i] + " is not an integer Miller index");
-                    }
-                    *axis[i] = static_cast<int>(value);
+                    read[i] = to_double(*text, where);
+                    written[i] = true;
+                }
+                // The axis admission every entry point shares.
+                std::array<int, 3> admitted{};
+                try {
+                    admitted = admit_axis(read);
+                } catch (const std::invalid_argument& error) {
+                    fail_domain(where, "sample-broadening-axis", sb + "axis_h: " + error.what());
+                }
+                for (std::size_t i = 0; i < 3; ++i) {
+                    if (written[i]) *axis[i] = admitted[i];
                 }
                 static const char* const kParameterItems[6] = {"size_mixing",        "strain_mixing",
                                                                "broad_gauss_size",   "broad_gauss_strain",

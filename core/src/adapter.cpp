@@ -8967,11 +8967,11 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
                               const std::string& token) {
     // A Uniaxial's axis, "[001]" or "[h k l]" (the app's Shape axis cell): set as it is, never [000].
     if (item == "axis") {
-        const auto axis = parse_axis(token);
-        if (!axis) throw std::invalid_argument("the axis '" + token + "' is not three indices, as [001] or [1 -1 0]");
-        if ((*axis)[0] == 0 && (*axis)[1] == 0 && (*axis)[2] == 0) {
-            throw std::invalid_argument("the broadening axis [0 0 0] has no direction");
-        }
+        const auto parsed = parse_axis(token);
+        if (!parsed) throw std::invalid_argument("the axis '" + token + "' is not three indices, as [001] or [1 -1 0]");
+        // The axis admission every entry point shares (edi::admit_axis).
+        const std::optional<std::array<int, 3>> axis = edi::admit_axis(
+            {static_cast<double>((*parsed)[0]), static_cast<double>((*parsed)[1]), static_cast<double>((*parsed)[2])});
         const std::string key = datablock_key(structure.name, "structure");
         for (const auto& row : experiment.sample_broadening) {
             if (datablock_key(row->structure_id.value(), "structure") != key) continue;

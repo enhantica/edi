@@ -3340,11 +3340,15 @@ NB_MODULE(_edi, m) {
         sample_broadening.def_prop_rw(
             name, [member](const edi::SampleBroadening& self) { return (self.*member).get(); },
             [member](edi::SampleBroadening& self, int value) {
+                // The axis admission every entry point shares; a refused index leaves the axis as it was.
                 const int previous = self.*member;
                 self.*member = value;
-                if (self.axis_h == 0 && self.axis_k == 0 && self.axis_l == 0) {
+                try {
+                    edi::admit_axis({static_cast<double>(self.axis_h.get()), static_cast<double>(self.axis_k.get()),
+                                     static_cast<double>(self.axis_l.get())});
+                } catch (const std::invalid_argument&) {
                     self.*member = previous;
-                    throw std::invalid_argument("the broadening axis [0 0 0] has no direction");
+                    throw;
                 }
             });
     }
