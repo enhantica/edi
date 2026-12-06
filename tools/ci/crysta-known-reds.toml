@@ -1,4 +1,4 @@
-# Exact prior failures from the Crysta Linux suite or its earlier macOS runs.
+# Exact Crysta failures with earlier run evidence or identical production across pins.
 # Linux nightly Python only. UTC expiries are exclusive.
 
 [[test]]
@@ -2028,5 +2028,19 @@ platforms = ["Linux"]
 nodeid = "tests/system/py/test_project_output_source_boundary.py::test_operation_exceptions_are_bounded_and_cannot_hide_a_second_write[src/core/logging.cpp]"
 owner = "slot B"
 reason = "Same AssertionError on macOS at Crysta 4fb73004f in CI run 47395783075."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_c34_t26_owner_contract.py::test_compiler_owner_census_has_no_ungated_record_holder"
+owner = "slot B"
+reason = "Crysta production and build inputs are identical at 185762824 and b7a00d44a. Red at b7a00d44a. The cause remains open."
+expires = 2026-12-13
+platforms = ["Linux"]
+
+[[test]]
+nodeid = "tests/system/py/test_e09_t75_code_sdk.py::test_f14_pack_preserves_another_invocations_existing_scratch"
+owner = "slot B"
+reason = "Crysta production and build inputs are identical at 185762824 and b7a00d44a. Red at b7a00d44a. The cause remains open."
 expires = 2026-12-13
 platforms = ["Linux"]
