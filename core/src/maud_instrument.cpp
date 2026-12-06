@@ -172,7 +172,7 @@ struct MaudAsymmetry {
     }
 };
 
-// The FCJ S/L and D/L that best draw MAUD's asymmetry (packet U13): ten lines at the middles of ten equal parts of the
+// The FCJ S/L and D/L that best draw MAUD's asymmetry (edi ADR-0129 item 9): ten lines at the middles of ten equal parts of the
 // data's 2θ range, each with the file's own width and mixing, tailed by MAUD's routine on the data's own step (MAUD's
 // discrete tail depends on it) over the truncation and twenty widths either side. S/L and D/L are fitted to the lines
 // below 90° at once (a simplex from four starts, both kept in [0, 0.5]). The residual is the root mean square of each
@@ -341,9 +341,10 @@ struct Span {
 // (`#subordinateObject_<name>` … `#end_subordinateObject_<name>`) other than its own instrument object, within its data
 // block; an instrument with no enclosing object owns its data block. Inside that, the objects holding another
 // instrument are another data set's and are skipped. An owner whose end marker is missing is refused rather than
-// guessed at.
+// guessed at, and so is a range or scan in a data set two instruments share, as nothing says whose it is.
 struct Scope {
     std::size_t from = 0, to = 0;
+    std::size_t sharing = 0;  // the other instruments in the same data set, outside any object of their own
     std::vector<std::pair<std::size_t, std::size_t>> foreign;  // [begin, end] of another instrument's objects
     bool skips(std::size_t line) const {
         return std::any_of(foreign.begin(), foreign.end(),
@@ -377,8 +378,9 @@ Scope owner_scope(const Source& file, std::size_t start) {
             objects.push_back(open.back());
             open.pop_back();
         } else {
+            // The same token the bank enumeration counts (instruments()), wherever it sits on the line.
             const auto fields = tokens(line);
-            if (!fields.empty() && fields[0] == "_diffrn_measurement_device") devices.push_back(i);
+            if (std::find(fields.begin(), fields.end(), "_diffrn_measurement_device") != fields.end()) devices.push_back(i);
         }
     }
     for (Object& object : open) {
@@ -403,6 +405,16 @@ Scope owner_scope(const Source& file, std::size_t start) {
         if (holds(object, start) || object.last < scope.from || object.first > scope.to) continue;
         if (std::any_of(devices.begin(), devices.end(), [&](std::size_t line) { return holds(object, line); }))
             scope.foreign.emplace_back(object.first, object.last);
+    }
+    // Another instrument shares the data set unless a data-set object of its own holds it: its instrument object
+    // alone does not say which scan is whose.
+    for (std::size_t line : devices) {
+        if (line == start || line < scope.from || line > scope.to) continue;
+        const bool own_set = std::any_of(objects.begin(), objects.end(), [&](const Object& object) {
+            return holds(object, line) && !holds(object, start) && object.name.rfind("Diffraction Instrument", 0) != 0 &&
+                   object.first >= scope.from && object.last <= scope.to;
+        });
+        if (!own_set) ++scope.sharing;
     }
     return scope;
 }
@@ -442,7 +454,12 @@ Span data_span(const Source& file, std::size_t start) {
         if (head.empty() || lower(head[0]) != "loop_") continue;
         std::vector<std::string> tags(head.begin() + 1, head.end());
         std::size_t k = i + 1;
-        for (; k < scope_to; ++k) {
+        // An object marker ends the loop: MAUD writes it as a comment, but the next lines are another object's.
+        const auto marker = [&](std::size_t line) {
+            return scope.skips(line) || file.lines[line].rfind("#subordinateObject_", 0) == 0 ||
+                   file.lines[line].rfind("#end_subordinateObject_", 0) == 0;
+        };
+        for (; k < scope_to && !marker(k); ++k) {
             const auto fields = tokens(file.lines[k]);
             if (fields.empty()) continue;
             if (fields[0].front() != '_') break;
@@ -452,7 +469,7 @@ Span data_span(const Source& file, std::size_t start) {
         if (found == tags.end()) continue;
         const std::size_t column = static_cast<std::size_t>(found - tags.begin());
         std::vector<std::pair<std::string, std::size_t>> values;
-        for (; k < scope_to; ++k) {
+        for (; k < scope_to && !marker(k); ++k) {
             const auto fields = tokens(file.lines[k]);
             if (!fields.empty() && ends_loop(fields[0])) break;
             for (const auto& field : fields) values.emplace_back(field, k);
@@ -486,6 +503,11 @@ Span data_span(const Source& file, std::size_t start) {
         out.high = std::max(positions.front(), positions.back());
         out.from_file = true;
         break;
+    }
+    if (scope.sharing > 0 && (low || high || out.from_file)) {
+        file.fail("this instrument shares its data set with " + std::to_string(scope.sharing) +
+                      " other instrument(s), so which range or scan is its own is not stated",
+                  start);
     }
     if (low && high && *low > 0. && *high > *low) {
         out.low = *low;
