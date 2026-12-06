@@ -171,7 +171,7 @@ struct MaudAsymmetry {
 };
 
 // The FCJ S/L and D/L that best draw MAUD's asymmetry: six lines below 90° and three above, each with the file's
-// own width and mixing, tailed by MAUD's routine on a grid no coarser than 0.004°. S/L and D/L are fitted to the peaks below
+// own width and mixing, tailed by MAUD's routine on a 0.004° grid. S/L and D/L are fitted to the peaks below
 // 90° at once (a simplex from four starts, both kept in [0, 0.5]). The residual is the root mean square of each peak's
 // relative L2 difference over all peaks, and separately above 90°, where MAUD's tail stays on the low-angle side and FCJ's
 // turns to the high-angle side.
@@ -180,11 +180,15 @@ struct FcjConversion {
     std::optional<double> high_residual;
 };
 
-// A grid the conversion can afford on the import path: at most this many simulated points over all its peaks.
-constexpr double kMaxConversionPoints = 2e6;
+// The grid MAUD's tail and both shapes are sampled on, whatever the measured step: one definition, so the residual is
+// the same calculation for every file (MAUD's own fine instrument grids are this fine).
+constexpr double kConversionGrid = 0.004;
+// The neighbour visits the conversion can afford on the import path: MAUD's tail visits, for each point, the points
+// within its truncation.
+constexpr double kMaxConversionWork = 2e8;
 
 FcjConversion convert_to_fcj(const MaudAsymmetry& asymmetry, const std::function<std::pair<double, double>(double)>& width,
-                             double low, double high, double step, bool increasing) {
+                             double low, double high, bool increasing) {
     struct Peak {
         double centre, h, eta;
         Row x, tailed;
@@ -193,19 +197,15 @@ FcjConversion convert_to_fcj(const MaudAsymmetry& asymmetry, const std::function
     if (!(std::isfinite(low) && std::isfinite(high) && low > 0. && high > low && high < 180.)) {
         throw std::invalid_argument("MAUD's asymmetry cannot be converted over 2θ " + number(low) + "–" + number(high) + "°");
     }
-    if (!(std::isfinite(step) && step > 0.)) {
-        throw std::invalid_argument("MAUD's asymmetry cannot be converted at a 2θ step of " + number(step) + "°");
-    }
-    // MAUD's tail is a weighted sum over neighbouring points, so a coarse step distorts it; the shape is sampled at
-    // most 0.004° apart, as fine as MAUD's own fine instrument grids.
-    const double grid = std::min(step, 0.004);
+    const double grid = kConversionGrid;
     // Each line spans twelve widths either side, at least 1°, and stops short of 176°.
     const auto window = [](double centre, double h) { return std::min(std::max(1., 12. * h), 176. - centre); };
     std::vector<Peak> peaks;
     std::vector<std::pair<double, double>> centres;
-    double points = 0.;
-    // Six lines from 3° above the range's start to 86°, where the fit is made, and three from 100° to 3° below its end,
-    // whose residual is reported alongside.
+    double work = 0.;
+    // Six lines from 3° above the range's start to 86°, where the fit is made, and three above 90°, whose residual is
+    // reported alongside: from 100° to 3° below the range's end, or, for a range ending below 103°, at a quarter, half
+    // and three quarters of the way from 90° to its end.
     std::vector<double> at;
     const double first = low + 3., last_low = std::min(86., high - 3.);
     if (first <= last_low) {
@@ -213,20 +213,24 @@ FcjConversion convert_to_fcj(const MaudAsymmetry& asymmetry, const std::function
     }
     if (high - 3. > 100.) {
         for (int k = 0; k < 3; ++k) at.push_back(100. + k * (high - 3. - 100.) / 2.);
+    } else if (high > 90.) {
+        for (int k = 1; k <= 3; ++k) at.push_back(90. + k * (high - 90.) / 4.);
     }
     for (const double centre : at) {
         const auto [h, eta] = width(centre);
         if (!(h > 0.) || !std::isfinite(h) || !std::isfinite(eta)) continue;
         centres.emplace_back(centre, h);
-        points += 2. * window(centre, h) / grid + 1.;
+        const double points = 2. * window(centre, h) / grid + 1.;
+        work += points * std::min(points, std::abs(asymmetry.truncation) / grid + 1.);
     }
     if (centres.empty()) {
         throw std::invalid_argument("MAUD's asymmetry cannot be converted: the Caglioti width is not positive anywhere over 2θ " +
                                     number(low) + "–" + number(high) + "°");
     }
-    if (points > kMaxConversionPoints) {
-        throw std::invalid_argument("MAUD's asymmetry cannot be converted at a 2θ step of " + number(step) +
-                                    "°: its peaks would need more than " + number(kMaxConversionPoints) + " points");
+    if (work > kMaxConversionWork) {
+        throw std::invalid_argument("MAUD's asymmetry cannot be converted: its widths and truncation " +
+                                    number(asymmetry.truncation) + "° would need more than " + number(kMaxConversionWork) +
+                                    " neighbour sums on the " + number(grid) + "° grid");
     }
     for (const auto& [centre, h] : centres) {
         const double eta = width(centre).second;
@@ -515,7 +519,7 @@ Bank maud_bank(const Source& file, const Instrument& instrument) {
         };
         FcjConversion fcj;
         try {
-            fcj = convert_to_fcj(asymmetry, width, span.low, span.high, span.step, span.increasing);
+            fcj = convert_to_fcj(asymmetry, width, span.low, span.high, span.increasing);
         } catch (const std::invalid_argument& error) {
             file.fail(error.what(), line_of("_riet_par_asymmetry_value"));
         }
@@ -526,9 +530,9 @@ Bank maud_bank(const Source& file, const Instrument& instrument) {
         if (!asymmetry.exponent.empty()) note += ", exponent " + listed(asymmetry.exponent);
         note += std::string(asymmetry.tan_dep ? ", times tan θ" : "") + (asymmetry.reciprocal ? ", reciprocal" : "") +
                 ", truncation " + number(asymmetry.truncation) + "°) converted to FCJ S/L " + fixed(s_l, 4) + ", D/L " +
-                fixed(d_l, 4) + " over 2θ " + fixed(span.low, 1) + "–" + fixed(span.high, 1) + "° in steps of " +
-                number(span.step) + "°" + (span.from_file ? "" : " (no pattern in the file: edi's default)") +
-                "; residual " +
+                fixed(d_l, 4) + " over 2θ " + fixed(span.low, 1) + "–" + fixed(span.high, 1) + "°" +
+                (span.from_file ? "" : " (no pattern in the file: edi's default)") + ", lines sampled every " +
+                number(kConversionGrid) + "°; residual " +
                 fixed(100. * fcj.residual, 1) + " %";
         if (fcj.high_residual) {
             note += ", " + fixed(100. * *fcj.high_residual, 1) +
