@@ -2763,7 +2763,7 @@ NB_MODULE(_edi, m) {
         [](const std::string& name, const std::string& beam_mode) {
             const bool tof = beam_mode == "time-of-flight";
             std::string text = "data_" + (name.empty() ? std::string("experiment") : name) +
-                               "\n\n_edi.schema_version 3\n\n";
+                               "\n\n_edi.schema_version 5\n\n";
             text += "_experiment_type.sample_form \"single crystal\"\n";
             text += std::string("_experiment_type.beam_mode \"") +
                     (tof ? "time-of-flight" : "constant wavelength") + "\"\n";

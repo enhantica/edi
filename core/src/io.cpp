@@ -742,11 +742,12 @@ void require_edi_schema(const Block& block, const std::string& where) {
     // presence-tracked). Schema 4 is an experiment file crysta saved with its computed `_data`
     // columns, `_refln` and their provenance. Those are crysta's to trust: edi reads the file's
     // inputs as before, carries `_refln` read-only, and takes computed values only from a
-    // calculation.
-    if (version != "2" && version != "3" && version != "4") {
+    // calculation. Schema 5 is every experiment file crysta now writes (crysta ADR-0144): its TCH X and Y are
+    // instrument terms, never an older file's sample terms.
+    if (version != "2" && version != "3" && version != "4" && version != "5") {
         fail_schema(where, "unsupported-schema-version",
                     "unsupported _edi.schema_version '" + version +
-                        "' (this build reads schema 2, 3 and 4)");
+                        "' (this build reads schema 2 to 5)");
     }
 }
 
@@ -3301,10 +3302,10 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
         };
         read_coefficients(experiment.size_coefficients, names::kSizeCoefficientLoop);
         read_coefficients(experiment.strain_coefficients, names::kStrainCoefficientLoop);
-        // An older file (no _microstructure loop: the category is newer) had its TCH X and Y fitted to the sample,
-        // so they become the phases' isotropic Lorentzian terms. A current file's X and Y are instrument terms (its
-        // writer adds the loop beside them), and stay.
-        if (block.loop_with(sb + "structure_id") == nullptr) {
+        // An older file (below schema 5, with no _microstructure loop) had its TCH X and Y fitted to the sample, so
+        // they become the phases' isotropic Lorentzian terms. A schema-5 file's X and Y are instrument terms and
+        // stay, whether or not a phase has a model.
+        if (block.require("_edi.schema_version", where) != "5" && block.loop_with(sb + "structure_id") == nullptr) {
             move_tch_lorentz(experiment, nullptr, [](const std::string&) {});
         }
         try {
@@ -4218,7 +4219,7 @@ BraggPdExperiment simulation_experiment(const std::string& name, const Experimen
         if (type.radiation_probe != "neutron") {
             throw std::invalid_argument("a single crystal is a neutron experiment; choose neutron first");
         }
-        std::string text = "data_" + name + "\n\n_edi.schema_version 3\n\n";
+        std::string text = "data_" + name + "\n\n_edi.schema_version 5\n\n";
         text += "_experiment_type.sample_form \"single crystal\"\n";
         text += "_experiment_type.beam_mode \"" + type.beam_mode + "\"\n";
         text += "_experiment_type.radiation_probe \"neutron\"\n";
@@ -4245,7 +4246,7 @@ BraggPdExperiment simulation_experiment(const std::string& name, const Experimen
         if (constant_wavelength && built.instrument.setup_wavelength) built.instrument.setup_wavelength->placeholder = true;
         return built;
     }
-    std::string text = "data_" + name + "\n\n_edi.schema_version 3\n\n";
+    std::string text = "data_" + name + "\n\n_edi.schema_version 5\n\n";
     text += "_experiment_type.sample_form \"" + type.sample_form + "\"\n";
     text += "_experiment_type.beam_mode \"" + type.beam_mode + "\"\n";
     text += "_experiment_type.radiation_probe \"" + type.radiation_probe + "\"\n";
