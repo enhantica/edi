@@ -20,7 +20,7 @@ import pytest
 import yaml
 
 from tests.fixtures.e04_t1.project_actor import is_verification
-from tests.fixtures.e09_t75_workflow import CI_ROUTES, active, ci_route, load_workflow
+from tests.fixtures.e09_t75_workflow import active, ci_route, load_workflow
 from tests.fixtures.metadata_transition import d20_background
 from tests.fixtures.metadata_transition.source_bytes import read_previous
 from tests.fixtures.stop_defaults import example_inputs
@@ -556,10 +556,40 @@ def assert_local_app_checks(manifest):
 
 
 NIGHTLY_APP_CONDITION = (
-    "${{ runner.os != 'Windows' && (!cancelled() && (github.event_name == 'schedule' || "
-    "inputs.release == true) && steps.apphost.outcome == 'success') }}"
+    "${{ runner.os != 'Windows' && (!cancelled() && (needs.changes.outputs.mode == 'full') "
+    "&& steps.apphost.outcome == 'success') }}"
 )
 APP_EVENTS = ('pull_request', 'push', 'schedule', 'workflow_dispatch')
+CADENCE_ROUTES = {
+    'main-push': ('push', '', 'refs/heads/main', {}, True),
+    'scheduled-dev': ('workflow_dispatch', '', 'refs/heads/dev', {'inputs.scheduled': True}, True),
+    'manual-dev': ('workflow_dispatch', '', 'refs/heads/dev', {}, True),
+    'release-pr': ('pull_request', 'main', None, {}, True),
+    'release-dispatch': (
+        'workflow_dispatch',
+        '',
+        'refs/heads/dev',
+        {'inputs.release': True},
+        True,
+    ),
+    'task-pr': ('pull_request', 'dev', None, {}, False),
+    'dev-push': ('push', '', 'refs/heads/dev', {}, False),
+}
+
+
+def cadence_route(jobs, name, *, groups=None):
+    event, base, ref, inputs, full = CADENCE_ROUTES[name]
+    return event, ci_route(jobs, event, base, ref=ref, bindings=inputs | (groups or {})), full
+
+
+def producer_runs(jobs, name, event, route):
+    sdk = name.replace('build-', 'sdk-')
+    states = {}
+    if sdk in jobs:
+        states[sdk] = 'success' if active(jobs[sdk], event, **route) else 'skipped'
+    return active(jobs[name], event, states=states, **route)
+
+
 APP_OUTPUTS = {
     ('inputs', 'run'): 'true',
     ('apphost', 'outcome'): 'success',
@@ -644,7 +674,7 @@ def assert_nightly_app_steps(job):
             f'actual count={len(steps)}'
         )
         assert steps[0].get('if') == condition, (
-            'owner decision: app tiers run only on nightly or release, including '
+            'owner decision: app tiers run on the full cadence, including '
             f'after earlier failures; title={title!r}, actual if={steps[0].get("if")!r}'
         )
         assert steps[0].get('run') == f'pixi run -e app --skip-deps {task}', (
@@ -656,7 +686,7 @@ def assert_nightly_app_steps(job):
         f'owner decision: the nightly UI image upload is present once; actual count={len(uploads)}'
     )
     assert uploads[0].get('if') == condition, (
-        'owner decision: image upload has the same nightly/release and cancellation condition; '
+        'owner decision: image upload shares the full cadence and cancellation condition; '
         f'actual if={uploads[0].get("if")!r}'
     )
     assert uploads[0].get('uses') == './.github/actions/store' and set(
@@ -676,25 +706,22 @@ def assert_nightly_app_steps(job):
         'owner decision: keep the group-app command present once before Qt Quick Test; '
         f'actual group steps={groups}'
     )
-    for event in APP_EVENTS:
-        for release in (False, True) if event == 'workflow_dispatch' else (False,):
-            for platform in APP_JOB_PLATFORMS.values():
-                for selected in (False, True) if sharded else (True,):
-                    assert active(
-                        groups[0],
-                        event,
-                        outputs=APP_OUTPUTS,
-                        bindings={
-                            'runner.os': platform,
-                            'inputs.release': release,
-                            'steps.shard.outputs.app_tiers': str(selected).lower(),
-                            'steps.shard.outputs.app_nightly': 'false',
-                        },
-                    ) == (
-                        selected
-                        and platform != 'Windows'
-                        and (event in {'push', 'schedule'} or release)
-                    ), 'owner decision: the Python app group follows its own shard and cadence'
+    for mode in ('full', 'fast'):
+        for platform in APP_JOB_PLATFORMS.values():
+            for selected in (False, True) if sharded else (True,):
+                assert active(
+                    groups[0],
+                    'push',
+                    outputs=APP_OUTPUTS,
+                    bindings={
+                        'runner.os': platform,
+                        'needs.changes.outputs.mode': mode,
+                        'steps.shard.outputs.app_tiers': str(selected).lower(),
+                        'steps.shard.outputs.app_nightly': 'false',
+                    },
+                ) is (selected and platform != 'Windows' and mode == 'full'), (
+                    'owner decision: the Python app group follows its own shard and cadence'
+                )
     titles = [step.get('name') for step in job['steps']]
     assert titles.index(APP_GROUP_TITLE) < titles.index(APP_TIER_STEPS[0][0]), (
         'owner decision: group-app runs before Qt Quick Test so a Qt Quick failure cannot skip '
@@ -716,9 +743,7 @@ def assert_nightly_app_step_escape_controls():
                 'name': APP_GROUP_TITLE,
                 'if': (
                     "${{ steps.shard.outputs.app_tiers == 'true' && runner.os != 'Windows' && "
-                    '(!cancelled() && '
-                    "(github.event_name == 'push' || github.event_name == 'schedule' "
-                    '|| inputs.release == true) '
+                    "(!cancelled() && (needs.changes.outputs.mode == 'full') "
                     "&& steps.onboarding.outcome == 'success') }}"
                 ),
                 'run': 'pixi run --skip-deps group-app',
@@ -862,15 +887,11 @@ def test_local_and_ci_gates_reach_app_tests():
         assert [runner[1] for runner in self_hosted_runners(job)] == [platform], (
             f'gate 7: {platform} executes once on its declared OS and architecture'
         )
-        for event, base in CI_ROUTES:
-            assert active(
-                job,
-                event,
-                **ci_route(workflow['jobs'], event, base),
-                states={'changes': 'success', 'core': 'success', 'crysta-sdk': 'success'},
-            ) == (base != 'dev' or platform == 'Linux'), (
-                f'gate 7: {platform} participates on the full route or the Linux task route'
-            )
+        for route_name in CADENCE_ROUTES:
+            event, route, full = cadence_route(workflow['jobs'], route_name)
+            assert producer_runs(workflow['jobs'], name, event, route) is (
+                full or platform == 'Linux'
+            ), f'gate 7: {platform} has the expected build on {route_name}'
         if platform == 'Windows':
             continue
         assert not any(
@@ -879,9 +900,10 @@ def test_local_and_ci_gates_reach_app_tests():
         shards = workflow['jobs'][name.replace('build-', 'test-')]
         assert name in shards['needs'], 'gate 7: desktop tests wait for their own app build'
         assert_nightly_app_steps(shards)
-        bindings = {
+        shard_bindings = {
             'runner.os': platform,
             'steps.shard.outputs.app_tiers': 'true',
+            'steps.shard.outputs.app_nightly': 'true',
             'steps.shard.outputs.qml': 'true',
         }
         build_steps = [step for step in job['steps'] if step.get('id') == 'apphost']
@@ -890,27 +912,65 @@ def test_local_and_ci_gates_reach_app_tests():
         assert build.get('env', {}).get('REUSED') == (
             "${{ steps.previous-app-verify.outcome == 'success' }}"
         ), f'gate 6/7: {name} reuses only a verified earlier app artifact'
-        assert active(
-            build,
-            'schedule',
-            outputs={**APP_OUTPUTS, ('build', 'outcome'): 'success'},
-            bindings=bindings,
-        ), f'gate 6/7: {name} reaches the producer after a successful core build'
         commands = build.get('run', '').splitlines()
-        assert [line.strip() for line in commands[:6]] == [
+        assert [line.strip() for line in commands[:4]] == [
             'if [ "$REUSED" = true ]; then',
             'echo "Using the verified app and test executables from the same commit."',
             'exit 0',
             'fi',
+        ], f'gate 6/7: {name} exits on a verified reuse before either build'
+        assert [line.strip() for line in commands[4:10]] == [
+            'if [ "$FAST" = true ]; then',
+            (
+                "EDI_APP_TARGETS='edi_app edi_app_tests edi_assistant_ui_tests' "
+                'pixi run -e app app-build'
+            ),
+            'exit 0',
+            'fi',
             'app_targets="$(python3 tools/ci/app_test_artifact.py targets)"',
             'EDI_APP_TARGETS="$app_targets" pixi run -e app app-build',
-        ], f'gate 6/7: {name} invokes the shared app-build task on the cold path'
-        for script in ('app-lint', 'app-format-check', 'group-app'):
-            assert any(
-                step.get('run', '').endswith(f' {script}')
-                and active(step, 'schedule', outputs=APP_OUTPUTS, bindings=bindings)
-                for step in shards['steps']
-            ), f'gate 6/7: {name} invokes the shared {script} task'
+        ], f'gate 6/7: {name} uses the scoped fast targets and the complete full targets'
+        full_titles = {
+            APP_GROUP_TITLE,
+            APP_IMAGE_UPLOAD_TITLE,
+            *(title for title, _ in APP_TIER_STEPS),
+        }
+        for route_name in CADENCE_ROUTES:
+            event, route, full = cadence_route(workflow['jobs'], route_name)
+            route['bindings'] |= shard_bindings
+            outputs = {**APP_OUTPUTS, ('build', 'outcome'): 'success'}
+            assert active(build, event, outputs=outputs, **route), (
+                f'gate 6/7: {name} reaches the producer after a successful core build'
+            )
+            for step in shards['steps']:
+                if step.get('name') not in full_titles:
+                    continue
+                assert (
+                    active(
+                        step, event, outputs=outputs, states={'earlier-check': 'failure'}, **route
+                    )
+                    is full
+                ), f'gate 7: {step["name"]} runs on full cadence after unrelated failures'
+                assert not active(
+                    step,
+                    event,
+                    outputs={
+                        **outputs,
+                        ('apphost', 'outcome'): 'failure',
+                        ('onboarding', 'outcome'): 'skipped',
+                    },
+                    **route,
+                ), f'gate 7: {step["name"]} requires a successful App producer'
+                assert not active(step, event, outputs=outputs, cancelled=True, **route), (
+                    f'gate 7: cancellation stops {step["name"]}'
+                )
+            if full:
+                for script in ('app-lint', 'app-format-check', 'group-app'):
+                    assert any(
+                        step.get('run', '').endswith(f' {script}')
+                        and active(step, event, outputs=outputs, **route)
+                        for step in shards['steps']
+                    ), f'gate 6/7: {name} invokes the shared {script} task'
     assert jobs['build-linux']['steps'] == jobs['build-macos']['steps'], (
         'gate 7: Linux and macOS share the same desktop build steps'
     )

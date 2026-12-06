@@ -11,55 +11,43 @@ from pathlib import Path
 import pytest
 import yaml
 
-from tests.fixtures.e09_t75_workflow import STORE_ACTION, active, require_reporting_step
+from tests.fixtures.e09_t75_workflow import STORE_ACTION, active, ci_route, require_reporting_step
 
 ROOT = Path(__file__).resolve().parents[3]
-INPUTS = {
-    'app/**',
-    'tests/system/manual/*.mjs',
-    'tests/fixtures/e04_t11_wasm/**',
-    'tests/fixtures/survey/**',
-    'tests/system/py/test_survey_events.py',
-    'tests/integration/py/test_preferences_and_survey.py',
-    'website/surfaces/docs/assets/survey/**',
-    'website/surfaces/docs/about/survey.md',
-    'website/surfaces/mkdocs.yml',
-    'website/build.py',
-    'pixi.toml',
-    'pixi.lock',
-    'tools/ci/crysta*',
-    'tools/ci/compiler_cache.py',
-    '.github/actions/wasm-cache/**',
-    '.github/workflows/ci.yml',
-    '.github/workflows/pages.yml',
-    'tools/ci/wasm*',
-}
 
 
 def workflow():
     return yaml.safe_load((ROOT / '.github/workflows/ci.yml').read_text())['jobs']
 
 
-def declared_inputs(patterns):
-    assert set(patterns) == INPUTS, (
-        'Every assistant, shared cache, CI/Pages workflow and wasm-tool change owes a web compile'
-    )
-
-
-def test_wasm_change_filter_covers_every_shared_build_input_and_rejects_omissions():
+@pytest.mark.parametrize(
+    ('event', 'base', 'ref', 'scheduled', 'expected'),
+    [
+        ('pull_request', 'dev', None, False, False),
+        ('pull_request', 'main', None, False, True),
+        ('push', '', 'refs/heads/dev', False, False),
+        ('push', '', 'refs/heads/main', False, True),
+        ('workflow_dispatch', '', 'refs/heads/dev', True, True),
+        ('workflow_dispatch', '', 'refs/heads/dev', False, True),
+    ],
+)
+def test_browser_build_and_tests_follow_full_matrix(event, base, ref, scheduled, expected):
     jobs = workflow()
-    filter_step = next(
-        step for step in jobs['changes']['steps'] if step.get('uses') == 'dorny/paths-filter@v3'
-    )
-    patterns = yaml.safe_load(filter_step['with']['filters'])['wasm_build']
-    declared_inputs(patterns)
-    assert (
-        jobs['changes']['outputs']['wasm_build']
-        == "${{ steps.filter.outputs.wasm_build == 'true' }}"
-    ), 'The real paths-filter boolean, rather than a constant, reaches the downstream compile'
-    for pattern in INPUTS:
-        with pytest.raises(AssertionError):
-            declared_inputs([candidate for candidate in patterns if candidate != pattern])
+    route = ci_route(jobs, event, base, ref=ref, bindings={'inputs.scheduled': scheduled})
+    for key in (
+        'build-webassembly',
+        'test-webassembly',
+        'static-webassembly',
+        'report-webassembly',
+    ):
+        states = {
+            name: 'success' if name == 'changes' or expected else 'skipped'
+            for name in jobs[key]['needs']
+        }
+        for changed in (False, True):
+            assert (
+                active(jobs[key], event, **route, states=states, wasm_build=changed) == expected
+            ), f'{key} is owed on full routes independently of the files changed'
 
 
 def dispatch(tmp_path, program, owed):
@@ -107,26 +95,19 @@ def require_parallel_browser_step(browser_steps):
     parallel = next(
         s for s in browser_steps if s.get('name') == 'Check the parallel engine in the browser'
     )
-    for event, release in (
-        ('pull_request', False),
-        ('push', False),
-        ('schedule', False),
-        ('workflow_dispatch', False),
-        ('workflow_dispatch', True),
-    ):
+    for mode in ('full', 'fast', 'core', 'replay'):
         for outcome in ('success', 'failure', 'skipped'):
             assert active(
                 parallel,
-                event,
+                'workflow_dispatch',
                 outputs={('site', 'outcome'): outcome},
-                bindings={'inputs.release': release},
-            ) == (outcome == 'success' and (event in {'push', 'schedule'} or release)), (
-                'The parallel browser proof needs a successful site on push, nightly or release'
+                bindings={'needs.changes.outputs.mode': mode},
+            ) == (outcome == 'success' and mode == 'full'), (
+                'The parallel browser proof needs a successful site in the full matrix'
             )
 
 
-@pytest.mark.parametrize('owed', ['true', 'false'])
-def test_required_linux_wasm_compile_routes_through_sdk_build_and_exclusion_check(tmp_path, owed):
+def test_required_linux_wasm_compile_routes_through_sdk_build_and_exclusion_check(tmp_path):
     jobs = workflow()
     job = jobs['build-webassembly']
     browser = jobs['test-webassembly']
@@ -137,12 +118,6 @@ def test_required_linux_wasm_compile_routes_through_sdk_build_and_exclusion_chec
         'changes',
         'build-webassembly',
     }, 'The browser build starts from the pin and its test shard waits for the build'
-    selected = active(
-        job, 'pull_request', states={'changes': 'success'}, wasm_build=owed == 'true'
-    )
-    assert selected == (owed == 'true'), (
-        'The dedicated browser job consumes the real changed-input decision on PRs'
-    )
     steps = job['steps']
     browser_steps = browser['steps']
     require_parallel_browser_step(browser_steps)
@@ -181,19 +156,15 @@ def test_required_linux_wasm_compile_routes_through_sdk_build_and_exclusion_chec
     assert 'bash "$ROOT/tools/ci/wasm-assistant-check.sh" "$out/app"' in build, (
         'The common multithread builder retains the mandatory assistant-exclusion check'
     )
-    expected = (
-        [
-            ['pixi', 'run', '-e', 'app', 'wasm-toolchain'],
-            ['pixi', 'run', '-e', 'app', '--skip-deps', 'wasm-build'],
-            ['pixi', 'run', '-e', 'app', 'wasm-toolchain'],
-            ['pixi', 'run', 'core-build'],
-        ]
-        if selected
-        else []
-    )
+    expected = [
+        ['pixi', 'run', '-e', 'app', 'wasm-toolchain'],
+        ['pixi', 'run', '-e', 'app', '--skip-deps', 'wasm-build'],
+        ['pixi', 'run', '-e', 'app', 'wasm-toolchain'],
+        ['pixi', 'run', 'core-build'],
+    ]
     program = '\n'.join(step['run'] for step in (toolchain, ordered[-1], browser_toolchain, core))
-    assert dispatch(tmp_path, program if selected else ':', owed) == expected, (
-        'The real selected workflow commands execute the early toolchain and late browser build'
+    assert dispatch(tmp_path, program, 'true') == expected, (
+        'The real full workflow commands execute the early toolchain and late browser build'
     )
 
 

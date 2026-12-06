@@ -386,26 +386,38 @@ def test_d2_pin_is_platform_complete_and_osx64_is_retired():
     call = producer.get('on', producer.get(True))['workflow_call']
     full_default = call['inputs']['linux-only']['default']
     assert full_default is False, 'Shared SDK callers default to the full platform set'
+    assert call['inputs']['skip-macos']['type'] == 'boolean' and (
+        call['inputs']['skip-macos']['default'] is False
+    ), 'Shared SDK callers keep macOS unless the caller explicitly supplies an omission'
     build = producer['jobs']['build']
-    for linux_only, only, hits, expected in (
-        (True, '', {}, {'linux-64'}),
-        (True, 'linux-64', {}, {'linux-64'}),
-        (False, 'osx-arm64', {}, {'osx-arm64'}),
-        (False, 'win-64', {}, {'win-64'}),
-        (False, '', {}, {'linux-64', 'osx-arm64', 'win-64'}),
+    for linux_only, skip_macos, only, hits, expected in (
+        (True, False, '', {}, {'linux-64'}),
+        (True, False, 'linux-64', {}, {'linux-64'}),
+        (False, False, 'osx-arm64', {}, {'osx-arm64'}),
+        (False, False, 'win-64', {}, {'win-64'}),
+        (False, False, '', {}, {'linux-64', 'osx-arm64', 'win-64'}),
+        (False, True, '', {}, {'linux-64', 'win-64'}),
+        (False, True, 'win-64', {}, {'win-64'}),
+        (True, True, '', {}, {'linux-64'}),
         (
+            False,
             False,
             '',
             {'steps.osx-arm64.outputs.cache-hit': 'true'},
             {'linux-64', 'osx-arm64', 'win-64'},
         ),
-        (True, '', {'steps.linux-64.outputs.cache-hit': 'true'}, {'linux-64'}),
+        (True, False, '', {'steps.linux-64.outputs.cache-hit': 'true'}, {'linux-64'}),
     ):
         matrix = resolve_runner_matrix(
             build,
             None,
             resolver=producer['jobs']['resolve'],
-            bindings={'inputs.linux-only': linux_only, 'inputs.only': only, **hits},
+            bindings={
+                'inputs.linux-only': linux_only,
+                'inputs.skip-macos': skip_macos,
+                'inputs.only': only,
+                **hits,
+            },
         )
         assert {leg['platform'] for leg in matrix['strategy']['matrix']['include']} == expected, (
             'The single source pin produces exactly the SDKs required by each route'
@@ -415,13 +427,21 @@ def test_d2_pin_is_platform_complete_and_osx64_is_retired():
         assert active(build, 'push', bindings={'needs.resolve.outputs.build': json.dumps(rows)}), (
             'Each requested SDK job runs even when that platform has a cached archive'
         )
-    for linux_only, only in ((True, 'osx-arm64'), (False, 'osx-64')):
+    for linux_only, skip_macos, only in (
+        (True, False, 'osx-arm64'),
+        (False, False, 'osx-64'),
+        (False, True, 'osx-arm64'),
+    ):
         with pytest.raises(subprocess.CalledProcessError, match='non-zero exit status') as refused:
             resolve_runner_matrix(
                 build,
                 None,
                 resolver=producer['jobs']['resolve'],
-                bindings={'inputs.linux-only': linux_only, 'inputs.only': only},
+                bindings={
+                    'inputs.linux-only': linux_only,
+                    'inputs.skip-macos': skip_macos,
+                    'inputs.only': only,
+                },
             )
         assert b'No requested SDK platform' in refused.value.stderr, (
             'Conflicting or retired platform requests must refuse even before cache qualification'

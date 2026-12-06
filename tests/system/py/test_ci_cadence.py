@@ -22,6 +22,8 @@ from tests.fixtures.ci_cadence.identity_migrations import (
     SCAN_DELIVERY_NODES,
 )
 from tests.fixtures.ci_cadence.inventory import identity
+from tests.fixtures.e09_t75_workflow import active, ci_route
+from tests.integration.py.ci_runner_contract import self_hosted_runners
 from tests.system.py.ci_execution_contract import (
     contexts,
     prerequisites_ready,
@@ -281,63 +283,62 @@ def test_moved_tests_gain_no_skip_or_xfail(paths):
 
 def test_regular_macos_keeps_native_build_and_sdk_qualification():
     frozen = yaml.safe_load(BASE['files']['.github/workflows/ci.yml'])
-    current = document(ROOT / '.github/workflows/ci.yml')
-    witnesses = (
-        'Build C++ extension',
-        'Pack and qualify',
-        'SDK consumer smoke',
-        'Build the native code',
-        'The crysta consumer proof',
+    current = document(ROOT / '.github/workflows/ci.yml')['jobs']
+    native, shard = current['build-macos'], current['test-macos']
+    build_name = 'Build the native code once (core-build, then edi_tests in the same tree)'
+    consumer_name = 'The crysta consumer proof'
+    assert (
+        native['name'] == 'build · macOS' and shard['name'] == 'test · macOS · ${{ matrix.shard }}'
+    ), 'The split build and consumer keep their published macOS job names'
+    assert {'changes', 'sdk-macos'} <= set(native['needs']) and 'build-macos' in shard['needs'], (
+        'The macOS consumer waits for its own native build and SDK qualification'
+    )
+    for job in (native, shard):
+        assert self_hosted_runners(job) == [['github-hosted', 'macOS', 'ARM64']], (
+            'The native build and consumer keep their required macOS arm64 runners'
+        )
+        assert not job.get('continue-on-error'), 'Both macOS qualification jobs must retain reds'
+    build = [step for step in native['steps'] if step.get('name') == build_name]
+    consumer = [step for step in shard['steps'] if step.get('name') == consumer_name]
+    assert len(build) == len(consumer) == 1, (
+        'The shared macOS build and its consumer proof each have one gate'
+    )
+    assert not build[0].get('continue-on-error') and not consumer[0].get('continue-on-error'), (
+        'A failed build or SDK consumer proof must fail its macOS check'
     )
     for event in ('pull_request', 'push'):
         old = jobs(frozen, event, 'macOS')
-        live = jobs(current, event, 'macOS')
-        for name, (job, _ctx) in old.items():
-            if 'macOS' not in name:
-                continue
-            for step in job.get('steps', []):
-                if not str(step.get('name', '')).startswith(witnesses):
-                    continue
-                platform_job = (
-                    'macOS'
-                    if name
-                    in {'native · macOS', 'core · macOS', 'app · macOS', 'cli-python · macOS'}
-                    else name
-                )
-                assert platform_job in live, (
-                    'CI policy: macOS build and qualification retain their platform job'
-                )
-                actual, current_ctx = live[platform_job]
-                observed = [
-                    p
-                    for n, _, _, p in contexts(gate_workflow(current), event)
-                    if n == platform_job
-                ]
-                assert observed == ['osx-arm64'], (
-                    'CI policy: retained macOS build and qualification jobs use arm64 runners'
-                )
-                assert not actual.get('continue-on-error'), (
-                    'CI policy: macOS build and qualification jobs remain required'
-                )
-                title = step['name']
-                if platform_job == 'macOS' and title == 'Build the native code':
-                    title = (
-                        'Build the native code once (core-build, then edi_tests in the same tree)'
-                    )
-                matches = [s for s in actual['steps'] if s.get('name') == title]
-                assert len(matches) == 1, (
-                    'CI policy: each macOS qualification witness remains present once'
-                )
-                assert expression(matches[0].get('if'), current_ctx), (
-                    'CI policy: a macOS qualification step must execute on the current event'
-                )
-                assert not matches[0].get('continue-on-error'), (
-                    'CI policy: macOS qualification failures must gate the SDK consumer'
-                )
-                assert command_text(matches[0]['run']) == command_text(step['run']), (
-                    'CI policy: macOS SDK packing and consumer qualification retain '
-                    'their baseline commands'
-                )
+        frozen_commands = [
+            (step['name'], command_text(step['run']))
+            for name, (job, _) in old.items()
+            if 'macOS' in name
+            for step in job['steps']
+            if step.get('name') in {build_name, 'Build the native code', consumer_name}
+        ]
+        assert {title for title, _ in frozen_commands} == {
+            build_name,
+            'Build the native code',
+            consumer_name,
+        }, 'The frozen macOS run supplies both build forms and its consumer proof'
+        assert {command for title, command in frozen_commands if title != consumer_name} == {
+            command_text(build[0]['run']),
+        }, 'The shared build keeps the frozen command of its former per-consumer builds'
+        assert {command for title, command in frozen_commands if title == consumer_name} == {
+            command_text(consumer[0]['run']),
+        }, 'The macOS shard keeps the frozen Crysta consumer proof command'
+        route = ci_route(current, event, 'main' if event == 'pull_request' else '')
+        for job in (native, shard):
+            assert active(job, event, **route), (
+                'When checks are owed, the native build and consumer run on the full macOS route'
+            )
+        assert active(build[0], event, **route), 'The native macOS build step must execute'
+        for state in ('success', 'failure', 'skipped'):
+            assert active(
+                consumer[0],
+                event,
+                **route,
+                outputs={('shard', 'consumer'): 'true', ('build', 'outcome'): state},
+            ) == (state == 'success'), 'The prescribed macOS shard tests only a successful build'
 
 
 def execution_source_matches(path, baseline, actual):

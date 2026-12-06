@@ -1,12 +1,14 @@
 # SPDX-License-Identifier: BSD-3-Clause
 """Run a crysta pixi task's dependencies one at a time, then its pytest, so one red hides nothing.
 
-    python3 tools/ci/crysta_tasks.py --root DIR --findings DIR --record PATH [--skip DEP] ENV TASK
+    python3 tools/ci/crysta_tasks.py --root DIR --findings DIR
+        [--record PATH | --dependencies-only] [--skip DEP] ENV TASK
 
 pixi stops at the first dependency that fails, and every test after it goes unseen. Here each
 dependency runs alone, in pixi's order, as a crysta_findings.py check with its time printed; the
 task's pytest runs after them whatever they did, and the exit is the first failure's code. --skip
-leaves out a dependency the tests of this part do not read.
+leaves out a dependency the tests of this part do not read. A cache producer uses
+--dependencies-only to run the same preparation graph without running pytest.
 """
 
 from __future__ import annotations
@@ -60,7 +62,9 @@ def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument('--root', required=True, type=Path)
     parser.add_argument('--findings', required=True, type=Path)
-    parser.add_argument('--record', required=True, type=Path)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument('--record', type=Path)
+    mode.add_argument('--dependencies-only', action='store_true')
     parser.add_argument('--skip', action='append', default=[])
     parser.add_argument('environment')
     parser.add_argument('task')
@@ -83,7 +87,8 @@ def main(argv: list[str]) -> int:
         for env, name in order(graph(listing), args.environment, args.task)
         if name not in skipped
     ]
-    steps.append((f'task {args.task}', 'pytest', args.record, args.environment, args.task))
+    if not args.dependencies_only:
+        steps.append((f'task {args.task}', 'pytest', args.record, args.environment, args.task))
     for label, kind, report, env, name in steps:
         root = ['--root', str(args.root)] if kind != 'pytest' else []
         command = [sys.executable, str(FINDINGS), *root, 'run', kind, str(report), '--']

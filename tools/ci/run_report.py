@@ -2,18 +2,19 @@
 """One table of every job and step of this CI run, and whether any of them failed.
 
     python3 tools/ci/run_report.py [--run ID] [--attempt N] [--summary FILE] [--advisory JOB ...]
-                                   [--platform NAME [--ran STEP [--app] [--test-shards JSON]]]
+                                   [--platform NAME] [--mode full|core]
+                                   [--ran STEP [--app] [--test-shards JSON]]
 
 Reads the run's jobs from GitHub (GITHUB_TOKEN, GITHUB_REPOSITORY, GITHUB_RUN_ID and
 GITHUB_RUN_ATTEMPT by default), writes a Markdown table to the job summary and prints the failures.
 It exits 1 when any other job of the run failed, timed out or was cancelled, so the run's last job
 names every red at once. An advisory job's red is listed but fails nothing. The report job itself
 is still running and is left out by its name. The platform report reads its build, test and static
-jobs (ADR-0121). With --ran the
-script checks one test step instead: green in at least one of the platform's jobs and red in none,
-since a shard runs it only when ci_shard.py gave it that step. An --app step may be skipped
-everywhere when the build job says no app input changed. --test-shards requires green in
-every planned test shard.
+jobs (ADR-0121). The platform summary requires each planned stage and accepts skipped static
+jobs in core-only mode. With --ran the script checks that a test step ran green in at least
+one of the platform's jobs and red in none. A shard runs the step only when ci_shard.py gives
+it the step. An --app step may be skipped everywhere when the build job says no app input
+changed. --test-shards requires green in every planned test shard.
 """
 
 from __future__ import annotations
@@ -72,17 +73,26 @@ def cell(text: str) -> str:
     return text.replace('|', '\\|').replace('\n', ' ')
 
 
-def report(found: list[dict], advisory: set[str]) -> tuple[list[str], list[str], list[str]]:
+def report(
+    found: list[dict], advisory: set[str], *, allowed_skips: set[str] | None = None
+) -> tuple[list[str], list[str], list[str]]:
     """The table's lines, the red jobs and steps and the advisory reds, in the run's order."""
     lines = ['| Job | Step | Result |', '|---|---|---|']
     reds: list[str] = []
     advised: list[str] = []
+    stages = set()
     for job in found:
         name = job.get('name', '?')
         if name == SELF:
             continue
+        stage = name.partition(' · ')[0]
+        stages.add(stage)
         outcome = result(job)
-        mark = ' ❌' if outcome in RED else ''
+        unexpected_skip = (
+            outcome == 'skipped' and allowed_skips is not None and stage not in allowed_skips
+        )
+        red = outcome in RED or unexpected_skip
+        mark = ' ❌' if red else ''
         lines.append(f'| **{cell(name)}** | | {outcome}{mark} |')
         red_steps = []
         for step in job.get('steps') or []:
@@ -91,9 +101,18 @@ def report(found: list[dict], advisory: set[str]) -> tuple[list[str], list[str],
             lines.append(f'| | {cell(step.get("name", "?"))} | {step_outcome}{step_mark} |')
             if step_outcome in RED:
                 red_steps.append(step.get('name', '?'))
-        if outcome in RED:
-            line = f'{name}: {outcome}' + (f' ({"; ".join(red_steps)})' if red_steps else '')
+        if red:
+            detail = ' (required by the plan)' if unexpected_skip else ''
+            if red_steps:
+                detail += f' ({"; ".join(red_steps)})'
+            line = f'{name}: {outcome}{detail}'
             (advised if name in advisory else reds).append(line)
+    if allowed_skips is not None:
+        reds.extend(
+            f'{stage}: no job found for the planned stage'
+            for stage in STAGES
+            if stage not in stages | allowed_skips
+        )
     return lines, reds, advised
 
 
@@ -132,10 +151,13 @@ def main() -> int:
     parser.add_argument('--summary', default=os.environ.get('GITHUB_STEP_SUMMARY', ''))
     parser.add_argument('--advisory', nargs='*', default=[], help='jobs whose red fails nothing')
     parser.add_argument('--platform', default='', help="only this platform's jobs")
+    parser.add_argument('--mode', choices=('full', 'core'), help='platform plan (default: full)')
     parser.add_argument('--ran', default='', help='check that this test step ran green')
     parser.add_argument('--app', action='store_true', help='--ran: an app step')
     parser.add_argument('--test-shards', type=json.loads, help='--ran: the required matrix names')
     args = parser.parse_args()
+    if args.mode is not None and (not args.platform or args.ran):
+        parser.error('--mode requires a platform summary')
     if args.test_shards is not None and not (
         args.platform
         and args.ran
@@ -157,7 +179,10 @@ def main() -> int:
         why = ran(found, args.ran, app=args.app, test_shards=shards)
         print(f'run-report: {why}' if why else f'run-report: {args.ran!r} ran green')
         return 1 if why else 0
-    lines, reds, advised = report(found, set(args.advisory))
+    allowed_skips = None
+    if args.platform:
+        allowed_skips = {'static'} if args.mode == 'core' else set()
+    lines, reds, advised = report(found, set(args.advisory), allowed_skips=allowed_skips)
     heading = f'## {len(reds)} red jobs' if reds else '## Every job passed or was skipped'
     notes = [f'- {red}' for red in reds] + [f'- {red} (advisory)' for red in advised]
     text = '\n'.join([heading, '', *notes, '', *lines, ''])

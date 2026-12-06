@@ -15,6 +15,7 @@ from tests.fixtures.e09_t75_workflow import (
     artifact_options,
     ci_jobs,
     ci_route,
+    load_workflow,
     require_reporting_step,
 )
 from tests.fixtures.native_process import environment_bash
@@ -65,17 +66,17 @@ def test_full_ci_consumers_run_on_every_event_and_only_skip_core_only_repairs(tm
     browser_build = browser_build_key(jobs)
     for event, base in CI_ROUTES:
         for release in (False, True) if event == 'workflow_dispatch' else (False,):
-            route = ci_route(jobs, event, base)
-            route['bindings']['inputs.release'] = release
+            route = ci_route(jobs, event, base, bindings={'inputs.release': release})
             states = {'changes': 'success'}
             downstream = ['lint', 'audit', 'notebooks', 'docs', browser_build]
             if not public:
                 downstream.extend(('cli-python', 'app'))
             for key in downstream:
                 assert active(jobs[key], event, **route, states=states) == (
-                    not public or key != browser_build or event != 'pull_request'
-                ), 'Round consumers report on every event and unchanged PRs skip WebAssembly'
-                assert not active(jobs[key], event, **route, states=states, core_only=True), (
+                    not public or (base != 'dev' and event != 'schedule') or key == 'lint'
+                ), 'Fast routes retain lint and full routes activate all downstream checks'
+                repair = ci_route(jobs, 'workflow_dispatch', bindings={'inputs.core_only': True})
+                assert not active(jobs[key], 'workflow_dispatch', **repair, states=states), (
                     'Explicitly requested core-only repair skips downstream consumers'
                 )
             keys = (
@@ -84,9 +85,14 @@ def test_full_ci_consumers_run_on_every_event_and_only_skip_core_only_repairs(tm
                 else ['changes', 'pin-currency', 'native', 'core', 'native-macos', 'core-macos']
             )
             for key in keys:
-                assert active(jobs[key], event, **route, states=states, core_only=True) == (
-                    key not in SYSTEM_JOBS.values() or event == 'schedule' or release
-                ), 'Core-only keeps the core jobs and includes system on nightly or release'
+                assert active(
+                    jobs[key],
+                    'workflow_dispatch',
+                    **repair,
+                    states={**states, 'sdk-linux': 'success'},
+                ) == (key not in SYSTEM_JOBS.values()), (
+                    'Core-only keeps the core jobs and includes system on nightly or release'
+                )
 
     if public:
         assert_combined_jobs_skip_app_in_core_only_repair(jobs, tmp_path)
@@ -101,7 +107,8 @@ def assert_combined_jobs_skip_app_in_core_only_repair(jobs, tmp_path):
             [environment_bash(), '-eu', '-c', inputs['run']],
             env={
                 **os.environ,
-                'CORE_ONLY': 'true',
+                'MODE': 'core',
+                'FAST_APP': 'true',
                 'GITHUB_EVENT_NAME': 'workflow_dispatch',
                 'GITHUB_OUTPUT': str(output),
             },
@@ -118,12 +125,20 @@ def assert_combined_jobs_skip_app_in_core_only_repair(jobs, tmp_path):
             build,
             'workflow_dispatch',
             outputs={('inputs', 'run'): 'false', ('build', 'outcome'): 'success'},
-            bindings={'runner.os': jobs[name]['env']['APP_PLATFORM']},
+            bindings={
+                'runner.os': jobs[name]['env']['APP_PLATFORM'],
+                'needs.changes.outputs.mode': 'core',
+            },
         ), 'The Unix platform cannot build the app during a core-only repair'
     windows = jobs['build-windows']['steps']
     packaging = next(step for step in windows if step.get('id') == 'app-ccache')
     assert all(
-        active(packaging, 'workflow_dispatch', core_only=repair) == (not repair)
+        active(
+            packaging,
+            'workflow_dispatch',
+            **ci_route(jobs, 'workflow_dispatch', bindings={'inputs.core_only': repair}),
+        )
+        == (not repair)
         for repair in (False, True)
     ), 'Windows starts app packaging only on a full route'
 
@@ -254,7 +269,12 @@ def assert_core_failure_reporting(core):
         for task in ('cpp-test', 'core-tests'):
             steps = [step for step in core['steps'] if task in step.get('run', '').split()]
             assert len(steps) == 1, 'The platform runs each required core tier exactly once'
-            shard = {'steps.shard.outputs.cpp_unit': 'true'} if task == 'cpp-test' else {}
+            shard = {
+                'needs.changes.outputs.mode': 'full',
+                'needs.changes.outputs.fast_core': 'false',
+            }
+            if task == 'cpp-test':
+                shard['steps.shard.outputs.cpp_unit'] = 'true'
             require_reporting_step(steps[0], 'build', bindings=shard)
     else:
         required = [s for s in core['steps'] if 'pixi run group-quick' in s.get('run', '')]
@@ -282,14 +302,16 @@ def test_later_jobs_report_after_core_and_native_results(event, upstream):
     browser_build = browser_build_key(jobs)
     bases = ('dev', 'main') if event == 'pull_request' else ('',)
     for base in bases:
-        desktop = set(APP_JOBS.values())
         for release in (False, True) if event == 'workflow_dispatch' else (False,):
-            route = ci_route(jobs, event, base)
-            route['bindings']['inputs.release'] = release
+            route = ci_route(jobs, event, base, bindings={'inputs.release': release})
             states = {
                 'changes': 'success',
                 **dict.fromkeys(APP_JOBS.values(), upstream),
                 **dict.fromkeys(SDK_JOBS.values(), 'success'),
+                **dict.fromkeys(
+                    (SDK_JOBS['osx-arm64'], SDK_JOBS['win-64']),
+                    'skipped' if base == 'dev' or event == 'schedule' else 'success',
+                ),
             }
             for name in (
                 'audit',
@@ -299,11 +321,7 @@ def test_later_jobs_report_after_core_and_native_results(event, upstream):
                 *SYSTEM_JOBS.values(),
                 *APP_JOBS.values(),
             ):
-                expected = not (
-                    (name in SYSTEM_JOBS.values() and event != 'schedule' and not release)
-                    or (base == 'dev' and name in desktop - {'build-linux'})
-                    or (name == browser_build and event == 'pull_request')
-                )
+                expected = not ((base == 'dev' or event == 'schedule') and name != 'build-linux')
                 assert active(jobs[name], event, states=states, **route) == expected, (
                     'Desktop jobs and later checks keep reporting after unrelated failures'
                 )
@@ -328,7 +346,13 @@ def test_reporting_keeps_source_cancellation_and_repair_boundaries(event, block)
             event,
             states=states,
             cancelled=block == 'cancelled',
-            core_only=block == 'core-only',
+            bindings={
+                'needs.changes.outputs.mode': {
+                    'core-only': 'core',
+                    'changes-failed': '',
+                    'changes-skipped': '',
+                }.get(block, 'full')
+            },
         ), (
             'later reporting must refuse cancelled runs, failed source resolution '
             'and core-only repair'
@@ -354,23 +378,24 @@ def test_newer_heads_still_cancel_superseded_runs():
         "inputs.verify_published_preview == '' && "
         '(inputs.prepare_preview_release || inputs.release_plan_run)'
     )
-    assert {key: ' '.join(value.split()) for key, value in tests.items()} == {
-        'group': (
-            "${{ github.event_name == 'push' && "
-            f"(github.ref == 'refs/heads/main' && '{shared}' || "
-            "format('edi-push-{0}', github.ref))"
-            ' || '
-            "format('{0}-{1}-{2}', github.workflow, github.event.pull_request.number || "
-            'github.ref, github.event.schedule) }}'
-        ),
-        'cancel-in-progress': (
-            "${{ github.event_name != 'push' || github.ref == 'refs/heads/dev' }}"
-        ),
-        'queue': (
-            "${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && "
-            "'max' || 'single' }}"
-        ),
-    }, 'Main pushes retain the shared release queue and dev pushes supersede only within dev'
+    from tests.fixtures.e09_t75_workflow import expression_value  # noqa: PLC0415
+
+    routes = [
+        ('push', 'refs/heads/dev', True, 'single'),
+        ('push', 'refs/heads/main', False, 'max'),
+        ('workflow_dispatch', 'refs/heads/dev', False, 'max'),
+        ('pull_request', 'refs/pull/42/merge', False, 'max'),
+    ]
+    for event, ref, supersedes, queue in routes:
+        assert expression_value(tests['cancel-in-progress'], event, ref=ref) is supersedes, (
+            'Only a later dev push supersedes an active run'
+        )
+        assert expression_value(tests['queue'], event, ref=ref) == queue, (
+            'A full run retains its queued predecessors'
+        )
+    assert shared in tests['group'] and 'github.event.pull_request.number' in tests['group'], (
+        'Main publication and PRs retain their intended concurrency identities'
+    )
     assert installers == {
         'group': (
             f"${{{{ {release} && '{shared}' || "
@@ -488,16 +513,126 @@ def test_condition_observer_distinguishes_implicit_success_and_reporting(state):
 
 
 @pytest.mark.parametrize('changed', [False, True])
-def test_browser_source_changes_are_qualified_on_trusted_pull_requests(changed):
+def test_browser_work_is_full_only_even_when_browser_sources_change(changed):
     jobs = yaml.safe_load((ROOT / '.github/workflows/ci.yml').read_text())['jobs']
     job = jobs[browser_build_key(jobs)]
     states = {'changes': 'success'}
-    assert active(job, 'pull_request', states=states, wasm_build=changed) == changed, (
-        'Browser source changes are qualified on trusted pull requests.'
+    assert not active(
+        job,
+        'pull_request',
+        states=states,
+        wasm_build=changed,
+        **ci_route(jobs, 'pull_request', 'dev'),
+    ), 'Ordinary pull requests leave browser work to the full runs'
+    release = ci_route(jobs, 'pull_request', 'main')
+    assert active(job, 'pull_request', states=states, wasm_build=changed, **release), (
+        'Trusted release pull requests always qualify the browser'
     )
-    assert not active(job, 'pull_request', states=states, wasm_build=changed, fork=True), (
-        'Browser source changes are qualified on trusted pull requests.'
+    assert not active(job, 'pull_request', states=states, fork=True, **release), (
+        'Forks cannot request protected browser source'
     )
-    assert not active(job, 'pull_request', states=states, wasm_build=changed, core_only=True), (
-        'Browser source changes are qualified on trusted pull requests.'
+
+    repair = ci_route(jobs, 'workflow_dispatch', bindings={'inputs.core_only': True})
+    assert not active(job, 'workflow_dispatch', states=states, **repair), (
+        'A core-only repair cannot qualify the browser'
     )
+
+
+def assert_crysta_python_cache_order(producer, shards):
+    def order(steps, *selectors):
+        positions = []
+        for label, selected in selectors:
+            indices = [index for index, step in enumerate(steps) if selected(step)]
+            assert len(indices) == 1, f'Crysta cache handoff requires exactly one {label}'
+            positions.extend(indices)
+        assert positions == sorted(set(positions)), (
+            'Crysta cache restore precedes editable installation, build and suite work'
+        )
+
+    def installs(step):
+        return 'pixi install ' in step.get('run', '')
+
+    for job in (producer, shards):
+        pixi = [
+            step for step in job['steps'] if step.get('uses') == './.github/actions/setup-pixi'
+        ]
+        assert len(pixi) == 1 and pixi[0]['with']['install'] is False, (
+            'The Pixi setup wrapper cannot install the editable package before cache restoration'
+        )
+    order(
+        producer['steps'],
+        ('cache root', lambda step: 'CCACHE_BASEDIR=$RUNNER_TEMP/crysta' in step.get('run', '')),
+        ('persistent cache restore', lambda step: step.get('id') == 'warm-cache'),
+        ('locked install', installs),
+        ('dependency preparation', lambda step: '--dependencies-only' in step.get('run', '')),
+        ('run-local upload', lambda step: 'artifact' in step.get('with', {})),
+    )
+    order(
+        shards['steps'],
+        ('cache root', lambda step: 'CCACHE_BASEDIR=$RUNNER_TEMP/crysta' in step.get('run', '')),
+        (
+            'run-local cache download',
+            lambda step: step.get('uses') == 'actions/download-artifact@v4',
+        ),
+        ('locked install', installs),
+        ('native build', lambda step: 'pixi run -e cpp-ci cpp-build' in step.get('run', '')),
+        ('coverage suite', lambda step: 'cpp-ci suite-coverage' in step.get('run', '')),
+    )
+
+
+def test_crysta_python_cache_restores_before_install_and_build():
+    jobs = load_workflow(ROOT / '.github/workflows/crysta.yml')['jobs']
+    producer, shards = jobs['python-full-cache'], jobs['python-full']
+    assert_crysta_python_cache_order(producer, shards)
+    broken = copy.deepcopy(shards)
+    steps = broken['steps']
+    download = next(step for step in steps if step.get('uses') == 'actions/download-artifact@v4')
+    steps.remove(download)
+    index = next(i for i, step in enumerate(steps) if 'pixi install ' in step.get('run', ''))
+    steps.insert(index + 1, download)
+    with pytest.raises(AssertionError, match='restore precedes editable installation'):
+        assert_crysta_python_cache_order(producer, broken)
+    for skip in ('true', 'false'):
+        assert active(
+            download, 'workflow_dispatch', bindings={'needs.plan.outputs.skip': skip}
+        ) is (skip == 'false'), (
+            'Only a plan that executes its suite needs a run-local cache download'
+        )
+
+
+def test_fast_assistant_witness_follows_the_current_app_build():
+    jobs = load_workflow(ROOT / '.github/workflows/ci.yml')['jobs']
+    steps = jobs['build-linux']['steps']
+    build = next(step for step in steps if step.get('id') == 'apphost')
+    witness = next(
+        step
+        for step in steps
+        if step.get('name') == 'Check assistant UI witnesses before app artifact transfer'
+    )
+    packed = next(step for step in steps if step.get('id') == 'app-artifact')
+    assert steps.index(build) < steps.index(witness) < steps.index(packed), (
+        'The assistant witness sees this App build before the artifact boundary'
+    )
+    for event, base, ref in (
+        ('pull_request', 'dev', None),
+        ('push', '', 'refs/heads/dev'),
+    ):
+        route = ci_route(jobs, event, base, ref=ref)
+        assert active(
+            witness,
+            event,
+            outputs={('apphost', 'outcome'): 'success'},
+            states={'app-lint': 'failure'},
+            **route,
+        ), 'An earlier lint failure cannot suppress the fast assistant witness'
+        for outcome in ('failure', 'skipped', 'cancelled'):
+            assert not active(
+                witness, event, outputs={('apphost', 'outcome'): outcome}, **route
+            ), 'A missing successful App build cannot run the witness'
+        assert not active(
+            witness,
+            event,
+            outputs={('apphost', 'outcome'): 'success'},
+            cancelled=True,
+            **route,
+        ), 'Cancellation stops the fast assistant witness'

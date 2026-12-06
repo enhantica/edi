@@ -18,6 +18,10 @@ on:
         description: A manual run of another commit (crysta-diagnostic.yml), which saves no cache
         type: boolean
         default: false
+      skip-macos:
+        description: Omit macOS when its build and all SDK consumers are covered
+        type: boolean
+        default: false
       linux-only:
         description: A task's pull request into dev, which builds the Linux SDK alone (ADR-0115)
         type: boolean
@@ -88,12 +92,15 @@ jobs:
         shell: bash
         env:
           LINUX_ONLY: ${{ inputs.linux-only }}
+          SKIP_MACOS: ${{ inputs.skip-macos }}
           ONLY: ${{ inputs.only }}
         run: |
           python3 - <<'PYTHON'
           import json, os
           rows = [('linux-64', 'ubuntu-24.04'), ('osx-arm64', 'macos-15'), ('win-64', 'windows-2022')]
           rows = rows[:1] if os.environ['LINUX_ONLY'] == 'true' else rows
+          if os.environ.get('SKIP_MACOS') == 'true':
+              rows = [row for row in rows if row[0] != 'osx-arm64']
           build = [{'platform': p, 'runner': r} for p, r in rows if os.environ['ONLY'] in ('', p)]
           if not build:
               raise SystemExit('No requested SDK platform')

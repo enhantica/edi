@@ -9,6 +9,7 @@ permissions:
 
 jobs:
   plan:
+    timeout-minutes: 3
     if: github.event.pull_request.head.repo.fork == false
     environment: crysta-sdk
     runs-on: ubuntu-24.04
