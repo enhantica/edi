@@ -4632,7 +4632,7 @@ void ProjectViewModel::finishDataLoad(int id, std::map<std::string, ReadOutcome>
 void ProjectViewModel::askOrProceed(PendingLoad pending, std::map<std::string, ReadOutcome> outcomes) {
     // The load options popup (edi ADR-0126): asking, the load waits here with its reads and its target's removal
     // still watched; applyDataLoad or cancelDataLoad ends it.
-    DataLoadQuestion question = dataLoadQuestionFor(pending.previews);
+    DataLoadQuestion question = dataLoadQuestionFor(pending);
     if (question.active) {
         pending.asking = true;
         pending.outcomes = std::move(outcomes);
@@ -4950,7 +4950,8 @@ void ProjectViewModel::setAskDataLoadOptions(bool ask) {
     emit askDataLoadOptionsChanged();
 }
 
-DataLoadQuestion ProjectViewModel::dataLoadQuestionFor(const std::vector<ReadPreview>& previews) const {
+DataLoadQuestion ProjectViewModel::dataLoadQuestionFor(const PendingLoad& pending) const {
+    const std::vector<ReadPreview>& previews = pending.previews;
     if (previews.empty()) return {};
     DataLoadQuestion question;
     question.timeOfFlight = true;
@@ -4972,9 +4973,9 @@ DataLoadQuestion ProjectViewModel::dataLoadQuestionFor(const std::vector<ReadPre
     }
     // ADR-0130 and I9: one measured-data file from a collection or a web address always shows its storage choice,
     // preset by ADR-0069's rule.
-    if (pending_load_ && previews.size() == 1 && (!pending_load_->origin.id.isEmpty() || !pending_load_->origin.url.isEmpty())) {
+    if (previews.size() == 1 && (!pending.origin.id.isEmpty() || !pending.origin.url.isEmpty())) {
         question.linkable = true;
-        question.copy = pending_load_->origin_bytes >= 0 && pending_load_->origin_bytes <= kCopyPresetBytes;
+        question.copy = pending.origin_bytes >= 0 && pending.origin_bytes <= kCopyPresetBytes;
     }
     if (!ask_data_load_options_ && question.essentials.isEmpty() && !question.linkable) return {};
     question.active = true;

@@ -1790,7 +1790,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     static void removeScanCopy(const std::optional<PreparedScan>& scan) noexcept;
     // The popup's question for the load as previewed (edi ADR-0126); empty when nothing is asked and the Settings
     // switch is off.
-    DataLoadQuestion dataLoadQuestionFor(const std::vector<ReadPreview>& previews) const;
+    DataLoadQuestion dataLoadQuestionFor(const PendingLoad& pending) const;
     std::optional<LoadPlan> staged_plan_;
     void noteLoaded(const LoadNotes& notes);
     void noteLoaded(const QString& name, const edi::DataLoadOutcome& outcome);
