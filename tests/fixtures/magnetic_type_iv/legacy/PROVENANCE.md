@@ -9,3 +9,13 @@ reimport of the exported PCR. A baseline refusal is recorded explicitly.
 
 PCR comments and the temporary export-directory prefix are excluded from the
 regression observation. Every exported data row remains byte compared.
+
+The FullProf export background-origin field was re-recorded using the
+same visible generator when the writer began choosing a finite origin
+for a constant background. For both legacy inputs the measured interval
+is 20–110 degrees, so the midpoint gives Bkpos 65 where the baseline
+wrote 0. For a constant polynomial, the zeroth-order coefficient sets
+every background value independently of the finite origin. The
+generator yielded exactly this one exported field change in each pin.
+The rest of the observations, including the reimport outcome, are
+checked byte for byte.

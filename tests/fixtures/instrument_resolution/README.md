@@ -82,11 +82,20 @@ FullProf CeO₂ `ceo2mic.pcr` model with the Res=1–3 polynomial inputs and
 the bundled LaB₆ Res=4 table. TOF uses the PEARL ISIS polynomial IRF and
 a positive, ordered table on the same proton-pulse instrument family.
 Res=6 uses the S21 Si model and its Argonne crossover IRF with an explicit
-zero quadratic term. Every PCR retains nonzero sample profile terms.
-The observation grids have constant counts and uncertainties. They carry
-no measured intensity information and FullProf calculates with zero
-variable parameters. All computed points printed in the pattern block
-are compared, with one global intensity scale and a 1% relative L2 limit.
+zero quadratic term. The PCR supplies the epithermal linear calibration.
+The thermal, crossover and rate inputs come from the IRF, with zero PCR
+increments in those fields. This encodes the S21 values once. The
+generator checks fp2k's indexed reflection centres against the S21
+closed form and the silicon lattice. Every PCR retains nonzero sample
+profile terms. The synthetic observations provide a grid and fixed
+uncertainties, and FullProf calculates with zero variable parameters.
+
+The two Res=5 reference calculations extend through 18475 µs so fp2k
+generates the CeO₂ (220) reflection centred at 17897.652 µs. Its wing
+reaches the original fit range. Both comparisons still score the complete
+original 2520–17600 µs axis emitted by fp2k, with one global intensity
+scale and a 1% relative L2 limit. The manifest hashes the original Edi
+inputs and, for these cases, the expanded FullProf inputs separately.
 
 Run `generate_fullprof_references.py /path/to/fp2k /path/to/run-directory`
 with the FullProf.2k 8.50 executable. The generator records the version,

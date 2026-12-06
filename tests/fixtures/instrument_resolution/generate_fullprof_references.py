@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import re
 import shutil
 import subprocess
@@ -22,6 +23,11 @@ GRIDS = {
     'res5-table': (2500, 5, 17600),
     'res6-file': (5500, 5, 20500),
 }
+
+# The CeO2 (220) centre is 17897.652 us in fp2k's reflection listing.
+# Give the oracle room to generate it while retaining the original scored rows.
+PEARL_REFERENCE_STOP = 18475
+PADDED_CASES = {'res5', 'res5-table'}
 
 
 def digest(path):
@@ -61,6 +67,43 @@ def calculated_profile(path, step):
     return profile.T
 
 
+def pad_pearl_reference(work, name, grid):
+    start, step, stop = grid
+    path = work / 'case.pcr'
+    line = f'{start} {step} {stop}'
+    text = path.read_text(encoding='ascii')
+    if text.count(line) != 1:
+        raise ValueError(f'{path}: cannot locate the original calculation range')
+    path.write_text(text.replace(line, f'{start} {step} {PEARL_REFERENCE_STOP}'), encoding='ascii')
+    if name == 'res5-table':
+        path = work / 'pearl-table.irf'
+        text = path.read_text(encoding='ascii')
+        if text.count(f'TOFRG {line}') != 1:
+            raise ValueError(f'{path}: cannot locate the original table range')
+        path.write_text(
+            text.replace(f'TOFRG {line}', f'TOFRG {start} {step} {PEARL_REFERENCE_STOP}'),
+            encoding='ascii',
+        )
+    extended = (start, step, PEARL_REFERENCE_STOP)
+    write_observations(work / 'case.dat', extended)
+    return extended
+
+
+def check_silicon_crossover(path):
+    # Packet S21 and the FullProf TOF manual, Panels 9-10. Use the actual HKL,
+    # rather than comparing profile maxima shifted by asymmetric broadening.
+    rows = np.loadtxt(path, skiprows=3, usecols=(1, 2, 3, 5, 6), ndmin=2)
+    if len(rows) < 10:
+        raise ValueError(f'{path}: expected the silicon reflection inventory')
+    for h, k, ell, spacing, centre in rows:
+        d = 5.431342 / math.sqrt(h * h + k * k + ell * ell)
+        epithermal = math.erfc(2.363 * (1.264 - 1 / d)) / 2
+        expected = epithermal * 7478.332 * d + (1 - epithermal) * (7459.7754 * d - 19.9522 / d)
+        # Allow the FullProf table's printed precision and single-precision calculation.
+        if abs(d - spacing) > 1e-6 or abs(centre - expected) > 0.02:
+            raise ValueError(f'{path}: ({h:g}, {k:g}, {ell:g}) must follow the S21 calibration')
+
+
 def run_case(executable, version, run, name, grid):
     source = ROOT / name
     work = run / name
@@ -70,8 +113,20 @@ def run_case(executable, version, run, name, grid):
         shutil.copyfile(path, work / path.name)
     observed = work / 'case.dat'
     write_observations(observed, grid)
+    input_hashes = {path.name: digest(path) for path in [*inputs, observed]}
+    reference = {}
+    if name in PADDED_CASES:
+        extended = pad_pearl_reference(work, name, grid)
+        reference = {
+            'reference_grid': extended,
+            'reference_inputs_sha256': {
+                filename: digest(work / filename) for filename in input_hashes
+            },
+        }
     prf = work / 'case.prf'
     prf.unlink(missing_ok=True)
+    hkl = work / 'case.hkl'
+    hkl.unlink(missing_ok=True)
     result = subprocess.run(
         [str(executable), 'case', 'case.dat'],
         cwd=work,
@@ -89,9 +144,19 @@ def run_case(executable, version, run, name, grid):
     if 'Normal end, final calculations' not in result.stdout:
         raise ValueError(f'{name}: fp2k did not finish its calculation')
     profile = calculated_profile(prf, grid[1])
+    if name in PADDED_CASES:
+        start, step, stop = grid
+        profile = profile[:, profile[0] <= stop]
+        # fp2k starts four channels into both its original and its expanded grid.
+        if not np.array_equal(profile[0], np.arange(start + 4 * step, stop + step, step)):
+            raise ValueError(f'{prf}: padded reference must retain every original scored point')
+    if name == 'res6-file':
+        check_silicon_crossover(hkl)
+        reference['hkl_sha256'] = digest(hkl)
     return profile, {
         'grid': grid,
-        'inputs_sha256': {path.name: digest(path) for path in [*inputs, observed]},
+        'inputs_sha256': input_hashes,
+        **reference,
         'prf_sha256': digest(prf),
     }
 

@@ -21,7 +21,7 @@ jason_gppd.irf
 !    Zero       Code      Dtt1      Code       Dtt2     Code  Dtt_1overd    Code  2ThetaBank  -> Patt#  1
 0.00000 0 7478.33200 0 0.00000 0 144.845
 ! Zerot/Code Dtt1t/Code Dtt2t/Code x-cross/Code Width/Code
-     0.00000  7459.77540    19.95220     1.26400     2.36300
+     0.00000  0.00000     0.00000     0.00000     0.00000
 0 0 0 0 0
 !
 !   Background coefficients/codes  for Pattern#  1  (Fourier cosine series, up to 18 coefficients)
@@ -54,10 +54,10 @@ Si     SI      0.12500  0.12500  0.12500  0.52448   0.04167   0   0   0    0  # 
    5.431342   5.431342   5.431342  90.000000  90.000000  90.000000   # multiple box -1.15 1.15 -1.15 1.15 -0.15 1.15
     0.00000    0.00000    0.00000    0.00000    0.00000    0.00000
 !      Pref1      Pref2        alph0       beta0       alph1       beta1       alphQ       betaQ
-    0.000000    0.000000    1.470500    2.483000   -0.853300    9.298000    0.000000    0.000000
+    0.000000    0.000000    0.000000    0.000000    0.000000    0.000000    0.000000    0.000000
 0 0 0 0 0 0 0 0
 !   alph0t      beta0t      alph1t      beta1t
-    7.387000   27.180000    4.012400    4.733000
+    0.000000    0.000000    0.000000    0.000000
         0.00        0.00        0.00        0.00
 !Absorption correction parameters
    0.00000    0.00   0.00000    0.00            ABS: ABSCOR1  ABSCOR2
