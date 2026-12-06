@@ -58,7 +58,12 @@ resolution tables, the instrument file record, corrections and the TOF crossover
    then fixes every instrument parameter and the fit refines only the sample. "Instrument file ▾" is for users without
    `.edi` files: other programs' files and a CIF with an instrument block, of which it takes only the instrument part
    (its beam mode and probe must match; the peak type, laws, `role: instrument` items, table and calibration law),
-   recorded and locked as in item 3. "Export instrument as…" writes FullProf `.irf` and GSAS-II `.instprm`.
+   recorded and locked as in item 3. Another program's file states the whole instrument and replaces it. A CIF
+   updates it: it changes a selector, table or term only where it names one, and a term it leaves keeps its value,
+   its lock and its correction (unless the calibration law changes). The result must be one crysta reads: a table
+   kind with knots, a law kind with none (a CIF naming the law kind retires the table), and no table under the
+   crossover law; otherwise the file is refused and nothing changes. "Export instrument as…" writes FullProf `.irf`
+   and GSAS-II `.instprm`.
 8. **FullProf.** A pcr beside an `.irf` imports as the file, locked, plus the pcr's own terms: U and X are the
    strains, Y with LorSiz the Lorentzian size, GauSiz the Gaussian size, V and W the correction; the export writes
    them back the same way, with the `.irf` beside it. The FullProf columns follow what `fp2k` computes, which in

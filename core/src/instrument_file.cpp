@@ -297,14 +297,29 @@ void check_sparse_bank(const ExperimentBase& experiment, const InstrumentBank& b
                                         "' profile does not hold; the file must name a profile that does");
         }
     }
-    // The kind and the table are one update: a table kind needs knots in the result, the file's or the target's.
+    // The kind, the table and the calibration law are one update, checked as the result will hold them: a table
+    // kind needs knots, a law kind none (a file naming the law retires the target's table), and the crossover law
+    // has no table form (crysta reads none of these combinations).
     const bool kind_named = bank.supplied->contains("_peak.resolution_kind");
     const std::string kind = kind_named ? source.peak.resolution_kind : experiment.peak.resolution_kind;
     const bool table_named = bank.supplied->contains(kTableTag);
-    const std::size_t knots = table_named ? source.peak_table.size() : experiment.peak_table.size();
+    const std::size_t knots = table_named                    ? source.peak_table.size()
+                              : kind_named && kind != "table" ? 0
+                                                              : experiment.peak_table.size();
     if (kind == "table" && knots == 0) {
         throw std::invalid_argument(file + (kind_named ? " names" : " leaves") +
                                     " the table resolution kind with no table rows; it must supply the table");
+    }
+    if (kind != "table" && knots > 0) {
+        throw std::invalid_argument(file + (table_named ? " supplies a resolution table" : " leaves the target's table") +
+                                    " beside the law resolution kind; it must name the table kind");
+    }
+    const std::string target_law = experiment.instrument.calib_d_to_tof_law;
+    const std::string tof_law = law ? std::string(source.instrument.calib_d_to_tof_law) : target_law;
+    if (experiment.effective_beam_mode() == BeamModeEnum::TIME_OF_FLIGHT && tof_law == "crossover" && kind == "table") {
+        throw std::invalid_argument(file + " would leave a resolution table under the crossover law, which has no table "
+                                    "form (" + (law ? "the file names the law" : "the experiment holds the law") + ", " +
+                                    (kind_named || table_named ? "the file the table" : "the experiment the table") + ")");
     }
     if (crossover) {
         for (const std::string& tag : crossover_tags) {
@@ -432,9 +447,25 @@ void apply_instrument_file(ExperimentBase& experiment, const InstrumentFile& fil
         throw std::invalid_argument(file.name + " states a reciprocal d-to-TOF term (" + number(reciprocal->value.get()) +
                                     "), which edi does not draw (the crossover law has its own thermal reciprocal term)");
     }
-    // The new source replaces the whole resolution state: the corrections a project kept to the previous file's terms
-    // do not carry over to another file's (a caller with corrections of its own, the pcr, sets them again).
-    for (OptionalParameter* correction : instrument_corrections(experiment)) correction->reset();
+    // A whole file replaces the resolution state: the corrections a project kept to the previous file's terms do not
+    // carry over to another file's (a caller with corrections of its own, the pcr, sets them again). A sparse bank
+    // updates the current state: a term it does not supply keeps its value, its lock and its correction, unless the
+    // calibration law changes, whose corrections belong to the other law.
+    const auto supplies = [&](const std::string& tag) { return !sparse || chosen->supplied->contains(tag); };
+    const bool law_changes = law && std::string(source.instrument.calib_d_to_tof_law) !=
+                                        std::string(experiment.instrument.calib_d_to_tof_law);
+    std::map<std::string, std::string> kept;  // the previous source's locked rows a sparse bank does not supply
+    if (sparse) {
+        for (const auto& row : experiment.instrument_file_items) {
+            if (!supplies(row->tag.value())) kept.emplace(row->tag.value(), row->value.value());
+        }
+    }
+    for (OptionalParameter* correction : instrument_corrections(experiment)) {
+        if (!*correction) continue;
+        std::string term = (*correction)->spec != nullptr ? (*correction)->spec->edi_names[0] : std::string();
+        if (const auto at = term.find("correction_"); at != std::string::npos) term.erase(at, 11);
+        if (!sparse || law_changes || term.empty() || supplies(term)) correction->reset();
+    }
     // The profile and laws, then the instrument items over the slots that profile carries.
     experiment.peak.type = type;
     conform_peak_slots(experiment.peak, type);
@@ -484,7 +515,18 @@ void apply_instrument_file(ExperimentBase& experiment, const InstrumentFile& fil
     std::vector<std::shared_ptr<InstrumentFileItem>> items;
     for (Parameter* parameter : instrument_parameters(experiment)) {
         const auto found = supplied.find(tag_of(*parameter));
-        if (found == supplied.end()) continue;
+        if (found == supplied.end()) {
+            // A term the previous source locked and this bank leaves stays locked at its current value, while the
+            // experiment still has it.
+            if (kept.contains(tag_of(*parameter)) && !zero_offset(tag_of(*parameter))) {
+                parameter->free = false;
+                auto row = std::make_shared<InstrumentFileItem>();
+                row->tag = tag_of(*parameter);
+                row->value = number(parameter->value.get());
+                items.push_back(std::move(row));
+            }
+            continue;
+        }
         parameter->value = found->second->value.get();
         // A zero offset the file states is taken and stays free: never locked, never listed (I7).
         if (zero_offset(found->first)) continue;
@@ -506,8 +548,12 @@ void apply_instrument_file(ExperimentBase& experiment, const InstrumentFile& fil
         }
         table.push_back(std::move(copy));
     }
-    // A sparse bank keeps the target's table unless it supplies one.
-    if (!sparse || chosen->supplied->contains(kTableTag)) experiment.peak_table.assign(std::move(table));
+    // A sparse bank keeps the target's table unless it supplies one, or names the law kind, which has none.
+    if (!sparse || chosen->supplied->contains(kTableTag)) {
+        experiment.peak_table.assign(std::move(table));
+    } else if (chosen->supplied->contains("_peak.resolution_kind") && experiment.peak.resolution_kind != "table") {
+        experiment.peak_table.assign({});
+    }
     experiment.instrument_file_name = file.name;
     experiment.instrument_file_format = file.format;
     experiment.instrument_file_bank = file.banks.size() > 1 ? chosen->name : std::string();
