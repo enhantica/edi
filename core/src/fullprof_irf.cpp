@@ -548,6 +548,13 @@ void write_irf_file(const ExperimentBase& experiment, const std::string& path, b
             }
             out << "!    NPROF    Shape1    Shape2   Shape3\nPROF    7  0.0  0.0  0.0\n";
             if (type == "cwl-tch-pseudo-voigt-fcj") {
+                // FullProf reads one nonzero aperture as two equal halves, a different profile: refused here, where
+                // the apertures are written, for a standalone and a paired export alike.
+                if ((held(peak.asym_fcj_1) == 0.) != (held(peak.asym_fcj_2) == 0.)) {
+                    throw IoError("FullProf interprets a single nonzero FCJ aperture as an equal-aperture model; this "
+                                  "experiment has S/L " + number(held(peak.asym_fcj_1)) + ", D/L " +
+                                  number(held(peak.asym_fcj_2)));
+                }
                 out << "!       S_L      D_L\nASYM" << row({held(peak.asym_fcj_1), held(peak.asym_fcj_2)}) << "\n";
             }
             out << "!   Uins     Vins      Wins      Xins      Yins      Zins\n"
