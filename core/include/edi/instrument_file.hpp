@@ -20,7 +20,8 @@ namespace edi {
 struct InstrumentBank {
     std::string name;  // the bank's name in the file ("1", "lab6"); empty for a one-bank file
     BraggPdExperiment experiment;
-    // The `.edi` tags the file gave a value; absent when every instrument item of the bank came from the file (a CIF).
+    // The `.edi` tags the file gave a value, under any spelling the reader accepts; absent only when every instrument item
+    // of the bank came from the file.
     std::optional<std::set<std::string>> supplied;
     // The TOF range the file states (FullProf's TOFRG: minimum, step, maximum), when it does.
     std::optional<std::array<double, 3>> tof_range;
@@ -63,11 +64,15 @@ void write_instrument_file(const ExperimentBase& experiment, const std::string& 
 // Lock: every instrument parameter is fixed and cannot be edited or freed. With an instrument file the lock covers the
 // items it supplied; without one it lists every instrument item the experiment holds, with its value, except the zero
 // offsets, which are never locked. Unlock is unlock_instrument_file (model.hpp).
+// ADR-0129: every correction a project keeps to an instrument file's terms (`_peak_correction`,
+// `_instrument_correction`), which a newly applied file clears.
+std::vector<OptionalParameter*> instrument_corrections(ExperimentBase& experiment);
+
 void lock_instrument(ExperimentBase& experiment);
 
-// Reads one bank's `.edi` text as an experiment. An instrument file carries only the instrument part, so a tag the
-// experiment reader requires that is not an instrument item (the peak cut-off, say) takes its default; a missing
-// instrument item is still refused.
+// Reads one bank's `.edi` text as an experiment. An instrument file may carry only part of the instrument, so a tag
+// the experiment reader requires and the text lacks takes a placeholder; the caller applies only the tags the file
+// supplied.
 BraggPdExperiment instrument_bank_experiment(std::string text, const std::string& where);
 
 // Whether a parameter's dictionary item belongs to the instrument resolution (crysta's `role`, ADR-0143).

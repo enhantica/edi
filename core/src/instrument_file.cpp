@@ -73,14 +73,106 @@ std::vector<Parameter*> instrument_parameters(ExperimentBase& experiment) {
 
 std::string tag_of(const Parameter& parameter) { return parameter.spec->edi_names[0]; }
 
-// A zero offset is never locked: it belongs to each measurement.
-bool zero_offset(const std::string& tag) {
-    return tag == "_instrument.calib_twotheta_offset" || tag == "_instrument.calib_d_to_tof_offset" ||
-           tag == "_instrument.calib_d_to_tof_thermal_offset";
+bool zero_offset(const std::string& tag) { return is_zero_offset_tag(tag); }
+
+// The tags a block's text names, lower case, in order.
+std::vector<std::string> tags_of(const std::string& text) {
+    std::vector<std::string> tags;
+    std::istringstream lines(text);
+    std::string line;
+    while (std::getline(lines, line)) {
+        const auto start = line.find_first_not_of(" \t");
+        if (start == std::string::npos || line[start] != '_') continue;
+        const auto end = line.find_first_of(" \t\r", start);
+        tags.push_back(lower(line.substr(start, end == std::string::npos ? std::string::npos : end - start)));
+    }
+    return tags;
 }
 
-// A CIF with an instrument block: each data block a bank, read as an experiment of which only the instrument part is
-// taken.
+// Whether a data block describes an instrument: a CIF may carry structure blocks beside it, which are not banks.
+bool describes_instrument(const std::vector<std::string>& tags) {
+    for (const std::string& tag : tags) {
+        for (const char* prefix : {"_peak.", "_peak_table.", "_instrument.", "_experiment_type.", "_pd_calib",
+                                   "_pd_instr", "_diffrn_radiation"}) {
+            if (tag.starts_with(prefix)) return true;
+        }
+    }
+    return false;
+}
+
+// pdCIF's `_pd_calib_d_to_tof` loop (power −1, 0, 1, 2) written as edi's reciprocal, offset, linear and quadratic
+// d→TOF items, which the experiment reader takes (ADR-0129, S13). Any other power is refused.
+std::string map_d_to_tof_loop(const std::string& text, const std::string& where) {
+    std::istringstream in(text);
+    std::vector<std::string> lines;
+    for (std::string line; std::getline(in, line);) lines.push_back(line);
+    const auto trimmed = [](const std::string& line) {
+        const auto a = line.find_first_not_of(" \t\r");
+        return a == std::string::npos ? std::string() : line.substr(a, line.find_last_not_of(" \t\r") - a + 1);
+    };
+    for (std::size_t i = 0; i < lines.size(); ++i) {
+        if (lower(trimmed(lines[i])) != "loop_") continue;
+        std::vector<std::string> columns;
+        std::size_t k = i + 1;
+        while (k < lines.size() && trimmed(lines[k]).starts_with('_')) columns.push_back(lower(trimmed(lines[k++])));
+        const auto column = [&](const char* dotted, const char* underscored) {
+            for (std::size_t c = 0; c < columns.size(); ++c) {
+                if (columns[c] == dotted || columns[c] == underscored) return int(c);
+            }
+            return -1;
+        };
+        const int power = column("_pd_calib_d_to_tof.power", "_pd_calib_d_to_tof_power");
+        const int coeff = column("_pd_calib_d_to_tof.coeff", "_pd_calib_d_to_tof_coeff");
+        if (power < 0 && coeff < 0) continue;
+        if (power < 0 || coeff < 0) throw IoError(where + ": _pd_calib_d_to_tof needs its power and coeff columns");
+        std::string items;
+        std::size_t end = k;
+        for (; end < lines.size(); ++end) {
+            const std::string row = trimmed(lines[end]);
+            if (row.empty() || row.starts_with('_') || row.starts_with('#') || lower(row) == "loop_" ||
+                lower(row).starts_with("data_")) {
+                break;
+            }
+            std::istringstream cells(row);
+            std::vector<std::string> values;
+            for (std::string cell; cells >> cell;) values.push_back(cell);
+            if (values.size() != columns.size()) throw IoError(where + ": a _pd_calib_d_to_tof row has the wrong number of values");
+            const std::string& exponent = values[std::size_t(power)];
+            std::string value = values[std::size_t(coeff)];
+            value = value.substr(0, value.find('('));  // an uncertainty is not part of an instrument file's value
+            static const std::map<std::string, std::string> by_power{
+                {"-1", "reciprocal"}, {"0", "offset"}, {"1", "linear"}, {"2", "quadratic"}};
+            const auto name = by_power.find(exponent);
+            if (name == by_power.end()) {
+                throw IoError(where + ": _pd_calib_d_to_tof power " + exponent + " is not one of -1, 0, 1, 2");
+            }
+            items += "_instrument.calib_d_to_tof_" + name->second + " " + value + "\n";
+        }
+        std::string out;
+        for (std::size_t j = 0; j < lines.size(); ++j) {
+            if (j < i || j >= end) out += lines[j] + "\n";
+            if (j == end - 1) out += items;
+        }
+        return out;
+    }
+    return text;
+}
+
+// The `.edi` tags of the instrument items a block names, by their own name or any CIF spelling the reader accepts.
+std::set<std::string> supplied_tags(BraggPdExperiment& experiment, const std::vector<std::string>& tags) {
+    const std::set<std::string> named(tags.begin(), tags.end());
+    std::set<std::string> out;
+    for (Parameter* parameter : instrument_parameters(experiment)) {
+        bool found = false;
+        for (const char* name : parameter->spec->edi_names) found = found || named.contains(lower(name));
+        for (const char* name : parameter->spec->cif_names) found = found || named.contains(lower(name));
+        if (found) out.insert(tag_of(*parameter));
+    }
+    return out;
+}
+
+// A CIF with an instrument block: each data block describing an instrument a bank, read as an experiment of which
+// only the instrument part is taken, and only the items the block names.
 InstrumentFile read_cif(const std::string& path) {
     // MAUD exports its instrument as CIF-like text of its own.
     if (is_maud_instrument(read_text(path))) return read_maud(path);
@@ -88,37 +180,49 @@ InstrumentFile read_cif(const std::string& path) {
     file.name = base_name(path);
     file.format = "cif";
     for (const auto& [name, text] : blocks_of(read_text(path))) {
-        std::string block = text;
+        const std::string where = path + " (block " + name + ")";
+        std::string block = map_d_to_tof_loop(text, where);
+        const std::vector<std::string> tags = tags_of(block);
+        if (!describes_instrument(tags)) continue;
         if (block.find("_edi.schema_version") == std::string::npos) block = "_edi.schema_version 3\n" + block;
-        file.banks.push_back({name, instrument_bank_experiment(block, path + " (block " + name + ")"), std::nullopt});
+        BraggPdExperiment experiment = instrument_bank_experiment(block, where);
+        std::set<std::string> supplied = supplied_tags(experiment, tags);
+        file.banks.push_back({name, std::move(experiment), std::move(supplied)});
     }
-    if (file.banks.empty()) throw IoError(path + " holds no data block");
+    if (file.banks.empty()) throw IoError(path + " holds no data block describing an instrument");
     return file;
 }
 
 }  // namespace
 
 BraggPdExperiment instrument_bank_experiment(std::string text, const std::string& where) {
-    const std::string prefix = "missing required tag ";
     for (int attempt = 0;; ++attempt) {
         try {
             return experiment_from_edi_text(text, where);
         } catch (const SchemaValidationError& error) {
-            const auto& diagnostics = error.diagnostics();
-            if (attempt > 32 || diagnostics.size() != 1 || diagnostics[0].code != "edi.schema.missing-required-tag") throw;
-            const std::string& message = diagnostics[0].message;
-            const auto at = message.find(prefix);
-            if (at == std::string::npos) throw;
-            const std::string tag = message.substr(at + prefix.size());
-            const crysta::DictionaryItem* item = crysta::find_dictionary_item(tag.substr(1));
-            // The peak cut-off is a calculation setting with a default; any other instrument item must come from the file.
-            if (tag != "_peak.cutoff_fwhm" && item != nullptr && item->role == "instrument") throw;
-            const std::string value = tag == "_peak.cutoff_fwhm" ? number(PeakBase{}.cutoff_fwhm) : "0";
-            // After the first data block's header line, so the item belongs to the bank.
-            const auto block = text.find("\ndata_");
+            if (attempt > 64 || error.diagnostics().empty()) throw;
+            // After the first data block's header line, so the items belong to the bank.
+            const auto block = text.rfind("data_", 0) == 0 ? 0 : text.find("\ndata_");
             const auto line_end = block == std::string::npos ? std::string::npos : text.find('\n', block + 1);
             if (line_end == std::string::npos) throw;
-            text.insert(line_end + 1, tag + " " + value + "\n");
+            std::string missing;
+            for (const auto& diagnostic : error.diagnostics()) {
+                const std::string& code = diagnostic.code;
+                const std::string prefix = code == "edi.schema.missing-required-tag" ? "missing required tag "
+                                           : code == "edi.schema.missing-family-tag" ? " requires "
+                                                                                     : "";
+                const auto at = prefix.empty() ? std::string::npos : diagnostic.message.rfind(prefix);
+                if (at == std::string::npos) throw;
+                const std::string tag = diagnostic.message.substr(at + prefix.size());
+                if (tag.empty() || tag[0] != '_' || tag.find_first_of(" \t") != std::string::npos) throw;
+                // A tag the file does not supply takes a placeholder: only the supplied tags are applied and locked.
+                // A wavelength takes 1 Å, which no check refuses; the peak cut-off its default; anything else 0.
+                const std::string value = tag == "_peak.cutoff_fwhm"              ? number(PeakBase{}.cutoff_fwhm)
+                                          : tag == "_instrument.setup_wavelength" ? std::string("1.")
+                                                                                  : std::string("0");
+                missing += tag + " " + value + "\n";
+            }
+            text.insert(line_end + 1, missing);
         }
     }
 }
@@ -192,6 +296,9 @@ void apply_instrument_file(ExperimentBase& experiment, const InstrumentFile& fil
         source.experiment_type.effective_radiation_probe() != experiment.experiment_type.effective_radiation_probe()) {
         throw std::invalid_argument(file.name + " is an instrument for another radiation probe");
     }
+    // The new source replaces the whole resolution state: the corrections a project kept to the previous file's terms
+    // do not carry over to another file's (a caller with corrections of its own, the pcr, sets them again).
+    for (OptionalParameter* correction : instrument_corrections(experiment)) correction->reset();
     // The file's profile and laws, then its instrument items over the slots that profile carries.
     const std::string type = effective_peak_type(source);
     experiment.peak.type = type;
@@ -277,6 +384,11 @@ void write_instrument_file(const ExperimentBase& experiment, const std::string& 
         return;
     }
     throw IoError("no instrument file format '" + format + "'");
+}
+
+std::vector<OptionalParameter*> instrument_corrections(ExperimentBase& experiment) {
+    return {&experiment.peak.correction_rise_alpha_0, &experiment.peak.correction_rise_alpha_1, &experiment.peak.correction_decay_beta_0, &experiment.peak.correction_decay_beta_1, &experiment.peak.correction_broad_gauss_sigma_0, &experiment.peak.correction_broad_gauss_sigma_1, &experiment.peak.correction_broad_gauss_sigma_2, &experiment.peak.correction_broad_lorentz_gamma_0, &experiment.peak.correction_broad_lorentz_gamma_1, &experiment.peak.correction_broad_lorentz_gamma_2, &experiment.peak.correction_broad_gauss_u, &experiment.peak.correction_broad_gauss_v, &experiment.peak.correction_broad_gauss_w, &experiment.peak.correction_broad_lorentz_x, &experiment.peak.correction_broad_lorentz_y, &experiment.peak.correction_rise_epithermal_0, &experiment.peak.correction_decay_epithermal_0, &experiment.peak.correction_rise_epithermal_1, &experiment.peak.correction_decay_epithermal_1, &experiment.peak.correction_rise_thermal_0, &experiment.peak.correction_decay_thermal_0, &experiment.peak.correction_rise_thermal_1, &experiment.peak.correction_decay_thermal_1,
+            &experiment.instrument.correction_calib_d_to_tof_linear, &experiment.instrument.correction_calib_d_to_tof_quadratic, &experiment.instrument.correction_calib_d_to_tof_thermal_offset, &experiment.instrument.correction_calib_d_to_tof_thermal_linear, &experiment.instrument.correction_calib_d_to_tof_thermal_reciprocal, &experiment.instrument.correction_calib_crossover_position, &experiment.instrument.correction_calib_crossover_width};
 }
 
 void lock_instrument(ExperimentBase& experiment) {

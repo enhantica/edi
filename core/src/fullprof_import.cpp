@@ -1359,11 +1359,22 @@ void configure_pattern(const PCR& pcr, Pattern& pattern, Refinement& refine,
             instrument.calib_d_to_tof_law = "crossover";
             refine.set(instrument.calib_d_to_tof_thermal_offset, spec::instrument_calib_d_to_tof_thermal_offset,
                        cross.at(0));
-            if (pattern.resolution_bank() != nullptr) {
-                correct(exp, refine, instrument.correction_calib_d_to_tof_thermal_linear, cross.at(1));
-                correct(exp, refine, instrument.correction_calib_d_to_tof_thermal_reciprocal, cross.at(2));
-                correct(exp, refine, instrument.correction_calib_crossover_position, cross.at(3));
-                correct(exp, refine, instrument.correction_calib_crossover_width, cross.at(4));
+            if (const InstrumentBank* file = pattern.resolution_bank()) {
+                // As for Dtt1 below, the pcr's thermal line and crossover are the whole values beside a Res=6 file:
+                // the correction is what each adds to the file's, not the pcr's value again.
+                const auto& filed = file->experiment.instrument;
+                const auto beyond = [](Coded pcr_value, const OptionalParameter& file_value) {
+                    if (file_value) pcr_value.value -= file_value->value.get();
+                    return pcr_value;
+                };
+                correct(exp, refine, instrument.correction_calib_d_to_tof_thermal_linear,
+                        beyond(cross.at(1), filed.calib_d_to_tof_thermal_linear));
+                correct(exp, refine, instrument.correction_calib_d_to_tof_thermal_reciprocal,
+                        beyond(cross.at(2), filed.calib_d_to_tof_thermal_reciprocal));
+                correct(exp, refine, instrument.correction_calib_crossover_position,
+                        beyond(cross.at(3), filed.calib_crossover_position));
+                correct(exp, refine, instrument.correction_calib_crossover_width,
+                        beyond(cross.at(4), filed.calib_crossover_width));
             } else {
                 refine.set(instrument.calib_d_to_tof_thermal_linear, spec::instrument_calib_d_to_tof_thermal_linear,
                            cross.at(1));
@@ -1465,8 +1476,13 @@ void configure_pattern(const PCR& pcr, Pattern& pattern, Refinement& refine,
 void apply_resolution(const PCR& pcr, Pattern& pattern, const Refinement& refine) {
     if (!pattern.resolution) return;
     auto& exp = *pattern.model;
+    // The pcr's own corrections to the file's terms, read before the file is applied, which clears any it finds.
+    std::vector<OptionalParameter> corrections;
+    for (OptionalParameter* correction : instrument_corrections(exp)) corrections.push_back(*correction);
     try {
         apply_instrument_file(exp, *pattern.resolution);
+        const auto targets = instrument_corrections(exp);
+        for (std::size_t i = 0; i < targets.size(); ++i) *targets[i] = corrections[i];
     } catch (const std::invalid_argument& error) {
         pcr.fail(error.what());
     }
