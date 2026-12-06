@@ -2240,13 +2240,21 @@ ModeFamilies fullprof_mode_families(const PCR& pcr, Structure& structure, std::s
     const auto label_of = [&](const FullProfMode& mode, const std::string& kind, std::size_t number) {
         std::string irrep = mode.irrep;
         const std::string bare = irrep.starts_with('m') ? irrep.substr(1) : irrep;
-        const std::string k = bare.starts_with("GM") ? "0,0,0" : point_k;
+        std::string k = bare.starts_with("GM") ? "0,0,0" : point_k;
+        if (k.empty() && kind != "mag" && parent.name_h_m_alt.empty()) {
+            // A nuclear mode phase gives no parent or transform: its labels name the k point by the irrep's letter.
+            for (const char c : bare) {
+                if (std::isalpha(static_cast<unsigned char>(c)) == 0) break;
+                k += c;
+            }
+        }
         if (k.empty()) {
             pcr.fail("FullProf mode " + mode.name + " needs a propagation vector the parent transform does not give",
                      start);
         }
-        // A mode away from Gamma gives the structure its propagation vector, as an ISODISTORT file declares it.
-        if (k != "0,0,0" && structure.magnetic->propagation_vectors.empty()) {
+        // A mode away from Gamma gives the structure its propagation vector, as an ISODISTORT file declares it (a
+        // k named by its letter alone is no vector).
+        if (k != "0,0,0" && k.find(',') != std::string::npos && structure.magnetic->propagation_vectors.empty()) {
             structure.magnetic.modify([&k](MagneticDescription& held) { held.propagation_vectors.emplace_back("1", k); });
         }
         const std::string site = mode.vectors.front().first;
@@ -2288,10 +2296,11 @@ ModeFamilies fullprof_mode_families(const PCR& pcr, Structure& structure, std::s
                 double squared = 0.;
                 for (std::size_t axis = 0; axis < 3; ++axis) squared += std::pow(vector[axis] * cell[axis], 2);
                 length += multiplicity(id) * squared;
-                if (scale == 0.) {
-                    const auto largest = std::max_element(vector.begin(), vector.end(), [](double a, double b) {
-                        return std::abs(a) < std::abs(b);
-                    });
+                // The first atom the mode moves sets the scale; one it leaves still (an LMO X5+ lists O1 at 0) cannot.
+                const auto largest = std::max_element(vector.begin(), vector.end(), [](double a, double b) {
+                    return std::abs(a) < std::abs(b);
+                });
+                if (scale == 0. && *largest != 0.) {
                     scale = 1. / std::abs(*largest);
                 }
                 lattice.emplace_back(id, vector);
@@ -2420,6 +2429,9 @@ void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& pat
     const bool legacy_magnetic = !multi && std::abs(options[jbt]) == 10. && std::abs(options[isy]) == 1.;
     // Jbt=-6 with Isy=2: nuclear and magnetic symmetry modes, the group from FullProf's database.
     const bool mode_phase = options[jbt] == -6. && options[isy] == 2.;
+    // Jbt=6 with Isy=0: displacive symmetry modes of a nuclear phase in its own space group, the atoms
+    // listed at their reference positions.
+    const bool nuclear_mode_phase = !multi && options[jbt] == 6. && options[isy] == 0.;
     const bool magnetic =
         legacy_magnetic || (std::abs(options[jbt]) == 10. && options[isy] == 2.) || mode_phase;
     const bool magnetic_only = std::any_of(labels.begin(), labels.end(),
@@ -2429,7 +2441,7 @@ void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& pat
     // atoms; atoms it has give the intensities FullProf starts from.
     const bool le_bail = options[jbt] == 2.;
     if (count < (le_bail ? 0 : 1) ||
-        (!magnetic && ((options[jbt] != 0. && !le_bail) || options[isy] != 0.)) ||
+        (!magnetic && ((options[jbt] != 0. && !le_bail && !nuclear_mode_phase) || options[isy] != 0.)) ||
         options[isy + 1] != 0. || options[nvk] != 0.) {
         pcr.fail("Unsupported FullProf phase type, symmetry operators or propagation vectors", phase);
     }
@@ -2747,7 +2759,7 @@ void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& pat
         structure->scattering_lengths_fm = std::move(nuclear_lengths);
     }
     ModeFamilies modes;
-    if (mode_phase) {
+    if (mode_phase || nuclear_mode_phase) {
         // FullProf's reference_cell command gives the cell its mode vectors were made in; without it, the phase's.
         std::array<double, 3> reference{structure->cell.length_a.value.get(), structure->cell.length_b.value.get(),
                                         structure->cell.length_c.value.get()};
