@@ -117,7 +117,9 @@ def test_cli_model_switch_preserves_calculated_pattern(tmp_path, case_id):
     source = materialize(tmp_path / 'working', case_id, stage)
     target = tmp_path / 'switched'
     _, _, _, family, model = choices(case_id)
-    if case_id in SEEDED:
+    # The calculate command takes a project. A Shape switch must first
+    # initialize its geometry through the public selector and save that result.
+    if case_id in SEEDED or model == 'shape':
         project = edi.Project.load(source)
         _change_selector(project, family, model)
         project.save_as(target)
