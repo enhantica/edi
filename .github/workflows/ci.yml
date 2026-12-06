@@ -1654,7 +1654,7 @@ jobs:
   cli-native:
     timeout-minutes: 3
     name: cli-native · ${{ matrix.platform }}
-    if: github.event_name == 'workflow_dispatch' && needs.changes.outputs.nightly_run != 'false'
+    if: github.event_name == 'workflow_dispatch'
     needs: changes
     env:
       CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
@@ -2495,7 +2495,7 @@ jobs:
 
   # A separate run at the same dev commit verifies the finished producers' artifacts without rebuilding.
   replay-app:
-    name: test · ${{ matrix.platform }} · 1/1
+    name: replay · ${{ matrix.platform }}
     if: github.event_name == 'workflow_dispatch' && needs.changes.outputs.nightly_run == 'false' && github.repository == 'enhantica/edi'
     needs: changes
     timeout-minutes: 45

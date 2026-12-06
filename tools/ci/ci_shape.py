@@ -148,6 +148,8 @@ def publication_problems(filename: str, workflow: dict) -> list[str]:
 def app_replay_problems(jobs: dict) -> list[str]:
     """Keep the exact-head desktop replay separate from the build graph."""
     replay = jobs.get('replay-app') or {}
+    if replay.get('name') != 'replay · ${{ matrix.platform }}':
+        return ['the desktop replay must have a separate job name from the ordinary test shards']
     matrix = replay.get('strategy', {}).get('matrix', {}).get('include', [])
     if {item.get('platform') for item in matrix} != {'Linux', 'macOS', 'Windows'}:
         return ['the app replay must cover all three desktop platforms']
