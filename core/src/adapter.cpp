@@ -12309,15 +12309,15 @@ std::shared_ptr<const PreparedMagneticCandidates> prepare_magnetic_candidates(
             name.append("_").append(bns).append("_").append(std::to_string(suffix));
         }
         names.insert(name);
+        const crysta::OrderChoice choice = order_choice(irreps_of(), nodes[i], chosen_order_only, primary_choice);
         const std::string text =
-            crysta::magnetic_child_text(engine, graph, nodes[i], sites, start_moments, name,
-                                        order_choice(irreps_of(), nodes[i], chosen_order_only, primary_choice));
+            crysta::magnetic_child_text(engine, graph, nodes[i], sites, start_moments, name, choice);
         Structure child = structure_from_edi_text(text, name);
         // The first child, the enabled one, takes the parent's free flags where its parameters are the parent's: each
         // site's occupancy and ADPs, and the cell when it is the parent's. The parent's link is disabled and its
         // parameters leave the fit, so without them the child started fixed (owner, 2026-11-27).
         if (i == 0) carry_free_flags(parent_structure, child);
-        prepared->add(child);
+        prepared->add(child, chosen_order_only && choice.admits != "listed");
         for (std::size_t e = 0; e < project.experiments.size(); ++e) {
             const auto& experiment = project.experiments[e];
             for (const auto& link : experiment->linked_structures) {

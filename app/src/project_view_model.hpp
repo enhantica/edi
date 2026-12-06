@@ -636,6 +636,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     Q_INVOKABLE QString lastMagneticNote() const { return last_magnetic_note_; }
     // The last Add's structures by name, in the order of its groups (the after-Add dialog).
     Q_INVOKABLE QStringList lastMagneticAdded() const { return last_magnetic_added_list_; }
+    // For each structure the last Add created: true when chosen order only was asked but its group has no order
+    // parameter, so it holds full order.
+    Q_INVOKABLE QList<bool> lastMagneticAddedFullOrder() const { return last_magnetic_added_full_order_; }
     // The structure model at `index`, or null.
     Q_INVOKABLE edi_app::StructureViewModel* structureAt(int index) const { return structure_models_.value(index); }
     // The peaks experiment `experiment`'s kept fit leaves unexplained; empty and `refused` on a refusal.
@@ -1077,6 +1080,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     std::string last_magnetic_added_;  // the first structure the last magnetic Add made
     QString last_magnetic_note_;       // A7: the candidates of the last Add without magnetic intensity
     QStringList last_magnetic_added_list_;
+    QList<bool> last_magnetic_added_full_order_;
     // Find k's inputs, fixed when the peaks are extracted: the parent by row, name and content, the experiment by
     // row, name and inputs hash, and the peaks. A search, its result and the chooser all read this one snapshot; a
     // new extraction retires every search still running on an older one.

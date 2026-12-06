@@ -5190,8 +5190,10 @@ bool ProjectViewModel::addMagneticCandidates(int graph, const QList<int>& nodes,
         }
         last_magnetic_note_ = quiet.join(QStringLiteral(" · "));
         last_magnetic_added_list_.clear();
+        last_magnetic_added_full_order_.clear();
         for (std::size_t i = 0; i < prepared->size(); ++i) {
             last_magnetic_added_list_.push_back(QString::fromStdString(prepared->name(i)));
+            last_magnetic_added_full_order_.push_back(prepared->full_order(i));
         }
     } catch (const std::exception& refusal) {
         error = QString::fromUtf8(refusal.what());

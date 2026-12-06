@@ -117,11 +117,13 @@ Item {
         analysis.added.connect(count => {
             // Each added structure, in the order of its groups, with its BNS symbol (owner, 2026-11-28: no note).
             const added = chart.axisProject.lastMagneticAdded();
+            const fullOrder = chart.axisProject.lastMagneticAddedFullOrder();
             const entries = added.map((name, i) => {
                 const node = analysis.nodes[analysis.selected[i]];
                 return {
                     "name": name,
-                    "symbol": node ? `${node.name} ${node.bns}` : ""
+                    "symbol": node ? `${node.name} ${node.bns}` : "",
+                    "fullOrder": fullOrder[i] === true
                 };
             });
             const dialog = addedComponent.createObject(Overlay.overlay, {

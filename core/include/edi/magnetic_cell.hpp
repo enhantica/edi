@@ -137,7 +137,13 @@ struct PreparedMagneticCandidates {
     // The children: held by the batch alone. A child is copied in while the batch is built and copied out to be read,
     // so nothing outside the batch holds a row of the payload Apply publishes, and a batch shared as const cannot
     // change.
-    void add(const Structure& child) { children_.push_back(std::make_shared<const Structure>(child)); }
+    // `full_order`: the user asked for the chosen order only, but the child's group has no order parameter to keep,
+    // so it holds every mode.
+    void add(const Structure& child, bool full_order = false) {
+        children_.push_back(std::make_shared<const Structure>(child));
+        full_order_.push_back(full_order);
+    }
+    bool full_order(std::size_t index) const { return full_order_.at(index); }
     std::size_t size() const { return children_.size(); }
     bool empty() const { return children_.empty(); }
     std::string name(std::size_t index) const { return children_.at(index)->name.value(); }
@@ -171,6 +177,7 @@ struct PreparedMagneticCandidates {
     std::vector<Texture> textures;
 
    private:
+    std::vector<bool> full_order_;
     std::vector<std::shared_ptr<const Structure>> children_;
 };
 /// The whole batch checked against `project` before any of it is published: the parent present
