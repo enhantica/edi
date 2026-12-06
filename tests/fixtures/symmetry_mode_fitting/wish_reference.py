@@ -9,6 +9,7 @@ from pathlib import Path
 import numpy as np
 
 ROOT = Path(__file__).parent / 'wish'
+FIXED_PROFILES = ROOT / 'fixed-per-bank'
 BANKS = (5, 4, 3, 2)
 AMPLITUDE_SCALE = math.sqrt(8)
 PROFILE_RELATIVE_L2 = 0.01
@@ -20,7 +21,7 @@ def amplitudes():
 
 def profile(bank):
     rows = []
-    path = ROOT / 'fixed' / f'wish_0{BANKS.index(bank) + 1}.plt'
+    path = FIXED_PROFILES / f'wish_0{BANKS.index(bank) + 1}.plt'
     for line in path.read_text().splitlines()[3:]:
         fields = line.split()
         if len(fields) != 5:
@@ -46,7 +47,7 @@ def magnetic_windows(bank):
     """Two separated low-angle odd-k peaks from FullProf's own indexed tick list."""
     data = profile(bank)
     included = data[included_points(bank, data[:, 0]), 0]
-    path = ROOT / 'fixed' / f'wish_0{BANKS.index(bank) + 1}.plt'
+    path = FIXED_PROFILES / f'wish_0{BANKS.index(bank) + 1}.plt'
     pattern = r'^\s*([0-9.]+)\s+1\s+\(([^)]*)\)\s+\d+\s+1\s*$'
     candidates = set()
     for position, indices in re.findall(pattern, path.read_text(), re.MULTILINE):
