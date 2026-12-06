@@ -28,36 +28,26 @@ def test_excluded_regions_are_in_the_basic_category_tier():
     )
 
 
-def test_cwl_width_row_combines_uvw_xy_and_keeps_tof_lorentzian_separate():
-    # Previously U V W and X Y occupied separate rows; TCH now shares one width row.
-    # TOF Lorentzian gamma, size and strain still use their separate family row.
+def test_profile_instrument_display_places_each_beams_widths_before_asymmetry():
     text = source('src/experiment_view_model.cpp')
     match = re.search(r'int peak_family\([^)]*\)\s*\{(.*?)\n\}', text, re.DOTALL)
-    assert match, 'the profile row classifier must remain inspectable by the static layout gate'
-    body = match.group(1)
-    width = re.search(r'if\s*\(([^\n{};]+)\)\s*\{\s*return\s+1\s*;', body)
-    assert width and 'starts("broad_gauss_")' in width.group(1), (
-        'U, V and W must share the profile width row'
-    )
-    for name in ('broad_lorentz_x', 'broad_lorentz_y'):
-        assert re.search(r'name\s*==\s*"' + name + '"', width.group(1)), (
-            'both TCH X and Y must join U V W in the profile width row'
-        )
-    assert 'starts("broad_lorentz_")' not in width.group(1), (
-        'the shared CWL width row must not absorb all TOF Lorentzian fields'
-    )
-    assert re.search(r'if\s*\([^{};]*"broad_lorentz_"[^{};]*\)\s*\{\s*return\s+2\s*;', body), (
-        'TOF Lorentzian gamma, size and strain must retain their separate row'
-    )
-    grid = source('qml/Components/ParameterGrid.qml')
-    columns = re.search(r'property int maxColumns:\s*(\d+)', grid)
-    assert columns and int(columns.group(1)) >= 5, (
-        'one profile width row must have room for all five U V W X Y fields'
-    )
+    assert match, 'The layout gate must reach the ordinary instrument classifier'
+    family = match.group(1)
+    width = re.search(r'if\s*\(([^\n{};]+)\)\s*\{\s*return\s+1\s*;', family)
+    assert width and all(
+        f'starts("{prefix}")' in width.group(1) for prefix in ('broad_gauss_', 'broad_lorentz_')
+    ), 'CW U V W X Y and TOF sigma and gamma belong to their respective width rows'
+    exponentials = re.search(r'if\s*\(([^\n{};]+)\)\s*\{\s*return\s+0\s*;', family)
+    assert exponentials and all(
+        f'starts("{prefix}")' in exponentials.group(1) for prefix in ('rise_', 'decay_')
+    ), 'The TOF rising and falling exponentials remain in a separate family'
     peak = source('qml/Pages/Experiment/PeakGroup.qml')
-    assert 'peakGaussian' in peak and 'peakLorentzian' in peak, (
-        'the peak group must consume the shared width row and the TOF Lorentzian row'
+    assert re.search(r'gridColumns: AppSizes.fieldColumns\(6,\s*6,', peak), (
+        'The instrument width grid admits the six TOF sigma and gamma fields on one line'
     )
+    assert re.search(
+        r'\[group\.experiment\.peakGaussian,.*peakBackToBack,.*peakAsymmetry\]', peak
+    ), 'The Instrument shows the width families before the asymmetry families'
 
 
 @pytest.mark.parametrize(
