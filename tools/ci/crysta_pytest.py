@@ -33,6 +33,7 @@ PART = re.compile(r'^([1-9][0-9]*)/([1-9][0-9]*)$')
 HERE = pathlib.Path(__file__).resolve().parent
 KNOWN_REDS = HERE / 'crysta-known-reds.toml'
 COMPLETED = pytest.StashKey[bool]()
+SESSION_STATUS = pytest.StashKey[int]()
 
 
 def _elsewhere(entry: str) -> bool:
@@ -56,15 +57,15 @@ if kept := os.pathsep.join(filter(_elsewhere, os.environ.pop('PYTHONPATH', '').s
 sys.path[:] = [entry for entry in sys.path if not entry or _elsewhere(entry)]
 # crysta's tools take the repository they work on from GitHub's variable, which names edi here.
 os.environ['GITHUB_REPOSITORY'] = 'enhantica/crysta'
+EDI_LINUX_TESTS = (os.environ.get('RUNNER_OS'), os.environ.get('GITHUB_WORKFLOW')) == (
+    'Linux',
+    'Tests',
+)
 
 
 def pytest_configure(config) -> None:
     """Apply the registry only to edi's Linux nightly and release numerical suite."""
-    if (
-        ASKED['CRYSTA_PYTEST_GROUP'],
-        os.environ.get('RUNNER_OS'),
-        os.environ.get('GITHUB_WORKFLOW'),
-    ) != ('nightly', 'Linux', 'Tests'):
+    if not EDI_LINUX_TESTS or ASKED['CRYSTA_PYTEST_GROUP'] != 'nightly':
         return
     try:
         reporter = known_reds.for_runner(known_reds.read(KNOWN_REDS), adjust_exit=False)
@@ -171,15 +172,42 @@ def pytest_runtestloop(session) -> Generator[None, Any, None]:
 def pytest_sessionfinish(session, exitstatus) -> Generator[None, Any, None]:
     """Certify a normal, fully executed run whose failures match the active registry."""
     outcome = yield
+    if outcome.excinfo is not None:
+        return
+    session.config.stash[SESSION_STATUS] = session.exitstatus
     reporter = session.config.pluginmanager.get_plugin('crysta-known-reds')
     if (
-        outcome.excinfo is None
-        and exitstatus == session.exitstatus == pytest.ExitCode.TESTS_FAILED
+        exitstatus == session.exitstatus == pytest.ExitCode.TESTS_FAILED
         and session.config.stash.get(COMPLETED, False)
         and reporter is not None
         and reporter.known_only()
     ):
         append_record({'session': 'complete-known-reds'})
+
+
+@pytest.hookimpl(wrapper=True, tryfirst=True)
+def pytest_cmdline_main(config) -> Generator[None, Any, int]:
+    """Save Linux CI coverage after pytest's summary and cleanup, before Python shutdown."""
+    status = yield
+    if os.environ.get('COVERAGE_RUN') != 'true':
+        return status
+    if (
+        status in {pytest.ExitCode.OK, pytest.ExitCode.TESTS_FAILED}
+        and config.stash.get(SESSION_STATUS, None) == status
+        and ASKED['CRYSTA_PYTEST_RECORD']
+        and ASKED['CRYSTA_PYTEST_GROUP'] in {'nightly', '!nightly'}
+        and EDI_LINUX_TESTS
+    ):
+        from coverage import Coverage  # noqa: PLC0415 - only the coverage task needs it
+
+        if active := Coverage.current():
+            active.stop()
+            active.save()
+            sys.stdout.flush()
+            sys.stderr.flush()
+            # The native extension is still live. The runner has crashed later in finalization.
+            os._exit(status)
+    return status
 
 
 def append_record(row: dict) -> None:
