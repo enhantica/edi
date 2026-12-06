@@ -10,11 +10,11 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-06T11:22:50Z
+# measured_utc = 2026-12-06T11:30:38Z
 #
-# Recorded from: E04-T77 seq15 isolated serial sparse-update replay
+# Recorded from: E04-T77 seq15 exact serial sparse-update and settled desktop replays
 # Collected tests: 276313; with a reported duration: 94950
-# Module-scoped fixture costs recorded: 243
+# Module-scoped fixture costs recorded: 244
 #
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
@@ -194772,20 +194772,20 @@ UNMEASURED:failed-in-this-run	tests/system/app/test_shown_press_hits.py::test_sh
 1.870	tests/system/app/test_shown_press_hits.py::test_shown_press[search-cover]
 UNMEASURED:failed-in-this-run	tests/system/app/test_shown_press_hits.py::test_shown_press[search-decoration]
 UNMEASURED:failed-in-this-run	tests/system/app/test_sparse_instrument_admission.py::test_app_sparse_instrument_admission[activate-retaining-secondary]
-1.270	tests/system/app/test_sparse_instrument_admission.py::test_app_sparse_instrument_admission[activate-without-secondary]
-0.990	tests/system/app/test_sparse_instrument_admission.py::test_app_sparse_instrument_admission[add-secondary-inactive]
-2.050	tests/system/app/test_sparse_instrument_admission.py::test_app_sparse_instrument_admission[both-inconsistent]
-1.850	tests/system/app/test_sparse_instrument_admission.py::test_app_sparse_instrument_admission[crossover-retaining-table]
-1.820	tests/system/app/test_sparse_instrument_admission.py::test_app_sparse_instrument_admission[crossover-retiring-table]
-1.800	tests/system/app/test_sparse_instrument_admission.py::test_app_sparse_instrument_admission[cw-both-enter-table]
-1.140	tests/system/app/test_sparse_instrument_admission.py::test_app_sparse_instrument_admission[cw-kind-alone-retains-knots]
-1.110	tests/system/app/test_sparse_instrument_admission.py::test_app_sparse_instrument_admission[cw-kind-alone-unbacked]
-1.410	tests/system/app/test_sparse_instrument_admission.py::test_app_sparse_instrument_admission[cw-knots-alone-under-law]
-1.520	tests/system/app/test_sparse_instrument_admission.py::test_app_sparse_instrument_admission[cw-knots-alone-with-kind]
-1.870	tests/system/app/test_sparse_instrument_admission.py::test_app_sparse_instrument_admission[cw-law-retires-knots]
-2.130	tests/system/app/test_sparse_instrument_admission.py::test_app_sparse_instrument_admission[cw-law-with-supplied-knots]
+0.020	tests/system/app/test_sparse_instrument_admission.py::test_app_sparse_instrument_admission[activate-without-secondary]
+0.010	tests/system/app/test_sparse_instrument_admission.py::test_app_sparse_instrument_admission[add-secondary-inactive]
+0.010	tests/system/app/test_sparse_instrument_admission.py::test_app_sparse_instrument_admission[both-inconsistent]
+0.010	tests/system/app/test_sparse_instrument_admission.py::test_app_sparse_instrument_admission[crossover-retaining-table]
+0.020	tests/system/app/test_sparse_instrument_admission.py::test_app_sparse_instrument_admission[crossover-retiring-table]
+0.010	tests/system/app/test_sparse_instrument_admission.py::test_app_sparse_instrument_admission[cw-both-enter-table]
+0.010	tests/system/app/test_sparse_instrument_admission.py::test_app_sparse_instrument_admission[cw-kind-alone-retains-knots]
+0.010	tests/system/app/test_sparse_instrument_admission.py::test_app_sparse_instrument_admission[cw-kind-alone-unbacked]
+0.010	tests/system/app/test_sparse_instrument_admission.py::test_app_sparse_instrument_admission[cw-knots-alone-under-law]
+0.010	tests/system/app/test_sparse_instrument_admission.py::test_app_sparse_instrument_admission[cw-knots-alone-with-kind]
+0.010	tests/system/app/test_sparse_instrument_admission.py::test_app_sparse_instrument_admission[cw-law-retires-knots]
+0.010	tests/system/app/test_sparse_instrument_admission.py::test_app_sparse_instrument_admission[cw-law-with-supplied-knots]
 UNMEASURED:failed-in-this-run	tests/system/app/test_sparse_instrument_admission.py::test_app_sparse_instrument_admission[cw-two-sources]
-2.010	tests/system/app/test_sparse_instrument_admission.py::test_app_sparse_instrument_admission[disable-retaining-secondary]
+0.010	tests/system/app/test_sparse_instrument_admission.py::test_app_sparse_instrument_admission[disable-retaining-secondary]
 UNMEASURED:failed-in-this-run	tests/system/app/test_sparse_instrument_admission.py::test_app_sparse_instrument_admission[drop-secondary]
 UNMEASURED:failed-in-this-run	tests/system/app/test_sparse_instrument_admission.py::test_app_sparse_instrument_admission[into-crossover-calib_d_to_tof_quadratic]
 UNMEASURED:failed-in-this-run	tests/system/app/test_sparse_instrument_admission.py::test_app_sparse_instrument_admission[into-crossover-decay_beta_0]
@@ -194793,33 +194793,33 @@ UNMEASURED:failed-in-this-run	tests/system/app/test_sparse_instrument_admission.
 UNMEASURED:failed-in-this-run	tests/system/app/test_sparse_instrument_admission.py::test_app_sparse_instrument_admission[into-crossover-rise_alpha_0]
 UNMEASURED:failed-in-this-run	tests/system/app/test_sparse_instrument_admission.py::test_app_sparse_instrument_admission[into-crossover-rise_alpha_1]
 UNMEASURED:failed-in-this-run	tests/system/app/test_sparse_instrument_admission.py::test_app_sparse_instrument_admission[maud-note-source]
-2.740	tests/system/app/test_sparse_instrument_admission.py::test_app_sparse_instrument_admission[replace-both-disabled]
-2.290	tests/system/app/test_sparse_instrument_admission.py::test_app_sparse_instrument_admission[replace-both-enabled]
-1.240	tests/system/app/test_sparse_instrument_admission.py::test_app_sparse_instrument_admission[retire-crossover]
-1.730	tests/system/app/test_sparse_instrument_admission.py::test_app_sparse_instrument_admission[table-replacing-crossover]
-2.200	tests/system/app/test_sparse_instrument_admission.py::test_app_sparse_instrument_admission[table-retaining-crossover]
-2.000	tests/system/app/test_sparse_instrument_admission.py::test_app_sparse_instrument_admission[to-crossover-calib_d_to_tof_quadratic-fixed-zero]
+0.010	tests/system/app/test_sparse_instrument_admission.py::test_app_sparse_instrument_admission[replace-both-disabled]
+0.010	tests/system/app/test_sparse_instrument_admission.py::test_app_sparse_instrument_admission[replace-both-enabled]
+0.010	tests/system/app/test_sparse_instrument_admission.py::test_app_sparse_instrument_admission[retire-crossover]
+0.010	tests/system/app/test_sparse_instrument_admission.py::test_app_sparse_instrument_admission[table-replacing-crossover]
+0.020	tests/system/app/test_sparse_instrument_admission.py::test_app_sparse_instrument_admission[table-retaining-crossover]
+0.020	tests/system/app/test_sparse_instrument_admission.py::test_app_sparse_instrument_admission[to-crossover-calib_d_to_tof_quadratic-fixed-zero]
 UNMEASURED:failed-in-this-run	tests/system/app/test_sparse_instrument_admission.py::test_app_sparse_instrument_admission[to-crossover-calib_d_to_tof_quadratic-free-zero]
 UNMEASURED:failed-in-this-run	tests/system/app/test_sparse_instrument_admission.py::test_app_sparse_instrument_admission[to-crossover-calib_d_to_tof_quadratic-nonzero]
-1.540	tests/system/app/test_sparse_instrument_admission.py::test_app_sparse_instrument_admission[to-crossover-decay_beta_0-fixed-zero]
+0.020	tests/system/app/test_sparse_instrument_admission.py::test_app_sparse_instrument_admission[to-crossover-decay_beta_0-fixed-zero]
 UNMEASURED:failed-in-this-run	tests/system/app/test_sparse_instrument_admission.py::test_app_sparse_instrument_admission[to-crossover-decay_beta_0-free-zero]
 UNMEASURED:failed-in-this-run	tests/system/app/test_sparse_instrument_admission.py::test_app_sparse_instrument_admission[to-crossover-decay_beta_0-nonzero]
-1.290	tests/system/app/test_sparse_instrument_admission.py::test_app_sparse_instrument_admission[to-crossover-decay_beta_1-fixed-zero]
+0.020	tests/system/app/test_sparse_instrument_admission.py::test_app_sparse_instrument_admission[to-crossover-decay_beta_1-fixed-zero]
 UNMEASURED:failed-in-this-run	tests/system/app/test_sparse_instrument_admission.py::test_app_sparse_instrument_admission[to-crossover-decay_beta_1-free-zero]
 UNMEASURED:failed-in-this-run	tests/system/app/test_sparse_instrument_admission.py::test_app_sparse_instrument_admission[to-crossover-decay_beta_1-nonzero]
-1.240	tests/system/app/test_sparse_instrument_admission.py::test_app_sparse_instrument_admission[to-crossover-rise_alpha_0-fixed-zero]
+0.020	tests/system/app/test_sparse_instrument_admission.py::test_app_sparse_instrument_admission[to-crossover-rise_alpha_0-fixed-zero]
 UNMEASURED:failed-in-this-run	tests/system/app/test_sparse_instrument_admission.py::test_app_sparse_instrument_admission[to-crossover-rise_alpha_0-free-zero]
 UNMEASURED:failed-in-this-run	tests/system/app/test_sparse_instrument_admission.py::test_app_sparse_instrument_admission[to-crossover-rise_alpha_0-nonzero]
-1.280	tests/system/app/test_sparse_instrument_admission.py::test_app_sparse_instrument_admission[to-crossover-rise_alpha_1-fixed-zero]
+0.020	tests/system/app/test_sparse_instrument_admission.py::test_app_sparse_instrument_admission[to-crossover-rise_alpha_1-fixed-zero]
 UNMEASURED:failed-in-this-run	tests/system/app/test_sparse_instrument_admission.py::test_app_sparse_instrument_admission[to-crossover-rise_alpha_1-free-zero]
 UNMEASURED:failed-in-this-run	tests/system/app/test_sparse_instrument_admission.py::test_app_sparse_instrument_admission[to-crossover-rise_alpha_1-nonzero]
-1.060	tests/system/app/test_sparse_instrument_admission.py::test_app_sparse_instrument_admission[tof-both-enter-table]
-1.320	tests/system/app/test_sparse_instrument_admission.py::test_app_sparse_instrument_admission[tof-kind-alone-retains-knots]
-1.120	tests/system/app/test_sparse_instrument_admission.py::test_app_sparse_instrument_admission[tof-kind-alone-unbacked]
-1.050	tests/system/app/test_sparse_instrument_admission.py::test_app_sparse_instrument_admission[tof-knots-alone-under-law]
-2.630	tests/system/app/test_sparse_instrument_admission.py::test_app_sparse_instrument_admission[tof-knots-alone-with-kind]
-1.150	tests/system/app/test_sparse_instrument_admission.py::test_app_sparse_instrument_admission[tof-law-retires-knots]
-1.180	tests/system/app/test_sparse_instrument_admission.py::test_app_sparse_instrument_admission[tof-law-with-supplied-knots]
+0.010	tests/system/app/test_sparse_instrument_admission.py::test_app_sparse_instrument_admission[tof-both-enter-table]
+0.010	tests/system/app/test_sparse_instrument_admission.py::test_app_sparse_instrument_admission[tof-kind-alone-retains-knots]
+0.010	tests/system/app/test_sparse_instrument_admission.py::test_app_sparse_instrument_admission[tof-kind-alone-unbacked]
+0.010	tests/system/app/test_sparse_instrument_admission.py::test_app_sparse_instrument_admission[tof-knots-alone-under-law]
+0.010	tests/system/app/test_sparse_instrument_admission.py::test_app_sparse_instrument_admission[tof-knots-alone-with-kind]
+0.010	tests/system/app/test_sparse_instrument_admission.py::test_app_sparse_instrument_admission[tof-law-retires-knots]
+0.010	tests/system/app/test_sparse_instrument_admission.py::test_app_sparse_instrument_admission[tof-law-with-supplied-knots]
 UNMEASURED:failed-in-this-run	tests/system/app/test_sparse_instrument_admission.py::test_app_sparse_instrument_admission[tof-two-sources]
 3.181	tests/system/app/test_stability_feedback.py::test_error_feedback_actions[a_previous_crash_has_send_and_ok]
 3.050	tests/system/app/test_stability_feedback.py::test_error_feedback_actions[b_caught_event_error_shows_diagnostic_actions]
@@ -276454,6 +276454,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 84.777	tests/system/app/test_replaced_data_drawn.py
 # module-cost: 52.130	tests/system/app/test_shown_assistant_create_draft.py
 # module-cost: 1.215	tests/system/app/test_shown_press_hits.py
+# module-cost: 30.692	tests/system/app/test_sparse_instrument_admission.py
 # module-cost: 0.603	tests/system/app/test_stability_feedback.py
 # module-cost: 0.781	tests/system/app/test_untitled_work.py
 # module-cost: 39.055	tests/system/app/test_work_report_export.py
