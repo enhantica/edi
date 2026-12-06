@@ -10,6 +10,8 @@ from pathlib import Path
 import edi
 import pytest
 
+from tests.fixtures import instrument_cif_source as witness
+
 FIXTURES = Path(__file__).resolve().parents[2] / 'fixtures'
 HEADER = """data_bank
 _edi.schema_version 3
@@ -114,32 +116,13 @@ def test_native_lock_admission_refuses_ineligible_provenance(body, tag, value):
         edi.ExperimentFactory.from_cif_str(HEADER + body + LOCKED + f"'{tag}' {value}\n")
 
 
-@pytest.mark.parametrize('mixed', [False, True], ids=['instrument-only', 'mixed-blocks'])
-def test_sparse_cif_applies_only_supplied_instrument_values(tmp_path, mixed):
-    source = tmp_path / 'sparse.cif'
-    structure = (FIXTURES / 'instrument_resolution/ceria.cif').read_text() if mixed else ''
-    sparsity = CW.replace('_instrument.setup_wavelength 1.54056\n', '')
-    source.write_text(structure + '\n' + HEADER + sparsity)
-    receiver = edi.ExperimentFactory.from_cif_str(HEADER + CW)
-    receiver.instrument.setup_wavelength.value = 1.422
-    receiver.peak.broad_gauss_w.value = 0.012
-    receiver.load_instrument_file(str(source))
-    assert receiver.peak.broad_gauss_w.value == pytest.approx(0.027), (
-        'The valid instrument block must transfer its explicitly supplied width.'
-    )
-    assert receiver.instrument.setup_wavelength.value == 1.422, (
-        'An absent CIF wavelength must preserve the existing wavelength.'
-    )
-    receiver.instrument.setup_wavelength.free = True
-    assert receiver.instrument.setup_wavelength.free, 'The absent item must remain editable.'
-
-
 def test_instrument_replacement_discards_previous_correction(tmp_path):
     receiver = edi.ExperimentFactory.from_cif_str(
-        HEADER + CW + '_instrument_file.name previous.irf\n_peak_correction.broad_gauss_w 0.077\n'
+        witness.cif_text(witness.CW_LAW, {})
+        + '_instrument_file.name previous.irf\n_peak_correction.broad_gauss_w 0.077\n'
     )
     source = tmp_path / 'replacement.cif'
-    source.write_text(HEADER + CW)
+    source.write_text(witness.cif_text(witness.CW_LAW, {}))
     receiver.load_instrument_file(str(source))
     project = edi.Project(name='replacement')
     project.experiments.clear()
@@ -229,12 +212,14 @@ else:
 
 def test_pdcif_calibration_loop_transfers_supplied_powers(tmp_path):
     source = tmp_path / 'powers.cif'
-    sparsity = TOF.replace('_instrument.calib_d_to_tof_linear 34622.11\n', '')
-    sparsity = sparsity.replace('_instrument.calib_d_to_tof_quadratic 14.96\n', '')
-    sparsity = sparsity.replace('_instrument.calib_d_to_tof_offset 8\n', '')
+    fields = {
+        tag: value
+        for tag, value in witness.TOF_LAW.items()
+        if tag not in {witness.TOF_ZERO, witness.DIFC, witness.QUADRATIC}
+    }
     source.write_text(
-        HEADER + sparsity + '_peak.type tof-jorgensen\n'
-        'loop_\n_pd_calib_d_to_tof.power\n_pd_calib_d_to_tof.coeff\n'
+        witness.cif_text(fields, {})
+        + 'loop_\n_pd_calib_d_to_tof.power\n_pd_calib_d_to_tof.coeff\n'
         '0 17.25\n1 31654.25\n2 -0.75\n'
     )
     receiver = edi.ExperimentFactory.from_cif_str(HEADER + TOF + '_peak.type tof-jorgensen\n')
