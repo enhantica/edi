@@ -3841,6 +3841,15 @@
      "reason": "C",
      "verdict": "public"
     },
+    "axis": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
     "axis_h": {
      "need": {
       "by": "deviation",
@@ -9679,6 +9688,7 @@
     "angle_2",
     "angle_3",
     "axial_form",
+    "axis",
     "axis_h",
     "axis_k",
     "axis_l",

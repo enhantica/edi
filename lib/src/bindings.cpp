@@ -8,6 +8,7 @@
 #include <charconv>
 #include <iostream>
 #include <nanobind/ndarray.h>
+#include <nanobind/stl/array.h>
 #include <nanobind/stl/filesystem.h>
 #include <nanobind/stl/map.h>
 #include <nanobind/stl/optional.h>
@@ -3302,6 +3303,16 @@ NB_MODULE(_edi, m) {
         }
         return false;
     };
+    // The structure a row in a project belongs to; null for a lone row.
+    const auto structure_of = [](const edi::SampleBroadening& self) -> const edi::Structure* {
+        const edi::detail::KeyedBase* owner = self.structure_id.owner();
+        const edi::Project* project = owner != nullptr ? owner->host() : nullptr;
+        if (project == nullptr) return nullptr;
+        for (const auto& structure : project->structures) {
+            if (structure->name == self.structure_id.value()) return structure.get();
+        }
+        return nullptr;
+    };
     const auto check_token = [](const std::string& item, const std::string& value) {
         if (!edi::sample_broadening_tokens(item)->contains(value)) {
             throw std::invalid_argument(crysta::microstructure::tag(item) + " '" + value + "' is not one of its tokens");
@@ -3339,19 +3350,43 @@ NB_MODULE(_edi, m) {
                                                                                     &edi::SampleBroadening::axis_l}}) {
         sample_broadening.def_prop_rw(
             name, [member](const edi::SampleBroadening& self) { return (self.*member).get(); },
-            [member](edi::SampleBroadening& self, int value) {
-                // The axis admission every entry point shares; a refused index leaves the axis as it was.
+            [member, structure_of](edi::SampleBroadening& self, int value) {
+                // The axis admission every entry point shares, with the structure's Laue class when the row is in a
+                // project; a refused index leaves the axis as it was. `axis` sets all three at once.
                 const int previous = self.*member;
                 self.*member = value;
                 try {
-                    edi::admit_axis({static_cast<double>(self.axis_h.get()), static_cast<double>(self.axis_k.get()),
-                                     static_cast<double>(self.axis_l.get())});
+                    const std::array<double, 3> axis{static_cast<double>(self.axis_h.get()),
+                                                     static_cast<double>(self.axis_k.get()),
+                                                     static_cast<double>(self.axis_l.get())};
+                    if (const edi::Structure* structure = structure_of(self)) {
+                        edi::admit_structure_axis(*structure, axis);
+                    } else {
+                        edi::admit_axis(axis);
+                    }
                 } catch (const std::invalid_argument&) {
                     self.*member = previous;
                     throw;
                 }
             });
     }
+    // A Uniaxial's axis as three indices, set at once: the selector's admission in a project, so a change that keeps
+    // the class need not pass through an axis it moves.
+    sample_broadening.def_prop_rw(
+        "axis",
+        [](const edi::SampleBroadening& self) {
+            return std::array<int, 3>{self.axis_h.get(), self.axis_k.get(), self.axis_l.get()};
+        },
+        [select_in_project](edi::SampleBroadening& self, const std::array<int, 3>& value) {
+            const std::string token = "[" + std::to_string(value[0]) + " " + std::to_string(value[1]) + " " +
+                                      std::to_string(value[2]) + "]";
+            if (select_in_project(self, false, "axis", token)) return;
+            const auto admitted = edi::admit_axis(
+                {static_cast<double>(value[0]), static_cast<double>(value[1]), static_cast<double>(value[2])});
+            self.axis_h = admitted[0];
+            self.axis_k = admitted[1];
+            self.axis_l = admitted[2];
+        });
     def_parameter_walks(sample_broadening);
     def_parameter_field(sample_broadening, "size_mixing", &edi::SampleBroadening::size_mixing);
     def_parameter_field(sample_broadening, "strain_mixing", &edi::SampleBroadening::strain_mixing);
