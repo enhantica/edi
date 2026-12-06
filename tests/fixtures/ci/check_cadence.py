@@ -35,6 +35,45 @@ def reach(jobs, event, route):
     return {name for name, result in results.items() if result == 'success'}
 
 
+def test_fast_app_build_produces_the_programs_its_checks_run(tmp_path):
+    jobs = load_workflow(WORKFLOWS / 'ci.yml')['jobs']
+    steps = jobs['build-linux']['steps']
+    build = next(step for step in steps if step.get('id') == 'apphost')
+    check = next(step for step in steps if step.get('name') == 'Check the selected App area')
+    witness = next(
+        step
+        for step in steps
+        if step.get('name') == 'Check assistant UI witnesses before app artifact transfer'
+    )
+    pixi = tmp_path / 'pixi'
+    pixi.write_text('#!/bin/sh\nprintf "%s\\n" "$EDI_APP_TARGETS"\n', encoding='utf-8')
+    pixi.chmod(0o755)
+    result = subprocess.run(
+        ['bash', '-ec', build['run']],
+        cwd=tmp_path,
+        env={
+            **os.environ,
+            'FAST': 'true',
+            'REUSED': 'false',
+            'PATH': f'{tmp_path}{os.pathsep}{os.environ["PATH"]}',
+        },
+        check=True,
+        text=True,
+        capture_output=True,
+        timeout=5,
+    )
+    targets = result.stdout.split()
+    assert targets == [
+        'edi_app',
+        Path(check['env']['EDI_APP_TEST_RUNNER']).name,
+        next(
+            Path(word).name
+            for word in witness['run'].split()
+            if word.startswith('./build/app/app/')
+        ),
+    ]
+
+
 @pytest.mark.parametrize('event', ['push', 'pull_request'])
 def test_dev_gate_uses_linux_only(event):
     jobs = load_workflow(WORKFLOWS / 'ci.yml')['jobs']
