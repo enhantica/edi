@@ -539,6 +539,12 @@ Span data_span(const Source& file, std::size_t start) {
         while (n < after.size() && !after[n].first->quoted && after[n].first->text.starts_with('_')) {
             tags.push_back(lower(after[n++].first->text));
         }
+        // A measured loop names each column once: of two position columns neither is the scan.
+        for (std::size_t c = 0; c < tags.size(); ++c) {
+            if (std::find(tags.begin() + static_cast<std::ptrdiff_t>(c) + 1, tags.end(), tags[c]) != tags.end()) {
+                file.fail("the measured loop names " + tags[c] + " twice", after.front().second);
+            }
+        }
         const auto found = std::find(tags.begin(), tags.end(), "_pd_meas_position");
         if (found == tags.end()) continue;
         const std::size_t column = static_cast<std::size_t>(found - tags.begin());
