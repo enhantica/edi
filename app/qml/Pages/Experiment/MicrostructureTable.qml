@@ -116,6 +116,8 @@ DataTable {
 
                 // An option's words: the selector's own list, else the dictionary's label of the token.
                 function labelOf(value: string): string {
+                    if (itemName === "" || value === "")
+                        return "";  // no form or axis: the cell shows "—"
                     return options ? options.labelOf(value) : Session.optionLabel(`${category}.${itemName}`, value);
                 }
 
