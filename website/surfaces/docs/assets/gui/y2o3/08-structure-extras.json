@@ -10,7 +10,7 @@
     ],
     "id": "08-structure-extras",
     "image": "08-structure-extras.webp",
-    "image_sha256": "a6be82702a8e5faeda982c7a95e1346e999af3dc989b6bb8263337e8cc2b4d9c",
+    "image_sha256": "752eef32887a21b814103e0f3e3eb6506a0bd0950dbff1f082269206d0518b81",
     "items": {
         "ApplicationWindow": {
             "bounds": [

@@ -10,7 +10,7 @@
     ],
     "id": "08-structure-settings",
     "image": "08-structure-settings.webp",
-    "image_sha256": "ae9ac06742f419c56299cbb699720d82ad83e850745fd17ad2b4966323e783b1",
+    "image_sha256": "4ab4f511e374a0d95452ee9b96dd09910a573b8c8d586baedb07d6f32c6bf529",
     "items": {
         "ApplicationWindow": {
             "bounds": [

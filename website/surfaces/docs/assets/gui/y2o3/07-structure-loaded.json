@@ -8,7 +8,7 @@
     ],
     "id": "07-structure-loaded",
     "image": "07-structure-loaded.webp",
-    "image_sha256": "057dc7a0e23e2ac19638a126a4743cc448aa44c8efc6d6128ea31ffb06d80bbb",
+    "image_sha256": "735acf270d1836dc5a56b44dc16cc21e628b1ffc068ff1b5876cbb899fe111a6",
     "items": {
         "ApplicationWindow": {
             "bounds": [

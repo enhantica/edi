@@ -33,7 +33,7 @@
             "scene": "03-project-details"
         },
         {
-            "action": "fill:createProject.location=/home/andrewsazonov/runs/E04-T73/round-20-tests/capture-native.xOuiA2/EasyDiffraction-KDCHPb/pd-neut-cwl_y2o3-spodi",
+            "action": "fill:createProject.location=capture-projects/pd-neut-cwl_y2o3-spodi",
             "scene": "03-project-details"
         },
         {
@@ -129,7 +129,7 @@
             "scene": "06-structure-import"
         },
         {
-            "action": "import-structure:/tmp/e04-t73-round17-tests.YXyFGA/build/onboarding-capture/inputs/structures/y2o3.cif",
+            "action": "import-structure:capture-output/inputs/structures/y2o3.cif",
             "scene": "07-structure-loaded"
         },
         {
@@ -261,7 +261,7 @@
             "scene": "09-experiment-data"
         },
         {
-            "action": "import-data:/tmp/e04-t73-round17-tests.YXyFGA/build/onboarding-capture/inputs/spodi.xye",
+            "action": "import-data:capture-output/inputs/spodi.xye",
             "scene": "09-experiment-data"
         },
         {
@@ -653,7 +653,7 @@
             "scene": "12-analysis-choose"
         },
         {
-            "action": "save-as:/tmp/e04-t73-round17-tests.YXyFGA/build/onboarding-capture/checkpoints/starting",
+            "action": "save-as:capture-output/checkpoints/starting",
             "scene": "12-save-start"
         },
         {
@@ -773,7 +773,7 @@
             "scene": "12-run-refinement"
         },
         {
-            "action": "save-as:/tmp/e04-t73-round17-tests.YXyFGA/build/onboarding-capture/checkpoints/refined",
+            "action": "save-as:capture-output/checkpoints/refined",
             "scene": "12-save-refined"
         },
         {

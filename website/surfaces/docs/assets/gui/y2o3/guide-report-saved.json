@@ -7,7 +7,7 @@
     ],
     "id": "guide-report-saved",
     "image": "guide-report-saved.webp",
-    "image_sha256": "a99d83686064baf6b9552e24407dd56dac56c46819eb5a5028f3c5e6da2ef7e3",
+    "image_sha256": "2ec6d125ea6f9b6d74c243d6d64189187291e578ab4e092bcb7a5136e625c273",
     "items": {
         "ApplicationWindow": {
             "bounds": [
@@ -801,7 +801,7 @@
                 19
             ],
             "enabled": true,
-            "label": "1 0.21s 2.49→1.34",
+            "label": "1 0.13s 2.49→1.34",
             "visible_bounds": [
                 1177,
                 769,
@@ -905,7 +905,7 @@
                 38
             ],
             "enabled": true,
-            "label": "Report saved: pd-neut-cwl_y2o3-spodi.html, in ~/runs/E04-T73/round-20-tests/capture-native.xOuiA2/EasyDiffraction-KDCHPb/docs-saved-project/reports",
+            "label": "Report saved: pd-neut-cwl_y2o3-spodi.html, in capture-projects/docs-saved-project/reports",
             "visible_bounds": [
                 474,
                 706,

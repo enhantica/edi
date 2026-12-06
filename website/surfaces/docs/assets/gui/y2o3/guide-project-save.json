@@ -7,7 +7,7 @@
     ],
     "id": "guide-project-save",
     "image": "guide-project-save.webp",
-    "image_sha256": "5ee93f35e98b0e2b1dc9a3cb3c4964ef1e4b71de5672599ddcf26f39eca8ac23",
+    "image_sha256": "c5db6547ad35e9fef0a085d163bb652f71f5e00870793a2d74a751db1d5e9668",
     "items": {
         "ApplicationWindow": {
             "bounds": [
@@ -602,7 +602,7 @@
                 19
             ],
             "enabled": true,
-            "label": "/home/andrewsazonov/runs/E04-T73/round-20-tests/capture-native.xOuiA2/EasyDiffraction-KDCHPb/docs-saved-project",
+            "label": "capture-projects/docs-saved-project",
             "visible_bounds": [
                 183.4,
                 329.40000000000003,
@@ -1002,7 +1002,7 @@
                 19
             ],
             "enabled": true,
-            "label": "1 0.21s 2.49→1.34",
+            "label": "1 0.13s 2.49→1.34",
             "visible_bounds": [
                 1177,
                 769,

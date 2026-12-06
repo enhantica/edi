@@ -7,7 +7,7 @@
     ],
     "id": "guide-structure-displacement",
     "image": "guide-structure-displacement.webp",
-    "image_sha256": "f772cd03a15f9aed9b647e688962ee5cdb33366ee61ff6004b6515ce9fae7485",
+    "image_sha256": "2b840560e0297f5013217abf18271677fd66a95fd7bc29d90e78f9cfe9cc12bb",
     "items": {
         "ApplicationWindow": {
             "bounds": [
@@ -1358,7 +1358,7 @@
                 19
             ],
             "enabled": true,
-            "label": "1 0.21s 2.49→1.34",
+            "label": "1 0.13s 2.49→1.34",
             "visible_bounds": [
                 1177,
                 769,

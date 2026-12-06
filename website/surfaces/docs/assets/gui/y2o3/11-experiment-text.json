@@ -10,7 +10,7 @@
     ],
     "id": "11-experiment-text",
     "image": "11-experiment-text.webp",
-    "image_sha256": "8252c475d59165590148b6d65f848112f3d6674e7f948271b78364490b8ae0a3",
+    "image_sha256": "79e66c5f23649a4964059ac2bada58639ff866d9b06ca60c90047b0a2ff09a17",
     "items": {
         "ApplicationWindow": {
             "bounds": [

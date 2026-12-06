@@ -7,7 +7,7 @@
     ],
     "id": "guide-analysis-modes",
     "image": "guide-analysis-modes.webp",
-    "image_sha256": "8aedb36cc41e7c757067117b5013e05c99d7898a4c46543847a9953b78c37327",
+    "image_sha256": "7897ebebdb9e8449cef267ec1d2aaf4fb1acad0f341f5ffd9a4fa462968990f9",
     "items": {
         "ApplicationWindow": {
             "bounds": [
@@ -1356,7 +1356,7 @@
                 19
             ],
             "enabled": true,
-            "label": "1 0.21s 2.49→1.34",
+            "label": "1 0.13s 2.49→1.34",
             "visible_bounds": [
                 1177,
                 769,

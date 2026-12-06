@@ -9,7 +9,7 @@
     ],
     "id": "01-home",
     "image": "01-home.webp",
-    "image_sha256": "8aa11e5b4cfa12a88279af0552e9b493a04e835a19aeba785b6b680c1340033f",
+    "image_sha256": "d8fab8ce41ddb1e99cde7dd5f6e6a04f0e0d1971a8e4e1e0b870ca27887670ef",
     "items": {
         "ApplicationWindow": {
             "bounds": [

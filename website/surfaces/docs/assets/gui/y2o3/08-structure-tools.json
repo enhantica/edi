@@ -10,7 +10,7 @@
     ],
     "id": "08-structure-tools",
     "image": "08-structure-tools.webp",
-    "image_sha256": "11bebb3d64512d375c9982f5dd34ee68361d9c5a63b7b6bce87896670201a76e",
+    "image_sha256": "ae03ee2006088128f7ee33cf10c64fbf11111777a4b348d10f7ab34d8b6fc37d",
     "items": {
         "ApplicationWindow": {
             "bounds": [

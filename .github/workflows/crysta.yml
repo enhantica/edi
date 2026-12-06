@@ -50,9 +50,9 @@ jobs:
       performance: ${{ steps.plan.outputs.performance }}
       python_full: ${{ steps.plan.outputs.python_full }}
       macos_full: ${{ steps.plan.outputs.macos_full }}
+      asan: ${{ steps.plan.outputs.asan }}
       linux_native: ${{ steps.plan.outputs.linux_native }}
       python_shards: ${{ steps.plan.outputs.python_shards }}
-      macos_python_task: ${{ steps.plan.outputs.macos_python_task }}
       edi: ${{ steps.plan.outputs.edi }}
       pr: ${{ steps.plan.outputs.pr }}
     steps:
@@ -121,7 +121,7 @@ jobs:
             round) rows='checks tidy python edi-verification' ;;
             final) rows='checks tidy python-full edi-verification cpp-full full-macos cppcheck asan release performance' ;;
             main) rows='checks tidy python-full cpp-full full-macos cppcheck asan release performance coverage' ;;
-            night | release) rows='checks tidy python-full cpp-full full-macos cppcheck asan release performance coverage seeded' ;;
+            night | release) rows='checks tidy python-full edi-verification cpp-full full-macos cppcheck asan release performance coverage seeded' ;;
             coverage) rows='coverage' ;;
             wheels) rows='wheels' ;;
             probe) rows='checks tidy python python-full edi-verification cpp-full full-macos cppcheck asan release performance coverage wheels seeded' ;;
@@ -143,11 +143,6 @@ jobs:
           others=${others:1:${#others}-2}
           nightly=${nightly:1:${#nightly}-2}
           case "$set_" in night | release | probe) python_full="[$nightly,$others]" ;; *) python_full="[$others]" ;; esac
-          # Dev pushes use the full macOS test inventory without coverage instrumentation.
-          macos_python_task=suite-coverage
-          if [ "$EVENT" = push ] && [ "$GITHUB_REF" = refs/heads/dev ] && [ "$set_" = main ]; then
-            macos_python_task=test
-          fi
           json=$(python3 -c 'import json, sys; print(json.dumps(sys.argv[1].split()))' "$rows")
           linux_native='["cpp","scalar","lto"]'
           macos_native='[{"check":"cpp"},{"check":"lto"}]'
@@ -155,8 +150,20 @@ jobs:
             linux_native='["cpp","scalar","lto","seeded"]'
             macos_native='[{"check":"cpp"},{"check":"lto"},{"check":"seeded"}]'
           fi
-          macos_python=$(python3 tools/ci/ci_shard.py crysta macOS nightly others)
-          macos_full="[${macos_python:1:${#macos_python}-2},${macos_native:1:${#macos_native}-2}]"
+          # Ordinary macOS runs retain native checks; reserve the full Python and ASan suites for release and night.
+          macos_full="$macos_native"
+          asan='[{"name":"asan · Linux","runner":"ubuntu-24.04","task":"cpp-asan","step":"ASan + UBSan"},{"name":"asan pool · Linux","runner":"ubuntu-24.04","task":"cpp-asan-pool","step":"ASan + UBSan on the std::thread pool"}]'
+          case "$set_" in
+            final | night | release | probe)
+              if [ "$set_" = final ]; then
+                macos_python=$(python3 tools/ci/ci_shard.py crysta macOS others)
+              else
+                macos_python=$(python3 tools/ci/ci_shard.py crysta macOS nightly others)
+              fi
+              macos_full="[${macos_python:1:${#macos_python}-2},${macos_native:1:${#macos_native}-2}]"
+              asan="[${asan:1:${#asan}-2},{\"name\":\"asan · macOS\",\"runner\":\"macos-15\",\"task\":\"cpp-asan\",\"step\":\"ASan + UBSan\"}]"
+              ;;
+          esac
           # The Linux shard count of the one committed table (ADR-0121).
           python_shards=$(python3 -c 'import json; n = json.load(open("tools/ci/ci-shards.json"))["shards"]["Linux"]; print(json.dumps([f"{k}/{n}" for k in range(1, n + 1)]))')
           echo "crysta rows ($set_): ${rows:-none}; inputs changed: $INPUTS_CHANGED"
@@ -167,9 +174,9 @@ jobs:
             echo "performance=$performance"
             echo "python_full=$python_full"
             echo "macos_full=$macos_full"
+            echo "asan=$asan"
             echo "linux_native=$linux_native"
             echo "python_shards=$python_shards"
-            echo "macos_python_task=$macos_python_task"
             echo "edi=$EDI"
             echo "pr=$PR"
           } >> "$GITHUB_OUTPUT"
@@ -578,10 +585,100 @@ jobs:
           export PYTHONPATH="$GITHUB_WORKSPACE/tools/ci${PYTHONPATH:+:$PYTHONPATH}"
           python3 "$GITHUB_WORKSPACE/tools/ci/crysta_findings.py" run pytest "$CRYSTA_PYTEST_RECORD" -- pixi run -e cpp-ci suite-pr
 
-  python-full:
-    timeout-minutes: 90
+  python-full-cache:
+    name: Prepare Linux Python compiler cache
+    timeout-minutes: 150
     needs: plan
-    if: github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && contains(fromJSON(needs.plan.outputs.rows), 'python-full')
+    if: >-
+      github.repository == 'enhantica/edi' &&
+      (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) &&
+      needs.plan.outputs.skip != 'true' && contains(fromJSON(needs.plan.outputs.rows), 'python-full')
+    environment: crysta-sdk
+    runs-on: ubuntu-22.04
+    concurrency:
+      group: crysta-python-full-ubuntu22-${{ inputs.crysta-sha }}-${{ contains(fromJSON(needs.plan.outputs.rows), 'seeded') && 'all' || 'others' }}
+      cancel-in-progress: false
+      queue: max
+    outputs:
+      artifact: ${{ steps.cache-artifact.outputs.name }}
+    defaults:
+      run:
+        shell: python3 tools/ci/public_log.py {0}
+    env: &python-full-env
+      CRYSTA_SHA: ${{ inputs.crysta-sha }}
+      SKBUILD_CMAKE_DEFINE: CRYSTA_REQUIRE_SIMD=ON
+    steps:
+      - *checkout
+      # Ubuntu 22.04's own Python is 3.10, and edi's tools read TOML with tomllib.
+      - &python-full-python
+        name: Set up Python for edi's tools
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - *source
+      - *subject
+      - *pixi-cpp
+      - *ccache-env
+      - &python-full-cache-root
+        name: Use the same compiler cache root in each Python job
+        if: needs.plan.outputs.skip != 'true'
+        run: echo "CCACHE_BASEDIR=$RUNNER_TEMP/crysta" >> "$GITHUB_ENV"
+      # A complete hit is qualified for the exact pin, locked toolchain, recipe and dependency graph.
+      - id: warm-cache
+        name: Restore the prepared Python compiler cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/crysta-ccache
+          key: &python-full-cache-key ccache2-crysta-python-full-v3-ubuntu22-${{ hashFiles('.github/workflows/crysta.yml', 'tools/ci/crysta_tasks.py') }}-${{ steps.ccache.outputs.lock }}-${{ inputs.crysta-sha }}-${{ contains(fromJSON(needs.plan.outputs.rows), 'seeded') && 'all' || 'others' }}
+          restore-keys: ccache2-crysta-python-full-v3-ubuntu22-${{ hashFiles('.github/workflows/crysta.yml', 'tools/ci/crysta_tasks.py') }}-${{ steps.ccache.outputs.lock }}-${{ inputs.crysta-sha }}-
+      - name: Install the locked compiler environment
+        env:
+          CACHE_HIT: ${{ steps.warm-cache.outputs.cache-hit }}
+        run: |
+          options=()
+          if [ "$CACHE_HIT" = true ]; then options=(--skip crysta); fi
+          python3 tools/ci/crysta_findings.py run quiet "$RUNNER_TEMP/findings/install-cache.log" -- \
+            pixi install --manifest-path "$RUNNER_TEMP/crysta/pixi.toml" -e cpp-ci --frozen "${options[@]}"
+      - name: Prepare the numerical suite dependencies once
+        if: steps.warm-cache.outputs.cache-hit != 'true'
+        env:
+          CRYSTA_PYTEST_GROUP: ${{ contains(fromJSON(needs.plan.outputs.rows), 'seeded') && 'nightly' || '!nightly' }}
+        run: |
+          cd "$RUNNER_TEMP/crysta"
+          python3 "$GITHUB_WORKSPACE/tools/ci/crysta_tasks.py" --root "$PWD" --findings "$RUNNER_TEMP/findings" \
+            --dependencies-only cpp-ci suite-coverage
+      - name: Name this attempt's cache artifact
+        id: cache-artifact
+        env:
+          DIAGNOSTIC: ${{ inputs.diagnostic && '-diagnostic' || '' }}
+        run: echo "name=crysta-python-full-cache-$CRYSTA_SHA-$GITHUB_RUN_ATTEMPT$DIAGNOSTIC" >> "$GITHUB_OUTPUT"
+      # Share the completed cache within the run, including diagnostics which save no persistent cache.
+      - name: Keep the prepared compiler objects for the shards
+        uses: ./.github/actions/store
+        with:
+          ccache: &python-full-cache-check pixi run --manifest-path "$RUNNER_TEMP/crysta/pixi.toml" -e cpp-ci --as-is --skip-deps python
+          path: ${{ runner.temp }}/crysta-ccache
+          artifact: ${{ steps.cache-artifact.outputs.name }}
+          retention-days: 7
+          if-no-files-found: error
+          compression-level: '0'
+      - name: Save the exact prepared cache for later runs
+        if: "!inputs.diagnostic && steps.warm-cache.outputs.cache-hit != 'true'"
+        uses: ./.github/actions/store
+        with:
+          ccache: *python-full-cache-check
+          path: ${{ runner.temp }}/crysta-ccache
+          key: *python-full-cache-key
+
+  python-full:
+    timeout-minutes: 30
+    needs: [plan, python-full-cache]
+    if: >-
+      ${{ !cancelled() && needs.plan.result == 'success' &&
+          (needs.plan.outputs.skip == 'true' || needs.python-full-cache.result == 'success') &&
+          github.repository == 'enhantica/edi' &&
+          (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) &&
+          contains(fromJSON(needs.plan.outputs.rows), 'python-full') }}
     name: python full · Linux · ${{ matrix.group }} ${{ matrix.shard }}
     environment: crysta-sdk
     strategy:
@@ -596,33 +693,25 @@ jobs:
     defaults:
       run:
         shell: python3 tools/ci/public_log.py {0}
-    env:
-      CRYSTA_SHA: ${{ inputs.crysta-sha }}
+    env: *python-full-env
     steps:
       - *marker
       - *checkout
-      # Ubuntu 22.04's own Python is 3.10, and edi's tools read TOML with tomllib.
-      - name: Set up Python for edi's tools
-        uses: actions/setup-python@v6
-        with:
-          python-version: '3.12'
+      - *python-full-python
       - *source
       - *subject
       - *pixi-cpp
-      - *install-cpp
       - *ccache-env
-      # Its own compiler cache: the suite's dependencies build objects no other crysta job builds.
-      - name: Restore the crysta compiler cache of the full Python tier
+      - *python-full-cache-root
+      - name: Download this run's prepared Python compiler cache
         if: needs.plan.outputs.skip != 'true'
-        uses: actions/cache/restore@v4
+        uses: actions/download-artifact@v4
         with:
+          name: ${{ needs.python-full-cache.outputs.artifact }}
           path: ${{ runner.temp }}/crysta-ccache
-          key: ccache2-crysta-python-full-${{ runner.os }}-${{ steps.ccache.outputs.lock }}-${{ inputs.crysta-sha }}
-          restore-keys: ccache2-crysta-python-full-${{ runner.os }}-${{ steps.ccache.outputs.lock }}-
+      - *install-cpp
       - name: Build C++ extension + CLI
         if: needs.plan.outputs.skip != 'true'
-        env:
-          SKBUILD_CMAKE_DEFINE: CRYSTA_REQUIRE_SIMD=ON
         run: |
           cd "$RUNNER_TEMP/crysta"
           python3 "$GITHUB_WORKSPACE/tools/ci/crysta_findings.py" --root "$RUNNER_TEMP/crysta" run build "$RUNNER_TEMP/findings/cpp-build.log" -- \
@@ -635,7 +724,7 @@ jobs:
             sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           fi
       - name: Hidden numerical suite with coverage (Python tiers)
-        timeout-minutes: 75
+        timeout-minutes: 24
         if: needs.plan.outputs.skip != 'true'
         env:
           COVERAGE_CORE: sysmon
@@ -653,15 +742,6 @@ jobs:
       - name: Compiler cache statistics
         if: ${{ needs.plan.outputs.skip != 'true' && (!cancelled()) }}
         run: cd "$RUNNER_TEMP/crysta" && pixi run -e cpp-ci --skip-deps ccache --show-stats
-      # The first nightly part, which builds every dependency, keeps it on main pushes, at night and once
-      # in the measuring round, as the checks do.
-      - name: Keep the crysta compiler cache of the full Python tier
-        if: ${{ needs.plan.outputs.skip != 'true' && (!cancelled() && matrix.group == 'nightly' && startsWith(matrix.shard, '1/') && !inputs.diagnostic && steps.ccache.outcome == 'success' && (github.event_name != 'pull_request' || needs.plan.outputs.probe == 'true' && github.run_attempt == '1')) }}
-        uses: ./.github/actions/store
-        with:
-          ccache: pixi run --manifest-path "$RUNNER_TEMP/crysta/pixi.toml" -e cpp-ci --skip-deps python
-          path: ${{ runner.temp }}/crysta-ccache
-          key: ccache2-crysta-python-full-${{ runner.os }}-${{ steps.ccache.outputs.lock }}-${{ inputs.crysta-sha }}-${{ github.run_id }}-${{ github.run_attempt }}
 
   edi-verification:
     needs: plan
@@ -806,7 +886,15 @@ jobs:
       fail-fast: false
       matrix:
         include: ${{ fromJSON(needs.plan.outputs.macos_full) }}
-    runs-on: macos-15
+    # The runner group admits the trusted branch workflow refs only.
+    runs-on: >-
+      ${{ fromJSON(vars.EDI_MAC_MINI_ENABLED == 'true' && github.repository == 'enhantica/edi' &&
+          matrix.check == 'cpp' && !inputs.diagnostic && needs.plan.outputs.probe != 'true' &&
+          needs.plan.outputs.skip != 'true' &&
+          (github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main') &&
+          (github.event_name == 'push' || github.event_name == 'schedule' ||
+           github.event_name == 'workflow_dispatch') &&
+          '["self-hosted","macOS","mac-mini"]' || '["macos-15"]') }}
     defaults:
       run:
         shell: python3 tools/ci/public_log.py {0}
@@ -817,6 +905,25 @@ jobs:
       CRYSTA_PYTEST_SHARD: ${{ matrix.shard }}
     steps:
       - *marker
+      - name: Isolate the persistent runner's caches and cap native build parallelism
+        if: runner.environment == 'self-hosted' && needs.plan.outputs.skip != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          available=$(df -Pk "$RUNNER_TEMP" | awk 'END {print $4}')
+          if [[ ! "$available" =~ ^[0-9]+$ ]] || [ "$available" -lt 16777216 ]; then
+            echo "The Mac mini needs 16 GiB free before starting the native check" >&2
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/crysta-cache"
+          {
+            echo "XDG_CACHE_HOME=$RUNNER_TEMP/crysta-cache"
+            echo "PIXI_CACHE_DIR=$RUNNER_TEMP/crysta-cache/pixi"
+            echo "RATTLER_CACHE_DIR=$RUNNER_TEMP/crysta-cache/rattler"
+            echo "CMAKE_BUILD_PARALLEL_LEVEL=2"
+            echo "CRYSTA_BUILD_JOBS=2"
+            echo "CTEST_PARALLEL_LEVEL=2"
+          } >> "$GITHUB_ENV"
       - *checkout
       - *source
       - *subject
@@ -837,13 +944,10 @@ jobs:
         run: |
           cd "$RUNNER_TEMP/crysta"
           python3 "$GITHUB_WORKSPACE/tools/ci/crysta_findings.py" run doctest "$RUNNER_TEMP/crysta/build" -- pixi run -e cpp-ci cpp-test-merge
-      - name: >-
-          ${{ needs.plan.outputs.macos_python_task == 'test' &&
-              'Hidden numerical suite (Python tiers)' || 'Hidden numerical suite with coverage (Python tiers)' }}
+      - name: Hidden numerical suite with coverage (Python tiers)
         timeout-minutes: 323
         if: ${{ needs.plan.outputs.skip != 'true' && matrix.shard != '' && !cancelled() }}
         env:
-          SUITE_TASK: ${{ needs.plan.outputs.macos_python_task }}
           CRYSTA_PYTEST_PART: ${{ matrix.part }}
           CRYSTA_PYTEST_RECORD: ${{ runner.temp }}/findings/pytest.jsonl
           # A failed test's message and traceback can quote crysta's tests or corpus. The temp root sits
@@ -853,7 +957,7 @@ jobs:
           cd "$RUNNER_TEMP/crysta"
           export PYTHONPATH="$GITHUB_WORKSPACE/tools/ci${PYTHONPATH:+:$PYTHONPATH}"
           python3 "$GITHUB_WORKSPACE/tools/ci/crysta_tasks.py" --root "$RUNNER_TEMP/crysta" --findings "$RUNNER_TEMP/findings" \
-            --record "$CRYSTA_PYTEST_RECORD" cpp-ci "$SUITE_TASK"
+            --record "$CRYSTA_PYTEST_RECORD" cpp-ci suite-coverage
       - name: LTO correctness (-DCRYSTA_LTO=ON byte-identical build + parity)
         if: ${{ needs.plan.outputs.skip != 'true' && (!cancelled() && matrix.check == 'lto') }}
         run: |
@@ -866,6 +970,16 @@ jobs:
           cd "$RUNNER_TEMP/crysta"
           python3 "$GITHUB_WORKSPACE/tools/ci/crysta_findings.py" --root "$RUNNER_TEMP/crysta" run check "$RUNNER_TEMP/findings/slow-seeded-series.log" -- \
             pixi run -e cpp-ci --skip-deps slow-seeded-series
+
+      - name: Clean generated files on the persistent runner
+        if: always() && runner.environment == 'self-hosted' && env.CRYSTA_SOURCE_LINE_LIST != ''
+        run: |
+          status=0
+          if [ -e "$GITHUB_WORKSPACE/.git" ]; then
+            git -C "$GITHUB_WORKSPACE" clean -ffdx || status=1
+          fi
+          rm -rf -- "${RUNNER_TEMP:?}/crysta" "$RUNNER_TEMP/crysta-cache" "$RUNNER_TEMP/crysta-ccache" "$RUNNER_TEMP/findings" || status=1
+          exit "$status"
 
   cppcheck:
     needs: plan
@@ -900,10 +1014,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - {name: asan · Linux, runner: ubuntu-24.04, task: cpp-asan, step: ASan + UBSan}
-          - {name: asan pool · Linux, runner: ubuntu-24.04, task: cpp-asan-pool, step: ASan + UBSan on the std::thread pool}
-          - {name: asan · macOS, runner: macos-15, task: cpp-asan, step: ASan + UBSan}
+        include: ${{ fromJSON(needs.plan.outputs.asan) }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     defaults:

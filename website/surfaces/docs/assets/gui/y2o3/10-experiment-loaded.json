@@ -8,7 +8,7 @@
     ],
     "id": "10-experiment-loaded",
     "image": "10-experiment-loaded.webp",
-    "image_sha256": "a509ce71d8f5c0bbe8d68c6ebe0590fe2266af219a1c16cf6928580059960e18",
+    "image_sha256": "7c519e08f8432543720b01b9d93124dc83fc9bcf8d946facf30684d7d5bc4cf5",
     "items": {
         "ApplicationWindow": {
             "bounds": [

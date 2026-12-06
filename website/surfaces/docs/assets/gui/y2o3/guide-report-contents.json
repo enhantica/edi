@@ -7,7 +7,7 @@
     ],
     "id": "guide-report-contents",
     "image": "guide-report-contents.webp",
-    "image_sha256": "da907a0a6279587621d620dd64d1a25d75fe9e545915d66d03bf054f2470932e",
+    "image_sha256": "8eef3908b1f30d4f11036cf2b651ac35aa40c317e1c0de4b7fb22b9b45813d76",
     "items": {
         "ApplicationWindow": {
             "bounds": [
@@ -736,7 +736,7 @@
                 19
             ],
             "enabled": true,
-            "label": "1 0.21s 2.49→1.34",
+            "label": "1 0.13s 2.49→1.34",
             "visible_bounds": [
                 1177,
                 769,

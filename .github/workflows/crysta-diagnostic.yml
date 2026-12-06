@@ -29,6 +29,7 @@ jobs:
   # Refuses a run from another branch, and a commit that is not a full id or not in enhantica/crysta, before any
   # build. Nothing of crysta's comes onto this runner: the check asks GitHub for the commit's record alone.
   subject:
+    timeout-minutes: 5
     name: the crysta commit asked for
     if: github.repository == 'enhantica/edi' && github.event.pull_request.head.repo.fork == false
     environment: crysta-sdk

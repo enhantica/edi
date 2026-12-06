@@ -8,7 +8,7 @@
     ],
     "id": "06-structure-import",
     "image": "06-structure-import.webp",
-    "image_sha256": "e6ad50ebc9e03f57a149bda8a7755c40fee9eb7fd771e9e4f2c0007b00af18bb",
+    "image_sha256": "b8ce5841ea7b1885e03821d853265729e18564ec3dbf71bf3299d45d843ed5d9",
     "items": {
         "ApplicationWindow": {
             "bounds": [

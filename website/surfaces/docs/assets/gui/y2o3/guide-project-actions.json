@@ -9,7 +9,7 @@
     ],
     "id": "guide-project-actions",
     "image": "guide-project-actions.webp",
-    "image_sha256": "8e34e7180bedd75fd32aff47270f26d7491a1334d2de91e88048ba532d3af581",
+    "image_sha256": "21b2260a827db6f3e75ab3537e05c0a58651c100b4e722d627c2e603cc119ff0",
     "items": {
         "ApplicationWindow": {
             "bounds": [
@@ -537,7 +537,7 @@
                 19
             ],
             "enabled": true,
-            "label": "/tmp/e04-t73-round17-tests.YXyFGA/build/onboarding-capture/checkpoints/refined",
+            "label": "capture-output/checkpoints/refined",
             "visible_bounds": [
                 183.4,
                 329.40000000000003,
@@ -871,7 +871,7 @@
                 19
             ],
             "enabled": true,
-            "label": "1 0.21s 2.49→1.34",
+            "label": "1 0.13s 2.49→1.34",
             "visible_bounds": [
                 1177,
                 769,

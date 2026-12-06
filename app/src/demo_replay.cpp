@@ -5,11 +5,9 @@
 #include "demo_driver.hpp"
 
 #include <QFile>
-#include <QJsonDocument>
 #include <QQmlEngine>
 #include <QQuickItem>
 #include <QQuickWindow>
-#include <QSaveFile>
 #include <QThreadPool>
 #include <QTimer>
 #include <QtCore/private/qabstractanimation_p.h>
@@ -134,9 +132,7 @@ bool DemoDriver::save_replay() {
                               {"inputs", documentation_inputs_},
                               {"elapsed_ms", replay_clock_.elapsed()},
                               {"steps", replay_steps_}};
-    QSaveFile file(output_dir_.filePath(QStringLiteral("replay.json")));
-    const QByteArray bytes = QJsonDocument(receipt).toJson(QJsonDocument::Indented);
-    return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size() && file.commit();
+    return writeDocumentationJson(QStringLiteral("replay.json"), receipt);
 }
 
 }  // namespace edi_app

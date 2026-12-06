@@ -7,7 +7,7 @@
     ],
     "id": "09-exclusion-0",
     "image": "09-exclusion-0.webp",
-    "image_sha256": "e62bb8d8d96c81c6fd5f379ccbcf3d085b06ceb522f6afb041cc1b9c2e6e31de",
+    "image_sha256": "91ef508eb9e09285ae07ece7348501954fd2c8ebe6743c2917d4ad66bfa9f7ed",
     "items": {
         "ApplicationWindow": {
             "bounds": [

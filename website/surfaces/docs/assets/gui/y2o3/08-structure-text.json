@@ -10,7 +10,7 @@
     ],
     "id": "08-structure-text",
     "image": "08-structure-text.webp",
-    "image_sha256": "092856a8c540f889237e58140225439af6b046ba77a9f2745512f9aabbd5f4b1",
+    "image_sha256": "52a52c01668113531a428d5101111dcef7fafc179a90c6546e4bbea8a5d92dad",
     "items": {
         "ApplicationWindow": {
             "bounds": [

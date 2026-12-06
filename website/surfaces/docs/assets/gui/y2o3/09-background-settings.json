@@ -7,7 +7,7 @@
     ],
     "id": "09-background-settings",
     "image": "09-background-settings.webp",
-    "image_sha256": "de756b8529d2bd7fc312a5058acb2b6d4f9851d0e35a6229023c70d692601fa9",
+    "image_sha256": "df37cc7fd2d4c078db1f2ff4f8e5e80e8d25ae22769c113ac521dfac49e7b365",
     "items": {
         "ApplicationWindow": {
             "bounds": [

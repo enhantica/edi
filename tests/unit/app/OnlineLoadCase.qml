@@ -10,6 +10,7 @@ import OnboardingAcceptance 1.0
 import EasyApplication.Gui.Style as Style
 import "RenderedTable.js" as Render
 import "UiInteraction.js" as Ui
+import "MeasuredLoad.js" as MeasuredLoad
 
 TestCase {
     when: windowShown
@@ -230,6 +231,7 @@ TestCase {
                 loadResult(0);
                 tryVerify(() => localId > 0, 10000, "Closing the admitted online load starts the local replacement");
                 verify(remoteId > 0 && remoteId !== localId, "The two routes start distinct loads");
+                MeasuredLoad.confirm(this, app);
                 tryVerify(() => settled.length === 2, 15000, "Both started load numbers settle");
                 compare(settled, [[remoteId, false], [localId, true]],
                         "Only the local request receives a successful settlement");
@@ -400,7 +402,9 @@ TestCase {
             return project.loadStructure(file);
         if (data.kind === "Experiment")
             return project.loadExperiments([file]);
-        return project.loadDataInto(project.currentExperiment, file);
+        MeasuredLoad.run(this, app, project, () =>
+            verify(project.loadDataInto(project.currentExperiment, file), "The local measured-data comparator starts its real file read"));
+        return true;
     }
 
     function searchFor(id) {
@@ -465,7 +469,10 @@ TestCase {
             selectSource(selector, "EasyDiffraction Database", Qt.Key_Down);
         searchFor(data.id);
         result(data.id, data.kind);
-        loadResult(0);
+        if (data.kind === "Data")
+            MeasuredLoad.run(this, app, Session.project, () => loadResult(0));
+        else
+            loadResult(0);
         tryVerify(() => {
             settle();
             return !onlineDialog.visible;
@@ -530,8 +537,14 @@ TestCase {
                 let acceptedFile;
                 const observed = () => { acceptedFile = String(chooser.selectedFile); };
                 chooser.accepted.connect(observed);
-                chooser.accept();
-                chooser.accepted.disconnect(observed);
+                try {
+                    if (data.success)
+                        MeasuredLoad.run(this, app, project, () => chooser.accept());
+                    else
+                        chooser.accept();
+                } finally {
+                    chooser.accepted.disconnect(observed);
+                }
                 compare(acceptedFile, String(file), "The actual accepted signal carries the chosen local fixture");
 
             }
@@ -540,7 +553,10 @@ TestCase {
             openOnline(route);
             searchFor(data.id);
             result(data.id, "Data");
-            loadResult(0);
+            if (data.success)
+                MeasuredLoad.run(this, app, project, () => loadResult(0));
+            else
+                loadResult(0);
             tryCompare(onlineDialog.search, "busy", false, 3000, "The downloaded file reaches the import boundary");
             tryCompare(onlineDialog, "visible", !data.success, 3000,
                        "The online popup closes on success and stays available on refusal");

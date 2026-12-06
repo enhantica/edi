@@ -8,7 +8,7 @@
     ],
     "id": "09-profile",
     "image": "09-profile.webp",
-    "image_sha256": "9c21ae937d9cc4fa628a630a6b10551e147b3cdd5df43aaa00a97d3760ff5fb0",
+    "image_sha256": "2f6f9274dfaea59cb0ee84a0aa9710868134432e608aa428819a0796d12452c3",
     "items": {
         "ApplicationWindow": {
             "bounds": [
@@ -72,6 +72,22 @@
                 378,
                 663,
                 126
+            ]
+        },
+        "ToolTip": {
+            "bounds": [
+                1023.4140625,
+                441,
+                222.171875,
+                66.79599999999999
+            ],
+            "enabled": true,
+            "label": "",
+            "visible_bounds": [
+                1023.4140625,
+                441,
+                222.171875,
+                66.79599999999999
             ]
         },
         "appBar": {

@@ -7,7 +7,7 @@
     ],
     "id": "guide-structure-appearance",
     "image": "guide-structure-appearance.webp",
-    "image_sha256": "e409ca84db710520469c42a1830cf7c1bf6cc7340e995824b2d207a8496575e8",
+    "image_sha256": "f4f87130d070ce3062f4addab6ee64536c3e7d1006bffe77f120bd12bdf8bb87",
     "items": {
         "ApplicationWindow": {
             "bounds": [
@@ -795,7 +795,7 @@
                 19
             ],
             "enabled": true,
-            "label": "1 0.21s 2.49→1.34",
+            "label": "1 0.13s 2.49→1.34",
             "visible_bounds": [
                 1177,
                 769,

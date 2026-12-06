@@ -777,15 +777,31 @@ Co1 Co a .13 .23 .31 1 .17 Biso
         tryVerify(() => !popup(), 3000, "Adding the magnetic candidate closes the real dialog");
         const candidate = Probe.rows(Session.project.structures).find(row => row.name.endsWith("_14_82"));
         verify(candidate, "The magnetic analysis adds the selected BNS 14.82 structure to the project");
-        Session.project.currentStructureIndex = Session.project.structureIndex(candidate.name);
-        tryVerify(() => Session.project.currentStructure?.name === candidate.name, 3000,
-            "The Structure page selects the actual magnetic child it just added");
-        compare(Session.project.currentStructure.magneticGroup.number_bns, "14.82",
-            "The selected child has the independently known BNS identity");
-        tryCompare(Session.project, "calculating", false, 5000, "The added structure publishes its sidebar output");
-        Ui.click(test, Probe, app, "appBar.tab.structure");
+        // Start sidebar inspection from a row selection made after Add publishes its calculation.
+        tryCompare(Session.project, "calculating", false, 5000, "The Add calculation publishes its result before the next selection");
+        if (!Ui.control(Probe, app, "appBar.tab.structure")?.checked)
+            Ui.click(test, Probe, app, "appBar.tab.structure");
         const page = Ui.page(app);
         const main = Ui.selectSidebarTab(test, page, "basic");
+        const table = Ui.find(main, "structures.list");
+        const index = Session.project.structureIndex(candidate.name);
+        verify(table && index >= 0, "Main lists the newly added magnetic structure");
+        table.positionViewAtIndex(index, ListView.Contain);
+        table.forceLayout();
+        let row;
+        tryVerify(() => {
+            row = table.itemAtIndex(index);
+            return row && row.name === candidate.name;
+        }, 2000, "The actual Structures list renders the added candidate's row");
+        const marker = Render.descendants(row).find(item => item.marksCurrentRow === true &&
+            String(item.text) === String(index + 1));
+        verify(marker, "The candidate row has its own pointer-selectable index cell");
+        press(marker);
+        tryVerify(() => page.item?.structure?.name === candidate.name &&
+            Session.project.currentStructure?.name === candidate.name, 3000,
+            "The real row selection makes the added magnetic child current in both the project and the Structure page");
+        compare(Session.project.currentStructure.magneticGroup.number_bns, "14.82",
+            "The selected child has the independently known BNS identity");
         let settingsGroup;
         tryVerify(() => {
             settingsGroup = Render.descendants(main).find(item =>

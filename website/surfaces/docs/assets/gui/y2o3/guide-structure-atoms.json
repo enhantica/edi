@@ -7,7 +7,7 @@
     ],
     "id": "guide-structure-atoms",
     "image": "guide-structure-atoms.webp",
-    "image_sha256": "7490aa20ea05c63ddb72e76dc9b410ed41cc2135fbf9faf633a7f83fcd9e3e69",
+    "image_sha256": "74950e58cf3ec2d3e0283f687b260cc5924bf717ce62fa9bb6b0ccfef2c3bb71",
     "items": {
         "ApplicationWindow": {
             "bounds": [
@@ -1395,7 +1395,7 @@
                 19
             ],
             "enabled": true,
-            "label": "1 0.21s 2.49→1.34",
+            "label": "1 0.13s 2.49→1.34",
             "visible_bounds": [
                 1177,
                 769,
