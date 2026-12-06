@@ -2,6 +2,7 @@
 #include "transport.hpp"
 
 #include <cstddef>
+#include <cstdint>
 #include <string>
 
 #if defined(_WIN32)
@@ -43,7 +44,9 @@ edi::online::Reply failed(const std::string& url) {
     return {false, {}, url + ": the connection failed (Windows error " + std::to_string(GetLastError()) + ")", true};
 }
 
-edi::online::Reply web(const std::string& url) {
+// One GET; with `range` set, only those bytes are asked and the answer's `Content-Range` is kept.
+edi::online::Reply web(const std::string& url, const std::string& range = {}, std::string* content_range = nullptr,
+                       long* answered_status = nullptr) {
     const std::wstring address = wide(url);
     URL_COMPONENTS parts{};
     parts.dwStructSize = sizeof(parts);
@@ -64,7 +67,9 @@ edi::online::Reply web(const std::string& url) {
     Handle request{WinHttpOpenRequest(connection.value, L"GET", path.c_str(), nullptr, WINHTTP_NO_REFERER,
                                       WINHTTP_DEFAULT_ACCEPT_TYPES, secure)};
     if (request.value == nullptr) return failed(url);
-    if (!WinHttpSendRequest(request.value, WINHTTP_NO_ADDITIONAL_HEADERS, 0, WINHTTP_NO_REQUEST_DATA, 0, 0, 0) ||
+    const std::wstring headers = range.empty() ? std::wstring() : L"Range: bytes=" + wide(range);
+    if (!WinHttpSendRequest(request.value, headers.empty() ? WINHTTP_NO_ADDITIONAL_HEADERS : headers.c_str(),
+                            headers.empty() ? 0 : static_cast<DWORD>(-1L), WINHTTP_NO_REQUEST_DATA, 0, 0, 0) ||
         !WinHttpReceiveResponse(request.value, nullptr))
         return failed(url);
     DWORD status = 0;
@@ -72,6 +77,14 @@ edi::online::Reply web(const std::string& url) {
     if (!WinHttpQueryHeaders(request.value, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
                              WINHTTP_HEADER_NAME_BY_INDEX, &status, &size, WINHTTP_NO_HEADER_INDEX))
         return failed(url);
+    if (answered_status != nullptr) *answered_status = static_cast<long>(status);
+    if (content_range != nullptr) {
+        wchar_t text[256] = {};
+        DWORD length = sizeof(text);
+        if (WinHttpQueryHeaders(request.value, WINHTTP_QUERY_CUSTOM, L"Content-Range", text, &length,
+                                WINHTTP_NO_HEADER_INDEX))
+            for (DWORD i = 0; i < length / sizeof(wchar_t); ++i) content_range->push_back(static_cast<char>(text[i]));
+    }
     std::string bytes;
     for (;;) {
         DWORD available = 0;
@@ -104,7 +117,8 @@ struct Curl {
 };
 
 constexpr int kUrl = 10002, kWriteFunction = 20011, kWriteData = 10001, kFollowLocation = 52, kConnectTimeout = 78,
-              kTimeout = 13, kNoSignal = 99, kUserAgent = 10018, kResponseCode = 0x200002;
+              kTimeout = 13, kNoSignal = 99, kUserAgent = 10018, kResponseCode = 0x200002, kRange = 10007,
+              kHeaderFunction = 20079, kHeaderData = 10029, kWriteError = 23;
 
 template <typename Function>
 bool symbol(void* library, const char* name, Function& target) {
@@ -142,12 +156,42 @@ const Curl* curl() {
 
 bool web_ready(std::string& why);
 
+// The body, and at most `limit` bytes of it when a range was asked: a host that ignores the range costs one block.
+struct Body {
+    std::string bytes;
+    std::size_t limit = 0;
+    bool cut = false;
+};
+
 std::size_t collect(char* data, std::size_t size, std::size_t count, void* target) {
-    static_cast<std::string*>(target)->append(data, size * count);
+    auto* body = static_cast<Body*>(target);
+    body->bytes.append(data, size * count);
+    if (body->limit != 0 && body->bytes.size() > body->limit) {
+        body->cut = true;
+        return 0;  // stops the transfer
+    }
     return size * count;
 }
 
-edi::online::Reply web(const std::string& url) {
+// The last answer's `Content-Range` (a redirect's own headers come first and are dropped).
+std::size_t header(char* data, std::size_t size, std::size_t count, void* target) {
+    auto* range = static_cast<std::string*>(target);
+    std::string line(data, size * count);
+    if (line.rfind("HTTP/", 0) == 0) range->clear();
+    std::string name = line.substr(0, line.find(':'));
+    for (char& ch : name) ch = static_cast<char>(ch >= 'A' && ch <= 'Z' ? ch - 'A' + 'a' : ch);
+    if (name == "content-range" && line.size() > name.size() + 1) {
+        std::string value = line.substr(name.size() + 1);
+        while (!value.empty() && (value.front() == ' ' || value.front() == '\t')) value.erase(0, 1);
+        while (!value.empty() && (value.back() == '\r' || value.back() == '\n' || value.back() == ' ')) value.pop_back();
+        *range = value;
+    }
+    return size * count;
+}
+
+// One GET; with `range` set, only those bytes are asked and the answer's `Content-Range` is kept.
+edi::online::Reply web(const std::string& url, const std::string& range = {}, std::string* content_range = nullptr,
+                       long* answered_status = nullptr) {
     const Curl* c = curl();
     if (c == nullptr) {
         std::string why;
@@ -156,19 +200,31 @@ edi::online::Reply web(const std::string& url) {
     }
     void* handle = c->easy_init();
     if (handle == nullptr) return {false, {}, url + ": libcurl could not start a transfer", true};
-    std::string bytes;
+    Body body;
+    std::string seen_range;
     c->easy_setopt(handle, kUrl, url.c_str());
     c->easy_setopt(handle, kWriteFunction, &collect);
-    c->easy_setopt(handle, kWriteData, &bytes);
+    c->easy_setopt(handle, kWriteData, &body);
+    if (!range.empty()) {
+        const std::size_t dash = range.find('-');
+        body.limit = static_cast<std::size_t>(std::stoull(range.substr(dash + 1)) - std::stoull(range.substr(0, dash))) + 2;
+        c->easy_setopt(handle, kRange, range.c_str());
+        c->easy_setopt(handle, kHeaderFunction, &header);
+        c->easy_setopt(handle, kHeaderData, &seen_range);
+    }
     c->easy_setopt(handle, kFollowLocation, 1L);
     c->easy_setopt(handle, kConnectTimeout, 30L);
     c->easy_setopt(handle, kTimeout, 300L);
     c->easy_setopt(handle, kNoSignal, 1L);
     c->easy_setopt(handle, kUserAgent, "edi");
-    const int code = c->easy_perform(handle);
+    int code = c->easy_perform(handle);
+    if (code == kWriteError && body.cut) code = 0;  // the answer was longer than the range: kept, cut short
     long status = 0;
     if (code == 0) c->easy_getinfo(handle, kResponseCode, &status);
     c->easy_cleanup(handle);
+    if (answered_status != nullptr) *answered_status = status;
+    if (content_range != nullptr) *content_range = seen_range;
+    std::string bytes = std::move(body.bytes);
     // Any transfer failure (no network, no host, a timeout, a broken TLS handshake) is an outage.
     if (code != 0) return {false, {}, url + ": " + c->easy_strerror(code), true};
     return answered(status, std::move(bytes), url);
@@ -194,5 +250,17 @@ edi::online::Reply fetch(const std::string& url) {
 }
 
 bool web_available(std::string& why) { return web_ready(why); }
+
+edi::online::RangeReply fetch_range(const std::string& url, std::uint64_t first, std::uint64_t last) {
+    edi::online::RangeReply answer;
+    if (!is_web(url)) {
+        answer.reply = {false, {}, url + " is not a web address", false};
+        return answer;
+    }
+    long status = 0;
+    answer.reply = web(url, std::to_string(first) + "-" + std::to_string(last), &answer.content_range, &status);
+    answer.status = static_cast<int>(status);
+    return answer;
+}
 
 }  // namespace edi_cli
