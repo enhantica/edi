@@ -204,6 +204,7 @@ class DemoDriver : public QObject {
     int fit_runs_at_start_ = 0;  // the fits started when the last fit button press was issued
     QString trace_scenario_;
     int request_id_ = 0;
+    int navigation_request_ = 0;  // the latest issued dataset press owns the presentation
     // A measured step's action, open until the native state reaches what it asked for: then its state, the transition's
     // publication and the step itself are written, in that order and in the steps' order.
     struct Pending {
