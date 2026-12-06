@@ -34,12 +34,14 @@ the sample with the instrument file, is the fixture
 The same without a file, from the fitted project's standard (the native route):
 
 ```bash
-python -c "import easydiffraction as edi; a = edi.Project.load('ceo2'); b = edi.Project(name='ceo2_native'); b.structures.add_from_edi_path('ceo2/structures/annealed.edi'); b.experiments.add_from_edi_path('ceo2/experiments/standard.edi'); e = b.experiments['standard']; e.data = a.experiments['sample'].data; e.instrument_locked = True; e.peak.broad_lorentz_size = 0.1; e.peak.broad_gauss_size = 0.03; e.peak.broad_lorentz_size.free = True; e.peak.broad_gauss_size.free = True; b.save_as('ceo2_native')"
+python -c "import easydiffraction as edi; a = edi.Project.load('ceo2'); b = edi.Project(name='ceo2_native'); b.structures.add_from_edi_path('ceo2/structures/annealed.edi'); b.experiments.add_from_edi_path('ceo2/experiments/standard.edi'); e = b.experiments['standard']; e.data = a.experiments['sample'].data; e.peak.broad_lorentz_size = 0.1; e.peak.broad_gauss_size = 0.03; e.peak.broad_lorentz_size.free = True; e.peak.broad_gauss_size.free = True; b.save_as('ceo2_native')"
+python -m edi instrument lock ceo2_native standard
 python -m edi fit ceo2_native
+python -m edi instrument unlock ceo2_native standard
 ```
 
-The native `edi` command locks and unlocks an experiment's instrument in a saved project:
-`edi instrument lock PROJECT EXPERIMENT` and `edi instrument unlock PROJECT EXPERIMENT`.
+`python -m edi instrument` also loads an instrument file into an experiment (`load PROJECT EXPERIMENT FILE [--bank N]`)
+and writes one (`save PROJECT EXPERIMENT FILE`), as the native `edi instrument` command does.
 
 ## What is checked
 

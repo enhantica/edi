@@ -322,13 +322,14 @@ steps:
     native.display.fit.results()\nswapped.instrument_locked = False"
   cli: 'python -c "import easydiffraction as edi; a = edi.Project.load(''ceo2''); b = edi.Project(name=''ceo2_native'');
     b.structures.add_from_edi_path(''ceo2/structures/annealed.edi''); b.experiments.add_from_edi_path(''ceo2/experiments/standard.edi'');
-    e = b.experiments[''standard'']; e.data = a.experiments[''sample''].data; e.instrument_locked = True; e.peak.broad_lorentz_size
-    = 0.1; e.peak.broad_gauss_size = 0.03; e.peak.broad_lorentz_size.free = True; e.peak.broad_gauss_size.free = True; b.save_as(''ceo2_native'')"
+    e = b.experiments[''standard'']; e.data = a.experiments[''sample''].data; e.peak.broad_lorentz_size = 0.1; e.peak.broad_gauss_size
+    = 0.03; e.peak.broad_lorentz_size.free = True; e.peak.broad_gauss_size.free = True; b.save_as(''ceo2_native'')"
+
+    python -m edi instrument lock ceo2_native standard
 
     python -m edi fit ceo2_native
 
-    python -c "import easydiffraction as edi; b = edi.Project.load(''ceo2_native''); b.experiments[''standard''].instrument_locked
-    = False; b.save()"'
+    python -m edi instrument unlock ceo2_native standard'
   explain: A project edi saved needs no instrument file. Its standard's experiment, loaded into a new project, keeps the fitted
     instrument; with the sample's pattern in place of its own and the instrument locked, the fit refines only the sample's
     terms and leaves every instrument value as the standard's fit left it. Unlocking lets a calibration fit vary them again.
