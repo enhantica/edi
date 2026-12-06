@@ -1789,7 +1789,14 @@ bool anisotropic_size(const PCR& pcr, Pattern& pattern, Refinement& refine, cons
     row.size_mixing.value = 1.;
     const auto labels = detail::sample_broadening_size_labels(structure, row);
     for (const auto& names : lines) {
-        const auto values = pair_after(pcr, pcr.require(lower(names.front()) + " ", begin, limit), limit, names.size());
+        // The heading's first word is the line's first harmonic; a line may hold a single one (Size-Model 16's Y66+).
+        std::size_t heading = limit;
+        for (std::size_t i = begin; i < limit && heading == limit; ++i) {
+            const Words heading_words = words(pcr.lines[i].comment);
+            if (!heading_words.empty() && heading_words.front() == lower(names.front())) heading = i;
+        }
+        if (heading == limit) pcr.fail("Missing FullProf " + names.front() + " heading (LINE 36)", begin);
+        const auto values = pair_after(pcr, heading, limit, names.size());
         for (std::size_t i = 0; i < names.size(); ++i) {
             const Coded coded = values.at(i);
             if (std::find(labels.begin(), labels.end(), names[i]) == labels.end()) {
