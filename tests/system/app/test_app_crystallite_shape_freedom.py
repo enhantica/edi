@@ -26,7 +26,7 @@ SWITCH = 'CrystalliteShapeFreedom::test_switch'
 SPARSE_SAVE = 'CrystalliteShapeFreedom::test_sparse_save'
 NEUTRAL = 'CrystalliteShapeFreedom::test_neutral_model_switch'
 REFUSAL = 'CrystalliteShapeFreedom::test_unavailable_pattern'
-CATALOGUE = 'CrystalliteShapeFreedom::test_size_catalogue'
+CATALOGUE = 'CrystalliteShapeFreedom::test_model_catalogues'
 REMOVED_FORM = 'CrystalliteShapeFreedom::test_removed_ellipsoidal_form'
 UNIAXIAL_FORMS = 'CrystalliteShapeFreedom::test_uniaxial_forms'
 AXIS_COLUMN = 'CrystalliteShapeFreedom::test_shape_axis_column'
@@ -117,6 +117,7 @@ def shape_app_run(tmp_path_factory, request):
             'refusals': refusals,
             'catalogue': catalogue,
             'sizeOptions': model_switch.SIZE_OPTIONS,
+            'strainOptions': model_switch.STRAIN_OPTIONS,
             'importedForms': imports,
         }),
         encoding='ascii',
@@ -231,7 +232,7 @@ def test_app_explains_unavailable_calculation(shape_app_run, case_id):
 
 
 @pytest.mark.parametrize('case_id', model_switch.CATALOGUES)
-def test_app_offers_the_five_size_models(shape_app_run, case_id):
+def test_app_model_selectors_offer_none_then_their_models(shape_app_run, case_id):
     _case_result(shape_app_run, CATALOGUE, case_id)
 
 

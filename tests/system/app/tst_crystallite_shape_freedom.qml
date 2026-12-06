@@ -93,14 +93,16 @@ TestCase {
     }
     function test_neutral_model_switch_data() { return cases().neutral; }
     function test_unavailable_pattern_data() { return cases().refusals; }
-    function test_size_catalogue_data() { return cases().catalogue; }
+    function test_model_catalogues_data() { return cases().catalogue; }
     function test_removed_ellipsoidal_form_data() { return cases().catalogue; }
 
-    function test_size_catalogue(input) {
+    function test_model_catalogues(input) {
         const experiment = activePattern(input);
-        const ordered = rows => rows.sort((a, b) => a[0].localeCompare(b[0]));
-        compare(ordered(Probe.rows(experiment.sizeModelOptions).map(row => [row.token, row.label])),
-                ordered(cases().sizeOptions), "The size selector offers the five declared models");
+        const labelled = model => Probe.rows(model).map(row => [row.token, row.label]);
+        compare(labelled(experiment.sizeModelOptions), cases().sizeOptions,
+                "The size selector offers None first, followed by the five declared size models");
+        compare(labelled(experiment.strainModelOptions), cases().strainOptions,
+                "The strain selector offers None first, followed by Isotropic and Stephens");
     }
 
     function test_removed_ellipsoidal_form(input) {

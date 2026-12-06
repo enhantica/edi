@@ -19,16 +19,23 @@ SETTINGS = (
     'cubic-m3',
     'cubic-m3m',
 )
+NO_MODEL = ('none', 'None')
 SIZE_OPTIONS = (
+    NO_MODEL,
     ('isotropic', 'Isotropic'),
     ('uniaxial', 'Uniaxial'),
     ('ellipsoid', 'Ellipsoid'),
     ('shape', 'Crystallite shape'),
     ('harmonic', 'Spherical harmonics'),
 )
+STRAIN_OPTIONS = (
+    NO_MODEL,
+    ('isotropic', 'Isotropic'),
+    ('stephens', 'Stephens'),
+)
 MODELS = {
-    'size': ('none', *(token for token, _label in SIZE_OPTIONS)),
-    'strain': ('none', 'isotropic', 'stephens'),
+    'size': tuple(token for token, _label in SIZE_OPTIONS),
+    'strain': tuple(token for token, _label in STRAIN_OPTIONS),
 }
 CATALOGUES = [f'{mode}--orthorhombic--2--size--catalogue' for mode in ('cw', 'tof')]
 CASES = [

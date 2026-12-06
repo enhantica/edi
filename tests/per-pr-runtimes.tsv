@@ -10,9 +10,9 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-06T15:04:36Z
+# measured_utc = 2026-12-06T16:16:09Z
 #
-# Recorded from: carried bank and actual Shape switch CLI replay (E04-T76 tests drive 13)
+# Recorded from: carried bank plus ordered size and strain catalogue app replay (E04-T76 drive 14)
 # Collected tests: 277786; with a reported duration: 95728
 #
 # Breaches are decided PER TIER against the table
@@ -30,8 +30,8 @@
 # measurement nobody took and which passes every tier threshold.
 # inventory_python = 277769
 # inventory_cpp = 17
-# inventory_measured = 198253
-# inventory_unmeasured = 79533
+# inventory_measured = 198255
+# inventory_unmeasured = 79531
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
 # inventory_pr_python = 95861
 
@@ -194538,6 +194538,8 @@ UNMEASURED:failed-in-this-run	tests/system/app/test_app_crystallite_shape_freedo
 0.010	tests/system/app/test_app_crystallite_shape_freedom.py::test_app_microstructure_writes_only_chosen_models[write-cube]
 0.000	tests/system/app/test_app_crystallite_shape_freedom.py::test_app_microstructure_writes_only_chosen_models[write-empty]
 0.010	tests/system/app/test_app_crystallite_shape_freedom.py::test_app_microstructure_writes_only_chosen_models[write-mixed]
+0.000	tests/system/app/test_app_crystallite_shape_freedom.py::test_app_model_selectors_offer_none_then_their_models[cw--orthorhombic--2--size--catalogue]
+0.000	tests/system/app/test_app_crystallite_shape_freedom.py::test_app_model_selectors_offer_none_then_their_models[tof--orthorhombic--2--size--catalogue]
 UNMEASURED:failed-in-this-run	tests/system/app/test_app_crystallite_shape_freedom.py::test_app_model_switch_preserves_calculated_pattern[cw--cubic-m3--1--size--ellipsoid]
 0.000	tests/system/app/test_app_crystallite_shape_freedom.py::test_app_model_switch_preserves_calculated_pattern[cw--cubic-m3--1--size--harmonic]
 0.000	tests/system/app/test_app_crystallite_shape_freedom.py::test_app_model_switch_preserves_calculated_pattern[cw--cubic-m3--1--size--isotropic]
@@ -194978,8 +194980,6 @@ UNMEASURED:failed-in-this-run	tests/system/app/test_app_crystallite_shape_freedo
 0.000	tests/system/app/test_app_crystallite_shape_freedom.py::test_app_model_switch_preserves_calculated_pattern[tof--trigonal-3m1--2--strain--isotropic]
 0.000	tests/system/app/test_app_crystallite_shape_freedom.py::test_app_model_switch_preserves_calculated_pattern[tof--trigonal-3m1--2--strain--none]
 0.000	tests/system/app/test_app_crystallite_shape_freedom.py::test_app_model_switch_preserves_calculated_pattern[tof--trigonal-3m1--2--strain--stephens]
-UNMEASURED:failed-in-this-run	tests/system/app/test_app_crystallite_shape_freedom.py::test_app_offers_the_five_size_models[cw--orthorhombic--2--size--catalogue]
-UNMEASURED:failed-in-this-run	tests/system/app/test_app_crystallite_shape_freedom.py::test_app_offers_the_five_size_models[tof--orthorhombic--2--size--catalogue]
 UNMEASURED:failed-in-this-run	tests/system/app/test_app_crystallite_shape_freedom.py::test_app_shape_axis_follows_form[cw--orthorhombic--2--size--catalogue]
 UNMEASURED:failed-in-this-run	tests/system/app/test_app_crystallite_shape_freedom.py::test_app_shape_axis_follows_form[tof--orthorhombic--2--size--catalogue]
 0.000	tests/system/app/test_app_crystallite_shape_freedom.py::test_app_shape_edit_uses_only_independent_fixed_fields[cubic-m3-cylinder]
