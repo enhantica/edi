@@ -976,7 +976,11 @@ std::string sample_broadening_summary(const Project& project) {
             const std::string& strain = row->strain_model.value();
             if (size == "none" && strain == "none") continue;
             out << "  " << experiment->name << " · " << row->structure_id.value() << " · size " << size;
-            if (size == "shape") out << " (" << row->shape.value() << ")";
+            if (size == "shape") {
+                for (const auto& shape : experiment->microstructure_shape) {
+                    if (shape->structure_id.value() == row->structure_id.value()) out << " (" << shape->shape.value() << ")";
+                }
+            }
             out << " · strain " << strain << '\n';
             const auto values = crystallite_values(project, *experiment, row->structure_id.value());
             std::map<std::string, std::string> lvol, larea;

@@ -20,6 +20,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <tuple>
+#include <type_traits>
 #include <utility>
 
 #include "edi/categories.hpp"
@@ -818,27 +819,39 @@ ReportExperiment experiment_of(const BraggPdExperiment& experiment, const std::s
                 next.table.rows.push_back({row->structure_id.value(), value_of(row->march_r, rule).text,
                                            value_of(row->march_random_fract, rule).text});
             }
-        } else if (listed.id == "sample_broadening") {
+        } else if (listed.id == crysta::microstructure::kCategory || listed.id == crysta::microstructure::kShapeCategory) {
             // crysta ADR-0144: one row per field a structure's models read, or a free one, as the page shows them.
-            next.table.columns = {header("sample_broadening.structure_id"), "Parameter", "Value"};
-            for (const auto& row : experiment.sample_broadening) {
-                next.table.rows.push_back(
-                    {row->structure_id.value(), label("sample_broadening.size_model"),
-                     option_label("sample_broadening.size_model", row->size_model.value())});
-                next.table.rows.push_back(
-                    {row->structure_id.value(), label("sample_broadening.strain_model"),
-                     option_label("sample_broadening.strain_model", row->strain_model.value())});
-            }
-            for (const CategoryField& field : listed.fields) {
-                if (field.parameter == nullptr || (!field.used_by_profile && !field.parameter->free.get())) continue;
-                for (const auto& row : experiment.sample_broadening) {
-                    const std::vector<Parameter*> owned = row->parameters();
-                    if (std::find(owned.begin(), owned.end(), field.parameter) == owned.end()) continue;
-                    const std::string uid = "sample_broadening." + std::string(field.name);
-                    next.table.rows.push_back({row->structure_id.value(), header(uid), value_of(*field.parameter, rule).text});
+            namespace names = crysta::microstructure;
+            const std::string category_id(listed.id);
+            const bool shape = listed.id == names::kShapeCategory;
+            next.table.columns = {header(category_id + ".structure_id"), "Parameter", "Value"};
+            const auto token = [&](const std::string& structure, const char* item, const std::string& value) {
+                const std::string uid = names::label(item);
+                next.table.rows.push_back({structure, label(uid), option_label(uid, value)});
+            };
+            const auto fields = [&](const auto& rows) {
+                for (const auto& row : rows) {
+                    if constexpr (std::is_same_v<std::decay_t<decltype(*row)>, MicrostructureShape>) {
+                        token(row->structure_id.value(), "shape", row->shape.value());
+                    } else {
+                        token(row->structure_id.value(), "size_model", row->size_model.value());
+                        token(row->structure_id.value(), "strain_model", row->strain_model.value());
+                    }
                 }
-            }
-        } else if (listed.id == "size_coefficient" || listed.id == "strain_coefficient") {
+                for (const CategoryField& field : listed.fields) {
+                    if (field.parameter == nullptr || (!field.used_by_profile && !field.parameter->free.get())) continue;
+                    for (const auto& row : rows) {
+                        const std::vector<Parameter*> owned = row->parameters();
+                        if (std::find(owned.begin(), owned.end(), field.parameter) == owned.end()) continue;
+                        next.table.rows.push_back({row->structure_id.value(), header(names::label(field.name)),
+                                                   value_of(*field.parameter, rule).text});
+                    }
+                }
+            };
+            if (shape) fields(experiment.microstructure_shape);
+            else fields(experiment.sample_broadening);
+        } else if (listed.id == crysta::microstructure::kSizeCoefficientCategory ||
+                   listed.id == crysta::microstructure::kStrainCoefficientCategory) {
             const std::string category_id(listed.id);
             next.table.columns = {header(category_id + ".structure_id"), header(category_id + ".label"),
                                   header(category_id + ".value")};
@@ -848,7 +861,7 @@ ReportExperiment experiment_of(const BraggPdExperiment& experiment, const std::s
                         {row->structure_id.value(), row->label.value(), value_of(row->value, rule).text});
                 }
             };
-            if (listed.id == "size_coefficient") rows(experiment.size_coefficients);
+            if (listed.id == crysta::microstructure::kSizeCoefficientCategory) rows(experiment.size_coefficients);
             else rows(experiment.strain_coefficients);
         } else if (listed.id == "scattering_source") {
             const std::pair<const char*, const std::optional<std::string>*> sources[] = {

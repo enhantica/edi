@@ -1346,6 +1346,11 @@ static nb::object owner_of(edi::Project& project, const edi::Parameter* paramete
                 return nb::cast(row);
             }
         }
+        for (const std::shared_ptr<edi::MicrostructureShape>& row : experiment->microstructure_shape) {
+            if (holds(*row)) {
+                return nb::cast(row);
+            }
+        }
         for (const std::shared_ptr<edi::SizeCoefficient>& row : experiment->size_coefficients) {
             if (holds(*row)) {
                 return nb::cast(row);
@@ -1958,9 +1963,9 @@ static void def_collection_views(nb::module_& m) {
     // crysta ADR-0144: each linked structure's size and strain row (key: structure_id), and its models' coefficients
     // (key: the row's ordinal id; a row is named by its structure and label).
     nb::class_<SampleBroadeningView> sample_broadening_view(
-        m, "SampleBroadeningCollection",
-        "Live keyed collection of an experiment's size and strain rows, one per structure (key: structure_id).");
-    nb::class_<SampleBroadeningIter> sample_broadening_iter(m, "_SampleBroadeningIterator");
+        m, "MicrostructureCollection",
+        "Live keyed collection of an experiment's microstructure rows, one per structure (key: structure_id).");
+    nb::class_<SampleBroadeningIter> sample_broadening_iter(m, "_MicrostructureIterator");
     def_keyed_collection<SampleBroadeningView, SampleBroadeningIter, edi::SampleBroadening>(sample_broadening_view,
                                                                                           sample_broadening_iter);
     sample_broadening_view.def(
@@ -1974,7 +1979,13 @@ static void def_collection_views(nb::module_& m) {
             const std::string key = built->structure_id;
             self.set_item(key, std::move(built));
         },
-        "Create a structure's size and strain row from keyword attributes and add it.");
+        "Create a structure's microstructure row from keyword attributes and add it.");
+    nb::class_<MicrostructureShapeView> shape_view(
+        m, "MicrostructureShapeCollection",
+        "Live keyed collection of an experiment's crystallite shape rows, one per structure (key: structure_id).");
+    nb::class_<MicrostructureShapeIter> shape_iter(m, "_MicrostructureShapeIterator");
+    def_keyed_collection<MicrostructureShapeView, MicrostructureShapeIter, edi::MicrostructureShape>(shape_view,
+                                                                                                    shape_iter);
     nb::class_<SizeCoefficientsView> size_coefficients_view(
         m, "SizeCoefficientCollection",
         "Live collection of an experiment's size-model coefficients, each named by its structure and label.");
@@ -3250,50 +3261,46 @@ NB_MODULE(_edi, m) {
     def_parameter_field(pref_orient, "march_random_fract", &edi::PrefOrient::march_random_fract);
 
     // crysta ADR-0144: one structure's size and strain models, their shape, axis and fit parameters.
-    nb::class_<edi::SampleBroadening> sample_broadening(m, "SampleBroadening");
+    // In a project a token's row and coefficients follow the new choice, as the app's selectors do; a lone row takes
+    // the token as it is.
+    const auto select_in_project = [](const auto& self, bool shape, const std::string& item,
+                                      const std::string& value) {
+        const edi::detail::KeyedBase* owner = self.structure_id.owner();
+        edi::Project* project = owner != nullptr ? owner->host() : nullptr;
+        if (project == nullptr) return false;
+        for (const auto& experiment : project->experiments) {
+            const auto* rows = shape ? static_cast<const edi::detail::KeyedBase*>(&experiment->microstructure_shape)
+                                     : static_cast<const edi::detail::KeyedBase*>(&experiment->sample_broadening);
+            if (rows != owner) continue;
+            for (const auto& structure : project->structures) {
+                if (structure->name == self.structure_id.value()) {
+                    edi::select_sample_broadening(*experiment, *structure, item, value);
+                    return true;
+                }
+            }
+        }
+        return false;
+    };
+    const auto check_token = [](const std::string& item, const std::string& value) {
+        if (!edi::sample_broadening_tokens(item)->contains(value)) {
+            throw std::invalid_argument(crysta::microstructure::tag(item) + " '" + value + "' is not one of its tokens");
+        }
+    };
+    nb::class_<edi::SampleBroadening> sample_broadening(m, "Microstructure");
     sample_broadening.def("__setattr__", renewing_setattr<edi::SampleBroadening>({}, renew_epoch), nb::arg("name"),
                           nb::arg("value").none());
     sample_broadening.def(nb::new_([]() { return std::make_shared<edi::SampleBroadening>(); }))
         .def_prop_rw(
             "structure_id", [](const edi::SampleBroadening& self) { return self.structure_id.value(); },
             [](edi::SampleBroadening& self, std::string value) { self.structure_id = std::move(value); });
-    for (const auto& [name, member] :
-         {std::pair<const char*, edi::detail::WrittenText edi::SampleBroadening::*>{"size_model",
-                                                                                   &edi::SampleBroadening::size_model},
-          std::pair<const char*, edi::detail::WrittenText edi::SampleBroadening::*>{"shape", &edi::SampleBroadening::shape},
-          std::pair<const char*, edi::detail::WrittenText edi::SampleBroadening::*>{"shape_axis",
-                                                                                   &edi::SampleBroadening::shape_axis},
-          std::pair<const char*, edi::detail::WrittenText edi::SampleBroadening::*>{
-              "ellipsoidal_form", &edi::SampleBroadening::ellipsoidal_form},
-          std::pair<const char*, edi::detail::WrittenText edi::SampleBroadening::*>{"axial_form",
-                                                                                   &edi::SampleBroadening::axial_form},
-          std::pair<const char*, edi::detail::WrittenText edi::SampleBroadening::*>{
-              "strain_model", &edi::SampleBroadening::strain_model}}) {
+    for (const char* name : {"size_model", "ellipsoidal_form", "axial_form", "strain_model"}) {
         const std::string item = name;
+        const auto member = edi::sample_broadening_field(item);
         sample_broadening.def_prop_rw(
             name, [member](const edi::SampleBroadening& self) { return (self.*member).value(); },
-            [item](edi::SampleBroadening& self, std::string value) {
-                if (!edi::sample_broadening_tokens(item)->contains(value)) {
-                    throw std::invalid_argument("_sample_broadening." + item + " '" + value +
-                                                "' is not one of its tokens");
-                }
-                // In a project the row's coefficients follow the new model, as the app's selectors do.
-                const edi::detail::KeyedBase* owner = self.structure_id.owner();
-                edi::Project* project = owner != nullptr ? owner->host() : nullptr;
-                if (project != nullptr) {
-                    for (const auto& experiment : project->experiments) {
-                        if (static_cast<const edi::detail::KeyedBase*>(&experiment->sample_broadening) != owner) {
-                            continue;
-                        }
-                        for (const auto& structure : project->structures) {
-                            if (structure->name == self.structure_id.value()) {
-                                edi::select_sample_broadening(*experiment, *structure, item, value);
-                                return;
-                            }
-                        }
-                    }
-                }
-                edi::set_sample_broadening_token(self, item, value);
+            [item, check_token, select_in_project](edi::SampleBroadening& self, std::string value) {
+                check_token(item, value);
+                if (!select_in_project(self, false, item, value)) edi::set_sample_broadening_token(self, item, value);
             });
     }
     for (const auto& [name, member] :
@@ -3315,20 +3322,40 @@ NB_MODULE(_edi, m) {
             });
     }
     def_parameter_walks(sample_broadening);
-    def_parameter_field(sample_broadening, "length_1", &edi::SampleBroadening::length_1);
-    def_parameter_field(sample_broadening, "length_2", &edi::SampleBroadening::length_2);
-    def_parameter_field(sample_broadening, "length_3", &edi::SampleBroadening::length_3);
-    def_parameter_field(sample_broadening, "angle_1", &edi::SampleBroadening::angle_1);
-    def_parameter_field(sample_broadening, "angle_2", &edi::SampleBroadening::angle_2);
-    def_parameter_field(sample_broadening, "angle_3", &edi::SampleBroadening::angle_3);
-    def_parameter_field(sample_broadening, "size_tau", &edi::SampleBroadening::size_tau);
     def_parameter_field(sample_broadening, "size_mixing", &edi::SampleBroadening::size_mixing);
     def_parameter_field(sample_broadening, "strain_mixing", &edi::SampleBroadening::strain_mixing);
-    // The phase's isotropic time-of-flight terms (crysta ADR-0144).
+    // The phase's isotropic size and strain terms (crysta ADR-0144).
     def_parameter_field(sample_broadening, "broad_gauss_size", &edi::SampleBroadening::broad_gauss_size);
     def_parameter_field(sample_broadening, "broad_gauss_strain", &edi::SampleBroadening::broad_gauss_strain);
     def_parameter_field(sample_broadening, "broad_lorentz_size", &edi::SampleBroadening::broad_lorentz_size);
     def_parameter_field(sample_broadening, "broad_lorentz_strain", &edi::SampleBroadening::broad_lorentz_strain);
+    nb::class_<edi::MicrostructureShape> microstructure_shape(m, "MicrostructureShape");
+    microstructure_shape.def("__setattr__", renewing_setattr<edi::MicrostructureShape>({}, renew_epoch),
+                             nb::arg("name"), nb::arg("value").none());
+    microstructure_shape.def(nb::new_([]() { return std::make_shared<edi::MicrostructureShape>(); }))
+        .def_prop_rw(
+            "structure_id", [](const edi::MicrostructureShape& self) { return self.structure_id.value(); },
+            [](edi::MicrostructureShape& self, std::string value) { self.structure_id = std::move(value); });
+    for (const char* name : {"shape", "shape_axis"}) {
+        const std::string item = name;
+        const auto member = edi::microstructure_shape_field(item);
+        microstructure_shape.def_prop_rw(
+            name, [member](const edi::MicrostructureShape& self) { return (self.*member).value(); },
+            [item, check_token, select_in_project](edi::MicrostructureShape& self, std::string value) {
+                check_token(item, value);
+                if (!select_in_project(self, true, item, value)) {
+                    edi::set_microstructure_shape_token(self, item, value);
+                }
+            });
+    }
+    def_parameter_walks(microstructure_shape);
+    def_parameter_field(microstructure_shape, "length_1", &edi::MicrostructureShape::length_1);
+    def_parameter_field(microstructure_shape, "length_2", &edi::MicrostructureShape::length_2);
+    def_parameter_field(microstructure_shape, "length_3", &edi::MicrostructureShape::length_3);
+    def_parameter_field(microstructure_shape, "angle_1", &edi::MicrostructureShape::angle_1);
+    def_parameter_field(microstructure_shape, "angle_2", &edi::MicrostructureShape::angle_2);
+    def_parameter_field(microstructure_shape, "angle_3", &edi::MicrostructureShape::angle_3);
+    def_parameter_field(microstructure_shape, "size_tau", &edi::MicrostructureShape::size_tau);
     const auto coefficient_class = [&m](auto tag, const char* name) {
         using Row = typename decltype(tag)::type;
         nb::class_<Row> cls(m, name);
@@ -4778,21 +4805,28 @@ NB_MODULE(_edi, m) {
             nb::keep_alive<0, 1>(),
             "The per-structure March-Dollase preferred-orientation rows.")
         .def_prop_ro(
-            "sample_broadening",
+            "microstructure",
             [](edi::ExperimentBase& self) {
                 return edi::views::SampleBroadeningView{&self, &edi::ExperimentBase::sample_broadening,
                                                         &edi::SampleBroadening::structure_id};
             },
             nb::keep_alive<0, 1>(), "Each linked structure's size and strain models (crysta ADR-0144).")
         .def_prop_ro(
-            "size_coefficients",
+            "microstructure_shape",
+            [](edi::ExperimentBase& self) {
+                return edi::views::MicrostructureShapeView{&self, &edi::ExperimentBase::microstructure_shape,
+                                                           &edi::MicrostructureShape::structure_id};
+            },
+            nb::keep_alive<0, 1>(), "The crystallite shape of each structure whose size model is a shape.")
+        .def_prop_ro(
+            "microstructure_size_coefficients",
             [](edi::ExperimentBase& self) {
                 return edi::views::SizeCoefficientsView{&self, &edi::ExperimentBase::size_coefficients,
                                                         &edi::SizeCoefficient::id};
             },
             nb::keep_alive<0, 1>(), "The size models' coefficients, each named by its structure and label.")
         .def_prop_ro(
-            "strain_coefficients",
+            "microstructure_strain_coefficients",
             [](edi::ExperimentBase& self) {
                 return edi::views::StrainCoefficientsView{&self, &edi::ExperimentBase::strain_coefficients,
                                                           &edi::StrainCoefficient::id};

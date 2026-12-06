@@ -61,42 +61,50 @@ std::optional<std::size_t> cell_path_slot(const std::string& path) {
 // `experiments[<bank>].` for a joint one), so both entry points share ONE label table and cannot
 // drift apart. Returns nullopt if `label` is not an instrument label at all (the caller then tries
 // the structural half) or names a field this experiment does not carry.
-// crysta ADR-0144: a broadening label of the structure `key` names (`sample_broadening.<name>`,
-// `size_coefficient.<label>`, `strain_coefficient.<label>`); its path is the structure's row,
-// `sample_broadening[<structure>].<name>` or `.size_coefficient.<label>`.
+// crysta ADR-0144: a broadening label of the structure `key` names (`microstructure.<item>`,
+// `microstructure_shape.<item>`, `microstructure_size_coefficient.<label>`, …); its path is the
+// structure's row of that category, `microstructure[<structure>].<item>` and so on.
 std::optional<ResolvedParameter> resolve_broadening_label(ExperimentBase& experiment, const std::string& key,
                                                           const std::string& rest, const std::string& root) {
-    const auto row_path = [&](const std::string& structure) { return root + "sample_broadening[" + structure + "]."; };
-    if (rest.rfind("sample_broadening.", 0) == 0) {
-        const std::string name = rest.substr(18);
-        for (const auto& row : experiment.sample_broadening) {
-            if (datablock_key(row->structure_id, "structure") != key) continue;
-            static const char* const kNames[13] = {
-                "length_1",         "length_2",           "length_3",           "angle_1",
-                "angle_2",          "angle_3",            "size_tau",           "size_mixing",
-                "strain_mixing",    "broad_gauss_size",   "broad_gauss_strain", "broad_lorentz_size",
-                "broad_lorentz_strain"};
-            const std::vector<Parameter*> parameters = row->parameters();
-            for (std::size_t i = 0; i < 13; ++i) {
-                if (name == kNames[i]) return ResolvedParameter{parameters[i], row_path(row->structure_id.value()) + name};
-            }
-        }
-        return std::nullopt;
-    }
-    const auto coefficient = [&](auto& rows, const std::string& category) -> std::optional<ResolvedParameter> {
-        const std::string label = rest.substr(category.size() + 1);
+    namespace names = crysta::microstructure;
+    const std::size_t dot = rest.find('.');
+    if (dot == std::string::npos) return std::nullopt;
+    const std::string category = rest.substr(0, dot);
+    const std::string name = rest.substr(dot + 1);
+    const auto path = [&](const std::string& structure) { return root + category + "[" + structure + "]." + name; };
+    const auto row_field = [&](auto& rows) -> std::optional<ResolvedParameter> {
         for (const auto& row : rows) {
-            if (datablock_key(row->structure_id.value(), "structure") == key && row->label.value() == label) {
-                return ResolvedParameter{&row->value, row_path(row->structure_id.value()) + category + "." + label};
+            if (datablock_key(row->structure_id, "structure") != key) continue;
+            for (Parameter* parameter : row->parameters()) {
+                if (parameter->spec != nullptr && parameter->spec->name == name) {
+                    return ResolvedParameter{parameter, path(row->structure_id.value())};
+                }
             }
         }
         return std::nullopt;
     };
-    if (rest.rfind("size_coefficient.", 0) == 0) return coefficient(experiment.size_coefficients, "size_coefficient");
-    if (rest.rfind("strain_coefficient.", 0) == 0) {
-        return coefficient(experiment.strain_coefficients, "strain_coefficient");
-    }
+    const auto coefficient = [&](auto& rows) -> std::optional<ResolvedParameter> {
+        for (const auto& row : rows) {
+            if (datablock_key(row->structure_id.value(), "structure") == key && row->label.value() == name) {
+                return ResolvedParameter{&row->value, path(row->structure_id.value())};
+            }
+        }
+        return std::nullopt;
+    };
+    if (category == names::kCategory) return row_field(experiment.sample_broadening);
+    if (category == names::kShapeCategory) return row_field(experiment.microstructure_shape);
+    if (category == names::kSizeCoefficientCategory) return coefficient(experiment.size_coefficients);
+    if (category == names::kStrainCoefficientCategory) return coefficient(experiment.strain_coefficients);
     return std::nullopt;
+}
+
+// Whether `label` is a broadening label: its first part names one of the microstructure categories.
+bool is_broadening_label(const std::string& label) {
+    namespace names = crysta::microstructure;
+    const std::string category = label.substr(0, label.find('.'));
+    return label.find('.') != std::string::npos &&
+           (category == names::kCategory || category == names::kShapeCategory ||
+            category == names::kSizeCoefficientCategory || category == names::kStrainCoefficientCategory);
 }
 
 std::optional<ResolvedParameter> resolve_instrument_label(ExperimentBase& experiment,
@@ -142,8 +150,7 @@ std::optional<ResolvedParameter> resolve_instrument_label(ExperimentBase& experi
                                  path_prefix + "preferred_orientation[" + row.structure_id.value() + "]." + label};
     }
     // A single-phase bank's broadening labels name its one link's row.
-    if (label.rfind("sample_broadening.", 0) == 0 || label.rfind("size_coefficient.", 0) == 0 ||
-        label.rfind("strain_coefficient.", 0) == 0) {
+    if (is_broadening_label(label)) {
         if (experiment.linked_structures.size() != 1) return std::nullopt;
         return resolve_broadening_label(
             experiment, datablock_key(experiment.linked_structure().structure_id, "structure"), label, path_prefix);
@@ -698,32 +705,33 @@ std::vector<ParameterEntry> parameter_entries(Project& project) {
                 } else if (category.id == "preferred_orientation") {
                     entry.row_label = experiment->preferred_orientation[i / 2]->structure_id.value();
                     spelled = prefix + "preferred_orientation[" + entry.row_label + "]." + field.name;
-                } else if (category.id == "sample_broadening" || category.id == "size_coefficient" ||
-                           category.id == "strain_coefficient") {
-                    // crysta ADR-0144: a field of a structure's broadening row, or one of its coefficients, named by
-                    // the structure, and a coefficient by its label too.
+                } else if (detail::is_broadening_label(category.id + ".")) {
+                    // crysta ADR-0144: a field of a structure's microstructure or shape row, or one of its
+                    // coefficients, named by the structure, and a coefficient by its label.
+                    namespace names = crysta::microstructure;
                     std::string structure;
                     std::string leaf = field.name;
-                    if (category.id == "sample_broadening") {
-                        for (const auto& row : experiment->sample_broadening) {
+                    const auto find_row = [&](const auto& rows) {
+                        for (const auto& row : rows) {
                             for (Parameter* parameter : row->parameters()) {
                                 if (parameter == field.parameter) structure = row->structure_id.value();
                             }
                         }
-                    } else {
-                        const auto find = [&](const auto& rows) {
-                            for (const auto& row : rows) {
-                                if (&row->value == field.parameter) {
-                                    structure = row->structure_id.value();
-                                    leaf = category.id + "." + row->label.value();
-                                }
+                    };
+                    const auto find_coefficient = [&](const auto& rows) {
+                        for (const auto& row : rows) {
+                            if (&row->value == field.parameter) {
+                                structure = row->structure_id.value();
+                                leaf = row->label.value();
                             }
-                        };
-                        if (category.id == "size_coefficient") find(experiment->size_coefficients);
-                        else find(experiment->strain_coefficients);
-                    }
+                        }
+                    };
+                    if (category.id == names::kCategory) find_row(experiment->sample_broadening);
+                    else if (category.id == names::kShapeCategory) find_row(experiment->microstructure_shape);
+                    else if (category.id == names::kSizeCoefficientCategory) find_coefficient(experiment->size_coefficients);
+                    else find_coefficient(experiment->strain_coefficients);
                     entry.row_label = structure;
-                    entry.path = prefix + "sample_broadening[" + structure + "]." + leaf;
+                    entry.path = prefix + category.id + "[" + structure + "]." + leaf;
                     entries.push_back(entry);
                     continue;
                 } else if (category.id == "linked_structure") {
@@ -798,9 +806,10 @@ std::vector<DescriptorEntry> model_descriptors(Project& project) {
             add("preferred_orientation", row->structure_id.value(), "index_l", row->index_l.get());
         }
         for (const auto& row : experiment->sample_broadening) {
-            add("sample_broadening", row->structure_id.value(), "axis_h", row->axis_h.get());
-            add("sample_broadening", row->structure_id.value(), "axis_k", row->axis_k.get());
-            add("sample_broadening", row->structure_id.value(), "axis_l", row->axis_l.get());
+            const std::string category(crysta::microstructure::kCategory);
+            add(category, row->structure_id.value(), "axis_h", row->axis_h.get());
+            add(category, row->structure_id.value(), "axis_k", row->axis_k.get());
+            add(category, row->structure_id.value(), "axis_l", row->axis_l.get());
         }
     }
     return entries;

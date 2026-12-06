@@ -38,7 +38,7 @@ CategoryPresentation category_presentation(const QString& id) {
         {QStringLiteral("data_range"), {T::Basic}},       {QStringLiteral("instrument"), {T::Basic}},
         {QStringLiteral("peak"), {T::Basic, true}},
         // Peak profile · Sample: each phase's size and strain, its coefficients inside it.
-        {QStringLiteral("sample_broadening"), {T::Basic}},
+        {QStringLiteral("microstructure"), {T::Basic}},
         {QStringLiteral("background"), {T::Basic}},
         // The estimate's settings, of use only with measured data (the owner, 2026-10-27).
         {QStringLiteral("background_estimate"), {T::Extras, false, true}},
@@ -110,8 +110,9 @@ std::tuple<int, int, std::size_t> sidebar_order(std::string_view id) {
 // coefficients in the Peak profile · Sample group.
 std::vector<const edi::Category*> presentation_order(const std::vector<edi::Category>& categories) {
     // A Magnetic structure's parent space group has its own group on Extra (edi ADR-0078).
-    static const char* const kShownElsewhere[] = {"experiment_type", "structure_view", "size_coefficient",
-                                                  "strain_coefficient"};
+    static const char* const kShownElsewhere[] = {"experiment_type", "structure_view", "microstructure_shape",
+                                                  "microstructure_size_coefficient",
+                                                  "microstructure_strain_coefficient"};
     std::vector<const edi::Category*> ordered;
     for (const edi::Category& category : categories) {
         if (std::find(std::begin(kShownElsewhere), std::end(kShownElsewhere), category.id) == std::end(kShownElsewhere)) {

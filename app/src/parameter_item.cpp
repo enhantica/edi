@@ -46,7 +46,7 @@ ParameterItem::ParameterItem(const edi::ParameterEntry& entry, ProjectEditor& ed
     short_name_ = spec != nullptr ? label_case(QString::fromStdString(edi::label(uid_.toStdString()))) : name_;
     // A size or strain coefficient is told apart by its basis label (S040), the last part of its path, not by
     // "Value", which every one of them has.
-    if (category_ == QLatin1String("size_coefficient") || category_ == QLatin1String("strain_coefficient")) {
+    if (category_.startsWith(QLatin1String("microstructure_")) && category_.endsWith(QLatin1String("_coefficient"))) {
         short_name_ = path_.section(QLatin1Char('.'), -1);
     }
     minimum_ = spec != nullptr ? spec->range.min : -std::numeric_limits<double>::infinity();
@@ -510,10 +510,10 @@ constexpr SliderFloor kSliderFloors[] = {
     {"atom_site_moment", "crystalaxis_", 0.5},
     {"peak", "broad_gauss_sigma_", 1.0},
     {"peak", "broad_lorentz_gamma_", 1.0},
-    {"sample_broadening", "broad_gauss_size", 0.01},
-    {"sample_broadening", "broad_gauss_strain", 0.01},
-    {"sample_broadening", "broad_lorentz_size", 0.01},
-    {"sample_broadening", "broad_lorentz_strain", 0.01},
+    {"microstructure", "broad_gauss_size", 0.01},
+    {"microstructure", "broad_gauss_strain", 0.01},
+    {"microstructure", "broad_lorentz_size", 0.01},
+    {"microstructure", "broad_lorentz_strain", 0.01},
     {"peak", "broad_gauss_", 0.05},
     {"peak", "broad_lorentz_", 0.05},
     {"peak", "asym_fcj_", 0.01},

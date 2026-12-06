@@ -9,7 +9,7 @@ import EasyApplication.Gui.Elements as EaElements
 
 import edi.app
 
-// `sample_broadening`, the Peak profile · Sample group (crysta ADR-0144): the phase, when several are linked, then its
+// `microstructure`, the Peak profile · Microstructure group (crysta ADR-0144): the phase, when several are linked, then its
 // size and strain models, the crystallite shape when the size model is one, the fields its models read (the isotropic
 // terms of an Isotropic model, a shape's lengths and the angles its class has), then the models' coefficients by basis
 // label. Six columns: the three selectors share one row, and the numbers run six to a row, so a model's terms (the six
@@ -27,8 +27,8 @@ Column {
         spacing: AppSizes.inputSpacing
         visible: group.experiment !== null && group.experiment.broadeningPhaseOptions.count > 1
         SelectorField {
-            objectName: "sample_broadening.structure_id"
-            uid: "sample_broadening.structure_id"
+            objectName: "microstructure.structure_id"
+            uid: "microstructure.structure_id"
             options: group.experiment ? group.experiment.broadeningPhaseOptions : null
             token: group.experiment ? group.experiment.broadeningPhase : ""
             onSelected: token => group.experiment.broadeningPhase = token
@@ -38,8 +38,8 @@ Column {
         spacing: AppSizes.inputSpacing
         visible: group.experiment !== null && group.experiment.broadeningPhase !== ""
         SelectorField {
-            objectName: "sample_broadening.size_model"
-            uid: "sample_broadening.size_model"
+            objectName: "microstructure.size_model"
+            uid: "microstructure.size_model"
             options: group.experiment ? group.experiment.sizeModelOptions : null
             token: group.experiment ? group.experiment.sizeModel : ""
             // A refused choice keeps the old one and says why, as the other groups' selectors do.
@@ -49,8 +49,8 @@ Column {
             }
         }
         SelectorField {
-            objectName: "sample_broadening.strain_model"
-            uid: "sample_broadening.strain_model"
+            objectName: "microstructure.strain_model"
+            uid: "microstructure.strain_model"
             options: group.experiment ? group.experiment.strainModelOptions : null
             token: group.experiment ? group.experiment.strainModel : ""
             // A refused choice keeps the old one and says why, as the other groups' selectors do.
@@ -62,11 +62,11 @@ Column {
         // A third of the row whether shown or not, so the two models keep their width.
         SelectorField {
             visible: group.experiment !== null && group.experiment.sizeModel === "shape"
-            objectName: "sample_broadening.shape"
-            uid: "sample_broadening.shape"
+            objectName: "microstructure_shape.shape"
+            uid: "microstructure_shape.shape"
             options: group.experiment ? group.experiment.crystalliteShapeOptions : null
             token: group.experiment ? group.experiment.crystalliteShape : ""
-            note: !group.experiment ? "" : group.experiment.shapeHint === "platelet" ? Session.label("sample_broadening.axial_form=platelet") : group.experiment.shapeHint === "needle" ? Session.label("sample_broadening.axial_form=needle") : ""
+            note: !group.experiment ? "" : group.experiment.shapeHint === "platelet" ? Session.label("microstructure.axial_form=platelet") : group.experiment.shapeHint === "needle" ? Session.label("microstructure.axial_form=needle") : ""
             // A refused choice keeps the old one and says why, as the other groups' selectors do.
             onSelected: token => {
                 group.experiment.crystalliteShape = token;
@@ -80,8 +80,8 @@ Column {
         spacing: AppSizes.inputSpacing
         visible: group.experiment !== null && group.experiment.showsShapeAxis
         SelectorField {
-            objectName: "sample_broadening.shape_axis"
-            uid: "sample_broadening.shape_axis"
+            objectName: "microstructure_shape.shape_axis"
+            uid: "microstructure_shape.shape_axis"
             options: group.experiment ? group.experiment.shapeAxisOptions : null
             token: group.experiment ? group.experiment.shapeAxis : ""
             onSelected: token => {
@@ -95,15 +95,22 @@ Column {
 
     ParameterGrid {
         visible: fieldCount > 0
+        fields: group.experiment ? group.experiment.shapeFields : null
+        prefix: "microstructure_shape"
+        sharedColumns: group.gridColumns
+    }
+
+    ParameterGrid {
+        visible: fieldCount > 0
         fields: group.experiment ? group.experiment.broadeningFields : null
-        prefix: "sample_broadening"
+        prefix: "microstructure"
         sharedColumns: group.gridColumns
     }
 
     ParameterGrid {
         visible: fieldCount > 0
         fields: group.experiment ? group.experiment.sizeCoefficients : null
-        prefix: "size_coefficient"
+        prefix: "microstructure_size_coefficient"
         namesAsLabels: true
         sharedColumns: group.gridColumns
     }
@@ -111,7 +118,7 @@ Column {
     ParameterGrid {
         visible: fieldCount > 0
         fields: group.experiment ? group.experiment.strainCoefficients : null
-        prefix: "strain_coefficient"
+        prefix: "microstructure_strain_coefficient"
         namesAsLabels: true
         sharedColumns: group.gridColumns
     }

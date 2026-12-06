@@ -87,6 +87,7 @@ using AtomSiteMomentView = KeyedView<Structure, AtomSiteMoment, AtomSiteMoment>;
 using MagneticFormFactorView = KeyedView<Structure, MagneticFormFactor, MagneticFormFactor>;
 using PrefOrientsView = KeyedView<ExperimentBase, PrefOrient, PrefOrient>;
 using SampleBroadeningView = KeyedView<ExperimentBase, SampleBroadening, SampleBroadening>;
+using MicrostructureShapeView = KeyedView<ExperimentBase, MicrostructureShape, MicrostructureShape>;
 using SizeCoefficientsView = KeyedView<ExperimentBase, SizeCoefficient, SizeCoefficient>;
 using StrainCoefficientsView = KeyedView<ExperimentBase, StrainCoefficient, StrainCoefficient>;
 using LinkedStructuresView = KeyedView<ExperimentBase, LinkedStructure, LinkedStructure>;
@@ -148,13 +149,16 @@ inline void require_broadening_link(const ExperimentBase& experiment, const std:
     }
 }
 inline void validate_insert(const SampleBroadeningView& view, const SampleBroadening& row) {
-    require_broadening_link(*view.owner, row.structure_id.value(), "_sample_broadening.structure_id");
+    require_broadening_link(*view.owner, row.structure_id.value(), crysta::microstructure::kStructureIdTag);
+}
+inline void validate_insert(const MicrostructureShapeView& view, const MicrostructureShape& row) {
+    require_broadening_link(*view.owner, row.structure_id.value(), crysta::microstructure::kShapeStructureIdTag);
 }
 inline void validate_insert(const SizeCoefficientsView& view, const SizeCoefficient& row) {
-    require_broadening_link(*view.owner, row.structure_id.value(), "_size_coefficient.structure_id");
+    require_broadening_link(*view.owner, row.structure_id.value(), (std::string(crysta::microstructure::kSizeCoefficientLoop) + ".structure_id").c_str());
 }
 inline void validate_insert(const StrainCoefficientsView& view, const StrainCoefficient& row) {
-    require_broadening_link(*view.owner, row.structure_id.value(), "_strain_coefficient.structure_id");
+    require_broadening_link(*view.owner, row.structure_id.value(), (std::string(crysta::microstructure::kStrainCoefficientLoop) + ".structure_id").c_str());
 }
 
 // Lazy query iterator over the live storage (plan seam row 5): index-based and bounds-checked at
@@ -178,6 +182,7 @@ using AtomSiteMomentIter = KeyedIter<Structure, AtomSiteMoment, AtomSiteMoment>;
 using MagneticFormFactorIter = KeyedIter<Structure, MagneticFormFactor, MagneticFormFactor>;
 using PrefOrientsIter = KeyedIter<ExperimentBase, PrefOrient, PrefOrient>;
 using SampleBroadeningIter = KeyedIter<ExperimentBase, SampleBroadening, SampleBroadening>;
+using MicrostructureShapeIter = KeyedIter<ExperimentBase, MicrostructureShape, MicrostructureShape>;
 using SizeCoefficientsIter = KeyedIter<ExperimentBase, SizeCoefficient, SizeCoefficient>;
 using StrainCoefficientsIter = KeyedIter<ExperimentBase, StrainCoefficient, StrainCoefficient>;
 using LinkedStructuresIter = KeyedIter<ExperimentBase, LinkedStructure, LinkedStructure>;

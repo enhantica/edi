@@ -34,7 +34,7 @@ WorkflowPage {
             "data_range": rangeContent,
             "instrument": instrumentContent,
             "peak": peakContent,
-            "sample_broadening": peakSampleContent,
+            "microstructure": peakSampleContent,
             "background": backgroundContent,
             "linked_structure": linkedStructureContent,
             "excluded_region": excludedRegionsContent,

@@ -215,6 +215,10 @@ from edi._edi import (  # noqa: E402 - the __path__ resolution above must run fi
     LinkedStructures,
     MagneticCandidateGraph,
     MagneticFormFactor,
+    Microstructure,
+    MicrostructureCollection,
+    MicrostructureShape,
+    MicrostructureShapeCollection,
     NoAbsorption,
     Parameter,
     PdCwlData,
@@ -235,8 +239,6 @@ from edi._edi import (  # noqa: E402 - the __path__ resolution above must run fi
     PropagationVector,
     RadiationProbeEnum,
     ReportModel,
-    SampleBroadening,
-    SampleBroadeningCollection,
     SampleFormEnum,
     ScanFileRecord,
     ScanPreamble,
@@ -399,6 +401,10 @@ __all__ = [
     'LinkedStructures',
     'MagneticCandidateGraph',
     'MagneticFormFactor',
+    'Microstructure',
+    'MicrostructureCollection',
+    'MicrostructureShape',
+    'MicrostructureShapeCollection',
     'NoAbsorption',
     'Parameter',
     'PdCwlData',
@@ -420,8 +426,6 @@ __all__ = [
     'RadiationProbeEnum',
     'Report',
     'ReportModel',
-    'SampleBroadening',
-    'SampleBroadeningCollection',
     'SampleFormEnum',
     'ScExperimentBase',
     'ScanFileRecord',
@@ -1187,7 +1191,7 @@ def _apply_phase_terms(experiment, peak_spec):
     """Set an older spec's size and strain terms on the linked structure's row."""
     names = sorted(_TOF_PHASE_PEAK_KEYS & set(peak_spec))
     if names:
-        experiment.sample_broadening.create(
+        experiment.microstructure.create(
             structure_id=experiment.linked_structure.structure_id,
             **{name: _parameter(peak_spec[name]) for name in names},
         )

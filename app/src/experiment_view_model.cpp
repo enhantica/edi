@@ -36,7 +36,7 @@ namespace edi_app {
 namespace {
 
 // The values a selector of `uid` takes, in the dictionary's order.
-std::vector<std::string> option_tokens(const char* uid) {
+std::vector<std::string> option_tokens(const std::string& uid) {
     std::vector<std::string> tokens;
     for (const edi::DisplayOption& option : edi::options(uid)) {
         tokens.push_back(option.token);
@@ -262,24 +262,33 @@ ExperimentViewModel::ExperimentViewModel(const SavedFile& saved, edi::Project& p
             },
             registry, this);
     }
-    size_model_options_->setItemOptions("sample_broadening.size_model", option_tokens("sample_broadening.size_model"),
-                                        "none");
-    strain_model_options_->setItemOptions("sample_broadening.strain_model",
-                                          option_tokens("sample_broadening.strain_model"), "none");
-    crystallite_shape_options_->setItemOptions("sample_broadening.shape", option_tokens("sample_broadening.shape"),
+    namespace names = crysta::microstructure;
+    size_model_options_->setItemOptions(names::label("size_model"), option_tokens(names::label("size_model")), "none");
+    strain_model_options_->setItemOptions(names::label("strain_model"), option_tokens(names::label("strain_model")),
+                                          "none");
+    crystallite_shape_options_->setItemOptions(names::label("shape"), option_tokens(names::label("shape")),
                                                "ellipsoid");
-    shape_axis_options_->setItemOptions("sample_broadening.shape_axis", option_tokens("sample_broadening.shape_axis"),
-                                        "c");
-    // The shown phase's fields as the category lists them (crysta ADR-0144: those its models read), a shape's lengths
+    shape_axis_options_->setItemOptions(names::label("shape_axis"), option_tokens(names::label("shape_axis")), "c");
+    // The shown phase's fields as the categories list them (crysta ADR-0144: those its models read), a shape's lengths
     // and angles only those its Laue class has, and its size and strain coefficients each named by its basis label.
-    broadening_fields_ = new ParameterListModel(
-        [this] {
-            std::vector<edi::CategoryField> fields;
-            const edi::SampleBroadening* row = broadening_row();
-            if (row == nullptr) return fields;
+    const auto row_fields = [this](const std::string& id, const void* row, std::size_t size, const auto& kept) {
+        std::vector<edi::CategoryField> fields;
+        if (row == nullptr) return fields;
+        const auto* begin = static_cast<const char*>(row);
+        for (const edi::CategoryField& field : category(id.c_str()).fields) {
+            const auto* at = reinterpret_cast<const char*>(field.parameter);
+            if (at >= begin && at < begin + size && (kept(field.name) || field.parameter->free.get())) {
+                fields.push_back(field);
+            }
+        }
+        return fields;
+    };
+    shape_fields_ = new ParameterListModel(
+        [this, row_fields] {
+            const edi::MicrostructureShape* row = shape_row();
             std::array<int, 2> counts{3, 3};
             for (const auto& candidate : project_.structures) {
-                if (QString::fromStdString(candidate->name) != broadening_phase_) continue;
+                if (row == nullptr || QString::fromStdString(candidate->name) != broadening_phase_) continue;
                 try {
                     counts = edi::crystallite_shape_fields(*candidate, row->shape.value());
                 } catch (const std::invalid_argument&) {  // NOLINT(bugprone-empty-catch) — the calculation names it
@@ -293,15 +302,13 @@ ExperimentViewModel::ExperimentViewModel(const SavedFile& saved, edi::Project& p
                 if (name == "angle_3") return counts[1] >= 3;
                 return true;
             };
-            const auto* begin = reinterpret_cast<const char*>(row);
-            for (const edi::CategoryField& field : category("sample_broadening").fields) {
-                const auto* at = reinterpret_cast<const char*>(field.parameter);
-                if (at >= begin && at < begin + sizeof(edi::SampleBroadening) &&
-                    (kept(field.name) || field.parameter->free.get())) {
-                    fields.push_back(field);
-                }
-            }
-            return fields;
+            return row_fields(std::string(names::kShapeCategory), row, sizeof(edi::MicrostructureShape), kept);
+        },
+        registry, this);
+    broadening_fields_ = new ParameterListModel(
+        [this, row_fields] {
+            return row_fields(std::string(names::kCategory), broadening_row(), sizeof(edi::SampleBroadening),
+                              [](const std::string&) { return true; });
         },
         registry, this);
     const auto coefficients = [this](auto member) {
@@ -328,11 +335,24 @@ edi::SampleBroadening* ExperimentViewModel::broadening_row() const {
     return nullptr;
 }
 
+edi::MicrostructureShape* ExperimentViewModel::shape_row() const {
+    for (const auto& row : experiment_.microstructure_shape) {
+        if (QString::fromStdString(row->structure_id.value()) == broadening_phase_) return row.get();
+    }
+    return nullptr;
+}
+
 void ExperimentViewModel::setBroadeningPhase(const QString& structure) {
     if (structure == broadening_phase_) return;
     broadening_phase_ = structure;
     syncBroadening();
-    emit broadeningChanged();
+    emit broadeningPhaseChanged();
+    emit sizeModelChanged();
+    emit strainModelChanged();
+    emit crystalliteShapeChanged();
+    emit shapeAxisChanged();
+    emit showsShapeAxisChanged();
+    emit shapeHintChanged();
 }
 
 void ExperimentViewModel::selectBroadening(const char* item, const QString& token) {
@@ -373,7 +393,8 @@ void ExperimentViewModel::syncBroadening() {
                       : QStringLiteral("none");
     strain_model_ = row ? shown(row->strain_model.value(), row->broad_gauss_strain, row->broad_lorentz_strain)
                         : QStringLiteral("none");
-    crystallite_shape_ = row ? QString::fromStdString(row->shape.value()) : QStringLiteral("ellipsoid");
+    const edi::MicrostructureShape* shape_row = this->shape_row();
+    crystallite_shape_ = shape_row ? QString::fromStdString(shape_row->shape.value()) : QStringLiteral("ellipsoid");
     const edi::Structure* structure = nullptr;
     for (const auto& candidate : project_.structures) {
         if (QString::fromStdString(candidate->name) == broadening_phase_) structure = candidate.get();
@@ -381,7 +402,7 @@ void ExperimentViewModel::syncBroadening() {
     // Only the shapes the phase's Laue class has (a cubic phase has no cylinder), each asked of crysta.
     std::vector<std::string> shapes;
     std::array<int, 2> counts{3, 3};
-    for (const std::string& shape : option_tokens("sample_broadening.shape")) {
+    for (const std::string& shape : option_tokens(crysta::microstructure::label("shape"))) {
         try {
             const std::array<int, 2> fields =
                 structure != nullptr ? edi::crystallite_shape_fields(*structure, shape) : counts;
@@ -390,16 +411,18 @@ void ExperimentViewModel::syncBroadening() {
         } catch (const std::invalid_argument&) {  // NOLINT(bugprone-empty-catch) — not this class's shape
         }
     }
-    crystallite_shape_options_->setItemOptions("sample_broadening.shape", shapes, "ellipsoid");
+    crystallite_shape_options_->setItemOptions(crysta::microstructure::label("shape"), shapes, "ellipsoid");
     const bool shaped = size_model_ == QLatin1String("shape");
     shows_shape_axis_ = shaped && crystallite_shape_ == QLatin1String("cylinder") && structure != nullptr &&
                         edi::crystal_system_name(structure->space_group) == "orthorhombic";
-    shape_axis_ = row && !row->shape_axis.value().empty() ? QString::fromStdString(row->shape_axis.value())
-                                                          : QStringLiteral("c");
+    shape_axis_ = shape_row && !shape_row->shape_axis.value().empty()
+                      ? QString::fromStdString(shape_row->shape_axis.value())
+                      : QStringLiteral("c");
     // Flat when the shortest length is under half the next, long when the longest is over twice the next.
     shape_hint_.clear();
-    if (shaped && row != nullptr) {
-        std::array<double, 3> lengths{row->length_1.value.get(), row->length_2.value.get(), row->length_3.value.get()};
+    if (shaped && shape_row != nullptr) {
+        std::array<double, 3> lengths{shape_row->length_1.value.get(), shape_row->length_2.value.get(),
+                                      shape_row->length_3.value.get()};
         if (counts[0] == 1) lengths = {lengths[0], lengths[0], lengths[0]};
         if (counts[0] == 2) lengths[1] = lengths[0];
         std::sort(lengths.begin(), lengths.end());
@@ -409,6 +432,7 @@ void ExperimentViewModel::syncBroadening() {
             shape_hint_ = QStringLiteral("needle");
         }
     }
+    shape_fields_->sync();
     broadening_fields_->sync();
     size_coefficients_->sync();
     strain_coefficients_->sync();
@@ -440,11 +464,11 @@ edi::Category ExperimentViewModel::category(const char* id) const {
         edi::detail::add_optional(extinction.fields, "coefficient_23", experiment_.extinction.coefficient_23);
         return extinction;
     }
-    if (std::string(id) == "sample_broadening") {
+    if (std::string(id) == crysta::microstructure::kCategory || std::string(id) == crysta::microstructure::kShapeCategory) {
         for (const edi::Category& each : edi::experiment_categories(experiment_)) {
-            if (each.id == "sample_broadening") return each;
+            if (each.id == id) return each;
         }
-        return edi::Category{"sample_broadening"};
+        return edi::Category{id};
     }
     return edi::absorption_category(experiment_);
 }
@@ -1070,11 +1094,13 @@ void ExperimentViewModel::sync() {
                       axis = shape_axis_, hint = shape_hint_;
         const bool axis_shown = shows_shape_axis_;
         syncBroadening();
-        if (phase != broadening_phase_ || size != size_model_ || strain != strain_model_ ||
-            shape != crystallite_shape_ || axis != shape_axis_ || hint != shape_hint_ ||
-            axis_shown != shows_shape_axis_) {
-            emit broadeningChanged();
-        }
+        if (phase != broadening_phase_) emit broadeningPhaseChanged();
+        if (size != size_model_) emit sizeModelChanged();
+        if (strain != strain_model_) emit strainModelChanged();
+        if (shape != crystallite_shape_) emit crystalliteShapeChanged();
+        if (axis != shape_axis_) emit shapeAxisChanged();
+        if (axis_shown != shows_shape_axis_) emit showsShapeAxisChanged();
+        if (hint != shape_hint_) emit shapeHintChanged();
     }
     absorption_->sync();
     extinction_->sync();
@@ -1117,14 +1143,16 @@ void ExperimentViewModel::syncCategories() {
     }
     // A powder's Peak profile · Sample group shows while it links a phase, before any phase has a size or strain row:
     // choosing a model makes one.
-    const bool sampled = std::any_of(categories.begin(), categories.end(),
-                                     [](const edi::Category& category) { return category.id == "sample_broadening"; });
+    const std::string microstructure(crysta::microstructure::kCategory);
+    const bool sampled =
+        std::any_of(categories.begin(), categories.end(),
+                    [&microstructure](const edi::Category& category) { return category.id == microstructure; });
     if (!sampled && !experiment_.reflections.has_value() && !experiment_.linked_structures.empty()) {
-        categories.push_back({"sample_broadening", true, 0});
+        categories.push_back({microstructure, true, 0});
     }
     // Its header counts nothing, as Peak profile's: the phase is a selector inside it.
     for (edi::Category& category : categories) {
-        if (category.id == "sample_broadening") category.is_loop = false;
+        if (category.id == microstructure) category.is_loop = false;
     }
     categories_->setCategories(categories, [this] { return text_->discoveryText().toStdString(); },
                                [this] { return edi::calculated_categories(experiment_); });

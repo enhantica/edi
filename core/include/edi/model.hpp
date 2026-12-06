@@ -34,6 +34,7 @@
 #include "crysta/anchors.hpp"
 #include "crysta/column.hpp"
 #include "crysta/magnetic_types.hpp"
+#include "crysta/microstructure_names.hpp"
 #include "crysta/schema.hpp"
 #include "crysta/stamped.hpp"
 
@@ -4196,7 +4197,8 @@ struct RowTraits<PrefOrient> {
     static const detail::RowLink* primary(const PrefOrient& row) noexcept { return &row.row; }
 };
 
-// The tokens of a `_sample_broadening` token item (crysta's dictionary options), or null for another item.
+// The tokens of a `_microstructure` or `_microstructure_shape` token item (crysta's dictionary options), or null
+// for another item.
 inline const std::set<std::string>* sample_broadening_tokens(const std::string& item) {
     static const std::map<std::string, std::set<std::string>> kTokens{
         {"size_model", {"none", "isotropic", "shape", "harmonic", "quadratic", "ellipsoidal", "axial"}},
@@ -4209,28 +4211,19 @@ inline const std::set<std::string>* sample_broadening_tokens(const std::string& 
     return found == kTokens.end() ? nullptr : &found->second;
 }
 
-// crysta ADR-0144: the size and strain model of the structure `structure_id` names. The tokens
-// choose the models and their forms; the lengths (nm), angles (degrees), tau and the two Lorentzian
-// fractions are parameters. The models' coefficients are rows of `size_coefficients` and
-// `strain_coefficients`.
+// crysta ADR-0144: the size and strain model of the structure `structure_id` names, a row of
+// `_microstructure`. The tokens choose the models and their forms; the isotropic terms and the two
+// Lorentzian fractions are parameters. A crystallite shape is the phase's MicrostructureShape row,
+// and the models' coefficients are rows of `size_coefficients` and `strain_coefficients`.
 struct SampleBroadening : std::enable_shared_from_this<SampleBroadening> {
     ItemKey structure_id;  // Owned by the experiment's sample_broadening
     detail::WrittenText size_model{"none"};
-    detail::WrittenText shape{"ellipsoid"};
-    detail::WrittenText shape_axis{"c"};
     detail::WrittenText ellipsoidal_form{"isotropic"};
     detail::WrittenText axial_form{"platelet"};
     detail::Written<int> axis_h{0};
     detail::Written<int> axis_k{0};
     detail::Written<int> axis_l{1};
     detail::WrittenText strain_model{"none"};
-    Parameter length_1{100.0};
-    Parameter length_2{100.0};
-    Parameter length_3{100.0};
-    Parameter angle_1{0.0};
-    Parameter angle_2{0.0};
-    Parameter angle_3{0.0};
-    Parameter size_tau{1.0};
     Parameter size_mixing{1.0};
     Parameter strain_mixing{0.0};
     // The phase's isotropic size and strain terms (crysta ADR-0144), shared across the
@@ -4241,13 +4234,6 @@ struct SampleBroadening : std::enable_shared_from_this<SampleBroadening> {
     Parameter broad_lorentz_strain{0.0};
 
     SampleBroadening() {
-        length_1.spec = &spec::sample_broadening_length_1;
-        length_2.spec = &spec::sample_broadening_length_2;
-        length_3.spec = &spec::sample_broadening_length_3;
-        angle_1.spec = &spec::sample_broadening_angle_1;
-        angle_2.spec = &spec::sample_broadening_angle_2;
-        angle_3.spec = &spec::sample_broadening_angle_3;
-        size_tau.spec = &spec::sample_broadening_size_tau;
         size_mixing.spec = &spec::sample_broadening_size_mixing;
         strain_mixing.spec = &spec::sample_broadening_strain_mixing;
         broad_gauss_size.spec = &spec::sample_broadening_broad_gauss_size;
@@ -4257,8 +4243,41 @@ struct SampleBroadening : std::enable_shared_from_this<SampleBroadening> {
     }
 
     std::vector<Parameter*> parameters() {
-        return {&length_1, &length_2, &length_3, &angle_1, &angle_2, &angle_3, &size_tau, &size_mixing, &strain_mixing,
-                &broad_gauss_size, &broad_gauss_strain, &broad_lorentz_size, &broad_lorentz_strain};
+        return {&size_mixing, &strain_mixing, &broad_gauss_size, &broad_gauss_strain, &broad_lorentz_size,
+                &broad_lorentz_strain};
+    }
+    detail::RowLink row;
+    detail::Epoch epoch;
+};
+
+// crysta ADR-0144: the crystallite shape of the structure `structure_id` names, a row of
+// `_microstructure_shape`, for a phase whose size model is `shape`. The lengths (nm), angles
+// (degrees) and tau are parameters; the structure's Laue class ties the lengths and fixes the
+// angles it has not.
+struct MicrostructureShape : std::enable_shared_from_this<MicrostructureShape> {
+    ItemKey structure_id;  // Owned by the experiment's microstructure_shape
+    detail::WrittenText shape{"ellipsoid"};
+    detail::WrittenText shape_axis{"c"};
+    Parameter length_1{100.0};
+    Parameter length_2{100.0};
+    Parameter length_3{100.0};
+    Parameter angle_1{0.0};
+    Parameter angle_2{0.0};
+    Parameter angle_3{0.0};
+    Parameter size_tau{1.0};
+
+    MicrostructureShape() {
+        length_1.spec = &spec::sample_broadening_length_1;
+        length_2.spec = &spec::sample_broadening_length_2;
+        length_3.spec = &spec::sample_broadening_length_3;
+        angle_1.spec = &spec::sample_broadening_angle_1;
+        angle_2.spec = &spec::sample_broadening_angle_2;
+        angle_3.spec = &spec::sample_broadening_angle_3;
+        size_tau.spec = &spec::sample_broadening_size_tau;
+    }
+
+    std::vector<Parameter*> parameters() {
+        return {&length_1, &length_2, &length_3, &angle_1, &angle_2, &angle_3, &size_tau};
     }
     detail::RowLink row;
     detail::Epoch epoch;
@@ -4305,7 +4324,7 @@ struct KeyTraits<SampleBroadening> {
     static ItemKey& key(SampleBroadening& row) { return row.structure_id; }
     static const ItemKey& key(const SampleBroadening& row) { return row.structure_id; }
     static std::string canonical(const std::string& id) { return id; }
-    static const char* category() { return "sample broadening"; }
+    static const char* category() { return "microstructure"; }
 };
 template <>
 struct RowTraits<SampleBroadening> {
@@ -4314,6 +4333,21 @@ struct RowTraits<SampleBroadening> {
     }
     static void unlink(SampleBroadening& row) noexcept { row.row.unlink(); }
     static const detail::RowLink* primary(const SampleBroadening& row) noexcept { return &row.row; }
+};
+template <>
+struct KeyTraits<MicrostructureShape> {
+    static ItemKey& key(MicrostructureShape& row) { return row.structure_id; }
+    static const ItemKey& key(const MicrostructureShape& row) { return row.structure_id; }
+    static std::string canonical(const std::string& id) { return id; }
+    static const char* category() { return "microstructure shape"; }
+};
+template <>
+struct RowTraits<MicrostructureShape> {
+    static void link(MicrostructureShape& row, const std::shared_ptr<detail::Membership>& record) noexcept {
+        row.row.link(record);
+    }
+    static void unlink(MicrostructureShape& row) noexcept { row.row.unlink(); }
+    static const detail::RowLink* primary(const MicrostructureShape& row) noexcept { return &row.row; }
 };
 template <>
 struct KeyTraits<SizeCoefficient> {
@@ -4374,41 +4408,49 @@ struct RowSchema<edi::PrefOrient> {
 };
 }  // namespace crysta
 
-// crysta ADR-0144: the columns of the `_sample_broadening`, `_size_coefficient` and
-// `_strain_coefficient` tables.
+// crysta ADR-0144: the columns of the `_microstructure`, `_microstructure_shape` and the two
+// coefficient tables (names: crysta/microstructure_names.hpp).
 namespace crysta {
 template <>
 struct RowSchema<edi::SampleBroadening> {
-    static constexpr const char* name = "_sample_broadening";
+    static constexpr const char* name = "_microstructure";
     static constexpr auto fields = std::tuple{
-        &edi::SampleBroadening::structure_id, &edi::SampleBroadening::size_model, &edi::SampleBroadening::shape,
-        &edi::SampleBroadening::shape_axis, &edi::SampleBroadening::ellipsoidal_form,
-        &edi::SampleBroadening::axial_form, &edi::SampleBroadening::axis_h, &edi::SampleBroadening::axis_k,
-        &edi::SampleBroadening::axis_l, &edi::SampleBroadening::length_1, &edi::SampleBroadening::length_2,
-        &edi::SampleBroadening::length_3, &edi::SampleBroadening::angle_1, &edi::SampleBroadening::angle_2,
-        &edi::SampleBroadening::angle_3, &edi::SampleBroadening::size_tau, &edi::SampleBroadening::size_mixing,
+        &edi::SampleBroadening::structure_id, &edi::SampleBroadening::size_model,
+        &edi::SampleBroadening::ellipsoidal_form, &edi::SampleBroadening::axial_form, &edi::SampleBroadening::axis_h,
+        &edi::SampleBroadening::axis_k, &edi::SampleBroadening::axis_l, &edi::SampleBroadening::size_mixing,
         &edi::SampleBroadening::strain_model, &edi::SampleBroadening::strain_mixing,
         &edi::SampleBroadening::broad_gauss_size, &edi::SampleBroadening::broad_gauss_strain,
         &edi::SampleBroadening::broad_lorentz_size, &edi::SampleBroadening::broad_lorentz_strain};
-    static constexpr std::array items{"structure_id",     "size_model",         "shape",
-                                      "shape_axis",       "ellipsoidal_form",   "axial_form",
-                                      "axis_h",           "axis_k",             "axis_l",
-                                      "length_1",         "length_2",           "length_3",
-                                      "angle_1",          "angle_2",            "angle_3",
-                                      "size_tau",         "size_mixing",        "strain_model",
-                                      "strain_mixing",    "broad_gauss_size",   "broad_gauss_strain",
+    static constexpr std::array items{"structure_id",       "size_model",         "ellipsoidal_form",
+                                      "axial_form",         "axis_h",             "axis_k",
+                                      "axis_l",             "size_mixing",        "strain_model",
+                                      "strain_mixing",      "broad_gauss_size",   "broad_gauss_strain",
                                       "broad_lorentz_size", "broad_lorentz_strain"};
 };
 template <>
+struct RowSchema<edi::MicrostructureShape> {
+    static constexpr const char* name = "_microstructure_shape";
+    static constexpr auto fields = std::tuple{
+        &edi::MicrostructureShape::structure_id, &edi::MicrostructureShape::shape,
+        &edi::MicrostructureShape::shape_axis,   &edi::MicrostructureShape::length_1,
+        &edi::MicrostructureShape::length_2,     &edi::MicrostructureShape::length_3,
+        &edi::MicrostructureShape::angle_1,      &edi::MicrostructureShape::angle_2,
+        &edi::MicrostructureShape::angle_3,      &edi::MicrostructureShape::size_tau};
+    static constexpr std::array items{"structure_id", "shape",   "shape_axis", "length_1", "length_2",
+                                      "length_3",     "angle_1", "angle_2",    "angle_3",  "size_tau"};
+};
+static_assert(std::string_view(RowSchema<edi::SampleBroadening>::name) == microstructure::kLoop);
+static_assert(std::string_view(RowSchema<edi::MicrostructureShape>::name) == microstructure::kShapeLoop);
+template <>
 struct RowSchema<edi::SizeCoefficient> {
-    static constexpr const char* name = "_size_coefficient";
+    static constexpr const char* name = "_microstructure_size_coefficient";
     static constexpr auto fields = std::tuple{&edi::SizeCoefficient::id, &edi::SizeCoefficient::structure_id,
                                               &edi::SizeCoefficient::label, &edi::SizeCoefficient::value};
     static constexpr std::array items{"", "structure_id", "label", "value"};
 };
 template <>
 struct RowSchema<edi::StrainCoefficient> {
-    static constexpr const char* name = "_strain_coefficient";
+    static constexpr const char* name = "_microstructure_strain_coefficient";
     static constexpr auto fields = std::tuple{&edi::StrainCoefficient::id, &edi::StrainCoefficient::structure_id,
                                               &edi::StrainCoefficient::label, &edi::StrainCoefficient::value};
     static constexpr std::array items{"", "structure_id", "label", "value"};
@@ -4596,6 +4638,7 @@ struct ExperimentBase : std::enable_shared_from_this<ExperimentBase> {
     // crysta ADR-0144: one row per linked structure with a size or strain model, and the models'
     // coefficients.
     ItemVec<SampleBroadening> sample_broadening;
+    ItemVec<MicrostructureShape> microstructure_shape;  // One row per phase whose size model is a shape
     ItemVec<SizeCoefficient> size_coefficients;
     ItemVec<StrainCoefficient> strain_coefficients;
     ItemVec<LineSegment> background;  // Shared items, deep-copied with the experiment
@@ -6095,7 +6138,7 @@ inline void link_nested(Structure& structure, const std::shared_ptr<const Projec
 inline void link_nested(ExperimentBase& experiment, const std::shared_ptr<const ProjectLink>& link) noexcept {
     for (KeyedBase* collection : std::initializer_list<KeyedBase*>{
              &experiment.background, &experiment.background_terms, &experiment.preferred_orientation,
-             &experiment.sample_broadening, &experiment.size_coefficients, &experiment.strain_coefficients,
+             &experiment.sample_broadening, &experiment.microstructure_shape, &experiment.size_coefficients, &experiment.strain_coefficients,
              &experiment.linked_structures}) {
         collection->host_link_ = link;
     }
@@ -6322,6 +6365,11 @@ inline void rename_structure_links(Project& project, const std::string& from, co
             }
         }
         for (const auto& row : experiment->sample_broadening) {
+            if (KeyTraits<Structure>::canonical(row->structure_id.value()) == named) {
+                keys.push_back(&row->structure_id);
+            }
+        }
+        for (const auto& row : experiment->microstructure_shape) {
             if (KeyTraits<Structure>::canonical(row->structure_id.value()) == named) {
                 keys.push_back(&row->structure_id);
             }
@@ -6997,6 +7045,11 @@ inline std::vector<Parameter*> ExtinctionBase::parameters() {
 inline std::vector<Parameter*> ExperimentBase::broadening_parameters(const std::string& structure_id) {
     const std::string key = datablock_key(structure_id, "structure");
     std::vector<Parameter*> out;
+    for (const std::shared_ptr<MicrostructureShape>& row : microstructure_shape) {
+        if (datablock_key(row->structure_id, "structure") == key) {
+            for (Parameter* parameter : row->parameters()) out.push_back(parameter);
+        }
+    }
     for (const std::shared_ptr<SampleBroadening>& row : sample_broadening) {
         if (datablock_key(row->structure_id, "structure") == key) {
             for (Parameter* parameter : row->parameters()) out.push_back(parameter);
@@ -7033,6 +7086,11 @@ inline std::vector<Parameter*> ExperimentBase::parameters() {
         out.push_back(parameter);
     }
     for (const std::shared_ptr<PrefOrient>& row : preferred_orientation) {
+        for (Parameter* parameter : row->parameters()) {
+            out.push_back(parameter);
+        }
+    }
+    for (const std::shared_ptr<MicrostructureShape>& row : microstructure_shape) {
         for (Parameter* parameter : row->parameters()) {
             out.push_back(parameter);
         }
@@ -7357,6 +7415,7 @@ inline void point_parameters(LineSegment& point) { point_at_row(point); }
 inline void point_parameters(PolynomialTerm& term) { point_at_row(term); }
 inline void point_parameters(PrefOrient& row) { point_at_row(row); }
 inline void point_parameters(SampleBroadening& row) { point_at_row(row); }
+inline void point_parameters(MicrostructureShape& row) { point_at_row(row); }
 inline void point_parameters(SizeCoefficient& row) { point_at_row(row); }
 inline void point_parameters(StrainCoefficient& row) { point_at_row(row); }
 inline void point_parameters(LinkedStructure& link) { point_at_row(link); }
@@ -7392,6 +7451,9 @@ inline void point_parameters(ExperimentBase& experiment) {
     point_parameters(experiment.absorption);
     point_parameters(experiment.extinction);
     for (const std::shared_ptr<PrefOrient>& row : experiment.preferred_orientation) {
+        point_parameters(*row);
+    }
+    for (const std::shared_ptr<MicrostructureShape>& row : experiment.microstructure_shape) {
         point_parameters(*row);
     }
     for (const std::shared_ptr<SampleBroadening>& row : experiment.sample_broadening) {

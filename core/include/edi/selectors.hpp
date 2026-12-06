@@ -280,9 +280,9 @@ CalcMethodOutcome select_calc_method(Structure& structure, const std::string& to
 // rekey (rows that land on one orbit merge). Nothing without a project or rows. It never refuses, so the symmetry
 // edit that calls it stays whole: when crysta cannot read the project the rows stay, and its calculation says why.
 void rekey_extracted_intensities(Structure& structure);
-// crysta ADR-0144 (edi ADR-0128): set one token of the size and strain row of `structure` in `experiment` (`item` one
-// of size_model, strain_model, shape, shape_axis, ellipsoidal_form, axial_form), creating the row when the structure
-// has none. Refuses, before any change, a token crysta does not know, a structure the experiment does not link, and a
+// crysta ADR-0144 (edi ADR-0128): set one token of the microstructure row of `structure` in `experiment` (`item` one
+// of size_model, strain_model, ellipsoidal_form, axial_form), or of its crystallite shape row (shape, shape_axis, for a
+// structure whose size model is a shape), creating the row when the structure has none. Refuses, before any change, a token crysta does not know, a structure the experiment does not link, and a
 // model, shape or axis the structure's Laue class does not offer, with crysta's reason. Then the coefficient rows are
 // made the new models' labels: a label both models have keeps its value, a new one starts at 0, the rest go.
 void select_sample_broadening(ExperimentBase& experiment, Structure& structure, const std::string& item,
@@ -303,9 +303,13 @@ std::vector<std::pair<std::string, std::string>> move_tch_lorentz(
     ExperimentBase& experiment, Project* project = nullptr,
     const std::function<void(const std::string&)>& on_kept = {});
 // Set one token of `row` (`item` as select_sample_broadening's) by the model rules: leaving a kind's Isotropic model is
-// refused while its terms are not 0 and fixed, so no term is dropped unseen, and a new shape starts from unequal lengths.
-// The token itself is not checked.
+// refused while its terms are not 0 and fixed, so no term is dropped unseen. The token itself is not checked.
 void set_sample_broadening_token(SampleBroadening& row, const std::string& item, const std::string& token);
+// Set the shape or shape_axis token of a crystallite shape row. The token itself is not checked.
+void set_microstructure_shape_token(MicrostructureShape& row, const std::string& item, const std::string& token);
+// The token field of a microstructure row or a shape row an item names; throws std::invalid_argument for another item.
+detail::WrittenText SampleBroadening::* sample_broadening_field(const std::string& item);
+detail::WrittenText MicrostructureShape::* microstructure_shape_field(const std::string& item);
 // The lengths and orientation angles a crystallite shape has in the structure's Laue class, {lengths, angles}: one
 // length is length_1, two are length_1 and length_3 (crysta::shape_field_counts). Throws std::invalid_argument for a
 // shape the class does not offer.

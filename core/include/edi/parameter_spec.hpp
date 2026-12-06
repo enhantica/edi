@@ -189,21 +189,21 @@ inline constexpr const char* kMarchRCif[] = {"_pd_pref_orient_March_Dollase.r", 
 inline constexpr const char* kMarchRandomFract[] = {"_preferred_orientation.march_random_fract"};
 inline constexpr const char* kMarchRandomFractCif[] = {
     "_easydiffraction_pref_orient.march_random_fract", "_pref_orient.march_random_fract"};
-inline constexpr const char* kSampleBroadeningLength1[] = {"_sample_broadening.length_1"};
-inline constexpr const char* kSampleBroadeningLength2[] = {"_sample_broadening.length_2"};
-inline constexpr const char* kSampleBroadeningLength3[] = {"_sample_broadening.length_3"};
-inline constexpr const char* kSampleBroadeningAngle1[] = {"_sample_broadening.angle_1"};
-inline constexpr const char* kSampleBroadeningAngle2[] = {"_sample_broadening.angle_2"};
-inline constexpr const char* kSampleBroadeningAngle3[] = {"_sample_broadening.angle_3"};
-inline constexpr const char* kSampleBroadeningSizeTau[] = {"_sample_broadening.size_tau"};
-inline constexpr const char* kSampleBroadeningSizeMixing[] = {"_sample_broadening.size_mixing"};
-inline constexpr const char* kSampleBroadeningStrainMixing[] = {"_sample_broadening.strain_mixing"};
-inline constexpr const char* kSampleBroadeningGaussSize[] = {"_sample_broadening.broad_gauss_size"};
-inline constexpr const char* kSampleBroadeningGaussStrain[] = {"_sample_broadening.broad_gauss_strain"};
-inline constexpr const char* kSampleBroadeningLorentzSize[] = {"_sample_broadening.broad_lorentz_size"};
-inline constexpr const char* kSampleBroadeningLorentzStrain[] = {"_sample_broadening.broad_lorentz_strain"};
-inline constexpr const char* kSizeCoefficientValue[] = {"_size_coefficient.value"};
-inline constexpr const char* kStrainCoefficientValue[] = {"_strain_coefficient.value"};
+inline constexpr const char* kSampleBroadeningLength1[] = {"_microstructure_shape.length_1"};
+inline constexpr const char* kSampleBroadeningLength2[] = {"_microstructure_shape.length_2"};
+inline constexpr const char* kSampleBroadeningLength3[] = {"_microstructure_shape.length_3"};
+inline constexpr const char* kSampleBroadeningAngle1[] = {"_microstructure_shape.angle_1"};
+inline constexpr const char* kSampleBroadeningAngle2[] = {"_microstructure_shape.angle_2"};
+inline constexpr const char* kSampleBroadeningAngle3[] = {"_microstructure_shape.angle_3"};
+inline constexpr const char* kSampleBroadeningSizeTau[] = {"_microstructure_shape.size_tau"};
+inline constexpr const char* kSampleBroadeningSizeMixing[] = {"_microstructure.size_mixing"};
+inline constexpr const char* kSampleBroadeningStrainMixing[] = {"_microstructure.strain_mixing"};
+inline constexpr const char* kSampleBroadeningGaussSize[] = {"_microstructure.broad_gauss_size"};
+inline constexpr const char* kSampleBroadeningGaussStrain[] = {"_microstructure.broad_gauss_strain"};
+inline constexpr const char* kSampleBroadeningLorentzSize[] = {"_microstructure.broad_lorentz_size"};
+inline constexpr const char* kSampleBroadeningLorentzStrain[] = {"_microstructure.broad_lorentz_strain"};
+inline constexpr const char* kSizeCoefficientValue[] = {"_microstructure_size_coefficient.value"};
+inline constexpr const char* kStrainCoefficientValue[] = {"_microstructure_strain_coefficient.value"};
 }  // namespace detail
 
 namespace spec {
@@ -344,21 +344,21 @@ inline const ParameterSpec preferred_orientation_march_random_fract{"preferred_o
 // crysta ADR-0144: a structure's crystallite lengths (nm) and orientation angles (degrees), the
 // size-distribution parameter tau (its upper bound depends on the shape, which crysta checks) and
 // the size and strain Lorentzian fractions; and the value of a size or strain coefficient.
-inline const ParameterSpec sample_broadening_length_1{"sample_broadening", "length_1", "nanometres", {0.0, detail::kInf}, detail::kSampleBroadeningLength1, {}};
-inline const ParameterSpec sample_broadening_length_2{"sample_broadening", "length_2", "nanometres", {0.0, detail::kInf}, detail::kSampleBroadeningLength2, {}};
-inline const ParameterSpec sample_broadening_length_3{"sample_broadening", "length_3", "nanometres", {0.0, detail::kInf}, detail::kSampleBroadeningLength3, {}};
-inline const ParameterSpec sample_broadening_angle_1{"sample_broadening", "angle_1", "degrees", detail::kUnbounded, detail::kSampleBroadeningAngle1, {}};
-inline const ParameterSpec sample_broadening_angle_2{"sample_broadening", "angle_2", "degrees", detail::kUnbounded, detail::kSampleBroadeningAngle2, {}};
-inline const ParameterSpec sample_broadening_angle_3{"sample_broadening", "angle_3", "degrees", detail::kUnbounded, detail::kSampleBroadeningAngle3, {}};
-inline const ParameterSpec sample_broadening_size_tau{"sample_broadening", "size_tau", "dimensionless", {1.0, detail::kInf}, detail::kSampleBroadeningSizeTau, {}};
-inline const ParameterSpec sample_broadening_size_mixing{"sample_broadening", "size_mixing", "dimensionless", {0.0, 1.0}, detail::kSampleBroadeningSizeMixing, {}};
-inline const ParameterSpec sample_broadening_strain_mixing{"sample_broadening", "strain_mixing", "dimensionless", {0.0, 1.0}, detail::kSampleBroadeningStrainMixing, {}};
-inline const ParameterSpec sample_broadening_broad_gauss_size{"sample_broadening", "broad_gauss_size", "microseconds_squared_per_angstrom_squared", detail::kUnbounded, detail::kSampleBroadeningGaussSize, {}};
-inline const ParameterSpec sample_broadening_broad_gauss_strain{"sample_broadening", "broad_gauss_strain", "microseconds_per_angstrom", detail::kUnbounded, detail::kSampleBroadeningGaussStrain, {}};
-inline const ParameterSpec sample_broadening_broad_lorentz_size{"sample_broadening", "broad_lorentz_size", "microseconds_squared_per_angstrom_squared", detail::kUnbounded, detail::kSampleBroadeningLorentzSize, {}};
-inline const ParameterSpec sample_broadening_broad_lorentz_strain{"sample_broadening", "broad_lorentz_strain", "microseconds_per_angstrom", detail::kUnbounded, detail::kSampleBroadeningLorentzStrain, {}};
-inline const ParameterSpec size_coefficient_value{"size_coefficient", "value", "dimensionless", detail::kUnbounded, detail::kSizeCoefficientValue, {}};
-inline const ParameterSpec strain_coefficient_value{"strain_coefficient", "value", "dimensionless", detail::kUnbounded, detail::kStrainCoefficientValue, {}};
+inline const ParameterSpec sample_broadening_length_1{"microstructure_shape", "length_1", "nanometres", {0.0, detail::kInf}, detail::kSampleBroadeningLength1, {}};
+inline const ParameterSpec sample_broadening_length_2{"microstructure_shape", "length_2", "nanometres", {0.0, detail::kInf}, detail::kSampleBroadeningLength2, {}};
+inline const ParameterSpec sample_broadening_length_3{"microstructure_shape", "length_3", "nanometres", {0.0, detail::kInf}, detail::kSampleBroadeningLength3, {}};
+inline const ParameterSpec sample_broadening_angle_1{"microstructure_shape", "angle_1", "degrees", detail::kUnbounded, detail::kSampleBroadeningAngle1, {}};
+inline const ParameterSpec sample_broadening_angle_2{"microstructure_shape", "angle_2", "degrees", detail::kUnbounded, detail::kSampleBroadeningAngle2, {}};
+inline const ParameterSpec sample_broadening_angle_3{"microstructure_shape", "angle_3", "degrees", detail::kUnbounded, detail::kSampleBroadeningAngle3, {}};
+inline const ParameterSpec sample_broadening_size_tau{"microstructure_shape", "size_tau", "dimensionless", {1.0, detail::kInf}, detail::kSampleBroadeningSizeTau, {}};
+inline const ParameterSpec sample_broadening_size_mixing{"microstructure", "size_mixing", "dimensionless", {0.0, 1.0}, detail::kSampleBroadeningSizeMixing, {}};
+inline const ParameterSpec sample_broadening_strain_mixing{"microstructure", "strain_mixing", "dimensionless", {0.0, 1.0}, detail::kSampleBroadeningStrainMixing, {}};
+inline const ParameterSpec sample_broadening_broad_gauss_size{"microstructure", "broad_gauss_size", "microseconds_squared_per_angstrom_squared", detail::kUnbounded, detail::kSampleBroadeningGaussSize, {}};
+inline const ParameterSpec sample_broadening_broad_gauss_strain{"microstructure", "broad_gauss_strain", "microseconds_per_angstrom", detail::kUnbounded, detail::kSampleBroadeningGaussStrain, {}};
+inline const ParameterSpec sample_broadening_broad_lorentz_size{"microstructure", "broad_lorentz_size", "microseconds_squared_per_angstrom_squared", detail::kUnbounded, detail::kSampleBroadeningLorentzSize, {}};
+inline const ParameterSpec sample_broadening_broad_lorentz_strain{"microstructure", "broad_lorentz_strain", "microseconds_per_angstrom", detail::kUnbounded, detail::kSampleBroadeningLorentzStrain, {}};
+inline const ParameterSpec size_coefficient_value{"microstructure_size_coefficient", "value", "dimensionless", detail::kUnbounded, detail::kSizeCoefficientValue, {}};
+inline const ParameterSpec strain_coefficient_value{"microstructure_strain_coefficient", "value", "dimensionless", detail::kUnbounded, detail::kStrainCoefficientValue, {}};
 
 }  // namespace spec
 

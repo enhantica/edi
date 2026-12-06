@@ -3250,39 +3250,47 @@ Index build_index(Project& model, crysta::Project& cproject) {
         index.emplace(texture + "march_random_fract",
                       Slot{cexperiment.texture()->march.data() + 1, &row.march_random_fract});
     }
-    // crysta ADR-0144: the broadening rows and coefficients, built one to one in this order, under the paths
-    // parameter_paths gives them.
+    // crysta ADR-0144: the microstructure and shape rows and the coefficients, built one to one in this order, under
+    // the paths parameter_paths gives them.
+    namespace names = crysta::microstructure;
     if (experiment.sample_broadening.size() == cexperiment.sample_broadening.size()) {
-        static const char* const kNames[13] = {"length_1",           "length_2",           "length_3",
-                                               "angle_1",            "angle_2",            "angle_3",
-                                               "size_tau",           "size_mixing",        "strain_mixing",
-                                               "broad_gauss_size",   "broad_gauss_strain", "broad_lorentz_size",
-                                               "broad_lorentz_strain"};
         for (std::size_t i = 0; i < experiment.sample_broadening.size(); ++i) {
             SampleBroadening& row = *experiment.sample_broadening[i];
             crysta::PhaseBroadening& crow = cexperiment.sample_broadening[i];
             const std::vector<Parameter*> parameters = row.parameters();
-            crysta::Parameter* const engine[13] = {
-                &crow.lengths[0],    &crow.lengths[1],    &crow.lengths[2],    &crow.angles[0],
-                &crow.angles[1],     &crow.angles[2],     &crow.tau,           &crow.size_mixing,
-                &crow.strain_mixing, &crow.isotropic[0],  &crow.isotropic[1],  &crow.isotropic[2],
-                &crow.isotropic[3]};
-            const std::string base = "experiment.sample_broadening[" + row.structure_id.value() + "].";
-            for (std::size_t k = 0; k < 13; ++k) {
-                index.emplace(base + kNames[k], Slot{engine[k], parameters[k]});
+            crysta::Parameter* const engine[6] = {&crow.size_mixing,  &crow.strain_mixing, &crow.isotropic[0],
+                                                  &crow.isotropic[1], &crow.isotropic[2],  &crow.isotropic[3]};
+            const std::string base =
+                "experiment." + std::string(names::kCategory) + "[" + row.structure_id.value() + "].";
+            for (std::size_t k = 0; k < 6; ++k) {
+                index.emplace(base + parameters[k]->spec->name, Slot{engine[k], parameters[k]});
             }
         }
     }
-    const auto coefficients = [&](auto& rows, auto& engine, const std::string& category) {
+    if (experiment.microstructure_shape.size() == cexperiment.microstructure_shapes.size()) {
+        for (std::size_t i = 0; i < experiment.microstructure_shape.size(); ++i) {
+            MicrostructureShape& row = *experiment.microstructure_shape[i];
+            crysta::MicrostructureShape& crow = cexperiment.microstructure_shapes[i];
+            const std::vector<Parameter*> parameters = row.parameters();
+            crysta::Parameter* const engine[7] = {&crow.lengths[0], &crow.lengths[1], &crow.lengths[2], &crow.angles[0],
+                                                  &crow.angles[1],  &crow.angles[2],  &crow.tau};
+            const std::string base =
+                "experiment." + std::string(names::kShapeCategory) + "[" + row.structure_id.value() + "].";
+            for (std::size_t k = 0; k < 7; ++k) {
+                index.emplace(base + parameters[k]->spec->name, Slot{engine[k], parameters[k]});
+            }
+        }
+    }
+    const auto coefficients = [&](auto& rows, auto& engine, std::string_view category) {
         for (std::size_t i = 0; i < rows.size() && i < engine.size(); ++i) {
             auto& row = *rows[i];
-            index.emplace("experiment.sample_broadening[" + row.structure_id.value() + "]." + category + "." +
+            index.emplace("experiment." + std::string(category) + "[" + row.structure_id.value() + "]." +
                               row.label.value(),
                           Slot{&engine[i].value, &row.value});
         }
     };
-    coefficients(experiment.size_coefficients, cexperiment.size_coefficients, "size_coefficient");
-    coefficients(experiment.strain_coefficients, cexperiment.strain_coefficients, "strain_coefficient");
+    coefficients(experiment.size_coefficients, cexperiment.size_coefficients, names::kSizeCoefficientCategory);
+    coefficients(experiment.strain_coefficients, cexperiment.strain_coefficients, names::kStrainCoefficientCategory);
     return index;
 }
 
@@ -6743,30 +6751,43 @@ void apply_post_build_fields(const ExperimentBase& e, crysta::ExperimentBase& bu
             const SampleBroadening& row = *item;
             if (!linked(row.structure_id.value())) {
                 fail_domain("experiment '" + e.name + "'", "sample-broadening-structure",
-                            "_sample_broadening.structure_id '" + row.structure_id.value() +
+                            std::string(crysta::microstructure::kStructureIdTag) + " '" + row.structure_id.value() +
                                 "' is not a structure the experiment links");
             }
             crysta::PhaseBroadening built_row(
-                row.structure_id.value(),
-                {param(row.length_1, crysta::PROFILE, "length_1"), param(row.length_2, crysta::PROFILE, "length_2"),
-                 param(row.length_3, crysta::PROFILE, "length_3")},
-                {param(row.angle_1, crysta::PROFILE, "angle_1"), param(row.angle_2, crysta::PROFILE, "angle_2"),
-                 param(row.angle_3, crysta::PROFILE, "angle_3")},
-                param(row.size_tau, crysta::PROFILE, "size_tau"), param(row.size_mixing, crysta::PROFILE, "size_mixing"),
+                row.structure_id.value(), param(row.size_mixing, crysta::PROFILE, "size_mixing"),
                 param(row.strain_mixing, crysta::PROFILE, "strain_mixing"),
                 {param(row.broad_gauss_size, crysta::PROFILE, "broad_gauss_size"),
                  param(row.broad_gauss_strain, crysta::PROFILE, "broad_gauss_strain"),
                  param(row.broad_lorentz_size, crysta::PROFILE, "broad_lorentz_size"),
                  param(row.broad_lorentz_strain, crysta::PROFILE, "broad_lorentz_strain")});
             built_row.size_model = row.size_model.value();
-            built_row.shape = row.shape.value();
-            built_row.shape_axis = row.shape_axis.value();
             built_row.ellipsoidal_form = row.ellipsoidal_form.value();
             built_row.axial_form = row.axial_form.value();
             built_row.axis = std::array<int, 3>{row.axis_h.get(), row.axis_k.get(), row.axis_l.get()};
             built_row.strain_model = row.strain_model.value();
             rows.push_back(std::move(built_row));
         }
+        std::vector<crysta::MicrostructureShape> shapes;
+        for (const auto& item : e.microstructure_shape) {
+            const MicrostructureShape& row = *item;
+            if (!linked(row.structure_id.value())) {
+                fail_domain("experiment '" + e.name + "'", "sample-broadening-structure",
+                            std::string(crysta::microstructure::kShapeStructureIdTag) + " '" + row.structure_id.value() +
+                                "' is not a structure the experiment links");
+            }
+            crysta::MicrostructureShape built_row(
+                row.structure_id.value(),
+                {param(row.length_1, crysta::PROFILE, "length_1"), param(row.length_2, crysta::PROFILE, "length_2"),
+                 param(row.length_3, crysta::PROFILE, "length_3")},
+                {param(row.angle_1, crysta::PROFILE, "angle_1"), param(row.angle_2, crysta::PROFILE, "angle_2"),
+                 param(row.angle_3, crysta::PROFILE, "angle_3")},
+                param(row.size_tau, crysta::PROFILE, "size_tau"));
+            built_row.shape = row.shape.value();
+            built_row.shape_axis = row.shape_axis.value();
+            shapes.push_back(std::move(built_row));
+        }
+        built.microstructure_shapes.assign(shapes);
         built.sample_broadening.assign(rows);
         const auto coefficients = [&](const auto& from, auto& to, const char* category) {
             using Built = typename std::remove_reference_t<decltype(to)>::value_type;
@@ -6782,8 +6803,8 @@ void apply_post_build_fields(const ExperimentBase& e, crysta::ExperimentBase& bu
             }
             to.assign(out);
         };
-        coefficients(e.size_coefficients, built.size_coefficients, "_size_coefficient");
-        coefficients(e.strain_coefficients, built.strain_coefficients, "_strain_coefficient");
+        coefficients(e.size_coefficients, built.size_coefficients, crysta::microstructure::kSizeCoefficientLoop);
+        coefficients(e.strain_coefficients, built.strain_coefficients, crysta::microstructure::kStrainCoefficientLoop);
     }
     // The intensities a Le Bail or Pawley fit holds (edi ADR-0114), row by row; crysta decides which rows it
     // reads. A project whose structures are all Rietveld has none.
@@ -7674,7 +7695,7 @@ std::vector<CrystalliteQuantity> crystallite_values(const Project& project, cons
     RelationProject converted = relation_project_with_fit(project);
     std::vector<CrystalliteQuantity> out;
     for (const crysta::DerivedValue& value : crysta::derived_values(*converted.project)) {
-        if (value.category == "_sample_broadening" && datablock_key(value.datablock, "experiment") == experiment_key &&
+        if (value.category == crysta::microstructure::kShapeLoop && datablock_key(value.datablock, "experiment") == experiment_key &&
             datablock_key(value.row, "structure") == structure_key) {
             out.push_back({value.item, value.value, value.uncertainty});
         }
@@ -8755,15 +8776,9 @@ std::pair<std::vector<std::string>, std::vector<std::string>> broadening_labels_
     const auto value = [](const Parameter& parameter, const char* name) {
         return crysta::Parameter(parameter.value, crysta::PROFILE, crysta::ParameterLabel(name));
     };
-    crysta::PhaseBroadening built(
-        row.structure_id.value(),
-        {value(row.length_1, "length_1"), value(row.length_2, "length_2"), value(row.length_3, "length_3")},
-        {value(row.angle_1, "angle_1"), value(row.angle_2, "angle_2"), value(row.angle_3, "angle_3")},
-        value(row.size_tau, "size_tau"), value(row.size_mixing, "size_mixing"),
-        value(row.strain_mixing, "strain_mixing"));
+    crysta::PhaseBroadening built(row.structure_id.value(), value(row.size_mixing, "size_mixing"),
+                                  value(row.strain_mixing, "strain_mixing"));
     built.size_model = row.size_model.value();
-    built.shape = row.shape.value();
-    built.shape_axis = row.shape_axis.value();
     built.ellipsoidal_form = row.ellipsoidal_form.value();
     built.axial_form = row.axial_form.value();
     built.axis = std::array<int, 3>{row.axis_h.get(), row.axis_k.get(), row.axis_l.get()};
@@ -8840,7 +8855,7 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
         throw std::invalid_argument("'" + item + "' is not a size or strain choice");
     }
     if (!tokens->contains(token)) {
-        throw std::invalid_argument("_sample_broadening." + item + " '" + token + "' is not one of its tokens");
+        throw std::invalid_argument(crysta::microstructure::tag(item) + " '" + token + "' is not one of its tokens");
     }
     const std::string key = datablock_key(structure.name, "structure");
     const bool linked = std::any_of(experiment.linked_structures.begin(), experiment.linked_structures.end(),
@@ -8857,12 +8872,21 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
             held = row;
         }
     }
+    std::shared_ptr<MicrostructureShape> held_shape;
+    for (const auto& row : experiment.microstructure_shape) {
+        if (datablock_key(row->structure_id.value(), "structure") == key) {
+            held_shape = row;
+        }
+    }
+    const bool shape_item = item == "shape" || item == "shape_axis";
     SampleBroadening next = held ? *held : SampleBroadening();
     next.structure_id = structure.name;
-    const std::map<std::string, detail::WrittenText SampleBroadening::*> fields{
-        {"size_model", &SampleBroadening::size_model},   {"strain_model", &SampleBroadening::strain_model},
-        {"shape", &SampleBroadening::shape},             {"shape_axis", &SampleBroadening::shape_axis},
-        {"ellipsoidal_form", &SampleBroadening::ellipsoidal_form}, {"axial_form", &SampleBroadening::axial_form}};
+    MicrostructureShape next_shape = held_shape ? *held_shape : MicrostructureShape();
+    next_shape.structure_id = structure.name;
+    if (shape_item && next.size_model.value() != "shape") {
+        throw std::invalid_argument("structure '" + structure.name + "' has no Crystallite shape size model; choose " +
+                                    "it before its " + item);
+    }
     const bool new_shape = item == "size_model" && token == "shape" && next.size_model.value() != "shape";
     // A new shape takes over an Isotropic size: its lengths start where an ellipsoid has that size (LVol is three
     // quarters of the length), unequal as far as the class lets them be, and the isotropic terms go to 0 and fixed,
@@ -8885,9 +8909,19 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
             }
         }
     }
-    set_sample_broadening_token(next, item, token);
+    if (shape_item) {
+        set_microstructure_shape_token(next_shape, item, token);
+    } else {
+        set_sample_broadening_token(next, item, token);
+    }
+    // A new shape starts from unequal lengths, so each length the class keeps shows its own effect.
+    if (new_shape && !held_shape) {
+        next_shape.length_1.value = 50.;
+        next_shape.length_2.value = 80.;
+        next_shape.length_3.value = 120.;
+    }
     if (start) {
-        const std::array<Parameter*, 3> lengths{&next.length_1, &next.length_2, &next.length_3};
+        const std::array<Parameter*, 3> lengths{&next_shape.length_1, &next_shape.length_2, &next_shape.length_3};
         const std::array<double, 3> ratios{0.8, 1.0, 1.25};
         for (std::size_t i = 0; i < 3; ++i) {
             lengths[i]->value = *start * ratios[i];
@@ -8897,34 +8931,55 @@ void select_sample_broadening(ExperimentBase& experiment, Structure& structure, 
     // The lengths the class shares are one length (crysta ties them the same way): a cubic shape has one, a
     // uniaxial one or a cylinder the first across and the third along.
     if (next.size_model.value() == "shape" && (new_shape || item == "shape")) {
-        const int count = crystallite_shape_fields(structure, next.shape.value())[0];
+        const int count = crystallite_shape_fields(structure, next_shape.shape.value())[0];
         if (count == 1) {
-            const double length = start ? *start : next.length_1.value.get();
-            for (Parameter* length_n : {&next.length_1, &next.length_2, &next.length_3}) {
+            const double length = start ? *start : next_shape.length_1.value.get();
+            for (Parameter* length_n : {&next_shape.length_1, &next_shape.length_2, &next_shape.length_3}) {
                 length_n->value = length;
             }
         } else if (count == 2) {
-            next.length_2.value = next.length_1.value.get();
+            next_shape.length_2.value = next_shape.length_1.value.get();
         }
     }
     // Throws before any change when the structure's class does not offer the choice.
     const auto [size_labels, strain_labels] = broadening_labels_of(structure, next);
+    if (next.size_model.value() == "shape") {
+        crystallite_shape_fields(structure, next_shape.shape.value());  // throws for a shape the class does not offer
+    }
     std::shared_ptr<SampleBroadening> row = held;
     if (!row) {
         row = std::make_shared<SampleBroadening>();
         row->structure_id = structure.name;
     }
-    (*row).*fields.at(item) = token;
-    if (new_shape || item == "shape") {
-        for (Parameter SampleBroadening::*member :
-             {&SampleBroadening::length_1, &SampleBroadening::length_2, &SampleBroadening::length_3,
-              &SampleBroadening::broad_gauss_size, &SampleBroadening::broad_lorentz_size}) {
-            ((*row).*member).value = (next.*member).value.get();
-            ((*row).*member).free = (next.*member).free.get();
-        }
+    if (!shape_item) {
+        (*row).*sample_broadening_field(item) = token;
+    }
+    for (Parameter SampleBroadening::*member : {&SampleBroadening::broad_gauss_size, &SampleBroadening::broad_lorentz_size}) {
+        ((*row).*member).value = (next.*member).value.get();
+        ((*row).*member).free = (next.*member).free.get();
     }
     if (!held) {
         experiment.sample_broadening.push_back(row);
+    }
+    if (next.size_model.value() == "shape") {
+        std::shared_ptr<MicrostructureShape> shape = held_shape;
+        if (!shape) {
+            shape = std::make_shared<MicrostructureShape>();
+            shape->structure_id = structure.name;
+        }
+        if (shape_item) {
+            (*shape).*microstructure_shape_field(item) = token;
+        }
+        if (new_shape || item == "shape") {
+            for (Parameter MicrostructureShape::*member :
+                 {&MicrostructureShape::length_1, &MicrostructureShape::length_2, &MicrostructureShape::length_3}) {
+                ((*shape).*member).value = (next_shape.*member).value.get();
+                ((*shape).*member).free = (next_shape.*member).free.get();
+            }
+        }
+        if (!held_shape) {
+            experiment.microstructure_shape.push_back(shape);
+        }
     }
     conform_coefficients(experiment.size_coefficients, structure.name, size_labels);
     conform_coefficients(experiment.strain_coefficients, structure.name, strain_labels);
@@ -8949,17 +9004,30 @@ void set_sample_broadening_token(SampleBroadening& row, const std::string& item,
                                         " model");
         }
     }
-    const std::map<std::string, detail::WrittenText SampleBroadening::*> fields{
-        {"size_model", &SampleBroadening::size_model},   {"strain_model", &SampleBroadening::strain_model},
-        {"shape", &SampleBroadening::shape},             {"shape_axis", &SampleBroadening::shape_axis},
-        {"ellipsoidal_form", &SampleBroadening::ellipsoidal_form}, {"axial_form", &SampleBroadening::axial_form}};
-    // A new shape starts from unequal lengths, so each length the class keeps shows its own effect.
-    if (item == "size_model" && token == "shape" && row.size_model.value() != "shape") {
-        row.length_1.value = 50.;
-        row.length_2.value = 80.;
-        row.length_3.value = 120.;
-    }
-    row.*fields.at(item) = token;
+    row.*sample_broadening_field(item) = token;
+}
+
+void set_microstructure_shape_token(MicrostructureShape& row, const std::string& item, const std::string& token) {
+    row.*microstructure_shape_field(item) = token;
+}
+
+detail::WrittenText SampleBroadening::* sample_broadening_field(const std::string& item) {
+    static const std::map<std::string, detail::WrittenText SampleBroadening::*> fields{
+        {"size_model", &SampleBroadening::size_model},
+        {"strain_model", &SampleBroadening::strain_model},
+        {"ellipsoidal_form", &SampleBroadening::ellipsoidal_form},
+        {"axial_form", &SampleBroadening::axial_form}};
+    const auto found = fields.find(item);
+    if (found == fields.end()) throw std::invalid_argument("'" + item + "' is not a microstructure choice");
+    return found->second;
+}
+
+detail::WrittenText MicrostructureShape::* microstructure_shape_field(const std::string& item) {
+    static const std::map<std::string, detail::WrittenText MicrostructureShape::*> fields{
+        {"shape", &MicrostructureShape::shape}, {"shape_axis", &MicrostructureShape::shape_axis}};
+    const auto found = fields.find(item);
+    if (found == fields.end()) throw std::invalid_argument("'" + item + "' is not a crystallite shape choice");
+    return found->second;
 }
 
 void settle_isotropic_models(ExperimentBase& experiment) {
@@ -9006,7 +9074,7 @@ void settle_isotropic_models(ExperimentBase& experiment) {
                 model = std::string("isotropic");
                 return;
             }
-            throw std::invalid_argument("structure '" + id + "' sets _sample_broadening." +
+            throw std::invalid_argument("structure '" + id + "' sets " + std::string(crysta::microstructure::kLoop) + "." +
                                         (set(gauss) ? gauss_name : lorentz_name) + " beside the " + kind + " model '" +
                                         model.value() + "'; an isotropic and an anisotropic " + kind +
                                         " model are not set together");
@@ -9095,7 +9163,8 @@ std::vector<std::pair<std::string, std::string>> move_tch_lorentz(ExperimentBase
         // One X or Y is one parameter: its copies in two or more phases fit as one shared group, named after the
         // first phase's copy, as an older file's are (io.cpp, group_legacy_isotropic).
         if (project != nullptr && source->free.get() && experiment.linked_structures.size() > 1) {
-            const std::string name = datablock_key(experiment.name.value(), "experiment") + ".sample_broadening." +
+            const std::string name = datablock_key(experiment.name.value(), "experiment") + "." +
+                                     std::string(crysta::microstructure::kCategory) + "." +
                                      datablock_key(experiment.linked_structures.front()->structure_id.value(),
                                                    "structure") +
                                      "." + kind.new_name;
@@ -13260,6 +13329,7 @@ void keep_broadening(BraggPdExperiment& experiment, const Keep& keep) {
         loop.assign(std::move(rows));
     };
     filter(experiment.sample_broadening, [](const SampleBroadening& row) { return row.structure_id.value(); });
+    filter(experiment.microstructure_shape, [](const MicrostructureShape& row) { return row.structure_id.value(); });
     filter(experiment.size_coefficients, [](const auto& row) { return row.structure_id.value(); });
     filter(experiment.strain_coefficients, [](const auto& row) { return row.structure_id.value(); });
 }

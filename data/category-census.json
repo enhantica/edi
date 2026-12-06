@@ -789,7 +789,7 @@
       ]
     },
     {
-      "name": "_sample_broadening",
+      "name": "_microstructure",
       "form": "loop",
       "columns": [
         {
@@ -807,26 +807,6 @@
           "type": "detail::WrittenText",
           "items": [
             "size_model"
-          ],
-          "storage": [
-            "crysta::Column<std::string>"
-          ]
-        },
-        {
-          "member": "SampleBroadening::shape",
-          "type": "detail::WrittenText",
-          "items": [
-            "shape"
-          ],
-          "storage": [
-            "crysta::Column<std::string>"
-          ]
-        },
-        {
-          "member": "SampleBroadening::shape_axis",
-          "type": "detail::WrittenText",
-          "items": [
-            "shape_axis"
           ],
           "storage": [
             "crysta::Column<std::string>"
@@ -880,104 +860,6 @@
           ],
           "storage": [
             "crysta::Column<int>"
-          ]
-        },
-        {
-          "member": "SampleBroadening::length_1",
-          "type": "Parameter",
-          "items": [
-            "length_1"
-          ],
-          "storage": [
-            "value: crysta::Column<double>",
-            "uncertainty: crysta::Column<std::optional<double>>",
-            "free: crysta::Column<std::uint8_t>",
-            "start_value: crysta::Column<std::optional<double>>",
-            "start_uncertainty: crysta::Column<std::optional<double>>"
-          ]
-        },
-        {
-          "member": "SampleBroadening::length_2",
-          "type": "Parameter",
-          "items": [
-            "length_2"
-          ],
-          "storage": [
-            "value: crysta::Column<double>",
-            "uncertainty: crysta::Column<std::optional<double>>",
-            "free: crysta::Column<std::uint8_t>",
-            "start_value: crysta::Column<std::optional<double>>",
-            "start_uncertainty: crysta::Column<std::optional<double>>"
-          ]
-        },
-        {
-          "member": "SampleBroadening::length_3",
-          "type": "Parameter",
-          "items": [
-            "length_3"
-          ],
-          "storage": [
-            "value: crysta::Column<double>",
-            "uncertainty: crysta::Column<std::optional<double>>",
-            "free: crysta::Column<std::uint8_t>",
-            "start_value: crysta::Column<std::optional<double>>",
-            "start_uncertainty: crysta::Column<std::optional<double>>"
-          ]
-        },
-        {
-          "member": "SampleBroadening::angle_1",
-          "type": "Parameter",
-          "items": [
-            "angle_1"
-          ],
-          "storage": [
-            "value: crysta::Column<double>",
-            "uncertainty: crysta::Column<std::optional<double>>",
-            "free: crysta::Column<std::uint8_t>",
-            "start_value: crysta::Column<std::optional<double>>",
-            "start_uncertainty: crysta::Column<std::optional<double>>"
-          ]
-        },
-        {
-          "member": "SampleBroadening::angle_2",
-          "type": "Parameter",
-          "items": [
-            "angle_2"
-          ],
-          "storage": [
-            "value: crysta::Column<double>",
-            "uncertainty: crysta::Column<std::optional<double>>",
-            "free: crysta::Column<std::uint8_t>",
-            "start_value: crysta::Column<std::optional<double>>",
-            "start_uncertainty: crysta::Column<std::optional<double>>"
-          ]
-        },
-        {
-          "member": "SampleBroadening::angle_3",
-          "type": "Parameter",
-          "items": [
-            "angle_3"
-          ],
-          "storage": [
-            "value: crysta::Column<double>",
-            "uncertainty: crysta::Column<std::optional<double>>",
-            "free: crysta::Column<std::uint8_t>",
-            "start_value: crysta::Column<std::optional<double>>",
-            "start_uncertainty: crysta::Column<std::optional<double>>"
-          ]
-        },
-        {
-          "member": "SampleBroadening::size_tau",
-          "type": "Parameter",
-          "items": [
-            "size_tau"
-          ],
-          "storage": [
-            "value: crysta::Column<double>",
-            "uncertainty: crysta::Column<std::optional<double>>",
-            "free: crysta::Column<std::uint8_t>",
-            "start_value: crysta::Column<std::optional<double>>",
-            "start_uncertainty: crysta::Column<std::optional<double>>"
           ]
         },
         {
@@ -1078,7 +960,142 @@
       "row": "SampleBroadening"
     },
     {
-      "name": "_size_coefficient",
+      "name": "_microstructure_shape",
+      "form": "loop",
+      "columns": [
+        {
+          "member": "MicrostructureShape::structure_id",
+          "type": "ItemKey",
+          "items": [
+            "structure_id"
+          ],
+          "storage": [
+            "crysta::Column<std::string>"
+          ]
+        },
+        {
+          "member": "MicrostructureShape::shape",
+          "type": "detail::WrittenText",
+          "items": [
+            "shape"
+          ],
+          "storage": [
+            "crysta::Column<std::string>"
+          ]
+        },
+        {
+          "member": "MicrostructureShape::shape_axis",
+          "type": "detail::WrittenText",
+          "items": [
+            "shape_axis"
+          ],
+          "storage": [
+            "crysta::Column<std::string>"
+          ]
+        },
+        {
+          "member": "MicrostructureShape::length_1",
+          "type": "Parameter",
+          "items": [
+            "length_1"
+          ],
+          "storage": [
+            "value: crysta::Column<double>",
+            "uncertainty: crysta::Column<std::optional<double>>",
+            "free: crysta::Column<std::uint8_t>",
+            "start_value: crysta::Column<std::optional<double>>",
+            "start_uncertainty: crysta::Column<std::optional<double>>"
+          ]
+        },
+        {
+          "member": "MicrostructureShape::length_2",
+          "type": "Parameter",
+          "items": [
+            "length_2"
+          ],
+          "storage": [
+            "value: crysta::Column<double>",
+            "uncertainty: crysta::Column<std::optional<double>>",
+            "free: crysta::Column<std::uint8_t>",
+            "start_value: crysta::Column<std::optional<double>>",
+            "start_uncertainty: crysta::Column<std::optional<double>>"
+          ]
+        },
+        {
+          "member": "MicrostructureShape::length_3",
+          "type": "Parameter",
+          "items": [
+            "length_3"
+          ],
+          "storage": [
+            "value: crysta::Column<double>",
+            "uncertainty: crysta::Column<std::optional<double>>",
+            "free: crysta::Column<std::uint8_t>",
+            "start_value: crysta::Column<std::optional<double>>",
+            "start_uncertainty: crysta::Column<std::optional<double>>"
+          ]
+        },
+        {
+          "member": "MicrostructureShape::angle_1",
+          "type": "Parameter",
+          "items": [
+            "angle_1"
+          ],
+          "storage": [
+            "value: crysta::Column<double>",
+            "uncertainty: crysta::Column<std::optional<double>>",
+            "free: crysta::Column<std::uint8_t>",
+            "start_value: crysta::Column<std::optional<double>>",
+            "start_uncertainty: crysta::Column<std::optional<double>>"
+          ]
+        },
+        {
+          "member": "MicrostructureShape::angle_2",
+          "type": "Parameter",
+          "items": [
+            "angle_2"
+          ],
+          "storage": [
+            "value: crysta::Column<double>",
+            "uncertainty: crysta::Column<std::optional<double>>",
+            "free: crysta::Column<std::uint8_t>",
+            "start_value: crysta::Column<std::optional<double>>",
+            "start_uncertainty: crysta::Column<std::optional<double>>"
+          ]
+        },
+        {
+          "member": "MicrostructureShape::angle_3",
+          "type": "Parameter",
+          "items": [
+            "angle_3"
+          ],
+          "storage": [
+            "value: crysta::Column<double>",
+            "uncertainty: crysta::Column<std::optional<double>>",
+            "free: crysta::Column<std::uint8_t>",
+            "start_value: crysta::Column<std::optional<double>>",
+            "start_uncertainty: crysta::Column<std::optional<double>>"
+          ]
+        },
+        {
+          "member": "MicrostructureShape::size_tau",
+          "type": "Parameter",
+          "items": [
+            "size_tau"
+          ],
+          "storage": [
+            "value: crysta::Column<double>",
+            "uncertainty: crysta::Column<std::optional<double>>",
+            "free: crysta::Column<std::uint8_t>",
+            "start_value: crysta::Column<std::optional<double>>",
+            "start_uncertainty: crysta::Column<std::optional<double>>"
+          ]
+        }
+      ],
+      "row": "MicrostructureShape"
+    },
+    {
+      "name": "_microstructure_size_coefficient",
       "form": "loop",
       "columns": [
         {
@@ -1127,7 +1144,7 @@
       "row": "SizeCoefficient"
     },
     {
-      "name": "_strain_coefficient",
+      "name": "_microstructure_strain_coefficient",
       "form": "loop",
       "columns": [
         {
@@ -5613,117 +5630,72 @@
     {
       "member": "SampleBroadening::structure_id",
       "type": "ItemKey",
-      "category": "_sample_broadening"
+      "category": "_microstructure"
     },
     {
       "member": "SampleBroadening::size_model",
       "type": "detail::WrittenText",
-      "category": "_sample_broadening"
-    },
-    {
-      "member": "SampleBroadening::shape",
-      "type": "detail::WrittenText",
-      "category": "_sample_broadening"
-    },
-    {
-      "member": "SampleBroadening::shape_axis",
-      "type": "detail::WrittenText",
-      "category": "_sample_broadening"
+      "category": "_microstructure"
     },
     {
       "member": "SampleBroadening::ellipsoidal_form",
       "type": "detail::WrittenText",
-      "category": "_sample_broadening"
+      "category": "_microstructure"
     },
     {
       "member": "SampleBroadening::axial_form",
       "type": "detail::WrittenText",
-      "category": "_sample_broadening"
+      "category": "_microstructure"
     },
     {
       "member": "SampleBroadening::axis_h",
       "type": "detail::Written<int>",
-      "category": "_sample_broadening"
+      "category": "_microstructure"
     },
     {
       "member": "SampleBroadening::axis_k",
       "type": "detail::Written<int>",
-      "category": "_sample_broadening"
+      "category": "_microstructure"
     },
     {
       "member": "SampleBroadening::axis_l",
       "type": "detail::Written<int>",
-      "category": "_sample_broadening"
+      "category": "_microstructure"
     },
     {
       "member": "SampleBroadening::strain_model",
       "type": "detail::WrittenText",
-      "category": "_sample_broadening"
-    },
-    {
-      "member": "SampleBroadening::length_1",
-      "type": "Parameter",
-      "category": "_sample_broadening"
-    },
-    {
-      "member": "SampleBroadening::length_2",
-      "type": "Parameter",
-      "category": "_sample_broadening"
-    },
-    {
-      "member": "SampleBroadening::length_3",
-      "type": "Parameter",
-      "category": "_sample_broadening"
-    },
-    {
-      "member": "SampleBroadening::angle_1",
-      "type": "Parameter",
-      "category": "_sample_broadening"
-    },
-    {
-      "member": "SampleBroadening::angle_2",
-      "type": "Parameter",
-      "category": "_sample_broadening"
-    },
-    {
-      "member": "SampleBroadening::angle_3",
-      "type": "Parameter",
-      "category": "_sample_broadening"
-    },
-    {
-      "member": "SampleBroadening::size_tau",
-      "type": "Parameter",
-      "category": "_sample_broadening"
+      "category": "_microstructure"
     },
     {
       "member": "SampleBroadening::size_mixing",
       "type": "Parameter",
-      "category": "_sample_broadening"
+      "category": "_microstructure"
     },
     {
       "member": "SampleBroadening::strain_mixing",
       "type": "Parameter",
-      "category": "_sample_broadening"
+      "category": "_microstructure"
     },
     {
       "member": "SampleBroadening::broad_gauss_size",
       "type": "Parameter",
-      "category": "_sample_broadening"
+      "category": "_microstructure"
     },
     {
       "member": "SampleBroadening::broad_gauss_strain",
       "type": "Parameter",
-      "category": "_sample_broadening"
+      "category": "_microstructure"
     },
     {
       "member": "SampleBroadening::broad_lorentz_size",
       "type": "Parameter",
-      "category": "_sample_broadening"
+      "category": "_microstructure"
     },
     {
       "member": "SampleBroadening::broad_lorentz_strain",
       "type": "Parameter",
-      "category": "_sample_broadening"
+      "category": "_microstructure"
     },
     {
       "member": "SampleBroadening::row",
@@ -5736,24 +5708,84 @@
       "part": "the row's identity as a calculation input"
     },
     {
+      "member": "MicrostructureShape::structure_id",
+      "type": "ItemKey",
+      "category": "_microstructure_shape"
+    },
+    {
+      "member": "MicrostructureShape::shape",
+      "type": "detail::WrittenText",
+      "category": "_microstructure_shape"
+    },
+    {
+      "member": "MicrostructureShape::shape_axis",
+      "type": "detail::WrittenText",
+      "category": "_microstructure_shape"
+    },
+    {
+      "member": "MicrostructureShape::length_1",
+      "type": "Parameter",
+      "category": "_microstructure_shape"
+    },
+    {
+      "member": "MicrostructureShape::length_2",
+      "type": "Parameter",
+      "category": "_microstructure_shape"
+    },
+    {
+      "member": "MicrostructureShape::length_3",
+      "type": "Parameter",
+      "category": "_microstructure_shape"
+    },
+    {
+      "member": "MicrostructureShape::angle_1",
+      "type": "Parameter",
+      "category": "_microstructure_shape"
+    },
+    {
+      "member": "MicrostructureShape::angle_2",
+      "type": "Parameter",
+      "category": "_microstructure_shape"
+    },
+    {
+      "member": "MicrostructureShape::angle_3",
+      "type": "Parameter",
+      "category": "_microstructure_shape"
+    },
+    {
+      "member": "MicrostructureShape::size_tau",
+      "type": "Parameter",
+      "category": "_microstructure_shape"
+    },
+    {
+      "member": "MicrostructureShape::row",
+      "type": "detail::RowLink",
+      "part": "the row's link to its collection"
+    },
+    {
+      "member": "MicrostructureShape::epoch",
+      "type": "detail::Epoch",
+      "part": "the row's identity as a calculation input"
+    },
+    {
       "member": "SizeCoefficient::id",
       "type": "ItemKey",
-      "category": "_size_coefficient"
+      "category": "_microstructure_size_coefficient"
     },
     {
       "member": "SizeCoefficient::structure_id",
       "type": "detail::WrittenText",
-      "category": "_size_coefficient"
+      "category": "_microstructure_size_coefficient"
     },
     {
       "member": "SizeCoefficient::label",
       "type": "detail::WrittenText",
-      "category": "_size_coefficient"
+      "category": "_microstructure_size_coefficient"
     },
     {
       "member": "SizeCoefficient::value",
       "type": "Parameter",
-      "category": "_size_coefficient"
+      "category": "_microstructure_size_coefficient"
     },
     {
       "member": "SizeCoefficient::row",
@@ -5768,22 +5800,22 @@
     {
       "member": "StrainCoefficient::id",
       "type": "ItemKey",
-      "category": "_strain_coefficient"
+      "category": "_microstructure_strain_coefficient"
     },
     {
       "member": "StrainCoefficient::structure_id",
       "type": "detail::WrittenText",
-      "category": "_strain_coefficient"
+      "category": "_microstructure_strain_coefficient"
     },
     {
       "member": "StrainCoefficient::label",
       "type": "detail::WrittenText",
-      "category": "_strain_coefficient"
+      "category": "_microstructure_strain_coefficient"
     },
     {
       "member": "StrainCoefficient::value",
       "type": "Parameter",
-      "category": "_strain_coefficient"
+      "category": "_microstructure_strain_coefficient"
     },
     {
       "member": "StrainCoefficient::row",
@@ -6026,21 +6058,28 @@
       "member": "ExperimentBase::sample_broadening",
       "type": "ItemVec<SampleBroadening>",
       "holds": [
-        "_sample_broadening"
+        "_microstructure"
+      ]
+    },
+    {
+      "member": "ExperimentBase::microstructure_shape",
+      "type": "ItemVec<MicrostructureShape>",
+      "holds": [
+        "_microstructure_shape"
       ]
     },
     {
       "member": "ExperimentBase::size_coefficients",
       "type": "ItemVec<SizeCoefficient>",
       "holds": [
-        "_size_coefficient"
+        "_microstructure_size_coefficient"
       ]
     },
     {
       "member": "ExperimentBase::strain_coefficients",
       "type": "ItemVec<StrainCoefficient>",
       "holds": [
-        "_strain_coefficient"
+        "_microstructure_strain_coefficient"
       ]
     },
     {
@@ -7550,6 +7589,18 @@
     "_metadata": [
       "_metadata"
     ],
+    "_microstructure": [
+      "_microstructure"
+    ],
+    "_microstructure_shape": [
+      "_microstructure_shape"
+    ],
+    "_microstructure_size_coefficient": [
+      "_microstructure_size_coefficient"
+    ],
+    "_microstructure_strain_coefficient": [
+      "_microstructure_strain_coefficient"
+    ],
     "_minimizer": [
       "_minimizer"
     ],
@@ -7601,9 +7652,6 @@
     "_report_file": [
       "_report_file"
     ],
-    "_sample_broadening": [
-      "_sample_broadening"
-    ],
     "_sc_crystal_block": [
       "_linked_structure"
     ],
@@ -7622,9 +7670,6 @@
     "_sequential_fit_extract": [
       "_sequential_fit_extract"
     ],
-    "_size_coefficient": [
-      "_size_coefficient"
-    ],
     "_space_group": [
       "_space_group"
     ],
@@ -7639,9 +7684,6 @@
     ],
     "_space_group_symop_magn_operation": [
       "_space_group_symop_magn_operation"
-    ],
-    "_strain_coefficient": [
-      "_strain_coefficient"
     ],
     "_structure": [
       "_structure"

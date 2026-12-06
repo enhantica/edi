@@ -102,19 +102,20 @@ class ExperimentViewModel : public QObject {
     Q_PROPERTY(edi_app::OptionListModel* peakTypeOptions READ peakTypeOptions CONSTANT)
     // crysta ADR-0144: one linked structure's size and strain models (the Peak profile · Sample group).
     Q_PROPERTY(edi_app::OptionListModel* broadeningPhaseOptions READ broadeningPhaseOptions CONSTANT)
-    Q_PROPERTY(QString broadeningPhase READ broadeningPhase WRITE setBroadeningPhase NOTIFY broadeningChanged)
+    Q_PROPERTY(QString broadeningPhase READ broadeningPhase WRITE setBroadeningPhase NOTIFY broadeningPhaseChanged)
     Q_PROPERTY(edi_app::OptionListModel* sizeModelOptions READ sizeModelOptions CONSTANT)
     Q_PROPERTY(edi_app::OptionListModel* strainModelOptions READ strainModelOptions CONSTANT)
     Q_PROPERTY(edi_app::OptionListModel* crystalliteShapeOptions READ crystalliteShapeOptions CONSTANT)
-    Q_PROPERTY(QString sizeModel READ sizeModel WRITE setSizeModel NOTIFY broadeningChanged)
-    Q_PROPERTY(QString strainModel READ strainModel WRITE setStrainModel NOTIFY broadeningChanged)
-    Q_PROPERTY(QString crystalliteShape READ crystalliteShape WRITE setCrystalliteShape NOTIFY broadeningChanged)
+    Q_PROPERTY(QString sizeModel READ sizeModel WRITE setSizeModel NOTIFY sizeModelChanged)
+    Q_PROPERTY(QString strainModel READ strainModel WRITE setStrainModel NOTIFY strainModelChanged)
+    Q_PROPERTY(QString crystalliteShape READ crystalliteShape WRITE setCrystalliteShape NOTIFY crystalliteShapeChanged)
     // An orthorhombic cylinder's axis (a, b or c), shown only for one; and "platelet" or "needle" when the shape's
     // lengths make it flat or long, empty otherwise.
     Q_PROPERTY(edi_app::OptionListModel* shapeAxisOptions READ shapeAxisOptions CONSTANT)
-    Q_PROPERTY(QString shapeAxis READ shapeAxis WRITE setShapeAxis NOTIFY broadeningChanged)
-    Q_PROPERTY(bool showsShapeAxis READ showsShapeAxis NOTIFY broadeningChanged)
-    Q_PROPERTY(QString shapeHint READ shapeHint NOTIFY broadeningChanged)
+    Q_PROPERTY(QString shapeAxis READ shapeAxis WRITE setShapeAxis NOTIFY shapeAxisChanged)
+    Q_PROPERTY(bool showsShapeAxis READ showsShapeAxis NOTIFY showsShapeAxisChanged)
+    Q_PROPERTY(QString shapeHint READ shapeHint NOTIFY shapeHintChanged)
+    Q_PROPERTY(edi_app::ParameterListModel* shapeFields READ shapeFields CONSTANT)
     Q_PROPERTY(edi_app::ParameterListModel* broadeningFields READ broadeningFields CONSTANT)
     Q_PROPERTY(edi_app::ParameterListModel* sizeCoefficients READ sizeCoefficients CONSTANT)
     Q_PROPERTY(edi_app::ParameterListModel* strainCoefficients READ strainCoefficients CONSTANT)
@@ -287,6 +288,7 @@ class ExperimentViewModel : public QObject {
     void setStrainModel(const QString& token) { selectBroadening("strain_model", token); }
     void setCrystalliteShape(const QString& token) { selectBroadening("shape", token); }
     void setShapeAxis(const QString& token) { selectBroadening("shape_axis", token); }
+    ParameterListModel* shapeFields() const { return shape_fields_; }
     ParameterListModel* broadeningFields() const { return broadening_fields_; }
     ParameterListModel* sizeCoefficients() const { return size_coefficients_; }
     ParameterListModel* strainCoefficients() const { return strain_coefficients_; }
@@ -485,7 +487,13 @@ class ExperimentViewModel : public QObject {
     void canLoadDataChanged();
     void fitOutcomeChanged();
     void peakTypeChanged();
-    void broadeningChanged();
+    void broadeningPhaseChanged();
+    void sizeModelChanged();
+    void strainModelChanged();
+    void crystalliteShapeChanged();
+    void shapeAxisChanged();
+    void showsShapeAxisChanged();
+    void shapeHintChanged();
     void absorptionTypeChanged();
     void facilityTokenChanged();
     void instrumentTokenChanged();
@@ -631,11 +639,13 @@ class ExperimentViewModel : public QObject {
     QString shape_axis_;
     bool shows_shape_axis_ = false;
     QString shape_hint_;
+    ParameterListModel* shape_fields_ = nullptr;
     ParameterListModel* broadening_fields_ = nullptr;
     ParameterListModel* size_coefficients_ = nullptr;
     ParameterListModel* strain_coefficients_ = nullptr;
     // The shown phase's row, null when the experiment links no structure with one.
     edi::SampleBroadening* broadening_row() const;
+    edi::MicrostructureShape* shape_row() const;
     void selectBroadening(const char* item, const QString& token);
     void syncBroadening();
     ParameterListModel* absorption_;

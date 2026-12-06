@@ -619,6 +619,77 @@ metadata.name	Name
 metadata.path	Location		
 metadata.timestamp	Timestamp		
 metadata.title	Title		
+microstructure	Peak profile · Microstructure		shapes
+microstructure.axial_form	Axial form		
+microstructure.axial_form=needle	Needle		
+microstructure.axial_form=platelet	Platelet		
+microstructure.axis_h	h		
+microstructure.axis_k	k		
+microstructure.axis_l	l		
+microstructure.broad_gauss_size	Size G		shapes
+microstructure.broad_gauss_size@constant wavelength	Size G		
+microstructure.broad_gauss_size@time-of-flight	Size G		
+microstructure.broad_gauss_strain	Strain G		shapes
+microstructure.broad_gauss_strain@constant wavelength	Strain G		
+microstructure.broad_gauss_strain@time-of-flight	Strain G		
+microstructure.broad_lorentz_size	Size L		shapes
+microstructure.broad_lorentz_size@constant wavelength	Size L		
+microstructure.broad_lorentz_size@time-of-flight	Size L		
+microstructure.broad_lorentz_strain	Strain L		shapes
+microstructure.broad_lorentz_strain@constant wavelength	Strain L		
+microstructure.broad_lorentz_strain@time-of-flight	Strain L		
+microstructure.ellipsoidal_form	Ellipsoidal form		
+microstructure.ellipsoidal_form=general	General		
+microstructure.ellipsoidal_form=isotropic	Isotropic		
+microstructure.ellipsoidal_form=uniaxial	Uniaxial		
+microstructure.size_mixing	ξ size		
+microstructure.size_model	Size model		
+microstructure.size_model=axial	Platelet or needle		
+microstructure.size_model=ellipsoidal	Ellipsoidal		
+microstructure.size_model=harmonic	Spherical harmonics		
+microstructure.size_model=isotropic	Isotropic		
+microstructure.size_model=none	None		
+microstructure.size_model=quadratic	Quadratic form		
+microstructure.size_model=shape	Crystallite shape		
+microstructure.strain_mixing	ξ strain		
+microstructure.strain_model	Strain model		
+microstructure.strain_model=isotropic	Isotropic		
+microstructure.strain_model=none	None		
+microstructure.strain_model=stephens	Stephens		
+microstructure.structure_id	Structure		
+microstructure_shape	Crystallite shapes		shapes
+microstructure_shape.angle_1	φ₁		
+microstructure_shape.angle_2	φ₂		
+microstructure_shape.angle_3	φ₃		
+microstructure_shape.crystallite_diameter	D sphere		
+microstructure_shape.crystallite_larea_1	LArea 1		
+microstructure_shape.crystallite_larea_2	LArea 2		
+microstructure_shape.crystallite_larea_3	LArea 3		
+microstructure_shape.crystallite_lvol_1	LVol 1		
+microstructure_shape.crystallite_lvol_2	LVol 2		
+microstructure_shape.crystallite_lvol_3	LVol 3		
+microstructure_shape.crystallite_volume	V		
+microstructure_shape.length_1	L₁		
+microstructure_shape.length_2	L₂		
+microstructure_shape.length_3	L₃		
+microstructure_shape.shape	Shape		
+microstructure_shape.shape=cylinder	Cylinder		
+microstructure_shape.shape=ellipsoid	Ellipsoid		
+microstructure_shape.shape=prism	Prism		
+microstructure_shape.shape_axis	Shape axis		
+microstructure_shape.shape_axis=a	a		
+microstructure_shape.shape_axis=b	b		
+microstructure_shape.shape_axis=c	c		
+microstructure_shape.size_tau	τ		
+microstructure_shape.structure_id	Structure		
+microstructure_size_coefficient	Size coefficients		shapes
+microstructure_size_coefficient.label	Label		
+microstructure_size_coefficient.structure_id	Structure		
+microstructure_size_coefficient.value	Value		
+microstructure_strain_coefficient	Strain coefficients		shapes
+microstructure_strain_coefficient.label	Label		
+microstructure_strain_coefficient.structure_id	Structure		
+microstructure_strain_coefficient.value	Value		
 minimizer	Minimizer		level-down-alt
 minimizer.chi_square_tolerance	χ² change tolerance		
 minimizer.descent	Descent		
@@ -821,67 +892,6 @@ report_file.format=pdf	PDF
 report_file.name	File		
 report_file.project_last_modified	Project saved		
 report_file.saved	Saved		
-sample_broadening	Peak profile · Sample		shapes
-sample_broadening.angle_1	φ₁		
-sample_broadening.angle_2	φ₂		
-sample_broadening.angle_3	φ₃		
-sample_broadening.axial_form	Axial form		
-sample_broadening.axial_form=needle	Needle		
-sample_broadening.axial_form=platelet	Platelet		
-sample_broadening.axis_h	h		
-sample_broadening.axis_k	k		
-sample_broadening.axis_l	l		
-sample_broadening.broad_gauss_size	Size G		shapes
-sample_broadening.broad_gauss_size@constant wavelength	Size G		
-sample_broadening.broad_gauss_size@time-of-flight	Size G		
-sample_broadening.broad_gauss_strain	Strain G		shapes
-sample_broadening.broad_gauss_strain@constant wavelength	Strain G		
-sample_broadening.broad_gauss_strain@time-of-flight	Strain G		
-sample_broadening.broad_lorentz_size	Size L		shapes
-sample_broadening.broad_lorentz_size@constant wavelength	Size L		
-sample_broadening.broad_lorentz_size@time-of-flight	Size L		
-sample_broadening.broad_lorentz_strain	Strain L		shapes
-sample_broadening.broad_lorentz_strain@constant wavelength	Strain L		
-sample_broadening.broad_lorentz_strain@time-of-flight	Strain L		
-sample_broadening.crystallite_diameter	D sphere		
-sample_broadening.crystallite_larea_1	LArea 1		
-sample_broadening.crystallite_larea_2	LArea 2		
-sample_broadening.crystallite_larea_3	LArea 3		
-sample_broadening.crystallite_lvol_1	LVol 1		
-sample_broadening.crystallite_lvol_2	LVol 2		
-sample_broadening.crystallite_lvol_3	LVol 3		
-sample_broadening.crystallite_volume	V		
-sample_broadening.ellipsoidal_form	Ellipsoidal form		
-sample_broadening.ellipsoidal_form=general	General		
-sample_broadening.ellipsoidal_form=isotropic	Isotropic		
-sample_broadening.ellipsoidal_form=uniaxial	Uniaxial		
-sample_broadening.length_1	L₁		
-sample_broadening.length_2	L₂		
-sample_broadening.length_3	L₃		
-sample_broadening.shape	Shape		
-sample_broadening.shape=cylinder	Cylinder		
-sample_broadening.shape=ellipsoid	Ellipsoid		
-sample_broadening.shape=prism	Prism		
-sample_broadening.shape_axis	Shape axis		
-sample_broadening.shape_axis=a	a		
-sample_broadening.shape_axis=b	b		
-sample_broadening.shape_axis=c	c		
-sample_broadening.size_mixing	ξ size		
-sample_broadening.size_model	Size model		
-sample_broadening.size_model=axial	Platelet or needle		
-sample_broadening.size_model=ellipsoidal	Ellipsoidal		
-sample_broadening.size_model=harmonic	Spherical harmonics		
-sample_broadening.size_model=isotropic	Isotropic		
-sample_broadening.size_model=none	None		
-sample_broadening.size_model=quadratic	Quadratic form		
-sample_broadening.size_model=shape	Crystallite shape		
-sample_broadening.size_tau	τ		
-sample_broadening.strain_mixing	ξ strain		
-sample_broadening.strain_model	Strain model		
-sample_broadening.strain_model=isotropic	Isotropic		
-sample_broadening.strain_model=none	None		
-sample_broadening.strain_model=stephens	Stephens		
-sample_broadening.structure_id	Structure		
 save.dataChoice.cancel	Cancel		
 save.dataChoice.linked	Keep linked		
 save.error	The project was not saved		
@@ -937,10 +947,6 @@ sideBar.width.compact	Compact
 sideBar.width.full	Full		
 sideBar.width.manual	Manual		
 sideBar.width.values	Fit values		
-size_coefficient	Size coefficients		shapes
-size_coefficient.label	Label		
-size_coefficient.structure_id	Structure		
-size_coefficient.value	Value		
 spaceGroup.magneticAnalysis	Magnetic symmetry analysis…		magnet
 space_group	Space group		satellite
 space_group.coord_system_code	Code		
@@ -966,10 +972,6 @@ space_group_symop_magn_centering.xyz	Operation
 space_group_symop_magn_operation	Magnetic operators		sync-alt
 space_group_symop_magn_operation.id	ID		
 space_group_symop_magn_operation.xyz	Operation		
-strain_coefficient	Strain coefficients		shapes
-strain_coefficient.label	Label		
-strain_coefficient.structure_id	Structure		
-strain_coefficient.value	Value		
 structure	Calculation		calculator
 structure.appearance.axes	Axes		
 structure.appearance.bonds	Bonds		

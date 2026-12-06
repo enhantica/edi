@@ -430,7 +430,7 @@ bool active(const Project& project) {
     return project.fitting_mode == "joint";
 }
 
-// crysta ADR-0144 §2.6: a phase's isotropic TOF term (`<experiment>.sample_broadening.<phase>.<term>`) is shared across
+// crysta ADR-0144 §2.6: a phase's isotropic TOF term (`<experiment>.microstructure.<phase>.<term>`) is shared across
 // the phases of its experiment, in every fit. Each member, with whether a relation sets it and whether its link takes
 // part.
 struct PhaseMember {
@@ -443,7 +443,7 @@ std::optional<std::vector<PhaseMember>> phase_group(const Project& project, cons
     static const std::array<Parameter SampleBroadening::*, 4> kTerms{
         &SampleBroadening::broad_gauss_size, &SampleBroadening::broad_gauss_strain,
         &SampleBroadening::broad_lorentz_size, &SampleBroadening::broad_lorentz_strain};
-    if (name.find(".sample_broadening.") == std::string::npos) return std::nullopt;
+    if (name.find("." + std::string(crysta::microstructure::kCategory) + ".") == std::string::npos) return std::nullopt;
     std::vector<NamedParameter> all = named_parameters(project);
     const std::size_t independents = all.size();
     for (NamedParameter& dependent : named_dependents(project)) all.push_back(std::move(dependent));
@@ -1248,6 +1248,7 @@ void drop_phase_rows(ExperimentBase& experiment, const std::string& key) {
         if (kept.size() != rows.size()) rows.assign(std::move(kept));
     };
     keep(experiment.sample_broadening);
+    keep(experiment.microstructure_shape);
     keep(experiment.size_coefficients);
     keep(experiment.strain_coefficients);
 }
