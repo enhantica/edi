@@ -35,6 +35,80 @@ STRAIN_MODELS = {'isotropic': 'isotropic', 'generalized': 'stephens'}
 )
 def test_gsas_sample_broadening_matches_source_pattern(tmp_path, mode, size, strain, mixing):
     case = f'{mode}-{size}-{strain}-{mixing}'
+    project_bytes, reference = _gsas_case(case)
+    source = tmp_path / 'source.gpx'
+    source.write_bytes(project_bytes)
+    project = edi.Project.load(source)
+    experiment = project.experiments[0]
+    sample = experiment.microstructure[experiment.linked_structures[0].structure_id]
+    assert sample.strain_model == STRAIN_MODELS[strain], (
+        'Imported GSAS-II microstrain resides in the phase sample model.'
+    )
+
+    project.calculate()
+    _compare_gsas_pattern(experiment.data, reference, case)
+    assert sample.size_model == SIZE_MODELS[size], (
+        f'GSAS-II {size} imports as the declared model {SIZE_MODELS[size]}.'
+    )
+    if size == 'uniaxial':
+        assert sample.axial_form == 'spheroid', (
+            'A GSAS-II uniaxial ellipsoid imports as the selectable Spheroid form.'
+        )
+
+
+@pytest.mark.parametrize('mode', ['cw', 'tof'])
+@pytest.mark.parametrize('mixing', ['1', '0.5'])
+def test_manually_selected_spheroid_matches_gsas_import(tmp_path, mode, mixing):
+    case = f'{mode}-uniaxial-isotropic-{mixing}'
+    source_bytes, reference = _gsas_case(case)
+    source = tmp_path / 'uniaxial.gpx'
+    source.write_bytes(source_bytes)
+    imported = edi.Project.load(source)
+    imported.calculate()
+    imported_data = imported.experiments[0].data
+    imported_curve = _compare_gsas_pattern(imported_data, reference, case)
+
+    # The generator uses the same phase, instrument and isotropic strain for
+    # these two inputs. Begin with the isotropic source so no imported axis,
+    # basis or anisotropic size coefficients can supply the manual choice.
+    start = tmp_path / 'isotropic.gpx'
+    start.write_bytes(_gsas_case(f'{mode}-isotropic-isotropic-{mixing}')[0])
+    manual = edi.Project.load(start)
+    experiment = manual.experiments[0]
+    phase = experiment.linked_structures[0].structure_id
+    sample = experiment.microstructure[phase]
+    assert sample.size_model == 'isotropic' and not experiment.microstructure_size_coefficients, (
+        'Select Spheroid from a project without imported directional size coefficients.'
+    )
+    sample.size_model = 'uniaxial'
+    sample.axial_form = 'spheroid'
+    assert (sample.size_model, sample.axial_form) == ('uniaxial', 'spheroid'), (
+        'The ordinary size and form setters select Spheroid.'
+    )
+
+    # GSAS-II Size lists equatorial first, axial second, in micrometres.
+    # These are the non-equal dimensions and unique b axis in generate_gsas.py.
+    sample.axis_h, sample.axis_k, sample.axis_l = 0, 1, 0
+    sample.size_mixing.value = float(mixing)
+    coefficients = {
+        row.label: row.value
+        for row in experiment.microstructure_size_coefficients
+        if row.structure_id == phase
+    }
+    assert coefficients.keys() == {'D_perp', 'D_par'}, (
+        'The selected Spheroid exposes its equatorial and parallel sizes.'
+    )
+    coefficients['D_perp'].value = 0.043
+    coefficients['D_par'].value = 0.017
+    manual.calculate()
+    manual_curve = _compare_gsas_pattern(experiment.data, reference, case)
+    difference = np.linalg.norm(manual_curve - imported_curve) / np.linalg.norm(imported_curve)
+    assert difference <= 1e-8, (
+        f'Manual and imported Spheroid give the same {mode} pattern, relative L2 {difference}.'
+    )
+
+
+def _gsas_case(case):
     manifest = json.loads((FIXTURE / 'gsas-reference.json').read_text(encoding='ascii'))
     evidence = next(profile for profile in manifest['profiles'] if profile['case'] == case)
     project_bytes = gzip.decompress((FIXTURE / f'{case}.gpx.gz').read_bytes())
@@ -50,17 +124,11 @@ def test_gsas_sample_broadening_matches_source_pattern(tmp_path, mode, size, str
         'The reference must cover the recorded grid and contain a nonzero powder signal.'
     )
 
-    source = tmp_path / 'source.gpx'
-    source.write_bytes(project_bytes)
-    project = edi.Project.load(source)
-    experiment = project.experiments[0]
-    sample = experiment.microstructure[experiment.linked_structures[0].structure_id]
-    assert sample.strain_model == STRAIN_MODELS[strain], (
-        'Imported GSAS-II microstrain resides in the phase sample model.'
-    )
+    return project_bytes, (reference_x, reference_y)
 
-    project.calculate()
-    pattern = experiment.data
+
+def _compare_gsas_pattern(pattern, reference, case):
+    reference_x, reference_y = reference
     np.testing.assert_allclose(
         pattern.axis(),
         reference_x,
@@ -76,9 +144,7 @@ def test_gsas_sample_broadening_matches_source_pattern(tmp_path, mode, size, str
     assert relative_l2 <= 0.01, (
         f'{case} must reproduce the GSAS-II forward pattern within 1% relative L2.'
     )
-    assert sample.size_model == SIZE_MODELS[size], (
-        f'GSAS-II {size} imports as the declared model {SIZE_MODELS[size]}.'
-    )
+    return candidate
 
 
 @pytest.mark.parametrize(

@@ -110,6 +110,76 @@ TestCase {
                "The merged Ellipsoid has no Ellipsoidal form selector");
     }
 
+    function test_uniaxial_forms_data() { return cases().catalogue; }
+    function test_shape_axis_column_data() { return cases().catalogue; }
+    function test_imported_form_label_data() { return cases().importedForms; }
+
+    function phaseChoices(experiment, phase) {
+        const row = Probe.rows(experiment.microstructureTable).find(item => item.structureId === phase);
+        verify(row !== undefined, "Each phase supplies the production table's Form cell");
+        return row.choices;
+    }
+
+    function test_uniaxial_forms(input) {
+        const experiment = activePattern(input);
+        compare(experiment.selectMicrostructure("phase", "size_model", "uniaxial"), "",
+                "The Form options are observed on a manually selected Uniaxial model");
+        const choices = phaseChoices(experiment, "phase");
+        verify(!choices.form_readonly, "All three physical forms are editable");
+        const expected = [["needle", "Needle"], ["platelet", "Platelet"], ["spheroid", "Spheroid"]];
+        const options = Array.from(choices.form_options).sort();
+        compare(options.map(token => [token, Session.optionLabel("microstructure." + choices.form_item, token)]),
+                expected, "The Uniaxial Form cell offers Platelet, Needle and Spheroid");
+        for (const [token] of expected) {
+            compare(experiment.selectMicrostructure("phase", choices.form_item, token), "",
+                    "Each named physical form can be selected by hand");
+            compare(phaseChoices(experiment, "phase").form, token,
+                    "The app's Form cell reports the newly selected form");
+        }
+    }
+
+    function test_shape_axis_column(input) {
+        const experiment = activePattern(input);
+        compare(experiment.selectMicrostructure("phase", "size_model", "shape"), "",
+                "The two-phase table uses a size model with a shape");
+        compare(experiment.selectMicrostructure("phase", "shape", "cylinder"), "",
+                "The orthorhombic cylinder supplies an editable shape axis");
+        const columns = ["size_model", "form", "shape_axis", "strain_model"];
+        compare(Array.from(experiment.microstructureTable.choiceColumns), columns,
+                "The Microstructure table places Shape axis immediately after Form");
+        verify(["a", "b", "c"].includes(phaseChoices(experiment, "phase").shape_axis),
+               "The orthorhombic cylinder receives its shape axis in that column");
+        verify(!phaseChoices(experiment, "spectator").shape_axis,
+               "An isotropic phase has no applicable shape axis in the same column");
+        compare(experiment.selectMicrostructure("phase", "size_model", "isotropic"), "",
+                "Both phases can return to size models without a shape axis");
+        compare(Array.from(experiment.microstructureTable.choiceColumns), columns,
+                "Shape axis keeps its column when no phase uses it");
+        verify(!phaseChoices(experiment, "phase").shape_axis,
+               "The edited phase now has no applicable shape axis either");
+    }
+
+    function test_imported_form_label(input) {
+        verify(Session.openProject(Probe.referenceUrl(input.tag + "/" + input.source)),
+               "The app opens the independent source with an imported size law");
+        const experiment = Session.project.currentExperiment;
+        const rows = Probe.rows(experiment.microstructureTable);
+        compare(rows.length, 1, "The imported file has one linked phase in the real table");
+        const choices = rows[0].choices;
+        const label = Session.optionLabel("microstructure." + choices.form_item, choices.form);
+        if (input.model === "uniaxial") {
+            compare([choices.size_model, choices.form, label], ["uniaxial", "spheroid", "Spheroid"],
+                    "The imported uniaxial form is named Spheroid in its Form cell");
+            verify(!choices.form_readonly && Array.from(choices.form_options).includes("spheroid"),
+                   "The imported Spheroid remains an editable physical form");
+        } else {
+            compare(choices.size_model, "ellipsoid", "The source tensor stays an Ellipsoid");
+            verify(choices.form_readonly, "A distinct imported tensor frame is read-only");
+            verify(label.length > 0 && !/gsas|full[\s_-]*prof/i.test(label),
+                   "The imported Ellipsoid frame has a mathematical label in the Form cell");
+        }
+    }
+
     function activePattern(input) {
         verify(Session.openProject(Probe.referenceUrl(input.tag + "/starting-project")),
                "The phase fixture opens through the ordinary app model");

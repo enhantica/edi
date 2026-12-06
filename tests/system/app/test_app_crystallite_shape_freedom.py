@@ -1,5 +1,6 @@
 """Run the crystallite freedom matrix through the production Qt experiment model."""
 
+import gzip
 import json
 import os
 import subprocess
@@ -27,6 +28,14 @@ NEUTRAL = 'CrystalliteShapeFreedom::test_neutral_model_switch'
 REFUSAL = 'CrystalliteShapeFreedom::test_unavailable_pattern'
 CATALOGUE = 'CrystalliteShapeFreedom::test_size_catalogue'
 REMOVED_FORM = 'CrystalliteShapeFreedom::test_removed_ellipsoidal_form'
+UNIAXIAL_FORMS = 'CrystalliteShapeFreedom::test_uniaxial_forms'
+AXIS_COLUMN = 'CrystalliteShapeFreedom::test_shape_axis_column'
+IMPORTED_FORM = 'CrystalliteShapeFreedom::test_imported_form_label'
+IMPORTED_FORMS = {
+    'uniaxial': 'cw-uniaxial-isotropic-0.5',
+    'ellipsoid': 'cw-ellipsoidal-isotropic-0.5',
+    'fullprof': 'quadratic_cross',
+}
 SHAPE_CASES = [(setting, shape) for setting in CELLS for shape in SHAPES]
 SYSTEM_LIMIT = 5.0
 
@@ -54,6 +63,33 @@ def _model_switch_inputs(root, selected):
     return neutral, refusals
 
 
+def _imported_forms(root, selected):
+    fixtures = Path(__file__).resolve().parents[2] / 'fixtures' / 'sample_broadening'
+    inputs = []
+    for model, source in IMPORTED_FORMS.items():
+        tag = f'import-{model}'
+        if tag not in selected:
+            continue
+        target = root / tag
+        target.mkdir()
+        if model == 'fullprof':
+            observed = (
+                fixtures.parents[2]
+                / 'knowledge/verification/fullprof/pd-neut-cwl_pbso4_basic/pbso4.dat'
+            )
+            (target / 'pbso4.dat').write_bytes(observed.read_bytes())
+            source_name = f'{source}.pcr'
+            (target / source_name).write_bytes(
+                (fixtures / 'fullprof' / source / source_name).read_bytes()
+            )
+        else:
+            source_name = f'{source}.gpx'
+            compressed = fixtures / 'gsas' / f'{source_name}.gz'
+            (target / source_name).write_bytes(gzip.decompress(compressed.read_bytes()))
+        inputs.append({'tag': tag, 'source': source_name, 'model': model})
+    return inputs
+
+
 @pytest.fixture(scope='module')
 def shape_app_run(tmp_path_factory, request):
     root = tmp_path_factory.mktemp('shape-app')
@@ -71,6 +107,7 @@ def shape_app_run(tmp_path_factory, request):
     catalogue = [{'tag': tag, 'phases': 2} for tag in model_switch.CATALOGUES if tag in selected]
     for case in catalogue:
         model_switch.materialize(root / case['tag'] / 'starting-project', case['tag'])
+    imports = _imported_forms(root, selected)
     (root / 'cases.json').write_text(
         json.dumps({
             'switches': switches,
@@ -80,6 +117,7 @@ def shape_app_run(tmp_path_factory, request):
             'refusals': refusals,
             'catalogue': catalogue,
             'sizeOptions': model_switch.SIZE_OPTIONS,
+            'importedForms': imports,
         }),
         encoding='ascii',
     )
@@ -91,10 +129,19 @@ def shape_app_run(tmp_path_factory, request):
         (REFUSAL, refusals),
         (CATALOGUE, catalogue),
         (REMOVED_FORM, catalogue),
+        (UNIAXIAL_FORMS, catalogue),
+        (AXIS_COLUMN, catalogue),
+        (IMPORTED_FORM, imports),
     )
-    functions = [name for name, cases in groups if cases]
     result = subprocess.run(
-        [str(runner()), '-input', str(QML), *functions, '-o', f'{report},junitxml'],
+        [
+            str(runner()),
+            '-input',
+            str(QML),
+            *(name for name, cases in groups if cases),
+            '-o',
+            f'{report},junitxml',
+        ],
         env={
             **os.environ,
             'EDI_ACCEPTANCE_REFERENCE': str(root),
@@ -191,3 +238,18 @@ def test_app_offers_the_five_size_models(shape_app_run, case_id):
 @pytest.mark.parametrize('case_id', model_switch.CATALOGUES)
 def test_app_ellipsoid_has_no_form_selector(shape_app_run, case_id):
     _case_result(shape_app_run, REMOVED_FORM, case_id)
+
+
+@pytest.mark.parametrize('case_id', model_switch.CATALOGUES)
+def test_app_uniaxial_offers_all_three_physical_forms(shape_app_run, case_id):
+    _case_result(shape_app_run, UNIAXIAL_FORMS, case_id)
+
+
+@pytest.mark.parametrize('case_id', model_switch.CATALOGUES)
+def test_app_shape_axis_follows_form(shape_app_run, case_id):
+    _case_result(shape_app_run, AXIS_COLUMN, case_id)
+
+
+@pytest.mark.parametrize('case_id', [f'import-{model}' for model in IMPORTED_FORMS])
+def test_app_imported_size_uses_physical_form_label(shape_app_run, case_id):
+    _case_result(shape_app_run, IMPORTED_FORM, case_id)
