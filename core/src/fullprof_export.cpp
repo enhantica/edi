@@ -565,27 +565,24 @@ void write_profile(std::ostream& out, Structure& structure, const Bank& bank, st
               {codes.field(link.scale, bank.intensity_scale / detail::fullprof_powder_scale_in_native_units(structure)),
                bank.tof() ? Field{0.} : field(peak.mixing_eta_0), {0.}, {0.}, {0.}, {0.}}, " 0");
     if (bank.tof()) {
-        // FullProf's base rows include the separately declared size and strain contributions.
-        // Beside a resolution file the instrument terms are the file's, and the pcr's are their corrections.
+        // FullProf adds the isotropic size and strain columns to the width rows (fp2k 8.50), so the rows carry the
+        // instrument terms alone. Beside a resolution file the instrument terms are the file's, and the pcr's are their
+        // corrections.
         const bool file = bank.res != 0;
         const auto term = [&](const OptionalParameter& correction, const Parameter& own) {
             return file ? field(correction) : field(own);
         };
-        const auto sigma2 = codes.profile_pair(term(peak.correction_broad_gauss_sigma_2, peak.broad_gauss_sigma_2),
-                                               field(peak.broad_gauss_size), 1., 1., 1.);
-        const auto sigma1 = codes.profile_pair(term(peak.correction_broad_gauss_sigma_1, peak.broad_gauss_sigma_1),
-                                               field(peak.broad_gauss_strain), 1., 1., 1.);
-        const auto gamma2 = codes.profile_pair(term(peak.correction_broad_lorentz_gamma_2, peak.broad_lorentz_gamma_2),
-                                               field(peak.broad_lorentz_size), 1., 1., 1.);
-        const auto gamma1 = codes.profile_pair(term(peak.correction_broad_lorentz_gamma_1, peak.broad_lorentz_gamma_1),
-                                               field(peak.broad_lorentz_strain), 1., 1., 1.);
         pair_rows(out, "Sigma-2 Sigma-1 Sigma-0 Sigma-Q Iso-GStrain Iso-GSize Ani-LSize Size-Model",
-                  {sigma2[0], sigma1[0], term(peak.correction_broad_gauss_sigma_0, peak.broad_gauss_sigma_0), {0.},
-                   sigma1[1], sigma2[1], {0.}},
+                  {term(peak.correction_broad_gauss_sigma_2, peak.broad_gauss_sigma_2),
+                   term(peak.correction_broad_gauss_sigma_1, peak.broad_gauss_sigma_1),
+                   term(peak.correction_broad_gauss_sigma_0, peak.broad_gauss_sigma_0), {0.},
+                   field(peak.broad_gauss_strain), field(peak.broad_gauss_size), {0.}},
                   " 0");
         pair_rows(out, "Gamma-2 Gamma-1 Gamma-0 Iso-LorStrain Iso-LorSize",
-                  {gamma2[0], gamma1[0], term(peak.correction_broad_lorentz_gamma_0, peak.broad_lorentz_gamma_0),
-                   gamma1[1], gamma2[1]});
+                  {term(peak.correction_broad_lorentz_gamma_2, peak.broad_lorentz_gamma_2),
+                   term(peak.correction_broad_lorentz_gamma_1, peak.broad_lorentz_gamma_1),
+                   term(peak.correction_broad_lorentz_gamma_0, peak.broad_lorentz_gamma_0),
+                   field(peak.broad_lorentz_strain), field(peak.broad_lorentz_size)});
     } else {
         // FullProf's pcr U and X carry the strains and Y the Lorentzian size (the same laws), GauSiz the Gaussian
         // size. LorSiz is left at zero: beside a Res=4 table fp2k 8.50 does not compute it as Y/cosθ (measured

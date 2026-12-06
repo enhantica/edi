@@ -1644,8 +1644,10 @@ void tof_profile(const PCR& pcr, Pattern& pattern, Refinement& refine, const Cod
     pcr.zero(sigma.codes, 3, 4, "TOF Sigma-Q code");
     pcr.zero(sigma.values, 6, 8, "anisotropic TOF size");
     pcr.zero(sigma.codes, 6, 7, "anisotropic TOF size code");
-    // Each pcr width term pairs with the sample term on the same power of d. Beside a resolution file the file's
-    // terms are locked and the pcr's instrument halves are the correction, never added to them (ADR-0129).
+    // FullProf adds each isotropic size and strain column to the width row on the same power of d (fp2k 8.50: Iso-GStrain
+    // 12 draws as Sigma-1 + 12, likewise Iso-GSize, Iso-LorStrain and Iso-LorSize), so the rows are the instrument's and
+    // the columns the sample's. Beside a resolution file the file's terms are locked and the pcr's rows are the
+    // corrections, never added to them (ADR-0129).
     const InstrumentBank* file = pattern.resolution_bank();
     if (file != nullptr) apply_resolution(pcr, pattern, refine);
     const auto instrument_term = [&](OptionalParameter& correction, Parameter& own, const Coded& coded) {
@@ -1655,23 +1657,16 @@ void tof_profile(const PCR& pcr, Pattern& pattern, Refinement& refine, const Cod
             refine.set(own, coded);
         }
     };
-    const auto width_pair = [&](const Coded& raw, const Coded& contribution) {
-        return profile_pair(pcr, refine, raw, contribution, 1., -1., 1.);
-    };
-    const auto sigma2 = width_pair(sigma.at(0), sigma.at(5));
-    const auto sigma1 = width_pair(sigma.at(1), sigma.at(4));
-    instrument_term(peak.correction_broad_gauss_sigma_2, peak.broad_gauss_sigma_2, sigma2[0]);
-    instrument_term(peak.correction_broad_gauss_sigma_1, peak.broad_gauss_sigma_1, sigma1[0]);
+    instrument_term(peak.correction_broad_gauss_sigma_2, peak.broad_gauss_sigma_2, sigma.at(0));
+    instrument_term(peak.correction_broad_gauss_sigma_1, peak.broad_gauss_sigma_1, sigma.at(1));
     instrument_term(peak.correction_broad_gauss_sigma_0, peak.broad_gauss_sigma_0, sigma.at(2));
-    refine.set(peak.broad_gauss_strain, sigma1[1]);
-    refine.set(peak.broad_gauss_size, sigma2[1]);
-    const auto gamma2 = width_pair(gamma.at(0), gamma.at(4));
-    const auto gamma1 = width_pair(gamma.at(1), gamma.at(3));
-    instrument_term(peak.correction_broad_lorentz_gamma_2, peak.broad_lorentz_gamma_2, gamma2[0]);
-    instrument_term(peak.correction_broad_lorentz_gamma_1, peak.broad_lorentz_gamma_1, gamma1[0]);
+    refine.set(peak.broad_gauss_strain, sigma.at(4));
+    refine.set(peak.broad_gauss_size, sigma.at(5));
+    instrument_term(peak.correction_broad_lorentz_gamma_2, peak.broad_lorentz_gamma_2, gamma.at(0));
+    instrument_term(peak.correction_broad_lorentz_gamma_1, peak.broad_lorentz_gamma_1, gamma.at(1));
     instrument_term(peak.correction_broad_lorentz_gamma_0, peak.broad_lorentz_gamma_0, gamma.at(2));
-    refine.set(peak.broad_lorentz_strain, gamma1[1]);
-    refine.set(peak.broad_lorentz_size, gamma2[1]);
+    refine.set(peak.broad_lorentz_strain, gamma.at(3));
+    refine.set(peak.broad_lorentz_size, gamma.at(4));
     if (pattern.profile == 10) {
         // Times, reciprocal to Npr 9's rates: the crossover items, never the rate items (ADR-0129).
         const auto rate = [&](OptionalParameter& correction, OptionalParameter& own, const ParameterSpec& spec,
