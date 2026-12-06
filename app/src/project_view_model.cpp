@@ -1374,15 +1374,6 @@ QVariantMap ProjectViewModel::instrumentTerms(const QString& experiment) const {
     return out;
 }
 
-QVariantMap ProjectViewModel::instrumentTermsByExperiment() const {
-    QVariantMap out;
-    for (const auto& held : project_->experiments) {
-        const QString name = QString::fromStdString(held->name);
-        out.insert(name, instrumentTerms(name));
-    }
-    return out;
-}
-
 bool ProjectViewModel::loadStructure(const QUrl& file) {
     LoadAttempt attempt(this);  // a refusal while it lasts attaches only this load's failed file (takeRefusedFile)
     const PublicationScope publication(*this);

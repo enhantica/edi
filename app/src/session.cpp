@@ -39,6 +39,7 @@
 #include "edi/display.hpp"
 #include "edi/report.hpp"
 #include "edi/fullprof.hpp"
+#include "edi/instrument_file.hpp"
 #include "edi/io.hpp"
 #include "edi/project_import.hpp"
 #include "edi/project_archive.hpp"
@@ -2694,6 +2695,23 @@ bool Session::projectDirectoryExists(const QString& path) const {
     }
 }
 
+QVariantMap Session::savedInstrumentTerms(const QString& folder) const {
+    QVariantMap out;
+    try {
+        edi::Project saved = edi::load_project(folder.toStdString(), [](const std::string&) {});
+        for (const auto& experiment : saved.experiments) {
+            QVariantMap terms;
+            for (const edi::InstrumentTerm& term : edi::instrument_terms(*experiment)) {
+                terms.insert(QString::fromStdString(term.tag), QVariantMap{{"value", term.value}, {"locked", term.locked}});
+            }
+            out.insert(QString::fromStdString(experiment->name), terms);
+        }
+    } catch (const std::exception&) {
+        return {};
+    }
+    return out;
+}
+
 QUrl Session::projectDirectoryUrl(const QString& path) const {
     return path.isEmpty() ? QUrl() : QUrl::fromLocalFile(path);
 }
@@ -3439,6 +3457,8 @@ void Session::downloadWebProjectWith(const SaveOperation& operation, const QJSVa
     const std::string folder = staged.root.toStdString();
     const QString fingerprint = tutorialOwnsSave.isCallable() && hasProjectSetAside()
         ? webProjectFingerprint(staged.folder) : QString{};
+    // What the download holds, for a tutorial that checks a later load against it.
+    web_saved_terms_ = tutorialOwnsSave.isCallable() ? savedInstrumentTerms(staged.folder) : QVariantMap{};
     QByteArray archive;
     try {
         const std::string bytes = edi::project_archive_bytes(staged.folder.toStdString());

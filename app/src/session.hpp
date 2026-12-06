@@ -356,6 +356,11 @@ class Session : public QObject {
     Q_INVOKABLE bool projectDirectoryExists(const QString& path) const;
     /// Turn a native directory path into the file URL accepted by openProject.
     Q_INVOKABLE QUrl projectDirectoryUrl(const QString& path) const;
+    // The instrument terms of every experiment of a saved project folder, read back from its files: experiment name →
+    // tag → {value, locked} (edi::instrument_terms). Empty when the folder does not read.
+    Q_INVOKABLE QVariantMap savedInstrumentTerms(const QString& folder) const;
+    // The same for the last browser download a tutorial asked for, read from its staged copy before it was archived.
+    Q_INVOKABLE QVariantMap webSavedInstrumentTerms() const { return web_saved_terms_; }
 
     // Every name and number a page shows, from crysta's dictionary through the core's display bridge: an item's
     // label, units and tooltip (the label and the `.edi` name it labels), a selector option's name, a category's
@@ -533,6 +538,7 @@ class Session : public QObject {
     bool assistantSaveNotified(ProjectViewModel*) const;
     ProjectViewModel* project_ = nullptr;
     QString last_error_;
+    QVariantMap web_saved_terms_;
     QString report(LoadAttempt* attempt);
     QString failed_file_;  // the last reported failure's file (takeFailedFile)
     std::vector<std::unique_ptr<QTemporaryDir>> failed_copies_;  // every reported failure's copy (report)

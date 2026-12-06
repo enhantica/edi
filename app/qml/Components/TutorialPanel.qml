@@ -3339,7 +3339,7 @@ Popup {
                     [name]: {
                         path: path,
                         generation: Session.projectGeneration(),
-                        instruments: Session.project ? Session.project.instrumentTermsByExperiment() : ({})
+                        instruments: Session.savedInstrumentTerms(path)
                     }
                 });
             }
@@ -3356,7 +3356,7 @@ Popup {
                         name: name,
                         fingerprint: fingerprint,
                         generation: generation,
-                        instruments: Session.project ? Session.project.instrumentTermsByExperiment() : ({})
+                        instruments: Session.webSavedInstrumentTerms()
                     }
                 });
             }

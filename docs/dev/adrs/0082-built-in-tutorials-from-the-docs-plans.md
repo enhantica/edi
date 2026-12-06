@@ -16,7 +16,9 @@ written. `instrument-file:<file>` loads the file a step exported, locked; it hol
 instrument comes from that file. Both are file chooser cards with no App target.
 
 **Amended 2026-12-06:** four step kinds for a project the lesson saved. A save records where the user saved it
-(desktop) or its download's name and fingerprint (browser), and every experiment's instrument terms as saved.
+(desktop) or its download's name and fingerprint (browser), and every experiment's instrument terms as the save
+wrote them, read back from the saved folder or from the download's staged copy (never the live model, whose values
+the writer rounds).
 `saved-structure:<path>` and `saved-experiment:<path>` load a file of that save (`ceo2_calibrated/experiments/standard.edi`)
 as Load ▾ → From file… does, from where the user saved it; in a browser the learner chooses the file from the
 unzipped download. The structure holds by its name; the experiment by its name and by its instrument terms, exactly
