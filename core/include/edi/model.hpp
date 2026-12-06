@@ -6723,7 +6723,13 @@ inline std::vector<Parameter*> Structure::free_parameters() { return detail::fre
 inline std::vector<Parameter*> PeakBase::parameters() {
     std::vector<Parameter*> out;
     out.reserve(fixed_parameter_members.size()+static_cast<std::size_t>(std::count_if(optional_parameter_members.begin(),optional_parameter_members.end(),[this](auto member){return bool(this->*member);})));
-    for(auto member:fixed_parameter_members)out.push_back(&(this->*member));
+    // Ikeda-Carpenter carries kappa where the other time-of-flight profiles carry beta_1, so its beta_1 is no
+    // parameter: listed, it could be freed while the engine reads kappa in that slot.
+    const bool ikeda_carpenter=type&&*type=="tof-ikeda-carpenter";
+    for(auto member:fixed_parameter_members){
+        if(ikeda_carpenter&&member==&PeakBase::decay_beta_1)continue;
+        out.push_back(&(this->*member));
+    }
     for(auto member:optional_parameter_members)detail::push_optional(out,this->*member);
     return out;
 }
