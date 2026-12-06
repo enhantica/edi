@@ -90,9 +90,6 @@ ninja = "*"
 # Eigen is the version crysta pins and its package config requires exactly: left free, the solve took 5.0.1,
 # which crysta refused, and builds silently used a system Eigen instead.
 eigen = "==3.4.0"
-# NeXus and HDF5 reading in the core (ADR-0130): libhdf5 and the HighFive C++ wrapper. No MPI build.
-hdf5 = { version = "2.2.*", build = "nompi_*" }
-highfive = "*"
 sleef = "*"
 pytest-cov = "*"
 # Declared explicitly, not relied on transitively: lib/edi/verification.py reads the crysta
@@ -200,7 +197,7 @@ libvulkan-headers = "1.4.*"
 
 [feature.sdk-abi.target.linux-64.dependencies]
 # The crysta SDK's runtime ABI, as the app environment pins it: crysta_sdk.py preflight compares these with the SDK's
-# lock, and a dependency added later (hdf5's gfortran runtime) would otherwise move them.
+# lock, and a dependency added later (such as a Fortran runtime) would otherwise move them.
 libgcc = { version = "==15.2.0", build = "he0feb66_19" }
 libstdcxx = { version = "==15.2.0", build = "h934c35e_19" }
 libgomp = { version = "==15.2.0", build = "he0feb66_19" }
