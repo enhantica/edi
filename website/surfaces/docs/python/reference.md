@@ -26,7 +26,7 @@ This page covers the calls used in the Python guides. It is a **selected referen
 | `parameter.value` | Read or change a parameter's value. |
 | `parameter.free` | Read or change whether it may vary. Freeing a value a fit cannot vary raises an error with the reason. |
 
-Factories used here are `StructureFactory.from_cif_path(path)`, `ExperimentFactory.from_cif_path(path)` and `ExperimentFactory.from_data_path(...)`. These create model components, not automatically complete analysis projects. `project.structures.add_from_cif_path(path)` and `project.experiments.add_from_cif_path(path)` read a CIF or `.edi` file and add the result to the project; each reader also has a `_str` form that takes text.
+Factories used here are `StructureFactory.from_cif_path(path)`, `ExperimentFactory.from_cif_path(path)` and `ExperimentFactory.from_data_path(...)`. These create model components, not automatically complete analysis projects. Call `add_from_cif_path` on `project.structures` or `project.experiments` to read a CIF or `.edi` file and add the result to the project. Both also have a `_str` form that takes text.
 
 ## Analysis
 

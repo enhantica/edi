@@ -75,6 +75,7 @@ struct Outcome {
     std::string refusal;
     bool scan = false;
     std::vector<std::uint64_t> used_starts;  // a scan's, by each edit's own number, however it ended
+    std::shared_ptr<FitSequenceReport> sequence;  // a standard fitting sequence's report
 };
 
 // Worker thread: the project's own fit entry for its mode, as the CLI's fit takes it (edi.Analysis.fit).
@@ -176,6 +177,10 @@ struct FitJob::State {
         report.result = std::move(outcome.result);
         report.refusal = std::move(outcome.refusal);
         report.used_starts = std::move(outcome.used_starts);
+        if (outcome.sequence) {
+            finish_sequence(self, outcome, report);
+            return;
+        }
         if (!report.result.has_value()) {
             report.status = FitStatus::ERROR;
             if (report.refusal.empty()) {
@@ -203,7 +208,41 @@ struct FitJob::State {
             self->hooks.finished(*self->completed);
         }
     }
+    // Owner thread: a sequence's last accepted state goes onto the live project as one fit, under the same rule as a
+    // single fit: nothing it depends on was written since the snapshot.
+    static void finish_sequence(const std::shared_ptr<State>& self, Outcome& outcome, FitReport& report) {
+        report.sequence = outcome.sequence;
+        const auto& sequence = *outcome.sequence;
+        if (sequence.project_restored || !outcome.fitted) {
+            report.status = sequence.status == "cancelled" ? FitStatus::CANCELLED : FitStatus::ERROR;
+            report.refusal = sequence.reason.empty() ? sequence.status : sequence.reason;
+        } else if (!unchanged_since(self->live, outcome.stamps) || inputs_of(self->live) != outcome.inputs) {
+            report.status = FitStatus::SUPERSEDED;
+        } else {
+            try {
+                auto result = sequence.result;
+                adopt_fit_sequence(self->live, *outcome.fitted, true);
+                report.result = std::move(result);
+                report.status = FitStatus::DONE;
+            } catch (const std::exception&) {
+                report.status = FitStatus::SUPERSEDED;
+            }
+        }
+        if (report.status == FitStatus::SUPERSEDED) {
+            auto superseded = std::make_shared<FitSequenceReport>();
+            superseded->status = "superseded";
+            superseded->reason = "project_changed_or_publication_failed";
+            superseded->project_restored = true;
+            superseded->family = sequence.family;
+            report.sequence = std::move(superseded);
+        }
+        self->completed = std::move(report);
+        if (self->hooks.finished) {
+            self->hooks.finished(*self->completed);
+        }
+    }
 };
+
 
 FitJob::FitJob(Project& live, work::Worker& worker, Hooks hooks, Seams seams, CancelCallback checkpoint)
     : state_(std::make_shared<State>(live, worker, std::move(hooks), std::move(seams), std::move(checkpoint))) {}
@@ -397,6 +436,53 @@ bool FitJob::start(const Project* scan_template) {
                 for (const std::uint64_t start : starts_before) {
                     if (!left.contains(start)) outcome->used_starts.push_back(start);
                 }
+            }
+            return [self, outcome] { State::finish(self, *outcome); };
+        });
+    return true;
+}
+
+bool FitJob::start_sequence(FitSequenceOptions options, std::function<void(const FitSequenceStageOutcome&)> stage) {
+    if (state_->ticket != 0 || fits_a_scan(state_->live)) {
+        return false;
+    }
+    auto snapshot = std::make_shared<WorkSnapshot>(snapshot_for_work(state_->live));
+    auto inputs = std::make_shared<FitInputs>(inputs_of(state_->live));
+    const CoresBudget budget = cores_budget_for_mode(fit_kind(snapshot->project));
+    const std::shared_ptr<State> self = state_;
+    state_->ticket = state_->worker.submit(
+        kChannel, [self, snapshot, inputs, budget, options = std::move(options), stage = std::move(stage)](
+                      const work::CancelToken& token, const work::Emit& emit) -> work::Delivery {
+            auto outcome = std::make_shared<Outcome>();
+            outcome->stamps = snapshot->stamps;
+            outcome->inputs = *inputs;
+            FitSequenceCallbacks callbacks;
+            callbacks.on_iteration = [&self, &emit](const IterationRecord& record) {
+                // NOLINTNEXTLINE(bugprone-exception-escape): only libc++'s container growth past max_size() raises length_error here
+                emit([self, record] {
+                    if (self->open && self->hooks.iterated) self->hooks.iterated(record);
+                });
+            };
+            callbacks.should_cancel = [&self, &token] { return token.cancelled() || (self->checkpoint && self->checkpoint()); };
+            if (stage) {
+                callbacks.on_stage = [&self, &emit, &stage](const FitSequenceStageOutcome& done) {
+                    // NOLINTNEXTLINE(bugprone-exception-escape): only libc++'s container growth past max_size() raises length_error here
+                    emit([self, stage, done] {
+                        if (self->open) stage(done);
+                    });
+                };
+            }
+            try {
+                const ScopedCores cores(budget);
+                outcome->sequence = std::make_shared<FitSequenceReport>(
+                    run_fit_sequence(snapshot->project, options, callbacks));
+                // The adopted pattern is the fitted values' own calculation, as a single fit publishes its last one.
+                if (!outcome->sequence->project_restored) snapshot->project.calculate();
+                outcome->fitted = std::shared_ptr<Project>(snapshot, &snapshot->project);
+            } catch (const std::exception& error) {
+                outcome->sequence = std::make_shared<FitSequenceReport>();
+                outcome->sequence->reason = std::string("internal_error: ") + error.what();
+                outcome->sequence->project_restored = true;
             }
             return [self, outcome] { State::finish(self, *outcome); };
         });

@@ -17,14 +17,16 @@ import edi.app
 Item {
     id: line
 
-    // The pieces, in order: {icon: <Font Awesome name>, color, slot, ring}, {text, color, bold, elides, rich, factors}
+    // The pieces, in order: {icon: <icon reference>, color, slot, ring}, {text, color, bold, elides, rich, factors}
     // or {mark, color, width}; a piece without a colour takes `textColor`, an icon with `slot` is one icon wide, drawn or not
     // (a fit-outcome column), and one with `ring` is drawn as a hollow circle of the icons' size (FitOutcomes' "Not
     // fitted"). A mark is a drawn shape, never a character, so it looks the same on every platform (edi ADR-0033):
     // "line" a horizontal line `width` pixels thick, "dash" two dashes of one, "tick" a vertical one. A `rich`
     // piece's text is styled text (coloured spans in one label, spaced as the text itself).
     property var segments: []
+    property bool iconsOnly: false
     property real pixelSize: EaStyle.Sizes.fontPixelSize
+    readonly property int iconPixelSize: EaStyle.Sizes.mediumIconPixelSize
     property color textColor: EaStyle.Colors.themeForeground
     property real spacing: pixelSize * 0.5
     // A width the line must not exceed (0: none): the piece marked `elides`, else the last, is then elided, by
@@ -56,7 +58,7 @@ Item {
     }
     // The whole line uncut, which a table fits its column to.
     readonly property real fullWidth: built >= 0 && elidedIndex >= 0 && elidedIndex < pieces.count && pieces.itemAt(elidedIndex) ? otherWidth + pieces.itemAt(elidedIndex).implicitWidth : row.implicitWidth
-
+    readonly property real leadingIconWidth: built >= 0 && segments[0]?.icon !== undefined ? pieces.itemAt(0)?.implicitWidth ?? 0 : 0
     // The piece that gives way when the line is too long.
     readonly property int elidedIndex: ApplicationInfo.iconElidedIndex()
     // A piece's width uncut. otherWidth sums these, never the pieces' `width`, so the elided piece's cut cannot feed
@@ -111,24 +113,25 @@ Item {
                 readonly property var modelData: line.segments[index] ?? ({})
                 readonly property bool elided: line.maximumWidth > 0 && !isIcon && index === line.elidedIndex
                 readonly property bool isIcon: modelData.icon !== undefined
+                readonly property var resolvedIcon: EaStyle.Fonts.icon(modelData.icon ?? "")
                 readonly property string mark: modelData.mark ?? ""
                 // The drawn glyph's middle, from the piece's top (none measured: its baseline).
                 readonly property real inkMiddle: ink.tightBoundingRect.height > 0 ? baselineOffset + ink.tightBoundingRect.y + ink.tightBoundingRect.height / 2 : baselineOffset
 
                 // Bold by its own loader's family and its style, never by a weight (ADR-0015 §10).
-                font.family: isIcon ? EaStyle.Fonts.iconsFamily : modelData.bold ? EaStyle.Fonts.ptSansBold.name : EaStyle.Fonts.fontFamily
-                font.styleName: !isIcon && modelData.bold ? "Bold" : ""
-                font.pixelSize: line.pixelSize
+                font.family: isIcon ? resolvedIcon.family : modelData.bold ? EaStyle.Fonts.ptSansBold.name : EaStyle.Fonts.fontFamily
+                font.styleName: isIcon ? resolvedIcon.style : modelData.bold ? "Bold" : ""
+                font.pixelSize: isIcon ? line.iconPixelSize : line.pixelSize
                 color: modelData.color ?? line.textColor
                 // A piece with `factors` writes its agreement factors with their subscripts (FactorText).
                 readonly property bool factors: !isIcon && modelData.factors === true && FactorText.has(modelData.text)
                 textFormat: factors ? Text.RichText : modelData.rich === true ? Text.StyledText : Text.AutoText
                 // A piece past a shortened line's end reads no segment until its delegate goes: it shows nothing.
-                text: isIcon ? modelData.icon : mark !== "" ? "" : factors ? FactorText.rich(modelData.text) : modelData.text ?? ""
+                text: isIcon ? resolvedIcon.text : mark !== "" ? "" : factors ? FactorText.rich(modelData.text) : modelData.text ?? ""
                 // A text not cut keeps its own width (undefined resets it to the implicit width), so a piece changed
                 // in place never reads its own layout while it is laid out again.
                 width: elided ? Math.max(0, Math.min(implicitWidth, line.maximumWidth - line.otherWidth + line.dropped.width)) : line.fixedWidth(modelData)
-                visible: !(isIcon && index < line.dropped.count)
+                visible: isIcon ? index >= line.dropped.count : !line.iconsOnly
                 elide: elided ? line.elide : Text.ElideNone
                 // Rich text (Rwp's subscript, a factor's superscript) is never elided by Qt: the cut piece is clipped
                 // to its width, so it never draws over the pieces beside it (the owner, 2026-11-22).
@@ -136,7 +139,7 @@ Item {
                 y: isIcon ? line.centreY - inkMiddle : textMetrics.ascent - baselineOffset
 
                 Rectangle {
-                    readonly property real diameter: line.pixelSize * 0.85
+                    readonly property real diameter: line.iconPixelSize * 0.8
 
                     visible: piece.modelData.ring === true
                     x: (piece.width - diameter) / 2

@@ -6,3 +6,11 @@
     {{ super() }}
   {% endif %}
 {% endblock %}
+{% block extrahead %}
+  {{ super() }}
+  {#- In the head, so the logo partial can put the December hat on before the page is first drawn (ADR-0117). #}
+  <script src="{{ 'assets/HomeSeasons.js' | url }}"></script>
+  <script src="{{ 'assets/DecemberIntro.js' | url }}"></script>
+  <script src="{{ 'assets/DecemberHatSvg.js' | url }}"></script>
+  <script src="{{ 'assets/seasonal-wordmark.js' | url }}"></script>
+{% endblock %}

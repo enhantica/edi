@@ -51,19 +51,21 @@ def status_geometry(tmp_path_factory):
         fit = base.control_expression('statusBar.fit')
         info = base.qml(
             actor,
-            '(function(){const w='
-            + working
-            + ',f='
-            + fit
-            + ';if(!w||!f)return null;const a=w.parent,ap=a.mapToItem(contentItem,0,0),'
+            '(function(){const w=' + working + ',f=' + fit + ';if(!w||!f)return null;'
+            'function owningBar(item){'
+            'while(item&&item.objectName!=="statusBar")item=item.parent;return item;}'
+            'const bar=owningBar(f);if(!bar||owningBar(w)!==bar)return null;'
+            'let a=w;while(a.parent!==bar)a=a.parent;'
+            'const ap=a.mapToItem(contentItem,0,0),'
             'fp=f.mapToItem(contentItem,0,0);'
-            'return {assistant:{x:ap.x,y:ap.y,width:a.width,height:a.height,visible:a.visible},'
+            'return {assistant:{x:ap.x,y:ap.y,width:a.width,height:a.height,'
+            'visible:a.visible&&w.visible},'
             'fit:{x:fp.x,y:fp.y,width:f.width,height:f.height,visible:f.visible},'
             'items:testAppObjects.snapshot().filter(x=>Qt.isQtObject(x)&&x.visible&&'
-            'typeof x.keyText==="string"&&x.Window.window===window&&'
+            'typeof x.keyText==="string"&&owningBar(x)===bar&&'
             '/^statusBar\\.[^.]+$/.test(x.objectName)).map(x=>{'
-            'const p=x.mapToItem(contentItem,0,0);return {id:x.objectName,x:p.x,width:x.width};}),'
-            'sameParent:a.parent===f.parent};})()',
+            'const p=x.mapToItem(contentItem,0,0);'
+            'return {id:x.objectName,x:p.x,width:x.width};})};})()',
         )
         (actor.folder / 'statusbar-working-fit-geometry.json').write_text(
             json.dumps(info, indent=2) + '\n', encoding='utf-8'
@@ -78,9 +80,9 @@ def status_geometry(tmp_path_factory):
 
 def test_original_status_items_then_fit_then_ai_do_not_overlap(status_geometry):
     info = status_geometry
-    assert (
-        info and info['sameParent'] and info['assistant']['visible'] and info['fit']['visible']
-    ), 'Working and original Fit groups are both actually visible in the same real status bar'
+    assert info and info['assistant']['visible'] and info['fit']['visible'], (
+        'Working and original Fit groups are both actually visible in the same real status bar'
+    )
     assert info['items'] and all(
         item['x'] + item['width'] <= info['fit']['x'] for item in info['items']
     ), 'Every shown original status item precedes the Fit group without overlap'

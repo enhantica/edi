@@ -40,7 +40,7 @@ public:
     /// Read the sources again.
     void refresh();
     /// Whether a source that answered holds this entry.
-    bool knows(const QString& id) const { return known_.contains(id); }
+    bool knows(const QString& id) const;
     /// Whether a source is still being read.
     bool loading() const { return pending_ > 0; }
     /// Why no example can be opened, or empty while a source holding projects answered or is still being read.

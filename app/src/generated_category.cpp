@@ -239,8 +239,10 @@ void GeneratedCategory::read() {
             options = held;
         }
         options_.append(options);
-        // A calculated cell holding a parameter's unique name is named as the Analysis table names the parameter.
+        // A calculated cell holding a parameter's unique name is named as the Analysis table names the parameter; a
+        // calculated choice or flag is text to read and copy, not a disabled control (edi ADR-0118).
         kinds_.append(output_ && names_parameter(uid)      ? QStringLiteral("parameter")
+                      : output_ && (dtype == "enum" || dtype == "bool") ? QStringLiteral("readout")
                       : dtype == "enum"                    ? QStringLiteral("choice")
                       : dtype == "bool"                    ? QStringLiteral("flag")
                       : dtype == "float" || dtype == "int" ? QStringLiteral("number")

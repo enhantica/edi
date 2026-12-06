@@ -1,0 +1,286 @@
+{
+  "pages": [
+    {
+      "page": "project",
+      "steps": [
+        {
+          "title": "Start on the Project page",
+          "text": "Click **Start** to return to the Project page. Have the `lbco_hrpt_fitted` folder from lesson 3.3 ready.",
+          "page": "home",
+          "target": "home.start",
+          "check": "page:project"
+        },
+        {
+          "title": "Open the Load project menu",
+          "text": "Click **Load project** to see how to open the saved project.",
+          "page": "project",
+          "target": "project.load",
+          "check": "menu:project.load.folder",
+          "tab": "basic"
+        },
+        {
+          "title": "Open the fitted project",
+          "text": "Choose **Open project folder…** and select `lbco_hrpt_fitted`, the folder that contains `project.edi`.",
+          "page": "project",
+          "target": "project.load.folder",
+          "check": "opened-local:lbco_hrpt_fitted",
+          "tab": "basic"
+        },
+        {
+          "title": "Open the Save project as menu",
+          "text": "Click **Save project as** to make a working copy.",
+          "page": "project",
+          "target": "project.saveAs",
+          "check": "menu:project.saveAs.folder",
+          "tab": "basic"
+        },
+        {
+          "title": "Save a working copy",
+          "text": "Choose **As project folder…** and save a new folder named `lbco_correlations`. Keep `lbco_hrpt_fitted` for the other lesson.",
+          "page": "project",
+          "target": "project.saveAs.folder",
+          "check": "menu-closed:project.saveAs.folder;saved-as:lbco_correlations",
+          "tab": "basic"
+        },
+        {
+          "title": "Open the Analysis page",
+          "text": "Open the **Analysis** page.",
+          "page": "project",
+          "target": "appBar.tab.analysis",
+          "check": "page:analysis"
+        },
+        {
+          "title": "Remove the La/Ba constraint",
+          "text": "The saved fit ties Ba's B iso to La's. To fit both separately, remove the tie: on the **Extra** tab, in **Constraints**, click the remove button of constraint **biso_Ba**.",
+          "page": "analysis",
+          "target": "constraint.remove.0",
+          "check": "rows-at-most:constraints.append=0",
+          "tab": "extras"
+        },
+        {
+          "title": "Remove the biso_Ba alias",
+          "text": "In **Aliases**, click the remove button of **biso_Ba**.",
+          "page": "analysis",
+          "target": "alias.remove.1",
+          "check": "rows-at-most:aliases.append=1",
+          "tab": "extras"
+        },
+        {
+          "title": "Remove the biso_La alias",
+          "text": "Click the remove button of **biso_La**, the last alias.",
+          "page": "analysis",
+          "target": "alias.remove.0",
+          "check": "rows-at-most:aliases.append=0",
+          "tab": "extras"
+        },
+        {
+          "title": "Show the Atomic displacement parameters",
+          "text": "Choose **Atomic displacement** as the category filter above the **Parameters** table.",
+          "page": "analysis",
+          "target": "parameters.category",
+          "check": "pick:parameters.category=Atomic displacement",
+          "tab": "basic"
+        },
+        {
+          "title": "Free Ba B iso",
+          "text": "Tick **Free** for **Ba B iso**.",
+          "page": "analysis",
+          "target": "parameters.free@structure.atom_sites.Ba.adp_iso",
+          "check": "tick:structure.atom_sites.Ba.adp_iso",
+          "tab": "basic",
+          "reads": [
+            "parameters.row@structure.atom_sites.Ba.adp_iso",
+            "parameters.row@structure.atom_sites.La.adp_iso"
+          ]
+        },
+        {
+          "title": "Fit without the tie",
+          "text": "Press **Fit** in the status bar.",
+          "page": "analysis",
+          "target": "statusBar.fit.button",
+          "check": "fit-done"
+        },
+        {
+          "title": "Read the untied fit result",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 1.30.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the fit results",
+          "text": "Close the results with **OK** in the dialog.",
+          "page": "analysis",
+          "target": "fit.results.ok",
+          "check": "results-closed"
+        },
+        {
+          "title": "Open the Correlations view",
+          "text": "Open the **Correlations** view.",
+          "page": "analysis",
+          "target": "mainArea.tab.correlations",
+          "check": "open:mainArea.tab.correlations"
+        },
+        {
+          "title": "Show parameter names",
+          "text": "If the axes are numbered, turn on **Show the parameter names along the axes** (the letter icon in the chart toolbar or in **More chart options**).",
+          "page": "analysis",
+          "target": "correlations.toolbar.names",
+          "check": "checked:correlations.toolbar.names=true"
+        },
+        {
+          "title": "Find the La/Ba correlation",
+          "text": "Find the cell whose axes name La B iso and Ba B iso. It reads **−1.00** to the displayed precision. Raise one and lower the other and the calculated pattern changes too little for these data to separate the two.",
+          "page": "analysis",
+          "target": "correlations.cell@La.adp_iso|Ba.adp_iso"
+        },
+        {
+          "title": "Read the La uncertainty",
+          "text": "The **s.u.** of La B iso is far larger than 10 Å². Compare it with the fitted value.",
+          "page": "analysis",
+          "target": "parameters.su@structure.atom_sites.La.adp_iso",
+          "tab": "basic"
+        },
+        {
+          "title": "Read the Ba uncertainty",
+          "text": "The **s.u.** of Ba B iso is also far larger than 10 Å². The pattern cannot separate the two displacements.",
+          "page": "analysis",
+          "target": "parameters.su@structure.atom_sites.Ba.adp_iso",
+          "tab": "basic"
+        },
+        {
+          "title": "Fix the Ba displacement",
+          "text": "Clear **Free** for **Ba B iso**.",
+          "page": "analysis",
+          "target": "parameters.free@structure.atom_sites.Ba.adp_iso",
+          "check": "untick:structure.atom_sites.Ba.adp_iso",
+          "tab": "basic"
+        },
+        {
+          "title": "Append an alias",
+          "text": "Click **Append new alias** under **Aliases**.",
+          "page": "analysis",
+          "target": "aliases.append",
+          "check": "rows:aliases.append=1",
+          "tab": "extras"
+        },
+        {
+          "title": "Name alias 1 biso_La",
+          "text": "Enter `biso_La` as the id of alias 1.",
+          "page": "analysis",
+          "target": "alias.id.0",
+          "check": "field:alias.id.0=biso_La",
+          "tab": "extras"
+        },
+        {
+          "title": "Pick La B iso for alias 1",
+          "text": "Choose **lbco.atom_site.La.adp_iso** as the parameter of alias 1.",
+          "page": "analysis",
+          "target": "alias.parameter.0",
+          "check": "pick:alias.parameter.0=lbco.atom_site.La.adp_iso",
+          "tab": "extras"
+        },
+        {
+          "title": "Append a second alias",
+          "text": "Click **Append new alias** under **Aliases**.",
+          "page": "analysis",
+          "target": "aliases.append",
+          "check": "rows:aliases.append=2",
+          "tab": "extras"
+        },
+        {
+          "title": "Name alias 2 biso_Ba",
+          "text": "Enter `biso_Ba` as the id of alias 2.",
+          "page": "analysis",
+          "target": "alias.id.1",
+          "check": "field:alias.id.1=biso_Ba",
+          "tab": "extras"
+        },
+        {
+          "title": "Pick Ba B iso for alias 2",
+          "text": "Choose **lbco.atom_site.Ba.adp_iso** as the parameter of alias 2.",
+          "page": "analysis",
+          "target": "alias.parameter.1",
+          "check": "pick:alias.parameter.1=lbco.atom_site.Ba.adp_iso",
+          "tab": "extras",
+          "reads": [
+            "alias.parameter.0"
+          ]
+        },
+        {
+          "title": "Append a constraint",
+          "text": "Click **Append new constraint** under **Constraints**.",
+          "page": "analysis",
+          "target": "constraints.append",
+          "check": "rows:constraints.append=1",
+          "tab": "extras"
+        },
+        {
+          "title": "Name the constraint biso_Ba",
+          "text": "Enter `biso_Ba` as the id of constraint 1.",
+          "page": "analysis",
+          "target": "constraint.id.0",
+          "check": "field:constraint.id.0=biso_Ba",
+          "tab": "extras"
+        },
+        {
+          "title": "Enter the equation",
+          "text": "Enter `biso_Ba = biso_La` as the expression of constraint 1.",
+          "page": "analysis",
+          "target": "constraint.expression.0",
+          "check": "field:constraint.expression.0=biso_Ba = biso_La",
+          "tab": "extras"
+        },
+        {
+          "title": "Return to the Pattern view",
+          "text": "Open **Pattern** in Analysis to see the fitted curve and the residual.",
+          "page": "analysis",
+          "target": "mainArea.tab.pattern",
+          "check": "open:mainArea.tab.pattern"
+        },
+        {
+          "title": "Refit with the tie",
+          "text": "Press **Fit** in the status bar.",
+          "page": "analysis",
+          "target": "statusBar.fit.button",
+          "check": "fit-done"
+        },
+        {
+          "title": "Read the tied fit result",
+          "text": "**Overall status** reads **Success**. The status bar shows reduced χ² 1.30 before and after the fit. The tied fit reaches the same agreement with one fewer free parameter.",
+          "page": "analysis",
+          "target": "fit.results.list",
+          "reads": [
+            "statusBar.fit.values"
+          ]
+        },
+        {
+          "title": "Close the fit results",
+          "text": "Close the results with **OK** in the dialog.",
+          "page": "analysis",
+          "target": "fit.results.ok",
+          "check": "results-closed"
+        },
+        {
+          "title": "Reopen the Correlations view",
+          "text": "Open **Correlations** to see the matrix for the new fit.",
+          "page": "analysis",
+          "target": "mainArea.tab.correlations",
+          "check": "open:mainArea.tab.correlations"
+        },
+        {
+          "title": "Check that the pair is gone",
+          "text": "The **Correlations** view now has no row or column for Ba B iso, so no La/Ba cell: Ba follows La and is no longer free.",
+          "page": "analysis",
+          "target": "correlations.grid"
+        },
+        {
+          "title": "Compare the La uncertainty",
+          "text": "The **s.u.** of La B iso is now 0.028 Å², on a value of 0.515 Å², against more than 10 Å² before the tie. Ba B iso has left this table: it follows La and is no longer a free parameter. Next: lesson 3.6, **3.6. Peak profile and asymmetry**, in **Home › Tutorials**.",
+          "page": "analysis",
+          "target": "parameters.su@structure.atom_sites.La.adp_iso",
+          "tab": "basic"
+        }
+      ]
+    }
+  ]
+}

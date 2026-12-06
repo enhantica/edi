@@ -27,6 +27,21 @@ namespace edi_app {
 namespace {
 // Actual matched RemotePointer/RemoteController prior art, not blocking waits.
 constexpr int move_ms = 500, press_ms = 100, click_relaxation_ms = 500, navigation_ms = 100;
+
+// The popup header may place the original editor inside a layout item.
+QQuickItem* uniqueSearchEditor(const QQuickItem& header) {
+    auto descendants = header.childItems();
+    QQuickItem* editor = nullptr;
+    while (!descendants.empty()) {
+        auto* child = descendants.takeLast();
+        if (child->objectName() == QStringLiteral("comboBox.search")) {
+            if (editor) return nullptr;
+            editor = child;
+        }
+        descendants.append(child->childItems());
+    }
+    return editor;
+}
 }
 // One exact device/filter for the application lifetime, including old-window clones.
 // Qt's delayed press clone retains device()/timestamp(); no event pointer map,
@@ -616,11 +631,7 @@ bool AssistantWidgetInput::searchEditorOwned() const {
     if(list->property("headerItem").value<QQuickItem*>()!=header || !list->isAncestorOf(header) || !header->isAncestorOf(editor) ||
         editor->window()!=window_ || editor->objectName()!=QStringLiteral("comboBox.search") ||
         (!editor->inherits("QQuickTextInput") && !editor->inherits("QQuickTextEdit")))return false;
-    QQuickItem* actual=nullptr;
-    for(auto* child:header->childItems())if(child->objectName()==QStringLiteral("comboBox.search")) {
-        if(actual)return false;
-        actual=child;
-    }
+    const auto* actual = uniqueSearchEditor(*header);
     QPointF center;
     return self && request_==request && serial_==serial && actual==editor && visibleCenter(*editor,center);
 }
@@ -635,13 +646,12 @@ bool AssistantWidgetInput::revealSearchEditor() {
     if(!header || !list->isAncestorOf(header))return false;
     // cppcheck-suppress nullPointerRedundantCheck ; checked just above; the later check is for re-entry
     header->ensurePolished();if(!owned() || !header || list->property("headerItem").value<QQuickItem*>()!=header)return false;
-    QPointer<QQuickItem> editor;
-    for(auto* child:header->childItems())if(child->objectName()==QStringLiteral("comboBox.search")) {
-        if(editor)return false;
-        editor=child;
-    }
+    const QPointer<QQuickItem> editor(uniqueSearchEditor(*header));
     if(!editor)return false;
-    editor->ensurePolished();if(!owned() || !header || !editor)return false;
+    editor->ensurePolished();
+    // Polishing can run callbacks that destroy the editor.
+    // cppcheck-suppress identicalConditionAfterEarlyExit
+    if(!owned() || !header || !editor)return false;
     search_header_=header;search_editor_=editor;
     return searchEditorOwned() && visibleCenter(*editor,center_);
 }

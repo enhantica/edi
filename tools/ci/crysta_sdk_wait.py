@@ -9,7 +9,7 @@ start when the Linux SDK is ready however long another platform takes. The artif
 `crysta-sdk / resolve` job on a cache hit or from `crysta-sdk / crysta SDK · <platform>` after a
 build. It refuses when the job that should hand it on ended without it, and after a deadline.
 `--job` waits the same way for an artifact one named job of the run hands on, such as the native
-build of `native · Linux`.
+build of the `Linux` job.
 """
 
 from __future__ import annotations

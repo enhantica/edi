@@ -1208,11 +1208,16 @@ def _banked_module_costs(existing_text: str, collected: list[str]) -> dict[str, 
     return costs
 
 
-def added_nodes() -> list[str]:
-    """Return the collected nodes with no banked row or hole — what a focused run must measure."""
+def added_nodes(remeasure: Iterable[str] = ()) -> list[str]:
+    """Return the nodes to measure in collection order, including explicitly requested nodes."""
     existing = MANIFEST.read_text(encoding='utf-8') if MANIFEST.exists() else ''
     banked = _measured_in(existing) | _unmeasured_in(existing)
-    return sorted(node for node in collect_nodeids() if node not in banked)
+    collected = collect_nodeids()
+    requested = set(remeasure)
+    unknown = requested - set(collected)
+    if unknown:
+        raise ManifestError(f'requested nodes are not collected: {", ".join(sorted(unknown))}')
+    return [node for node in collected if node not in banked or node in requested]
 
 
 def _focused_rows(
@@ -1365,19 +1370,19 @@ def main(argv: list[str] | None = None) -> int:
         action='append',
         default=[],
         metavar='NODEID',
-        help="with --update: take this collected node's value from the log even though it is "
-        'banked (a deliberately optimised test) — repeatable',
+        help='select a banked node for measurement or take its value from the new log '
+        '(a deliberately optimised test) — repeatable',
     )
     parser.add_argument(
         '--added-nodes',
         action='store_true',
-        help='print the collected nodes with no banked row or hole, one per line (what a '
-        'focused measurement must run; empty means the collection is unchanged)',
+        help='print nodes with no banked row or hole and explicitly requested nodes, one per line '
+        'in collection order (what a focused measurement must run)',
     )
     args = parser.parse_args(argv)
     if args.added_nodes:
         try:
-            nodes = added_nodes()
+            nodes = added_nodes(args.remeasure)
         except ManifestError as exc:
             print(f'per-PR runtime audit: FAIL\n  {exc}', file=sys.stderr)
             return 1

@@ -1,0 +1,124 @@
+id: '7.1'
+section: 7
+title: Connect the built-in assistant
+summary: Connect the built-in assistant to a provider account
+level: Beginner
+purpose: []
+tags:
+  interface:
+  - assistant
+minutes: 10
+prerequisites:
+- '1.1'
+before: 'Open a supplied project (1.1). Use the desktop App: the built-in assistant is not in the web App. Signing in needs
+  an online account with ChatGPT, Claude or GitHub Copilot.'
+interfaces:
+- app
+requires_assistant: true
+interfaces_note: App desktop only. Python, CLI and web App are unsupported.
+learn:
+- Select an assistant provider and account.
+- Check desktop assistant readiness.
+start:
+  note: Use a fresh catalogue LBCO copy. A learner account is an access requirement for the live route.
+  cases:
+  - case: pd-neut-cwl_lbco-hrpt
+    files:
+    - analysis/analysis.edi
+    - experiments/hrpt.edi
+    - project.edi
+    - structures/lbco.edi
+steps:
+- id: step-01
+  action: Open the supplied LBCO project.
+  interfaces:
+  - app
+  note: Desktop App. Python, CLI and web App unsupported.
+  page: project
+  app:
+  - platform:light
+  - theme:light
+  - home.start
+  - sideBar.tab.basic
+  - reveal:group.examples
+  - expand:group.examples
+  - reveal:examples.search
+  - fill:examples.search=HRPT PSI
+  - reveal:examples.open.pd-neut-cwl_lbco-hrpt
+  - examples.open.pd-neut-cwl_lbco-hrpt
+  callouts:
+  - title: Begin on the Project page
+    text: Click **Start** to begin on the Project page. This lesson builds on lesson 1.1 and needs the desktop App. Signing
+      in needs an account with ChatGPT, Claude or GitHub Copilot; without one, the cards show each step without connecting.
+    page: home
+    target: home.start
+    check: page:project
+  - title: Search the examples
+    text: In **Examples** on the Project page, type `HRPT PSI` in the search box.
+    page: project
+    target: examples.search
+    check: examples-search:HRPT PSI
+  - title: Open the LBCO example
+    text: 'Click **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI** to open it: the example with its structures and measured data already
+      set up.'
+    page: project
+    target: examples.open.pd-neut-cwl_lbco-hrpt
+    check: example:pd-neut-cwl_lbco-hrpt
+- id: step-02
+  action: Open the assistant.
+  interfaces:
+  - app
+  note: Desktop App. Python, CLI and web App unsupported.
+  callouts:
+  - title: Open the assistant
+    text: 'Click the robot button at the top right: the AI assistant opens in place of the sidebar. Until an account is connected
+      it shows **No assistant connected**.'
+    page: project
+    target: assistant.toggle
+    check: shown:assistant.connection
+- id: step-03
+  action: Select a provider.
+  interfaces:
+  - app
+  note: Desktop App. Python, CLI and web App unsupported.
+  callouts:
+  - title: Open the account table
+    text: Click **Connect** to open the account table. If you are connected, click the button with your provider's name.
+    page: project
+    target: assistant.connection
+    check: shown:assistant.addAccount
+  - title: Read the account table
+    text: 'This table holds both ways to connect: pick a saved account in the list, or press **Add account**, choose ChatGPT,
+      Claude or GitHub Copilot and sign in in your system browser. A sign-in closes the table.'
+    page: project
+    target: assistant.accountList
+  - title: Close the account table
+    text: If you have no account, click **Close** and read the connection state on the next card.
+    page: project
+    target: assistant.closeAccounts
+    check: menu-closed:assistant.closeAccounts
+- id: step-04
+  action: Select or connect the account.
+  interfaces:
+  - app
+  note: Desktop App. Python, CLI and web App unsupported.
+  callouts:
+  - title: Read the connection button
+    text: After you sign in, this button shows the provider's name in place of **Connect**.
+    page: project
+    target: assistant.connection
+- id: step-05
+  action: Check the connection state.
+  interfaces:
+  - app
+  note: Desktop App. Python, CLI and web App unsupported.
+  callouts:
+  - title: Read the connection state
+    text: 'Without a sign-in, the pane reads **No assistant connected**. After you sign in, a message box with **+**
+      and **Send** appears at the bottom of the pane. Next: lesson 7.2, Fit a project by asking.'
+    page: project
+results:
+- After you connect, the provider’s name replaces **Connect** and the message box appears. Without an account, the pane shows **No assistant connected**.
+data:
+- Catalogue project `pd-neut-cwl_lbco-hrpt` → `projects/pd-neut-cwl_lbco-hrpt.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+next: '7.2'

@@ -39,10 +39,11 @@ suffix = '.exe' if windows else ''
 metadata = json.loads((a.source / 'codex-package.json').read_text())
 expected = {
     'layoutVersion': 1,
-    'version': '0.162.1',
+    'version': '0.172.0',
     'target': a.target,
     'variant': 'codex-app-server',
     'entrypoint': 'bin/codex-app-server' + suffix,
+    'execServer': 'bin/codex-exec-server' + suffix,
     'resourcesDir': 'codex-resources',
     'pathDir': 'codex-path',
 }
@@ -53,6 +54,7 @@ files(a.licenses)
 required = [
     'bin/codex-app-server' + suffix,
     'bin/codex-code-mode-host' + suffix,
+    'bin/codex-exec-server' + suffix,
     'codex-path/rg' + suffix,
 ]
 if windows:
@@ -60,17 +62,15 @@ if windows:
         'codex-resources/codex-command-runner.exe',
         'codex-resources/codex-windows-sandbox-setup.exe',
     ])
-else:
-    required.append('codex-resources/zsh/bin/zsh')
-    if a.target == 'x86_64-unknown-linux-musl':
-        required.append('codex-resources/bwrap')
+elif a.target == 'x86_64-unknown-linux-musl':
+    required.append('codex-resources/bwrap')
 # FIRST upstream layout.py requires POSIX executable mode only on non-Windows.
 if any(
     item not in original or (not windows and not os.access(a.source / item, os.X_OK))
     for item in required
 ):
     raise RuntimeError('Native runtime executable missing')
-root = a.prefix / 'share/edi/assistant/runtime/0.162.1'
+root = a.prefix / 'share/edi/assistant/runtime' / expected['version']
 payload = root / 'payload'
 # Rattler may reuse this recipe's BUILD prefix across metadata workspaces.
 # Replace only our complete namespaced build output, never another package,
@@ -87,7 +87,7 @@ if any(files(payload).get(k) != v for k, v in original.items()):
 manifest = {
     'schema': 'edi.assistant.runtime-package/1',
     'root': 'payload',
-    'version': '0.162.1',
+    'version': expected['version'],
     'target': a.target,
     'archive_sha256': a.archive_sha256,
     'dedicated': False,

@@ -23,6 +23,11 @@
   3.18 μB, Co2 2.74 to 2.62 μB.
 - **Reference:** A. Sazonov et al., *Magnetic behaviour of synthetic Co₂SiO₄*, Acta Cryst. B65 (2009) 664–675.
 - **Excluded:** 0–6° and 150–180°, and 64.65–64.74°, which holds only the dead D20 detector cell at 64.6953°.
+- **Background:** estimated automatically (`_background_estimate.mode auto`): the engine places its line-segment points
+  from the pattern outside the excluded regions at the first calculation and keeps them fixed, so the fit has 31 free
+  parameters where FullProf's hand-placed background gave 47; `n_free` is therefore edi's own pin, not FullProf's
+  reference. With it the fit ends at 10 iterations, reduced χ² 6.69, C₂ 0.695 (the hand background gave 6.25 and
+  0.617).
 - **Background:** sixteen points, none between 7.6° and 12.6°, so none sits under the first magnetic peak.
 - **Profile:** the Thompson-Cox-Hastings pseudo-Voigt with Finger-Cox-Jephcoat asymmetry, which describes the
   low-angle flank of the first magnetic peak. S/L and D/L share one free value (the analysis constrains D/L to S/L),

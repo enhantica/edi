@@ -1,6 +1,8 @@
 {
-  "note": "The first step of every tutorial, put in front of each by the loader (edi ADR-0064). The assistant sentence is shown only in a build with the AI assistant.",
+  "note": "The first step of every tutorial, put in front of each by the loader (edi ADR-0064): `text` for a tutorial that opens one of the app's examples, `textEmpty` for one that starts with an empty project, `textTour` for one that opens no project at all. The assistant sentence is shown only in a build with the AI assistant.",
   "kind": "introduction",
-  "text": "This is a guided tutorial. It shows how EasyDiffraction works on one of its own example projects, so your project is not changed. When it ends, or when you stop it, do the same steps in your own project.",
+  "text": "This is a guided tutorial. It works on one of EasyDiffraction's own example projects, opened beside yours, so your project is not changed. At the end, **Close the tutorial and its project** brings back your project. **Keep working in this project** leaves the example open and unsaved.",
+  "textEmpty": "This is a guided tutorial. It starts with a new, empty project, set up beside yours, so your project is not changed. At the end, **Close the tutorial and its project** brings back yours. **Keep working in this project** leaves the new project open and unsaved.",
+  "textTour": "This is a guided tour. It opens no project and changes none: yours stays open as it is. **Stop the tutorial** ends the tour at any step.",
   "assistant": "If your data may be shared with an AI service, the built-in AI assistant can also help you create and analyse your own project."
 }

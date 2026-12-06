@@ -1,0 +1,224 @@
+{
+  "pages": [
+    {
+      "page": "project",
+      "steps": [
+        {
+          "title": "Begin on the Project page",
+          "text": "This lesson follows lessons 5.1 and 5.2. The tutorial starts empty, so it builds the project of lesson 5.2 again: the Co₂SiO₄ structure **cosio** without its magnetic model, and the 2.3 K D20 pattern. Click **Start** to begin on the Project page.",
+          "page": "home",
+          "target": "home.start",
+          "check": "page:project"
+        },
+        {
+          "title": "Create a new project",
+          "text": "Create a new project with **Create a new project**.",
+          "page": "project",
+          "target": "project.create",
+          "check": "creating"
+        },
+        {
+          "title": "Name the project",
+          "text": "Name the project, for example `cosio_2k_no_moments`.",
+          "page": "project",
+          "target": "createProject.name",
+          "check": "text:createProject.name=cosio_2k_no_moments"
+        },
+        {
+          "title": "Confirm the new project",
+          "text": "Click **OK** to create the project.",
+          "page": "project",
+          "target": "createProject.accept",
+          "check": "project"
+        },
+        {
+          "title": "Open the Structure page",
+          "text": "Open the **Structure** page.",
+          "page": "project",
+          "target": "appBar.tab.structure",
+          "check": "page:structure"
+        },
+        {
+          "title": "Open the Load menu",
+          "text": "Click the **Load** button in **Structures**. The whole button opens its menu.",
+          "page": "structure",
+          "target": "structures.load",
+          "check": "menu:structures.load.web"
+        },
+        {
+          "title": "Load from the web",
+          "text": "Choose **From web…**.",
+          "page": "structure",
+          "target": "structures.load.web",
+          "check": "web-dialog:structure"
+        },
+        {
+          "title": "Choose the source",
+          "text": "Choose **EasyDiffraction Database** as the source.",
+          "page": "structure",
+          "target": "onlineLoad.source",
+          "check": "pick:onlineLoad.source=EasyDiffraction Database"
+        },
+        {
+          "title": "Enter the structure ID",
+          "text": "Enter `pd-neut-cwl_cosio-d20-cosio` in **ID**: the Co₂SiO₄ crystal structure, with no magnetic model.",
+          "page": "structure",
+          "target": "onlineLoad.field.id",
+          "check": "field:onlineLoad.field.id=pd-neut-cwl_cosio-d20-cosio"
+        },
+        {
+          "title": "Search the database",
+          "text": "Click **Search**.",
+          "page": "structure",
+          "target": "onlineLoad.search",
+          "check": "web-search:structure:pd-neut-cwl_cosio-d20-cosio"
+        },
+        {
+          "title": "Load the Co₂SiO₄ structure",
+          "text": "Click the one result row, **Co₂SiO₄ [Pnma]**, to load it as the structure **cosio** of your project.",
+          "page": "structure",
+          "target": "onlineLoad.row.0",
+          "check": "web-row:structure:pd-neut-cwl_cosio-d20-cosio=cosio"
+        },
+        {
+          "title": "Open the Experiment page",
+          "text": "Open the **Experiment** page.",
+          "page": "structure",
+          "target": "appBar.tab.experiment",
+          "check": "page:experiment"
+        },
+        {
+          "title": "Open the Load menu",
+          "text": "Click the **Load** button in **Experiments**. The whole button opens its menu.",
+          "page": "experiment",
+          "target": "experiments.load",
+          "check": "menu:experiments.load.experimentWeb"
+        },
+        {
+          "title": "Load from the web",
+          "text": "Choose **From web…**.",
+          "page": "experiment",
+          "target": "experiments.load.experimentWeb",
+          "check": "web-dialog:experiment"
+        },
+        {
+          "title": "Keep the database source",
+          "text": "Keep **EasyDiffraction Database** as the source.",
+          "page": "experiment",
+          "target": "onlineLoad.source"
+        },
+        {
+          "title": "Enter the pattern ID",
+          "text": "Enter `pd-neut-cwl_cosio-d20_2k-d20` in **ID**: the D20 pattern measured at 2.3 K.",
+          "page": "experiment",
+          "target": "onlineLoad.field.id",
+          "check": "field:onlineLoad.field.id=pd-neut-cwl_cosio-d20_2k-d20"
+        },
+        {
+          "title": "Search the database",
+          "text": "Click **Search**.",
+          "page": "experiment",
+          "target": "onlineLoad.search",
+          "check": "web-search:experiment:pd-neut-cwl_cosio-d20_2k-d20"
+        },
+        {
+          "title": "Load the 2.3 K pattern",
+          "text": "Click the one result row, **Co₂SiO₄ [Pnma.1]** with the instrument **D20**, to load it as the experiment **d20**.",
+          "page": "experiment",
+          "target": "onlineLoad.row.0",
+          "check": "web-row:experiment:pd-neut-cwl_cosio-d20_2k-d20=d20"
+        },
+        {
+          "title": "Open the Structure page",
+          "text": "Open the **Structure** page.",
+          "page": "experiment",
+          "target": "appBar.tab.structure",
+          "check": "page:structure"
+        },
+        {
+          "title": "Open the Tools tab",
+          "text": "Open the **Tools** tab of the sidebar.",
+          "page": "structure",
+          "target": "sideBar.tab.tools",
+          "check": "open:sideBar.tab.tools"
+        },
+        {
+          "title": "Open magnetic symmetry analysis",
+          "text": "Under **Magnetic symmetry analysis**, click **Magnetic symmetry analysis…**. The dialog opens on **k: Γ (0, 0, 0)**, the k this lesson supplies, and shows the magnetic groups of cosio for it as a graph of boxes.",
+          "page": "structure",
+          "target": "spaceGroup.magneticAnalysis",
+          "check": "shown:magnetic.toolbar",
+          "tab": "tools"
+        },
+        {
+          "title": "Show every subgroup",
+          "text": "Choose **levels: All**. The graph then shows every magnetic subgroup of Pnma for this k, each box linked to the groups above it.",
+          "page": "structure",
+          "target": "magnetic.levels",
+          "check": "pick:magnetic.levels=All"
+        },
+        {
+          "title": "Keep the maximal groups",
+          "text": "Choose **levels: Maximal only**. For k = 0, each of these 8 groups comes from one irrep (irreducible representation) of Pnma: one of the independent ways moments can change under its symmetry operations. Each box names its group, and its third line names that irrep.",
+          "page": "structure",
+          "target": "magnetic.levels",
+          "check": "pick:magnetic.levels=Maximal only"
+        },
+        {
+          "title": "Read the Pnma box",
+          "text": "Each box gives a group's name, then its BNS number and its type, then the irrep it comes from. BNS is the Belov–Neronova–Smirnova numbering of magnetic space groups. The **Pnma** box, **62.441 · type I**, comes from **mΓ1⁺ (a)** and keeps every symmetry of the crystal structure: type I means none of its operations includes time reversal. Its operations are those of Pnma alone.",
+          "page": "structure",
+          "target": "magnetic.node.15.card"
+        },
+        {
+          "title": "Show the allowed moment components",
+          "text": "Click the list button beside the graph button: the same groups show as a table, the alternative to the graph. Its last columns give the moment components each group allows on Co1 and Co2.",
+          "page": "structure",
+          "target": "magnetic.listView",
+          "check": "checked:magnetic.listView=true"
+        },
+        {
+          "title": "Read the components of Pnma",
+          "text": "Row 8, **Pnma**, allows **Mx,My,Mz** on Co1 and **0,My,0** on Co2, with no net moment. The D20 2.3 K example, which lesson 5.4 fits, uses this group.",
+          "page": "structure",
+          "target": "magnetic.listRow.7"
+        },
+        {
+          "title": "Go back to the graph",
+          "text": "Click the graph button, beside the list button, to show the groups as a graph again.",
+          "page": "structure",
+          "target": "magnetic.graphView",
+          "check": "checked:magnetic.graphView=true"
+        },
+        {
+          "title": "Choose Pnma",
+          "text": "Click the **Pnma** box, **62.441 · type I**, to choose it. A chosen box turns blue.",
+          "page": "structure",
+          "target": "magnetic.node.15.card",
+          "check": "checked:magnetic.node.15.card=true"
+        },
+        {
+          "title": "Add the chosen group",
+          "text": "Click **Add**. The app adds a magnetic structure in that group, with a start moment on every allowed component, and makes it the current structure.",
+          "page": "structure",
+          "target": "magnetic.add",
+          "check": "magnetic-group:62.441",
+          "tab": "basic"
+        },
+        {
+          "title": "Open the Experiment page",
+          "text": "Open the **Experiment** page.",
+          "page": "structure",
+          "target": "appBar.tab.experiment",
+          "check": "page:experiment"
+        },
+        {
+          "title": "Compare the new magnetic peaks",
+          "text": "On the **Pattern** chart, read the first peak near 2θ 10.70°. The candidate now gives a calculated peak there. Next: lesson 5.4, Compare candidates, fits this group against another one.",
+          "page": "experiment",
+          "target": "chart.view.main"
+        }
+      ]
+    }
+  ]
+}

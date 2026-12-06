@@ -97,7 +97,9 @@ experiment = project.experiments['hrpt']
 # %% [markdown]
 # HRPT's wavelength is 1.494 Å. The 2θ zero starts at 0.3°: from 0 the low-angle peaks sit more
 # than a peak width away and the fit settles in a wrong minimum. The profile is the
-# Thompson-Cox-Hastings pseudo-Voigt, its terms to one significant figure.
+# Thompson-Cox-Hastings pseudo-Voigt, its terms to one significant figure. Each peak is
+# calculated out to 30 widths (FWHM) from its centre, as in the case's project, so the long
+# Lorentzian tails add to the pattern between the peaks.
 
 # %%
 experiment.instrument.setup_wavelength = 1.494
@@ -106,6 +108,7 @@ experiment.peak.broad_gauss_u = 0.08
 experiment.peak.broad_gauss_v = -0.1
 experiment.peak.broad_gauss_w = 0.1
 experiment.peak.broad_lorentz_y = 0.08
+experiment.peak.cutoff_fwhm = 30
 
 # %% [markdown]
 # A flat background of five points, and the two ends of the pattern left out of the fit.

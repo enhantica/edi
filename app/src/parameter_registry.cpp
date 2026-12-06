@@ -255,6 +255,7 @@ void ParameterRegistry::refreshFittability(edi::Project& project) {
         }();
         item->setFittability(parameter.fit_blocker == edi::FitBlocker::None,
                              QString::fromStdString(parameter.fit_reason), group, parameter.fit_method_idle);
+        item->setPlaceholder(parameter.placeholder);
     }
 }
 

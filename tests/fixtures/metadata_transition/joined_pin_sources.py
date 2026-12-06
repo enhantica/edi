@@ -6,6 +6,7 @@ import subprocess
 import zipfile
 from pathlib import Path
 
+from tests.fixtures.metadata_transition import release_pin_bytes
 from tests.fixtures.path_keys import repository_key
 from tests.fixtures.stop_defaults import retention
 
@@ -17,7 +18,7 @@ AFTER = 'b2c6d9b1547ed6506d2bc36cae5f9a43b748895a'
 
 
 def previous_bytes(name, data):
-    data = retention.composed_bytes(name, data)
+    data = retention.composed_bytes(name, release_pin_bytes.before_beer_retake(name, data))
     name = repository_key(name)
     rows = json.loads((HERE / 'joined-pin-sources.json').read_text())['files']
     row = rows.get(name)
@@ -38,10 +39,7 @@ def previous_bytes(name, data):
 
 
 def generate():
-    from tests.fixtures.metadata_transition import (  # noqa: PLC0415 - generator-only inputs
-        pin_sources,
-        release_pin_bytes,
-    )
+    from tests.fixtures.metadata_transition import pin_sources  # noqa: PLC0415
 
     def git(*args):
         return subprocess.check_output(['git', *args], cwd=ROOT)

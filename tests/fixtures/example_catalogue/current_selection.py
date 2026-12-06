@@ -8,6 +8,8 @@ the magnetic 2.3 K and 213-frame scan adaptations; never apply those twice.
 import json
 from pathlib import Path
 
+NIO_TYPE_IV = 'pd-neut-cwl_nio-d20_synthetic'
+
 
 def current_cases():
     directory = Path(__file__).parent
@@ -24,4 +26,10 @@ def current_cases():
     declared = json.loads((directory.parent / 'tutorial_cases/contract.json').read_text())['cases']
     if [row['id'] for row in result] != declared or len(declared) != len(set(declared)):
         raise ValueError('The historical selection admits only the two declared owner additions')
+    return result
+
+
+def public_case_ids():
+    result = [row['id'] for row in current_cases()]
+    result.insert(result.index('pd-neut-cwl_cosio-d20_2k') + 1, NIO_TYPE_IV)
     return result

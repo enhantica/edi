@@ -119,7 +119,7 @@ image below 0.98.
 | --- | --- | --- |
 | Linux, run to run | 43 images, 0 failed; at most 393 pixels per image differ, by at most 3 of 255 per channel (llvmpipe's OpenGL; the earlier software-rendered set was identical run to run) | two consecutive `app-ui-test` runs on the Xwayland display, the first blessed, compared by `edi_app_ui_compare` and pixel by pixel, |
 | Linux, the committed set | 43 images, 0 failed | `pixi run -e app app-ui-test` right after `app-ui-bless` at the set's source commit |
-| macOS, against the committed set | pending: the first CI run of the `app` job | recorded here from that run's log |
+| macOS, against the committed set | pending: the first CI run of the `macOS` job | recorded here from that run's log |
 | rehearsed reds | see below | a demo run with three deliberate changes, compared with the committed set |
 
 **Rehearsed reds** (one demo run with deliberate changes, compared with the committed set by

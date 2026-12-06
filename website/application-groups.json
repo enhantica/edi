@@ -2,7 +2,9 @@
   "undocumented": {
     "components": [
       "SaveDataGroup",
-      "MeasuredDataGroup"
+      "MeasuredDataGroup",
+      "BondsGroup",
+      "PhaseRatiosGroup"
     ],
     "categories": [
       "metadata",
@@ -18,7 +20,7 @@
         "page": "application/project/get-started.md",
         "title": "Get started",
         "tab": "Main",
-        "icon": "rocket",
+        "icon": "ed:start",
         "components": [
           "GetStartedGroup"
         ],
@@ -28,7 +30,7 @@
         "page": "application/project/examples.md",
         "title": "Examples",
         "tab": "Main",
-        "icon": "database",
+        "icon": "ed:examples",
         "components": [
           "ExamplesGroup"
         ],
@@ -38,7 +40,7 @@
         "page": "application/project/recent-projects.md",
         "title": "Recent projects",
         "tab": "Main",
-        "icon": "archive",
+        "icon": "ed:recent-projects",
         "components": [
           "RecentProjectsGroup"
         ],
@@ -48,7 +50,7 @@
         "page": "application/project/standard-uncertainties.md",
         "title": "Standard uncertainties",
         "tab": "Extra",
-        "icon": "ruler-horizontal",
+        "icon": "ed:uncertainty",
         "category": "su_format",
         "components": [
           "StandardUncertaintiesGroup"
@@ -60,7 +62,7 @@
         "page": "application/structure/structures.md",
         "title": "Structures",
         "tab": "Main",
-        "icon": "layer-group",
+        "icon": "ed:structure",
         "components": [
           "StructuresGroup"
         ],
@@ -70,7 +72,7 @@
         "page": "application/structure/magnetic-analysis.md",
         "title": "Magnetic symmetry analysis",
         "tab": "Tools",
-        "icon": "magnet",
+        "icon": "ed:magnetic-form-factors",
         "components": [
           "MagneticAnalysisGroup"
         ],
@@ -80,7 +82,7 @@
         "page": "application/structure/space-group.md",
         "title": "Space group",
         "tab": "Main",
-        "icon": "satellite",
+        "icon": "ed:space-group",
         "category": "space_group",
         "components": [
           "SpaceGroupGroup"
@@ -90,7 +92,7 @@
         "page": "application/structure/cell.md",
         "title": "Cell",
         "tab": "Main",
-        "icon": "cube",
+        "icon": "ed:cell",
         "category": "cell",
         "components": [
           "CellGroup"
@@ -100,7 +102,7 @@
         "page": "application/structure/atom-sites.md",
         "title": "Atom sites",
         "tab": "Main",
-        "icon": "atom",
+        "icon": "ed:atom-sites",
         "category": "atom_site",
         "components": [
           "AtomSitesGroup"
@@ -110,7 +112,7 @@
         "page": "application/structure/atomic-displacement.md",
         "title": "Atomic displacement",
         "tab": "Main",
-        "icon": "arrows-alt",
+        "icon": "ed:atomic-displacement",
         "category": "atom_site_aniso",
         "components": [
           "AtomSiteAdpGroup"
@@ -120,7 +122,7 @@
         "page": "application/structure/magnetic-space-group.md",
         "title": "Magnetic space group",
         "tab": "Main",
-        "icon": "magnet",
+        "icon": "ed:magnetic-form-factors",
         "category": "space_group_magn",
         "components": [
           "MagneticSpaceGroupGroup"
@@ -139,7 +141,7 @@
         "page": "application/structure/propagation-vectors.md",
         "title": "Propagation vectors",
         "tab": "Main",
-        "icon": "long-arrow-alt-right",
+        "icon": "ed:propagation-vectors",
         "category": "parent_propagation_vector",
         "components": [
           "PropagationVectorsGroup"
@@ -155,10 +157,29 @@
         }
       },
       {
+        "page": "application/structure/symmetry-modes.md",
+        "title": "Symmetry modes",
+        "tab": "Main",
+        "icon": "wave-square",
+        "category": "iso_magneticmode",
+        "components": [
+          "SymmetryModesGroup"
+        ],
+        "when": "Magnetic structure with symmetry modes",
+        "tags": {
+          "sampleForm": [
+            "powder"
+          ],
+          "probe": [
+            "neutron"
+          ]
+        }
+      },
+      {
         "page": "application/structure/magnetic-moments.md",
         "title": "Magnetic moments",
         "tab": "Main",
-        "icon": "location-arrow",
+        "icon": "ed:magnetic-moments",
         "category": "atom_site_moment",
         "components": [
           "AtomSiteMomentGroup"
@@ -177,7 +198,7 @@
         "page": "application/structure/scattering-lengths.md",
         "title": "Scattering lengths",
         "tab": "Extra",
-        "icon": "ruler",
+        "icon": "ed:scattering-lengths",
         "category": "scattering_length",
         "components": [
           "ScatteringLengthsGroup"
@@ -192,7 +213,7 @@
         "page": "application/structure/magnetic-form-factors.md",
         "title": "Magnetic form factors",
         "tab": "Extra",
-        "icon": "atom",
+        "icon": "ed:magnetic-form-factors",
         "category": "magnetic_form_factor",
         "components": [
           "MagneticFormFactorsGroup"
@@ -211,31 +232,33 @@
         "page": "application/structure/symmetry-operators.md",
         "title": "Symmetry operators",
         "tab": "Extra",
-        "icon": "sync-alt",
+        "icon": "ed:horizontal-resize",
         "category": "space_group_symop"
       },
       {
         "page": "application/structure/atoms-in-the-cell.md",
         "title": "Atoms in the cell",
         "tab": "Extra",
-        "icon": "braille",
+        "icon": "ed:atoms-in-the-cell",
         "category": "expanded_atom_site"
       },
       {
         "page": "application/structure/bonds.md",
         "title": "Bonds",
         "tab": "Extra",
-        "icon": "grip-lines",
+        "icon": "ed:bonds",
         "category": "geom",
+        "app_group": "geom_bond",
         "components": [
-          "GeomGroup"
+          "GeomGroup",
+          "BondsGroup"
         ]
       },
       {
         "page": "application/structure/magnetic-group-symbols.md",
         "title": "Magnetic group symbols",
-        "tab": "Extra",
-        "icon": "hashtag",
+        "tab": "Info",
+        "icon": "ed:magnetic-group-symbols",
         "category": "space_group_magn_symbols",
         "components": [
           "MagneticSymbolsGroup"
@@ -254,7 +277,7 @@
         "page": "application/structure/parent-space-group.md",
         "title": "Parent space group",
         "tab": "Extra",
-        "icon": "sitemap",
+        "icon": "ed:space-group",
         "category": "parent_space_group",
         "components": [
           "ParentSpaceGroupGroup"
@@ -273,7 +296,7 @@
         "page": "application/structure/magnetic-operators.md",
         "title": "Magnetic operators",
         "tab": "Extra",
-        "icon": "sync-alt",
+        "icon": "ed:horizontal-resize",
         "category": "space_group_symop_magn_operation",
         "when": "Magnetic structure",
         "tags": {
@@ -289,7 +312,7 @@
         "page": "application/structure/moments-in-the-cell.md",
         "title": "Moments in the cell",
         "tab": "Extra",
-        "icon": "location-arrow",
+        "icon": "ed:moments-in-the-cell",
         "category": "expanded_atom_site_moment",
         "when": "Magnetic structure",
         "tags": {
@@ -304,8 +327,8 @@
       {
         "page": "application/structure/appearance.md",
         "title": "Appearance",
-        "tab": "Extra",
-        "icon": "palette",
+        "tab": "Settings",
+        "icon": "ed:appearance",
         "category": "structure_view",
         "components": [
           "AppearanceGroup"
@@ -315,8 +338,8 @@
       {
         "page": "application/structure/polyhedra.md",
         "title": "Polyhedra",
-        "tab": "Extra",
-        "icon": "dice-d20",
+        "tab": "Settings",
+        "icon": "ed:polyhedra",
         "components": [
           "PolyhedraGroup"
         ],
@@ -328,7 +351,7 @@
         "page": "application/experiment/experiments.md",
         "title": "Experiments",
         "tab": "Main",
-        "icon": "microscope",
+        "icon": "ed:experiment",
         "components": [
           "ExperimentsGroup"
         ],
@@ -338,7 +361,7 @@
         "page": "application/experiment/calculation-range.md",
         "title": "Calculation range",
         "tab": "Main",
-        "icon": "arrows-alt-h",
+        "icon": "ed:horizontal-resize",
         "category": "data_range",
         "components": [
           "MeasuredRangeGroup"
@@ -357,7 +380,7 @@
         "page": "application/experiment/background.md",
         "title": "Background",
         "tab": "Main",
-        "icon": "wave-square",
+        "icon": "ed:background",
         "category": "background",
         "components": [
           "BackgroundGroup"
@@ -372,7 +395,7 @@
         "page": "application/experiment/instrument.md",
         "title": "Instrument",
         "tab": "Main",
-        "icon": "microscope",
+        "icon": "ed:instrument",
         "category": "instrument",
         "components": [
           "InstrumentGroup"
@@ -382,7 +405,7 @@
         "page": "application/experiment/peak-profile.md",
         "title": "Peak profile",
         "tab": "Main and Extra",
-        "icon": "shapes",
+        "icon": "ed:peak-profile",
         "category": "peak",
         "components": [
           "PeakGroup",
@@ -398,7 +421,7 @@
         "page": "application/experiment/excluded-regions.md",
         "title": "Excluded regions",
         "tab": "Main",
-        "icon": "eraser",
+        "icon": "ed:eraser",
         "category": "excluded_region",
         "components": [
           "ExcludedRegionsGroup"
@@ -417,7 +440,7 @@
         "page": "application/experiment/extinction.md",
         "title": "Extinction",
         "tab": "Main",
-        "icon": "gem",
+        "icon": "ed:extinction",
         "category": "extinction",
         "components": [
           "ExtinctionGroup"
@@ -433,17 +456,18 @@
         "page": "application/experiment/linked-structures.md",
         "title": "Linked structures",
         "tab": "Main",
-        "icon": "layer-group",
+        "icon": "ed:structure",
         "category": "linked_structure",
         "components": [
-          "LinkedStructureGroup"
+          "LinkedStructureGroup",
+          "PhaseRatiosGroup"
         ]
       },
       {
         "page": "application/experiment/background-estimation.md",
         "title": "Background estimation",
-        "tab": "Extra",
-        "icon": "magic",
+        "tab": "Tools",
+        "icon": "ed:background",
         "category": "background_estimate",
         "components": [
           "BackgroundExtrasGroup"
@@ -462,7 +486,7 @@
         "page": "application/experiment/absorption.md",
         "title": "Absorption",
         "tab": "Extra",
-        "icon": "tint",
+        "icon": "ed:absorption",
         "category": "absorption",
         "components": [
           "AbsorptionGroup"
@@ -477,7 +501,7 @@
         "page": "application/experiment/preferred-orientations.md",
         "title": "Preferred orientations",
         "tab": "Extra",
-        "icon": "compass",
+        "icon": "ed:preferred-orientations",
         "category": "preferred_orientation",
         "components": [
           "PreferredOrientationGroup"
@@ -495,7 +519,7 @@
         "page": "application/experiment/observed-reflections.md",
         "title": "Observed reflections",
         "tab": "Extra",
-        "icon": "filter",
+        "icon": "ed:observed-reflections",
         "category": "reflns",
         "components": [
           "ReflectionsGroup"
@@ -514,7 +538,7 @@
         "page": "application/experiment/scattering-source.md",
         "title": "Scattering source",
         "tab": "Extra",
-        "icon": "atom",
+        "icon": "ed:scattering-source",
         "category": "scattering_source",
         "components": [
           "ScatteringSourceGroup"
@@ -523,8 +547,8 @@
       {
         "page": "application/experiment/k-vector-search.md",
         "title": "k-vector search",
-        "tab": "Extra",
-        "icon": "magnet",
+        "tab": "Tools",
+        "icon": "ed:k-vector-search",
         "components": [
           "KSearchGroup"
         ],
@@ -534,7 +558,7 @@
         "page": "application/experiment/fitted-reflections.md",
         "title": "Fitted reflections",
         "tab": "Extra",
-        "icon": "cut",
+        "icon": "ed:fitted-reflections",
         "category": "refine_ls",
         "when": "Single crystal",
         "tags": {
@@ -550,7 +574,7 @@
         "page": "application/experiment/data-source.md",
         "title": "Data source",
         "tab": "Extra",
-        "icon": "file-import",
+        "icon": "ed:data-source",
         "category": "data_source",
         "when": "With measured data",
         "tags": {
@@ -562,8 +586,8 @@
       {
         "page": "application/experiment/measured-data.md",
         "title": "Measured data",
-        "tab": "Extra",
-        "icon": "arrows-alt-h",
+        "tab": "Info",
+        "icon": "ed:measured-data",
         "category": "data",
         "when": "With measured data",
         "tags": {
@@ -575,15 +599,15 @@
       {
         "page": "application/experiment/reflections.md",
         "title": "Reflections",
-        "tab": "Extra",
-        "icon": "list",
+        "tab": "Extra for single crystals, Info for powders",
+        "icon": "ed:parameters-in-this-fit",
         "category": "refln"
       },
       {
         "page": "application/experiment/performance.md",
         "title": "Performance",
         "tab": "Settings",
-        "icon": "tachometer-alt",
+        "icon": "ed:performance",
         "components": [
           "PerformanceGroup"
         ],
@@ -605,7 +629,7 @@
         "page": "application/analysis/minimizer.md",
         "title": "Minimizer",
         "tab": "Extra",
-        "icon": "level-down-alt",
+        "icon": "ed:minimizer",
         "category": "minimizer",
         "components": [
           "MinimizerGroup"
@@ -621,7 +645,7 @@
         "page": "application/analysis/fitting-mode.md",
         "title": "Fitting mode",
         "tab": "Extra",
-        "icon": "sliders-h",
+        "icon": "ed:fitting-mode",
         "category": "fitting_mode",
         "components": [
           "FittingModeGroup"
@@ -637,7 +661,7 @@
         "page": "application/analysis/fitted-reflections.md",
         "title": "Fitted reflections",
         "tab": "Extra",
-        "icon": "cut",
+        "icon": "ed:fitted-reflections",
         "category": "refine_ls",
         "components": [
           "RefinementGroup"
@@ -656,7 +680,7 @@
         "page": "application/analysis/aliases.md",
         "title": "Aliases",
         "tab": "Extra",
-        "icon": "tag",
+        "icon": "ed:aliases",
         "category": "alias",
         "components": [
           "AliasesGroup"
@@ -666,7 +690,7 @@
         "page": "application/analysis/constraints.md",
         "title": "Constraints",
         "tab": "Extra",
-        "icon": "equals",
+        "icon": "ed:constraints",
         "category": "constraint",
         "components": [
           "ConstraintsGroup"
@@ -676,7 +700,7 @@
         "page": "application/analysis/joint-fit-weights.md",
         "title": "Joint-fit weights",
         "tab": "Extra",
-        "icon": "link",
+        "icon": "ed:joint-fit-weights",
         "category": "joint_fit",
         "components": [
           "JointFitGroup"
@@ -695,7 +719,7 @@
         "page": "application/analysis/sequential-fit.md",
         "title": "Sequential fit",
         "tab": "Extra",
-        "icon": "list-ol",
+        "icon": "ed:sequential-fit",
         "category": "sequential_fit",
         "components": [
           "SequentialFitGroup"
@@ -715,7 +739,7 @@
         "page": "application/analysis/scan-extraction-rules.md",
         "title": "Scan extraction rules",
         "tab": "Extra",
-        "icon": "filter",
+        "icon": "ed:observed-reflections",
         "category": "sequential_fit_extract",
         "components": [
           "SequentialExtractGroup"
@@ -734,8 +758,8 @@
       {
         "page": "application/analysis/fit-start-values.md",
         "title": "Fit start values",
-        "tab": "Extra",
-        "icon": "history",
+        "tab": "Info",
+        "icon": "ed:fit-start-values",
         "category": "fit_parameter",
         "components": [
           "FitStartGroup"
@@ -750,8 +774,8 @@
       {
         "page": "application/analysis/fit-result.md",
         "title": "Fit result",
-        "tab": "Extra",
-        "icon": "check-circle",
+        "tab": "Info",
+        "icon": "ed:fit-converged",
         "category": "fit_result",
         "when": "Recorded fit",
         "tags": {
@@ -763,8 +787,8 @@
       {
         "page": "application/analysis/experiment-fit-result.md",
         "title": "Experiment fit result",
-        "tab": "Extra",
-        "icon": "check",
+        "tab": "Info",
+        "icon": "ed:fit-converged",
         "category": "fit_result_bank",
         "when": "Recorded fit",
         "tags": {
@@ -776,8 +800,8 @@
       {
         "page": "application/analysis/structure-fit-result.md",
         "title": "Structure fit result",
-        "tab": "Extra",
-        "icon": "check",
+        "tab": "Info",
+        "icon": "ed:fit-converged",
         "category": "fit_result_phase",
         "when": "Recorded fit",
         "tags": {
@@ -790,7 +814,7 @@
         "page": "application/analysis/parameters-shown.md",
         "title": "Parameters shown",
         "tab": "Settings",
-        "icon": "filter",
+        "icon": "ed:observed-reflections",
         "components": [
           "ShownParametersGroup"
         ],
@@ -806,7 +830,7 @@
         "page": "application/analysis/pattern-updates.md",
         "title": "Pattern updates",
         "tab": "Settings",
-        "icon": "chart-line",
+        "icon": "ed:pattern",
         "components": [
           "PatternUpdatesGroup"
         ],
@@ -826,7 +850,7 @@
         "page": "application/analysis/performance.md",
         "title": "Performance",
         "tab": "Settings",
-        "icon": "tachometer-alt",
+        "icon": "ed:performance",
         "components": [
           "PerformanceGroup"
         ],
@@ -847,8 +871,8 @@
       {
         "page": "application/report/export.md",
         "title": "Export",
-        "tab": "Main",
-        "icon": "download",
+        "tab": "Tools",
+        "icon": "ed:download",
         "components": [
           "ExportGroup"
         ],
@@ -858,7 +882,7 @@
         "page": "application/report/contents.md",
         "title": "Contents",
         "tab": "Main",
-        "icon": "list",
+        "icon": "ed:parameters-in-this-fit",
         "components": [
           "ContentsGroup"
         ],
@@ -867,8 +891,8 @@
       {
         "page": "application/report/saved-reports.md",
         "title": "Saved reports",
-        "tab": "Main",
-        "icon": "file",
+        "tab": "Info",
+        "icon": "ed:report",
         "category": "report_file",
         "when": "After saving a report"
       }

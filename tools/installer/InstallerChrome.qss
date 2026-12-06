@@ -121,6 +121,15 @@ QPushButton#qt_wizard_cancel {
     icon-size: 14px;
 }
 
+/* Qt reckons a button's width from its own icon, not from one a style sheet draws, and a script cannot reach the
+   wizard's buttons to widen them: so the commit button, whose text is the longest ("Make more changes"), carries an
+   icon of its own of the drawn size, and its width has room for the drawn one (owner, 2026-12-02: the text was cut to
+   "Make more change"). The rules here and below still decide which icon is drawn. */
+QPushButton#qt_wizard_commit {
+    qproperty-icon: url(:/metadata/edi/button-done-plain.png);
+    qproperty-iconSize: 14px 14px;
+}
+
 /* The commit button outlined (Make more changes beside Finish on the Maintenance Tool's last page) takes the outlined
    grey. */
 QPushButton#qt_wizard_commit:!default {

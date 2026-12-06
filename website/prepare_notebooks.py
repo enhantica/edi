@@ -4,6 +4,7 @@
 import argparse
 import base64
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -15,27 +16,92 @@ PACKAGE_INDEX = 'https://download.easydiffraction.org/pypi/simple/'
 PACKAGE_VERSION = '2026.11.14'
 
 
+def lesson_setup(wheel: dict | None) -> str:
+    """An exact release install for public lessons, or a source-only preview setup."""
+    if wheel is None:
+        return (
+            '# This preview uses an EasyDiffraction source build.\n'
+            'from importlib.util import find_spec\n'
+            "if find_spec('edi') is None:\n"
+            "    raise RuntimeError('Open the published lesson to install its tested package.')\n"
+        )
+    version, commit = wheel['version'], wheel['commit']
+    filenames = wheel['wheels']
+    from render_package_index import RELEASES  # noqa: PLC0415 - not needed by source previews
+
+    return f"""# Install the EasyDiffraction release that was tested for this lesson.
+import platform
+import subprocess
+import sys
+from importlib.metadata import PackageNotFoundError, version
+
+required = {version!r}
+if sys.version_info < (3, 12):
+    raise RuntimeError('This lesson needs a Python 3.12 or newer kernel.')
+try:
+    installed = version('easydiffraction')
+except PackageNotFoundError:
+    tag = {{('Linux', 'x86_64'): 'linux_x86_64',
+           ('Windows', 'amd64'): 'win_amd64',
+           ('Darwin', 'arm64'): 'macosx_14_0_arm64'}}.get(
+        (platform.system(), platform.machine().lower())
+    )
+    filename = f'easydiffraction-{{required}}-cp312-abi3-{{tag}}.whl'
+    digest = {filenames!r}.get(filename)
+    if not digest:
+        raise RuntimeError('This release has no wheel for your platform.')
+    url = f'{RELEASES}/v{{required}}/{{filename}}#sha256={{digest}}'
+    subprocess.run([sys.executable, '-m', 'pip', 'install', url], check=True)
+    installed = version('easydiffraction')
+
+if installed != required:
+    raise RuntimeError(
+        f'This lesson needs EasyDiffraction {{required}}. '
+        f'EasyDiffraction {{installed}} is already installed. Use a fresh kernel.'
+    )
+import easydiffraction as edi
+
+if edi.__build_commit__ != {commit!r}:
+    raise RuntimeError('The installed package does not match the release tested for this lesson.')
+"""
+
+
 def setup_source(
     case: str,
     *,
     portable: bool = False,
     index: str = PACKAGE_INDEX,
     version: str = PACKAGE_VERSION,
+    wheel: dict | None = None,
 ) -> str:
     """The notebook's one install cell: diffraction-lib's, with EasyDiffraction's release added.
 
     It installs only when the package is missing, so a user's own environment is never reinstalled
     or upgraded (owner record 2026-11-09; any change needs the owner's word). The wheel brings
-    everything a tutorial needs (edi ADR-0079). ``case`` and ``portable`` do not change the cell.
+    everything a tutorial needs (edi ADR-0079). Lessons use their tested wheel when published.
     """
-    del case, portable
-    return (
+    del portable
+    if case.startswith('lesson-'):
+        return lesson_setup(wheel)
+    tag = os.environ.get('EDI_DOCS_TAG')
+    if tag:
+        if not re.fullmatch(r'v(?:[0-9]{2}\.[0-9]+|[0-9]{4}\.[0-9]{2}\.[0-9]+)', tag):
+            raise ValueError(f'Invalid documentation release tag: {tag}')
+        version = tag[1:]
+    install = (
         '# Check whether easydiffraction is installed; install it if needed.\n'
         '# Required for remote environments such as Google Colab.\n'
         'import importlib.util\n'
         '\n'
         "if importlib.util.find_spec('easydiffraction') is None:\n"
         f'    %pip install easydiffraction=={version} --extra-index-url {index}\n'
+    )
+    if not tag:
+        return install
+    return install + (
+        '\nfrom importlib.metadata import version\n'
+        f"if version('easydiffraction') != '{version}':\n"
+        f"    raise RuntimeError('Use an environment with EasyDiffraction {version}.')\n"
     )
 
 
@@ -96,15 +162,20 @@ def chip_icon(icon: str, color: str, x: float, height: int, size: int) -> tuple[
     """A tag's icon as a nested SVG at `x`, vertically centred, and its width; none for no icon."""
     if not icon:
         return '', 0
-    svg = (ICONS / f'{icon}.svg').read_text(encoding='utf-8')
+    if icon.startswith('ed:'):
+        table = json.loads((ROOT / 'website/icons.json').read_text(encoding='utf-8'))
+        path = table[icon[3:]]['solid']
+        svg = f'<svg viewBox="0 0 1024 1024"><path d="{path}"/></svg>'
+    else:
+        svg = (ICONS / f'{icon}.svg').read_text(encoding='utf-8')
     box = re.search(r'viewBox="([\d. ]+)"', svg)
     view = box.group(1) if box else '0 0 512 512'
     _, _, view_width, view_height = (float(value) for value in view.split())
     width = round(size * view_width / view_height)
-    paths = ''.join(re.findall(r'<path[^>]*/>', svg))
+    artwork = ''.join(re.findall(r'<path[^>]*/>', svg))
     nested = (
         f'<svg x="{x}" y="{(height - size) / 2}" width="{width}" height="{size}" '
-        f'viewBox="{view}" fill="{color}">{paths}</svg>'
+        f'viewBox="{view}" fill="{color}" color="{color}">{artwork}</svg>'
     )
     return nested, width
 
@@ -161,7 +232,7 @@ def tags_cell(case: str) -> dict | None:
     return {'cell_type': 'markdown', 'metadata': {}, 'source': '&nbsp; '.join(chips)}
 
 
-def notebook_from_source(source: Path) -> dict:
+def notebook_from_source(source: Path, *, wheel: dict | None = None) -> dict:
     """Regenerate all cells from the Python source with stable sequential IDs."""
     import jupytext  # noqa: PLC0415 - the setup cell alone is used where jupytext is absent
 
@@ -181,7 +252,7 @@ def notebook_from_source(source: Path) -> dict:
             'execution_count': None,
             'metadata': {'tags': ['hide-in-docs']},
             'outputs': [],
-            'source': setup_source(source.stem),
+            'source': setup_source(source.stem, wheel=wheel),
         },
     )
     # The tags under the title, the one tags cell Jupyter, Colab and the docs page all show.

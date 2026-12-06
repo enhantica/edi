@@ -1,6 +1,6 @@
 # The Text tab
 
-Every page has a Text tab beside its Main and Extra tabs. It shows the `.edi` text a save writes for what the page
+Every page has a Text tab beside its Main, Extra and Info tabs. It shows the `.edi` text a save writes for what the page
 shows: the project's `project.edi` on Project, the selected structure or experiment on Structure and Experiment,
 `analysis/analysis.edi` on Analysis and `reports/report.edi` on Report. The colours follow easydiffraction's:
 datablock names orange, item names blue, loop column names green and `loop_` grey.

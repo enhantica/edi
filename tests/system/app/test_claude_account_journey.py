@@ -25,9 +25,11 @@ def test_claude_shows_edi_tool_reply_and_switches_accounts(tmp_path):
         assert '--strict-mcp-config' in argv and '--tools' in argv, (
             'Claude must use a private MCP config and an explicit built-in tool selection'
         )
-        assert argv[argv.index('--tools') + 1] == 'Skill', (
-            'Claude may retain the bundled skill loader as its single built-in tool'
-        )
+        assert set(argv[argv.index('--tools') + 1].split(',')) == {
+            'Skill',
+            'WebSearch',
+            'WebFetch',
+        }, 'ADR-0124 Claude retains its skill loader and exactly the qualified read-only web tools'
         assert (
             '--setting-sources' in argv and argv[argv.index('--setting-sources') + 1] == 'local'
         ), 'Claude must leave user and project settings out of the runtime'

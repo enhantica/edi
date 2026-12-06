@@ -95,12 +95,14 @@ Rectangle {
         visible: row.kind === "user" && row.status === "completed" && row.width >= row.historyCopyGutter
         opacity: userHistoryHover.overHistory || activeFocus ? 1 : 0
         focusPolicy: Qt.TabFocus
-        fontIcon: row.technicalCopied ? "check" : "copy"
+        fontIcon: row.technicalCopied ? "ed:files-whose-fit-converged" : "ed:copy-to-clipboard"
         showBackground: false
         contentItem: EaElements.Label {
-            text: userCopy.fontIcon
-            font.family: EaStyle.Fonts.iconsFamily
-            font.pixelSize: EaStyle.Sizes.fontPixelSize * 0.75
+            readonly property var resolvedIcon: EaStyle.Fonts.icon(userCopy.fontIcon)
+            font.family: resolvedIcon.family
+            font.styleName: resolvedIcon.style
+            text: resolvedIcon.text
+            font.pixelSize: EaStyle.Sizes.smallIconPixelSize
             color: !userCopy.enabled ? EaStyle.Colors.themeForegroundDisabled : userCopy.hovered || userCopy.down ? EaStyle.Colors.themeForegroundHovered : EaStyle.Colors.themeForegroundMinor
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
@@ -217,13 +219,15 @@ Rectangle {
                 contentItem: RowLayout {
                     spacing: AppSizes.unit * 0.5
                     EaElements.Label {
-                        text: row.compactPresentation.state === "in_progress" ? "hourglass-half" : FitOutcomes.icon(row.compactPresentation.outcomeKey)
+                        text: resolvedIcon.text
                         Layout.preferredWidth: AppSizes.unit
                         horizontalAlignment: Text.AlignHCenter
                         verticalAlignment: Text.AlignVCenter
                         // The size of the folded steps' icons (IconLine), so a step reads the same open or folded.
-                        font.pixelSize: EaStyle.Sizes.fontPixelSize
-                        font.family: EaStyle.Fonts.iconsFamily
+                        font.pixelSize: EaStyle.Sizes.smallIconPixelSize
+                        readonly property var resolvedIcon: EaStyle.Fonts.icon(row.compactPresentation.state === "in_progress" ? "ed:time-remaining" : FitOutcomes.icon(row.compactPresentation.outcomeKey))
+                        font.family: resolvedIcon.family
+                        font.styleName: resolvedIcon.style
                         // A finished step is grey like its text; colour is kept for a step that needs attention.
                         color: row.compactPresentation.state === "in_progress" ? EaStyle.Colors.themeAccent : row.compactPresentation.outcomeKey === "success" ? EaStyle.Colors.themeForegroundMinor : FitOutcomes.color(row.compactPresentation.outcomeKey)
                         Accessible.ignored: true
@@ -262,12 +266,14 @@ Rectangle {
                 implicitHeight: commandDisclosure.implicitHeight
                 opacity: activityHeaderHover.hovered || activeFocus ? 1 : 0
                 focusPolicy: Qt.TabFocus
-                fontIcon: row.technicalCopied ? "check" : "copy"
+                fontIcon: row.technicalCopied ? "ed:files-whose-fit-converged" : "ed:copy-to-clipboard"
                 showBackground: false
                 contentItem: EaElements.Label {
-                    text: activityCopy.fontIcon
-                    font.family: EaStyle.Fonts.iconsFamily
-                    font.pixelSize: EaStyle.Sizes.fontPixelSize * 0.75
+                    readonly property var resolvedIcon: EaStyle.Fonts.icon(activityCopy.fontIcon)
+                    font.family: resolvedIcon.family
+                    font.styleName: resolvedIcon.style
+                    text: resolvedIcon.text
+                    font.pixelSize: EaStyle.Sizes.smallIconPixelSize
                     color: !activityCopy.enabled ? EaStyle.Colors.themeForegroundDisabled : activityCopy.hovered || activityCopy.down ? EaStyle.Colors.themeForegroundHovered : EaStyle.Colors.themeForegroundMinor
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter

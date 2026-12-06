@@ -146,4 +146,23 @@ QSGNode* MeasuredLayer::updatePaintNode(QSGNode* old, UpdatePaintNodeData* /*dat
     return node;
 }
 
+bool MeasuredLayer::plottedIn(const QRectF& rect) const {
+    const double x_span = x_max_ - x_min_, y_span = y_max_ - y_min_;
+    if (!(x_span > 0) || !(y_span > 0) || !rect.intersects(QRectF(0, 0, width(), height()))) return false;
+    const QRectF reach = rect.adjusted(-marker_size_, -marker_size_, marker_size_, marker_size_);
+    const bool with_bars = low_.size() == points_.size() && high_.size() == points_.size();
+    for (qsizetype i = 0; i < points_.size(); ++i) {
+        const double x = (points_[i].x() - x_min_) / x_span * width();
+        if (x < reach.left() || x > reach.right()) continue;
+        double top = (y_max_ - points_[i].y()) / y_span * height();
+        double bottom = top;
+        if (with_bars) {
+            top = std::isnan(high_[i]) ? top : (y_max_ - high_[i]) / y_span * height();
+            bottom = std::isnan(low_[i]) ? height() : (y_max_ - low_[i]) / y_span * height();
+        }
+        if (std::max(top, bottom) >= reach.top() && std::min(top, bottom) <= reach.bottom()) return true;
+    }
+    return false;
+}
+
 }  // namespace edi_app

@@ -9,7 +9,7 @@
     ],
     "id": "01-home",
     "image": "01-home.webp",
-    "image_sha256": "8b4bd0a771f25b63aea7e14c20824d20dfb4ea3a4ad4c57304696c9022188231",
+    "image_sha256": "d8fab8ce41ddb1e99cde7dd5f6e6a04f0e0d1971a8e4e1e0b870ca27887670ef",
     "items": {
         "ApplicationWindow": {
             "bounds": [
@@ -83,7 +83,7 @@
                 35
             ],
             "enabled": true,
-            "icon": "cog",
+            "icon": "ed:preferences",
             "label": "",
             "visible_bounds": [
                 1431,
@@ -100,7 +100,7 @@
                 35
             ],
             "enabled": false,
-            "icon": "redo",
+            "icon": "ed:redo",
             "label": "",
             "visible_bounds": [
                 84,
@@ -117,7 +117,7 @@
                 35
             ],
             "enabled": true,
-            "icon": "backspace",
+            "icon": "ed:eraser",
             "label": "",
             "visible_bounds": [
                 119,
@@ -134,7 +134,7 @@
                 35
             ],
             "enabled": false,
-            "icon": "save",
+            "icon": "ed:save",
             "label": "",
             "visible_bounds": [
                 14,
@@ -151,7 +151,7 @@
                 35
             ],
             "enabled": true,
-            "icon": "comment",
+            "icon": "ed:tooltips-on",
             "label": "",
             "visible_bounds": [
                 1396,
@@ -168,7 +168,7 @@
                 35
             ],
             "enabled": false,
-            "icon": "undo",
+            "icon": "ed:undo",
             "label": "",
             "visible_bounds": [
                 49,
@@ -185,7 +185,7 @@
                 77
             ],
             "enabled": false,
-            "icon": "calculator",
+            "icon": "ed:calculate",
             "label": "Analysis",
             "visible_bounds": [
                 812.359375,
@@ -202,7 +202,7 @@
                 77
             ],
             "enabled": false,
-            "icon": "microscope",
+            "icon": "ed:experiment",
             "label": "Experiment",
             "visible_bounds": [
                 727.453125,
@@ -219,7 +219,7 @@
                 77
             ],
             "enabled": true,
-            "icon": "home",
+            "icon": "ed:home",
             "label": "Home",
             "visible_bounds": [
                 542,
@@ -236,7 +236,7 @@
                 77
             ],
             "enabled": false,
-            "icon": "archive",
+            "icon": "ed:project",
             "label": "Project",
             "visible_bounds": [
                 595.46875,
@@ -253,7 +253,7 @@
                 77
             ],
             "enabled": false,
-            "icon": "clipboard-list",
+            "icon": "ed:report",
             "label": "Report",
             "visible_bounds": [
                 880.203125,
@@ -270,7 +270,7 @@
                 77
             ],
             "enabled": false,
-            "icon": "layer-group",
+            "icon": "ed:structure",
             "label": "Structure",
             "visible_bounds": [
                 655.203125,
@@ -303,7 +303,7 @@
                 35
             ],
             "enabled": false,
-            "icon": "robot",
+            "icon": "ed:assistant",
             "label": "",
             "visible_bounds": [
                 1361,
@@ -315,201 +315,201 @@
         "home.about": {
             "bounds": [
                 730.921875,
-                560,
-                150.515625,
+                581,
+                155.515625,
                 19
             ],
             "enabled": true,
-            "icon": "info-circle",
+            "icon": "ed:info",
             "label": "About EasyDiffraction",
             "visible_bounds": [
                 730.921875,
-                560,
-                150.515625,
+                581,
+                155.515625,
                 19
             ]
         },
         "home.changes": {
             "bounds": [
-                575,
-                527,
-                91.34375,
+                571,
+                548,
+                94.59375,
                 19
             ],
             "enabled": true,
-            "icon": "bullhorn",
+            "icon": "ed:whats-new",
             "label": "What's new",
             "visible_bounds": [
-                575,
-                527,
-                91.34375,
+                571,
+                548,
+                94.59375,
                 19
             ]
         },
         "home.cite": {
             "bounds": [
-                575,
-                560,
-                89.984375,
+                571,
+                581,
+                93.984375,
                 19
             ],
             "enabled": true,
-            "icon": "quote-right",
+            "icon": "ed:how-to-cite",
             "label": "How to cite",
             "visible_bounds": [
-                575,
-                560,
-                89.984375,
+                571,
+                581,
+                93.984375,
                 19
             ]
         },
         "home.contact": {
             "bounds": [
                 730.921875,
-                461,
-                173.765625,
+                482,
+                177.765625,
                 118
             ],
             "enabled": true,
             "label": "",
             "visible_bounds": [
                 730.921875,
-                461,
-                173.765625,
+                482,
+                177.765625,
                 118
             ]
         },
         "home.documentation": {
             "bounds": [
-                575,
-                494,
-                113.921875,
+                571,
+                515,
+                117.921875,
                 19
             ],
             "enabled": true,
-            "icon": "external-link-alt",
+            "icon": "ed:external-link",
             "label": "Documentation",
             "visible_bounds": [
-                575,
-                494,
-                113.921875,
+                571,
+                515,
+                117.921875,
                 19
             ]
         },
         "home.feedback": {
             "bounds": [
                 730.921875,
-                461,
-                133.890625,
+                482,
+                137.140625,
                 19
             ],
             "enabled": true,
-            "icon": "comments",
+            "icon": "ed:feedback",
             "label": "Help and feedback",
             "visible_bounds": [
                 730.921875,
-                461,
-                133.890625,
+                482,
+                137.140625,
                 19
             ]
         },
         "home.learn": {
             "bounds": [
-                575,
-                461,
-                113.921875,
+                571,
+                482,
+                117.921875,
                 118
             ],
             "enabled": true,
             "label": "",
             "visible_bounds": [
-                575,
-                461,
-                113.921875,
+                571,
+                482,
+                117.921875,
                 118
             ]
         },
         "home.likes": {
             "bounds": [
                 730.921875,
-                494,
-                173.765625,
+                515,
+                177.765625,
                 19
             ],
             "enabled": true,
-            "icon": "heart",
+            "icon": "ed:enjoying-easydiffraction",
             "label": "Enjoying EasyDiffraction?",
             "visible_bounds": [
                 730.921875,
-                494,
-                173.765625,
+                515,
+                177.765625,
                 19
             ]
         },
         "home.start": {
             "bounds": [
-                580,
-                387,
-                319.5,
+                578,
+                408,
+                324.5,
                 39
             ],
             "enabled": true,
-            "icon": "rocket",
+            "icon": "ed:start",
             "label": "Start",
             "visible_bounds": [
-                580,
-                387,
-                319.5,
+                578,
+                408,
+                324.5,
                 39
             ]
         },
         "home.survey": {
             "bounds": [
                 730.921875,
-                527,
-                142.921875,
+                548,
+                146.921875,
                 19
             ],
             "enabled": true,
-            "icon": "external-link-alt",
+            "icon": "ed:external-link",
             "label": "Take the user survey",
             "visible_bounds": [
                 730.921875,
-                527,
-                142.921875,
+                548,
+                146.921875,
                 19
             ]
         },
         "home.tutorials": {
             "bounds": [
-                575,
-                461,
-                75.8125,
+                571,
+                482,
+                77.3125,
                 19
             ],
             "enabled": true,
-            "icon": "graduation-cap",
+            "icon": "ed:tutorials",
             "label": "Tutorials",
             "visible_bounds": [
-                575,
-                461,
-                75.8125,
+                571,
+                482,
+                77.3125,
                 19
             ]
         },
         "home.version": {
             "bounds": [
                 660,
-                333,
-                160.234375,
+                354,
+                159.890625,
                 19
             ],
             "enabled": true,
-            "label": "Version demo (demo build)",
+            "label": "Version demo · demo build",
             "visible_bounds": [
                 660,
-                333,
-                160.234375,
+                354,
+                159.890625,
                 19
             ]
         },
@@ -532,6 +532,22 @@
                 800
             ]
         },
+        "wordmark.mark": {
+            "bounds": [
+                628.8627450980392,
+                276.8627450980392,
+                70.27450980392157,
+                70.27450980392157
+            ],
+            "enabled": true,
+            "label": "",
+            "visible_bounds": [
+                628.8627450980392,
+                276.8627450980392,
+                70.27450980392155,
+                70.27450980392155
+            ]
+        },
         "workflow.home.mainContent": {
             "bounds": [
                 0,
@@ -550,17 +566,17 @@
         },
         "workflow.home.sidebarHost": {
             "bounds": [
-                799,
+                789,
                 77,
-                681,
+                691,
                 681
             ],
             "enabled": true,
             "label": "",
             "visible_bounds": [
-                799,
+                789,
                 77,
-                681,
+                691,
                 681
             ]
         }
@@ -575,8 +591,8 @@
     ],
     "qt_version": "6.11.2",
     "schema": 1,
-    "script_sha256": "3a344097f44704ca246ad665209bd5da89b1884c7e896cbd5981e2dcf5ec2bba",
-    "source_revision": "1bbb542a5be8bc99e889b80989c28c7404fbc7e3",
+    "script_sha256": "43da180c7857ed914e547da85b3af72ccd90d5051f740a08fd9f88ca4f06b1b2",
+    "source_revision": "f197294a6a7bd0fbeb306bf2339656f05335d882",
     "state": {
         "experiments": 0,
         "fit_outcome": "",

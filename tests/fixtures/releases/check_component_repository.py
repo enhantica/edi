@@ -23,6 +23,7 @@ def module(path):
 
 
 PROMOTE = module(Path('tools/release/promote.py'))
+DISTRIBUTION = module(Path('tools/release/distribution.py'))
 PAGES = module(Path('tools/ci/pages_update.py'))
 APP = 'org.easydiffraction.app'
 ASSISTANT = 'org.easydiffraction.app.assistant'
@@ -195,6 +196,43 @@ def test_the_committed_setting_ships_claude_and_copilot_in_stable_repositories()
 
 def identity(text):
     return hashlib.sha256(text.encode()).hexdigest()
+
+
+def test_first_test_build_publishes_only_the_testing_components(tmp_path):
+    platform, version = 'linux-x86_64', '26.18.1'
+    names = {APP, *TESTING_ASSISTANTS, MAINTENANCE}
+    candidate = repository(tmp_path / 'candidate', dict.fromkeys(names, version))
+    identities = {name: identity(name) for name in names}
+
+    def fetch(*_args):
+        pytest.fail('A first build without a predecessor must only use its qualified repository')
+
+    entries = PROMOTE.publish_components(
+        candidate,
+        platform,
+        version,
+        {'component_identities': identities},
+        None,
+        fetch,
+        channel='testing',
+    )
+    assert set(entries) == names
+    assert {entry['version'] for entry in entries.values()} == {version}
+
+    where = f'repository/testing/{platform}'
+    published, index = tmp_path / 'release', tmp_path / 'index'
+    published.mkdir()
+    DISTRIBUTION.attach_components(
+        candidate, where, platform, version, published, index, frozenset({version})
+    )
+    asset = f'component-{platform}-{APP}-{version}content.7z'
+    assert (published / asset).is_file()
+    rules = (index / DISTRIBUTION.RULE_FILE).read_text(encoding='utf-8')
+    assert DISTRIBUTION.redirected(rules, f'{where}/{APP}/{version}content.7z') == (
+        f'https://github.com/enhantica/edi-test-builds/releases/download/v{version}/{asset}'
+    )
+    assert DISTRIBUTION.redirected(rules, f'{where}/{APP}/{version}content.7z.sha1') is None
+    assert DISTRIBUTION.redirected(rules, f'{where}/{APP}/26.18.2content.7z') is None
 
 
 def first_stable_release_with_both_providers(tmp_path, identities):

@@ -13,4 +13,15 @@ leave_out() {
 }
 if [ "${EDI_RUN_NIGHTLY_ONLY:-false}" != true ]; then leave_out nightly-only; fi
 if [ "${EDI_RUN_WEEKLY_ONLY:-false}" != true ]; then leave_out weekly-only; fi
+# One shard of CI's test jobs (EDI_TEST_SHARD=k/n, ADR-0121): pytest-split gives each test to exactly one shard,
+# balanced by the committed per-PR runtime bank. A test with no measurement counts as the average. This run's
+# timings remain downloadable from its shard, for comparison with the bank.
+if [ -n "${EDI_TEST_SHARD:-}" ]; then
+  k="${EDI_TEST_SHARD%/*}" n="${EDI_TEST_SHARD#*/}"
+  case "$k/$n" in *[!0-9/]* | /* | */) echo "core-tests: EDI_TEST_SHARD must be k/n, not $EDI_TEST_SHARD" >&2; exit 2 ;; esac
+  mkdir -p build
+  own="build/test-durations-core-$k.json"
+  python tools/ci/core_durations.py "$own" "${command[@]:3}"
+  command+=(--splits "$n" --group "$k" --splitting-algorithm least_duration --durations-path "$own" --store-durations)
+fi
 exec "${command[@]}" "$@"

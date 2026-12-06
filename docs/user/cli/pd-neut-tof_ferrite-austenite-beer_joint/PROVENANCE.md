@@ -21,7 +21,7 @@ non-zero:
 | `_atom_site.adp_iso` | `Biso`, 1.71513 |
 | `_atom_site.occupancy` | 1: a `.pcr` `Occ` is occupancy x site multiplicity / general multiplicity (2/96, 4/192) |
 | background points | the 31 points of each pattern; the last is fixed, as in the `.pcr` |
-| excluded regions | the `.pcr`'s regions, the first ending at FullProf's TOF-min (40158.2305 µs) so that the fit uses the same points FullProf did |
+| excluded regions | the `.pcr`'s ranges and the measured-range boundary at 40158.2305 µs. N2 also excludes the observation at 40221.938961890162 µs, which has zero uncertainty in the original FullProf input `Duplex_in_HR_for_IRF_N2.dat`. The embedded row has the import fallback uncertainty of 1. The single-point exclusion retains the row and uses the same fitted observations as the FullProf reference. |
 | `_scattering_source.neutron_scattering_length` | `sears1992`, FullProf's own table |
 
 FullProf shares one B iso between the two Fe sites (code 81). The project declares the same tie as a constraint,
@@ -31,7 +31,7 @@ has FullProf's 75 free parameters.
 One thing differs: FullProf ties the peak widths of the two phases within a pattern with shared codes. edi has one
 set per bank, so the project takes phase 1's (ferrite) values, which differ from austenite's by at most 0.02 %.
 
-## Check run
+## Historical check run before the N2 single-point exclusion
 
 `python -m edi fit <copy> --dry --report machine --verbosity full`: `status=done`, `n_free=75`,
 `n_points_fitted=5642`, `iterations=3`, `reduced_chi_square=6.925333048`, `rwp=0.0714737332`, under a second.
@@ -69,3 +69,9 @@ machine` linked against crysta `609586d9`, `OMP_NUM_THREADS=1`: iterations 3 →
 **Re-pinned 2026-11-11.** The default descent now runs fast descent and the ladder for three iterations each from the
 start and continues with the one at the lower χ². Measured with `python -m edi fit --report machine --verbosity full`
 linked against crysta `edab5435`, `OMP_NUM_THREADS=4`: iterations 2 → 1. No `reference` value moved.
+
+## Check run with the matched N2 observation set
+
+`python -m edi fit <copy> --dry --report machine`, with the pinned SDK and `OMP_NUM_THREADS=1`, reports
+`n_points_fitted=5641`, `n_free=75`, `iterations=1`, `reduced_chi_square=6.926577942` and `rwp=0.07147373667`.
+The regression pin for reduced chi-square follows this run. The FullProf reference values remain as recorded above.

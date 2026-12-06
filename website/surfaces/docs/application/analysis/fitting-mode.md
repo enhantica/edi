@@ -1,9 +1,9 @@
 ---
-category_glyph: "\uf1de"
+category_glyph: "\ue26f"
 template: gui.html
 ---
 
-# <span class="ed-reference-icon" data-reference-category="fitting-mode" aria-hidden="true">&#61918;</span> Fitting mode
+# <span class="ed-reference-icon" data-reference-category="fitting-mode" aria-hidden="true">&#57967;</span> Fitting mode
 
 <!-- group-tags -->
 <p class="ed-group-tags"><a class="ed-tag ed-tag--technique" data-ed-tag="sampleForm" data-ed-token="powder" href="../../user-guide/glossary/#powder-diffraction" title="Powder diffraction">pd</a> <a class="ed-tag ed-tag--neutral" data-ed-tag="sampleForm" data-ed-token="single crystal" href="../../user-guide/glossary/#single-crystal-diffraction" title="Single-crystal diffraction">sc</a> <a class="ed-tag ed-tag--neutral" data-ed-tag="beamMode" data-ed-token="constant wavelength" href="../../user-guide/glossary/#constant-wavelength" title="Constant wavelength">cwl</a> <a class="ed-tag ed-tag--technique" data-ed-tag="beamMode" data-ed-token="time-of-flight" href="../../user-guide/glossary/#time-of-flight" title="Time of flight">tof</a> <a class="ed-tag ed-tag--technique" data-ed-tag="probe" data-ed-token="neutron" href="../../user-guide/glossary/#neutron-diffraction" title="Neutron diffraction">neut</a> <a class="ed-tag ed-tag--neutral" data-ed-tag="probe" data-ed-token="x-ray" href="../../user-guide/glossary/#x-ray-diffraction" title="X-ray diffraction">xray</a> <a class="ed-tag ed-tag--fitting" data-ed-tag="purpose" data-ed-token="refinement" href="../../user-guide/glossary/#fitting" title="Fitting measured data"><span class="ed-reference-icon" aria-hidden="true"></span>Fitting</a></p>
@@ -26,7 +26,7 @@ A joint fit shows the experiment weights. A scan mode shows its scan declaration
 
 <figure class="gui-figure" data-gui-figure>
 <p class="gui-view-description">The available choices depend on the project.</p>
-<a class="gui-image-link" href="../../assets/gui/y2o3/guide-analysis-modes.webp?v=af422139a38f" data-gui-dark="1ae7ff33f742" data-gui-open aria-haspopup="dialog" aria-label="Enlarge screenshot: Fitting mode"><svg class="gui-capture" data-gui-view="overview" viewBox="0 0 1480 800" width="1480" height="800" role="img" aria-label="Fitting mode"><title>Fitting mode</title><defs><clipPath id="gui-clip-guide-analysis-modes-overview-fitting-mode-select-the-mode-in-the-app-0-fittingMode-type"><rect width="1480" height="800" rx="17.76" /></clipPath></defs><image href="../../assets/gui/y2o3/guide-analysis-modes.webp?v=af422139a38f" data-gui-dark="1ae7ff33f742" width="1480" height="800" clip-path="url(#gui-clip-guide-analysis-modes-overview-fitting-mode-select-the-mode-in-the-app-0-fittingMode-type)" /><rect class="gui-image-frame" width="1480" height="800" rx="17.76" /><path class="is-active" data-gui-region="guide-analysis-modes-overview-fitting-mode-select-the-mode-in-the-app-0-fittingMode-type-1" data-gui-area="sidebar" data-gui-parts="[[813,210,653,56]]" d="M814.000 215.000 Q814.000 211.000 818.000 211.000 L1461.000 211.000 Q1465.000 211.000 1465.000 215.000 L1465.000 261.000 Q1465.000 265.000 1461.000 265.000 L818.000 265.000 Q814.000 265.000 814.000 261.000 Z" /><path data-gui-navigation data-gui-area="navigation" data-gui-parts="[[812.359375,0,67.84375,77]]" d="M813.359 5.000 Q813.359 1.000 817.359 1.000 L875.203 1.000 Q879.203 1.000 879.203 5.000 L879.203 72.000 Q879.203 76.000 875.203 76.000 L817.359 76.000 Q813.359 76.000 813.359 72.000 Z" /></svg></a>
+<a class="gui-image-link" href="../../assets/gui/y2o3/guide-analysis-modes.webp?v=7897ebebdb9e" data-gui-dark="f7a95680c1e3" data-gui-open aria-haspopup="dialog" aria-label="Enlarge screenshot: Fitting mode"><svg class="gui-capture" data-gui-view="overview" viewBox="0 0 1480 800" width="1480" height="800" role="img" aria-label="Fitting mode"><title>Fitting mode</title><defs><clipPath id="gui-clip-guide-analysis-modes-overview-fitting-mode-select-the-mode-in-the-app-0-fittingMode-type"><rect width="1480" height="800" rx="17.76" /></clipPath></defs><image href="../../assets/gui/y2o3/guide-analysis-modes.webp?v=7897ebebdb9e" data-gui-dark="f7a95680c1e3" width="1480" height="800" clip-path="url(#gui-clip-guide-analysis-modes-overview-fitting-mode-select-the-mode-in-the-app-0-fittingMode-type)" /><rect class="gui-image-frame" width="1480" height="800" rx="17.76" /><path class="is-active" data-gui-region="guide-analysis-modes-overview-fitting-mode-select-the-mode-in-the-app-0-fittingMode-type-1" data-gui-area="sidebar" data-gui-parts="[[754,210,354.25,56]]" d="M755.000 215.000 Q755.000 211.000 759.000 211.000 L1103.250 211.000 Q1107.250 211.000 1107.250 215.000 L1107.250 261.000 Q1107.250 265.000 1103.250 265.000 L759.000 265.000 Q755.000 265.000 755.000 261.000 Z" /><path data-gui-navigation data-gui-area="navigation" data-gui-parts="[[812.359375,0,67.84375,77]]" d="M813.359 5.000 Q813.359 1.000 817.359 1.000 L875.203 1.000 Q879.203 1.000 879.203 5.000 L879.203 72.000 Q879.203 76.000 875.203 76.000 L817.359 76.000 Q813.359 76.000 813.359 72.000 Z" /></svg></a>
 
 </figure>
 
@@ -35,7 +35,7 @@ A joint fit shows the experiment weights. A scan mode shows its scan declaration
 
 ## Fit a scan
 
-Use **sequential** when each result should seed the next fit, or **independent** when you want each dataset to start from the same template. Follow the [scan guide](../tutorials/cases/pd-neut-cwl_cosio-d20_scan-213f.md) for dataset selection, progress, continuation and evolution charts.
+Use **sequential** when each result should seed the next fit, or **independent** when you want each dataset to start from the same template. Lesson [6.5. Sequential fits](../tutorials/lessons/6.5.md) fits a scan template, runs the sequential fits and reads a parameter's evolution.
 
 <!-- gui-guide:fit-a-scan -->
 <div class="gui-viewer" markdown="1">

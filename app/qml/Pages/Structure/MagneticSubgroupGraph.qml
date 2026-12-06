@@ -8,7 +8,6 @@ import QtQuick.Shapes
 
 import EasyApplication.Gui.Style as EaStyle
 import EasyApplication.Gui.Elements as EaElements
-import EasyApplication.Gui.Globals as EaGlobals
 import EasyApplication.Gui.Animations as EaAnimations
 
 import edi.app
@@ -36,6 +35,70 @@ Flickable {
     // The parent's grey group G1' ({bns, name, type}, crysta's parent_grey): one card above the maximal level that
     // every maximal group descends from, shown but never chosen (owner, 2026-11-29).
     property var parentGroup: null
+    // The irreps (ADR-0078; the owner, 2026-11-30): every card carries a third line, the irrep and order-parameter
+    // direction it is the isotropy subgroup of, or, greyed, what it would need (two irreps, or another arm of k);
+    // the lines stay the covering edges of the hovered or pinned card's lineage. `isotropyOnly` hides the cards
+    // that are no isotropy subgroup of one irrep (the toolbar's `isotropy: Only`).
+    property bool isotropyOnly: false
+    // crysta's reason when the irreps were not computed: every card is then greyed.
+    property string isotropyRefusal: ""
+    // The k point's letter (`GM`) and the largest real dimension of its irreps: what an empty level under
+    // `isotropy: Only` says (the owner, 2026-12-01, edi-feedback #155).
+    property string irrepPoint: ""
+    property int irrepDimension: 0
+    // Why a level holds no isotropy subgroup. A one-dimensional irrep has one direction, (a), whose isotropy subgroup
+    // is maximal; a group below maximal is one irrep's only along a special direction of a larger irrep.
+    readonly property string emptyLevelNote: irrepDimension === 1 ? qsTr("No isotropy subgroups below maximal at %1: every irrep is one-dimensional, so its isotropy subgroup is maximal").arg(displayLabel(irrepPoint)) : qsTr("No isotropy subgroups here: each of these groups needs two irreps or another arm of k")
+    function isotropyOf(n) {
+        return isotropyRefusal === "" && n !== undefined && n.isotropy !== undefined ? n.isotropy : [];
+    }
+    // The display spelling of a label (IrrepLabels, the one mapping the app has).
+    function displayLabel(s) {
+        return IrrepLabels.display(s);
+    }
+    // The irreps whose directions the group fixes without being any one's isotropy subgroup (crysta's `needs`).
+    function needsOf(n) {
+        return isotropyRefusal === "" && n !== undefined && n.needs !== undefined ? n.needs : [];
+    }
+    function isIsotropy(n) {
+        return isotropyOf(n).length > 0;
+    }
+    // The third line: the irrep(s) with the direction, or why the group is none's isotropy subgroup.
+    function irrepLineOf(n) {
+        if (isotropyRefusal !== "")
+            return "";
+        if (isIsotropy(n))
+            return isotropyOf(n).map(s => displayLabel(s)).join(" · ");
+        const needs = needsOf(n).map(s => displayLabel(s));
+        if (needs.length > 1)
+            return qsTr("needs %1").arg(needs.join(" \u2295 "));
+        if (needs.length === 1)
+            return qsTr("inside %1").arg(needs[0]);
+        return qsTr("needs another arm of k");
+    }
+    // The third line's tooltip: every label whole, why a greyed group is not one irrep's isotropy subgroup, and
+    // what a `~` means.
+    function irrepToolTipOf(n) {
+        if (isotropyRefusal !== "")
+            return qsTr("The irreps were not computed: %1").arg(isotropyRefusal);
+        const labels = isotropyOf(n).map(s => displayLabel(s));
+        let lines = [];
+        if (labels.length > 0) {
+            lines = [qsTr("The isotropy subgroup of %1 on the arm \u00b1k, with the order-parameter direction").arg(labels.join(", "))];
+        } else {
+            const needs = needsOf(n).map(s => displayLabel(s));
+            if (needs.length > 1)
+                lines = [qsTr("Not the isotropy subgroup of one irrep: its moments need %1 together").arg(needs.join(" \u2295 "))];
+            else if (needs.length === 1)
+                lines = [qsTr("Not the isotropy subgroup of %1 itself: a larger group fixes the same directions").arg(needs[0])];
+            else
+                lines = [qsTr("No irrep on the arm \u00b1k fixes a direction for it: it needs another arm of k")];
+        }
+        if (labels.concat(needsOf(n)).some(s => String(s).indexOf("~") >= 0))
+            lines.push(qsTr("~: crysta's own numbering; not yet aligned with ISODISTORT"));
+        return lines.join("\n");
+    }
+    onIsotropyOnlyChanged: pinned = -1
     readonly property bool rootShown: parentGroup !== null && parentGroup !== undefined && parentGroup.bns !== ""
     readonly property var rootNode: rootShown ? Object.assign({
         embedding: 1,
@@ -59,6 +122,8 @@ Flickable {
             if (at > 0)
                 cells.push(site.slice(0, at), site.slice(at + 1));
         }
+        for (const s of isotropyOf(n))
+            cells.push(qsTr("Isotropy subgroup of"), displayLabel(s) + (s.indexOf("~") >= 0 ? " · " + qsTr("crysta's own numbering; not yet confirmed against ISODISTORT") : ""));
         return cells;
     }
     onNodesChanged: pinned = -1
@@ -77,8 +142,6 @@ Flickable {
     // A card's icon glyph, padded from its own ink box so the ink's centre is the item's centre: the pin and the eye
     // then share one centre line, and the pin turns about its ink (owner, 2026-11-29).
     // The glyphs are the same on every card, so they are measured once here.
-    // A card's icon, as tall as the card font's capital "P" with its top on the P's top (owner, 2026-11-29): the item
-    // is exactly the glyph's ink box, measured once per glyph here at the size that makes it that tall.
     component CardIcon: EaElements.Label {
         property rect ink
         property real lineAscent
@@ -89,50 +152,19 @@ Flickable {
         leftPadding: -ink.x
         topPadding: -(lineAscent + ink.y)
     }
-    // The capital P of a card's name: its height, and its top's distance from the card's top.
-    readonly property real capHeight: -nameMetrics.tightBoundingRect("P").y
-    readonly property int capTop: Math.round(cardMargin + nameMetrics.ascent + nameMetrics.tightBoundingRect("P").y)
-    // Each glyph measured at a reference size, then at the whole pixel size whose ink is the P's height.
-    // Each glyph is measured in the font of an item drawing it, never in a font built from the family alone, which
-    // can resolve another face of it (tools/checks/display_glyphs.py): these hidden labels draw the two glyphs, once at
-    // the reference size and once at the card size, and every measure and every card copies their fonts.
-    readonly property int iconReference: EaStyle.Sizes.fontPixelSize * 4
-    EaElements.Label {
-        id: pinReferenceGlyph
-        visible: false
-        font.family: EaStyle.Fonts.iconsFamily
-        font.pixelSize: graph.iconReference
-        text: "thumbtack"
-    }
-    EaElements.Label {
-        id: eyeReferenceGlyph
-        visible: false
-        font.family: EaStyle.Fonts.iconsFamily
-        font.pixelSize: graph.iconReference
-        text: "eye"
-    }
-    TextMetrics {
-        id: pinReference
-        font: pinReferenceGlyph.font
-        text: pinReferenceGlyph.text
-    }
-    TextMetrics {
-        id: eyeReference
-        font: eyeReferenceGlyph.font
-        text: eyeReferenceGlyph.text
-    }
+    readonly property real capMiddle: cardMargin + nameMetrics.ascent + nameMetrics.tightBoundingRect("P").y / 2
     EaElements.Label {
         id: pinGlyph
         visible: false
         font.family: EaStyle.Fonts.iconsFamily
-        font.pixelSize: Math.max(1, Math.round(graph.iconReference * graph.capHeight / Math.max(1, pinReference.tightBoundingRect.height)))
+        font.pixelSize: EaStyle.Sizes.smallIconPixelSize
         text: "thumbtack"
     }
     EaElements.Label {
         id: eyeGlyph
         visible: false
         font.family: EaStyle.Fonts.iconsFamily
-        font.pixelSize: Math.max(1, Math.round(graph.iconReference * graph.capHeight / Math.max(1, eyeReference.tightBoundingRect.height)))
+        font.pixelSize: EaStyle.Sizes.smallIconPixelSize
         text: "eye"
     }
     readonly property font pinFont: pinGlyph.font
@@ -223,15 +255,24 @@ Flickable {
     readonly property real cardPadding: cardMargin + capRoom
     // The width of a highlighted card's border and of the lines between cards (owner, 2026-11-27).
     readonly property real lineWidth: 1.5
+    // The room the eye and the pin take at the right of the name's line, from the text's right edge (the card's
+    // padding is also the icons' gap from the edge): the name stays clear of them (the owner, 2026-11-30).
+    readonly property real iconsRoom: Math.ceil(pinInk.tightBoundingRect.width) + Math.ceil(eyeInk.tightBoundingRect.width) + Math.round(cardPadding)
+    // One width for every card at every dialog width: a narrower dialog fits fewer cards on a line (perLine), never
+    // narrower cards. The widest name with the icons' room, or the widest second line.
     readonly property int nodeWidth: {
         let widest = 0;
-        for (const n of nodes)
-            widest = Math.max(widest, nameMetrics.advanceWidth(graph.nameOf(n)), lineMetrics.advanceWidth(graph.lineOf(n)));
+        for (const n of nodes) {
+            widest = Math.max(widest, nameMetrics.advanceWidth(graph.nameOf(n)) + iconsRoom, lineMetrics.advanceWidth(graph.lineOf(n)));
+            // Each label whole; a card with several elides them.
+            for (const s of isotropyOf(n))
+                widest = Math.max(widest, lineMetrics.advanceWidth(displayLabel(s)));
+        }
         return Math.ceil(Math.max(EaStyle.Sizes.fontPixelSize * 6, widest) + 2 * cardPadding + 2);
     }
     // As tall as its two lines with the left padding above the capitals and below the lowest descender, so all four
     // inner paddings read the same (owner, 2026-11-28).
-    readonly property int nodeHeight: Math.ceil(cardMargin + nameMetrics.height + cardSpacing + lineMetrics.height + cardPadding)
+    readonly property int nodeHeight: Math.ceil(cardMargin + nameMetrics.height + cardSpacing + lineMetrics.height + cardSpacing + lineMetrics.height + cardPadding)
     // About twice the earlier spacing between cards, in the font's units as the app's other spacings.
     readonly property int gap: Math.round(EaStyle.Sizes.fontPixelSize * 1.4)
     readonly property int headerHeight: Math.round(EaStyle.Sizes.fontPixelSize * 2)
@@ -256,8 +297,12 @@ Flickable {
         font.family: EaStyle.Fonts.fontFamily
         font.pixelSize: Math.round(EaStyle.Sizes.fontPixelSize * 0.85)
     }
-    function shown(i) {
+    // The level and net-moment filters, before the isotropy one.
+    function kept(i) {
         return (!maximalOnly || Math.max(1, nodes[i].row) === 1) && (netMoment === 0 || (netMoment === 1) === (nodes[i].netMoment === true));
+    }
+    function shown(i) {
+        return kept(i) && (!isotropyOnly || isIsotropy(nodes[i]));
     }
     function selectable(i) {
         const n = nodes[i];
@@ -266,18 +311,44 @@ Flickable {
     function lit(i) {
         return i === shownNode;
     }
-    // The levels shown, each its node indices.
-    readonly property var levels: {
-        const out = [];
+    // The levels shown, each its node indices, and each one's first and last level number. A run of levels whose
+    // groups the isotropy filter hides all stays, as one empty level that says why (emptyLevelNote), so `isotropy:
+    // Only` never just ends the graph early.
+    readonly property var levelPlan: {
+        const rows = [];
         for (let i = 0; i < nodes.length; ++i) {
-            if (!shown(i))
+            if (!kept(i))
                 continue;
             const r = Math.max(1, nodes[i].row);
-            while (out.length < r)
-                out.push([]);
-            out[r - 1].push(i);
+            while (rows.length < r)
+                rows.push(null);
+            rows[r - 1] = rows[r - 1] ?? [];
+            if (shown(i))
+                rows[r - 1].push(i);
         }
-        return out.filter(level => level.length > 0);
+        const levels = [];
+        const spans = [];
+        for (let r = 0; r < rows.length; ++r) {
+            if (rows[r] === null)
+                continue;
+            if (rows[r].length === 0 && levels.length > 0 && levels[levels.length - 1].length === 0) {
+                spans[spans.length - 1][1] = r + 1;
+                continue;
+            }
+            levels.push(rows[r]);
+            spans.push([r + 1, r + 1]);
+        }
+        return {
+            levels: levels,
+            spans: spans
+        };
+    }
+    readonly property var levels: levelPlan.levels
+    function levelTitle(l) {
+        const span = levelPlan.spans[l] ?? [l + 1, l + 1];
+        if (span[0] === 1)
+            return qsTr("Maximal");
+        return span[0] === span[1] ? qsTr("Level %1").arg(span[0]) : qsTr("Levels %1\u2013%2").arg(span[0]).arg(span[1]);
     }
     // Each level's top, its header first and its cards in lines of perLine.
     readonly property var levelTops: {
@@ -286,7 +357,7 @@ Flickable {
         for (const level of levels) {
             out.push(y);
             // The same edge-routing band below every level as below the parent's card (owner, 2026-11-29).
-            y += headerHeight + Math.ceil(level.length / perLine) * (nodeHeight + gap) - gap + levelGap;
+            y += headerHeight + (level.length > 0 ? Math.ceil(level.length / perLine) * (nodeHeight + gap) - gap : noteHeight) + levelGap;
         }
         out.push(y);
         return out;
@@ -434,6 +505,7 @@ Flickable {
     }
     Rectangle {
         objectName: "magnetic.parentGroup"
+        readonly property bool tutorialKeepClear: true
         visible: graph.rootShown
         x: graph.rootPosition.x
         y: graph.rootPosition.y
@@ -479,13 +551,81 @@ Flickable {
         delegate: EaElements.Label {
             id: header
             required property int index
-            // None while the Repeater still holds a header for a level just gone.
-            readonly property var members: graph.levels[index] ?? []
             objectName: `magnetic.level.${index}`
             x: graph.gap
             y: (graph.levelTops[index] ?? 0) + Math.round((graph.headerHeight - implicitHeight) / 2)
             font.bold: true
-            text: (index === 0 ? qsTr("Maximal") : qsTr("Level %1").arg(index + 1)) + " · " + (members.length === 1 ? qsTr("1 group") : qsTr("%1 groups").arg(members.length))
+            text: graph.levelHeader(index)
+        }
+    }
+    // The title of the band scrolled past the top stays at the top, over the cards scrolling under it, until the next
+    // title pushes it up, so no title is ever cut by the toolbar's edge (owner, 2026-12-03, edi-feedback #155).
+    function levelHeader(l) {
+        const members = levels[l] ?? [];
+        return levelTitle(l) + " · " + (members.length === 1 ? qsTr("1 group") : qsTr("%1 groups").arg(members.length));
+    }
+    readonly property var headerBands: {
+        const out = rootShown ? [
+            {
+                top: gap,
+                text: qsTr("Parent grey group")
+            }
+        ] : [];
+        for (let l = 0; l < levels.length; ++l)
+            out.push({
+                top: levelTops[l] ?? 0,
+                text: levelHeader(l)
+            });
+        return out;
+    }
+    readonly property int stickyOffset: Math.round((headerHeight - stickyLabel.implicitHeight) / 2)
+    readonly property int stickyBand: {
+        let c = -1;
+        for (let i = 0; i < headerBands.length; ++i)
+            if (headerBands[i].top + stickyOffset < contentY)
+                c = i;
+        return c;
+    }
+    Rectangle {
+        objectName: "magnetic.stickyHeader"
+        readonly property real nextTop: graph.stickyBand + 1 < graph.headerBands.length ? graph.headerBands[graph.stickyBand + 1].top + graph.stickyOffset : Infinity
+        visible: graph.stickyBand >= 0
+        z: 1
+        x: 0
+        y: Math.min(graph.contentY, nextTop - height)
+        width: graph.width
+        height: stickyLabel.implicitHeight + graph.stickyOffset
+        color: EaStyle.Colors.dialogBackground
+        EaElements.Label {
+            id: stickyLabel
+            x: graph.gap
+            font.bold: true
+            text: graph.stickyBand >= 0 ? graph.headerBands[graph.stickyBand].text : ""
+        }
+    }
+    // An empty level's reason, where its cards would be.
+    readonly property int noteHeight: Math.ceil(noteMeasure.implicitHeight)
+    Text {
+        id: noteMeasure
+        visible: false
+        width: graph.width - 2 * graph.gap - graph.scrollRoom
+        wrapMode: Text.WordWrap
+        font.family: EaStyle.Fonts.fontFamily
+        font.pixelSize: EaStyle.Sizes.fontPixelSize
+        text: graph.emptyLevelNote
+    }
+    Repeater {
+        model: graph.levels.length
+        delegate: EaElements.Label {
+            required property int index
+            objectName: `magnetic.levelNote.${index}`
+            visible: (graph.levels[index] ?? [0]).length === 0
+            x: graph.gap
+            y: (graph.levelTops[index] ?? 0) + graph.headerHeight
+            width: noteMeasure.width
+            wrapMode: Text.WordWrap
+            color: EaStyle.Colors.themeForegroundDisabled
+            text: graph.emptyLevelNote
         }
     }
 
@@ -499,6 +639,7 @@ Flickable {
             readonly property bool near: graph.shownNode >= 0 && graph.shownNode !== index && graph.related(graph.shownNode, index)
             readonly property point at: graph.positionOf(index)
             objectName: `magnetic.node.${index}`
+            readonly property bool tutorialKeepClear: true
             visible: graph.shown(index)
             // While a lineage is shown, a card outside it is faded as the app's charts fade the datasets not selected
             // (Preferences.chartFadedOpacity), a selected one still in its selected colours; nothing fades otherwise
@@ -558,7 +699,7 @@ Flickable {
             // items).
             Rectangle {
                 anchors.fill: parent
-                radius: parent.radius
+                radius: node.radius
                 color: AppColors.hoverHighlight
                 opacity: node.hoveredCard && node.chosen ? 1 : 0
                 Behavior on opacity {
@@ -568,7 +709,7 @@ Flickable {
             // The border over both looks.
             Rectangle {
                 anchors.fill: parent
-                radius: parent.radius
+                radius: node.radius
                 color: "transparent"
                 border.width: node.borderWidth
                 border.color: node.borderColor
@@ -577,14 +718,20 @@ Flickable {
             MouseArea {
                 id: cardArea
                 objectName: `magnetic.node.${node.index}.card`
+                readonly property Item tutorialFrame: node
+                // Whether this group is chosen, and the click itself, for a tutorial step that asks for it.
+                readonly property bool checked: node.chosen
+                function click() {
+                    if (graph.selectable(node.index))
+                        graph.toggled(node.index);
+                }
                 anchors.fill: parent
                 hoverEnabled: true
                 enabled: true
                 onEntered: graph.hovered = node.index
                 onExited: if (graph.hovered === node.index)
                     graph.hovered = -1
-                onClicked: if (graph.selectable(node.index))
-                    graph.toggled(node.index)
+                onClicked: click()
 
                 // The card's two icons in its top-right corner, about the font's size, the same gap from the top and
                 // the right edge, fading in and out with the app's animation: the eye, which opens the card's details,
@@ -606,7 +753,7 @@ Flickable {
                     }
                     visible: opacity > 0
                     x: parent.width - width - cardArea.iconGap
-                    y: graph.capTop
+                    y: Math.round(graph.capMiddle - height / 2)
                     rotation: on ? 0 : 45
                     color: node.chosen ? "white" : on ? EaStyle.Colors.themeAccent : pinArea.containsMouse ? EaStyle.Colors.themeForegroundHovered : node.textColor
                     text: "thumbtack"
@@ -629,6 +776,16 @@ Flickable {
                         }
                     }
                 }
+                // The card's irrep line explained on hover: its labels whole, or why the group is greyed (the owner,
+                // 2026-11-30), and what a `~` means.
+                Loader {
+                    active: cardArea.containsMouse && !eyeArea.containsMouse && !pinArea.containsMouse && graph.irrepLineOf(node.data_) !== ""
+                    sourceComponent: EaElements.ToolTip {
+                        parent: node
+                        text: graph.irrepToolTipOf(node.data_)
+                        requested: true
+                    }
+                }
                 CardIcon {
                     id: eye
                     font: graph.eyeFont
@@ -641,7 +798,7 @@ Flickable {
                     }
                     visible: opacity > 0
                     x: pin.x - width - Math.round(cardArea.iconGap * 0.5)
-                    y: graph.capTop
+                    y: Math.round(graph.capMiddle - height / 2)
                     color: node.chosen ? "white" : eyeArea.containsMouse ? EaStyle.Colors.themeForegroundHovered : node.textColor
                     text: "eye"
                     MouseArea {
@@ -681,7 +838,7 @@ Flickable {
             spacing: graph.cardSpacing
             // Plain text in the Label's font: a Label animates its own colour.
             Text {
-                width: parent.width
+                width: parent.width - graph.iconsRoom
                 height: Math.ceil(implicitHeight)  // whole pixels, so the second line sits on one too
                 font.family: EaStyle.Fonts.fontFamily
                 font.pixelSize: EaStyle.Sizes.fontPixelSize
@@ -699,6 +856,17 @@ Flickable {
                 horizontalAlignment: Text.AlignLeft
                 color: look.ink
                 text: graph.lineOf(look.data_)
+            }
+            Text {
+                width: parent.width
+                height: Math.ceil(implicitHeight)
+                elide: Text.ElideRight
+                font.family: EaStyle.Fonts.fontFamily
+                font.pixelSize: Math.round(EaStyle.Sizes.fontPixelSize * 0.85)
+                horizontalAlignment: Text.AlignLeft
+                // Greyed when the group is no irrep's isotropy subgroup (the owner, 2026-11-30).
+                color: graph.isIsotropy(look.data_) ? look.ink : EaStyle.Colors.themeForegroundDisabled
+                text: graph.irrepLineOf(look.data_)
             }
         }
     }

@@ -129,7 +129,8 @@ QString assistant_provider_text(AssistantProviderId provider, const QString& tex
     // provider (edi-..., mcp__edi__...) or part of a longer word is left alone.
     static const QRegularExpression names = [] {
         QStringList all{QStringLiteral("request_user_input")};
-        for (const auto& name : assistant_native_tool_names()) all.append(QRegularExpression::escape(name.toString()));
+        for (const auto& name : assistant_native_tool_names())
+            if (name.toString() != QStringLiteral("research")) all.append(QRegularExpression::escape(name.toString()));
         std::sort(all.begin(), all.end(), [](const QString& a, const QString& b) { return a.size() > b.size(); });
         return QRegularExpression(QStringLiteral("(?<![\\w-])(%1)(?![\\w-])").arg(all.join(QLatin1Char('|'))));
     }();
@@ -143,22 +144,14 @@ QString assistant_provider_text(AssistantProviderId provider, const QString& tex
         result += assistant_provider_tool_name(provider, match.captured(1));
         at = match.capturedEnd();
     }
-    return result + spelled.mid(at);
+    // research is also an ordinary word, so only its backticked spelling names the tool.
+    return (result + spelled.mid(at))
+        .replace(QStringLiteral("`research`"), QLatin1Char('`') + assistant_provider_tool_name(provider, QStringLiteral("research")) + QLatin1Char('`'));
 }
 
 QString assistant_provider_instructions(AssistantProviderId provider, const QString& text) {
-    if (provider == AssistantProviderId::ChatGpt) return text;
-    // Claude and Copilot run with edi's tools only, without web search or page reading, so the research paragraphs
-    // written for ChatGPT give way to one sentence that names no tool.
-    static const QRegularExpression research(QStringLiteral("Use hosted public search/read .*?No research detour is required to repeat a known native fact\\.\\n\\n"),
-                                             QRegularExpression::DotMatchesEverythingOption);
-    static const QRegularExpression sources(QStringLiteral("\\nConsult bundled skills first\\. For uncovered usage .*?private paths are not search queries\\.\\n"),
-                                            QRegularExpression::DotMatchesEverythingOption);
-    auto local = QString(text).remove(research);
-    local.replace(sources, QStringLiteral("\nConsult bundled skills first. This session cannot search the web or open web pages: work from the "
-                                          "bundled skills, edi's tools and what you know, and say plainly when a question needs a source you "
-                                          "cannot open here.\n"));
-    return assistant_provider_text(provider, local);
+    // Every provider reads the same text (edi ADR-0124 §3); only edi's tool names are spelled as it calls them.
+    return assistant_provider_text(provider, text);
 }
 
 QJsonArray assistant_provider_tools(AssistantProviderId provider, const QJsonArray& tools) {

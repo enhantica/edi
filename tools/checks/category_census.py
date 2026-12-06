@@ -133,6 +133,9 @@ NOT_MODEL = {
     'MagneticDescription': (
         "a structure's magnetic description held as written, one value crysta reads and writes"
     ),
+    'MagneticNameProvenance': (
+        'which names of a magnetic description the program filled in, held with it, never saved'
+    ),
     'PreparedPeakRestore': 'a peak family Undo, prepared before it is written',
     'PreparedAbsorptionRestore': 'an absorption family Undo, prepared before it is written',
     'PreparedExtinctionRestore': 'an extinction family Undo, prepared before it is written',

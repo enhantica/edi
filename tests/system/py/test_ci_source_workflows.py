@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from tests.fixtures.e09_t75_workflow import active
+from tests.fixtures.e09_t75_workflow import active, expression_value
 from tests.integration.py import test_ci_source_runtime as runtime
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -80,10 +80,10 @@ def compile_warning(scratch, cache, runner, name, *, reveal):
 
 CACHE_ROUTES = [
     ('crysta-sdk.yml', 'build', 'crysta-sdk', '${{ runner.temp }}/crysta-ccache'),
-    ('ci.yml', 'native', 'core', '~/.cache/edi-ccache'),
-    ('ci.yml', 'app', 'app', '~/.cache/edi-ccache'),
-    ('ci.yml', 'app-macos', 'app', '~/.cache/edi-ccache'),
-    ('ci.yml', 'app-windows', 'app-windows', '${{ runner.temp }}/edi-ccache'),
+    ('ci.yml', 'build-windows', 'core', '~/.cache/edi-ccache'),
+    ('ci.yml', 'build-linux', 'app', '~/.cache/edi-ccache'),
+    ('ci.yml', 'build-macos', 'app', '~/.cache/edi-ccache'),
+    ('ci.yml', 'build-windows', 'app-windows', '${{ runner.temp }}/edi-ccache'),
     ('installers.yml', 'installers', 'installer', '${{ runner.temp }}/edi-ccache'),
     ('ci.yml', 'app-wasm', 'wasm', '~/.cache/edi-ccache'),
     ('pages.yml', 'wasm', 'wasm', '~/.cache/edi-ccache'),
@@ -136,7 +136,7 @@ def render_store_value(value, inputs, workspace):
 
 
 def run_compiler_cache_save(tmp_path, runner, inputs, store):
-    resolved = {**inputs, 'artifact': ''}
+    resolved = {'cross-os': 'false', **inputs, 'artifact': ''}
     script = tmp_path / 'compiler-cache-step.sh'
     bindings = {f'inputs.{key}': value for key, value in resolved.items()}
     save = next(step for step in store if uses(step, 'actions/cache/save'))
@@ -159,7 +159,14 @@ def run_compiler_cache_save(tmp_path, runner, inputs, store):
         shell, cwd=ROOT, env={**runner, **args}, capture_output=True, check=False, timeout=15
     )
     handoff = (
-        {key: render_store_value(value, resolved, ROOT) for key, value in save['with'].items()}
+        {
+            key: (
+                expression_value(value, 'pull_request', bindings=bindings)
+                if key == 'enableCrossOsArchive'
+                else render_store_value(value, resolved, ROOT)
+            )
+            for key, value in save['with'].items()
+        }
         if active(
             save,
             'pull_request',
@@ -216,13 +223,14 @@ def compiler_save_inputs(workflow, job, family, path):
     ]
     assert len(stores) == 1, 'The actual workflow selects a single checked save for this cache'
     store = stores[0]
-    runner_os = {'app-windows': 'Windows', 'app-macos': 'macOS'}.get(job, 'Linux')
+    runner_os = {'windows': 'Windows', 'macos': 'macOS'}.get(job, 'Linux')
     assert active(
         store,
         'pull_request',
         bindings={'runner.os': runner_os},
         outputs={
             ('ccache', 'outcome'): 'success',
+            ('app-ccache', 'outcome'): 'success',
             ('compiler-inputs', 'outcome'): 'success',
             ('compiler-cache', 'outcome'): 'success',
             ('cache', 'cache-hit'): 'false',
@@ -274,7 +282,12 @@ def test_full_cache_save_omits_source_diagnostics_in_new_and_untouched_restored_
             'The live save path stops before handoff if the compiler cache cannot be judged'
         )
         checked, handoff = run_compiler_cache_save(tmp_path, env, save_inputs, composite)
-        assert checked.returncode == 0 and handoff == {'key': inputs['key'], 'path': str(cache)}, (
+        expected_handoff = {
+            'key': inputs['key'],
+            'path': str(cache),
+            'enableCrossOsArchive': family == 'crysta-sdk',
+        }
+        assert checked.returncode == 0 and handoff == expected_handoff, (
             'The live cache action hands off the exact directory and key after checking'
         )
         assert not unsafe.exists() and allowed.is_file(), (

@@ -39,12 +39,19 @@ def run(rid, sha, timestamp):
     }
 
 
-def nightly_history():
+def nightly_history(*, dev=False):
     runs = {
         '31': run(31, HEAD, '2026-11-24T02:00:00Z'),
         '29': run(29, OLD, '2026-11-23T00:10:00+02:00'),
         '30': run(30, NEW, '2026-11-22T23:50:00-01:00'),
     }
+    if dev:
+        for record in runs.values():
+            record.update(
+                head_branch='dev',
+                event='workflow_dispatch',
+                display_title='Tests scheduled dev',
+            )
     jobs = {
         rid: [
             page(
@@ -94,9 +101,20 @@ def check_replay(gate, tmp_path, history):
     ])
 
 
-def test_nightly_baseline_uses_parsed_order_and_complete_no_baseline(tmp_path, capsys):
+@pytest.mark.parametrize('dev', [False, True], ids=['legacy-main-schedule', 'dev-dispatch'])
+def test_nightly_baseline_uses_parsed_order_and_complete_no_baseline(tmp_path, capsys, dev):
     gate = tool('system_shard_time')
-    history = nightly_history()
+    history = nightly_history(dev=dev)
+    if dev:
+        newer_manual = {
+            **history['runs']['30'],
+            'id': 33,
+            'display_title': 'Tests release',
+            'created_at': '2026-11-24T01:00:00Z',
+            'run_started_at': '2026-11-24T01:00:00Z',
+        }
+        records = [*history['list'][0]['workflow_runs'], newer_manual]
+        history['list'] = [page('workflow_runs', records)]
     assert check_replay(gate, tmp_path, history) == 0, 'A complete nightly admits comparison'
     assert 'baseline is run 30' in capsys.readouterr().out, (
         'The baseline is the newest earlier instant even when API order and text order differ'
@@ -122,7 +140,8 @@ HISTORY_FAULTS = {
     'cap': 'it reports 1000',
     'moving-total': 'changed from 101 to 3',
     'duplicate-job': 'jobs id 130 twice',
-    'current-identity': 'not a scheduled ci.yml run on main',
+    'current-identity': 'not a scheduled Tests run',
+    'current-title': 'not a scheduled Tests run',
     'current-time': 'has a created_at without a time zone',
     'detail-head': "reads differently from its listing: ['head_sha']",
     'detail-path': "reads differently from its listing: ['path']",
@@ -136,7 +155,7 @@ HISTORY_FAULTS = {
 
 @pytest.mark.parametrize('fault', HISTORY_FAULTS)
 def test_nightly_never_judges_unobserved_or_inconsistent_history(tmp_path, capsys, fault):  # noqa: PLR0912 - perturb just one REST observation in each case
-    history = nightly_history()
+    history = nightly_history(dev=fault == 'current-title')
     listed = history['list'][0]['workflow_runs']
     if fault == 'short':
         history['list'][0]['total_count'] = 4
@@ -162,6 +181,8 @@ def test_nightly_never_judges_unobserved_or_inconsistent_history(tmp_path, capsy
         history['jobs']['30'][0] = page('jobs', [*jobs, {**jobs[0], 'name': 'unrelated'}])
     elif fault == 'current-identity':
         history['runs']['31']['event'] = 'push'
+    elif fault == 'current-title':
+        history['runs']['31']['display_title'] = 'Tests release'
     elif fault == 'current-time':
         history['runs']['31']['created_at'] = '2026-11-24T02:00:00'
     elif fault == 'missing-detail':

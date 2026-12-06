@@ -1,12 +1,13 @@
 """Owner 7101f0fd9 / 58c51248e / 1c330632f: strategy governs stages; retain constraints."""
 
 import json
+import re
 from collections import UserList
 from types import SimpleNamespace
 
 import pytest
 
-from tests.fixtures.tutorial_cases.contract import CASES, CONTRACT, ROOT, cases_for, interfaces_for
+from tests.fixtures.tutorial_cases.contract import CASES, CONTRACT, ROOT, interfaces_for
 from tests.fixtures.tutorial_cases.presentation import notebook, text
 from tests.fixtures.tutorial_cases.stages import (
     app_cycles,
@@ -17,10 +18,15 @@ from tests.fixtures.tutorial_cases.stages import (
     prose_cycles,
 )
 from tests.fixtures.tutorial_cases.strategy import assert_strategy
+from tools.docs import lesson_pages
 
 FITTING = [case for case in CASES if case not in CONTRACT['simulations']]
-LARGE_POPULATION_CASES = frozenset({'sc-neut-tof_taurine-senju'})
 LARGE_SOURCE_CASES = frozenset({'sc-neut-cwl_cosio-heidi'})
+APP_FIT_LESSONS = {
+    '3.3': 'pd-neut-cwl_lbco-hrpt',
+    '3.5': 'pd-neut-cwl_lbco-hrpt',
+    '4.2': 'sc-neut-cwl_tb2ti2o7-heidi',
+}
 REFERENCE = json.loads((ROOT / 'tests/fixtures/tutorial_outline/stages.json').read_text())
 CORRELATION = sorted(
     {'pd-neut-cwl_lbco-hrpt', 'pd-neut-cwl_cosio-d20'}
@@ -103,51 +109,70 @@ def test_notebook_and_script_teach_the_same_exact_stage_sequence(case, tutorial_
     )
 
 
-@pytest.mark.parametrize(
-    'case',
-    [
-        case
-        for case in FITTING
-        if case in cases_for('app', 'python') and case not in LARGE_POPULATION_CASES
-    ],
-)
-def test_app_tutorial_teaches_the_same_fitting_groups_cycles_and_constraints(
-    case, tutorial_model, tutorial_models
-):
-    entries = json.loads((ROOT / 'app/tutorials/manifest.json').read_text())['tutorials']
-    matches = [entry for entry in entries if entry['id'] == case]
-    assert len(matches) == 1, (
-        'Gate 3/4: each fitting case has its own built-in tutorial to compare'
+def lesson_cards(lesson):
+    tutorials = ROOT / 'app/tutorials'
+    entries = json.loads((tutorials / 'manifest.json').read_text())['tutorials']
+    [entry] = [row for row in entries if row['id'] == 'lesson-' + lesson]
+    document = json.loads((tutorials / entry['tour']).read_text())
+    return [step for page in document['pages'] for step in page['steps']]
+
+
+def observe_fit_lesson(lesson, records):
+    record = records[lesson]
+    population = app_population(APP_FIT_LESSONS[lesson])
+    steps = record['steps']
+    if lesson == '4.2':
+        # The final Q/reflection readout requires calculated arrays. Its source
+        # must remain a readout for the fit-stage observer to leave it out.
+        assert steps[-1]['id'] == 'step-10' and not re.search(
+            r'\.(?:fit\b|fit_joint\b|fit_sequential\b|free\b|aliases\b|constraints\b)',
+            steps[-1]['python'],
+        ), 'The closing single-crystal step reads reflections without editing or fitting'
+        steps = steps[:-1]
+    python = '\n'.join(step.get('python', '') for step in steps)
+    expected = observe(python, {'project': population.project})['cycles']
+    assert len(expected) >= 2, 'The independently authored Python witness must include staged fits'
+    return population, expected
+
+
+@pytest.fixture(scope='module')
+def fit_lessons(request):
+    _, records = lesson_pages.load(ROOT / 'docs/user/lessons')
+    selected = {
+        item.callspec.params['lesson']
+        for item in request.session.items
+        if item.path == request.node.path
+        and hasattr(item, 'callspec')
+        and 'lesson' in item.callspec.params
+    }
+    return records, {lesson: observe_fit_lesson(lesson, records) for lesson in sorted(selected)}
+
+
+@pytest.mark.parametrize('lesson', APP_FIT_LESSONS)
+def test_app_tutorial_teaches_the_same_fitting_groups_cycles_and_constraints(lesson, fit_lessons):
+    _, lessons = fit_lessons
+    population, expected = lessons[lesson]
+    steps = lesson_cards(lesson)
+    actual = app_cycles(steps, population)
+    assert actual, 'The App must perform a fit in the numbered lesson'
+    first_fit = next(i for i, card in enumerate(steps) if card.get('check') == 'fit-done')
+    if not any(
+        card.get('check') == 'rows-at-most:constraints.append=0' for card in steps[:first_fit]
+    ):
+        actual[0]['constraints'] += len(population.project.analysis.constraints)
+    assert actual == expected, (
+        'Gate 3/4: the app teaches the same groups, fit order, repeats and constraints as Python'
     )
-    entry = matches[0]
-    if 'tour' in entry:
-        document = json.loads((ROOT / 'app/tutorials' / entry['tour']).read_text())
-        steps = [step for page in document['pages'] for step in page['steps']]
-    else:
-        steps = entry.get('steps', [])
-    assert (
-        app_cycles(steps, tutorial_models[case])
-        == observe(source(case, 'script'), {'project': tutorial_model})['cycles']
-    ), 'Gate 3/4: the app teaches the same groups, fit order, repeats and constraints as Python'
 
 
-@pytest.mark.parametrize(
-    'case',
-    [
-        case
-        for case in FITTING
-        if case in cases_for('app', 'python') and case not in LARGE_POPULATION_CASES
-    ],
-)
-def test_app_docs_teach_the_same_fit_stages_as_the_executable_tutorial(
-    case, tutorial_model, tutorial_models
-):
-    path = ROOT / CONTRACT['tutorials']['app_docs'].format(case=case)
-    assert path.is_file(), 'Gate 3/4: each fitting case has its app tutorial page'
-    assert (
-        prose_cycles(path.read_text(), tutorial_models[case])
-        == observe(source(case, 'script'), {'project': tutorial_model})['cycles']
-    ), 'Gate 3/4: the app page teaches the same groups and fitting cycles as the notebook'
+@pytest.mark.parametrize('lesson', APP_FIT_LESSONS)
+def test_app_docs_teach_the_same_fit_stages_as_the_executable_tutorial(lesson, fit_lessons):
+    records, lessons = fit_lessons
+    population, expected = lessons[lesson]
+    rendered = lesson_pages.page(records[lesson], 'app', records)
+    assert prose_cycles(rendered, population) == expected, (
+        'Gate 3/4: the rendered App lesson teaches the same groups and cycles as Python'
+    )
 
 
 def test_instruction_and_app_observers_preserve_the_same_nontrivial_stage_changes():

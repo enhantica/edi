@@ -78,6 +78,8 @@ Column {
         id: table
         objectName: "data.list"
         readOnly: true
+        // Its columns keep their titles whole; past the panel's width it scrolls sideways, its row numbers kept in view.
+        scrollsInSidebar: true
         visible: group.experiment !== null && !group.experiment.calculationOnly
         defaultInfoText: qsTr("No measured points yet")
         sourceModel: visible ? group.experiment.pattern : null
@@ -88,7 +90,8 @@ Column {
         // Its columns by kind (the shared column model, DataTable.columnKinds; ADR-0103 decision 4): the position, the
         // intensities, d, the background and the residual are numbers, the status a short text, then one number per
         // structure; each as wide as its content, the spare at the right end.
-        columnKinds: ["index", "number", "number", "number", "number", "number", "number", "number", "mark"].concat(componentNames.map(() => "number"))
+        // The status column is as wide as its header, never cut ("short", not a fixed icon width).
+        columnKinds: ["index", "number", "number", "number", "number", "number", "number", "number", "short"].concat(componentNames.map(() => "number"))
 
         header: EaComponents.ListViewHeader {
             EaComponents.ListViewLabel {
@@ -118,7 +121,7 @@ Column {
             EaComponents.ListViewLabel {
                 elide: Text.ElideRight
                 horizontalAlignment: Text.AlignHCenter
-                text: qsTr("Resid")
+                text: qsTr("Residual")
             }
             HeaderLabel {
                 uid: "data.calc_status"
@@ -169,7 +172,9 @@ Column {
             }
             NumberLabel {
                 horizontalAlignment: Text.AlignHCenter
-                number: group.shown("data.d_spacing", row.model.dSpacing)
+                // By the intensities' rule for digits, as every other column of the table, not d's own fixed five
+                // decimals (548.608 beside 4260, not 548.60809).
+                number: group.shown("data.intensity_meas", row.model.dSpacing)
                 full: NumberText.plainFull(row.model.dSpacing)
             }
             NumberLabel {
@@ -189,10 +194,11 @@ Column {
 
                 horizontalAlignment: Text.AlignHCenter
                 objectName: `data.status.${row.index}`
-                icon: status === "incl" ? FitOutcomes.icon("success") : status === "excl" ? "minus-circle" : status === "failed" ? FitOutcomes.icon("failed") : ""
+                // An excluded point shows a struck-out eye, not a minus that reads as a remove button.
+                icon: status === "incl" ? FitOutcomes.icon("success") : status === "excl" ? "ed:assistant-activity-hidden" : status === "failed" ? FitOutcomes.icon("failed") : ""
                 iconColor: String(status === "incl" ? EaStyle.Colors.green : status === "failed" ? EaStyle.Colors.red : EaStyle.Colors.themeForegroundMinor)
                 ring: status === "pending"
-                toolTip: status === "incl" ? Session.optionLabel("data.calc_status", "incl") : status === "excl" ? Session.optionLabel("data.calc_status", "excl") : status === "pending" ? qsTr("Pending") : status === "failed" ? qsTr("Failed") : ""
+                toolTip: status === "incl" ? Session.optionLabel("data.calc_status", "incl") : status === "excl" ? qsTr("Excluded: left out of the calculation and the fit") : status === "pending" ? qsTr("Pending") : status === "failed" ? qsTr("Failed") : ""
             }
             // One cell per structure on every row, an empty one where the point has no curve (an excluded point, or
             // before a calculation): the base centres a row's cells, so a row with fewer would sit apart from the

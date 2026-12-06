@@ -9,7 +9,8 @@
             highlights: highlights || [], sidebar: sidebar || "", capture: captureImage !== false});
     }
     function tabs(prefix, page, description) {
-        const modes = [["basic", "Main"], ["extras", "Extra"], ["text", "Text"], ["settings", "Settings"]];
+        const modes = [["basic", "Main"], ["extras", "Extra"], ["info", "Info"],
+            ["text", "Text"], ["tools", "Tools"], ["settings", "Settings"]];
         modes.forEach(function (mode) {
             shot(prefix + "-" + mode[0], page, description + " — " + mode[1],
                 ["appBar.tab." + page, "if-enabled:sideBar.tab." + mode[0], "sideBar.tab." + mode[0]],
@@ -52,8 +53,11 @@
         ["experimentType"]);
     shot("guide-experiment-calculation-range", "experiment", "Set the calculation range before any data are loaded",
         ["reveal:group.data_range", "expand:group.data_range"], ["group.data_range"]);
-    shot("09-experiment-data", "experiment", "Load the measured angle, intensity and uncertainty columns",
-        ["reveal:group.experiments", "expand:group.experiments", "import-data:" + capture.dataFile], ["experiments.load", "workflow.experiment.mainContent"]);
+    shot("09-experiment-data", "experiment", "Load the measured angle, intensity and uncertainty columns: the popup asks the wavelength and offers the automatic starting steps",
+        ["reveal:group.experiments", "expand:group.experiments", "import-data:" + capture.dataFile],
+        ["dataLoad.essential.instrument.setup_wavelength", "dataLoad.excludedRegions", "dataLoad.background", "dataLoad.scale"]);
+    shot("09-experiment-data-loaded", "experiment", "Enter the wavelength and accept the automatic excluded regions, background and scale",
+        ["fill:dataLoad.essential.instrument.setup_wavelength=" + capture.wavelength, "choose:OK"], ["experiments.load", "workflow.experiment.mainContent"]);
     shot("09-wavelength", "experiment", "Set the wavelength used for this measurement",
         ["reveal:group.instrument", "expand:group.instrument"].concat(setParameter("instrument.setup_wavelength", capture.wavelength)),
         ["instrument.setup_wavelength"]);
@@ -71,10 +75,12 @@
             ["excludedRegions.list"]);
     });
     shot("09-background-settings", "experiment", "Choose enough background anchors for this measurement",
-        ["sideBar.tab.extras", "reveal:group.background_estimate", "expand:group.background_estimate"].concat(
+        ["sideBar.tab.tools", "reveal:group.background_estimate", "expand:group.background_estimate"].concat(
           setValue("background_estimate.n_points", capture.backgroundPoints)), ["background_estimate.n_points"]);
-    shot("09-background-estimate", "experiment", "Estimate a starting background from the measured pattern",
-        ["sideBar.tab.basic", "reveal:group.background", "expand:group.background", "reveal:background.estimate", "background.estimate"], ["background.rows", "background.estimate"]);
+    shot("09-background-estimate", "experiment", "Switch to Manual and estimate a starting background from the measured pattern",
+        ["sideBar.tab.basic", "reveal:group.background", "expand:group.background", "reveal:background_estimate.mode"].concat(
+          select("background_estimate.mode", "manual"), ["reveal:background.estimate", "background.estimate"]),
+        ["background.rows", "background.estimate"]);
     shot("10-experiment-loaded", "experiment", "Inspect the starting pattern before choosing free parameters", [],
         ["workflow.experiment.mainContent", "workflow.experiment.manualSidebar"]);
     tabs("11-experiment", "experiment", "Experiment and measured data");
@@ -125,21 +131,21 @@
     panel("guide-structure-displacement", "structure", "basic", "group.atom_site_aniso", "Inspect anisotropic atomic displacement", ["group.atom_site_aniso"]);
     panel("guide-structure-create", "structure", "basic", "group.structures", "Load, create or duplicate a structure", ["structures.load", "structures.create", "structures.duplicate"]);
     panel("guide-experiment-data", "experiment", "basic", "group.experiments", "Select an experiment or load measured data", ["experiments.list", "experiments.file.0"]);
-    panel("guide-experiment-data-source", "experiment", "extras", "group.data_source", "See which file the measured data were read from", ["group.data_source"]);
+    panel("guide-experiment-data-source", "experiment", "info", "group.data_source", "See which file the measured data were read from", ["group.data_source"]);
     panel("guide-experiment-create", "experiment", "basic", "group.experiments", "Load or create an experiment", ["experiments.load", "experiments.create"]);
     panel("guide-experiment-instrument", "experiment", "basic", "group.instrument", "Inspect instrument parameters", ["group.instrument"]);
     panel("guide-experiment-profile", "experiment", "basic", "group.peak", "Choose and inspect a peak profile", ["group.peak"]);
     panel("guide-experiment-background", "experiment", "basic", "group.background", "Inspect the background representation and values", ["background.type", "background.rows"]);
     panel("guide-experiment-exclusions", "experiment", "basic", "group.excluded_region", "Inspect excluded fitting intervals", ["excludedRegions.list"]);
     panel("guide-experiment-links", "experiment", "basic", "group.linked_structure", "Link structures and inspect phase scales", ["linkedStructure.list"]);
-    panel("guide-experiment-estimation", "experiment", "extras", "group.background_estimate", "Inspect background estimation settings", ["group.background_estimate"]);
+    panel("guide-experiment-estimation", "experiment", "tools", "group.background_estimate", "Inspect background estimation settings", ["group.background_estimate"]);
     panel("guide-analysis-modes", "analysis", "extras", "group.fitting_mode", "Choose a fitting mode supported by the project", ["fittingMode.type"]);
     panel("guide-analysis-minimizer", "analysis", "extras", "group.minimizer", "Inspect minimizer settings", ["group.minimizer"]);
     panel("guide-analysis-constraints", "analysis", "extras", "group.constraint", "Inspect parameter constraints", ["group.constraint"]);
     panel("guide-report-contents", "report", "basic", "group.reportContents", "Choose which sections appear in the report", ["group.reportContents"]);
-    panel("guide-report-export", "report", "basic", "group.reportExport", "Choose report formats and export", ["report.writesHtml", "report.writesPdf", "report.writesCif", "report.save"]);
+    panel("guide-report-export", "report", "tools", "group.reportExport", "Choose report formats and export", ["report.writesHtml", "report.writesPdf", "report.writesCif", "report.save"]);
     shot("guide-report-saved", "report", "Review the saved report status", ["report.save"], ["group.reportExport"]);
-    panel("guide-structure-appearance", "structure", "extras", "group.appearance", "Choose the structure display", ["group.appearance"]);
+    panel("guide-structure-appearance", "structure", "settings", "group.appearance", "Choose the structure display", ["group.appearance"]);
     panel("guide-structure-scattering", "structure", "extras", "group.scattering_length", "Inspect scattering-length settings", ["group.scattering_length"]);
     panel("guide-experiment-absorption", "experiment", "extras", "group.absorption", "Inspect absorption settings", ["group.absorption"]);
     panel("guide-experiment-orientation", "experiment", "extras", "group.preferred_orientation", "Inspect preferred-orientation settings", ["group.preferred_orientation"]);
@@ -148,9 +154,9 @@
     shot("guide-analysis-correlations", "analysis", "Inspect correlations after fitting",
         ["appBar.tab.analysis", "sideBar.tab.basic", "mainArea.tab.correlations"], ["workflow.analysis.mainContent"]);
     panel("guide-project-uncertainties", "project", "extras", "group.su_format", "Choose how values and standard uncertainties are displayed", ["group.su_format"]);
-    panel("guide-experiment-data-settings", "experiment", "extras", "group.data", "Inspect the measured range and point data", ["group.data"]);
+    panel("guide-experiment-data-settings", "experiment", "info", "group.data", "Inspect the measured range and point data", ["group.data"]);
     panel("guide-experiment-cutoff", "experiment", "extras", "group.peak", "Choose the peak calculation window", ["peak.cutoff_fwhm"]);
-    panel("guide-analysis-start-values", "analysis", "extras", "group.fit_parameter", "Inspect the values before the last fit", ["fitStart.list"]);
+    panel("guide-analysis-start-values", "analysis", "info", "group.fit_parameter", "Inspect the values before the last fit", ["fitStart.list"]);
     panel("guide-analysis-shown-parameters", "analysis", "settings", "group.shownParameters", "Choose which parameter groups appear in the table", ["group.shownParameters"]);
     return steps;
     }};

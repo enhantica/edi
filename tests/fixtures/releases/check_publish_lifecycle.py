@@ -22,6 +22,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
 REPO = 'enhantica/edi'
+TEST_BUILD_REPO = 'enhantica/edi-test-builds'
 
 
 def module(name):
@@ -58,6 +59,9 @@ class GitHub:
 
     def __init__(self):
         self.releases, self.tags, self.next_id, self.fail_after_create = {}, set(), 1, False
+        self.test_build_tags = set()
+        self.test_build_drafts = []
+        self.latest_stable = 'v26.18'
         self.rival_before_create = None
         # How many release listings still miss the newest release, as GitHub's list can lag a
         # moment behind a draft just created (seen on run 42400403926).
@@ -112,7 +116,7 @@ class GitHub:
         release.update(fields)
         return 0, b'{}'
 
-    def answer(self, args, data):  # noqa: PLR0911 - one return per modelled endpoint
+    def answer(self, args, data):  # noqa: PLR0911, PLR0912 - one branch per modelled endpoint
         if args[0] == 'release' and args[1] == 'upload':
             return self.upload(args[2], Path(args[3]))
         assert args[0] == 'api', (
@@ -120,7 +124,22 @@ class GitHub:
             args,
         )
         method = args[args.index('--method') + 1] if '--method' in args else 'GET'
-        path = next(a for a in args[1:] if a.startswith('repos/'))[len(f'repos/{REPO}/') :]
+        _, owner, name, path = next(a for a in args[1:] if a.startswith('repos/')).split('/', 3)
+        repo = f'{owner}/{name}'
+        if method == 'GET' and path == 'git/matching-refs/tags/v':
+            tags = {REPO: self.tags, TEST_BUILD_REPO: self.test_build_tags}[repo]
+            return 0, json.dumps([[{'ref': 'refs/tags/' + tag} for tag in sorted(tags)]]).encode()
+        if method == 'GET' and path == 'releases?per_page=100':
+            assert repo in {REPO, TEST_BUILD_REPO}, ('Unexpected release repository.', args)
+            releases = self.test_build_drafts if repo == TEST_BUILD_REPO else self.listing()
+            return 0, json.dumps([releases]).encode()
+        assert repo == REPO, ('Release lifecycle operations belong to the edi repository.', args)
+        if method == 'GET' and path == 'releases/latest':
+            return 0, json.dumps({
+                'tag_name': self.latest_stable,
+                'draft': False,
+                'prerelease': False,
+            }).encode()
         if method == 'POST' and path == 'releases':
             payload = json.loads(data)
             if self.rival_before_create:
@@ -141,10 +160,6 @@ class GitHub:
             release['make_latest'] = 'true' if 'make_latest=true' in args else 'false'
             self.tags.add(release['tag_name'])
             return 0, b'{}'
-        if path == 'git/matching-refs/tags/v':
-            return 0, json.dumps([[{'ref': 'refs/tags/' + tag} for tag in self.tags]]).encode()
-        if path.startswith('releases?'):
-            return 0, json.dumps([self.listing()]).encode()
         if path.startswith('releases/tags/'):
             found = self.by_tag_with_drafts(path.rsplit('/', 1)[1])
             return (0, json.dumps(found).encode()) if found and not found['draft'] else (404, b'')
@@ -257,16 +272,47 @@ def reserve(commit, *, prerelease=True, today=TODAY):
     return PREPARE.reserve_identity(REPO, commit, today, prerelease=prerelease)
 
 
+def test_stable_and_preview_have_separate_counters(github):
+    github.tags.add('v26.18')
+    github.add({
+        'tag_name': 'v26.20',
+        'target_commitish': 'c' * 40,
+        'draft': True,
+        'prerelease': True,
+    })
+    github.test_build_tags.update(('v26.18.6', 'v26.22'))
+    github.test_build_drafts.append({'tag_name': 'v26.18.8', 'draft': True, 'prerelease': True})
+    assert reserve('a' * 40) == ('26.18.9', TODAY)
+    assert reserve('b' * 40, prerelease=False) == ('26.19', TODAY)
+    github.latest_stable = 'v26.19'
+    assert reserve('d' * 40) == ('26.19.1', TODAY)
+
+
+def test_an_old_preview_draft_on_the_exact_stable_tag_refuses_to_skip_it(github):
+    github.tags.add('v26.18')
+    github.add({
+        'tag_name': 'v26.19',
+        'target_commitish': 'c' * 40,
+        'draft': True,
+        'prerelease': True,
+    })
+    with pytest.raises(
+        ValueError, match=r'Legacy preview draft v26\.19 holds the next stable tag'
+    ):
+        reserve('a' * 40, prerelease=False)
+    assert len(github.releases) == 1
+
+
 def test_a_retry_of_the_same_source_keeps_its_reserved_version_and_date(github):
-    github.tags.add('v2026.11.0')
-    assert reserve('a' * 40) == ('26.17', TODAY), (
+    github.tags.add('v26.18')
+    assert reserve('a' * 40) == ('26.18.1', TODAY), (
         'A retry of the same source keeps its reserved version and date.'
     )
     later = datetime.date(2026, 11, 9)
-    assert reserve('a' * 40, today=later) == ('26.17', TODAY), (
+    assert reserve('a' * 40, today=later) == ('26.18.1', TODAY), (
         'A retry of the same source keeps its reserved version and date.'
     )
-    assert reserve('c' * 40)[0] == '26.18', (
+    assert reserve('c' * 40)[0] == '26.18.2', (
         'A retry of the same source keeps its reserved version and date.'
     )
     assert reserve('a' * 40, prerelease=False)[0] == '26.19', (
@@ -275,18 +321,18 @@ def test_a_retry_of_the_same_source_keeps_its_reserved_version_and_date(github):
     assert len(github.releases) == 3, (
         'A retry of the same source keeps its reserved version and date.'
     )
-    assert github.by_tag_with_drafts('v26.17')['name'] == 'v26.17 · 7 Nov 2026 preview', (
+    assert github.by_tag_with_drafts('v26.18.1')['name'] == 'v26.18.1 · 7 Nov 2026 preview', (
         'A later retry preserves the title date reserved for that exact source'
     )
 
 
 def test_a_simultaneous_allocator_keeps_the_number_and_the_later_one_moves_on(github):
     github.rival_before_create = 'd' * 40
-    assert reserve('a' * 40)[0] == '26.18', (
+    assert reserve('a' * 40)[0] == '26.18.2', (
         'A simultaneous allocator keeps the number and the later one moves on.'
     )
     owners = {r['target_commitish']: r['tag_name'] for r in github.releases.values()}
-    assert owners == {'d' * 40: 'v26.17', 'a' * 40: 'v26.18'}, (
+    assert owners == {'d' * 40: 'v26.18.1', 'a' * 40: 'v26.18.2'}, (
         'A simultaneous allocator keeps the number and the later one moves on.'
     )
 
@@ -297,11 +343,11 @@ def test_a_lost_creation_response_is_settled_on_the_retry(github):
     with pytest.raises(subprocess.CalledProcessError):
         reserve('a' * 40)
     github.fail_after_create = False
-    assert reserve('a' * 40) == ('26.18', TODAY), (
+    assert reserve('a' * 40) == ('26.18.2', TODAY), (
         'A lost creation response is settled on the retry.'
     )
     owners = {r['target_commitish']: r['tag_name'] for r in github.releases.values()}
-    assert owners == {'d' * 40: 'v26.17', 'a' * 40: 'v26.18'}, (
+    assert owners == {'d' * 40: 'v26.18.1', 'a' * 40: 'v26.18.2'}, (
         'A lost creation response is settled on the retry.'
     )
 
@@ -349,7 +395,7 @@ def test_publishers_claim_their_reservation_and_refuse_another_source_or_date(
         PUBLISH.publish(REPO, folder)
 
     github.releases.clear()
-    preview = {**RELEASE, 'commit': 'e' * 40}
+    preview = {**RELEASE, 'version': '26.18.1', 'commit': 'e' * 40}
     reserve('f' * 40, today=datetime.date(2026, 11, 5))
     archive = tmp_path / 'installer.zip'
     archive.write_bytes(b'preview installer')
@@ -363,7 +409,7 @@ def test_a_lost_response_with_a_same_source_rival_keeps_the_first_reservation(gi
     with pytest.raises(subprocess.CalledProcessError):
         reserve('a' * 40)
     github.fail_after_create = False
-    assert reserve('a' * 40) == ('26.17', TODAY), (
+    assert reserve('a' * 40) == ('26.18.1', TODAY), (
         'A lost response must retain the first reservation for the same source.'
     )
     ((release_id, release),) = github.releases.items()
@@ -373,7 +419,7 @@ def test_a_lost_response_with_a_same_source_rival_keeps_the_first_reservation(gi
 
 
 def test_two_claimed_drafts_for_one_source_stay_refused(github):
-    for tag in ('v26.17', 'v26.18'):
+    for tag in ('v26.18.1', 'v26.18.2'):
         github.add({
             'tag_name': tag,
             'target_commitish': 'a' * 40,
@@ -388,30 +434,30 @@ def test_two_claimed_drafts_for_one_source_stay_refused(github):
 
 
 def test_an_only_own_draft_is_reserved_although_the_list_lags_behind_it(github):
-    github.tags.add('v26.20')
-    github.listing_lag = 2
+    github.listing_lag = 35
     waits = []
     version = PREPARE.reserve_identity(REPO, 'a' * 40, TODAY, prerelease=True, wait=waits.append)
-    assert version == ('26.21', TODAY), (
+    assert version == ('26.18.1', TODAY), (
         'A new draft with no rival keeps its version once the release list shows it.'
     )
-    assert waits == [2.0, 2.0], 'The list is read again, with a pause, until the draft is in it.'
+    assert waits == [2.0] * 35, 'The same dispatch waits for the draft to become visible.'
     (release,) = github.releases.values()
-    assert release['draft'] and release['tag_name'] == 'v26.21', 'The one draft is kept.'
+    assert release['draft'] and release['tag_name'] == 'v26.18.1', 'The one draft is kept.'
 
 
 def test_a_draft_the_list_never_shows_is_left_for_the_next_run_to_reuse(github):
-    github.tags.add('v26.20')
-    github.listing_lag = 10
-    with pytest.raises(RuntimeError, match='not in the release list yet'):
-        PREPARE.reserve_identity(REPO, 'a' * 40, TODAY, prerelease=True, wait=lambda _: None)
+    github.listing_lag = 90
+    waits = []
+    with pytest.raises(RuntimeError, match='was not visible after 90 reads'):
+        PREPARE.reserve_identity(REPO, 'a' * 40, TODAY, prerelease=True, wait=waits.append)
+    assert waits == [2.0] * 89
     (release,) = github.releases.values()
-    assert release['draft'] and release['tag_name'] == 'v26.21', (
+    assert release['draft'] and release['tag_name'] == 'v26.18.1', (
         'The unconfirmed draft stays as the reservation.'
     )
     github.listing_lag = 0
     later = datetime.date(2026, 11, 8)
-    assert reserve('a' * 40, today=later) == ('26.21', TODAY), (
+    assert reserve('a' * 40, today=later) == ('26.18.1', TODAY), (
         'The next run reuses that draft with its version and recorded date.'
     )
     assert len(github.releases) == 1, 'The next run creates no second draft.'

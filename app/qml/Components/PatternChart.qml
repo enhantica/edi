@@ -21,6 +21,12 @@ import edi.app
 Item {
     id: chart
 
+    // Whether the chart's plotted data are drawn under `rect` (window coordinates): a tutorial callout over the chart
+    // sits only where they are not.
+    function tutorialPlotted(rect: rect): bool {
+        return ApplicationInfo.plottedUnder(chart, rect);
+    }
+
     // Find k on the chart (owner, 2026-11-27): the peaks the parent's kept fit leaves unexplained, the strongest marked
     // to start with; a click marks or drops the one nearest it, and Find k ranks the propagation vectors the marked
     // ones allow.
@@ -84,6 +90,11 @@ Item {
     // project; the k dialog, the analysis and Add receive its identity and Add refuses it once anything in it
     // changed.
     function openKVectors() {
+        if (ItemLocator.find(chart.Window.window, "chart.kVectors"))
+            return;
+        // Find k ends the plot gesture and includes its last tap in the snapshot.
+        markClick.commitPending();
+        pointer.lastClickAt = 0;
         const snapshot = chart.axisProject.kSnapshot();
         if (!snapshot.id)  // refused: nothing marked, or the parent no longer the experiment's one crystal
             return;
@@ -616,7 +627,7 @@ Item {
         ChartToolButton {
             objectName: "chart.toolbar.thinBars"
             visible: chart.singleCrystal && controller.measuredStyle === "bars" && !chart.report
-            fontIcon: "grip-lines-vertical"
+            fontIcon: checked ? "ed:thin-reflection-lines" : "ed:wide-reflection-bars"
             toolTip: Preferences.singleCrystalThinBars ? qsTr("Draw the reflections as bars") : qsTr("Draw the reflections as thin lines")
             checked: Preferences.singleCrystalThinBars
             onClicked: Preferences.singleCrystalThinBars = !Preferences.singleCrystalThinBars
@@ -639,10 +650,19 @@ Item {
         }
     }
 
+    // The full pattern below the toolbar, including its shared horizontal axis.
+    Item {
+        id: patternFrame
+        y: chart.topHeight
+        width: chart.width
+        height: chart.height - y - chart.bottomMargin
+    }
+
     ChartView {
         id: mainView
 
         objectName: "chart.view.main"
+        readonly property Item tutorialFrame: patternFrame
         y: chart.topHeight
         width: parent.width
         height: chart.mainHeight + (chart.bottomView === mainView ? chart.xLabelsHeight : chart.mainAxisHeight)
@@ -1074,7 +1094,7 @@ Item {
             segments: [
                 {
                     // A magnetic structure's magnetic row: the magnet, as its group's icon (the owner, 2026-11-03).
-                    "icon": modelData.magnetic ? "magnet" : "layer-group",
+                    "icon": modelData.magnetic ? "ed:magnetic-form-factors" : "ed:structure",
                     "color": ink
                 },
                 {
@@ -1199,10 +1219,7 @@ Item {
                 lastClickY = mouse.y;
             }
             if (chart.peakMode && peakLayer.native_ && mouse.button === Qt.LeftButton && still) {
-                if (markClick.running) {  // the earlier tap, elsewhere, marks now
-                    markClick.stop();
-                    markClick.fire();
-                }
+                markClick.commitPending();  // the earlier tap, elsewhere, marks now
                 markClick.at = controller.xMin + mouse.x / Math.max(1, width) * (controller.xMax - controller.xMin);
                 markClick.reach = chart.markReach;  // the target shown at the tap, whatever zoom follows
                 markClick.experiment = chart.axisProject ? chart.axisProject.currentExperimentIndex : -1;
@@ -1221,6 +1238,12 @@ Item {
             property int experiment: -1
             property real session: -1
             interval: Qt.styleHints.mouseDoubleClickInterval
+            function commitPending() {
+                if (!running)
+                    return;
+                stop();
+                fire();
+            }
             function fire() {
                 if (!chart.peakMode || chart.axisProject === null || chart.axisProject.currentExperimentIndex !== experiment || chart.kState.session !== session)
                     return;

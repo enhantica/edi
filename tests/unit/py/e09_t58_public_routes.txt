@@ -50,6 +50,7 @@ BraggPdExperiment.background	other-public
 BraggPdExperiment.background_estimate	other-public
 BraggPdExperiment.data	other-public
 BraggPdExperiment.dataset_weight	other-public
+BraggPdExperiment.essential_values	other-public
 BraggPdExperiment.excluded_region_ids	other-public
 BraggPdExperiment.excluded_regions	other-public
 BraggPdExperiment.extinction	other-public
@@ -236,6 +237,7 @@ PdDataBase.intensity_meas_su	other-public
 PdExperimentBase	other-public
 PdExperimentBase.data	other-public
 PdExperimentBase.dataset_weight	other-public
+PdExperimentBase.essential_values	other-public
 PdExperimentBase.excluded_region_ids	other-public
 PdExperimentBase.excluded_regions	other-public
 PdExperimentBase.extinction	other-public
@@ -287,6 +289,7 @@ Project.fit_independent	model-operation
 Project.fit_joint	model-operation
 Project.fit_joint_scan	model-operation
 Project.fit_sequential	model-operation
+Project.fit_sequence	model-operation
 Project.save	other-public
 Project.save_as	other-public
 Project.structure	other-public
@@ -796,6 +799,12 @@ ExpandedAtomSiteMoments.crystalaxis_y	other-public
 ExpandedAtomSiteMoments.crystalaxis_z	other-public
 ExpandedAtomSiteMoments.id	other-public
 ExpandedAtomSiteMoments.site_symmetry	other-public
+MagneticCandidateGraph	other-public
+MagneticCandidateGraph.cell	other-public
+MagneticCandidateGraph.nodes	other-public
+MagneticCandidateGraph.parent	other-public
+MagneticCandidateGraph.parent_cells	other-public
+MagneticCandidateGraph.sites	other-public
 MagneticFormFactor	other-public
 MagneticFormFactor.approximation	other-public
 MagneticFormFactor.id	other-public
@@ -830,11 +839,17 @@ Structure.set_magnetic_symmetry	other-public
 Structure.space_group_magn	other-public
 Structure.space_group_symop_magn_centering	other-public
 Structure.space_group_symop_magn_operation	other-public
+add_magnetic_candidates	other-public
 download_all_tutorials	other-public
 download_data	other-public
 download_tutorial	other-public
 list_data	other-public
 list_tutorials	other-public
+magnetic_candidate_graph	other-public
+magnetic_candidate_moments	other-public
+magnetic_k_search	other-public
+magnetic_mark_candidates	other-public
+magnetic_unexplained_peaks	other-public
 
 # Additive model state and presentation/logging controls.
 Analysis.stop_rules	other-public

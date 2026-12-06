@@ -186,7 +186,7 @@ TestCase {
     }
     function clickTutorialRow(row, fraction) {
         const table = one(chooser, "tutorials.list");
-        fuzzyCompare(table.height / table.tableRowHeight, 6.5, 0.001, "The actual Tutorials viewport shows six and a half rows before scrolling");
+        fuzzyCompare(table.height, Math.min(6.5 * table.tableRowHeight, chooser.listRoom), 0.1, "The Tutorials viewport shows up to six and a half rows within the available dialog room");
         function fullyVisible() {
             const rect = Geometry.rect(row, table);
             return rect.y >= -1 && rect.y + rect.height <= table.height + 1;
@@ -237,6 +237,17 @@ TestCase {
         settleTour();
         tryCompare(chooser, "visible", false, 2000, "The chooser closes before tutorial navigation");
         tryCompare(panel, "opened", true, 2000, "The selected tutorial opens before navigation");
+        if (panel.introducing) {
+            tryVerify(() => {
+                settleTour();
+                return panel.introShown && !panel.settling && panel.opacity === 1;
+            }, 5000, "The introduction's original modal controls finish appearing before input");
+            press(one(panel, "tutorial.start"), "Start the tutorial from its introduction");
+            tryVerify(() => {
+                settleTour();
+                return panel.underway && panel.shownStep === panel.firstStep;
+            }, 5000, "The introduction's Start reaches the first authored card");
+        }
     }
     function progress(number, total) {
         tryVerify(() => {
@@ -249,11 +260,11 @@ TestCase {
         press(one(panel, "tutorial.next"), "Next at step " + (number - 1));
         progress(number, total);
     }
-    function tourSteps() {
+    function tourSteps(id = "interface") {
         // The script is content under test, never a source for expected geometry or behavior.
         const entries = scripts();
-        const tour = entries.find(entry => entry.id === "interface");
-        verify(tour && tour.steps.length > 1, "The Interface tour has a nonempty sequence of written controls");
+        const tour = entries.find(entry => entry.id === id);
+        verify(tour && tour.steps.length > 1, "The selected tour has a nonempty sequence of written controls");
         return tour.steps;
     }
     function reach(index) {
@@ -295,8 +306,9 @@ TestCase {
     function targetRows() {
         return tourSteps().map((step, index) => ({
                     tag: String(index + 1) + "-" + step.target,
-                    index: index
-                }));
+                    index: index,
+                    target: step.target
+                })).filter(row => row.target);
     }
     function test_callout_is_next_to_its_named_control_data() {
         const rows = [];
@@ -513,8 +525,8 @@ TestCase {
         verify(!Session.hasProjectSetAside, "Escape also releases the tour's temporary-project ownership");
     }
     function test_progress_is_at_the_step_title_right() {
-        start("pd-neut-cwl_lbco_simulation");
-        const steps = scripts().find(entry => entry.id === "pd-neut-cwl_lbco_simulation").steps;
+        start("lesson-2.1");
+        const steps = scripts().find(entry => entry.id === "lesson-2.1").steps;
         next(2, steps.length);
         const title = one(panel, "tutorial.title"), progressLabel = one(panel, "tutorial.progress");
         compare(title.text, steps[1].title, "The callout paints the current step's own title");
@@ -579,7 +591,7 @@ TestCase {
         noStateHint();
     }
     function test_lesson_starts_without_a_state_hint_data() {
-        return ["pd-neut-cwl_lbco_simulation", "pd-neut-cwl_lbco-hrpt"].map(id => ({
+        return ["lesson-2.1", "lesson-3.2"].map(id => ({
                     tag: id,
                     tutorial: id
                 }));
@@ -665,6 +677,8 @@ TestCase {
         // example to enable and open them. Inner-page census needs the model.
         if (data.kind !== "appbar")
             verify(Examples.bundled(test, Session, "pd-neut-cwl_lbco-hrpt"), "The tab census uses the real bundled LBCO example");
+        if (data.kind !== "appbar")
+            Examples.waitForOpen(test, Session, "pd-neut-cwl_lbco-hrpt");
         finishPages();
         const pageIndex = {
             project: AppState.Page.Project,
@@ -680,18 +694,17 @@ TestCase {
             names.push("appBar.tab." + data.page);
         } else if (data.kind === "main") {
             for (const tab of Render.descendants(page))
-                if (tab.objectName.startsWith("mainArea." + data.page + ".tab.") && tab.visible && (tab.enabled || /^(Stacked|Map)$/.test(tab.text)))
+                if ((tab.objectName.startsWith("mainArea.tab.") || tab.objectName.startsWith("mainArea." + data.page + ".tab.")) && tab.visible && (tab.enabled || /^(Stacked|Map)$/.test(tab.text)))
                     names.push(tab.objectName);
             verify(names.length > 0, "Every non-Home workflow page exposes main-view tabs to explain");
         } else {
-            for (const suffix of ["basic", "extras", "text", "tools", "settings"]) {
-                const name = "sideBar.tab." + suffix;
-                const tab = one(page, name);
+            const tabs = Render.descendants(page).filter(item =>
+                item.objectName.startsWith("sideBar.tab.") && item.visible && item.enabled);
+            for (const tab of tabs) {
                 if (data.kind === "sidebar") {
-                    if (tab.enabled)
-                        names.push(name);
-                } else if (tab.enabled) {
-                    Ui.click(test, Probe, app, name);
+                    names.push(tab.objectName);
+                } else {
+                    Ui.click(test, Probe, app, tab.objectName);
                     for (const group of Render.descendants(page))
                         if (group.objectName.startsWith("group.") && Ui.inPane(Ui.target(group)) && !names.includes(group.objectName))
                             names.push(group.objectName);
@@ -699,51 +712,80 @@ TestCase {
             }
         }
         verify(names.length > 0, "The real page contributes a nonempty tab or key-group census: " + data.page + " " + data.kind);
-        const steps = tourSteps();
-        const indices = names.map(name => {
-            const found = steps.findIndex(step => step.page === data.page && step.target === name);
-            verify(found >= 0, "Every actual page tab and key group has its own written tour step: " + data.page + " " + name);
-            return found;
-        }).sort((a, b) => a - b);
-        AppState.open(AppState.Page.Home);
-        start("interface");
-        let current = 0;
-        for (const index of indices) {
-            while (current < index) {
-                next(current + 2, steps.length);
-                ++current;
+        const tourIds = data.kind === "sidebar" ? ["interface", "tour-sidebar"] :
+            [data.kind === "groups" ? "tour-sidebar" : "interface"];
+        for (const id of tourIds) {
+            const steps = tourSteps(id);
+            const expected = data.kind === "sidebar" ? names.filter(name =>
+                ["sideBar.tab.basic", "sideBar.tab.extras"].includes(name) === (id === "interface")) : names;
+            const indices = expected.map(name => {
+                const found = steps.findIndex(step => step.target === name &&
+                    (step.page === data.page || step.check === "page:" + data.page));
+                verify(found >= 0, "Every applicable page tab and key group has its own written step: " + data.page + " " + name);
+                return found;
+            }).sort((a, b) => a - b);
+            if (!indices.length)
+                continue;
+            AppState.open(AppState.Page.Home);
+            start(id);
+            let current = 0;
+            for (const index of indices) {
+                while (current < index) {
+                    next(current + 2, steps.length);
+                    ++current;
+                }
+                finishPages();
+                const step = steps[index], item = target(step.target);
+                const pageAction = step.check === "page:" + data.page;
+                if (!pageAction)
+                    compare(app.appBarCentralTabs.currentIndex, pageIndex, "The tour is on the page owning the described control");
+                if (data.page === "experiment" && step.target === "group.background_estimate") {
+                    const earlier = steps.slice(0, index).filter(card =>
+                        card.page === "experiment" && card.target.startsWith("sideBar.tab."));
+                    verify(earlier.length > 0 && earlier[earlier.length - 1].target === "sideBar.tab.tools",
+                        "Sidebar in depth introduces Experiment Tools before opening Background estimate");
+                    verify(one(Ui.page(app), "sideBar.tab.tools").checked,
+                        "The Background estimate step visibly selects Experiment Tools");
+                }
+                if (step.target.includes(".tab.") && item.enabled && !pageAction && !step.check)
+                    verify(item.checked, "The tour opens the tab it explains: " + step.target);
+                const anchor = Ui.target(item);
+                verify(Ui.rendered(anchor), "The described tab or group header is visible beside its callout");
+                verify(Geometry.distance(Geometry.rect(panel.background, app.contentItem), Geometry.rect(anchor, app.contentItem)) <= 2 * one(panel, "tutorial.text").font.pixelSize, "Every tab and key-group callout is beside its own visible control");
+                if (mainAreaStep(step))
+                    pageAreaCallout(step);
+                else
+                    paintedPointer();
+                if (pageAction) {
+                    next(current + 2, steps.length);
+                    ++current;
+                    compare(app.appBarCentralTabs.currentIndex, pageIndex, "The visible app-bar action advances to its destination page");
+                }
             }
-            finishPages();
-            compare(app.appBarCentralTabs.currentIndex, pageIndex, "A tour step opens the workflow page it describes");
-            const item = target(steps[index].target);
-            if (steps[index].target.includes(".tab.") && item.enabled)
-                verify(item.checked, "The tour actually opens the available tab it explains: " + steps[index].target);
-            const anchor = Ui.target(item);
-            verify(Ui.rendered(anchor), "The described tab or group header is visible beside its callout");
-            verify(Geometry.distance(Geometry.rect(panel.background, app.contentItem), Geometry.rect(anchor, app.contentItem)) <= 2 * one(panel, "tutorial.text").font.pixelSize, "Every tab and key-group callout is beside its own visible control");
-            if (mainAreaStep(steps[index]))
-                pageAreaCallout(steps[index]);
-            else
-                paintedPointer();
+            panel.stop();
         }
     }
+    readonly property int authoredStep: panel ? panel.step - panel.firstStep : -1
+    function selectAuthoredStep(index) {
+        panel.step = panel.firstStep + index;
+    }
     function scripts() {
-        const entries = JSON.parse(OnboardingProbe.sourceText("app/tutorials/manifest.json")).tutorials.filter(entry => !["simulation", "fitting"].includes(entry.id));
+        const entries = JSON.parse(OnboardingProbe.sourceText("app/tutorials/manifest.json")).tutorials;
         for (const entry of entries) {
-            if (!entry.steps && entry.tour) {
+            if (entry.tour) {
                 const pages = JSON.parse(OnboardingProbe.sourceText("app/tutorials/" + entry.tour)).pages;
-                entry.steps = pages.reduce((steps, page) => steps.concat(page.steps.map(step => Object.assign({}, step, {
+                entry.steps = pages.reduce((steps, page) => steps.concat(page.steps.map(card => Object.assign({
                             page: page.page
-                        }))), []);
+                        }, card))), entry.steps ?? []);
             }
         }
         return entries;
     }
     function lessonRows(fieldsOnly = false) {
         const rows = [];
-        for (const tutorial of scripts().filter(entry => fieldsOnly || entry.id !== "interface")) {
+        for (const tutorial of scripts().filter(entry => fieldsOnly || entry.id.startsWith("lesson-"))) {
             tutorial.steps.forEach((step, index) => {
-                if (/^(appBar|workflow|mainArea|statusBar|group|sideBar)\./.test(step.target) || /freeHeader$/.test(step.target))
+                if (!step.target || /^(appBar|workflow|mainArea|statusBar|group|sideBar)\./.test(step.target) || /freeHeader$/.test(step.target))
                     return;
                 if (fieldsOnly && /\.(create|append|estimate|clearFilters|apply)$/.test(step.target))
                     return;
@@ -758,18 +800,25 @@ TestCase {
     }
     function prepareLessonProject(id) {
         if (Session.project === null) {
-            Ui.click(test, Probe, app, "home.start");
-            tryCompare(app.appBarCentralTabs, "currentIndex", AppState.Page.Project, 2000, "The geometry setup follows the learner's Home Start action");
+            AppState.open(AppState.Page.Project);
             createLessonProject("placement_" + Qt.md5(id).slice(0, 12));
         }
         if (Probe.rows(Session.project.structures).length === 0)
             verify(Session.project.loadStructure(Probe.repoUrl("tests/fixtures/onboarding/simulation-structure.edi")), "Placement setup supplies the independently authored LBCO structure");
         if (Probe.rows(Session.project.experiments).length === 0) {
             verify(Session.project.createExperiment(), "Placement setup supplies a real experiment");
-            if (id === "pd-neut-cwl_lbco-hrpt")
-                verify(Session.project.loadDataInto(Session.project.currentExperiment, Probe.repoUrl("tests/fixtures/background_estimate/meas-lbco-hrpt.xye")), "Fitting placement setup loads the independently vendored measured input");
-            else
+            if (["lesson-3.2", "lesson-3.3", "lesson-3.5", "pd-neut-cwl_lbco-hrpt"].includes(id)) {
+                const project = Session.project;
+                verify(project.loadDataInto(project.currentExperiment, Probe.repoUrl("tests/fixtures/background_estimate/meas-lbco-hrpt.xye")), "Fitting placement setup loads the independently vendored measured input");
+                tryVerify(() => !project.loadingData || project.dataLoadQuestion.active, 5000,
+                    "The placement input is read before accepting its load options");
+                if (project.dataLoadQuestion.active)
+                    verify(project.applyDataLoadDefaults(), "Placement setup confirms the measured input's proposed options");
+                tryCompare(project, "loadingData", false, 5000, "Placement setup waits for the measured input to be applied");
+                verify(!project.currentExperiment.calculationOnly, "Fitting placement uses a measured experiment");
+            } else {
                 Session.project.currentExperiment.setRange(10, 80, 0.25);
+            }
         }
     }
     function preparePlacementTutorial(id) {
@@ -791,9 +840,15 @@ TestCase {
             const selected = /:([^:]+)-(\d+)$/.exec(value);
             return selected && selected[1] === id && entry.steps[Number(selected[2]) - 1].page === "analysis";
         });
-        if (scientific && entry.steps.some(step => step.target.includes("@"))) {
-            verify(Session.openProject(SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/" + id + "/project"))), "Semantic field placement uses the independently declared lesson project and its actual parameter identities");
+        const models = JSON.parse(OnboardingProbe.sourceText("tests/fixtures/tutorial_cases/app-tutorials.json")).placementCases;
+        const measuredPlacement = id === "lesson-3.2" ? "pd-neut-cwl_lbco-hrpt"
+            : id === "lesson-4.1" ? "sc-neut-cwl_tb2ti2o7-heidi" : "";
+        const caseId = measuredPlacement || (scientific ? models[id] : "");
+        if (caseId) {
+            verify(Session.openProject(SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/" + caseId + "/project"))), "Semantic field placement uses the independently declared lesson project and its actual parameter identities");
             finishPages();
+            if (id === "lesson-4.1")
+                Session.project.currentExperiment.excludedRegions.append();
         } else {
             prepareLessonProject(id);
         }
@@ -808,7 +863,7 @@ TestCase {
         tryCompare(panel, "opened", true, 2000, "The original tutorial callout reopens after loading the independent placement project");
         placementTutorial = id;
     }
-    function isolateLessonStep(data) {
+    function isolateLessonStep(data, selectStep = true) {
         // Placement and predecessor checks isolate a script step in the real host.
         // Sequential user navigation has its own gate; this does not pretend to replay it.
         if (!placementRow() || placementTutorial !== data.tutorial || Session.project === null)
@@ -823,10 +878,12 @@ TestCase {
             OnboardingProbe.incubate(app);
             return app.appBarCentralTabs.currentIndex === pageIndex;
         }, 2000, "The isolated census starts with the authored workflow page selected");
-        panel.step = data.index;
-        panel.show();
-        settleTour();
-        verify(waitForPolish(app), "The isolated script step and its actual workflow page finish layout");
+        if (selectStep) {
+            selectAuthoredStep(data.index);
+            panel.show();
+            settleTour();
+            verify(waitForPolish(app), "The isolated script step and its actual workflow page finish layout");
+        }
         return steps;
     }
     function openCensusGroup(name) {
@@ -850,6 +907,21 @@ TestCase {
             compare(items.length, 1, "The actual owned menu contains exactly the authored action; it is not an input field or a collapsible group");
             return {item: items[0], tab: ""};
         }
+        if (step.target.startsWith("dataLoad.")) {
+            const singleCrystal = panel.tutorial.id === "lesson-4.1";
+            const fixture = singleCrystal
+                ? "tests/fixtures/single_crystal/mixed.hkl"
+                : "tests/fixtures/plain_data/cwl/three_columns/pattern.xye";
+            const project = Session.project;
+            verify(project.loadDataInto(project.currentExperiment, Probe.repoUrl(fixture)),
+                "Placement setup starts a local load of the type taught by the lesson");
+            tryVerify(() => {
+                OnboardingProbe.advanceClock(100);
+                OnboardingProbe.incubate(app);
+                return requiredTargetItems(step.target).length === 1;
+            }, 5000, "The real load options dialog exposes exactly one authored control: " + step.target);
+            return {item: requiredTargetItems(step.target)[0], tab: ""};
+        }
         if (step.target === "fit.results.ok") {
             // This is a dialog-button census. The separate complete replay runs
             // the real fit before opening it; placement has no fit-value claim.
@@ -859,6 +931,20 @@ TestCase {
             OnboardingProbe.advanceClock(1000);
             tryVerify(() => requiredTargetItems(step.target).length === 1, 2000, "The actual results dialog instantiates its named OK action before the census");
             return {item: requiredTargetItems(step.target)[0], tab: ""};
+        }
+        if (step.target.startsWith("singleCrystal.reflections.fitUse:")) {
+            const extras = one(Ui.page(app), "sideBar.tab.extras");
+            if (!extras.checked)
+                Ui.click(test, Probe, app, extras.objectName, false, () => { OnboardingProbe.advanceClock(1000); OnboardingProbe.incubate(app); });
+            openCensusGroup("group.refln");
+            let cells = [];
+            tryVerify(() => {
+                OnboardingProbe.advanceClock(100);
+                OnboardingProbe.incubate(app);
+                cells = requiredTargetItems(step.target);
+                return cells.length === 1;
+            }, 2000, "The reflection's Miller indices identify one rendered fit-use cell");
+            return {item: cells[0], tab: ""};
         }
         if (step.target.includes("@")) {
             let cells = [];
@@ -903,7 +989,9 @@ TestCase {
             const adpRow = /^atomSiteAdp\.type\.(\d+)$/.exec(step.target);
             if (adpRow)
                 openCensusGroup("group.atom_site_aniso");
-            const list = adpRow ? Ui.find(page, "atomSiteAdps.list", true) : null;
+            const backgroundRow = /^background\.position\.(\d+)$/.exec(step.target);
+            const listName = adpRow ? "atomSiteAdps.list" : backgroundRow ? "background.list" : "";
+            const list = listName ? Ui.find(page, listName, true) : null;
             const candidate = list ?? Ui.find(page, step.target, true);
             if (candidate) {
                 const groups = [];
@@ -914,7 +1002,8 @@ TestCase {
                     if (group.collapsed)
                         openCensusGroup(group.objectName);
                 if (list) {
-                    verify(list.revealRow(Number(adpRow[1])), "The authored ADP row is revealed in the real site table");
+                    const row = Number((adpRow ?? backgroundRow)[1]);
+                    verify(list.revealRow(row), "The authored row is revealed in the real " + listName + " table: " + step.target);
                     OnboardingProbe.incubate(app);
                 }
                 const found = list ? Ui.find(list, step.target, true) : candidate;
@@ -952,7 +1041,7 @@ TestCase {
             verify(earlier.some(item => item.page === step.page && item.target === found.tab), "A field in another sidebar tab has an explicit preceding tab-switch step: " + step.target);
         // Accident: a learner reaches a group that starts closed.
         group.collapsed = true;
-        panel.step = headerIndex;
+        selectAuthoredStep(headerIndex);
         panel.show();
         settleTour();
         verify(waitForPolish(app), "The explicit open-group callout is laid out before the learner acts");
@@ -961,7 +1050,7 @@ TestCase {
         verify(Geometry.distance(Geometry.rect(panel.background, app.contentItem), Geometry.rect(group.titleArea, app.contentItem)) <= 2 * one(panel, "tutorial.text").font.pixelSize, "The explicit opening callout points beside the group's header");
         Ui.click(test, Probe, app, group.objectName, false, () => { OnboardingProbe.advanceClock(1000); OnboardingProbe.incubate(app); });
         tryCompare(group, "collapsed", false, 2000, "The learner's actual header click completes the open-group state");
-        tryVerify(() => panel.step > headerIndex, 2000, "An explicit group-opening action advances once the learner opens the group");
+        tryVerify(() => authoredStep > headerIndex, 2000, "An explicit group-opening action advances once the learner opens the group");
     }
     function test_field_pointer_aims_at_the_input_center_data() {
         return lessonRows(true);
@@ -973,25 +1062,32 @@ TestCase {
         const step = scripts().find(entry => entry.id === data.tutorial).steps[data.index];
         if (/^(appBar|workflow|mainArea|statusBar)\./.test(step.target))
             return; // A page or global description is not an input-field target.
-        const steps = isolateLessonStep(data), found = discoverStepControl(steps[data.index]);
+        const backgroundPosition = step.target.startsWith("background.position.");
+        // The lesson selects the row before its position card. Prepare that
+        // viewport before measuring the card's first placement.
+        const steps = isolateLessonStep(data, !backgroundPosition);
+        const found = discoverStepControl(steps[data.index]);
         const inputs = Render.descendants(found.item).filter(item =>
             (item instanceof TextInput || item instanceof TextEdit || item instanceof ComboBox)
             && item.background && Ui.rendered(item) && Ui.rendered(item.background));
+        if (backgroundPosition)
+            compare(inputs.length, 1, "The revealed background position has one rendered editable input");
         if (!inputs.length)
             return; // The rule applies to fields and combo boxes, not page descriptions.
         const input = inputs[0], surface = input.background;
         Ui.scrollIntoView(input);
-        panel.step = data.index;
+        selectAuthoredStep(data.index);
         panel.show();
-        settleTour();
-        verify(waitForPolish(app), "The pointer and the actual input finish layout before geometry is measured");
-        verify(Ui.rendered(surface), "The target input surface is actually visible");
+        if (!backgroundPosition)
+            settleTour();
         tryVerify(() => {
             OnboardingProbe.advanceClock(100);
             OnboardingProbe.incubate(app);
-            return panel.opened && !panel.settling && panel.shownStep === data.index && panel.opacity === 1 && Ui.rendered(panel.background);
+            return panel.opened && !panel.settling && panel.shownStep === panel.firstStep + data.index && panel.opacity === 1 && Ui.rendered(panel.background);
         }, 2000, "The actual selected callout completes its fade and positional settling before pixel measurement");
-        compare(panel.step, data.index, "A placement census leaves the explicitly selected authored step unchanged");
+        verify(waitForPolish(app), "The pointer and the actual input finish layout before geometry is measured");
+        verify(Ui.rendered(surface), "The target input surface is actually visible");
+        compare(authoredStep, data.index, "A placement census leaves the explicitly selected authored step unchanged");
         const pointer = paintedPointer(), field = Geometry.rect(input, app.contentItem);
         verify(Math.abs(pointer.tip.y - Geometry.center(field).y) <= 1, "The single outline's tip aligns with the input's vertical centre, excluding its title: " + JSON.stringify({target: step.target, input: String(input), field: field, tip: pointer.tip}));
         verify(Geometry.pointDistance(pointer.tip, field) <= 2 * one(panel, "tutorial.text").font.pixelSize, "The centred pointer reaches the actual input rather than a different row");
@@ -1050,13 +1146,13 @@ TestCase {
         return [
             {
                 tag: "create-experiment",
-                tutorial: "pd-neut-cwl_lbco_simulation",
+                tutorial: "lesson-3.2",
                 target: "experiments.create"
             },
             {
                 tag: "automatic-background",
-                tutorial: "pd-neut-cwl_lbco-hrpt",
-                target: "background_estimate.mode"
+                tutorial: "lesson-3.7",
+                target: "background_estimate.use_model"
             }
         ];
     }
@@ -1065,33 +1161,36 @@ TestCase {
         const steps = scripts().find(entry => entry.id === data.tutorial).steps;
         const index = steps.findIndex(step => step.target === data.target);
         verify(index >= 0, "The scientific tutorial includes the independently specified action: " + data.target);
-        if (data.tutorial === "pd-neut-cwl_lbco_simulation") {
+        if (data.target === "experiments.create") {
+            const accept = steps.findIndex(step => step.target === "createProject.accept");
+            verify(accept >= 0 && accept < index, "The creation witness has an explicit independent project setup");
+            walkRequiredTutorial(data, accept);
             verify(Session.project.loadStructure(Probe.repoUrl("tests/fixtures/onboarding/simulation-structure.edi")), "The experiment action starts with a real LBCO structure");
             compare(Probe.rows(Session.project.experiments).length, 0, "The Create action starts without an experiment");
         } else {
-            prepareLessonProject("pd-neut-cwl_lbco-hrpt");
-            Session.project.currentExperiment.backgroundEstimateMode = "manual";
+            verify(Examples.fixture(Session, "pd-neut-cwl_hs-hrpt"), "The background choice uses lesson 3.7's saved measured input");
+            Session.project.currentExperiment.backgroundEstimateUseModel = "subtract";
         }
         finishPages();
         // Isolate the action being tested, then use only the real UI input to
         // satisfy it. No Next or controller advancement follows that input.
-        panel.step = index;
+        selectAuthoredStep(index);
         panel.show();
         settleTour();
         finishPages();
         const found = discoverStepControl(steps[index]);
         Ui.scrollIntoView(found.item);
-        if (data.tutorial === "pd-neut-cwl_lbco_simulation") {
+        if (data.target === "experiments.create") {
             Ui.click(test, Probe, app, data.target);
             compare(Probe.rows(Session.project.experiments).length, 1, "The actual Create button creates the tutorial's experiment");
         } else {
             const combo = Render.descendants(found.item).find(item => item.popup !== undefined && typeof item.textAt === "function");
             verify(combo !== undefined, "The action gate operates the real background mode combo box");
-            let automatic = -1;
+            let ignore = -1;
             for (let row = 0; row < combo.count; ++row)
-                if (/automatic|^auto$/i.test(combo.textAt(row)))
-                    automatic = row;
-            verify(automatic >= 0, "The real background combo offers the tutorial's Automatic choice");
+                if (/^ignore$/i.test(combo.textAt(row)))
+                    ignore = row;
+            verify(ignore >= 0, "The real background combo offers the tutorial's Ignore choice");
             tryVerify(() => {
                 Ui.scrollIntoView(combo);
                 return Ui.exposed(combo);
@@ -1101,15 +1200,15 @@ TestCase {
             mouseClick(combo, point.x, point.y);
             tryCompare(combo.popup, "opened", true, 2000, "The user's input opens the actual background choices");
             keyClick(Qt.Key_Home);
-            for (let row = 0; row < automatic; ++row)
+            for (let row = 0; row < ignore; ++row)
                 keyClick(Qt.Key_Down);
             keyClick(Qt.Key_Return);
-            tryCompare(Session.project.currentExperiment, "backgroundEstimateMode", "auto", 2000, "Selecting the actual Automatic choice changes the tutorial's model");
+            tryCompare(Session.project.currentExperiment, "backgroundEstimateUseModel", "ignore", 2000, "Selecting the actual Ignore choice changes the tutorial's model");
         }
-        tryVerify(() => panel.step > index, 2000, "A tutorial action advances when the user's action establishes its expected state, without another Next click");
+        tryVerify(() => authoredStep > index, 2000, "A tutorial action advances when the user's action establishes its expected state, without another Next click");
     }
     function test_explanation_waits_for_next_data() {
-        return ["interface", "pd-neut-cwl_lbco_simulation", "pd-neut-cwl_lbco-hrpt"].map(id => ({
+        return ["interface", "lesson-2.1", "lesson-3.2"].map(id => ({
                     tag: id,
                     tutorial: id
                 }));
@@ -1119,12 +1218,12 @@ TestCase {
         const steps = scripts().find(entry => entry.id === data.tutorial).steps;
         let index = 0;
         if (data.tutorial !== "interface") {
-            index = steps.findIndex(step => step.target === "experimentType");
-            if (index < 0)
-                index = steps.findIndex(step => step.target === "workflow.project.mainContent" && /this tutorial/i.test(step.text));
-            verify(index >= 0, "Each scientific tutorial includes an explanation of its already available project or experiment type");
-            prepareLessonProject(data.tutorial);
-            panel.step = index;
+            const target = data.tutorial === "lesson-2.1" ? "linkedStructure.scale.0" : "experimentType";
+            const example = data.tutorial === "lesson-2.1" ? "pd-neut-cwl_lbco_simulation" : "pd-neut-cwl_lbco-hrpt";
+            index = steps.findIndex(step => step.target === target && !step.check);
+            verify(index >= 0, "Each scientific lesson has its independently identified explanation with no action check");
+            verify(Examples.fixture(Session, example), "The explanation timing witness uses the original saved scientific model");
+            selectAuthoredStep(index);
             panel.show();
             settleTour();
         }
@@ -1341,23 +1440,19 @@ TestCase {
     }
     function openLessonNameDialog(lesson) {
         start(lesson);
-        Ui.click(test, Probe, app, "home.start");
-        settleTour();
-        Ui.expandGroup(test, Probe, app, "group.getStarted");
-        Ui.click(test, Probe, app, "project.create");
-        settleTour();
+        walkRequiredTutorial({tutorial: lesson}, 1);
         const dialog = SettingsProof.creationDialog(app);
         verify(dialog !== null, "The learner opens the actual Create project dialog");
         tryCompare(dialog, "opened", true, 2000, "The name-step witness waits for the real creation dialog");
         const steps = scripts().find(item => item.id === lesson).steps;
         tryVerify(() => {
             settleTour();
-            return steps[panel.step].target === "createProject.name";
+            return steps[authoredStep]?.target === "createProject.name";
         }, 2000, "Opening Create advances to the real name-field instruction");
         return dialog;
     }
     function test_manual_project_name_preserves_the_callout_and_context_data() {
-        return ["pd-neut-cwl_lbco_simulation", "pd-neut-cwl_lbco-hrpt"].map(lesson => ({
+        return ["lesson-2.1", "lesson-3.2"].map(lesson => ({
                     tag: lesson,
                     lesson: lesson
                 }));
@@ -1366,7 +1461,7 @@ TestCase {
         // Accident: the learner chooses dew instead of the suggested lbco, then
         // closes the modal that owned the callout's former target.
         const dialog = openLessonNameDialog(data.lesson), field = findChild(dialog, "createProject.name");
-        const steps = scripts().find(item => item.id === data.lesson).steps, index = panel.step;
+        const steps = scripts().find(item => item.id === data.lesson).steps, index = authoredStep;
         verify(/name/i.test(steps[index].text) && /lbco/i.test(steps[index].text), "The name instruction offers lbco while allowing a user-entered name");
         aboveDialog(dialog);
         const pointer = paintedPointer(), box = Geometry.rect(field, app.contentItem), body = bodyBox();
@@ -1380,7 +1475,7 @@ TestCase {
         press(dialog.standardButton(Dialog.Ok), "Create dew manually");
         tryVerify(() => {
             settleTour();
-            return Session.project && Session.project.name === "dew" && panel.step === index + 2;
+            return Session.project && Session.project.name === "dew" && authoredStep === index + 2;
         }, 3000, "Manual creation accepts dew and automatically advances beyond the closing name field");
         compare(dialog.visible, false, "The completed creation dialog closes");
         const step = steps[index + 2], current = liveTarget(step.target);
@@ -1396,13 +1491,16 @@ TestCase {
         }
     }
     function mentionedParameters(step, project) {
-        if (step.page !== "analysis" || step.check || /correlat/i.test(step.text) || /fit\.results|statusBar\./.test(step.target))
+        if (step.page !== "analysis" || /correlat/i.test(step.text) || /fit\.results|statusBar\./.test(step.target))
             return [];
         const text = step.text.toLowerCase(), rows = Probe.rows(project.parameters);
+        const labelTarget = /^parameters\.(?:free|value|su)@/.test(step.target);
         return rows.filter(row => {
             const p = row.parameter;
-            if (!p)
+            if (!p || (step.check && !labelTarget))
                 return false;
+            if (/^(tick|untick):/.test(step.check || ""))
+                return requiredPathEnds(row.path, step.check.split(":")[1]) && /\bFree\b/.test(step.text);
             if (text.includes(p.uid.toLowerCase()))
                 return true;
             if (/b[_ ]?iso|displacement/i.test(text) && p.name === "adp_iso")
@@ -1421,7 +1519,7 @@ TestCase {
     }
     function test_named_parameter_rows_survive_view_changes_data() {
         const rows = [];
-        for (const lesson of ["interface", "pd-neut-cwl_lbco_simulation", "pd-neut-cwl_lbco-hrpt"])
+        for (const lesson of ["lesson-3.3", "lesson-3.5"])
             for (const mode of ["all-ascending", "all-descending", "filtered-ascending", "filtered-descending"])
                 rows.push({
                     tag: lesson + "-" + mode,
@@ -1434,8 +1532,9 @@ TestCase {
         // Enumerate parameter mentions from prose against the live parameter
         // inventory, independently of the tutorial's target resolver or row index.
         start(data.lesson);
-        if (data.lesson !== "interface")
-            prepareLessonProject(data.lesson);
+        verify(Examples.bundled(test, Session, "pd-neut-cwl_lbco-hrpt"), "The sorted-field census works with the actual measured LBCO parameter model");
+        Examples.waitForOpen(test, Session, "pd-neut-cwl_lbco-hrpt");
+        finishPages();
         const project = Session.project, steps = scripts().find(item => item.id === data.lesson).steps;
         let checked = 0;
         for (let index = 0; index < steps.length; ++index) {
@@ -1444,7 +1543,7 @@ TestCase {
                 continue;
             // The explicit uncertainty decision names La's cell, with Ba below it.
             const wanted = /s\.u\.|uncertaint/i.test(steps[index].text) ? (mentions.find(p => /\.La\.adp_iso$/.test(p.uid)) || mentions[0]) : mentions[0];
-            panel.step = index;
+            selectAuthoredStep(index);
             panel.show();
             settleTour();
             const table = liveTarget("parameters.list"), model = table.sourceModel;
@@ -1463,12 +1562,11 @@ TestCase {
             verify(Geometry.pointDistance(paintedPointer().tip, Geometry.rect(delegate, app.contentItem)) <= 4, "Every named-parameter explanation points at that parameter's actual current row");
             ++checked;
         }
-        if (data.lesson === "pd-neut-cwl_lbco-hrpt")
-            verify(checked > 0, "The general named-row census reaches the mandatory Biso explanation");
+        verify(checked > 0, "The numbered lesson contributes a real named parameter to the sorted-row census");
     }
     function test_last_step_choices_name_the_actual_project_data() {
         const rows = [];
-        for (const lesson of ["interface", "pd-neut-cwl_lbco_simulation", "pd-neut-cwl_lbco-hrpt"])
+        for (const lesson of ["interface", "lesson-2.1", "lesson-3.2"])
             for (const prior of [false, true])
                 for (const action of ["keep", "return", "stop"])
                     rows.push({
@@ -1500,19 +1598,20 @@ TestCase {
         verify(tutorial !== null, "Each tutorial owns an actual project at its completion");
         const saved = destination ? SettingsProof.text(destination, "project.edi") : "";
         tutorial.description = "An unsaved tutorial edit";
-        panel.step = steps.length - 1;
+        selectAuthoredStep(steps.length - 1);
         panel.show();
         settleTour();
-        const keepText = "Keep working on " + tutorial.name, returnText = data.prior ? "Return to my project" : "Close " + tutorial.name;
-        const buttons = objects(panel).filter(item => typeof item.clicked === "function" && Ui.rendered(item));
-        const keep = buttons.find(item => item.text === keepText), back = one(panel, "tutorial.back"), leave = buttons.find(item => item.text === returnText);
-        verify(keep !== undefined && leave !== undefined, "The two final choices name exactly what happens to the actual tutorial project");
+        const keep = one(panel, "tutorial.keep"), back = one(panel, "tutorial.back"), leave = one(panel, "tutorial.discard");
+        compare(keep.ToolTip.text, "Keep working in this project");
+        compare(leave.ToolTip.text, "Close the tutorial and its project");
+        const ending = one(panel, "tutorial.end").text;
+        verify(ending.includes(data.prior ? "return to yours" : "close it without saving"), "The close explanation distinguishes an earlier project from a fresh session");
+        verify(ending.includes("leave it open and unsaved"), "The keep explanation describes the real unsaved tutorial project");
         const a = Geometry.rect(keep, app.contentItem), b = Geometry.rect(leave, app.contentItem), c = Geometry.rect(back, app.contentItem);
-        verify(Math.abs(a.y - b.y) <= 1 && Geometry.overlap(a, b) === 0 && Math.max(a.x, b.x) - Math.min(a.x + a.width, b.x + b.width) > 0, "The two separate dialog-style choices share their own row with a clear gap");
-        verify(c.y + c.height <= a.y || c.y >= a.y + a.height, "The Back icon stays on a separate row from the sentence choices");
-        compare(Geometry.buttonComponent(keep), Geometry.buttonComponent(popupButton), "Keep uses the app's dialog button component");
-        compare(Geometry.buttonComponent(leave), Geometry.buttonComponent(popupButton), "Return uses the app's dialog button component");
-        press(data.action === "keep" ? keep : data.action === "return" ? leave : one(panel, "tutorial.stop"), "Finish the tutorial with the named choice");
+        verify(Math.abs(a.y - b.y) <= 1 && Math.abs(a.y - c.y) <= 1, "The completion icons share the arrows' row");
+        verify(b.x + b.width < c.x && c.x + c.width < a.x, "Close, Back and Keep have distinct nonoverlapping input areas");
+        const stop = one(app, "statusBar.tutorial.stop");
+        press(data.action === "keep" ? keep : data.action === "return" ? leave : stop, "Finish the tutorial with the named choice");
         tryCompare(panel, "visible", false, 2000, "A completion choice or final Stop ends the tutorial");
         if (data.action === "keep") {
             compare(Session.project, tutorial, "Keep working leaves the tutorial's project open");
@@ -1541,7 +1640,7 @@ TestCase {
                 for (let index = 0; index < steps.length; ++index) {
                     if (mainAreaStep(steps[index]))
                         continue;
-                    panel.step = index;
+                    selectAuthoredStep(index);
                     panel.show();
                     settleTour();
                     finishPages();
@@ -1589,7 +1688,7 @@ TestCase {
     }
     function test_scientific_lessons_begin_with_user_project_creation_data() {
         const rows = [];
-        for (const lesson of ["pd-neut-cwl_lbco_simulation", "pd-neut-cwl_lbco-hrpt"])
+        for (const lesson of ["lesson-2.1", "lesson-3.2"])
             for (const ending of ["stop", "last"])
                 rows.push({
                     tag: lesson + "-" + ending,
@@ -1618,7 +1717,7 @@ TestCase {
         if (data.ending === "last") {
             // Completion ownership is orthogonal to scientific fitting; the
             // recipe actor covers those actions. Enter the real final control.
-            panel.step = steps.length - 1;
+            selectAuthoredStep(steps.length - 1);
             panel.show();
             settleTour();
             const discard = objects(panel).find(item => item.objectName === "tutorial.discard" && Ui.rendered(item));
@@ -1676,7 +1775,7 @@ TestCase {
     }
     function test_status_strip_stays_fixed_and_drives_the_same_tutorial_data() {
         const rows = [];
-        for (const lesson of ["interface", "pd-neut-cwl_lbco_simulation", "pd-neut-cwl_lbco-hrpt"])
+        for (const lesson of ["interface", "lesson-2.1", "lesson-3.2"])
             for (const ending of ["stop", "last"])
                 rows.push({
                     tag: lesson + "-" + ending,
@@ -1695,7 +1794,7 @@ TestCase {
         }
         const explain = steps.findIndex(step => !step.check);
         verify(explain >= 0 && explain + 1 < steps.length, "Every tutorial supplies an explanation for the strip's actual Next/Back witness");
-        panel.step = explain;
+        selectAuthoredStep(explain);
         panel.show();
         settleTour();
         const buttons = tutorialStrip();
@@ -1705,7 +1804,7 @@ TestCase {
         press(tutorialStrip().back, "Status-bar Back");
         progress(explain + 1, steps.length);
         for (let index = 0; index < steps.length; ++index) {
-            panel.step = index;
+            selectAuthoredStep(index);
             panel.show();
             settleTour();
             const current = tutorialStrip();
@@ -1716,35 +1815,31 @@ TestCase {
             });
         }
         const progressText = one(panel, "tutorial.progress").text;
-        press(tutorialStrip()[data.ending === "stop" ? "stop" : "next"], "End from the fixed strip");
-        tryCompare(panel, "visible", false, 2000, "The strip's Stop or final check ends the same tutorial as the callout");
+        if (data.ending === "last")
+            compare(tutorialStrip().next.clickable, false, "The status Next stays disabled on the final card");
+        press(tutorialStrip().stop, "End from the fixed strip");
+        tryCompare(panel, "visible", false, 2000, "The strip's Stop ends the same tutorial as the callout");
         verify(!objects(app).some(item => item.objectName.startsWith("statusBar") && Ui.rendered(item) && Render.texts(item).some(label => label.text === progressText)), "The tutorial status strip disappears after Stop and after the last step");
     }
     function test_all_lesson_pointers_keep_one_size_and_touch_the_target_data() {
-        return ["interface", "pd-neut-cwl_lbco_simulation", "pd-neut-cwl_lbco-hrpt"].map(lesson => ({
+        return ["interface", "lesson-2.1", "lesson-3.2"].map(lesson => ({
                     tag: lesson,
                     lesson: lesson
                 }));
     }
     function test_all_lesson_pointers_keep_one_size_and_touch_the_target(data) {
         start(data.lesson);
-        // Geometry is independent of the learner's scientific input: a populated
-        // temporary LBCO fixture exposes all named fields. Project-first behavior
-        // and the real scientific actions have their separate acceptance actors.
-        if (data.lesson !== "interface")
-            prepareLessonProject(data.lesson);
-        const steps = scripts().find(entry => entry.id === data.lesson).steps;
         let size = null, gap = null;
-        for (let index = 0; index < steps.length; ++index) {
-            panel.step = index;
-            panel.show();
-            settleTour();
-            finishPages();
-            const current = Ui.control(Probe, app, steps[index].target);
+        walkRequiredTutorial({tutorial: data.lesson}, panel.stepCount - 1, (step, current) => {
+            if (!step.target) {
+                verify(!Array.from(Probe.objectsNamed(app, "tutorial.pointer")).some(item => Ui.rendered(item)),
+                    "An intentionally unanchored explanation has no painted pointer");
+                return;
+            }
             verify(current !== null && Ui.rendered(Ui.target(current)), "Every lesson step resolves its actual visible target before pointer measurement");
-            if (mainAreaStep(steps[index])) {
-                pageAreaCallout(steps[index]);
-                continue;
+            if (mainAreaStep(step)) {
+                pageAreaCallout(step);
+                return;
             }
             const target = Geometry.rect(Ui.target(current), app.contentItem), body = bodyBox(), pointer = paintedPointer();
             const dims = [pointer.box.width, pointer.box.height].sort((a, b) => a - b);
@@ -1761,7 +1856,7 @@ TestCase {
                 gap = distance;
             verify(distance <= 2 * one(panel, "tutorial.text").font.pixelSize, "The callout uses a small gap beside its target");
             fuzzyCompare(distance, gap, 1, "The nearest callout edge uses one fixed gap across every lesson step");
-        }
+        });
     }
     function selectedContext() {
         const page = Ui.page(app);
@@ -1860,7 +1955,7 @@ TestCase {
         // Class: revealing new context under a still-visible or moving old callout.
         start("interface");
         const steps = tourSteps(), previous = data.index ? data.index - 1 : steps.length - 1;
-        panel.step = previous;
+        selectAuthoredStep(previous);
         panel.show();
         settleTour();
         finishPages();
@@ -1882,7 +1977,7 @@ TestCase {
             verify(point !== null && button.enabled, "A real Next click begins the observed step transition");
             mouseClick(button, point.x, point.y, Qt.LeftButton, Qt.NoModifier, 0);
         } else {
-            panel.step = 0;
+            selectAuthoredStep(0);
             panel.show();
         }
         for (let time = 0; time < 2000; time += 16) {
@@ -1913,8 +2008,8 @@ TestCase {
     }
     function test_tour_groups_and_tabs_follow_live_layout_order() {
         // Class: narration order diverges from the live layout after groups move.
-        start("interface");
-        const steps = tourSteps();
+        start("tour-sidebar");
+        const steps = tourSteps("tour-sidebar");
         let groupContext = "", previousGroup = "";
         const previousTabs = {};
         for (let index = 0; index < steps.length; ++index) {
@@ -1969,7 +2064,7 @@ TestCase {
             if (data.mode === "backward" && index < steps.length - 1)
                 press(one(panel, "tutorial.back"), "Back through the complete tour");
             if (data.mode === "direct") {
-                panel.step = index;
+                selectAuthoredStep(index);
                 panel.show();
                 settleTour();
             }
@@ -2012,8 +2107,9 @@ TestCase {
     function test_every_live_sidebar_group_has_a_tour_step() {
         // Class: hand-maintained tour inventories omit new or less-used groups.
         verify(Examples.bundled(test, Session, "pd-neut-cwl_lbco-hrpt"), "The group census loads the independent bundled LBCO project");
+        Examples.waitForOpen(test, Session, "pd-neut-cwl_lbco-hrpt");
         finishPages();
-        const steps = tourSteps(), pages = ["home", "project", "structure", "experiment", "analysis", "report"];
+        const steps = tourSteps("tour-sidebar"), pages = ["home", "project", "structure", "experiment", "analysis", "report"];
         const seen = [];
         for (let pageIndex = 0; pageIndex < pages.length; ++pageIndex) {
             AppState.open(pageIndex);
@@ -2033,6 +2129,7 @@ TestCase {
     }
     function test_analysis_order_and_every_filter_control_are_explained() {
         verify(Examples.bundled(test, Session, "pd-neut-cwl_lbco-hrpt"), "The Analysis census loads actual LBCO parameter controls");
+        Examples.waitForOpen(test, Session, "pd-neut-cwl_lbco-hrpt");
         AppState.open(AppState.Page.Analysis);
         finishPages();
         Ui.click(test, Probe, app, "sideBar.tab.basic");
@@ -2044,31 +2141,34 @@ TestCase {
             bar = bar.parent;
         verify(bar !== null, "The live filter controls share the parameters filter bar");
         const controls = Render.descendants(bar).filter(item => item.objectName && (item === name || item === clear || typeof item.textAt === "function"));
-        const steps = tourSteps().filter(step => step.page === "analysis"), targets = steps.map(step => step.target);
-        const position = target => {
-            const at = targets.indexOf(target);
-            verify(at >= 0, "The Analysis tour includes its actual required control: " + target);
-            return at;
-        };
-        const begin = position("appBar.tab.analysis"), main = position("sideBar.tab.basic"), table = position("parameters.list"), fit = position("statusBar.fit.button"), correlations = position("mainArea.analysis.tab.correlations"), stacked = position("mainArea.analysis.tab.stacked"), map = position("mainArea.analysis.tab.map"), extra = position("sideBar.tab.extras");
-        const results = steps.findIndex(step => /fit\.results/.test(step.target));
-        const pattern = targets.indexOf("mainArea.analysis.tab.fitting", fit + 1);
-        verify(begin < main && main <= table && table < fit && results === fit + 1 && pattern === results + 1 && correlations === pattern + 1 && correlations < stacked && stacked < map && map < extra, "Analysis explains filters before Fit, then results, Pattern, populated Correlations and scan tabs");
-        verify(controls.length > 2, "The independent filter census includes category choices, not only search and clear");
-        for (const control of controls) {
-            const at = position(control.objectName);
-            verify(at > table && at < fit, "Every live parameter filter control has its own step between the table and Fit");
+        const steps = tourSteps().filter(step => step.page === "analysis");
+        const analysisWalk = ["statusBar.fit.button", "fit.results.ok", "mainArea.tab.structure",
+            "mainArea.tab.pattern", "mainArea.tab.measCalc", "mainArea.tab.correlations"];
+        let previous = -1;
+        for (const name of analysisWalk) {
+            const at = steps.findIndex(step => step.target === name);
+            verify(at > previous, "Getting around teaches this actual Analysis control in workflow order: " + name);
+            previous = at;
         }
-        verify(/after.*fit|fit.*first/i.test(steps[correlations].text) && /depend|correlat/i.test(steps[correlations].text), "Correlations explains that a fit first populates parameter dependencies");
+        const learningCards = scripts().filter(entry => entry.id.startsWith("lesson-"))
+            .flatMap(entry => entry.steps).filter(step => step.page === "analysis");
+        verify(controls.length > 2, "The independent filter census includes category choices, not only search and clear");
+        for (const control of controls)
+            verify(learningCards.some(card => card.target === control.objectName), "Every live parameter filter control has its own numbered lesson step: " + control.objectName);
+        const correlations = steps.slice(previous + 1).find(step => step.target === "correlations.grid");
+        verify(correlations && /fitted parameters depend on each other/i.test(correlations.text),
+            "The post-fit matrix explanation identifies the fitted parameter dependencies");
     }
     function test_tour_next_runs_fit_before_results_pattern_and_correlations() {
         // Accident: a learner follows Next and arrives at an empty matrix.
         start("interface");
         finishPages();
         const steps = tourSteps(), fit = steps.findIndex(step => step.target === "statusBar.fit.button");
-        verify(fit >= 0 && fit + 3 < steps.length, "The tour contains Fit and its three follow-up explanations");
-        verify(/fit\.results/.test(steps[fit + 1].target) && steps[fit + 2].target === "mainArea.analysis.tab.fitting" && steps[fit + 3].target === "mainArea.analysis.tab.correlations", "Fit is followed immediately by results, Pattern and Correlations");
-        panel.step = fit;
+        const pattern = steps.findIndex(step => step.page === "analysis" && step.target === "mainArea.tab.pattern");
+        const correlations = steps.findIndex(step => step.page === "analysis" && step.target === "mainArea.tab.correlations");
+        verify(fit >= 0 && steps[fit + 1]?.target === "fit.results.ok" && fit + 1 < pattern && pattern < correlations,
+            "Getting around teaches Fit, the results acknowledgement, Pattern and Correlations in that order");
+        selectAuthoredStep(fit);
         panel.show();
         settleTour();
         compare(tourFitStarted, false, "Entering the Fit explanation waits for an actual user action");
@@ -2076,16 +2176,19 @@ TestCase {
         tryVerify(() => tourFitStarted, 15000, "Next on the Fit step actually starts the real LBCO fit");
         tryVerify(() => {
             OnboardingProbe.advanceClock(16);
-            return !Session.project.fit.running && panel.step === fit + 1;
+            return !Session.project.fit.running && authoredStep === fit + 1;
         }, 15000, "The fit completes before the results explanation is shown");
         const results = Probe.visibleDialogs(app).filter(item => item.objectName === "fit.results");
         compare(results.length, 1, "The next callout explains the actual fit results window");
         aboveDialog(results[0]);
-        next(fit + 3, steps.length);
-        tryCompare(results[0], "visible", false, 2000, "Next accepts the results before showing the fitted Pattern");
-        verify(liveTarget("mainArea.analysis.tab.fitting").checked, "The Pattern step selects the actual fitted-pattern view");
-        next(fit + 4, steps.length);
-        verify(liveTarget("mainArea.analysis.tab.correlations").checked, "The Correlations step selects its real matrix view");
+        for (let index = fit + 2; index <= correlations; ++index) {
+            next(index + 1, steps.length);
+            if (index === pattern) {
+                compare(results[0].visible, false, "Next accepts the results before showing the fitted Pattern");
+                verify(liveTarget("mainArea.tab.pattern").checked, "The Pattern step selects the actual fitted-pattern view");
+            }
+        }
+        verify(liveTarget("mainArea.tab.correlations").checked, "The Correlations step selects its real matrix view");
         verify(Session.project.correlations.labels.length > 1, "A completed tour fit supplies a nonempty correlations matrix");
         const chart = liveTarget("correlations"), cells = findChild(chart, "correlations.cells");
         verify(cells !== null && cells.count > 0, "The Correlations step creates actual matrix cell delegates");
@@ -2096,7 +2199,7 @@ TestCase {
         verify(painted > 0, "The Correlations step visibly paints finite matrix values");
     }
     function test_last_step_keeps_next_visible_and_disabled_data() {
-        return ["interface", "pd-neut-cwl_lbco_simulation", "pd-neut-cwl_lbco-hrpt"].map(lesson => ({
+        return ["interface", "lesson-2.1", "lesson-3.2"].map(lesson => ({
                     tag: lesson,
                     lesson: lesson
                 }));
@@ -2104,22 +2207,21 @@ TestCase {
     function test_last_step_keeps_next_visible_and_disabled(data) {
         start(data.lesson);
         const steps = scripts().find(entry => entry.id === data.lesson).steps;
-        panel.step = steps.length - 1;
+        selectAuthoredStep(steps.length - 1);
         panel.show();
         settleTour();
-        for (const name of ["tutorial.next", "statusBar.tutorial.next"]) {
-            const button = one(app, name);
-            verify(Ui.rendered(button), "Next stays visibly in its navigation row on every tutorial's last step: " + name);
-            const actionable = button.enabled && (button.clickable === undefined || button.clickable);
-            compare(actionable, false, "The last-step Next control stays visible and cannot be activated: " + name);
-        }
+        const button = one(app, "statusBar.tutorial.next");
+        verify(Ui.rendered(button), "Status Next stays visible on every tutorial's last step");
+        compare(button.clickable, false, "Status Next cannot pass the final card");
+        verify(Ui.rendered(one(panel, "tutorial.keep")) && Ui.rendered(one(panel, "tutorial.discard")),
+            "The last callout shows the real Keep and Close actions in place of Next");
     }
     function test_rightmost_strip_does_not_move_when_fit_status_appears() {
         start("interface");
         finishPages();
         const steps = tourSteps(), at = steps.findIndex(step => step.target === "statusBar.fit.button");
         verify(at >= 0, "The strip-position witness reaches the real Fit control");
-        panel.step = at;
+        selectAuthoredStep(at);
         panel.show();
         settleTour();
         const strip = one(app, "statusBar.tutorial"), fit = one(app, "statusBar.fit.button");
@@ -2148,7 +2250,7 @@ TestCase {
     }
     function test_project_name_next_preserves_input_then_targets_ok_data() {
         const rows = [];
-        for (const lesson of ["pd-neut-cwl_lbco_simulation", "pd-neut-cwl_lbco-hrpt"])
+        for (const lesson of ["lesson-2.1", "lesson-3.2"])
             for (const typed of ["", "dew"])
                 rows.push({
                     tag: lesson + "-" + (typed || "empty"),
@@ -2162,21 +2264,26 @@ TestCase {
         verify(field !== null, "The name action exposes the actual Create project input");
         dialog.projectParentDirectory = String(SettingsProof.emptyDirectory());
         verify(SettingsProof.type(field, data.typed), "The independent input witness leaves Name empty or types dew");
-        const placeholders = Probe.objectsWithProperty(dialog, "placeholderText").map(item => item.placeholderText);
-        for (const text of ["Enter project title here (optional)", "Enter authors here, separated by ; (optional)", "Enter project description here (optional)"])
-            compare(placeholders.filter(value => value === text).length, 1, "Each optional Create project field has the exact recorded placeholder: " + text);
-        const index = panel.step, steps = scripts().find(entry => entry.id === data.lesson).steps;
+        const placeholders = {
+            "createProject.title": "Optional: the title shown at the top of the report",
+            "createProject.authors": "Optional, separated by ;  shown under the title in the report",
+            "createProject.description": "Optional: a few lines shown in the report under the authors"
+        };
+        for (const [name, text] of Object.entries(placeholders))
+            compare(one(dialog, name).placeholderText, text, "Each real optional editor has the exact recorded placeholder: " + name);
+        const index = authoredStep, steps = scripts().find(entry => entry.id === data.lesson).steps;
         press(one(panel, "tutorial.next"), "Next fills an empty Name or preserves the learner's name");
         progress(index + 2, steps.length);
-        compare(field.text, data.typed || "lbco", "Next on Name fills lbco only when empty; typed names survive");
+        const defaultName = data.lesson === "lesson-2.1" ? "lbco" : "lbco_hrpt";
+        compare(field.text, data.typed || defaultName, "Next fills the lesson's suggested name only when empty; typed names survive");
         verify(dialog.visible && Ui.rendered(field), "The entered name remains visibly in the open dialog during the OK instruction");
         compare(liveTarget(steps[index + 1].target), dialog.standardButton(Dialog.Ok), "The distinct step immediately after Name targets the actual OK button");
         press(one(panel, "tutorial.next"), "Next on OK creates the named project");
         tryVerify(() => Session.project !== null && !dialog.visible, 3000, "The OK action closes its dialog and creates the actual project");
-        compare(Session.project.name, data.typed || "lbco", "The created project retains the name shown before OK");
+        compare(Session.project.name, data.typed || defaultName, "The created project retains the name shown before OK");
     }
     function test_each_step_shows_its_short_heading_and_tutorial_identity_data() {
-        return ["interface", "pd-neut-cwl_lbco_simulation", "pd-neut-cwl_lbco-hrpt"].map(lesson => ({
+        return ["interface", "lesson-2.1", "lesson-3.2"].map(lesson => ({
                     tag: lesson,
                     lesson: lesson
                 }));
@@ -2190,7 +2297,7 @@ TestCase {
         for (let index = 0; index < steps.length; ++index) {
             const heading = String(steps[index].title || "").trim(), words = heading.split(/\s+/).filter(Boolean);
             verify(words.length >= 1 && words.length <= 3, "Every step declares its own one-to-three-word heading");
-            panel.step = index;
+            selectAuthoredStep(index);
             panel.show();
             settleTour();
             const progressLabel = one(panel, "tutorial.progress");
@@ -2203,7 +2310,7 @@ TestCase {
         }
     }
     function test_back_never_replays_an_already_satisfied_action_data() {
-        return ["pd-neut-cwl_lbco_simulation", "pd-neut-cwl_lbco-hrpt"].map(tutorial => ({
+        return ["lesson-2.1", "lesson-3.2"].map(tutorial => ({
                     tag: tutorial,
                     tutorial: tutorial
                 }));
@@ -2212,24 +2319,17 @@ TestCase {
         // Class: arrival-triggered action replay sends Back immediately forward.
         start(data.tutorial);
         const steps = scripts().find(entry => entry.id === data.tutorial).steps;
-        for (let index = 0; index + 1 < steps.length; ++index) {
-            finishPages();
-            press(one(panel, "tutorial.next"), "Establish the lesson's real action state before Back");
-            tryVerify(() => {
-                OnboardingProbe.advanceClock(16);
-                return panel.step === index + 1 && (!Session.project || !Session.project.fit.running);
-            }, 15000, "The actual Next action reaches the following step before the reverse walk");
-        }
+        walkRequiredTutorial(data, steps.length - 1);
         for (let index = steps.length - 1; index > 0; --index) {
             press(one(panel, "tutorial.back"), "Back with earlier action states already satisfied");
             progress(index, steps.length);
             finishPages();
             for (let frame = 0; frame < 180; ++frame) {
                 OnboardingProbe.advanceClock(16);
-                compare(panel.step, index - 1, "Back stays on the previous step after layout and state notifications; arrival must not replay a satisfied action");
+                compare(authoredStep, index - 1, "Back stays on the previous step after layout and state notifications; arrival must not replay a satisfied action");
             }
             verify(waitForPolish(app), "The app settles at the previous step after Back");
-            compare(panel.step, index - 1, "The previous step remains selected after the app settles");
+            compare(authoredStep, index - 1, "The previous step remains selected after the app settles");
         }
     }
     function test_callout_vertical_margins_measure_visible_ink_data() {
@@ -2242,8 +2342,8 @@ TestCase {
         const saved = Style.Colors.theme;
         try {
             Style.Colors.theme = data.theme === "light" ? Style.Colors.LightTheme : Style.Colors.DarkTheme;
-            start("pd-neut-cwl_lbco_simulation");
-            next(2, scripts().find(entry => entry.id === "pd-neut-cwl_lbco_simulation").steps.length);
+            start("lesson-2.1");
+            next(2, scripts().find(entry => entry.id === "lesson-2.1").steps.length);
             app.update();
             verify(waitForRendering(app.contentItem), "The callout paints its title and icons before measuring visible margins");
             const title = one(panel, "tutorial.title");
@@ -2287,8 +2387,8 @@ TestCase {
         const saved = Style.Colors.theme;
         try {
             Style.Colors.theme = data.theme === "light" ? Style.Colors.LightTheme : Style.Colors.DarkTheme;
-            start("pd-neut-cwl_lbco_simulation");
-            next(2, scripts().find(entry => entry.id === "pd-neut-cwl_lbco_simulation").steps.length);
+            start("lesson-2.1");
+            next(2, scripts().find(entry => entry.id === "lesson-2.1").steps.length);
             finishPages();
             app.update();
             verify(waitForRendering(app.contentItem), "Theme bindings and the unfolded group render before colour comparison");
@@ -2314,8 +2414,8 @@ TestCase {
     }
     function test_navigation_chevron_ink_is_centred(data) {
         // The shared icon component needs no expensive measured example.
-        start("pd-neut-cwl_lbco_simulation");
-        next(2, scripts().find(entry => entry.id === "pd-neut-cwl_lbco_simulation").steps.length);
+        start("lesson-2.1");
+        next(2, scripts().find(entry => entry.id === "lesson-2.1").steps.length);
         const prefix = data.place === "status" ? "statusBar.tutorial." : "tutorial.";
         const buttons = {
             back: one(app, prefix + "back"),
@@ -2431,7 +2531,7 @@ TestCase {
     }
     function test_tutorial_rows_reuse_examples_and_table_actions_data() {
         const rows = [];
-        for (const id of ["interface", "pd-neut-cwl_lbco_simulation", "pd-neut-cwl_lbco-hrpt"])
+        for (const id of ["interface", "lesson-2.1", "lesson-3.2"])
             for (const fraction of [0.05, 0.5, 0.95])
                 rows.push({
                     tag: id + "-" + fraction,
@@ -2497,6 +2597,7 @@ TestCase {
     }
     function test_required_dialog_lists_every_case_and_the_interface_tour() {
         const expected = JSON.parse(OnboardingProbe.sourceText("tests/fixtures/tutorial_cases/app-tutorials.json"));
+        const available = expected.required.filter(id => ApplicationInfo.assistantBuilt || !id.startsWith("lesson-7."));
         const links = Probe.objectsWithProperty(app, "text").filter(item => item.visible && item.text === "Tutorials" && typeof item.clicked === "function");
         compare(links.length, 1, "The inventory uses the current Home Tutorials entry");
         OnboardingProbe.startClock();
@@ -2506,9 +2607,9 @@ TestCase {
         const ids = rows.map(row => row.exampleId);
         console.info("TUTORIAL_DIALOG_INVENTORY " + JSON.stringify(ids));
         compare(ids.length, new Set(ids).size, "The live dialog has no duplicate built-in tutorial identity");
-        for (const id of expected.required)
+        for (const id of available)
             compare(ids.filter(value => value === id).length, 1, "The live Tutorials dialog lists exactly one built-in tutorial for " + id);
-        verify(ids.every(id => expected.required.includes(id) || Object.keys(expected.auxiliary).includes(id)), "The dialog contains only declared case tutorials, the Interface tour");
+        verify(ids.every(id => available.includes(id)), "The dialog contains only the approved tours and available numbered lessons");
         const table = one(chooser, "tutorials.list");
         compare(table.count, ids.length, "The visible Tutorials table and its actual model have the same unfiltered inventory");
         for (let index = 0; index < rows.length; ++index) {
@@ -2519,8 +2620,8 @@ TestCase {
         }
     }
     function test_required_tutorial_replays_to_its_last_step_data() {
-        const cases = JSON.parse(OnboardingProbe.sourceText("tests/fixtures/tutorial_cases/contract.json")).cases;
-        return ["interface"].concat(cases).map(id => ({
+        const roster = JSON.parse(OnboardingProbe.sourceText("tests/fixtures/tutorial_cases/app-tutorials.json"));
+        return roster.required.filter(id => !id.startsWith("lesson-7.")).map(id => ({
                     tag: id,
                     tutorial: id
                 }));
@@ -2533,6 +2634,22 @@ TestCase {
         return canonical === suffix || canonical.endsWith("." + suffix);
     }
     function requiredTargetItems(spec) {
+        const reflectionPrefix = "singleCrystal.reflections.fitUse:";
+        if (spec.startsWith(reflectionPrefix)) {
+            const table = Ui.find(Ui.page(app), "singleCrystal.reflections", true);
+            const model = table?.sourceModel;
+            const indices = spec.slice(reflectionPrefix.length);
+            for (let row = 0; model && row < model.rowCount(); ++row) {
+                if (["h", "k", "l"].map(role => model.text(row, role)).join(" ") !== indices)
+                    continue;
+                const cell = Ui.find(table, "singleCrystal.reflections.fitUse." + row, true);
+                if (cell && Ui.rendered(cell))
+                    return [cell];
+                table.revealRow(row);
+                break;
+            }
+            return [];
+        }
         // Inspect visual controls, including the original open Popup roots, rather
         // than materializing every QObject in the application/model ownership tree.
         const parameterCell = /^parameters\.(name|value|su|free|shared)@/.test(spec);
@@ -2581,6 +2698,8 @@ TestCase {
             return false;
         if (check.startsWith("example:"))
             return !Session.openingExample && project.name === check.slice("example:".length);
+        if (check.startsWith("load-options:data:"))
+            return requiredTargetItems("dataLoad.options.ok").length === 1;
         const match = /^(?:download|web-row):(structure|experiment|data):([^=]+)=(.+)$/.exec(check);
         if (match === null)
             return false;
@@ -2692,8 +2811,9 @@ TestCase {
         compare(requiredFitWaitMs(13), 65000, "Further datasets each add the unchanged system-tier five-second work allowance");
         compare(requiredFitWaitMs(73), 365000, "The 73-pattern scan has a finite work-derived completion guard");
     }
-    function walkRequiredTutorial(data, last) {
-        const steps = panel.steps;
+    function walkRequiredTutorial(data, last, inspect = null) {
+        const first = panel.firstStep;
+        const steps = panel.steps.slice(first);
         let recipeStage = 0, recipeFileSeen = false, recipeAppliedEstimates = 0;
         const recipeTargets = [];
         function observeRecipeMenu() {
@@ -2707,18 +2827,23 @@ TestCase {
         verify(bundled.length > 0, "The actual test host exposes its compiled tutorial resource without a substitute");
         compare(bundled, OnboardingProbe.sourceText("app/tutorials/manifest.json"), "Native recipe observations require the complete current authored manifest bytes in the compiled host");
         for (let index = 0; index <= last && index < steps.length; ++index) {
+            const liveIndex = first + index;
             progress(index + 1, steps.length);
             finishPages();
             const step = steps[index];
             const fitStartsBefore = requiredFitStarts;
             const scanFit = requiredFitStep(step) && Session.project && Session.project.scan && Session.project.fit.scanMode;
             const fitDatasets = requiredFitStep(step) && Session.project ? (Session.project.scan && !scanFit ? 1 : Session.project.experiments.count) : 0;
-            verify(typeof step.target === "string" && step.target.length > 0, "Every tutorial step names its current GUI target");
-            tryVerify(() => {
-                OnboardingProbe.advanceClock(16);
-                OnboardingProbe.incubate(app);
-                return requiredTargetItems(step.target).length === 1;
-            }, 15000, "The actual step names exactly one rendered current GUI element: " + data.tutorial + " / " + step.target);
+            verify(typeof step.target === "string", "Every authored card declares its target field");
+            if (step.target) {
+                tryVerify(() => {
+                    OnboardingProbe.advanceClock(16);
+                    OnboardingProbe.incubate(app);
+                    return requiredTargetItems(step.target).length === 1;
+                }, 15000, "The actual step names exactly one rendered current GUI element: " + data.tutorial + " / " + step.target);
+            }
+            if (inspect !== null)
+                inspect(step, step.target ? requiredTargetItems(step.target)[0] : null);
             console.info("TUTORIAL_REPLAY_STEP " + JSON.stringify({id: data.tutorial, step: index + 1, total: steps.length, target: step.target}));
             if (data.recipe) {
                 observeRecipeMenu();
@@ -2739,7 +2864,7 @@ TestCase {
                 recipeBackgroundReset.clear();
                 recipeBackgroundInserted.clear();
             }
-            if (panel.step === index)
+            if (panel.step === liveIndex)
                 press(one(panel, "tutorial.next"), "Replay the written step " + (index + 1), requiredFitStep(step));
             if (requiredFitStep(step)) {
                 verify(Number.isInteger(fitDatasets) && fitDatasets > 0, "A fit-completion guard has a positive actual dataset count");
@@ -2748,9 +2873,9 @@ TestCase {
                 tryVerify(() => {
                     OnboardingProbe.advanceClock(16);
                     OnboardingProbe.incubate(app);
-                    return panel.step > index || (requiredFitStarts > fitStartsBefore && Session.project && !Session.project.fit.running && Session.project.fit.outcome !== "");
+                    return panel.step > liveIndex || (requiredFitStarts > fitStartsBefore && Session.project && !Session.project.fit.running && Session.project.fit.outcome !== "");
                 }, fitWaitMs, "The tutorial's newly started fit finishes within its work-derived guard before results are acknowledged");
-                if (panel.step === index) {
+                if (panel.step === liveIndex) {
                     compare(Session.project.fit.outcome, "success", "The acknowledged fit actually succeeded");
                     if (Preferences.showFitResults) {
                         tryVerify(() => Probe.visibleDialogs(app).some(dialog => dialog.objectName === "fit.results" && dialog.visible), 15000, "The completed fit shows its actual results before acknowledgement");
@@ -2761,22 +2886,22 @@ TestCase {
             tryVerify(() => {
                 OnboardingProbe.advanceClock(16);
                 OnboardingProbe.incubate(app);
-                return panel.step > index;
+                return panel.step > liveIndex;
             }, 60000, "The panel advances after the declared action completes, including asynchronous loads");
-            compare(panel.step, index + 1, "The panel reaches the next written step without skipping its target");
+            compare(panel.step, liveIndex + 1, "The panel reaches the next written step without skipping its target");
             if (data.recipe && step.target === "background.estimate") {
                 verify(recipeBackgroundReset.count + recipeBackgroundInserted.count > 0, "Each taught Estimate replaces actual background rows before the lesson advances");
                 ++recipeAppliedEstimates;
                 recipeBackgroundReset.target = null;
                 recipeBackgroundInserted.target = null;
             }
-            if (/^(example|download|web-row):/.test(step.check || "")) {
-                verify(requiredAsyncState(step.check), "The async step leaves its declared project, block or measured data in the actual model");
-                console.info("TUTORIAL_ASYNC_COMPLETE " + JSON.stringify({id: data.tutorial, check: step.check, from: index, to: panel.step, state: true}));
+            if (/^(example|download|web-row|load-options):/.test(step.check || "")) {
+                verify(requiredAsyncState(step.check), "The async step opens the measured-data options or installs its declared project, block or measurements");
+                console.info("TUTORIAL_ASYNC_COMPLETE " + JSON.stringify({id: data.tutorial, check: step.check, from: index, to: panel.step - first, state: true}));
             }
             if (requiredFitStep(step)) {
                 verify(requiredFitStarts > fitStartsBefore && Session.project.fit.outcome === "success", "The fit stage completes a fresh successful fit rather than reusing an earlier result");
-                console.info("TUTORIAL_FIT_COMPLETE " + JSON.stringify({id: data.tutorial, check: step.check, from: index, to: panel.step, state: true}));
+                console.info("TUTORIAL_FIT_COMPLETE " + JSON.stringify({id: data.tutorial, check: step.check, from: index, to: panel.step - first, state: true}));
             }
             if (Session.project) {
                 tryCompare(Session.project.fit, "running", false, 15000, "The written fit completes in the actual worker");
@@ -2855,32 +2980,34 @@ TestCase {
         walkRequiredTutorial(data, panel.steps.length - 1);
         compare(panel.step, panel.steps.length - 1, "Every required tutorial reaches its actual last written step");
         verify(panel.atEnd, "The real tutorial controller exposes its completion choices");
-        if (data.tutorial === "pd-neut-cwl_lbco_simulation") {
+        if (data.tutorial === "lesson-2.1") {
             const project = Session.project, experiment = project.currentExperiment;
             tryVerify(() => !project.calculating, 15000, "The manually constructed simulation finishes calculating before its state is observed");
+            const pattern = Probe.rows(experiment.pattern);
             console.info("TUTORIAL_SIMULATION_MODEL " + JSON.stringify({id: data.tutorial,
                 structure: project.currentStructure.text.text,
-                measured: experiment.measuredPattern.count,
+                measured: pattern.filter(row => Number.isFinite(row.intensityMeas)).length,
                 links: Probe.rows(experiment.linkedStructures).map(row => row.structureId),
-                positiveCalculated: Probe.rows(experiment.pattern).some(row => Number.isFinite(row.intensityCalc) && row.intensityCalc > 0)}));
+                positiveCalculated: pattern.some(row => Number.isFinite(row.intensityCalc) && row.intensityCalc > 0)}));
         }
-        console.info("TUTORIAL_REPLAY_END " + JSON.stringify({id: data.tutorial, steps: panel.steps.length, atEnd: panel.atEnd}));
+        console.info("TUTORIAL_REPLAY_END " + JSON.stringify({id: data.tutorial, steps: panel.steps.length - panel.firstStep, atEnd: panel.atEnd}));
     }
     function test_required_async_next_waits_for_the_real_state_data() {
         return [
-            {tag: "example", operation: "example", tutorial: "sc-neut-cwl_tb2ti2o7-heidi_simulation"},
-            {tag: "structure", operation: "structure", tutorial: "pd-neut-cwl_hs-hrpt"},
-            {tag: "data", operation: "data", tutorial: "pd-neut-cwl_lbco-hrpt"},
-            {tag: "fit", operation: "fit", tutorial: "pd-neut-cwl_hs-hrpt"}
+            {tag: "example", operation: "example", tutorial: "lesson-1.1"},
+            {tag: "structure", operation: "structure", tutorial: "lesson-3.2"},
+            {tag: "data", operation: "data", tutorial: "lesson-3.1"},
+            {tag: "fit", operation: "fit", tutorial: "lesson-3.3"}
         ];
     }
     function test_required_async_next_waits_for_the_real_state(data) {
         start(data.tutorial);
-        const prefix = data.operation === "example" ? "example:" : "download:" + data.operation + ":";
-        const index = panel.steps.findIndex(step => data.operation === "fit" ? requiredFitStep(step) : (step.check || "").startsWith(prefix));
-        verify(index >= 0 && index + 1 < panel.steps.length, "The declared case teaches its asynchronous action before the final step");
+        const prefix = data.operation === "example" ? "example:" : "web-row:" + data.operation + ":";
+        const steps = panel.steps.slice(panel.firstStep);
+        const index = steps.findIndex(step => data.operation === "fit" ? requiredFitStep(step) : (step.check || "").startsWith(prefix));
+        verify(index >= 0 && index + 1 < steps.length, "The numbered lesson teaches its asynchronous action before the final card");
         walkRequiredTutorial(data, index);
-        compare(panel.step, index + 1, "The async prefix reaches the following instruction through actual Next");
+        compare(panel.step - panel.firstStep, index + 1, "The async prefix reaches the following instruction through actual Next");
     }
     function test_required_replay_keeps_receipts_after_many_messages() {
         for (let index = 0; index < 2001; ++index)
@@ -2888,7 +3015,7 @@ TestCase {
         console.info("TUTORIAL_LOG_CONTINUITY_END");
     }
     function test_required_symbolic_parameter_target_is_a_real_named_cell() {
-        prepareLessonProject("pd-neut-cwl_lbco_simulation");
+        verify(Examples.fixture(Session, "pd-neut-cwl_lbco_simulation"), "Semantic target controls use independent saved LBCO parameters");
         AppState.open(AppState.Page.Analysis);
         finishPages();
         Ui.expandGroup(test, Probe, app, "group.parameters");

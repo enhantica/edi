@@ -67,6 +67,7 @@ const installer = {
     value: key => ({TargetDir: target, os: 'x11'})[key] ?? '',
     componentByName: name => components[name],
     fileExists: file => fs.existsSync(file),
+    readFile: file => fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '',
     interrupt() { this.status = QInstaller.Canceled; },
     execute(program, args) {
         if (!admin)

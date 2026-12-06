@@ -31,8 +31,31 @@ def test_old_releases_sort_before_the_first_year_counter():
     assert PLAN.version_key('26.9') < PLAN.version_key('26.10')
 
 
+def test_preview_builds_sort_between_stable_releases():
+    ordered = ['26.18', '26.18.1', '26.18.10', '26.19', '27.1']
+    shuffled = ['26.19', '26.18.10', '27.1', '26.18.1', '26.18']
+    assert sorted(shuffled, key=PLAN.version_key) == ordered
+    assert (
+        PLAN.next_calendar_version(['26.18', '26.18.10', '26.19.14'], datetime.date(2026, 12, 3))
+        == '26.19'
+    )
+
+
 @pytest.mark.parametrize(
-    'version', ['26.0', '26.017', '05.1', '126.1', '2026.17', 'v26.17', '26.17 ', '2026.13.0']
+    'version',
+    [
+        '26.0',
+        '26.017',
+        '05.1',
+        '126.1',
+        '2026.17',
+        'v26.17',
+        '26.17 ',
+        '2026.13.0',
+        '26.18.0',
+        '26.18.01',
+        '26.18.1.1',
+    ],
 )
 def test_malformed_versions_are_refused(version):
     with pytest.raises(ValueError, match='Invalid'):
@@ -78,6 +101,7 @@ def test_a_rerun_keeps_its_version():
     [
         ('26.17', False, 'v26.17 · 26 Nov 2026'),
         ('26.17', True, 'v26.17 · 26 Nov 2026 preview'),
+        ('26.18.1', True, 'v26.18.1 · 26 Nov 2026 preview'),
         ('2026.11.31', False, 'v2026.11.31 · 26 Nov 2026'),
     ],
 )
@@ -91,6 +115,7 @@ def test_release_titles(version, preview, title):
         ('26.17', 'macOS-arm64', 'online', 'EasyDiffraction-26.17-macOS-arm64'),
         ('26.17', 'Windows-x64', 'offline', 'EasyDiffraction-Offline-26.17-Windows-x64'),
         ('27.1', 'Linux-x64', 'online', 'EasyDiffraction-27.1-Linux-x64'),
+        ('26.18.1', 'macOS-arm64', 'online', 'EasyDiffraction-26.18.1-macOS-arm64'),
         (
             '2026.11.31',
             'macOS-arm64',

@@ -108,6 +108,7 @@ struct RelationsUndo {
         double value = 0.0;
         std::optional<double> uncertainty;
         bool free = false;
+        bool placeholder = false;  // not yet supplied (edi ADR-0126): Undo of a confirmation restores it
     };
     std::vector<ParameterAlias> aliases;
     std::vector<ParameterConstraint> constraints;
@@ -139,7 +140,8 @@ inline RelationsUndo capture_relations(Project& project) {
     }
     for (const NamedSlot& slot : named_slots(project)) {
         before.parameters.push_back({slot.unique_name, slot.parameter->value.get(),
-                                     slot.parameter->uncertainty.get(), slot.parameter->free.get()});
+                                     slot.parameter->uncertainty.get(), slot.parameter->free.get(),
+                                     slot.parameter->placeholder});
     }
     return before;
 }
@@ -154,7 +156,7 @@ inline void keep_changed(RelationsUndo& before, Project& project) {
         const auto found = now.find(state.unique_name);
         return found != now.end() && found->second->value.get() == state.value &&
                found->second->uncertainty.get() == state.uncertainty &&
-               found->second->free.get() == state.free;
+               found->second->free.get() == state.free && found->second->placeholder == state.placeholder;
     });
 }
 
@@ -656,7 +658,7 @@ class Edit {
                 assign_value(copy, value);
                 targets.emplace_back(found->second, value);
             }
-            for (const auto& [parameter, value] : targets) parameter->value = value;
+            write_values(project, targets);
         });
     }
     /// Adopt an isolated fit's parameter/result state without replacing the live model's identity-bearing rows.
@@ -760,10 +762,20 @@ class Edit {
             project.metadata.last_modified = time;
         });
     }
-    // Joint over a declared scan fits every pattern of the scan as one fit.
+    // Two edits as one: the second runs right after the first, under the one publication an Undo of a batch needs.
+    static Edit then(Edit first, Edit second) {
+        // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks): the std::function owns the capture.
+        return Edit([first = std::move(first), second = std::move(second)] {
+            first();
+            second();
+        });
+    }
+    // Joint over a declared scan fits every pattern of the scan as one fit. An empty `mode` makes the project's mode
+    // undeclared again (its default applies), the state an Undo gives back to a project that never declared one.
     static Edit fitting_mode(Project& project, std::string mode) {
         return Edit([&project, mode = std::move(mode)] {
-            set_fitting_mode(project, mode);
+            if (mode.empty()) project.fitting_mode.clear();
+            else set_fitting_mode(project, mode);
             // The stored groups are admitted again for the mode sharing now takes effect in (ADR-0116): a group no
             // longer whole is dropped, and each takes its listed copy's value and one free flag.
             (void)settle_parametric_shared(project);
@@ -783,9 +795,9 @@ class Edit {
         return Edit([&project, &parameter, point = std::move(point), unique_name = std::move(unique_name), value,
                      shared] {
             if (shared) {
-                for (Parameter* member : shared_group(project, parameter)) assign_value(*member, value);
+                set_group_value(project, parameter, value);
             } else {
-                assign_value(parameter, value);
+                write_values(project, {{&parameter, value}});
             }
             auto& starts = project.sequential_fit.starts;
             for (std::size_t i = starts.size(); i-- > 0;) {
@@ -808,24 +820,34 @@ class Edit {
     static Edit parameters_shared(Project& project, std::vector<std::string> names, bool shared,
                                   std::optional<std::string> at = std::nullopt) {
         return Edit([&project, names = std::move(names), shared, at = std::move(at)] {
+            std::vector<Parameter*> parameters;
             for (const std::string& name : names) {
                 for (const NamedSlot& slot : named_slots(project)) {
                     if (slot.unique_name != name) continue;
-                    const bool was = parametric_shared(project, *slot.parameter);
-                    const double shown = slot.parameter->value.get();
-                    set_parametric_shared(project, *slot.parameter, shared);
-                    if (shared && !was && at && parametric_shared(project, *slot.parameter)) {
-                        const Parameter* leader = shared_leader(project, *slot.parameter);
-                        for (const NamedSlot& listed : named_slots(project)) {
-                            if (listed.parameter != leader) continue;
-                            ParametricFitStart row;
-                            row.point = *at;
-                            row.parameter_unique_name = listed.unique_name;
-                            row.value = shown;
-                            project.sequential_fit.starts.push_back(std::move(row));
-                        }
-                    }
+                    parameters.push_back(slot.parameter);
                     break;
+                }
+            }
+            if (!shared) {
+                for (Parameter* parameter : parameters) set_parametric_shared(project, *parameter, false);
+                return;
+            }
+            std::vector<double> shown;
+            shown.reserve(parameters.size());
+            for (const Parameter* parameter : parameters) shown.push_back(parameter->value.get());
+            // Every group is checked before the first changes (share_parameters), so a refused one leaves none.
+            const std::vector<Parameter*> sources = share_parameters(project, parameters);
+            if (!at) return;
+            for (Parameter* source : sources) {
+                const auto index = std::find(parameters.begin(), parameters.end(), source) - parameters.begin();
+                const Parameter* leader = shared_leader(project, *source);
+                for (const NamedSlot& listed : named_slots(project)) {
+                    if (listed.parameter != leader) continue;
+                    ParametricFitStart row;
+                    row.point = *at;
+                    row.parameter_unique_name = listed.unique_name;
+                    row.value = shown[static_cast<std::size_t>(index)];
+                    project.sequential_fit.starts.push_back(std::move(row));
                 }
             }
         });
@@ -1124,6 +1146,7 @@ class Edit {
     // A scan's extraction rules: a row added, removed or changed, its target and pattern checked first
     // (check_extract_target, check_extract_pattern). A required rule is a plain `assign`.
     static Edit append_extract_rule(Project& project, const SequentialExtractRule& row) {
+        // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks): the std::function owns the capture.
         return Edit([&project, row = std::make_shared<SequentialExtractRule>(row)] {
             check_extract_target(project, nullptr, row->target);
             check_extract_pattern(row->pattern);
@@ -1275,6 +1298,18 @@ class Edit {
     }
     static Edit append_excluded_region(ExperimentBase& experiment, double start, double end) {
         return appending(experiment.excluded_regions, ExcludedRegion(start,end));
+    }
+    // Several regions at once, one edit and so one Undo step (a time-of-flight pattern's two detected ends, edi ADR-0126).
+    static Edit append_excluded_regions(ExperimentBase& experiment, std::vector<std::pair<double, double>> regions) {
+        return Edit(ResultOperation{}, [&experiment, regions = std::move(regions)] {
+            ExcludedRegion* last = nullptr;
+            for (const auto& [start, end] : regions) {
+                auto inserted = std::make_shared<ExcludedRegion>(start, end);
+                experiment.excluded_regions.push_back(inserted);
+                last = inserted.get();
+            }
+            return AppliedResult{nullptr, nullptr, nullptr, last};
+        });
     }
     static Edit erase_excluded_region(ExperimentBase& experiment, std::size_t row) {
         return Edit([&experiment, row] { require_region(experiment, row); experiment.excluded_regions.erase_at(row); });
@@ -1842,6 +1877,7 @@ class Edit {
     // The structures, links and texture rows put back as `before` holds them (an undo of Create or Remove
     // structure): each experiment is found by identity first, so one removed since refuses with nothing written.
     static Edit restore_structures(Project& project, StructuresUndo before) {
+        // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks): the std::function owns the capture.
         return Edit([&project, before = std::make_shared<StructuresUndo>(std::move(before))] {
             if (before->related.has_value() != before->fit_result.has_value())
                 throw std::invalid_argument("undo: the structure scientific history is incomplete");
@@ -1921,7 +1957,7 @@ class Edit {
                 project.aliases=std::move(aliases);project.constraints=std::move(constraints);
                 project.fit_result=std::move(*fit_result);
                 for (const auto& [parameter,state] : targets) {
-                    parameter->value=state->value;parameter->uncertainty=state->uncertainty;parameter->free=state->free;
+                    parameter->value=state->value;parameter->uncertainty=state->uncertainty;parameter->free=state->free;parameter->placeholder=state->placeholder;
                 }
             }
         });
@@ -2268,6 +2304,7 @@ class Edit {
                 parameter->value = state->value;
                 parameter->uncertainty = state->uncertainty;
                 parameter->free = state->free;
+                parameter->placeholder = state->placeholder;
             }
         });
     }
@@ -2288,6 +2325,7 @@ class Edit {
     // FIRST ordinary relation edits: complete the prospective declaration inside
     // serialized execution, after Input observers and BEFORE the live assignment.
     static Edit constraint_append(Project& project, const ParameterConstraint& complete) {
+        // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks): the std::function owns the capture.
         return Edit(ResultOperation{}, [&project, complete = std::make_shared<ParameterConstraint>(complete)] {
             {
                 Project candidate = project;
@@ -2431,6 +2469,7 @@ class Edit {
     // class names them.
     template <typename Row>
     static Edit appending(ItemVec<Row>& rows, const Row& row) {
+        // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks): the std::function owns the capture.
         return Edit(ResultOperation{}, [&rows, row = std::make_shared<Row>(row)] {
             auto inserted=std::make_shared<Row>(*row);
             rows.push_back(inserted);

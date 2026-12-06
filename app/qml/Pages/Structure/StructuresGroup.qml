@@ -21,7 +21,7 @@ SideBarGroup {
 
     objectName: "group.structures"
     title: qsTr("Structures (%1)").arg(project ? project.structures.count : 0)
-    icon: "layer-group"
+    icon: "ed:structure"
     last: SideBarGroups.isLast(group)
     // Open at the start, unlike the category groups (owner, 2026-10-05; edi ADR-0017 §3).
     collapsed: false
@@ -113,7 +113,7 @@ SideBarGroup {
                 IconCell {
                     horizontalAlignment: Text.AlignHCenter
                     objectName: `structures.color.${row.index}`
-                    icon: "layer-group"
+                    icon: "ed:structure"
                     iconColor: AppColors.structure(row.index)
                     toolTip: qsTr("Calculated pattern color")
                 }
@@ -204,7 +204,7 @@ SideBarGroup {
                 EaComponents.ListViewButton {
                     horizontalAlignment: Text.AlignHCenter
                     objectName: `structures.remove.${row.index}`
-                    fontIcon: "minus-circle"
+                    fontIcon: "ed:fit-skipped-or-superseded"
                     ToolTip.text: qsTr("Remove this structure")
                     onClicked: group.project.removeStructure(row.index)
                 }
@@ -261,7 +261,7 @@ SideBarGroup {
                 objectName: "structures.create"
                 width: buttons.buttonWidth
                 enabled: group.project !== null
-                fontIcon: "plus-circle"
+                fontIcon: "ed:add-an-item"
                 text: buttons.wholeLabels ? qsTr("Create structure") : qsTr("Create")
                 ToolTip.text: qsTr("Add a structure with one atom site, to edit into the one you need")
                 onClicked: group.project.createStructure()
@@ -271,7 +271,7 @@ SideBarGroup {
                 objectName: "structures.load"
                 width: buttons.buttonWidth
                 enabled: group.project !== null && group.project.canLoadStructure
-                fontIcon: "upload"
+                fontIcon: "ed:upload"
                 text: qsTr("Load")
 
                 // The menu's caret, from the icon font: the text fonts have no such character.
@@ -279,10 +279,12 @@ SideBarGroup {
                     anchors.right: parent.right
                     anchors.rightMargin: EaStyle.Sizes.fontPixelSize * 0.75
                     anchors.verticalCenter: parent.verticalCenter
-                    font.family: EaStyle.Fonts.iconsFamily
-                    font.pixelSize: EaStyle.Sizes.fontPixelSize * 0.9
+                    readonly property var resolvedIcon: EaStyle.Fonts.icon("fa-solid:caret-down")
+                    font.family: resolvedIcon.family
+                    font.styleName: resolvedIcon.style
+                    font.pixelSize: EaStyle.Sizes.smallIconPixelSize
                     color: loadButton.enabled ? EaStyle.Colors.themeForeground : EaStyle.Colors.themeForegroundDisabled
-                    text: "caret-down"
+                    text: resolvedIcon.text
                 }
                 ToolTip.text: qsTr("Load a structure from a file or from the web")
                 onClicked: loadMenu.open()
@@ -301,7 +303,7 @@ SideBarGroup {
                     }
                     LoadMenuItem {
                         objectName: "structures.load.file"
-                        fontIcon: "file"
+                        fontIcon: "ed:settings-file"
                         text: qsTr("From file…")
                         hint: ".cif .mcif .edi"
                         toolTip: qsTr("Load a structure from a CIF, magnetic CIF or .edi file")
@@ -310,7 +312,7 @@ SideBarGroup {
                     }
                     LoadMenuItem {
                         objectName: "structures.load.web"
-                        fontIcon: "globe"
+                        fontIcon: "ed:online-sources"
                         text: qsTr("From web…")
                         hint: "COD · EasyDiffraction"
                         toolTip: qsTr("Search the Crystallography Open Database or EasyDiffraction's collection for a structure")
@@ -322,7 +324,7 @@ SideBarGroup {
                 objectName: "structures.duplicate"
                 width: buttons.buttonWidth
                 enabled: group.project !== null && group.project.currentStructure !== null
-                fontIcon: "clone"
+                fontIcon: "ed:duplicate-an-item"
                 text: buttons.wholeLabels ? qsTr("Duplicate structure") : qsTr("Duplicate")
                 ToolTip.text: qsTr("Add a copy of the selected structure, linked to no experiment")
                 onClicked: group.project.duplicateStructure()

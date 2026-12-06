@@ -32,7 +32,9 @@ Control {
     property color frameColor: AppColors.statusButtonBackground
     property color frameHoverColor: frameColor
     property color frameBorderColor: AppColors.statusButtonBorder
+    property color focusBorderColor: EaStyle.Colors.themeAccent
     property bool tintsOnHover: true
+    property bool emphasizePressAndFocus: false
     property bool outlined: true
     readonly property bool hoverTinted: framed && tintsOnHover && clickable && hover.hovered
     // A framed item's word, which one that `dropsWord` gives up while the bar is short of room (`showWord` false),
@@ -43,8 +45,8 @@ Control {
     // The hover frame's height, which the fit's progress bar shares (the owner, 2026-10-13): two font sizes, so a
     // framed item that shows its icon alone is a circle (the owner, 2026-10-26).
     property real frameHeight: Math.round(font.pixelSize * 2)
-    // The icon's size: the item's font size unless set (the tutorial strip's round buttons, as the assistant's).
-    property real iconPixelSize: font.pixelSize
+    // Compact controls in the status bar and tutorial use the small icon tier.
+    property bool smallIcon: false
     readonly property bool wordShown: framed && (showWord || !dropsWord)
     readonly property bool iconOnly: framed && !wordShown
     // A framed item's padding before its icon and after its word.
@@ -127,13 +129,15 @@ Control {
             anchors.verticalCenter: parent.verticalCenter
             height: font.pixelSize
             verticalAlignment: Text.AlignVCenter
-            font.family: EaStyle.Fonts.iconsFamily
-            font.pixelSize: control.iconPixelSize
+            readonly property var resolvedIcon: EaStyle.Fonts.icon(control.keyIcon)
+            font.family: resolvedIcon.family
+            font.styleName: resolvedIcon.style
+            font.pixelSize: control.smallIcon ? EaStyle.Sizes.smallIconPixelSize : EaStyle.Sizes.mediumIconPixelSize
             color: control.hoverTinted ? EaStyle.Colors.themeAccent : control.iconColor
             Behavior on color {
                 EaAnimations.ThemeChange {}
             }
-            text: control.keyIcon
+            text: resolvedIcon.text
         }
         EaElements.Label {
             id: keyLabel
@@ -180,6 +184,7 @@ Control {
     // progress bar.
     background: Item {
         Rectangle {
+            id: frame
             readonly property int outline: control.framed && control.outlined ? 1 : 0
 
             anchors.verticalCenter: parent.verticalCenter
@@ -188,26 +193,29 @@ Control {
             height: control.frameHeight + 2 * outline
             radius: control.framed ? height / 2 : 2
             visible: control.framed || (control.clickable && hover.hovered)
-            color: !control.framed ? AppColors.hoverHighlight : control.clickable && hover.hovered ? control.frameHoverColor : control.frameColor
+            readonly property bool emphasized: control.clickable && (hover.hovered || control.emphasizePressAndFocus && (tap.pressed || control.visualFocus))
+            color: !control.framed ? AppColors.hoverHighlight : emphasized ? control.frameHoverColor : control.frameColor
             Behavior on color {
                 EaAnimations.ThemeChange {}
             }
             // The keyboard focus: an accent border, inside a frame that has none of its own.
             border.width: control.visualFocus && control.clickable ? Math.max(outline, 1) : outline
-            border.color: control.visualFocus && control.clickable ? EaStyle.Colors.themeAccent : control.frameBorderColor
+            border.color: control.visualFocus && control.clickable ? control.focusBorderColor : control.frameBorderColor
         }
     }
+    readonly property Item tutorialFrame: framed ? frame : null
 
     TextMetrics {
         id: ink
         font: iconLabel.font
-        text: control.keyIcon
+        text: iconLabel.text
     }
     HoverHandler {
         id: hover
         cursorShape: control.clickable ? Qt.PointingHandCursor : Qt.ArrowCursor
     }
     TapHandler {
+        id: tap
         enabled: control.clickable
         onTapped: control.clicked()
     }

@@ -58,14 +58,25 @@ def test_retry_on_another_day_reuses_the_published_identity_and_notes():
 
 
 def test_labels_group_notes_without_changing_the_version_rule():
-    for label, group in PLAN.GROUPS.items():
+    for label in sorted(PLAN.GROUPS.keys() - {'🧹 maintenance'}):
         result = make_plan(requests=[request(labels=[label, '[interface] desktop'])])
         assert result['version'] == '26.17', (
             'Labels group notes without changing the version rule.'
         )
-        assert result['notes'][group][0]['title'] == request()['title'], (
+        assert result['notes'][PLAN.GROUPS[label]][0]['title'] == request()['title'], (
             'Labels group notes without changing the version rule.'
         )
+
+
+def test_maintenance_stays_out_of_notes_alongside_user_changes():
+    maintenance = request(
+        number=4, title='Update build tooling', labels=['🧹 maintenance', '[interface] desktop']
+    )
+    assert make_plan(requests=[request(), maintenance]) == make_plan(), (
+        'Maintenance must leave the user-facing notes and release identity unchanged.'
+    )
+    with pytest.raises(ValueError, match='No user-facing merged changes'):
+        make_plan(requests=[maintenance])
 
 
 @pytest.mark.parametrize(

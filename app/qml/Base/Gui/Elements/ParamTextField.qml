@@ -162,7 +162,7 @@ EaElements.TextField {
                     // Content
                     EaElements.Button {
                         objectName: "parameter.documentation"
-                        fontIcon: "external-link-alt"  // opens the parameter's documentation
+                        fontIcon: "ed:external-link"  // opens the parameter's documentation
                         readonly property url documentationUrl: control.url
                         text: control.fullName !== "" ? control.fullName : `${control.category}.${control.name}`
                         checked: true

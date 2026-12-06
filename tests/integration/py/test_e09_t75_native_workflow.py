@@ -13,16 +13,20 @@ from tests.fixtures.e09_t75_workflow import (
     ci_jobs,
     ci_route,
     download_attempts,
+    expression_value,
+    load_workflow,
     reached,
     require_reporting_step,
 )
 from tests.fixtures.native_process import environment_bash
 from tests.integration.py.ci_runner_contract import platform_job, self_hosted_runners
+from tests.integration.py.test_learning_path_ci import source_notebook_steps
 
 ROOT = Path(__file__).resolve().parents[3]
 CONSUMERS = ['audit', 'core', 'system', 'notebooks', 'cli-python', 'docs', 'app']
 SYSTEM_JOBS = {'linux-64': 'system', 'osx-arm64': 'system-macos'}
-APP_JOBS = {'linux-64': 'app', 'osx-arm64': 'app-macos', 'win-64': 'app-windows'}
+APP_JOBS = {'linux-64': 'build-linux', 'osx-arm64': 'build-macos', 'win-64': 'build-windows'}
+TEST_JOBS = {sdk: name.replace('build-', 'test-') for sdk, name in APP_JOBS.items()}
 SDK_OS = {'linux-64': 'Linux', 'osx-arm64': 'macOS', 'win-64': 'Windows'}
 SUFFIX = {'linux-64': '', 'osx-arm64': '-macos', 'win-64': '-windows'}
 SDK_JOBS = dict(zip(SUFFIX, ('sdk-linux', 'sdk-macos', 'sdk-windows'), strict=True))
@@ -45,7 +49,7 @@ def public_profile(data):
         for name in (
             set(CONSUMERS)
             | {area + suffix for area in DESKTOP for suffix in SUFFIX.values()}
-            | {'system-macos'}
+            | {'system-macos', *APP_JOBS.values()}
         )
         & data.keys()
         for runner in self_hosted_runners(data[name])
@@ -58,7 +62,7 @@ def public_profile(data):
 
 
 def public_build_boundary(data, name, platform=None):
-    if platform is None and name in DESKTOP | {'system'}:
+    if platform is None and name in (DESKTOP - {'static-linux', 'static-macos'}) | {'system'}:
         for sdk in SYSTEM_JOBS if name == 'system' else SUFFIX:
             public_build_boundary(data, name, sdk)
         return
@@ -66,18 +70,26 @@ def public_build_boundary(data, name, platform=None):
     key = (
         SYSTEM_JOBS[platform]
         if name == 'system'
-        else (name + SUFFIX[platform] if name in DESKTOP else name)
+        else (APP_JOBS[platform] if name in DESKTOP else name)
     )
     assert key in data, f'{name} must include the prescribed {platform} job'
     job = data[key]
     if name in DESKTOP:
-        assert job['steps'] == data[name]['steps'], (
-            'Each desktop platform uses the same qualification steps'
+        assert job['name'] == f'build · {SDK_OS[platform]}' and 'strategy' not in job, (
+            'Every desktop build has its own fixed platform identity'
         )
-    if name == 'app':
-        assert job['name'] == f'app · {SDK_OS[platform]}', (
-            'Every desktop job has its static OS name'
-        )
+        if platform != 'win-64':
+            assert job['steps'] == data['build-linux']['steps'], (
+                'Linux and macOS share the same build steps'
+            )
+        require_public_job(job, name, platform, data)
+        require_desktop_build(job, platform)
+        if name != 'app':
+            require_desktop_shard(data, platform, name)
+        return
+    if name in {'static-linux', 'static-macos'}:
+        require_static_steps(data, key, platform)
+        return
     require_public_job(job, name, platform, data)
     require_public_steps(job, name, platform)
 
@@ -102,12 +114,17 @@ def require_public_job(job, name, platform, data):
         assert all(runner[1] == expected_os for runner in runners) and len(runners) == (
             3 if name == 'system' else 1
         ), 'each public native boundary must execute on its exact prescribed SDK platform'
-        if name in DESKTOP - {'app'}:
-            assert [leg['sdk'] for leg in job['strategy']['matrix']['include']] == [platform], (
-                'Each desktop job binds exactly one prescribed SDK row'
-            )
     assert 'github.event.pull_request.head.repo.fork == false' in str(job.get('if')), (
         'Public SDK native jobs retain the positive trusted-pull-request fork boundary'
+    )
+    needs = job.get('needs')
+    needs = [needs] if isinstance(needs, str) else needs
+    producer = SDK_JOBS[platform] if name in DESKTOP else APP_JOBS[platform]
+    expected_needs = {'changes', producer}
+    if name == 'audit':
+        expected_needs.add(SDK_JOBS[platform])
+    assert set(needs or []) == expected_needs, (
+        'Native jobs depend only on source and their own build or SDK prerequisites'
     )
     for core_only in (False, True):
         assert not active(
@@ -121,46 +138,43 @@ def require_public_job(job, name, platform, data):
         ), 'Every public SDK job refuses forks with either core-only input'
     for event, base in CI_ROUTES:
         for release in (False, True) if event == 'workflow_dispatch' else (False,):
-            route = ci_route(data, event, base)
-            route['bindings']['inputs.release'] = release
-            expected = not (
-                (name == 'system' and event != 'schedule' and not release)
-                or (name == 'app-wasm' and event == 'pull_request')
-                or (
-                    name in DESKTOP | {'static-macos'} and base == 'dev' and platform != 'linux-64'
+            for core_only in (
+                (False, True) if event == 'workflow_dispatch' and not release else (False,)
+            ):
+                route = ci_route(
+                    data,
+                    event,
+                    base,
+                    bindings={'inputs.release': release, 'inputs.core_only': core_only},
                 )
-            )
-            for core_only in (False, True):
-                assert active(
-                    job, event, **route, states={'changes': 'success'}, core_only=core_only
-                ) == (expected and (not core_only or name in {'native', 'core', 'system'})), (
-                    'Each public SDK job retains its round, release and core-only route'
+                fast = base == 'dev' or event == 'schedule'
+                repair = core_only and event == 'workflow_dispatch'
+                if repair:
+                    expected = name in DESKTOP or name in {'cli-native', 'report-macos'}
+                elif fast:
+                    expected = name in DESKTOP and platform == 'linux-64'
+                else:
+                    expected = name != 'cli-native'
+                states = {
+                    'changes': 'success',
+                    SDK_JOBS[platform]: 'skipped'
+                    if fast and platform != 'linux-64'
+                    else 'success',
+                    APP_JOBS[platform]: 'success'
+                    if not fast or platform == 'linux-64'
+                    else 'skipped',
+                    'moc-linux': 'success',
+                    'moc-macos': 'success',
+                    'moc-windows': 'success',
+                }
+                assert active(job, event, **route, states=states) == expected, (
+                    f'{name}/{platform} follows the fast, full and core-only route'
                 )
     assert job.get('environment') == 'crysta-sdk', (
         'Public native builds must use the protected private SDK environment'
     )
-    needs = job.get('needs')
-    needs = [needs] if isinstance(needs, str) else needs
-    producer = (
-        SDK_JOBS[platform]
-        if name == 'native'
-        else APP_JOBS[platform]
-        if name == 'system'
-        else 'native' + SUFFIX[platform]
-    )
-    assert set(needs or []) == {'changes', producer}, (
-        'Only source resolution and the same-platform producer are job prerequisites'
-    )
     if name == 'system':
         public_system_app_route(job, platform, producer)
-    if name == 'native':
-        for state in ('failure', 'skipped', 'cancelled'):
-            assert not active(
-                job,
-                'push',
-                **ci_route(data, 'push'),
-                states={'changes': 'success', producer: state},
-            ), 'Native cannot allocate its runner before its SDK gate succeeds'
     steps = job['steps']
     assert not any('crysta_sdk_wait.py' in step.get('run', '') for step in steps), (
         'The SDK readiness wait belongs in the Linux readiness job'
@@ -177,16 +191,14 @@ def require_public_steps(job, name, platform):
             matching = [
                 step for step in steps if step.get('uses') == f'./.github/actions/{action}'
             ]
-            assert len(matching) == (0 if name == 'native' and action == 'edi-native' else 1), (
+            assert len(matching) == 1, (
                 'Each native route has the prescribed SDK and artifact transfer steps'
             )
-            assert all(
-                selects_sdk(step, platform)
-                for step in matching
-                if not (name == 'app' and platform == 'win-64' and action == 'edi-native')
-            ), 'Every transfer selects the SDK or native artifact for its platform'
-    if name == 'app':
-        require_desktop_sdk_and_msvc(steps, platform)
+            assert all(selects_sdk(step, platform) for step in matching), (
+                'Every transfer selects the SDK or native artifact for its platform'
+            )
+            if name == 'audit' and action == 'crysta-sdk':
+                require_audit_sdk_wait(matching[0], SDK_JOBS[platform])
     if name in NIGHTLY_MARKERS:
         require_nightly_work(job, NIGHTLY_MARKERS[name])
     builds = [
@@ -198,20 +210,21 @@ def require_public_steps(job, name, platform):
     index, build = builds[0]
     expected_condition = {
         'docs': NIGHTLY_GUARD,
-        'notebooks': NIGHTLY_GUARD + ' && (github.event.pull_request.head.repo.fork == false)',
-        'app': "runner.os != 'Windows' && (steps.inputs.outputs.run == 'true')",
+        'notebooks': NIGHTLY_GUARD
+        + (
+            " && (github.repository == 'enhantica/edi' && "
+            "(github.event_name != 'pull_request' || "
+            '(github.event.pull_request.head.repo.full_name == github.repository && '
+            'github.event.pull_request.head.repo.fork == false)))'
+        ),
         'static-linux': "steps.inputs.outputs.run == 'true'",
         'static-macos': "steps.inputs.outputs.run == 'true'",
     }.get(name)
     assert step_condition(build) == expected_condition and not build.get('continue-on-error'), (
         'The native build or restore follows the declared protected execution scope'
     )
-    if name == 'native':
-        producer_boundary(job, checked=True)
-        first_use = 'cpp-test'
-    else:
-        public_native_transfer(steps, index, name)
-        first_use = FIRST_USE[name]
+    public_native_transfer(steps, index, name)
+    first_use = FIRST_USE[name]
     uses = [i for i, step in enumerate(steps) if first_use in step.get('run', '')]
     assert uses and index < uses[0], (
         'Each native build or restore finishes before the first public native use'
@@ -219,18 +232,147 @@ def require_public_steps(job, name, platform):
     assert_first_public_use(name, build, steps[uses[0]], expected_condition)
 
 
-def require_desktop_sdk_and_msvc(steps, platform):
-    sdk = next(step for step in steps if step.get('uses') == './.github/actions/crysta-sdk')
-    assert selects_sdk(sdk, platform), 'The desktop build acquires its exact pinned SDK'
-    windows = [step for step in steps if 'tools/ci/app-windows-build.py' in step.get('run', '')]
-    assert len(windows) == 1, 'The shared app steps include one MSVC build'
-    assert steps.index(sdk) < steps.index(windows[0]), 'MSVC builds after the pinned SDK arrives'
-    assert active(windows[0], 'schedule', bindings={'runner.os': SDK_OS[platform]}) == (
-        platform == 'win-64'
-    ), 'Only the Windows job reaches the installer-aligned MSVC build'
+def require_audit_sdk_wait(transfer, readiness):
+    options = transfer['with']
+    assert set(options) == {'platform', 'already-ready'} and not transfer.get(
+        'continue-on-error'
+    ), 'The audit must still download the same-run SDK and propagate transfer failures'
+    action = yaml.safe_load((ROOT / '.github/actions/crysta-sdk/action.yml').read_text())
+    assert action['inputs']['already-ready']['default'] == 'false', (
+        'Consumers without a successful readiness prerequisite keep the SDK waiter'
+    )
+    steps = action['runs']['steps']
+    waiter = next(step for step in steps if 'crysta_sdk_wait.py' in step.get('run', ''))
+    downloads = download_attempts(steps)
+    assert steps.index(waiter) < steps.index(downloads[0]) and not waiter.get(
+        'continue-on-error'
+    ), 'The fallback readiness wait precedes download and propagates failures'
+    for outcome in ('success', 'failure', 'skipped', 'cancelled'):
+        ready = expression_value(options['already-ready'], 'push', states={readiness: outcome})
+        assert ready is (outcome == 'success'), (
+            'Only a successful SDK prerequisite for the audit platform can skip the duplicate wait'
+        )
+        assert active(waiter, 'push', bindings={'inputs.already-ready': str(ready).lower()}) is (
+            not ready
+        ), 'The SDK action runs the fallback wait for every other readiness outcome'
+
+
+def require_desktop_build(job, platform):
+    steps = job['steps']
+    sdk = [step for step in steps if step.get('uses') == './.github/actions/crysta-sdk']
+    assert len(sdk) == 1 and selects_sdk(sdk[0], platform, env=job.get('env', {})), (
+        'The desktop build acquires exactly its pinned platform SDK'
+    )
+    assert not any(step.get('uses') == './.github/actions/edi-native' for step in steps), (
+        'Each producer compiles native code before its shards can restore it'
+    )
+    builds = [step for step in steps if step.get('run') == 'pixi run core-build']
+    assert len(builds) == 1 and steps.index(sdk[0]) < steps.index(builds[0]), (
+        'The SDK precedes exactly one native build in each desktop job'
+    )
+    build = builds[0]
+    assert build.get('id') == 'build' and not build.get('if'), (
+        'Native consumers depend on the actual unfiltered build step'
+    )
+    assert not build.get('continue-on-error'), 'A red native build remains a failure'
+    environment = {**job.get('env', {}), **build.get('env', {})}
+    assert environment.get('EDI_CORE_TARGETS') == 'edi_tests edi_integration_tests', (
+        'Each platform builds both required native test targets'
+    )
+    assert str(environment.get('EDI_NATIVE_ARTIFACT', '0')) == '0', (
+        'The combined platform compiles native instead of selecting restore mode'
+    )
+    producer_boundary(job, checked=True)
+
+
+def require_desktop_shard(data, platform, area):
+    key = TEST_JOBS[platform]
+    assert key in data, f'{area} needs the {platform} shard group'
+    job = data[key]
+    steps = job['steps']
+    producer = APP_JOBS[platform]
+    assert set(job.get('needs', ())) == {'changes', producer}, (
+        'Every desktop test shard waits for just its own platform build and source resolution'
+    )
+    assert [runner[1] for runner in self_hosted_runners(job)] == [SDK_OS[platform]], (
+        'The test shards execute on the platform that built their artifact'
+    )
+    restore = [step for step in steps if step.get('id') == 'build']
+    assert len(restore) == 1 and restore[0].get('run') == 'pixi run core-build', (
+        'Shards restore and validate the native tree before any test'
+    )
+    transfer = [step for step in steps if step.get('uses') == './.github/actions/edi-native']
+    assert len(transfer) == 1 and steps.index(transfer[0]) < steps.index(restore[0]), (
+        'The platform artifact is selected before the shard restores it'
+    )
+    assert selects_sdk(transfer[0], platform, env=job.get('env', {})), (
+        'The shard selects the native artifact for its own platform'
+    )
+    command = {
+        'native': 'cpp-test',
+        'core': 'crysta-consumer',
+        'cli-python': 'cli-projects',
+    }[area]
+    selector = {'native': 'cpp_unit', 'core': 'consumer', 'cli-python': 'cli_projects'}[area]
+    uses = [step for step in steps if command in shlex.split(step.get('run', ''))]
+    assert len(uses) == 1 and steps.index(restore[0]) < steps.index(uses[0]), (
+        'The restored native build precedes the desktop test in each shard'
+    )
+    use = uses[0]
+    bindings = {
+        f'steps.shard.outputs.{selector}': 'true',
+        'inputs.core_only': False,
+        'needs.changes.outputs.mode': 'full',
+        'needs.changes.outputs.fast_core': 'false',
+        'needs.changes.outputs.fast_cli': 'false',
+    }
+    require_reporting_step(use, 'build', bindings=bindings)
+    assert not active(
+        use,
+        'push',
+        outputs={('build', 'outcome'): 'success'},
+        bindings={**bindings, f'steps.shard.outputs.{selector}': 'false'},
+    ), 'An independent check executes only on its assigned shard'
+
+
+def require_static_steps(data, key, platform):
+    producer = APP_JOBS[platform]
+    job = data[key]
+    steps = job['steps']
+    assert set(job['needs']) == {'changes', producer}, (
+        'Static parts wait for their own build and run beside the test shards'
+    )
+    listing = next(step for step in data[producer]['steps'] if step.get('id') == 'static-list')
+    moc = next(step for step in steps if step.get('id') == 'moc')
+    tidy, cppcheck = [step for step in steps if step.get('name', '').endswith('(zero findings)')]
+    assert all(
+        command in listing.get('run', '')
+        for command in (
+            'pixi run -e cpp-lint cpp-tidy list',
+            'pixi run -e cpp-lint cpp-cppcheck list',
+        )
+    ), 'The static inventory takes both analyzer selections from the full build'
+    assert (
+        tidy.get('run')
+        == 'EDI_TIDY_JOBS="$(getconf _NPROCESSORS_ONLN)" '
+        'pixi run -e cpp-lint cpp-tidy "$STATIC_PART"'
+        and cppcheck.get('run') == 'pixi run -e cpp-lint cpp-cppcheck "$STATIC_PART"'
+    ), 'Each static shard runs both analyzers on its assigned part'
+    assert steps.index(moc) < steps.index(tidy) < steps.index(cppcheck), (
+        'The static parts prepare the generated inputs before either analyzer'
+    )
+    for analyzer in (tidy, cppcheck):
+        require_reporting_step(analyzer, 'moc')
+    report = data[key.replace('static-', 'report-')]
+    assert key in report['needs'] and any(
+        'static_join.py "$APP_PLATFORM" "$STATIC_PARTS"' in step.get('run', '')
+        for step in report['steps']
+    ), 'The report waits for its static parts and joins their complete analyzer inventory'
 
 
 def require_nightly_work(job, marker_name):
+    if marker_name == NIGHTLY_MARKERS['docs']:
+        source_notebook_steps(job)
     nightly = {'if': job.get('env', {}).get('NIGHTLY', False)}
     markers = [step for step in job['steps'] if step.get('name') == marker_name]
     assert len(markers) == 1, 'A single skip receipt keeps the required check name'
@@ -240,7 +382,18 @@ def require_nightly_work(job, marker_name):
         and marker['shell'] == 'bash'
         and marker['run'] == (f'echo "{marker_name}; this $GITHUB_EVENT_NAME run does not."')
     ), 'The skip receipt only reports the cadence'
-    outcomes = {('build', 'outcome'): 'success', ('tutorials', 'outcome'): 'success'}
+    outcomes = {
+        ('build', 'outcome'): 'success',
+        ('tutorials', 'outcome'): 'success',
+        ('lesson-wheel', 'outcome'): 'skipped',
+    }
+    candidate_steps = [
+        step
+        for step in job['steps']
+        if step.get('id') == 'lesson-wheel'
+        or 'steps.lesson-wheel.outcome' in step.get('if', '')
+        or 'inputs.lesson_receipt' in step.get('if', '')
+    ]
     for event, release in (
         ('pull_request', False),
         ('push', False),
@@ -248,18 +401,39 @@ def require_nightly_work(job, marker_name):
         ('workflow_dispatch', False),
         ('workflow_dispatch', True),
     ):
-        full = event == 'schedule' or release
-        enabled = active(nightly, event, bindings={'inputs.release': release})
+        full = event != 'pull_request'
+        mode = 'full' if full else 'fast'
+        enabled = active(
+            nightly,
+            event,
+            bindings={
+                'inputs.release': release,
+                'needs.changes.outputs.mode': mode,
+            },
+        )
         assert enabled == full, 'Only the nightly and release events enable the real work'
         selected = [
             step
             for step in job['steps']
             if active(
-                step, event, outputs=outcomes, bindings={'env.NIGHTLY': str(enabled).lower()}
+                step,
+                event,
+                outputs={
+                    **outcomes,
+                    ('notebook-collection', 'outcome'): 'success' if enabled else 'skipped',
+                },
+                bindings={
+                    'env.NIGHTLY': str(enabled).lower(),
+                    'inputs.release': release,
+                    'inputs.lesson_installer_run': '',
+                    'inputs.lesson_receipt': '',
+                },
             )
         ]
         assert selected == (
-            [step for step in job['steps'] if step is not marker] if full else [marker]
+            [step for step in job['steps'] if step is not marker and step not in candidate_steps]
+            if full
+            else [marker]
         ), 'Round jobs print the receipt while nightly and release jobs execute the real work'
 
 
@@ -284,7 +458,7 @@ def step_condition(step):
     return value
 
 
-def selects_sdk(step, platform):
+def selects_sdk(step, platform, *, env=None):
     value = step['with']['platform']
     if not value.startswith('${{'):
         return value == platform
@@ -292,7 +466,11 @@ def selects_sdk(step, platform):
     return active(
         {'if': f"({expression}) == '{platform}'"},
         'schedule',
-        bindings={'runner.os': SDK_OS[platform], 'matrix.sdk': platform},
+        bindings={
+            'runner.os': SDK_OS[platform],
+            'matrix.sdk': platform,
+            **{f'env.{key}': value for key, value in (env or {}).items()},
+        },
     )
 
 
@@ -303,8 +481,11 @@ def public_system_app_route(job, platform, needed):
     ]
     assert len(transfers) == 1, 'System restores exactly one app cache'
     transfer = transfers[0]
-    assert transfer['with']['key'] == 'edi-app-${{ matrix.platform }}-${{ github.run_id }}', (
-        'System restores the current run app for its own platform'
+    assert transfer['with']['key'] == (
+        'edi-app-${{ matrix.platform }}-${{ github.run_id }}-${{ env.APP_ATTEMPT }}'
+    ), 'System restores the current run and attempt app for its own platform'
+    assert job['env'].get('APP_ATTEMPT') == '${{ needs.' + needed + '.outputs.app_attempt }}', (
+        'Each system shard takes the attempt from its own app producer'
     )
     assert transfer['with'].get('fail-on-cache-miss') is True, (
         'A missing app cache fails its shard'
@@ -322,13 +503,13 @@ def public_system_app_route(job, platform, needed):
     results = ('success', 'failure', 'skipped', 'cancelled')
     for linux in results:
         for macos in results:
-            inputs = {'needs.app.result': linux, 'needs.app-macos.result': macos}
+            inputs = {'needs.build-linux.result': linux, 'needs.build-macos.result': macos}
             for step in consumers:
                 observed = active(
                     step, 'schedule', bindings={**inputs, 'matrix.platform': SDK_OS[platform]}
                 )
-                assert observed == (inputs[f'needs.{needed}.result'] != 'skipped'), (
-                    'Each system part uses its own app result, even when its sibling skips'
+                assert observed, (
+                    f'Full {needed} consumers must try their own cache even on a missed build'
                 )
 
 
@@ -348,6 +529,15 @@ def test_public_sdk_boundary_rejects_guard_and_core_only_escapes(condition):
     damaged = copy.deepcopy(data)
     damaged['audit']['if'] = condition
     with pytest.raises(AssertionError):
+        public_build_boundary(damaged, 'audit')
+    damaged = copy.deepcopy(data)
+    transfer = next(
+        step
+        for step in damaged['audit']['steps']
+        if step.get('uses') == './.github/actions/crysta-sdk'
+    )
+    transfer['with']['already-ready'] = '${{ true }}'
+    with pytest.raises(AssertionError, match='successful SDK prerequisite'):
         public_build_boundary(damaged, 'audit')
 
 
@@ -373,14 +563,19 @@ def test_public_system_boundary_proves_every_part_and_sdk(damage):
             for step in damaged['system-macos']['steps']
             if step.get('with', {}).get('key', '').startswith('edi-app-')
         )
-        app_cache['if'] = "needs.app.result != 'skipped'"
-        with pytest.raises(AssertionError, match='its own app result'):
+        app_cache['if'] = "needs.build-linux.result != 'skipped'"
+        with pytest.raises(AssertionError, match='must try their own cache'):
+            public_build_boundary(damaged, 'system', 'osx-arm64')
+        damaged = copy.deepcopy(data)
+        damaged['system-macos']['env']['APP_ATTEMPT'] = (
+            '${{ needs.build-linux.outputs.app_attempt }}'
+        )
+        with pytest.raises(AssertionError, match='its own app producer'):
             public_build_boundary(damaged, 'system', 'osx-arm64')
 
 
 def test_d6_one_unfiltered_native_matrix_uploads_the_prescribed_artifacts():
     data = jobs()
-    assert 'native' in data, 'I34 requires a Linux native producer job'
     if public_profile(data):
         public_build_boundary(data, 'native')
         for platform, key in SDK_JOBS.items():
@@ -415,7 +610,7 @@ def test_d6_one_unfiltered_native_matrix_uploads_the_prescribed_artifacts():
             for event, base in CI_ROUTES:
                 route = ci_route(data, event, base)
                 assert active(ready, event, **route) == (
-                    platform == 'linux-64' or base != 'dev'
+                    platform == 'linux-64' or (base != 'dev' and event != 'schedule')
                 ), 'Each SDK gate follows the same scope as its native build'
                 assert not active(ready, event, **route, cancelled=True), (
                     'A cancelled workflow cannot launch an SDK waiter'
@@ -423,6 +618,15 @@ def test_d6_one_unfiltered_native_matrix_uploads_the_prescribed_artifacts():
             assert not active(
                 ready, 'pull_request', fork=True, **ci_route(data, 'pull_request', 'main')
             ), 'SDK waiters refuse fork pull requests'
+            job = data[APP_JOBS[platform]]
+            producer = key
+            for state in ('failure', 'skipped', 'cancelled'):
+                assert not active(
+                    job,
+                    'push',
+                    **ci_route(data, 'push'),
+                    states={'changes': 'success', producer: state},
+                ), 'Native cannot allocate its runner before its SDK gate succeeds'
         return
     producers = [platform_job(data, 'native', sdk) for sdk in ('linux-64', 'osx-arm64')]
     legs = [leg for job in producers for leg in job['strategy']['matrix']['include']]
@@ -634,7 +838,8 @@ def producer_boundary(job, *, checked=False):
         (i, step)
         for i, step in enumerate(steps)
         if (
-            step.get('uses') == './.github/actions/store' and 'artifact' in step.get('with', {})
+            step.get('uses') == './.github/actions/store'
+            and str(step.get('with', {}).get('artifact', '')).startswith('edi-native-')
             if checked
             else step.get('uses', '').startswith('actions/upload-artifact@')
         )
@@ -646,9 +851,11 @@ def producer_boundary(job, *, checked=False):
     pi, pack = packs[0]
     ui, upload = uploads[0]
     assert bi < pi < ui, ' I34 actual workflow must build before packing before uploading'
-    assert (
-        upload.get('with', {}).get('artifact' if checked else 'name')
-        == 'edi-native-${{ matrix.sdk }}'
+    expected_artifact = 'edi-native-${{ env.PLATFORM_SDK }}'
+    if job.get('env', {}).get('APP_PLATFORM') == 'Windows':
+        expected_artifact = 'edi-native-win-64'
+    assert upload.get('with', {}).get('artifact' if checked else 'name') == (
+        expected_artifact if checked else 'edi-native-${{ matrix.sdk }}'
     ), 'The producer artifact name matches the platform-addressed native consumer'
     assert upload.get('with', {}).get('path') == 'build/edi-native-artifact', (
         'The producer uploads only its validated tar and binding manifest directory'
@@ -661,10 +868,12 @@ def producer_boundary(job, *, checked=False):
         assert not any(
             step.get('uses', '').startswith('actions/upload-artifact@') for step in steps
         ), 'The native build must publish only through its source-aware store action'
+    sdk = job.get('env', {}).get('PLATFORM_SDK', 'win-64')
     for step in (build, pack, upload):
         for event in ('pull_request', 'push', 'workflow_dispatch'):
-            bindings = {'needs.changes.outputs.full': 'true'} if checked else {}
-            reached(job, event, bindings=bindings)
+            bindings = {'needs.changes.outputs.mode': 'full'} if checked else {}
+            states = {'changes': 'success', SDK_JOBS[sdk]: 'success'} if checked else None
+            reached(job, event, bindings=bindings, states=states)
             reached(step, event)
     environment = {**job.get('env', {}), **build.get('env', {})}
     assert environment.get('EDI_CORE_TARGETS') == 'edi_tests edi_integration_tests', (
@@ -727,7 +936,7 @@ def require_public_producer_escapes(defect):
     data = jobs()
     public_build_boundary(data, 'native', 'linux-64')
     changed = copy.deepcopy(data)
-    public_mutant = changed['native']
+    public_mutant = changed['build-linux']
     steps = public_mutant['steps']
     build, pack, upload = (index for index, _ in producer_boundary(public_mutant, checked=True))
     if defect == 'missing-build':
@@ -749,7 +958,7 @@ def require_public_producer_escapes(defect):
     if defect == 'build-if':
         disabled = copy.deepcopy(data)
         use = next(
-            step for step in disabled['native']['steps'] if 'cpp-test' in step.get('run', '')
+            step for step in disabled['test-linux']['steps'] if 'cpp-test' in step.get('run', '')
         )
         use['if'] = False
         with pytest.raises(AssertionError, match='independent check'):
@@ -810,7 +1019,7 @@ def native_action_boundary(action):
         'Native action environment names cannot collide with MSVC Platform'
     )
     assert all(
-        f"{platform}) job='native · {os}'" in wait['run'] for platform, os in SDK_OS.items()
+        f"{platform}) job='build · {os}'" in wait['run'] for platform, os in SDK_OS.items()
     ), 'Each native wait observes the producer on its selected platform'
     assert options.get('name') == 'edi-native-${{ inputs.platform }}', (
         'Native artifact names bind their platform'
@@ -948,18 +1157,21 @@ def native_reusers_wait_for_producer(data):
         runners = {runner[1] for runner in self_hosted_runners(data[name])}
         assert len(runners) == 1, 'Each artifact reuser has one platform'
         platform = next(sdk for sdk, host in SDK_OS.items() if host in runners)
-        if name == 'app-windows':
-            assert not active(transfers[0], 'push', bindings={'runner.os': 'Windows'}), (
-                'The Windows app build never restores the Unix native artifact'
-            )
-        else:
-            assert selects_sdk(transfers[0], platform), (
-                'An artifact reuser selects its own platform'
-            )
+        assert selects_sdk(transfers[0], platform, env=data[name].get('env', {})), (
+            'An artifact reuser selects its own platform with an available native artifact'
+        )
         ancestors = native_ancestors(data, name)
-        assert ancestors & {'native' + suffix for suffix in SUFFIX.values()} == {
-            'native' + SUFFIX[platform]
-        }, 'An artifact reuser waits for its own native producer only'
+        # ADR-0121 starts static shards beside the build. The shared action's
+        # exact platform wait, verified by native_action_boundary, gates their restore.
+        parallel_static = {
+            'linux-64': 'static-linux',
+            'osx-arm64': 'static-macos',
+            'win-64': 'static-windows',
+        }
+        expected_builds = set() if name == parallel_static[platform] else {APP_JOBS[platform]}
+        assert ancestors & set(APP_JOBS.values()) == expected_builds, (
+            'An artifact reuser waits for its own native producer only'
+        )
         assert ancestors & set(SDK_JOBS.values()) == {SDK_JOBS[platform]}, (
             'An artifact reuser waits for its own SDK readiness only'
         )
@@ -972,7 +1184,9 @@ def test_every_actual_native_artifact_reuser_waits_for_completed_producer():
     for name in reusers:
         changed = copy.deepcopy(data)
         deps = changed[name]['needs']
-        wrong = 'native-macos' if 'native-macos' not in native_ancestors(data, name) else 'native'
+        wrong = (
+            'build-macos' if 'build-macos' not in native_ancestors(data, name) else 'build-linux'
+        )
         changed[name]['needs'] = [*deps, wrong]
         with pytest.raises(AssertionError, match='own native producer'):
             native_reusers_wait_for_producer(changed)
@@ -989,9 +1203,9 @@ def test_native_artifact_scheduling_accepts_real_transitive_edges_and_refuses_gr
     data = {
         'changes': {},
         'sdk-linux': {'needs': 'changes'},
-        'native': {'needs': ['changes', 'sdk-linux']},
-        'native-macos': {'needs': ['changes']},
-        'diagnostic-ready': {'needs': 'native'},
+        'build-linux': {'needs': ['changes', 'sdk-linux']},
+        'build-macos': {'needs': ['changes']},
+        'diagnostic-ready': {'needs': 'build-linux'},
         'reader': {
             'needs': 'diagnostic-ready',
             'runs-on': 'ubuntu-24.04',
@@ -1001,7 +1215,7 @@ def test_native_artifact_scheduling_accepts_real_transitive_edges_and_refuses_gr
     assert native_reusers_wait_for_producer(data) == {'reader'}, (
         'Transitive dependencies still prove the platform producer and SDK precede allocation'
     )
-    for escape in ('absent-job', 'reader', 'native-macos', 'changes'):
+    for escape in ('absent-job', 'reader', 'build-macos', 'changes'):
         changed = copy.deepcopy(data)
         changed['diagnostic-ready']['needs'] = escape
         with pytest.raises(AssertionError):
@@ -1009,25 +1223,53 @@ def test_native_artifact_scheduling_accepts_real_transitive_edges_and_refuses_gr
 
 
 def test_browser_diagnostics_wait_for_native_completion_without_requiring_native_test_success():
-    job = copy.deepcopy(jobs()['app-wasm'])
-    assert set(job['needs']) == {'changes', 'native'}, (
-        'The browser job waits for Linux native completion and source resolution'
+    workflow = jobs()
+    producer = workflow['build-webassembly']
+    browser = workflow['test-webassembly']
+    assert set(producer['needs']) == {'changes'} and set(browser['needs']) == {
+        'changes',
+        'build-webassembly',
+    }, 'The WebAssembly build starts beside Linux and its tests wait for the browser artifact'
+    for key in (
+        'build-webassembly',
+        'test-webassembly',
+        'static-webassembly',
+        'report-webassembly',
+    ):
+        assert not active(
+            workflow[key],
+            'pull_request',
+            **ci_route(workflow, 'pull_request', 'dev'),
+            states={
+                'changes': 'success',
+                'build-webassembly': 'skipped',
+                'test-webassembly': 'skipped',
+            },
+        ), 'Fast pull requests cannot allocate any browser job'
+    full = ci_route(workflow, 'pull_request', 'main')
+    assert active(producer, 'pull_request', states={'changes': 'success'}, **full), (
+        'The release pull request selects the browser producer'
     )
-    selector = 'needs.changes.outputs.wasm_build'
-    assert selector in job['if'], 'The actual browser diagnostic retains its owed-input selector'
-    job['if'] = job['if'].replace(selector, "'true'")
-    states = {'changes': 'success', 'native': 'failure'}
-    assert active(job, 'pull_request', states=states), (
+    core = ci_route(workflow, 'workflow_dispatch', bindings={'inputs.core_only': True})
+    assert not active(producer, 'workflow_dispatch', states={'changes': 'success'}, **core), (
+        'The browser producer retains the explicit core-only selection'
+    )
+    states = {'changes': 'success', 'build-webassembly': 'success', 'build-linux': 'failure'}
+    assert active(browser, 'pull_request', states=states, **full), (
         'Native test failure after upload must still permit independent browser diagnostics'
     )
-    assert not active(job, 'pull_request', states=states, cancelled=True), (
+    assert not active(browser, 'pull_request', states=states, cancelled=True, **full), (
         'A cancelled workflow must not launch independent browser diagnostics'
     )
-    assert not active(job, 'pull_request', states=states, fork=True), (
+    assert not active(browser, 'pull_request', states=states, fork=True, **full), (
         'Native diagnostic independence must retain the trusted-repository boundary'
     )
-    assert not active(job, 'pull_request', states=states, core_only=True), (
-        'Native diagnostic independence must retain the explicit core-only selection'
+    assert not active(
+        browser, 'pull_request', states={**states, 'build-webassembly': 'failure'}, **full
+    ), 'A failed browser producer must prevent its test job from starting'
+    waiter = next(step for step in browser['steps'] if 'crysta_sdk_wait.py' in step.get('run', ''))
+    assert "--job edi-native-linux-64 'build · Linux'" in waiter['run'], (
+        'The browser step waits for the Linux native artifact from its named producer'
     )
 
 
@@ -1036,7 +1278,7 @@ def test_native_reporting_requires_actual_build_and_retains_earlier_reds(escape)
     data = jobs()
     public_build_boundary(data, 'native', 'linux-64')
     bad = copy.deepcopy(data)
-    steps = bad['native']['steps']
+    steps = bad['test-linux']['steps']
     build = next(step for step in steps if step.get('id') == 'build')
     use = next(step for step in steps if 'cpp-test' in step.get('run', ''))
     if escape == 'producer-id':
@@ -1049,3 +1291,84 @@ def test_native_reporting_requires_actual_build_and_retains_earlier_reds(escape)
         use['continue-on-error'] = True
     with pytest.raises(AssertionError):
         public_build_boundary(bad, 'native', 'linux-64')
+
+
+def test_crysta_full_python_shards_wait_for_the_single_cache_producer():
+    pipeline = load_workflow(ROOT / '.github/workflows/crysta.yml')['jobs']
+    assert {'python-full-cache', 'python-full'} <= pipeline.keys(), (
+        'The full Linux Python matrix needs a dedicated compiler cache producer'
+    )
+    prepare, shards = pipeline['python-full-cache'], pipeline['python-full']
+    assert prepare['needs'] == 'plan' and 'strategy' not in prepare, (
+        'The plan starts one cache producer independently of every shard'
+    )
+    assert set(shards['needs']) == {'plan', 'python-full-cache'}, (
+        'Every full Python shard waits for both the plan and the producer'
+    )
+    route = {
+        'needs.plan.outputs.rows': '["checks", "python-full", "seeded"]',
+        'needs.plan.outputs.skip': 'false',
+    }
+    event = 'workflow_dispatch'
+    assert active(prepare, event, bindings=route), 'A selected full plan starts preparation'
+    for outcome in ('success', 'failure', 'skipped', 'cancelled'):
+        assert active(shards, event, states={'python-full-cache': outcome}, bindings=route) is (
+            outcome == 'success'
+        ), 'Full Python consumes the successful preparation result'
+        assert not active(
+            shards, event, states={'plan': outcome}, cancelled=True, bindings=route
+        ), 'Cancellation stops the Python matrix even after a successful plan'
+    for outcome in ('failure', 'skipped'):
+        for job in (prepare, shards):
+            assert not active(job, event, states={'plan': outcome}, bindings=route), (
+                'A missing successful plan cannot launch Python work'
+            )
+    unchanged = {**route, 'needs.plan.outputs.skip': 'true'}
+    assert not active(prepare, event, bindings=unchanged), 'Unchanged plans skip preparation'
+    assert active(shards, event, states={'python-full-cache': 'skipped'}, bindings=unchanged), (
+        'An unchanged plan retains the shard marker without requiring a cache producer'
+    )
+    without_python = {**route, 'needs.plan.outputs.rows': '["checks", "python"]'}
+    for job in (prepare, shards):
+        assert not active(job, event, bindings=without_python), (
+            'The ordinary PR Python job cannot launch the full Python cache or matrix'
+        )
+        assert not active(job, 'pull_request', fork=True, bindings=route), (
+            'A fork cannot allocate the protected Crysta Python jobs'
+        )
+
+
+def test_fast_assistant_witness_uses_no_full_app_artifact():
+    data = jobs()
+    steps = data['build-linux']['steps']
+    previous, producer, pack = (
+        next(step for step in steps if step.get('id') == name)
+        for name in ('previous-app', 'apphost', 'app-artifact')
+    )
+    witness = next(
+        step
+        for step in steps
+        if step.get('name') == 'Check assistant UI witnesses before app artifact transfer'
+    )
+    outcomes = {
+        ('build', 'outcome'): 'success',
+        ('inputs', 'run'): 'true',
+        ('apphost', 'outcome'): 'success',
+    }
+    fast = ci_route(data, 'pull_request', 'dev')
+    assert active(producer, 'pull_request', outputs=outcomes, **fast), (
+        'The selected fast App route builds the executable set locally'
+    )
+    assert active(witness, 'pull_request', outputs=outcomes, **fast), (
+        'The assistant witness can run with only the local fast build'
+    )
+    for step in (previous, pack):
+        assert not active(step, 'pull_request', outputs=outcomes, **fast), (
+            'Fast App checks neither look up nor pack a full App artifact'
+        )
+        assert active(step, 'push', outputs=outcomes, **ci_route(data, 'push')), (
+            'The full route retains its qualified App reuse and packaging'
+        )
+    assert active(witness, 'push', outputs=outcomes, **ci_route(data, 'push')), (
+        'The full App producer keeps the same assistant witness before artifact transfer'
+    )

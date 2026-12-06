@@ -119,11 +119,41 @@ without computing any of them itself.
   keeps the parent's link disabled, and carries a March-Dollase texture row with its axis in the child's basis. A
   texture axis component above 1000, a child that cannot be built, or a link to a single-crystal experiment refuses
   the whole Add, naming the reason.
+- **The irreps on the cards** (2026-11-30, the owner's direction of the same day). Every card of the magnetic popup
+  carries a third line: the irrep of the little group on the arm ±k and the order-parameter direction (`mΓ1⁺ (a)`)
+  the group is the isotropy subgroup of, or, greyed, why it is none: the irreps it needs together (`needs mΓ5⁺ ⊕
+  mΓ7⁺`), the one it sits inside, or another arm of k. The card's tooltip says the same whole, and what a `~` means.
+  The toolbar's `isotropy: Any | Only` filter keeps every group or the isotropy subgroups of one irrep alone, in the
+  graph and the list, whose Irrep column always shows; the filter's tooltip carries the rule, and there is no note in
+  the dialog. The lines stay the covering edges of the hovered or pinned card's lineage, as before; no line is drawn
+  for its own sake. crysta computes the irreps and their isotropy subgroups in a second call after the subgroup graph,
+  so a refusal there greys the irrep lines and disables the filter, the reason on their tooltips. The dialog shows
+  labels with Greek letters and superscript signs and keeps ISODISTORT's ASCII spelling (`mGM1+`) in files and
+  comparisons; a label with `~` is crysta's own numbering, not yet aligned with ISODISTORT.
+- **Symmetry modes** (2026-11-30, the owner's direction of the same day). On the Structure page's Main tier a Magnetic
+  structure whose modes crysta computes (a parent record with its child transform, one propagation vector, a group
+  whose pure translations are the vector's kernel) shows **Symmetry modes**, grouped by irrep: an irrep row with its
+  order-parameter direction and the total amplitude of its modes, then one row per magnetic mode of its own group over
+  every Fourier sector of its cell, numbered among the modes, with the mode's short name (`m1(a)`; the full ISODISTORT
+  name is the row's tooltip), its type, its site and its amplitude As with the s.u. the moments carry. The amplitudes
+  are derived from the current moments through the structure's mode basis and recomputed when a moment changes, by an
+  edit or a fit. An amplitude is edited here: the edit sets every moment the amplitudes give through the basis, in one
+  undoable step, since the moments own the value; while a mode family exists the **Magnetic moments** table shows the
+  moments derived, grey and read-only, and the 3D view follows them. Fitting by amplitude is a later task. A structure
+  built from the magnetic dialog carries crysta's canonical basis; an imported ISODISTORT file keeps its own when
+  crysta's checks accept it.
 - **Find k from data.** Beside the k list, Find k from data offers each powder experiment linking the parent whose
   kept fit still matches its inputs (recorded when a fit is kept, compared again before a row is chosen; Calculate
   records nothing). It lists the peaks the fit leaves unexplained, ticked by default, and ranks propagation vectors
   for the ticked ones by crysta's search. Only a buildable row can be chosen; it sets k. A row that needs more than
   24 parent cells, is underdetermined or incommensurate at this resolution says so.
+  On the experiment pattern, **Find k** applies the last pending plot tap before taking its search snapshot.
+  A double-click on the plot still resets the view.
+- **Find k at the command line.** `magnetic peaks` and `magnetic find-k` use the named powder
+  bank. The forward calculation uses that bank and its linked phases, after applying any declared
+  relations that supply their values. If the bank cannot calculate, measured peak marks still work
+  and `peaks --unexplained` reports the reason it cannot show residual peaks. The peak indexes in
+  `peaks --all` and `find-k --peak` come from the same list.
 - **Picking a BNS group in place.** The Number BNS and Name BNS fields of a Magnetic structure take another group
   only within the structure's cell, its propagation vectors and its atoms (crysta's `admit_magnetic_space_group`);
   otherwise the refusal says to run the magnetic symmetry analysis again from the crystal structure it came from.

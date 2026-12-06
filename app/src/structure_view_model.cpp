@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "structure_view_model.hpp"
 
+#include <charconv>
 #include <QRegularExpression>
 #include <QSet>
 #include <algorithm>
 #include <set>
 #include <array>
 #include <cmath>
+#include <cstdlib>
 #include <limits>
 #include <filesystem>
 #include <map>
@@ -14,6 +16,7 @@
 #include <string>
 
 #include "crysta/magnetic.hpp"
+#include "crysta/symmetry.hpp"
 #include "edi/categories.hpp"
 #include "edi/edits.hpp"
 #include "edi/io.hpp"
@@ -40,7 +43,7 @@ const std::vector<edi::SpaceGroupSettingName>& space_group_settings() {
 }
 // The categories as the Structure page shows them: the Atomic displacement group lists one row per atom site, of
 // any ADP type, so its count is the sites', not the anisotropic tensors' the core loop holds (the owner, 2026-11-04).
-std::vector<edi::Category> shown_categories(edi::Structure& structure) {
+std::vector<edi::Category> shown_categories(edi::Structure& structure, std::size_t symmetry_modes) {
     std::vector<edi::Category> categories = edi::structure_categories(structure);
     // Crystal or Magnetic (edi ADR-0078): a Crystal structure shows no magnetic group, the moments included; a Magnetic
     // one shows its Magnetic space group in place of Space group, its derived symbols and parent group on Extra.
@@ -63,11 +66,16 @@ std::vector<edi::Category> shown_categories(edi::Structure& structure) {
         if (!has("space_group_symop_magn_operation"))
             categories.push_back({"space_group_symop_magn_operation", true, structure.magnetic->operations.size()});
         categories.push_back({"space_group_magn_symbols"});
+        // The symmetry modes crysta computes for the structure's own group (edi ADR-0078, 2026-11-30).
+        if (symmetry_modes > 0) categories.push_back({"iso_magneticmode", true, symmetry_modes});
     }
-    // The bond cutoffs and the bonds they give: a designed group in Extra (GeomGroup.qml).
+    // The bond cutoffs, a designed group in Extra (GeomGroup.qml), and the bonds they give, calculated, on Info
+    // (BondsGroup.qml; edi ADR-0118).
     edi::Category geom;
     geom.id = "geom";
     categories.push_back(std::move(geom));
+    if (std::none_of(categories.begin(), categories.end(), [](const edi::Category& category) { return category.id == "geom_bond"; }))
+        categories.push_back({"geom_bond"});
     for (edi::Category& category : categories)
         if (category.id == "atom_site_aniso") category.rows = structure.atom_sites.size();
     // A Le Bail or Pawley structure shows no atom sites, displacements or moments; they stay in the model (edi ADR-0114).
@@ -211,6 +219,17 @@ void SpaceGroupViewModel::sync() {
     QString system;
     try {
         system = QString::fromStdString(edi::crystal_system_name(structure_.space_group));
+        // A magnetic structure without `_space_group` (one the symmetry analysis added) is in its BNS number's family.
+        if (edi::structure_magnetic(structure_) && !structure_.magnetic->space_group_declared) {
+            const std::string& bns = structure_.magnetic->group.number_bns;
+            int family = 0;  // the number before the point: 62 of 62.441
+            std::from_chars(bns.data(), bns.data() + bns.size(), family);
+            if (const auto setting = family > 0 ? edi::space_group_setting_for_number(family) : std::nullopt) {
+                edi::SpaceGroup table;
+                table.name_h_m = setting->name_h_m;
+                system = QString::fromStdString(edi::crystal_system_name(table));
+            }
+        }
         number = number > 0 ? number : edi::space_group_it_number(structure_.space_group);
     } catch (const std::exception&) {
         system.clear();  // an unresolvable setting has no crystal system; the calculation says why
@@ -791,8 +810,7 @@ QList<double> AtomSiteMomentListModel::components(int row, const QString& form) 
     const std::array<double, 4> derived = crysta::moment_form_su(cell, crystal, form.toStdString(), covariance);
     const std::array<double, 3> values_su{derived[0], derived[1], derived[2]};
     const std::array<double, 3> spherical_su{derived[3], 0.0, 0.0};
-    // The spherical values a moment does not determine: all three at a zero moment, the azimuth with no component
-    // across z. They show no s.u.
+    // A zero moment determines neither angle. A moment along z determines no azimuth.
     const std::array<double, 3> cartesian = crysta::moment_cartesian(cell, crystal);
     const double across = std::hypot(cartesian[0], cartesian[1]);
     const bool zero = std::hypot(across, cartesian[2]) < 1e-12;
@@ -811,9 +829,10 @@ QList<double> AtomSiteMomentListModel::components(int row, const QString& form) 
     out.append(spherical[0]);
     // A fitted zero moment keeps the bound on |M| in every form; without a fit's covariance it is NaN there.
     out.append(has_su ? spherical_su[0] : nan);
-    // How the s.u. were found, and which values the moment does not determine (bit k: value k).
+    // Keep unavailable uncertainties distinct from a project with no uncertainty inputs.
     out.append(fitted && has_su ? 1.0 : 0.0);
     out.append(undetermined);
+    out.append(has_su ? 1.0 : 0.0);
     return out;
 }
 
@@ -853,6 +872,129 @@ QString AtomSiteMomentListModel::setComponent(int row, const QString& form, int 
 }
 
 // ---- PropagationVectorListModel -----------------------------------------------------------------
+
+namespace {
+// The short mode name: what follows the site in ISODISTORT's grammar (`Pnma[0,0,0]mGM1+(a)[Co1:a:mag]m1(a)` → `m1(a)`).
+QString short_mode_name(const std::string& name) {
+    const std::size_t at = name.rfind(']');
+    return QString::fromStdString(at == std::string::npos ? name : name.substr(at + 1));
+}
+}  // namespace
+
+SymmetryModeListModel::SymmetryModeListModel(edi::Structure& structure, ProjectEditor& editor, QObject* parent)
+    : RowTableModel({"kind", "mode", "fullName", "irrep", "direction", "k", "site", "primary", "amplitude",
+                     "uncertainty", "modeIndex"},
+                    parent),
+      structure_(structure),
+      editor_(editor) {
+    sync();
+}
+
+void SymmetryModeListModel::sync() {
+    QList<Row> rows;
+    QString refusal;
+    std::vector<edi::SymmetryModeRow> modes;
+    if (edi::structure_magnetic(structure_)) {
+        try {
+            modes = edi::symmetry_modes(structure_);
+        } catch (const std::exception& why) {
+            refusal = QString::fromUtf8(why.what());
+        }
+    }
+    // Grouped by (irrep, direction) in the order the modes first name them; the irrep row's total amplitude is
+    // the root of the sum of squares, its s.u. carried through the same sum.
+    std::vector<std::pair<std::string, std::string>> groups;
+    for (const edi::SymmetryModeRow& mode : modes) {
+        const std::pair<std::string, std::string> key{mode.irrep, mode.direction};
+        if (std::find(groups.begin(), groups.end(), key) == groups.end()) {
+            groups.push_back(key);
+        }
+    }
+    std::size_t key = 1;
+    for (const auto& [irrep, direction] : groups) {
+        double sum = 0.0;
+        double variance = 0.0;
+        for (const edi::SymmetryModeRow& mode : modes) {
+            if (mode.irrep == irrep && mode.direction == direction) {
+                sum += mode.amplitude_as * mode.amplitude_as;
+                variance += mode.amplitude_as * mode.amplitude_as * mode.uncertainty_as * mode.uncertainty_as;
+            }
+        }
+        const double total = std::sqrt(sum);
+        const double total_su = total > 0.0 ? std::sqrt(variance) / total : 0.0;
+        rows.append({reinterpret_cast<const void*>(key++),
+                     {QStringLiteral("irrep"), QString::fromStdString(irrep), QString(), QString::fromStdString(irrep),
+                      QString::fromStdString(direction), QString(), QString(), false, total, total_su, -1}});
+        for (std::size_t p = 0; p < modes.size(); ++p) {
+            const edi::SymmetryModeRow& mode = modes[p];
+            if (mode.irrep != irrep || mode.direction != direction) {
+                continue;
+            }
+            rows.append({reinterpret_cast<const void*>(key++),
+                         {QStringLiteral("mode"), short_mode_name(mode.name), QString::fromStdString(mode.name),
+                          QString::fromStdString(mode.irrep), QString::fromStdString(mode.direction),
+                          QString::fromStdString(mode.k), QString::fromStdString(mode.orbit), mode.primary,
+                          mode.amplitude_as, mode.uncertainty_as, static_cast<int>(p)}});
+        }
+    }
+    const bool count_changed = modes.size() != modes_.size();
+    modes_ = std::move(modes);
+    setTableRows(rows);
+    if (count_changed) {
+        emit modeCountChanged();
+    }
+    if (refusal != refusal_) {
+        refusal_ = refusal;
+        emit refusalChanged();
+    }
+}
+
+QString SymmetryModeListModel::setAmplitude(int row, double value) {
+    QString refusal;
+    const QVariant index = get(row, QStringLiteral("modeIndex"));
+    const int p = index.isValid() ? index.toInt() : -1;
+    if (p < 0 || static_cast<std::size_t>(p) >= modes_.size()) {
+        refusal = tr("This row has no amplitude to edit");
+    } else if (!std::isfinite(value)) {
+        refusal = tr("Not a number");
+    } else {
+        std::vector<double> amplitudes;
+        amplitudes.reserve(modes_.size());
+        for (const edi::SymmetryModeRow& mode : modes_) {
+            amplitudes.push_back(mode.amplitude_as);
+        }
+        amplitudes[static_cast<std::size_t>(p)] = value;
+        try {
+            const std::vector<edi::SymmetryModeMoment> moments = edi::symmetry_mode_moments(structure_, amplitudes);
+            std::vector<std::pair<edi::Parameter*, double>> writes;
+            for (const edi::SymmetryModeMoment& written : moments) {
+                const edi::AtomSiteMoment* moment = nullptr;
+                for (const auto& site : structure_.atom_sites) {
+                    if (site->id.value() == written.site_id) {
+                        moment = moment_of(structure_, site.get());
+                        break;
+                    }
+                }
+                if (moment == nullptr) {
+                    continue;
+                }
+                const std::vector<edi::Parameter*> components = const_cast<edi::AtomSiteMoment*>(moment)->parameters();
+                for (std::size_t c = 0; c < 3 && c < components.size(); ++c) {
+                    writes.emplace_back(components[c], written.moment[c]);
+                }
+            }
+            refusal = editor_.apply(edi::Edit::values(std::move(writes)), false);
+        } catch (const std::exception& why) {
+            refusal = QString::fromUtf8(why.what());
+        }
+    }
+    refusal = plain_refusal(refusal);
+    if (refusal != refusal_) {
+        refusal_ = refusal;
+        emit refusalChanged();
+    }
+    return refusal;
+}
 
 PropagationVectorListModel::PropagationVectorListModel(edi::Structure& structure, ProjectEditor& editor, QObject* parent)
     : RowTableModel({"id", "vector"}, parent), structure_(structure), editor_(editor) {
@@ -984,6 +1126,7 @@ StructureViewModel::StructureViewModel(const SavedFile& saved, edi::Structure& s
       atom_site_moments_(new AtomSiteMomentListModel(structure, editor, registry, this)),
       magnetic_form_factors_(new MagneticFormFactorListModel(structure, editor, registry, this)),
       propagation_vectors_(new PropagationVectorListModel(structure, editor, this)),
+      symmetry_modes_(new SymmetryModeListModel(structure, editor, this)),
       scattering_lengths_(new ScatteringLengthListModel(structure, editor, this)),
       categories_(new CategoryListModel(this)),
       text_(new BlockText([saved, &structure] { return saved(std::filesystem::path(edi::entity_path("", "structure", structure.name)).generic_string()); }, this,
@@ -991,7 +1134,7 @@ StructureViewModel::StructureViewModel(const SavedFile& saved, edi::Structure& s
                           [saved, &structure] { return saved.discovered(std::filesystem::path(edi::entity_path("", "structure", structure.name)).generic_string()); })),
       calc_method_options_(new OptionListModel(this)) {
     categories_->setHidden(hidden_categories(structure_));
-    categories_->setCategories(shown_categories(structure_), [this] { return text_->discoveryText().toStdString(); },
+    categories_->setCategories(shown_categories(structure_, static_cast<std::size_t>(symmetry_modes_->count())), [this] { return text_->discoveryText().toStdString(); },
                                [this] { return edi::calculated_categories(structure_); });
     syncAtomTypes();
     syncCalcMethod();
@@ -1018,16 +1161,17 @@ void StructureViewModel::setName(const QString& name) {
 
 MagneticGroupView StructureViewModel::magneticGroup() const {
     const crysta::MagneticGroupName& group = structure_.magnetic->group;
-    // A file may give the BNS number without the UNI symbol; the field then shows the symbol of the table group the
-    // selector shows, as a choice from the table would set it. The file keeps what it gave.
-    std::string name_uni = group.name_uni;
-    if (name_uni.empty() && !group.number_bns.empty()) {
+    // What the file states, and beside it what crysta's table gives for the group the selector shows: a symbol the file
+    // leaves out shows the table's, greyed as derived. The file keeps what it gave.
+    std::string table_name_uni;
+    if (!group.number_bns.empty()) {
         try {
-            name_uni = crysta::magnetic_space_group(group.number_bns).name_uni;
+            table_name_uni = crysta::magnetic_space_group(group.number_bns).name_uni;
         } catch (const std::invalid_argument&) {
-            name_uni.clear();  // A number the table does not have shows no symbol.
+            table_name_uni.clear();  // A number the table does not have shows no symbol.
         }
     }
+    const edi::TableMagneticSymbols table = edi::table_magnetic_symbols(group.number_bns);
     std::string setting, og_setting;
     for (const auto& row : structure_.magnetic->transforms) {
         if (row.second.source == "BNS") setting = row.second.pp_abc;
@@ -1035,11 +1179,41 @@ MagneticGroupView StructureViewModel::magneticGroup() const {
     }
     // A file that gives no transform: the held setting's own (`a,b,c;0,0,0` for the BNS standard), never blank.
     if (setting.empty()) setting = edi::held_magnetic_setting(structure_);
-    return MagneticGroupView{QString::fromStdString(group.number_bns), QString::fromStdString(group.name_bns),
-                             QString::fromStdString(name_uni), QString::fromStdString(group.number_og),
-                             QString::fromStdString(group.name_og), QString::fromStdString(group.point_group_name_uni),
-                             QString::fromStdString(group.point_group_number_litvin), QString::fromStdString(setting),
-                             QString::fromStdString(og_setting)};
+    QString table_og_setting = QString::fromStdString(table.og_setting);
+    if (og_setting.empty() && !table_og_setting.isEmpty()) {
+        // A table transform starts at the BNS reference basis. Only an identity BNS transform proves that
+        // it starts at the basis the structure currently holds.
+        const auto held = crysta::parse_setting_transform(setting);
+        const crysta::MagneticSettingTransform reference;
+        if (!held || held->basis != reference.basis || held->origin != reference.origin)
+            table_og_setting = tr("BNS reference to OG (%1)").arg(table_og_setting);
+    }
+    // A symbol the program filled in from the table (a group picked by its number, named from its operators, or an
+    // analysis proposal) is shown as derived, as one the table gives, never as one the file states.
+    const crysta::MagneticGroupName& derived = structure_.magnetic->derived;
+    const auto stated = [](const std::string& value, const std::string& filled) {
+        return QString::fromStdString(!filled.empty() && filled == value ? std::string() : value);
+    };
+    const auto shown = [](const std::string& value, const std::string& filled, const std::string& table_value) {
+        return QString::fromStdString(!filled.empty() && filled == value ? value : table_value);
+    };
+    // The point group of a number the table names none for, from the operators.
+    const std::string point_group =
+        !table.point_group_name_uni.empty() ? table.point_group_name_uni : edi::point_group_from_operators(structure_);
+    return MagneticGroupView{QString::fromStdString(group.number_bns),
+                             QString::fromStdString(group.name_bns),
+                             stated(group.name_uni, derived.name_uni),
+                             stated(group.number_og, derived.number_og),
+                             stated(group.name_og, derived.name_og),
+                             stated(group.point_group_name_uni, derived.point_group_name_uni),
+                             QString::fromStdString(group.point_group_number_litvin),
+                             QString::fromStdString(setting),
+                             QString::fromStdString(og_setting),
+                             shown(group.name_uni, derived.name_uni, table_name_uni),
+                             shown(group.number_og, derived.number_og, table.number_og),
+                             shown(group.name_og, derived.name_og, table.name_og),
+                             table_og_setting,
+                             shown(group.point_group_name_uni, derived.point_group_name_uni, point_group)};
 }
 
 QStringList StructureViewModel::magneticGroupNumbersBns() {
@@ -1181,8 +1355,50 @@ ParentGroupView StructureViewModel::parentGroup() const {
     std::erase(own, ' ');
     std::erase(named, ' ');
     const bool differs = !parent.empty() && (!identity(parent.transform_pp_abc) || (!named.empty() && named != own));
+    // A stated parent needs its own setting evidence. The child identifies the group only if no parent was given.
+    bool standard = false;
+    try {
+        standard = [&] {
+            const auto number_from = [](const std::string& text) {
+                int number = 0;
+                const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), number);
+                if (error != std::errc{} || end != text.data() + text.size() || number < 1 || number > 230)
+                    throw std::invalid_argument("invalid parent space group number");
+                return number;
+            };
+            const bool given = !named.empty() || !parent.it_number.empty() || !parent.reference_setting.empty();
+            const std::size_t colon = parent.reference_setting.find(':');
+            const int declared = parent.it_number.empty() ? 0 : number_from(parent.it_number);
+            const int referenced = colon == std::string::npos || colon == 0 ? 0
+                                   : number_from(parent.reference_setting.substr(0, colon));
+            if (declared != 0 && referenced != 0 && declared != referenced) return false;
+            int number = given ? (declared != 0 ? declared : referenced)
+                               : edi::space_group_it_number(structure_.space_group);
+            std::string code = !given ? structure_.space_group.coord_system_code.value()
+                               : colon != std::string::npos ? parent.reference_setting.substr(colon + 1)
+                                                            : std::string{};
+            std::erase(code, ' ');
+            const std::string& symbol = given ? parent.name_h_m_alt : structure_.space_group.name_h_m.value();
+            if (!symbol.empty()) {
+                auto candidates = crysta::space_groups_named(symbol);
+                std::erase_if(candidates, [&](const crysta::SpaceGroup& candidate) {
+                    return (number != 0 && candidate.it_number != number) ||
+                           (!code.empty() && candidate.coord_system_code != code);
+                });
+                if (candidates.size() != 1) return false;
+                number = candidates.front().it_number;
+                code = candidates.front().coord_system_code;
+            } else if (code.empty()) {
+                return false;
+            }
+            const auto reference = edi::space_group_setting_for_number(number);
+            return reference && reference->coord_system_code == code;
+        }();
+    } catch (const std::exception&) {
+        standard = false;
+    }
     return ParentGroupView{QString::fromStdString(parent.name_h_m_alt), QString::fromStdString(parent.it_number),
-                           QString::fromStdString(parent.transform_pp_abc), differs};
+                           QString::fromStdString(parent.transform_pp_abc), differs, standard};
 }
 
 double StructureViewModel::minBondDistance() const {
@@ -1261,6 +1477,7 @@ void StructureViewModel::sync() {
     atom_site_moments_->sync();
     magnetic_form_factors_->sync();
     propagation_vectors_->sync();
+    symmetry_modes_->sync();
     scattering_lengths_->sync();
     emit magneticChanged();
     emit derivedPropagationVectorChanged();
@@ -1275,7 +1492,7 @@ void StructureViewModel::sync() {
     emit bondsChanged();
     syncCalcMethod();
     categories_->setHidden(hidden_categories(structure_));
-    categories_->setCategories(shown_categories(structure_), [this] { return text_->discoveryText().toStdString(); },
+    categories_->setCategories(shown_categories(structure_, static_cast<std::size_t>(symmetry_modes_->count())), [this] { return text_->discoveryText().toStdString(); },
                                [this] { return edi::calculated_categories(structure_); });
 }
 

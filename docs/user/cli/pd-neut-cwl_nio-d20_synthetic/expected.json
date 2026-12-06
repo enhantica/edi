@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "source": {
+    "pins": {
+      "commit": "f3322f55b6bb633350aeedf5e1bb7dbec0f8b636",
+      "reason": "First fit of the new simulated case, measured with python -m edi fit --report machine linked against crysta 98b5fbb0. See PROVENANCE.md.",
+      "kind": "measured"
+    },
+    "engine": "edi (regression pins; the references are the values the synthetic pattern was calculated from, in PROVENANCE.md)",
+    "artifact": "machine record (python -m edi fit --report machine)",
+    "provenance": "PROVENANCE.md"
+  },
+  "quantities": {
+    "n_free": {
+      "value": 4.0,
+      "kind": "reference",
+      "tol_abs": 0.0,
+      "tol_rel": null
+    },
+    "param.scale.value": {
+      "value": 0.1,
+      "kind": "reference",
+      "tol_abs": 0.0006,
+      "tol_rel": null
+    },
+    "param.broad_gauss_w.value": {
+      "value": 0.41,
+      "kind": "reference",
+      "tol_abs": 0.0014,
+      "tol_rel": null
+    },
+    "param.Ni.crystalaxis_y.value": {
+      "value": 0.78,
+      "kind": "reference",
+      "tol_abs": 0.22,
+      "tol_rel": null
+    },
+    "param.Ni.crystalaxis_z.value": {
+      "value": -1.56,
+      "kind": "reference",
+      "tol_abs": 0.13,
+      "tol_rel": null
+    },
+    "iterations": {
+      "value": 4.0,
+      "kind": "regression-pin",
+      "tol_abs": 0.0,
+      "tol_rel": null
+    },
+    "reduced_chi_square": {
+      "value": 1.049359238,
+      "kind": "regression-pin",
+      "tol_abs": 1e-06,
+      "tol_rel": null
+    }
+  }
+}

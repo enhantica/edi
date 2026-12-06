@@ -57,9 +57,11 @@ def deferred_chooser(main, chooser_id, selected, purpose):
     expression = (
         '(()=>{let queued=[], loaded=[], remembered=[];'
         'const selectedFolder="file:///chosen/project", selectedFile="file:///chosen/file";'
-        'const Qt={callLater:(fn, path)=>queued.push(()=>fn(path))};'
+        'const tutorialRun=-1;const Qt={callLater:(fn,...args)=>queued.push(()=>fn(...args))};'
         'const Session={openProject:path=>loaded.push(path)};'
         'const DialogFolders={remember:(purpose,path)=>remembered.push([purpose,path])};'
+        + block(main, 'function openChosenProject(')
+        + ';const window={openChosenProject};'
         + accepted
         + 'const before=loaded.slice();queued.splice(0).forEach(f=>f());'
         'return [before,loaded,remembered];})()'
@@ -130,8 +132,9 @@ def test_every_project_load_route_has_a_per_attempt_visible_failure_channel(rout
     session = (ROOT / 'app/src/session.cpp').read_text()
     wrappers = [block(session, 'bool Session::' + entry + '(')]
     if route == 'zip':
-        assert 'pickOpen(kind, root, webOpenAnswer(root))' in block(
-            session, 'void Session::openWebProject('
+        assert (
+            'pickOpen(kind, root, webOpenAnswer(root, true, false, tutorialOwnsChooser))'
+            in block(session, 'void Session::openWebProject(')
         ), 'Browser ZIP refusal must come from the callback used by the live Open route'
         wrappers.append(block(session, 'WebStorage::Answer Session::webOpenAnswer('))
     if route == 'recent':

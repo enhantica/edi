@@ -1,4 +1,4 @@
-# :fa5-calculator: Run a fit
+# :ed-calculate: Run a fit
 
 The command line loads a complete project and runs the analysis its settings declare. Use it for a single pattern, joint experiments, or a scan.
 

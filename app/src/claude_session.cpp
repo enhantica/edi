@@ -31,6 +31,8 @@ constexpr qsizetype login_output_cap = qsizetype{64} * 1024;
 
 const QString edi_server = QStringLiteral("edi");
 const QString skill_tool = QStringLiteral("Skill");
+// Claude's own public web reading (edi ADR-0124 §2); file, command and agent tools stay off.
+const QStringList web_tools{QStringLiteral("WebSearch"), QStringLiteral("WebFetch")};
 
 QString new_uuid() { return QUuid::createUuid().toString(QUuid::WithoutBraces); }
 
@@ -39,7 +41,8 @@ QString edi_path(const QString& workspace, const QString& name) {
 }
 
 bool allowed_tool(const QString& name) {
-    return name == skill_tool || !assistant_provider_edi_tool(AssistantProviderId::Claude, name).isEmpty();
+    return name == skill_tool || web_tools.contains(name) ||
+           !assistant_provider_edi_tool(AssistantProviderId::Claude, name).isEmpty();
 }
 QString claude_tool(const QString& tool) { return assistant_provider_tool_name(AssistantProviderId::Claude, tool); }
 
@@ -207,14 +210,15 @@ QStringList claude_runtime_arguments(const QString& workspace, const QString& mo
                           QStringLiteral("--include-partial-messages"),
                           QStringLiteral("--mcp-config"), edi_path(workspace, QStringLiteral("claude-mcp.json")),
                           QStringLiteral("--strict-mcp-config"),
-                          QStringLiteral("--tools"), skill_tool,
-                          QStringLiteral("--allowedTools"), claude_tool(QStringLiteral("*")) + QLatin1Char(',') + skill_tool,
+                          QStringLiteral("--tools"), (QStringList{skill_tool} + web_tools).join(QLatin1Char(',')),
+                          QStringLiteral("--allowedTools"),
+                          (QStringList{claude_tool(QStringLiteral("*")), skill_tool} + web_tools).join(QLatin1Char(',')),
                           QStringLiteral("--setting-sources"), QStringLiteral("local"),
                           QStringLiteral("--plugin-dir"), edi_path(workspace, QStringLiteral("claude-plugin"))};
     if (!model.isEmpty()) arguments << QStringLiteral("--model") << model;
     if (!effort.isEmpty()) arguments << QStringLiteral("--effort") << effort;
     arguments << (resume ? QStringLiteral("--resume") : QStringLiteral("--session-id")) << sessionId;
-    arguments << QStringLiteral("--append-system-prompt-file")
+    arguments << QStringLiteral("--system-prompt-file")
               << edi_path(workspace, QStringLiteral("instructions.md"));
     // A resumed thread reads edi's current instructions and skills.
     arguments << QStringLiteral("--system-prompt-snapshot") << QStringLiteral("off");
@@ -681,13 +685,12 @@ void ClaudeSession::mcpStatusReply(const QJsonObject& reply) {
 }
 
 void ClaudeSession::contextUsageReply(const QJsonObject& reply) {
-    // The context Claude would send: edi's MCP tools and no built-in tool (with built-ins on, a `system_tools`
-    // category is listed; the skill loader alone adds none).
+    // The context Claude would send: edi's MCP tools and no custom tool. Its built-in tools now include the two web
+    // tools, so a `system_tools` category is expected; system/init lists the built-ins exactly.
     QStringList categories, tools;
     for (const auto& value : reply.value(QStringLiteral("categories")).toArray()) {
         const auto id = value.toObject().value(QStringLiteral("id")).toString();
-        if (id.startsWith(QStringLiteral("system_tools")) || id.startsWith(QStringLiteral("custom_tools")))
-            categories.append(id);
+        if (id.startsWith(QStringLiteral("custom_tools"))) categories.append(id);
     }
     for (const auto& value : reply.value(QStringLiteral("mcpTools")).toArray())
         tools.append(value.toObject().value(QStringLiteral("name")).toString());
@@ -706,7 +709,7 @@ void ClaudeSession::contextUsageReply(const QJsonObject& reply) {
         toolsProblem(problem);
         return;
     }
-    tools_ = QStringList{skill_tool} + expected;
+    tools_ = QStringList{skill_tool} + web_tools + expected;
     tools_verified_ = true;
     maybeReadbacksDone();
 }
@@ -716,6 +719,7 @@ void ClaudeSession::systemInit(const QJsonObject& init) {
     QStringList tools;
     for (const auto& value : init.value(QStringLiteral("tools")).toArray()) tools.append(value.toString());
     QStringList expected{skill_tool};
+    expected += web_tools;
     for (const auto& name : expected_tools_) expected.append(claude_tool(name));
     QString problem;
     if (expected_tools_.isEmpty()) problem = QStringLiteral("edi has no tool list to compare Claude's tools with.");
@@ -820,7 +824,7 @@ void ClaudeSession::maybeReadbacksDone() {
     }
     switch (purpose_) {
     case Purpose::Probe:
-        emit modelsListed(models_);
+        emit modelsListed(models_, true);
         emit ready(identity_, tools_, launch_.skills);
         break;
     case Purpose::Thread: {

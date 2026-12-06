@@ -15,7 +15,7 @@ SideBarGroup {
     last: SideBarGroups.isLast(group)
     objectName: "group.recentProjects"
     title: qsTr("Recent projects")
-    icon: "archive"
+    icon: "ed:recent-projects"
     onVisibleChanged: ApplicationInfo.finishUiEvent(13, undefined)
     onCollapsedChanged: ApplicationInfo.finishUiEvent(14, undefined)
 
@@ -125,14 +125,14 @@ SideBarGroup {
                 IconCell {
                     horizontalAlignment: Text.AlignHCenter
                     objectName: `recentProjects.status.${row.index}`
-                    icon: row.available ? FitOutcomes.icon("success") : "exclamation-triangle"
+                    icon: row.available ? FitOutcomes.icon("success") : "ed:messages"
                     iconColor: String(row.available ? EaStyle.Colors.green : EaStyle.Colors.red)
                     toolTip: row.available ? qsTr("Found") : qsTr("Missing")
                 }
                 EaComponents.ListViewButton {
                     horizontalAlignment: Text.AlignHCenter
                     objectName: `recentProjects.remove.${row.index}`
-                    fontIcon: "minus-circle"
+                    fontIcon: "ed:fit-skipped-or-superseded"
                     ToolTip.text: row.inBrowser ? qsTr("Delete from this browser") : qsTr("Remove from recent projects")
                     onClicked: RecentProjects.forget(row.index)
                 }

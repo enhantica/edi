@@ -25,6 +25,14 @@ target_include_directories(assistant_real_owner_probe PRIVATE
 target_link_libraries(assistant_real_owner_probe PRIVATE edi_app_module edi_app_moduleplugin
     edi_assistant_native ${_edi_test_gui_targets} Qt6::QuickTest Qt6::Test Qt6::Network)
 
+add_executable(assistant_research_probe research.cpp "${_edi_test_build_commit_cpp}"
+    "${EDI_SOURCE}/tools/probes/edi_tests_main.cpp")
+add_dependencies(assistant_research_probe edi_app_build_commit)
+target_include_directories(assistant_research_probe PRIVATE "${EDI_SOURCE}/app/src")
+target_link_libraries(assistant_research_probe PRIVATE edi_app_module edi::core doctest::doctest
+    Qt6::Core Qt6::Network)
+add_dependencies(edi_app_tests assistant_research_probe)
+
 # Same kit, same core adapter and doctest main; only the existing owner-thread
 # worker/preview translation units differ. Do not whole-archive edi_core here:
 # its ordinary worker objects must not replace these actual mode-1 objects.

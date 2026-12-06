@@ -12,6 +12,7 @@
 #include "edi/display.hpp"
 #include "edi/presentation.hpp"
 #include <QJsonArray>
+#include <QJsonDocument>
 #include <QJsonObject>
 #include <algorithm>
 #include <cmath>
@@ -89,156 +90,10 @@ inline QJsonObject powder(const edi::PatternSource& source,std::size_t start,std
     out["rows"]=rows;
     return out;
 }
-// How far a powder pattern's calculation is from its measurement, from the engine's own columns, so a fit can be
-// judged without reading rows: the weighted residual (measured - calculated) / sigma over the whole range and in
-// contiguous regions, the background against the data where the calculated peaks are below half a sigma, and the
-// reflections whose peaks fit worst (their intensity, position and width against the measured peak). Excluded
-// points and points without a usable sigma are left out.
-// `coverage` names what computed the columns: an adopted fit ("adopted_fit") or the current calculation
-// ("calculation").
-inline QJsonObject misfit(const edi::PatternSource& source,const QString& dataset_id,std::size_t regions=8,std::size_t peaks=5,
-                          const char* coverage="adopted_fit") {
-    QJsonObject out{{"dataset_id",dataset_id},{"axis_kind",QString::fromStdString(source.x_item)},
-        {"axis_unit",unit(source.x_item.c_str())},{"current",source.current},{"coverage",coverage}};
-    const auto total=source.x?source.x->size():std::size_t{};
-    const auto sized=[total](const edi::PatternSource::Column& c){return c && c->size()==total;};
-    if(!total || !sized(source.meas) || !sized(source.calc)) {
-        out["points"]=0;out["available"]=false;out["reason"]="no_measured_or_calculated_column";return out;
-    }
-    const auto& x=*source.x;const auto& m=*source.meas;const auto& c=*source.calc;
-    const bool has_bkg=sized(source.bkg),has_su=sized(source.su);
-    std::vector<std::size_t> used;used.reserve(total);
-    std::vector<double> sigma(total,0.0);
-    for(std::size_t i=0;i<total;++i) {
-        if(!std::isfinite(x[i]) || !std::isfinite(m[i]) || !std::isfinite(c[i]))continue;
-        bool excluded=false;
-        for(const auto& band:source.excluded)excluded=excluded || (x[i]>=band.x_min && x[i]<=band.x_max);
-        if(excluded)continue;
-        // A supplied sigma that is not a positive number leaves its row out; a Poisson weight would be invented.
-        const double s=has_su?(*source.su)[i]:m[i]>0?std::sqrt(m[i]):0.0;
-        if(!std::isfinite(s) || s<=0)continue;
-        sigma[i]=s;used.push_back(i);
-    }
-    out["points"]=index_number(used.size());
-    out["available"]=!used.empty();
-    if(used.empty()){out["reason"]="no_usable_points";return out;}
-    const auto weighted=[&](std::size_t i){return (m[i]-c[i])/sigma[i];};
-    double square=0;for(const auto i:used)square+=weighted(i)*weighted(i);
-    out["x_min"]=number(x[used.front()]);out["x_max"]=number(x[used.back()]);
-    out["weighted_rms"]=number(std::sqrt(square/static_cast<double>(used.size())));
-    QJsonArray parts;
-    const auto count=std::min(regions,used.size());
-    for(std::size_t r=0;r<count;++r) {
-        const auto first=used.size()*r/count,end=used.size()*(r+1)/count;
-        double sum=0,sq=0;
-        for(auto k=first;k<end;++k){const auto w=weighted(used[k]);sum+=w;sq+=w*w;}
-        const auto n=static_cast<double>(end-first);
-        parts.append(QJsonObject{{"x_from",number(x[used[first]])},{"x_to",number(x[used[end-1]])},{"points",index_number(end-first)},
-            {"weighted_rms",number(std::sqrt(sq/n))},{"weighted_mean",number(sum/n)}});
-    }
-    out["regions"]=parts;
-    if(has_bkg) {
-        const auto& b=*source.bkg;double sum=0,sq=0;std::size_t quiet=0;
-        for(const auto i:used) {
-            if(!std::isfinite(b[i]) || !(c[i]-b[i]<0.5*sigma[i]))continue;  // strictly below half a sigma
-            const auto w=(m[i]-b[i])/sigma[i];sum+=w;sq+=w*w;++quiet;
-        }
-        QJsonObject background{{"quiet_points",index_number(quiet)}};
-        if(quiet){background["weighted_mean"]=number(sum/static_cast<double>(quiet));background["weighted_rms"]=number(std::sqrt(sq/static_cast<double>(quiet)));}
-        out["background"]=background;
-        // Each reflection's peak: the run of included points around it where the calculated peak stands above a
-        // tenth of its height. An excluded or unusable point ends the run, and a reflection whose nearest point is not
-        // included has no peak to measure. Overlapping runs are one combined peak: its numbers belong to all of its
-        // reflections together, never to one of them.
-        struct Support {std::size_t lo=0,hi=0;double position=0;std::string phase;};
-        std::vector<Support> supports;
-        std::vector<std::size_t> place(total,used.size());
-        for(std::size_t k=0;k<used.size();++k)place[used[k]]=k;
-        // Rows k and k+1 are one run: adjacent native rows with no excluded region anywhere between them, so a
-        // region lying wholly between two samples ends a peak as well as one covering a sample.
-        const auto joined=[&](std::size_t k) {
-            if(used[k]+1!=used[k+1])return false;
-            const auto lo=std::min(x[used[k]],x[used[k+1]]),hi=std::max(x[used[k]],x[used[k+1]]);
-            return std::none_of(source.excluded.begin(),source.excluded.end(),
-                                [lo,hi](const auto& band){return band.x_max>=lo && band.x_min<=hi;});
-        };
-        for(const auto& phase:source.phases) {
-            if(!phase.position)continue;
-            for(const double p:*phase.position) {
-                if(!std::isfinite(p) || p<x[used.front()] || p>x[used.back()])continue;
-                // A center inside an excluded region has no peak, wherever the region's edges fall between samples.
-                if(std::any_of(source.excluded.begin(),source.excluded.end(),
-                               [p](const auto& band){return p>=band.x_min && p<=band.x_max;}))continue;
-                // The seed is the nearest row on the center's own side of every excluded region. If that row is not
-                // usable (no valid weight, a non-finite value) the reflection has no peak: a neighbor beyond it is
-                // another peak's support, not this one's.
-                std::size_t near=total;double best=std::numeric_limits<double>::infinity();
-                for(std::size_t i=0;i<total;++i) {
-                    const auto d=std::abs(x[i]-p);
-                    if(!std::isfinite(d) || d>=best)continue;
-                    const auto lo=std::min(x[i],p),hi=std::max(x[i],p);
-                    if(std::any_of(source.excluded.begin(),source.excluded.end(),
-                                   [lo,hi](const auto& band){return band.x_max>=lo && band.x_min<=hi;}))continue;
-                    best=d;near=i;
-                }
-                if(near==total || place[near]==used.size())continue;
-                const auto at=place[near];
-                const double top=c[near]-b[near];
-                if(!(top>0))continue;
-                auto lo=at,hi=at;
-                while(lo>0 && joined(lo-1) && c[used[lo-1]]-b[used[lo-1]]>0.1*top)--lo;
-                while(hi+1<used.size() && joined(hi) && c[used[hi+1]]-b[used[hi+1]]>0.1*top)++hi;
-                supports.push_back({lo,hi,p,phase.structure_id});
-            }
-        }
-        std::sort(supports.begin(),supports.end(),[](const Support& l,const Support& r){return l.lo<r.lo || (l.lo==r.lo && l.hi<r.hi);});
-        struct Peak {std::size_t lo=0,hi=0;std::vector<double> positions;std::vector<std::string> phases;double chi=0;
-            std::optional<double> ratio{},shift{},width{};};
-        std::vector<Peak> found;
-        for(const auto& support:supports) {
-            if(!found.empty() && support.lo<=found.back().hi) {
-                auto& last=found.back();last.hi=std::max(last.hi,support.hi);
-                last.positions.push_back(support.position);last.phases.push_back(support.phase);continue;
-            }
-            found.push_back({support.lo,support.hi,{support.position},{support.phase}});
-        }
-        for(auto& peak:found) {
-            double on=0,cn=0,om=0,cm=0;
-            for(auto k=peak.lo;k<=peak.hi;++k) {
-                const auto i=used[k];const auto w=weighted(i);peak.chi+=w*w;
-                const auto o=std::max(0.0,m[i]-b[i]),q=std::max(0.0,c[i]-b[i]);on+=o;cn+=q;om+=o*x[i];cm+=q*x[i];
-            }
-            if(cn>0)peak.ratio=on/cn;
-            // Without measured intensity above the background there is no observed centroid, so no shift or width.
-            if(on>0 && cn>0) {
-                const auto oc=om/on,cc=cm/cn;double ov=0,cv=0;
-                for(auto k=peak.lo;k<=peak.hi;++k){const auto i=used[k];
-                    ov+=std::max(0.0,m[i]-b[i])*(x[i]-oc)*(x[i]-oc);cv+=std::max(0.0,c[i]-b[i])*(x[i]-cc)*(x[i]-cc);}
-                peak.shift=oc-cc;
-                if(cv>0)peak.width=std::sqrt((ov/on)/(cv/cn));
-            }
-        }
-        std::sort(found.begin(),found.end(),[](const Peak& l,const Peak& r){return l.chi>r.chi;});
-        QJsonArray worst;
-        for(std::size_t k=0;k<found.size() && k<peaks;++k) {
-            const auto& f=found[k];
-            QJsonObject peak{{"weighted_square_sum",number(f.chi)}};
-            if(f.positions.size()==1) {
-                peak["position"]=number(f.positions.front());peak["phase_id"]=QString::fromStdString(f.phases.front());
-            } else {
-                QJsonArray positions,phases;
-                for(std::size_t r=0;r<f.positions.size();++r){
-                    positions.append(number(f.positions[r]));phases.append(QString::fromStdString(f.phases[r]));}
-                peak["combined"]=true;peak["positions"]=positions;peak["phase_ids"]=phases;
-            }
-            if(f.ratio)peak["intensity_ratio"]=number(*f.ratio);
-            if(f.shift)peak["centroid_shift"]=number(*f.shift);
-            if(f.width)peak["width_ratio"]=number(*f.width);
-            worst.append(peak);
-        }
-        out["worst_peaks"]=worst;
-    }
-    return out;
+inline QJsonObject misfit(const edi::PatternSource& source, const QString& dataset_id,
+                          std::size_t regions = 8, std::size_t peaks = 5, const char* coverage = "adopted_fit") {
+    return QJsonDocument::fromJson(QByteArray::fromStdString(
+        edi::pattern_misfit_json(source, dataset_id.toStdString(), regions, peaks, coverage))).object();
 }
 
 inline QJsonObject reflections(const edi::ExperimentBase& experiment,const SingleCrystalReflectionModel& model,

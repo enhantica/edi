@@ -68,6 +68,7 @@ DataTable {
         }
         Item {
             property int horizontalAlignment: Text.AlignLeft
+            readonly property string copyText: row.model.id
             objectName: `fitStart.name.${row.index}`
             // As wide as its icons and text, which the table fits the column to; a narrower column ends the name
             // with an ellipsis, its full name in the tooltip.

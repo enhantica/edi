@@ -50,7 +50,7 @@ Item {
     ChartToolButton {
         objectName: "chart.toolbar.legend"
         visible: toolbar.legendAvailable
-        fontIcon: "align-left"
+        fontIcon: toolbar.legendShown ? "ed:legend-shown" : "ed:legend-hidden"
         toolTip: toolbar.legendShown ? qsTr("Hide legend") : qsTr("Show legend")
         checked: toolbar.legendShown
         onClicked: ApplicationInfo.chartToolbarAction(0)
@@ -58,7 +58,7 @@ Item {
     ChartToolButton {
         objectName: "chart.toolbar.hover"
         visible: toolbar.hoverAvailable
-        fontIcon: "comment-alt"
+        fontIcon: toolbar.hoverShown ? "ed:hover-details-shown" : "ed:hover-details-hidden"
         toolTip: qsTr("Show coordinates tooltip on hover")
         checked: toolbar.hoverShown
         onClicked: ApplicationInfo.chartToolbarAction(1)
@@ -66,7 +66,7 @@ Item {
     ChartToolButton {
         objectName: "chart.toolbar.structureCurves"
         visible: toolbar.structureCurvesAvailable
-        fontIcon: "layer-group"
+        fontIcon: Preferences.structureCurves ? "ed:structure" : "ed:structure-curves-hidden"
         toolTip: qsTr("Show each structure's curve")
         checked: Preferences.structureCurves
         onClicked: ApplicationInfo.chartToolbarAction(2)
@@ -74,7 +74,7 @@ Item {
     ChartToolButton {
         objectName: "chart.toolbar.includedRange"
         visible: toolbar.includedRangeAvailable
-        fontIcon: "eraser"
+        fontIcon: toolbar.includedOnly ? "ed:included-range" : "ed:full-range"
         toolTip: qsTr("Show only the included range")
         checked: toolbar.includedOnly
         onClicked: toolbar.includedOnlyToggled()
@@ -83,7 +83,7 @@ Item {
         objectName: "chart.toolbar.subtractBackground"
         visible: toolbar.includedRangeAvailable
         available: toolbar.backgroundAvailable
-        fontIcon: "chart-area"
+        fontIcon: toolbar.subtractBackground ? "ed:background-subtracted" : "ed:background"
         toolTip: toolbar.backgroundAvailable ? qsTr("Subtract the background") : qsTr("Subtract the background: this pattern has no background set")
         checked: toolbar.subtractBackground && toolbar.backgroundAvailable
         onClicked: toolbar.subtractBackgroundToggled()
@@ -91,7 +91,7 @@ Item {
     ChartToolButton {
         objectName: toolbar.highlightName
         visible: toolbar.highlightAvailable
-        fontIcon: "highlighter"
+        fontIcon: toolbar.highlightShown ? "ed:curve-highlight-on" : "ed:curve-highlight-off"
         toolTip: qsTr("Highlight the selected dataset")
         checked: toolbar.highlightShown
         onClicked: toolbar.highlightToggled()
@@ -102,21 +102,21 @@ Item {
     }
     ChartToolButton {
         objectName: "chart.toolbar.pan"
-        fontIcon: "arrows-alt"
+        fontIcon: "ed:pan-chart"
         toolTip: qsTr("Enable pan")
         checked: toolbar.pointerMode === "pan"
         onClicked: ApplicationInfo.chartToolbarAction(3)
     }
     ChartToolButton {
         objectName: "chart.toolbar.zoom"
-        fontIcon: "expand"
+        fontIcon: "ed:expand-or-zoom"
         toolTip: qsTr("Enable box zoom")
         checked: toolbar.pointerMode === "zoom"
         onClicked: ApplicationInfo.chartToolbarAction(4)
     }
     ChartToolButton {
         objectName: "chart.toolbar.reset"
-        fontIcon: "home"
+        fontIcon: "ed:home"
         toolTip: qsTr("Reset axes")
         onClicked: toolbar.resetClicked()
     }

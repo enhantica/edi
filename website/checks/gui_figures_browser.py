@@ -270,12 +270,11 @@ def _check_guides(browser: Browser, base: str) -> None:
 
 
 def _check_moved_pages(browser: Browser, base: str) -> None:
-    # The Y2O3 walk-through folded into its case's tutorial.
+    # The Y2O3 walk-through went to its case's tutorial, and that to its successor lesson.
     browser.goto(base + 'application/y2o3-walkthrough/')
     require(
         browser.execute(
-            'return location.pathname.endsWith('
-            "'/application/tutorials/cases/pd-neut-cwl_y2o3-spodi/');"
+            "return location.pathname.endsWith('/application/tutorials/lessons/2.4/');"
         )
     )
     browser.goto(base + 'application/screen-reference/')
@@ -288,7 +287,7 @@ def _check_moved_pages(browser: Browser, base: str) -> None:
     links = browser.execute("""
 return [...document.querySelectorAll('.md-sidebar--primary a')].map(a=>a.textContent.trim());
 """)
-    require(links.index('Application layout') < links.index('Y₂O₃ pd-neut-cwl'), links)
+    require('Application layout' in links, links)
     require('Page and sidebar reference' not in links and 'Y₂O₃ walkthrough' not in links, links)
 
 
@@ -296,10 +295,7 @@ def exercise(browser: Browser, base: str, output: Path) -> list[dict]:
     results = []
     for width in (1440, 390):
         browser.viewport(width, 1000)
-        for route, count in [
-            ('application/workspace/', 33),
-            ('application/tutorials/cases/pd-neut-cwl_y2o3-spodi/', 14),
-        ]:
+        for route, count in [('application/workspace/', 33)]:
             browser.goto(base + route)
             result = browser.execute(FIGURES)
             require(not result['overflow'] and not result['oldCaption'], result)

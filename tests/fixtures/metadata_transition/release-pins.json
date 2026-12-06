@@ -100,7 +100,11 @@
     },
     "docs/user/cli/pd-neut-tof_ferrite-austenite-beer_joint/expected.json": {
       "before_sha256": "22edab08ebc461364a35b1fe1e203e42637b559234c0037a10e592fc9ce95950",
-      "after_sha256": "23d287a8a334e26dab4081a5f57cc35f5f8bf8d307eb3335c8ce6a363f3d063e"
+      "after_sha256": "23d287a8a334e26dab4081a5f57cc35f5f8bf8d307eb3335c8ce6a363f3d063e",
+      "later_retake": {
+        "source_commit": "f1f8cd3e86a96e718cfe795c10f4daaf64d05b09",
+        "after_sha256": "9aad1bc1e560c1521fe1ab12a30ad9052bff00bb83b6583304ad09763ba30731"
+      }
     },
     "docs/user/cli/pd-neut-tof_lbco-si-mcstas/expected.json": {
       "before_sha256": "558b18fbd01640c4a4b0bc19e6636d1918e6e66acacb234de22beaa78a47592d",

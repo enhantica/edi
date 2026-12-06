@@ -22,9 +22,9 @@ StatusBarButton {
     readonly property bool running: fit !== null && (fit.running || fit.waitingForData)
 
     clickable: fit !== null && (running || fit.available)
-    keyIcon: running ? "stop" : "play"
+    keyIcon: running ? "ed:stop-assistant-work" : "ed:fit"
     // Every state's icon smaller than the word and further from the frame's left end (the owner, 2026-11-16).
-    iconPixelSize: Math.round(font.pixelSize * 0.85)
+    smallIcon: true
     iconLeftPadding: Math.round(font.pixelSize * 0.8)
     // Refit while a scan's results are outdated: every file again from the template (the owner, 2026-10-26).
     valueText: fit !== null && fit.waitingForData ? qsTr("Downloading… Stop") : running ? qsTr("Stop") : fit !== null && fit.outOfDate ? qsTr("Refit") : fit !== null && fit.continuable ? qsTr("Continue") : qsTr("Fit")

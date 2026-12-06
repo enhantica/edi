@@ -1,0 +1,459 @@
+id: '4.1'
+section: 4
+title: Load reflections and set the experiment
+summary: Load single-crystal reflections and choose the ones the fit uses
+level: Intermediate
+purpose:
+- refinement
+tags:
+  fittingMode:
+  - single
+  sampleForm:
+  - single crystal
+  probe:
+  - neutron
+  beamMode:
+  - constant wavelength
+minutes: 15
+prerequisites:
+- '2.2'
+- '3.1'
+before: Read a crystal structure and a measured experiment (2.2, 3.1).
+interfaces:
+- app
+- python
+- cli
+interfaces_note: App, Python and CLI. Use the Python package for `python -m edi` commands. Read saved tables or text for graphical
+  views in CLI.
+learn:
+- Load Miller indices and measured intensities.
+- Read the symmetry settings that decide which reflections are used.
+- Exclude by index and d range.
+start:
+  note: 'The App and the command line open the HEiDi project without measured data: the Tb₂Ti₂O₇ structure and the HEiDi experiment
+    settings. Python builds a new project from the structure file. All three then load the HEiDi reflections file themselves.'
+  cases:
+  - case: sc-neut-cwl_tb2ti2o7-heidi_simulation
+    files:
+    - analysis/analysis.edi
+    - experiments/heidi.edi
+    - project.edi
+    - structures/tb2ti2o7.edi
+  - case: sc-neut-cwl_tb2ti2o7-heidi_exclusions
+    files:
+    - analysis/analysis.edi
+    - experiments/heidi.edi
+    - project.edi
+    - structures/tb2ti2o7.edi
+steps:
+- id: step-01
+  action: Open the HEiDi structure and experiment start.
+  interfaces:
+  - app
+  - python
+  - cli
+  page: project
+  app:
+  - platform:light
+  - theme:light
+  - home.start
+  - sideBar.tab.basic
+  - reveal:group.examples
+  - expand:group.examples
+  - reveal:examples.search
+  - fill:examples.search=sc-neut-cwl_tb2ti2o7-heidi_simulation
+  - reveal:examples.open.sc-neut-cwl_tb2ti2o7-heidi_simulation
+  - examples.open.sc-neut-cwl_tb2ti2o7-heidi_simulation
+  python: |-
+    if not hasattr(edi.Project, "reflection_admission"):
+        raise RuntimeError('Install EasyDiffraction 2026.11.31 as shown above and restart the notebook kernel.')
+
+    project = edi.Project(name='tb2ti2o7_heidi')
+    path = edi.download_data('sc-neut-cwl_tb2ti2o7-heidi-tb2ti2o7', destination='data')
+    project.structures.add_from_cif_path(path)
+    structure = project.structures['tb2ti2o7']
+  cli: '# In a new empty folder, as in lesson 1.1.
+
+    # The HEiDi project without measured data: the structure and the experiment settings
+
+    python -m edi download-data sc-neut-cwl_tb2ti2o7-heidi_simulation -d downloads
+
+    mv downloads/*/sc-neut-cwl_tb2ti2o7-heidi_simulation tb
+
+    ls tb/structures tb/experiments
+
+    '
+  callouts:
+  - title: Begin on the Project page
+    text: This lesson follows lessons 2.2 and 3.1. Click **Start** to begin on the Project page.
+    page: home
+    target: home.start
+    check: page:project
+  - title: Search the examples
+    text: In **Examples** on the Project page, replace any text in the search with **sc-neut-cwl_tb2ti2o7-heidi_simulation**.
+    page: project
+    target: examples.search
+    check: examples-search:sc-neut-cwl_tb2ti2o7-heidi_simulation
+  - title: Open the HEiDi simulation example
+    text: 'Click the **Tb₂Ti₂O₇ [Fd-3m] · HEiDi @ MLZ (FRM II)** row tagged **Simulation** to open it: the structure and the
+      HEiDi experiment settings, with no measured reflections yet.'
+    page: project
+    target: examples.open.sc-neut-cwl_tb2ti2o7-heidi_simulation
+    check: example:sc-neut-cwl_tb2ti2o7-heidi_simulation
+  - title: Open the Experiment page
+    text: Open the **Experiment** page.
+    page: project
+    target: appBar.tab.experiment
+    check: page:experiment
+  explain: For Python or the command line, install EasyDiffraction with reflection admission. In the environment you will
+    use, run `python -m pip install easydiffraction==2026.11.31 --extra-index-url https://download.easydiffraction.org/pypi/simple/`.
+    If you already opened the notebook, restart its kernel after installing. An existing installation with reflection admission
+    also works. The App and the command line open the HEiDi project without measured data. Python builds a new project from
+    the structure file. The next steps load the reflections into it.
+- id: step-02
+  action: Select the single-crystal experiment type.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: "# The type the experiment gets when the next step loads its reflections\nexperiment_type = {\n    'sample_form':\
+    \ 'single crystal',\n    'beam_mode': 'constant wavelength',\n    'radiation_probe': 'neutron',\n    'scattering_type':\
+    \ 'bragg',\n}"
+  cli: 'grep _experiment_type tb/experiments/heidi.edi
+
+    '
+  callouts:
+  - title: Check the single-crystal type
+    text: 'The experiment **heidi** is already set up for single-crystal data: **Sample form** reads **Single crystal**, with
+      **Constant wavelength**, **Neutron** and **Bragg** in the boxes next to it.'
+    page: experiment
+    target: experimentType.sampleForm
+    tab: basic
+  explain: The type is single crystal, constant wavelength, neutron and Bragg.
+- id: step-03
+  action: Load the HEiDi reflections.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: 'data_path = edi.download_data(''sc-neut-cwl_tb2ti2o7-heidi-heidi-data'', destination=''data'')
+
+    project.experiments.add_from_data_path(name=''heidi'', data_path=data_path, **experiment_type)
+
+    experiment = project.experiments[''heidi'']
+
+    # The HEiDi wavelength in Å and the structure''s scale, as in the example
+
+    experiment.instrument.setup_wavelength = 0.793
+
+    experiment.linked_structures.create(structure_id=''tb2ti2o7'', scale=4)'
+  cli: 'python -m edi download-data sc-neut-cwl_tb2ti2o7-heidi-heidi-data -d data
+
+    # The file holds one loop: h, k, l, the measured F² and its s.u.
+
+    head -n 9 data/sc-neut-cwl_tb2ti2o7-heidi-heidi.hkl
+
+    # Add the loop (every line after data_reflections) to the experiment file
+
+    tail -n +2 data/sc-neut-cwl_tb2ti2o7-heidi-heidi.hkl >> tb/experiments/heidi.edi
+
+    perl -ni -e ''print unless /^_data_range\./'' tb/experiments/heidi.edi
+
+    # Wavelength in Å and the linked structure with its scale
+
+    grep -E ''_instrument.setup_wavelength|^tb2ti2o7 '' tb/experiments/heidi.edi
+
+    '
+  callouts:
+  - title: Open the Load data menu
+    text: 'Click **Load data…** in the **Data file** cell of `heidi`: the button opens a menu.'
+    page: experiment
+    target: experiments.loadData.0
+    check: menu:experiments.load.dataWeb
+    tab: basic
+  - title: Load from the web
+    text: Choose **From the web…**.
+    page: experiment
+    target: experiments.load.dataWeb
+    check: web-dialog:data
+  - title: Enter the data ID
+    text: Enter `sc-neut-cwl_tb2ti2o7-heidi-heidi-data` in the **ID** field. The **Source** is already **EasyDiffraction Database**.
+    page: experiment
+    target: onlineLoad.field.id
+    check: field:onlineLoad.field.id=sc-neut-cwl_tb2ti2o7-heidi-heidi-data
+  - title: Search the database
+    text: Press **Search**.
+    page: experiment
+    target: onlineLoad.search
+    check: web-search:data:sc-neut-cwl_tb2ti2o7-heidi-heidi-data
+  - title: Load the HEiDi reflections
+    text: Click the row named **Tb₂Ti₂O₇ [Fd-3m]** with instrument **HEiDi** to load its reflections into `heidi`.
+    page: experiment
+    target: onlineLoad.row.0
+    check: load-options:data:sc-neut-cwl_tb2ti2o7-heidi-heidi-data
+  - title: Load with the proposed options
+    text: When **Load measured data** opens, keep the defaults and click **OK**.
+    page: experiment
+    target: dataLoad.options.ok
+    check: web-row:data:sc-neut-cwl_tb2ti2o7-heidi-heidi-data=heidi
+  - title: Read the Reflections table
+    text: Each row of **Reflections** gives Miller indices h, k and l, which identify a reflection. F² is the squared magnitude
+      of the structure factor, the quantity obtained from its intensity. The s.u. is its standard uncertainty.
+    page: experiment
+    target: singleCrystal.reflections
+    tab: extras
+  explain: In Python, loading the file creates the experiment; then set the HEiDi wavelength, 0.793 Å, and link the structure
+    with scale 4. On the command line, add the reflections loop to the experiment file and remove its calculation limit, since
+    the measured reflections now set what is calculated. In the App, load the file into the experiment `heidi`, which already
+    holds the wavelength and the scale.
+- id: step-04
+  action: Inspect h, k and l and the measured F².
+  interfaces:
+  - app
+  - python
+  - cli
+  python: "reflections = experiment.refln\nprint(len(reflections.index_h), 'reflections; the first ten (h k l, measured F²):')\n\
+    for row in range(10):\n    hkl = reflections.index_h[row], reflections.index_k[row], reflections.index_l[row]\n    print(*hkl,\
+    \ reflections.intensity_meas[row])"
+  cli: '# Count the reflection rows, then print h k l and the measured F² of the first ten
+
+    awk ''/^_refln.intensity_meas_su/ {on = 1; next} on && NF {n++; if (n <= 10) print $1, $2, $3, $4} END {print n, "reflections"}''
+    tb/experiments/heidi.edi
+
+    '
+  callouts:
+  - title: Read h, k and l
+    text: The **h**, **k** and **l** columns give each reflection's Miller indices, the three whole numbers that name the
+      set of lattice planes it comes from. The first rows are 1 1 1, 2 2 0 and 3 1 1.
+    page: experiment
+    target: singleCrystal.reflections
+    tab: extras
+  - title: Read the Pattern chart
+    text: 'Read the axes in **Pattern**. The traces show measured and calculated F or F² as named by the y selector,
+      with their difference below. The x selector shows Q, the magnitude of the scattering vector, or sin θ/λ.
+      Both x quantities use Å⁻¹. Lesson 4.2 compares the values without this axis.'
+    page: experiment
+    target: chart.view.main
+  explain: There are 220 reflections. The first rows are 1 1 1, 2 2 0 and 3 1 1.
+- id: step-05
+  action: Inspect the symmetry settings that decide which reflections are used.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: 'print(''Space group:'', structure.space_group.name_h_m)
+
+    # Unset values read as their defaults.
+
+    print(''Merge of equivalents:'', experiment.reflns_merge or ''none'')
+
+    print(''Systematic absences:'', experiment.reflns_absences or ''include'')
+
+    admission = project.reflection_admission(''heidi'')
+
+    print({key: admission[key] for key in (''measured'', ''unique'', ''used'', ''absent'')})'
+  cli: 'grep _space_group.name_h_m tb/structures/tb2ti2o7.edi
+
+    # No _reflns.merge or _reflns.absences line: merge none, absences included (the defaults)
+
+    grep -E ''_reflns.(merge|absences)'' tb/experiments/heidi.edi || echo ''merge and absences at their defaults''
+
+    # A calculation writes the reflection counts into the experiment file
+
+    python -m edi calc tb --report human
+
+    # number_total: the unique count, here the rows kept; number_gt: those with F² above 2 s.u. (the threshold line)
+
+    grep -E ''_reflns.(threshold_expression|number)'' tb/experiments/heidi.edi
+
+    '
+  callouts:
+  - title: Read the Merge setting
+    text: '**Merge** says whether symmetry-equivalent reflections, which the crystal symmetry makes equal in intensity, are
+      averaged into one; here they are not. Equivalents follow the structure''s space group, Fd-3m.'
+    page: experiment
+    target: reflns.merge
+    tab: extras
+  - title: Read the Absences setting
+    text: '**Absences** says what happens to reflections the space group forbids; here they are included.'
+    page: experiment
+    target: reflns.absences
+    tab: extras
+  - title: Read the reflection counts
+    text: Without merging, **unique** counts the rows kept after exclusions and absences. To count distinct reflections under
+      crystal symmetry, merge the equivalent rows first.
+    page: experiment
+    target: reflns.admissionSummary
+    tab: extras
+  explain: 'Merge none keeps every measured row as its own observation, repeats and symmetry equivalents included. edi''s
+    unique count is then the number of rows left after exclusions and absences: 220 here. It does not test the indices against
+    the space group, so two rows of equivalent reflections would count twice. In this data the 220 rows happen to be 220 different
+    reflections under Fd-3m. A merge by point group or Laue class averages the equivalents, and unique then counts the merged
+    reflections. Absences include keeps the reflections the space group Fd-3m forbids; this data has none, so 0 are absent
+    and all 220 are used. `_reflns.number_gt` on the command line is a different count: the 183 reflections with F² above
+    twice its s.u.'
+- id: step-06
+  action: Leave reflections 1 1 1 and 4 0 0 out of the fit.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: 'experiment.excluded_reflections = [(1, 1, 1), (4, 0, 0)]
+
+    experiment.excluded_reflections'
+  cli: '# Leave reflections 1 1 1 and 4 0 0 out of the fit: add an excluded-reflections loop
+
+    cat >> tb/experiments/heidi.edi <<''END''
+
+
+    loop_
+
+    _excluded_reflection.id
+
+    _excluded_reflection.index_h
+
+    _excluded_reflection.index_k
+
+    _excluded_reflection.index_l
+
+    1 1 1 1
+
+    2 4 0 0
+
+    END
+
+    '
+  callouts:
+  - title: Leave 4 0 0 out of the fit
+    text: In the **Reflections** table, click the icon in the **Fit** column of **4 0 0** to leave it out of the fit. Scroll the table down if the row is hidden.
+    page: experiment
+    target: singleCrystal.reflections.fitUse:4 0 0
+    check: reflection-excluded:4 0 0
+    tab: extras
+  - title: Check the counts
+    text: 'The summary now reads used 219 and excluded 1: 4 0 0 is out of the fit.'
+    page: experiment
+    target: reflns.admissionSummary
+    tab: extras
+  - title: Leave 1 1 1 out too
+    text: Now click the icon in the **Fit** column of **1 1 1** to leave it out too.
+    page: experiment
+    target: singleCrystal.reflections.fitUse:1 1 1
+    check: reflection-excluded:1 1 1
+    tab: extras
+- id: step-07
+  action: Leave out the reflections with d from 0.85 to 0.90 Å.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: 'experiment.excluded_regions = [(0.85, 0.90, ''d_spacing'')]
+
+    experiment.excluded_regions'
+  cli: '# Leave out every reflection with d from 0.85 to 0.90 Å: add an excluded-regions loop
+
+    cat >> tb/experiments/heidi.edi <<''END''
+
+
+    loop_
+
+    _excluded_region.id
+
+    _excluded_region.start
+
+    _excluded_region.end
+
+    _excluded_region.axis
+
+    1 0.85 0.90 d_spacing
+
+    END
+
+    '
+  callouts:
+  - title: Add an excluded region
+    text: Under **Excluded regions**, click **Append new region**.
+    page: experiment
+    target: excludedRegions.append
+    check: rows:excludedRegions.append=1
+    tab: basic
+  - title: Read the region's axis
+    text: The axis of region 1 is **d**, so the range you enter is a d-spacing, in Å.
+    page: experiment
+    target: excludedRegion.axis.0
+    tab: basic
+  - title: Enter the start
+    text: Enter `0.85` as the **Start** of region 1, in Å.
+    page: experiment
+    target: excludedRegion.start.0
+    check: field:excludedRegion.start.0=0.85
+    tab: basic
+  - title: Enter the end
+    text: Enter `0.9` as the **End** of region 1, in Å.
+    page: experiment
+    target: excludedRegion.end.0
+    check: field:excludedRegion.end.0=0.9
+    tab: basic
+- id: step-08
+  action: Check the excluded reflections.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: "admission = project.reflection_admission('heidi')\ncounts = admission['measured'], admission['used'], admission['excluded']\n\
+    print('{} measured, {} used, {} excluded:'.format(*counts))\nfor row, status in enumerate(admission['status']):\n    if\
+    \ status == 'x':\n        hkl = reflections.index_h[row], reflections.index_k[row], reflections.index_l[row]\n       \
+    \ reason = 'by index' if hkl in experiment.excluded_reflections else 'by d range'\n        print(*hkl, f'd = {reflections.d_spacing[row]:.4f}\
+    \ Å', reason)"
+  cli: 'python -m edi calc tb --report human
+
+    grep -E ''_reflns.number_(measured|total|excluded)'' tb/experiments/heidi.edi
+
+    # Rows left out of the fit end in x: h k l, d in Å, then why
+
+    awk ''$NF == "x" {why = ($7 >= 0.85 && $7 <= 0.90) ? "by d range" : "by index"; print $2, $3, $4, "d =", $7, why}'' tb/experiments/heidi.edi
+
+    '
+  callouts:
+  - title: Check the excluded reflections
+    text: '**Excluded reflections** now lists the two reflections you left out by index: 4 0 0 and 1 1 1.'
+    page: experiment
+    target: group.excluded_reflection
+    tab: extras
+  - title: Check the counts
+    text: 'The summary now reads used 210, excluded 10, out of 220 measured: 1 1 1, 4 0 0 and the 8 reflections with d from
+      0.85 to 0.90 Å.'
+    page: experiment
+    target: reflns.admissionSummary
+    tab: extras
+  - title: Check the eraser for 1 1 1
+    text: In **Reflections**, check that **1 1 1** shows an eraser in the **Fit** column.
+    page: experiment
+    target: singleCrystal.reflections.fitUse:1 1 1
+    tab: extras
+  - title: Check the eraser for 4 0 0
+    text: In **Reflections**, scroll to **4 0 0** and check for the eraser in **Fit**. Lesson 4.2 opens a fresh copy and fits all 220 reflections.
+    page: experiment
+    target: singleCrystal.reflections.fitUse:4 0 0
+    tab: extras
+  explain: '220 are measured, 210 used and 10 excluded: 1 1 1 and 4 0 0 by index, and 8 reflections by the d range. The calculation
+    still covers all 220 reflections, so the command line prints 220 points; the fit uses 210. Lesson 4.2 uses a fresh HEiDi
+    project with all 220 reflections available to the fit.'
+results:
+- 220 reflections measured, 210 used and 10 excluded.
+- 'Excluded by index: 1 1 1 (d = 5.8486 Å) and 4 0 0 (d = 2.5325 Å).'
+- 'Excluded by the d range 0.85 to 0.90 Å: 8 8 0, 11 3 1, 9 7 1, 9 5 5, 10 6 0, 9 7 3, 11 3 3 and 10 6 2, with d from 0.8561
+  to 0.8954 Å.'
+- On the command line, `tb/experiments/heidi.edi` holds the counts as `_reflns.number_measured 220`, `_reflns.number_total
+  210` and `_reflns.number_excluded 10`.
+- Whole numbers, such as numbers of parameters, points and rows, match exactly. Fitted values and fit statistics match within
+  1 in the last digit shown.
+data:
+- Catalogue project `sc-neut-cwl_tb2ti2o7-heidi_simulation` → `projects/sc-neut-cwl_tb2ti2o7-heidi_simulation.zip`. [Published
+  collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+- Dev fixture `sc-neut-cwl_tb2ti2o7-heidi_exclusions`. Published project entry unverified. [`docs/user/cli/projects.yml`](docs/user/cli/projects.yml)
+  · [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+- Catalogue input `sc-neut-cwl_tb2ti2o7-heidi-heidi-data` → `data/sc-neut-cwl_tb2ti2o7-heidi-heidi.hkl`. [Published collection
+  index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+- The separate lesson start or comparison needs a catalogue entry or a checksummed release asset. Its download is unverified.
+next: '4.2'

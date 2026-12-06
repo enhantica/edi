@@ -46,17 +46,21 @@ EFFORT_LEVELS = ['low', 'medium', 'high']
 
 def copilot_options(state):
     # The configuration options as ACP reports them for this process's current selection.
-    if not os.environ.get('EDI_PROVIDER_TEST_SCENARIO', '').startswith('copilot-settings-'):
+    scenario = os.environ.get('EDI_PROVIDER_TEST_SCENARIO', '')
+    if scenario in {'copilot-listed-default', 'copilot-model-refresh'} or (
+        scenario == 'copilot-late-default' and state.get('catalogue_refreshed')
+    ):
+        effort_model = {'value': 'gpt-6.2-sol', 'name': 'GPT-6.2 Sol'}
+    elif scenario.startswith('copilot-settings-'):
+        effort_model = {'value': EFFORT_MODEL, 'name': 'Fixture Effort'}
+    else:
         return COPILOT_MODELS
     model = {
         **COPILOT_MODELS[0],
         'currentValue': state['model'],
-        'options': [
-            *COPILOT_MODELS[0]['options'],
-            {'value': EFFORT_MODEL, 'name': 'Fixture Effort'},
-        ],
+        'options': [*COPILOT_MODELS[0]['options'], effort_model],
     }
-    if state['model'] != EFFORT_MODEL:
+    if state['model'] != effort_model['value']:
         return [model]
     effort = {
         'id': 'thought_level',
@@ -189,6 +193,29 @@ def call_tool(request, prompt, session=None):
     reply = request('tools/call', {'name': TOOL, 'arguments': tool_arguments(prompt)}, 3)
     observe('mcp-reply', result=reply, session=session)
     return '\n'.join(entry['text'] for entry in reply['content'] if entry['type'] == 'text')
+
+
+def replay_tool_calls(session, prompt, request):
+    replay_path = os.environ.get('EDI_PROVIDER_TEST_REPLAY')
+    if not replay_path:
+        return None
+    replay = json.loads(Path(replay_path).read_text(encoding='utf-8'))
+    if replay['prompt'] not in prompt:
+        raise ValueError('The desktop did not send the recorded user turn')
+    for index, call in enumerate(replay['calls'], start=10):
+        observe('replay-request', session=session, request=call)
+        reply = request('tools/call', call, index)
+        observe('replay-reply', session=session, result=reply)
+    return replay['final_text']
+
+
+def reply_for_turn(session, prompt, request, scenario, *, claude_turn=False):
+    replay = replay_tool_calls(session, prompt, request)
+    if replay is not None:
+        return replay
+    if scenario == 'claude-question-cancelled':
+        return 'visible reply after the cancelled question'
+    return call_tool(request, prompt, None if claude_turn else session)
 
 
 def option(argv, key):
@@ -327,7 +354,14 @@ def copilot_title_calls(session, prompt):
         )
 
 
-def copilot_headless(identity):
+def copilot_fixture_host(scenario):
+    return {
+        'wrong-host': 'other.ghe.com',
+        'copilot-work-send': 'work.ghe.com',
+    }.get(scenario, 'github.com')
+
+
+def copilot_headless(identity, argv):
     # The CLI's server mode as edi uses it: framed auth.getStatus, account.getQuota and models.list
     # requests.
     scenario = os.environ.get('EDI_PROVIDER_TEST_SCENARIO', '')
@@ -343,7 +377,7 @@ def copilot_headless(identity):
         if request.get('method') == 'auth.getStatus':
             # The pinned CLI's shape: the active login and its host, read from the account's home.
             login = 'different-user' if scenario == 'wrong-login' else identity
-            host = 'https://other.ghe.com' if scenario == 'wrong-host' else 'https://github.com'
+            host = f'https://{copilot_fixture_host(scenario)}'
             observe('copilot-auth-status', login=login, host=host)
             result = {
                 'isAuthenticated': True,
@@ -369,6 +403,18 @@ def copilot_headless(identity):
             # The pinned CLI's shape: a model without effort levels has neither field.
             observe('copilot-models-read')
             models = [{'id': 'gpt-4.1', 'name': 'GPT-4.1', 'capabilities': {}}]
+            if scenario in {
+                'copilot-listed-default',
+                'copilot-model-refresh',
+                'copilot-late-default',
+            }:
+                models.append({
+                    'id': 'gpt-6.2-sol',
+                    'name': 'GPT-6.2 Sol',
+                    'capabilities': {},
+                    'supportedReasoningEfforts': ['medium', 'high'],
+                    'defaultReasoningEffort': 'medium',
+                })
             if scenario.startswith('copilot-settings-'):
                 # copilot-settings-no-default: the list names the efforts but no default.
                 models.append({
@@ -382,9 +428,16 @@ def copilot_headless(identity):
                         else {'defaultReasoningEffort': 'medium'}
                     ),
                 })
-            result = {'models': models}
+            result = {'models': [] if scenario == 'copilot-partial-catalogue' else models}
+        elif request.get('method') == 'session.create' and scenario == 'copilot-headless-trial':
+            observe('copilot-headless-session-create', params=request.get('params', {}))
+            session = f'{identity}-headless'
+            if '--additional-mcp-config' in argv:
+                with mcp_connection(mcp_config(argv, '--additional-mcp-config'), session):
+                    pass
+            result = {'sessionId': session}
         else:
-            raise ValueError('edi asks the server mode for the auth status, quota and models only')
+            raise ValueError('The fixture received an unexpected Copilot headless method')
         body = json.dumps(response(request, result)).encode()
         sys.stdout.buffer.write(b'Content-Length: %d\r\n\r\n' % len(body) + body)
         sys.stdout.buffer.flush()
@@ -554,7 +607,7 @@ def claude(argv, identity, skills, tools, request):
                 'type': 'system',
                 'subtype': 'init',
                 'session_id': session,
-                'tools': ['Skill', *qualified_tools],
+                'tools': [*option(argv, '--tools').split(','), *qualified_tools],
                 'mcp_servers': [{'name': 'edi', 'status': 'connected'}],
                 'plugins': [{'name': 'edi', 'path': option(argv, '--plugin-dir')}],
                 'skills': [f'edi:{skill}' for skill in skills],
@@ -565,11 +618,7 @@ def claude(argv, identity, skills, tools, request):
         if not hooked and scenario in CLAUDE_DURING_MESSAGE:
             hooked = True
             CLAUDE_DURING_MESSAGE[scenario](session, request)
-        leaf = (
-            'visible reply after the cancelled question'
-            if scenario == 'claude-question-cancelled'
-            else call_tool(request, prompt)
-        )
+        leaf = reply_for_turn(session, prompt, request, scenario, claude_turn=True)
         if os.environ.get('EDI_PROVIDER_TEST_SCENARIO') == 'misnamed-tool':
             claude_misnamed_calls(session)
         write({
@@ -636,6 +685,21 @@ def copilot_question(session, mcp_request, arguments, *, ending='receipt'):
     os._exit(0)
 
 
+def publish_copilot_model_refresh(session, scenario, state):
+    if scenario in {'copilot-model-refresh', 'copilot-late-default'} and not state.get(
+        'catalogue_refreshed'
+    ):
+        state['catalogue_refreshed'] = True
+        fresh = copilot_options(state)
+        if scenario == 'copilot-model-refresh':
+            fresh[0]['options'].append({
+                'value': 'fixture-added-model',
+                'name': 'New catalogue model',
+            })
+        observe('copilot-catalogue-refresh', session=session)
+        acp_update(session, sessionUpdate='config_option_update', configOptions=fresh)
+
+
 def copilot_prompt(session, identity, mcp_request, prompt, scenario, state):
     if not prompt.startswith('/'):
         observe('copilot-prompt-settings', model=state['model'], effort=state['effort'])
@@ -643,7 +707,7 @@ def copilot_prompt(session, identity, mcp_request, prompt, scenario, state):
         observe('account-command', text=prompt, session=session)
         if prompt == '/user show':
             login = 'different-user' if scenario == 'wrong-login' else identity
-            host = 'other.ghe.com' if scenario == 'wrong-host' else 'github.com'
+            host = copilot_fixture_host(scenario)
             observe('copilot-identity', login=login, host=host, session=session)
             acp_update(
                 session,
@@ -654,6 +718,7 @@ def copilot_prompt(session, identity, mcp_request, prompt, scenario, state):
     observe('prompt', identity=identity, text=prompt, session=session)
     if mcp_request is None:
         raise ValueError('ACP prompt arrived before MCP discovery')
+    publish_copilot_model_refresh(session, scenario, state)
     if scenario == 'foreign-tool':
         call = {
             'toolCallId': 'fixture-foreign-call',
@@ -754,7 +819,7 @@ def copilot_prompt(session, identity, mcp_request, prompt, scenario, state):
     acp_update(
         session,
         sessionUpdate='agent_message_chunk',
-        content={'type': 'text', 'text': call_tool(mcp_request, prompt, session)},
+        content={'type': 'text', 'text': reply_for_turn(session, prompt, mcp_request, scenario)},
     )
 
 
@@ -793,9 +858,10 @@ def copilot_initialize(argv, identity, params, scenario):
     # copilot-delayed-process-account: it names it 1.5 seconds later; copilot-retiring-log: it
     # names none, while the launch it replaces writes a matching log after it started.
     login = 'different-user' if scenario == 'copilot-other-process-account' else identity
+    host = 'github.com' if scenario == 'wrong-host' else copilot_fixture_host(scenario)
     line = (
         '[INFO] [rust:native_managed_settings::implementation] [managedSettings] '
-        f'self-fetch starting for account https://github.com/{login}'
+        f'self-fetch starting for account https://{host}/{login}'
     )
     if scenario == 'copilot-stale-log':
         earlier = int(time.time() * 1000) - 3_600_000
@@ -952,6 +1018,10 @@ def main():
     }
     workspace = workspace_for_launch(provider, argv, skill_root)
     gh_config = os.environ.get('GH_CONFIG_DIR')
+    prompt_flags = ('--system-prompt-file', '--append-system-prompt-file')
+    prompt_files = {
+        flag: read_instructions(Path(option(argv, flag))) for flag in prompt_flags if flag in argv
+    }
     observe(
         'launch',
         argv=argv,
@@ -964,11 +1034,8 @@ def main():
         ),
         skill_files=skill_bytes(skill_root) if workspace else {},
         chatgpt_skill_files=skill_bytes(workspace / '.agents/skills') if workspace else {},
-        instructions=(
-            read_instructions(Path(option(argv, '--append-system-prompt-file')))
-            if '--append-system-prompt-file' in argv
-            else ''
-        ),
+        prompt_files=prompt_files,
+        instructions=next(iter(prompt_files.values()), ''),
     )
     if argv[:2] == ['auth', 'status']:
         write({
@@ -984,7 +1051,7 @@ def main():
             raise ValueError('The original Claude login must receive the fixture callback')
         observe('claude-login-completed', pid=os.getpid())
     elif provider == 'copilot' and '--headless' in argv:
-        copilot_headless(identity)
+        copilot_headless(identity, argv)
     elif argv[:1] == ['login']:
         # GitHub's device sign-in as the CLI prints it: the page and one-time code, then the login.
         if os.environ.get('EDI_PROVIDER_TEST_SCENARIO', '').startswith('copilot-sign-in'):

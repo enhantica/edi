@@ -1,0 +1,363 @@
+{
+  "pages": [
+    {
+      "page": "project",
+      "steps": [
+        {
+          "title": "Start on the Project page",
+          "text": "Before this: lesson 3.1. This lesson starts from a new, empty project and loads its structure and data from the web. Click **Start** to begin on the Project page.",
+          "page": "home",
+          "target": "home.start",
+          "check": "page:project"
+        },
+        {
+          "title": "Create a new project",
+          "text": "Click **Create a new project**.",
+          "page": "project",
+          "target": "project.create",
+          "check": "creating"
+        },
+        {
+          "title": "Name the project lbco_hrpt",
+          "text": "Enter `lbco_hrpt` as the project's **Short name**. This names the project; the LBCO structure loaded next is called `lbco`.",
+          "page": "project",
+          "target": "createProject.name",
+          "check": "text:createProject.name=lbco_hrpt"
+        },
+        {
+          "title": "Create the empty project",
+          "text": "Click **OK** to create the project. It starts empty: no structure and no experiment.",
+          "page": "project",
+          "target": "createProject.accept",
+          "check": "project"
+        },
+        {
+          "title": "Open the Structure page",
+          "text": "Open the **Structure** page.",
+          "page": "project",
+          "target": "appBar.tab.structure",
+          "check": "page:structure"
+        },
+        {
+          "title": "Open the Load menu",
+          "text": "Click **Load**. The button opens a menu.",
+          "page": "structure",
+          "target": "structures.load",
+          "tab": "basic",
+          "check": "menu:structures.load.web"
+        },
+        {
+          "title": "Choose From web",
+          "text": "Choose **From web…**.",
+          "page": "structure",
+          "target": "structures.load.web",
+          "tab": "basic",
+          "check": "web-dialog:structure"
+        },
+        {
+          "title": "Choose the source",
+          "text": "Choose **EasyDiffraction Database** as the **Source**.",
+          "page": "structure",
+          "target": "onlineLoad.source",
+          "check": "pick:onlineLoad.source=EasyDiffraction Database"
+        },
+        {
+          "title": "Enter the structure ID",
+          "text": "Enter `pd-neut-cwl_lbco-hrpt-lbco` in the **ID** field.",
+          "page": "structure",
+          "target": "onlineLoad.field.id",
+          "check": "field:onlineLoad.field.id=pd-neut-cwl_lbco-hrpt-lbco"
+        },
+        {
+          "title": "Search the collection",
+          "text": "Press **Search**.",
+          "page": "structure",
+          "target": "onlineLoad.search",
+          "check": "web-search:structure:pd-neut-cwl_lbco-hrpt-lbco"
+        },
+        {
+          "title": "Load the result row",
+          "text": "Click the row named **La₀.₅Ba₀.₅CoO₃ [Pm-3m]**, space group **P m -3 m**, to load the LBCO structure of the HRPT example. It is added as `lbco`.",
+          "page": "structure",
+          "target": "onlineLoad.row.0",
+          "check": "web-row:structure:pd-neut-cwl_lbco-hrpt-lbco=lbco"
+        },
+        {
+          "title": "Open the Experiment page",
+          "text": "Open the **Experiment** page.",
+          "page": "structure",
+          "target": "appBar.tab.experiment",
+          "check": "page:experiment"
+        },
+        {
+          "title": "Create an experiment",
+          "text": "Click **Create experiment**.",
+          "page": "experiment",
+          "target": "experiments.create",
+          "tab": "basic",
+          "check": "rows:experiments.create=1"
+        },
+        {
+          "title": "Name it hrpt",
+          "text": "Enter `hrpt` as the name of the new experiment.",
+          "page": "experiment",
+          "target": "experiments.name.0",
+          "tab": "basic",
+          "check": "field:experiments.name.0=hrpt"
+        },
+        {
+          "title": "Check the experiment type",
+          "text": "**Powder**, **Constant wavelength** and **Neutron** are the defaults, as the HRPT data needs.",
+          "page": "experiment",
+          "target": "experimentType",
+          "tab": "basic"
+        },
+        {
+          "title": "Open the Load data menu",
+          "text": "Click **Load data…** in the **Data file** cell of `hrpt`. The button opens a menu.",
+          "page": "experiment",
+          "target": "experiments.loadData.0",
+          "tab": "basic",
+          "check": "menu:experiments.load.dataWeb"
+        },
+        {
+          "title": "Choose From the web",
+          "text": "Choose **From the web…**.",
+          "page": "experiment",
+          "target": "experiments.load.dataWeb",
+          "tab": "basic",
+          "check": "web-dialog:data"
+        },
+        {
+          "title": "Enter the data ID",
+          "text": "Enter `pd-neut-cwl_lbco-hrpt-hrpt-data` in the **ID** field. The **Source** is already **EasyDiffraction Database**.",
+          "page": "experiment",
+          "target": "onlineLoad.field.id",
+          "check": "field:onlineLoad.field.id=pd-neut-cwl_lbco-hrpt-hrpt-data"
+        },
+        {
+          "title": "Search the collection",
+          "text": "Press **Search**.",
+          "page": "experiment",
+          "target": "onlineLoad.search",
+          "check": "web-search:data:pd-neut-cwl_lbco-hrpt-hrpt-data"
+        },
+        {
+          "title": "Load the result row",
+          "text": "Click the row named **La₀.₅Ba₀.₅CoO₃ [Pm-3m]** with instrument **HRPT** to load its data into `hrpt`.",
+          "page": "experiment",
+          "target": "onlineLoad.row.0",
+          "check": "load-options:data:pd-neut-cwl_lbco-hrpt-hrpt-data"
+        },
+        {
+          "title": "Leave the regions to this lesson",
+          "text": "**Load measured data** opens. This lesson excludes regions by hand, so clear **Excluded regions**.",
+          "page": "experiment",
+          "target": "dataLoad.excludedRegions",
+          "check": "checked:dataLoad.excludedRegions=false"
+        },
+        {
+          "title": "Leave the background to this lesson",
+          "text": "The background is placed by hand too, so clear **Automatic background**. Keep **Automatic scale**.",
+          "page": "experiment",
+          "target": "dataLoad.background",
+          "check": "checked:dataLoad.background=false"
+        },
+        {
+          "title": "Load the data",
+          "text": "Click **OK** to load the data into `hrpt`.",
+          "page": "experiment",
+          "target": "dataLoad.options.ok",
+          "check": "web-row:data:pd-neut-cwl_lbco-hrpt-hrpt-data=hrpt"
+        },
+        {
+          "title": "Set the wavelength to 1.494 Å",
+          "text": "Enter `1.494` as **Wavelength**, in Å: the wavelength of HRPT for this measurement.",
+          "page": "experiment",
+          "target": "instrument.setup_wavelength",
+          "tab": "basic",
+          "check": "field:instrument.setup_wavelength=1.494"
+        },
+        {
+          "title": "Set the scale to 9",
+          "text": "A new experiment links every structure of the project, so `lbco` is linked already, at a scale of 2.8281. Enter `9` as its **Scale**.",
+          "page": "experiment",
+          "target": "linkedStructure.scale.0",
+          "tab": "basic",
+          "check": "field:linkedStructure.scale.0=9"
+        },
+        {
+          "title": "Keep the line-segment background",
+          "text": "The background is the slowly varying intensity under the peaks, from scattering that is not Bragg reflection. **Line segment** stays the background type: straight lines join the points you enter.",
+          "page": "experiment",
+          "target": "background.type",
+          "tab": "basic"
+        },
+        {
+          "title": "Add the first background point",
+          "text": "The background starts empty, as you cleared **Automatic background**. Click **Add point** under **Background**.",
+          "page": "experiment",
+          "target": "background.append",
+          "tab": "basic",
+          "check": "rows:background.append=1"
+        },
+        {
+          "title": "Place it at 10°",
+          "text": "Enter `10` under **2θ** for background point 1.",
+          "page": "experiment",
+          "target": "background.position.0",
+          "tab": "basic",
+          "check": "field:background.position.0=10"
+        },
+        {
+          "title": "Set the 10° point to 160",
+          "text": "Enter `160` as the **Intensity** of background point 1, in counts.",
+          "page": "experiment",
+          "target": "background.intensity.0",
+          "tab": "basic",
+          "check": "field:background.intensity.0=160"
+        },
+        {
+          "title": "Add a background point",
+          "text": "Click **Add point** under **Background**.",
+          "page": "experiment",
+          "target": "background.append",
+          "check": "rows:background.append=2",
+          "tab": "basic"
+        },
+        {
+          "title": "Place it at 30°",
+          "text": "Enter `30` under **2θ** for background point 2. A new point takes the intensity of the one before, so it is already 160.",
+          "page": "experiment",
+          "target": "background.position.1",
+          "check": "field:background.position.1=30",
+          "tab": "basic"
+        },
+        {
+          "title": "Add a background point",
+          "text": "Click **Add point** under **Background**.",
+          "page": "experiment",
+          "target": "background.append",
+          "check": "rows:background.append=3",
+          "tab": "basic"
+        },
+        {
+          "title": "Place it at 50°",
+          "text": "Enter `50` under **2θ** for background point 3. Its intensity is 160 counts, as before.",
+          "page": "experiment",
+          "target": "background.position.2",
+          "check": "field:background.position.2=50",
+          "tab": "basic"
+        },
+        {
+          "title": "Add a background point",
+          "text": "Click **Add point** under **Background**.",
+          "page": "experiment",
+          "target": "background.append",
+          "check": "rows:background.append=4",
+          "tab": "basic"
+        },
+        {
+          "title": "Select background point 4",
+          "text": "Select row 4 in **Background**. Scroll the table if the row is below the visible area.",
+          "page": "experiment",
+          "target": "background.list",
+          "check": "current:background.list=3",
+          "tab": "basic"
+        },
+        {
+          "title": "Place it at 110°",
+          "text": "Enter `110` under **2θ** for background point 4. Its intensity is 160 counts, as before.",
+          "page": "experiment",
+          "target": "background.position.3",
+          "check": "field:background.position.3=110",
+          "tab": "basic"
+        },
+        {
+          "title": "Add a background point",
+          "text": "Click **Add point** under **Background**.",
+          "page": "experiment",
+          "target": "background.append",
+          "check": "rows:background.append=5",
+          "tab": "basic"
+        },
+        {
+          "title": "Select background point 5",
+          "text": "Select row 5 in **Background**. Scroll the table if needed.",
+          "page": "experiment",
+          "target": "background.list",
+          "check": "current:background.list=4",
+          "tab": "basic"
+        },
+        {
+          "title": "Place it at 165°",
+          "text": "Enter `165` under **2θ** for background point 5. Its intensity is 160 counts, as before.",
+          "page": "experiment",
+          "target": "background.position.4",
+          "check": "field:background.position.4=165",
+          "tab": "basic"
+        },
+        {
+          "title": "Check the five points",
+          "text": "The **Background** table now holds five points, at 10°, 30°, 50°, 110° and 165°, each with an intensity of 160 counts.",
+          "page": "experiment",
+          "tab": "basic",
+          "target": "background.list"
+        },
+        {
+          "title": "Add an excluded region",
+          "text": "Click **Append new region** under **Excluded regions**. An excluded region is a 2θ range that the fit leaves out.",
+          "page": "experiment",
+          "target": "excludedRegions.append",
+          "check": "rows:excludedRegions.append=1",
+          "tab": "basic"
+        },
+        {
+          "title": "End it at 12°",
+          "text": "The new region starts at 0°. Enter `12` as its **End**, in degrees 2θ. The data start at 10°, so this region leaves out the measured points from 10° to 12°.",
+          "page": "experiment",
+          "target": "excludedRegion.end.0",
+          "check": "field:excludedRegion.end.0=12",
+          "tab": "basic"
+        },
+        {
+          "title": "Add a second region",
+          "text": "Click **Append new region** under **Excluded regions**.",
+          "page": "experiment",
+          "target": "excludedRegions.append",
+          "check": "rows:excludedRegions.append=2",
+          "tab": "basic"
+        },
+        {
+          "title": "End it at 180°",
+          "text": "The new region copies 12° to 12°. Enter `180` as its **End** first, so the region never runs backwards. Until its start is set it covers 12° to 180°, almost the whole pattern, so the calculated curve and the residual disappear for a moment.",
+          "page": "experiment",
+          "target": "excludedRegion.end.1",
+          "check": "field:excludedRegion.end.1=180",
+          "tab": "basic"
+        },
+        {
+          "title": "Start it at 165°",
+          "text": "Enter `165` as its **Start**. The region now covers 165° to 180° and the calculated curve comes back. The data end at 164.85°, so this region holds no measured points.",
+          "page": "experiment",
+          "target": "excludedRegion.start.1",
+          "check": "field:excludedRegion.start.1=165",
+          "tab": "basic"
+        },
+        {
+          "title": "Read the background line",
+          "text": "The **Pattern** view shows the measured points and, under them, the background: a flat line at intensity 160 through the five points you entered, from 10° to 165°.",
+          "page": "experiment",
+          "target": "chart.view.main"
+        },
+        {
+          "title": "Count the excluded points",
+          "text": "The **Excluded regions** table holds 0° to 12° and 165° to 180°. The first leaves out the 41 measured points from 10° to 12°, the grey band at the left edge of the chart: the fit does not use them. The second lies above the last measured point, at 164.85°, and holds none. Next: lesson 3.3, **3.3. Your first fit**, in **Home › Tutorials**.",
+          "page": "experiment",
+          "tab": "basic",
+          "target": "excludedRegions.list"
+        }
+      ]
+    }
+  ]
+}

@@ -22,6 +22,8 @@ from tests.fixtures.ci_cadence.identity_migrations import (
     SCAN_DELIVERY_NODES,
 )
 from tests.fixtures.ci_cadence.inventory import identity
+from tests.fixtures.e09_t75_workflow import active, ci_route
+from tests.integration.py.ci_runner_contract import self_hosted_runners
 from tests.system.py.ci_execution_contract import (
     contexts,
     prerequisites_ready,
@@ -281,50 +283,62 @@ def test_moved_tests_gain_no_skip_or_xfail(paths):
 
 def test_regular_macos_keeps_native_build_and_sdk_qualification():
     frozen = yaml.safe_load(BASE['files']['.github/workflows/ci.yml'])
-    current = document(ROOT / '.github/workflows/ci.yml')
-    witnesses = (
-        'Build C++ extension',
-        'Pack and qualify',
-        'SDK consumer smoke',
-        'Build the native code',
-        'The crysta consumer proof',
+    current = document(ROOT / '.github/workflows/ci.yml')['jobs']
+    native, shard = current['build-macos'], current['test-macos']
+    build_name = 'Build the native code once (core-build, then edi_tests in the same tree)'
+    consumer_name = 'The crysta consumer proof'
+    assert (
+        native['name'] == 'build · macOS' and shard['name'] == 'test · macOS · ${{ matrix.shard }}'
+    ), 'The split build and consumer keep their published macOS job names'
+    assert {'changes', 'sdk-macos'} <= set(native['needs']) and 'build-macos' in shard['needs'], (
+        'The macOS consumer waits for its own native build and SDK qualification'
+    )
+    for job in (native, shard):
+        assert self_hosted_runners(job) == [['github-hosted', 'macOS', 'ARM64']], (
+            'The native build and consumer keep their required macOS arm64 runners'
+        )
+        assert not job.get('continue-on-error'), 'Both macOS qualification jobs must retain reds'
+    build = [step for step in native['steps'] if step.get('name') == build_name]
+    consumer = [step for step in shard['steps'] if step.get('name') == consumer_name]
+    assert len(build) == len(consumer) == 1, (
+        'The shared macOS build and its consumer proof each have one gate'
+    )
+    assert not build[0].get('continue-on-error') and not consumer[0].get('continue-on-error'), (
+        'A failed build or SDK consumer proof must fail its macOS check'
     )
     for event in ('pull_request', 'push'):
         old = jobs(frozen, event, 'macOS')
-        live = jobs(current, event, 'macOS')
-        for name, (job, _ctx) in old.items():
-            if 'macOS' not in name:
-                continue
-            for step in job.get('steps', []):
-                if not str(step.get('name', '')).startswith(witnesses):
-                    continue
-                assert name in live, (
-                    'CI policy: macOS build and qualification retain their platform job'
-                )
-                actual, current_ctx = live[name]
-                observed = [
-                    p for n, _, _, p in contexts(gate_workflow(current), event) if n == name
-                ]
-                assert observed == ['osx-arm64'], (
-                    'CI policy: retained macOS build and qualification jobs use arm64 runners'
-                )
-                assert not actual.get('continue-on-error'), (
-                    'CI policy: macOS build and qualification jobs remain required'
-                )
-                matches = [s for s in actual['steps'] if s.get('name') == step['name']]
-                assert len(matches) == 1, (
-                    'CI policy: each macOS qualification witness remains present once'
-                )
-                assert expression(matches[0].get('if'), current_ctx), (
-                    'CI policy: a macOS qualification step must execute on the current event'
-                )
-                assert not matches[0].get('continue-on-error'), (
-                    'CI policy: macOS qualification failures must gate the SDK consumer'
-                )
-                assert command_text(matches[0]['run']) == command_text(step['run']), (
-                    'CI policy: macOS SDK packing and consumer qualification retain '
-                    'their baseline commands'
-                )
+        frozen_commands = [
+            (step['name'], command_text(step['run']))
+            for name, (job, _) in old.items()
+            if 'macOS' in name
+            for step in job['steps']
+            if step.get('name') in {build_name, 'Build the native code', consumer_name}
+        ]
+        assert {title for title, _ in frozen_commands} == {
+            build_name,
+            'Build the native code',
+            consumer_name,
+        }, 'The frozen macOS run supplies both build forms and its consumer proof'
+        assert {command for title, command in frozen_commands if title != consumer_name} == {
+            command_text(build[0]['run']),
+        }, 'The shared build keeps the frozen command of its former per-consumer builds'
+        assert {command for title, command in frozen_commands if title == consumer_name} == {
+            command_text(consumer[0]['run']),
+        }, 'The macOS shard keeps the frozen Crysta consumer proof command'
+        route = ci_route(current, event, 'main' if event == 'pull_request' else '')
+        for job in (native, shard):
+            assert active(job, event, **route), (
+                'When checks are owed, the native build and consumer run on the full macOS route'
+            )
+        assert active(build[0], event, **route), 'The native macOS build step must execute'
+        for state in ('success', 'failure', 'skipped'):
+            assert active(
+                consumer[0],
+                event,
+                **route,
+                outputs={('shard', 'consumer'): 'true', ('build', 'outcome'): state},
+            ) == (state == 'success'), 'The prescribed macOS shard tests only a successful build'
 
 
 def execution_source_matches(path, baseline, actual):
@@ -787,17 +801,55 @@ def test_linux_keeps_frozen_groups_and_gate_commands(event):
     workflow = document(ROOT / '.github/workflows/ci.yml')
     reference = json.loads((ROOT / 'tests/fixtures/ci_cadence/edi-cutover-linux.json').read_text())
     for release in (False, True) if event == 'workflow_dispatch' else (False,):
-        accepted = reference['routes']['release' if release else event]
+        route = 'release' if release else event
+        accepted = reference['routes'][route]
         actual = linux_gate_fingerprints(workflow, event, release=release)
-        assert not accepted.keys() - actual.keys(), (
-            'Each accepted Linux job remains a required Linux execution'
-        )
-        for name, gates in accepted.items():
-            missing = gates.items() - actual[name].items()
+        relocated = {
+            key
+            for key in accepted
+            if key.split()[0]
+            in {
+                'app',
+                'cli-python',
+                'core',
+                'native',
+                'static-linux',
+                'static-linux-join',
+                'static-macos-join',
+            }
+        }
+        kept = accepted.keys() - relocated
+        assert kept <= actual.keys(), 'Each unaffected accepted Linux job remains required'
+        for name in kept:
+            missing = accepted[name].items() - actual[name].items()
             assert not missing, (
                 f'Linux job {name} lost accepted commands or execution settings: '
                 f'{sorted(title for title, _ in missing)}'
             )
+        required_titles = {title for name in relocated for title in accepted[name]}
+        native_build = 'Build the native code once (core-build, then edi_tests in the same tree)'
+        app_build = 'Build the app host, the test runner and the image comparator'
+        for retired, retained in {
+            'Build the native code': native_build,
+            "Configure the app's build tree": app_build,
+            "Restore this run's native build": native_build,
+        }.items():
+            required_titles.remove(retired)
+            required_titles.add(retained)
+        pinned = reference['platform_routes'][route]
+        assert required_titles <= pinned.keys(), (
+            'Every former platform operation has a named successor in the retained Linux cohort'
+        )
+        platform = {
+            title
+            for name, commands in actual.items()
+            if name.split()[0] in {'build-linux', 'test-linux', 'static-linux', 'report-linux'}
+            for title in commands
+        }
+        assert required_titles <= platform, (
+            f'The Linux build and parallel checks retain every required operation on {route}: '
+            f'{sorted(required_titles - platform)}'
+        )
 
 
 @pytest.mark.parametrize('event', ['pull_request', 'push', 'schedule', 'workflow_dispatch'])
@@ -1099,9 +1151,9 @@ MOVED_GATES = [
     ('system', 'linux-64', None),
     ('system-macos', 'osx-arm64', None),
     ('app-wasm', 'linux-64', 'Check the parallel engine in the browser'),
-    ('core', 'linux-64', 'The two-thread witness (ThreadSanitizer)'),
-    ('app', 'linux-64', "The app group's Python tests (tests/integration/app)"),
-    ('app-macos', 'osx-arm64', "The app group's Python tests (tests/integration/app)"),
+    ('test-linux', 'linux-64', 'The two-thread witness (ThreadSanitizer)'),
+    ('test-linux', 'linux-64', "The app group's Python tests (tests/integration/app)"),
+    ('test-macos', 'osx-arm64', "The app group's Python tests (tests/integration/app)"),
 ]
 
 
@@ -1114,7 +1166,15 @@ def moved_gate_required(workflow, event, target, *, release=False):
     ]
     if not cases:
         return False
-    for job, ctx in cases:
+    reached = {}
+    for job, context in cases:
+        ctx = {
+            **context,
+            **{
+                f'env.{key}': rendered(setting, context)
+                for key, setting in job.get('env', {}).items()
+            },
+        }
         if (
             not expression(job.get('if'), ctx)
             or not prerequisites_ready(workflow, job, ctx)
@@ -1127,21 +1187,26 @@ def moved_gate_required(workflow, event, target, *, release=False):
                 return False
             step = steps[0]
             command = {
-                'core': 'pixi run --skip-deps tsan-worker',
-                'app': 'pixi run --skip-deps group-app',
-                'app-macos': 'pixi run --skip-deps group-app',
-                'app-wasm': (
+                'The two-thread witness (ThreadSanitizer)': 'pixi run --skip-deps tsan-worker',
+                "The app group's Python tests (tests/integration/app)": (
+                    'pixi run --skip-deps group-app'
+                ),
+                'Check the parallel engine in the browser': (
                     'pixi run --skip-deps wasm-parallel-check '
                     '"$RUNNER_TEMP/edi-webapp-checks/parallel"'
                 ),
-            }[key]
-            if (
-                not expression(step.get('if'), ctx)
-                or expression(step.get('continue-on-error', False), ctx)
-                or step.get('run', '').strip() != command
+            }[title]
+            if not expression(step.get('if'), ctx):
+                continue
+            if expression(step.get('continue-on-error', False), ctx) or (
+                step.get('run', '').strip() != command
             ):
                 return False
-    return True
+        schedule = ctx['github.event.schedule']
+        reached[schedule] = reached.get(schedule, 0) + 1
+    if title:
+        return reached == {ctx['github.event.schedule']: 1 for _, ctx in cases}
+    return sum(reached.values()) == len(cases)
 
 
 @pytest.mark.parametrize('event', ['pull_request', 'push', 'schedule', 'workflow_dispatch'])

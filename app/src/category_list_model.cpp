@@ -6,6 +6,8 @@
 #include <QScopedValueRollback>
 #include <algorithm>
 #include <string>
+#include <string_view>
+#include <tuple>
 #include <utility>
 
 #include "edi/display.hpp"
@@ -29,13 +31,17 @@ CategoryPresentation category_presentation(const QString& id) {
         // The magnetic structure's Main groups (edi ADR-0078); its operators, parent group and form factors are Extra.
         {QStringLiteral("space_group_magn"), {T::Basic}},
         {QStringLiteral("parent_propagation_vector"), {T::Basic}},
+        // The magnetic symmetry modes on Main, grouped by irrep with editable amplitudes (edi ADR-0078; the owner,
+        // 2026-11-30).
+        {QStringLiteral("iso_magneticmode"), {T::Basic}},
         {QStringLiteral("atom_site_moment"), {T::Basic}},
         {QStringLiteral("data_range"), {T::Basic}},       {QStringLiteral("instrument"), {T::Basic}},
         {QStringLiteral("peak"), {T::Basic, true}},
         {QStringLiteral("background"), {T::Basic}},
         // The estimate's settings, of use only with measured data (the owner, 2026-10-27).
         {QStringLiteral("background_estimate"), {T::Extras, false, true}},
-        {QStringLiteral("linked_structure"), {T::Basic}},
+        // Its Extra part: whether the experiment set shares this experiment's phase ratios (edi ADR-0087).
+        {QStringLiteral("linked_structure"), {T::Basic, true}},
         {QStringLiteral("excluded_region"), {T::Basic, false, true}},
         {QStringLiteral("extinction"), {T::Basic}},
         // What only a fit uses: hidden without measured data (the owner, 2026-10-27).
@@ -46,20 +52,24 @@ CategoryPresentation category_presentation(const QString& id) {
         {QStringLiteral("sequential_fit"), {T::Extras, false, true}},
         {QStringLiteral("sequential_fit_extract"), {T::Extras, false, true}},
         {QStringLiteral("fit_parameter"), {T::Extras, false, true}},
-        // The Report page has one tab: its saved reports are listed there.
-        {QStringLiteral("report_file"), {T::Basic}},
     };
-    const Place place = places.value(id, {T::Extras});
+    // What the program writes and the user only reads goes on Info (edi ADR-0118): the categories the dictionary marks
+    // output, the ones the Text tab shows under Everything but not under Editable, and the magnetic group's derived
+    // symbols. A single crystal's reflections keep their include and exclude control on Extra (ExperimentPage).
+    const bool info = edi::category_is_output(id.toStdString()) || id == QStringLiteral("space_group_magn_symbols");
+    const Place place = info ? Place{T::Info} : places.value(id, {T::Extras});
     const std::string key = id.toStdString();
     const QString icon = QString::fromStdString(edi::category_icon(key));
     // Extra's peak group holds only the cutoff, so it is not read as a second profile group.
-    const QString extras_title = id == QStringLiteral("peak") ? QObject::tr("Peak cutoff") : QString();
+    const QString extras_title = id == QStringLiteral("peak")               ? QObject::tr("Peak cutoff")
+                                 : id == QStringLiteral("linked_structure") ? QObject::tr("Phase ratios")
+                                                                            : QString();
     // The magnetic space group's derived symbols, one CIF category with the BNS group but a group of their own on
     // Extra (edi ADR-0078).
     const bool symbols = id == QStringLiteral("space_group_magn_symbols");
     return {place.tier,
             symbols ? QObject::tr("Magnetic group symbols") : QString::fromStdString(edi::category_label(key)),
-            symbols ? QStringLiteral("hashtag") : icon.isEmpty() ? QStringLiteral("question") : icon,
+            symbols ? QStringLiteral("ed:magnetic-group-symbols") : icon.isEmpty() ? QStringLiteral("question") : icon,
             place.extras_part,
             QString::fromStdString(edi::category_tooltip(key)),
             place.needs_data,
@@ -68,8 +78,31 @@ CategoryPresentation category_presentation(const QString& id) {
 }
 
 namespace {
-// The sidebar's order is the dictionary's order number, the files' order, so the app
-// keeps no order of its own; categories the dictionary does not order keep the core's order, last. A category
+// Where a category stands on its tab: crystal groups first, in the dictionary's order (its order number, the files'
+// order), then the magnetic ones in the app's order, so no magnetic group sits between crystal ones (the owner,
+// 2026-11-30): on Main the magnetic group, propagation vectors, symmetry modes and moments; on Extra the form
+// factors, the parent group and the setting transforms; on Info the operators, centring vectors, moments in the
+// cell and the group symbols. Categories the dictionary does not order keep the core's order, after the ordered
+// crystal ones.
+std::tuple<int, int, std::size_t> sidebar_order(std::string_view id) {
+    static constexpr std::string_view kMagnetic[] = {"space_group_magn",
+                                                     "parent_propagation_vector",
+                                                     "iso_magneticmode",
+                                                     "atom_site_moment",
+                                                     "magnetic_form_factor",
+                                                     "parent_space_group",
+                                                     "space_group_magn_transforms",
+                                                     "space_group_symop_magn_operation",
+                                                     "space_group_symop_magn_centering",
+                                                     "expanded_atom_site_moment",
+                                                     "space_group_magn_symbols"};
+    const auto* found = std::find(std::begin(kMagnetic), std::end(kMagnetic), id);
+    if (found != std::end(kMagnetic)) return {1, static_cast<int>(found - std::begin(kMagnetic)), 0};
+    const auto [order, declared] = edi::category_order(id);
+    return {0, order, declared};
+}
+
+// The sidebar's order (sidebar_order), so the app keeps no order of its own beyond the magnetic groups'. A category
 // shown elsewhere has no sidebar group: the experiment type is edited in the Experiments explorer, and a
 // structure's saved view (`_structure_view`) in Extra's Appearance group.
 std::vector<const edi::Category*> presentation_order(const std::vector<edi::Category>& categories) {
@@ -82,7 +115,7 @@ std::vector<const edi::Category*> presentation_order(const std::vector<edi::Cate
         }
     }
     std::stable_sort(ordered.begin(), ordered.end(), [](const edi::Category* a, const edi::Category* b) {
-        return edi::category_order(a->id) < edi::category_order(b->id);
+        return sidebar_order(a->id) < sidebar_order(b->id);
     });
     return ordered;
 }
@@ -215,7 +248,7 @@ void CategoryListModel::setCategories(const std::vector<edi::Category>& categori
         }
     }
     std::stable_sort(target.begin(), target.end(), [](const Row& a, const Row& b) {
-        return edi::category_order(a.id.toStdString()) < edi::category_order(b.id.toStdString());
+        return sidebar_order(a.id.toStdString()) < sidebar_order(b.id.toStdString());
     });
     applyRows(target);
 }
@@ -307,7 +340,10 @@ QVariant CategoryListModel::data(const QModelIndex& index, int role) const {
     const CategoryPresentation presentation = category_presentation(row.id);
     switch (role) {
         case CategoryIdRole: return row.id;
-        case TierRole: return presentation.tier == Basic ? QStringLiteral("Basic") : QStringLiteral("Extras");
+        case TierRole:
+            return presentation.tier == Basic    ? QStringLiteral("Basic")
+                   : presentation.tier == Extras ? QStringLiteral("Extras")
+                                                 : QStringLiteral("Info");
         case TitleRole:
         case Qt::DisplayRole: return presentation.title;
         case IconRole: return presentation.icon;

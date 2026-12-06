@@ -11,6 +11,9 @@ from tests.fixtures.cosio_heidi_2008.reference import REFERENCE
 from tests.fixtures.tutorial_cases.contract import ROOT, case_record
 from tests.fixtures.tutorial_cases.notebook_fit import local_collection
 from tests.fixtures.tutorial_cases.presentation import text
+from tests.integration.py.test_tutorial_docs_presentation import authored_lessons
+from tests.integration.py.test_tutorial_fit_stages import lesson_cards
+from tools.docs.lesson_pages import page
 
 CASE = 'sc-neut-cwl_cosio-heidi'
 
@@ -114,11 +117,20 @@ def test_estimated_uncertainty_is_disclosed_on_every_surface(surface):
         path = ROOT / 'docs/user/tutorials' / (CASE + '.ipynb')
         assert path.is_file(), 'Unit 9: the three-temperature case has a notebook'
         source = '\n'.join(text(cell) for cell in json.loads(path.read_text())['cells'])
+    elif surface in {'app', 'command-line'}:
+        records = {
+            record['id']: record for section in authored_lessons().values() for record in section
+        }
+        assert CASE in {row['case'] for row in records['5.6']['start']['cases']}, (
+            'Lesson 5.6 starts with the published HEiDi project'
+        )
+        if surface == 'app':
+            source = '\n'.join(card['text'] for card in lesson_cards('5.6'))
+        else:
+            source = page(records['5.6'], 'cli', records)
     else:
         path = {
             'python': ROOT / 'docs/user/tutorials' / (CASE + '.py'),
-            'app': ROOT / 'website/surfaces/docs/application/tutorials/cases' / (CASE + '.md'),
-            'command-line': ROOT / 'website/surfaces/docs/cli/tutorials/cases' / (CASE + '.md'),
         }[surface]
         assert path.is_file(), (
             'Unit 9: the three-temperature case has every declared tutorial surface'

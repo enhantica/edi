@@ -1,0 +1,313 @@
+id: '2.2'
+section: 2
+title: Load from CIF and check it against the hand-built model
+summary: Load a structure from CIF and compare it with the one built by hand
+level: Beginner
+purpose:
+- simulation
+tags:
+  structure:
+  - crystal
+minutes: 10
+prerequisites:
+- '1.2'
+- '2.1'
+before: Read a calculated curve (1.2) and understand the hand-built LBCO model (2.1).
+interfaces:
+- app
+- python
+- cli
+interfaces_note: App, Python and CLI. Use the Python package for `python -m edi` commands. Read saved tables or text for graphical
+  views in CLI.
+learn:
+- Import a CIF structure.
+- Compare patterns under identical settings.
+start:
+  note: 'Start from a new empty project. The lesson loads lbco from app/tutorials/files/lbco.cif (catalogue input tutorial-lbco),
+    then the HRPT calculation experiment from the collection. The model built by hand in 2.1 is the comparison. Downloads
+    from the collection: tutorial-lbco, 0.5 kB; pd-neut-cwl_lbco_simulation-hrpt, 0.8 kB; pd-neut-cwl_lbco_simulation, 1.6
+    kB.'
+steps:
+- id: step-01
+  action: Create a new empty project.
+  interfaces:
+  - app
+  - python
+  - cli
+  page: project
+  app:
+  - platform:light
+  - theme:light
+  - home.start
+  - project.create
+  - fill:createProject.name=lbco_cif
+  - createProject.accept
+  python: project = edi.Project(name='lbco_cif')
+  cli: '# Run the commands in bash, in a new empty folder, with the python that has edi installed (lesson 1.1).
+
+    mkdir -p lbco_cif/structures lbco_cif/experiments
+
+    cat > lbco_cif/project.edi <<''EOF''
+
+    _edi.schema_version 3
+
+
+    _metadata.name lbco_cif
+
+    EOF'
+  callouts:
+  - title: Start on the Project page
+    text: This lesson follows **1.2. Your first calculated pattern** and **2.1. Build a structure by hand**. Click **Start**
+      to begin on the Project page.
+    page: home
+    target: home.start
+    check: page:project
+  - title: Create a new project
+    text: Click **Create a new project**.
+    page: project
+    target: project.create
+    check: creating
+  - title: Name the project lbco_cif
+    text: 'Enter `lbco_cif` in **Short name · Folder**: the project''s name. The structure comes from a CIF file and brings
+      its own name.'
+    page: project
+    target: createProject.name
+    check: text:createProject.name=lbco_cif
+  - title: Create the empty project
+    text: 'Click **OK** to create the project. It starts empty: no structure and no experiment.'
+    page: project
+    target: createProject.accept
+    check: project
+  explain: 'The project is named lbco_cif. The structure it imports next takes its name from the file: lbco.'
+- id: step-02
+  action: Import lbco.cif.
+  interfaces:
+  - app
+  - python
+  - cli
+  page: structure
+  app:
+  - appBar.tab.structure
+  - sideBar.tab.basic
+  - expand:group.structures
+  - import-structure:app/tutorials/files/lbco.cif
+  python: 'cif = edi.download_data(''tutorial-lbco'', destination=''data'')
+
+    project.structures.add_from_cif_path(cif)
+
+    structure = project.structures[''lbco'']
+
+    # The view needs a notebook with an internet connection, as in lesson 1.1, step 2.
+
+    project.display.structure(''lbco'')'
+  cli: 'python -m edi download-data tutorial-lbco -d downloads
+
+    # A .cif file in structures/ is read like a .edi one; its data_ line names the structure.
+
+    cp downloads/tutorial-lbco.cif lbco_cif/structures/lbco.cif
+
+    grep -m1 ''^data_'' lbco_cif/structures/lbco.cif'
+  callouts:
+  - title: Open the Structure page
+    text: Open the **Structure** page.
+    page: project
+    target: appBar.tab.structure
+    check: page:structure
+  - title: Save the tutorial files
+    text: 'Click **Save tutorial files** below and choose a folder: **lbco.cif** is saved there.'
+    page: structure
+    files: true
+    check: files-saved
+  - title: Open the Load menu
+    text: In **Structures**, click **Load**. The button opens a menu.
+    page: structure
+    target: structures.load
+    tab: basic
+    check: menu:structures.load.file
+  - title: Choose From file
+    text: Choose **From file…**.
+    page: structure
+    target: structures.load.file
+    tab: basic
+    check: menu-closed:structures.load.file
+  - title: Open lbco.cif
+    text: In the file dialog that opens, pick **lbco.cif** in the folder where you saved the tutorial files, and open it.
+    page: structure
+    tab: basic
+    check: structure-file:lbco
+  - title: Check the imported structure
+    text: The imported structure appears in **Structures** as **lbco**, the name the CIF gives it. Its space group, cell and
+      atom sites came from the file.
+    page: structure
+    target: structures.name.0
+    tab: basic
+  explain: The file's first line, `data_lbco`, names the structure lbco. Python reads the file and draws the structure. The
+    command line copies the file into the project; edi reads it when it calculates in step 5.
+- id: step-03
+  action: Load the HRPT experiment pd-neut-cwl_lbco_simulation-hrpt from the web.
+  interfaces:
+  - app
+  - python
+  - cli
+  page: experiment
+  app:
+  - appBar.tab.experiment
+  - sideBar.tab.basic
+  - expand:group.experiments
+  - experiments.load
+  - experiments.load.experimentWeb
+  - fill:onlineLoad.field.id=pd-neut-cwl_lbco_simulation-hrpt
+  - onlineLoad.search
+  - wait-online
+  - onlineLoad.row.0
+  - wait-online
+  python: 'path = edi.download_data(''pd-neut-cwl_lbco_simulation-hrpt'', destination=''data'')
+
+    project.experiments.add_from_edi_path(path)
+
+    experiment = project.experiments[''hrpt'']'
+  cli: 'python -m edi download-data pd-neut-cwl_lbco_simulation-hrpt -d downloads
+
+    cp downloads/pd-neut-cwl_lbco_simulation-hrpt.edi lbco_cif/experiments/hrpt.edi'
+  callouts:
+  - title: Open the Experiment page
+    text: Open the **Experiment** page.
+    page: structure
+    target: appBar.tab.experiment
+    check: page:experiment
+  - title: Open the Load menu
+    text: In **Experiments**, click **Load**. The button opens a menu.
+    page: experiment
+    target: experiments.load
+    tab: basic
+    check: menu:experiments.load.experimentWeb
+  - title: Choose From web
+    text: Choose **From web…**.
+    page: experiment
+    target: experiments.load.experimentWeb
+    tab: basic
+    check: web-dialog:experiment
+  - title: Keep the source
+    text: Keep **EasyDiffraction Database** as the source.
+    page: experiment
+    target: onlineLoad.source
+  - title: Enter the experiment ID
+    text: 'Enter `pd-neut-cwl_lbco_simulation-hrpt` in **ID**: the HRPT calculation experiment, with no measured data. It
+      is a 0.8 kB file from the collection.'
+    page: experiment
+    target: onlineLoad.field.id
+    check: field:onlineLoad.field.id=pd-neut-cwl_lbco_simulation-hrpt
+  - title: Search the collection
+    text: Click **Search**.
+    page: experiment
+    target: onlineLoad.search
+    check: web-search:experiment:pd-neut-cwl_lbco_simulation-hrpt
+  - title: Load the result row
+    text: Click the one result row, **La₀.₅Ba₀.₅CoO₃ [Pm-3m]** with the instrument **HRPT**, to load it as the experiment
+      **hrpt**.
+    page: experiment
+    target: onlineLoad.row.0
+    check: web-row:experiment:pd-neut-cwl_lbco_simulation-hrpt=hrpt
+  explain: The experiment hrpt is the HRPT calculation experiment of lesson 2.1, with no measured data.
+- id: step-04
+  action: Check that hrpt links lbco at scale 10.
+  interfaces:
+  - app
+  - python
+  - cli
+  page: experiment
+  python: print(experiment.linked_structures['lbco'].scale)
+  cli: grep -A3 '^_linked_structure.structure_id' lbco_cif/experiments/hrpt.edi
+  callouts:
+  - title: Check the link to lbco
+    text: 'Under **Linked structures**, the experiment file links **lbco** at scale **10**: it names the structure by its
+      name, so the one in this project takes part.'
+    page: experiment
+    target: linkedStructure.scale.0
+    tab: basic
+- id: step-05
+  action: Calculate the imported model’s pattern.
+  interfaces:
+  - app
+  - python
+  - cli
+  page: experiment
+  app:
+  - mainArea.tab.pattern
+  - wait-settled
+  python: "import numpy as np\n\nproject.calculate()\nproject.display.pattern('hrpt')\nimported_data = experiment.data\ntallest\
+    \ = np.argmax(imported_data.intensity_calc)\nprint(f'tallest point: 2θ = {imported_data.two_theta[tallest]:.2f}°, '\n\
+    \      f'intensity = {imported_data.intensity_calc[tallest]:.2f}')"
+  cli: "# edi reads lbco.cif here: the calculation needs the structure.\npython -m edi calc lbco_cif --report human\nawk '/^_data_calc.intensity_calc/\
+    \ {on = 1; next} on && $3 > max {max = $3; x = $2}\n     END {print \"tallest point: 2θ =\", x, \"intensity =\", max}'\
+    \ lbco_cif/experiments/hrpt.edi"
+  callouts:
+  - title: Read the imported model's pattern
+    text: The app calculated the pattern of the imported model as soon as lbco and hrpt were both in the project.
+    page: experiment
+    target: chart.view.main
+  explain: The chart shows the calculated intensity against 2θ. Its tallest point is at 2θ = 38.95°, intensity 4134.25, as
+    in lessons 1.2 and 2.1.
+- id: step-06
+  action: Compare it with the hand-built pattern of lesson 2.1.
+  interfaces:
+  - app
+  - python
+  - cli
+  page: experiment
+  python: "# The simulation example holds the same model as the one built by hand in 2.1.\ncontrol = edi.Project.load(edi.download_data('pd-neut-cwl_lbco_simulation',\
+    \ destination='data'))\ncontrol.calculate()\ncontrol_data = control.experiments['hrpt'].data\n# True when both patterns\
+    \ have the same 2θ points.\nprint('same grid:', np.array_equal(control_data.two_theta, imported_data.two_theta))\nprint('points:',\
+    \ len(imported_data.two_theta))\n# 0.0 when the two calculated intensities agree at every point.\ndifference = np.abs(\n\
+    \    np.asarray(control_data.intensity_calc) - np.asarray(imported_data.intensity_calc)\n)\nprint('largest difference:',\
+    \ difference.max())"
+  cli: "# The simulation example holds the same model as the one built by hand in 2.1.\npython -m edi download-data pd-neut-cwl_lbco_simulation\
+    \ -d downloads\nmv downloads/*/pd-neut-cwl_lbco_simulation sim\npython -m edi calc sim --report human\n# Compare the two\
+    \ calculated series point by point. diff prints each line that differs;\n# the message after it prints only when there\
+    \ is none.\ndiff <(sed -n '/^_data_calc/,$p' sim/experiments/hrpt.edi) <(sed -n '/^_data_calc/,$p' lbco_cif/experiments/hrpt.edi)\
+    \ \\\n  && echo 'same grid, same intensities'"
+  callouts:
+  - title: Compare with the hand-built pattern
+    text: 'Compare it with the numbers lesson 2.1 ended on; you need no project saved from that lesson. The tallest peak,
+      (1 1 1) near 2θ = 39°, reaches about 4.1×10³, on the same 10° to 160° grid. The CIF holds the same model you built by
+      hand. Next: lesson **2.3. Atom positions and occupancies** in **Home › Tutorials**.'
+    page: experiment
+    target: chart.view.main
+    expectPattern: {points: 3001, peakAngle: 38.95, peakIntensity: 4134.25}
+  explain: 'The LBCO calculation example stands in for the 2.1 project: its structure has the same space group, cell and sites
+    as the one you built, and lesson 2.1 ended at the same tallest point. Both patterns use the same 3001-point grid, and
+    the largest intensity difference between them is 0: the imported model gives the same pattern.'
+results:
+- The imported lbco gives the same pattern as the supplied simulation example, which holds the model built by hand in 2.1.
+  Both have the same 3001-point grid, and the largest intensity difference is 0.0.
+- Accept 2θ within ±0.01°, intensities within ±0.01 and a largest intensity difference below 0.01; the point count matches
+  exactly.
+cli_verify: |
+  awk '
+    FNR == 1 { rows = 0 }
+    $0 == "_data_calc.intensity_calc" { rows = 1; next }
+    /^loop_$|^_/ { rows = 0 }
+    rows && NF == 3 {
+      if (FILENAME == ARGV[1]) {
+        angle[++reference] = $2
+        intensity[reference] = $3
+        next
+      }
+      if (angle[++imported] != $2) different_grid = 1
+      difference = $3 - intensity[imported]
+      if (difference < 0) difference = -difference
+      if (difference > largest) largest = difference
+    }
+    END {
+      printf "%d reference points, %d imported points, largest intensity difference %.4f\n",
+        reference, imported, largest
+      if (reference != 3001 || imported != 3001 || different_grid || largest >= 0.01) exit 1
+    }
+  ' sim/experiments/hrpt.edi lbco_cif/experiments/hrpt.edi
+data:
+- Catalogue input `tutorial-lbco` → `structures/tutorial-lbco.cif`, 0.5 kB. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+- Catalogue input `pd-neut-cwl_lbco_simulation-hrpt` → `experiments/pd-neut-cwl_lbco_simulation-hrpt.edi`, 0.8 kB. [Published
+  collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+- Catalogue project `pd-neut-cwl_lbco_simulation` → `projects/pd-neut-cwl_lbco_simulation.zip`, 1.6 kB. [Published collection
+  index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+next: '2.3'

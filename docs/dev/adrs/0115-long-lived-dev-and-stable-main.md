@@ -2,14 +2,13 @@
 
 - **Status:** Accepted
 - **Date:** 2026-11-30
-- **Implementation:** 🟡 Partially implemented — task pull requests into `dev` run the Linux jobs, the full CI is requested
-  once per `dev` head; until the release proof and command (points 5–7, drafted, not finished) and the release App with
-  its `main` protection are done, a release is the owner-approved hand release of point 6, and the release planner
-  reading `dev` is pending
+- **Implementation:** See [ADR-0121](0121-ci-builds-once-then-balanced-shards.md) for the CI jobs.
 - **Priority:** High
 - **Forward constraint (binding on new features):** `main` changes only by a release: the squash of `dev` after `dev`'s
   full CI is green at its head and every task merged into `dev` since the last release has its review accept. No task
   merges into `main` directly, and `main` is never rewritten.
+
+[ADR-0128](0128-fast-dev-checks-and-full-ci.md) updates the CI gates and run schedule below.
 
 ## Context
 
@@ -19,8 +18,7 @@ to three hours, and tasks took their rounds one after another, each merging `mai
 its own merge. Conflicts between tasks surfaced only at the end, one task at a time.
 
 The maintainers decided on 2026-11-30 to keep `main` stable and released, and to integrate on a long-lived `dev` that
-may be red while it is being fixed: tasks merge into `dev` as soon as their code is done, conflicts are solved there,
-early, and `dev` reaches `main` only when it is green and every task in it is accepted.
+may be red while it is being fixed: tasks merge into `dev` as soon as their code is done, conflicts are resolved early, and `dev` reaches `main` only when it is green and every task in it is accepted.
 
 `dev` is not a develop branch in the sense [ADR-0101](0101-issue-labels.md) rejected: it carries no release branches
 and no backmerges of hotfixes; the labels and the release plan still read pull requests into `main`.
@@ -37,17 +35,15 @@ and no backmerges of hotfixes; the labels and the release plan still read pull r
    - The maintainers' tooling repository has no `dev` integration. Its task branches carry each task's own identity
      record, coordination notes and ledgers, which differ between tasks by design, so its pull requests merge into its
      own `main` after their accept, as before; its `dev` branch is not used.
-2. **A task merges into `dev` when its code is done.** Its pull request targets `dev` and runs the Linux jobs only
-   (crysta's checks among them when crysta's inputs changed). When they are green at its head, proven from that run, the
-   task is merged into `dev` with a merge commit bound to that head (`gh pr merge --merge --match-head-commit`), without
-   waiting for a full CI round or for its review accept. A crysta change is proven by the edi pull request into `dev`
-   that pins it. A task that merges later solves any
-   conflict in its own branch, by merging `dev` first; nothing is resolved on `dev` itself. Later fixes and review
-   changes reach `dev` the same way, as further merges of the task branch.
-3. **`dev` may be red, and each task fixes its own reds.** A full CI run on `dev` is requested at its head when tasks
-   have merged into it. Every red goes to the task that owns it, which fixes it on its branch and merges again.
-4. **The review is unchanged.** Each task still needs its own review accept, given on its code and its green Linux jobs
-   at the accepted head. A task merged into `dev` and not yet accepted holds the next release, nothing else.
+2. **Integrate tasks into `dev` in batches.** Task pull requests target `dev`. Resolve conflicts
+   hunk by hunk on a branch before integrating. A crysta change passes local qualification before
+   edi's SDK pin moves.
+3. **One edi `dev` candidate per round.** Each round is one Tests run at the integrated head.
+   Fixers work in branches from that head while it runs. The integration lead collects every
+   failure, merges one batch at the end of the run and starts the next run. A failed round
+   does not hold integration.
+4. **Each task has its own acceptance.** The review uses the shared dev run at the head
+   containing the task's work. The release waits for the owner's list and the required accepts.
 5. **What `dev` may contain.** Following first parents from `dev`'s head back to the last promoted `dev` head exactly
    (the head of the `dev` -> `main` pull request whose squash is `main`'s tip, with the same tree; before the first
    release, `dev`'s merge base with `main`), every entry is one of four, each checked by the release proof:
@@ -62,12 +58,9 @@ and no backmerges of hotfixes; the labels and the release plan still read pull r
    A task merged more than once must have each earlier merged head inside its later ones, so its last merged head
    carries everything it put into `dev`. Anything else, a hand resolution on `dev` among them, refuses.
 6. **A release moves `dev` to `main`: one candidate, one source rule, one route.** For each release a fresh `dev` ->
-   `main` pull request is opened. The release command and its proof described here are not finished. Until they are,
-   a release is made by hand: the maintainers write a checklist with its evidence (the full run of each `dev` -> `main`
-   pull request green at the exact `dev` heads, every task in the release accepted, edi's crysta pin naming crysta's
-   tagged `dev` head, both heads unchanged since that run), the owner approves it, and each pull request is
-   squash-merged by hand bound to its checked head, crysta first. The ordinary merge tool refuses a `dev` -> `main`
-   pull request.
+   `main` pull request is opened. Run the guarded release command once the owner supplies the
+   contents. The command checks the full release CI at the exact heads, the task accepts and
+   the tagged crysta pin before promotion.
 
    **One candidate.** The release command freezes one candidate when it starts: the pull request, its head `H` and base
    `main`, the runs that prove it, and for a crysta release edi's release pull request and head. It also freezes one
@@ -109,15 +102,13 @@ and no backmerges of hotfixes; the labels and the release plan still read pull r
    head it tested, and on a new run otherwise.
 8. **Hotfixes go through `dev`.** A fix `main` needs goes into `dev` like any task and is released with what `dev`
    holds. No change goes to `main` any other way.
-9. **Task evidence on `dev`, and the release notes.** A task's crysta change is proven by its edi pull request into
-   `dev`, open or merged, whose run built that crysta head; the tooling repository's task ship requires the task's
-   crysta and edi heads to be inside `dev`, not `main`. edi's release notes come from the tasks merged into `dev` in the
-   released interval, read by the release planner (`tools/release/`); that change belongs to the release process, and
-   the first release waits for it.
+9. **Task evidence and release notes.** Cite the shared edi dev run for each task it covers.
+   For a crysta change, the run must use the SDK from the qualified crysta head. The release
+   planner (`tools/release/`) reads the tasks merged into dev in the released interval.
 
 ## Consequences
 
-- Conflicts surface when a task merges into `dev`, one small merge at a time, not all at the end.
+- Conflicts surface when a task merges into `dev`, during the integration round.
 - The macOS queue is paid once per full run on `dev`, not once per task, and installers are qualified once per release.
 - `dev` can be red for a while; the work to keep it green is the owning tasks', and a red `dev` holds only the release.
 - A task that is never accepted blocks every release that would carry its merge, a revert included, until it is

@@ -22,6 +22,7 @@ from package import (
     collect_dependency_licenses,
     deployed_package_names,
     macos_signing,
+    notarise_signed_macos_app,
     payload_manifest,
     read_release_plan,
     relocate_linux,
@@ -299,16 +300,14 @@ def drop_media_plugins(bundle: Path) -> list[str]:
 
 
 def macos_signing_args() -> list[str]:
-    """Ad hoc by default; the Developer ID with a timestamp when signing is on (ADR-0091).
-
-    The app has no hardened runtime: only the downloaded installer is notarised.
-    """
+    """Sign ad hoc or use the Developer ID, hardening bundles that need notarisation."""
     if os.environ.get('EDI_CODESIGN') != '1':
         return ['--sign', '-']
     identity = os.environ.get('EDI_CODESIGN_MAC_IDENTITY', '')
     if not identity:
         raise RuntimeError('Signing is on but the macOS signing identity is not set')
-    return ['--timestamp', '--sign', identity]
+    runtime = ['--options', 'runtime'] if os.environ.get('EDI_NOTARISE_APP') == '1' else []
+    return [*runtime, '--timestamp', '--sign', identity]
 
 
 def sign_macos_app(bundle: Path) -> None:
@@ -334,7 +333,10 @@ def sign_macos_app(bundle: Path) -> None:
         entitlements = Path(directory) / 'EasyDiffraction.entitlements'
         entitlements.write_bytes(plistlib.dumps(APP_ENTITLEMENTS))
         run(['codesign', '--force', *signing, '--entitlements', entitlements, bundle])
-    run(['codesign', '--verify', '--deep', '--strict', bundle])
+    if macos_signing() and os.environ.get('EDI_NOTARISE_APP') == '1':
+        notarise_signed_macos_app(bundle)
+    else:
+        run(['codesign', '--verify', '--deep', '--strict', bundle])
 
 
 MACHO_MAGIC = frozenset({

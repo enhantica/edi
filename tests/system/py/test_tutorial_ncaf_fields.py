@@ -8,7 +8,7 @@ from tests.system.py.test_tutorial_navigation import (
     analysis_field_case,
 )
 
-CASES = [case for case in ALL_CASES if analysis_field_case(case, 'pd-neut-tof_ncaf-wish')]
+CASES = [case for case in ALL_CASES if analysis_field_case(case, 'lesson-6.3')]
 
 
 @pytest.fixture(scope='module')

@@ -12,18 +12,16 @@ from bs4 import BeautifulSoup
 from tests.fixtures.tutorial_cases.contract import (
     ROOT,
     cases_for,
-    declared_interfaces,
     read_records,
 )
-from tests.fixtures.tutorial_cases.interfaces import assert_catalogue_coverage, link_is_case
 from tests.fixtures.tutorial_cases.presentation import (
-    RULES,
     assert_overview_tag,
     assert_tag_cell,
     chips,
     notebook,
     text,
 )
+from tests.fixtures.tutorial_cases.update_builtin_inventory import TOURS
 from tests.integration.py.test_tutorial_notebook_contract import record_for
 
 
@@ -73,162 +71,129 @@ def test_native_page_has_docs_buttons_and_the_one_visible_notebook_tag_cell(
     )
 
 
+LESSONS = ROOT / 'docs/user/lessons'
+INTERFACES = {'application': 'app', 'python': 'python', 'cli': 'cli'}
+
+
+def authored_lessons():
+    sections = yaml.safe_load((LESSONS / 'sections.yml').read_text())['sections']
+    return {
+        f'{section["id"]}. {section["title"]}': [
+            yaml.safe_load((LESSONS / 'records' / f'{lesson}.yml').read_text())
+            for lesson in section['lessons']
+        ]
+        for section in sections
+    }
+
+
+def projection(sections, interface):
+    return {
+        section: selected
+        for section, records in sections.items()
+        if (selected := [r for r in records if interface is None or interface in r['interfaces']])
+    }
+
+
 @pytest.fixture
 def generated_tables(tmp_path, monkeypatch):
-    renderer = site_module('render_experiments', monkeypatch)
-    for folder in ['user-guide', 'application', 'python', 'cli']:
-        page = folder + '/tutorials/index.md'
-        target = tmp_path / page
+    renderer = site_module('render_lessons', monkeypatch)
+    for folder in ['user-guide', *INTERFACES]:
+        path = f'{folder}/tutorials/index.md'
+        target = tmp_path / path
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text((renderer.DOCS / page).read_text())
+        target.write_text((renderer.DOCS / path).read_text())
     monkeypatch.setattr(renderer, 'DOCS', tmp_path)
-    records = read_records()
-    for interface in ['application', 'cli']:
-        source = ROOT / 'website/surfaces/docs' / interface / 'tutorials/cases'
-        destination = tmp_path / interface / 'tutorials/cases'
-        destination.mkdir()
-        for page in source.glob('*.md'):
-            (destination / page.name).write_text(page.read_text())
-    renderer.write_tutorial_tables(
-        records, {'python/tutorials/cases/' + row['id'] + '.md' for row in records}
-    )
-    return tmp_path, records
+    entries = renderer.render_lessons(tmp_path / 'notebooks', skip=True)
+    renderer.write_lesson_lists()
+    return tmp_path, entries
 
 
 @pytest.mark.parametrize('interface', ['user-guide', 'application', 'python', 'cli'])
 def test_overview_has_one_sectioned_table_with_record_tags_and_accessible_links(
     interface, generated_tables
 ):
-    folder, records = generated_tables
-    soup = BeautifulSoup((folder / interface / 'tutorials/index.md').read_text(), 'html.parser')
-    assert 'Choose an example' not in soup.get_text(' ', strip=True), (
-        'Gate 3/4: overviews remove the obsolete Choose an example introduction'
+    folder, _ = generated_tables
+    index = folder / interface / 'tutorials/index.md'
+    [_, payload, _] = re.split(r'<!-- /?lesson-list -->', index.read_text())
+    expected = projection(authored_lessons(), INTERFACES.get(interface))
+    sections = dict(re.findall(r'^## (.+)\n((?:(?!^## ).|\n)*)', payload, re.MULTILINE))
+    tours = sections.pop('App tours', None)
+    assert list(sections) == list(expected), (
+        'The numbered overview sections follow the independent learning-path order'
     )
-    tables = soup.select('[data-example-catalogue] table')
-    assert len(tables) == 1, 'Gate 3/4: each overview has one all-tutorials table'
-    table = tables[0]
-    sections = table.select('[data-tutorial-section]')
-    assert [row['data-tutorial-section'] for row in sections] == [
-        name for name, _ in RULES['sections']
-    ], 'Gate 3/4: table section rows follow the five declared sections in order'
-    assert all(row.select_one('svg') is not None for row in sections), (
-        'Gate 3/4: every section row carries its shared app icon'
-    )
-    rows = [
-        row
-        for row in table.select('[data-example-row]')
-        if any(
-            link_is_case(link['href'], record['id'])
-            for link in row.select('a[href]')
-            for record in records
+    if interface in {'application', 'user-guide'}:
+        assert tours is not None, 'The all-interface and App overviews include the three tours'
+        assert re.findall(r'\[([^]]+)\]\(', tours) == list(TOURS.values()), (
+            'The overview names each approved tour exactly once and in order'
         )
-    ]
-    relevant = {'application': 'app', 'python': 'python', 'cli': 'cli'}.get(interface)
-    selected = [row for row in records if relevant is None or relevant in declared_interfaces(row)]
-    assert len(rows) == len(selected), (
-        'Gate 3/4: an overview includes every selected case exactly once'
-    )
-    expected = [
-        row for section, _ in RULES['sections'] for row in selected if row['section'] == section
-    ]
-    for row, record in zip(rows, expected, strict=True):
-        tags = row.select('.ed-tag')
-        assert len(tags) == len(record['tags']), (
-            'Gate 3/4: every overview row has exactly its record tag set'
-        )
-        for chip, tag in zip(tags, record['tags'], strict=True):
-            assert_overview_tag(chip, tag)
-        name = row.select_one('.ed-example-name')
-        assert name is not None and (
-            record['title'] in name.get_text(' ', strip=True)
-            if len(declared_interfaces(record)) < 3
-            else name.get_text(' ', strip=True) == record['title']
-        ), 'Gate 3/4: overview row titles come from the corresponding case record'
-        cells = row.find_all('td', recursive=False)
-        assert len(cells) == (4 if interface == 'user-guide' else 1), (
-            'Gate 3/4: only the all-interface table has link columns; interface tables link titles'
-        )
-        if interface != 'user-guide':
-            assert name.find('a', href=True) is not None, (
-                'Gate 3/4: overview titles link their tutorials'
+    else:
+        assert tours is None, 'App tours belong to the App and combined overviews'
+    for name, records in expected.items():
+        lines = [line for line in sections[name].splitlines() if line.startswith('- ')]
+        assert len(lines) == len(records), 'Each selected lesson gets exactly one numbered row'
+        for line, record in zip(lines, records, strict=True):
+            title = f'{record["id"]}. {record["title"]}'
+            assert title in line and record['level'] in line, (
+                'Each numbered row publishes its authored title and level'
             )
-        else:
-            assert_catalogue_coverage(
-                row,
-                declared_interfaces(record),
-                title=cells[0].get_text(' ', strip=True),
-                case=record['id'],
+            selected = (
+                record['interfaces'] if interface == 'user-guide' else [INTERFACES[interface]]
             )
-    assert not table.select('thead th'), (
-        'Gate 3/4: all tutorial tables start at section headings and omit column header rows'
-    )
+            expected_paths = {
+                folder / name / 'tutorials/lessons' / f'{record["id"]}.md'
+                for name, key in INTERFACES.items()
+                if key in selected
+            }
+            actual = [
+                (index.parent / href).resolve() for href in re.findall(r'\]\(([^)]+)\)', line)
+            ]
+            assert len(actual) == len(expected_paths) and set(actual) == expected_paths, (
+                'Each lesson offers one accessible link per declared interface'
+            )
+            assert all(path.is_file() for path in actual), 'Every listed lesson link resolves'
 
 
 @pytest.mark.parametrize('interface', ['Application', 'Python', 'Command line'])
 def test_built_navigation_groups_short_titles_under_the_five_iconed_sections(
-    interface, monkeypatch
+    interface, generated_tables, monkeypatch
 ):
+    _, entries = generated_tables
     builder = site_module('build', monkeypatch)
-    records = read_records()
-    monkeypatch.setattr(
-        builder,
-        'TUTORIAL_PAGES',
-        [
-            (
-                row['section'],
-                row.get('nav_title', row['title']),
-                'python/tutorials/cases/' + row['id'] + '.md',
-            )
-            for row in records
-        ],
-    )
+    monkeypatch.setattr(builder, 'LESSON_PAGES', entries)
     config = builder._config_text(
-        'surfaces',
-        (ROOT / 'website/surfaces/mkdocs.yml').read_text(),
-        None,
+        'surfaces', (ROOT / 'website/surfaces/mkdocs.yml').read_text(), None
     )
     document = yaml.load(config, Loader=yaml.BaseLoader)
-    matching_groups = [
+    [groups] = [
         item[interface] for item in document['nav'] if isinstance(item, dict) and interface in item
     ]
-    assert len(matching_groups) == 1, 'Gate 3/4: each interface uses its exact sentence-case name'
-    groups = matching_groups[0]
-    assert not any(isinstance(item, dict) and 'Examples' in item for item in groups), (
-        'Gate 3/4: interface navigation uses Tutorials rather than Examples'
-    )
-    matching_tutorials = [
+    [tutorials] = [
         item['Tutorials'] for item in groups if isinstance(item, dict) and 'Tutorials' in item
     ]
-    assert len(matching_tutorials) == 1, (
-        'Gate 3/4: each interface has exactly one Tutorials section'
+    [path] = [
+        item['Learning path']
+        for item in tutorials
+        if isinstance(item, dict) and 'Learning path' in item
+    ]
+    folder = {'Application': 'application', 'Python': 'python', 'Command line': 'cli'}[interface]
+    assert path[0] == f'{folder}/tutorials/lessons/index.md', (
+        'Native navigation starts with its actual learning-path index'
     )
-    tutorials = matching_tutorials[0]
-    sections = [item for item in tutorials if isinstance(item, dict)]
-    assert [next(iter(item)) for item in sections] == [name for name, _ in RULES['sections']], (
-        'Gate 3/4: built navigation contains the five short section names in the owner order'
-    )
-    for name, icon in RULES['sections']:
-        assert document['extra']['section_icons'][name].rsplit('/', 1)[-1] == icon, (
-            'Gate 3/4: navigation sections use the declared shared icon'
+    expected = projection(authored_lessons(), INTERFACES[folder])
+    if folder == 'application':
+        assert list(path[1]) == ['App tours'], 'App navigation gives the tours their own group'
+        assert [next(iter(row)) for row in path[1]['App tours']] == list(TOURS.values()), (
+            'App navigation retains the three approved tour titles in order'
         )
-    names = [
-        next(iter(entry))
-        for item in sections
-        for entries in item.values()
-        for entry in entries
-        if isinstance(entry, dict)
-    ]
-    case_names = {row['nav_title'] for row in records}
-    names = [name for name in names if name in case_names]
-    expected = [
-        row['nav_title']
-        for section, _ in RULES['sections']
-        for row in records
-        if row['section'] == section
-        and {'Application': 'app', 'Python': 'python', 'Command line': 'cli'}[interface]
-        in declared_interfaces(row)
-    ]
-    assert names == expected, 'Gate 3/4: built navigation uses the record short sample/code title'
+    groups = path[2:] if folder == 'application' else path[1:]
+    assert [next(iter(group)) for group in groups] == list(expected), (
+        'The built navigation follows the numbered lesson section order'
+    )
+    for group, (section, records) in zip(groups, expected.items(), strict=True):
+        assert group[section] == [
+            {f'{r["id"]}. {r["title"]}': f'{folder}/tutorials/lessons/{r["id"]}.md'}
+            for r in records
+        ], 'Numbered navigation keeps the complete authored title and destination for every lesson'
 
 
 @pytest.mark.parametrize('damage', ['label', 'glyph', 'missing-icon', 'visible-icon', 'token'])

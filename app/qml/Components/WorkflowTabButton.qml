@@ -19,6 +19,7 @@ EaElements.AppBarTabButton {
     // Icons only in a window narrower than 600 px (ADR-0103 decision 2), each as wide as the six can be between the two
     // buttons at either side of the app bar (about 6 em a side), and never wider than 2.8 em.
     readonly property bool iconOnly: AppSizes.compact
+    largeIcon: true
     // The base draws the name as the second child of its content column; it is hidden, never cleared, so the button
     // keeps its text (its accessible name and every reader of it) whatever the window's width.
     Component.onCompleted: {

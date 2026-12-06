@@ -3264,6 +3264,143 @@
       "before": "ce5f98cb964a4b8437dc8a8c7b75eb8a37cf30bc8863c052a369f331f3092d05",
       "after": "3c53bb7c4638caa2f1f42dd494bb92056f3b121a70d980a077883db3f7247681",
       "reason": "Experiment category order from crysta 0d3887f43; payload bytes unchanged"
+    },
+    {
+      "case": "tests/fixtures/fit_tables/five",
+      "rule": "iucr_19",
+      "path": "structures/ncaf.edi",
+      "before": "6a672f31d4c94181235650eb94dc92c4c4c9c0d3a6b7c3fd0c9bc598ba2459aa",
+      "after": "7c3934ea50c86074199e24dbff5fd1e168cefcb5806a16de75379afd9a254f9d"
+    },
+    {
+      "case": "tests/fixtures/fit_tables/five",
+      "rule": "iucr_99",
+      "path": "structures/ncaf.edi",
+      "before": "f7e1d7d8c1c9370d81705d3a84b06c72bc4689a7ad92d146f8ac23512635a8d6",
+      "after": "1d6220d4fff7ae20001bee2efc10c5f85ac8cbc825c753190d5f3c7678a2bae4"
+    },
+    {
+      "case": "tests/fixtures/c09_t6_ncaf_5bank_absorption/expected/desired_writer/type_none",
+      "rule": "iucr_99",
+      "path": "structures/ncaf.edi",
+      "before": "da93cf66a299a5a07e6f671651c8248ec72988d78235fe862d17bb9f52607c8d",
+      "after": "6ed5f46f72626547b0580664ced24291c26fe4be4394617926eee0202e8fc5ec"
+    },
+    {
+      "case": "tests/fixtures/c09_t6_ncaf_5bank_absorption/key_absent_project",
+      "rule": "iucr_99",
+      "path": "structures/ncaf.edi",
+      "before": "da93cf66a299a5a07e6f671651c8248ec72988d78235fe862d17bb9f52607c8d",
+      "after": "6ed5f46f72626547b0580664ced24291c26fe4be4394617926eee0202e8fc5ec"
+    },
+    {
+      "case": "tests/fixtures/fit_tables/one",
+      "rule": "iucr_19",
+      "path": "structures/ncaf.edi",
+      "before": "6a672f31d4c94181235650eb94dc92c4c4c9c0d3a6b7c3fd0c9bc598ba2459aa",
+      "after": "7c3934ea50c86074199e24dbff5fd1e168cefcb5806a16de75379afd9a254f9d"
+    },
+    {
+      "case": "tests/fixtures/fit_tables/one",
+      "rule": "iucr_99",
+      "path": "structures/ncaf.edi",
+      "before": "f7e1d7d8c1c9370d81705d3a84b06c72bc4689a7ad92d146f8ac23512635a8d6",
+      "after": "1d6220d4fff7ae20001bee2efc10c5f85ac8cbc825c753190d5f3c7678a2bae4"
+    },
+    {
+      "case": "tests/fixtures/c09_t6_ncaf_5bank_absorption/expected/desired_writer/no_code_type_none",
+      "rule": "iucr_99",
+      "path": "structures/ncaf.edi",
+      "before": "2a02ab5d840351e109bed3b3d26e08c7762ead12ddcc2842dd3fb4cfcfcf57bf",
+      "after": "c81a4485984d99ad1924f2dce140da16836bb2a67db9bf0b6f76c895b4cf3b6f"
+    },
+    {
+      "case": "docs/user/cli/pd-xray-cwl_latp-bm01_scan/project",
+      "rule": "iucr_99",
+      "path": "structures/alpo4_p63mc.edi",
+      "before": "16c901dbdf63d047326c25eb0846fdfc9ca869446a45c1656ff2482cb8580398",
+      "after": "da927b1eb8cf02cf0a1eb8a458b635f9b6f3d8021466a085fdeb3b95a439f1dd"
+    },
+    {
+      "case": "docs/user/cli/pd-xray-cwl_latp-bm01_scan/project",
+      "rule": "iucr_99",
+      "path": "structures/latp.edi",
+      "before": "c8a48ebfe7c5fa11157117ea034ccf629ef8e1fa31263e8b63725edae833f7c0",
+      "after": "07395dccef8e1c6b634a1df6a5e816062e4b1410c823837c4ab03c2d368ad1bc"
+    },
+    {
+      "case": "docs/user/cli/pd-xray-cwl_latp_scan-4f/project",
+      "rule": "iucr_99",
+      "path": "structures/alpo4_p63mc.edi",
+      "before": "16c901dbdf63d047326c25eb0846fdfc9ca869446a45c1656ff2482cb8580398",
+      "after": "da927b1eb8cf02cf0a1eb8a458b635f9b6f3d8021466a085fdeb3b95a439f1dd"
+    },
+    {
+      "case": "docs/user/cli/pd-xray-cwl_latp_scan-4f/project",
+      "rule": "iucr_99",
+      "path": "structures/latp.edi",
+      "before": "c8a48ebfe7c5fa11157117ea034ccf629ef8e1fa31263e8b63725edae833f7c0",
+      "after": "07395dccef8e1c6b634a1df6a5e816062e4b1410c823837c4ab03c2d368ad1bc"
+    },
+    {
+      "case": "tests/fixtures/c09_t6_ncaf_5bank_absorption/expected/desired_writer/key_absent",
+      "rule": "iucr_99",
+      "path": "structures/ncaf.edi",
+      "before": "da93cf66a299a5a07e6f671651c8248ec72988d78235fe862d17bb9f52607c8d",
+      "after": "6ed5f46f72626547b0580664ced24291c26fe4be4394617926eee0202e8fc5ec"
+    },
+    {
+      "case": "tests/fixtures/table_display",
+      "rule": "iucr_19",
+      "path": "notices.json",
+      "before": "4e735528b95eb2520fcb6d1e77884f9043d1174ad0d3a64110f2969651651aa1",
+      "after": "d5b8770dd019034fc1f1f3ad050f97320cc2739ab8ae82a30639b783f80923e4"
+    },
+    {
+      "case": "tests/fixtures/table_display",
+      "rule": "iucr_99",
+      "path": "notices.json",
+      "before": "4e735528b95eb2520fcb6d1e77884f9043d1174ad0d3a64110f2969651651aa1",
+      "after": "d5b8770dd019034fc1f1f3ad050f97320cc2739ab8ae82a30639b783f80923e4"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_ferrite-austenite-beer/project",
+      "rule": "iucr_19",
+      "path": "analysis/analysis.edi",
+      "before": "c2768345fad994eaf5abb548fe5089f63bed51f8788b2958ca6a971ee59391b8",
+      "after": "3941cb5d80c948d19cdcd4198775aa4aac3b04f3b2fad675d5f8de2936aec9ba",
+      "evidence": "74ebaeb605: two BEER phase scales use Shared; the removed default iteration budget is omitted."
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_ferrite-austenite-beer/project",
+      "rule": "iucr_19",
+      "path": "experiments/expt_n2.edi",
+      "before": "01a97059bde70c225402799f30efd496cf922c7ae848e81b10c102bfe43da193",
+      "after": "d5efbc12f8dd6625c975f6d11361ff4d4dc1eafca415007f3361e0acf86d492b",
+      "evidence": "74ebaeb605: Shared propagates both scale free flags; the two derived weight fractions keep their values."
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_ferrite-austenite-beer/project",
+      "rule": "iucr_99",
+      "path": "analysis/analysis.edi",
+      "before": "c2768345fad994eaf5abb548fe5089f63bed51f8788b2958ca6a971ee59391b8",
+      "after": "3941cb5d80c948d19cdcd4198775aa4aac3b04f3b2fad675d5f8de2936aec9ba",
+      "evidence": "74ebaeb605: two BEER phase scales use Shared; the removed default iteration budget is omitted."
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_ferrite-austenite-beer/project",
+      "rule": "iucr_99",
+      "path": "experiments/expt_n2.edi",
+      "before": "01a97059bde70c225402799f30efd496cf922c7ae848e81b10c102bfe43da193",
+      "after": "d5efbc12f8dd6625c975f6d11361ff4d4dc1eafca415007f3361e0acf86d492b",
+      "evidence": "74ebaeb605: Shared propagates both scale free flags; the two derived weight fractions keep their values."
+    },
+    {
+      "case": "tests/fixtures/c09_t6_ncaf_5bank_absorption/type_none_project",
+      "rule": "iucr_99",
+      "path": "structures/ncaf.edi",
+      "before": "da93cf66a299a5a07e6f671651c8248ec72988d78235fe862d17bb9f52607c8d",
+      "after": "6ed5f46f72626547b0580664ced24291c26fe4be4394617926eee0202e8fc5ec"
     }
   ],
   "retained_path_mismatches": [],

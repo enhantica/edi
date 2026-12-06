@@ -316,12 +316,14 @@ def assert_app_names(source, labels, table_names=(), datablock_names=()):
             )
             return match[0].replace(match[1], '')
 
+        # A second sentence after a bulk instruction can explain a fixed site.
+        instruction = re.split(r'\.\s', raw, maxsplit=1)[0] if action == 'bulk' else raw
         parameter_text = re.sub(
             r'(?:choose\s+|(?:parameters|rows the stage names) of\s+)'
             r'((?:\*\*[^*]*\*\*)(?:(?:,\s*(?:and\s+)?|\s+and\s+)\*\*[^*]*\*\*)*)'
             r'(?=(?:,\s*choosing each in| in) the datablock filter)',
             selector,
-            raw,
+            instruction,
             flags=re.IGNORECASE,
         )
         parameter_text = re.sub(

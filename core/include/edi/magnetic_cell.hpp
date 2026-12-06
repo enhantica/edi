@@ -39,6 +39,14 @@ struct MagneticCandidateNode {
     std::vector<std::size_t> subgroups;  ///< covering edges
     std::string transform_to_bns;
     std::string moments;  ///< per ticked site, `Mn1_1 Mx,My,Mz · Mn2 0,0,Mz`
+    /// The irreps of the little group on the arm ±k this group is the isotropy subgroup of, each
+    /// `<label> <direction>` in ISODISTORT's ASCII spelling (`mGM1+ (a)`, `mX~2 (a,0)`; crysta's
+    /// magnetic_irreps), ` · inactive` after one with no magnetic mode on the ticked sites; empty when
+    /// the group is no single irrep's.
+    std::vector<std::string> isotropy;
+    /// The irreps whose directions some member of this group fixes without being any one's isotropy subgroup
+    /// (crysta's `needs`): what a greyed card says it would need, e.g. two irreps together.
+    std::vector<std::string> needs;
 };
 struct MagneticEngineGraph;  // crysta's graph and the parent it was built from (adapter.cpp)
 struct MagneticCandidateGraph {
@@ -50,6 +58,13 @@ struct MagneticCandidateGraph {
     std::string parent_key;  ///< magnetic_parent_key of the parent it was built from
     /// The parent's grey group G1' (crysta's parent_grey), above every maximal group; empty when not identified.
     MagneticCandidateNode parent;
+    /// crysta's reason when the irreps could not be computed; empty when every node's `isotropy` is set.
+    std::string isotropy_refusal;
+    /// The k point's ISODISTORT letter (`GM`, `X`; crysta's k_label) and the largest real dimension of its
+    /// irreps: with every irrep one-dimensional each isotropy subgroup is maximal, so the popup can say why no
+    /// level below holds one. Empty and 0 when the irreps were not computed.
+    std::string irrep_point;
+    int irrep_real_dimension = 0;
 };
 /// Everything of `structure` a magnetic search or Add reads (name, cell, group, sites, tensors and its magnetic
 /// description), exactly, as one text: two structures with the same key give the same graph and candidates.
@@ -60,6 +75,36 @@ std::string magnetic_parent_key(const Structure& structure);
 MagneticCandidateGraph magnetic_candidate_graph(const Structure& parent, const std::string& k,
                                                 const std::vector<std::string>& sites,
                                                 bool with_zero_moment_groups);
+
+/// One symmetry mode of a Magnetic structure (ADR-0078), its amplitude derived from the current
+/// moments.
+struct SymmetryModeRow {
+    std::string name;       ///< ISODISTORT's mode name
+    std::string irrep;      ///< the irrep's label as crysta spells it (ASCII, `mGM1+`)
+    std::string direction;  ///< the group's order-parameter direction in the irrep, `(a)`
+    std::string k;          ///< the sector the irrep is listed at, `0,0,0`
+    std::string orbit;      ///< the parent site the mode lives on
+    bool primary = false;   ///< on the arm ±k of the propagation vector
+    double amplitude_as = 0.0;    ///< ISODISTORT's As, μB
+    double amplitude_ap = 0.0;    ///< Ap = As √(Vp/Vs)
+    double uncertainty_as = 0.0;  ///< through the free moment parameters' s.u.; 0 when none
+    double norm = 0.0;            ///< ISODISTORT's modenorm
+};
+/// The modes of a Magnetic structure's own group over every Fourier sector of its cell, in crysta's
+/// order. Throws std::invalid_argument with crysta's reason for a structure whose modes crysta does not
+/// compute (no parent record, several propagation vectors, a lattice that is not a single-k magnetic
+/// cell). Reads only `structure`, so it runs where the caller is.
+std::vector<SymmetryModeRow> symmetry_modes(const Structure& structure);
+
+/// The moments one set of amplitudes gives through the structure's own mode basis, one per moment row by its
+/// site id, in crystal axes (μB): what an amplitude edit writes, since the moments own the value (the owner,
+/// 2026-11-30). `amplitudes_as` holds one value per row of symmetry_modes, in its order.
+struct SymmetryModeMoment {
+    std::string site_id;
+    std::array<double, 3> moment{};
+};
+std::vector<SymmetryModeMoment> symmetry_mode_moments(const Structure& structure,
+                                                      const std::vector<double>& amplitudes_as);
 
 /// One node's allowed moment components per magnetic site, `Mn1_1 Mx,My,Mz · Mn2 0,0,Mz`.
 /// Safe to call off the GUI thread: it reads only `graph`.
@@ -137,6 +182,12 @@ std::vector<std::string> magnetic_candidates_without_intensity(const Project& pr
 std::shared_ptr<const PreparedMagneticCandidates> prepare_magnetic_candidates(
     const Project& project, std::size_t parent, const MagneticCandidateGraph& graph,
     const std::vector<std::size_t>& nodes, bool start_moments);
+
+/// Reduce a disposable project to the named command's bank and its phases, then try the forward
+/// calculation there. Apply declared relations before dropping the banks they reference. With
+/// `require_residual`, a refused calculation is reported to the caller. Otherwise the bank is
+/// still usable for measured peak marks. The caller owns `model`; nothing is written to disk.
+void prepare_magnetic_bank(Project& model, std::size_t experiment, bool require_residual);
 
 /// Find k from data (ADR-0078). The hash of what experiment `experiment`'s calculated curve depends on and of its
 /// measured data (crysta::fit_inputs_hash): recorded when a fit is kept, compared before the experiment is offered

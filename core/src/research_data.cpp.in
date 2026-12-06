@@ -1,0 +1,12 @@
+// SPDX-License-Identifier: BSD-3-Clause
+#include "research_data.hpp"
+namespace edi::research::detail {
+@edi_research_catalog_declaration@
+@EDI_RESEARCH_DECLARATIONS@
+std::string_view catalog_data() { return {edi_research_catalog, @edi_research_catalog_size@}; }
+std::span<const BundledPage> bundled_pages() {
+    static constexpr BundledPage pages[] = {
+@EDI_RESEARCH_PAGES@    };
+    return pages;
+}
+}

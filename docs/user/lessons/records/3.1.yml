@@ -1,0 +1,395 @@
+id: '3.1'
+section: 3
+title: Load powder data and set the experiment
+summary: Check the experiment type, load powder data and set the instrument
+level: Beginner
+purpose:
+- refinement
+tags:
+  fittingMode:
+  - single
+  sampleForm:
+  - powder
+  probe:
+  - neutron
+  beamMode:
+  - constant wavelength
+minutes: 15
+prerequisites:
+- '1.1'
+- '2.1'
+before: Open a project (1.1) and know how a structure is linked (2.1).
+interfaces:
+- app
+- python
+- cli
+interfaces_note: App, Python and CLI. Use the Python package for `python -m edi` commands. Read saved tables or text for graphical
+  views in CLI.
+learn:
+- Check the experiment type before loading data, while it can still change.
+- Import measured powder data.
+- Set wavelength and instrument inputs.
+start:
+  note: The LBCO calculation example, and the measured HRPT data of the LBCO fitting example, both from the collection. You
+    add an experiment named hrpt_measured for the data, with the wavelength of the fitting example, 1.494 Å.
+  cases:
+  - case: pd-neut-cwl_lbco_simulation
+    files:
+    - analysis/analysis.edi
+    - experiments/hrpt.edi
+    - project.edi
+    - structures/lbco.edi
+  - case: pd-neut-cwl_lbco-hrpt
+    files:
+    - analysis/analysis.edi
+    - experiments/hrpt.edi
+    - project.edi
+    - structures/lbco.edi
+steps:
+- id: step-01
+  action: Open the LBCO calculation example.
+  interfaces:
+  - app
+  - python
+  - cli
+  page: project
+  app:
+  - platform:light
+  - theme:light
+  - home.start
+  - sideBar.tab.basic
+  - reveal:group.examples
+  - expand:group.examples
+  - reveal:examples.search
+  - fill:examples.search=pd-neut-cwl_lbco_simulation
+  - reveal:examples.open.pd-neut-cwl_lbco_simulation
+  - examples.open.pd-neut-cwl_lbco_simulation
+  python: 'path = edi.download_data(''pd-neut-cwl_lbco_simulation'', destination=''data'')
+
+    project = edi.Project.load(path)'
+  cli: '# Run the commands in bash, in a new empty folder, with the python that has edi installed (lesson 1.1).
+
+    python -m edi download-data pd-neut-cwl_lbco_simulation -d downloads
+
+    mv downloads/*/pd-neut-cwl_lbco_simulation lbco
+
+    ls lbco lbco/experiments'
+  callouts:
+  - title: Start on the Project page
+    text: 'Before this: lessons 1.1 and 2.1. This lesson opens an example of its own, so it needs nothing saved from them.
+      Click **Start** to begin on the Project page.'
+    page: home
+    target: home.start
+    check: page:project
+  - title: Search the examples
+    text: In **Examples** on the Project page, replace any text in the search with **pd-neut-cwl_lbco_simulation**.
+    page: project
+    target: examples.search
+    check: examples-search:pd-neut-cwl_lbco_simulation
+  - title: Open the LBCO calculation example
+    text: 'Click the **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI** row tagged **Simulation** to open it: the LBCO structure with
+      a calculated HRPT pattern and no measured data.'
+    page: project
+    target: examples.open.pd-neut-cwl_lbco_simulation
+    check: example:pd-neut-cwl_lbco_simulation
+- id: step-02
+  action: Create a separate powder experiment.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: '# The type is given when the experiment is created with its data, so collect it first.
+
+    settings = {''name'': ''hrpt_measured'', ''sample_form'': ''powder''}'
+  cli: '# A new experiment is a new file in experiments/; start it with its name and sample form
+
+    cat > lbco/experiments/hrpt_measured.edi <<''EOF''
+
+    data_hrpt_measured
+
+
+    _edi.schema_version 3
+
+
+    _experiment_type.sample_form powder
+
+    EOF
+
+    cat lbco/experiments/hrpt_measured.edi'
+  callouts:
+  - title: Open the Experiment page
+    text: Open the **Experiment** page.
+    page: project
+    target: appBar.tab.experiment
+    check: page:experiment
+  - title: Create an experiment
+    text: Click **Create experiment** to add a second experiment.
+    page: experiment
+    target: experiments.create
+    check: rows:experiments.create=2
+    tab: basic
+  - title: Name it hrpt_measured
+    text: Enter `hrpt_measured` as the name of the new experiment.
+    page: experiment
+    target: experiments.name.1
+    check: field:experiments.name.1=hrpt_measured
+    tab: basic
+  - title: Check the experiment type
+    text: 'The four type settings of `hrpt_measured` already match the HRPT data: **Sample form** is **Powder**, **Beam mode**
+      is **Constant wavelength** (HRPT measures at one wavelength), **Probe** is **Neutron** and **Scattering type** is **Bragg**,
+      the sharp peaks that the crystal''s lattice planes give. Check them now: the type can change only while the experiment
+      has no measured data. For X-ray or time-of-flight data you would choose the other value in these boxes before loading.'
+    page: experiment
+    tab: basic
+    target: experimentType
+  explain: In the app the new experiment appears at once. In Python the settings are collected first, and `hrpt_measured`
+    is created with its data at step 6. On the command line the experiment is a new file in `experiments/`.
+- id: step-03
+  action: Choose constant wavelength.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: settings['beam_mode'] = 'constant wavelength'
+  cli: '# HRPT measures at one wavelength
+
+    echo ''_experiment_type.beam_mode "constant wavelength"'' >> lbco/experiments/hrpt_measured.edi'
+- id: step-04
+  action: Choose neutron radiation.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: settings['radiation_probe'] = 'neutron'
+  cli: echo '_experiment_type.radiation_probe neutron' >> lbco/experiments/hrpt_measured.edi
+- id: step-05
+  action: Choose Bragg scattering.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: settings['scattering_type'] = 'bragg'
+  cli: 'echo ''_experiment_type.scattering_type bragg'' >> lbco/experiments/hrpt_measured.edi
+
+    grep ''^_experiment_type'' lbco/experiments/hrpt_measured.edi'
+- id: step-06
+  action: Load the measured HRPT data.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: 'data_path = edi.download_data(''pd-neut-cwl_lbco-hrpt-hrpt-data'', destination=''data'')
+
+    project.experiments.add_from_data_path(data_path=data_path, **settings)
+
+    experiment = project.experiments[''hrpt_measured'']'
+  cli: 'python -m edi download-data pd-neut-cwl_lbco-hrpt-hrpt-data -d downloads
+
+    mv downloads/pd-neut-cwl_lbco-hrpt-hrpt.xye hrpt.xye
+
+    # The data go into the experiment as a loop of 2θ, intensity and its s.u.
+
+    printf ''\nloop_\n_data.two_theta\n_data.intensity_meas\n_data.intensity_meas_su\n'' >> lbco/experiments/hrpt_measured.edi
+
+    cat hrpt.xye >> lbco/experiments/hrpt_measured.edi
+
+    wc -l < hrpt.xye
+
+    head -1 hrpt.xye; tail -1 hrpt.xye'
+  callouts:
+  - title: Open the Load data menu
+    text: Click **Load data…** in the **Data file** cell of `hrpt_measured`. The button opens a menu.
+    page: experiment
+    target: experiments.loadData.1
+    check: menu:experiments.load.dataWeb
+  - title: Choose From the web
+    text: Choose **From the web…**.
+    page: experiment
+    target: experiments.load.dataWeb
+    check: web-dialog:data
+  - title: Enter the data ID
+    text: Enter `pd-neut-cwl_lbco-hrpt-hrpt-data` in the **ID** field. The **Source** is already **EasyDiffraction Database**.
+    page: experiment
+    target: onlineLoad.field.id
+    check: field:onlineLoad.field.id=pd-neut-cwl_lbco-hrpt-hrpt-data
+  - title: Search the collection
+    text: Press **Search**.
+    page: experiment
+    target: onlineLoad.search
+    check: web-search:data:pd-neut-cwl_lbco-hrpt-hrpt-data
+  - title: Load the result row
+    text: Click the row named **La₀.₅Ba₀.₅CoO₃ [Pm-3m]** with instrument **HRPT** to load its data into `hrpt_measured`.
+    page: experiment
+    target: onlineLoad.row.0
+    check: load-options:data:pd-neut-cwl_lbco-hrpt-hrpt-data
+  - title: Load with the proposed options
+    text: When **Load measured data** opens, keep the defaults and click **OK**.
+    page: experiment
+    target: dataLoad.options.ok
+    check: web-row:data:pd-neut-cwl_lbco-hrpt-hrpt-data=hrpt_measured
+  explain: In Python this step creates `hrpt_measured`. The data have 3098 points, from 10° to 164.85° in 2θ.
+- id: step-07
+  action: Set the wavelength to 1.494 Å, the value of the measured case.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: 'experiment.instrument.setup_wavelength = 1.494
+
+    # The 2θ offset and starting peak widths the app gives a new experiment
+
+    experiment.instrument.calib_twotheta_offset = 0
+
+    experiment.peak.broad_gauss_u = 0.1
+
+    experiment.peak.broad_gauss_v = -0.1
+
+    experiment.peak.broad_gauss_w = 0.1
+
+    experiment.peak.broad_lorentz_x = 0
+
+    experiment.peak.broad_lorentz_y = 0
+
+    experiment.peak.cutoff_fwhm = 8
+
+    print(experiment.instrument.setup_wavelength)'
+  cli: '# The wavelength, then the 2θ offset and starting peak widths the app gives a new experiment
+
+    cat >> lbco/experiments/hrpt_measured.edi <<''EOF''
+
+
+    _instrument.setup_wavelength 1.494
+
+    _instrument.calib_twotheta_offset 0
+
+
+    _peak.type cwl-tch-pseudo-voigt
+
+    _peak.broad_gauss_u 0.1
+
+    _peak.broad_gauss_v -0.1
+
+    _peak.broad_gauss_w 0.1
+
+    _peak.broad_lorentz_x 0
+
+    _peak.broad_lorentz_y 0
+
+    _peak.cutoff_fwhm 8
+
+    EOF
+
+    # The wavelength now in hrpt_measured, and the one in the measured case
+
+    python -m edi download-data pd-neut-cwl_lbco-hrpt -d downloads
+
+    grep ''^_instrument.setup_wavelength'' lbco/experiments/hrpt_measured.edi
+
+    grep ''^_instrument.setup_wavelength'' downloads/*/pd-neut-cwl_lbco-hrpt/experiments/hrpt.edi'
+  callouts:
+  - title: Set the wavelength to 1.494 Å
+    text: Enter `1.494` as **Wavelength**, in Å. The peak widths keep the starting values the app gave the new experiment.
+    page: experiment
+    target: instrument.setup_wavelength
+    check: field:instrument.setup_wavelength=1.494
+    tab: basic
+  explain: 'The app gives a new experiment a 2θ offset of 0 and starting peak widths: `_peak.broad_gauss_u` 0.1, `_peak.broad_gauss_v`
+    −0.1, `_peak.broad_gauss_w` 0.1 and the Lorentzian terms 0. In Python and on the command line the new experiment lacks
+    them, and edi cannot calculate peaks without them, so set the same values here.'
+- id: step-08
+  action: Link the LBCO structure at a scale of 9.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: experiment.linked_structures.create(structure_id='lbco', scale=9)
+  cli: 'cat >> lbco/experiments/hrpt_measured.edi <<''EOF''
+
+
+    loop_
+
+    _linked_structure.structure_id
+
+    _linked_structure.scale
+
+    lbco 9
+
+    EOF'
+  callouts:
+  - title: Set the scale to 9
+    text: The new experiment links **lbco** by itself, at a scale of 2.8281. Enter `9` as its **Scale**.
+    page: experiment
+    target: linkedStructure.scale.0
+    check: field:linkedStructure.scale.0=9
+    tab: basic
+  explain: The app links **lbco** to the new experiment by itself, at a scale of 2.8281. In Python and on the command line
+    you add the link. The scale sets the height of the calculated pattern.
+- id: step-09
+  action: Calculate and inspect the measured and calculated patterns.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: 'project.calculate()
+
+    data = experiment.data
+
+    two_theta = list(data.two_theta)
+
+    meas, calc = list(data.intensity_meas), list(data.intensity_calc)
+
+    i, j = meas.index(max(meas)), calc.index(max(calc))
+
+    print(f''Tallest measured point: {two_theta[i]}°, {meas[i]:.0f}'')
+
+    print(f''Tallest calculated point: {two_theta[j]}°, {calc[j]:.0f}'')
+
+    project.display.pattern(''hrpt_measured'')'
+  cli: '# Calculate the pattern of lbco for both experiments and write the report with the charts.
+
+    # The point count is the 3001 points of the simulation hrpt plus the 3098 of hrpt_measured.
+
+    python -m edi calc lbco --report human
+
+    python -m edi report lbco --offline --output lbco-report.html
+
+    # Open lbco-report.html in a browser: it shows hrpt_measured with its measured and calculated patterns.
+
+    # The tallest measured points (2θ, intensity, s.u.) and calculated points (point, 2θ, intensity):
+
+    sort -k2 -gr hrpt.xye | sed -n 1,3p
+
+    sed -n ''/^_data_calc.intensity_calc/,$p'' lbco/experiments/hrpt_measured.edi | sort -k3 -gr | sed -n 1,3p'
+  callouts:
+  - title: Check the plotted experiment
+    text: 'This box names the experiment the chart plots: `hrpt_measured`, with the measured data. The project still holds
+      `hrpt`, the simulation the example came with.'
+    page: experiment
+    target: mainArea.blocks
+  - title: Compare measured and calculated peaks
+    text: The main view shows the measured HRPT pattern and the pattern calculated from lbco. Each calculated peak sits close
+      to a measured one, about 0.5° lower in 2θ. The tallest measured peaks are at 39.5° and 45.8°.
+    page: experiment
+    target: chart.view.main
+  - title: Compare the peak heights
+    text: '**Scale** 9 sets the height of the calculated pattern: its tallest peak reaches about 5.1×10³, the tallest measured
+      one about 3.5×10³. Lesson 3.3 fits the scale. Next: lesson 3.2, **3.2. Background and excluded regions**, in **Home
+      › Tutorials**.'
+    page: experiment
+    tab: basic
+    target: linkedStructure.scale.0
+  explain: The tallest measured peak is at 39.5° with 3532 counts. The calculated peak next to it is at 38.95°, about 5.1×10³
+    high, so the calculated pattern is still too tall and about 0.5° too low in 2θ. Lesson 3.3 fits these differences. In
+    a Python notebook the chart needs a front end that shows HTML output, such as JupyterLab; without one you see only the
+    `View(html=…)` text.
+results:
+- The measured data of `hrpt_measured` have 3098 points from 10.0° to 164.85° in 2θ. The project still holds `hrpt`, the simulation
+  without measured data.
+- The wavelength of `hrpt_measured` is 1.494 Å, the value `_instrument.setup_wavelength 1.494` of the measured case (`pd-neut-cwl_lbco-hrpt/experiments/hrpt.edi`).
+- The tallest measured point is at 39.5° (3532 counts); the tallest calculated point is at 38.95° (about 5131 counts).
+data:
+- Catalogue project `pd-neut-cwl_lbco_simulation` → `projects/pd-neut-cwl_lbco_simulation.zip`, 1.6 kB. [Published collection
+  index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+- Catalogue project `pd-neut-cwl_lbco-hrpt` → `projects/pd-neut-cwl_lbco-hrpt.zip`, 16 kB. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+- Catalogue input `pd-neut-cwl_lbco-hrpt-hrpt-data` → `data/pd-neut-cwl_lbco-hrpt-hrpt.xye`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+next: '3.2'

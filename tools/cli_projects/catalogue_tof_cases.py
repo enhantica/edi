@@ -171,7 +171,9 @@ def tof_experiment(
     )
 
 
-def analysis(mode: str = 'single', *, weights=(), aliases=(), constraints=(), extra=()) -> str:
+def analysis(
+    mode: str = 'single', *, weights=(), aliases=(), constraints=(), shared=(), extra=()
+) -> str:
     blocks = [
         ['_edi.schema_version 3'],
         [f'_fitting_mode.type {mode}'],
@@ -195,6 +197,10 @@ def analysis(mode: str = 'single', *, weights=(), aliases=(), constraints=(), ex
                 ['_constraint.id', '_constraint.expression'],
                 [[cid, f'"{expr}"'] for cid, expr in constraints],
             )
+        )
+    if shared:
+        blocks.append(
+            loop(['_parametric_fit_shared.parameter_unique_name'], [[name] for name in shared])
         )
     return text(*blocks)
 
@@ -629,7 +635,7 @@ def beer_bank(name: str, difc: float, *, scales_free: bool) -> str:
         rows,
         setup=instrument_lines(90.0, difc) + NO_ABSORPTION,
         peak=peak_lines('tof-pseudo-voigt', 12, profile),
-        # The N2 bank's phase scales follow the S2 bank's (constraints in analysis.edi).
+        # Both banks use the shared phase scales declared on S2 in analysis.edi.
         scales=[
             ('ferrite', maybe_free(sig1(401.4629), is_free=scales_free)),
             ('austenite', maybe_free(sig1(96.17031), is_free=scales_free)),
@@ -672,15 +678,11 @@ def pd_neut_tof_ferrite_austenite_beer() -> dict[str, str]:
             aliases=[
                 ('biso_ferrite', 'ferrite.atom_site.Fe.adp_iso'),
                 ('biso_austenite', 'austenite.atom_site.Fe.adp_iso'),
-                ('s2_ferrite_scale', 'expt_s2.linked_structure.ferrite.scale'),
-                ('s2_austenite_scale', 'expt_s2.linked_structure.austenite.scale'),
-                ('n2_ferrite_scale', 'expt_n2.linked_structure.ferrite.scale'),
-                ('n2_austenite_scale', 'expt_n2.linked_structure.austenite.scale'),
             ],
-            constraints=[
-                ('1', 'biso_austenite = biso_ferrite'),
-                ('2', 'n2_ferrite_scale = s2_ferrite_scale'),
-                ('3', 'n2_austenite_scale = s2_austenite_scale'),
+            constraints=[('1', 'biso_austenite = biso_ferrite')],
+            shared=[
+                'expt_s2.linked_structure.ferrite.scale',
+                'expt_s2.linked_structure.austenite.scale',
             ],
         ),
         # The two phases' cells are known; the calibration finds each bank's zero and resolution.

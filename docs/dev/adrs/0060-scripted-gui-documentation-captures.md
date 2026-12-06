@@ -3,7 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-10-30
 - **Implementation:** 🟡 Partially implemented — the native capture runs by hand (`tools/docs/capture-gui.sh`); a CI
-  capture job is later work
+  capture job is later work; the fast replay runs on CI
 - **Priority:** Medium
 
 ## Context
@@ -50,6 +50,26 @@ sidecar. A text field's painted-text rectangle can be empty after its text is cl
 
 Reference plans may take up to 30 s to settle a frame, since large projects build their pages for longer. Ordinary
 demos and creation plans keep the existing bound.
+
+### Fast replay and the lesson timing model (amendment, 2026-12-01)
+
+`--docs-replay` beside `--docs-capture` replays a plan as fast as the app can follow it: the same actions with the same
+real mouse and key events, the same visibility checks and the same scientific checks, but no image, no sidecar and no
+frame comparison. Qt's animation speed modifier makes every animation end at once, and a step settles once the project
+has no calculation in flight, no example being fetched and no page being prepared for 100 ms. A press schedule (the
+dataset presses that run 100 ms apart) runs without its spacing. Waits on work (a fit, a scan, an online search) wait
+as before. The output folder gets `replay.json` in place of `manifest.json`: one receipt per step with each action, its
+elapsed time, and for a click, a hover or a group's fold its target's visible rectangle and where the learner's pointer
+came from (the last target, the window's centre at first). A replay that cannot finish fails as a capture does, naming
+the step. It is a dev CI check on the app's Linux job.
+
+`tools/docs/lesson_timing.py` reads the receipts and estimates how long a learner takes, from published values only,
+never from our replays: 238 words a minute for reading English non-fiction (Brysbaert 2019); Fitts's law for a mouse,
+-0.107 s plus 0.223 s a bit with the index of difficulty log2(D/W + 1), D the move's length and W the target's width
+along it (MacKenzie, Sellen and Buxton 1991); and the keystroke-level model's 0.28 s a key, 0.1 s a button press or
+release, 0.40 s a move of the hand between mouse and keyboard and 1.35 s of mental preparation before a click or a run
+of keys (Card, Moran and Newell 1980). A wait the learner sits through counts at the replay's measured time. Given
+several receipts it estimates their merge, and with `--split-at` the two parts of a split.
 
 ## Consequences
 

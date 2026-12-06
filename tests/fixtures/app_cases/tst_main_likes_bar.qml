@@ -58,6 +58,7 @@ TestCase {
         mouseClick(link);
         const bar = findChild(window, "likes.bar");
         tryVerify(() => bar.visible);
+        tryVerify(() => !bar.entering, 3000, "the entrance has settled");
         verify(insideWindow(bar), "inside the window");
         const at = bar.mapToItem(window.contentItem, 0, 0);
         compare(Math.round(at.y + bar.height), Math.round(window.contentItem.height), "at the bottom edge");
@@ -77,22 +78,25 @@ TestCase {
         bar.fit = fakeFit;
         fakeFit.finished();
         tryVerify(() => bar.visible, 3000);
+        tryVerify(() => !bar.entering, 3000, "the entrance has settled");
         verify(insideWindow(bar));
         const barBottom = bar.mapToItem(window.contentItem, 0, bar.height).y;
         const statusTop = status.mapToItem(window.contentItem, 0, 0).y;
         verify(barBottom <= statusTop + 0.5, `the bar (bottom ${barBottom}) stands on the status bar (top ${statusTop})`);
     }
 
-    function test_c_no_status_bar_on_home_in_any_case() {
+    // On Home the status bar shows only what it has there, a running tutorial's controls or the Update button
+    // (owner, 2026-12-02); the old Update available line under the version is gone.
+    function test_c_home_status_bar_only_for_a_tutorial_or_an_update() {
         AppState.open(AppState.Page.Home);
         const status = findChild(window, "statusBar");
-        AppState.tutorialRunning = true;
         wait(50);
-        verify(!status.visible, "not even while a tutorial runs");
-        AppState.tutorialRunning = false;
-        const update = visit(window.contentItem, "home.update");
-        verify(update, "Home has the Update available link");
-        compare(update.visible, DesktopUpdates.available);
+        compare(status.visible, DesktopUpdates.available, "no tutorial running: shown only for an update");
+        compare(findChild(window, "home.update"), null, "no Update available line on Home");
+        if (status.visible) {
+            const project = findChild(status, "statusBar.project");
+            verify(!project.visible, "the project's items stay hidden on Home");
+        }
     }
     // The x edges of what a bar item shows: a button's content, a field's box, a label's text.
     function edges(bar, item) {
@@ -155,23 +159,29 @@ TestCase {
         verify(last.app && last.app.version !== undefined && last.app.os !== undefined, "the app lines go with the answer");
         verify(last.log === undefined && last.contact === undefined, "never the log or contact details");
     }
-    function test_e_dont_ask_again_is_a_preference() {
+    // The close cross hides the bar until its next turn and leaves the preference on; there is no Don't ask again
+    // (owner, 2026-12-02). Its next turn is three months after it showed (Likes.eligible).
+    function test_e_the_close_cross_hides_it_until_its_next_turn() {
         const bar = findChild(window, "likes.bar");
         Preferences.askLikes = true;
-        bar.stage = "ask";
-        tryVerify(() => bar.visible);
-        mouseClick(visit(bar, "likes.never"));
-        tryVerify(() => !bar.visible);
-        verify(!Preferences.askLikes, "Don't ask again turns the setting off");
+        bar.store.sessions = 5;
+        bar.store.firstSession = Date.now() - 30 * 24 * 3600 * 1000;
         bar.store.lastPrompt = 0;
+        bar.shownThisSession = false;
+        bar.fit = fakeFit;
+        fakeFit.finished();
+        tryVerify(() => bar.visible, 3000);
+        compare(findChild(bar, "likes.never"), null, "no Don't ask again");
+        mouseClick(visit(bar, "likes.close"));
+        tryVerify(() => !bar.visible);
+        verify(Preferences.askLikes, "the close cross leaves the preference on");
         bar.shownThisSession = false;
         fakeFit.finished();
         wait(200);
-        verify(!bar.visible, "off: a successful fit does not ask");
-        Preferences.askLikes = true;
-        bar.shownThisSession = false;
+        verify(!bar.visible, "not again before its next turn");
+        bar.store.lastPrompt = Date.now() - 100 * 24 * 3600 * 1000;
         fakeFit.finished();
-        tryVerify(() => bar.visible, 3000, "on again in Preferences: it asks");
+        tryVerify(() => bar.visible, 3000, "at its next turn it asks again");
         bar.stage = "";
     }
     // The two bars together (owner, 2026-11-17): a loaded project with no successful fit still gets the survey

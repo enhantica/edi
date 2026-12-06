@@ -108,6 +108,7 @@
     "Start and inspect the fit": "13-analysis-basic",
     "Save the project and report": "guide-report-saved",
     "Inspect parameter correlations": "guide-analysis-correlations",
+    "Inspect scan views": "scan-analysis-stacked",
     "Read recorded fit statistics": {
       "Fit result": "joint-result",
       "Experiment fit result": "joint-experiment-results",
@@ -178,22 +179,6 @@
   "application/report/saved-reports.md": {
     "Keep saved reports current": "guide-report-saved"
   },
-  "application/tutorials/cases/pd-neut-cwl_cosio-d20_scan-213f.md": {
-    "Choose a dataset": "scan-experiment-before",
-    "Choose the starting-point rule": "scan-mode",
-    "Inspect the scan declaration": {
-      "Sequential fit": "scan-declaration",
-      "Scan extraction rules": "scan-extraction"
-    },
-    "Run, stop and continue": "scan-progress-controls",
-    "Inspect the scan views": {
-      "Stacked": "scan-analysis-stacked",
-      "Map": "scan-analysis-map",
-      "Evolution": "scan-evolution",
-      "Correlations": "scan-correlations"
-    },
-    "Save the scan": "scan-report-basic"
-  },
   "application/structure/magnetic-group-symbols.md": {},
   "application/structure/parent-space-group.md": {},
   "application/structure/magnetic-space-group.md": {
@@ -202,6 +187,7 @@
   "application/structure/propagation-vectors.md": {
     "Use this group": "group-propagation"
   },
+  "application/structure/symmetry-modes.md": {},
   "application/structure/magnetic-moments.md": {
     "Use this group": "group-moments"
   },

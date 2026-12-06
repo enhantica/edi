@@ -1,0 +1,409 @@
+id: '5.2'
+section: 5
+title: Find k
+summary: Mark the peaks the model misses and find the propagation vector k
+level: Advanced
+purpose:
+- refinement
+tags:
+  fittingMode:
+  - single
+  sampleForm:
+  - powder
+  probe:
+  - neutron
+  beamMode:
+  - constant wavelength
+  structure:
+  - magnetic
+minutes: 20
+prerequisites:
+- '5.1'
+- '3.3'
+before: Read magnetic k and a powder residual (5.1, 3.3).
+interfaces:
+- app
+- python
+- cli
+interfaces_note: The data download needs an internet connection. The notebook chart also needs one to load its libraries.
+learn:
+- Find the measured peaks that a model without magnetic moments leaves unexplained.
+- Mark the peaks and compare the ranked propagation vectors.
+- Check that a propagation vector puts a reflection under an unexplained peak.
+start:
+  note: Build a project from the Co₂SiO₄ crystal structure, with no magnetic model, and the D20 pattern measured at 2.3 K.
+  cases:
+  - case: pd-neut-cwl_cosio-d20_2k
+    files:
+    - analysis/analysis.edi
+    - experiments/d20.edi
+    - project.edi
+    - structures/cosio.edi
+  - case: pd-neut-cwl_cosio-d20
+    files:
+    - analysis/analysis.edi
+    - experiments/d20.edi
+    - project.edi
+    - structures/cosio.edi
+steps:
+- id: step-01
+  action: Build the project without the magnetic model.
+  interfaces:
+  - app
+  - python
+  - cli
+  page: project
+  app:
+  - platform:light
+  - theme:light
+  - home.start
+  - sideBar.tab.basic
+  - reveal:group.examples
+  - expand:group.examples
+  - reveal:examples.search
+  - fill:examples.search=pd-neut-cwl_cosio-d20_2k
+  - reveal:examples.open.pd-neut-cwl_cosio-d20_2k
+  - examples.open.pd-neut-cwl_cosio-d20_2k
+  python: |-
+    if not (hasattr(edi, 'magnetic_mark_candidates') and hasattr(edi, 'magnetic_k_search')):
+        raise RuntimeError('Use an EasyDiffraction build with the magnetic k search. See the setup instructions above.')
+
+    # The Co2SiO4 crystal structure, with no magnetic model, and the pattern measured at 2.3 K.
+    project = edi.Project(name='cosio_2k_no_moments')
+    path = edi.download_data('pd-neut-cwl_cosio-d20-cosio', destination='data')
+    project.structures.add_from_cif_path(path)
+    path = edi.download_data('pd-neut-cwl_cosio-d20_2k-d20', destination='data')
+    project.experiments.add_from_edi_path(path)
+    structure = project.structures['cosio']
+    experiment = project.experiments['d20']
+  cli: |
+    python -m edi magnetic find-k --help >/dev/null || { echo 'Use a source build with the magnetic k search (see the setup above).' >&2; exit 1; }
+
+    # In a new empty folder, as in lesson 1.1.
+    # The Co2SiO4 crystal structure with no magnetic model, and the D20 pattern measured at 2.3 K
+    python -m edi download-data pd-neut-cwl_cosio-d20-cosio -d downloads
+    python -m edi download-data pd-neut-cwl_cosio-d20_2k-d20 -d downloads
+    mkdir -p cosio/structures cosio/experiments cosio/analysis
+    cp downloads/pd-neut-cwl_cosio-d20-cosio.edi cosio/structures/cosio.edi
+    cp downloads/pd-neut-cwl_cosio-d20_2k-d20.edi cosio/experiments/d20.edi
+    cat > cosio/project.edi <<'END'
+    _edi.schema_version 3
+
+    _metadata.name cosio_2k_no_moments
+    END
+    cat > cosio/analysis/analysis.edi <<'END'
+    _edi.schema_version 3
+
+    _fitting_mode.type single
+    END
+  callouts:
+  - title: Begin on the Project page
+    text: This lesson follows lessons 5.1 and 3.3. Click **Start** to begin on the Project page.
+    page: home
+    target: home.start
+    check: page:project
+  - title: Create a new project
+    text: Create a new project with **Create a new project**.
+    page: project
+    target: project.create
+    check: creating
+  - title: Name the project
+    text: Name the project, for example `cosio_2k_no_moments`.
+    page: project
+    target: createProject.name
+    check: text:createProject.name=cosio_2k_no_moments
+  - title: Confirm the new project
+    text: Click **OK** to create the project.
+    page: project
+    target: createProject.accept
+    check: project
+  - title: Open the Structure page
+    text: Open the **Structure** page.
+    page: project
+    target: appBar.tab.structure
+    check: page:structure
+  - title: Open the Load menu
+    text: Click the **Load** button in **Structures**. The whole button opens its menu.
+    page: structure
+    target: structures.load
+    check: menu:structures.load.web
+  - title: Load from the web
+    text: Choose **From web…**.
+    page: structure
+    target: structures.load.web
+    check: web-dialog:structure
+  - title: Choose the source
+    text: Choose **EasyDiffraction Database** as the source.
+    page: structure
+    target: onlineLoad.source
+    check: pick:onlineLoad.source=EasyDiffraction Database
+  - title: Enter the structure ID
+    text: 'Enter `pd-neut-cwl_cosio-d20-cosio` in **ID**: the Co₂SiO₄ crystal structure, with no magnetic model.'
+    page: structure
+    target: onlineLoad.field.id
+    check: field:onlineLoad.field.id=pd-neut-cwl_cosio-d20-cosio
+  - title: Search the database
+    text: Click **Search**.
+    page: structure
+    target: onlineLoad.search
+    check: web-search:structure:pd-neut-cwl_cosio-d20-cosio
+  - title: Load the Co₂SiO₄ structure
+    text: Click the one result row, **Co₂SiO₄ [Pnma]**, to load it as the structure **cosio** of your project.
+    page: structure
+    target: onlineLoad.row.0
+    check: web-row:structure:pd-neut-cwl_cosio-d20-cosio=cosio
+  - title: Open the Experiment page
+    text: Open the **Experiment** page.
+    page: structure
+    target: appBar.tab.experiment
+    check: page:experiment
+  - title: Open the Load menu
+    text: Click the **Load** button in **Experiments**. The whole button opens its menu.
+    page: experiment
+    target: experiments.load
+    check: menu:experiments.load.experimentWeb
+  - title: Load from the web
+    text: Choose **From web…**.
+    page: experiment
+    target: experiments.load.experimentWeb
+    check: web-dialog:experiment
+  - title: Keep the database source
+    text: Keep **EasyDiffraction Database** as the source.
+    page: experiment
+    target: onlineLoad.source
+  - title: Enter the pattern ID
+    text: 'Enter `pd-neut-cwl_cosio-d20_2k-d20` in **ID**: the D20 pattern measured at 2.3 K.'
+    page: experiment
+    target: onlineLoad.field.id
+    check: field:onlineLoad.field.id=pd-neut-cwl_cosio-d20_2k-d20
+  - title: Search the database
+    text: Click **Search**.
+    page: experiment
+    target: onlineLoad.search
+    check: web-search:experiment:pd-neut-cwl_cosio-d20_2k-d20
+  - title: Load the 2.3 K pattern
+    text: Click the one result row, **Co₂SiO₄ [Pnma.1]** with the instrument **D20**, to load it as the experiment **d20**.
+    page: experiment
+    target: onlineLoad.row.0
+    check: web-row:experiment:pd-neut-cwl_cosio-d20_2k-d20=d20
+  explain: Use a source build for Python and the command line. In a checkout of the [EasyDiffraction source](https://github.com/enhantica/edi)
+    that includes the magnetic k search, run `pixi run core-build`. Start JupyterLab with `pixi run jupyter lab` from that
+    checkout and use its Python kernel. For the CLI, enter `pixi shell` there and run the commands in a new working directory.
+    Neutrons are scattered by the atoms' nuclei, which gives the nuclear peaks, and by the magnetic moments of unpaired electrons,
+    which gives the magnetic peaks. The structure has no magnetic model yet, so every calculated peak is a nuclear one.
+- id: step-02
+  action: Calculate the pattern without the magnetic model.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: "project.calculate()\n# The results show in a notebook front end that renders HTML, such as JupyterLab or VS Code.\n\
+    # Its charts load their libraries from the web, so they need an internet connection.\nproject.display.pattern('d20')\n\
+    # 2θ, measured and calculated intensity at the first measured peak, near 10.7°\ndata = experiment.data\nfor row in range(len(data.two_theta)):\n\
+    \    if 10.5 <= data.two_theta[row] <= 10.9:\n        print(f'{data.two_theta[row]:.4f}', f'{data.intensity_meas[row]:.1f}',\
+    \ f'{data.intensity_calc[row]:.1f}')"
+  cli: "python -m edi calc cosio --report human\n# Open cosio-report.html: the calculated curve has only the nuclear peaks,\
+    \ from the atoms' nuclei\npython -m edi report cosio --output cosio-report.html\n# 2θ, measured and calculated intensity\
+    \ at the first measured peak, near 10.7°: the calculation stays at the background\nawk '/^_data_calc.intensity_calc/ {c\
+    \ = 1; next} !c && NF == 3 && $1 >= 10.5 && $1 <= 10.9 {meas[$1] = $2}\n  c && $2 >= 10.5 && $2 <= 10.9 {print $2, meas[$2],\
+    \ $3}' cosio/experiments/d20.edi\n"
+  callouts:
+  - title: Compare calculated and measured peaks
+    text: Neutrons are scattered by the atoms' nuclei, which gives the nuclear peaks, and by the magnetic moments of unpaired
+      electrons, which gives the magnetic peaks. With no magnetic model, the calculated curve has only the nuclear peaks.
+      Measured peaks it does not reach are candidates for magnetic peaks.
+    page: experiment
+    target: chart.view.main
+  explain: 'The chart shows the measured pattern, the calculated pattern and their difference below them. The calculated curve
+    has only the nuclear peaks, from the atoms'' nuclei. The first measured peak, at 2θ about 10.7°, has no calculated peak
+    under it: about 1640 counts measured against about 460 calculated. A missing calculated peak alone does not make it magnetic.
+    Here the pattern is measured at 2.3 K, and lesson 5.1 fits it with a known magnetic model, so this peak is a candidate
+    magnetic peak.'
+- id: step-03
+  action: Mark the unexplained peaks.
+  interfaces:
+  - app
+  - python
+  - cli
+  callouts:
+  - title: Mark the unexplained peaks
+    text: Under **k-vector search**, click **Mark peaks**.
+    page: experiment
+    target: kSearch.mark
+    check: open:kSearch.mark
+    tab: tools
+  - title: Read the marks on the pattern
+    text: The app marks the strongest peaks the calculated pattern leaves unexplained, each a line on the pattern. Click a
+      peak to mark it, or click a mark to drop it.
+    page: experiment
+    target: chart.peaks
+    tab: tools
+    reads:
+    - kSearch.list
+  - title: Read the list of marked peaks
+    text: 'The marked peaks are listed in the **k-vector search** table, each with its 2θ and d: 7 peaks, the first at 2θ
+      about 10.70°, d about 10.32 Å.'
+    page: experiment
+    target: kSearch.list
+    tab: tools
+  explain: Keep the suggested marks for this example. There are 7, starting at 2θ about 10.70° and d about 10.32 Å.
+  python: "peaks = edi.magnetic_mark_candidates(project, 'd20', 'cosio')\nmarks = [peak for peak in peaks if peak['suggested']]\n\
+    for peak in marks:\n    print(f\"{peak['index']:3}  2θ {peak['x']:.2f}°  d {peak['d']:.2f} Å\")\n"
+  cli: 'python -m edi magnetic peaks cosio --experiment d20 --parent cosio
+
+    '
+- id: step-04
+  action: Run Find k.
+  interfaces:
+  - app
+  - python
+  - cli
+  callouts:
+  - title: Find the propagation vectors
+    text: Click **Find k**. It looks for propagation vectors k, which say how the magnetic order repeats from one crystal
+      cell to the next.
+    page: experiment
+    target: kSearch.findK
+    check: shown:chart.kVector.0
+    tab: tools
+  explain: A propagation vector k says how the magnetic order repeats from one crystal cell to the next. Search using the
+    7 marks from the previous step. The full results include vectors that need cells too large for the App to build.
+  python: 'ranked = edi.magnetic_k_search(project, ''d20'', ''cosio'', [peak[''index''] for peak in marks])
+
+    print(f''{len(ranked)} ranked vectors'')
+
+    '
+  cli: '# With no --peak options, Find k uses the suggested marks from the previous step.
+
+    python -m edi magnetic find-k cosio --experiment d20 --parent cosio > vectors.tsv
+
+    wc -l vectors.tsv
+
+    '
+- id: step-05
+  action: Inspect the ranked vectors.
+  interfaces:
+  - app
+  - python
+  - cli
+  callouts:
+  - title: Read the ranked vectors
+    text: '**Possible propagation vectors** lists the vectors that index the marked peaks, best first, with how many peaks
+      each indexes and its worst misfit. The first row, **Γ** with k (0,0,0), is already selected. The **Magnetic cell** column
+      gives the size of the magnetic cell each vector needs, counted in parent cells: cells of the crystal.'
+    page: experiment
+    target: chart.kVector.0
+  explain: Γ, k = (0,0,0), indexes 6 of the 7 marks in a single parent cell. The first 3 buildable vectors that index all
+    7 require 22 to 24 parent cells. Try Γ first for its smaller cell. Keep the unmatched mark near 115.90° for the magnetic
+    pattern check.
+  python: |
+    gamma = next(row for row in ranked if row['k'] == '0,0,0')
+    full_matches = [
+        row for row in ranked
+        if row['explained'] == len(marks) and row['verdict'] == 'buildable'
+    ]
+    print('k          indexed  parent cells  worst misfit')
+    for row in [gamma, *full_matches[:3]]:
+        print(row['k'], row['explained'], row['parent_cells'], f"{row['worst_misfit']:.2f}", sep='  ')
+    print('Mark and role with Γ')
+    for number, (mark, role) in enumerate(zip(marks, gamma['roles'], strict=True), start=1):
+        print(number, mark['x'], role)
+  cli: |
+    # Show Γ first, then the first three buildable vectors that index all seven marks.
+    awk -F '\t' '
+      NR == 1 {print; next}
+      $2 == "0,0,0" {gamma = $0}
+      $4 == 7 && $7 == "buildable" && count < 3 {matches[++count] = $0}
+      END {print gamma; for (i = 1; i <= count; i++) print matches[i]}
+    ' vectors.tsv
+- id: step-06
+  action: Take k = (0,0,0) as the candidate vector.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: 'import math
+
+
+    structure.parent_propagation_vector = {''1'': gamma[''k'']}
+
+    print(''k ='', structure.parent_propagation_vector[''1''].kxkykz)
+
+    # Where 1 0 0 falls: d = a for an orthorhombic cell, then 2θ from the wavelength and the 2θ offset
+
+    d = structure.cell.length_a.value
+
+    wavelength = experiment.instrument.setup_wavelength.value
+
+    offset = experiment.instrument.calib_twotheta_offset.value
+
+    two_theta = 2 * math.degrees(math.asin(wavelength / (2 * d))) + offset
+
+    print(f''1 0 0: d = {d:.2f} Å, 2θ = {two_theta:.2f}°'')'
+  cli: '# Add the propagation vector k = (0,0,0) to the structure
+
+    cat >> cosio/structures/cosio.edi <<''END''
+
+
+    loop_
+
+    _parent_propagation_vector.id
+
+    _parent_propagation_vector.kxkykz
+
+    1 0,0,0
+
+    END
+
+    grep -A 1 _parent_propagation_vector.kxkykz cosio/structures/cosio.edi
+
+    # Where 1 0 0 falls: d = a, then 2θ from the wavelength and the 2θ offset
+
+    a=$(awk ''$1 == "_cell.length_a" {print $2}'' cosio/structures/cosio.edi)
+
+    awk -v d="$a" ''$1 == "_instrument.setup_wavelength" {w = $2} $1 == "_instrument.calib_twotheta_offset" {o = $2} END {s
+    = w / (2 * d); printf "1 0 0: d = %.2f Å, 2θ = %.2f°\n", d, 2 * atan2(s, sqrt(1 - s * s)) * 45 / atan2(1, 1) + o}'' cosio/experiments/d20.edi
+
+    '
+  callouts:
+  - title: Take Γ to symmetry analysis
+    text: Γ indexes 6 of the 7 peaks with the same cell as the crystal. The first 3 rows indexing every peak need 22 to 24
+      parent cells. Try Γ first. Click **Analyse** to take k (0,0,0) to the magnetic symmetry analysis.
+    page: experiment
+    target: chart.kVectorPopup.analyse
+    check: shown:magnetic.toolbar
+  - title: Read the candidate groups
+    text: 'The **Magnetic symmetry analysis** dialog opens on its graph: each box is a magnetic group that k (0,0,0) allows,
+      such as this **Pnma** box. Lesson 5.3, Choose a magnetic group, chooses one of them. Nothing is applied yet.'
+    page: experiment
+    target: magnetic.node.15.card
+  - title: Close the dialog
+    text: Click **Cancel** to close the dialog. You now check k (0,0,0) against one unexplained peak.
+    page: experiment
+    target: magnetic.cancel
+    check: menu-closed:magnetic.cancel
+  - title: Check the first peak against k
+    text: 'Row 1 is the first unexplained peak: 2θ 10.70°, d 10.32 Å, with the role **forbidden reflection**. With k (0,0,0)
+      a magnetic peak sits at an h k l of the crystal cell. Reflection 1 0 0 has d = a = 10.3 Å, the cell length a on **Structure**,
+      and Pnma forbids it for nuclear scattering. So 1 0 0 falls at 2θ 10.71°, under this peak. Next: lesson 5.3, Choose a
+      magnetic group.'
+    page: experiment
+    tab: tools
+    target: kSearch.x.0
+  explain: 'In Python and on the command line, enter the Γ vector inspected in step 5. With k = 0,0,0 a magnetic
+    peak sits at an h k l of the crystal cell. 1 0 0, which Pnma forbids for nuclear scattering, has d = a = 10.3 Å and falls
+    at 2θ 10.71° with the 2θ offset: under the unexplained peak. The calculated pattern does not change yet; the next lesson
+    adds the magnetic group. In the App you read the same pair in the **k-vector search** table, and nothing is applied in
+    this step.'
+results:
+- The model without magnetic moments leaves the first measured peak, at 2θ about 10.7°, unexplained.
+- Seven marked peaks, the first at 2θ about 10.70° and d about 10.32 Å; Γ, k = (0,0,0), indexes 6 of them with the crystal
+  cell.
+- With k = 0,0,0, reflection 1 0 0 (d = 10.3 Å) falls at 2θ 10.71°, under the unexplained peak.
+- Whole numbers, such as numbers of parameters, points and rows, match exactly. Fitted values and fit statistics match within
+  1 in the last digit shown.
+data:
+- '[Co₂SiO₄ crystal structure without the magnetic model](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json)
+  · structure ID `pd-neut-cwl_cosio-d20-cosio`.'
+- '[D20 pattern measured at 2.3 K](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json) · experiment ID `pd-neut-cwl_cosio-d20_2k-d20`.'
+next: '5.3'

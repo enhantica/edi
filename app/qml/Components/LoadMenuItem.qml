@@ -13,10 +13,11 @@ EaElements.MenuItem {
     id: item
 
     property string hint: ""
+    property bool selectionIcon: false
     // The labels' column, one width for every item of a menu (its widest label, at least 7.5 em): a menu as wide as
     // its items' implicitWidth then shows every label and hint whole.
     property real labelWidth: EaStyle.Sizes.fontPixelSize * 7.5
-    implicitWidth: leftPadding + rightPadding + EaStyle.Sizes.fontPixelSize * 1.25 + labelWidth + 2 * EaStyle.Sizes.fontPixelSize * 0.5 + (item.hint !== "" ? hintMetrics.advanceWidth + EaStyle.Sizes.fontPixelSize * 0.75 : 0)
+    implicitWidth: leftPadding + rightPadding + EaStyle.Sizes.mediumIconPixelSize + labelWidth + 2 * EaStyle.Sizes.fontPixelSize * 0.5 + (item.hint !== "" ? hintMetrics.advanceWidth + EaStyle.Sizes.fontPixelSize * 0.75 : 0)
     // The label's own width, for a menu that sizes its label column to its widest label.
     readonly property real labelImplicitWidth: labelMetrics.advanceWidth
     // Hints at the right margin rather than after the labels.
@@ -46,15 +47,17 @@ EaElements.MenuItem {
         EaElements.Label {
             Accessible.ignored: true
             anchors.verticalCenter: parent.verticalCenter
-            width: EaStyle.Sizes.fontPixelSize * 1.25
+            width: EaStyle.Sizes.mediumIconPixelSize
             horizontalAlignment: Text.AlignHCenter
-            font.family: EaStyle.Fonts.iconsFamily
-            font.pixelSize: item.font.pixelSize
+            readonly property var resolvedIcon: EaStyle.Fonts.icon(item.fontIcon)
+            font.family: resolvedIcon.family
+            font.styleName: resolvedIcon.style
+            font.pixelSize: item.selectionIcon ? EaStyle.Sizes.smallIconPixelSize : EaStyle.Sizes.mediumIconPixelSize
             color: item.foreground
             Behavior on color {
                 EaAnimations.ThemeChange {}
             }
-            text: item.fontIcon
+            text: resolvedIcon.text
         }
         EaElements.Label {
             anchors.verticalCenter: parent.verticalCenter

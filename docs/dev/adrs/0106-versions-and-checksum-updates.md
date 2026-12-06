@@ -31,8 +31,11 @@ Once the tool was replaced, it still showed the old release's pages, which the f
    Python package carry the same version; the tag is `v26.17`. 2026 had 16 releases before (v2026.11.0, .8 to .14,
    .20, .22, .24, .27 to .31), so its counter goes on from them and its first `YY.N` is 26.17. A rerun of a release
    keeps the version its draft or release already holds. Old `v2026.MM.N` tags stay.
-2. **One order** wherever both forms meet: `YYYY.MM.N` is `(YYYY, 0, MM, N)` and `YY.N` is `(2000 + YY, 1, N, 0)`,
-   so 2026.11.0 < 2026.11.31 < 26.17 < 26.18 < 27.1. The release tools take it from `tools/release/versions.py`
+2. **One order** wherever the forms meet: `YYYY.MM.N` is `(YYYY, 0, MM, N)`, `YY.N` is `(2000 + YY, 1, N, 0)`,
+   and a preview `YY.N.P` is `(2000 + YY, 1, N, P)`. The preview counter starts at one for every published
+   stable base and advances past drafts and published test builds of that base. For example, 26.18 < 26.18.1 <
+   26.18.10 < 26.19 < 27.1. Stable reservations ignore preview versions and keep their own counter. The release
+   tools take this order from `tools/release/versions.py`
    (through `plan.py`), the installer, Pages and site tools import the same file, and the app has the same key in
    `release_version_key` (`desktop_updates.hpp`). What's new on a 26.N app lists its releases, then the 2026.11
    releases as older history.
@@ -92,8 +95,17 @@ Once the tool was replaced, it still showed the old release's pages, which the f
    release must come from a commit whose app reads the `-v2` feed, since an app reading the legacy feed would rank
    26.18's alias 2026.11.33 below its own 26.17; the publish workflow refuses one that does not. The testing channel
    has no feed at the feed bases, which serve the stable repositories only, so testing-channel apps of either form
-   find no update there. The alias is only a name in the feed: the Maintenance Tool still updates by content checksum
+   find no update there. **Amended 2026-12-02:** test builds add `releases/testing-v2.json` at the feed bases, the
+   stable releases and the test builds in one history ([ADR-0071](0071-desktop-installers.md), "Test builds through
+   the Maintenance Tool and the app"); no legacy `testing.json` is written, since no 2026.11.x app takes test builds. The alias is only a name in the feed: the Maintenance Tool still updates by content checksum
    (point 4).
+
+   The installation's choice lives in `update-channel.ini` beside the Maintenance Tool. Its `channel` setting uses
+   atomic Qt writes. Both readers can read the legacy `update-channel.txt` until the app component imports it
+   before its old archive is removed. The previous archive owned the text file and its uninstall operation
+   could erase the choice during a component update. A new installation seeds the channel once.
+   The app watches the installation files and rereads the choice before a check and before applying a reply.
+   A changed choice discards the old offer and aborts a pending request before checking the selected feed.
 
 ## Consequences
 

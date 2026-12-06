@@ -1,1 +1,3 @@
 {% include "partials/wordmark.svg" %}
+{#- The seasonal hat goes on as the logo is parsed, before the page is first drawn (ADR-0117). #}
+<script>window.edSeasonalWordmark && edSeasonalWordmark.update()</script>

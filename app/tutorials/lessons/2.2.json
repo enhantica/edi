@@ -1,0 +1,157 @@
+{
+  "pages": [
+    {
+      "page": "project",
+      "steps": [
+        {
+          "title": "Start on the Project page",
+          "text": "This lesson follows **1.2. Your first calculated pattern** and **2.1. Build a structure by hand**. Click **Start** to begin on the Project page.",
+          "page": "home",
+          "target": "home.start",
+          "check": "page:project"
+        },
+        {
+          "title": "Create a new project",
+          "text": "Click **Create a new project**.",
+          "page": "project",
+          "target": "project.create",
+          "check": "creating"
+        },
+        {
+          "title": "Name the project lbco_cif",
+          "text": "Enter `lbco_cif` in **Short name · Folder**: the project's name. The structure comes from a CIF file and brings its own name.",
+          "page": "project",
+          "target": "createProject.name",
+          "check": "text:createProject.name=lbco_cif"
+        },
+        {
+          "title": "Create the empty project",
+          "text": "Click **OK** to create the project. It starts empty: no structure and no experiment.",
+          "page": "project",
+          "target": "createProject.accept",
+          "check": "project"
+        },
+        {
+          "title": "Open the Structure page",
+          "text": "Open the **Structure** page.",
+          "page": "project",
+          "target": "appBar.tab.structure",
+          "check": "page:structure"
+        },
+        {
+          "title": "Save the tutorial files",
+          "text": "Click **Save tutorial files** below and choose a folder: **lbco.cif** is saved there.",
+          "page": "structure",
+          "files": true,
+          "check": "files-saved",
+          "target": ""
+        },
+        {
+          "title": "Open the Load menu",
+          "text": "In **Structures**, click **Load**. The button opens a menu.",
+          "page": "structure",
+          "target": "structures.load",
+          "tab": "basic",
+          "check": "menu:structures.load.file"
+        },
+        {
+          "title": "Choose From file",
+          "text": "Choose **From file…**.",
+          "page": "structure",
+          "target": "structures.load.file",
+          "tab": "basic",
+          "check": "menu-closed:structures.load.file"
+        },
+        {
+          "title": "Open lbco.cif",
+          "text": "In the file dialog that opens, pick **lbco.cif** in the folder where you saved the tutorial files, and open it.",
+          "page": "structure",
+          "tab": "basic",
+          "check": "structure-file:lbco",
+          "target": ""
+        },
+        {
+          "title": "Check the imported structure",
+          "text": "The imported structure appears in **Structures** as **lbco**, the name the CIF gives it. Its space group, cell and atom sites came from the file.",
+          "page": "structure",
+          "target": "structures.name.0",
+          "tab": "basic"
+        },
+        {
+          "title": "Open the Experiment page",
+          "text": "Open the **Experiment** page.",
+          "page": "structure",
+          "target": "appBar.tab.experiment",
+          "check": "page:experiment"
+        },
+        {
+          "title": "Open the Load menu",
+          "text": "In **Experiments**, click **Load**. The button opens a menu.",
+          "page": "experiment",
+          "target": "experiments.load",
+          "tab": "basic",
+          "check": "menu:experiments.load.experimentWeb"
+        },
+        {
+          "title": "Choose From web",
+          "text": "Choose **From web…**.",
+          "page": "experiment",
+          "target": "experiments.load.experimentWeb",
+          "tab": "basic",
+          "check": "web-dialog:experiment"
+        },
+        {
+          "title": "Keep the source",
+          "text": "Keep **EasyDiffraction Database** as the source.",
+          "page": "experiment",
+          "target": "onlineLoad.source"
+        },
+        {
+          "title": "Enter the experiment ID",
+          "text": "Enter `pd-neut-cwl_lbco_simulation-hrpt` in **ID**: the HRPT calculation experiment, with no measured data. It is a 0.8 kB file from the collection.",
+          "page": "experiment",
+          "target": "onlineLoad.field.id",
+          "check": "field:onlineLoad.field.id=pd-neut-cwl_lbco_simulation-hrpt"
+        },
+        {
+          "title": "Search the collection",
+          "text": "Click **Search**.",
+          "page": "experiment",
+          "target": "onlineLoad.search",
+          "check": "web-search:experiment:pd-neut-cwl_lbco_simulation-hrpt"
+        },
+        {
+          "title": "Load the result row",
+          "text": "Click the one result row, **La₀.₅Ba₀.₅CoO₃ [Pm-3m]** with the instrument **HRPT**, to load it as the experiment **hrpt**.",
+          "page": "experiment",
+          "target": "onlineLoad.row.0",
+          "check": "web-row:experiment:pd-neut-cwl_lbco_simulation-hrpt=hrpt"
+        },
+        {
+          "title": "Check the link to lbco",
+          "text": "Under **Linked structures**, the experiment file links **lbco** at scale **10**: it names the structure by its name, so the one in this project takes part.",
+          "page": "experiment",
+          "target": "linkedStructure.scale.0",
+          "tab": "basic"
+        },
+        {
+          "title": "Read the imported model's pattern",
+          "text": "The app calculated the pattern of the imported model as soon as lbco and hrpt were both in the project.",
+          "page": "experiment",
+          "target": "chart.view.main"
+        },
+        {
+          "title": "Compare with the hand-built pattern",
+          "text": "Compare it with the numbers lesson 2.1 ended on; you need no project saved from that lesson. The tallest peak, (1 1 1) near 2θ = 39°, reaches about 4.1×10³, on the same 10° to 160° grid. The CIF holds the same model you built by hand. Next: lesson **2.3. Atom positions and occupancies** in **Home › Tutorials**.",
+          "page": "experiment",
+          "target": "chart.view.main",
+          "expectPattern": {
+            "points": 3001,
+            "peakAngle": 38.95,
+            "peakIntensity": 4134.25
+          }
+        }
+      ]
+    }
+  ]
+}

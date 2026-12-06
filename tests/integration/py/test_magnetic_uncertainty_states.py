@@ -54,14 +54,20 @@ def test_dependent_uncertainty_comes_from_the_relation_graph_after_reload(tmp_pa
         target = tmp_path / ('saved' + str(index))
         model.save_as(target)
         raw = reference.columns((target / 'structures/cosio.edi').read_text())
-        token = raw[
+        saved_value = raw[
             '_cell.angle_beta'
             if kind.startswith('cell-chain')
             else '_atom_site_moment.crystalaxis_' + axis
         ][0]
-        assert ('(' in token) == (sigma not in {None, 'fixed'} and kind != 'symmetry-tied'), (
-            'ADR-0078 constrained followers save mapped v(su), symmetry followers save bare values'
-        )
+        if kind == 'tied':
+            parent = raw['_atom_site_moment.crystalaxis_x'][0]
+            assert parent == '1.00(20)' and saved_value == '1.00', (
+                'A direct tied follower saves the parent decimal spelling without its s.u.'
+            )
+        else:
+            assert ('(' in saved_value) == (
+                sigma not in {None, 'fixed'} and kind != 'symmetry-tied'
+            ), 'ADR-0078 other constrained followers retain their independent s.u. spelling'
         model = api.Project.load(target)
 
 

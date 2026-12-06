@@ -577,6 +577,7 @@ SceneSource capture_scene(const Structure& structure) {
     std::unordered_map<std::string, std::array<double, 6>> u_star;
     for (const auto& site : structure.atom_sites) {
         source.site_types.emplace_back(site->id.value(), site->type_symbol.value());
+        source.site_fract.push_back({site->id.value(), {site->fract_x.value, site->fract_y.value, site->fract_z.value}});
         // adp_iso holds the value in the site's type, or an anisotropic site's equivalent value.
         double u_iso = site->adp_iso.value;
         try {
@@ -788,7 +789,8 @@ StructureScene present_structure(const SceneSource& source, const SceneOptions& 
     }
 
     // Each site's own image, the one the asymmetric unit shows: its `1_555` row, or, for a site the file places
-    // outside the cell, the identity operation's first row inside it (`1_556` for a z just below 0).
+    // outside the cell, the identity operation's first row inside it (`1_556` for a z just below 0); with no identity
+    // row at all, the row at the site's written position.
     std::unordered_map<std::string, std::size_t> own_row;
     if (source.atom_site_id && source.site_symmetry) {
         const std::size_t count = std::min(source.atom_site_id->size(), source.site_symmetry->size());
@@ -803,6 +805,35 @@ StructureScene present_structure(const SceneSource& source, const SceneOptions& 
                 own_row.emplace(site, row);
             } else if (code == "1_555" && (*source.site_symmetry)[held->second] != "1_555") {
                 held->second = row;
+            }
+        }
+        // A site with no identity row (a type IV kept orbit without the identity): the row at its written position,
+        // else the first row a lattice translation away from it.
+        const std::size_t rows = std::min({count, column_size(source.fract_x), column_size(source.fract_y),
+                                           column_size(source.fract_z)});
+        for (const auto& [site, fract] : source.site_fract) {
+            if (own_row.contains(site)) {
+                continue;
+            }
+            std::optional<std::size_t> found;
+            for (std::size_t row = 0; row != rows; ++row) {
+                if ((*source.atom_site_id)[row] != site) {
+                    continue;
+                }
+                const std::array<double, 3> d{(*source.fract_x)[row] - fract[0], (*source.fract_y)[row] - fract[1],
+                                              (*source.fract_z)[row] - fract[2]};
+                const auto near = [](double v) { return std::abs(v) < 1e-6; };
+                if (near(d[0]) && near(d[1]) && near(d[2])) {
+                    found = row;
+                    break;
+                }
+                if (!found && near(d[0] - std::round(d[0])) && near(d[1] - std::round(d[1])) &&
+                    near(d[2] - std::round(d[2]))) {
+                    found = row;
+                }
+            }
+            if (found) {
+                own_row.emplace(site, *found);
             }
         }
     }

@@ -126,14 +126,16 @@ int main(int argc, char* argv[]) {
     const qsizetype demo_flag = arguments.indexOf(QStringLiteral("--demo"));
     const qsizetype docs_flag = arguments.indexOf(QStringLiteral("--docs-capture"));
     const qsizetype script_flag = arguments.indexOf(QStringLiteral("--docs-script"));
+    // `--docs-replay`: the walkthrough's fast replay, a receipt per step and no images (edi ADR-0060).
+    const bool replay = arguments.contains(QStringLiteral("--docs-replay"));
     const bool documentation = docs_flag >= 0;
     const bool demo = demo_flag >= 0 || documentation;
     const qsizetype capture_flag = documentation ? docs_flag : demo_flag;
-    if ((demo_flag >= 0 && documentation) || (script_flag >= 0 && !documentation) ||
+    if ((demo_flag >= 0 && documentation) || (script_flag >= 0 && !documentation) || (replay && !documentation) ||
         (demo && (capture_flag + 1 >= arguments.size() || arguments.at(capture_flag + 1).startsWith("--"))) ||
         (script_flag >= 0 && (script_flag + 1 >= arguments.size() || arguments.at(script_flag + 1).startsWith("--")))) {
         std::fprintf(stderr, "usage: edi_app --demo <output-directory>\n"
-                             "       edi_app --docs-capture <output-directory> [--docs-script <walkthrough.js>]\n");
+                             "       edi_app --docs-capture <output-directory> [--docs-script <walkthrough.js>] [--docs-replay]\n");
         return 2;
     }
     if (demo) {
@@ -245,6 +247,7 @@ int main(int argc, char* argv[]) {
                 std::fprintf(stderr, "edi_app --docs-capture: %s\n", qPrintable(error));
                 return 2;
             }
+            driver->setReplay(replay);
         }
         driver->start();
     }

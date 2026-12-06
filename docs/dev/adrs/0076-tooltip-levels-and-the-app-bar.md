@@ -21,13 +21,14 @@ owner asked for levels, a delay and a switch in the app bar, and for the app bar
 
 1. **Levels.** Tooltips open at level All, Important (the default) or Off. Important leaves out controls whose label or
    icon already says what they do (tabs, OK and Cancel, a sidebar group's title), but never a disabled control: its tooltip says why it is
-   disabled and how to enable it. All shows every tooltip; Off shows none, warnings included.
+   disabled and how to enable it. All shows every help and warning tooltip; Off hides them.
 2. **One decision.** gui-components' `EaGlobals.Vars` holds `toolTipLevel`, `toolTipDelay` and `toolTipAllowed`, the one
    function that decides. A tooltip sets `requested` (usually its control's hover) and, where it applies,
    `selfExplanatory`; its own `visible` is `requested`, non-empty text and the decision. edi's copy of the base tooltip
    does the same. The delay is Qt's tooltip delay, 1000 ms by default (the owner, 2026-11-08; 1500 ms before): before levels, a
-   tooltip started at once and faded in over 1000 ms, which stays as it was. A change to the delay applies to every
-   tooltip at once and is kept as the level is.
+   tooltip started at once and faded in over 1000 ms, which stays as it was. A delay change applies to help and warning
+   tooltips at once and is saved with the level. Data tips, such as a slider's value or a correlation cell's value,
+   appear when requested at any level, with zero delay (owner, 2026-11-11).
 3. **Settings.** Preferences keeps the level, the delay and the last level that was not Off under `Edi.Preferences`, and
    writes a choice at once. With no level stored, the earlier on/off flag decides it: off is Off, on or unset
    Important. That flag is left as stored. Preferences' Prompts tab has the level and the delay in place of the old
@@ -42,7 +43,8 @@ owner asked for levels, a delay and a switch in the app bar, and for the app bar
 6. **Who owns a control's popup.** A control shows at most one popup at a time, and the base control it is built on
    owns it. A wrapper or a caller gives text and flags through the inputs below, never a popup of its own. A popup can
    carry three kinds of text, in this order of precedence:
-   - **A warning** (a refused value, a value outside its range, a domain warning). The wrapper that knows why sets
+   - **A warning** (a refused value, a value outside its range, a domain warning). A combo box uses its own popup for
+     `toolTipWarning`, which takes precedence over help. For text and table inputs, the wrapper that knows why sets
      the base's `warned` and shows its `WarningToolTip` with the warning's text. While `warned` is set, the base asks
      for nothing, so the warning is the one popup; once it clears, the base's popup is asked for again. A wrapper
      that sets `warned` always has a warning text: a typed text its rule refuses shows that rule. The warning owners
@@ -68,7 +70,9 @@ owner asked for levels, a delay and a switch in the app bar, and for the app bar
    enabled and its reason while disabled; at All it shows; at Off nothing does. `TabButton` keeps its popup's fixed
    classification. `ChartToolButton` and `StatusBarItem` keep their own popups, which set the classification directly.
 
-   Every popup still goes through the level and the delay (points 1 and 2): none shows before the chosen delay.
+   A control may create its popup on demand (ADR-0102, rule 1). When it requests a help or warning tooltip, the popup
+   uses the current level and delay. A combo box starts the delay again when a warning replaces help or clears while
+   the pointer stays over the control. The slider's value is a data tip. Its disabled reason is a help tip.
 
    | Base owner | Help | Full text | Warning | Wrappers and callers give |
    |---|---|---|---|---|
@@ -76,7 +80,7 @@ owner asked for levels, a delay and a switch in the app bar, and for the app bar
    | `ListViewLabel` | `ToolTip.text`, on hover, fitting or not | `fullText` while `shortened` (elided) | none | `NumberLabel`: `fullText` the number in full, `shortened` while shown shorter or elided; `HeaderLabel` and table titles: the dictionary help; a file-name link: its action |
    | `ListViewTextInput` | `ToolTip.text`, on hover without focus | `fullText` while `shortened` (overflowing) | `warned` steps aside | `TextCell`: `fullText` as the file writes it or in full, `shortened` while shown shorter or overflowing, `warned` and its `WarningToolTip` for a refusal |
    | `TextField` | `ToolTip.text`, on hover | `fullText` while `shortened` (no default) | `warned` steps aside | `ValueField`: help or its disabled reason, `warned` and the refusal or its rule; `ParameterField`: the item's help or its hint, `fullText` its value while shown shorter, `warned` and the warning |
-   | `ComboBox` | `ToolTip.text`, on hover while closed | none | `warned` steps aside | `SelectorField`: its help (the caller's `helpText`, else the dictionary's option help) or its disabled reason, `warned` and the refusal; `ToolbarComboBox` and callers: `ToolTip.text` |
+   | `ComboBox` | `ToolTip.text`, on hover while closed | none | `toolTipWarning`, in the same popup | `SelectorField`: its help (the caller's `helpText`, else the dictionary's option help) or its disabled reason, and the refusal in `toolTipWarning`; `ToolbarComboBox` and callers: `ToolTip.text` |
    | `Slider` | `ToolTip.text` while disabled (the reason) | `toolTipText` while enabled, the value by default | none | callers: the reason and, if they want, `toolTipText` |
 
    Every base owner above also takes `toolTipSelfExplanatory`.
@@ -91,7 +95,7 @@ owner asked for levels, a delay and a switch in the app bar, and for the app bar
    | Project name (`DescriptionTab`) | edi's `TextInput` | the refusal | on hover or focus | nothing: the name has no help |
 
    `ParameterCell` and the project name keep their own popups, since their base has none to give: each shows one at
-   a time by the conditions above, and goes through the level as every popup does.
+   a time by the conditions above. Their help and warning text follows the level.
 
 ## Consequences
 
@@ -101,8 +105,8 @@ text and help: a number keeps its full precision, a header its dictionary help w
 is never covered by ordinary text. A check of it hovers or focuses each base owner and each warning owner in each case of
 the tables (fitting and elided, help and none, enabled and disabled, warned and not, focused and not, a selector's list
 open and closed), through the inputs a caller sets, and counts the popups shown, which is one or none, and reads the
-one text. It sees none before the delay and the popup after it, and sees the base's popup come back when a warning
-clears while hovered or focused.
+one text. It checks the current delay for help and warning tips, immediate display for requested data tips, and the
+return of the base's popup when a warning clears while hovered or focused.
 
 ## Alternatives considered
 

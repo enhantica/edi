@@ -2,10 +2,10 @@
 
 ChatGPT or Claude, in their desktop apps or command-line tools, can write an
 EasyDiffraction project that `edi fit` fits. This page gives a prompt for the La₀.₅Ba₀.₅CoO₃
-example of the [La₀.₅Ba₀.₅CoO₃ on HRPT](cases/pd-neut-cwl_lbco-hrpt.md) tutorial.
+example of lesson [3.3. Your first fit](lessons/3.3.md).
 The prompt links the documentation and the Command line tutorials, so the assistant can read how
 EasyDiffraction is used, and it names the fit stages, so the project is fitted in the same order as
-the tutorial.
+the lesson.
 
 ## Get the two files
 
@@ -49,8 +49,8 @@ value with its standard uncertainty.
 
 The project it returns should fit with `edi fit`, from the
 [standalone executable](../standalone.md) or the [<span class="ed-interface-icons" aria-hidden="true">:simple-python:</span> <span class="ed-icon-text">Python package</span>](../python.md){ .ed-icon-label .ed-interface-link }. Compare its final
-values with the [La₀.₅Ba₀.₅CoO₃ on HRPT](cases/pd-neut-cwl_lbco-hrpt.md) tutorial's: an assistant can pick other
-starting values or miss a step, and the tutorial shows what each stage should give.
+values with lesson [3.3. Your first fit](lessons/3.3.md): an assistant can pick other
+starting values or miss a step, and the lesson shows what each stage should give.
 
 The same prompt, asking for a Jupyter notebook, is on the
 [<span class="ed-interface-icons" aria-hidden="true">:simple-python:</span> <span class="ed-icon-text">Python</span>](../../python/tutorials/assistant.md){ .ed-icon-label .ed-interface-link } tutorials. The application has an

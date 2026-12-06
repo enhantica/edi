@@ -31,10 +31,11 @@ be reached. Set `EDI_COLLECTION` to a folder or URL, or pass `source=`, to read 
 
 ```python
 edi.list_tutorials()
-edi.download_tutorial('pd-neut-cwl_lbco-hrpt', destination='tutorials')
+edi.download_tutorial('lesson-1.1', destination='tutorials')
 edi.download_tutorial(1, file_format='py')
 edi.download_all_tutorials(destination='tutorials')
 ```
 
-Tutorials come as Jupyter notebooks (`ipynb`, the default) or Python scripts (`py`), listed in their
-learning order. Each one's first cell installs edi and gets its data.
+The [learning path](tutorials/lessons/index.md) is listed in order. Download a Jupyter notebook
+(`ipynb`, the default) or a Python script (`py`). In a notebook, run the setup cell and follow
+the steps to download its data. To run a script, install the Python package first.

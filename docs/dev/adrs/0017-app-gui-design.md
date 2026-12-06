@@ -1,5 +1,9 @@
 # ADR-0017 — The edi app's GUI design: layout, naming, colours and icons
 
+**Amended 2026-12-01 ([ADR-0118](0118-the-info-tab.md)):** a sixth sidebar tab, Info, between Extra and Text, holds
+the read-only output groups, which Main and Extra no longer show; the tab order is Main, Extra, Info, Text, Tools,
+Settings.
+
 **Amended 2026-11-28:** the sidebar's tabs are given by role (the owner, 2026-11-28, "sidebar tabs by role"): Main and
 Extra hold only groups that edit `.edi` categories, a new Tools tab holds the groups that act on the project without
 being one, and Settings only the page's own settings (§2). It replaces the earlier placement of the k-vector search
@@ -118,9 +122,10 @@ The decisions it rests on, unchanged here:
 - **Main-area tab names name the view** (owner, 2026-10-05; until then they were the current block's icon and name,
   ideas 6–8 and 23): **Project** on Project, **Structure** on Structure, **Pattern** on Experiment and Analysis (Analysis
   had *Fitting*), **Summary** on Report; the Analysis tabs read Pattern, Correlations and Evolution (owner, 2026-10-11). The block
-  is named by the selector row above the view (§7). **Every tab is text only** (owner, 2026-10-05), in the main view
-  and the sidebar alike. `Components/IconTabButton.qml` is the base's `TabButton` with its content drawn as one icon
-  line (§10); without an icon it draws the name alone.
+  is named by the selector row above the view (§7). Every tab, in the main view and the sidebar alike, shows an icon
+  beside its name, and its icon alone with the name as tooltip where its bar has no room for every name
+  ([ADR-0118](0118-the-info-tab.md) point 8; from 2026-10-05 until then every tab was text only).
+  `Components/IconTabButton.qml` is the base's `TabButton` with its content drawn as one icon line (§10).
 - **Experiment type** sits in the Experiments explorer, between its table and its buttons (owner, 2026-10-05), and
   has no sidebar group of its own. It shows the selected experiment's type axes as a grid **three wide**, filled
   row by row: sample form, beam mode and probe on the first row; scattering type, dimensionality and
@@ -184,9 +189,17 @@ The decisions it rests on, unchanged here:
   | `fit_parameter` | **Fit start values** (was *Fit start state*) | ✓ | `history` |
 
   The block lists keep theirs: `Structures (N)` (`layer-group`) and `Experiments (N)` (`microscope`).
-- **The first group of every tab starts unfolded, every other folded** (the owner, 2026-10-25, replacing
-  "all foldable groups start folded" of 2026-09-29): on every page and every sidebar tab (Main, Extra, Settings and
-  the rest), the first group the tab shows is open while nothing is remembered for it, and a group the user has
+- **Crystal groups first, magnetic groups after, on every tab of every page** (the owner, 2026-11-30): the crystal
+  groups keep the dictionary's order, and the magnetic ones follow in one order of the app's
+  (`category_list_model.cpp`, `sidebar_order`), so no magnetic group sits between crystal ones. Structure Main:
+  Space group, Cell, Atom sites, Atomic displacement, then Magnetic space group, Propagation vectors, Magnetic moments;
+  Extra: Scattering lengths, Bond settings, then Magnetic form factors, Parent space group, Magnetic setting transforms;
+  the read-only groups: Symmetry operators, Atoms in the cell, then Magnetic operators, Magnetic centring vectors,
+  Moments in the cell, Magnetic group symbols.
+- **Only the first group of each page's Main tab starts unfolded, every other folded** (the owner, 2026-11-30,
+  replacing "the first group of every tab" of 2026-10-25, which replaced "all foldable groups start folded" of
+  2026-09-29): on every page the first group Main shows is open while nothing is remembered for it, every group on
+  Main's other rows and on the other tabs (Extra, Tools, Settings and the rest) starts folded, and a group the user has
   opened or folded keeps that state, by one rule (`SideBarGroups.isOpen`) every foldable group asks. Get started on
   Project → Main and the block lists (Structures, Experiments) stay open at the start (owner, 2026-09-29,
   2026-10-05). Opening a group folds the others on its tab, except pinned ones: each foldable group has a pin at the
@@ -264,6 +277,8 @@ disabled** rather than left out, so the layout is final:
 
 ### 5. Parameter fields: rows, widths, profile-unused fields, labels
 
+- **A field's popup** (opened by a click, as a table cell's) is laid out as the sidebar's groups: a top line naming
+  the parameter and its reference, then titled inputs, as [ADR-0061](0061-linked-parameter-reference.md) states.
 - **Peak profile has no subheadings for now**. Under the profile selector its fields run **one row per
   family** (the owner's review of 2026-09-29), every row five fields wide so the columns line up and a
   shorter row leaves its last cells empty (`ExperimentViewModel.peakBackToBack` / `peakGaussian` /
@@ -297,18 +312,20 @@ disabled** rather than left out, so the layout is final:
 - **Minimizer's max iterations shows the bound the fit uses**: the declared `_minimizer.max_iterations`, or,
   when none is declared, the fit's own cap (`edi::default_max_iterations()`, 50) — as the tolerance beside it
   shows crysta's default. A project that declares none showed an empty field before.
-- **Minimizer's stop rule** (the owner, 2026-11-04): a selector, χ² change or Shift/s.u., on the left of one row, and on
-  its right one value field holding the chosen rule's value (`_minimizer.chi_square_tolerance` or
-  `_minimizer.shift_tolerance`, declared or crysta's default). A new project declares Shift/s.u. 0.1 (the owner,
-  2026-11-04), which also ends on the χ² change when that passes first; a project that declares no rule shows the χ²
-  change, which is what it fits with. Below them, the iteration bound, and beside it, for a project with a magnetic
+- **Minimizer's stop rule.** The selector offers “χ² change”, “Shift/s.u.” and “χ² change or Shift/s.u.”. Each
+  selected rule shows its tolerance field beside the selector (`_minimizer.chi_square_tolerance` or
+  `_minimizer.shift_tolerance`), using crysta's default when the tolerance is absent. `_minimizer.stop_rules`
+  stores the selection. With no rule declared, both apply and the first one met ends the fit. An older file
+  with `_minimizer.stop_rule` set to `shift_su` keeps both criteria.
+  The iteration bound follows, and beside it, for a project with a magnetic
   structure only, "Magnetic moments near zero": Try exact zero (also when none is declared) or Keep free
   (`_minimizer.moments_near_zero`).
 - **Fields share the full row** unless a rule above says otherwise: a row of fields takes the sidebar content
   width, split evenly (the base's `GroupRow` fields, and `ParameterGrid` with `fillRows`, as Instrument).
-  Absorption now does so too: its one field, μR or ABSCOR1, takes the row (the owner, 2026-09-29; it was
-  three columns wide; the second FullProf coefficient was removed on 2026-11-10). The sweep found no other half-empty row; the exceptions are deliberate — Peak
-  profile's five-wide rows above, and Experiment type's grid three wide (§2).
+  **One selector and one field share a row**, each half of it, as Background's Type and Estimation mode do (the owner,
+  2026-11-30, replacing a full-width field below its selector of 2026-09-29): Absorption's type and its μR or
+  ABSCOR1, and Extinction's type with a type's lone field (type II's radius, Larson's coefficient). The exceptions are
+  deliberate: Peak profile's five-wide rows above, and Experiment type's grid three wide (§2).
 
 ### 6. Measured data: the increment
 
@@ -970,7 +987,8 @@ computes no geometry: it draws what `edi::present_structure` and `edi::scene_dra
   all, asymmetric unit, none — *Atoms: all / asymmetric unit / none*, or *Atoms: show / hide* with no atom outside
   the asymmetric unit), labels (`tag`), bonds (`link`, when crysta found a bond), cell (`vector-square`), axes
   (`location-arrow`); a structure with no site has only cell and axes. A feature that is on shows its icon in the
-  accent colour. The colour scheme is a drop-down (Jmol, VESTA; ADR-0047) before the buttons, in the toolbar drop-down style
+  accent colour. When a toolbar drop-down receives new options, it restores the choice from the project or Preferences
+  after Qt resets the index. The colour scheme is a drop-down (Jmol, VESTA; ADR-0047) before the buttons, in the toolbar drop-down style
   (`ToolbarComboBox.qml`, shared with the pattern chart's y scale): the sidebar drop-downs' background, the base's
   translucent combo-box colour over the content background (the owner, 2026-10-02), at the buttons' height, as narrow as its
   widest entry with the arrow and the padding.

@@ -87,11 +87,11 @@ EaElements.Menu {
         if (header)
             opensUp = header.mapToItem(Overlay.overlay, 0, header.height).y + implicitHeight > Overlay.overlay.height;
     }
-    width: layout.implicitWidth
-    verticalPadding: 0
+    width: Math.max(freeRow.implicitWidth, fixedRow.implicitWidth, mixedRow.implicitWidth)
+    padding: 0
 
-    // Three rows, each one text ("Free · all 48"), a filter combo box's list entry apart; the same margin on every
-    // side, the list entries' side padding (the owner, 2026-10-11 and 2026-10-12).
+    // Keep the content margins inside the full-width clickable rows. A tutorial arrow can reach a row from
+    // outside the menu without crossing its frame or covering another row.
     component StateRow: EaElements.RadioButton {
         property bool choosable: true
         property bool selected: false
@@ -101,7 +101,10 @@ EaElements.Menu {
         // One text line high: the button's own height counts its touch area, which would widen the top and bottom
         // margins past the sides'.
         implicitHeight: AppSizes.legendRowHeight
+        width: menu.availableWidth
         padding: 0
+        leftPadding: AppSizes.listItemPadding
+        rightPadding: AppSizes.listItemPadding
         autoExclusive: false
         checkable: choosable
         enabled: active
@@ -110,12 +113,12 @@ EaElements.Menu {
     }
 
     Column {
-        id: layout
-
-        padding: AppSizes.listItemPadding
+        topPadding: AppSizes.listItemPadding
+        bottomPadding: AppSizes.listItemPadding
         spacing: EaStyle.Sizes.comboBoxHeight - AppSizes.legendRowHeight
 
         StateRow {
+            id: freeRow
             objectName: "parameters.freeHeader.free"
             text: qsTr("Free · all %1").arg(menu.shown.length)
             active: menu.fittableCount > 0
@@ -123,6 +126,7 @@ EaElements.Menu {
             onChosen: menu.apply(true)
         }
         StateRow {
+            id: fixedRow
             objectName: "parameters.freeHeader.fixed"
             text: qsTr("Fixed · all %1").arg(menu.shown.length)
             active: menu.shown.length > 0
@@ -130,6 +134,7 @@ EaElements.Menu {
             onChosen: menu.apply(false)
         }
         StateRow {
+            id: mixedRow
             objectName: "parameters.freeHeader.mixed"
             text: qsTr("Mixed · %1 free · %2 fixed").arg(menu.freeCount).arg(menu.fixedCount)
             choosable: false

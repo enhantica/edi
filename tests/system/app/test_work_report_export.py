@@ -75,13 +75,20 @@ def observe_report(create, tmp_path, scenario):
     )
     native.qml(actor, '(function(){feedbackDialog.openAs("feedback", "");return true;})()')
     actor.until(lambda _row: native.qml(actor, 'feedbackDialog.opened'))
-    available = any(
-        row['name'] == 'feedback.files.workReport' and row['fully_exposed']
-        for row in actor.last['ui']['controls']
+    actor.until(
+        lambda row: (
+            native._unique_input_control(row, 'feedback.workReport', fully=True) is not None
+        )
     )
-    if available:
-        actor.command('click', name='feedback.files.workReport')
-    attached = native.qml(actor, 'feedbackDialog.attachedFiles')
+    attached = native.qml(actor, 'feedbackDialog.sentFiles')
+    actor.command('click', name='feedback.workReport')
+    assert native.qml(actor, 'feedbackDialog.sentFiles') == [], (
+        'Clearing the report checkbox must remove the report from the feedback payload'
+    )
+    actor.command('click', name='feedback.workReport')
+    assert native.qml(actor, 'feedbackDialog.sentFiles') == attached, (
+        'Selecting the report checkbox again must restore the same captured attachment'
+    )
     return {
         'actor': actor,
         'calls': calls,
@@ -197,7 +204,7 @@ def test_repeated_inspection_report_is_smaller_and_keeps_reader_evidence(  # noq
             tool['name'] for tool in schema['body']['value']
         ], 'The reader can still identify every available tool without repeated schema text'
     assert len(attached) == 1 and attached[0]['name'] == 'work-report.json', (
-        'One click attaches exactly the current AI work report without a file chooser'
+        'The default checked option must include exactly the current AI work report'
     )
     attached_bytes = base64.b64decode(attached[0]['data'])
     attached_document = json.loads(attached_bytes)

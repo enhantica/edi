@@ -67,7 +67,7 @@ from promote import (  # noqa: E402
     withheld,
 )
 from render_package_index import RELEASES, write_package_index  # noqa: E402
-from versions import PATTERN, version_key  # noqa: E402
+from versions import STABLE_PATTERN, TEST_BUILDS, version_key  # noqa: E402
 
 PROJECT = 'easydiffraction'
 
@@ -177,13 +177,21 @@ def downloadable_archives(repository: Path) -> list[tuple[str, str, str]]:
 
 
 def attach_components(
-    repository: Path, where: str, platform: str, version: str, attached: Path, index: Path
+    repository: Path,
+    where: str,
+    platform: str,
+    version: str,
+    attached: Path,
+    index: Path,
+    test_builds: frozenset[str] = frozenset(),
 ) -> None:
     """Attach each archive of this `version` as a release asset; copy the rest to `index`.
 
     The index is what the download site serves itself at `where`: Updates.xml, every .sha1 and
     meta.7z, and the redirect rules that send the archives to their assets. An archive of an
-    earlier version is already an asset of that release (edi ADR-0111).
+    earlier version is already an asset of that release (edi ADR-0111). In a test build's
+    index, `test_builds` are the versions whose archives are assets of test builds (this one's
+    included), and the rest are stable releases' (edi ADR-0071).
     """
     archives = {}
     listed = {component for component, _, _ in downloadable_archives(repository)}
@@ -206,7 +214,8 @@ def attach_components(
         target = attached / archives[relative] if relative in archives else index / relative
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(path, target)
-    (index / RULE_FILE).write_text(redirect_rules(where, platform), encoding='utf-8')
+    listed_tests = sorted({own for _, own, _ in downloadable_archives(repository)} & test_builds)
+    (index / RULE_FILE).write_text(redirect_rules(where, platform, listed_tests), encoding='utf-8')
 
 
 # The index file holding the redirect rules. edi-download puts them in the download site's
@@ -214,18 +223,25 @@ def attach_components(
 RULE_FILE = 'redirect.htaccess'
 
 
-def redirect_rules(where: str, platform: str) -> str:
-    """The download site's redirect rules for one platform's stable repository at `where`.
+def redirect_rules(where: str, platform: str, test_builds: list[str] = ()) -> str:
+    """The download site's redirect rules for one platform's repository at `where`.
 
     A component archive the site does not hold is redirected to the asset of the release its
-    version names. Every file the site holds is served as it is, Updates.xml, the .sha1 files and
-    meta.7z among them: the installer fetches an archive from wherever its .sha1 finally came
-    from, so a redirected .sha1 fails.
+    version names: of a test build in TEST_BUILDS for the versions `test_builds` lists, which
+    come first, and of an edi release for any other. Every file the site holds is served as it
+    is, Updates.xml, the .sha1 files and meta.7z among them: the installer fetches an archive from
+    wherever its .sha1 finally came from, so a redirected .sha1 fails.
     """
-    return (
+    rules = []
+    if test_builds:
+        versions = '|'.join(re.escape(version) for version in test_builds)
+        rules.append((f'({versions})', f'https://github.com/{TEST_BUILDS}/releases/download'))
+    rules.append((f'({STABLE_PATTERN})', RELEASES))
+    return ''.join(
         'RewriteCond %{REQUEST_FILENAME} !-f\n'
-        f'RewriteRule ^{where}/({COMPONENT_ID})/({PATTERN})({ARCHIVE_NAME})$'
-        f' {RELEASES}/v$2/component-{platform}-$1-$2$3 [R=302,L]\n'
+        f'RewriteRule ^{where}/({COMPONENT_ID})/{versions}({ARCHIVE_NAME})$'
+        f' {base}/v$2/component-{platform}-$1-$2$3 [R=302,L]\n'
+        for versions, base in rules
     )
 
 

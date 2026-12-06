@@ -41,12 +41,16 @@ EaComponents.ContentPage {
         active: page.pageView !== null
         sourceComponent: page.pageView
     }
-    property alias mainTabs: mainContent.tabs
+    property list<QtObject> mainTabs: pageViewItem === null ? [] : pageViewItem.tabs
     property alias mainItems: mainContent.items
     property alias basicItem: basicLoader.sourceComponent
     // The page and its Main sidebar tab are both current: what that tab's groups show is on screen.
     readonly property bool basicShown: current && basicLoader.SwipeView.isCurrentItem
     property Component extrasItem: null
+    // Info (edi ADR-0118): the read-only output groups, what the program writes and the user only reads, between
+    // Extra and Text.
+    property Component infoItem: null
+    property bool infoEnabled: extrasEnabled
     property Component textItem: null
     // Tools (owner, 2026-11-28, sidebar tabs by role): groups that act on the project but edit no `.edi` category, such
     // as the k-vector search or the magnetic symmetry analysis. Main and Extra hold only category groups, Settings only
@@ -57,7 +61,7 @@ EaComponents.ContentPage {
     property Component settingsItem: null
     property bool extrasEnabled: false
     property bool textEnabled: false
-    // Every page shows all five tabs (the owner, 2026-11-10; Tools 2026-11-28). A tab whose content waits for the page's first block
+    // Every page shows all six tabs (the owner, 2026-11-10; Tools 2026-11-28; Info 2026-11-30). A tab whose content waits for the page's first block
     // says so; a tab the page has no groups for yet asks for ideas, with a link to the feedback form (TabNote below).
     property alias continueText: sideBar.continueButton.text
     property bool continueVisible: true
@@ -84,16 +88,18 @@ EaComponents.ContentPage {
         ApplicationInfo.showWorkflowSidebarTab(extra);
     }
 
-    // Shows one of the main area's tabs (the base's tab bar is the main content's first child).
-    // The main area's shown tab.
-    readonly property int mainTabIndex: mainContent.children.length > 0 ? mainContent.children[0].currentIndex : 0
+    // The default view's tab bar is the main content's first child.
+    readonly property int mainTabIndex: pageViewItem ? pageViewItem.tabIndex : (mainContent.children.length > 0 ? mainContent.children[0].currentIndex : 0)
 
     function showMainTab(index) {
-        ApplicationInfo.showWorkflowMainTab(index);
+        if (pageViewItem)
+            pageViewItem.showMainTab(index);
+        else
+            ApplicationInfo.showWorkflowMainTab(index);
     }
     // The run log's line for a main-view tab chosen on the shown page (edi ADR-0062).
     onMainTabIndexChanged: {
-        if (page.current)
+        if (page.current && page.mainTabIndex >= 0)
             RunLog.note(`${page.pageName} main tab: ${page.mainTabs[page.mainTabIndex]?.objectName ?? page.mainTabIndex}`);
     }
 
@@ -261,7 +267,7 @@ EaComponents.ContentPage {
         target: textTabButton.TabBar.tabBar
         function onCurrentIndexChanged() {
             if (page.current)
-                RunLog.note(`${page.pageName} sidebar tab: ${["basic", "extras", "text", "settings"][textTabButton.TabBar.tabBar.currentIndex] ?? textTabButton.TabBar.tabBar.currentIndex}`);
+                RunLog.note(`${page.pageName} sidebar tab: ${["basic", "extras", "info", "text", "tools", "settings"][textTabButton.TabBar.tabBar.currentIndex] ?? textTabButton.TabBar.tabBar.currentIndex}`);
         }
     }
     Connections {
@@ -280,6 +286,12 @@ EaComponents.ContentPage {
 
     mainView: EaComponents.MainContent {
         id: mainContent
+
+        // Pages without a MainView supply their own main-area tabs, separate from the shared sidebar tabs below.
+        Binding on tabs {
+            when: page.pageView === null
+            value: page.mainTabs
+        }
 
         MainAreaBlockSelector {
             id: blockSelector
@@ -310,6 +322,7 @@ EaComponents.ContentPage {
     // The sidebar's width choice at the right end of its tab bar, its right edge where the groups' pins end (the owner,
     // 2026-11-22), and in Manual the sidebar's left edge to drag.
     SideBarWidthButton {
+        id: sideBarWidthButton
         parent: sideBar
         z: 2
         visible: !EaStyle.Sizes.sideBarBelow
@@ -338,6 +351,15 @@ EaComponents.ContentPage {
         }
     }
 
+    // The sidebar's tabs show their icons alone, their names as tooltips, once the six with their names no longer fit
+    // beside the width button (ADR-0118).
+    readonly property bool sideBarIconsOnly: {
+        let needed = 0;
+        for (let index = 0; index < sideBar.tabs.length; ++index)
+            needed += sideBar.tabs[index].fullWidth ?? 0;
+        return needed > sideBar.width - sideBarWidthButton.width - 2 * EaStyle.Sizes.sideBarPadding;
+    }
+
     sideBar: EaComponents.SideBar {
         id: sideBar
         objectName: "workflow." + page.pageName + ".manualSidebar"
@@ -348,25 +370,41 @@ EaComponents.ContentPage {
         // local input shield and actual strip focus guard own covered input.
 
         tabs: [
-            EaElements.TabButton {
+            IconTabButton {
                 objectName: "sideBar.tab.basic"
+                fontIcon: "ed:main"
+                iconOnly: page.sideBarIconsOnly
                 text: qsTr("Main")
             },
-            EaElements.TabButton {
+            IconTabButton {
                 objectName: "sideBar.tab.extras"
+                fontIcon: "ed:extra"
+                iconOnly: page.sideBarIconsOnly
                 text: qsTr("Extra")
             },
-            EaElements.TabButton {
+            IconTabButton {
+                objectName: "sideBar.tab.info"
+                fontIcon: "ed:info"
+                iconOnly: page.sideBarIconsOnly
+                text: qsTr("Info")
+            },
+            IconTabButton {
                 id: textTabButton
                 objectName: "sideBar.tab.text"
+                fontIcon: "ed:text"
+                iconOnly: page.sideBarIconsOnly
                 text: qsTr("Text")
             },
-            EaElements.TabButton {
+            IconTabButton {
                 objectName: "sideBar.tab.tools"
+                fontIcon: "ed:tools"
+                iconOnly: page.sideBarIconsOnly
                 text: qsTr("Tools")
             },
-            EaElements.TabButton {
+            IconTabButton {
                 objectName: "sideBar.tab.settings"
+                fontIcon: "ed:preferences"
+                iconOnly: page.sideBarIconsOnly
                 text: qsTr("Settings")
             }
         ]
@@ -376,12 +414,28 @@ EaComponents.ContentPage {
         items: [
             Loader {
                 id: basicLoader
+                // Found by SideBarGroups.defaultOpen: only the Main tab's first group starts unfolded.
+                objectName: "sideBar.content.basic"
                 opacity: SwipeView.isCurrentItem ? 1 : 0
             },
             Loader {
                 id: extrasLoader
                 opacity: SwipeView.isCurrentItem ? 1 : 0
                 sourceComponent: page.extrasItem === null ? inviteNote : page.extrasEnabled ? page.extrasItem : waitingNote
+            },
+            Loader {
+                id: infoLoader
+                // Found by ValueField: a read-only value on Info shows as plain, selectable text (edi ADR-0118).
+                objectName: "sideBar.content.info"
+                opacity: SwipeView.isCurrentItem ? 1 : 0
+                sourceComponent: page.infoItem === null ? inviteNote : page.infoEnabled ? page.infoItem : waitingNote
+                readonly property Flickable groups: item as Flickable
+
+                Loader {
+                    anchors.fill: parent
+                    active: infoLoader.groups !== null && infoLoader.groups.contentHeight === 0
+                    sourceComponent: inviteNote
+                }
             },
             // Text is loaded only while its tab is shown, a block's text can be the whole data loop, or while it
             // holds an edit not yet applied, until the user discards it.
@@ -405,6 +459,7 @@ EaComponents.ContentPage {
         ]
 
         continueButton.objectName: "sideBar.continue"
+        continueButton.fontIcon: "ed:continue"
         continueButton.visible: page.continueShown
         continueButton.onClicked: page.continueClicked()
         // Continue as a pill (the owner, 2026-09-29; edi ADR-0017 §7): the base button's own background and

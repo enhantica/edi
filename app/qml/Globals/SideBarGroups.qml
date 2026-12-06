@@ -20,19 +20,9 @@ QtObject {
     readonly property var project: Session.project
     onProjectChanged: openStates = {}
 
-    // Open as the user left it; with nothing remembered, open when it is the first group its tab shows and closed
-    // otherwise: the first group of every tab of every page starts unfolded (the owner, 2026-10-25).
-    // The main-view tab the user last picked on each page, for the session: kept across projects, unlike the open
-    // groups, so a page opens the next project on that tab (the owner, 2026-11-17).
-    property var tabPicks: ({})
-    function tabPick(page) {
-        return tabPicks[page] ?? "";
-    }
-    function setTabPick(page, key) {
-        const picks = Object.assign({}, tabPicks);
-        picks[page] = key;
-        tabPicks = picks;
-    }
+    // Open as the user left it; with nothing remembered, open when it is the first group the Main tab shows and closed
+    // otherwise: only the first group of each page's Main tab starts unfolded (the owner, 2026-11-30, replacing the
+    // first group of every tab of 2026-10-25).
 
     function isOpen(key, group) {
         return ApplicationInfo.sidebarIsOpen(key, group);
@@ -46,7 +36,7 @@ QtObject {
     // Read through the column's cached map (ApplicationInfo.sidebarEdgeCached); reading sidebarRevision makes the
     // calling binding follow every change of the column.
     function defaultOpen(group) {
-        return ApplicationInfo.sidebarRevision >= 0 && ApplicationInfo.sidebarEdgeCached(group, false);
+        return ApplicationInfo.sidebarRevision >= 0 && ApplicationInfo.sidebarEdgeCached(group, false) && ApplicationInfo.sidebarInMainTab(group);
     }
 
     // The column's children in the order it lays them out. A Repeater's delegates are added at the end of the

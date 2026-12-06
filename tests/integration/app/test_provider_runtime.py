@@ -38,14 +38,18 @@ BUILTIN_TOOLS = {
     'write',
 }
 TOOL_PREFIX = {'claude': 'mcp__edi__', 'copilot': 'edi-'}
-CODEX_ONLY_TOOLS = {'request_user_input_async', 'web_fetch', 'web_search', 'webfetch', 'websearch'}
+CODEX_ONLY_TOOLS = {'request_user_input_async'}
+WEB_TOOLS = {
+    'claude': {'webfetch', 'websearch'},
+    'copilot': {'web_fetch'},
+}
 
 
-def stage_install(tmp_path, provider, receipt, scenario):
+def stage_install(tmp_path, provider, receipt, scenario, *, probe=PROBE, replay=None):
     install = tmp_path / 'install'
     binaries = install / 'bin'
     binaries.mkdir(parents=True)
-    for binary in (PROBE, GUARD):
+    for binary in (probe, GUARD):
         try:
             os.link(binary, binaries / binary.name)
         except OSError:
@@ -64,16 +68,20 @@ def stage_install(tmp_path, provider, receipt, scenario):
     )
     executable = runtime / provider
     launcher = ' '.join(map(shlex.quote, [sys.executable, str(FIXTURE), provider]))
+    replay_export = (
+        f'export EDI_PROVIDER_TEST_REPLAY={shlex.quote(str(replay))}\n' if replay else ''
+    )
     executable.write_text(
         '#!/bin/sh\n'
         f'export EDI_PROVIDER_TEST_RECEIPT={shlex.quote(str(receipt))}\n'
         f'export EDI_PROVIDER_TEST_SCENARIO={shlex.quote(scenario)}\n'
         f'export EDI_PROVIDER_TEST_GUARD={shlex.quote(str(binaries / GUARD.name))}\n'
+        f'{replay_export}'
         f'exec {launcher} "$@"\n',
         encoding='utf-8',
     )
     executable.chmod(0o700)
-    return binaries / PROBE.name, executable
+    return binaries / probe.name, executable
 
 
 def write_case(tmp_path, provider, mismatch, credential, scenario, receipt):
@@ -196,10 +204,14 @@ def check_skill_copies(turns, provider, tool_names):
         for path in declaration.parent.rglob('*')
         if path.is_file()
     }
-    spellings = {name.encode(): (TOOL_PREFIX[provider] + name).encode() for name in tool_names}
-    # ADR-0108 §7 spells whole edi tool names in markdown. Companion scripts are copied as bytes.
+    prefix = TOOL_PREFIX[provider].encode()
+    spellings = {name.encode(): prefix + name.encode() for name in tool_names - {'research'}}
+    # ADR-0108 §7 spells whole edi tool names in markdown. ADR-0124 reserves backticked research
+    # for the tool and keeps ordinary prose. Companion scripts are copied as bytes.
     provider_copy = {
-        path: re.sub(rb'[\w-]+', lambda token: spellings.get(token[0], token[0]), raw)
+        path: re.sub(rb'[\w-]+', lambda token: spellings.get(token[0], token[0]), raw).replace(
+            b'`research`', b'`' + prefix + b'research`'
+        )
         if path.endswith('.md')
         else raw
         for path, raw in source.items()
@@ -237,15 +249,16 @@ def check_instructions(instructions, provider, tool_names):
     assert qualified <= {prefix + name for name in tool_names}, (
         'Every qualified tool reference in runtime instructions must resolve in its MCP catalogue'
     )
-    unavailable = sorted(tokens & (tool_names | CODEX_ONLY_TOOLS))
+    named_tools = {quoted or described for quoted, described in explicit_tools}
+    unavailable = sorted((named_tools & tool_names) | (tokens & CODEX_ONLY_TOOLS))
     assert not unavailable, (
         f'Runtime instructions must omit bare edi names and ChatGPT-only tools: {unavailable}'
     )
-    assert not BUILTIN_TOOLS.intersection(
+    assert not (BUILTIN_TOOLS - WEB_TOOLS[provider]).intersection(
         (quoted or described).lower() for quoted, described in explicit_tools
-    ), 'The instructions must omit built-in tools disabled for this runtime'
-    assert 'cannot search the web or open web pages' in instructions, (
-        'Runtimes with no web tools must receive the no-web instruction at conversation open'
+    ), 'The instructions must omit every built-in outside the provider web-read allowlist'
+    assert 'cannot search the web or open web pages' not in instructions, (
+        'The session guidance must permit the documented read-only web capabilities'
     )
     assert not re.search(
         r'questions cannot be asked here|not offered[^.]*\bstop\b', instructions, re.IGNORECASE
@@ -280,23 +293,28 @@ def test_copilot_shows_edi_tool_reply_after_account_readback(tmp_path):
     rows, turns, catalogues = probe_tool_catalogue(tmp_path, 'copilot')
     for turn in turns:
         argv = turn['argv']
-        assert {'--no-auto-update', '--disable-builtin-mcps', '--available-tools'} <= set(argv), (
-            'Copilot must disable updates and use a closed tool list with built-in MCP off'
+        assert {'--no-auto-update', '--available-tools'} <= set(argv), (
+            'Copilot must disable updates and expose an explicit closed tool list'
         )
         assert not {'--allow-all', '--yolo'}.intersection(argv), (
             'Copilot must never be started with a blanket permission grant'
         )
-        allowed = [argv[index + 1] for index, arg in enumerate(argv[:-1]) if arg == '--allow-tool']
-        assert allowed == ['skill', 'edi'], (
-            'Copilot may pre-allow only the skill loader and the edi MCP server'
+        allowed = {argv[index + 1] for index, arg in enumerate(argv[:-1]) if arg == '--allow-tool'}
+        available = set(argv[argv.index('--available-tools') + 1].split(','))
+        assert 'web_fetch' in available, (
+            'ADR-0124 Copilot offers read-only web fetch pending qualification of GitHub search'
+        )
+        assert '--disable-builtin-mcps' in argv, (
+            'Unqualified built-in MCP servers stay disabled on the Copilot conversation route'
+        )
+        assert allowed == {'skill', 'edi', 'web_fetch'}, (
+            'Copilot pre-allows exactly edi, skills and the qualified read-only web fetch'
         )
         assert turn['gh_config_empty'], 'Copilot must not see an inherited gh login'
-        available = argv[argv.index('--available-tools') + 1].split(',')
         assert any(
-            len(available) == len(names) + 1
-            and set(available) == {'skill', *(f'edi-{name}' for name in names)}
+            available == {'skill', 'web_fetch', *(f'edi-{name}' for name in names)}
             for names in catalogues
-        ), 'Copilot can be launched with exactly the edi catalogue and the skill loader'
+        ), 'Copilot must keep shell, file, agent and unrelated MCP tools out of the allowlist'
     capabilities = [row['capabilities'] for row in rows if row['event'] == 'acp-client']
     assert capabilities and all(
         not capability.get('fs') and not capability.get('terminal') for capability in capabilities

@@ -1,0 +1,34 @@
+@font-face {
+  font-family: "ED Icons Solid";
+  src: url("gui-icons/ed-solid.woff2") format("woff2");
+  font-display: block;
+}
+
+@font-face {
+  font-family: "ED Icons Light";
+  src: url("gui-icons/ed-light.woff2") format("woff2");
+  font-display: block;
+}
+
+@font-face {
+  font-family: "ED Icons Technical";
+  src: url("gui-icons/ed-tech.woff2") format("woff2");
+  font-display: block;
+}
+
+@font-face {
+  font-family: "FA5 Legacy Icons";
+  src: url("gui-icons/fontawesome-5-solid.otf") format("opentype");
+  font-display: block;
+}
+
+.ed-font-glyph,
+.ed-icon {
+  font-family: "ED Icons Solid", "FA5 Legacy Icons";
+  font-weight: normal;
+  font-style: normal;
+}
+
+.ed-font-glyph { font-size: 24px; }
+.ed-icon.ed-light { font-family: "ED Icons Light", "FA5 Legacy Icons"; }
+.ed-icon.ed-tech { font-family: "ED Icons Technical", "FA5 Legacy Icons"; }

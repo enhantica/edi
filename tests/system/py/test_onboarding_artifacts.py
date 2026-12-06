@@ -95,7 +95,7 @@ def test_capture_launcher_refuses_missing_app_and_missing_destination(tmp_path):
 def test_tutorial_scripts_declare_isolated_project_lifecycle():
     manifest = SOURCE / 'app/tutorials/manifest.json'
     assert manifest.is_file(), (
-        'All case tutorials and the auxiliary tour share a declarative manifest'
+        'The numbered lessons and the three tours share a declarative manifest'
     )
     tutorials = json.loads(manifest.read_text())['tutorials']
     expected = json.loads((ROOT / 'tests/fixtures/tutorial_cases/app-tutorials.json').read_text())[
@@ -103,7 +103,7 @@ def test_tutorial_scripts_declare_isolated_project_lifecycle():
     ]
     assert len(tutorials) == len(expected) and {item['id'] for item in tutorials} == set(
         expected
-    ), 'The built-in catalogue contains exactly the Interface tour and one tutorial per app case'
+    ), 'The built-in catalogue contains exactly the approved tours and numbered lessons'
     for tutorial in tutorials:
         steps = tutorial.get('steps')
         if steps is None:
@@ -111,20 +111,28 @@ def test_tutorial_scripts_declare_isolated_project_lifecycle():
             steps = [step for page in pages for step in page['steps']]
         assert steps, 'Every built-in tutorial contains written steps'
         for step in steps:
-            assert all(
-                isinstance(step.get(field), str) and step[field].strip()
-                for field in (['text', 'target'])
-            ), (
-                'Every step describes its real control; '
-                'case actions are exercised against their independent recipe gates'
+            assert isinstance(step.get('text'), str) and step['text'].strip(), (
+                'Each built-in tutorial card has a visible written instruction'
             )
-        assert tutorial['project'] == 'temporary', 'Every tutorial uses its own temporary project'
+            assert isinstance(step.get('target'), str), 'A card declares its GUI target field'
+        if tutorial['id'] == 'tour-preferences':
+            assert tutorial['start'] == tutorial['project'] == 'none', (
+                'The Preferences tour never opens a project'
+            )
+            assert tutorial['completion'] == [], (
+                'The Preferences tour has no scientific project completion action'
+            )
+            assert isinstance(tutorial['stop'], str) and not tutorial['stop'], (
+                'The Preferences tour has no project restoration action when stopped'
+            )
+            continue
+        assert tutorial['project'] == 'temporary', 'Each scientific exercise uses its own project'
         assert tutorial['stop'] == 'restore-user-project', (
             'Stopping any tutorial restores the user project'
         )
-        if tutorial['id'] == 'interface':
+        if tutorial['id'] in {'interface', 'tour-sidebar'}:
             assert tutorial['start'] == 'example:pd-neut-cwl_lbco-hrpt', (
-                'The Interface tour opens the LBCO example in its temporary project'
+                'Both workflow tours open the LBCO example in a temporary project'
             )
             continue
         assert tutorial['completion'] == ['keep', 'discard'], (

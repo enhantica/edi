@@ -365,3 +365,80 @@ sites:
     # why: A cubic five-point series extends the authored inverse-fit family with shared peak widths and local cell, scale and displacement.
     # assertion_feed: Frozen noiseless forward patterns and independently declared input parameter truth.
     # audit: 2026-11-26; expected values are the generator inputs, fixed before a parametric solve.
+  - file: tests/system/py/test_assistant_fit_sequence.py
+    tutorial_stages: true
+    why: The published fit cases retain their measured data when a named model variant is staged.
+    assertion_feed: The FullProf archives supply the independent population, values and residuals.
+  - file: tests/system/py/test_assistant_sequence_magnetic.py
+    tutorial_stages: true
+    why: The CoSiO 2 K project and its j0 variant keep the same unmodified measured data.
+    assertion_feed: The published objective pin and the independent FullProf j0 moment table.
+  - file: tests/system/py/test_assistant_sequence_asymmetry_off.py
+    tutorial_stages: true
+    why: The named asymmetry-off variant fixes the coefficients on a copy of the measured project.
+    assertion_feed: FullProf's independent mixed PbSO4 parameter table and replayed profiles.
+  - file: tests/system/py/test_assistant_sequence_pbso4_lab.py
+    catalogue: true
+    why: The parameter and objective checks share one fit of the unchanged PbSO4 lab project.
+    assertion_feed: The published FullProf parameter mapping and profile residuals.
+  - file: tests/system/py/test_assistant_sequence_transactions.py
+    tutorial_stages: true
+    why: The LBCO controls vary only the fit range and constraints on disposable project copies.
+    assertion_feed: Engine iterations, covariance and live-state observations.
+  - file: tests/system/py/test_assistant_sequence_joint_report.py
+    case: constraint-covariance
+    why: The published polynomial observations are copied to two banks with different backgrounds.
+    assertion_feed: Residual sums pooled with known weights and divided by N minus P.
+  - file: tests/system/py/test_assistant_sequence_recordings.py
+    catalogue: true
+    executing_projects:
+      - pd-neut-cwl_lbco-hrpt
+      - pd-neut-tof_si-sepd
+      - pd-xray-cwl_pbso4-lab
+      - pd-neut-xray-cwl_pbso4-d1a-lab
+      - pd-neut-tof_ferrite-austenite-beer_joint
+      - sc-neut-cwl_pr2nio4-5c2
+      - sc-neut-tof_taurine-senju
+    why: The ChatGPT captures are compared to fresh fits from the seven unmodified prep projects.
+    assertion_feed: Exact input identities and freshly executed engine reports.
+  - file: tests/system/py/test_assistant_sequence_family_trials.py
+    catalogue: true
+    executing_projects:
+      - pd-neut-tof_si-sepd
+      - pd-xray-cwl_pbso4-lab
+      - pd-neut-xray-cwl_pbso4-d1a-lab
+      - pd-neut-tof_ferrite-austenite-beer_joint
+      - sc-neut-cwl_pr2nio4-5c2
+      - sc-neut-tof_taurine-senju
+    why: The family trials take one eligible direction from each unmodified measured project.
+    assertion_feed: The published parameter identities and observed native iteration receipts.
+  - file: tests/system/app/test_assistant_sequence_replay.py
+    catalogue: true
+    executing_projects:
+      - pd-neut-cwl_lbco-hrpt
+    why: The three offline provider controls open the measured LBCO project in the desktop.
+    assertion_feed: The same exact request, real fit result and shown native report for each provider.
+  - file: tests/system/app/test_assistant_sequence_capture_replay.py
+    catalogue: true
+    executing_projects:
+      - pd-neut-cwl_lbco-hrpt
+      - pd-neut-tof_si-sepd
+      - pd-xray-cwl_pbso4-lab
+      - pd-neut-xray-cwl_pbso4-d1a-lab
+      - pd-neut-tof_ferrite-austenite-beer_joint
+      - sc-neut-cwl_pr2nio4-5c2
+      - sc-neut-tof_taurine-senju
+    why: Each captured turn opens an unmodified published project in the desktop.
+    assertion_feed: The captured prompt and terminal, real fit result and shown native report.
+  - file: tests/integration/app/test_assistant_sequence_channels.py
+    case: constraint-covariance
+    why: The desktop replay uses the same polynomial project as its direct reference fit.
+    assertion_feed: The actual native tool result and Undo of the published fit.
+  - file: tests/system/py/test_assistant_sequence_sepd.py
+    catalogue: true
+    why: The parameter and objective checks share one fit of the unchanged SEPD project.
+    assertion_feed: The published FullProf parameter mapping and profile residuals.
+  - file: tests/system/py/test_assistant_sequence_component.py
+    case: lbco-hrpt-s2
+    why: A second copy of the measured bank and authored baseline displacements isolate the joint residual checks.
+    assertion_feed: Summed chi-square and per-bank residuals from ordinary fits of the same competing measurements.

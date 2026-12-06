@@ -1,0 +1,156 @@
+{
+  "pages": [
+    {
+      "page": "project",
+      "steps": [
+        {
+          "title": "Begin on the Project page",
+          "text": "Click **Start** to begin on the Project page. This lesson builds on lessons 3.8, 3.9 and 6.2.",
+          "page": "home",
+          "target": "home.start",
+          "check": "page:project"
+        },
+        {
+          "title": "Search the examples",
+          "text": "In **Examples** on the Project page, replace any text in the search with **pd-neut-tof_ncaf-wish**.",
+          "page": "project",
+          "target": "examples.search",
+          "check": "examples-search:pd-neut-tof_ncaf-wish"
+        },
+        {
+          "title": "Open the WISH example",
+          "text": "Click **Na₂Ca₃Al₂F₁₄ [I2₁3] · WISH @ ISIS** to open it: one structure with five experiments, one per pair of detector banks.",
+          "page": "project",
+          "target": "examples.open.pd-neut-tof_ncaf-wish",
+          "check": "example:pd-neut-tof_ncaf-wish"
+        },
+        {
+          "title": "Open the Analysis page",
+          "text": "Open the **Analysis** page.",
+          "page": "project",
+          "target": "appBar.tab.analysis",
+          "check": "page:analysis"
+        },
+        {
+          "title": "Show the parameters of wish_1_10",
+          "text": "Choose **wish_1_10** in the experiment filter, the first box above the **Parameters** table. It holds banks 1 and 10. The filter changes only the table; the chart keeps its own selector.",
+          "page": "analysis",
+          "target": "parameters.datablock",
+          "check": "pick:parameters.datablock=wish_1_10",
+          "tab": "basic"
+        },
+        {
+          "title": "Show the Instrument parameters",
+          "text": "Choose **Instrument** as the category filter above the **Parameters** table.",
+          "page": "analysis",
+          "target": "parameters.category",
+          "check": "pick:parameters.category=Instrument",
+          "tab": "basic"
+        },
+        {
+          "title": "Read the d-to-TOF calibration",
+          "text": "**TOF linear** turns d-spacing into time of flight for this bank: 4990 μs/Å here, with **TOF offset** and **TOF quadratic** beside it.",
+          "page": "analysis",
+          "target": "parameters.value@experiments.wish_1_10.instrument.calib_d_to_tof_linear",
+          "tab": "basic"
+        },
+        {
+          "title": "Show the parameters of wish_2_9",
+          "text": "Choose **wish_2_9** in the experiment filter, the first box above the **Parameters** table.",
+          "page": "analysis",
+          "target": "parameters.datablock",
+          "check": "pick:parameters.datablock=wish_2_9",
+          "tab": "basic"
+        },
+        {
+          "title": "Compare its calibration",
+          "text": "**TOF linear** of **wish_2_9** is 10400 μs/Å, about twice that of **wish_1_10**. Each pair of banks sits at its own angle, so each keeps its own calibration.",
+          "page": "analysis",
+          "target": "parameters.value@experiments.wish_2_9.instrument.calib_d_to_tof_linear",
+          "tab": "basic"
+        },
+        {
+          "title": "Run the fit",
+          "text": "Press **Fit** in the status bar. The five banks are fitted together, against one structure.",
+          "page": "analysis",
+          "target": "statusBar.fit.button",
+          "check": "fit-done"
+        },
+        {
+          "title": "Read the fit results",
+          "text": "The fit results open. Find **Success** in **Overall status** and the reduced χ², about 9.50 (it was 141.54 before this fit).",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Read the R value of each bank",
+          "text": "This table gives the R values of all datasets together and of each bank pair. **Rwp**, the weighted misfit, stays between about 4.7 % and 8.3 % for every bank, so no bank fits much worse than the others.",
+          "page": "analysis",
+          "target": "fit.results.agreement",
+          "reads": [
+            "fit.results.agreement"
+          ]
+        },
+        {
+          "title": "Close the fit results",
+          "text": "Close the results with **OK** at the bottom of the dialog.",
+          "page": "analysis",
+          "target": "fit.results.ok",
+          "check": "results-closed"
+        },
+        {
+          "title": "Read the fitted calibration",
+          "text": "The fitted **TOF linear** of **wish_2_9**, about 10389.8 μs/Å, with its value before the fit, 10400, on its left.",
+          "page": "analysis",
+          "target": "parameters.value@experiments.wish_2_9.instrument.calib_d_to_tof_linear",
+          "tab": "basic"
+        },
+        {
+          "title": "Show the Linked structures parameters",
+          "text": "Choose **Linked structures** as the category filter above the **Parameters** table.",
+          "page": "analysis",
+          "target": "parameters.category",
+          "check": "pick:parameters.category=Linked structures",
+          "tab": "basic"
+        },
+        {
+          "title": "Read the fitted scale of wish_2_9",
+          "text": "The fitted **Scale** of **ncaf** in **wish_2_9**, about 36.18, from 40 before the fit.",
+          "page": "analysis",
+          "target": "parameters.value@experiments.wish_2_9.linked_structures.ncaf.scale",
+          "tab": "basic"
+        },
+        {
+          "title": "Show the parameters of wish_1_10",
+          "text": "Choose **wish_1_10** in the experiment filter again.",
+          "page": "analysis",
+          "target": "parameters.datablock",
+          "check": "pick:parameters.datablock=wish_1_10",
+          "tab": "basic"
+        },
+        {
+          "title": "Read the scale of wish_1_10",
+          "text": "The **Scale** of **ncaf** in **wish_1_10**, about 37.07, also from 40: each pair of banks keeps its own scale.",
+          "page": "analysis",
+          "target": "parameters.value@experiments.wish_1_10.linked_structures.ncaf.scale",
+          "tab": "basic"
+        },
+        {
+          "title": "Show the Instrument parameters",
+          "text": "Choose **Instrument** as the category filter again.",
+          "page": "analysis",
+          "target": "parameters.category",
+          "check": "pick:parameters.category=Instrument",
+          "tab": "basic"
+        },
+        {
+          "title": "Read the calibration of wish_1_10",
+          "text": "The fitted **TOF linear** of **wish_1_10**, about 4985.3 μs/Å: a separate value from the one of **wish_2_9**. Next: lesson 6.4, Shared parameters.",
+          "page": "analysis",
+          "target": "parameters.value@experiments.wish_1_10.instrument.calib_d_to_tof_linear",
+          "tab": "basic"
+        }
+      ]
+    }
+  ]
+}

@@ -100,7 +100,8 @@ message: `POST /feedback` with `kind` (`feedback`, `question`, `problem` or `ide
   and the attached-file check are one implementation; `website/checks/contact_form.py` drives it in a browser with the
   service stubbed. Its answer window has only Close, with no Copy report: a browser user can copy the message from the
   form, which keeps it after a failed send. After a message is sent, only the subject, the text and the files are
-  cleared. Name, e-mail and affiliation stay, and the window says so, so the next message can go straight away (owner,
+  cleared. An edit or an attachment that arrives after Send stays in the draft. Name, e-mail and affiliation stay,
+  and the window says so, so the next message can go straight away (owner,
   2026-11-19).
 - **Copy report.** After a send that fails (any answer but 201, no answer included) the form says why, with the
   service's or the network's own reason when one came, and shows a **Copy report** link beside it: the message as
@@ -111,8 +112,12 @@ message: `POST /feedback` with `kind` (`feedback`, `question`, `problem` or `ide
   "Enjoying EasyDiffraction?" after a fit ends with its result, only once the app has started at least 3 times over
   at least 7 days, at most every 3 months (the same day three months later), and never during a fit or a tutorial;
   `Likes.eligible(state, now)` takes the clock as an argument, so tests pass their own. Yes, Not really and Not sure
-  are neutral buttons with icons tinted green, red and amber; Don't ask again and a close cross sit a little apart on
-  the right. Every answer is sent at once as `{"kind": "likes", "answer": "yes" | "no" | "unsure"}`, which the service
+  are neutral buttons with icons tinted green, red and amber; a close cross sits a little apart on the right and hides
+  the bar until its next turn (owner, 2026-12-02: no Don't ask again; Preferences turns it off). The bar comes in once
+  with a short slide up, a small spring and a fade. With reduced motion enabled it only appears. Read that
+  preference when the animation starts, using the system accessibility setting on macOS and Windows,
+  the browser media query on the web, and the GNOME animation preference on Linux. Every answer is sent
+  at once as `{"kind": "likes", "answer": "yes" | "no" | "unsure"}`, which the service
   labels `likes`, then opens this form: Yes as Share feedback, Not really as a problem, Not sure as a question; closing
   the form keeps the answer sent (owner, 2026-11-17). Controls are 32 px high with one 14 px text size. The counts live
   in the settings file's `Likes` group.
@@ -133,8 +138,8 @@ message: `POST /feedback` with `kind` (`feedback`, `question`, `problem` or `ide
 **One kind of message (the owner, 2026-11-23, edi-feedback #102).** The app's form and the website's Get in touch form
 have no type list and no subject: the message is the one text field, and its hint asks what the type list and the
 subject asked before ("Feedback, a question, a problem or an idea: tell us what it is about. For a problem, what did you
-do, what happened, and what did you expect?"), the same words in both forms, a sentence a line in the app's
-(the site reads them from the app's dialog). Both send `kind` `feedback` and no `subject`; the service accepts a message without a kind, so it no longer
+do, what happened, and what did you expect?"), a sentence a line in both forms. The site reads the prompt and its line
+break from the app's dialog. Both send `kind` `feedback` and no `subject`; the service accepts a message without a kind, so it no longer
 needs one. The type icons of the earlier list go with it. An error popup and the likes popup still open the form, with
 their own text. The service labels every issue it files `⚠️ scope needed` and `⚠️ priority needed`
 ([ADR-0101](0101-issue-labels.md)) instead of the kind; issues filed before keep their kind label.

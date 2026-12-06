@@ -68,6 +68,20 @@ PUBLISHERS = {
             'build/installer/pages/pages\nbuild/installer/pages/*.log',
         )
     },
+    'installers.yml/macos-test-build-assessment': {
+        (
+            'artifact',
+            'macos-test-build-assessment-${{ github.run_attempt }}',
+            'macos-test-build-assessment/',
+        )
+    },
+    'installers.yml/macos-test-build-round-trip': {
+        (
+            'artifact',
+            'macos-test-build-evidence-${{ github.run_attempt }}',
+            'macos-test-build-evidence/',
+        )
+    },
     'installers.yml/qualify-release': {
         ('artifact', 'qualified-release-plan-${{ github.run_attempt }}', 'release-plan')
     },
@@ -82,36 +96,31 @@ CORE = {'~/.cache/edi-ccache': 'ccache2-core-'}
 APP = {
     '~/.cache/edi-ccache': 'ccache2-app-',
     '${{ runner.temp }}/edi-ccache': 'ccache2-app-windows-',
-    'build/app/app/edi_app\nbuild/app/app/edi_app_tests\nbuild/app/app/edi_assistant_guard': (
-        'edi-app-'
-    ),
+    (
+        'build/app/app/edi_app\n'
+        'build/app/app/edi_app_tests\n'
+        'build/app/app/edi_assistant_guard\n'
+        'build/app/app/assistant-runtime/*/runtime-*\n'
+        'build/app/app/claude-runtime/*/runtime-*\n'
+        'build/app/app/copilot-runtime/*/runtime-*'
+    ): 'edi-app-',
     'build/tutorial-transactions': 'edi-observer-',
 }
-# The static-check parts only read the app's compiler cache.
-STATIC = {'~/.cache/edi-ccache': 'ccache2-app-'}
 # The nightly watchdog's scan archive: downloaded from edi-data, never built on the runner.
 SCAN_ARCHIVE = {'${{ runner.temp }}/scan-archive/44k.zip': 'edi-scan-archive-'}
 WASM = {'~/.cache/edi-ccache': 'ccache2-wasm-', '~/.cache/edi-wasm': 'edi-wasm2-'}
 DURATIONS = {'build/test-durations.json': 'test-durations-'}
 CRYSTA = {'${{ runner.temp }}/crysta-ccache': 'ccache2-crysta-checks-'}
-CRYSTA_PYTHON_FULL = {'${{ runner.temp }}/crysta-ccache': 'ccache2-crysta-python-full-'}
+CRYSTA_PYTHON_FULL = {
+    '${{ runner.temp }}/crysta-ccache': 'ccache2-crysta-python-full-v3-ubuntu22-'
+}
 CACHES = {
-    **dict.fromkeys(
-        [
-            f'ci.yml/{job}'
-            for job in ('native', 'audit', 'core', 'notebooks', 'cli-python', 'docs')
-        ],
-        CORE,
-    ),
-    # The macOS and Windows jobs of the per-platform native, core and CLI builds.
-    **dict.fromkeys(
-        [
-            f'ci.yml/{job}-{platform}'
-            for job in ('native', 'core', 'cli-python')
-            for platform in ('macos', 'windows')
-        ],
-        CORE,
-    ),
+    **dict.fromkeys([f'ci.yml/{job}' for job in ('audit', 'notebooks', 'docs')], CORE),
+    # Windows keeps separate native and app compiler caches for the next build.
+    'ci.yml/build-windows': {
+        **CORE,
+        '${{ runner.temp }}/edi-ccache': 'ccache2-app-windows-',
+    },
     'ci.yml/system': {
         **CORE,
         **DURATIONS,
@@ -123,18 +132,21 @@ CACHES = {
         **{path: key for path, key in APP.items() if not key.startswith('ccache2-')},
     },
     'ci.yml/system-durations': DURATIONS,
+    # Each platform's build, its test shards and its static parts (ADR-0121).
     **dict.fromkeys(
-        [f'ci.yml/{job}' for job in ('app', 'app-macos', 'app-windows')], APP | SCAN_ARCHIVE
+        [
+            f'ci.yml/{stage}-{job}'
+            for stage in ('build', 'test', 'static')
+            for job in ('linux', 'macos')
+        ],
+        APP | SCAN_ARCHIVE,
     ),
-    **dict.fromkeys(['ci.yml/static-linux', 'ci.yml/static-macos'], STATIC),
-    'ci.yml/app-wasm': WASM,
+    **dict.fromkeys(('ci.yml/build-webassembly', 'ci.yml/test-webassembly'), WASM),
     'pages.yml/wasm': WASM,
     'crysta-sdk.yml/build': {
         'crysta-sdk-archives': 'crysta-sdk-v5-',
         '${{ runner.temp }}/crysta-ccache': 'ccache2-crysta-sdk-',
     },
-    # It restores the cached SDKs, saved across systems, to hand them on without a platform runner.
-    'crysta-sdk.yml/resolve': {'crysta-sdk-archives': 'crysta-sdk-v5-'},
     'installers.yml/installers': {'${{ runner.temp }}/edi-ccache': 'ccache2-installer-'},
     **dict.fromkeys(
         [
@@ -143,7 +155,6 @@ CACHES = {
                 'checks',
                 'tidy',
                 'python',
-                'audit',
                 'edi-verification',
                 'cpp-full',
                 'full-macos',
@@ -154,7 +165,7 @@ CACHES = {
         ],
         CRYSTA,
     ),
-    'crysta.yml/python-full': CRYSTA_PYTHON_FULL,
+    'crysta.yml/python-full-cache': CRYSTA_PYTHON_FULL,
 }
 USES = {
     'actions/upload-artifact': 'artifact',
@@ -171,7 +182,10 @@ RUNS = {
     'release': re.compile(
         r'publish_assets\.py\b[^\n]*--folder +(?P<folder>[^\s"]+)'
         r'|preview_draft\.py\b[\s\S]*?(?P<drafts>preview-delivery)/'
-        r'|\bgh release (?:create|upload)\b|uploads\.github\.com'
+        # gh release create or upload, and the folder whose every file it attaches (folder/*).
+        r'|\bgh release (?:create|upload)\b'
+        r'(?:[^\n]*?\s(?P<assets>[\w.-]+(?:/[\w.-]+)*)/\*(?=\s|$))?'
+        r'|uploads\.github\.com'
     ),
     'summary': re.compile(r'GITHUB_STEP_SUMMARY'),
 }

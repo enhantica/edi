@@ -12,6 +12,7 @@ import sys
 from pathlib import Path
 
 from tests.fixtures.e09_t75_workflow import active
+from tools.ci.source_lists import mark_entry
 
 
 def matrix_cases(job):
@@ -134,11 +135,16 @@ def run_shell(shell, script, root, environment, *, timeout):
         tools.mkdir(parents=True, exist_ok=True)
         for filename in ('public_log.py', 'source_lists.py'):
             shutil.copyfile(ROOT / 'tools/ci' / filename, tools / filename)
+        private_line = b'synthetic private engine line'
         lines = root / 'source-lines'
-        lines.write_text(
-            hashlib.sha256(b'synthetic private engine line').hexdigest() + '\n', encoding='ascii'
-        )
-        environment = {**environment, 'CRYSTA_SOURCE_LINE_LIST': str(lines)}
+        marks = root / 'source-marks'
+        lines.write_text(hashlib.sha256(private_line).hexdigest() + '\n', encoding='ascii')
+        marks.write_text(mark_entry(private_line) + '\n', encoding='ascii')
+        environment = {
+            **environment,
+            'CRYSTA_SOURCE_LINE_LIST': str(lines),
+            'CRYSTA_SOURCE_MARK_LIST': str(marks),
+        }
     return subprocess.run(
         [str(script) if word == '{0}' else word for word in shlex.split(shell)],
         cwd=root,

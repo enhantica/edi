@@ -113,14 +113,14 @@ Column {
             EaComponents.ListViewButton {
                 horizontalAlignment: Text.AlignHCenter
                 objectName: `sequentialExtract.required.${row.index}`
-                fontIcon: row.model.required ? "toggle-on" : "toggle-off"
+                fontIcon: row.model.required ? "ed:enable-an-item" : "ed:disable-an-item"
                 ToolTip.text: row.model.required ? qsTr("Required: a dataset whose file has no match for this pattern fails") : qsTr("Not required: a dataset whose file has no match leaves this column empty")
                 onClicked: group.rules.setRequired(row.index, !row.model.required)
             }
             EaComponents.ListViewButton {
                 horizontalAlignment: Text.AlignHCenter
                 objectName: `sequentialExtract.remove.${row.index}`
-                fontIcon: "minus-circle"
+                fontIcon: "ed:fit-skipped-or-superseded"
                 ToolTip.text: qsTr("Remove this rule")
                 onClicked: group.rules.remove(row.index)
             }
@@ -145,14 +145,14 @@ Column {
         EaElements.SideBarButton {
             id: appendButton
             objectName: "sequentialExtract.append"
-            fontIcon: "plus-circle"
+            fontIcon: "ed:add-an-item"
             text: buttons.wholeLabels ? qsTr("Append new rule") : qsTr("Append")
             onClicked: group.rules.append()
         }
         EaElements.SideBarButton {
             objectName: "sequentialExtract.duplicate"
             enabled: table.currentIndex >= 0 || (group.rules && group.rules.count > 0)
-            fontIcon: "clone"
+            fontIcon: "ed:duplicate-an-item"
             text: buttons.wholeLabels ? qsTr("Duplicate selected rule") : qsTr("Duplicate")
             ToolTip.text: enabled ? "" : qsTr("Nothing to duplicate: add a rule first")
             onClicked: group.rules.duplicate(Math.max(table.currentIndex, 0))

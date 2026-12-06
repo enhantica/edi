@@ -1,0 +1,206 @@
+{
+  "pages": [
+    {
+      "page": "project",
+      "steps": [
+        {
+          "title": "Begin on the Project page",
+          "text": "This lesson follows lessons 5.1 and 3.3. Click **Start** to begin on the Project page.",
+          "page": "home",
+          "target": "home.start",
+          "check": "page:project"
+        },
+        {
+          "title": "Create a new project",
+          "text": "Create a new project with **Create a new project**.",
+          "page": "project",
+          "target": "project.create",
+          "check": "creating"
+        },
+        {
+          "title": "Name the project",
+          "text": "Name the project, for example `cosio_2k_no_moments`.",
+          "page": "project",
+          "target": "createProject.name",
+          "check": "text:createProject.name=cosio_2k_no_moments"
+        },
+        {
+          "title": "Confirm the new project",
+          "text": "Click **OK** to create the project.",
+          "page": "project",
+          "target": "createProject.accept",
+          "check": "project"
+        },
+        {
+          "title": "Open the Structure page",
+          "text": "Open the **Structure** page.",
+          "page": "project",
+          "target": "appBar.tab.structure",
+          "check": "page:structure"
+        },
+        {
+          "title": "Open the Load menu",
+          "text": "Click the **Load** button in **Structures**. The whole button opens its menu.",
+          "page": "structure",
+          "target": "structures.load",
+          "check": "menu:structures.load.web"
+        },
+        {
+          "title": "Load from the web",
+          "text": "Choose **From web…**.",
+          "page": "structure",
+          "target": "structures.load.web",
+          "check": "web-dialog:structure"
+        },
+        {
+          "title": "Choose the source",
+          "text": "Choose **EasyDiffraction Database** as the source.",
+          "page": "structure",
+          "target": "onlineLoad.source",
+          "check": "pick:onlineLoad.source=EasyDiffraction Database"
+        },
+        {
+          "title": "Enter the structure ID",
+          "text": "Enter `pd-neut-cwl_cosio-d20-cosio` in **ID**: the Co₂SiO₄ crystal structure, with no magnetic model.",
+          "page": "structure",
+          "target": "onlineLoad.field.id",
+          "check": "field:onlineLoad.field.id=pd-neut-cwl_cosio-d20-cosio"
+        },
+        {
+          "title": "Search the database",
+          "text": "Click **Search**.",
+          "page": "structure",
+          "target": "onlineLoad.search",
+          "check": "web-search:structure:pd-neut-cwl_cosio-d20-cosio"
+        },
+        {
+          "title": "Load the Co₂SiO₄ structure",
+          "text": "Click the one result row, **Co₂SiO₄ [Pnma]**, to load it as the structure **cosio** of your project.",
+          "page": "structure",
+          "target": "onlineLoad.row.0",
+          "check": "web-row:structure:pd-neut-cwl_cosio-d20-cosio=cosio"
+        },
+        {
+          "title": "Open the Experiment page",
+          "text": "Open the **Experiment** page.",
+          "page": "structure",
+          "target": "appBar.tab.experiment",
+          "check": "page:experiment"
+        },
+        {
+          "title": "Open the Load menu",
+          "text": "Click the **Load** button in **Experiments**. The whole button opens its menu.",
+          "page": "experiment",
+          "target": "experiments.load",
+          "check": "menu:experiments.load.experimentWeb"
+        },
+        {
+          "title": "Load from the web",
+          "text": "Choose **From web…**.",
+          "page": "experiment",
+          "target": "experiments.load.experimentWeb",
+          "check": "web-dialog:experiment"
+        },
+        {
+          "title": "Keep the database source",
+          "text": "Keep **EasyDiffraction Database** as the source.",
+          "page": "experiment",
+          "target": "onlineLoad.source"
+        },
+        {
+          "title": "Enter the pattern ID",
+          "text": "Enter `pd-neut-cwl_cosio-d20_2k-d20` in **ID**: the D20 pattern measured at 2.3 K.",
+          "page": "experiment",
+          "target": "onlineLoad.field.id",
+          "check": "field:onlineLoad.field.id=pd-neut-cwl_cosio-d20_2k-d20"
+        },
+        {
+          "title": "Search the database",
+          "text": "Click **Search**.",
+          "page": "experiment",
+          "target": "onlineLoad.search",
+          "check": "web-search:experiment:pd-neut-cwl_cosio-d20_2k-d20"
+        },
+        {
+          "title": "Load the 2.3 K pattern",
+          "text": "Click the one result row, **Co₂SiO₄ [Pnma.1]** with the instrument **D20**, to load it as the experiment **d20**.",
+          "page": "experiment",
+          "target": "onlineLoad.row.0",
+          "check": "web-row:experiment:pd-neut-cwl_cosio-d20_2k-d20=d20"
+        },
+        {
+          "title": "Compare calculated and measured peaks",
+          "text": "Neutrons are scattered by the atoms' nuclei, which gives the nuclear peaks, and by the magnetic moments of unpaired electrons, which gives the magnetic peaks. With no magnetic model, the calculated curve has only the nuclear peaks. Measured peaks it does not reach are candidates for magnetic peaks.",
+          "page": "experiment",
+          "target": "chart.view.main"
+        },
+        {
+          "title": "Mark the unexplained peaks",
+          "text": "Under **k-vector search**, click **Mark peaks**.",
+          "page": "experiment",
+          "target": "kSearch.mark",
+          "check": "open:kSearch.mark",
+          "tab": "tools"
+        },
+        {
+          "title": "Read the marks on the pattern",
+          "text": "The app marks the strongest peaks the calculated pattern leaves unexplained, each a line on the pattern. Click a peak to mark it, or click a mark to drop it.",
+          "page": "experiment",
+          "target": "chart.peaks",
+          "tab": "tools",
+          "reads": [
+            "kSearch.list"
+          ]
+        },
+        {
+          "title": "Read the list of marked peaks",
+          "text": "The marked peaks are listed in the **k-vector search** table, each with its 2θ and d: 7 peaks, the first at 2θ about 10.70°, d about 10.32 Å.",
+          "page": "experiment",
+          "target": "kSearch.list",
+          "tab": "tools"
+        },
+        {
+          "title": "Find the propagation vectors",
+          "text": "Click **Find k**. It looks for propagation vectors k, which say how the magnetic order repeats from one crystal cell to the next.",
+          "page": "experiment",
+          "target": "kSearch.findK",
+          "check": "shown:chart.kVector.0",
+          "tab": "tools"
+        },
+        {
+          "title": "Read the ranked vectors",
+          "text": "**Possible propagation vectors** lists the vectors that index the marked peaks, best first, with how many peaks each indexes and its worst misfit. The first row, **Γ** with k (0,0,0), is already selected. The **Magnetic cell** column gives the size of the magnetic cell each vector needs, counted in parent cells: cells of the crystal.",
+          "page": "experiment",
+          "target": "chart.kVector.0"
+        },
+        {
+          "title": "Take Γ to symmetry analysis",
+          "text": "Γ indexes 6 of the 7 peaks with the same cell as the crystal. The first 3 rows indexing every peak need 22 to 24 parent cells. Try Γ first. Click **Analyse** to take k (0,0,0) to the magnetic symmetry analysis.",
+          "page": "experiment",
+          "target": "chart.kVectorPopup.analyse",
+          "check": "shown:magnetic.toolbar"
+        },
+        {
+          "title": "Read the candidate groups",
+          "text": "The **Magnetic symmetry analysis** dialog opens on its graph: each box is a magnetic group that k (0,0,0) allows, such as this **Pnma** box. Lesson 5.3, Choose a magnetic group, chooses one of them. Nothing is applied yet.",
+          "page": "experiment",
+          "target": "magnetic.node.15.card"
+        },
+        {
+          "title": "Close the dialog",
+          "text": "Click **Cancel** to close the dialog. You now check k (0,0,0) against one unexplained peak.",
+          "page": "experiment",
+          "target": "magnetic.cancel",
+          "check": "menu-closed:magnetic.cancel"
+        },
+        {
+          "title": "Check the first peak against k",
+          "text": "Row 1 is the first unexplained peak: 2θ 10.70°, d 10.32 Å, with the role **forbidden reflection**. With k (0,0,0) a magnetic peak sits at an h k l of the crystal cell. Reflection 1 0 0 has d = a = 10.3 Å, the cell length a on **Structure**, and Pnma forbids it for nuclear scattering. So 1 0 0 falls at 2θ 10.71°, under this peak. Next: lesson 5.3, Choose a magnetic group.",
+          "page": "experiment",
+          "tab": "tools",
+          "target": "kSearch.x.0"
+        }
+      ]
+    }
+  ]
+}

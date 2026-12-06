@@ -215,10 +215,23 @@ class Check:
                     raise RefusedError(f'{file} is of a commit the lists are not of')
                 self.approved |= set(held['sha256'])
         self.found: list[str] = []
+        # What each distinct file was found to hold, relative to its name: a copy is judged once.
+        self.judged: dict[tuple[str, bool], list[str]] = {}
 
     def file(self, name: str, data: bytes) -> None:
+        """Judge one file and everything in it, once per distinct content."""
+        digest = hashlib.sha256(data).hexdigest()
+        key = (digest, name.lower().endswith('.tar'))  # the name matters only for a bare tar
+        if key in self.judged:
+            self.found.extend(name + rest for rest in self.judged[key])
+            return
+        start = len(self.found)
+        self.judge(name, data, digest)
+        self.judged[key] = [found[len(name) :] for found in self.found[start:]]
+
+    def judge(self, name: str, data: bytes, digest: str) -> None:
         """Judge one file and everything in it."""
-        if hashlib.sha256(data).hexdigest() in self.approved or self.source.is_public(data):
+        if digest in self.approved or self.source.is_public(data):
             return
         if kind := sealed(data):
             self.found.append(f'{name} is {kind} no receipt names')
@@ -286,7 +299,7 @@ class Check:
         if found := SDK.search(path.as_posix()):
             self.sdk(path.name, data, *found.groups())
         else:
-            self.file(path.as_posix(), data)
+            self.file(str(path), data)
 
 
 def sdk_pattern(member: str, kinds: dict[str, str]) -> str | None:

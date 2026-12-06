@@ -1,38 +1,46 @@
 # SPDX-License-Identifier: BSD-3-Clause
-"""The notebook Colab opens and the notebook in the download ZIP carry the same cells.
+"""Check retained case sources and the downloads published for the learning path."""
 
-Both are generated from the tutorial's .py source; the ZIP only swaps in its portable setup and
-project-relative paths. Every one includes the report or step displays, cell IDs count from zero,
-and committed executed notebooks retain the same generated teaching cells.
-"""
-
+import hashlib
 import json
 import re
 import subprocess
 import sys
-import zipfile
 from pathlib import Path
 
 import pytest
+import yaml
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / 'website'))
 import prepare_notebooks  # noqa: E402
-import render_tutorials  # noqa: E402
 
 SOURCES = sorted((ROOT / 'docs/user/tutorials').glob('*.py'))
-REPORT = ['project.report.html_offline = True\n', 'project.report']
+LESSONS = ROOT / 'docs/user/lessons'
+WHEEL = {
+    'mode': 'released-wheel',
+    'version': '26.18',
+    'commit': 'a' * 40,
+    'wheels': {'easydiffraction-26.18-cp312-abi3-linux_x86_64.whl': 'b' * 64},
+}
 
 
 def text(cell):
     return ''.join(cell['source'])
 
 
+def check_clean(notebook):
+    cells = notebook['cells']
+    assert [cell['id'] for cell in cells] == [str(i) for i in range(len(cells))]
+    for cell in cells:
+        if cell['cell_type'] == 'code':
+            assert cell['outputs'] == []
+            assert cell['execution_count'] is None
+
+
 @pytest.mark.parametrize('source', SOURCES, ids=lambda path: path.stem)
-def test_colab_and_zip_notebooks_share_the_report_and_the_committed_file_is_generated(
-    source, tmp_path
-):
-    colab = prepare_notebooks.notebook_from_source(source)
+def test_retained_case_notebook_still_matches_its_source(source):
+    generated = prepare_notebooks.notebook_from_source(source)
     committed = json.loads(source.with_suffix('.ipynb').read_text(encoding='utf-8'))
 
     def teaching_cells(document):
@@ -41,57 +49,67 @@ def test_colab_and_zip_notebooks_share_the_report_and_the_committed_file_is_gene
             for cell in document['cells']
         ]
 
-    assert teaching_cells(committed) == teaching_cells(colab), (
+    assert teaching_cells(committed) == teaching_cells(generated), (
         'Run outputs and kernel metadata preserve every generated teaching cell and tag.'
     )
     assert any(
         'project.display' in text(cell) or 'project.report' in text(cell)
-        for cell in colab['cells']
+        for cell in generated['cells']
         if cell['cell_type'] == 'code'
     ), 'Every generated notebook includes the report or the shared step displays.'
 
-    archive = tmp_path / f'{source.stem}.zip'
-    render_tutorials.tutorial_bundle(source, archive)
-    with zipfile.ZipFile(archive) as bundle:
-        portable = json.loads(bundle.read(source.with_suffix('.ipynb').name))
-    path = re.compile(r'\.\./cli/[\w.-]+/project')
-    shared = [
-        (cell['cell_type'], path.sub('project', text(cell)))
-        for cell in colab['cells'][1:]
-        if not text(cell).startswith('> This tutorial is not run')
+    check_clean(generated)
+
+
+def test_release_renderer_publishes_the_lesson_downloads(tmp_path):
+    sections = yaml.safe_load((LESSONS / 'sections.yml').read_text(encoding='utf-8'))['sections']
+    records = [
+        yaml.safe_load((LESSONS / f'records/{name}.yml').read_text(encoding='utf-8'))
+        for section in sections
+        for name in section['lessons']
     ]
-    assert [(cell['cell_type'], text(cell)) for cell in portable['cells'][1:]] == shared, (
-        'Colab and ZIP notebooks share the report and the committed file is generated.'
-    )
-    for notebook in (colab, portable):
-        assert [cell['id'] for cell in notebook['cells']] == [
-            str(i) for i in range(len(notebook['cells']))
-        ], 'Colab and ZIP notebooks share the report and the committed file is generated.'
-        for cell in notebook['cells']:
-            if cell['cell_type'] == 'code':
-                assert cell['outputs'] == [] and cell['execution_count'] is None, (
-                    'Colab and ZIP notebooks share the report and the committed file is generated.'
-                )
+    lessons = {f'lesson-{row["id"]}': row for row in records if 'python' in row['interfaces']}
+    published = tmp_path / 'published'
+    notebooks = tmp_path / 'executed'
+    notebooks.mkdir()
+    command = [
+        sys.executable,
+        str(ROOT / 'website/render_tutorials.py'),
+        '--output',
+        str(published),
+        '--notebooks',
+        str(notebooks),
+        '--require-receipts',
+    ]
+    missing = subprocess.run(command, check=False, capture_output=True, text=True)
+    assert missing.returncode != 0
+    assert f'No released-wheel notebook receipt for {next(iter(lessons))}' in missing.stderr
+    for stem in lessons:
+        (notebooks / f'{stem}.ipynb').write_text(
+            json.dumps({'metadata': {'edi_execution': WHEEL}}), encoding='utf-8'
+        )
+    subprocess.run(command, check=True, capture_output=True)
 
+    for folder in (published, published / 'lessons'):
+        index = json.loads((folder / 'index.json').read_text(encoding='utf-8'))
+        assert [row['id'] for row in index['entries']] == list(lessons)
+        for row in index['entries']:
+            assert [Path(file['path']).suffix for file in row['files']] == ['.ipynb', '.py']
+            for file in row['files']:
+                data = (folder / file['path']).read_bytes()
+                assert file['bytes'] == len(data)
+                assert file['sha256'] == hashlib.sha256(data).hexdigest()
 
-def test_the_renderer_entry_point_publishes_the_tutorial_index(tmp_path):
-    subprocess.run(
-        [
-            sys.executable,
-            str(ROOT / 'website/render_tutorials.py'),
-            '--output',
-            str(tmp_path / 'zips'),
-            '--published',
-            str(tmp_path / 'published'),
-        ],
-        check=True,
-        capture_output=True,
-    )
-    index = json.loads((tmp_path / 'published/index.json').read_text(encoding='utf-8'))
-    files = [file['path'] for entry in index['entries'] for file in entry['files']]
-    assert index['entries'] and all((tmp_path / 'published' / path).is_file() for path in files), (
-        'The renderer run on its own must publish every tutorial file its index lists.'
-    )
-    assert {Path(path).suffix for path in files} == {'.ipynb', '.py'}, (
-        'Each tutorial must be published as a notebook and as Python.'
-    )
+    for stem, record in lessons.items():
+        notebook = json.loads((published / f'lessons/{stem}.ipynb').read_bytes())
+        check_clean(notebook)
+        code = [text(cell).strip() for cell in notebook['cells'] if cell['cell_type'] == 'code']
+        prose = '\n'.join(
+            text(cell) for cell in notebook['cells'] if cell['cell_type'] == 'markdown'
+        )
+        assert repr(WHEEL['version']) in code[0] and repr(WHEEL['commit']) in code[0]
+        assert code[1:] == [
+            'import easydiffraction as edi',
+            *(step['python'].strip() for step in record['steps'] if step.get('python')),
+        ]
+        assert re.findall(r'id="(step-\d+)"', prose) == [step['id'] for step in record['steps']]

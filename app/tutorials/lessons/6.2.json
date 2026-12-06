@@ -1,0 +1,106 @@
+{
+  "pages": [
+    {
+      "page": "project",
+      "steps": [
+        {
+          "title": "Begin on the Project page",
+          "text": "Click **Start** to begin on the Project page. This lesson builds on lessons 3.3 and 3.10.",
+          "page": "home",
+          "target": "home.start",
+          "check": "page:project"
+        },
+        {
+          "title": "Search the examples",
+          "text": "In **Examples** on the Project page, type `PbSO4 D1A` in the search box.",
+          "page": "project",
+          "target": "examples.search",
+          "check": "examples-search:PbSO4 D1A"
+        },
+        {
+          "title": "Open the PbSO₄ example",
+          "text": "Click **PbSO₄ [Pnma] · D1A @ ILL and laboratory X-ray** to open it: one PbSO₄ structure with a neutron and an X-ray experiment.",
+          "page": "project",
+          "target": "examples.open.pd-neut-xray-cwl_pbso4-d1a-lab",
+          "check": "example:pd-neut-xray-cwl_pbso4-d1a-lab"
+        },
+        {
+          "title": "Open the Analysis page",
+          "text": "Open the **Analysis** page.",
+          "page": "project",
+          "target": "appBar.tab.analysis",
+          "check": "page:analysis"
+        },
+        {
+          "title": "Show the Linked structures parameters",
+          "text": "Choose **Linked structures** as the category filter above the **Parameters** table.",
+          "page": "analysis",
+          "target": "parameters.category",
+          "check": "pick:parameters.category=Linked structures",
+          "tab": "basic"
+        },
+        {
+          "title": "Read the two scales",
+          "text": "**pbso4** is linked to both experiments, so its **Scale** shows twice: 1.5 in the first row, for **d1a**, and 0.001 in the second, for **lab**. One structure, one scale per experiment.",
+          "page": "analysis",
+          "target": "parameters.list",
+          "tab": "basic"
+        },
+        {
+          "title": "Read the fitting mode",
+          "text": "For this project, **Mode** in **Fitting mode** reads **Joint: all patterns as one fit**. The fit uses both experiments to refine the same structure.",
+          "page": "analysis",
+          "target": "fittingMode.type",
+          "tab": "extras"
+        },
+        {
+          "title": "Read the joint-fit weights",
+          "text": "**Joint-fit weights** gives **d1a** and **lab** the same weight, 0.5 each. Each pattern's points are multiplied by its weight in the joint χ², so equal weights scale neither pattern against the other.",
+          "page": "analysis",
+          "target": "jointFit.list",
+          "tab": "extras"
+        },
+        {
+          "title": "Run the fit",
+          "text": "Press **Fit** in the status bar. The example comes with its parameters already free.",
+          "page": "analysis",
+          "target": "statusBar.fit.button",
+          "check": "fit-done"
+        },
+        {
+          "title": "Read the fit results",
+          "text": "Find **Success** in **Overall status**. The joint reduced χ² is about 1.96, down from 242.73. Press **OK** to close the dialog.",
+          "page": "analysis",
+          "target": "fit.results.list",
+          "check": "results-closed"
+        },
+        {
+          "title": "Open the Report page",
+          "text": "Open the **Report** page.",
+          "page": "analysis",
+          "target": "appBar.tab.report",
+          "check": "page:report"
+        },
+        {
+          "title": "Read the report contents",
+          "text": "**Contents** chooses what the report shows. With **Charts** ticked, each experiment has its pattern with its R values.",
+          "page": "report",
+          "target": "group.reportContents",
+          "tab": "basic"
+        },
+        {
+          "title": "Read the neutron R values",
+          "text": "The **d1a** pattern has an Rwp of 4.50 %, the weighted misfit for the neutron data alone. The joint reduced χ² of 1.96 refers to both patterns.",
+          "page": "report",
+          "target": "report.pattern.0"
+        },
+        {
+          "title": "Read the X-ray R values",
+          "text": "The **lab** pattern has an Rwp of 8.71 %, the weighted misfit for the X-ray data alone. The joint reduced χ² of 1.96 is the same on both charts. Next: lesson 6.3, Several detector banks.",
+          "page": "report",
+          "target": "report.pattern.1"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,353 @@
+id: '3.6'
+section: 3
+title: Peak profile and asymmetry
+summary: Choose a peak profile and fit the peak asymmetry
+level: Intermediate
+purpose:
+- refinement
+tags:
+  fittingMode:
+  - single
+  sampleForm:
+  - powder
+  probe:
+  - neutron
+  beamMode:
+  - constant wavelength
+minutes: 20
+prerequisites:
+- '3.3'
+before: Run a staged powder fit (3.3).
+interfaces:
+- app
+- python
+- cli
+interfaces_note: App, Python and CLI. Use the Python package for `python -m edi` commands. Read saved tables or text for graphical
+  views in CLI.
+learn:
+- Choose a powder profile from the shape of the peaks.
+- Distinguish width from asymmetry.
+- Fit Bérar–Baldinozzi terms.
+start:
+  note: The Herbertsmithite example measured on HRPT. Step 1 fixes its four asymmetry terms at 0 and fits, so the lesson starts
+    from a baseline fit without asymmetry.
+  cases:
+  - case: pd-neut-cwl_hs-hrpt
+    files:
+    - analysis/analysis.edi
+    - experiments/hrpt.edi
+    - project.edi
+    - structures/hs.edi
+steps:
+- id: step-01
+  action: Open the Herbertsmithite HRPT example, fix its asymmetry terms and fit the baseline.
+  interfaces:
+  - app
+  - python
+  - cli
+  page: project
+  app:
+  - platform:light
+  - theme:light
+  - home.start
+  - sideBar.tab.basic
+  - reveal:group.examples
+  - expand:group.examples
+  - reveal:examples.search
+  - fill:examples.search=pd-neut-cwl_hs-hrpt
+  - reveal:examples.open.pd-neut-cwl_hs-hrpt
+  - examples.open.pd-neut-cwl_hs-hrpt
+  python: "path = edi.download_data('pd-neut-cwl_hs-hrpt', destination='data')\nproject = edi.Project.load(path)\nexperiment\
+    \ = project.experiments['hrpt']\nasymmetry = (\n    experiment.peak.asym_beba_a0,\n    experiment.peak.asym_beba_b0,\n\
+    \    experiment.peak.asym_beba_a1,\n    experiment.peak.asym_beba_b1,\n)\n# Start from the fit before the asymmetry stage:\
+    \ everything else fitted, asymmetry fixed at 0.\nfor parameter in asymmetry:\n    parameter.free = False\nproject.analysis.fit()\n\
+    # The results table needs a notebook front end that shows HTML output, such as JupyterLab or VS Code,\n# and a network\
+    \ connection, because it loads its library from the web.\nproject.display.fit.results()"
+  cli: '# Run the commands in bash, in a new empty folder, with the python that has edi installed (lesson 1.1).
+
+    python -m edi download-data pd-neut-cwl_hs-hrpt -d downloads
+
+    mv downloads/*/pd-neut-cwl_hs-hrpt hs
+
+    # Fix the four asymmetry terms: drop their () free marks
+
+    perl -pi -e ''s/^(_peak\.asym_beba_[ab][01] \S+)\(\)$/$1/'' hs/experiments/hrpt.edi
+
+    grep ''^_peak.asym'' hs/experiments/hrpt.edi
+
+    python -m edi fit hs'
+  callouts:
+  - title: Start on the Project page
+    text: 'Before this: lesson 3.3. This lesson opens the Herbertsmithite example, so it needs nothing saved from lesson 3.3.
+      Click **Start** to begin on the Project page.'
+    page: home
+    target: home.start
+    check: page:project
+  - title: Search the examples
+    text: In **Examples** on the Project page, replace any text in the search with **pd-neut-cwl_hs-hrpt**.
+    page: project
+    target: examples.search
+    check: examples-search:pd-neut-cwl_hs-hrpt
+  - title: Open the Herbertsmithite example
+    text: 'Click **ZnCu₃(OD)₆Cl₂ [R-3m] · HRPT @ PSI** to open it: the Herbertsmithite example with its structure and measured
+      data.'
+    page: project
+    target: examples.open.pd-neut-cwl_hs-hrpt
+    check: example:pd-neut-cwl_hs-hrpt
+  - title: Open the Analysis page
+    text: Open the **Analysis** page.
+    page: project
+    target: appBar.tab.analysis
+    check: page:analysis
+  - title: Show the Peak asymmetry parameters
+    text: Choose **Peak asymmetry** as the category filter above the **Parameters** table.
+    page: analysis
+    target: parameters.category
+    check: pick:parameters.category=Peak asymmetry
+    tab: basic
+  - title: Open the Free column menu
+    text: 'The example comes with the asymmetry terms free. This lesson fits them as a separate stage, so set a baseline with
+      them fixed: click the **Free** column header of the **Parameters** table.'
+    page: analysis
+    target: parameters.freeHeader
+    check: free-menu
+    tab: basic
+  - title: Fix the asymmetry terms
+    text: Choose **Fixed · all**. The fit that follows is the baseline without asymmetry.
+    page: analysis
+    target: parameters.freeHeader.fixed
+    check: free-choice:fixed:Peak asymmetry
+    tab: basic
+  - title: Clear the filters
+    text: Clear the filters with the eraser.
+    page: analysis
+    target: parameters.clearFilters
+    check: filters-clear
+    tab: basic
+  - title: Fit the baseline
+    text: Press **Fit** in the status bar.
+    page: analysis
+    target: statusBar.fit.button
+    check: fit-done
+  - title: Read the baseline result
+    text: In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.27.
+    page: analysis
+    target: fit.results.list
+  - title: Close the fit results
+    text: Close the results with **OK** in the dialog.
+    page: analysis
+    target: fit.results.ok
+    check: results-closed
+  explain: The example comes with A₀, B₀, A₁ and B₁ free. With them fixed at 0, the baseline fit uses 28 free parameters and
+    ends at reduced χ² 2.27 and Rwp 5.45 %.
+- id: step-02
+  action: Inspect the powder profile type.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: experiment.peak.show_supported()
+  cli: grep '^_peak.type' hs/experiments/hrpt.edi
+  callouts:
+  - title: Open the Experiment page
+    text: Open the **Experiment** page.
+    page: analysis
+    target: appBar.tab.experiment
+    check: page:experiment
+  - title: Read the profile type
+    text: '**Profile** is **Pseudo-Voigt + Bérar-Baldinozzi asymmetry**: a pseudo-Voigt peak, a mix of a bell-shaped Gaussian
+      and a long-tailed Lorentzian curve, with a correction for asymmetry at low angles. The box lists six shapes for constant-wavelength
+      data; step 4 shows how to choose among them.'
+    page: experiment
+    target: peak.type
+    tab: basic
+  explain: The experiment uses a pseudo-Voigt profile with Bérar–Baldinozzi asymmetry. In the Python list of supported profiles,
+    an asterisk marks this one. The lesson keeps it, since its asymmetry terms are the ones it fits.
+- id: step-03
+  action: Inspect the peak widths and the peak shape.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: "peak = experiment.peak\n# Gaussian width terms, in deg²\nfor parameter in (peak.broad_gauss_u, peak.broad_gauss_v,\
+    \ peak.broad_gauss_w):\n    print(parameter)\n# Lorentzian share of the shape, no unit\nprint(peak.mixing_eta_0)"
+  cli: '# Gaussian width terms U, V, W in deg², then the Lorentzian share Eta0, no unit
+
+    grep -E ''^_peak.(broad_gauss_[uvw]|mixing_eta_0) '' hs/experiments/hrpt.edi'
+  callouts:
+  - title: Read U
+    text: '**U**, 0.2852 deg², makes the peaks wider as 2θ grows.'
+    page: experiment
+    target: peak.broad_gauss_u
+    tab: basic
+  - title: Read V
+    text: '**V**, −0.269 deg², adjusts the width between low and high 2θ. It is often negative.'
+    page: experiment
+    target: peak.broad_gauss_v
+    tab: basic
+  - title: Read W
+    text: '**W**, 0.3419 deg², sets the Gaussian peak width at low 2θ.'
+    page: experiment
+    target: peak.broad_gauss_w
+    tab: basic
+  - title: Read Eta0
+    text: '**Eta0**, 0.3974, sets the Lorentzian share of the peak shape: 0 is purely Gaussian, 1 purely Lorentzian.'
+    page: experiment
+    target: peak.mixing_eta_0
+    tab: basic
+  explain: 'U, V and W, in deg², set the Gaussian width and how it changes with 2θ. Eta0 has no unit: it is the Lorentzian
+    share of the pseudo-Voigt shape, not a width. None of the four makes a peak asymmetric.'
+- id: step-04
+  action: Inspect low-angle peak asymmetry.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: "import numpy as np\n\nproject.display.pattern('hrpt', x_min=37.5, x_max=40.5)\n\ndef flank_residual():\n    \"\"\
+    \"Mean measured minus calculated intensity from 38.5 to 39.5° in 2θ.\"\"\"\n    data = experiment.data\n    two_theta\
+    \ = np.asarray(data.two_theta)\n    window = (two_theta >= 38.5) & (two_theta <= 39.5)\n    residual = np.asarray(data.intensity_meas)\
+    \ - np.asarray(data.intensity_calc)\n    return residual[window].mean()\n\nprint(f'Mean residual from 38.5 to 39.5°: {flank_residual():.0f}\
+    \ counts')"
+  cli: '# The low-angle side of the peak near 40°: 2θ, measured, calculated, measured minus calculated
+
+    echo ''2θ measured calculated difference''
+
+    awk ''$NF == "incl" && $1 >= 38.5 && $1 <= 39.5 { printf "%s %s %.0f %.0f\n", $1, $4, $6, $4 - $6 }'' hs/experiments/hrpt.edi
+
+    awk ''$NF == "incl" && $1 >= 38.5 && $1 <= 39.5 { s += $4 - $6; n++ } END { printf "mean residual from 38.5 to 39.5°:
+    %.0f\n", s / n }'' hs/experiments/hrpt.edi
+
+    # The report''s pattern chart shows the same; zoom in on 38–40° there
+
+    python -m edi report hs --offline --output hs-report-before.html'
+  callouts:
+  - title: Find the low-angle tails
+    text: 'Look at the peaks near 38° and 40° in 2θ. Their low-angle side has a tail the calculated peaks miss: that is asymmetry,
+      not width. The tutorial cannot zoom the chart for you; zoom in on them with the mouse wheel to see the tail.'
+    page: experiment
+    target: chart.view.main
+  - title: Choose the profile from the peaks
+    text: 'This tail decides the profile. Symmetric peaks need a symmetric shape, **Pseudo-Voigt** or **Thompson-Cox-Hastings
+      pseudo-Voigt (TCH)**. A one-sided tail at low angles needs a shape with asymmetry: **Pseudo-Voigt + Bérar-Baldinozzi
+      asymmetry** fits it with four free terms, and the FCJ choice (Finger, Cox and Jephcoat) computes it from the instrument
+      geometry. The lesson keeps the Bérar–Baldinozzi profile and fits its four terms.'
+    page: experiment
+    tab: basic
+    target: peak.type
+  explain: 'Look at the low-angle side of the peak near 40° in 2θ, from 38.5° to 39.5°: the measured points lie above the
+    calculated curve, by 38 counts on average. In a notebook, the chart loads its plotting library from the web, so it needs
+    a network connection and a notebook that shows HTML output, such as JupyterLab. This tail decides the profile: a symmetric
+    shape such as pseudo-Voigt for symmetric peaks, a shape with asymmetry for a one-sided low-angle tail. The Bérar–Baldinozzi
+    profile fits the asymmetry with four free terms; the Finger–Cox–Jephcoat profile computes it from the instrument geometry.'
+- id: step-05
+  action: Free the four asymmetry terms.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: "for parameter in asymmetry:\n    parameter.free = True"
+  cli: '# Free A0, B0, A1 and B1
+
+    perl -pi -e ''s/^_peak\.asym_beba_[ab][01] \S+$/$&()/'' hs/experiments/hrpt.edi
+
+    grep ''^_peak.asym'' hs/experiments/hrpt.edi'
+  callouts:
+  - title: Open the Analysis page
+    text: Open the **Analysis** page.
+    page: experiment
+    target: appBar.tab.analysis
+    check: page:analysis
+  - title: Show the Peak asymmetry parameters
+    text: Choose **Peak asymmetry** as the category filter above the **Parameters** table.
+    page: analysis
+    target: parameters.category
+    check: pick:parameters.category=Peak asymmetry
+    tab: basic
+  - title: Open the Free column menu
+    text: Click the **Free** column header of the **Parameters** table.
+    page: analysis
+    target: parameters.freeHeader
+    check: free-menu
+    tab: basic
+  - title: Free the four asymmetry terms
+    text: Choose **Free · all**. A₀, B₀, A₁ and B₁ are now the stage added to the baseline.
+    page: analysis
+    target: parameters.freeHeader.free
+    check: free-choice:free:Peak asymmetry
+    tab: basic
+  explain: A₀, B₀, A₁ and B₁ are the Bérar–Baldinozzi terms; they have no unit.
+- id: step-06
+  action: Fit the asymmetry stage.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: "project.analysis.fit()\nproject.display.fit.results()\nfor parameter in asymmetry:\n    print(parameter)"
+  cli: 'python -m edi fit hs
+
+    grep ''^_peak.asym_beba_[ab]'' hs/experiments/hrpt.edi'
+  callouts:
+  - title: Fit the asymmetry stage
+    text: Press **Fit** in the status bar.
+    page: analysis
+    target: statusBar.fit.button
+    check: fit-done
+  - title: Read the asymmetry-stage result
+    text: In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.15. It was
+      2.27 before the asymmetry stage.
+    page: analysis
+    target: fit.results.list
+  - title: Close the fit results
+    text: Close the results with **OK** in the dialog.
+    page: analysis
+    target: fit.results.ok
+    check: results-closed
+  - title: Read the fitted asymmetry terms
+    text: 'The **Parameters** table shows the fitted Bérar–Baldinozzi terms, all moved from 0: A₀ −0.159, B₀ −0.0424, A₁ 0.009
+      and B₁ 0.0382. A₀ and B₀ are divided by tan θ, so they act mostly at low angle; A₁ and B₁ by tan 2θ. A₀ and A₁ scale
+      one odd shape of the peak, B₀ and B₁ a second, higher-order one (Bérar & Baldinozzi, J. Appl. Cryst. 26, 128, 1993).
+      A₁ has an s.u. (standard uncertainty: how precisely the data fix the value) of 0.062, larger than its value: the data
+      do not fix it.'
+    page: analysis
+    target: parameters.list
+    tab: basic
+  explain: The fit now uses 32 free parameters, the 28 of the baseline and the 4 asymmetry terms. Reduced χ² falls from 2.27
+    to 2.15 and Rwp from 5.45 % to 5.30 %. In the asymmetry factor 1 + (A₀ F_a + B₀ F_b) / tan θ + (A₁ F_a + B₁ F_b) / tan
+    2θ, F_a and F_b are two odd functions of the distance from the peak centre (Bérar & Baldinozzi, J. Appl. Cryst. 26, 128,
+    1993). FullProf's four asymmetry terms follow a different convention, so its values cannot be copied here.
+- id: step-07
+  action: Inspect the affected peak flank.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: 'project.display.pattern(''hrpt'', x_min=37.5, x_max=40.5)
+
+    print(f''Mean residual from 38.5 to 39.5°: {flank_residual():.0f} counts'')'
+  cli: 'awk ''$NF == "incl" && $1 >= 38.5 && $1 <= 39.5 { s += $4 - $6; n++ } END { printf "mean residual from 38.5 to 39.5°:
+    %.0f\n", s / n }'' hs/experiments/hrpt.edi
+
+    # A second report beside the one of step 4, to compare the two charts
+
+    python -m edi report hs --offline --output hs-report-after.html
+
+    grep -o ''"title":"Rwp[^"]*"'' hs-report-before.html hs-report-after.html | sort -u'
+  callouts:
+  - title: Compare the peak flanks
+    text: 'Look at the peaks near 38° and 40° again, zoomed in with the mouse wheel. The calculated peaks now follow the low-angle
+      tails, and the line above the chart reads reduced χ² 2.15, down from 2.27. Next: lesson 3.7, **3.7. Automatic background
+      estimate**, in **Home › Tutorials**.'
+    page: analysis
+    target: chart.view.main
+  explain: 'The calculated peak now follows the low-angle side: the mean residual from 38.5° to 39.5° falls from 38 to 29
+    counts. In a notebook, the chart loads its plotting library from the web, so it needs a network connection and a notebook
+    that shows HTML output, such as JupyterLab.'
+results:
+- 'Baseline without asymmetry: 28 free parameters, reduced χ² 2.27, Rwp 5.45 %, mean residual 38 counts from 38.5° to 39.5°.'
+- 'With the asymmetry terms: 32 free parameters, reduced χ² 2.15, Rwp 5.30 %, mean residual 29 counts.'
+- 'The fitted terms, as the saved `hs/experiments/hrpt.edi` writes them: `_peak.asym_beba_a0 -0.159(27)`, `_peak.asym_beba_b0
+  -0.0424(44)`, `_peak.asym_beba_a1 0.009(62)` and `_peak.asym_beba_b1 0.0382(97)`.'
+- A rerun on another computer can differ by 1 in the last digit shown. Numbers of parameters, points and rows match exactly.
+data:
+- Catalogue project `pd-neut-cwl_hs-hrpt` → `projects/pd-neut-cwl_hs-hrpt.zip`, 20 kB. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+next: '3.7'

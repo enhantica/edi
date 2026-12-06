@@ -171,7 +171,7 @@ TestCase {
         for (const column of [5, 6]) {
             const label = Review.find(agreement.headerItem, "fit.results.agreement.structure." + column);
             verify(label !== null && label.text === "ncaf", "Both phase-factor columns name their linked structure below the factor");
-            const icon = Render.descendants(label.parent).find(item => item.icon === "layer-group");
+            const icon = Render.descendants(label.parent).find(item => item.icon === "ed:structure");
             verify(icon !== undefined, "Both phase-factor names have the real structure icon beside them");
             compare(String(icon.iconColor), colour, "Each phase-factor icon uses the same structure colour as the chart");
             compare(String(label.color), colour, "Each phase-factor structure name uses the same structure colour as its chart and icon");

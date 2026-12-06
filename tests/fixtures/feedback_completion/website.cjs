@@ -232,7 +232,7 @@ async function main() {
   assert.equal(close.type, 'button', 'ADR-0063: closing the notice never submits the form');
   assert.equal(close.listeners.click.length, 1, 'ADR-0063: Close retains one actual dismissal handler');
   const words = {
-    '201': 'Your message was sent. Thank you! [configured]',
+    '201': 'Your message was sent. Thank you! [configured] You can send another message.',
     '429': 'Too many messages were sent from here recently. Please try again later. [configured]',
     '0': 'No connection to the feedback service. Check your connection and try again. [configured]',
     'network-error': 'No connection to the feedback service. Check your connection and try again. [configured]',

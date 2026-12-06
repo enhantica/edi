@@ -1,0 +1,174 @@
+// SPDX-License-Identifier: BSD-3-Clause
+#ifndef EDI_FIT_SEQUENCE_HPP
+#define EDI_FIT_SEQUENCE_HPP
+
+// The standard fitting sequence (edi ADR-0124): fixed stages per experiment family, each adding one group of
+// parameters to the accepted free set; a strong correlation undoes the stage and refits a smaller set once; physical
+// and per-dataset checks; a hand-back when the sequence cannot go on; a plateau stop. The assistant's run_fit_sequence
+// tool and Python's Project.fit_sequence() both call run_fit_sequence.
+
+#include <cstddef>
+#include <functional>
+#include <limits>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "edi/model.hpp"
+
+namespace edi {
+
+/// What the user stated about the fit. Paths are identity paths (parameter_walk.hpp).
+struct FitSequenceOptions {
+    std::vector<std::string> experiments;  ///< the experiments to fit; empty: every experiment the fit uses
+    std::vector<std::string> fixed;        ///< parameters held at their values
+    std::vector<std::string> subset;       ///< when not empty, only these may be freed
+    std::vector<std::string> anchors;      ///< experiment.stage, or a bare stage for one selected experiment
+    bool keep_distinct_adp = false;        ///< no shared displacement on a mixed site
+};
+
+/// The options from the scope and givens objects the assistant tool and Python both take, as JSON text:
+/// scope {"experiments": [...]}, givens {"fixed": [...], "subset": [...], "anchors": [...], "keep_distinct_adp": bool}.
+/// Empty text is an empty object. Throws std::invalid_argument naming an unknown member or a wrong type.
+FitSequenceOptions fit_sequence_options(const std::string& scope, const std::string& givens);
+
+enum class FitSequenceFamily { PowderCw, PowderTof, PowderJoint, SingleCrystalCw, SingleCrystalTof };
+const char* family_token(FitSequenceFamily family);
+
+struct FitSequenceCellAnchor {
+    std::string bank;
+    std::vector<std::string> paths;
+};
+
+/// One planned stage: its name, the experiment it belongs to (empty: shared), and the parameters it frees.
+struct FitSequenceStage {
+    std::string name;
+    std::string scope;
+    std::vector<std::string> paths;
+    std::string skipped;  ///< why the stage frees nothing, empty otherwise
+    std::vector<FitSequenceCellAnchor> cell_anchors{};
+};
+
+struct FitSequencePlan {
+    FitSequenceFamily family = FitSequenceFamily::PowderCw;
+    std::vector<FitSequenceStage> stages;
+};
+
+/// Plans the stages for the project and options; throws std::invalid_argument for a scope or given that does not
+/// resolve, or an experiment type outside the supported families.
+FitSequencePlan plan_fit_sequence(Project& project, const FitSequenceOptions& options);
+
+/// One stage as it ran.
+struct FitSequenceStageOutcome {
+    std::string name;
+    std::string scope;
+    std::vector<std::string> tried;     ///< the group the stage added
+    std::vector<std::string> accepted;  ///< what stayed of it
+    std::string status;                 ///< accepted, reduced, skipped, handed_back
+    double chi_square_before = std::numeric_limits<double>::quiet_NaN();  ///< reduced chi-square
+    double chi_square_after = std::numeric_limits<double>::quiet_NaN();
+    std::string pair_first, pair_second;  ///< the strongest assessed pair, when available
+    double pair_correlation = std::numeric_limits<double>::quiet_NaN();
+    bool undone = false;  ///< the stage's first fit was undone for a correlation
+    std::string reason;   ///< a skip or hand-back reason
+    std::string stopping_rule;
+    std::string first_stopping_rule;
+    double chi_square_trial = std::numeric_limits<double>::quiet_NaN();
+    std::vector<std::string> retry_removed;
+    std::optional<std::size_t> retry_n_free;
+    std::optional<double> retry_max_abs_correlation;  ///< absent when fewer than two parameters were fitted
+    std::vector<std::string> residual_windows;  ///< one structured powder residual summary per bank
+    std::vector<FitSequenceCellAnchor> cell_anchors;
+};
+
+struct FitSequenceParameter {
+    std::string path;
+    std::string name;  ///< the .edi name
+    std::string stage;
+    double start = 0.0;
+    double value = 0.0;
+    std::optional<double> su;
+    std::string su_reason;  ///< not_estimated when su is absent
+    std::string label{};    ///< the machine report's label (cell_length_a, H1.fract_x, senju_1.scale)
+    std::string unit{};     ///< the machine report's unit, empty for a pure number
+    std::string scope{};    ///< experiment or structure block
+};
+
+struct FitSequenceRelation {
+    std::string id, expression;
+    bool enabled = false;
+};
+
+struct FitSequenceBank {
+    std::string name;
+    std::size_t n_points = 0;
+    double rwp = std::numeric_limits<double>::quiet_NaN();
+    double chi_square = std::numeric_limits<double>::quiet_NaN();
+    std::optional<double> rp, rexp;  ///< fractions from the experiment's fit record
+};
+
+struct FitSequenceReport {
+    std::string status = "refused";  ///< completed, handed_back, cancelled, refused
+    std::string reason;              ///< the stop or hand-back reason
+    bool project_restored = false;   ///< the project is as it was before the sequence
+    FitSequenceFamily family = FitSequenceFamily::PowderCw;
+    std::size_t n_points = 0;
+    std::size_t n_free = 0;
+    double reduced_chi_square = std::numeric_limits<double>::quiet_NaN();
+    std::optional<double> rp, rwp, rexp;  ///< fractions, as the fit record keeps them
+    double weighted_sum_of_squares = std::numeric_limits<double>::quiet_NaN();
+    std::vector<std::string> experiments;
+    std::vector<FitSequenceBank> banks;
+    std::vector<FitSequenceRelation> relations;
+    std::vector<FitSequenceParameter> parameters;
+    std::vector<FitSequenceStageOutcome> stages;
+    std::vector<std::string> relations_added;
+    std::optional<FitResultBase> result;  ///< the last accepted fit's own result, when one was accepted
+};
+
+struct FitSequenceCallbacks {
+    IterationCallback on_iteration;
+    CancelCallback should_cancel;
+    std::function<void(const FitSequenceStageOutcome&)> on_stage;
+};
+
+/// Runs the sequence on `project`. A completed sequence or a hand-back leaves the last accepted state on it; a
+/// cancellation, a refusal before the first fit or an error leaves it as it was.
+FitSequenceReport run_fit_sequence(Project& project, const FitSequenceOptions& options,
+                                   const FitSequenceCallbacks& callbacks = {});
+
+/// Writes onto `live` what a sequence left on `fitted`, the copy it ran on: the relations, every parameter's value,
+/// s.u. and free flag, and the fit record. Throws std::logic_error when the two projects do not map.
+void adopt_fit_sequence(Project& live, Project& fitted, bool publish_patterns = false);
+
+/// The report as canonical JSON, and as the plain-text table the panel and Python show.
+std::string fit_sequence_report_json(const FitSequenceReport& report);
+std::string fit_sequence_report_text(const FitSequenceReport& report);
+
+namespace fit_sequence_rules {
+
+struct Pair {
+    std::string first, second;
+    double correlation = 0.0;
+};
+
+/// The members of `added` to drop so that no pair above `limit` remains, by ADR-0124's priority. Empty when no pair
+/// crosses the limit. Throws std::domain_error when a crossing pair holds no member of `added` (a hand-back).
+std::vector<std::string> correlation_drops(const std::vector<std::string>& accepted,
+                                           const std::vector<std::string>& added, std::vector<Pair> pairs,
+                                           const std::vector<std::string>& anchors, double limit = 0.99);
+
+/// The order of a term within its family: lower terms are kept first (X before Y, W before V before U).
+int term_order(const std::string& path);
+
+/// Whether a refit of the same free set has reached the plateau.
+bool plateau(double previous, double current, double relative = 1e-3);
+
+/// Sylvester's criterion on a symmetric 3x3 tensor.
+bool positive_definite(double t11, double t22, double t33, double t12, double t13, double t23);
+
+}  // namespace fit_sequence_rules
+
+}  // namespace edi
+
+#endif  // EDI_FIT_SEQUENCE_HPP

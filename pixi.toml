@@ -25,7 +25,7 @@ PYTHONUTF8 = "1"
 # The crysta commit edi builds (edi ADR-0083): its CI packs that commit's SDK once per platform
 # (.github/workflows/crysta-sdk.yml) and every job and product uses it. `pixi run crysta-sdk-pin <sha>`
 # moves it.
-CRYSTA_COMMIT = "529a7f3c82dffac07bfd57a11b08dc0cadff924f"
+CRYSTA_COMMIT = "b7a00d44a18fcf7f9656fc311539cb0d56067737"
 # ONE ruff cache, outside every source and test tree. Same class as crysta's: ruff writes
 # `.ruff_cache` into the directory it is invoked from, and a stray cache can keep a RETIRED
 # directory alive after its tracked files are gone, tripping a layout gate on a folder that
@@ -39,6 +39,12 @@ RUFF_CACHE_DIR = '$PIXI_PROJECT_ROOT/build/.ruff_cache'
 # `tests/public` by 24 `__pycache__` files, so fixing ruff alone left CPython resurrecting them.
 PYTHONPYCACHEPREFIX = '$PIXI_PROJECT_ROOT/build/pycache'
 COVERAGE_FILE = '$PIXI_PROJECT_ROOT/build/.coverage'
+
+[target.win-64.activation.env]
+# Pixi activates under cmd.exe on Windows, where $PIXI_PROJECT_ROOT stays literal.
+RUFF_CACHE_DIR = '%PIXI_PROJECT_ROOT%\build\.ruff_cache'
+PYTHONPYCACHEPREFIX = '%PIXI_PROJECT_ROOT%\build\pycache'
+COVERAGE_FILE = '%PIXI_PROJECT_ROOT%\build\.coverage'
 
 [dependencies]
 python = "3.14.*"
@@ -250,17 +256,18 @@ installer-check = "pixi run --manifest-path tools/installer/pixi.toml python -m 
 # and runs each step on that build: app-verify (and the verify chains that include it) through pixi's shared
 # dependency, each CI app job through `pixi run --skip-deps` (as the owner corrected it on 2026-09-29).
 app-build = { cmd = ["bash", "tools/ci/app-build.sh"]  }
+app-configure = { cmd = "EDI_APP_CONFIGURE_ONLY=1 bash tools/ci/app-build.sh" }
 # moc for every app target, so clang-tidy can read each source that includes its own .moc (cpp-tidy).
 app-moc = { cmd = ["bash", "tools/ci/app-moc.sh"] }
-app-test-assistant-groups = { cmd = "cmake --build build/app --target assistant_real_owner_probe -j 4 && python -m pytest tests/fixtures/assistant_fixes/check_grouped_flags.py --noconftest -o addopts= -q", depends-on = ["app-build"] }
-app-test-assistant-lifetime = { cmd = "cmake --build build/app --target edi_assistant_lifetime_host -j 4 && python -m pytest tests/fixtures/assistant_fixes/check_process_lifetime.py --noconftest -o addopts= -q", depends-on = ["app-build"] }
+app-test-assistant-groups = { cmd = "bash tools/ci/app-test-target.sh assistant_real_owner_probe assistant-ui-probe/assistant_real_owner_probe && python -m pytest tests/fixtures/assistant_fixes/check_grouped_flags.py --noconftest -o addopts= -q", depends-on = ["app-build"] }
+app-test-assistant-lifetime = { cmd = "bash tools/ci/app-test-target.sh edi_assistant_lifetime_host app/edi_assistant_lifetime_host && python -m pytest tests/fixtures/assistant_fixes/check_process_lifetime.py --noconftest -o addopts= -q", depends-on = ["app-build"] }
 app-test-skill-targets = { cmd = "python tools/checks/assistant_skill_targets.py && python tools/checks/assistant_control_routes.py && python tools/checks/assistant_demo_absent.py && python tools/checks/assistant_physics_pages.py --check && python -m pytest tests/unit/py/test_assistant_skill_targets.py --noconftest -o addopts= -q" }
-app-test-assistant-ui = { cmd = "cmake --build build/app --target edi_assistant_ui_tests -j 4 && QT_QPA_PLATFORM=offscreen build/app/app/edi_assistant_ui_tests && python -m pytest tests/integration/app/test_provider_runtime.py tests/system/app/test_claude_account_journey.py --noconftest -o addopts= -q", depends-on = ["app-build"] }
-app-test-trial-lock = { cmd = "cmake --build build/app --target edi_trial_lock_tests -j 4 && QT_QPA_PLATFORM=offscreen build/app/app/edi_trial_lock_tests", depends-on = ["app-build"] }
-app-test-load-attempts = { cmd = "cmake --build build/app --target edi_load_attempt_tests -j 4 && QT_QPA_PLATFORM=offscreen build/app/app/edi_load_attempt_tests", depends-on = ["app-build"] }
+app-test-assistant-ui = { cmd = "bash tools/ci/app-test-target.sh edi_assistant_ui_tests app/edi_assistant_ui_tests && QT_QPA_PLATFORM=offscreen build/app/app/edi_assistant_ui_tests && python -m pytest tests/integration/app/test_provider_runtime.py tests/system/app/test_claude_account_journey.py --noconftest -o addopts= -q", depends-on = ["app-build"] }
+app-test-trial-lock = { cmd = "bash tools/ci/app-test-target.sh edi_trial_lock_tests app/edi_trial_lock_tests && QT_QPA_PLATFORM=offscreen build/app/app/edi_trial_lock_tests", depends-on = ["app-build"] }
+app-test-load-attempts = { cmd = "bash tools/ci/app-test-target.sh edi_load_attempt_tests app/edi_load_attempt_tests && QT_QPA_PLATFORM=offscreen build/app/app/edi_load_attempt_tests", depends-on = ["app-build"] }
 # Voice input on the tiny model, staged in build/voice-models/ first (tests/fixtures/assistant_voice/README.md).
-app-test-voice = { cmd = "cmake --build build/app --target edi_voice_input_tests -j 4 && QT_QPA_PLATFORM=offscreen build/app/app/edi_voice_input_tests", depends-on = ["app-build"] }
-app-test-audio-capture = { cmd = "cmake --build build/app --target edi_audio_capture_tests -j 4 && QT_QPA_PLATFORM=offscreen build/app/app/edi_audio_capture_tests", depends-on = ["app-build"] }
+app-test-voice = { cmd = "bash tools/ci/app-test-target.sh edi_voice_input_tests app/edi_voice_input_tests && QT_QPA_PLATFORM=offscreen build/app/app/edi_voice_input_tests", depends-on = ["app-build"] }
+app-test-audio-capture = { cmd = "bash tools/ci/app-test-target.sh edi_audio_capture_tests app/edi_audio_capture_tests && QT_QPA_PLATFORM=offscreen build/app/app/edi_audio_capture_tests", depends-on = ["app-build"] }
 # Build, then start the app: `pixi run -e app app` (arguments pass through: `pixi run -e app app --demo out/`).
 app = { cmd = "EDI_APP_TARGETS=edi_app bash tools/ci/app-build.sh && bash tools/ci/app-run.sh"  }
 # Start the already-built app with no build and no network check.
@@ -273,7 +280,7 @@ app-with-crysta = { cmd = ["bash", "tools/dev/app-with-crysta.sh"] }
 
 onboarding-probes = "python tests/fixtures/onboarding/build_native.py log_probe && python tests/fixtures/onboarding/build_native.py payload_probe && python tests/fixtures/onboarding/build_native.py geometry_probe"
 # The capture tool refuses a folder holding an earlier capture, so each run starts from an empty one.
-onboarding-capture = { cmd = "rm -rf build/onboarding-capture && python tests/fixtures/onboarding/capture_bundle.py", depends-on = ["app-build"] }
+onboarding-capture = { cmd = "rm -rf build/onboarding-capture && python tests/fixtures/onboarding/capture_bundle.py", depends-on = [{ task = "app-build", environment = "app" }] }
 # The observer the system tier's tutorial tests read project storage through, linked from the app build, and the app
 # build files its receipt names packed beside it for the system jobs (tools/ci/tutorial_transaction_inputs.py).
 tutorial-transactions = { cmd = "python -m tests.fixtures.project_transactions.build --root . --native build/app --output build/tutorial-transactions && python tools/ci/tutorial_transaction_inputs.py pack", depends-on = ["app-build"] }
@@ -296,6 +303,9 @@ app-bank-frames = { cmd = ["python", "tools/ci/latency_bank.py", "--run-app"], d
 app-lint = { cmd = ["bash", "tools/ci/app-lint.sh"], depends-on = [{ task = "app-build", environment = "app" }] }
 app-format-check = { cmd = ["bash", "tools/ci/app-format-check.sh"], depends-on = [{ task = "app-build", environment = "app" }] }
 app-format = { cmd = ["bash", "tools/ci/app-format-check.sh", "--apply"] }
+# The app's documentation walkthroughs replayed fast, real input and no images, each with its estimated learner time
+# (edi ADR-0060, fast replay); a walkthrough that does not finish fails the task.
+docs-replay = { cmd = ["python", "tools/docs/replay_plans.py", "build/docs-replay"], depends-on = [{ task = "app-build", environment = "app" }] }
 # The UI test: the demo's page images against the one committed set, by SSIM; `app-ui-bless` replaces
 # the set with the last run (a reviewed act — commit it with the reason).
 app-ui-test = { cmd = ["bash", "tools/ci/app-ui-test.sh"], depends-on = [{ task = "app-build", environment = "app" }] }
@@ -320,7 +330,7 @@ wasm-build = { cmd = ["bash", "tools/ci/wasm-build.sh"], depends-on = [{ task = 
 # environment (so the default environment stays Qt-free).
 # Without app-test and app-ui-test while the owner has them disabled (re-enabling is a revert); `pixi run
 # -e app app-test`, `app-ui-test` and `app-ui-bless` still run by hand.
-app-gates = { depends-on = ["app-test-scan-lines", "app-test-scan-refresh", { task = "app-build", environment = "app" }, "app-lint", "app-format-check"] }
+app-gates = { depends-on = ["app-test-scan-lines", "app-test-scan-refresh", { task = "app-build", environment = "app" }, { task = "display-glyphs-check", environment = "default" }, "app-lint", "app-format-check"] }
 
 # The C++ static checks (edi ADR-0093): clang-tidy at one version on every platform, the version crysta's code-quality
 # rules pin, and cppcheck. They read the compile commands of the app's build tree (build/app), so this environment
@@ -356,6 +366,13 @@ zensical = "==0.0.73"
 # --- lint / format -----------------------------------------------------------------
 check = "ruff check ."
 format-check = "ruff format --check ."
+# The icon set is built in enhantica/motif (ADR-0127): `motif-sync <commit>` copies that commit's build and pins it
+# in tools/motif/pin.json; `motif-check` fails when a copy differs from motif's build at the pinned commit
+# (`motif-check --offline`, for a fork's pull request, compares with the pin's hashes only).
+motif-sync = { cmd = ["python", "tools/motif/sync.py"] }
+motif-check = { cmd = ["python", "tools/motif/sync.py", "--check"] }
+# Without the root conftest: its fit-policy plugin imports edi, which lint never builds.
+motif-sync-test = { cmd = ["python", "-m", "pytest", "--noconftest", "-o", "addopts=", "-p", "no:cacheprovider", "-q", "tools/motif/test_sync.py"] }
 format = "ruff format ."
 # The CI lint job's checks, every one reported (tools/ci/lint.sh); the pre-push hook in .githooks runs it.
 lint = { cmd = ["bash", "tools/ci/lint.sh"] }
@@ -505,9 +522,11 @@ group-quick = { depends-on = ["quick-tests", "cpp-test", "group-browser"] }
 group-full = { depends-on = ["test", "cpp-test", "group-browser"] }
 group-nightly-only = { depends-on = ["nightly-only-tests"] }
 group-weekly-only = { depends-on = ["weekly-only-tests"] }
-# Run on its own it builds first, as every app step does: the core the suite's conftest imports and the app,
-# in its own environment; app-verify runs it with --skip-deps on its one build.
-group-app = { cmd = ["python", "-m", "pytest", "tests/integration/app", "tests/system/app", "-q"], depends-on = ["core-build", { task = "app-build", environment = "app" }, { task = "onboarding-probes", environment = "app" }, { task = "onboarding-capture", environment = "app" }] }
+# Build dependencies keep their own activation. The Python checker needs the app environment for
+# Qt and the headless display tools, including when a CI shard supplies the builds with --skip-deps.
+# The site theme's icon templates, which the portrait menu checks render (website/icon_fonts.py).
+icon-templates = "python website/icon_fonts.py"
+group-app = { cmd = ["pixi", "run", "-e", "app", "--skip-deps", "python", "-m", "pytest", "tests/integration/app", "tests/system/app", "-q"], depends-on = ["core-build", "icon-templates", { task = "app-build", environment = "app" }, { task = "onboarding-probes", environment = "app" }, { task = "onboarding-capture", environment = "app" }] }
 # The packed web app (wasm-build's zip): the given pytest files and the browser driver in each case, in this
 # environment (the tests import edi): tools/ci/wasm-check.sh.
 wasm-check = { cmd = ["bash", "tools/ci/wasm-check.sh"] }
@@ -538,6 +557,8 @@ label-registry-check = { cmd = "python tools/checks/label_registry.py && python 
 # ADR-0051: every name and number a surface shows comes from crysta's dictionary through the display bridge. It reads
 # the dictionary from the pinned crysta source, which core-build fetches.
 display-sources-check = { cmd = ["python", "tools/checks/display_sources.py"], depends-on = ["core-build"] }
+# ADR-0033: check authored app text against the font files and dictionary used by the build.
+display-glyphs-check = { cmd = ["python", "tools/checks/display_glyphs.py", "--check"], depends-on = ["core-build", { task = "app-build", environment = "app" }] }
 # The declared tutorial execution-exclusion gate (edi half).
 tutorial-exclusions = { cmd = ["python", "tools/checks/tutorial_execution_exclusions.py"] }
 # Tutorials name every parameter plainly: no getattr/setattr, no loops over written-out names.
@@ -547,6 +568,9 @@ notebook-outputs = { cmd = ["python", "tools/checks/notebook_outputs.py"] }
 # ADR-0101: edi's issue forms set only labels of its closed table, in GitHub's form schema; --live, run by hand,
 # also compares the table with the repository's labels.
 issue-forms = { cmd = ["python", "tools/checks/issue_forms.py"] }
+# The app never reaches ISODISTORT; crysta computes the magnetic symmetry offline.
+no-isodistort-check = { cmd = "python tools/checks/no_isodistort_access.py && python tools/checks/no_isodistort_access.py --self-test" }
+skill-ui-ids = { cmd = ["python", "tools/checks/skill_ui_ids.py"] }
 # The published wheel's top-level package is easydiffraction, the name a notebook imports (ADR-0079).
 wheel-packages = { cmd = ["python", "tools/checks/wheel_packages.py"] }
 # The report's pattern chart keeps the app's three framed panes (report.js against PatternChart.qml).
@@ -588,8 +612,8 @@ latency-bank = { cmd = ["python", "tools/ci/latency_bank.py", "--run"], depends-
 # The app's gates, each run in the `app` environment (build, lint, format, tests, UI test): a task of this
 # environment, so verify-quick / verify-full list it by name and the default environment stays Qt-free. Builds
 # once and checks on that build: every check depends on app-build (and group-app on core-build too), and pixi
-# runs a dependency the tasks share once per invocation, each task in its own environment's activation (none
-# nested, so the app builds under the identity a direct run has, note 19). Every reference names app-build
+# runs a dependency the tasks share once per invocation, each task in its own environment's activation (builds
+# run directly under the same identity as a standalone run, note 19). Every reference names app-build
 # with its environment: pixi keys an inherited-environment reference apart from an explicit one and would run
 # it twice.
 app-verify = { depends-on = [
@@ -597,6 +621,7 @@ app-verify = { depends-on = [
     { task = "app-test-scan-lines", environment = "app" },
     { task = "app-test-scan-save", environment = "app" },
     "core-build",
+    "display-glyphs-check",
     { task = "app-lint", environment = "app" },
     { task = "app-format-check", environment = "app" },
     "group-app",
@@ -612,6 +637,8 @@ docs-build = "mkdocs build --strict"
 # the notebooks; a failing cell fails the task. site-build converts the run notebooks to pages and
 # refuses one without outputs, so CI runs this first (owner, 2026-11-08).
 notebooks-run = { cmd = ["python", "website/run_notebooks.py"], depends-on = ["core-build"] }
+# The lessons' notebooks of sections 1-5, written from their records (edi ADR-0119) and run the same way.
+lessons-run = { cmd = ["python", "website/run_notebooks.py", "--lessons"], depends-on = ["core-build"] }
 # The same against a local crysta checkout, built as app-with-crysta builds it, for development only
 # (`pixi run notebooks-run-with-crysta ../crysta`; docs/dev/local-crysta.md).
 notebooks-run-with-crysta = { cmd = ["bash", "tools/dev/notebooks-with-crysta.sh"] }

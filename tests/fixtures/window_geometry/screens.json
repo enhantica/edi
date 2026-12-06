@@ -1,0 +1,6 @@
+{
+  "screens": [
+    {"name": "a-primary", "x": 0, "y": 0, "width": 1200, "height": 800},
+    {"name": "b-staggered", "x": 1200, "y": 300, "width": 800, "height": 600}
+  ]
+}

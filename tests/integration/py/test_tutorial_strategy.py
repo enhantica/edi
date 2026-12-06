@@ -1,8 +1,11 @@
 """Owner 7101f0fd9: cumulative stages, collective actions and visible app names."""
 
-import json
+import re
+import shlex
+import textwrap
 
 import pytest
+import yaml
 
 from tests.fixtures.tutorial_cases.command_line import actions
 from tests.fixtures.tutorial_cases.contract import CASES, ROOT, interfaces_for
@@ -15,25 +18,44 @@ from tests.fixtures.tutorial_cases.strategy import (
     assert_command_group_actions,
     assert_strategy,
 )
-from tests.integration.py.test_tutorial_fit_stages import source
+from tests.integration.py.test_tutorial_docs_presentation import authored_lessons
+from tests.integration.py.test_tutorial_fit_stages import lesson_cards, source
+from tools.docs.lesson_pages import page
 
 LABELS = app_labels(
     (ROOT / 'tests/fixtures/dictionary_display/metadata_reference.hpp').read_text()
 )
 
 
-def app_text(case):
-    entries = json.loads((ROOT / 'app/tutorials/manifest.json').read_text())['tutorials']
-    matches = [entry for entry in entries if entry['id'] == case]
-    assert len(matches) == 1, 'Gate 3/4: every declared app case has its own tutorial'
-    entry = matches[0]
-    if 'tour' in entry:
-        tour = json.loads((ROOT / 'app/tutorials' / entry['tour']).read_text())
-        steps = [step for page in tour['pages'] for step in page['steps']]
-    else:
-        steps = entry.get('steps', [])
-    # User instructions only; machine check paths and target ids remain internal.
-    return '\n'.join(str(step.get(field, '')) for step in steps for field in ['title', 'text'])
+@pytest.fixture(scope='module')
+def lesson_sources():
+    records = {
+        record['id']: record for section in authored_lessons().values() for record in section
+    }
+    successors = yaml.safe_load((ROOT / 'docs/user/lessons/case-successors.yml').read_text())[
+        'successors'
+    ]
+    return records, successors
+
+
+def app_text(lesson):
+    # Targets and check paths remain internal. This is the actual card prose.
+    return '\n'.join(str(card.get('text', '')) for card in lesson_cards(lesson))
+
+
+def shell_group_actions(written):
+    for line in written.replace('\\\n', '').splitlines():
+        if line.startswith(('python -m edi fit ', 'python -m edi calc ')):
+            yield ('fit', '', '')
+        if not line.startswith('perl -pi -e '):
+            continue
+        _, _, _, script, *files = shlex.split(line)
+        for file in files:
+            literal_row = re.fullmatch(r's/\^([\w. -]+)\$/[^/]*/', script)
+            # A pattern or range applies to a whole category. A literal row
+            # substitution is still an individual edit, even in a shell block.
+            if file.endswith('.edi') and literal_row:
+                yield ('edit', file, literal_row[1])
 
 
 @pytest.mark.parametrize('case', [case for case in CASES if 'python' in interfaces_for(case)])
@@ -43,38 +65,59 @@ def test_python_tutorial_uses_one_action_for_large_parameter_groups(case, surfac
 
 
 @pytest.fixture(scope='module')
-def app_populations(request):
-    cases = {
-        item.callspec.params['case']
+def app_populations(request, lesson_sources):
+    records, successors = lesson_sources
+    lesson_ids = {
+        successors[item.callspec.params['case']]['lesson']
         for item in request.session.items
         if getattr(item, 'module', None) is request.module
         and getattr(item, 'originalname', '')
         == 'test_app_tutorial_uses_group_actions_and_actual_table_parameter_names'
     }
-    return {case: app_population(case) for case in sorted(cases)}
+    starts = {
+        row['case'] for ident in lesson_ids for row in records[ident]['start'].get('cases', [])
+    }
+    return {case: app_population(case) for case in sorted(starts)}
 
 
 @pytest.mark.parametrize('case', [case for case in CASES if 'app' in interfaces_for(case)])
 @pytest.mark.parametrize('surface', ['built-in', 'docs'])
 def test_app_tutorial_uses_group_actions_and_actual_table_parameter_names(
-    case, surface, app_populations
+    case, surface, app_populations, lesson_sources
 ):
-    if surface == 'built-in':
-        written = app_text(case)
-    else:
-        path = ROOT / 'website/surfaces/docs/application/tutorials/cases' / (case + '.md')
-        assert path.is_file(), 'Gate 3/4: each declared case has a current app tutorial page'
-        written = path.read_text()
-    population = app_populations[case]
+    records, successors = lesson_sources
+    lesson = successors[case]['lesson']
+    record = records[lesson]
+    assert 'app' in record['interfaces'], 'The replacement lesson keeps the App interface'
+    populations = [app_populations[row['case']] for row in record['start'].get('cases', [])]
+    population = populations[0] if len(populations) == 1 else None
+    table_names = {name for item in populations for name in item.table_names}
+    datablock_names = {name for item in populations for name in item.datablock_names}
+    written = app_text(lesson) if surface == 'built-in' else page(record, 'app', records)
+    assert written.strip(), 'The current App lesson has visible instructions'
     assert_app_group_actions(written, population)
-    assert_app_names(written, LABELS, population.table_names, population.datablock_names)
+    assert_app_names(written, LABELS, table_names, datablock_names)
 
 
 @pytest.mark.parametrize('case', [case for case in CASES if 'cli' in interfaces_for(case)])
-def test_command_line_tutorial_edits_large_parameter_groups_together(case):
-    path = ROOT / 'website/surfaces/docs/cli/tutorials/cases' / (case + '.md')
-    assert path.is_file(), 'Gate 5: each declared case has its Command line tutorial page'
-    assert_command_group_actions(actions(path.read_text()))
+def test_command_line_tutorial_edits_large_parameter_groups_together(case, lesson_sources):
+    records, successors = lesson_sources
+    record = records[successors[case]['lesson']]
+    assert 'cli' in record['interfaces'], 'The replacement lesson keeps the CLI interface'
+    written = page(record, 'cli', records)
+    assert written.strip(), 'The current Command line lesson has visible instructions'
+    delivered = [
+        textwrap.dedent(block).rstrip()
+        for block in re.findall(r'^ {4}```bash\n(.*?)^ {4}```$', written, re.MULTILINE | re.DOTALL)
+    ]
+    expected = [
+        '\n'.join(line.rstrip() for line in step['cli'].splitlines()).rstrip()
+        for step in record['steps']
+        if step.get('cli')
+    ]
+    assert delivered == expected, 'The rendered CLI lesson retains each authored command in order'
+    assert_command_group_actions(actions(written))
+    assert_command_group_actions(shell_group_actions('\n'.join(delivered)))
 
 
 GOOD = """project.display.pattern()

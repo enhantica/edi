@@ -1,0 +1,280 @@
+{
+  "pages": [
+    {
+      "page": "project",
+      "steps": [
+        {
+          "title": "Open Project",
+          "text": "This tour shows the sidebar tabs after Main and Extra on every page: **Info** to read, **Text** to edit the page as text, **Tools** to act on its data and **Settings** for how it is shown and calculated. Open the Project page with its tab, or press Next.",
+          "page": "home",
+          "target": "appBar.tab.project",
+          "check": "page:project"
+        },
+        {
+          "title": "Project details",
+          "text": "On the **Info** tab: When the project was created and last modified.",
+          "page": "project",
+          "target": "group.metadata",
+          "tab": "info"
+        },
+        {
+          "title": "Text tab",
+          "text": "Text: this page's part of the project as text. Edit it and apply it with the check mark.",
+          "page": "project",
+          "target": "sideBar.tab.text",
+          "open": true
+        },
+        {
+          "title": "Tools tab",
+          "text": "The Project page has no tools: they act on a structure or an experiment, on their own pages.",
+          "page": "project",
+          "target": "sideBar.tab.tools",
+          "open": true
+        },
+        {
+          "title": "Saving data",
+          "text": "On the **Settings** tab: Whether a saved project keeps the measured data in its own folder.",
+          "page": "project",
+          "target": "group.save_data",
+          "tab": "settings"
+        }
+      ]
+    },
+    {
+      "page": "structure",
+      "steps": [
+        {
+          "title": "Open Structure",
+          "text": "Next, the same tabs for the structure. Open the Structure page with its tab, or press Next.",
+          "page": "project",
+          "target": "appBar.tab.structure",
+          "check": "page:structure"
+        },
+        {
+          "title": "Symmetry operators",
+          "text": "On the **Info** tab: The symmetry operators of the space group.",
+          "page": "structure",
+          "target": "group.space_group_symop",
+          "tab": "info"
+        },
+        {
+          "title": "Cell atoms",
+          "text": "Every atom in the cell, as the symmetry places them.",
+          "page": "structure",
+          "target": "group.expanded_atom_site",
+          "tab": "info"
+        },
+        {
+          "title": "Bonds",
+          "text": "The bond lengths between neighbouring atoms.",
+          "page": "structure",
+          "target": "group.geom_bond",
+          "tab": "info"
+        },
+        {
+          "title": "Text tab",
+          "text": "Text: this page's part of the project as text. Edit it and apply it with the check mark.",
+          "page": "structure",
+          "target": "sideBar.tab.text",
+          "open": true
+        },
+        {
+          "title": "Magnetic symmetry analysis",
+          "text": "On the **Tools** tab: Lists the magnetic space groups this structure allows for a propagation vector k, which says how the magnetic order repeats compared with the crystal cell (k = 0: it repeats with the cell). **Magnetic symmetry analysis…** opens the candidates as a graph: click a group's box to choose it (the **List** view is the alternative), and the chosen groups are added as magnetic structures.",
+          "page": "structure",
+          "target": "group.magnetic_analysis",
+          "tab": "tools"
+        },
+        {
+          "title": "Appearance",
+          "text": "On the **Settings** tab: How the structure view draws atoms, bonds and the cell.",
+          "page": "structure",
+          "target": "group.appearance",
+          "tab": "settings"
+        },
+        {
+          "title": "Polyhedra",
+          "text": "Which atoms the structure view draws as coordination polyhedra.",
+          "page": "structure",
+          "target": "group.polyhedra",
+          "tab": "settings"
+        }
+      ]
+    },
+    {
+      "page": "experiment",
+      "steps": [
+        {
+          "title": "Open Experiment",
+          "text": "Next, the same tabs for the experiment. Open the Experiment page with its tab, or press Next.",
+          "page": "structure",
+          "target": "appBar.tab.experiment",
+          "check": "page:experiment"
+        },
+        {
+          "title": "Measured data",
+          "text": "On the **Info** tab: The measured points: position, intensity and uncertainty.",
+          "page": "experiment",
+          "target": "group.data",
+          "tab": "info"
+        },
+        {
+          "title": "Reflections",
+          "text": "The reflections the structure gives in this pattern.",
+          "page": "experiment",
+          "target": "group.refln",
+          "tab": "info"
+        },
+        {
+          "title": "Text tab",
+          "text": "Text: this page's part of the project as text. Edit it and apply it with the check mark.",
+          "page": "experiment",
+          "target": "sideBar.tab.text",
+          "open": true
+        },
+        {
+          "title": "Background estimation",
+          "text": "On the **Tools** tab: Estimates the background from the measured pattern. **Baseline method** chooses the algorithm, arPLS, SNIP or FABC; lesson 3.7 compares the results.",
+          "page": "experiment",
+          "target": "group.background_estimate",
+          "tab": "tools"
+        },
+        {
+          "title": "k-vector search",
+          "text": "Mark the peaks the structure does not explain, such as the extra peaks magnetic order adds, and find the propagation vectors k that put a reflection at each of them: k says how the magnetic order repeats compared with the crystal cell.",
+          "page": "experiment",
+          "target": "group.k_search",
+          "tab": "tools"
+        },
+        {
+          "title": "Performance",
+          "text": "On the **Settings** tab: How the calculation uses the computer: the number of threads.",
+          "page": "experiment",
+          "target": "group.performance",
+          "tab": "settings"
+        }
+      ]
+    },
+    {
+      "page": "analysis",
+      "steps": [
+        {
+          "title": "Open Analysis",
+          "text": "Next, the same tabs for the analysis. Its Info tab reads the last fit. Open the Analysis page with its tab, or press Next.",
+          "page": "experiment",
+          "target": "appBar.tab.analysis",
+          "check": "page:analysis"
+        },
+        {
+          "title": "Run a fit",
+          "text": "The Info tab of this page shows the results of the last fit, so run one first: click **Fit**, or press Next.",
+          "page": "analysis",
+          "target": "statusBar.fit.button",
+          "check": "fit-done"
+        },
+        {
+          "title": "Read and close the results",
+          "text": "Find the status, Success, and the reduced χ², close to 1 for a good fit. Close the results with **OK**: the Info tab keeps them, with each fitted parameter and the R values.",
+          "page": "analysis",
+          "target": "fit.results.ok",
+          "check": "results-closed"
+        },
+        {
+          "title": "Fitted parameters",
+          "text": "On the **Info** tab: Every parameter the last fit changed, with its start, its fitted value and its uncertainty.",
+          "page": "analysis",
+          "target": "group.fit_parameter",
+          "tab": "info"
+        },
+        {
+          "title": "Fit result",
+          "text": "The last fit's status, iterations, reduced χ² and time.",
+          "page": "analysis",
+          "target": "group.fit_result",
+          "tab": "info"
+        },
+        {
+          "title": "Per dataset",
+          "text": "The R values of each dataset in the last fit.",
+          "page": "analysis",
+          "target": "group.fit_result_bank",
+          "tab": "info"
+        },
+        {
+          "title": "Per phase",
+          "text": "The R values of each phase in the last fit.",
+          "page": "analysis",
+          "target": "group.fit_result_phase",
+          "tab": "info"
+        },
+        {
+          "title": "Text tab",
+          "text": "Text: this page's part of the project as text. Edit it and apply it with the check mark.",
+          "page": "analysis",
+          "target": "sideBar.tab.text",
+          "open": true
+        },
+        {
+          "title": "Tools tab",
+          "text": "The Analysis page has no tools. **Fit** in the status bar runs the fit.",
+          "page": "analysis",
+          "target": "sideBar.tab.tools",
+          "open": true
+        },
+        {
+          "title": "Shown parameters",
+          "text": "On the **Settings** tab: Which parameters the table lists.",
+          "page": "analysis",
+          "target": "group.shownParameters",
+          "tab": "settings"
+        }
+      ]
+    },
+    {
+      "page": "report",
+      "steps": [
+        {
+          "title": "Open Report",
+          "text": "Last, the same tabs for the report. Open the Report page with its tab, or press Next.",
+          "page": "analysis",
+          "target": "appBar.tab.report",
+          "check": "page:report"
+        },
+        {
+          "title": "Info tab",
+          "text": "The Report page has nothing more to read: the report in the main view shows it all.",
+          "page": "report",
+          "target": "sideBar.tab.info",
+          "open": true
+        },
+        {
+          "title": "Text tab",
+          "text": "Text: this page's part of the project as text. Edit it and apply it with the check mark.",
+          "page": "report",
+          "target": "sideBar.tab.text",
+          "open": true
+        },
+        {
+          "title": "Export",
+          "text": "On the **Tools** tab: Save the report as HTML, PDF or CIF. A file name in red is out of date or gone: save again.",
+          "page": "report",
+          "target": "group.reportExport",
+          "tab": "tools"
+        },
+        {
+          "title": "Settings tab",
+          "text": "The Report page has no settings. **Contents** on the Main tab chooses the parts the report shows.",
+          "page": "report",
+          "target": "sideBar.tab.settings",
+          "open": true
+        },
+        {
+          "title": "End of the tour",
+          "text": "Next, the tour **Preferences and the assistant** in **Home › Tutorials** shows the app's preferences, the AI assistant and where to get help.",
+          "page": "report",
+          "target": "appBar.tab.home"
+        }
+      ]
+    }
+  ]
+}

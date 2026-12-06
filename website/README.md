@@ -6,8 +6,8 @@ Line, Physics and About. Each interface has the same menu as the User guide: Sta
 Project, Structure, Experiment, Analysis and Report, then Examples at the bottom. In Application, each stage's entries repeat the app's
 sidebar groups ([ADR-0015](adrs/0015-application-menu-follows-the-sidebar.md)).
 
-The Pages workflow publishes three things together: this site at the root, the contributor documentation (`mkdocs.yml`
-and `docs/` at the repository root) under `/dev/`, and the web application under `/webapp/`.
+The Pages workflow publishes this site from the stable release tag to <https://easydiffraction.org/>.
+It preserves the browser preview at `/webapp/`. See [Building the public site](../docs/dev/public-site.md).
 
 ## Build and preview
 
@@ -55,9 +55,10 @@ Playwright, which the pixi environment does not install. They write their report
 
 ## Icons
 
-The site's symbols are Font Awesome 5.15.4, the same set as the application, as `:fa5-name:` in text and `fa5/name` in
-front matter and `mkdocs.yml`. Add a new one with `render_fa5_icons.py`; the build refuses other sets. See
-[ADR-0014](adrs/0014-font-awesome-icons.md).
+Workflow symbols use the same EasyDiffraction font as the app. Use `:ed-project:` in Markdown or
+`ed/project` in navigation. The `ed-solid`, `ed-light` and `ed-tech` prefixes select a specific
+family. Other Font Awesome glyphs use `:fa5-name:` and `fa5/name`.
+See [ADR-0014](adrs/0014-font-awesome-icons.md) and the icon sources in [enhantica/motif](https://github.com/enhantica/motif), synced by `pixi run motif-sync`.
 
 ### Tutorial notebook generation
 
@@ -71,5 +72,5 @@ pixi run python website/prepare_notebooks.py
 ```
 
 `pixi run notebook-convert` and the public docs build use the same converter.
-The docs add a Colab link to each notebook on the branch's source commit and
-publish notebook-and-project ZIPs for local use.
+Download a notebook from its tutorial page to run it in Jupyter or upload it to Colab.
+The release build pins the setup cell to the same EasyDiffraction version used for the notebook's results.

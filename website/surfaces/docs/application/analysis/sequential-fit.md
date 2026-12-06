@@ -1,9 +1,9 @@
 ---
-category_glyph: "\uf0cb"
+category_glyph: "\ue273"
 template: gui.html
 ---
 
-# <span class="ed-reference-icon" data-reference-category="sequential-fit" aria-hidden="true">&#61643;</span> Sequential fit
+# <span class="ed-reference-icon" data-reference-category="sequential-fit" aria-hidden="true">&#57971;</span> Sequential fit
 
 <!-- group-tags -->
 <p class="ed-group-tags"><a class="ed-tag ed-tag--technique" data-ed-tag="sampleForm" data-ed-token="powder" href="../../user-guide/glossary/#powder-diffraction" title="Powder diffraction">pd</a> <a class="ed-tag ed-tag--neutral" data-ed-tag="sampleForm" data-ed-token="single crystal" href="../../user-guide/glossary/#single-crystal-diffraction" title="Single-crystal diffraction">sc</a> <a class="ed-tag ed-tag--neutral" data-ed-tag="beamMode" data-ed-token="constant wavelength" href="../../user-guide/glossary/#constant-wavelength" title="Constant wavelength">cwl</a> <a class="ed-tag ed-tag--technique" data-ed-tag="beamMode" data-ed-token="time-of-flight" href="../../user-guide/glossary/#time-of-flight" title="Time of flight">tof</a> <a class="ed-tag ed-tag--technique" data-ed-tag="probe" data-ed-token="neutron" href="../../user-guide/glossary/#neutron-diffraction" title="Neutron diffraction">neut</a> <a class="ed-tag ed-tag--neutral" data-ed-tag="probe" data-ed-token="x-ray" href="../../user-guide/glossary/#x-ray-diffraction" title="X-ray diffraction">xray</a> <a class="ed-tag ed-tag--fitting" data-ed-tag="purpose" data-ed-token="refinement" href="../../user-guide/glossary/#fitting" title="Fitting measured data"><span class="ed-reference-icon" aria-hidden="true"></span>Fitting</a> <a class="ed-tag ed-tag--mode" data-ed-tag="fittingMode" data-ed-token="sequential" href="../../user-guide/glossary/#sequential-fit" title="Fit a scan using the preceding result"><span class="ed-reference-icon" aria-hidden="true"></span>Sequential</a> <a class="ed-tag ed-tag--mode" data-ed-tag="fittingMode" data-ed-token="independent" href="../../user-guide/glossary/#independent-fit" title="Fit a scan from common starting values"><span class="ed-reference-icon" aria-hidden="true"></span>Independent</a></p>
@@ -13,7 +13,7 @@ Shown: scan.
 
 ## Use this group
 
-On **Analysis → Extra**, expand **Sequential fit**. For a scan, it shows the saved declaration: the data directory, file pattern and order. [Work with a scan](../tutorials/cases/pd-neut-cwl_cosio-d20_scan-213f.md) follows a complete run. See [Sequential fit](../../physics/parameters.md#sequential-fit) in the parameter reference.
+On **Analysis → Extra**, expand **Sequential fit**. For a scan, it shows the saved declaration: the data directory, file pattern and order. Lesson [6.5. Sequential fits](../tutorials/lessons/6.5.md) follows a complete run. See [Sequential fit](../../physics/parameters.md#sequential-fit) in the parameter reference.
 
 <!-- gui-guide:use-this-group -->
 <div class="gui-viewer" markdown="1">

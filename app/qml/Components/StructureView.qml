@@ -285,6 +285,31 @@ Rectangle {
         }
     }
 
+    // The structure's own area under the controls row: what a tutorial callout about the view points at.
+    Item {
+        objectName: "structure.view.plot"
+        y: toolbarRow.visible ? toolbarRow.y + toolbarRow.height : 0
+        width: view.width
+        height: view.height - y
+    }
+    // Whether the structure is drawn under `rect` (window coordinates): the box round its atoms' centres, as the camera
+    // projects them, an atom's size wider. A tutorial callout over the view sits outside it.
+    function tutorialPlotted(rect: rect): bool {
+        let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
+        for (let i = 0; i < controller.atomCount; ++i) {
+            const centre = controller.projectedCentre(i);
+            if (!isFinite(centre.x) || !isFinite(centre.y))
+                continue;
+            const at = view.mapToItem(null, centre.x, centre.y);
+            left = Math.min(left, at.x);
+            right = Math.max(right, at.x);
+            top = Math.min(top, at.y);
+            bottom = Math.max(bottom, at.y);
+        }
+        const reach = view.margin * 3;
+        return left <= right && rect.x < right + reach && left - reach < rect.x + rect.width && rect.y < bottom + reach && top - reach < rect.y + rect.height;
+    }
+
     // The atom under the pointer: its label, its parts and its coordinates, beside the pointer.
     Rectangle {
         id: hover

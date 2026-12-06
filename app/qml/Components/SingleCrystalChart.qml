@@ -21,6 +21,12 @@ import edi.app
 Item {
     id: chart
 
+    // Whether the chart's plotted data are drawn under `rect` (window coordinates): a tutorial callout over the chart
+    // sits only where they are not.
+    function tutorialPlotted(rect: rect): bool {
+        return ApplicationInfo.plottedUnder(chart, rect);
+    }
+
     // One accessible part in the browser, where Qt reads a flat page again for each of its items.
     Accessible.role: Accessible.Grouping
     Accessible.ignored: Qt.platform.os !== "wasm"

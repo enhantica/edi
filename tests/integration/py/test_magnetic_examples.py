@@ -11,6 +11,7 @@ import pytest
 import yaml
 
 from tests.fixtures.magnetic_pnma import reference
+from tests.fixtures.metadata_transition import d20_background
 
 ROOT = Path(__file__).resolve().parents[3]
 CLI = ROOT / 'docs/user/cli'
@@ -44,14 +45,15 @@ def test_magnetic_examples_have_records_and_documentation(name, execution):
         assert all(value.get('kind') == 'reference' for value in reference_quantities.values()), (
             'The j0 variant retains the independent FullProf reference quantities'
         )
-        assert quantities['n_free']['kind'] == 'reference', (
-            'The declared free-parameter count retains its reference provenance'
+        path = directory / 'expected.json'
+        manual_bytes = d20_background.previous_bytes(d20_background.DOCUMENT, path.read_bytes())
+        manual = json.loads(manual_bytes)
+        assert manual['quantities']['n_free']['kind'] == 'reference', (
+            'The hand-background free-parameter count retains its independent provenance'
         )
-        assert all(
-            value['kind'] == 'regression-pin'
-            for name, value in quantities.items()
-            if name != 'n_free'
-        ), 'Dipole fit outcomes are explicitly engine regression pins'
+        assert all(value['kind'] == 'regression-pin' for value in quantities.values()), (
+            'The auto-background rerun records engine pins for every dipole quantity'
+        )
     else:
         assert any(value.get('kind') == 'regression-pin' for value in quantities.values()), (
             'The scan labels its engine-generated outcomes as regression pins'

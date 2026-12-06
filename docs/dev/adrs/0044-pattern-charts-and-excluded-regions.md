@@ -56,6 +56,10 @@ is fitted.
    series whose points it does not change. A step that moves a range empties the measured band first and sets it
    again, changed or not. A single crystal's bars are lines, not areas, and follow every step.
 
+7. **Automatic regions (2026-11-30, ADR-0126).** A region the load popup's detector proposes (the low-angle direct
+   beam of a constant-wavelength powder pattern) is added as an ordinary excluded region, editable and removable in
+   the Excluded regions group like any other; it stands in place of the experiment's earlier regions when the popup's box is checked.
+
 ## Consequences
 
 - Any reader of a project file sees an excluded region as having no calculated pattern, which is true.

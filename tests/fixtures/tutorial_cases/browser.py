@@ -25,7 +25,8 @@ window.addEventListener('load', () => setTimeout(() => {
     return {left: box.left, right: box.right, top: box.top, bottom: box.bottom};
   };
   const controls = figure => [...figure.querySelectorAll('button, select')].map(button => ({
-    tag: button.tagName, title: button.title || button.getAttribute('aria-label'),
+    tag: button.tagName, pressed: button.getAttribute('aria-pressed'),
+    title: button.title || button.getAttribute('aria-label'),
     html: button.innerHTML, text: button.textContent, rect: rect(button),
     options: button.tagName === 'SELECT' ? [...button.options].map(o => o.text) : null,
     group: button.parentElement.className,

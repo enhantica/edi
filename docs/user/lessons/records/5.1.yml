@@ -1,0 +1,293 @@
+id: '5.1'
+section: 5
+title: Fit a known structure
+summary: Read a magnetic group and its k, and fit the moments
+level: Intermediate
+purpose:
+- refinement
+tags:
+  fittingMode:
+  - single
+  sampleForm:
+  - powder
+  probe:
+  - neutron
+  beamMode:
+  - constant wavelength
+  structure:
+  - magnetic
+minutes: 25
+prerequisites:
+- '2.2'
+- '3.3'
+before: Read a structure and run a powder fit (2.2, 3.3).
+interfaces:
+- app
+- python
+- cli
+interfaces_note: App, Python and CLI. Use the Python package for `python -m edi` commands. Read saved tables or text for graphical
+  views in CLI.
+learn:
+- Read a magnetic group and k vector.
+- Fit magnetic moments in a known model.
+start:
+  note: Use the D20 example at 2.3 K, with its known magnetic model and its free parameters.
+  cases:
+  - case: pd-neut-cwl_cosio-d20_2k
+    files:
+    - analysis/analysis.edi
+    - experiments/d20.edi
+    - project.edi
+    - structures/cosio.edi
+steps:
+- id: step-01
+  action: Open the supplied low-temperature project.
+  interfaces:
+  - app
+  - python
+  - cli
+  page: project
+  app:
+  - platform:light
+  - theme:light
+  - home.start
+  - sideBar.tab.basic
+  - reveal:group.examples
+  - expand:group.examples
+  - reveal:examples.search
+  - fill:examples.search=pd-neut-cwl_cosio-d20_2k
+  - reveal:examples.open.pd-neut-cwl_cosio-d20_2k
+  - examples.open.pd-neut-cwl_cosio-d20_2k
+  python: 'path = edi.download_data(''pd-neut-cwl_cosio-d20_2k'', destination=''data'')
+
+    project = edi.Project.load(path)
+
+    structure = project.structures[''cosio'']
+
+    experiment = project.experiments[''d20'']'
+  cli: '# In a new empty folder, as in lesson 1.1.
+
+    python -m edi download-data pd-neut-cwl_cosio-d20_2k -d downloads && mv downloads/*/pd-neut-cwl_cosio-d20_2k cosio
+
+    grep _metadata.title cosio/project.edi
+
+    ls cosio/structures cosio/experiments
+
+    '
+  callouts:
+  - title: Begin on the Project page
+    text: This lesson follows lessons 2.2 and 3.3. Click **Start** to begin on the Project page.
+    page: home
+    target: home.start
+    check: page:project
+  - title: Search the examples
+    text: In **Examples** on the Project page, replace any text in the search with **pd-neut-cwl_cosio-d20_2k**.
+    page: project
+    target: examples.search
+    check: examples-search:pd-neut-cwl_cosio-d20_2k
+  - title: Open the CoSiO example at 2.3 K
+    text: 'Click **Co₂SiO₄ [Pnma.1] · D20 @ ILL** to open it: Co₂SiO₄ with its magnetic model and the pattern measured at
+      2.3 K. Neutrons are scattered by the atoms'' nuclei, which gives the nuclear peaks, and by the magnetic moments of unpaired
+      electrons, which gives the magnetic peaks.'
+    page: project
+    target: examples.open.pd-neut-cwl_cosio-d20_2k
+    check: example:pd-neut-cwl_cosio-d20_2k
+  - title: Open the Structure page
+    text: Open the **Structure** page.
+    page: project
+    target: appBar.tab.structure
+    check: page:structure
+- id: step-02
+  action: Inspect the magnetic group.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: structure.space_group_magn
+  cli: 'grep _space_group_magn cosio/structures/cosio.edi
+
+    '
+  callouts:
+  - title: Read the magnetic space group
+    text: '**Name BNS** shows the magnetic space group: the symmetry of the atoms together with the directions of their magnetic
+      moments. BNS (Belov–Neronova–Smirnova) is one of the two standard ways to name these groups.'
+    page: structure
+    target: magneticSpaceGroup.nameBns
+    tab: basic
+  explain: 'The magnetic space group is the symmetry of the atoms together with the directions of their moments. This one
+    is BNS number 62.441, Pnma.1 in the UNI notation (`number_bns` and `name_uni`): it keeps every symmetry operation of the
+    crystal group Pnma.'
+- id: step-03
+  action: Read the propagation vector.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: structure.parent_propagation_vector['1'].kxkykz
+  cli: '# The row under the header gives k
+
+    grep -A 1 _parent_propagation_vector.kxkykz cosio/structures/cosio.edi
+
+    '
+  callouts:
+  - title: Read the propagation vector
+    text: 'The **Propagation vectors** table gives k, which says how the magnetic order repeats from one crystal cell to the
+      next. Here it is `0,0,0`: every cell has the same moments, so the magnetic cell is the same as the crystal cell.'
+    page: structure
+    target: propagationVector.vector.0
+    tab: basic
+  explain: 'The propagation vector k says how the magnetic order repeats from cell to cell. Here k is 0,0,0: the magnetic
+    cell is the same as the crystal cell.'
+- id: step-04
+  action: Inspect the Co moment rows.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: "for moment in structure.atom_site_moment:\n    components = moment.crystalaxis_x, moment.crystalaxis_y, moment.crystalaxis_z\n\
+    \    print(moment.id, moment.symmform, *components)"
+  cli: '# The moment rows under a matching header: site, Mx, My and Mz in μB along a, b and c, then the symmetry form
+
+    awk ''/^_atom_site_moment.spherical_azimuthal/ {print "site Mx My Mz symmetry"; on = 1; next} on && NF {print $1, $2,
+    $3, $4, $5; next} on {exit}'' cosio/structures/cosio.edi
+
+    '
+  callouts:
+  - title: Read the allowed moment directions
+    text: 'Each row gives one Co site''s moment components along the crystal axes. The **Symmetry** column shows what the
+      magnetic group allows: Co1 may point in any direction, Co2 only along b.'
+    page: structure
+    target: atomSiteMoments.list
+    tab: basic
+  explain: 'Mx, My and Mz are the moment components along a, b and c, in μB. The symmetry form says what the magnetic group
+    allows: Co1 (Mx,My,Mz) may point in any direction; Co2 (0,My,0) may point only along b. Every free component starts at
+    2.0 μB.'
+- id: step-05
+  action: Run the prepared magnetic fit.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: 'project.analysis.fit()
+
+    # The results show in a notebook front end that renders HTML, such as JupyterLab or VS Code.
+
+    # Its charts load their libraries from the web, so they need an internet connection.
+
+    project.display.fit.results()'
+  cli: 'python -m edi fit cosio
+
+    '
+  callouts:
+  - title: Open the Analysis page
+    text: Open the **Analysis** page.
+    page: structure
+    target: appBar.tab.analysis
+    check: page:analysis
+  - title: Run the fit
+    text: Press **Fit** in the status bar.
+    page: analysis
+    target: statusBar.fit.button
+    check: fit-done
+  - title: Read the fit results
+    text: The fit results open. Find **Success** in **Overall status** and the reduced χ², about 6.69 (it was 36.23 before
+      this fit). Then close the results with **OK** in the dialog.
+    page: analysis
+    target: fit.results.list
+    check: results-closed
+  explain: The fit has 31 free parameters. The automatic background is estimated first and held fixed during the fit.
+    The reduced χ² drops from 36.23 to 6.69.
+- id: step-06
+  action: Inspect the fitted Co2 moment.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: structure.atom_site_moment['Co2'].crystalaxis_y
+  cli: '# The moment rows under a matching header: site, Mx, My and Mz in μB along a, b and c, then the symmetry form
+
+    awk ''/^_atom_site_moment.spherical_azimuthal/ {print "site Mx My Mz symmetry"; on = 1; next} on && NF {print $1, $2,
+    $3, $4, $5; next} on {exit}'' cosio/structures/cosio.edi
+
+    grep _fit_result.reduced_chi_square cosio/analysis/analysis.edi
+
+    '
+  callouts:
+  - title: Show the Magnetic moments parameters
+    text: Choose **Magnetic moments** as the category filter above the **Parameters** table.
+    page: analysis
+    target: parameters.category
+    check: pick:parameters.category=Magnetic moments
+    tab: basic
+  - title: Read the fitted Co2 moment
+    text: '**Co2 My**, the moment of Co2 along b, is about 2.59 μB with an s.u. of about 0.04 μB; it started at 2.0 μB.'
+    page: analysis
+    target: parameters.value@structure.atom_site_moment.Co2.crystalaxis_y
+    tab: basic
+  explain: My of Co2, its moment along b, is now 2.540(39) μB; it started at 2.0 μB. Co1 is about 0.93, 2.93 and −0.04 μB.
+- id: step-07
+  action: Inspect the magnetic contribution to the pattern.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: "reflections = experiment.refln\n# The reflections in the chart's range, 10 to 40°, with a magnetic contribution\n\
+    rows = [\n    row\n    for row in range(len(reflections.two_theta))\n    if 10 <= reflections.two_theta[row] <= 40 and\
+    \ reflections.f_m_perp_squared_calc[row] > 1\n]\nprint('h k l   2θ (°)   nuclear F²   magnetic F²')\nfor row in rows:\n\
+    \    hkl = reflections.index_h[row], reflections.index_k[row], reflections.index_l[row]\n    print(\n        *hkl,\n \
+    \       f'{reflections.two_theta[row]:7.2f}',\n        f'{reflections.f_squared_calc[row]:10.1f}',\n        f'{reflections.f_m_perp_squared_calc[row]:10.1f}',\n\
+    \    )\nproject.display.pattern('d20', x_min=10, x_max=40)"
+  cli: '# Open cosio-report.html: in the pattern chart, the lower (teal) tick row, cosio (magnetic), marks the magnetic reflections.
+
+    # In its Reflections table, 1 0 0 at 2θ about 10.78° has F² calc 0.000 and |F_M⊥|² calc about 7.0.
+
+    python -m edi report cosio --output cosio-report.html
+
+    '
+  callouts:
+  - title: Find the two tick rows
+    text: 'Under the pattern are two rows of reflection ticks: the nuclear reflections of **cosio** and, beside the magnet
+      icon, its magnetic ones.'
+    page: analysis
+    target: chart.view.bragg
+  - title: Find a purely magnetic peak
+    text: 'A peak with only a magnetic tick under it is purely magnetic. The first peak, at 2θ about 10.8°, is one: compare
+      it with the two tick rows below the pattern.'
+    page: analysis
+    target: chart.view.main
+  - title: Open the Experiment page
+    text: Open the **Experiment** page.
+    page: analysis
+    target: appBar.tab.experiment
+    check: page:experiment
+  - title: Read the two calculated intensities
+    text: 'The **Reflections** table gives each reflection two calculated intensities. **F² calc** is the nuclear one, the
+      squared structure factor of the atoms. **|F_M⊥|² calc** is the magnetic one: neutrons see only the part of the magnetic
+      moments perpendicular to the scattering vector, M⊥.'
+    page: experiment
+    target: reflections.list
+    tab: info
+  - title: Read a purely magnetic reflection
+    text: 'A reflection with **F² calc** near zero and a large **|F_M⊥|² calc** is purely magnetic: the first row, 1 0 0 at
+      2θ about 10.8°, has F² calc 0.000 and |F_M⊥|² calc about 7.0. Next: lesson 5.2, Find k, looks for the propagation vector
+      when no magnetic model is known.'
+    page: experiment
+    target: reflections.list
+    tab: info
+  explain: 'Neutrons are scattered by the atoms'' nuclei, giving the nuclear peaks, and by the magnetic moments of unpaired
+    electrons, giving the magnetic peaks. The chart has two tick rows under the pattern. The upper, orange row, labelled cosio,
+    marks the nuclear reflections. The lower, teal row marks the magnetic ones: it is labelled cosio (magnetic) in Python
+    and in the command line report, and has a magnet icon in the App. The first peak, 1 0 0 at 2θ 10.78°, has a teal tick
+    and no orange tick. Its nuclear F² calc is 0 and its magnetic |F_M⊥|² calc about 7.0, so the peak is purely magnetic.
+    The Reflections table of the command line report has the same two columns.'
+results:
+- The magnetic group is BNS 62.441 (Pnma.1), with k = 0,0,0.
+- 'After the fit: Co2 My 2.540(39) μB, along b, and reduced χ² 6.69.'
+- 'The peak at 2θ 10.78°, 1 0 0, is purely magnetic: nuclear F² 0, magnetic F² about 7.0.'
+- On the command line, `cosio/structures/cosio.edi` holds the group (`_space_group_magn.number_BNS 62.441`), k and the moment
+  rows; `cosio/analysis/analysis.edi` holds `_fit_result.reduced_chi_square`.
+- Whole numbers, such as numbers of parameters, points and rows, match exactly. Fitted values and fit statistics match within
+  1 in the last digit shown.
+data:
+- Catalogue project `pd-neut-cwl_cosio-d20_2k` → `projects/pd-neut-cwl_cosio-d20_2k.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+next: '5.2'

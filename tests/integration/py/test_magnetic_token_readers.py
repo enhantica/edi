@@ -50,6 +50,14 @@ def description_errors(saved, tag):
     return []
 
 
+HELD_DESCRIPTORS = {
+    '_space_group_magn.name_BNS',
+    '_space_group_magn.name_OG',
+    '_space_group_magn.name_UNI',
+    '_space_group_magn.number_OG',
+}
+
+
 def saved_errors(project, root, case, kind, token):  # noqa: PLR0912 — lexical states and persistence stages
     project.save_as(root / 'saved')
     saved = root / 'saved/structures/cosio.edi'
@@ -57,8 +65,19 @@ def saved_errors(project, root, case, kind, token):  # noqa: PLR0912 — lexical
     # The native metadata probe has an independent parent and does not use its
     # quoted BNS text to select a group.
     held_bns_text = case.variant == 'metadata' and kind == 'literal'
-    derived = not held_bns_text and (case.tag in P1_DESCRIPTORS or case.tag == RETIRED_PARENT_FLAG)
+    held_descriptor = case.tag in HELD_DESCRIPTORS and kind in {'valid', 'literal'}
+    derived = not (held_bns_text or held_descriptor) and (
+        case.tag in P1_DESCRIPTORS or case.tag == RETIRED_PARENT_FLAG
+    )
+    # A supplied descriptor survives unchanged. Other P1 fields still come from the
+    # independent table, including fields whose input is a bare missing token.
     failures = description_errors(saved, case.tag) if derived else []
+    if held_descriptor:
+        for field in P1_DESCRIPTORS.keys() - {case.tag}:
+            if [gemmi.cif.as_string(value) for value in stored_tokens(saved, field)] != [
+                P1_DESCRIPTORS[field]
+            ]:
+                failures.append(f'unchanged P1 descriptor {field} must retain its table value')
     if (
         not derived
         and kind == 'valid'

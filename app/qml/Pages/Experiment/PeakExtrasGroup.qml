@@ -40,7 +40,7 @@ EaElements.GroupRow {
             height: cutoffField.height - cutoffField.topInset
             objectName: "peak.cutoff_fwhm.auto"
             enabled: false
-            fontIcon: "magic"
+            fontIcon: "ed:estimate-automatically"
             text: qsTr("Set automatically")
             ToolTip.text: qsTr("Not available yet: enter the cutoff yourself")
         }

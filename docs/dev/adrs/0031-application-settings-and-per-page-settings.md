@@ -76,7 +76,8 @@ to know where Qt puts it.
    2026-10-26, edi ADR-0038; a stored `patternColourScheme` of 2026-10-22 is read into it once and cleared; the Stacked
    and Map colours are chosen beside it in the dialog and kept in `ScanViews`), `Projects`
    (the defaults for new projects, `recent` and `last`), `Window` (`x`, `y`, `width`, `height` in logical pixels; a
-   position on no screen is moved onto the primary screen), one group per page (`Analysis`: `scanPatternUpdates`),
+   position on no screen, including a gap between displays, is moved onto the primary screen), one group per page
+   (`Analysis`: `scanPatternUpdates`),
    `PatternChart` for the one pattern chart every page shows (`yScale`, `structureCurves`, `legendShown`,
    `hoverShown`, `pointerMode`, `measuredStyle`; amended 2026-10-21: the Analysis and Experiment charts' y scales and the Experiment
    chart's x axis merged into it, the x axis being the project's own for every page, edi ADR-0017 §15), `ScanViews`

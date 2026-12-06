@@ -106,6 +106,13 @@ project.display.pattern('spodi')
 #
 # The fit follows diffraction-lib's three cycles for this case (its YAP tutorial). diffraction-lib
 # frees the Lorentzian Y and two asymmetry terms where this profile has the mixing η₀ and four.
+#
+# Each fit stops on the χ² change alone, as the case's project does. With the default, which also
+# stops on Shift/s.u., these fits end on a knife edge and can stop earlier or later on another
+# computer.
+
+# %%
+project.analysis.stop_rules = 'chi_square_change'
 
 # %% [markdown]
 # ### Cells, scales and 2θ zero

@@ -1,0 +1,232 @@
+{
+  "pages": [
+    {
+      "page": "project",
+      "steps": [
+        {
+          "title": "Start on the Project page",
+          "text": "This lesson follows **2.3. Atom positions and occupancies**. Click **Start** to begin on the Project page.",
+          "page": "home",
+          "target": "home.start",
+          "check": "page:project"
+        },
+        {
+          "title": "Search the examples",
+          "text": "In **Examples** on the Project page, replace any text in the search with **pd-neut-cwl_lmo-echidna**.",
+          "page": "project",
+          "target": "examples.search",
+          "check": "examples-search:pd-neut-cwl_lmo-echidna"
+        },
+        {
+          "title": "Open the LiNiO₂ example",
+          "text": "Click **LiNiO₂ [R-3m] · ECHIDNA @ ANSTO** to open it: LiNiO₂ with its ECHIDNA pattern, ready to fit.",
+          "page": "project",
+          "target": "examples.open.pd-neut-cwl_lmo-echidna",
+          "check": "example:pd-neut-cwl_lmo-echidna"
+        },
+        {
+          "title": "Open the Analysis page",
+          "text": "Open the **Analysis** page.",
+          "page": "project",
+          "target": "appBar.tab.analysis",
+          "check": "page:analysis"
+        },
+        {
+          "title": "Open the Extra tab",
+          "text": "Open the **Extra** tab of the sidebar. It holds the aliases and the constraints. The example already holds the answer this lesson builds, so the next two cards remove it.",
+          "page": "analysis",
+          "target": "sideBar.tab.extras",
+          "check": "open:sideBar.tab.extras"
+        },
+        {
+          "title": "Remove constraint 3",
+          "text": "In **Constraints**, click the remove button of constraint **3**, `occ_Ni1 = 1 - occ_Li1`. You write it again yourself later in the lesson.",
+          "page": "analysis",
+          "target": "constraint.remove.2",
+          "tab": "extras",
+          "check": "rows-at-most:constraints.append=4"
+        },
+        {
+          "title": "Remove the occ_Ni1 alias",
+          "text": "In **Aliases**, click the remove button of **occ_Ni1**, the alias that constraint used. You add it again before you write the constraint. Keep **occ_Li1**: other constraints use it.",
+          "page": "analysis",
+          "target": "alias.remove.6",
+          "tab": "extras",
+          "check": "rows-at-most:aliases.append=7"
+        },
+        {
+          "title": "Open the Structure page",
+          "text": "Open the **Structure** page.",
+          "page": "analysis",
+          "target": "appBar.tab.structure",
+          "check": "page:structure"
+        },
+        {
+          "title": "Find the shared sites",
+          "text": "In **Atom sites**, Ni1 and Li1 both sit on Wyckoff position b, the **WP** column, at z = 0.5, and Li2 and Ni2 on position a. A Wyckoff position is a set of places in the cell that the symmetry repeats onto each other, named by a letter. Each pair is one site that Li and Ni mix on.",
+          "page": "structure",
+          "target": "atomSite.wyckoffLetter.1",
+          "tab": "basic"
+        },
+        {
+          "title": "Open the Analysis page",
+          "text": "Open the **Analysis** page.",
+          "page": "structure",
+          "target": "appBar.tab.analysis",
+          "check": "page:analysis"
+        },
+        {
+          "title": "Find the occ_Li1 alias",
+          "text": "On the **Extra** tab, in **Aliases**, **occ_Li1** names the occupancy of Li1. Constraints use this short name.",
+          "page": "analysis",
+          "target": "alias.parameter.4",
+          "tab": "extras"
+        },
+        {
+          "title": "Append an alias",
+          "text": "Click **Append new alias** under **Aliases**.",
+          "page": "analysis",
+          "target": "aliases.append",
+          "tab": "extras",
+          "check": "rows:aliases.append=8"
+        },
+        {
+          "title": "Name the alias occ_Ni1",
+          "text": "Enter `occ_Ni1` as the id of the new alias.",
+          "page": "analysis",
+          "target": "alias.id.7",
+          "tab": "extras",
+          "check": "field:alias.id.7=occ_Ni1"
+        },
+        {
+          "title": "Pick the Ni1 occupancy",
+          "text": "Choose **lmo.atom_site.Ni1.occupancy** as its parameter.",
+          "page": "analysis",
+          "target": "alias.parameter.7",
+          "tab": "extras",
+          "check": "pick:alias.parameter.7=lmo.atom_site.Ni1.occupancy"
+        },
+        {
+          "title": "Append a constraint",
+          "text": "Click **Append new constraint** under **Constraints**.",
+          "page": "analysis",
+          "target": "constraints.append",
+          "tab": "extras",
+          "check": "rows:constraints.append=5"
+        },
+        {
+          "title": "Number the constraint 3",
+          "text": "Enter `3` as the id of the new constraint.",
+          "page": "analysis",
+          "target": "constraint.id.4",
+          "tab": "extras",
+          "check": "field:constraint.id.4=3"
+        },
+        {
+          "title": "Enter the equation",
+          "text": "Enter `occ_Ni1 = 1 - occ_Li1` as its expression: Ni fills what Li leaves of the site.",
+          "page": "analysis",
+          "target": "constraint.expression.4",
+          "tab": "extras",
+          "check": "field:constraint.expression.4=occ_Ni1 = 1 - occ_Li1"
+        },
+        {
+          "title": "Run the fit",
+          "text": "Press **Fit** in the status bar. The example comes with its parameters already free, the occupancy of Li1 among them.",
+          "page": "analysis",
+          "target": "statusBar.fit.button",
+          "check": "fit-done"
+        },
+        {
+          "title": "Read the fit result",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** reads **2.39**, down from 82.54 before the fit. Reduced χ² compares the misfit with the measurement uncertainties; a value near 1 means they agree.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the fit results",
+          "text": "Close the results with **OK** in the dialog.",
+          "page": "analysis",
+          "target": "fit.results.ok",
+          "check": "results-closed"
+        },
+        {
+          "title": "Open the Structure page",
+          "text": "Open the **Structure** page.",
+          "page": "analysis",
+          "target": "appBar.tab.structure",
+          "check": "page:structure"
+        },
+        {
+          "title": "Check the paired occupancies",
+          "text": "The **Occ** of Ni1 reads 0.0149 and the **Occ** of Li1 below it 0.9851. They add up to 1, as constraint 3 asks.",
+          "page": "structure",
+          "target": "atomSite.occupancy.1",
+          "tab": "basic"
+        },
+        {
+          "title": "Return to the Project page",
+          "text": "Open the **Project** page to switch examples.",
+          "page": "structure",
+          "target": "appBar.tab.project",
+          "check": "page:project"
+        },
+        {
+          "title": "Find the P02.1 example",
+          "text": "In **Examples**, replace the search text with `pd-xray-cwl_lam7o3-p021`.",
+          "page": "project",
+          "target": "examples.search",
+          "check": "examples-search:pd-xray-cwl_lam7o3-p021",
+          "tab": "basic"
+        },
+        {
+          "title": "Open the P02.1 example",
+          "text": "Click **La(Ti,Cr,Mn,Fe,Co,Ni,Cu)O₃ [Pnma] · P02.1 @ PETRA III** to open the synchrotron X-ray example.",
+          "page": "project",
+          "target": "examples.open.pd-xray-cwl_lam7o3-p021",
+          "check": "example:pd-xray-cwl_lam7o3-p021",
+          "tab": "basic"
+        },
+        {
+          "title": "Open the Structure page",
+          "text": "Open the **Structure** page to inspect the site rows.",
+          "page": "project",
+          "target": "appBar.tab.structure",
+          "check": "page:structure"
+        },
+        {
+          "title": "Expand Atom sites",
+          "text": "Expand **Atom sites** to see the species, positions and occupancies.",
+          "page": "structure",
+          "target": "group.atom_site",
+          "tab": "basic",
+          "check": "open:group.atom_site"
+        },
+        {
+          "title": "Find the shared position",
+          "text": "In **Atom sites**, read the Ti row. Ti, Cr, Mn, Fe, Co, Ni and Cu occupy the same position (0, 0, 0) on Wyckoff site a. Each row represents one species at that position.",
+          "page": "structure",
+          "target": "atomSite.label.1",
+          "tab": "basic"
+        },
+        {
+          "title": "Check the last species",
+          "text": "Scroll to Cu if needed. The Cu row has the same position as Ti. The different species labels describe who occupies the site.",
+          "page": "structure",
+          "target": "atomSite.label.7",
+          "tab": "basic"
+        },
+        {
+          "title": "Check the fractions",
+          "text": "Read **Occ** for Ti and Cr. Scroll down to compare the other five fractions. Each is fixed at 1/7, stored as 0.14286. Their sum is 1.00002 to the saved precision, so the model fills one site. Next, open lesson **3.1. Load powder data and set the experiment** in **Home › Tutorials**.",
+          "page": "structure",
+          "target": "atomSite.occupancy.1",
+          "reads": [
+            "atomSite.occupancy.2"
+          ],
+          "tab": "basic"
+        }
+      ]
+    }
+  ]
+}

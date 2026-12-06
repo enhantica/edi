@@ -75,6 +75,21 @@ WorkflowPage {
             }
         }
     }
+    // Info (edi ADR-0118): the fit's results and its start values, read only. The status bar's fit status stays the
+    // working summary; Info holds the detail.
+    infoItem: Component {
+        EaComponents.SideBarColumn {
+            Repeater {
+                model: page.analysis ? page.analysis.categories : null
+                delegate: CategoryGroup {
+                    textSource: page.analysis ? page.analysis.text : null
+                    shownTier: "Info"
+                    contents: page.contents
+                    measured: page.measured
+                }
+            }
+        }
+    }
     // The page's view options (edi ADR-0031 §2): which rows the parameter table shows, how a followed scan redraws,
     // and, for a scan, how many of its files are fitted at once (read-only, a Preferences setting).
     // The chart's own choices are on the chart. Both are about fitting, so both are hidden while no experiment has

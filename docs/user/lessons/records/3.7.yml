@@ -1,0 +1,541 @@
+id: '3.7'
+section: 3
+title: Automatic background estimate
+summary: Estimate background points and fit a Chebyshev background
+level: Intermediate
+purpose:
+- refinement
+tags:
+  fittingMode:
+  - single
+  sampleForm:
+  - powder
+  probe:
+  - neutron
+  beamMode:
+  - constant wavelength
+  - time-of-flight
+minutes: 17
+prerequisites:
+- '3.2'
+- '3.6'
+before: Read a manual background and a powder profile (3.2, 3.6).
+interfaces:
+- app
+- python
+- cli
+interfaces_note: App, Python and CLI. Use the Python package for `python -m edi` commands. Read saved tables or text for graphical
+  views in CLI.
+learn:
+- Estimate a background from observations.
+- Repeat the estimate with a calculated model.
+- Read the domain and coefficients of a Chebyshev background and check the fitted residual.
+start:
+  note: The Herbertsmithite example measured on HRPT. You fit it once, then estimate its background twice from the same fitted
+    pattern. Then switch to CeCoAl₃ measured on POLARIS for a Chebyshev background fit.
+  cases:
+  - case: pd-neut-cwl_hs-hrpt
+    files:
+    - analysis/analysis.edi
+    - experiments/hrpt.edi
+    - project.edi
+    - structures/hs.edi
+  - case: pd-neut-tof_cecoal-polaris
+    files:
+    - analysis/analysis.edi
+    - experiments/polaris.edi
+    - project.edi
+    - structures/cecoal.edi
+steps:
+- id: step-01
+  action: Open the Herbertsmithite example and fit it.
+  interfaces:
+  - app
+  - python
+  - cli
+  page: project
+  app:
+  - platform:light
+  - theme:light
+  - home.start
+  - sideBar.tab.basic
+  - reveal:group.examples
+  - expand:group.examples
+  - reveal:examples.search
+  - fill:examples.search=pd-neut-cwl_hs-hrpt
+  - reveal:examples.open.pd-neut-cwl_hs-hrpt
+  - examples.open.pd-neut-cwl_hs-hrpt
+  python: 'path = edi.download_data(''pd-neut-cwl_hs-hrpt'', destination=''data'')
+
+    project = edi.Project.load(path)
+
+    experiment = project.experiments[''hrpt'']
+
+    result = project.analysis.fit()
+
+    # The results table shows in a notebook front end that renders HTML, such as JupyterLab or VS Code.
+
+    project.display.fit.results()'
+  cli: '# Run the commands in bash, in a new empty folder, with the python that has edi installed (lesson 1.1).
+
+    python -m edi download-data pd-neut-cwl_hs-hrpt -d downloads
+
+    mv downloads/*/pd-neut-cwl_hs-hrpt hs
+
+    python -m edi fit hs'
+  callouts:
+  - title: Start on the Project page
+    text: 'Before this: lessons 3.2 and 3.6. This lesson opens the Herbertsmithite example, so it needs nothing saved from
+      them. Click **Start** to begin on the Project page.'
+    page: home
+    target: home.start
+    check: page:project
+  - title: Search the examples
+    text: In **Examples** on the Project page, replace any text in the search with **pd-neut-cwl_hs-hrpt**.
+    page: project
+    target: examples.search
+    check: examples-search:pd-neut-cwl_hs-hrpt
+  - title: Open the Herbertsmithite example
+    text: 'Click **ZnCu₃(OD)₆Cl₂ [R-3m] · HRPT @ PSI** to open it: the example with its structure and measured data already
+      set up.'
+    page: project
+    target: examples.open.pd-neut-cwl_hs-hrpt
+    check: example:pd-neut-cwl_hs-hrpt
+  - title: Open the Analysis page
+    text: Open the **Analysis** page.
+    page: project
+    target: appBar.tab.analysis
+    check: page:analysis
+  - title: Run the fit
+    text: Press **Fit** in the status bar. Both background estimates below then work on the same fitted pattern, so their
+      difference comes from the estimate alone.
+    page: analysis
+    target: statusBar.fit.button
+    check: fit-done
+  - title: Read the fit result
+    text: In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.15.
+    page: analysis
+    target: fit.results.list
+  - title: Close the fit results
+    text: Close the results with **OK** in the dialog.
+    page: analysis
+    target: fit.results.ok
+    check: results-closed
+  explain: The fit ends at a reduced χ² of about 2.15. Both background estimates below then work on this one fitted pattern,
+    so their difference comes from the estimate alone.
+- id: step-02
+  action: Set five anchor points for the estimate.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: 'estimate = experiment.background_estimate
+
+    estimate.n_points = 5'
+  cli: '# The background estimate''s settings: five anchor points
+
+    printf ''\n_background_estimate.n_points 5\n'' >> hs/experiments/hrpt.edi'
+  callouts:
+  - title: Open the Experiment page
+    text: Open the **Experiment** page.
+    page: analysis
+    target: appBar.tab.experiment
+    check: page:experiment
+  - title: Open the Tools tab
+    text: Open the **Tools** tab of the sidebar.
+    page: experiment
+    target: sideBar.tab.tools
+    check: open:sideBar.tab.tools
+  - title: Set five anchor points
+    text: 'Enter `5` as **Anchor points** in **Background estimation**: the number of background points the estimate places.'
+    page: experiment
+    target: background_estimate.n_points
+    check: field:background_estimate.n_points=5
+    tab: tools
+- id: step-03
+  action: Select ignore for calculated peaks.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: estimate.use_model = 'ignore'
+  cli: '# Read the measured data alone, ignoring the calculated peaks
+
+    echo ''_background_estimate.use_model ignore'' >> hs/experiments/hrpt.edi'
+  callouts:
+  - title: Ignore the calculated peaks
+    text: 'Choose **Ignore** for **Calculated peaks**: the estimate then reads the measured data alone.'
+    page: experiment
+    target: background_estimate.use_model
+    check: token:background_estimate.use_model=ignore
+    tab: tools
+  explain: '**Ignore** estimates the background from the measured data alone, as if the pattern had no calculated peaks.'
+- id: step-04
+  action: Run the first background estimate.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: "# In auto mode each calculation places the points afresh from these settings.\nestimate.mode = 'auto'\nproject.calculate()\n\
+    # Keep the first estimate's points (position in degrees 2θ, intensity in counts) for the comparison.\nignore_points =\
+    \ [(point.position, point.intensity.value) for point in experiment.background]\nfor position, intensity in ignore_points:\n\
+    \    print(position, f'{intensity:.3f}')"
+  cli: '# In auto mode each calculation places the background points afresh from these settings
+
+    echo ''_background_estimate.mode auto'' >> hs/experiments/hrpt.edi
+
+    python -m edi calc hs --report human
+
+    # The estimated points: id, position in 2θ, intensity
+
+    sed -n ''/^_background.id/,/^$/p'' hs/experiments/hrpt.edi'
+  callouts:
+  - title: Open the Main tab
+    text: Open the **Main** tab of the sidebar.
+    page: experiment
+    target: sideBar.tab.basic
+    check: open:sideBar.tab.basic
+  - title: Run the first estimate
+    text: Press **Estimate** in the **Background** group.
+    page: experiment
+    target: background.estimate
+    check: background-estimated:points=5,model=ignore
+    tab: basic
+  - title: Note the first point
+    text: The first estimated point, at 3.95°, has intensity 662.673. Note it.
+    page: experiment
+    tab: basic
+    target: background.intensity.0
+  - title: Note the last point
+    text: The last point, at 164.9°, has intensity 538.173. Note it too.
+    page: experiment
+    tab: basic
+    target: background.intensity.4
+  explain: In auto mode the points are placed afresh from these settings at every calculation, not only now. Each point has
+    a position in degrees 2θ and an intensity in counts. Note the first point, 3.95° at 662.673 counts, and the last, 164.9°
+    at 538.173 counts.
+- id: step-05
+  action: Keep the fitted pattern for the second estimate.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: '# The fit from step 1 still stands: the second estimate subtracts the same fitted peaks.
+
+    print(f''Reduced χ² of the fit from step 1: {result.reduced_chi_square:.2f}'')'
+  cli: '# Copy the fitted project: hs keeps the first estimate, hs_subtract takes the second
+
+    cp -r hs hs_subtract
+
+    diff -r -q hs hs_subtract && echo "hs_subtract is an exact copy of hs"'
+  callouts:
+  - title: Check that the fit still stands
+    text: 'The fit made at the start still stands: the status bar shows reduced χ² falling from 122.19 to 2.15. So the second estimate subtracts
+      the same fitted peaks the first one ignored.'
+    page: experiment
+    target: statusBar.fit.values
+  explain: The second estimate uses the fit from step 1, with no new fit. In Python, `ignore_points` keeps the first estimate.
+    On the command line, a copy of the project, `hs_subtract`, takes the second estimate, so `hs` keeps the first.
+- id: step-06
+  action: Keep the same anchor point count.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: print(estimate.n_points)
+  cli: grep '^_background_estimate.n_points' hs_subtract/experiments/hrpt.edi
+  callouts:
+  - title: Open the Tools tab
+    text: Open the **Tools** tab of the sidebar.
+    page: experiment
+    target: sideBar.tab.tools
+    check: open:sideBar.tab.tools
+  - title: Check the anchor point count
+    text: '**Anchor points** in **Background estimation** still reads `5` from the first estimate, so the second one uses
+      the same count.'
+    page: experiment
+    target: background_estimate.n_points
+    tab: tools
+  explain: The count is still 5 from the first estimate.
+- id: step-07
+  action: Select subtract for calculated peaks.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: 'estimate.use_model = ''subtract''
+
+    print(estimate.model_reason)'
+  cli: '# Remove the fitted peaks from the data before estimating
+
+    perl -pi -e ''s/^_background_estimate\.use_model ignore$/_background_estimate.use_model subtract/'' hs_subtract/experiments/hrpt.edi
+
+    grep ''^_background_estimate.use_model'' hs_subtract/experiments/hrpt.edi'
+  callouts:
+  - title: Subtract the calculated peaks
+    text: 'Choose **Subtract** for **Calculated peaks**: the estimate then removes the fitted peaks from the data first.'
+    page: experiment
+    target: background_estimate.use_model
+    check: token:background_estimate.use_model=subtract
+    tab: tools
+  explain: '**Subtract** removes the fitted peaks from the measured data first, then estimates from what is left.'
+- id: step-08
+  action: Run the second estimate.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: "project.calculate()\nfor point in experiment.background:\n    print(point.position, f'{point.intensity.value:.3f}')"
+  cli: 'python -m edi calc hs_subtract --report human
+
+    # The estimated points: id, position in 2θ, intensity
+
+    sed -n ''/^_background.id/,/^$/p'' hs_subtract/experiments/hrpt.edi'
+  callouts:
+  - title: Open the Main tab
+    text: Open the **Main** tab of the sidebar.
+    page: experiment
+    target: sideBar.tab.basic
+    check: open:sideBar.tab.basic
+  - title: Run the second estimate
+    text: Press **Estimate** in the **Background** group.
+    page: experiment
+    target: background.estimate
+    check: background-estimated:points=5,model=subtract
+    tab: basic
+  explain: Auto mode is still on, so the calculation places the points again, now with the fitted peaks removed.
+- id: step-09
+  action: Compare the first and last estimated points.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: "subtract_points = [(point.position, point.intensity.value) for point in experiment.background]\nfor name, points\
+    \ in (('ignore', ignore_points), ('subtract', subtract_points)):\n    (first_x, first_y), (last_x, last_y) = points[0],\
+    \ points[-1]\n    print(f'{name}: first {first_x}° {first_y:.3f} counts, last {last_x}° {last_y:.3f} counts')"
+  cli: "# The first and last background points of each estimate: id, position in 2θ, intensity in counts\nfor p in hs hs_subtract;\
+    \ do\n  case $p in hs) echo \"ignore ($p):\" ;; *) echo \"subtract ($p):\" ;; esac\n  sed -n '/^_background.intensity/,/^$/p'\
+    \ $p/experiments/hrpt.edi | sed -n '2p;6p'\ndone"
+  callouts:
+  - title: Compare the first point
+    text: 'The first point, at 3.95°, now reads 652.75, below the 662.673 you noted: subtracting the fitted peaks first lowers
+      the estimate.'
+    page: experiment
+    tab: basic
+    target: background.intensity.0
+  - title: Compare the last point
+    text: The last point, at 164.9°, reads 520.103, below the 538.173 you noted. The points between moved too because the
+      estimate places them afresh.
+    page: experiment
+    tab: basic
+    target: background.intensity.4
+  explain: 'Both endpoints are lower with **Subtract**: 662.673 → 652.75 counts at 3.95° and 538.173 → 520.103 counts at 164.9°.
+    The command line shows 520.175 for the last point, because it reads the fit back from the saved file, where the fitted
+    values are rounded.'
+- id: step-10
+  action: Open the CeCoAl₃ example measured on POLARIS.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: 'polaris_path = edi.download_data(''pd-neut-tof_cecoal-polaris'', destination=''data'')
+
+    polaris = edi.Project.load(polaris_path)
+
+    tof = polaris.experiments[''polaris'']'
+  cli: 'python -m edi download-data pd-neut-tof_cecoal-polaris -d downloads
+
+    mv downloads/*/pd-neut-tof_cecoal-polaris polaris'
+  callouts:
+  - title: Return to the Project page
+    text: Open the **Project** page to switch examples.
+    page: experiment
+    target: appBar.tab.project
+    check: page:project
+  - title: Find the POLARIS example
+    text: In **Examples**, replace the search text with `pd-neut-tof_cecoal-polaris`.
+    page: project
+    target: examples.search
+    check: examples-search:pd-neut-tof_cecoal-polaris
+    tab: basic
+  - title: Open the POLARIS example
+    text: Click **CeCoAl₃ [Pmma] · POLARIS @ ISIS** to open the time-of-flight neutron example.
+    page: project
+    target: examples.open.pd-neut-tof_cecoal-polaris
+    check: example:pd-neut-tof_cecoal-polaris
+    tab: basic
+  explain: The POLARIS example starts with a flat background in a Chebyshev model. Keep its supplied starting parameters.
+    In the App, on **Project → Main**, search **Examples** for `pd-neut-tof_cecoal-polaris`.
+- id: step-11
+  action: Find the background type and its time-of-flight domain.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: 'print(tof.background.type)
+
+    print(f''{tof.background_x_min:.4f} to {tof.background_x_max:.4f} µs'')'
+  cli: grep -E '^_background\.(type|x_min|x_max) ' polaris/experiments/polaris.edi
+  callouts:
+  - title: Open the Experiment page
+    text: Open the **Experiment** page.
+    page: project
+    target: appBar.tab.experiment
+    check: page:experiment
+  - title: Read the background type
+    text: On **Main**, **Background › Type** is set to **Chebyshev**. Keep this choice for the supplied coefficient table.
+    page: experiment
+    target: background.type
+    tab: basic
+  - title: Read the domain minimum
+    text: '**x min** is 3001.5891 µs. The Chebyshev polynomials are evaluated over the interval from here to **x max**.'
+    page: experiment
+    target: background.xMin
+    tab: basic
+    reads:
+    - background.xMax
+  - title: Read the domain maximum
+    text: '**x max** is 19004.6582 µs. The two limits scale time of flight to the interval from −1 to 1.'
+    page: experiment
+    target: background.xMax
+    tab: basic
+    reads:
+    - background.xMin
+  explain: In the App, open **Experiment → Main → Background** and read **Type**, **x min** and **x max**. The Chebyshev background
+    adds polynomials of different orders. Each coefficient controls the contribution of its order. The domain maps 3001.5891
+    to 19004.6582 µs onto −1 to 1.
+- id: step-12
+  action: Read the starting coefficients and which ones vary.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: "for term in tof.background_terms:\n    print(term.order, term.coef.value, 'free:', term.coef.free)"
+  cli: '# The columns are row ID, polynomial order and coefficient. Brackets mean free.
+
+    sed -n ''/^_background.coef$/,/^$/p'' polaris/experiments/polaris.edi'
+  callouts:
+  - title: Read the constant coefficient
+    text: In the **Background** table, **Order** 0 has **Coefficient** 25000 counts. It sets the constant starting background.
+    page: experiment
+    target: background.coef.0
+    tab: basic
+  - title: Read the first varying term
+    text: '**Order** 1 reads 0 counts before fitting. The example frees orders 0 to 11 and fixes orders 12 to 23 at zero.'
+    page: experiment
+    target: background.coef.1
+    tab: basic
+  explain: Each row pairs an order with a coefficient in counts. The **Coefficient** column in the App corresponds to `_background.coef`
+    in the file. The example already frees the first 12 coefficients, so keep that selection for comparison with the FullProf
+    reference.
+- id: step-13
+  action: Fit the POLARIS pattern with the first 12 background coefficients free.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: 'polaris.calculate()
+
+    peak_index = min(range(len(tof.data.time_of_flight)), key=lambda i: abs(tof.data.time_of_flight[i] - 15930.377))
+
+    before_calc = tof.data.intensity_calc[peak_index]
+
+    polaris_fit = polaris.analysis.fit()
+
+    print(f''{len(polaris_fit.values)} free parameters, reduced χ² {polaris_fit.reduced_chi_square:.2f}, Rwp {polaris_fit.rwp:.2%}'')'
+  cli: 'python -m edi calc polaris --report human
+
+    cp polaris/experiments/polaris.edi polaris-before.edi
+
+    python -m edi fit polaris'
+  callouts:
+  - title: Open the Analysis page
+    text: Open the **Analysis** page.
+    page: experiment
+    target: appBar.tab.analysis
+    check: page:analysis
+  - title: Fit with the Chebyshev background
+    text: Press **Fit** in the status bar. The fit varies the 12 coefficients along with 20 other parameters.
+    page: analysis
+    target: statusBar.fit.button
+    check: fit-done
+  - title: Read the Chebyshev fit result
+    text: '**Overall status** reads **Success**. Reduced χ² falls from about 85.17 to 2.85 and Rwp falls from 11.38 % to 2.08
+      %.'
+    page: analysis
+    target: fit.results.list
+  - title: Close the fit results
+    text: Close the results with **OK** in the dialog.
+    page: analysis
+    target: fit.results.ok
+    check: results-closed
+  explain: The fit varies 32 parameters, including 12 coefficients, and ends at reduced χ² 2.85 and Rwp 2.08 %. The FullProf
+    8.40 least-squares reference, using the same domain and free set, also gives 2.85 and 2.08 % at this precision.
+- id: step-14
+  action: Read the residual near a strong peak.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: 'point = tof.data
+
+    measured = point.intensity_meas[peak_index]
+
+    after_calc = point.intensity_calc[peak_index]
+
+    print(f''TOF: {point.time_of_flight[peak_index]:.3f} µs, measured: {measured:.0f} counts'')
+
+    print(f''Measured minus calculated: {measured - before_calc:,.0f} before, {measured - after_calc:,.0f} after'')
+
+    print(f''Fitted background: {point.intensity_bkg[peak_index]:,.0f} counts'')
+
+    print(f''Order 0: {tof.background_terms[0].coef.value:,.0f} counts'')
+
+    polaris.display.pattern(''polaris'')'
+  cli: "python -m edi calc polaris --report human\n# Read the original observation and the calculation at row 3340.\nawk '$1\
+    \ == 15930.377 && NF == 3 {meas = $2}\n     $1 == 3340 && $2 == 15930.4 && NF == 3 {calc = $3}\n     END {\n         if\
+    \ (!meas || !calc) exit 1\n         printf \"Before: measured %.0f, residual %.0f counts\\n\", meas, meas - calc\n   \
+    \  }' polaris-before.edi\n# In the saved fitted data table, columns 4, 6 and 7 hold measured, calculated and background\
+    \ intensity.\nawk '$1 == 15930.377 && $2 == 3340 && NF == 8 {\n         printf \"After: measured %.0f, residual %.0f,\
+    \ background %.0f counts\\n\", $4, $4 - $6, $7\n         found = 1\n     }\n     END {if (!found) exit 1}' polaris/experiments/polaris.edi\n\
+    sed -n '/^_background.coef$/{n;p;}' polaris/experiments/polaris.edi"
+  callouts:
+  - title: Read the difference trace
+    text: Read the lower trace on **Pattern**. Near 15,930 µs the strong peak still has a positive residual, about 14,600
+      counts. The calculated intensity remains below the measured intensity there.
+    page: analysis
+    target: chart.view.residual
+    reads:
+    - chart.view.main
+  - title: Return to the Experiment page
+    text: Open the **Experiment** page to find the fitted coefficient.
+    page: analysis
+    target: appBar.tab.experiment
+    check: page:experiment
+  - title: Check the fitted constant
+    text: The new **Coefficient** for order 0 is about 26,760 counts. The fit adjusted several coefficients, so the background
+      varies with time of flight. Next, open **3.8. Time-of-flight data** in **Home › Tutorials**.
+    page: experiment
+    target: background.coef.0
+    tab: basic
+  explain: At 15,930.377 µs, the residual (measured minus calculated) changes from about −91,000 to +14,600 counts. The fitted
+    background is about 28,420 counts there. The fit also changes structural and peak parameters, so use the difference trace
+    to find remaining errors without assigning them all to the background. A reload may warn that the fitted Al3 occupancy
+    exceeds 1. This fit frees Al3 occupancy and reaches about 1.02, above a full site.
+results:
+- Five anchor points in each estimate, from one fitted pattern. Position is in degrees 2θ, intensity in counts.
+- '**Ignore**: first point 3.95° at 662.673, last point 164.9° at 538.173. On the command line these are rows `1` and `5`
+  of `_background` in `hs/experiments/hrpt.edi`.'
+- '**Subtract**: first point 3.95° at 652.75, last point 164.9° at 520.103 in the App and Python. The command line saves 520.175
+  for the last point in `hs_subtract/experiments/hrpt.edi`, because it reads the rounded fitted values back from the saved
+  project.'
+- A rerun on another computer can differ by 1 in the last digit shown. Numbers of parameters, points and rows match exactly.
+- For CeCoAl₃, the 24 orders span 3001.5891–19004.6582 µs and orders 0–11 vary. The fit ends at reduced χ² 2.85 and Rwp 2.08
+  %, within ±0.02 and ±0.02 percentage points.
+- At 15,930.377 µs, the fitted residual is about +14,600 counts (within ±200) and the fitted background is about 28,420 counts
+  (within ±50). The CLI recalculates from saved values, which are rounded to the reported precision.
+data:
+- Catalogue project `pd-neut-cwl_hs-hrpt` → `projects/pd-neut-cwl_hs-hrpt.zip`, 20 kB. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+- Catalogue project `pd-neut-tof_cecoal-polaris` → `projects/pd-neut-tof_cecoal-polaris.zip`, 37 kB. See the [collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json)
+  and [FullProf 8.40 least-squares reference](https://github.com/enhantica/edi/blob/main/docs/user/cli/pd-neut-tof_cecoal-polaris_chebyshev/fullprof/ls-fit.sum).
+next: '3.8'

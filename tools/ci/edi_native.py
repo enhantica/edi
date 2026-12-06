@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: BSD-3-Clause
 """edi's native code, built once per platform per CI run (I34).
 
-  edi_native.py pack --out DIR    (the `native · <platform>` job) prove build/ci loads, then write
+  edi_native.py pack --out DIR    (each platform's job) prove build/ci loads, then write
                                   edi-native.tar (build/ci; a tar keeps the executable bits
                                   upload-artifact drops) and edi-native.json, which binds it
   edi_native.py restore           (every consumer, via core-build with EDI_NATIVE_ARTIFACT=1) check

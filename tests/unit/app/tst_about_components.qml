@@ -95,15 +95,16 @@ Item {
             const header = Render.cells(table.headerItem);
             compare(header.length, 3, "The popup must contain exactly its three stated columns");
             const roles = ["component", "version", "licence"];
+            const inset = AppSizes.tableCellMargin + table.autoColumnPadding / 2;
             // Independent text metrics, all rows (including virtualised ones), and
             // the shared table padding contract; never table.textColumnWidth().
             const widths = header.map((cell, column) => {
                 let widest = metrics.advanceWidth(cell.text);
                 for (let i = 0; i < table.count; ++i)
                     widest = Math.max(widest, metrics.advanceWidth(table.sourceModel.get(i)[roles[column]]));
-                return Math.ceil(widest) + 2 * AppSizes.fieldSpacing;
+                return Math.ceil(widest) + 2 * inset;
             });
-            const expected = widths.reduce((sum, width) => sum + width, 0) + 2 * Style.Sizes.tableColumnSpacing + 2 * Style.Sizes.tableColumnSpacing + 2 * Style.Sizes.borderThickness;
+            const expected = widths.reduce((sum, width) => sum + width, 0) + (widths.length - 1) * Style.Sizes.tableColumnSpacing + 2 * (table.rowPadding + Style.Sizes.borderThickness);
             console.info("Measured dependency table", table.width, "content budget", expected, "columns", JSON.stringify(widths));
             verify(Math.abs(table.width - expected) <= 1, "The dependency table width must fit its measured columns and standard padding, without a fixed-width surplus or clipped text");
             for (let i = 0; i < 3; ++i)
@@ -116,7 +117,8 @@ Item {
             const table = openTable(data.dark);
             const header = Render.cells(table.headerItem);
             compare(header.length, 3, "Margin checks must reach all three actual header cells");
-            verify(AppSizes.fieldSpacing > 0, "The shared table-column padding must be positive");
+            const inset = AppSizes.tableCellMargin + table.autoColumnPadding / 2;
+            verify(inset > 0, "The shared cell margin and column padding define a positive inset");
             const violations = [];
             // Scroll through every real delegate instead of examining only row zero.
             for (let i = 0; i < table.count; ++i) {
@@ -127,7 +129,7 @@ Item {
                 const cells = Render.cells(row);
                 compare(cells.length, 3, "Every dependency row must expose all three actual cells");
                 for (const cell of header.concat(cells)) {
-                    if (cell.leftPadding !== AppSizes.fieldSpacing || cell.rightPadding !== AppSizes.fieldSpacing)
+                    if (cell.leftPadding !== inset || cell.rightPadding !== inset)
                         violations.push({
                             row: i,
                             text: cell.text,

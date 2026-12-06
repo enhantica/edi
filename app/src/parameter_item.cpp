@@ -316,6 +316,13 @@ void ParameterItem::setEstimated(bool estimated) {
     }
 }
 
+void ParameterItem::setPlaceholder(bool placeholder) {
+    if (placeholder_ != placeholder) {
+        placeholder_ = placeholder;
+        emit placeholderChanged();
+    }
+}
+
 namespace {
 // The refusal of a write to a parameter symmetry holds (edi ADR-0019). The pages disable such a field, so
 // this answers only a caller that writes anyway.

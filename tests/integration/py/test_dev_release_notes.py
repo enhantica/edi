@@ -1,0 +1,104 @@
+# SPDX-License-Identifier: BSD-3-Clause
+"""Prepare a release from a local squash of dev and recorded pull requests."""
+
+import datetime
+import json
+import subprocess
+from pathlib import Path
+from unittest import mock
+
+import pytest
+
+from tests.fixtures.releases.check_prepare import PLAN, PREPARE
+
+NOTES = (
+    '## Added\n\n'
+    '- Open a saved project directly `desktop` <!-- interfaces: desktop -->\n\n'
+    '## Fixed\n\n'
+    '- Restore the plot after loading a project `web` <!-- interfaces: web -->\n'
+)
+PATH = Path('docs/release-notes/next.md')
+TODAY = datetime.date(2026, 12, 2)
+
+
+def git(root, *args):
+    return subprocess.check_output(
+        [
+            'git',
+            '-C',
+            str(root),
+            '-c',
+            'user.name=Release Fixture',
+            '-c',
+            'user.email=fixture@example.invalid',
+            '-c',
+            'commit.gpgsign=false',
+            *args,
+        ],
+        text=True,
+        timeout=5,
+    ).strip()
+
+
+@pytest.mark.parametrize(
+    'committed',
+    [
+        pytest.param(NOTES, id='approved-notes'),
+        pytest.param('## Added\n\n', id='empty'),
+        pytest.param('## Overview\n\n- Unsupported group\n', id='unknown-group'),
+        pytest.param(
+            '## Fixed\n\n- Broken `phone` <!-- interfaces: phone -->\n', id='unknown-interface'
+        ),
+    ],
+)
+def test_dev_release_uses_only_valid_notes_from_the_landed_commit(tmp_path, committed):
+    git(tmp_path, 'init', '-qb', 'main')
+    git(tmp_path, 'commit', '--allow-empty', '-qm', 'Previous release')
+    baseline = git(tmp_path, 'rev-parse', 'HEAD')
+    file = tmp_path / PATH
+    file.parent.mkdir(parents=True)
+    file.write_text(committed, encoding='utf-8')
+    git(tmp_path, 'add', str(PATH))
+    git(tmp_path, 'commit', '-qm', 'Release 26.19 (#214)')
+    head = git(tmp_path, 'rev-parse', 'HEAD')
+    file.write_text(NOTES.replace('saved project', 'worktree-only project'), encoding='utf-8')
+    request = {
+        'number': 214,
+        'title': 'Release 26.19',
+        'merge_commit_sha': head,
+        'merged_at': '2026-12-02T09:00:00Z',
+        'head': {'ref': 'dev'},
+        'base': {'ref': 'main'},
+        'head_ref': 'dev',
+        'base_ref': 'main',
+        'labels': ['[scope] bug', '[interface] desktop'],
+    }
+    out = tmp_path / 'plan'
+    history = {'schema': 'edi.releases/1', 'baseline_commit': baseline, 'releases': []}
+    with (
+        mock.patch.object(PREPARE, 'ROOT', tmp_path),
+        mock.patch.object(PREPARE, 'published_history', return_value=history),
+        mock.patch.object(PREPARE, 'merged_requests', return_value=[request]),
+        mock.patch.object(PREPARE, 'reserve_identity', return_value=('2026.12.0', TODAY)),
+    ):
+        if committed != NOTES:
+            with pytest.raises(ValueError, match=r'(?i)note|next\.md|group|interface'):
+                PREPARE.prepare('enhantica/edi', head, out, TODAY)
+            assert not out.exists(), 'Invalid committed notes must not produce a release plan'
+            return
+        PREPARE.prepare('enhantica/edi', head, out, TODAY)
+
+    recorded = json.loads((out / 'release-history.json').read_text(encoding='utf-8'))
+    PLAN.validate_history(recorded)
+    latest = recorded['releases'][-1]
+    additions = [(entry['title'], entry['interfaces']) for entry in latest['notes']['Added']]
+    fixes = [(entry['title'], entry['interfaces']) for entry in latest['notes']['Fixed']]
+    assert additions == [('Open a saved project directly', ['desktop'])], (
+        'Release history must carry the committed Added note and its desktop interface'
+    )
+    assert fixes == [('Restore the plot after loading a project', ['web'])], (
+        'Release history must carry the committed Fixed note and its web interface'
+    )
+    assert (out / 'notes.md').read_text(encoding='utf-8').strip() == NOTES.strip(), (
+        'The GitHub release notes must match the committed user-facing notes'
+    )

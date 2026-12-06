@@ -8,9 +8,7 @@ from tests.system.py.test_tutorial_navigation import (
     analysis_field_case,
 )
 
-CASES = [
-    case for case in ALL_CASES if analysis_field_case(case, 'pd-neut-tof_ferrite-austenite-beer')
-]
+CASES = [case for case in ALL_CASES if analysis_field_case(case, 'lesson-6.4')]
 
 
 @pytest.fixture(scope='module')

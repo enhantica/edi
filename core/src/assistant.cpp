@@ -21,6 +21,7 @@
 #include "edi/fit_job.hpp"
 #include "edi/io.hpp"
 #include "edi/parameter_walk.hpp"
+#include "edi/version.hpp"
 #include "edi/selectors.hpp"
 #include "fit_inputs.hpp"
 
@@ -1761,4 +1762,38 @@ void Controller::poll() {
     }
 }
 void Controller::cancel() { state_->stop(); }
+
+namespace detail {
+std::string_view instructions_data();
+std::string_view model_defaults_data();
+}
+
+std::string instructions() {
+    static constexpr std::string_view commit_field = "{{build_commit}}";
+    std::string text(detail::instructions_data());
+    for (auto at = text.find(commit_field); at != std::string::npos; at = text.find(commit_field, at))
+        text.replace(at, commit_field.size(), build_commit());
+    return text;
+}
+
+std::optional<ModelDefault> default_model(std::string_view provider) {
+    static const std::vector<std::pair<std::string, ModelDefault>> table = [] {
+        const auto value = detail::parse(std::string(detail::model_defaults_data()));
+        detail::shape(value, {"schema", "providers"});
+        if (detail::string(value, "schema") != "edi.assistant.model-defaults/1")
+            throw std::logic_error("Invalid shipped model defaults");
+        std::vector<std::pair<std::string, ModelDefault>> rows;
+        for (const auto& row : value.at("providers").array("providers")) {
+            detail::shape(row, {"provider", "model", "names", "effort", "basis"});
+            ModelDefault entry{detail::string(row, "model"), {}, detail::string(row, "effort", true)};
+            for (const auto& name : row.at("names").array("names")) entry.names.push_back(name.string("names"));
+            if (!entry.effort.empty() && !detail::effort_tag(entry.effort)) throw std::logic_error("Invalid shipped model defaults");
+            rows.emplace_back(detail::string(row, "provider"), std::move(entry));
+        }
+        return rows;
+    }();
+    for (const auto& [key, entry] : table)
+        if (key == provider) return entry;
+    return std::nullopt;
+}
 }  // namespace edi::assistant

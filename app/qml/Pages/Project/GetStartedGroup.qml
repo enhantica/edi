@@ -22,7 +22,7 @@ SideBarGroup {
     last: SideBarGroups.isLast(group)
     objectName: "group.getStarted"
     title: qsTr("Get started")
-    icon: "rocket"
+    icon: "ed:start"
     // The one group that starts open: the first thing a new user needs (the owner, 2026-09-29; edi ADR-0017 §3).
     collapsed: false
 
@@ -47,7 +47,7 @@ SideBarGroup {
         EaElements.SideBarButton {
             objectName: "project.create"
             width: buttons.buttonWidth
-            fontIcon: "plus-circle"
+            fontIcon: "ed:add-an-item"
             text: buttons.wholeLabels ? qsTr("Create a new project") : qsTr("Create")
             ToolTip.text: qsTr("Start a new, empty project")
             onClicked: ApplicationInfo.createProjectClicked()
@@ -57,7 +57,7 @@ SideBarGroup {
             id: loadButton
             objectName: "project.load"
             width: buttons.buttonWidth
-            fontIcon: "upload"
+            fontIcon: "ed:upload"
             text: buttons.wholeLabels ? qsTr("Load project") : qsTr("Load")
 
             // The menu's caret, from the icon font: the text fonts have no such character.
@@ -65,13 +65,20 @@ SideBarGroup {
                 anchors.right: parent.right
                 anchors.rightMargin: EaStyle.Sizes.fontPixelSize * 0.75
                 anchors.verticalCenter: parent.verticalCenter
-                font.family: EaStyle.Fonts.iconsFamily
-                font.pixelSize: EaStyle.Sizes.fontPixelSize * 0.9
+                readonly property var resolvedIcon: EaStyle.Fonts.icon("fa-solid:caret-down")
+                font.family: resolvedIcon.family
+                font.styleName: resolvedIcon.style
+                font.pixelSize: EaStyle.Sizes.smallIconPixelSize
                 color: loadButton.enabled ? EaStyle.Colors.themeForeground : EaStyle.Colors.themeForegroundDisabled
-                text: "caret-down"
+                text: resolvedIcon.text
             }
             ToolTip.text: qsTr("Open an EasyDiffraction project or import one from another program")
-            onClicked: loadMenu.open()
+            onClicked: {
+                // A quick reopen can arrive while the previous menu is still closing.
+                if (loadMenu.visible && !loadMenu.opened)
+                    AppState.retirePopup(loadMenu);
+                loadMenu.open();
+            }
 
             EaElements.Menu {
                 id: loadMenu
@@ -103,7 +110,7 @@ SideBarGroup {
                     labelWidth: loadMenu.labelWidth
                     hintRight: true
                     rightPadding: leftPadding
-                    fontIcon: "folder-open"
+                    fontIcon: "ed:open-folder"
                     text: qsTr("Open project folder…")
                     hint: qsTr("with project.edi")
                     toolTip: qsTr("Open an EasyDiffraction project from its folder")
@@ -115,7 +122,7 @@ SideBarGroup {
                     labelWidth: loadMenu.labelWidth
                     hintRight: true
                     rightPadding: leftPadding
-                    fontIcon: "archive"
+                    fontIcon: "ed:manage-an-archive"
                     text: qsTr("Open project zip…")
                     hint: ".zip"
                     toolTip: qsTr("Open an EasyDiffraction project from a .zip of its folder")
@@ -129,7 +136,7 @@ SideBarGroup {
                     hintRight: true
                     rightPadding: leftPadding
                     enabled: false
-                    fontIcon: "link"
+                    fontIcon: "ed:link-or-open-a-url"
                     text: qsTr("Open project from URL…")
                     toolTip: qsTr("Open an EasyDiffraction project from a web address")
                 }
@@ -148,7 +155,7 @@ SideBarGroup {
                         rightPadding: leftPadding
                         // The importers read files from the disk; the browser has none to give them yet.
                         enabled: !WebFiles.available
-                        fontIcon: "file-import"
+                        fontIcon: "ed:data-source"
                         text: importer !== null ? qsTr("Import %1…").arg(importer.program) : ""
                         hint: importer !== null ? importer.hint : ""
                     }
@@ -179,17 +186,19 @@ SideBarGroup {
             objectName: "project.saveAs"
             width: buttons.buttonWidth
             enabled: Session.project !== null
-            fontIcon: "file-export"
+            fontIcon: "ed:save-project-as"
             text: qsTr("Save project as")
 
             EaElements.Label {
                 anchors.right: parent.right
                 anchors.rightMargin: EaStyle.Sizes.fontPixelSize * 0.75
                 anchors.verticalCenter: parent.verticalCenter
-                font.family: EaStyle.Fonts.iconsFamily
-                font.pixelSize: EaStyle.Sizes.fontPixelSize * 0.9
+                readonly property var resolvedIcon: EaStyle.Fonts.icon("fa-solid:caret-down")
+                font.family: resolvedIcon.family
+                font.styleName: resolvedIcon.style
+                font.pixelSize: EaStyle.Sizes.smallIconPixelSize
                 color: saveButton.enabled ? EaStyle.Colors.themeForeground : EaStyle.Colors.themeForegroundDisabled
-                text: "caret-down"
+                text: resolvedIcon.text
             }
             ToolTip.text: qsTr("Save the project as an EasyDiffraction folder or .zip, or export a copy for another program")
             onClicked: saveMenu.open()
@@ -223,7 +232,7 @@ SideBarGroup {
                     hintRight: true
                     rightPadding: leftPadding
                     enabled: saveMenu.diskWritable
-                    fontIcon: "folder-open"
+                    fontIcon: "ed:open-folder"
                     text: qsTr("As project folder…")
                     hint: qsTr("with project.edi")
                     toolTip: saveMenu.diskWritable ? qsTr("Save the project as a folder holding project.edi") : qsTr("This browser cannot write a folder on your disk; Chrome and Edge can")
@@ -235,7 +244,7 @@ SideBarGroup {
                     labelWidth: saveMenu.labelWidth
                     hintRight: true
                     rightPadding: leftPadding
-                    fontIcon: "archive"
+                    fontIcon: "ed:manage-an-archive"
                     text: qsTr("As project zip…")
                     hint: ".zip"
                     toolTip: qsTr("Save the project as a .zip of its folder")
@@ -266,7 +275,7 @@ SideBarGroup {
                     hintRight: true
                     rightPadding: leftPadding
                     enabled: !WebFiles.available
-                    fontIcon: "file-export"
+                    fontIcon: "ed:save-project-as"
                     text: qsTr("As cryspy…")
                     hint: ".rcif"
                     toolTip: qsTr("Export a copy of the project as a cryspy .rcif file; the app keeps working on this project")
@@ -279,7 +288,7 @@ SideBarGroup {
                     hintRight: true
                     rightPadding: leftPadding
                     enabled: !WebFiles.available
-                    fontIcon: "file-export"
+                    fontIcon: "ed:save-project-as"
                     text: qsTr("As FullProf…")
                     hint: ".pcr"
                     toolTip: qsTr("Export a copy of the project as a FullProf .pcr with its data files; the app keeps working on this project")
@@ -292,7 +301,7 @@ SideBarGroup {
                     hintRight: true
                     rightPadding: leftPadding
                     enabled: false
-                    fontIcon: "file-export"
+                    fontIcon: "ed:save-project-as"
                     text: qsTr("As GSAS-II…")
                     hint: ".gpx"
                     toolTip: qsTr("Export a copy of the project for GSAS-II")
@@ -492,14 +501,7 @@ SideBarGroup {
     EaComponents.ProjectDescriptionDialog {
         id: createDialog
         objectName: "createProject.dialog"
-        // During a tutorial a press outside, such as the status bar's Next, keeps the dialog open: the next step is its
-        // OK. Escape still closes it.
-        closePolicy: AppState.tutorialRunning ? Popup.CloseOnEscape : Popup.CloseOnEscape | Popup.CloseOnPressOutside
         readonly property string assistantIntentId: group.createIntent !== null && group.createIntent.assistant !== null ? group.createIntent.assistant.id : ""
-        // The base's dialog (edi's copy joins the location cleanly), placed on whole pixels as AppDialog is; it has no
-        // parent for a moment while it retires (AppState.retirePopup).
-        x: parent ? Math.round((parent.width - width) / 2) : 0
-        y: parent ? Math.round((parent.height - height) / 2) : 0
         visible: EaGlobals.Vars.showProjectDescriptionDialog
         // A tutorial's project, made by the user in a tutorial that set theirs aside, is not saved until they keep
         // it (edi ADR-0064).

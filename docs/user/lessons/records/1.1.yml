@@ -1,0 +1,319 @@
+id: '1.1'
+section: 1
+title: Open, save and find your way
+summary: Open and save a project, find each page and change a preference
+level: Beginner
+purpose: []
+tags: {}
+minutes: 15
+prerequisites: []
+before: None.
+interfaces:
+- app
+- python
+- cli
+interfaces_note: App, Python and CLI. Use the Python package for `python -m edi` commands. Read saved tables or text for graphical
+  views in CLI.
+learn:
+- Open and save a project.
+- Find the project, structure, experiment, analysis and report views.
+- Change an application preference (app only).
+start:
+  note: 'The example project pd-neut-cwl_lbco-hrpt from the collection: a measured LBCO pattern from HRPT, with its structure
+    and a fit set up but not run. The app opens it from **Examples**. Python and the command line download it into a new empty
+    folder. If your own project is open in the app, save it first. Downloads from the collection: pd-neut-cwl_lbco-hrpt, 16
+    kB.'
+  cases:
+  - case: pd-neut-cwl_lbco-hrpt
+    files:
+    - analysis/analysis.edi
+    - experiments/hrpt.edi
+    - project.edi
+    - structures/lbco.edi
+steps:
+- id: step-01
+  action: Open the LBCO example.
+  interfaces:
+  - app
+  - python
+  - cli
+  page: project
+  app:
+  - platform:light
+  - theme:light
+  - home.start
+  - sideBar.tab.basic
+  - reveal:group.examples
+  - expand:group.examples
+  - reveal:examples.search
+  - fill:examples.search=pd-neut-cwl_lbco-hrpt
+  - reveal:examples.open.pd-neut-cwl_lbco-hrpt
+  - examples.open.pd-neut-cwl_lbco-hrpt
+  python: 'edi.list_data(''project'')
+
+    path = edi.download_data(''pd-neut-cwl_lbco-hrpt'', destination=''data'')
+
+    project = edi.Project.load(path)'
+  cli: '# Run the commands in bash, in a new empty folder, with the python that has edi installed.
+
+    # Lessons that edit a file use perl, which Linux and macOS include.
+
+    # Find the example in the collection, as the app''s Examples search does.
+
+    python -m edi list-data --kind project | grep -E ''^#|lbco''
+
+    python -m edi download-data pd-neut-cwl_lbco-hrpt -d downloads
+
+    # Move the project out of the download folder: from here on it is the folder lbco.
+
+    mv downloads/*/pd-neut-cwl_lbco-hrpt lbco
+
+    ls lbco'
+  callouts:
+  - title: Start on the Project page
+    text: Click **Start** to begin on the Project page.
+    page: home
+    target: home.start
+    check: page:project
+  - title: Search the examples
+    text: In **Examples** on the Project page, replace any text in the search with **pd-neut-cwl_lbco-hrpt**.
+    page: project
+    target: examples.search
+    check: examples-search:pd-neut-cwl_lbco-hrpt
+  - title: Open the LBCO example
+    text: 'Click **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI** to open it: a pattern of La₀.₅Ba₀.₅CoO₃ (LBCO for short) measured
+      on the HRPT instrument, with its structure and a fit already set up.'
+    page: project
+    target: examples.open.pd-neut-cwl_lbco-hrpt
+    check: example:pd-neut-cwl_lbco-hrpt
+  explain: The collection lists the example as pd-neut-cwl_lbco-hrpt, a project. It opens with its structure, its experiment
+    and a fit set up, but not yet run.
+- id: step-02
+  action: Find its structure.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: Python and CLI inspect the corresponding project file or result.
+  python: 'project.structures.show_names()
+
+    # The view is HTML that loads its drawing library from the internet. Open the notebook in
+
+    # Jupyter or VS Code with an internet connection to see it and the charts of later steps.
+
+    project.display.structure(''lbco'')'
+  cli: 'ls lbco/structures
+
+    # The structure lbco: its space group, cell and atom sites.
+
+    cat lbco/structures/lbco.edi'
+  callouts:
+  - title: Find its structure
+    text: 'The **Structure** tab leads to the project''s one structure, **lbco**: its space group, cell and atom sites. You
+      need not open it to save the project.'
+    page: project
+    target: appBar.tab.structure
+  explain: 'The project has one structure, lbco: its space group, cell and atom sites. Python lists the structure names and
+    draws lbco. The command line prints its file.'
+- id: step-03
+  action: Find its experiment.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: Python and CLI inspect the corresponding project file or result.
+  python: 'project.experiments.show_names()
+
+    project.display.pattern(''hrpt'')'
+  cli: 'ls lbco/experiments
+
+    # The experiment hrpt: its instrument, then the first rows of its measured data.
+
+    grep -E ''^_(experiment_type|instrument)\.'' lbco/experiments/hrpt.edi
+
+    grep -A4 ''^_data.two_theta'' lbco/experiments/hrpt.edi'
+  callouts:
+  - title: Find its experiment
+    text: 'The **Experiment** tab leads to the experiment **hrpt**: its instrument, its measured data and the pattern view.'
+    page: project
+    target: appBar.tab.experiment
+  explain: 'The project has one experiment, hrpt: the HRPT instrument and its measured pattern. Python plots the measured
+    points, the calculated curve of the starting model, its background and the reflection ticks. The command line prints the
+    instrument lines and the first rows of measured data.'
+- id: step-04
+  action: Find its Analysis view.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: Python and CLI inspect the corresponding project file or result.
+  python: project.display.parameters.free()
+  cli: '# A free parameter carries brackets after its value: these 15 are the ones a fit changes.
+
+    grep -n ''[0-9]('' lbco/structures/lbco.edi lbco/experiments/hrpt.edi
+
+    # The analysis file holds how the fit runs, its aliases and constraints.
+
+    # Ba''s B iso has no brackets: the constraint biso_Ba = biso_La makes it follow La''s.
+
+    cat lbco/analysis/analysis.edi'
+  callouts:
+  - title: Find its Analysis view
+    text: The **Analysis** tab lists every parameter of the project and runs the fit.
+    page: project
+    target: appBar.tab.analysis
+  explain: 'A free parameter is one the fit changes. This example has 15: the cell length, three B iso values, the peak widths,
+    the 2θ offset, the scale and five background points. The B iso of Ba is not free: the constraint `biso_Ba = biso_La` makes
+    it follow La.'
+- id: step-05
+  action: Find its Report view.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: Python and CLI inspect the corresponding project file or result.
+  python: '# Save the report into the project''s reports folder, then check that it matches the project.
+
+    print(project.report.save())
+
+    print(project.report.check())
+
+    project.report'
+  cli: '# Write the report; open the HTML file in a browser to see the structure and the experiment.
+
+    # It loads its chart library from the internet: add --offline to embed it instead.
+
+    # The fit section reads "Not fitted yet": this is where the results go after a fit.
+
+    python -m edi report lbco
+
+    # Check that the saved report matches the project. The exit status is 0 when every report is current.
+
+    python -m edi report lbco --check
+
+    echo "exit status: $?"'
+  callouts:
+  - title: Find its Report view
+    text: The **Report** tab collects the structure, the experiment and the fit into one report. The tour **Getting around**
+      in **Home › Tutorials** shows each page in full.
+    page: project
+    target: appBar.tab.report
+  explain: The report collects the structure, the experiment and the fit. The example is not fitted yet, so the report reads
+    "Not fitted yet" where the fit results go after a fit. Python and the command line save it as reports/pd-neut-cwl_lbco-hrpt.html
+    in the project. The check lists it as current, and the command line exits with status 0. A later change to the project
+    makes it out of date, and the check then exits with status 1.
+- id: step-06
+  action: Change one display preference.
+  interfaces:
+  - app
+  note: App control only. Python and CLI have no equivalent GUI step.
+  callouts:
+  - title: Open the Text tab
+    text: Open the **Text** tab of the sidebar. It shows this page's part of the project as text.
+    page: project
+    target: sideBar.tab.text
+    check: open:sideBar.tab.text
+  - title: Note the Show setting
+    text: 'Note what **Show** above the text reads now, so you can set it back after the lesson. The lesson starts from **Editable**,
+      the value in a new installation: if **Show** reads **Everything**, choose **Editable**.'
+    page: project
+    target: text.show
+    tab: text
+  - title: Show everything
+    text: Choose **Everything** in **Show**.
+    page: project
+    target: text.show
+    tab: text
+    check: pick:text.show=Everything
+  - title: Read the added lines
+    text: 'The text now also holds lines the app writes itself, such as `_metadata.created`. **Show** is an app preference:
+      it applies to every Text tab, and **Preferences** (the cog) holds the same choice as **Text tab shows**.'
+    page: project
+    target: text.view
+    tab: text
+  - title: Set Show back to Editable
+    text: Set **Show** back to **Editable**.
+    page: project
+    target: text.show
+    tab: text
+    check: pick:text.show=Editable
+  explain: A preference belongs to the app, so Python and the command line have no such step.
+- id: step-07
+  action: Save a working copy.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: "import numpy as np\n\nproject.save_as('lbco_hrpt_copy')\nprint('working on:', project.location)\n# Open the copy\
+    \ and compare its measured data with the downloaded example's.\ncopy = edi.Project.load('lbco_hrpt_copy')\noriginal =\
+    \ edi.Project.load(path)\nmeasured = copy.experiments['hrpt'].data.intensity_meas\nprint('measured points:', len(measured))\n\
+    print('same measured data:',\n      np.array_equal(measured, original.experiments['hrpt'].data.intensity_meas))\nprint(copy.experiments['hrpt'].instrument.setup_wavelength)"
+  cli: '# A working copy is a copy of the project folder; lbco_hrpt_copy must not exist yet.
+
+    cp -r lbco lbco_hrpt_copy
+
+    # cmp prints nothing when the two experiment files are the same, measured data included.
+
+    cmp lbco/experiments/hrpt.edi lbco_hrpt_copy/experiments/hrpt.edi && echo ''same experiment file''
+
+    # Count the rows of the _data loop, the measured points.
+
+    awk ''/^_data\./ {on = 1; next} on && NF {n++} END {print "measured points:", n}'' lbco_hrpt_copy/experiments/hrpt.edi
+
+    grep -n setup_wavelength lbco_hrpt_copy/experiments/hrpt.edi'
+  callouts:
+  - title: Open the Save project as menu
+    text: Click **Save project as** on the **Main** tab. The button opens a menu.
+    page: project
+    target: project.saveAs
+    tab: basic
+    check: menu:project.saveAs.folder
+  - title: Save as a project folder
+    text: 'Choose **As project folder…**. Leave **Save a copy** unticked: with it ticked, the app writes the copy and keeps
+      you on the example.'
+    page: project
+    target: project.saveAs.folder
+    tab: basic
+    check: menu-closed:project.saveAs.folder
+  - title: Name the copy lbco_hrpt_copy
+    text: In the file dialog that opens, save the project as a new folder named `lbco_hrpt_copy`. If a `lbco_hrpt_copy` from
+      an earlier run is there, save it in another folder or delete the old copy first.
+    page: project
+    tab: basic
+    check: saved-as:lbco_hrpt_copy
+  - title: Check the new location
+    text: '**Location** now ends in **lbco_hrpt_copy**: from here on you work on the copy, and the example stays as it was.'
+    page: project
+    target: project.location
+  explain: 'The copy holds the same measured data as the example: 3098 points, with the wavelength 1.494 Å.'
+- id: step-08
+  action: Restore the original preference.
+  interfaces:
+  - app
+  note: App control only. Python and CLI have no equivalent GUI step.
+  callouts:
+  - title: Check the restored preference
+    text: '**Show** reads **Editable** again: you set it back before saving. A preference belongs to the app, not to the project,
+      so saving did not store it.'
+    page: project
+    target: text.show
+    tab: text
+  explain: A preference belongs to the app, so Python and the command line have no such step.
+- id: step-09
+  action: Restore the project that was open before the tour.
+  interfaces:
+  - app
+  note: App control only. Python and CLI have no equivalent GUI step.
+  callouts:
+  - title: End the lesson
+    text: 'End the lesson with **Close the tutorial and its project** below: it closes the copy and brings back the project you had open, if any. **Keep working in this project** keeps
+      the copy open instead. Either way the **lbco_hrpt_copy** folder stays on disk where you saved it. If **Show** read **Everything**
+      before the lesson, choose it again. Next: lesson **1.2. Your first calculated pattern** in **Home › Tutorials**, where
+      the tour **Getting around** shows each page in full.'
+  explain: Python and the command line open no project of their own before the lesson, so there is nothing to restore.
+results:
+- The working copy `lbco_hrpt_copy` holds the same measured HRPT data as the example, 3098 points, and the wavelength `_instrument.setup_wavelength
+  1.494` (Å).
+data:
+- Catalogue project `pd-neut-cwl_lbco-hrpt` → `projects/pd-neut-cwl_lbco-hrpt.zip`, 16 kB. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+next: '1.2'

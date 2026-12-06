@@ -8,11 +8,21 @@ import re
 import subprocess
 import sys
 import tempfile
+from functools import lru_cache
 from pathlib import Path
 
 import yaml
 
+from tests.fixtures.native_process import environment_bash
+
 STORE_ACTION = './.github/actions/store'
+
+MACOS_PLAN = {
+    'nightly_run': 'nightly_run',
+    'macos_build': 'build',
+    'macos_app': 'app',
+    'macos_static': 'static',
+}
 
 
 def load_workflow(path):
@@ -60,6 +70,13 @@ def active(node, event, ref=None, outputs=None, states=None, **context):
     value = unwrap_expression(value)
     if not re.search(r'\b(?:success|failure|cancelled|always)\(\)', value):
         value = f'success() && ({value})'
+    # A job probe assumes its declared prerequisites succeeded unless the
+    # scenario explicitly supplies a different result. An undeclared needs
+    # reference still fails the bounded expression evaluator.
+    needs = node.get('needs', [])
+    if isinstance(needs, str):
+        needs = [needs]
+    states = dict.fromkeys(needs, 'success') | (states or {})
     return bool(expression_value(value, event, ref, outputs, states, **context))
 
 
@@ -97,6 +114,72 @@ def unwrap_expression(value):
     return str(value).strip().removeprefix('${{').removesuffix('}}').strip()
 
 
+# Cache hit, verification outcome, download outcome, downloaded archive validity.
+SDK_ARCHIVE_CASES = (
+    ('true', 'success', 'skipped', False),
+    ('true', 'failure', 'skipped', False),
+    ('true', 'failure', 'success', True),
+    ('false', 'skipped', 'success', True),
+    ('false', 'skipped', 'success', False),
+    ('false', 'skipped', 'failure', False),
+)
+
+
+def sdk_archive_outputs(steps, case):
+    hit, cached, reuse, downloaded_valid = case
+    outputs = {
+        ('cache', 'cache-hit'): hit,
+        ('cached', 'outcome'): cached,
+        ('reuse', 'outcome'): reuse,
+    }
+    verify = next(step for step in steps if step.get('id') == 'cached')
+    have = next(step for step in steps if step.get('id') == 'have')
+    assert active(verify, 'pull_request', outputs=outputs) == (hit == 'true'), (
+        'A cache hit attempts archive verification before it can be reused'
+    )
+    assert verify.get('continue-on-error') is True, (
+        'An invalid cache archive permits fallback instead of ending the SDK job'
+    )
+    cached_ok, downloaded = (
+        expression_value(have['env'][name], 'pull_request', outputs=outputs)
+        for name in ('CACHED', 'DOWNLOADED')
+    )
+    assert (cached_ok, downloaded) == (cached == 'success', reuse == 'success'), (
+        'Availability consumes cache verification and the download outcome'
+    )
+    return {
+        **outputs,
+        ('have', 'sdk'): str(cached_ok or (downloaded and downloaded_valid)).lower(),
+    }
+
+
+def macos_plan_outputs(replay_app_from=''):
+    """The normal planner receipt or the receipt from the replay-only branch."""
+    if replay_app_from:
+        return {('macos-plan', 'nightly_run'): 'false'}
+    return {('macos-plan', step_output): 'true' for step_output in MACOS_PLAN.values()}
+
+
+CADENCE_PLAN = {
+    'mode': ('cadence', 'mode'),
+    'fast_crysta': ('fast-crysta', 'run'),
+    **{f'fast_{group}': ('fast-inputs', group) for group in ('core', 'cli', 'app', 'lessons')},
+}
+
+
+def changes_outputs(event, base_ref, status, outputs, replay_app_from):
+    """Project the named changes outputs from this scenario's predecessor."""
+    if status != 'success':
+        return dict.fromkeys((*MACOS_PLAN, *CADENCE_PLAN, 'full', 'crysta_checks'), '')
+    receipt = macos_plan_outputs(replay_app_from) | (outputs or {})
+    return {
+        **{name: receipt.get(('macos-plan', key), '') for name, key in MACOS_PLAN.items()},
+        'full': str(event != 'pull_request' or base_ref != 'dev').lower(),
+        'crysta_checks': str(receipt.get(('dev-crysta-inputs', 'run')) != 'false').lower(),
+        **{name: receipt[key] for name, key in CADENCE_PLAN.items() if key in receipt},
+    }
+
+
 def expression_value(  # noqa: PLR0913 - each keyword is one workflow context input
     value,
     event,
@@ -105,6 +188,7 @@ def expression_value(  # noqa: PLR0913 - each keyword is one workflow context in
     states=None,
     *,
     core_only=False,
+    replay_app_from='',
     component='docs',
     repository='enhantica/edi',
     fork=False,
@@ -116,8 +200,15 @@ def expression_value(  # noqa: PLR0913 - each keyword is one workflow context in
     base_ref='',
     head_ref='',
 ):
+    if event != 'workflow_dispatch':
+        replay_app_from = ''
     ref = event_ref(event) if ref is None else ref
     value = unwrap_expression(value)
+    value = re.sub(
+        r"contains\(fromJSON\((needs\.plan\.outputs\.rows)\), '([\w-]+)'\)",
+        lambda match: str(match[2] in json.loads((bindings or {})[match[1]])),
+        value,
+    )
     # Resolve only the declared ref-prefix call; other calls and unresolved
     # arguments remain in the AST and fail the bounded grammar below.
     value = re.sub(
@@ -134,7 +225,10 @@ def expression_value(  # noqa: PLR0913 - each keyword is one workflow context in
         'github.event.pull_request.head.ref': head_ref,
         'github.event.release.prerelease': prerelease,
         'inputs.core_only': core_only,
+        'inputs.replay_app_from': replay_app_from,
         'inputs.release': False,
+        'inputs.scheduled': False,
+        'inputs.weekly': False,
         'inputs.component': component,
         'needs.changes.outputs.wasm_build': str(wasm_build).lower(),
         'github.repository': repository,
@@ -144,6 +238,7 @@ def expression_value(  # noqa: PLR0913 - each keyword is one workflow context in
         if event == 'pull_request'
         else '',
         'github.ref': ref,
+        'github.ref_type': 'tag' if ref.startswith('refs/tags/') else 'branch',
         'github.event.schedule': '17 3 * * *' if event == 'schedule' else '',
         'needs.edi-verification.outputs.paired': 'true' if event == 'pull_request' else 'false',
     }
@@ -153,6 +248,9 @@ def expression_value(  # noqa: PLR0913 - each keyword is one workflow context in
         ] = item
     for ident, item in (states or {}).items():
         values['needs.' + ident + '.result'] = item
+    if 'changes' in (states or {}):
+        preceding = changes_outputs(event, base_ref, states['changes'], outputs, replay_app_from)
+        values.update({f'needs.changes.outputs.{key}': item for key, item in preceding.items()})
     values.update(bindings or {})
     for name, item in values.items():
         value = re.sub(r'\b' + re.escape(name) + r'\b', repr(item), value)
@@ -168,7 +266,7 @@ def expression_value(  # noqa: PLR0913 - each keyword is one workflow context in
     value = re.sub(r'\btrue\b', 'True', value)
     value = re.sub(r'\bfalse\b', 'False', value)
     try:
-        parsed = ast.parse(value.strip(), mode='eval')
+        parsed = ast.parse(f'({value.strip()})', mode='eval')
     except SyntaxError as error:
         message = ' workflow condition is outside the bounded supported shape'
         raise AssertionError(message) from error
@@ -273,6 +371,111 @@ def workflow_env(job, step, base, resolve):
     return env
 
 
+@lru_cache(maxsize=32)
+def sdk_platform_plan(script, environment):
+    """Reuse a planner replay only when its script and inputs match."""
+    with tempfile.TemporaryDirectory() as directory:
+        output = Path(directory) / 'outputs'
+        subprocess.run(
+            [sys.executable, '-c', script],
+            cwd=directory,
+            env={**dict(environment), 'GITHUB_OUTPUT': str(output)},
+            check=True,
+            capture_output=True,
+            timeout=5,
+        )
+        key, _, content = output.read_text().strip().partition('=')
+    assert key == 'build', 'The SDK planner publishes the matrix consumed by the build'
+    return content
+
+
+def crysta_plan(producer, root, *, event, ref, inputs=None):
+    """Run the actual Crysta planner with the supplied caller and event context."""
+    step = next(step for step in producer['steps'] if step.get('id') == 'plan')
+    defaults = {
+        '${{ inputs.crysta-sha }}': 'a' * 40,
+        '${{ inputs.set }}': '',
+        '${{ github.event_name }}': event,
+        '${{ github.event.pull_request.head.sha || github.sha }}': 'b' * 40,
+        '${{ github.event.pull_request.number }}': '',
+        '${{ steps.final.outputs.final }}': '',
+        '${{ github.base_ref }}': '',
+        '${{ steps.inputs.outputs.run }}': 'true',
+        '${{ github.event.schedule }}': '',
+        '${{ inputs.linux-only }}': 'false',
+        **(inputs or {}),
+    }
+    with tempfile.TemporaryDirectory() as directory:
+        output = Path(directory) / 'outputs'
+        subprocess.run(
+            [environment_bash(), '-e', '-c', step['run']],
+            cwd=root,
+            env={
+                **os.environ,
+                **{name: defaults[binding] for name, binding in step['env'].items()},
+                'GITHUB_EVENT_NAME': event,
+                'GITHUB_REF': ref,
+                'GITHUB_OUTPUT': str(output),
+            },
+            check=True,
+            capture_output=True,
+            timeout=10,
+        )
+        return dict(line.split('=', 1) for line in output.read_text().splitlines())
+
+
+def crysta_macos_host(runner):
+    """Prove the Mac mini route before projecting the hosted arm for the public audit."""
+    route = re.fullmatch(
+        r"""fromJSON\((.+)\s+&&\s+'(\[[^']+\])'\s+\|\|\s+'(\[[^']+\])'\)""",
+        ' '.join(unwrap_expression(runner).split()),
+    )
+    assert route and json.loads(route[2]) == ['self-hosted', 'macOS', 'mac-mini'], (
+        'Crysta macOS may select only the approved Mac mini'
+    )
+    hosted = json.loads(route[3])
+    assert hosted == ['macos-15'], 'Crysta macOS retains the exact hosted fallback'
+    trusted = {
+        'vars.EDI_MAC_MINI_ENABLED': 'true',
+        'matrix.check': 'cpp',
+        'inputs.diagnostic': False,
+        'needs.plan.outputs.probe': 'false',
+        'needs.plan.outputs.skip': 'false',
+    }
+    events = ('push', 'schedule', 'workflow_dispatch')
+    branch_refs = ('refs/heads/dev', 'refs/heads/main')
+    for event in events:
+        for ref in branch_refs:
+            assert expression_value(route[1], event, ref=ref, bindings=trusted), (
+                'The opted-in Mac mini runs the C++ check on the trusted branch refs'
+            )
+        for ref in ('refs/heads/task-branch', 'refs/tags/release'):
+            assert not expression_value(route[1], event, ref=ref, bindings=trusted), (
+                'An untrusted workflow ref must use the hosted fallback'
+            )
+    for key, refused in (
+        ('vars.EDI_MAC_MINI_ENABLED', ''),
+        ('matrix.check', 'lto'),
+        ('matrix.check', ''),
+        ('matrix.check', 'seeded'),
+        ('inputs.diagnostic', True),
+        ('needs.plan.outputs.probe', 'true'),
+        ('needs.plan.outputs.skip', 'true'),
+    ):
+        assert not expression_value(route[1], 'push', bindings={**trusted, key: refused}), (
+            'Every opt-in, check and execution guard retains the hosted fallback'
+        )
+    assert not expression_value(route[1], 'push', repository='outside/edi', bindings=trusted), (
+        'Only the edi repository may use the Mac mini'
+    )
+    for event in ('pull_request', 'pull_request_target'):
+        for fork in (True, False):
+            assert not expression_value(
+                route[1], event, ref='refs/heads/dev', fork=fork, bindings=trusted
+            ), 'Every pull request must use the hosted fallback'
+    return hosted[0]
+
+
 def resolve_runner_matrix(job, producer, *, resolver=None, event='push', bindings=None):
     """Resolve runner rows from the bounded workflow inputs and checked planner."""
     matrix = job.get('strategy', {}).get('matrix', {})
@@ -289,52 +492,58 @@ def resolve_runner_matrix(job, producer, *, resolver=None, event='push', binding
         return {**job, 'strategy': {**job['strategy'], 'matrix': {**matrix, 'include': rows}}}
     if include == '${{ fromJSON(needs.resolve.outputs.build) }}':
         assert resolver and resolver['outputs']['build'] == '${{ steps.build.outputs.build }}', (
-            'SDK runner rows must come from the cache resolver'
+            'SDK runner rows must come from the requested platform planner'
         )
         step = next(step for step in resolver['steps'] if step.get('id') == 'build')
         script = re.fullmatch(r"python3 - <<'PYTHON'\n(.*)\nPYTHON\s*", step['run'], re.DOTALL)
         assert script, 'SDK matrix resolution runs the bounded local Python planner'
         inputs = {
             'LINUX_ONLY': '${{ inputs.linux-only }}',
+            'SKIP_MACOS': '${{ inputs.skip-macos }}',
             'ONLY': '${{ inputs.only }}',
-            'HIT_linux_64': '${{ steps.linux-64.outputs.cache-hit }}',
-            'HIT_osx_arm64': '${{ steps.osx-arm64.outputs.cache-hit }}',
-            'HIT_win_64': '${{ steps.win-64.outputs.cache-hit }}',
         }
-        assert step['env'] == inputs, 'SDK resolver binds its platform choices and each cache hit'
-        values = bindings or {}
+        assert step['env'] == inputs, 'SDK resolver uses only the requested platform inputs'
+        values = {
+            'inputs.linux-only': False,
+            'inputs.skip-macos': False,
+            'inputs.only': '',
+            **(bindings or {}),
+        }
         env = {
             key: str(item).lower() if isinstance(item, bool) else str(item)
             for key, expression in inputs.items()
             if (item := values.get(unwrap_expression(expression))) is not None
         }
-        with tempfile.TemporaryDirectory() as directory:
-            output = Path(directory) / 'outputs'
-            subprocess.run(
-                [sys.executable, '-c', script[1]],
-                cwd=directory,
-                env={
-                    **os.environ,
-                    **dict.fromkeys(inputs, ''),
-                    **env,
-                    'GITHUB_OUTPUT': str(output),
-                },
-                check=True,
-                capture_output=True,
-                timeout=5,
-            )
-            key, _, content = output.read_text().strip().partition('=')
-        assert key == 'build', 'The SDK planner publishes the matrix consumed by the build'
-        rows = json.loads(content)
+        if os.name == 'nt':
+            env['SYSTEMROOT'] = os.environ['SYSTEMROOT']
+        rows = json.loads(sdk_platform_plan(script[1], tuple(env.items())))
         return {**job, 'strategy': {**job['strategy'], 'matrix': {**matrix, 'include': rows}}}
-    if include == '${{ fromJSON(needs.plan.outputs.python_full) }}':
-        assert (
-            producer
-            and producer['outputs']['python_full'] == '${{ steps.plan.outputs.python_full }}'
-        ), 'Full Python shards must come from the workflow planner'
-        assert '${{ matrix.' not in str(job['runs-on']), (
-            'The full Python matrix selects shards and uses one fixed runner'
-        )
+    shard_matrix = re.fullmatch(
+        r'fromJSON\(needs\.plan\.outputs\.(python_full|macos_full|asan)\)',
+        unwrap_expression(include),
+    )
+    if shard_matrix:
+        output = shard_matrix[1]
+        assert producer and producer['outputs'][output] == (
+            '${{ steps.plan.outputs.' + output + ' }}'
+        ), 'Full test shards must come from the workflow planner'
+        runner = job.get('runs-on')
+        if output == 'asan':
+            rows = json.loads(
+                crysta_plan(
+                    producer,
+                    Path(__file__).resolve().parents[2],
+                    event='schedule',
+                    ref='refs/heads/main',
+                )[output]
+            )
+            job = {**job, 'strategy': {**job['strategy'], 'matrix': {**matrix, 'include': rows}}}
+        elif output == 'macos_full' and isinstance(runner, str) and '${{' in runner:
+            job = {**job, 'runs-on': crysta_macos_host(runner)}
+        else:
+            assert isinstance(runner, str) and '${{' not in runner, (
+                'A full test matrix without the approved Mac mini route uses one fixed runner'
+            )
         return job
     assert include == '${{ fromJSON(needs.plan.outputs.performance) }}', (
         'A generated runner matrix must use a reviewed workflow producer'
@@ -364,23 +573,43 @@ CI_ROUTES = (
 )
 
 
-def ci_route(jobs, event, base_ref=''):
+def ci_route(jobs, event, base_ref='', *, ref=None, bindings=None):
     """Evaluate the changes outputs at the selected source and target."""
     head_ref = {'dev': 'task-branch', 'main': 'dev'}.get(base_ref, '')
     context = {'base_ref': base_ref, 'head_ref': head_ref}
     if event == 'workflow_dispatch':
         context['ref'] = 'refs/heads/dev'
+    if ref is not None:
+        context['ref'] = ref
     declared = jobs.get('changes', {}).get('outputs', {})
+    outputs = macos_plan_outputs()
+    outputs['dev-crysta-inputs', 'run'] = 'true'
     values = {
         f'needs.changes.outputs.{key}': str(
-            expression_value(declared[key], event, **context)
+            expression_value(declared[key], event, outputs=outputs, **context)
         ).lower()
-        if key == 'full'
-        else expression_value(declared[key], event, **context)
-        for key in ('full', 'platforms')
+        if key in {'full', 'crysta_checks'}
+        else expression_value(declared[key], event, outputs=outputs, **context)
+        for key in (
+            'full',
+            'platforms',
+            'nightly_run',
+            'macos_build',
+            'macos_app',
+            'macos_static',
+            'crysta_checks',
+        )
         if key in declared
     }
-    return {**context, 'bindings': values}
+    if 'mode' in declared:
+        steps = jobs['changes']['steps']
+        cadence = next(step for step in steps if step.get('id') == 'cadence')
+        values['needs.changes.outputs.mode'] = expression_value(
+            cadence['env']['MODE'], event, **context, bindings=bindings
+        )
+        for group in ('core', 'cli', 'app', 'lessons', 'crysta'):
+            values[f'needs.changes.outputs.fast_{group}'] = 'true'
+    return {**context, 'bindings': values | (bindings or {})}
 
 
 def ci_jobs(jobs, event='push', base_ref=''):
@@ -425,7 +654,7 @@ def expanded_jobs(document, root, stack=()):
     return result
 
 
-def require_reporting_step(node, producer=None, *, event='push', outputs=None):
+def require_reporting_step(node, producer=None, *, event='push', outputs=None, bindings=None):
     """Independent checks report after unrelated reds, requiring only their real input."""
     assert not node.get('continue-on-error'), 'A reporting check must retain its red conclusion'
     for earlier in ('success', 'failure', 'skipped'):
@@ -442,6 +671,7 @@ def require_reporting_step(node, producer=None, *, event='push', outputs=None):
                         outputs=selected,
                         states={'earlier': earlier},
                         cancelled=cancelled,
+                        bindings=bindings,
                     )
                     == expected
                 ), (

@@ -1,0 +1,69 @@
+{
+  "pages": [
+    {
+      "page": "project",
+      "steps": [
+        {
+          "title": "Begin on the Project page",
+          "text": "Click **Start** to begin on the Project page. This lesson builds on lesson 1.1 and needs the desktop App. Signing in needs an account with ChatGPT, Claude or GitHub Copilot; without one, the cards show each step without connecting.",
+          "page": "home",
+          "target": "home.start",
+          "check": "page:project"
+        },
+        {
+          "title": "Search the examples",
+          "text": "In **Examples** on the Project page, type `HRPT PSI` in the search box.",
+          "page": "project",
+          "target": "examples.search",
+          "check": "examples-search:HRPT PSI"
+        },
+        {
+          "title": "Open the LBCO example",
+          "text": "Click **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI** to open it: the example with its structures and measured data already set up.",
+          "page": "project",
+          "target": "examples.open.pd-neut-cwl_lbco-hrpt",
+          "check": "example:pd-neut-cwl_lbco-hrpt"
+        },
+        {
+          "title": "Open the assistant",
+          "text": "Click the robot button at the top right: the AI assistant opens in place of the sidebar. Until an account is connected it shows **No assistant connected**.",
+          "page": "project",
+          "target": "assistant.toggle",
+          "check": "shown:assistant.connection"
+        },
+        {
+          "title": "Open the account table",
+          "text": "Click **Connect** to open the account table. If you are connected, click the button with your provider's name.",
+          "page": "project",
+          "target": "assistant.connection",
+          "check": "shown:assistant.addAccount"
+        },
+        {
+          "title": "Read the account table",
+          "text": "This table holds both ways to connect: pick a saved account in the list, or press **Add account**, choose ChatGPT, Claude or GitHub Copilot and sign in in your system browser. A sign-in closes the table.",
+          "page": "project",
+          "target": "assistant.accountList"
+        },
+        {
+          "title": "Close the account table",
+          "text": "If you have no account, click **Close** and read the connection state on the next card.",
+          "page": "project",
+          "target": "assistant.closeAccounts",
+          "check": "menu-closed:assistant.closeAccounts"
+        },
+        {
+          "title": "Read the connection button",
+          "text": "After you sign in, this button shows the provider's name in place of **Connect**.",
+          "page": "project",
+          "target": "assistant.connection"
+        },
+        {
+          "title": "Read the connection state",
+          "text": "Without a sign-in, the pane reads **No assistant connected**. After you sign in, a message box with **+** and **Send** appears at the bottom of the pane. Next: lesson 7.2, Fit a project by asking.",
+          "page": "project",
+          "target": ""
+        }
+      ]
+    }
+  ]
+}

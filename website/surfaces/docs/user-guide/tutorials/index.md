@@ -1,15 +1,13 @@
 # Tutorials
 
-Each tutorial teaches one analysis on one example: its structure, its measured data and the steps from a first calculation to a fitted model and its report. Every example has a tutorial for each interface, and they teach the same steps in the same order:
+The tutorials form one learning path: lessons in order, section by section, each building on the ones before it, from a first calculated pattern to magnetic structures and several datasets. A lesson names what it teaches, the project and data it starts from and the result to compare at each step. Each lesson has a page for each interface it runs in, and the pages teach the same steps in the same order:
 
-- [Application tutorials](../../application/tutorials/index.md)
+- [Application tutorials](../../application/tutorials/index.md), which the app also runs from **Home → Tutorials**
 - [Python tutorials](../../python/tutorials/index.md)
 - [Command line tutorials](../../cli/tutorials/index.md)
 
-The table lists every tutorial, grouped into sections, with the example's tags. See [Experiment types and labels](../glossary.md#experiment-types-and-labels) for the tags.
-
-<!-- tutorial-table -->
-<!-- /tutorial-table -->
+<!-- lesson-list -->
+<!-- /lesson-list -->
 
 ## Understand the reference
 

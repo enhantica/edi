@@ -146,7 +146,8 @@ SideBarGroup {
             return segments ?? [];
         const advance = text => Math.ceil(filterMetrics.advanceWidth(text));
         const whole = String(last.text);
-        if (advance(whole) + (segments.length - 1) * EaStyle.Sizes.fontPixelSize * 1.75 <= room)
+        const iconSpace = EaStyle.Sizes.mediumIconPixelSize + EaStyle.Sizes.fontPixelSize * 0.5;
+        if (advance(whole) + (segments.length - 1) * iconSpace <= room)
             return segments;
         const match = whole.match(/^(.*) (\(\d+\))$/);
         const title = match ? match[1] : whole;
@@ -183,13 +184,14 @@ SideBarGroup {
             id: freeArrowProbe
             visible: false
             font.family: EaStyle.Fonts.iconsFamily
-            font.pixelSize: EaStyle.Sizes.fontPixelSize
+            font.pixelSize: EaStyle.Sizes.smallIconPixelSize
             text: "\uf0d7"
         }
         // The filters (edi ADR-0046): datablocks, categories and parameters on the top line, each narrowing the next,
         // then the name filter and a button clearing all four. Every count is a number of parameters.
         Column {
             id: filters
+            objectName: "parameters.filters"
 
             // Shown with or without measured data: a calculation-only project filters its parameters too.
             // In the bottom layout there is no name filter, and the reset sits at the end of the pickers' row (the
@@ -201,6 +203,7 @@ SideBarGroup {
             spacing: AppSizes.groupContentSpacing
 
             Row {
+                objectName: "parameters.pickers"
                 spacing: AppSizes.inputSpacing
 
                 // Each picker shows the filter the table applies: its index, its closed text with the icon and the
@@ -363,7 +366,7 @@ SideBarGroup {
                     visible: filters.below
                     width: filters.resetWidth
                     height: datablockPicker.height
-                    fontIcon: "eraser"
+                    fontIcon: "ed:eraser"
                     text: ""
                     ToolTip.text: qsTr("Clear all filters")
                     onClicked: parameterFilter.clearFilters()
@@ -393,7 +396,7 @@ SideBarGroup {
                     width: height
                     height: nameField.height
                     property string toolTip: qsTr("Clear all filters")
-                    fontIcon: "eraser"
+                    fontIcon: "ed:eraser"
                     text: ""
                     ToolTip.text: toolTip
                     onClicked: parameterFilter.clearFilters()
@@ -470,7 +473,7 @@ SideBarGroup {
             readonly property real typicalValue: Math.ceil(boldMetrics.advanceWidth("-0.00000")) + 2 * AppSizes.tableCellMargin
             readonly property real typicalUncertainty: Math.ceil(unitMetrics.advanceWidth("0.00000")) + 2 * AppSizes.tableCellMargin
             // The word an undefined s.u. reads and its warning icon before it, with a cell's margins.
-            readonly property real undefinedSuWidth: Math.ceil(unitMetrics.advanceWidth(qsTr("undefined")) + EaStyle.Sizes.fontPixelSize * 1.3) + 2 * AppSizes.tableCellMargin
+            readonly property real undefinedSuWidth: Math.ceil(unitMetrics.advanceWidth(qsTr("undefined")) + EaStyle.Sizes.mediumIconPixelSize + EaStyle.Sizes.fontPixelSize * 0.3) + 2 * AppSizes.tableCellMargin
             readonly property real typicalChange: Math.ceil(unitMetrics.advanceWidth("100.0% \u2191")) + 2 * AppSizes.tableCellMargin
             FontMetrics {
                 id: boldMetrics
@@ -678,6 +681,7 @@ SideBarGroup {
             }
 
             header: EaComponents.ListViewHeader {
+                objectName: "parameters.header"
                 EaComponents.ListViewLabel {
                     elide: Text.ElideRight
                     visible: table.shows(0)
@@ -903,6 +907,8 @@ SideBarGroup {
                     id: valueCell
                     columnAlignment: Text.AlignRight
                     objectName: `parameters.value.${row.index}`
+                    // The value and s.u. keep their formatter's notation at every column width.
+                    fitDigits: true
                     onRightPaddingChanged: table.valuePadding = rightPadding
                     Component.onCompleted: table.valuePadding = rightPadding
                     item: row.parameter
@@ -937,8 +943,8 @@ SideBarGroup {
                     objectName: `parameters.su.${row.index}`
                     visible: table.shows(5)
                     horizontalAlignment: Text.AlignRight
+                    fitDigits: row.parameter !== null && row.parameter.hasUncertainty && !row.parameter.suUndefined
                     number: !row.parameter ? "" : row.parameter.suUndefined ? qsTr("undefined") : row.parameter.fileValue !== "" ? row.parameter.fileSu : row.parameter.hasUncertainty ? NumberText.error(row.parameter.uncertainty, 0, row.parameter.value) : ""
-                    narrow: !row.parameter ? "" : row.parameter.suUndefined ? qsTr("undefined") : row.parameter.hasUncertainty ? NumberText.ownUncertainty(row.parameter.uncertainty, row.parameter.value) : ""
                     full: row.parameter && row.parameter.hasUncertainty && !row.parameter.suUndefined ? NumberText.plainFull(row.parameter.uncertainty) : ""
                     // Red after a fit for a poorly determined or strongly correlated parameter, its reasons on hover
                     // (edi ADR-0085); an undefined s.u. in the warning colour with its icon (owner record 2026-11-29).
@@ -950,10 +956,12 @@ SideBarGroup {
                         anchors.verticalCenter: parent.verticalCenter
                         anchors.right: parent.right
                         anchors.rightMargin: parent.rightPadding + parent.contentWidth + EaStyle.Sizes.fontPixelSize * 0.3
-                        font.family: EaStyle.Fonts.iconsFamily
-                        font.pixelSize: parent.font.pixelSize * 0.85
+                        readonly property var resolvedIcon: EaStyle.Fonts.icon("ed:messages")
+                        font.family: resolvedIcon.family
+                        font.styleName: resolvedIcon.style
+                        font.pixelSize: EaStyle.Sizes.mediumIconPixelSize
                         color: EaStyle.Colors.orange
-                        text: "exclamation-triangle"
+                        text: resolvedIcon.text
                     }
 
                     HoverHandler {
@@ -981,10 +989,10 @@ SideBarGroup {
                         anchors.right: parent.right
                         anchors.rightMargin: AppSizes.tableCellMargin
                         anchors.verticalCenter: parent.verticalCenter
-                        width: EaStyle.Sizes.fontPixelSize * 0.75
+                        width: EaStyle.Sizes.mediumIconPixelSize
                         horizontalAlignment: Text.AlignHCenter
                         font.family: EaStyle.Fonts.iconsFamily
-                        font.pixelSize: EaStyle.Sizes.fontPixelSize * 0.85
+                        font.pixelSize: EaStyle.Sizes.mediumIconPixelSize
                         text: !row.parameter || row.parameter.changeDirection === 0 ? "" : row.parameter.changeDirection > 0 ? "arrow-up" : "arrow-down"
                     }
                     // The room left of the arrow, so a change too long for the column is fitted, in full on hover.
@@ -1037,7 +1045,13 @@ SideBarGroup {
                             row.parameter.shared = checked;
                             checked = Qt.binding(() => row.parameter ? row.parameter.shared : false);
                         }
-                        ToolTip.text: row.parameter && row.parameter.shareReason !== "" ? qsTr("Cannot be shared: %1").arg(row.parameter.shareReason) : ""
+                    }
+                    HoverHandler {
+                        id: sharedHover
+                    }
+                    EaElements.ToolTip {
+                        text: row.parameter && row.parameter.shareReason !== "" ? qsTr("Cannot be shared: %1").arg(row.parameter.shareReason) : ""
+                        requested: sharedHover.hovered && !sharedBox.enabled && text !== ""
                     }
                 }
                 // Enabled where a fit can vary the value, or while it is free so a flag set before a change can be

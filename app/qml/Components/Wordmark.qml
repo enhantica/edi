@@ -40,6 +40,7 @@ Item {
 
     Image {
         id: mark
+        objectName: "wordmark.mark"
         // App.svg's circle spans 1020 of its 1024 units, so the image is that much larger than the mark.
         width: wordmark.markDiameter * 1024 / 1020
         height: width

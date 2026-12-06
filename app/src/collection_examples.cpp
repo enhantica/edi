@@ -21,6 +21,11 @@ namespace edi_app {
 namespace {
 Q_LOGGING_CATEGORY(lcCollection, "edi.collection")
 
+QString bundled_project(const QString& id) {
+    if (id.contains(u'/') || id.contains(u'\\')) return {};
+    return QStringLiteral(":/edi/examples/projects/") + id + QStringLiteral(".zip");
+}
+
 // COD is read through its search service and publishes no collection index (edi ADR-0068); only a COD source pointed
 // at a folder is read as a collection. Asking COD for an index fails everywhere, and in the browser the request is
 // refused outright.
@@ -196,13 +201,17 @@ void CollectionExamples::settle() {
     QList<std::function<void()>> ready;
     QList<std::pair<QString, std::function<void()>>> still;
     for (auto& [id, then] : std::exchange(waiting_, {}))
-        (known_.contains(id) || checking_ == 0 ? ready.append(std::move(then)) : still.append({id, std::move(then)}));
+        (knows(id) || checking_ == 0 ? ready.append(std::move(then)) : still.append({id, std::move(then)}));
     waiting_ = std::move(still);
     for (const std::function<void()>& then : ready) then();
 }
 
+bool CollectionExamples::knows(const QString& id) const {
+    return known_.contains(id) || QFile::exists(bundled_project(id));
+}
+
 void CollectionExamples::whenRead(const QString& id, std::function<void()> then) {
-    if (known_.contains(id)) {
+    if (knows(id)) {
         then();
         return;
     }
@@ -212,6 +221,7 @@ void CollectionExamples::whenRead(const QString& id, std::function<void()> then)
 }
 
 QString CollectionExamples::fileName(const QString& id) const {
+    if (QFile::exists(bundled_project(id))) return id + QStringLiteral(".zip");
     if (const auto updated = updated_.constFind(id); updated != updated_.constEnd()) return updated->name;
     const auto it = known_.constFind(id);
     if (it == known_.constEnd()) return {};
@@ -221,6 +231,17 @@ QString CollectionExamples::fileName(const QString& id) const {
 }
 
 void CollectionExamples::fetchBytes(const QString& id, BytesDone done, FetchProgress progress) {
+    QFile bundled(bundled_project(id));
+    if (bundled.exists()) {
+        if (!bundled.open(QIODevice::ReadOnly)) {
+            done({}, tr("The bundled example could not be read"));
+            return;
+        }
+        const QByteArray bytes = bundled.readAll();
+        if (progress) progress(bytes.size(), bytes.size());
+        done(bytes, {});
+        return;
+    }
     const auto it = known_.constFind(id);
     if (it == known_.constEnd()) {
         done({}, tr("No online source that answered holds '%1'").arg(id));

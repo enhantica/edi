@@ -1,11 +1,5 @@
-# The public site behind easydiffraction.org: the site (website/) at the root and the web app at /webapp/, pushed to
-# edi-sites' deploy-docs branch, which that host pulls. Nothing here deploys to GitHub Pages: enhantica.github.io/edi is
-# the developers' test site, deployed from edi's dev branch (the owner, 2026-11-17). The contributor documentation
-# (mkdocs.yml) is not published for now. The site is built from main (or
-# by dispatch) with the notebooks executed for rendering, which needs crysta's SDK; the web app is built
-# as CI's `app · WebAssembly` job builds it and placed into the site (ADR-0023). A dispatch may name a
-# crysta commit to build the web app from instead of the pinned SDK, for a preview of unreleased crysta work;
-# the notebooks are then published unexecuted, as the native build would use the pin.
+# Stable release tags publish the public docs. Main builds the browser preview and release archive.
+# The two publishers update edi-sites' deploy-docs branch for easydiffraction.org (ADR-0065).
 name: Docs site
 
 on:
@@ -31,7 +25,8 @@ env:
 jobs:
   # The crysta commit this run builds and tests: pixi.toml's pin, read once and passed on (edi ADR-0083).
   pin:
-    if: github.event_name != 'release' || !github.event.release.prerelease
+    timeout-minutes: 3
+    if: github.event_name != 'release' || (!github.event.release.prerelease && startsWith(github.ref, 'refs/tags/v'))
     runs-on: ubuntu-24.04
     outputs:
       sha: ${{ steps.pin.outputs.sha }}
@@ -41,9 +36,8 @@ jobs:
         run: bash tools/ci/crysta-source.sh
 
   # The crysta SDK, built once per crysta commit (edi ADR-0083).
-  # A stable release builds the web app again at its tag, so it shows the release's version (edi ADR-0017 §1).
   crysta-sdk:
-    if: github.event_name != 'release' || !github.event.release.prerelease
+    if: github.event_name != 'release' || (!github.event.release.prerelease && startsWith(github.ref, 'refs/tags/v'))
     needs: pin
     uses: ./.github/workflows/crysta-sdk.yml
     secrets: inherit
@@ -52,37 +46,34 @@ jobs:
       # The docs and the web app build on Linux, after that SDK alone.
       linux-only: true
 
-  # The publishers below run only from main or, for a stable release, its v* tag: the refs the public-site
-  # environment admits. A dispatch from any other branch builds and checks but publishes nothing.
-  refresh-release-notes:
-    if: github.repository == 'enhantica/edi' && github.event_name == 'release'
-    runs-on: ubuntu-24.04
-    permissions:
-      actions: write
-    env:
-      GH_TOKEN: ${{ github.token }}
-      # Always main: the public site is built from main or a release tag, so a prerelease's notes reach it through a
-      # build of main as well.
-      PAGES_REF: ${{ github.event.repository.default_branch }}
-    steps:
-      - run: |
-          args=(-f component=docs)
-          gh workflow run pages.yml --repo "$GITHUB_REPOSITORY" --ref "$PAGES_REF" "${args[@]}"
-
   docs:
+    timeout-minutes: 39
     needs: [pin, crysta-sdk]
     name: build documentation
     permissions:
       contents: read
       actions: read
-    if: github.event.pull_request.head.repo.fork == false && github.repository == 'enhantica/edi' && github.event_name != 'release' && (github.event_name != 'workflow_dispatch' || inputs.component != 'wasm')
+    if: github.event.pull_request.head.repo.fork == false && github.repository == 'enhantica/edi' && github.event_name != 'push' && (github.event_name != 'workflow_dispatch' || inputs.component != 'wasm')
+    outputs:
+      artifact: pages-docs-${{ github.run_attempt }}
     environment: crysta-sdk
+    env:
+      EDI_DOCS_TAG: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || '' }}
     runs-on: &linux ubuntu-24.04
     defaults:
       run:
         shell: python3 tools/ci/public_log.py {0}
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.sha }}
+          fetch-tags: true
+      - name: Confirm the stable release
+        if: env.EDI_DOCS_TAG != ''
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/ci/docs_release.py latest
       - uses: ./.github/actions/setup-pixi
       - uses: ./.github/actions/crysta-sdk
         with:
@@ -106,40 +97,60 @@ jobs:
           app-id: ${{ vars.ENHANTICA_APP_ID }}
           private-key: ${{ secrets.CRYSTA_READ_KEY }}
       - name: Check independent publication
+        env:
+          EDI_DOCS_TAG: ''
         run: pixi run pages-check
       - name: Prepare notebooks
         run: pixi run notebook-prepare
       - name: Restore the validated native code or build when absent
         run: pixi run core-build
-      # The repository keeps tutorial notebooks without outputs, so the site runs them before it renders them.
+      - name: Check contributor docs
+        run: pixi run docs-build
+      - name: Read the public release inventory
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" > "$RUNNER_TEMP/edi-releases.json"
       - name: Run the tutorial notebooks
+        env:
+          EDI_SOURCE_BUILD: '1'
         run: pixi run --skip-deps notebooks-run
+      - name: Run the lesson notebooks on the published wheel
+        if: env.EDI_DOCS_TAG != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 website/notebook_wheel.py --published "$RUNNER_TEMP/edi-releases.json"
+      - name: Run preview lesson notebooks
+        if: env.EDI_DOCS_TAG == ''
+        env:
+          EDI_SOURCE_BUILD: '1'
+        run: pixi run --skip-deps lessons-run
       - name: Build the public site
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" > "$RUNNER_TEMP/edi-releases.json"
-          pixi run site-build --require-outputs --base-url https://easydiffraction.org/ --github-releases "$RUNNER_TEMP/edi-releases.json"
-      - name: Place the public site at the root
+          EDI_REQUIRE_RELEASED_LESSONS: ${{ env.EDI_DOCS_TAG != '' && '1' || '0' }}
+        run: pixi run site-build --require-outputs --base-url https://easydiffraction.org/ --github-releases "$RUNNER_TEMP/edi-releases.json"
+      - name: Check and stamp the public site
         run: |
           for path in dev webapp; do
             [ ! -e "website/_build/$path" ] || { echo "the public site must not own /$path/"; exit 1; }
           done
-          mkdir -p site
-          cp -R website/_build/. site/
+          if [ -n "$EDI_DOCS_TAG" ]; then
+            python3 tools/ci/docs_release.py stamp website/_build
+          fi
       - name: Upload documentation
         uses: ./.github/actions/store
         with:
-          artifact: pages-docs
-          path: site
+          artifact: pages-docs-${{ github.run_attempt }}
+          path: website/_build
           include-hidden-files: true
           if-no-files-found: error
 
           retention-days: 1  # the publish job takes it in this run
   wasm:
+    timeout-minutes: 51
     needs: [pin, crysta-sdk]
     name: build WebAssembly
-    if: github.event.pull_request.head.repo.fork == false && github.repository == 'enhantica/edi' && (github.event_name != 'release' || !github.event.release.prerelease) && (github.event_name != 'workflow_dispatch' || inputs.component != 'docs')
+    if: github.event.pull_request.head.repo.fork == false && github.repository == 'enhantica/edi' && github.event_name != 'release' && github.ref_type == 'branch' && (github.event_name != 'workflow_dispatch' || inputs.component != 'docs')
     environment: crysta-sdk
     runs-on: *linux
     defaults:
@@ -202,14 +213,18 @@ jobs:
   # Each publish keeps the other half of the live site from edi-sites (the docs keep the web app and the web app the
   # docs), so the two jobs share one queue.
   publish-docs:
+    timeout-minutes: 11
     name: publish documentation
     needs: docs
-    if: github.event.repository.private == false && github.repository == 'enhantica/edi' && github.event.pull_request.head.repo.fork == false && (github.ref == 'refs/heads/main' || (github.event_name == 'release' && startsWith(github.ref, 'refs/tags/v')))
+    if: github.event.repository.private == false && github.repository == 'enhantica/edi' && github.event.pull_request.head.repo.fork == false && startsWith(github.ref, 'refs/tags/v')
     concurrency:
       group: pages-publication
       cancel-in-progress: false
     # The reviewed environment of every public-site publisher, which alone mints the edi-sites token.
     environment: public-site
+    env:
+      EDI_DOCS_TAG: ${{ github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
     runs-on: *linux
     defaults:
       run:
@@ -218,11 +233,17 @@ jobs:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0
+          ref: ${{ github.sha }}
       - name: Download new documentation
         uses: actions/download-artifact@v4
         with:
-          name: pages-docs
+          name: ${{ needs.docs.outputs.artifact }}
           path: documentation
+      - name: Confirm the release is still current
+        shell: bash
+        run: |
+          python3 tools/ci/docs_release.py latest
+          python3 tools/ci/docs_release.py check documentation/docs-version.json
       - name: Mint a token for edi-sites
         id: sites-token
         uses: actions/create-github-app-token@v2
@@ -257,11 +278,14 @@ jobs:
         env:
           SITES_TOKEN: ${{ steps.sites-token.outputs.token }}
         run: bash tools/ci/push_deploy_branch.sh site deploy-docs
+      - name: Verify the served documentation version
+        run: python3 tools/ci/docs_release.py live
 
   publish-wasm:
+    timeout-minutes: 10
     name: publish WebAssembly
     needs: wasm
-    if: github.event.repository.private == false && github.repository == 'enhantica/edi' && github.event.pull_request.head.repo.fork == false && (github.ref == 'refs/heads/main' || (github.event_name == 'release' && startsWith(github.ref, 'refs/tags/v')))
+    if: github.event.repository.private == false && github.repository == 'enhantica/edi' && github.event.pull_request.head.repo.fork == false && github.ref == 'refs/heads/main'
     concurrency:
       group: pages-publication
       cancel-in-progress: false

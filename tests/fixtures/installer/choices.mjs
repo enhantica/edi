@@ -76,6 +76,11 @@ pages.DynamicAssistantForm = {
     NoticeBox: {}, NoticeLabel: {}, SpaceBox: {},
   },
 };
+const changeFields = pages.DynamicAssistantForm.fields;
+for (const row of ['App', 'Assistant', 'Claude', 'Copilot', 'Voice']) {
+  const objectName = row + 'SizeLabel';
+  changeFields[objectName] = {objectName};
+}
 pages.IntroductionPage.fields.MessageLabel = {};
 pages.FinishedPage.fields.MessageLabel = {};
 const summary = pages.ReadyForInstallationPage.fields = {
@@ -88,6 +93,7 @@ const metadata = new Map();
 const visibility = new Map();
 const embedded = [];
 const extraPages = [];
+const updaterReset = signal();
 let mode = 'install';
 const records = [
   [appName, 'AppCheckBox', 'EasyDiffraction', 'Analyze a fixture crystal structure.', 123500000],
@@ -100,8 +106,12 @@ const records = [
 ];
 const components = records.map(([name, , displayName, description, bytes]) => ({
   name,
+  installed: name === appName || name === assistantName,
   value(key) {
-    return {DisplayName: displayName, Description: description, UncompressedSize: String(bytes)}[key];
+    return {
+      DisplayName: displayName, Description: description,
+      UncompressedSize: String(bytes), CompressedSize: String(bytes / 2),
+    }[key];
   },
   installationRequested: () => selected.has(name),
   updateRequested: () => false,
@@ -129,7 +139,7 @@ const context = createContext({
   QMessageBox: {Yes: 'Yes'},
   Qt: {callLater: handler => queueMicrotask(handler)},
   component: {
-    name: assistantName, installed: true,
+    ...components.find(({name}) => name === assistantName),
     userInterface: () => mode === 'install' ? pages.TargetDirectoryPage : pages.DynamicAssistantForm,
   },
   installer: {
@@ -144,6 +154,11 @@ const context = createContext({
     setMessageBoxAutomaticAnswer() {},
     environmentVariable: () => '',
     fileExists: path => path === fields.TargetDirectoryLineEdit.text,
+    readFile: () => '',
+    setTemporaryRepositories: (repositories, replace) => {
+      assert.ok(Array.isArray(repositories) && typeof replace === 'boolean',
+        'Temporary repositories must use the IFW array and replacement flag');
+    },
     execute(command) {
       assert.equal(command, '/bin/df', 'Only an available-space query is required');
       return ['Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/test 4000000 0 4000000 0% /', 0];
@@ -153,12 +168,15 @@ const context = createContext({
     setValue(key, value) { metadata.set(key, value); },
     components: () => components,
     componentByName: name => components.find(entry => entry.name === name) ?? null,
+    versionMatches: (candidate, requirement) =>
+      candidate.localeCompare(requirement.slice(1), 'en', {numeric: true}) < 0,
     selectComponent: name => selected.add(name),
     deselectComponent: name => selected.delete(name),
     addWizardPageItem: (_component, form, page) => embedded.push([form, page]),
     addWizardPage: (_component, form, page) => extraPages.push([form, page]),
     installationFinished: signal(), updateFinished: signal(), uninstallationFinished: signal(),
-    statusChanged: signal(),
+    finishUpdaterComponentsReset: updaterReset,
+    statusChanged: signal(), currentPageChanged: signal(),
     titleMessageChanged: {connect() {}},
   },
   gui: {
@@ -167,12 +185,13 @@ const context = createContext({
     pageWidgetByObjectName: name => pages[name] ?? null,
     pageByObjectName: name => pages[name] ?? null,
     pageById: id => pagesById.get(id) ?? null,
-    findChild: (page, name) => page.fields?.[name] ?? null,
+    findChild: (page, name) => Object.values(page.fields ?? {}).find(field => field.objectName === name)
+      ?? (page.fields?.[name]?.objectName ? null : page.fields?.[name]) ?? null,
     findChildren: () => [],
     clickButton: button => buttonClicks.push(button),
   },
 });
-runInContext(source('Installer.qs'), context, {filename: 'Installer.qs'});
+runInContext(readFileSync(0, 'utf8'), context, {filename: 'Installer.qs'});
 runInContext(source('assistantscript.qs'), context, {filename: 'assistantscript.qs'});
 const wizard = runInContext('new Controller()', context);
 runInContext('new Component()', context);
@@ -286,10 +305,38 @@ for (mode of ['maintenance', 'update', 'remove', 'cli']) {
     'Change components offers an assistant choice; Update goes directly to its summary');
   if (controller) {
     controller.IntroductionPageCallback();
-    if (hasAssistantChoice)
+    if (hasAssistantChoice) {
+      // The form comes from the updated repository. The controller still looks up the old label names.
+      runInContext('assistantChoices = assistantChoices.filter(choice => choice.row === "Assistant")', context);
       controller.DynamicAssistantFormCallback();
+      changeFields.AssistantCheckBox.toggled.emit(false);
+      assert.equal(changeFields.AppSizeLabel.text, '123.50 MB');
+      assert.equal(changeFields.AssistantSizeLabel.text, '27.50 MB');
+      assert.equal(changeFields.CopilotSizeLabel.text, '60.00 MB · 30.00 MB download');
+      assert.equal(changeFields.VoiceSizeLabel.text, '190.00 MB · 95.00 MB download');
+      assert.equal(changeFields.ClaudeBox.visible, carriesClaude);
+      if (carriesClaude)
+        assert.equal(changeFields.ClaudeSizeLabel.text, '40.00 MB · 20.00 MB download');
+    }
     controller.ReadyForInstallationPageCallback();
     controller.PerformInstallationPageCallback();
     controller.FinishedPageCallback();
   }
 }
+
+mode = 'update';
+const offers = [
+  ['26.18.1', '26.18', false],
+  ['26.18.10', '26.18.2', false],
+  ['26.18.1', '26.19', true],
+  ['26.18', '26.18', true],
+  ['2026.11.31', '26.18', true],
+].map(([installed, candidate, expected]) => ({
+  installed, candidate, expected, available: true,
+  value(key) { return key === 'Version' ? this.candidate : this.installed; },
+  setUpdateAvailable(available) { this.available = available; },
+}));
+updaterReset.emit(offers);
+for (const offer of offers)
+  assert.equal(offer.available, offer.expected,
+    `Checksum update from ${offer.installed} to ${offer.candidate} is filtered only when it would downgrade`);

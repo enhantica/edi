@@ -8,6 +8,7 @@
 // than a parity to prove.
 
 #include "edi/io.hpp"
+#include "edi/data_load.hpp"
 
 #include "edi/project_import.hpp"
 #include "utc_time.hpp"
@@ -672,19 +673,49 @@ void read_into(Parameter& field, const Parameter& parsed, const std::string& whe
 // so the spec table is the single source of the serialized spelling. A spec-less field fails
 // closed: its tag would be underivable, and plan I6 makes a Project-reachable spec-less
 // Parameter a defect anyway.
+std::optional<double> placeholder_start(const ParameterSpec& spec);
+
 void read_spec_into(const Block& block, Parameter& field, const std::string& where) {
     if (field.spec == nullptr) {
         throw IoError(where + ": internal: field carries no ParameterSpec to derive its tag from");
     }
-    read_into(field, parse_parameter(block.require(field.spec->edi_names[0], where), where), where);
+    const std::string& token = block.require(field.spec->edi_names[0], where);
+    if (token == "?") {
+        if (const std::optional<double> start = placeholder_start(*field.spec)) {
+            // A start value nobody set (edi ADR-0126): read back as the start, still unsupplied.
+            Parameter parameter(*start);
+            parameter.spec = field.spec;
+            read_into(field, parameter, where);
+            field.placeholder = true;
+            return;
+        }
+    }
+    read_into(field, parse_parameter(token, where), where);
 }
 
 // The two spec-driven reads for presence-CREATED parameters (the CW scalars and the optional
 // absorption pair), which have no pre-attached field to read into. Tag from the spec's canonical
 // first edi name; parsed value range-checked exactly as read_into does.
+// A start value nobody set (edi ADR-0126) is written as CIF's unknown `?` and read back as the start value, still
+// unsupplied; only the two items a new experiment is built with carry one.
+std::optional<double> placeholder_start(const ParameterSpec& spec) {
+    if (&spec == &spec::instrument_wavelength) return kStartWavelength;
+    if (&spec == &spec::instrument_d_to_tof_linear) return kStartDtofLinear;
+    return std::nullopt;
+}
+
 Parameter require_spec_parameter(const Block& block, const ParameterSpec& spec,
                                  const std::string& where) {
-    Parameter parameter = parse_parameter(block.require(spec.edi_names[0], where), where);
+    const std::string& token = block.require(spec.edi_names[0], where);
+    if (token == "?") {
+        if (const std::optional<double> start = placeholder_start(spec)) {
+            Parameter parameter(*start);
+            parameter.spec = &spec;
+            parameter.placeholder = true;
+            return parameter;
+        }
+    }
+    Parameter parameter = parse_parameter(token, where);
     parameter.spec = &spec;
     return parameter;
 }
@@ -877,6 +908,21 @@ const std::set<std::string>& known_covered_tags() {
     return tags;
 }
 
+constexpr const char* kFormFactorType = "_magnetic_form_factor.type_symbol";
+
+void refuse_empty_form_factor_values(const Loop& loop, const std::string& where) {
+    constexpr std::array<std::string_view, 5> typed{
+        "_magnetic_form_factor.ion", "_magnetic_form_factor.approximation", "_magnetic_form_factor.j2_coefficient",
+        "_magnetic_form_factor.j4_coefficient", "_magnetic_form_factor.j6_coefficient"};
+    for (std::size_t column = 0; column < loop.tags.size(); ++column) {
+        const std::string& tag = loop.tags[column];
+        if (std::ranges::find(typed, detail::current_edi_name(tag, true)) != typed.end() &&
+            std::ranges::any_of(loop.rows, [column](const auto& row) { return row[column].empty(); })) {
+            fail_domain(where, "empty-form-factor-value", tag + " '': empty text is not a valid value");
+        }
+    }
+}
+
 // The magnetic description of a structure block, each category as written; crysta checks it
 // when the structure reaches it (edi ADR-0078).
 void read_magnetic(const Block& block, Structure& structure, const std::string& where) {
@@ -929,7 +975,7 @@ void read_magnetic(const Block& block, Structure& structure, const std::string& 
                        text("_parent_space_group.transform_Pp_abc"),
                        text("_parent_space_group.child_transform_Pp_abc"),
                        text("_parent_space_group.reference_setting"),
-                       text("_parent_space_group.derived")};
+                       {}};
     // The retired flag is not kept, but a supplied one is still read whole, as the CIF readers read it: anything but
     // true or false refuses, a quoted empty value included (only a bare ? or . gives no flag).
     if (const std::string* derived = block.find("_parent_space_group.derived");
@@ -1035,14 +1081,15 @@ void read_magnetic(const Block& block, Structure& structure, const std::string& 
     }
     // An absent ion is the type's own, an absent coefficient 0, and an absent approximation `dipole`
     // when the row gives C2 and `j0` otherwise (crysta's reading).
-    if (const Loop* loop = block.loop_with("_magnetic_form_factor.type_symbol")) {
+    if (const Loop* loop = block.loop_with(kFormFactorType)) {
+        refuse_empty_form_factor_values(*loop, where);
         const ParameterSpec* const specs[3] = {&spec::magnetic_form_factor_j2_coefficient,
                                                &spec::magnetic_form_factor_j4_coefficient,
                                                &spec::magnetic_form_factor_j6_coefficient};
         for (const auto& row : loop->rows) {
             const auto cell = [&](const char* tag) { return given(*loop, row, tag); };
             MagneticFormFactor form_factor;
-            form_factor.id = key(*loop, row, "_magnetic_form_factor.type_symbol");
+            form_factor.id = key(*loop, row, kFormFactorType);
             form_factor.ion = cell("_magnetic_form_factor.ion");
             const std::vector<Parameter*> coefficients = form_factor.parameters();
             for (std::size_t n = 0; n < 3; ++n) {
@@ -1374,6 +1421,8 @@ Structure structure_from_block(const Block& block, const std::string& where) {
             // Tied components as crysta's load sets them; a type IV site with a saved letter is restored
             // from it.
             complete_atom_site_moments(structure, true);
+            // The mode family, checked once against the moments the file gives.
+            (void)check_mode_family(structure);
         } catch (const std::invalid_argument& error) {
             fail_schema(where, "magnetic-refused", error.what());
         }
@@ -2642,7 +2691,7 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
                             "_instrument.setup_wavelength_2 is " + shown(wavelength_2) +
                                 ", outside its domain [0, inf) angstroms");
             }
-            if (ratio != 0.0 && wavelength_2 == 0.0) {
+            if (!doublet_refusal(wavelength_2, ratio).empty()) {  // the writers' rule (edi ADR-0126)
                 fail_domain(where, "doublet-domain",
                             "_instrument.setup_wavelength_2_to_1_ratio is " + shown(ratio) +
                                 " but _instrument.setup_wavelength_2 is 0: a second component needs "
@@ -3641,12 +3690,27 @@ static void report_notes(const std::vector<std::string>& notes, const WarningSin
 static Block edi_text_block(const std::string& text, const std::string& where, bool experiment,
                             const WarningSink& on_warning) {
     std::vector<std::string> tags;
+    bool has_empty_text = false;
     for (const Token& token : tokenize(text, where)) {
         if (is_tag(token)) {
             tags.push_back(token.text);
         }
+        has_empty_text |= token.quoted && token.text.empty();
     }
     if (detail::is_cif_names(tags)) {
+        // Check before CIF conversion can turn supplied empty text into a form-factor default.
+        if (!experiment && has_empty_text && std::ranges::any_of(tags, [](const std::string& tag) {
+                return detail::current_edi_name(tag, true) == kFormFactorType;
+            })) {
+            const Block original = parse_block(text, where, true, false);
+            for (const Loop& loop : original.loops) {
+                if (std::ranges::any_of(loop.tags, [](const std::string& tag) {
+                        return detail::current_edi_name(tag, true) == kFormFactorType;
+                    })) {
+                    refuse_empty_form_factor_values(loop, where);
+                }
+            }
+        }
         std::vector<std::string> notes;
         std::string written;
         try {
@@ -3675,6 +3739,18 @@ BraggPdExperiment experiment_from_edi_text(const std::string& text, const std::s
     return experiment_from_block(edi_text_block(text, where, true, on_warning), where);
 }
 
+namespace {
+// A starting value spelt for the text a new experiment is built from: whole numbers keep a trailing point.
+std::string start_value(double value) {
+    std::ostringstream out;
+    out.precision(17);
+    out << value;
+    std::string text = out.str();
+    if (text.find_first_of(".e") == std::string::npos) text += '.';
+    return text;
+}
+}  // namespace
+
 BraggPdExperiment simulation_experiment(const std::string& name, const ExperimentTypeTokens& type,
                                         const std::string& structure_id) {
     return simulation_experiment(name, type,
@@ -3696,7 +3772,7 @@ BraggPdExperiment simulation_experiment(const std::string& name, const Experimen
         text += "_experiment_type.radiation_probe \"neutron\"\n";
         text += "_experiment_type.scattering_type \"bragg\"\n\n";
         if (constant_wavelength) {
-            text += "_instrument.setup_wavelength 1.\n\n";
+            text += "_instrument.setup_wavelength " + start_value(kStartWavelength) + "\n\n";
             // A resolution limit, so the reflections are calculated before any are measured (edi ADR-0049 point 6):
             // d down to 1 Å, which wavelengths up to 2 Å still reach.
             text += std::string(detail::single_crystal_resolution_key()) + " 0.5\n\n";
@@ -3713,7 +3789,9 @@ BraggPdExperiment simulation_experiment(const std::string& name, const Experimen
                 text += structure_id + " 1.\n";
             }
         }
-        return experiment_from_edi_text(text);
+        BraggPdExperiment built = experiment_from_edi_text(text);
+        if (constant_wavelength && built.instrument.setup_wavelength) built.instrument.setup_wavelength->placeholder = true;
+        return built;
     }
     std::string text = "data_" + name + "\n\n_edi.schema_version 3\n\n";
     text += "_experiment_type.sample_form \"" + type.sample_form + "\"\n";
@@ -3725,7 +3803,7 @@ BraggPdExperiment simulation_experiment(const std::string& name, const Experimen
     // time-of-flight. The wavelength starts at 1 Å, a value no instrument supplies: every experiment has
     // its own and the user sets it, so an instrument's value is not carried over as a default.
     if (constant_wavelength) {
-        text += "_instrument.setup_wavelength 1.\n";
+        text += "_instrument.setup_wavelength " + start_value(kStartWavelength) + "\n";
         // The sample's displacement and transparency start at 0, declared so the instrument group lists them to
         // fit, as it lists the zero offset.
         text += "_instrument.calib_twotheta_offset 0.\n"
@@ -3737,7 +3815,7 @@ BraggPdExperiment simulation_experiment(const std::string& name, const Experimen
                 "_data_range.two_theta_step 0.05\n";
     } else {
         text += "_instrument.setup_twotheta_bank 90.\n"
-                "_instrument.calib_d_to_tof_offset 0.\n_instrument.calib_d_to_tof_linear 7000.\n"
+                "_instrument.calib_d_to_tof_offset 0.\n_instrument.calib_d_to_tof_linear " + start_value(kStartDtofLinear) + "\n"
                 "_instrument.calib_d_to_tof_quadratic 0.\n\n"
                 "_peak.type tof-jorgensen\n"
                 "_peak.rise_alpha_0 0.\n_peak.rise_alpha_1 0.25\n"
@@ -3753,7 +3831,14 @@ BraggPdExperiment simulation_experiment(const std::string& name, const Experimen
             text += structure_id + " 1.\n";
         }
     }
-    return experiment_from_edi_text(text);
+    // The wavelength or the d-to-TOF conversion is a placeholder until somebody sets it (edi ADR-0126).
+    BraggPdExperiment built = experiment_from_edi_text(text);
+    if (constant_wavelength) {
+        if (built.instrument.setup_wavelength) built.instrument.setup_wavelength->placeholder = true;
+    } else {
+        built.instrument.calib_d_to_tof_linear.placeholder = true;
+    }
+    return built;
 }
 
 // ----: structures and experiments from `.edi` block files ------------

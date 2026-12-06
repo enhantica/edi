@@ -44,6 +44,8 @@ EaComponents.ListViewParameter {
     property bool fitBlocked: false
     // The fit toggle where a fit can vary the value, or while it is free so the flag can be cleared (edi ADR-0053).
     readonly property bool canFit: item === null || !fitBlocked && (item.fittable || item.free)
+    // The font used to fit the displayed text cannot depend on the map holding that text.
+    fit: item !== null && item.free && canFit
     // Without measured data in any experiment nothing is fitted, so the free toggle is disabled (edi ADR-0046).
     readonly property bool measured: Session.project === null || Session.project.fit.measured
     Binding {
@@ -64,8 +66,7 @@ EaComponents.ListViewParameter {
     property bool fitDigits: false
     readonly property real room: width - leftPadding - rightPadding
     // The value as its rule writes it, and as the cell shows it: in scientific notation when that text would not fit
-    // (NumberText.fitted; the owner, 2026-10-22), unless the cell makes its text smaller instead (fitDigits). Measured
-    // in the shown weight, read from the item: the `parameter` map that sets the weight is made from this text.
+    // (NumberText.fitted; the owner, 2026-10-22), unless the cell makes its text smaller instead (fitDigits).
     // The value as the project file and the Text tab spell it (edi ADR-0051); a parameter the dictionary does not know
     // by the app's rule for numbers.
     readonly property bool written: item !== null && item.fileValue !== ""
@@ -85,19 +86,24 @@ EaComponents.ListViewParameter {
     onRoomChanged: refit()
     onValueTextChanged: refit()
     onNarrowTextChanged: refit()
-    onFontChanged: refit()
+    Connections {
+        target: cell.fullMetrics
+        function onFontChanged() {
+            Qt.callLater(cell.refit);
+        }
+    }
     Component.onCompleted: refit()
     readonly property FontMetrics shownMetrics: FontMetrics {
         font: cell.font
     }
-    readonly property string fullText: fitDigits ? valueText : ""
+    readonly property string fullText: fitDigits ? valueText : shownValue
     readonly property FontMetrics fullMetrics: FontMetrics {
         font.family: EaStyle.Fonts.fontFamily
         font.pixelSize: EaStyle.Sizes.fontPixelSize
         font.bold: cell.fit && cell.enabled
     }
     // Width scales about linearly with the size; the size found is checked once more, as hinting can differ a pixel.
-    readonly property int scaledPixelSize: ApplicationInfo.parameterCellScaledPixelSize()
+    readonly property int scaledPixelSize: fitDigits || fullText.includes("×10") ? NumberText.fittedPixelSize(fullText, room, fullMetrics) : EaStyle.Sizes.fontPixelSize
     readonly property FontMetrics scaledMetrics: FontMetrics {
         font.family: EaStyle.Fonts.fontFamily
         font.pixelSize: cell.scaledPixelSize
@@ -106,8 +112,8 @@ EaComponents.ListViewParameter {
     // The value as written, at the full size, and its padding: the column fits its content, never the field's
     // background (the owner, 2026-11-23). A width that followed a shortened text would change the room it is
     // shortened for.
-    implicitWidth: Math.ceil(fullMetrics.advanceWidth(valueText)) + leftPadding + rightPadding
-    font.pixelSize: fitDigits && scaledPixelSize > 1 && scaledPixelSize < EaStyle.Sizes.fontPixelSize && scaledMetrics.advanceWidth(fullText) > room ? scaledPixelSize - 1 : scaledPixelSize
+    implicitWidth: Math.ceil(Math.max(NumberText.renderedWidth(valueText, fullMetrics), NumberText.renderedWidth(narrowText, fullMetrics))) + leftPadding + rightPadding
+    font.pixelSize: activeFocus ? EaStyle.Sizes.fontPixelSize : scaledPixelSize > 1 && scaledPixelSize < EaStyle.Sizes.fontPixelSize && NumberText.renderedWidth(fullText, scaledMetrics) > room ? scaledPixelSize - 1 : scaledPixelSize
     readonly property bool overflows: contentWidth > width - leftPadding - rightPadding
     horizontalAlignment: overflows ? Text.AlignLeft : columnAlignment
     clip: true
@@ -158,13 +164,15 @@ EaComponents.ListViewParameter {
         "error": cell.written ? item.fileSu : item.hasUncertainty ? NumberText.error(item.uncertainty, 0, item.value) : "",
         "enabled": cell.refinable,
         "fittable": cell.canFit || cell.fitBlocked,
-        "fit": item.free && cell.canFit,
+        "fit": cell.fit,
         "category": item.category,
         "fullName": ParameterNames.fullName(item),
         "name": item.name,
         "url": Session.documentationUrl(item.uid).toString(),
         "units": item.displayUnits
-    } : ({})
+    } : ({
+            "value": ""
+        })
 
     warned: warningText !== ""
     // A help text set as `ToolTip.text` shows in the cell's popup above (never the attached tooltip Qt draws in its
@@ -247,6 +255,16 @@ EaComponents.ListViewParameter {
     clickOpensMenu: item !== null
     // The menu's link names the parameter in full (its path), every table alike.
     fullName: item ? item.fullName : ""
+    // Its top line's short name in colour with its icons, as the parameter table's, and Shared as the table shows it,
+    // in a joint fit only (ADR-0061).
+    nameSegments: item ? ParameterNames.segments(item) : []
+    sharedShown: measured && Session.project !== null && Session.project.analysis !== null && Session.project.analysis.fittingMode === "joint"
+    sharedChecked: item ? item.shared : false
+    shareReason: item ? item.shareReason : ""
+    onSharedToggled: checked => {
+        if (item)
+            item.shared = checked;
+    }
     minimumText: item ? ApplicationInfo.parameterBound(item.minimum) : ""
     maximumText: item ? ApplicationInfo.parameterBound(item.maximum) : ""
     editorComponent: Component {

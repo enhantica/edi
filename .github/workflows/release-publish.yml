@@ -13,6 +13,7 @@ permissions:
 
 jobs:
   publish:
+    timeout-minutes: 55
     if: github.ref == 'refs/heads/main' && github.repository == 'enhantica/edi' && github.event.pull_request.head.repo.fork == false
     environment: crysta-sdk
     runs-on: ubuntu-24.04
@@ -31,6 +32,11 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.14'
+      # Updates fetch every archive through the host's redirects, so a host that stopped applying them stops the
+      # release before it attaches anything (tools/release/redirect_check.py).
+      - name: Check that the download host applies its redirect rules
+        shell: bash
+        run: python tools/release/redirect_check.py
       - name: Check the distribution builder on a fixture release
         shell: bash
         run: python tools/release/distribution.py --dry-run --output dry-run
@@ -40,6 +46,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           INSTALLER_RUN: ${{ inputs.installer_run }}
+      - name: Run the lesson notebooks on the qualified candidate wheel
+        shell: bash
+        run: python website/notebook_wheel.py --staged publication
       # An app reading the legacy stable.json sees later YY.N releases only as 2026.11.x aliases, which it ranks
       # below its own version, so a YY.N release must be built from a commit whose app reads stable-v2.json.
       - name: Check that the release's app reads the newer feed
@@ -117,6 +126,13 @@ jobs:
           private-key: ${{ secrets.CRYSTA_READ_KEY }}
           history: 'true'
           receipts: source-checks
+      - name: Keep the installed lesson notebook receipt
+        uses: ./.github/actions/store
+        with:
+          artifact: lesson-notebook-wheel-proof
+          receipt: source-checks
+          path: build/lessons/wheel-run.json
+          if-no-files-found: error
       - name: Check every file that is published
         run: python3 tools/ci/stored_source.py --receipt source-checks publication copies
       - name: Keep the off-GitHub copy for download.easydiffraction.org
@@ -149,10 +165,11 @@ jobs:
       - name: The published release tag
         id: tag
         run: echo "tag=v$(python3 -c 'import json; print(json.load(open("publication/release.json"))["version"])')" >> "$GITHUB_OUTPUT"
-      - name: Refresh the public release notes
-        run: gh workflow run pages.yml --repo "$GITHUB_REPOSITORY" --ref main -f component=docs
+      - name: Publish the release documentation
+        run: gh workflow run pages.yml --repo "$GITHUB_REPOSITORY" --ref "$TAG" -f component=docs
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.tag.outputs.tag }}
       # app.easydiffraction.org carries released web apps only: this release's own archive, whose build.json names it.
       - name: Mint a token for edi-sites
         id: sites-token
@@ -198,6 +215,7 @@ jobs:
   # published release (edi ADR-0071): every release asks it for its own, so users get the update as soon as the
   # release is out rather than after the next nightly run.
   publish-downloads:
+    timeout-minutes: 3
     needs: publish
     if: github.ref == 'refs/heads/main' && github.repository == 'enhantica/edi' && github.event.pull_request.head.repo.fork == false
     environment: public-site

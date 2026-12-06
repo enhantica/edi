@@ -91,6 +91,9 @@ struct SceneSource {
     Column<double> bond_distance;
     std::array<double, 9> cartn_matrix{};  // `_atom_sites_cartn_transform`, row-major
     std::vector<std::pair<std::string, std::string>> site_types;  // `_atom_site.id`, `.type_symbol`
+    // Each site's written fractional coordinates, by `_atom_site.id`: a type IV site reaches its own position through
+    // its kept orbit, which need not hold the identity, so its own image is found by position.
+    std::vector<std::pair<std::string, std::array<double, 3>>> site_fract;
     // Each site's displacement, by `_atom_site.id`: the isotropic U (Angstrom squared) and, for an anisotropic
     // site, its Cartesian U (row-major, the frame of `cartn_matrix`) at the site's own position.
     struct SiteAdp {

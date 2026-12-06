@@ -1,0 +1,317 @@
+id: '2.3'
+section: 2
+title: Atom positions and occupancies
+summary: Read atom positions and occupancies, and fit the ones that are free
+level: Intermediate
+purpose:
+- refinement
+tags:
+  fittingMode:
+  - single
+  structure:
+  - crystal
+minutes: 15
+prerequisites:
+- '2.1'
+- '2.2'
+before: Build or read a structure (2.1–2.2). The lesson opens an example that is ready to fit.
+interfaces:
+- app
+- python
+- cli
+interfaces_note: App, Python and CLI. Use the Python package for `python -m edi` commands. Read saved tables or text for graphical
+  views in CLI.
+learn:
+- Read fractional coordinates and Wyckoff positions.
+- Recognise symmetry-fixed coordinates and mixed-site occupancies.
+- Fit only supported site quantities.
+start:
+  note: 'The Co₂SiO₄ example measured on D20, for the atom positions and the oxygen occupancies. Python and the command line
+    also download the LBCO calculation example, to show a site that two elements share. Downloads from the collection: pd-neut-cwl_cosio-d20,
+    14 kB; pd-neut-cwl_lbco_simulation, 1.6 kB.'
+  cases:
+  - case: pd-neut-cwl_cosio-d20
+    files:
+    - analysis/analysis.edi
+    - experiments/d20.edi
+    - project.edi
+    - structures/cosio.edi
+  - case: pd-neut-cwl_lbco_simulation
+    files:
+    - analysis/analysis.edi
+    - experiments/hrpt.edi
+    - project.edi
+    - structures/lbco.edi
+steps:
+- id: step-01
+  action: Open the Co₂SiO₄ example.
+  interfaces:
+  - app
+  - python
+  - cli
+  page: project
+  app:
+  - platform:light
+  - theme:light
+  - home.start
+  - sideBar.tab.basic
+  - reveal:group.examples
+  - expand:group.examples
+  - reveal:examples.search
+  - fill:examples.search=pd-neut-cwl_cosio-d20
+  - reveal:examples.open.pd-neut-cwl_cosio-d20
+  - examples.open.pd-neut-cwl_cosio-d20
+  python: 'path = edi.download_data(''pd-neut-cwl_cosio-d20'', destination=''data'')
+
+    project = edi.Project.load(path)
+
+    structure = project.structures[''cosio'']
+
+    # The view needs a notebook with an internet connection, as in lesson 1.1, step 2.
+
+    project.display.structure(''cosio'')'
+  cli: '# Run the commands in bash, in a new empty folder, with the python that has edi installed (lesson 1.1).
+
+    python -m edi download-data pd-neut-cwl_cosio-d20 -d downloads
+
+    mv downloads/*/pd-neut-cwl_cosio-d20 cosio'
+  callouts:
+  - title: Start on the Project page
+    text: This lesson follows **2.1. Build a structure by hand** and **2.2. Load from CIF and check it against the hand-built
+      model**. Click **Start** to begin on the Project page.
+    page: home
+    target: home.start
+    check: page:project
+  - title: Search the examples
+    text: In **Examples** on the Project page, replace any text in the search with **pd-neut-cwl_cosio-d20**.
+    page: project
+    target: examples.search
+    check: examples-search:pd-neut-cwl_cosio-d20
+  - title: Open the Co₂SiO₄ example
+    text: 'Click **Co₂SiO₄ [Pnma] · D20 @ ILL** to open it: the olivine Co₂SiO₄ with its D20 pattern, ready to fit.'
+    page: project
+    target: examples.open.pd-neut-cwl_cosio-d20
+    check: example:pd-neut-cwl_cosio-d20
+  - title: Open the Structure page
+    text: Open the **Structure** page.
+    page: project
+    target: appBar.tab.structure
+    check: page:structure
+- id: step-02
+  action: Locate an independent oxygen coordinate.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: 'o1 = structure.atom_sites[''O1'']
+
+    o1.fract_x'
+  cli: '# The atom sites: id, element, x, y, z, Wyckoff letter, occupancy, B iso, ADP type.
+
+    sed -n ''/^loop_/,$p'' cosio/structures/cosio.edi
+
+    # The x of O1 reads 0.09(): it can change, and the brackets make it free.'
+  callouts:
+  - title: Find an editable coordinate
+    text: 'In **Atom sites**, the **x** of **O1** can be edited: nothing in the symmetry fixes it. Whether a fit may change
+      it is a separate setting, its **Free** box on the Analysis page.'
+    page: structure
+    target: atomSite.fractX.3
+    tab: basic
+  explain: 'Nothing in the symmetry fixes the x of O1, so it can take any value. Whether a fit may change it is a separate
+    setting: its free flag, shown as `free=True` in Python and as brackets after the value in the file.'
+- id: step-03
+  action: Locate a coordinate held by symmetry.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: print(o1.fract_y, 'held by symmetry:', o1.fract_y.symmetry_constrained)
+  cli: 'grep ''^O1 '' cosio/structures/cosio.edi
+
+    # y reads 0.25: O1 is on Wyckoff position c, on a mirror plane.
+
+    # Mark it free in a scratch copy, and edi says the symmetry holds it.
+
+    # try must not exist yet: cp would put a second copy inside it.
+
+    cp -r cosio try
+
+    perl -pi -e ''s/^O1 O 0\.09\(\) 0\.25 /O1 O 0.09() 0.25() /'' try/structures/cosio.edi
+
+    python -m edi calc try --dry 2>&1 | grep -o "parameter .*"'
+  callouts:
+  - title: Find a coordinate held by symmetry
+    text: The **y** of **O1** reads 0.25 and cannot be edited. O1 sits on Wyckoff position c, the **WP** column. A Wyckoff
+      position is a set of places in the cell that the symmetry repeats onto each other, named by a letter. The places of
+      c lie on mirror planes, which hold y at 0.25.
+    page: structure
+    target: atomSite.fractY.3
+    tab: basic
+  explain: O1 sits on Wyckoff position c, on a mirror plane, which holds its y at 0.25. A coordinate held by symmetry cannot
+    be fitted, even when marked free.
+- id: step-04
+  action: Inspect the oxygen occupancies.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: "start = {}\nfor site_id in ('O1', 'O2', 'O3'):\n    start[site_id] = structure.atom_sites[site_id].occupancy.value\n\
+    \    print(site_id, structure.atom_sites[site_id].occupancy)"
+  cli: '# The occupancy column of O1, O2 and O3 reads 1(): full sites, free for the fit.
+
+    grep -E ''^O[123] '' cosio/structures/cosio.edi'
+  callouts:
+  - title: Read the oxygen occupancies
+    text: The **Occ** column gives each site's occupancy. O1, O2 and O3 all start at 1, full sites.
+    page: structure
+    target: atomSite.occupancy.3
+    reads:
+    - atomSite.occupancy.4
+    - atomSite.occupancy.5
+    - atomSite.label.3
+    - atomSite.label.4
+    - atomSite.label.5
+    tab: basic
+  explain: An occupancy is the fraction of the site that the atom fills. O1, O2 and O3 start at 1, full sites, and are free
+    for the fit.
+- id: step-05
+  action: 'Compare with a shared site: La and Ba in LBCO.'
+  interfaces:
+  - app
+  - python
+  - cli
+  python: "# The LBCO example opens as a second project; project stays Co₂SiO₄.\ncontrol_path = edi.download_data('pd-neut-cwl_lbco_simulation',\
+    \ destination='data')\ncontrol = edi.Project.load(control_path)\nprint('site  x  y  z  occupancy')\nfor site in control.structures['lbco'].atom_sites:\n\
+    \    if site.wyckoff_letter == 'a':\n        print(site.id, site.fract_x.value, site.fract_y.value, site.fract_z.value,\n\
+    \              site.occupancy.value)"
+  cli: 'python -m edi download-data pd-neut-cwl_lbco_simulation -d downloads
+
+    mv downloads/*/pd-neut-cwl_lbco_simulation sim
+
+
+    # La and Ba share Wyckoff position a at 0, 0, 0, with occupancy 0.5 each.
+
+    grep -E ''^(La|Ba) '' sim/structures/lbco.edi'
+  callouts:
+  - title: Compare with a shared site
+    text: 'A site that two elements share has two rows on one position, each with part of the occupancy. In the LBCO example
+      of lessons 1.2 and 2.1, La and Ba both sit on Wyckoff position a at 0, 0, 0 with **Occ** 0.5 each: together they fill
+      the site. Co₂SiO₄ has no shared site, so it stays open for the fit.'
+    page: structure
+  explain: 'In the LBCO example of lessons 1.2 and 2.1, La and Ba have two rows on one position: Wyckoff a at 0, 0, 0. Each
+    has occupancy 0.5, and together they fill the site. Co₂SiO₄ has no shared site.'
+- id: step-06
+  action: Back on Co₂SiO₄, check what the fit may change.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: '# project is still Co₂SiO₄, with O1 as in step 2.
+
+    print(project.structures.names, o1.fract_x, o1.occupancy)'
+  cli: '# The cosio folder is still as downloaded; the scratch copy can go.
+
+    rm -r try
+
+    grep ''^O1 '' cosio/structures/cosio.edi'
+  explain: Co₂SiO₄ stayed open and unchanged while you read the LBCO example, so the fit starts from it. The fit may change
+    the x, z and occupancy of O1, never its y, which the symmetry holds. The Co and Si occupancies stay fixed at 1, so the
+    scale has a reference and the oxygen occupancies can be fitted.
+  callouts:
+  - title: Open the Analysis page
+    text: Open the **Analysis** page. Before the fit, check what it may change.
+    page: structure
+    target: appBar.tab.analysis
+    check: page:analysis
+  - title: Find the free O1 parameters
+    text: 'The list shows each parameter once, with **Free** ticked when the fit may change it. The **x**, **z** and **Occ**
+      of O1 are free. O1 has no **y** row: the mirror plane holds y at 0.25, so the fit cannot change it.'
+    page: analysis
+    target: parameters.free@structure.atom_sites.O1.occupancy
+    tab: basic
+  - title: Find the fixed occupancies
+    text: '**Occ** of Co1, Co2 and Si is not free: it stays at 1. If every occupancy were free, the occupancies and the scale
+      could change together and the fit could not tell them apart. Full cation sites give the scale a reference, so the fit
+      can test the oxygen sites for vacancies.'
+    page: analysis
+    target: parameters.free@structure.atom_sites.Co1.occupancy
+    tab: basic
+- id: step-07
+  action: Run the prepared fit.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: 'project.analysis.fit()
+
+    project.display.fit.results()'
+  cli: python -m edi fit cosio
+  callouts:
+  - title: Run the fit
+    text: Press **Fit** in the status bar.
+    page: analysis
+    target: statusBar.fit.button
+    check: fit-done
+  - title: Read the fit result
+    text: In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** reads **4.45**, down from
+      464.20 before the fit. Reduced χ² compares the misfit with the measurement uncertainties; a value near 1 means they
+      agree. Here 4.45 means the model still misses features larger than the noise; the residual under the pattern shows where.
+    page: analysis
+    target: fit.results.list
+  - title: Close the fit results
+    text: Close the results with **OK** in the dialog.
+    page: analysis
+    target: fit.results.ok
+    check: results-closed
+  explain: The fit ends with reduced χ² 4.45, down from 464.20. Reduced χ² is the sum of the squared residuals, each divided
+    by the squared uncertainty of its observation, divided by the degrees of freedom (observations minus free parameters).
+    A value near 1 means the misfit is as large as the uncertainties predict. A value above 1, as here, means the model still
+    misses features larger than the noise. A value below 1 can mean the uncertainties are overestimated, so reduced χ² alone
+    does not rank models.
+- id: step-08
+  action: Compare the fitted oxygen occupancies.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: "for site_id in ('O1', 'O2', 'O3'):\n    site = structure.atom_sites[site_id]\n    print(f'{site_id} occupancy {start[site_id]}\
+    \ -> {site.occupancy}, y {site.fract_y.value:.4f}')"
+  cli: '# The column headers of the saved file: a multiplicity column now follows the Wyckoff letter.
+
+    sed -n ''/^_atom_site.id/,/^_atom_site.adp_type/p'' cosio/structures/cosio.edi
+
+    # So 4 and 8 are multiplicities. The occupancies follow, with their uncertainties;
+
+    # the y of O1 and O2 still reads 0.25.
+
+    grep -E ''^O[123] '' cosio/structures/cosio.edi'
+  callouts:
+  - title: Open the Structure page
+    text: Open the **Structure** page.
+    page: analysis
+    target: appBar.tab.structure
+    check: page:structure
+  - title: Compare the oxygen occupancies
+    text: 'The **Occ** of O1, O2 and O3 now reads 0.916, 0.959 and 0.954, each a little below the starting 1. The **y** of
+      O1 and O2 still reads 0.25: the symmetry holds it during the fit. Next: lesson **2.4. Displacement parameters** in **Home
+      › Tutorials**.'
+    page: structure
+    target: atomSite.occupancy.3
+    tab: basic
+  explain: 'The occupancies of O1, O2 and O3 are now 0.916, 0.959 and 0.954, each a little below the starting 1. The y of
+    O1 and O2 still reads 0.25: the symmetry holds it during the fit.'
+results:
+- The fit ends at reduced χ² 4.45. The fitted oxygen occupancies are O1 0.916(14), O2 0.959(14) and O3 0.954(12); the y of
+  O1 and O2 stays at 0.25.
+- 'The saved oxygen rows: `O1 O 0.09106(30) 0.25 0.77149(65) c 4 0.916(14) 0.461(79) Biso`, `O2 O 0.44815(26) 0.25 0.21688(68)
+  c 4 0.959(14) 0.663(81) Biso`, `O3 O 0.16357(23) 0.03154(33) 0.28012(49) d 8 0.954(12) 0.846(62) Biso`.'
+- Accept reduced χ² within ±0.01 and each occupancy within ±0.001 of the values above; Wyckoff letters, multiplicities and
+  the fixed y of O1 and O2 match exactly.
+data:
+- Catalogue project `pd-neut-cwl_cosio-d20` → `projects/pd-neut-cwl_cosio-d20.zip`, 14 kB. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+- Catalogue project `pd-neut-cwl_lbco_simulation` → `projects/pd-neut-cwl_lbco_simulation.zip`, 1.6 kB. [Published collection
+  index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+- Catalogue input `pd-neut-cwl_lbco_simulation-lbco` → `structures/pd-neut-cwl_lbco_simulation-lbco.edi`, 0.5 kB. [Published
+  collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+next: '2.4'

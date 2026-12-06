@@ -1,4 +1,4 @@
-"""Locked ABI admission must precede every cold SDK bootstrap or compilation."""
+"""ABI checks precede cold bootstrap and also gate warm SDK publication."""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from tests.fixtures.e09_t75_workflow import active
+from tests.fixtures.e09_t75_workflow import SDK_ARCHIVE_CASES, active, sdk_archive_outputs
 from tests.fixtures.fast_ci.workflow import run_shell, workflow_shell
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -230,6 +230,7 @@ def workflow_contract(steps):
     preflight = next(step for step in steps if ' preflight ' in step.get('run', ''))
     bootstrap = next(step for step in steps if step.get('uses') == './.github/actions/setup-pixi')
     package = next(step for step in steps if 'sdk-pack' in step.get('run', ''))
+    publish = next(step for step in steps if 'crysta_sdk_record.py show' in step.get('run', ''))
     assert (
         steps.index(checkout)
         < steps.index(python)
@@ -237,6 +238,7 @@ def workflow_contract(steps):
         < steps.index(preflight)
         < steps.index(bootstrap)
         < steps.index(package)
+        < steps.index(publish)
     ), 'Cold admission must follow exact source/Python setup and precede binding bootstrap'
     assert python['with'].get('update-environment') is False, (
         'Metadata Python setup must preserve the later Pixi bootstrap interpreter environment'
@@ -250,23 +252,27 @@ def workflow_contract(steps):
     assert source['with']['sha'] == '${{ needs.resolve.outputs.sha }}', (
         'ABI admission consumes the exact resolved source commit and its lock'
     )
-    for hit in ('true', 'false'):
-        outputs = {('cache', 'cache-hit'): hit}
-        assert active(python, 'pull_request', outputs=outputs) and active(
-            source, 'pull_request', outputs=outputs
-        ), 'Warm publication still needs metadata Python and committed source filtering'
-        assert active(preflight, 'pull_request', outputs=outputs) == (hit == 'false'), (
-            'Only cold builds run early ABI admission; warm archives retain manifest checks'
+    assert not preflight.get('continue-on-error'), (
+        'An ABI mismatch must stop cold bootstrap and warm publication'
+    )
+    for case in SDK_ARCHIVE_CASES:
+        outputs = sdk_archive_outputs(steps, case)
+        assert all(
+            active(step, 'pull_request', outputs=outputs) for step in (python, source, preflight)
+        ), 'Both warm and cold jobs check the pinned source and the actual consumer ABI locks'
+        assert not active(publish, 'pull_request', outputs=outputs, states={'abi': 'failure'}), (
+            'A failed ABI check prevents archive publication even when the archive verified'
         )
     return preflight
 
 
 def test_workflow_preflight_orders_cold_build_and_rejects_reordered_or_warm_admission():
+    """Reject warm archive admission without ABI matching, and misordered cold admission."""
     steps = yaml.safe_load((ROOT / '.github/workflows/crysta-sdk.yml').read_text())['jobs'][
         'build'
     ]['steps']
     preflight = workflow_contract(steps)
-    for defect in ('late', 'early', 'warm', 'python-env', 'python-output'):
+    for defect in ('late', 'early', 'warm', 'ignored-failure', 'python-env', 'python-output'):
         changed = copy.deepcopy(steps)
         index = next(i for i, step in enumerate(changed) if step.get('name') == preflight['name'])
         if defect.startswith('python-'):
@@ -276,7 +282,9 @@ def test_workflow_preflight_orders_cold_build_and_rejects_reordered_or_warm_admi
             else:
                 setup.pop('id')
         elif defect == 'warm':
-            changed[index]['if'] = "steps.cache.outputs.cache-hit == 'true'"
+            changed[index]['if'] = "steps.have.outputs.sdk != 'true'"
+        elif defect == 'ignored-failure':
+            changed[index]['continue-on-error'] = True
         else:
             step = changed.pop(index)
             changed.insert(0 if defect == 'early' else len(changed), step)

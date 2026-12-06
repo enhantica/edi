@@ -9,19 +9,25 @@ import pytest
 from tests.integration.app.native_actor import NativeActor
 
 ROOT = Path(__file__).resolve().parents[3]
-MANIFEST = json.loads((ROOT / 'app/tutorials/manifest.json').read_text())['tutorials']
-TOUR = next(tutorial for tutorial in MANIFEST if tutorial['id'] == 'interface')
-# Accept inline and page-organised scripts; these enumerate the content under
-# test, while real controls and scene geometry supply the independent census.
-STEPS = TOUR.get('steps')
-if STEPS is None:
-    PAGES = json.loads((ROOT / 'app/tutorials' / TOUR['tour']).read_text())['pages']
-    STEPS = [dict(step, page=page['page']) for page in PAGES for step in page['steps']]
-LESSONS = [
-    tutorial
-    for tutorial in json.loads((ROOT / 'app/tutorials/manifest.json').read_text())['tutorials']
-    if tutorial['id'] not in {'interface', 'simulation', 'fitting'}
+TUTORIALS = ROOT / 'app/tutorials'
+
+
+def authored_steps(tutorial):
+    # The script supplies the authored rows. The live controls supply the
+    # independent expectations for navigation and placement.
+    steps = list(tutorial.get('steps', []))
+    if 'tour' in tutorial:
+        pages = json.loads((TUTORIALS / tutorial['tour']).read_text())['pages']
+        steps.extend({'page': page['page'], **card} for page in pages for card in page['steps'])
+    return steps
+
+
+SCRIPTS = [
+    {**tutorial, 'steps': authored_steps(tutorial)}
+    for tutorial in json.loads((TUTORIALS / 'manifest.json').read_text())['tutorials']
 ]
+STEPS = next(tutorial['steps'] for tutorial in SCRIPTS if tutorial['id'] == 'interface')
+LESSONS = [tutorial for tutorial in SCRIPTS if tutorial['id'].startswith('lesson-')]
 CASES = [
     *[f'callout_vertical_margins_measure_visible_ink:{theme}' for theme in ('light', 'dark')],
     *[
@@ -32,25 +38,25 @@ CASES = [
     'rightmost_strip_does_not_move_when_fit_status_appears',
     *[
         f'last_step_keeps_next_visible_and_disabled:{lesson}'
-        for lesson in ('interface', 'pd-neut-cwl_lbco_simulation', 'pd-neut-cwl_lbco-hrpt')
+        for lesson in ('interface', 'lesson-2.1', 'lesson-3.2')
     ],
     *[
         f'project_name_next_preserves_input_then_targets_ok:{lesson}-{typed}'
-        for lesson in ('pd-neut-cwl_lbco_simulation', 'pd-neut-cwl_lbco-hrpt')
+        for lesson in ('lesson-2.1', 'lesson-3.2')
         for typed in ('empty', 'dew')
     ],
     *[
         f'each_step_shows_its_short_heading_and_tutorial_identity:{lesson}'
-        for lesson in ('interface', 'pd-neut-cwl_lbco_simulation', 'pd-neut-cwl_lbco-hrpt')
+        for lesson in ('interface', 'lesson-2.1', 'lesson-3.2')
     ],
-    'back_never_replays_an_already_satisfied_action:pd-neut-cwl_lbco_simulation',
-    'back_never_replays_an_already_satisfied_action:pd-neut-cwl_lbco-hrpt',
+    'back_never_replays_an_already_satisfied_action:lesson-2.1',
+    'back_never_replays_an_already_satisfied_action:lesson-3.2',
     'tour_next_runs_fit_before_results_pattern_and_correlations',
     'navigation_chevron_ink_is_centred:callout',
     'navigation_chevron_ink_is_centred:status',
     *[
         f'named_parameter_rows_survive_view_changes:{lesson}-{mode}'
-        for lesson in ('interface', 'pd-neut-cwl_lbco_simulation', 'pd-neut-cwl_lbco-hrpt')
+        for lesson in ('lesson-3.3', 'lesson-3.5')
         for mode in (
             'all-ascending',
             'all-descending',
@@ -62,13 +68,13 @@ CASES = [
     'pointer_directions_have_one_size_and_never_enter_the_target',
     *[
         f'last_step_choices_name_the_actual_project:{lesson}-{str(prior).lower()}-{action}'
-        for lesson in ('interface', 'pd-neut-cwl_lbco_simulation', 'pd-neut-cwl_lbco-hrpt')
+        for lesson in ('interface', 'lesson-2.1', 'lesson-3.2')
         for prior in (False, True)
         for action in ('keep', 'return', 'stop')
     ],
     *[
         f'manual_project_name_preserves_the_callout_and_context:{lesson}'
-        for lesson in ('pd-neut-cwl_lbco_simulation', 'pd-neut-cwl_lbco-hrpt')
+        for lesson in ('lesson-2.1', 'lesson-3.2')
     ],
     *[
         f'each_step_fades_out_before_context_and_in_after_settling:{index + 1}-{step["target"]}'
@@ -76,17 +82,17 @@ CASES = [
     ],
     *[
         f'scientific_lessons_begin_with_user_project_creation:{lesson}-{ending}'
-        for lesson in ('pd-neut-cwl_lbco_simulation', 'pd-neut-cwl_lbco-hrpt')
+        for lesson in ('lesson-2.1', 'lesson-3.2')
         for ending in ('stop', 'last')
     ],
     *[
         f'status_strip_stays_fixed_and_drives_the_same_tutorial:{lesson}-{ending}'
-        for lesson in ('interface', 'pd-neut-cwl_lbco_simulation', 'pd-neut-cwl_lbco-hrpt')
+        for lesson in ('interface', 'lesson-2.1', 'lesson-3.2')
         for ending in ('stop', 'last')
     ],
     *[
         f'all_lesson_pointers_keep_one_size_and_touch_the_target:{lesson}'
-        for lesson in ('interface', 'pd-neut-cwl_lbco_simulation', 'pd-neut-cwl_lbco-hrpt')
+        for lesson in ('interface', 'lesson-2.1', 'lesson-3.2')
     ],
     'tour_table_lifecycle_emits_no_qml_runtime_errors',
     *[f'every_tour_step_restores_context:{mode}' for mode in ('forward', 'backward', 'direct')],
@@ -103,7 +109,7 @@ CASES = [
     'tutorial_every_category_value_filters_rows_and_counts',
     *[
         f'tutorial_rows_reuse_examples_and_table_actions:{tutorial}-{fraction}'
-        for tutorial in ('interface', 'pd-neut-cwl_lbco_simulation', 'pd-neut-cwl_lbco-hrpt')
+        for tutorial in ('interface', 'lesson-2.1', 'lesson-3.2')
         for fraction in ('0.05', '0.5', '0.95')
     ],
     *[
@@ -116,7 +122,7 @@ CASES = [
     ],
     *[
         f'explanation_waits_for_next:{tutorial}'
-        for tutorial in ('interface', 'pd-neut-cwl_lbco_simulation', 'pd-neut-cwl_lbco-hrpt')
+        for tutorial in ('interface', 'lesson-2.1', 'lesson-3.2')
     ],
     *[
         f'{case}:{lesson["id"]}-{index + 1}'
@@ -124,13 +130,10 @@ CASES = [
             'field_has_an_explicit_group_and_tab_predecessor',
             'field_pointer_aims_at_the_input_center',
         )
-        for lesson in (
-            [*LESSONS, {**TOUR, 'steps': STEPS}]
-            if case == 'field_pointer_aims_at_the_input_center'
-            else LESSONS
-        )
+        for lesson in (SCRIPTS if case == 'field_pointer_aims_at_the_input_center' else LESSONS)
         for (index, step) in enumerate(lesson['steps'])
-        if not re.search(
+        if step['target']
+        and not re.search(
             r'^(appBar|workflow|mainArea|statusBar|group|sideBar)\.|freeHeader$', step['target']
         )
         and (
@@ -143,6 +146,7 @@ CASES = [
         f'callout_is_next_to_its_named_control:{index + 1}-{step["target"]}@{width}x{height}'
         for width, height in ((1200, 800), (1440, 1000))
         for index, step in enumerate(STEPS)
+        if step['target']
     ],
     *[
         f'{case}:{index + 1}-{step["target"]}'
@@ -152,11 +156,12 @@ CASES = [
             'tour_omits_expected_state_lines',
         )
         for (index, step) in enumerate(STEPS)
+        if step['target']
     ],
     *[
         f'{case}:{tutorial}'
         for case in ('lesson_starts_without_a_state_hint',)
-        for tutorial in ('pd-neut-cwl_lbco_simulation', 'pd-neut-cwl_lbco-hrpt')
+        for tutorial in ('lesson-2.1', 'lesson-3.2')
     ],
     *[
         f'every_page_tab_and_group_has_an_anchored_tour_step:{page}-{kind}'
@@ -174,7 +179,7 @@ CASES = [
 # Qt executes functions in name order and data rows in their declaration order.
 CASES.sort(key=lambda value: value.partition(':')[0])
 ALL_CASES = CASES
-SHARED_FIELD_LESSONS = ('pd-neut-tof_ncaf-wish', 'pd-neut-tof_ferrite-austenite-beer')
+SHARED_FIELD_LESSONS = ('lesson-6.3', 'lesson-6.4')
 
 
 def analysis_field_case(case, lesson):
@@ -235,7 +240,7 @@ def test_written_tutorial_navigation(case, navigation_actor):
     navigation_actor.run('TutorialNavigation::test_' + case)
 
 
-@pytest.mark.parametrize('tutorial', ['pd-neut-cwl_lbco_simulation', 'pd-neut-cwl_lbco-hrpt'])
+@pytest.mark.parametrize('tutorial', ['lesson-2.1', 'lesson-3.2'])
 def test_each_page_transition_has_an_explicit_app_bar_predecessor(tutorial):
     # Class: an implicit page switch hides the result before the learner can see it.
     steps = next(lesson['steps'] for lesson in LESSONS if lesson['id'] == tutorial)

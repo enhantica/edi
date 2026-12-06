@@ -46,6 +46,9 @@ AppDialog {
     property string refusal: ""
 
     title: qsTr("Possible propagation vectors")
+    leftPadding: EaStyle.Sizes.fontPixelSize * 2
+    rightPadding: leftPadding
+
     // As tall as its rows, up to the height that keeps the navigation bar and the status bar clear, centred on the
     // window as the app's other dialogs are.
     readonly property real maximumHeight: parent ? parent.height - 2 * (EaStyle.Sizes.appBarHeight + EaStyle.Sizes.fontPixelSize) : AppSizes.unit * 34
@@ -212,7 +215,7 @@ AppDialog {
                                     IconCell {
                                         width: Math.round(EaStyle.Sizes.fontPixelSize * 1.2)
                                         height: roleText.height
-                                        icon: roleRow.modelData.indexed ? "check-circle" : "times-circle"
+                                        icon: roleRow.modelData.indexed ? "ed:fit-converged" : "ed:fit-failed-or-was-refused"
                                         iconColor: String(roleRow.modelData.indexed ? EaStyle.Colors.green : EaStyle.Colors.red)
                                     }
                                     EaElements.Label {
@@ -277,13 +280,13 @@ AppDialog {
         buttonLayout: DialogButtonBox.WinLayout
         EaElements.Button {
             objectName: "chart.kVectorPopup.cancel"
-            fontIcon: "times"
+            fontIcon: "ed:close"
             text: qsTr("Cancel")
             DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
         }
         EaElements.Button {
             objectName: "chart.kVectorPopup.analyse"
-            fontIcon: "magnet"
+            fontIcon: "ed:magnetic-form-factors"
             text: qsTr("Analyse")
             enabled: popup.current >= 0 && !popup.searching
             DialogButtonBox.buttonRole: DialogButtonBox.ApplyRole

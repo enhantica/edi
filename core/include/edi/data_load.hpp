@@ -1,0 +1,135 @@
+// SPDX-License-Identifier: BSD-3-Clause
+#ifndef EDI_DATA_LOAD_HPP
+#define EDI_DATA_LOAD_HPP
+
+// Loading measured data (edi ADR-0126): the values an experiment's type needs that a data file cannot supply, and the
+// automatic starting steps a load offers, worked out on a detached copy of the project and published with the data
+// in its one undo step.
+
+#include <cstddef>
+#include <optional>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "edi/model.hpp"
+#include "edi/selectors.hpp"
+
+namespace edi {
+
+/// A new experiment's starting wavelength and d-to-TOF conversion (simulation_experiment), which it marks as
+/// placeholders (Parameter::placeholder) until somebody sets them.
+inline constexpr double kStartWavelength = 1.0;
+inline constexpr double kStartDtofLinear = 7000.0;
+
+/// One value an experiment's type needs that a measured-data file cannot supply (ADR-0126 §1). A type's values are a
+/// set read from one source (an X-ray tube's lines, a bank's d-to-TOF conversion): the first is the one a calculation
+/// cannot do without, and the others are asked with it, so they count as known when it is.
+struct EssentialValue {
+    std::string item;   ///< `category.name`, e.g. instrument.setup_wavelength or instrument.calib_d_to_tof_linear
+    std::string label;  ///< in words, as the Main tab names it
+    std::string unit;
+    double value = 0.0;  ///< the experiment's current value, what the popup prefills
+    bool known = false;  ///< somebody set it (the user, a file, a project): present, positive and not a placeholder
+    bool present = true;    ///< the experiment holds a value for it, so the popup has one to prefill
+    bool optional = false;  ///< may be left empty: an X-ray tube's second line, absent for a single line
+};
+
+/// The essential values of `experiment`'s type, each with whether it is known: the wavelength of constant-wavelength
+/// data (for X-ray powder data with the second line and its intensity ratio), the d-to-TOF conversion of
+/// time-of-flight powder data (offset, linear, quadratic). None for a type that needs nothing a file lacks (a
+/// time-of-flight single crystal).
+std::vector<EssentialValue> essential_values(const ExperimentBase& experiment);
+/// Those not known: what a load asks.
+std::vector<EssentialValue> missing_essential_values(const ExperimentBase& experiment);
+
+// The X-ray pair's joint rule, the loader's (edi ADR-0126): a non-zero second to first intensity ratio needs a positive
+// second wavelength, an absent one counting as 0. Empty when the pair is valid, else the refusal.
+std::string doublet_refusal(double wavelength_2, double ratio);
+// The calibration items' one check (edi ADR-0126): every writer of a wavelength, the X-ray pair or a d-to-TOF term
+// (the popup's preflight and apply, the Main tab, Python's setters) passes it before its first write. `writes` are the
+// values the writer gives the items of `experiment`, by item; nullopt clears an optional item, which then counts 0.
+// Each value must be a number in its range, and the X-ray pair valid as the writes leave it together. Returns each
+// refusal with the item it is shown at; none when the writes are valid. The interactive writers add the wavelength
+// reach check (check_essential, the Main tab's) on top.
+using CalibrationWrites = std::vector<std::pair<std::string, std::optional<double>>>;
+std::vector<std::pair<std::string, std::string>> calibration_refusals(const ExperimentBase& experiment,
+                                                                      const CalibrationWrites& writes);
+// The calibration item `field` is in `experiment` (an OptionalParameter, a Parameter or the one an optional holds), or
+// empty for any other field.
+std::string calibration_item(const ExperimentBase& experiment, const void* field);
+// Value writes by parameter: a number, or nullopt to clear an optional item.
+using ValueWrites = std::vector<std::pair<const Parameter*, std::optional<double>>>;
+// The check every value write passes before its first write, whoever writes (edi ADR-0126): each written calibration
+// item against the experiment that holds it, with that experiment's other writes of the same call (calibration_refusals).
+// The experiment is the one in `project` holding the parameter, else the one the parameter's handle reached (an
+// experiment outside any project, as a Python factory returns it). A parameter that is no calibration item passes.
+// The first refusal; empty when every write is valid.
+std::string value_write_refusal(const Project* project, const ValueWrites& writes);
+// value_write_refusal for one write.
+std::string calibration_refusal(const Project& project, const Parameter& parameter, std::optional<double> value);
+/// The parameter an essential item names, when the experiment's type carries it and it is engaged; null otherwise.
+/// Reads only.
+const Parameter* essential_item(const ExperimentBase& experiment, const std::string& item);
+
+/// An excluded region a detector proposes, with why.
+struct DetectedRegion {
+    double start = 0.0;
+    double end = 0.0;
+    std::string reason;
+};
+/// The low-angle direct-beam region of a constant-wavelength powder pattern, as crysta detects it.
+/// None when the edge is not clearly present, and never for time-of-flight or single-crystal data (ADR-0126 §4).
+std::optional<DetectedRegion> detect_direct_beam(const ExperimentBase& experiment);
+/// Every region the measured powder pattern asks to exclude, as crysta detects it: a constant-wavelength pattern's direct
+/// beam, a time-of-flight pattern's unreliable ends (the owner, 2026-12-03). None for single-crystal data.
+std::vector<DetectedRegion> detect_excluded_regions(const ExperimentBase& experiment);
+/// crysta's detector on a pattern's arrays: `x` ascending, `y` its intensities; zero or more `[start, end]` regions
+/// in x units; a time-of-flight pattern's unreliable ends. The adapter's one contact for it.
+std::vector<std::pair<double, double>> direct_beam_regions(bool constant_wavelength, const std::vector<double>& x,
+                                                           const std::vector<double>& y);
+
+/// The choices a measured-data load applies with the data (ADR-0126 §2): three plain steps, each on unless unchecked.
+struct DataLoadOptions {
+    /// Answers to the essential values, item and value; written to an experiment only where it does not know the
+    /// value itself, so one answer serves a batch without overwriting a file-supplied value.
+    std::vector<std::pair<std::string, double>> essentials;
+    bool excluded_regions = true;  ///< `regions` in place of the experiment's; nothing when `regions` is empty
+    std::vector<std::pair<double, double>> regions;
+    bool background = true;  ///< `_background_estimate.mode auto` and one estimate (ADR-0040)
+    bool scale = true;       ///< the common phase-scale factor (ADR-0094), without its starting background point
+};
+/// The options a load starts from (the owner, 2026-11-30): every step on, the regions those the detector found.
+DataLoadOptions default_load_options(const ExperimentBase& loaded);
+
+/// What applying the options did, for Messages.
+struct DataLoadOutcome {
+    std::vector<EssentialValue> essentials;        ///< the values written, as written
+    std::vector<std::pair<double, double>> regions;  ///< the excluded regions added
+    std::size_t regions_replaced = 0;                ///< the excluded regions they replaced
+    bool noisy_ends = false;  ///< the regions are a time-of-flight pattern's noisy ends, not a direct beam
+    bool background_estimated = false;
+    bool background_kept = false;  ///< the step was off on an experiment estimating its background: the points stay
+    std::string background_note;   ///< why the calculated peaks were used or not, or why no estimate was made
+    std::optional<CommonScaleOutcome> scaled;  ///< when the scale step ran, for an experiment with measured data
+};
+/// Checks `options` against experiment `index` of `project` as the apply checks them, on a copy, writing nothing:
+/// each essential value's range and, for a wavelength, whether the calculation can hold it (ADR-0010); each region's
+/// bounds. Throws std::invalid_argument naming the first refusal.
+void check_load_options(const Project& project, std::size_t index, const DataLoadOptions& options);
+/// Every refusal check_load_options could give, each with the essential item it belongs to: the popup's preflight,
+/// which shows each at its field. Each answer alone (range, reach), then the answers together (calibration_refusals).
+std::vector<std::pair<std::string, std::string>> load_option_refusals(const Project& project, std::size_t index,
+                                                                      const DataLoadOptions& options);
+/// Applies `options` to experiment `index` of `project`, in this order: the essential values, the excluded regions,
+/// the background, the scale. Meant for the detached project a load prepares off the GUI thread; the caller publishes
+/// the result as one edit, so a refusal here (std::invalid_argument, as check_load_options) leaves the live project
+/// untouched. A step that is off writes nothing: a background already estimated automatically keeps its points and
+/// records them as the estimate's for the new data, as fitted points are after a fit (ADR-0040). The steps after the
+/// essential values do nothing for an experiment without measured data; the background step touches no other
+/// experiment of `project`.
+DataLoadOutcome apply_load_options(Project& project, std::size_t index, const DataLoadOptions& options);
+
+}  // namespace edi
+
+#endif

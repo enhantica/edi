@@ -275,27 +275,23 @@ def test_toolchain_tasks_declare_reproducible_pins():
 
 
 def test_webassembly_ci_builds_uploads_and_runs_the_browser_gate():
-    jobs = [
-        (path, job)
-        for path in (ROOT / '.github/workflows').glob('*.y*ml')
-        for job in (yaml.safe_load(path.read_text()).get('jobs') or {}).values()
-        if job.get('name') == 'app · WebAssembly'
-    ]
-    assert jobs, 'must have a dedicated WebAssembly CI job'
-    programs = '\n'.join(
-        str(step.get('run', '')) for _, job in jobs for step in job.get('steps', [])
+    workflow = yaml.safe_load((ROOT / '.github/workflows/ci.yml').read_text())
+    jobs = workflow['jobs']
+    build = jobs.get('build-webassembly')
+    tests = jobs.get('test-webassembly')
+    assert build and tests, 'CI must declare dedicated WebAssembly build and browser test jobs'
+    assert 'build-webassembly' in tests.get('needs', []), (
+        'The browser tests must depend on their WebAssembly build'
     )
-    assert 'wasm-build' in programs, 'CI must build through the same reproducible wasm pixi task'
-    assert 'e04_t11' in programs and 'wasm-check' in programs, (
-        'dedicated CI must execute the task browser checks; disabled '
-        'desktop tests are insufficient'
+    build_steps = build.get('steps', [])
+    assert any('wasm-build' in step.get('run', '') for step in build_steps), (
+        'CI must build through the same reproducible wasm pixi task'
     )
-    uploads = [
-        step
-        for _, job in jobs
-        for step in job.get('steps', [])
-        if artifact_options(step).get('name') == 'edi-webapp'
-    ]
+    assert any(
+        'e04_t11' in step.get('run', '') and 'wasm-check' in step.get('run', '')
+        for step in tests.get('steps', [])
+    ), 'dedicated CI must execute the task browser checks; disabled desktop tests are insufficient'
+    uploads = [step for step in build_steps if artifact_options(step).get('name') == 'edi-webapp']
     assert (
         len(uploads) == 1
         and uploads[0].get('uses') == STORE_ACTION
@@ -310,12 +306,10 @@ def test_webassembly_ci_builds_uploads_and_runs_the_browser_gate():
             'python -m pytest',
         )
     ), 'dedicated wasm-check must supply the real zip and execute the delivery gates'
-    for path, _ in jobs:
-        workflow = yaml.safe_load(path.read_text())
-        triggers = workflow.get('on', workflow.get(True, {}))
-        assert 'workflow_dispatch' in triggers and 'pull_request' in triggers, (
-            'the wasm workflow must support both dispatch and PR execution'
-        )
+    triggers = workflow.get('on', workflow.get(True, {}))
+    assert 'workflow_dispatch' in triggers and 'pull_request' in triggers, (
+        'the wasm workflow must support both dispatch and PR execution'
+    )
 
 
 def test_web_build_adr_explains_prior_host_threading_and_gpl():

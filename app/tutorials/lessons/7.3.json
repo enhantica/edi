@@ -1,0 +1,132 @@
+{
+  "pages": [
+    {
+      "page": "project",
+      "steps": [
+        {
+          "title": "Give the published instructions",
+          "text": "This lesson uses an outside assistant. Share [EasyDiffraction documentation](https://easydiffraction.org/) and the [index for assistants](https://easydiffraction.org/llms.txt). Use the app later to check the saved project.",
+          "page": "home",
+          "target": ""
+        },
+        {
+          "title": "Give the structure file",
+          "text": "Share [tutorial-lbco.cif](https://raw.githubusercontent.com/enhantica/edi-data/main/structures/tutorial-lbco.cif) from [enhantica/edi-data](https://github.com/enhantica/edi-data).",
+          "page": "home",
+          "target": ""
+        },
+        {
+          "title": "Give the data file",
+          "text": "Share [pd-neut-cwl_lbco-hrpt-hrpt.xye](https://raw.githubusercontent.com/enhantica/edi-data/main/data/pd-neut-cwl_lbco-hrpt-hrpt.xye) from [enhantica/edi-data](https://github.com/enhantica/edi-data).",
+          "page": "home",
+          "target": ""
+        },
+        {
+          "title": "Ask for a notebook or project",
+          "text": "Ask for a notebook or a project in a fresh folder. Copy the prompt from the Python or command-line page. It gives the peak profile, cutoff, excluded intervals and all five background positions.",
+          "page": "home",
+          "target": ""
+        },
+        {
+          "title": "Run the analysis",
+          "text": "Run the assistant's notebook or script, or have the assistant finish the fit and save it in `lbco_ai`. Find `project.edi` and `analysis/analysis.edi` inside that folder.",
+          "page": "home",
+          "target": ""
+        },
+        {
+          "title": "Start on the Project page",
+          "text": "Click **Start** to return to the Project page with the assistant's saved folder ready to open.",
+          "page": "home",
+          "target": "home.start",
+          "check": "page:project"
+        },
+        {
+          "title": "Open the Load project menu",
+          "text": "Click **Load project** to see how to open a project saved on your computer.",
+          "page": "project",
+          "target": "project.load",
+          "check": "menu:project.load.folder",
+          "tab": "basic"
+        },
+        {
+          "title": "Open the assistant's saved folder",
+          "text": "Choose **Open project folder…** and select `lbco_ai`, with `project.edi` directly inside. If your assistant gave you a ZIP, extract it on your computer first.",
+          "page": "project",
+          "target": "project.load.folder",
+          "check": "opened-local:lbco_ai",
+          "tab": "basic"
+        },
+        {
+          "title": "Open the Analysis page",
+          "text": "Open the **Analysis** page to see the assistant's fitted pattern.",
+          "page": "project",
+          "target": "appBar.tab.analysis",
+          "check": "page:analysis"
+        },
+        {
+          "title": "Open the saved fit results",
+          "text": "Click **Success** in the status bar to see the saved fit. If the result is missing, have the assistant finish and save the fit, then open its output folder again.",
+          "page": "analysis",
+          "target": "statusBar.fit.outcome",
+          "check": "results-open"
+        },
+        {
+          "title": "Read the fit results",
+          "text": "Compare **Overall status**, **Goodness-of-fit (reduced χ²)** and **Rwp** with the reference fit. Expect **Success**, about 1.30 and about 7.2 %.",
+          "page": "analysis",
+          "target": "fit.results.list",
+          "expectChi2": 1.3
+        },
+        {
+          "title": "Close the fit results",
+          "text": "Close the results with **OK** in the dialog.",
+          "page": "analysis",
+          "target": "fit.results.ok",
+          "check": "results-closed"
+        },
+        {
+          "title": "Compare the free parameters",
+          "text": "Check the names with a tick under **Free**. Expect 15: a, B iso of La, Co and O, the scale, the 2θ offset, U, V, W and Y, and the five background intensities. A different name means a different fit.",
+          "page": "analysis",
+          "target": "parameters.freeHeader",
+          "tab": "basic"
+        },
+        {
+          "title": "Compare the cell length",
+          "text": "**a** of **lbco** reads 3.89079 Å, as in the reference fit. With your own project, the two must agree within 0.0001 Å.",
+          "page": "analysis",
+          "target": "parameters.value@structure.cell.length_a",
+          "tab": "basic"
+        },
+        {
+          "title": "Compare the constraint",
+          "text": "Under **Constraints**, compare the **Expression** with `biso_Ba = biso_La` from the reference fit.",
+          "page": "analysis",
+          "target": "constraint.expression.0",
+          "tab": "extras"
+        },
+        {
+          "title": "Open the Experiment page",
+          "text": "Open the **Experiment** page.",
+          "page": "analysis",
+          "target": "appBar.tab.experiment",
+          "check": "page:experiment"
+        },
+        {
+          "title": "Open the Info tab",
+          "text": "Open the **Info** tab of the sidebar.",
+          "page": "experiment",
+          "target": "sideBar.tab.info",
+          "check": "open:sideBar.tab.info"
+        },
+        {
+          "title": "Compare the measured data",
+          "text": "**Measured data** has 3098 points. For the [Python check](https://easydiffraction.org/python/tutorials/lessons/7.3/#step-07), use the full path to `lbco_ai` on your computer. On the Web App, use the folder you selected with **Open project folder…**. On desktop, copy the path from **Location**. Check that the folder contains `project.edi`.",
+          "page": "experiment",
+          "target": "data.list",
+          "tab": "info"
+        }
+      ]
+    }
+  ]
+}

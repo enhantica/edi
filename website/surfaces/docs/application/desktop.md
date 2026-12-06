@@ -1,5 +1,5 @@
 ---
-icon: fa5/desktop
+icon: ed/graphics
 template: interface.html
 ---
 
@@ -78,4 +78,4 @@ An archive opens as a temporary working copy. **Save** updates the archive when 
 
 Use a folder to access individual model and result files, or a zip archive to move the complete project. Reports are saved in the project's `reports/` folder, inside the archive when the project is a zip. When the project cannot be written back, such as an example or a read-only archive, the app first asks where to save it.
 
-The [application layout](workspace.md) and [example fit](tutorials/cases/pd-neut-cwl_y2o3-spodi.md) apply to both desktop and web versions.
+The [application layout](workspace.md) and [first fit](tutorials/lessons/3.3.md) apply to both desktop and web versions.

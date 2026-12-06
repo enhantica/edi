@@ -215,6 +215,11 @@ project.display.pattern('p021')
 # ### Displacements
 #
 # La's, the mixed site's (through Ti) and O1's; O2's follows O1's.
+#
+# The fit ends at reduced χ² about 0.17, well below 1. This does not mean the model fits better
+# than the data allow: the misfit is smaller than the s.u. in the data file predict, so those s.u.
+# are larger than the real scatter of the points. Use reduced χ² to compare the stages with each
+# other, and judge the model by Rwp, about 1.6 %, and by the difference curve.
 
 # %%
 structure.atom_sites['La'].adp_iso.free = True

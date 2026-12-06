@@ -4,8 +4,6 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 
-import EasyApplication.Gui.Globals as EaGlobals
-import EasyApplication.Gui.Style as EaStyle
 import EasyApplication.Gui.Elements as EaElements
 
 import edi.app
@@ -25,7 +23,7 @@ SideBarGroup {
     onCollapsedChanged: SideBarGroups.setOpen(openKey, !collapsed, group)
     last: SideBarGroups.isLast(group)
     title: qsTr("Data on save")
-    icon: "database"
+    icon: "ed:data-on-save"
 
     EaElements.ComboBox {
         id: modeBox
@@ -36,7 +34,6 @@ SideBarGroup {
         currentIndex: group.project ? group.modes.indexOf(group.project.includeDataOnSave) : 0
         onActivated: index => group.project.includeDataOnSave = group.modes[index]
         ToolTip.text: qsTr("What a save does with data files the project reads from outside its folder")
-        ToolTip.visible: hovered && EaGlobals.Vars.showToolTips
     }
 
     // The open list goes as another project's replacement starts, before it shows (AppState.retirePopup): a choice from

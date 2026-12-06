@@ -84,7 +84,9 @@ offer only what changed ([ADR-0111](adrs/0111-updates-carry-only-changed-compone
 Per platform, `repoindex-stable-<platform>.tar.gz` holds what
 download.easydiffraction.org serves itself: `Updates.xml`, the `.sha1` and
 `meta.7z` files, and `redirect.htaccess`, the rules that redirect each archive
-to its asset ([ADR-0071](adrs/0071-desktop-installers.md)). The complete
+to its asset ([ADR-0071](adrs/0071-desktop-installers.md)). Before attaching anything, **Publish release** checks
+the live host (`tools/release/redirect_check.py`): per platform, the first archive its `Updates.xml` lists must
+redirect to exactly that asset and its `.sha1` must be served. The complete
 repositories are kept only in the publish run's `offsite` artifact, not on the
 release. The Pages site keeps only the current
 release's wheels next to the package index; older versions in the index link
@@ -122,7 +124,11 @@ ordered after the old `YYYY.MM.SEQUENCE` releases (ADR-0106). The component repo
 `repogen --sha-update`, so the Maintenance Tool offers a component whose content changed, whatever its version,
 and an update also replaces the Maintenance Tool on macOS and Windows. Merged PR titles describe the user
 outcome and become the release notes. Exactly one existing scope label groups a PR into Added,
-Fixed or Changed; the label does not select a semantic-version increment.
+Fixed or Changed; the label does not select a semantic-version increment. A release from `dev` (ADR-0072
+amendment) takes its notes from `docs/release-notes/next.md` instead: tasks add their lines there on `dev`, in the
+form the notes are rendered in (`- Title `desktop` <!-- interfaces: desktop -->`, an optional `([#N](…))` link before
+the tags), and the file is emptied on `dev` after the release. A missing, empty or malformed file stops the
+preparation. A line without its own link takes the release pull request's number.
 
 Use these workflows after the release source has merged to main:
 

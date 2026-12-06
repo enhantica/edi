@@ -68,12 +68,13 @@ Flickable {
         grabWait.check();
     }
     function figuresReady(): bool {
-        for (const records of [structureRecords, experimentRecords]) {
-            for (let i = 0; i < records.count; ++i) {
-                const record = records.itemAt(i);
-                // Charts left out read no figure here either: the wait then runs out and the grab finds none.
-                if (!record || !record.figureItem)
-                    return false;
+        if (preview.charts) {
+            for (const records of [structureRecords, experimentRecords]) {
+                for (let i = 0; i < records.count; ++i) {
+                    const record = records.itemAt(i);
+                    if (!record || !record.figureItem)
+                        return false;
+                }
             }
         }
         for (let i = 0; i < evolutionRecords.count; ++i) {

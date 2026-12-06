@@ -4,6 +4,7 @@
 
 #include <QPair>
 #include <QByteArray>
+#include <QJSValue>
 #include <QObject>
 #include <QTemporaryDir>
 #include <QPointer>
@@ -193,10 +194,9 @@ class Session : public QObject {
     qint64 exampleDownloadReceived() const { return example_download_received_; }
     qint64 exampleDownloadTotal() const { return example_download_total_; }
     QString examplesNotice() const;
-    /// The tutorials' files (lbco.cif, hrpt.xye) from the collection into a temporary folder of their own, for Next on
-    /// a step that loads one; tutorialFilesStaged brings the folder, tutorialFilesFailed the reason, each with the
-    /// request number returned here, so a reply is matched to the request that asked for it.
-    Q_INVOKABLE int stageTutorialFiles();
+    /// Make a temporary folder for a tutorial action. Include the collection inputs for a step that reads them.
+    /// tutorialFilesStaged brings the folder, tutorialFilesFailed the reason, each with the returned request number.
+    Q_INVOKABLE int stageTutorialFiles(bool includeInputs = true);
     /// The same files written where the user chose, or handed to the browser to download; tutorialFilesSaved or
     /// tutorialFilesFailed follows with the request number returned here.
     Q_INVOKABLE int saveTutorialFiles(const QUrl& folder);
@@ -243,6 +243,8 @@ class Session : public QObject {
     // Counts the projects published, a close included. A page's queued work notes it when queued and does nothing
     // once it has moved: the project that work was for is gone.
     Q_INVOKABLE double projectGeneration() const { return static_cast<double>(project_generation_); }
+    /// Canonical source of the current project, when it was opened through openProject.
+    Q_INVOKABLE QString openedProjectLocation() const;
     QString colourScheme() const { return colour_scheme_; }
     void setColourScheme(const QString& scheme);
 
@@ -335,15 +337,19 @@ class Session : public QObject {
     // a folder or a .zip on the disk; Save writes into it, never a download.
     // Asks for a project "folder" or "zip" and opens it: from the disk where the browser can write it back, else as a
     // copy kept in the browser.
-    Q_INVOKABLE void openWebProject(const QString& kind);
+    Q_INVOKABLE void openWebProject(const QString& kind, const QJSValue& tutorialOwnsChooser = {});
+    // The browser chooses a name and a memory copy, not a local canonical path. Both values are empty after a
+    // different project opens or the chooser cannot identify the accepted copy.
+    Q_INVOKABLE QString openedWebProjectName() const;
+    Q_INVOKABLE QString openedWebProjectFingerprint() const;
     // Reopens a stored place, or the unsaved state kept for it (`recovery`).
     Q_INVOKABLE void openStoredProject(const QString& key, bool recovery);
     // Save as onto the disk, where the browser can write it: a "folder" or a "zip" the user picks becomes the
     // project's place, or with `copy` only receives a copy.
-    Q_INVOKABLE void saveWebProjectAs(const QString& kind, bool copy);
+    Q_INVOKABLE void saveWebProjectAs(const QString& kind, bool copy, const QJSValue& tutorialOwnsSave = {});
     // Save as where the browser cannot write the disk: a copy of the project, as saved, handed to the browser as a
     // .zip; the project and the browser's storage are left as they are.
-    Q_INVOKABLE void downloadWebProject();
+    Q_INVOKABLE void downloadWebProject(const QJSValue& tutorialOwnsSave = {}, const QString& tutorialDownloadName = {});
     // The unsaved state kept for the open project is no longer wanted (its changes were discarded).
     Q_INVOKABLE void discardKeptChanges();
     /// Whether a saved project directory is present on disk.
@@ -387,6 +393,8 @@ class Session : public QObject {
     void projectChanged();
     void assistantSaveAsRequested(const QString& token);
     void projectDirectoryUsed(const QString& path);
+    /// The canonical destination a successful local save adopted for the current project.
+    void localProjectSaved(const QString& path);
     void hasProjectChanged();
     void openingExampleChanged();
     // One change signal per property (app-lint); the progress signal follows either.
@@ -423,6 +431,8 @@ class Session : public QObject {
     void loadFailed(const QString& message, const QString& file);
     // The web app wrote the project into its place (`kind`: "browser", "folder" or "zip"), or downloaded it as `name`.
     void webSaved(const QString& kind);
+    // A tutorial Save As wrote or downloaded this exact snapshot under the given browser name.
+    void webProjectSaved(const QString& name, const QString& fingerprint, double generation);
     // `fromFile`: the project came from a file the user may want to replace.
     void webDownloaded(const QString& name, bool fromFile);
     // Save found that the browser keeps nothing for the app (a private window may not): nothing was saved.
@@ -438,7 +448,8 @@ class Session : public QObject {
     /// archive is, so it is not taken for a project of the user's own (no recent entry, Save asks where).
     bool openProjectAt(const QUrl& directory, const QString& example = QString());
     bool openExampleNamed(const QString& exampleId);
-    bool open(const QString& directory,const QString& example,const std::function<bool()>& afterOpen = {});
+    bool open(const QString& directory,const QString& example,const std::function<bool()>& afterOpen = {},
+              const std::function<bool(const QString&)>& beforeAdoption = {});
     // Opens `source` (a read-only folder) from a writable copy at `target`: the project and its results are copied, and
     // a scan's data files linked, not duplicated.
     bool openCopy(const QString& source,const QString& target,const QString& example,const std::function<bool()>& afterOpen = {});
@@ -489,6 +500,10 @@ class Session : public QObject {
     std::unique_ptr<ProjectViewModel> prepareAssistantNativeModel(edi::Project, quint64, const std::function<bool()>&);
     bool commitAssistantNativeModel(std::unique_ptr<ProjectViewModel>, quint64, const std::function<bool()>&, bool&);
     quint64 assistant_epoch_=0, replacement_generation_=0, project_generation_=0;
+    quint64 opened_location_generation_ = 0;
+    QString opened_project_location_;
+    quint64 opened_web_generation_ = 0;
+    QString opened_web_name_, opened_web_fingerprint_;
     int tutorial_files_request_ = 0;  // the newest staging or saving request; replies carry their own
     // A tutorial files request: its number and the folder it alone writes. Only the current one writes or answers.
     struct TutorialFilesOperation {
@@ -603,13 +618,16 @@ class Session : public QObject {
     bool replanning_ = false;
     bool saveWith(const SaveOperation& operation);
     bool saveAsWith(const SaveOperation& operation, const QUrl& directory);
+    void noteLocalProjectSaved(const QString& path);
     bool saveProjectAsWith(const SaveOperation& operation, const QUrl& target, bool zip, bool copy);
     // `untitled`: an untitled operation's write (ADR-0100), which may replace the folder it approved and leaves naming
     // the project to the operation.
     bool saveProjectAsFreshWith(const SaveOperation& operation, const QUrl& target, bool zip, bool copy, bool notify,
                                 const std::shared_ptr<UntitledOperation>& untitled = nullptr);
-    void saveWebProjectAsWith(const SaveOperation& operation, const QString& kind, bool copy);
-    void downloadWebProjectWith(const SaveOperation& operation);
+    void saveWebProjectAsWith(const SaveOperation& operation, const QString& kind, bool copy, const QJSValue& tutorialOwnsSave);
+    void downloadWebProjectWith(const SaveOperation& operation, const QJSValue& tutorialOwnsSave,
+                                const QString& tutorialDownloadName);
+    void noteWebProjectSaved(const QString& name, const QString& fingerprint, quint64 generation, const QJSValue& tutorialOwnsSave);
     // The read-only folder a temporary working copy was made from.
     QString read_only_source_;
     // The temporary folder the project works in (an unpacked archive), removed when it is no longer the project's.
@@ -652,9 +670,11 @@ class Session : public QObject {
     // The open project's place is the browser's own storage until a Save as onto the disk.
     void setWebPlace(const WebPlace& place);
     // The answer to a browser chooser that copied a project into `root` in memory: opens it there.
-    WebStorage::Answer webOpenAnswer(const QString& root, bool fromFile = true, bool recovery = false);
+    WebStorage::Answer webOpenAnswer(const QString& root, bool fromFile = true, bool recovery = false,
+                                     const QJSValue& tutorialOwnsChooser = {});
     // Opens the project folder or archive the browser copied into memory at `path`, from the place `place`.
-    bool openWebCopy(const QString& path, const WebPlace& place);
+    bool openWebCopy(const QString& path, const WebPlace& place,
+                     const std::function<bool(const QString&)>& beforeAdoption);
     // Writes `folder` into `place`; `done` hears whether it was written.
     void writeWebPlace(const WebPlace& place, const QString& folder, const std::function<void(bool)>& done);
     // A browser Save, Save as or copy is being written to a place: another waits until it is, whatever project is open

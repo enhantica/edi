@@ -57,6 +57,7 @@ window, writes a screenshot and JSON receipt, and exits. It never logs in or sen
 The packaging check runs with development library paths removed, installs into an isolated path with
 spaces, launches the installed application, and uninstalls it. CI uploads zipped installers and the test
 receipts for Linux x86-64, Windows x86-64 and macOS arm64 independently.
+The installed macOS smoke check fails if startup logs a FreeType font-engine warning.
 
 ## Acceptance
 
@@ -334,7 +335,7 @@ description), each with its size on the right, as the
 update summary lists them; then the licence and, on Windows and Linux, the desktop shortcut boxes.
 Every page and list orders the components EasyDiffraction, Maintenance Tool, AI assistant (their
 sorting priorities 200, 150, 100). The optional voice input component (ADR-0107) follows as the last row,
-"Voice input for AI assistant", on the same page and in the same Change components page, unticked, with sorting
+"Voice input for AI assistants", on the same page and in the same Change components page, unticked, with sorting
 priority 70. Every row is built the same way: a box named after its component (`<Row>Box`, `<Row>CheckBox`, its size
 label), whose name and tooltip are the component's own `DisplayName` and `Description` from `package.py`;
 `Installer.qs` lists the rows in their order (`componentRows`), and `assistantscript.qs` lists the optional ones with
@@ -430,9 +431,9 @@ as its minimum because the bundled assistant shell declares that deployment targ
 
 
 Calendar-versioned previews build macOS and Linux together and publish only to testing.
-They allocate versions from the same counter as stable releases (ADR-0106). A published
-preview reserves its version tag. The app and installer carry the same version and the
-installed smoke test compares them. Preview history remains separate from stable history.
+They allocate a preview number after the latest published stable version (ADR-0106). A published
+preview holds its version tag. The app and installer carry the same version and the installed
+smoke test compares them. Preview history remains separate from stable history.
 
 
 The Windows dependency scan can resolve one DLL through both the staging directory and the
@@ -563,3 +564,68 @@ already in use still list the Pages site and skip it once its `Updates.xml` is g
 Rollback: releases no longer attach the complete `repository-stable-<platform>.tar.gz`, which would upload every
 reused archive again ([ADR-0111](0111-updates-carry-only-changed-components.md)). The complete repositories are in
 the publish run's `offsite` artifact (kept 90 days), the tree to serve when the redirects cannot be used.
+
+
+## Test builds through the Maintenance Tool and the app
+
+**Amended 2026-12-02 (the owner, 2026-11-29: "Include test builds").** A desktop installation can take test builds,
+builds of `dev` made between releases, through the same update route as releases.
+
+**One choice, two switches.** The Maintenance Tool's first page shows **Include test builds** under its three
+choices, unticked by default and enabled only while **Update** is selected (the owner chose this layout, option A,
+2026-12-02). Qt Installer Framework 4.11 lets a controller script place no widget of its own on that page, so the
+box is drawn in the page's information label: the check box images the installer already uses, and a link that
+toggles it, reachable by mouse, Tab and Enter. Screen readers announce it as a link, not a check box.
+The app's Preferences, Updates, has the same switch with the same label. Both read and write one value in
+`update-channel.ini` in the installation folder beside the Maintenance Tool. The value is `testing` when ticked
+and `stable` otherwise. The app component migrates `update-channel.txt` from earlier installs before Qt IFW
+replaces the payload (ADR-0106). Opening either control shows the stored value. A per-user installation can
+write the file. An installation made as administrator cannot be written by the app, so there the app's switch shows
+the stored value disabled, with a line saying the Maintenance Tool (which runs as administrator there) changes it;
+the value is never stored anywhere else.
+
+**What ticked means.** Ticked, the Maintenance Tool reads the testing repository as well as the stable one: its
+controller script adds `repository/testing/<platform>/` on the download host as a temporary repository at start
+(`installer.setTemporaryRepositories(..., false)`). An installer that bootstraps from testing configures its
+Maintenance Tool to substitute the stable repository when the user turns testing off. The framework offers the
+highest component version among the selected repositories. With testing on, the app reads
+`releases/testing-v2.json`. That feed includes stable releases and test builds, so the app offers the newest
+of either and identifies test builds in the update notice.
+The Maintenance Tool switch applies to the graphical updater. Command-line runs use Qt Installer Framework's
+repository options, so the installer transport check can supply a local repository before the first publication.
+
+**No downgrade.** Unticking only stops reading the testing repository and feed. Previews add a sequence to the
+latest published stable version ([ADR-0106](0106-versions-and-checksum-updates.md)). For example, 26.18.1 follows
+26.18 and the next stable release, 26.19, supersedes it. Qt IFW can offer an older component when its content
+checksum differs. Before the graphical updater resolves dependencies, its controller excludes candidates with a
+lower version in the current numbering scheme. The checksum-based upgrade from `2026.11.x` still applies.
+
+**Where test builds live.** A test build's changed component archives are assets of a **pre-release** in the public
+repository `enhantica/edi-test-builds` (tag `v<version>`), named as stable assets are
+(`component-<platform>-<component>-<version><archive>.7z`). The download host serves the testing `Updates.xml`,
+every `.sha1` and `meta.7z` under `repository/testing/<platform>/` itself, and redirects an archive request to the
+pre-release asset with the rules of the stable repositories (`.htaccess`, `.sha1` never redirected). With that route
+the testing repositories list voice input, Claude and GitHub Copilot too; `TESTING_WITHHELD` goes. The changed-
+components rule of [ADR-0111](0111-updates-carry-only-changed-components.md) holds: a component whose input identity
+equals that of the latest test build or stable release keeps that build's version and archives (and their redirect
+to `enhantica/edi` or `enhantica/edi-test-builds`) and is not uploaded again.
+
+**Publishing and pruning.** `installers.yml`'s existing testing path publishes a test build: `publish_components` (and
+`preview_run` to reuse a qualified run) on `dev`, all three platforms from one successful attempt, `channel =
+'testing'` in its delivery step and `repository_paths.testing`; no parallel path is added. The publisher uses the
+reviewed `crysta-sdk` environment to verify the uploads against the private Crysta source. It uploads the changed
+archives to the pre-release, then has the download site rebuilt with the testing index and feed. A test-build
+retry checks the existing pre-release's source and asset digests before resuming the site rebuild. Recovery
+requires the Gatekeeper result from the same attempt as the recovered installers. After the download host readback
+and Pages deployment succeed, `edi-download` prunes older pre-releases inside the same serialized publication
+workflow. It verifies the active indexes and archive redirects over HTTPS and reads the immediate rollback indexes
+from the parent deployment commit. It keeps both of their referenced releases, the two newest test builds, and
+those builds’ recorded archive dependencies. It deletes eligible releases by ID and keeps their version tags.
+
+**Signing during qualification.** Test builds on macOS use the release Developer ID and are notarised while the update
+route is being qualified. Windows signing uses the release signer when sufficient capacity is confirmed. See
+[ADR-0091](0091-code-signing.md) for the temporary signing policy. The installed macOS app is assessed and launched
+after a Maintenance Tool update from a signed release.
+
+**Docs.** The user page on installing and updating gains a short section on test builds: what they are, the
+checkbox and the switch, and how unticking keeps the installed build until the next release.

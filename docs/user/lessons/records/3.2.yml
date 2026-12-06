@@ -1,0 +1,706 @@
+id: '3.2'
+section: 3
+title: Background and excluded regions
+summary: Place background points and exclude regions of the pattern
+level: Beginner
+purpose:
+- refinement
+tags:
+  fittingMode:
+  - single
+  sampleForm:
+  - powder
+minutes: 15
+prerequisites:
+- '3.1'
+before: Recognise the HRPT measured pattern (3.1).
+interfaces:
+- app
+- python
+- cli
+interfaces_note: App, Python and CLI. Use the Python package for `python -m edi` commands. Read saved tables or text for graphical
+  views in CLI.
+learn:
+- Place manual background points.
+- Exclude selected 2θ intervals.
+- Recognise which observations are omitted.
+start:
+  note: Start from a new empty project. The lesson loads the LBCO structure (pd-neut-cwl_lbco-hrpt-lbco) and the measured
+    HRPT data (pd-neut-cwl_lbco-hrpt-hrpt-data) from the collection, so the background and the excluded regions are entered
+    from scratch.
+steps:
+- id: step-01
+  action: Create a new empty project.
+  interfaces:
+  - app
+  - python
+  - cli
+  page: project
+  app:
+  - platform:light
+  - theme:light
+  - home.start
+  - project.create
+  - fill:createProject.name=lbco_hrpt
+  - createProject.accept
+  python: project = edi.Project(name='lbco_hrpt')
+  cli: '# Run the commands in bash, in a new empty folder, with the python that has edi installed (lesson 1.1).
+
+    # A project is a folder with project.edi and folders for structures, experiments and the analysis
+
+    mkdir -p lbco_hrpt/structures lbco_hrpt/experiments lbco_hrpt/analysis
+
+    cat > lbco_hrpt/project.edi <<''EOF''
+
+    _edi.schema_version 3
+
+
+    _metadata.name lbco_hrpt
+
+    EOF
+
+    ls lbco_hrpt'
+  callouts:
+  - title: Start on the Project page
+    text: 'Before this: lesson 3.1. This lesson starts from a new, empty project and loads its structure and data from the
+      web. Click **Start** to begin on the Project page.'
+    page: home
+    target: home.start
+    check: page:project
+  - title: Create a new project
+    text: Click **Create a new project**.
+    page: project
+    target: project.create
+    check: creating
+  - title: Name the project lbco_hrpt
+    text: Enter `lbco_hrpt` as the project's **Short name**. This names the project; the LBCO structure loaded next is called
+      `lbco`.
+    page: project
+    target: createProject.name
+    check: text:createProject.name=lbco_hrpt
+  - title: Create the empty project
+    text: 'Click **OK** to create the project. It starts empty: no structure and no experiment.'
+    page: project
+    target: createProject.accept
+    check: project
+- id: step-02
+  action: Load the LBCO structure from the web.
+  interfaces:
+  - app
+  - python
+  - cli
+  page: structure
+  app:
+  - appBar.tab.structure
+  - sideBar.tab.basic
+  - expand:group.structures
+  - structures.load
+  - structures.load.web
+  - onlineLoad.source
+  - choose:EasyDiffraction Database
+  - fill:onlineLoad.field.id=pd-neut-cwl_lbco-hrpt-lbco
+  - onlineLoad.search
+  - wait-online
+  - onlineLoad.row.0
+  - wait-online
+  python: 'path = edi.download_data(''pd-neut-cwl_lbco-hrpt-lbco'', destination=''data'')
+
+    project.structures.add_from_edi_path(path)'
+  cli: 'python -m edi download-data pd-neut-cwl_lbco-hrpt-lbco -d downloads
+
+    mv downloads/pd-neut-cwl_lbco-hrpt-lbco.edi lbco_hrpt/structures/lbco.edi
+
+    head -1 lbco_hrpt/structures/lbco.edi'
+  callouts:
+  - title: Open the Structure page
+    text: Open the **Structure** page.
+    page: project
+    target: appBar.tab.structure
+    check: page:structure
+  - title: Open the Load menu
+    text: Click **Load**. The button opens a menu.
+    page: structure
+    target: structures.load
+    tab: basic
+    check: menu:structures.load.web
+  - title: Choose From web
+    text: Choose **From web…**.
+    page: structure
+    target: structures.load.web
+    tab: basic
+    check: web-dialog:structure
+  - title: Choose the source
+    text: Choose **EasyDiffraction Database** as the **Source**.
+    page: structure
+    target: onlineLoad.source
+    check: pick:onlineLoad.source=EasyDiffraction Database
+  - title: Enter the structure ID
+    text: Enter `pd-neut-cwl_lbco-hrpt-lbco` in the **ID** field.
+    page: structure
+    target: onlineLoad.field.id
+    check: field:onlineLoad.field.id=pd-neut-cwl_lbco-hrpt-lbco
+  - title: Search the collection
+    text: Press **Search**.
+    page: structure
+    target: onlineLoad.search
+    check: web-search:structure:pd-neut-cwl_lbco-hrpt-lbco
+  - title: Load the result row
+    text: Click the row named **La₀.₅Ba₀.₅CoO₃ [Pm-3m]**, space group **P m -3 m**, to load the LBCO structure of the HRPT
+      example. It is added as `lbco`.
+    page: structure
+    target: onlineLoad.row.0
+    check: web-row:structure:pd-neut-cwl_lbco-hrpt-lbco=lbco
+- id: step-03
+  action: Create a powder experiment named hrpt.
+  interfaces:
+  - app
+  - python
+  - cli
+  page: experiment
+  app:
+  - appBar.tab.experiment
+  - sideBar.tab.basic
+  - expand:group.experiments
+  - experiments.create
+  - fill:experiments.name.0=hrpt
+  - key:Return
+  python: "# The type is given when the experiment is created with its data, so collect it first.\nsettings = {\n    'name':\
+    \ 'hrpt',\n    'sample_form': 'powder',\n    'beam_mode': 'constant wavelength',\n    'radiation_probe': 'neutron',\n\
+    \    'scattering_type': 'bragg',\n}"
+  cli: '# A new experiment is a new file in experiments/: its name and type come first
+
+    cat > lbco_hrpt/experiments/hrpt.edi <<''EOF''
+
+    data_hrpt
+
+
+    _edi.schema_version 3
+
+
+    _experiment_type.sample_form powder
+
+    _experiment_type.beam_mode "constant wavelength"
+
+    _experiment_type.radiation_probe neutron
+
+    _experiment_type.scattering_type bragg
+
+    EOF'
+  callouts:
+  - title: Open the Experiment page
+    text: Open the **Experiment** page.
+    page: structure
+    target: appBar.tab.experiment
+    check: page:experiment
+  - title: Create an experiment
+    text: Click **Create experiment**.
+    page: experiment
+    target: experiments.create
+    tab: basic
+    check: rows:experiments.create=1
+  - title: Name it hrpt
+    text: Enter `hrpt` as the name of the new experiment.
+    page: experiment
+    target: experiments.name.0
+    tab: basic
+    check: field:experiments.name.0=hrpt
+  - title: Check the experiment type
+    text: '**Powder**, **Constant wavelength** and **Neutron** are the defaults, as the HRPT data needs.'
+    page: experiment
+    target: experimentType
+    tab: basic
+  explain: In the app the new experiment appears at once. In Python the settings are collected first, and `hrpt` is created
+    with its data at step 4. On the command line the experiment is a new file in `experiments/`.
+- id: step-04
+  action: Load the measured HRPT data from the web.
+  interfaces:
+  - app
+  - python
+  - cli
+  page: experiment
+  app:
+  - experiments.loadData.0
+  - experiments.load.dataWeb
+  - fill:onlineLoad.field.id=pd-neut-cwl_lbco-hrpt-hrpt-data
+  - onlineLoad.search
+  - wait-online
+  - onlineLoad.row.0
+  - wait-online
+  - wait-control:dataLoad.options.ok
+  - dataLoad.excludedRegions
+  - dataLoad.background
+  - choose:OK
+  python: 'data_path = edi.download_data(''pd-neut-cwl_lbco-hrpt-hrpt-data'', destination=''data'')
+
+    project.experiments.add_from_data_path(data_path=data_path, **settings)
+
+    experiment = project.experiments[''hrpt'']'
+  cli: 'python -m edi download-data pd-neut-cwl_lbco-hrpt-hrpt-data -d downloads
+
+    mv downloads/pd-neut-cwl_lbco-hrpt-hrpt.xye hrpt.xye
+
+    # The data go into the experiment as a loop of 2θ, intensity and its s.u.
+
+    printf ''\nloop_\n_data.two_theta\n_data.intensity_meas\n_data.intensity_meas_su\n'' >> lbco_hrpt/experiments/hrpt.edi
+
+    cat hrpt.xye >> lbco_hrpt/experiments/hrpt.edi'
+  callouts:
+  - title: Open the Load data menu
+    text: Click **Load data…** in the **Data file** cell of `hrpt`. The button opens a menu.
+    page: experiment
+    target: experiments.loadData.0
+    tab: basic
+    check: menu:experiments.load.dataWeb
+  - title: Choose From the web
+    text: Choose **From the web…**.
+    page: experiment
+    target: experiments.load.dataWeb
+    tab: basic
+    check: web-dialog:data
+  - title: Enter the data ID
+    text: Enter `pd-neut-cwl_lbco-hrpt-hrpt-data` in the **ID** field. The **Source** is already **EasyDiffraction Database**.
+    page: experiment
+    target: onlineLoad.field.id
+    check: field:onlineLoad.field.id=pd-neut-cwl_lbco-hrpt-hrpt-data
+  - title: Search the collection
+    text: Press **Search**.
+    page: experiment
+    target: onlineLoad.search
+    check: web-search:data:pd-neut-cwl_lbco-hrpt-hrpt-data
+  - title: Load the result row
+    text: Click the row named **La₀.₅Ba₀.₅CoO₃ [Pm-3m]** with instrument **HRPT** to load its data into `hrpt`.
+    page: experiment
+    target: onlineLoad.row.0
+    check: load-options:data:pd-neut-cwl_lbco-hrpt-hrpt-data
+  - title: Leave the regions to this lesson
+    text: '**Load measured data** opens. This lesson excludes regions by hand, so clear **Excluded regions**.'
+    page: experiment
+    target: dataLoad.excludedRegions
+    check: checked:dataLoad.excludedRegions=false
+  - title: Leave the background to this lesson
+    text: The background is placed by hand too, so clear **Automatic background**. Keep **Automatic scale**.
+    page: experiment
+    target: dataLoad.background
+    check: checked:dataLoad.background=false
+  - title: Load the data
+    text: Click **OK** to load the data into `hrpt`.
+    page: experiment
+    target: dataLoad.options.ok
+    check: web-row:data:pd-neut-cwl_lbco-hrpt-hrpt-data=hrpt
+  explain: In Python this step creates `hrpt`. The data have 3098 points, from 10° to 164.85° in 2θ.
+- id: step-05
+  action: Set the wavelength to 1.494 Å.
+  interfaces:
+  - app
+  - python
+  - cli
+  page: experiment
+  app:
+  - reveal:group.instrument
+  - expand:group.instrument
+  - reveal:instrument.setup_wavelength
+  - fill:instrument.setup_wavelength=1.494
+  - key:Return
+  python: 'experiment.instrument.setup_wavelength = 1.494
+
+    # The 2θ offset and starting peak widths the app gives a new experiment
+
+    experiment.instrument.calib_twotheta_offset = 0
+
+    experiment.peak.broad_gauss_u = 0.1
+
+    experiment.peak.broad_gauss_v = -0.1
+
+    experiment.peak.broad_gauss_w = 0.1
+
+    experiment.peak.broad_lorentz_x = 0
+
+    experiment.peak.broad_lorentz_y = 0
+
+    experiment.peak.cutoff_fwhm = 8'
+  cli: '# The wavelength, then the 2θ offset and starting peak widths the app gives a new experiment
+
+    cat >> lbco_hrpt/experiments/hrpt.edi <<''EOF''
+
+
+    _instrument.setup_wavelength 1.494
+
+    _instrument.calib_twotheta_offset 0
+
+
+    _peak.type cwl-tch-pseudo-voigt
+
+    _peak.broad_gauss_u 0.1
+
+    _peak.broad_gauss_v -0.1
+
+    _peak.broad_gauss_w 0.1
+
+    _peak.broad_lorentz_x 0
+
+    _peak.broad_lorentz_y 0
+
+    _peak.cutoff_fwhm 8
+
+    EOF'
+  callouts:
+  - title: Set the wavelength to 1.494 Å
+    text: 'Enter `1.494` as **Wavelength**, in Å: the wavelength of HRPT for this measurement.'
+    page: experiment
+    target: instrument.setup_wavelength
+    tab: basic
+    check: field:instrument.setup_wavelength=1.494
+  explain: 'The app gives a new experiment a 2θ offset of 0 and starting peak widths: `_peak.broad_gauss_u` 0.1, `_peak.broad_gauss_v`
+    −0.1, `_peak.broad_gauss_w` 0.1 and the Lorentzian terms 0. In Python and on the command line the new experiment lacks
+    them, and edi cannot calculate the pattern without them, so set the same values here.'
+- id: step-06
+  action: Link lbco at a scale of 9.
+  interfaces:
+  - app
+  - python
+  - cli
+  page: experiment
+  app:
+  - reveal:group.linked_structure
+  - expand:group.linked_structure
+  - reveal:linkedStructure.scale.0
+  - fill:linkedStructure.scale.0=9
+  - key:Return
+  python: experiment.linked_structures.create(structure_id='lbco', scale=9)
+  cli: 'cat >> lbco_hrpt/experiments/hrpt.edi <<''EOF''
+
+
+    loop_
+
+    _linked_structure.structure_id
+
+    _linked_structure.scale
+
+    lbco 9
+
+    EOF'
+  callouts:
+  - title: Set the scale to 9
+    text: A new experiment links every structure of the project, so `lbco` is linked already, at a scale of 2.8281. Enter
+      `9` as its **Scale**.
+    page: experiment
+    target: linkedStructure.scale.0
+    tab: basic
+    check: field:linkedStructure.scale.0=9
+  explain: The app links `lbco` to the new experiment by itself, at a scale of 2.8281. In Python and on the command line you
+    add the link. The link and its scale are needed to calculate the pattern.
+- id: step-07
+  action: Choose the line-segment background.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: experiment.background.type = 'line-segment'
+  cli: '# Straight lines join the background points entered next
+
+    printf ''\n_background.type line-segment\n'' >> lbco_hrpt/experiments/hrpt.edi'
+  callouts:
+  - title: Keep the line-segment background
+    text: 'The background is the slowly varying intensity under the peaks, from scattering that is not Bragg reflection. **Line
+      segment** stays the background type: straight lines join the points you enter.'
+    page: experiment
+    target: background.type
+    tab: basic
+- id: step-08
+  action: Add a background point at 10° with 160 counts.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: experiment.background.create(position=10, intensity=160)
+  cli: '# The background points are a loop: id, position in 2θ, intensity
+
+    cat >> lbco_hrpt/experiments/hrpt.edi <<''EOF''
+
+
+    loop_
+
+    _background.id
+
+    _background.position
+
+    _background.intensity
+
+    1 10 160
+
+    EOF'
+  callouts:
+  - title: Add the first background point
+    text: The background starts empty, as you cleared **Automatic background**. Click **Add point** under **Background**.
+    page: experiment
+    target: background.append
+    tab: basic
+    check: rows:background.append=1
+  - title: Place it at 10°
+    text: Enter `10` under **2θ** for background point 1.
+    page: experiment
+    target: background.position.0
+    tab: basic
+    check: field:background.position.0=10
+  - title: Set the 10° point to 160
+    text: Enter `160` as the **Intensity** of background point 1, in counts.
+    page: experiment
+    target: background.intensity.0
+    tab: basic
+    check: field:background.intensity.0=160
+  explain: The experiment has no background point yet, so you create this one, in the app, in Python and on the command
+    line alike.
+- id: step-09
+  action: Add a background point at 30° with 160 counts.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: experiment.background.create(position=30, intensity=160)
+  cli: '# Each new point is one more row at the end of the loop
+
+    echo ''2 30 160'' >> lbco_hrpt/experiments/hrpt.edi'
+  callouts:
+  - title: Add a background point
+    text: Click **Add point** under **Background**.
+    page: experiment
+    target: background.append
+    check: rows:background.append=2
+    tab: basic
+  - title: Place it at 30°
+    text: Enter `30` under **2θ** for background point 2. A new point takes the intensity of the one
+      before, so it is already 160.
+    page: experiment
+    target: background.position.1
+    check: field:background.position.1=30
+    tab: basic
+- id: step-10
+  action: Add a background point at 50° with 160 counts.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: experiment.background.create(position=50, intensity=160)
+  cli: echo '3 50 160' >> lbco_hrpt/experiments/hrpt.edi
+  callouts:
+  - title: Add a background point
+    text: Click **Add point** under **Background**.
+    page: experiment
+    target: background.append
+    check: rows:background.append=3
+    tab: basic
+  - title: Place it at 50°
+    text: Enter `50` under **2θ** for background point 3. Its intensity is 160 counts, as before.
+    page: experiment
+    target: background.position.2
+    check: field:background.position.2=50
+    tab: basic
+- id: step-11
+  action: Add a background point at 110° with 160 counts.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: experiment.background.create(position=110, intensity=160)
+  cli: echo '4 110 160' >> lbco_hrpt/experiments/hrpt.edi
+  callouts:
+  - title: Add a background point
+    text: Click **Add point** under **Background**.
+    page: experiment
+    target: background.append
+    check: rows:background.append=4
+    tab: basic
+  - title: Select background point 4
+    text: Select row 4 in **Background**. Scroll the table if the row is below the visible area.
+    page: experiment
+    target: background.list
+    check: current:background.list=3
+    tab: basic
+  - title: Place it at 110°
+    text: Enter `110` under **2θ** for background point 4. Its intensity is 160 counts, as before.
+    page: experiment
+    target: background.position.3
+    check: field:background.position.3=110
+    tab: basic
+- id: step-12
+  action: Add a background point at 165° with 160 counts.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: experiment.background.create(position=165, intensity=160)
+  cli: 'echo ''5 165 160'' >> lbco_hrpt/experiments/hrpt.edi
+
+    sed -n ''/^_background.type/,$p'' lbco_hrpt/experiments/hrpt.edi'
+  callouts:
+  - title: Add a background point
+    text: Click **Add point** under **Background**.
+    page: experiment
+    target: background.append
+    check: rows:background.append=5
+    tab: basic
+  - title: Select background point 5
+    text: Select row 5 in **Background**. Scroll the table if needed.
+    page: experiment
+    target: background.list
+    check: current:background.list=4
+    tab: basic
+  - title: Place it at 165°
+    text: Enter `165` under **2θ** for background point 5. Its intensity is 160 counts, as before.
+    page: experiment
+    target: background.position.4
+    check: field:background.position.4=165
+    tab: basic
+  - title: Check the five points
+    text: The **Background** table now holds five points, at 10°, 30°, 50°, 110° and 165°, each with an intensity of 160 counts.
+    page: experiment
+    tab: basic
+    target: background.list
+- id: step-13
+  action: Exclude the region from 0° to 12° in 2θ.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: experiment.excluded_regions.create(start=0, end=12)
+  cli: '# Excluded regions are a loop too: id, start, end in 2θ
+
+    cat >> lbco_hrpt/experiments/hrpt.edi <<''EOF''
+
+
+    loop_
+
+    _excluded_region.id
+
+    _excluded_region.start
+
+    _excluded_region.end
+
+    1 0 12
+
+    EOF'
+  callouts:
+  - title: Add an excluded region
+    text: Click **Append new region** under **Excluded regions**. An excluded region is a 2θ range that the fit leaves out.
+    page: experiment
+    target: excludedRegions.append
+    check: rows:excludedRegions.append=1
+    tab: basic
+  - title: End it at 12°
+    text: The new region starts at 0°. Enter `12` as its **End**, in degrees 2θ. The data start at 10°, so this region leaves
+      out the measured points from 10° to 12°.
+    page: experiment
+    target: excludedRegion.end.0
+    check: field:excludedRegion.end.0=12
+    tab: basic
+  explain: The data start at 10°, so this region leaves out the 41 measured points from 10° to 12°. Here they are left out
+    to show what an exclusion does. In your own data, exclude a range the model cannot describe, such as a peak from the sample
+    holder.
+- id: step-14
+  action: Exclude the region from 165° to 180° in 2θ.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: experiment.excluded_regions.create(start=165, end=180)
+  cli: 'echo ''2 165 180'' >> lbco_hrpt/experiments/hrpt.edi
+
+    sed -n ''/^_excluded_region.id/,$p'' lbco_hrpt/experiments/hrpt.edi'
+  callouts:
+  - title: Add a second region
+    text: Click **Append new region** under **Excluded regions**.
+    page: experiment
+    target: excludedRegions.append
+    check: rows:excludedRegions.append=2
+    tab: basic
+  - title: End it at 180°
+    text: The new region copies 12° to 12°. Enter `180` as its **End** first, so the region never runs backwards. Until its
+      start is set it covers 12° to 180°, almost the whole pattern, so the calculated curve and the residual disappear for
+      a moment.
+    page: experiment
+    target: excludedRegion.end.1
+    check: field:excludedRegion.end.1=180
+    tab: basic
+  - title: Start it at 165°
+    text: Enter `165` as its **Start**. The region now covers 165° to 180° and the calculated curve comes back. The data end
+      at 164.85°, so this region holds no measured points.
+    page: experiment
+    target: excludedRegion.start.1
+    check: field:excludedRegion.start.1=165
+    tab: basic
+  explain: The data end at 164.85°, so this region holds no measured point. The supplied HRPT example sets the same region.
+- id: step-15
+  action: Calculate the pattern and inspect the measured range and the background.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: 'project.calculate()
+
+    two_theta = list(experiment.data.two_theta)
+
+    print(f''{len(two_theta)} points from {min(two_theta)}° to {max(two_theta)}°'')
+
+    at_20 = two_theta.index(20)
+
+    print(f''At 20°: background {experiment.data.intensity_bkg[at_20]:.1f}, calculated {experiment.data.intensity_calc[at_20]:.1f}'')
+
+    project.display.pattern(''hrpt'')'
+  cli: 'echo "$(wc -l < hrpt.xye) points from $(head -1 hrpt.xye | cut -d'' '' -f1)° to $(tail -1 hrpt.xye | cut -d'' '' -f1)°"
+
+    # Calculate the pattern and write the report
+
+    python -m edi calc lbco_hrpt --report human
+
+    python -m edi report lbco_hrpt --offline --output lbco_hrpt-report.html
+
+    # Open lbco_hrpt-report.html in a browser: the grey trace Background (bkg) is the flat line at 160.
+
+    # At 20°, where there is no peak, the calculated intensity (point, 2θ, intensity) is the background alone
+
+    sed -n ''/^_data_calc.intensity_calc/,$p'' lbco_hrpt/experiments/hrpt.edi | awk ''$2 == 20'''
+  callouts:
+  - title: Read the background line
+    text: 'The **Pattern** view shows the measured points and, under them, the background: a flat line at intensity 160 through
+      the five points you entered, from 10° to 165°.'
+    page: experiment
+    target: chart.view.main
+  explain: 'The chart shows the measured points and the background, a flat line at 160 counts through the five points. At
+    20°, away from any peak, the calculated intensity is 160: the background alone. In a Python notebook the chart needs a
+    front end that shows HTML output, such as JupyterLab; without one you see only the `View(html=…)` text.'
+- id: step-16
+  action: Count the measured points in the excluded regions.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: "excluded = [\n    x for x in two_theta if any(start <= x <= end for start, end in experiment.excluded_regions)\n\
+    ]\nprint(f'{len(excluded)} of {len(two_theta)} points fall in an excluded region, from {min(excluded)}° to {max(excluded)}°')\n\
+    print(f'A fit uses the other {len(two_theta) - len(excluded)} points')"
+  cli: '# Count the measured points inside 0–12° or 165–180°
+
+    awk ''($1 >= 0 && $1 <= 12) || ($1 >= 165 && $1 <= 180)'' hrpt.xye > excluded.txt
+
+    echo "$(wc -l < excluded.txt) of $(wc -l < hrpt.xye) points fall in an excluded region, from $(head -1 excluded.txt |
+    cut -d'' '' -f1)° to $(tail -1 excluded.txt | cut -d'' '' -f1)°"
+
+    echo "A fit uses the other $(( $(wc -l < hrpt.xye) - $(wc -l < excluded.txt) )) points"'
+  callouts:
+  - title: Count the excluded points
+    text: 'The **Excluded regions** table holds 0° to 12° and 165° to 180°. The first leaves out the 41 measured points from
+      10° to 12°, the grey band at the left edge of the chart: the fit does not use them. The second lies above the last measured
+      point, at 164.85°, and holds none. Next: lesson 3.3, **3.3. Your first fit**, in **Home › Tutorials**.'
+    page: experiment
+    tab: basic
+    target: excludedRegions.list
+  explain: 41 of the 3098 points, from 10° to 12°, fall in the first region and none in the second, so a fit uses the other
+    3057 points.
+results:
+- The background of `hrpt` has five points, at 10°, 30°, 50°, 110° and 165° in 2θ, each at 160 counts. The calculated intensity
+  at 20° is 160, the background alone.
+- The excluded regions are 0° to 12° and 165° to 180°. The first holds the 41 measured points from 10° to 12°, so a fit uses
+  3057 of the 3098 points. The second lies above the last point, at 164.85°, and holds none.
+data:
+- Catalogue input `pd-neut-cwl_lbco-hrpt-lbco` → `structures/pd-neut-cwl_lbco-hrpt-lbco.edi`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+- Catalogue input `pd-neut-cwl_lbco-hrpt-hrpt-data` → `data/pd-neut-cwl_lbco-hrpt-hrpt.xye`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+next: '3.3'

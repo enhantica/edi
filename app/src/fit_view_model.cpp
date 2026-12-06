@@ -597,6 +597,7 @@ void FitViewModel::close() {
     candidate_ = stop_rollback_ = manual_since_accepted_ = false;
     trial_files_.clear();
     pending_accept_.reset();
+    scan_ending_.reset();
     latest_attempt_ = submitted_attempt_ = finished_attempt_ = native_attempt_ = 0;
     catch_up_.clear();
     caught_up_pending_ = false;
@@ -630,6 +631,13 @@ void FitViewModel::startNative(std::function<void(const edi::FitReport&, bool)> 
     try { startImpl(attempt); }
     catch (...) { if (self) self->discardNativePreparation(token); throw; }
     if (self) self->discardNativePreparation(token); // A submitted worker keeps its actual completion.
+}
+
+void FitViewModel::startNativeSequence(edi::FitSequenceOptions options,
+                                       std::function<void(const edi::FitReport&, bool)> completion, std::uint64_t attempt) {
+    sequence_options_ = std::move(options);
+    const auto clear = qScopeGuard([this] { sequence_options_.reset(); });
+    startNative(std::move(completion), attempt);
 }
 
 void FitViewModel::start() {
@@ -688,7 +696,7 @@ void FitViewModel::startImpl(std::uint64_t attempt) {
         emit refused(critical);
         return;
     }
-    if (!attempt || attempt != latest_attempt_ || !job_ || job_->running() || !available_) {
+    if (!attempt || attempt != latest_attempt_ || scan_ending_ || !job_ || job_->running() || !available_) {
         return;
     }
     // A chosen dataset still being read: the model still shows the one before, which is not the one to fit. A scan
@@ -733,7 +741,17 @@ void FitViewModel::startImpl(std::uint64_t attempt) {
     submitted_attempt_ = attempt; // The real submitted job owns this identity even if a later attempt refuses.
     if (!scan) starting_ = {attempt, std::make_shared<const edi::Project>(project_), accepted_fit_, !manual_since_accepted_,
                             accepted_history_depth_};
-    const bool admitted = job_->start(scan ? owner_.scanTemplate() : nullptr);
+    bool admitted = false;
+    if (sequence_options_) {
+        if (scan) {
+            emit refused(tr("The standard fitting sequence does not fit a scan"));
+            return;
+        }
+        admitted = job_->start_sequence(std::move(*sequence_options_));
+        sequence_options_.reset();
+    } else {
+        admitted = job_->start(scan ? owner_.scanTemplate() : nullptr);
+    }
     if (!admitted && submitted_attempt_ == attempt) submitted_attempt_ = 0;
     if (owner_.retired_) return;
     if (admitted) {
@@ -766,7 +784,7 @@ void FitViewModel::startImpl(std::uint64_t attempt) {
         if (owner_.retired_) return;
         setRunning(true);
         if (owner_.retired_) return;
-        setProgress(QString(), QString(), tr("Running"));
+        if (!scan) setProgress(QString(), QString(), tr("Running"));
         if (owner_.retired_) return;
     }
 }
@@ -1242,7 +1260,7 @@ void FitViewModel::syncBehind() {
 }
 
 void FitViewModel::followLatest() {
-    if (!following() || frame_requested_ || !frame_shown_ || !job_ || !viewReady() ||
+    if (scan_ending_ || !following() || frame_requested_ || !frame_shown_ || !job_ || !viewReady() ||
         pattern_updates_ == kAtEnd || pattern_updates_ == kCatchUp) {
         return;
     }
@@ -1426,21 +1444,57 @@ void FitViewModel::settleScanCounts() {
     setScanCounts(counts, QString());
 }
 
-void FitViewModel::scanEnded(const edi::FitReport& report, bool automatic_results) {
+bool FitViewModel::finishScanProjection(std::uint64_t request, int index, bool published, const QString& refusal) noexcept {
+    if (!scan_ending_ || owner_.view_applied_ != request || owner_.view_request_ != request) return false;
+    const ScanEnding ending = std::move(*scan_ending_);
+    scan_ending_.reset();
+    if (!owner_.retired_) {
+        try {
+            QString error = refusal;
+            if (index != ending.projection_dataset) {
+                error = tr("The scan ended but its final dataset was replaced before it could be shown");
+            } else if (!published && error.isEmpty()) {
+                error = tr("The scan ended but its final dataset could not be shown");
+            }
+            scanEnded(ending, error);
+        } catch (...) {
+            try { emit refused(tr("The scan ended but its results could not be presented")); } catch (...) {}
+        }
+    }
+    return true;
+}
+
+void FitViewModel::scanEnded(const ScanEnding& ending, const QString& projection_refusal) {
+    const ProjectViewModel::PublicationScope publication(owner_);
+    const bool was_presenting = std::exchange(presenting_, true);
+    ++finishing_;
+    ++fit_writing_;
+    const auto release = qScopeGuard([this, was_presenting] {
+        --fit_writing_;
+        --finishing_;
+        presenting_ = was_presenting;
+    });
+    // The scan's summary and counts describe the same run when the progress bar closes.
+    bool shown = false;
+    std::exception_ptr summary_failure;
+    try { shown = owner_.scanEnded(ending.status, ending.seconds, projection_refusal); }
+    catch (...) { summary_failure = std::current_exception(); }
+    setRunning(false);
+    if (owner_.retired_) return;
     setScanning(false);
     if (owner_.retired_) return;
-    const double seconds = static_cast<double>(clock_.elapsed()) / 1000.0;
-    // The owner reads the rows on disk again and shows the run's summary, its own end and time included.
-    owner_.scanEnded(report.status, seconds);
-    if (report.status == edi::FitStatus::ERROR) {
-        emit refused(QString::fromStdString(report.refusal));
-        if (owner_.retired_) return;
+    if (summary_failure) std::rethrow_exception(summary_failure);
+    if (owner_.out_of_date_held_) owner_.syncOutOfDate();
+    if (owner_.retired_) return;
+    if (ending.status == edi::FitStatus::ERROR) {
+        emit refused(ending.refusal);
         return;
     }
     if (owner_.evolution() != nullptr) owner_.evolution()->clearIterate();
+    if (!shown || owner_.retired_) return;
     emit scanFinished();
     if (owner_.retired_) return;
-    if (automatic_results) emit automaticResultsRequested();
+    if (ending.automatic_results) emit automaticResultsRequested();
 }
 
 void FitViewModel::ended(const edi::FitReport& report) {
@@ -1459,6 +1513,9 @@ void FitViewModel::ended(const edi::FitReport& report) {
     const bool adopted = attempt && report.adopted() && submitted_single_joint_;
     if (adopted) history_attempt_ = attempt;
     if (attempt == latest_attempt_) undo_attempt_ = adopted ? attempt : 0;
+    // A standard sequence changes values, flags and relations over many fits: its Undo puts back the whole project as
+    // the sequence found it, in one step (ADR-0124).
+    sequence_before_ = adopted && report.sequence && starting_.attempt == attempt ? starting_.before : nullptr;
     // Take the callback before any presentation/receiver can throw or replace the
     // model. FitJob owns this report through the entire completion invocation.
     auto completion = std::exchange(native_completion_, {});
@@ -1475,9 +1532,34 @@ void FitViewModel::ended(const edi::FitReport& report) {
     try { if (visible) presentEnded(report, automatic_results, attempt); } catch (...) { failure = std::current_exception(); }
     --fit_writing_;
     presenting_ = previous_presentation;
-    if (scan_completion && !presenting_ && visible && !owner_.retired_ && !failure && !catchingUp()) {
-        try { owner_.viewDataset(std::max(0, owner_.current_dataset_), true); }
-        catch (...) { failure = std::current_exception(); }
+    if (scan_completion && visible && !owner_.retired_ && !failure) {
+        ScanEnding ending{report.status, QString::fromStdString(report.refusal), static_cast<double>(clock_.elapsed()) / 1000.0,
+                          automatic_results};
+        const ScanSession* session = owner_.scanSession();
+        const auto cannot_show = [] { return tr("The scan ended but its final dataset could not be shown"); };
+        try {
+            if (catchingUp() || report.status == edi::FitStatus::ERROR || (session && !session->index().error.empty())) {
+                scanEnded(ending);
+            } else if (presenting_) {
+                scanEnded(ending, cannot_show());
+            } else {
+                // Publish the final dataset's values and s.u. before announcing completion (ADR-0029).
+                owner_.live_iterate_.reset();
+                const int index = std::max(0, owner_.current_dataset_);
+                ending.projection_dataset = index;
+                scan_ending_ = std::move(ending);
+                if (!owner_.viewDataset(index, true)) {
+                    if (const auto pending = std::exchange(scan_ending_, std::nullopt)) {
+                        scanEnded(*pending, cannot_show());
+                    }
+                }
+            }
+        } catch (...) {
+            failure = std::current_exception();
+            if (auto pending = std::exchange(scan_ending_, std::nullopt)) {
+                try { scanEnded(*pending, cannot_show()); } catch (...) {}
+            }
+        }
     }
     // The adopted fit becomes the accepted state only once its presentation has completed; until then the trial it
     // ends is still open and a failed presentation settles like any other unaccepted ending.
@@ -1521,10 +1603,6 @@ void FitViewModel::presentEnded(const edi::FitReport& report, bool automatic_res
         // Files skipped after the last row have sent no event: the counts are settled first, so the running bar
         // closes on every file the run processed, whatever it ended as.
         settleScanCounts();
-        if (owner_.retired_) return;
-        setRunning(false);
-        if (owner_.retired_) return;
-        scanEnded(report, automatic_results);
         if (owner_.retired_) return;
         return;
     }
@@ -1582,6 +1660,9 @@ void FitViewModel::setRunning(bool running) {
         running_ = running;
         if (!running) {
             qCInfo(lcApp, "fit finished");
+        } else if (scanning_) {
+            setProgress(QString(), QString(), tr("Running"));
+            if (owner_.retired_) return;
         }
         // canUndo is settled before the change is announced, so a listener reading both sees one state:
         // when a fit ends, the start state it can undo is already back.

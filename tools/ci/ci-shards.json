@@ -1,0 +1,33 @@
+{
+  "about": "Test shards per platform for ci.yml and crysta.yml (ADR-0121). Unit and core seconds are from run 46715590229. App Python step seconds are from run 47481655802.",
+  "shards": {
+    "Linux": 4,
+    "Windows": 3,
+    "macOS": 4,
+    "WebAssembly": 1
+  },
+  "crysta_python_full": {
+    "Linux": {"others": 4, "nightly": 24},
+    "macOS": {"others": 6, "nightly": 12}
+  },
+  "static": ["Linux", "macOS", "Windows", "WebAssembly"],
+  "static_shards": {"macOS": 2},
+  "core_tests": {"Linux": 1024, "macOS": 1362, "Windows": 2680},
+  "app_python": {"Linux": 4367, "macOS": 4488},
+  "units": {
+    "cpp_unit": {"seconds": {"Linux": 83, "macOS": 84, "Windows": 99}},
+    "fit_agree": {"seconds": {"Linux": 3, "macOS": 3, "Windows": 3}},
+    "consumer": {"seconds": {"Linux": 5, "macOS": 22, "Windows": 23}},
+    "surface_checks": {"seconds": {"Linux": 6, "macOS": 11, "Windows": 15}},
+    "tsan": {"when": "push", "seconds": {"Linux": 480}},
+    "cli_projects": {"seconds": {"Linux": 105, "macOS": 284, "Windows": 390}},
+    "assistant": {"app": true, "seconds": {"Linux": 585, "macOS": 562}},
+    "wiring": {"app": true, "seconds": {"Linux": 69, "macOS": 111}},
+    "voice": {"app": true, "seconds": {"Linux": 71, "macOS": 57}},
+    "qml": {"app": true, "seconds": {"Linux": 13, "macOS": 19}},
+    "replay": {"app": true, "seconds": {"Linux": 160}},
+    "surfaces": {"app": true, "seconds": {"Linux": 7}},
+    "app_nightly": {"app": true, "when": "night", "seconds": {"Linux": 0, "macOS": 0}},
+    "windows_cases": {"app": true, "seconds": {"Windows": 9}}
+  }
+}

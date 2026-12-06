@@ -12,6 +12,7 @@ import edi.app
 // area (WorkflowPage), whose tabs' view starts `reservedHeight` lower so the charts give up that height.
 Item {
     id: placement
+    objectName: "mainArea.blockSelectorRow"
 
     property alias blocks: selector.blocks
     property alias blocksTextRole: selector.blocksTextRole

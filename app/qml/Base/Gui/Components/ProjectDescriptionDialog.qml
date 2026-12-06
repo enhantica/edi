@@ -17,7 +17,7 @@ import EasyApplication.Gui.Elements as EaElements
 import edi.app
 import EasyApplication.Gui.Logic as EaLogic
 
-EaElements.Dialog {
+AppDialog {
     id: dialog
 
     property alias projectName: projectNameField.text
@@ -48,6 +48,12 @@ EaElements.Dialog {
     property bool showsLocation: true
 
     title: qsTr("Create project")
+    contentWidth: inputFieldWidth
+    implicitWidth: contentWidth + leftPadding + rightPadding
+    contentHeight: form.implicitHeight
+    readonly property real formSidePadding: EaStyle.Sizes.fontPixelSize * 2
+    leftPadding: formSidePadding
+    rightPadding: formSidePadding
 
     // Whether the user chose Replace for a project already at the location (replaceAsked); reset at every opening.
     property bool replaceExisting: false
@@ -97,6 +103,8 @@ EaElements.Dialog {
     // Main layout
 
     Column {
+        id: form
+
         spacing: EaStyle.Sizes.fontPixelSize
 
         // Project name field
@@ -217,7 +225,7 @@ EaElements.Dialog {
 
                     anchors.right: parent.right
 
-                    fontIcon: "folder-open"
+                    fontIcon: "ed:open-folder"
                     ToolTip.text: qsTr("Choose the folder in which the project folder is created")
 
                     showBackground: false

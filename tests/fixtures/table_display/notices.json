@@ -1,8 +1,8 @@
 {
   "source": "THIRD-PARTY-NOTICES",
-  "sha256": "685403ccc0d899865ca83601786a96edbb69c608855af2b2cafed7ef287a3095",
+  "sha256": "9afebe43195d4c0461cbe55b6c0d8dd8c51a6c2dd9b92cf98be09800e80d62ee",
   "catalogue": "DEPENDENCIES.md",
-  "catalogue_sha256": "51ee86357d5f5239a8e395fab517bbfd0d74ba98626b2f789a2fdaf152de6186",
+  "catalogue_sha256": "085bef81c0295a81704562affc95abefabdb661dddeb16e4a144b4246c29f0a8",
   "rows": [
     {
       "component": "crysta",
@@ -33,6 +33,12 @@
       "version": "23.1.2",
       "licence": "Apache-2.0 WITH LLVM-exception",
       "use": "the LLVM OpenMP runtime (macOS)"
+    },
+    {
+      "component": "libc++",
+      "version": "23.1.4",
+      "licence": "Apache-2.0 WITH LLVM-exception AND MIT",
+      "use": "the LLVM C++ runtime carried with native macOS packages"
     },
     {
       "component": "miniz",
@@ -71,6 +77,12 @@
       "use": "the shader tooling Qt Quick 3D uses; GPL-3.0 (COPYING)"
     },
     {
+      "component": "Qt Multimedia",
+      "version": "6.11.2",
+      "licence": "LGPL-3.0-only",
+      "use": "microphone recording for voice input in the assistant; only its audio input, without its FFmpeg media plugin"
+    },
+    {
       "component": "EasyScience gui-components",
       "version": "",
       "licence": "BSD-3-Clause",
@@ -96,9 +108,9 @@
     },
     {
       "component": "OpenAI Codex",
-      "version": "0.162.1",
+      "version": "0.172.0",
       "licence": "Apache-2.0",
-      "use": "official app-server and code-mode host in the desktop runtime package"
+      "use": "official app-server, exec-server and code-mode host in the desktop runtime package"
     },
     {
       "component": "jwt-cpp",
@@ -119,34 +131,58 @@
       "use": "the official runtime package's rg executable, used under MIT"
     },
     {
-      "component": "zsh",
-      "version": "77045ef",
-      "licence": "Zsh",
-      "use": "the official runtime package's patched shell helper; source and patch in data/assistant/runtime/PROVENANCE.md"
-    },
-    {
       "component": "bubblewrap",
-      "version": "vendored at Codex 092d3acd",
+      "version": "vendored at Codex 3d86e43",
       "licence": "LGPL-2.0-or-later",
       "use": "the Linux runtime package's sandbox helper; corresponding-source delivery remains a release obligation"
     },
     {
       "component": "rusty-V8",
-      "version": "150.4.0",
+      "version": "152.2.0",
       "licence": "MIT",
       "use": "Deno Rust bindings embedded in the code-mode host"
     },
     {
       "component": "V8 (Codex code-mode host)",
-      "version": "ac1e2398",
+      "version": "c4ca1ecc",
       "licence": "BSD-3-Clause AND additional notices",
       "use": "the V8 engine embedded in the code-mode host; distinct from Qt V8"
     },
     {
       "component": "ICU data (deno_core_icudata)",
-      "version": "0.77.0 / ee5f27ad",
+      "version": "0.78.0 / d578f2e8",
       "licence": "Unicode-3.0 AND additional notices",
       "use": "the ICU data embedded in the code-mode host via deno_core_icudata"
+    },
+    {
+      "component": "Claude Code",
+      "version": "2.1.326",
+      "licence": "LicenseRef-Anthropic-terms",
+      "use": "Anthropic's runtime for the Claude assistant, shipped unmodified"
+    },
+    {
+      "component": "GitHub Copilot CLI",
+      "version": "1.0.116",
+      "licence": "LicenseRef-GitHub-Copilot-CLI",
+      "use": "GitHub's runtime for the GitHub Copilot assistant, shipped unmodified"
+    },
+    {
+      "component": "whisper.cpp",
+      "version": "1.9.6",
+      "licence": "MIT",
+      "use": "speech recognition for voice input, with the ggml tensor library it includes"
+    },
+    {
+      "component": "Whisper small model",
+      "version": "ggml-small-q5_1 (5359861c)",
+      "licence": "MIT",
+      "use": "OpenAI's multilingual Whisper small weights in whisper.cpp's format, quantized to q5_1; the voice input component only"
+    },
+    {
+      "component": "Silero VAD model",
+      "version": "ggml-silero-v6.2.0 (9ffd54a1)",
+      "licence": "MIT",
+      "use": "the Silero Team's voice activity detector in whisper.cpp's format, read by whisper.cpp to find speech in a recording; the voice input component only"
     },
     {
       "component": "plotly.js",

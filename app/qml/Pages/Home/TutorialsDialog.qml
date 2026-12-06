@@ -21,18 +21,27 @@ AppDialog {
     readonly property var tutorials: ApplicationInfo.tutorials()
     readonly property ExampleListModel catalogue: ApplicationInfo.tutorialCatalogue
 
+    // A description's width in the list's font.
+    function textWidth(text) {
+        return detailMetrics.advanceWidth(text ?? "");
+    }
     function tutorialNamed(id) {
         return dialog.tutorials.find(tutorial => tutorial.id === id);
     }
 
-    // Wide enough for the longest description and the widest tag row on one line (number column and cell margins
-    // included), up to about 80 % of the window; below that a description wraps (the owner, 2026-11-10) and so do
-    // the tags, a line lower, rather than being cut short (the owner, 2026-11-11).
-    readonly property real longestDetail: Math.max(0, ...dialog.tutorials.map(tutorial => detailMetrics.advanceWidth(tutorial.description ?? "")))
-    readonly property real cellMargins: EaStyle.Sizes.fontPixelSize * 5
+    // Wide enough for the longest description and the widest tag row on one line (cell margins included), up to about
+    // 80 % of the window and never wider than 45 em, where every description fits one line (the owner, 2026-12-02;
+    // tst_tutorials_one_line.qml). Below that a description wraps (the owner, 2026-11-10) and so do the tags, a line
+    // lower, rather than being cut short (the owner, 2026-11-11).
+    readonly property real longestDetail: {
+        if (detailMetrics.font.pixelSize <= 0)
+            return 0;
+        return Math.max(0, ...dialog.tutorials.map(tutorial => dialog.textWidth(tutorial.description)));
+    }
+    readonly property real cellMargins: EaStyle.Sizes.fontPixelSize * 2.5
     readonly property real neededWidth: Math.max(dialog.longestDetail, tagWidths.widest) + dialog.cellMargins
     property real widthCap: AppSizes.messagesDialogContentWidth
-    readonly property bool wraps: dialog.neededWidth > dialog.widthCap
+    readonly property bool wraps: dialog.longestDetail + dialog.cellMargins > dialog.contentWidth + 0.5
     readonly property bool tagsWrap: tagWidths.widest + dialog.cellMargins > dialog.contentWidth
 
     objectName: "tutorials"
@@ -41,7 +50,14 @@ AppDialog {
     contentWidth: Math.min(Math.max(AppSizes.messagesDialogContentWidth, dialog.neededWidth), dialog.widthCap)
     // The cap read from the window as the dialog opens, not bound to it: the dialog's own size feeds the window's
     // overlay, so a binding would loop.
-    onAboutToShow: dialog.widthCap = Math.max(AppSizes.messagesDialogContentWidth, (Overlay.overlay ? Overlay.overlay.width : 0) * 0.8)
+    onAboutToShow: {
+        dialog.widthCap = Math.max(AppSizes.messagesDialogContentWidth, Math.min(EaStyle.Sizes.fontPixelSize * 45, (Overlay.overlay ? Overlay.overlay.width : 0) * 0.8));
+        // The list as tall as the page area leaves, so the dialog stays below the app bar and above the status bar.
+        const page = (Overlay.overlay ? Overlay.overlay.height : 0) - 2 * (EaStyle.Sizes.appBarHeight + EaStyle.Sizes.fontPixelSize);
+        dialog.listRoom = Math.max(table.tableRowHeight * 2.5, page - (dialog.implicitHeight - table.height));
+    }
+    // The list's height the window leaves, read as the dialog opens (as the width cap).
+    property real listRoom: 1e6
     contentHeight: content.implicitHeight
 
     TagRowsWidth {
@@ -78,14 +94,16 @@ AppDialog {
             width: dialog.contentWidth
             tableRowHeight: Math.ceil(EaStyle.Sizes.fontPixelSize * ((dialog.wraps ? 7 : 5.5) + (dialog.tagsWrap ? 1.9 : 0)))
             maxRowCountShow: 6
-            height: table.tableRowHeight * 6.5
+            height: Math.min(table.tableRowHeight * 6.5, dialog.listRoom)
             // Every row built, those below the fold too, so each tutorial's row can be found and scrolled to.
             cacheBuffer: table.tableRowHeight * Math.max(1, dialog.tutorials.length)
             selectable: false
             multiSelection: false
             defaultInfoText: qsTr("No matching tutorials")
             model: dialog.catalogue
-            columnWidths: [EaStyle.Sizes.fontPixelSize * 2.5, EaStyle.Sizes.tableColumnFlex]
+            // One column: a lesson's title carries its number (3.1.), and a running number beside it read as a second
+            // numbering (the owner, 2026-12-02).
+            columnWidths: [EaStyle.Sizes.tableColumnFlex]
             delegate: TableRow {
                 id: row
 
@@ -119,12 +137,6 @@ AppDialog {
                     }
                 }
 
-                EaComponents.ListViewLabel {
-                    elide: Text.ElideRight
-                    horizontalAlignment: Text.AlignHCenter
-                    marksCurrentRow: true
-                    text: row.index + 1
-                }
                 ExampleCell {
                     height: row.height
                     title: row.name

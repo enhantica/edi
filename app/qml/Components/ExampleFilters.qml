@@ -67,7 +67,7 @@ Grid {
             objectName: `${filters.namePrefix}.clearFilters`
             width: height
             height: searchField.height
-            fontIcon: "eraser"
+            fontIcon: "ed:eraser"
             text: ""
             ToolTip.text: qsTr("Clear all filters")
             onClicked: {

@@ -1,0 +1,26 @@
+# GitHub runs scheduled workflows on the default branch. Dispatch Tests on dev itself.
+name: Dev nightly
+
+on:
+  schedule:
+    - cron: '0 5 * * *'
+    - cron: '0 13 * * *'
+
+permissions:
+  actions: write
+
+jobs:
+  dispatch:
+    if: github.repository == 'enhantica/edi'
+    timeout-minutes: 5
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Run the full matrix at the dev head
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          CRON: ${{ github.event.schedule }}
+        run: |
+          weekly=false
+          if [ "$CRON" = '0 5 * * *' ] && [ "$(date -u +%u)" = 7 ]; then weekly=true; fi
+          gh workflow run ci.yml --repo "$REPO" --ref dev -f scheduled=true -f weekly="$weekly"

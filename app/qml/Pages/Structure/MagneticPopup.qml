@@ -52,10 +52,15 @@ AppDialog {
     property int netMoment: 0
     property bool startMoments: true
     property bool listMode: false
+    // The lines (owner, 2026-11-29 decision on the offline irreps): the covering edges of a group's lineage, or one
+    // line from the parent grey card to each group that is the isotropy subgroup of a single irrep on the arm ±k.
+    // The toolbar's isotropy filter (the owner, 2026-11-30): Only shows the isotropy subgroups of one irrep alone.
+    property bool isotropyOnly: false
 
     readonly property var nodes: found ? found.nodes : []
 
     title: qsTr("Magnetic symmetry analysis")
+    tutorialAllowsEmptyArea: true
     // As tall as its content, up to the height that keeps the navigation bar and the status bar clear, centred as the
     // app's other dialogs are.
     readonly property real maximumHeight: parent ? parent.height - 2 * (EaStyle.Sizes.appBarHeight + EaStyle.Sizes.fontPixelSize) : AppSizes.unit * 57
@@ -73,7 +78,19 @@ AppDialog {
     readonly property real footerWidth: selectionActions.implicitWidth + actions.implicitWidth + EaStyle.Sizes.fontPixelSize * 2
     readonly property real gridWidth: columns * graphView.nodeWidth + (columns - 1) * graphView.gap
     width: Math.round(Math.min(Math.max(gridWidth + barExtra, footerWidth, toolbar.rowWidth) + leftPadding + rightPadding, parent ? parent.width - 2 * EaStyle.Sizes.fontPixelSize : AppSizes.unit * 71))
+    contentHeight: content.implicitHeight
     height: Math.round(Math.min(maximumHeight, implicitHeight))
+    // Measure the list's room from fixed content. The list's fitted height helps size the dialog itself.
+    readonly property real groupRoom: {
+        const header = implicitHeaderHeight > 0 ? implicitHeaderHeight + spacing : 0;
+        const footer = implicitFooterHeight > 0 ? implicitFooterHeight + spacing : 0;
+        let room = maximumHeight - topPadding - bottomPadding - header - footer;
+        for (const child of content.children) {
+            if (child !== groupViews && child.visible)
+                room -= child.implicitHeight + content.spacing;
+        }
+        return Math.max(groupViews.Layout.minimumHeight, room);
+    }
     // Centred on whole pixels by AppDialog, as the app's other dialogs are, so its text is sharp (owner, Retina).
     onClosed: destroy()
 
@@ -84,7 +101,23 @@ AppDialog {
 
     function selectable(i) {
         const n = nodes[i];
-        return n !== undefined && n.bns !== "" && n.momentAllowed && (!maximalOnly || Math.max(1, n.row) === 1) && netShown(n);
+        return n !== undefined && n.bns !== "" && n.momentAllowed && (!maximalOnly || Math.max(1, n.row) === 1) && netShown(n) && isotropyShown(n);
+    }
+    // The irreps a group is the isotropy subgroup of; none for every group when crysta could not compute them.
+    function isotropyOf(n) {
+        return found !== null && (found.isotropyRefusal ?? "") === "" && n !== undefined && n.isotropy !== undefined ? n.isotropy : [];
+    }
+    // The isotropy filter: every group, or the isotropy subgroups of one irrep on the arm ±k alone.
+    function isotropyShown(n) {
+        return !isotropyOnly || isotropyOf(n).length > 0;
+    }
+    // The filter's tooltip (the owner, 2026-11-30: the rule lives here, not in a note): what each choice keeps and
+    // why lower levels need a larger irrep, or why no irrep is shown. An empty level explains the rest.
+    readonly property string isotropyToolTip: {
+        const refused = found ? (found.isotropyRefusal ?? "") : "";
+        if (refused !== "")
+            return qsTr("The irreps were not computed: %1").arg(refused);
+        return [qsTr("Any: every magnetic group"), qsTr("Only: isotropy subgroups of one irrep on \u00b1k"), qsTr("One-dimensional irreps give maximal groups only; lower levels need a 2D or larger irrep")].join("\n");
     }
     // The net-moment filter: ferromagnetic groups (FM on the cards), or the others.
     function netShown(n) {
@@ -180,6 +213,8 @@ AppDialog {
         kIndex = 0;
         openedK = k;
         graphView.pinned = -1;
+        // Every opening starts in the Graph view, where a candidate is chosen by its box.
+        listMode = false;
         find();
     }
     function tickedSites() {
@@ -333,23 +368,25 @@ AppDialog {
                     // Each entry: the number, the icon in the structure's colour, then the name and space group, which
                     // alone is cut in the middle when the list is at its width, and then shows whole on hover.
                     readonly property real entryGap: Math.round(EaStyle.Sizes.fontPixelSize * 0.5)
-                    widestEntryRoom: Math.max(0, ...popup.crystals.map(c => structureNumbers.advanceWidth(String(c.index + 1)) + entryGap + structureIcons.advanceWidth(structureIconGlyph.text) + entryGap + structureNumbers.advanceWidth(line(c))))
+                    widestEntryRoom: Math.max(0, ...popup.crystals.map(c => structureNumbers.advanceWidth(String(c.index + 1)) + entryGap + structureIcons.advanceWidth(structureIconStyle.glyph) + entryGap + structureNumbers.advanceWidth(line(c))))
                     FontMetrics {
                         id: structureNumbers
                         font: structureChoice.font
                     }
-                    // The entries' icon, drawn here once unseen so that the measure below and every entry share its
-                    // font (tools/checks/display_glyphs.py: an icon is measured in the font of an item drawing it).
-                    Text {
-                        id: structureIconGlyph
-                        visible: false
-                        font.family: EaStyle.Fonts.iconsFamily
-                        font.pixelSize: structureChoice.font.pixelSize
-                        text: "layer-group"
+                    // Measure and draw each entry's icon with the same font.
+                    QtObject {
+                        id: structureIconStyle
+                        readonly property var icon: EaStyle.Fonts.icon("ed:structure")
+                        readonly property font font: Qt.font({
+                            family: structureIconStyle.icon.family,
+                            styleName: structureIconStyle.icon.style,
+                            pixelSize: EaStyle.Sizes.smallIconPixelSize
+                        })
+                        readonly property string glyph: structureIconStyle.icon.text
                     }
                     FontMetrics {
                         id: structureIcons
-                        font: structureIconGlyph.font
+                        font: structureIconStyle.font
                     }
                     delegate: EaElements.MenuItem {
                         id: structureEntry
@@ -373,9 +410,9 @@ AppDialog {
                                 id: structureIcon
                                 x: structureNumber.width + structureChoice.entryGap
                                 anchors.verticalCenter: parent.verticalCenter
-                                font: structureIconGlyph.font
+                                font: structureIconStyle.font
                                 color: structureEntry.crystal === undefined ? "transparent" : AppColors.structure(structureEntry.crystal.index)
-                                text: "layer-group"
+                                text: structureIconStyle.glyph
                             }
                             EaElements.Label {
                                 id: structureName
@@ -472,6 +509,22 @@ AppDialog {
                         popup.selected = popup.selected.filter(i => popup.selectable(i));
                     }
                 }
+                BoundedToolbarComboBox {
+                    objectName: "magnetic.isotropy"
+                    allocatedWidth: popup.availableWidth
+                    baseToolTip: popup.isotropyToolTip
+                    // The shown choice, then the rule in three short lines (the owner, 2026-12-03, edi-feedback #155).
+                    toolTip: displayText + "\n" + baseToolTip
+                    model: [qsTr("Any"), qsTr("Only")]
+                    closedTexts: [qsTr("isotropy: Any"), qsTr("isotropy: Only")]
+                    fitShown: true
+                    enabled: !popup.found || (popup.found.isotropyRefusal ?? "") === ""
+                    shownIndex: popup.isotropyOnly ? 1 : 0
+                    onActivated: index => {
+                        popup.isotropyOnly = index === 1;
+                        popup.selected = popup.selected.filter(i => popup.selectable(i));
+                    }
+                }
                 Item {
                     width: toolbar.groupGap
                     height: 1
@@ -493,14 +546,14 @@ AppDialog {
                 }
                 ChartToolButton {
                     objectName: "magnetic.graphView"
-                    fontIcon: "project-diagram"
+                    fontIcon: "ed:magnetic-graph"
                     toolTip: qsTr("Graph")
                     checked: !popup.listMode
                     onClicked: popup.listMode = false
                 }
                 ChartToolButton {
                     objectName: "magnetic.listView"
-                    fontIcon: "list"
+                    fontIcon: "ed:magnetic-list"
                     toolTip: qsTr("List")
                     checked: popup.listMode
                     onClicked: popup.listMode = true
@@ -522,6 +575,7 @@ AppDialog {
 
         // The groups, as a graph or a list; the only part that scrolls.
         StackLayout {
+            id: groupViews
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.minimumHeight: EaStyle.Sizes.fontPixelSize * 8
@@ -547,6 +601,10 @@ AppDialog {
                     selected: popup.selected
                     maximalOnly: popup.maximalOnly
                     netMoment: popup.netMoment
+                    isotropyOnly: popup.isotropyOnly
+                    isotropyRefusal: popup.found ? (popup.found.isotropyRefusal ?? "") : ""
+                    irrepPoint: popup.found ? (popup.found.irrepPoint ?? "") : ""
+                    irrepDimension: popup.found ? (popup.found.irrepDimension ?? 0) : 0
                     parentCell: popup.found ? popup.found.cell : ""
                     onShownNodeChanged: popup.hovered = shownNode
                     onToggled: index => popup.toggle(index)
@@ -564,10 +622,11 @@ AppDialog {
                     DataTable {
                         id: listView
                         objectName: "magnetic.list"
+                        clickMarksRow: true
                         clip: true
                         // All its rows, or whole rows and half the next where the dialog's height runs out (the app's
                         // tables, DataTable.roomHeight): the tallest the dialog may be less what it holds besides the list.
-                        roomHeight: popup.maximumHeight - (popup.height - (listLoader.height))
+                        roomHeight: popup.groupRoom
                         // Each site's name, from the first group's moments (`Co1 0,0,0 · Co2 Mx,0,Mz`).
                         readonly property var sites: popup.nodes.length > 0 ? String(popup.nodes[0].moments).split(" · ").map(m => m.split(" ")[0]) : []
                         function siteColumns(n) {
@@ -587,13 +646,13 @@ AppDialog {
                         sourceModel: {
                             const rows = [];
                             for (let i = 0; i < popup.nodes.length; ++i)
-                                if ((!popup.maximalOnly || Math.max(1, popup.nodes[i].row) === 1) && popup.netShown(popup.nodes[i]))
+                                if ((!popup.maximalOnly || Math.max(1, popup.nodes[i].row) === 1) && popup.netShown(popup.nodes[i]) && popup.isotropyShown(popup.nodes[i]))
                                     rows.push(i);
                             rows.sort((a, b) => Math.max(1, popup.nodes[a].row) - Math.max(1, popup.nodes[b].row) || a - b);
                             return rows;
                         }
                         defaultInfoText: qsTr("No magnetic group")
-                        columnKinds: ["index", "control", "name", "short", "short", "short", "short"].concat(sites.map(() => "short"))
+                        columnKinds: ["index", "control", "name", "short", "short", "short", "short"].concat(["short"]).concat(sites.map(() => "short"))
                         header: EaComponents.ListViewHeader {
                             EaComponents.ListViewLabel {}
                             EaComponents.ListViewLabel {}
@@ -617,6 +676,10 @@ AppDialog {
                                 horizontalAlignment: Text.AlignHCenter
                                 text: qsTr("Net moment")
                             }
+                            EaComponents.ListViewLabel {
+                                horizontalAlignment: Text.AlignLeft
+                                text: qsTr("Irrep")
+                            }
                             Repeater {
                                 model: listView.sites
                                 delegate: EaComponents.ListViewLabel {
@@ -631,6 +694,7 @@ AppDialog {
                             required property int modelData
                             readonly property var data_: popup.nodes[modelData]
                             objectName: `magnetic.listRow.${listRow.index}`
+                            readonly property bool tutorialKeepClear: true
                             HoverHandler {
                                 onHoveredChanged: if (hovered)
                                     popup.hovered = listRow.modelData
@@ -671,7 +735,17 @@ AppDialog {
                             }
                             EaComponents.ListViewLabel {
                                 horizontalAlignment: Text.AlignHCenter
-                                text: listRow.data_.netMoment ? qsTr("yes") : ""
+                                text: listRow.data_.netMoment ? qsTr("yes") : qsTr("no")
+                            }
+                            // The irrep line as the card shows it, greyed when the group is no irrep's isotropy subgroup.
+                            EaComponents.ListViewLabel {
+                                horizontalAlignment: Text.AlignLeft
+                                elide: Text.ElideRight
+                                color: graphView.isIsotropy(listRow.data_) ? EaStyle.Colors.themeForeground : EaStyle.Colors.themeForegroundDisabled
+                                text: graphView.irrepLineOf(listRow.data_)
+                                ToolTip.text: graphView.irrepToolTipOf(listRow.data_)
+                                ToolTip.visible: hovered && text !== ""
+                                ToolTip.delay: 300
                             }
                             Repeater {
                                 model: listView.siteColumns(listRow.data_)
@@ -691,7 +765,9 @@ AppDialog {
 
     // Esc unpins a pinned card before it would close the dialog: while a lineage is pinned the dialog itself does not
     // take Esc, so it reaches the shortcut below.
-    closePolicy: graphView.pinned >= 0 ? Popup.CloseOnPressOutside : Popup.CloseOnEscape | Popup.CloseOnPressOutside
+    // During a tutorial a press outside, such as the status bar's Next, keeps the dialog open: the tutorial's next step
+    // is inside it (as OnlineLoadDialog).
+    closePolicy: AppState.tutorialRunning ? Popup.CloseOnEscape : graphView.pinned >= 0 ? Popup.CloseOnPressOutside : Popup.CloseOnEscape | Popup.CloseOnPressOutside
     // Application-wide, as a window shortcut does not reach this modal dialog, and taking no focus from its controls.
     Shortcut {
         sequences: [StandardKey.Cancel]
@@ -718,14 +794,14 @@ AppDialog {
             spacing: EaStyle.Sizes.fontPixelSize
             EaElements.Button {
                 objectName: "magnetic.selectAll"
-                fontIcon: "check-double"
+                fontIcon: "ed:select-all"
                 text: qsTr("Select all")
                 enabled: popup.found !== null && !popup.busy
                 onClicked: popup.selectAll()
             }
             EaElements.Button {
                 objectName: "magnetic.clear"
-                fontIcon: "eraser"
+                fontIcon: "ed:eraser"
                 text: qsTr("Clear")
                 enabled: popup.selected.length > 0
                 onClicked: popup.selected = []
@@ -739,13 +815,13 @@ AppDialog {
             spacing: EaStyle.Sizes.fontPixelSize
             EaElements.Button {
                 objectName: "magnetic.cancel"
-                fontIcon: "times"
+                fontIcon: "ed:close"
                 text: qsTr("Cancel")
                 onClicked: popup.close()
             }
             EaElements.Button {
                 objectName: "magnetic.add"
-                fontIcon: "plus-circle"
+                fontIcon: "ed:add-an-item"
                 text: popup.selected.length > 1 ? qsTr("Add %1 structures").arg(popup.selected.length) : qsTr("Add")
                 enabled: popup.selected.length > 0 && !popup.busy
                 onClicked: {

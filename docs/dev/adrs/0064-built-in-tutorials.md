@@ -145,6 +145,12 @@ the app's emulated actions; the step scripts written now are what that player wi
   `-2`, `-3`, ... when the open project or the set-aside one still works in that folder. A new copy never replaces the
   files of a live project, whether it came from the same example before a tutorial, during one or after Keep.
 
+### The list follows the learning path (amendment, 2026-12-01)
+
+The app's Tutorials list mirrors the docs: the sections of the learning path in their order, each lesson with the id
+and title its record gives ([ADR-0119](0119-lesson-records.md)). A lesson with a built-in walkthrough opens it; any
+other lesson links to its App page in the docs.
+
 ## Consequences
 
 - Adding a tutorial is adding an entry to the manifest; a step's target must be an object name that exists in the app.

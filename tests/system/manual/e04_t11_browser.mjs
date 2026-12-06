@@ -25,7 +25,8 @@ import { fittingObservationKind, hasRunningProgress } from '../../fixtures/e04_t
 
 nativePickerTransportControls();
 
-const [siteArg, mode, outputArg, chromeArg] = process.argv.slice(2);
+const [siteArg, mode, outputArg, chromeArg, ...options] = process.argv.slice(2);
+const ciTimingOnly = options.includes('--ci-timing-only');
 const projectOpenClickOnly = process.argv.includes('--project-open-click-only');
 const saveRouteOnly = process.argv.includes('--save-route-only');
 const exampleOnly = process.argv.includes('--example-only');
@@ -48,10 +49,14 @@ assert(!exampleOnly || (!fileRequestsOnly && !reopenControl && fileRequestCase =
 assert(!statusActionLifetimeOnly || (!fileRequestsOnly && !exampleOnly && !reopenControl && fileRequestCase==='none' &&
   !process.argv.includes('--startup-only') && !process.argv.includes('--diagnostics-only')),
   'The focused action-lifetime scope is explicit, without save/request/example/reopen counterfactual scope aliases');
+assert(!ciTimingOnly || (mode === 'multithread' && fitCase === 'ncaf' &&
+  options.includes(`--engine-workers=${engineWorkers}`) &&
+  options.every(arg => ['--ci-timing-only', '--fit-case=ncaf', `--engine-workers=${engineWorkers}`].includes(arg))),
+  'The timing leg requires the direct multithread NCAF route and an explicit worker selection');
 // A written-domain counterpart is ephemeral and RAW-qualified; it never replaces
 // the committed live/native physics reference or its conditioning capture.
 const writtenReference = process.argv.find(arg => arg.startsWith('--written-reference='))?.slice('--written-reference='.length);
-const writtenRequired = !fileRequestsOnly && !exampleOnly && !statusActionLifetimeOnly && !projectOpenClickOnly &&
+const writtenRequired = !ciTimingOnly && !fileRequestsOnly && !exampleOnly && !statusActionLifetimeOnly && !projectOpenClickOnly &&
   !process.argv.includes('--startup-only') && !process.argv.includes('--diagnostics-only');
 const sourceRoot = fileURLToPath(new URL('../../../', import.meta.url));
 let currentNative;
@@ -69,7 +74,7 @@ assert(siteArg && outputArg && ['multithread', 'shim'].includes(mode),
 const site = resolve(siteArg), output = resolve(outputArg);
 await readFile(join(site, 'index.html')); // A missing product fails before the browser is launched.
 await mkdir(output, { recursive: true });
-if (!projectOpenClickOnly) {
+if (!ciTimingOnly && !projectOpenClickOnly) {
   await nativePickerOptionChecks(chromeArg || process.env.CHROME_HEADLESS_SHELL, output);
   await multithreadStartupRefusals(chromeArg || process.env.CHROME_HEADLESS_SHELL,site,output);
 }
@@ -599,7 +604,7 @@ try {
     if (outcomes.length) throw new AggregateError(outcomes, 'The project opening browser checks failed');
     assert.equal(errors.length, 0, 'The early project click must complete without browser exceptions');
   } else {
-  await checkDesktopOnlyAssistant({send, evaluate, frame, click, closePreferences, output, mode});
+  if (!ciTimingOnly) await checkDesktopOnlyAssistant({send, evaluate, frame, click, closePreferences, output, mode});
   if (process.argv.some(arg=>arg.startsWith('--engine-workers='))) {
     await click(/^Application preferences$/,'button','appBar.button.preferences');
     for (const name of ['preferences.tab.performance','preferences.engineThreads']) {
@@ -641,6 +646,32 @@ try {
   const exampleId = fitCase === 'ncaf' ? 'pd-neut-tof_ncaf-wish' : 'pd-neut-cwl_lbco-hrpt';
   await openExampleRow(exampleId, exampleName);
   await waitForOpenedAnalysis();
+  const runFit = async () => {
+    const fitStarted = await evaluate('performance.now()');
+    await click(/^(?:Fit|Continue|Refit)$/,'button','statusBar.fit.button');
+    // Qt wasm exposes the rendered native summary outside the dialog DOM.
+    const outcome=await waitControlGeometry(evaluate,frame,'fit.results.value.0',{enabled:false});
+    assert.equal(outcome.text,'Success',
+      'The actual rendered fit-results Overall status must report successful fitting');
+    const fitElapsedMs = (await evaluate('performance.now()')) - fitStarted;
+    assert(Number.isFinite(fitElapsedMs) && fitElapsedMs > 0, 'fit measurement must span the actual browser fitting action');
+    return {outcome, fitElapsedMs};
+  };
+  if (ciTimingOnly) {
+    await click(/^Analysis$/);
+    await waitModal(false);
+    await waitStatusBarFit();
+    const {fitElapsedMs} = await runFit();
+    const progress = await evaluate('window.ediFitProgress()');
+    const iterations = Number(progress.text.match(/\bit\s+(\d+)$/i)?.[1]);
+    assert(progress.running === false && Number.isInteger(iterations) && iterations > 0,
+      'The timed NCAF fit must complete and expose its performed iteration count');
+    assert.equal(errors.length, 0, 'The timed browser fit must complete without runtime exceptions');
+    await writeFile(join(output, `${mode}-${fitCase}-measurement.json`), JSON.stringify({
+      mode, fitCase, coreCount, fitElapsedMs, isolated, sharedArrayBuffer, kit: expected,
+      wasm:wasm.map(url=>new URL(url).pathname), iterations, engineWorkers,
+    }, null, 2));
+  } else {
   await waitAX(/^Save project as/, true, 'button');
   await click(/^Structure$/); await waitAX(/Cell|Space group/i); await shot('structure');
   await click(/^Experiment$/); await waitAX(/HRPT|Measured/i); await shot('pattern');
@@ -780,16 +811,9 @@ print(json.dumps(dict(name=name, analysis=analysis, scientific=scientific)))`, a
     window.__e04ProgressObserver = observer;
   })()`);
   const progressBefore = await beginFitProgress(evaluate);
-  const fitStarted = await evaluate('performance.now()');
-  await click(/^(?:Fit|Continue|Refit)$/,'button','statusBar.fit.button');
-
-  // Qt wasm leaves dialog DOM elements closed; observe the actual native summary instead.
-  const outcome=await waitControlGeometry(evaluate,frame,'fit.results.value.0',{enabled:false});
-  assert.equal(outcome.text,'Success',
-    'The actual rendered fit-results Overall status must report successful fitting');
+  const {outcome, fitElapsedMs} = await runFit();
   await writeFile(join(output,`${mode}-fit-outcome.json`),JSON.stringify(outcome,null,2));
-  const fitElapsedMs = (await evaluate('performance.now()')) - fitStarted;
-  assert(Number.isFinite(fitElapsedMs) && fitElapsedMs > 0, 'fit measurement must span the actual browser fitting action'); await waitModal(true); await shot('fit-results');
+  await waitModal(true); await shot('fit-results');
   const progress = await evaluate('window.__e04Progress');
   const nativeProgress = await endFitProgress(evaluate);
   const progressAfter = await evaluate('window.ediFitProgress()');
@@ -1245,9 +1269,9 @@ print(markers[0].parent)`, saved, reopened, reopenControl || 'normal'], { encodi
     await click(/^Experiment$/); await waitAX(/Experiments \(0\)/);
     await click(/^Create experiment$/, 'button', 'experiments.create');
     await waitAX(/Experiments \(1\)/);
-    await beginExperimentDataPicker(/^File…$/, 'experiments.load.dataFile');
+    await beginExperimentDataPicker(/^From file…$/, 'experiments.load.dataFile');
     assert.equal(await evaluate('window.__e04FileInput.multiple'),true,
-      'Measured data File must open a real multiple-file browser chooser for the selected experiment');
+      'Measured-data From file must open a real multiple-file browser chooser for the selected experiment');
     await evaluate("window.__e04FileInput.dispatchEvent(new Event('cancel')); true"); await frame();
     await waitAX(/Experiments \(1\)/);
     }
@@ -1288,7 +1312,7 @@ print(markers[0].parent)`, saved, reopened, reopenControl || 'normal'], { encodi
         return true;
       })()`);
       for (const {label, action, path, message} of [
-        {label: /^File…$/, action: 'experiments.load.dataFile', path: selected, message: 'This file is'},
+        {label: /^From file…$/, action: 'experiments.load.dataFile', path: selected, message: 'This file is'},
         {label: /^Folder as a series(?:…|\.\.\.)?$/, action: 'experiments.load.dataFolder', path: over,
          message: 'over-limit.xye in the chosen folder is'},
       ]) {
@@ -1310,8 +1334,16 @@ print(markers[0].parent)`, saved, reopened, reopenControl || 'normal'], { encodi
           `${action} must show the desktop alternative for this selected file`);
         assert.equal(await evaluate('window.__ediBoundReads'), 0,
           `${action} must check the selected size before the browser reads any bytes`);
-        await send('Input.dispatchKeyEvent', {type:'keyDown', key:'Escape', code:'Escape', windowsVirtualKeyCode:27});
-        await send('Input.dispatchKeyEvent', {type:'keyUp', key:'Escape', code:'Escape', windowsVirtualKeyCode:27});
+        // The size-limit dialog closes on an outside press. Use the already-selected tab.
+        await click(/^Experiment$/, 'tab', 'appBar.tab.experiment');
+        await waitBrowser(`(() => {
+          try {
+            return window.ediControlGeometry('webFiles.error.message').visible !== true;
+          } catch (error) {
+            if (/no visible item is named|no item is named/.test(error.message)) return true;
+            throw error;
+          }
+        })()`, 'The file-size dialog must close before the next picker can open');
         await waitAX(/Experiments \(1\)/);
       }
     }
@@ -1329,6 +1361,7 @@ print(markers[0].parent)`, saved, reopened, reopenControl || 'normal'], { encodi
   if (exampleOnly) console.log(`${mode}: example-only opening passed; fit/save/reopen checks not run`);
   else if (fileRequestsOnly) console.log(`${mode}: request-only ${fileRequestCase} passed; full browser checks not run`);
   else console.log(`${mode}: workflow and saved-fit roundtrip passed; file requests ${fileRequestCase}`);
+  }
   }
   }
   }

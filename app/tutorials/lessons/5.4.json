@@ -1,0 +1,270 @@
+{
+  "pages": [
+    {
+      "page": "project",
+      "steps": [
+        {
+          "title": "Begin on the Project page",
+          "text": "This lesson follows lessons 5.3 and 3.4. Click **Start** to begin on the Project page.",
+          "page": "home",
+          "target": "home.start",
+          "check": "page:project"
+        },
+        {
+          "title": "Search the examples",
+          "text": "In **Examples** on the Project page, replace any text in the search with **pd-neut-cwl_cosio-d20_2k**.",
+          "page": "project",
+          "target": "examples.search",
+          "check": "examples-search:pd-neut-cwl_cosio-d20_2k"
+        },
+        {
+          "title": "Open the CoSiO example at 2.3 K",
+          "text": "Click **Co₂SiO₄ [Pnma.1] · D20 @ ILL** to open it: the 2.3 K pattern with a magnetic model, candidate A.",
+          "page": "project",
+          "target": "examples.open.pd-neut-cwl_cosio-d20_2k",
+          "check": "example:pd-neut-cwl_cosio-d20_2k"
+        },
+        {
+          "title": "Open the Structure page",
+          "text": "Open the **Structure** page.",
+          "page": "project",
+          "target": "appBar.tab.structure",
+          "check": "page:structure"
+        },
+        {
+          "title": "Read candidate A's group",
+          "text": "**Number BNS** shows candidate A's magnetic group, 62.441 (Pnma), with k = 0.",
+          "page": "structure",
+          "target": "magneticSpaceGroup.numberBns",
+          "tab": "basic"
+        },
+        {
+          "title": "Open the Analysis page",
+          "text": "Open the **Analysis** page.",
+          "page": "structure",
+          "target": "appBar.tab.analysis",
+          "check": "page:analysis"
+        },
+        {
+          "title": "Run the fit",
+          "text": "Press **Fit** in the status bar.",
+          "page": "analysis",
+          "target": "statusBar.fit.button",
+          "check": "fit-done"
+        },
+        {
+          "title": "Read the fit results",
+          "text": "The fit results open. Find **Success** in **Overall status** and the reduced χ², about 6.69 (it was 36.23 before this fit).",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the fit results",
+          "text": "Close the fit results with **OK**.",
+          "page": "analysis",
+          "target": "fit.results.ok",
+          "check": "results-closed"
+        },
+        {
+          "title": "Note candidate A's reduced χ²",
+          "text": "The fit values in the status bar end with the reduced χ² before and after the fit. Note candidate A's final value, about 6.69.",
+          "page": "analysis",
+          "target": "statusBar.fit.values"
+        },
+        {
+          "title": "Zoom in on the magnetic peaks",
+          "page": "analysis",
+          "target": "chart.view.main",
+          "text": "Drag a box across the pattern from 10° to 40° to zoom in on the purely magnetic peaks: peaks that come only from the Co moments, with no part from the atoms' nuclei. The box zoom is on unless you switched to pan in the chart toolbar."
+        },
+        {
+          "title": "Note candidate A's residual",
+          "text": "Note candidate A's residual from 10° to 40°: small, from about −130 to +170 counts, largest at the first magnetic peak near 10.8°. You compare it with candidate B's later.",
+          "page": "analysis",
+          "target": "chart.view.residual"
+        },
+        {
+          "title": "Open the Structure page",
+          "text": "Open the **Structure** page.",
+          "page": "analysis",
+          "target": "appBar.tab.structure",
+          "check": "page:structure"
+        },
+        {
+          "title": "Note candidate A's moments",
+          "text": "Note candidate A's fitted moments: **|M|** of Co1 about 3.07 μB, and **My** of Co2 about 2.54 μB. You compare them with candidate B's later.",
+          "page": "structure",
+          "target": "atomSiteMoments.list",
+          "tab": "basic"
+        },
+        {
+          "title": "Open the Project page",
+          "text": "Open the **Project** page.",
+          "page": "structure",
+          "target": "appBar.tab.project",
+          "check": "page:project"
+        },
+        {
+          "title": "Open the Save project as menu",
+          "text": "Click **Save project as**.",
+          "page": "project",
+          "target": "project.saveAs",
+          "tab": "basic",
+          "check": "menu:project.saveAs.folder"
+        },
+        {
+          "title": "Save as a project folder",
+          "text": "Choose **As project folder…** and, in the file dialog that opens, save candidate A as a new folder named `cosio_candidate_a`. If that folder is there from an earlier run, go to another folder first and save it there, still named `cosio_candidate_a`.",
+          "page": "project",
+          "target": "project.saveAs.folder",
+          "tab": "basic",
+          "check": "menu-closed:project.saveAs.folder;saved-as:cosio_candidate_a"
+        },
+        {
+          "title": "Check the location",
+          "text": "**Location** now ends in `cosio_candidate_a`: candidate A is saved there and stays on disk after the tutorial ends.",
+          "page": "project",
+          "target": "project.location",
+          "tab": "basic"
+        },
+        {
+          "title": "Open the Structure page",
+          "text": "Open the **Structure** page.",
+          "page": "project",
+          "target": "appBar.tab.structure",
+          "check": "page:structure"
+        },
+        {
+          "title": "Change the group to 62.448",
+          "text": "Candidate A is saved, so you make candidate B in the same project by changing its group. Choose **62.448** as the **Number BNS**. Everything else stays as in candidate A: the data, the fit settings and the same 31 free parameters, which start from the values A fitted.",
+          "page": "structure",
+          "target": "magneticSpaceGroup.numberBns",
+          "check": "pick:magneticSpaceGroup.numberBns=62.448",
+          "tab": "basic"
+        },
+        {
+          "title": "Open the Analysis page",
+          "text": "Open the **Analysis** page.",
+          "page": "structure",
+          "target": "appBar.tab.analysis",
+          "check": "page:analysis"
+        },
+        {
+          "title": "Run the fit",
+          "text": "Press **Fit** in the status bar.",
+          "page": "analysis",
+          "target": "statusBar.fit.button",
+          "check": "fit-done"
+        },
+        {
+          "title": "Read the fit results",
+          "text": "The fit results open. Find **Success** in **Overall status** and the reduced χ², about 62.90 (about 116.32 before this fit).",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the fit results",
+          "text": "Close the fit results with **OK**.",
+          "page": "analysis",
+          "target": "fit.results.ok",
+          "check": "results-closed"
+        },
+        {
+          "title": "Open the Project page",
+          "text": "Open the **Project** page.",
+          "page": "analysis",
+          "target": "appBar.tab.project",
+          "check": "page:project"
+        },
+        {
+          "title": "Open the Save project as menu",
+          "text": "Click **Save project as**.",
+          "page": "project",
+          "target": "project.saveAs",
+          "tab": "basic",
+          "check": "menu:project.saveAs.folder"
+        },
+        {
+          "title": "Save as a project folder",
+          "text": "Choose **As project folder…** and, in the file dialog that opens, save candidate B as a new folder named `cosio_candidate_b`. If that folder is there from an earlier run, go to another folder first and save it there, still named `cosio_candidate_b`.",
+          "page": "project",
+          "target": "project.saveAs.folder",
+          "tab": "basic",
+          "check": "menu-closed:project.saveAs.folder;saved-as:cosio_candidate_b"
+        },
+        {
+          "title": "Check the location",
+          "text": "**Location** now ends in `cosio_candidate_b`: candidate B is saved there and stays on disk after the tutorial ends.",
+          "page": "project",
+          "target": "project.location",
+          "tab": "basic"
+        },
+        {
+          "title": "Open the Analysis page",
+          "text": "Open the **Analysis** page.",
+          "page": "project",
+          "target": "appBar.tab.analysis",
+          "check": "page:analysis"
+        },
+        {
+          "title": "Zoom in on the magnetic peaks",
+          "page": "analysis",
+          "target": "chart.view.main",
+          "text": "Drag a box across the pattern from 10° to 40° to zoom in on the purely magnetic peaks. The box zoom is on unless you switched to pan in the chart toolbar."
+        },
+        {
+          "title": "Compare the residuals",
+          "text": "Look at the residual from 10° to 40° again. Candidate B leaves large spikes at the magnetic peaks, up to about 1500 counts, where candidate A's residual stayed within about 175 counts.",
+          "page": "analysis",
+          "target": "chart.view.residual"
+        },
+        {
+          "title": "Reset the axes",
+          "page": "analysis",
+          "target": "chart.toolbar.reset",
+          "text": "Click **Reset axes** in the chart toolbar to show the whole pattern again."
+        },
+        {
+          "title": "Open the Structure page",
+          "text": "Open the **Structure** page.",
+          "page": "analysis",
+          "target": "appBar.tab.structure",
+          "check": "page:structure"
+        },
+        {
+          "title": "Compare the moment sizes",
+          "text": "For candidate B, Co1 has **|M|** about 1.55(17) μB and Co2 has **My** about −0.65(34) μB. Single-crystal measurements on Co₂SiO₄ at 2.5 K give 3.87(3) and 3.35(2) μB.",
+          "page": "structure",
+          "target": "atomSiteMoment.modulus.0",
+          "tab": "basic",
+          "reads": [
+            "atomSiteMoment.my.1"
+          ]
+        },
+        {
+          "title": "Compare the allowed components",
+          "page": "structure",
+          "tab": "basic",
+          "target": "atomSiteMoment.symmform.0",
+          "text": "The **Symmetry** column is the same as for candidate A: **Mx,My,Mz** on Co1 and **0,My,0** on Co2. Both groups allow these components on each site. They differ in how the moments of the 4 equivalent Co atoms of a site are related: in 62.448 they add up to a net moment, in 62.441 they cancel.",
+          "reads": [
+            "atomSiteMoment.symmform.1"
+          ]
+        },
+        {
+          "title": "Open the Analysis page",
+          "text": "Open the **Analysis** page.",
+          "page": "structure",
+          "target": "appBar.tab.analysis",
+          "check": "page:analysis"
+        },
+        {
+          "title": "Choose the candidate",
+          "text": "Candidate A gives reduced χ² 6.69 rather than 62.90 and leaves smaller residuals at the magnetic peaks. Keep candidate A in `cosio_candidate_a`. Next is lesson 5.5, Type IV.",
+          "page": "analysis",
+          "target": "statusBar.fit.values"
+        }
+      ]
+    }
+  ]
+}

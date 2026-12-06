@@ -13,10 +13,12 @@ from pathlib import Path
 import pytest
 
 from tests.fixtures.native_process import fixture_shell
+from tests.fixtures.ui_responsiveness.content_contract import content_expectations
 from tests.fixtures.ui_responsiveness.tab_inventory import (
     ROOT,
     SCENARIO,
     array,
+    balanced,
     declared_tabs,
     scenario_steps,
     source,
@@ -143,6 +145,15 @@ def test_declared_inventory_includes_every_owner_page_and_both_tab_areas():
         'analysis',
         'report',
     } <= INVENTORY.keys(), 'The owner requires all six workflow pages, including tabless Home'
+    expectations = content_expectations(INVENTORY)
+    for workflow in ('project', 'structure', 'experiment', 'analysis', 'report'):
+        assert expectations[workflow]['sidebar'].get('info') == {
+            'kind': 'SideBarColumn',
+            'mode': 'data',
+            'unit': 'controls',
+            'stage': 'model',
+            'binding': 'page',
+        }, 'The declared Info sidebar shows model-bound outputs for every prepared workflow page'
     assert scenario_steps()[SCENARIO] == STEPS, (
         'The runner must derive its tab steps from the same complete app declarations'
     )
@@ -250,6 +261,21 @@ def append_literal(path, name, entry):
     path.write_text(text.replace(literal, literal[:-1] + ', ' + entry + ']', 1))
 
 
+def edit_sidebar_tabs(path, edit):
+    text = source(path)
+    declaration = 'sideBar: EaComponents.SideBar {'
+    start = text.index(declaration) + len(declaration) - 1
+    sidebar = balanced(text, start)
+    literal = array(sidebar, 'tabs')
+    assert literal is not None, 'The fixture needs an explicit sidebar tabs array to mutate'
+    edited = sidebar.replace(literal, edit(literal), 1)
+    path.write_text(text[:start] + edited + text[start + len(sidebar) :])
+
+
+def append_sidebar_tab(path, entry):
+    edit_sidebar_tabs(path, lambda literal: literal[:-1] + ', ' + entry + ']')
+
+
 @pytest.mark.parametrize('addition', ['main', 'sidebar', 'page'])
 def test_new_declarations_are_picked_up_and_invalidate_old_coverage(tmp_path, addition):
     root = qml_copy(tmp_path)
@@ -264,9 +290,8 @@ def test_new_declarations_are_picked_up_and_invalidate_old_coverage(tmp_path, ad
         append_literal(qml / 'Pages/Analysis/AnalysisPage.qml', 'tabKeys', '"newview"')
         expected = 'tab-main-analysis-newview'
     elif addition == 'sidebar':
-        append_literal(
+        append_sidebar_tab(
             qml / 'Components/WorkflowPage.qml',
-            'tabs',
             'EaElements.TabButton { objectName: "sideBar.tab.newside" }',
         )
         expected = 'tab-sidebar-report-newside'
@@ -293,20 +318,29 @@ def test_unreadable_or_ambiguous_tab_declarations_fail_closed(tmp_path, escape):
     root = qml_copy(tmp_path)
     path = root / 'app/qml/Components/WorkflowPage.qml'
     if escape == 'indirect':
-        text = source(path)
-        path.write_text(text.replace(array(text, 'tabs'), 'someOtherTabs', 1))
+        edit_sidebar_tabs(path, lambda _: 'someOtherTabs')
+        error = 'requires an explicit array: tabs'
     elif escape == 'duplicate':
-        append_literal(path, 'tabs', 'TabButton { objectName: "sideBar.tab.basic" }')
+        original = path.read_text()
+        append_sidebar_tab(path, 'TabButton { objectName: "sideBar.tab.basic" }')
+        with pytest.raises(ValueError, match='Duplicate native tab identity'):
+            declared_tabs(root)
+        path.write_text(original)
+        edit_sidebar_tabs(path, lambda literal: '[]\n        tabs: ' + literal)
+        error = 'Ambiguous tab declaration: tabs'
     elif escape == 'unnamed':
-        append_literal(path, 'tabs', 'TabButton { text: "Future" }')
+        append_sidebar_tab(path, 'TabButton { text: "Future" }')
+        error = 'needs one stable native object name'
     elif escape == 'unassigned':
         shared = root / 'app/qml/Components/MainView.qml'
         append_literal(shared, 'allKeys', '"unassigned"')
         append_literal(shared, 'tabs', 'TabButton { objectName: "mainArea.tab.unassigned" }')
+        error = 'Every shared tab must belong to a mounted page'
     else:
         page = root / 'app/qml/Pages/Project/ProjectPage.qml'
         page.write_text(page.read_text() + '\nSideBar { tabs: [] }')
-    with pytest.raises(ValueError, match=r'array|Duplicate|stable native|mounted page|adapter'):
+        error = 'A page-local tab bar needs an explicit inventory adapter'
+    with pytest.raises(ValueError, match=error):
         declared_tabs(root)
 
 

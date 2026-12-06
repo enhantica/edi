@@ -1,5 +1,5 @@
 ---
-icon: fa5/globe
+icon: ed/online-sources
 ---
 
 # Web application

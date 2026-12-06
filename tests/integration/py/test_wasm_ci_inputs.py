@@ -11,55 +11,43 @@ from pathlib import Path
 import pytest
 import yaml
 
-from tests.fixtures.e09_t75_workflow import STORE_ACTION, active, require_reporting_step
+from tests.fixtures.e09_t75_workflow import STORE_ACTION, active, ci_route, require_reporting_step
 
 ROOT = Path(__file__).resolve().parents[3]
-INPUTS = {
-    'app/**',
-    'tests/system/manual/*.mjs',
-    'tests/fixtures/e04_t11_wasm/**',
-    'tests/fixtures/survey/**',
-    'tests/system/py/test_survey_events.py',
-    'tests/integration/py/test_preferences_and_survey.py',
-    'website/surfaces/docs/assets/survey/**',
-    'website/surfaces/docs/about/survey.md',
-    'website/surfaces/mkdocs.yml',
-    'website/build.py',
-    'pixi.toml',
-    'pixi.lock',
-    'tools/ci/crysta*',
-    'tools/ci/compiler_cache.py',
-    '.github/actions/wasm-cache/**',
-    '.github/workflows/ci.yml',
-    '.github/workflows/pages.yml',
-    'tools/ci/wasm*',
-}
 
 
 def workflow():
     return yaml.safe_load((ROOT / '.github/workflows/ci.yml').read_text())['jobs']
 
 
-def declared_inputs(patterns):
-    assert set(patterns) == INPUTS, (
-        'Every assistant, shared cache, CI/Pages workflow and wasm-tool change owes a web compile'
-    )
-
-
-def test_wasm_change_filter_covers_every_shared_build_input_and_rejects_omissions():
+@pytest.mark.parametrize(
+    ('event', 'base', 'ref', 'scheduled', 'expected'),
+    [
+        ('pull_request', 'dev', None, False, False),
+        ('pull_request', 'main', None, False, True),
+        ('push', '', 'refs/heads/dev', False, False),
+        ('push', '', 'refs/heads/main', False, True),
+        ('workflow_dispatch', '', 'refs/heads/dev', True, True),
+        ('workflow_dispatch', '', 'refs/heads/dev', False, True),
+    ],
+)
+def test_browser_build_and_tests_follow_full_matrix(event, base, ref, scheduled, expected):
     jobs = workflow()
-    filter_step = next(
-        step for step in jobs['changes']['steps'] if step.get('uses') == 'dorny/paths-filter@v3'
-    )
-    patterns = yaml.safe_load(filter_step['with']['filters'])['wasm_build']
-    declared_inputs(patterns)
-    assert (
-        jobs['changes']['outputs']['wasm_build']
-        == "${{ steps.filter.outputs.wasm_build == 'true' }}"
-    ), 'The real paths-filter boolean, rather than a constant, reaches the downstream compile'
-    for pattern in INPUTS:
-        with pytest.raises(AssertionError):
-            declared_inputs([candidate for candidate in patterns if candidate != pattern])
+    route = ci_route(jobs, event, base, ref=ref, bindings={'inputs.scheduled': scheduled})
+    for key in (
+        'build-webassembly',
+        'test-webassembly',
+        'static-webassembly',
+        'report-webassembly',
+    ):
+        states = {
+            name: 'success' if name == 'changes' or expected else 'skipped'
+            for name in jobs[key]['needs']
+        }
+        for changed in (False, True):
+            assert (
+                active(jobs[key], event, **route, states=states, wasm_build=changed) == expected
+            ), f'{key} is owed on full routes independently of the files changed'
 
 
 def dispatch(tmp_path, program, owed):
@@ -103,48 +91,48 @@ def dispatch(tmp_path, program, owed):
     return [json.loads(line) for line in trace.read_text().splitlines()] if trace.exists() else []
 
 
-@pytest.mark.parametrize('owed', ['true', 'false'])
-def test_required_linux_wasm_compile_routes_through_sdk_build_and_exclusion_check(tmp_path, owed):
-    job = workflow()['app-wasm']
-    assert job['runs-on'] == 'ubuntu-24.04', (
-        'Required linux wasm compile routes through sdk build and exclusion check.'
-    )
-    assert set(job['needs']) == {'changes', 'native'}, (
-        'Required linux wasm compile routes through sdk build and exclusion check.'
-    )
-    selected = active(
-        job, 'pull_request', states={'changes': 'success'}, wasm_build=owed == 'true'
-    )
-    assert selected == (owed == 'true'), (
-        'The dedicated browser job consumes the real changed-input decision on PRs'
-    )
-    steps = job['steps']
+def require_parallel_browser_step(browser_steps):
     parallel = next(
-        s for s in steps if s.get('name') == 'Check the parallel engine in the browser'
+        s for s in browser_steps if s.get('name') == 'Check the parallel engine in the browser'
     )
-    for event, release in (
-        ('pull_request', False),
-        ('push', False),
-        ('schedule', False),
-        ('workflow_dispatch', False),
-        ('workflow_dispatch', True),
-    ):
+    for mode in ('full', 'fast', 'core', 'replay'):
         for outcome in ('success', 'failure', 'skipped'):
             assert active(
                 parallel,
-                event,
+                'workflow_dispatch',
                 outputs={('site', 'outcome'): outcome},
-                bindings={'inputs.release': release},
-            ) == (outcome == 'success' and (event in {'push', 'schedule'} or release)), (
-                'The parallel browser proof needs a successful site on push, nightly or release'
+                bindings={'needs.changes.outputs.mode': mode},
+            ) == (outcome == 'success' and mode == 'full'), (
+                'The parallel browser proof needs a successful site in the full matrix'
             )
-    sdk = next(s for s in steps if s.get('uses') == './.github/actions/crysta-sdk')
-    native = next(s for s in steps if s.get('uses') == './.github/actions/edi-native')
+
+
+def test_required_linux_wasm_compile_routes_through_sdk_build_and_exclusion_check(tmp_path):
+    jobs = workflow()
+    job = jobs['build-webassembly']
+    browser = jobs['test-webassembly']
+    assert job['runs-on'] == browser['runs-on'] == 'ubuntu-24.04', (
+        'The WebAssembly compiler and browser run on the declared Linux host'
+    )
+    assert set(job['needs']) == {'changes'} and set(browser['needs']) == {
+        'changes',
+        'build-webassembly',
+    }, 'The browser build starts from the pin and its test shard waits for the build'
+    steps = job['steps']
+    browser_steps = browser['steps']
+    require_parallel_browser_step(browser_steps)
     source = next(s for s in steps if s.get('uses') == './.github/actions/crysta-source')
     toolchain = next(s for s in steps if s.get('id') == 'toolchain')
-    core = next(s for s in steps if s.get('run') == 'pixi run core-build')
+    browser_toolchain = next(s for s in browser_steps if s.get('id') == 'toolchain')
+    native = next(s for s in browser_steps if 'crysta_sdk_wait.py' in s.get('run', ''))
+    core = next(s for s in browser_steps if s.get('run') == 'pixi run core-build')
     build = next(s for s in steps if s.get('id') == 'site')
-    ordered = [toolchain, sdk, native, source, core, build]
+    ordered = [
+        toolchain,
+        next(s for s in steps if s.get('uses') == './.github/actions/crysta-sdk'),
+        source,
+        build,
+    ]
     assert [steps.index(step) for step in ordered] == sorted(
         steps.index(step) for step in ordered
     ), 'Install the public toolchain before fetching source and building the browser kit'
@@ -155,25 +143,28 @@ def test_required_linux_wasm_compile_routes_through_sdk_build_and_exclusion_chec
         'python3 tools/ci/public_log.py {0}'
     ), 'Only commands before the private fetch run under the plain Bash setup shell'
     assert not any(s.get('if') or s.get('continue-on-error') for s in ordered[:-1]), (
-        'Toolchain, SDK, native restore, exact source and core remain required predecessors'
+        'Toolchain, SDK and exact source remain required predecessors of the browser build'
     )
+    assert (
+        browser_steps.index(browser_toolchain)
+        < browser_steps.index(native)
+        < (browser_steps.index(core))
+        and 'edi-native-linux-64' in native['run']
+    ), 'The browser shard waits for the Linux native artifact before restoring its witness'
     require_reporting_step(build, 'toolchain')
     build = (ROOT / 'tools/ci/wasm-build.sh').read_text()
     assert 'bash "$ROOT/tools/ci/wasm-assistant-check.sh" "$out/app"' in build, (
         'The common multithread builder retains the mandatory assistant-exclusion check'
     )
-    expected = (
-        [
-            ['pixi', 'run', '-e', 'app', 'wasm-toolchain'],
-            ['pixi', 'run', 'core-build'],
-            ['pixi', 'run', '-e', 'app', '--skip-deps', 'wasm-build'],
-        ]
-        if selected
-        else []
-    )
-    program = '\n'.join(step['run'] for step in (toolchain, core, ordered[-1]))
-    assert dispatch(tmp_path, program if selected else ':', owed) == expected, (
-        'The real selected workflow commands execute the early toolchain and late browser build'
+    expected = [
+        ['pixi', 'run', '-e', 'app', 'wasm-toolchain'],
+        ['pixi', 'run', '-e', 'app', '--skip-deps', 'wasm-build'],
+        ['pixi', 'run', '-e', 'app', 'wasm-toolchain'],
+        ['pixi', 'run', 'core-build'],
+    ]
+    program = '\n'.join(step['run'] for step in (toolchain, ordered[-1], browser_toolchain, core))
+    assert dispatch(tmp_path, program, 'true') == expected, (
+        'The real full workflow commands execute the early toolchain and late browser build'
     )
 
 
@@ -250,9 +241,11 @@ def verify_wasm_cache_route(job):
 def shared_cache_routes(ci, pages):
     assert not any(
         step.get('uses') == './.github/actions/wasm-cache' or 'wasm-build' in step.get('run', '')
-        for step in ci['app']['steps']
+        for name, job in ci.items()
+        if name.startswith(('build-', 'test-', 'static-')) and not name.endswith('-webassembly')
+        for step in job['steps']
     ), 'Desktop jobs cannot duplicate the dedicated browser build/cache route'
-    verify_wasm_cache_route(ci['app-wasm'])
+    verify_wasm_cache_route(ci['build-webassembly'])
     verify_wasm_cache_route(pages['wasm'])
 
 
@@ -311,7 +304,7 @@ def test_every_wasm_route_uses_shared_toolchain_and_compiler_caches_and_rejects_
     cache_action_boundary(
         yaml.safe_load((ROOT / '.github/actions/wasm-cache/action.yml').read_text())
     )
-    for area in ('app-wasm', 'pages'):
+    for area in ('build-webassembly', 'pages'):
         changed_ci, changed_pages = copy.deepcopy(ci), copy.deepcopy(pages)
         job = changed_pages['wasm'] if area == 'pages' else changed_ci[area]
         step = next(
@@ -327,7 +320,7 @@ def test_every_wasm_route_uses_shared_toolchain_and_compiler_caches_and_rejects_
 def test_shared_cache_route_cannot_select_any_retired_operation(operation):
     ci, pages = cache_workflows()
     shared_cache_routes(ci, pages)
-    for job in (ci['app-wasm'], pages['wasm']):
+    for job in (ci['build-webassembly'], pages['wasm']):
         damaged = copy.deepcopy(job)
         action = next(step for step in damaged['steps'] if step.get('id') == 'wasm-cache')
         action['with'] = {'operation': operation}
@@ -338,7 +331,7 @@ def test_shared_cache_route_cannot_select_any_retired_operation(operation):
 def test_shared_cache_rejects_missing_save_wrong_identity_and_bypassed_validation():
     ci, pages = cache_workflows()
     shared_cache_routes(ci, pages)
-    for job in (ci['app-wasm'], pages['wasm']):
+    for job in (ci['build-webassembly'], pages['wasm']):
         for damage in ('missing-save', 'wrong-key', 'wrong-phase', 'optional-restore', 'no-check'):
             damaged = copy.deepcopy(job)
             steps = damaged['steps']
@@ -366,14 +359,17 @@ def test_shared_cache_rejects_missing_save_wrong_identity_and_bypassed_validatio
 
 
 def test_survey_browser_checks_run_after_the_shared_chrome_toolchain_is_installed():
-    steps = workflow()['app-wasm']['steps']
+    steps = workflow()['test-webassembly']['steps']
     toolchain = next(step for step in steps if step.get('run') == 'pixi run -e app wasm-toolchain')
     surveys = [step for step in steps if 'test_survey_events.py' in step.get('run', '')]
     assert len(surveys) == 1 and steps.index(toolchain) < steps.index(surveys[0]), (
         'Survey browser checks run after the shared chrome toolchain is installed.'
     )
     require_reporting_step(surveys[0], 'toolchain')
-    core = workflow()['core']
-    assert not any('test_survey_events.py' in step.get('run', '') for step in core['steps']), (
-        'Survey browser checks run after the shared chrome toolchain is installed.'
-    )
+    jobs = workflow()
+    assert not any(
+        'test_survey_events.py' in step.get('run', '')
+        for name, job in jobs.items()
+        if name.startswith(('build-', 'test-', 'static-')) and not name.endswith('-webassembly')
+        for step in job['steps']
+    ), 'Survey browser checks run after the shared chrome toolchain is installed.'

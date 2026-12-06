@@ -1,6 +1,8 @@
 # 0082. Built-in tutorials generated from the docs plans
 
-- **Status:** Accepted
+- **Status:** Superseded by [ADR-0119](0119-lesson-records.md) (2026-12-02): the case tutorials are removed; the
+  Tutorials list is the tours and the lessons, and each old case tutorial page redirects to the lesson named in
+  `docs/user/lessons/case-successors.yml`. The step kinds stay, used by the lessons.
 - **Date:** 2026-11-09
 - **Implementation:** 🟡 Partially implemented — the step kinds and the generator; every case's tutorial follows
 - **Priority:** High
@@ -47,6 +49,7 @@ datablock, choose a fitting mode, fix a group, or set an ADP type, all of which 
 3. **The Interface tour stays hand-written** (it explains the window, not a fit) and follows the current GUI.
 4. **The replay check drives the same steps.** It walks each tutorial with the panel's own navigation to its last step
    and requires every target to be a rendered control, so a renamed or removed control fails it.
+   Focused runtime measurements keep the collection order so each native tutorial row receives its own Qt input.
 5. **One visible action per step** (owner, 2026-11-10). The generator translates the plan's actions one to one:
    a field typed, an option chosen, a selector's token, a row added, the Free header's menu opened and its choice
    made, each its own step on that control (`field`, `pick`, `token`, `rows`, `free-menu`, `free-choice`); a web
@@ -55,6 +58,14 @@ datablock, choose a fitting mode, fix a group, or set an ADP type, all of which 
 6. **The cases are the tutorials** (owner, 2026-11-10). The Tutorials dialog lists the Interface tour and one
    tutorial per case. The hand-written Simulation and Fitting guides are gone; the LBCO simulation builds its
    structure and experiment by hand instead of opening its example (`app/tutorials/lbco-simulation-by-hand.json`).
+
+### App plans from lesson records (amendment, 2026-12-01)
+
+A lesson's App plan is generated from its lesson record ([ADR-0119](0119-lesson-records.md)), not from a case's docs
+plan. Runnable in-app callouts come first for 1.1 Interface tour, 1.2 First calculated pattern and 3.3 First Rietveld
+fit. The Interface tour keeps its hand-written exception: its replay and state checks and the restoration of the
+user's set-aside project stay, and its fit is for orientation only. Every other row of the list links to the App page
+in the docs.
 
 ## Consequences
 

@@ -35,10 +35,12 @@ Rectangle {
 
     EaElements.Label {
         anchors.centerIn: parent
-        font.family: EaStyle.Fonts.iconsFamily
-        font.pixelSize: EaStyle.Sizes.fontPixelSize * 1.15
+        readonly property var resolvedIcon: EaStyle.Fonts.icon(button.fontIcon)
+        font.family: resolvedIcon.family
+        font.styleName: resolvedIcon.style
+        font.pixelSize: EaStyle.Sizes.mediumIconPixelSize
         color: !button.active ? EaStyle.Colors.themeForegroundDisabled : button.alert ? "white" : hover.hovered || button.checked ? EaStyle.Colors.themeAccent : EaStyle.Colors.themeForeground
-        text: button.fontIcon
+        text: resolvedIcon.text
     }
     HoverHandler {
         id: hover

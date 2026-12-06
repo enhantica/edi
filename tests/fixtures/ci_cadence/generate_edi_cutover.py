@@ -1,5 +1,6 @@
 """Freeze Linux workflow commands from the merged CI cutover."""
 
+import argparse
 import json
 import subprocess
 from pathlib import Path
@@ -20,6 +21,9 @@ ROUTES = {
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--platform-workflow', type=Path)
+    args = parser.parse_args()
     source = subprocess.check_output(['git', 'show', SOURCE], cwd=ROOT, text=True)
     workflow = yaml.safe_load(source)
     snapshot = {
@@ -30,6 +34,15 @@ def main():
             for label, (event, release) in ROUTES.items()
         },
     }
+    if args.platform_workflow:
+        candidate = yaml.safe_load(args.platform_workflow.read_text())
+        snapshot['platform_role'] = (
+            'Regression pin for the consolidated Linux job under the platform CI design'
+        )
+        snapshot['platform_routes'] = {
+            label: linux_gate_fingerprints(candidate, event, release=release)['linux {}']
+            for label, (event, release) in ROUTES.items()
+        }
     Path(__file__).with_name('edi-cutover-linux.json').write_text(
         json.dumps(snapshot, indent=2, sort_keys=True) + '\n',
     )

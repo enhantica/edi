@@ -1,0 +1,174 @@
+# 0126. Loading measured data: essential values and automatic options
+
+- **Status:** Proposed
+- **Date:** 2026-11-30
+- **Implementation:** 🟡 Partially implemented — the popup on every load route, the essential values, the three steps,
+  their Settings switch and the Excluded regions group's Estimate are in the app; the direct-beam detector is crysta's;
+  the Python surface and the documentation follow
+- **Priority:** High
+- **Forward constraint (binding on new features):** a new way to load measured data, or a new value a file can carry,
+  goes through this ADR's one popup and one list of essential values: the popup is shown after the route's reads
+  (ADR-0110) and before its apply, a value the file supplies is never asked, and every automatic step applies inside
+  the load's one undo step through `edi::apply_load_options`, never beside it.
+
+## Context
+
+A user who loads measured data into a new experiment gets a calculation far from the data: the wavelength is the
+1 Å start value no instrument supplies (`simulation_experiment`), the direct beam at the lowest angles of a
+constant-wavelength powder pattern sits in the fit, the background has no points, and only the phase scales were
+brought to the data's level, always and silently (ADR-0094). Each automatic step already had a design of its own: the
+common scale factor on load (ADR-0094), the engine's background estimate with its `_background_estimate.mode auto`
+(ADR-0040, whose alternatives rejected an estimate on load because it hid a modelling choice), the excluded regions
+with their table and chart tint (ADR-0044), and the load routes reading off the GUI thread and settling once
+(ADR-0110). The owner asked for one popup on loading measured data that asks only what edi cannot know from the file
+and offers the automatic steps as check boxes (2026-11-30), and then that every step is offered on every load as a plain checked box, since the regions, the
+background and the scale belong to the loaded data, in the order regions, background, scale.
+
+## Decision
+
+1. **One list of essential values per experiment type, in the core.** `edi::essential_values` (`core/include/edi/
+   data_load.hpp`) lists, for an experiment, the values its type needs that a measured-data file cannot supply, each
+   with whether it is known. **One definition of supplied, carried with the value:** a value is known when somebody
+   set it, and nothing else. A new experiment marks the wavelength and the d-to-TOF conversion `simulation_experiment`
+   writes as placeholders (`Parameter::placeholder`, kept by copies); every write clears the mark, whatever the
+   number: the Main tab's editor (confirming the shown value is a write there too), the popup's answer, Python's
+   `value`, the FullProf header and `.int` readers. The project file carries the mark as CIF's unknown, `?`: a
+   placeholder is written as `_instrument.setup_wavelength ?` and read back as the start value, still unsupplied, so
+   Save and Open keep an untouched start unknown and a supplied 1 Å known; a file from elsewhere that declares a
+   number has supplied it. The spelling belongs to the format, not to a second writer: the placeholder crosses to
+   crysta as the item it declares unknown (`unknown_items`), crysta's writer puts the `?` in the
+   staged, validated document every save path shares (the project folder, the Text tab, an archive), and crysta's
+   loader reads it as edi's parser does; nothing rewrites a published file. The popup, the editor, the file and the final apply read the same mark. The table, over
+   every type crysta computes (`supported_experiment_types`):
+
+   | type | essential value | why the file cannot supply it |
+   |---|---|---|
+   | powder, constant wavelength, neutron | `instrument.setup_wavelength` | a plain `x y [σ]` file names no wavelength |
+   | powder, constant wavelength, X-ray | `instrument.setup_wavelength`, `setup_wavelength_2`, `setup_wavelength_2_to_1_ratio` | a plain file names no tube; the second line and its ratio are optional, left empty for a single line |
+   | single crystal, constant wavelength, neutron | `instrument.setup_wavelength` | a reflection file holds h k l F² σ, no wavelength |
+   | powder, time of flight, neutron or X-ray | `instrument.calib_d_to_tof_offset`, `calib_d_to_tof_linear` (DIFC), `calib_d_to_tof_quadratic` (DIFA) | a TOF file holds times, not the bank's conversion, which an instrument file states as these three |
+
+   A type's values are a set from one source (a tube, a bank's calibration): the first of the X-ray set and DIFC of
+   the TOF set are the ones no calculation can do without, and the others are asked with them and known with them
+   (`EssentialValue::known`), so an experiment that knows its wavelength is never asked for a second line it does not
+   use; each value also says whether the experiment holds a number to prefill (`present`) and whether it may stay
+   empty (`optional`).
+   | single crystal, time of flight, neutron | none | each reflection carries its wavelength |
+
+   The radiation probe and the sample form are the experiment's type, chosen at Create experiment or taken from an
+   online entry before the file is read, so they are never asked here. The same list serves the assistant's
+   essential-fact question cards (ADR-0058).
+
+2. **One popup after the reads, before the apply.** Every route that loads measured data into an experiment (Load
+   data from a file, from the web, several files as separate experiments or a scan, Replace measured data, and a
+   data file for a new experiment) runs its reads in its background job as before (ADR-0110), then stops: the project
+   publishes `dataLoadQuestion` and waits with its reads (`ProjectViewModel::finishDataLoad`). The popup
+   (`DataLoadOptionsDialog`, built from the app's dialog, check box and text field components as the datasets choice
+   dialog is) shows first, with no heading, the essential values the experiments still lack in one row of the sidebar's
+   own value fields (title above, unit inside on the right, the boxes sharing the row equally from the check boxes' left
+   edge: one for constant-wavelength neutron data, three for X-ray, three for time of flight; the owner, 2026-12-03),
+   prefilled with the experiment's current value (selected, so typing replaces it) and
+   checked against every lacking experiment as the Main tab checks a typed value (`essentialValueRefusal` through
+   `check_load_options`: the range, and a wavelength the calculation cannot hold, ADR-0010), then three check boxes,
+   each with at most two grey lines, aligned with its label's text, saying what it does and that it is removed,
+   estimated again or adjusted in its sidebar group:
+   - **Automatic excluded regions**: the regions the detector finds, per file, added as found: the popup shows no
+     data, so it shows no start and end fields either (the owner, 2026-12-03); checked, the step's result for the new
+     data stands in place of the experiment's regions, so with none found the new data starts without excluded
+     regions, which the line says. The sidebar's Excluded regions group has the same detector behind an **Estimate**
+     button beside Append new region (as Linked structures has one beside Add linked structure): it adds the region
+     found, as one undo step, or says why none was added.
+   - **Automatic background**: `_background_estimate.mode auto` and one estimate (ADR-0040), from the data outside
+     the excluded regions.
+   - **Automatic scale**: the common phase-scale factor (ADR-0094), without the starting background point the
+     standalone factor adds.
+   Every box is a plain check box, checked on every load (the owner, 2026-11-30): the three belong to the loaded data, so a checked step computes its result for the new data in
+   place of whatever the experiment held for earlier data, and an unchecked step writes nothing. **Unchecked
+   background on an experiment that already estimates its background:** its points or terms stay and are recorded
+   as the estimate's for the new data and settings (`retain_background_estimate`, as fitted points are recorded
+   after a fit), so the next calculation neither refuses nor estimates again; the next change of data or settings
+   estimates as before. **Checked background always estimates for the loaded data**, whatever the record says
+   (`invalidate_background_estimate` first), so points declined at one load are never reused by the next; the
+   refresh runs on a probe where every other experiment's record is current, so no sibling is estimated or refused
+   along. An answer to an essential value reaches only the experiments that lack it, so a batch mixing a
+   header-bearing reflection file with an uncalibrated one keeps the header's wavelength; once the load is in,
+   every essential value must be known, or the load is refused, whoever answered.
+   OK applies the load with the choices (`applyDataLoad`); Cancel, Escape or closing the popup drops the load's reads
+   and changes nothing (`cancelDataLoad`), settling the load as not loaded and removing a copied scan's folder. A
+   load that asks nothing — every essential value known — applies the defaults silently when the Settings switch
+   **Loading measured data: Apply the defaults** (Preferences, Projects; `Preferences.askDataLoadOptions`, on by
+   default) is off; a missing essential value is asked whatever the switch says. A route that applies in the same
+   call — the assistant's admitted input, a non-local file — applies the defaults without asking: the assistant asks
+   essential values beforehand through its own question cards (ADR-0058), and its admitted file is one the user
+   already confirmed.
+
+3. **One transaction, one order, off the GUI thread.** Every route (Load data from a file, from the web, Replace
+   measured data, several files as separate experiments or a scan, a data file for a new experiment, a series of
+   joint fits) runs the same path: its first phase builds a `LoadPlan`, the project as the load leaves it on a
+   detached copy with the loaded experiments installed (`produced`), and hands it to a second background job that
+   applies `edi::apply_load_options` to each produced experiment in this order: the essential values, the excluded
+   regions, the background, the scale, so each step uses the one before (the background is estimated without the
+   excluded points, the scale after the background). Only then does the GUI thread publish, as one edit on the live
+   project, the prepared experiments: `Edit::load_data` into the target, `add_experiments` for new ones,
+   `replace_project` for a scan or a series. Nothing is installed until the publication, so a refused option (an
+   essential value the Main tab would refuse, a region that ends before it starts, an estimate the engine refuses
+   only says so) leaves the project and its history untouched; a project that moved between the plan and the
+   publication (`revision`), or was saved to another folder meanwhile (`path`), refuses too, and the user loads
+   again. The copied folder of a scan or series has one owner from the read to the publication: the pending load,
+   which removes it when the load is dropped, refused, or still pending when the project closes. The scale step is ADR-0094's `apply_common_scale`
+   without its starting point, the background step ADR-0040's mode and refresh on a copy, so no other experiment's
+   due estimate rides along; neither has a second path here. The detector's defaults, the preview the popup asks
+   about and the background and scale calculations all run in the two jobs, never on the GUI thread (ADR-0110).
+
+4. **The region detector.** crysta's `detect_direct_beam_regions`, reached through the adapter
+   (`edi::direct_beam_regions`) and `edi::detect_excluded_regions`, which the popup, the sidebar's Estimate and
+   Python's `excluded_regions.auto_detect()` share; the core decides when it applies (a powder with measured data,
+   never single-crystal data). A time-of-flight pattern gives its unreliable ends (the owner, 2026-12-03): from either
+   end, the run of points whose point-to-point scatter exceeds a third of the local level
+   (NaCaAlF on WISH, bank 1: 4858 to 6065 µs and 239 208 to 256 933 µs, where the example excludes 0 to 7000 and
+   240 000 to 300 000 by hand). Single-crystal data offer the scale step only: the popup shows neither the regions nor
+   the background step and the load runs neither (the owner, 2026-12-03). For a constant-wavelength powder: The pattern must begin inside the beam (its first point far above
+   its level and near the crest), its tail falls to a trough, and a broad shoulder rising right after the trough and
+   levelling off belongs to the beam's halo, as the hand-excluded references cover it; a rise that falls back is a
+   sample peak and ends the region at the trough, and a tail still falling when a fifth of the pattern is used up
+   gives nothing; every end is confirmed by the points after it. Co₂SiO₄ on D20 (the
+   `pd-neut-cwl_cosio-d20_2k` project), replayed on its data: the first point 4086 counts at 0.10°, the crest 4283 at
+   0.20°, the trough 236 at 3.30°, the shoulder's climb (counted by its height, not its steps) to its last maximum at
+   5.30°, confirmed by the 20 points after 5.40° (level 325, counting noise 18), so the region 0 to 5.40° is proposed,
+   inside the independent 5.30° to 6.10°; FullProf's reference project excluded 0 to 6°. Other excluded regions (sample-environment peaks, detector gaps) are not detected; the
+   detector's result type takes them later.
+
+5. **Python and the CLI.** The essential values and the detector are callable from Python
+   (`experiment.excluded_regions.auto_detect()`, mirroring `background.auto_estimate`); the project file needs no new
+   field: the three steps write ordinary excluded regions, `_background_estimate.mode` and phase scales, so the CLI
+   and Python reach the same state as the popup.
+
+6. **Messages.** Each step says what it did: the value set with its unit, the region added or what it replaced, the
+   background estimated (with why the calculated peaks were used or not, as ADR-0040 §7), and the scale's own notes
+   (ADR-0094 §2 and §3).
+
+## Consequences
+
+- The first calculation after a load is close to the data without hand work, and every automatic change is visible
+  and undoable with the load.
+- ADR-0094 §1's unconditional scale on load becomes the default of a checked box; the behaviour with the box checked
+  is unchanged. ADR-0040's rejected alternative "estimate on load" is answered: the estimate is a visible choice.
+- A load now waits for the user between its reads and its apply. `wait_for_load` keeps its contract (the data is
+  in); a caller that needs the data without a user answers the popup: `wait_for_load_answered` (the defaults, any
+  key overridden) in the app's own tests, `applyDataLoadDefaults` in the demo's reflection loads; a walkthrough that
+  shows the popup uses `wait_for_load_question` and answers it in its next step (`fill:` the wavelength, `choose:OK`).
+- A load reads the files in one job and prepares the options in a second; between them the popup, with the target's
+  removal still watched; a drop or Cancel at any point removes a copied scan's folder.
+- A placeholder is not saved: a project saved with an untouched 1 Å wavelength reloads it as a value somebody
+  supplied, and the next data load does not ask.
+
+## Alternatives considered
+
+| Alternative | Verdict |
+|---|---|
+| Ask the essential values on the Main tab after the load, as before | Rejected: the first calculation then runs with the 1 Å start value, and the user has to know to look. |
+| Checkboxes checked only when the experiment holds nothing yet | Rejected by the owner (2026-11-30): on a fresh load nothing exists yet, and the regions, background and scale belong to the data being loaded, so every load offers all three. |
+| A box that names what it replaces ("Replace the 2 excluded regions with the detected ones") | Rejected by the owner (2026-11-30): the regions, background and scale belong to the loaded data, so a checked step simply computes them for the new data; the explanation line says that. |
+| A "do not show again" box in the popup | Deferred: the Settings switch covers it; a box in the popup could hide the essential values it still has to ask. |
+| Detect the direct beam from the instrument name | Rejected: a plain file names no instrument, and the edge is in the data. |
+| Apply the steps after the load as separate edits | Rejected: three more undo steps, and a Cancel after the load would leave the data in. |

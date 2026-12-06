@@ -66,19 +66,20 @@ mkdir -p "$(dirname "$LOG")"
 COSTS="$ROOT/build/per-pr-fixture-costs.$$-$(date +%s).json"
 rm -f "$ROOT"/build/per-pr-fixture-costs*.json
 
-# What must be measured: the collected nodes with no banked row or hole (from the ONE
-# authority, the updater's own diff), plus any node ids named on the command line.
-mapfile -t TARGETS < <(python tools/checks/per_pr_runtimes.py --added-nodes)
-REMEASURE=("$@")
-if [ "${#TARGETS[@]}" -eq 0 ] && [ "${#REMEASURE[@]}" -eq 0 ]; then
+# Select added and explicitly requested nodes together. Native tutorial rows must run in
+# collection order, so appending a separate, independently ordered list would invalidate them.
+REMEASURE_FLAGS=()
+for node in "$@"; do REMEASURE_FLAGS+=(--remeasure "$node"); done
+selected=$(python tools/checks/per_pr_runtimes.py --added-nodes "${REMEASURE_FLAGS[@]}")
+if [ -z "$selected" ]; then
     # No additions does not prove the collection is unchanged: it may contain removals only.
     # The updater compares both sets and drops stale rows without reading either evidence file;
     # a truly unchanged collection still exits through its no-evidence-read path.
     python tools/checks/per_pr_runtimes.py --update "$LOG" --fixture-costs "$COSTS"
     exit 0
 fi
-TARGETS+=("${REMEASURE[@]}")
-echo "measuring ${#TARGETS[@]} node(s) serially, once (${#REMEASURE[@]} re-measured on request)…"
+mapfile -t TARGETS <<< "$selected"
+echo "measuring ${#TARGETS[@]} node(s) serially, once ($# re-measured on request)…"
 # The node ids go to pytest in an argument file: a large collection exceeds the command line limit.
 NODES="$ROOT/build/per-pr-measure-nodes.txt"
 printf '%s\n' "${TARGETS[@]}" > "$NODES"
@@ -103,8 +104,6 @@ if [ ! -f "$COSTS" ]; then
     exit 1
 fi
 
-REMEASURE_FLAGS=()
-for node in "${REMEASURE[@]}"; do REMEASURE_FLAGS+=(--remeasure "$node"); done
 python tools/checks/per_pr_runtimes.py --update "$LOG" \
     --fixture-costs "$COSTS" "${REMEASURE_FLAGS[@]}"
 echo "durations log kept at $LOG; fixture costs at $COSTS"

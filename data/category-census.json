@@ -3549,6 +3549,11 @@
       "not_storage": "a parameter: the cells of one parameter column bundle"
     },
     {
+      "member": "Parameter::placeholder",
+      "type": "bool",
+      "not_storage": "a parameter: the cells of one parameter column bundle"
+    },
+    {
       "member": "OptionalParameter::live_",
       "type": "std::shared_ptr<ParameterCell>",
       "not_storage": "one optional parameter, kept detached once removed (ADR-0012)"
@@ -3894,8 +3899,18 @@
       "part": "the row's identity as a calculation input"
     },
     {
+      "member": "MagneticNameProvenance::parent_inferred",
+      "type": "bool",
+      "not_storage": "which names of a magnetic description the program filled in, held with it, never saved"
+    },
+    {
       "member": "MagneticDescription::group",
       "type": "crysta::MagneticGroupName",
+      "not_storage": "a structure's magnetic description held as written, one value crysta reads and writes"
+    },
+    {
+      "member": "MagneticDescription::derived",
+      "type": "MagneticNameProvenance",
       "not_storage": "a structure's magnetic description held as written, one value crysta reads and writes"
     },
     {
@@ -3926,6 +3941,11 @@
     {
       "member": "MagneticDescription::kept_iso",
       "type": "std::vector<crysta::KeptDeclaration>",
+      "not_storage": "a structure's magnetic description held as written, one value crysta reads and writes"
+    },
+    {
+      "member": "MagneticDescription::mode_family_refused",
+      "type": "bool",
       "not_storage": "a structure's magnetic description held as written, one value crysta reads and writes"
     },
     {
@@ -5969,6 +5989,11 @@
     },
     {
       "member": "FitResultBase::banks",
+      "type": "std::vector<BankMetric>",
+      "not_storage": "a fit report"
+    },
+    {
+      "member": "FitResultBase::pre_fit_banks",
       "type": "std::vector<BankMetric>",
       "not_storage": "a fit report"
     },

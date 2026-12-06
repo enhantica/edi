@@ -2,6 +2,7 @@
 """Recovering a retained preview run picks one complete attempt, not the run's last one."""
 
 import importlib.util
+import json
 import sys
 from pathlib import Path
 from unittest import mock
@@ -106,6 +107,67 @@ def test_a_run_without_calendar_identity_cannot_be_recovered(tmp_path):
         pytest.raises(ValueError, match='Only a calendar preview'),
     ):
         RECOVERY.stage('enhantica/edi', 'b', 7, tmp_path / 'out')
+
+
+@pytest.mark.parametrize('assessment', ['success', 'failure', None])
+def test_publication_recovery_carries_one_assessed_attempt(tmp_path, assessment):
+    history = {'sequence': 'calendar', 'releases': [{'version': '26.18.1', 'commit': 'a' * 40}]}
+    downloaded = []
+    looked_up = []
+
+    def api(_repo, path):
+        looked_up.append(path)
+        if path.endswith('/artifacts?per_page=100'):
+            return {'artifacts': artifacts(1)}
+        if '/attempts/2/' in path:
+            return {
+                'jobs': [
+                    {'name': 'Assess the qualified macOS test build', 'conclusion': 'success'}
+                ]
+            }
+        if '/attempts/1/' in path:
+            jobs = installer_jobs()
+            if assessment is not None:
+                jobs.append({
+                    'name': 'Assess the qualified macOS test build',
+                    'conclusion': assessment,
+                })
+            return {'jobs': jobs}
+        return RUN
+
+    def recover(_repo, _artifacts, name, scratch):
+        downloaded.append(name)
+        folder = scratch / name
+        folder.mkdir()
+        (folder / 'preview-history.json').write_text(json.dumps(history))
+        return folder
+
+    def copy_preview(
+        _delivery, _components, output, platform, _version, _commit, *, save_installer
+    ):
+        assert not save_installer
+        folder = output / 'components/testing' / platform
+        folder.mkdir(parents=True)
+        (folder / 'Updates.xml').write_text('<Updates/>')
+
+    output = tmp_path / 'out'
+    with (
+        mock.patch.object(RECOVERY, 'api', side_effect=api),
+        mock.patch.object(RECOVERY, 'recover_artifact', side_effect=recover),
+        mock.patch.object(RECOVERY, 'copy_preview', side_effect=copy_preview),
+    ):
+        if assessment == 'success':
+            RECOVERY.stage('enhantica/edi', 'b', 7, output, publication=True)
+            assert {path.name for path in (output / 'components/testing').iterdir()} == set(
+                RECOVERY.PLATFORMS.values()
+            )
+            assert (output / 'deliveries/commit').read_text() == 'a' * 40 + '\n'
+            assert set(downloaded) == {artifact['name'] for artifact in artifacts(1)}
+        else:
+            with pytest.raises(ValueError, match='attempt 1 did not pass Gatekeeper'):
+                RECOVERY.stage('enhantica/edi', 'b', 7, output, publication=True)
+            assert not downloaded
+    assert looked_up.count('actions/runs/7') == 1
 
 
 RUN = {

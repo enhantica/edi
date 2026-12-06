@@ -62,3 +62,15 @@ and release provenance checks. The generator requires unchanged independent
 physical references, their bounds, and the original attribution. This is an exact
 source-stage witness for committed regression retakes, not a new scientific
 reference or a numerical recapture. Every unrecorded byte change still refuses.
+
+The joint BEER example adds one N2 exclusion to match the FullProf observation
+set. To archive that change, run `python -m tests.fixtures.metadata_transition.generate_task_inputs --beer-observation`.
+The generator writes `beer-inputs.json` and `beer-inputs.zip` beside the frozen
+C18 archive, whose exact digests are part of the LBCO backend-parity fixture.
+It compares the complete experiment documents at `176a71d2e` and
+`f1f8cd3e8`. It admits only the new single-point exclusion. The reader regression
+projects that row from those documents and retains every original column and row.
+The saved-byte comparison checks all three exclusion rows in the emitted loop
+before removing the new row from the historical comparison.
+The release pin generator records the matching reduced χ² retake from the same
+commits and preserves the earlier source bytes and independent references.

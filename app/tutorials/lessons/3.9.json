@@ -1,0 +1,136 @@
+{
+  "pages": [
+    {
+      "page": "project",
+      "steps": [
+        {
+          "title": "Start on the Project page",
+          "text": "Before this: lesson 3.8. This lesson opens the CeO₂ PEARL example, so it needs nothing saved from lesson 3.8. Click **Start** to begin on the Project page.",
+          "page": "home",
+          "target": "home.start",
+          "check": "page:project"
+        },
+        {
+          "title": "Search the examples",
+          "text": "In **Examples** on the Project page, replace any text in the search with **pd-neut-tof_ceo2-pearl**.",
+          "page": "project",
+          "target": "examples.search",
+          "check": "examples-search:pd-neut-tof_ceo2-pearl"
+        },
+        {
+          "title": "Open the CeO₂ example",
+          "text": "Click **CeO₂ [Fm-3m] · PEARL @ ISIS** to open it: CeO₂, a calibration standard whose cell is known precisely, with its structure and measured data already set up.",
+          "page": "project",
+          "target": "examples.open.pd-neut-tof_ceo2-pearl",
+          "check": "example:pd-neut-tof_ceo2-pearl"
+        },
+        {
+          "title": "Open the Structure page",
+          "text": "Open the **Structure** page.",
+          "page": "project",
+          "target": "appBar.tab.structure",
+          "check": "page:structure"
+        },
+        {
+          "title": "Read the fixed cell length",
+          "text": "Cell length **a** reads `5.4105` Å, the known value of the standard. It stays fixed, so the fit moves the calibration instead.",
+          "page": "structure",
+          "target": "cell.length_a",
+          "tab": "basic"
+        },
+        {
+          "title": "Open the Analysis page",
+          "text": "Open the **Analysis** page.",
+          "page": "structure",
+          "target": "appBar.tab.analysis",
+          "check": "page:analysis"
+        },
+        {
+          "title": "Show the Instrument parameters",
+          "text": "Choose **Instrument** as the category filter above the **Parameters** table.",
+          "page": "analysis",
+          "target": "parameters.category",
+          "check": "pick:parameters.category=Instrument",
+          "tab": "basic"
+        },
+        {
+          "title": "Check which terms are free",
+          "text": "The example already frees exactly the terms this lesson calibrates: **Free** is ticked for **TOF offset**, **TOF linear** and **TOF quadratic**. **TOF reciprocal** stays fixed, and so does cell length a.",
+          "page": "analysis",
+          "target": "parameters.list",
+          "tab": "basic"
+        },
+        {
+          "title": "Run the calibration fit",
+          "text": "Press **Fit** in the status bar.",
+          "page": "analysis",
+          "target": "statusBar.fit.button",
+          "check": "fit-done"
+        },
+        {
+          "title": "Read the fit result",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 3.88.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the fit results",
+          "text": "Close the results with **OK** in the dialog.",
+          "page": "analysis",
+          "target": "fit.results.ok",
+          "check": "results-closed"
+        },
+        {
+          "title": "Read the fitted TOF offset",
+          "text": "**TOF offset** now reads about 3.05 µs, with an s.u. (standard uncertainty: how precisely the data fix the value) of 0.22 µs. It started at 0.",
+          "page": "analysis",
+          "tab": "basic",
+          "target": "parameters.value@experiment.instrument.calib_d_to_tof_offset"
+        },
+        {
+          "title": "Read the fitted TOF linear",
+          "text": "**TOF linear** now reads about 4677.88 µs/Å, with an s.u. of 0.56 µs/Å. It started at 4680.",
+          "page": "analysis",
+          "tab": "basic",
+          "target": "parameters.value@experiment.instrument.calib_d_to_tof_linear"
+        },
+        {
+          "title": "Read the fitted TOF quadratic",
+          "text": "**TOF quadratic** now reads about 1.76 µs/Å², with an s.u. of 0.16 µs/Å². It started at 1.7621.",
+          "page": "analysis",
+          "tab": "basic",
+          "target": "parameters.value@experiment.instrument.calib_d_to_tof_quadratic"
+        },
+        {
+          "title": "Open the Project page",
+          "text": "Open the **Project** page.",
+          "page": "analysis",
+          "target": "appBar.tab.project",
+          "check": "page:project"
+        },
+        {
+          "title": "Open the Save project as menu",
+          "text": "Click **Save project as**. The button opens a menu.",
+          "page": "project",
+          "tab": "basic",
+          "target": "project.saveAs",
+          "check": "menu:project.saveAs.folder"
+        },
+        {
+          "title": "Save as ceo2_calibrated",
+          "text": "Choose **As project folder…** and, in the file dialog, save the calibrated project in a new folder named `ceo2_calibrated`.",
+          "page": "project",
+          "tab": "basic",
+          "target": "project.saveAs.folder",
+          "check": "menu-closed:project.saveAs.folder;saved-as:ceo2_calibrated"
+        },
+        {
+          "title": "Check the new location",
+          "text": "**Location** now ends in `ceo2_calibrated`: the calibrated project is saved there and stays on disk after the tutorial ends. Next: lesson 3.10, **3.10. X-ray data**, in **Home › Tutorials**.",
+          "page": "project",
+          "target": "project.location"
+        }
+      ]
+    }
+  ]
+}

@@ -44,9 +44,13 @@ app.
    `structure_ties` like the cell and coordinate ties, so the app shows a tied component disabled and a fit refines
    only the free ones.
 4. **App.** The Atomic displacement group edits the model: the type, the isotropic value of an isotropic site,
-   and the tensor components of an anisotropic one, with the equivalent value shown read only. The structure view
+   and the tensor components of an anisotropic one. Bani and Uani show their read-only equivalents, B eq and U eq.
+   The Iso/eq cell is empty for beta. Switch to Biso to read the converted isotropic B. The structure view
    draws each anisotropic site's ellipsoid from its tensor, turned Cartesian with the cell's orthogonalisation
    matrix, U = M U\* Mᵀ.
+   The isotropic, equivalent and tensor cells use `ParameterCell`'s font scaling to fit the formatted value
+   while keeping the digits chosen by the shared number formatter, up to five significant digits for ordinary
+   decimal values. Scientific notation follows the shared parameter display rules in [ADR-0051](0051-names-and-numbers-from-the-dictionary.md).
 
 ## Consequences
 

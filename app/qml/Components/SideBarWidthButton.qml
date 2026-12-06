@@ -33,10 +33,12 @@ Item {
         height: Math.round(EaStyle.Sizes.fontPixelSize * 2)
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
-        font.family: EaStyle.Fonts.iconsFamily
-        font.pixelSize: EaStyle.Sizes.fontPixelSize
+        readonly property var resolvedIcon: EaStyle.Fonts.icon("ed:horizontal-resize")
+        font.family: resolvedIcon.family
+        font.styleName: resolvedIcon.style
+        font.pixelSize: EaStyle.Sizes.mediumIconPixelSize
         color: menu.opened ? EaStyle.Colors.themeAccent : buttonHover.hovered ? EaStyle.Colors.themeForegroundHovered : EaStyle.Colors.themeForeground
-        text: "arrows-alt-h"
+        text: resolvedIcon.text
 
         HoverHandler {
             id: buttonHover
@@ -82,48 +84,54 @@ Item {
         }
         LoadMenuItem {
             labelWidth: menu.labelWidth
+            selectionIcon: true
             objectName: "sideBar.width.auto"
-            fontIcon: Preferences.sideBarWidthMode === "auto" ? "check" : ""
+            fontIcon: Preferences.sideBarWidthMode === "auto" ? "ed:files-whose-fit-converged" : ""
             text: qsTr("Auto")
             hint: qsTr("by window width")
             onTriggered: control.choose("auto")
         }
         LoadMenuItem {
             labelWidth: menu.labelWidth
+            selectionIcon: true
             objectName: "sideBar.width.full"
-            fontIcon: Preferences.sideBarWidthMode === "full" ? "check" : ""
+            fontIcon: Preferences.sideBarWidthMode === "full" ? "ed:files-whose-fit-converged" : ""
             text: qsTr("Full")
             hint: AppSizes.sideBarModeProblem(control.Window.width, "full") || qsTr("every column")
             onTriggered: control.choose("full")
         }
         LoadMenuItem {
             labelWidth: menu.labelWidth
+            selectionIcon: true
             objectName: "sideBar.width.bounds"
-            fontIcon: Preferences.sideBarWidthMode === "bounds" ? "check" : ""
+            fontIcon: Preferences.sideBarWidthMode === "bounds" ? "ed:files-whose-fit-converged" : ""
             text: qsTr("No change")
             hint: AppSizes.sideBarModeProblem(control.Window.width, "bounds") || qsTr("all but Change")
             onTriggered: control.choose("bounds")
         }
         LoadMenuItem {
             labelWidth: menu.labelWidth
+            selectionIcon: true
             objectName: "sideBar.width.values"
-            fontIcon: Preferences.sideBarWidthMode === "values" ? "check" : ""
+            fontIcon: Preferences.sideBarWidthMode === "values" ? "ed:files-whose-fit-converged" : ""
             text: qsTr("Fit values")
             hint: AppSizes.sideBarModeProblem(control.Window.width, "values") || qsTr("start, value, s.u., free")
             onTriggered: control.choose("values")
         }
         LoadMenuItem {
             labelWidth: menu.labelWidth
+            selectionIcon: true
             objectName: "sideBar.width.compact"
-            fontIcon: Preferences.sideBarWidthMode === "compact" ? "check" : ""
+            fontIcon: Preferences.sideBarWidthMode === "compact" ? "ed:files-whose-fit-converged" : ""
             text: qsTr("Compact")
             hint: AppSizes.sideBarModeProblem(control.Window.width, "compact") || qsTr("name, value, free")
             onTriggered: control.choose("compact")
         }
         LoadMenuItem {
             labelWidth: menu.labelWidth
+            selectionIcon: true
             objectName: "sideBar.width.manual"
-            fontIcon: Preferences.sideBarWidthMode === "manual" ? "check" : ""
+            fontIcon: Preferences.sideBarWidthMode === "manual" ? "ed:files-whose-fit-converged" : ""
             text: qsTr("Manual")
             hint: qsTr("drag the sidebar's edge")
             onTriggered: control.choose("manual")

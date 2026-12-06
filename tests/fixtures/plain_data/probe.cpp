@@ -19,6 +19,7 @@
 #include "edi/io.hpp"
 #include "experiment_view_model.hpp"
 #include "fit_view_model.hpp"
+#include "load_wait.hpp"
 #include "project_view_model.hpp"
 #include "session.hpp"
 #include "structure_view_model.hpp"
@@ -844,9 +845,10 @@ bool create(edi_app::ProjectViewModel& view) {
 }
 bool load(edi_app::ProjectViewModel& view, int index, const QString& file) {
     bool result = false;
-    return QMetaObject::invokeMethod(&view, "loadData", Q_RETURN_ARG(bool, result),
-                                     Q_ARG(int, index), Q_ARG(QUrl, QUrl::fromLocalFile(file))) &&
-           result;
+    if (!QMetaObject::invokeMethod(&view, "loadData", Q_RETURN_ARG(bool, result),
+                                   Q_ARG(int, index), Q_ARG(QUrl, QUrl::fromLocalFile(file))))
+        return false;
+    return edi_app::wait_for_load_answered(view, result);
 }
 QJsonArray messages(edi_app::Session& session) {
     QJsonArray result;

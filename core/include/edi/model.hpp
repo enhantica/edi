@@ -1245,6 +1245,10 @@ struct Parameter {
     // Set with them: idle because a Le Bail or Pawley structure's method does not use it (its atoms, its link's scale
     // and texture). Pages draw such a value fixed whatever its flag, which waits for a switch back to Rietveld.
     bool fit_method_idle = false;
+    // A start value a new experiment is built with that nobody has set yet (edi ADR-0126): the wavelength or the
+    // d-to-TOF conversion `simulation_experiment` writes. Every write clears it, whatever the value; a copy keeps it;
+    // a file never carries it, so a loaded value is one somebody supplied.
+    bool placeholder = false;
 
     Parameter() = default;
     Parameter(double value_, std::optional<double> esd_ = 0.0, bool free_ = false)
@@ -1411,6 +1415,7 @@ inline void assign_value(Parameter& parameter, double value) {
     check_enterable(parameter.spec, value);
     check_admissible(parameter.spec, value, parameter.spec != nullptr ? parameter.spec->name : "value");
     parameter.value = value;
+    parameter.placeholder = false;  // somebody set it, whatever the value
     parameter.epoch = detail::Epoch();  // A write, whatever the value
 }
 
@@ -2880,8 +2885,22 @@ struct RowTraits<MagneticFormFactor> {
 // through these names, never crysta's own (ADR-0003).
 using MagneticRadialCoefficients = crysta::MagneticRadialCoefficients;
 inline constexpr const auto& kMagneticRadialItems = crysta::kMagneticRadialItems;
+// Where names came from, not what the structure is: two descriptions that differ only in it are the same, so a save
+// read back equals what was saved.
+struct MagneticNameProvenance : crysta::MagneticGroupName {
+    // The parent space group was filled in from the magnetic group (not given by the file or the user): an edit of the
+    // group or its setting replaces it. Not saved: a project read back states its parent as given.
+    bool parent_inferred = false;
+    // The names, keeping where the parent came from.
+    void set_names(const crysta::MagneticGroupName& names) { static_cast<crysta::MagneticGroupName&>(*this) = names; }
+    friend bool operator==(const MagneticNameProvenance&, const MagneticNameProvenance&) { return true; }
+};
 struct MagneticDescription {
     crysta::MagneticGroupName group;
+    // The names of `group` the program filled from crysta's table (a group chosen by its number, or named from its
+    // operators), not the file: the app shows them as derived (edi ADR-0118). A save writes them, so a file read back
+    // states them.
+    MagneticNameProvenance derived;
     std::vector<std::pair<std::string, crysta::MagneticTransform>> transforms;
     std::vector<std::pair<std::string, std::string>> operations;
     std::vector<std::pair<std::string, std::string>> centerings;
@@ -2889,6 +2908,10 @@ struct MagneticDescription {
     std::vector<std::pair<std::string, std::string>> propagation_vectors;
     // An imported magCIF's `_iso_*` declarations, read-only: crysta writes them back unchanged.
     std::vector<crysta::KeptDeclaration> kept_iso;
+    // Whether the symmetry-mode family in `kept_iso` failed crysta's checks when the file was read.
+    // A family that passed is the structure's mode basis from then on, through every edit and fit;
+    // one that failed stays text. Decided once, at reading, and never saved.
+    bool mode_family_refused = false;
     // The <jn> coefficients a file gives per atom type (`_atom_type_scat`, edi ADR-0078), held as written; crysta
     // takes a type's whole <j0> in place of its ion's table.
     std::vector<std::pair<std::string, MagneticRadialCoefficients>> radial_coefficients;
@@ -4858,6 +4881,7 @@ struct FitResultBase {
     // refinement only — empty for a single-bank fit**, mirroring crysta exactly: its
     // single-file result carries no per-bank block, and its `full` per-bank line is joint-only.
     std::vector<BankMetric> banks;
+    std::vector<BankMetric> pre_fit_banks;  // the same joint bank metrics before refinement
     // `independent` for experiments fitted alone (ADR-0081), a scan's declared mode (sequential, independent, joint);
     // empty for every other fit, whose mode `banks` tells.
     std::string mode;

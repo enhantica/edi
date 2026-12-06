@@ -1,0 +1,274 @@
+id: '6.2'
+section: 6
+title: Joint fit of neutron and X-ray data
+summary: Fit neutron and X-ray data jointly and read each one's statistics
+level: Intermediate
+purpose:
+- refinement
+tags:
+  fittingMode:
+  - joint
+  sampleForm:
+  - powder
+  probe:
+  - neutron
+  - xray
+  beamMode:
+  - constant wavelength
+minutes: 20
+prerequisites:
+- '3.3'
+- '3.10'
+before: Fit powder data and know probe settings (3.3, 3.10).
+interfaces:
+- app
+- python
+- cli
+interfaces_note: App, Python and CLI. Use the Python package for `python -m edi` commands. Read saved tables or text for graphical
+  views in CLI.
+learn:
+- Read how one structure is linked to two experiments.
+- Read the joint-fit weights and where you set them.
+- Tell the statistics of the whole joint fit from those of each experiment.
+start:
+  note: Use the PbSO₄ D1A and laboratory catalogue start. Keep the same measurement files when comparing weights.
+  cases:
+  - case: pd-neut-xray-cwl_pbso4-d1a-lab
+    files:
+    - analysis/analysis.edi
+    - experiments/d1a.edi
+    - experiments/lab.edi
+    - project.edi
+    - structures/pbso4.edi
+steps:
+- id: step-01
+  action: Open the supplied two-probe project.
+  python: 'path = edi.download_data(''pd-neut-xray-cwl_pbso4-d1a-lab'', destination=''data'')
+
+    project = edi.Project.load(path)
+
+    # d1a is the neutron experiment, lab the X-ray one
+
+    print(project.experiments.names)'
+  cli: '# Run the commands in bash, in a new empty folder, with the python that has edi installed (lesson 1.1).
+
+    python -m edi download-data pd-neut-xray-cwl_pbso4-d1a-lab -d downloads
+
+    mv downloads/*/pd-neut-xray-cwl_pbso4-d1a-lab pbso4
+
+    ls pbso4/structures pbso4/experiments'
+  interfaces:
+  - app
+  - python
+  - cli
+  page: project
+  app:
+  - platform:light
+  - theme:light
+  - home.start
+  - sideBar.tab.basic
+  - reveal:group.examples
+  - expand:group.examples
+  - reveal:examples.search
+  - fill:examples.search=PbSO4 D1A
+  - reveal:examples.open.pd-neut-xray-cwl_pbso4-d1a-lab
+  - examples.open.pd-neut-xray-cwl_pbso4-d1a-lab
+  callouts:
+  - title: Begin on the Project page
+    text: Click **Start** to begin on the Project page. This lesson builds on lessons 3.3 and 3.10.
+    page: home
+    target: home.start
+    check: page:project
+  - title: Search the examples
+    text: In **Examples** on the Project page, type `PbSO4 D1A` in the search box.
+    page: project
+    target: examples.search
+    check: examples-search:PbSO4 D1A
+  - title: Open the PbSO₄ example
+    text: 'Click **PbSO₄ [Pnma] · D1A @ ILL and laboratory X-ray** to open it: one PbSO₄ structure with a neutron and an X-ray
+      experiment.'
+    page: project
+    target: examples.open.pd-neut-xray-cwl_pbso4-d1a-lab
+    check: example:pd-neut-xray-cwl_pbso4-d1a-lab
+- id: step-02
+  action: Inspect the common structure link.
+  explain: The example comes with the links in place. In your own project, link the structure in each experiment.
+  python: "# pbso4 is linked in both experiments, with one scale in each\nfor experiment in project.experiments:\n    for\
+    \ link in experiment.linked_structures:\n        print(experiment.name, link.structure_id, 'scale', link.scale.value)\n\
+    # In your own project: experiment.linked_structures.create(structure_id='pbso4', scale=1.5)"
+  cli: '# pbso4 is linked in both experiments, with one scale in each
+
+    grep -A2 ''^_linked_structure.scale'' pbso4/experiments/*.edi'
+  interfaces:
+  - app
+  - python
+  - cli
+  callouts:
+  - title: Open the Analysis page
+    text: Open the **Analysis** page.
+    page: project
+    target: appBar.tab.analysis
+    check: page:analysis
+  - title: Show the Linked structures parameters
+    text: Choose **Linked structures** as the category filter above the **Parameters** table.
+    page: analysis
+    target: parameters.category
+    check: pick:parameters.category=Linked structures
+    tab: basic
+  - title: Read the two scales
+    text: '**pbso4** is linked to both experiments, so its **Scale** shows twice: 1.5 in the first row, for **d1a**, and 0.001
+      in the second, for **lab**. One structure, one scale per experiment.'
+    page: analysis
+    target: parameters.list
+    tab: basic
+- id: step-03
+  action: Check the joint fitting mode.
+  explain: The example comes in the joint mode already; this step shows where the mode is set.
+  python: '# joint: both experiments are fitted at once, against one structure
+
+    print(project.analysis.fitting_mode)
+
+    # In your own project: project.analysis.fitting_mode = ''joint'''
+  cli: '# joint: both experiments are fitted at once, against one structure
+
+    # (in your own project, set this line to joint)
+
+    grep ''^_fitting_mode.type'' pbso4/analysis/analysis.edi'
+  interfaces:
+  - app
+  - python
+  - cli
+  note: CLI uses the exact case file edit or a supplied stage snapshot.
+  callouts:
+  - title: Read the fitting mode
+    text: 'For this project, **Mode** in **Fitting mode** reads **Joint: all patterns as one fit**. The fit uses both experiments
+      to refine the same structure.'
+    page: analysis
+    target: fittingMode.type
+    tab: extras
+- id: step-04
+  action: Inspect the two experiment weights.
+  explain: 'The joint χ² adds up the χ² of every point of both patterns, and each experiment''s points are multiplied by its
+    weight. With 0.5 for **d1a** and 0.5 for **lab**, neither pattern is scaled against the other: each point counts by its
+    own s.u. alone. Doubling one weight would double the part of that pattern''s points in the joint χ². The weights come
+    set in the example; in your own project you set them in the same place.'
+  python: "# Each experiment's weight in the joint χ²: 0.5 each, so neither pattern is scaled against the other\nfor experiment\
+    \ in project.experiments:\n    print(experiment.name, experiment.dataset_weight)\n# In your own project: project.experiments['lab'].dataset_weight\
+    \ = 0.5"
+  cli: '# each experiment''s weight in the joint χ²: 0.5 each, so neither pattern is scaled against the other
+
+    # (in your own project, edit the weights in these rows)
+
+    sed -n ''/^_joint_fit.experiment_id/,/^$/p'' pbso4/analysis/analysis.edi'
+  interfaces:
+  - app
+  - python
+  - cli
+  callouts:
+  - title: Read the joint-fit weights
+    text: '**Joint-fit weights** gives **d1a** and **lab** the same weight, 0.5 each. Each pattern''s points are multiplied
+      by its weight in the joint χ², so equal weights scale neither pattern against the other.'
+    page: analysis
+    target: jointFit.list
+    tab: extras
+- id: step-05
+  action: Run the prepared fit.
+  python: 'result = project.analysis.fit()
+
+    # The results view is HTML that loads a library from the internet. Open the notebook
+
+    # in Jupyter or VS Code with an internet connection to see it.
+
+    project.display.fit.results()'
+  cli: python -m edi fit pbso4
+  interfaces:
+  - app
+  - python
+  - cli
+  callouts:
+  - title: Run the fit
+    text: Press **Fit** in the status bar. The example comes with its parameters already free.
+    page: analysis
+    target: statusBar.fit.button
+    check: fit-done
+  - title: Read the fit results
+    text: Find **Success** in **Overall status**. The joint reduced χ² is about 1.96, down from 242.73. Press **OK** to close
+      the dialog.
+    page: analysis
+    target: fit.results.list
+    check: results-closed
+- id: step-06
+  action: Read the neutron result.
+  explain: 'The reduced χ², about 1.96, and the total Rwp, about 5.8 %, describe the whole joint fit. Both start from the
+    same weighted χ² sum: over the points of both patterns, Σ w (y meas − y calc)² / σ², where w is the joint-fit weight of
+    the point''s experiment and σ the s.u. of y meas. The pooled reduced χ² divides that sum by the degrees of freedom, all
+    the points less the free parameters. The pooled Rwp divides it by the weighted sum of the squared measured intensities,
+    Σ w y meas² / σ², and takes the square root. Each experiment also has its own Rwp and χ², worked out from its points alone,
+    without its weight.'
+  python: "# The whole fit: reduced χ² about 1.96, Rwp about 5.8 %\nprint('joint fit: reduced χ²', round(result.reduced_chi_square,\
+    \ 2), 'Rwp', round(result.rwp * 100, 2), '%')\n# The neutron data alone: Rwp about 4.5 %, then the χ² sum of its points\n\
+    for bank in result.banks:\n    if bank.name == 'd1a':\n        print(bank.name, bank.n_points, 'points, Rwp', round(bank.rwp\
+    \ * 100, 2), '%, χ²', round(bank.chi_square))\nproject.display.pattern('d1a')"
+  cli: '# the whole fit: reduced χ² about 1.96, Rwp about 0.058 (5.8 %)
+
+    grep ''^_fit_result.reduced_chi_square\|^_fit_result.prof_wr_factor'' pbso4/analysis/analysis.edi
+
+    # one row per experiment: experiment, points, Rwp as a fraction, the χ² sum of its points,
+
+    # Rp, Rexp, ...: the d1a row is the neutron data alone, Rwp 0.045 (4.5 %)
+
+    sed -n ''/^_fit_result_bank.experiment_id/,/^$/p'' pbso4/analysis/analysis.edi | grep ''^d1a ''
+
+    # the report has each experiment''s pattern with its R values
+
+    python -m edi report pbso4'
+  interfaces:
+  - app
+  - python
+  - cli
+  callouts:
+  - title: Open the Report page
+    text: Open the **Report** page.
+    page: analysis
+    target: appBar.tab.report
+    check: page:report
+  - title: Read the report contents
+    text: '**Contents** chooses what the report shows. With **Charts** ticked, each experiment has its pattern with its R
+      values.'
+    page: report
+    target: group.reportContents
+    tab: basic
+  - title: Read the neutron R values
+    text: The **d1a** pattern has an Rwp of 4.50 %, the weighted misfit for the neutron data alone. The joint reduced χ² of
+      1.96 refers to both patterns.
+    page: report
+    target: report.pattern.0
+- id: step-07
+  action: Read the X-ray result.
+  python: "# The X-ray data: Rwp about 8.7 %, higher than the neutron one\nfor bank in result.banks:\n    if bank.name ==\
+    \ 'lab':\n        print(bank.name, bank.n_points, 'points, Rwp', round(bank.rwp * 100, 2), '%, χ²', round(bank.chi_square))\n\
+    project.display.pattern('lab')"
+  cli: '# the lab row is the X-ray data: Rwp 0.087 (8.7 %), higher than the neutron one
+
+    sed -n ''/^_fit_result_bank.experiment_id/,/^$/p'' pbso4/analysis/analysis.edi | grep ''^lab '''
+  interfaces:
+  - app
+  - python
+  - cli
+  callouts:
+  - title: Read the X-ray R values
+    text: 'The **lab** pattern has an Rwp of 8.71 %, the weighted misfit for the X-ray data alone. The joint reduced χ² of
+      1.96 is the same on both charts. Next: lesson 6.3, Several detector banks.'
+    page: report
+    target: report.pattern.1
+results:
+- 'The whole joint fit: reduced χ² about 1.96 and Rwp about 5.8 %.'
+- 'Each experiment''s row: the experiment, its points, its Rwp as a fraction, then the χ² sum of its points.'
+- '`d1a 2910 0.044974 15457.6 …` from saved `pbso4/analysis/analysis.edi`: the neutron data, Rwp 4.5 %.'
+- '`lab 5799 0.0871064 18442.7 …` from saved `pbso4/analysis/analysis.edi`: the X-ray data, Rwp 8.7 %.'
+- Compare your numbers within 0.1 %. Python prints the χ² of **d1a** as 15456 straight after its fit; the saved command-line
+  row gives 15457.6, 0.01 % apart. The reduced χ² and each Rwp agree to the digits shown.
+data:
+- Catalogue project `pd-neut-xray-cwl_pbso4-d1a-lab` → `projects/pd-neut-xray-cwl_pbso4-d1a-lab.zip`. [Published collection
+  index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+next: '6.3'

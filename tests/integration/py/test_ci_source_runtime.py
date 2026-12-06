@@ -2,8 +2,10 @@
 """Independent examples for the CI source checks and their publishing inputs."""
 
 import hashlib
+import importlib
 import io
 import os
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -82,6 +84,40 @@ def test_storage_check_reads_members_of_the_bytes_it_will_publish(tmp_path, runn
         assert SOURCE_LINE not in refused.stdout + refused.stderr, (
             'The storage check must not print the line that caused it to refuse publication'
         )
+
+
+def test_publication_opens_each_distinct_archive_once(tmp_path, runner, monkeypatch, capsys):
+    for key, value in runner.items():
+        if key.startswith(('CRYSTA_', 'GITHUB_', 'RUNNER_')):
+            monkeypatch.setenv(key, value)
+    monkeypatch.syspath_prepend(str(ROOT / 'tools/ci'))
+    stored_source = importlib.import_module('stored_source')
+    publication = tmp_path / 'publication'
+    copies = tmp_path / 'copies'
+    publication.mkdir()
+    copies.mkdir()
+    original = publication / 'distribution.zip'
+    make_archive(original, SAFE_LINE + b'\n')
+    shutil.copyfile(original, copies / 'renamed.zip')
+    make_archive(copies / original.name, SOURCE_BLOB)
+
+    opened = []
+    zip_members = stored_source.zip_members
+
+    def trace(data):
+        opened.append(hashlib.sha256(data).digest())
+        return zip_members(data)
+
+    monkeypatch.setattr(stored_source, 'zip_members', trace)
+    monkeypatch.setattr(sys, 'argv', ['stored_source.py', str(publication), str(copies)])
+    status = stored_source.main()
+    diagnostic = capsys.readouterr().err
+    assert status == 1 and f'{copies / original.name}:result/renamed.dat' in diagnostic, (
+        'A different archive with the same basename must still be inspected and refused'
+    )
+    assert len(opened) == len(set(opened)) == 2, (
+        'Publication must open identical archive bytes once across both input trees'
+    )
 
 
 def test_filtered_shell_preserves_public_output_and_child_exit(tmp_path, runner):

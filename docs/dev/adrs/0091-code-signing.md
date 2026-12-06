@@ -173,14 +173,39 @@ its own binary. The tool's component exists on Linux too, but carries only `inst
 tool loads, so an update swaps them like the macOS bundle and a failed update puts them back (ADR-0071,
 [ADR-0109](0109-replacing-the-maintenance-tools-own-files.md)).
 
-**When signing runs.** Only for release builds of the installer workflow on `main` in this repository: a manual
-run with a release plan or a preview-release preparation. `EDI_CODESIGN` is set for those runs and every signing
-step depends on it, so a push to `main`, a pull request, a fork, another branch or any other manual run builds
-unsigned and never reaches the credentials. Signing runs also take the GitHub environment `codesign`, which only
-`main` may deploy to; every other run keeps `crysta-sdk`. An unsigned build signs the app ad hoc
+**When release signing runs.** A manual installer run on this repository's `main` with a release plan or
+a preview-release preparation sets `EDI_CODESIGN` for the signing steps. Signed jobs use the GitHub environment
+`codesign`; jobs that build without release signing use `crysta-sdk`. An unsigned build signs the app ad hoc
 as before and still runs every installer check. When signing is on, a missing credential, a refused signature
 or a rejected notarisation fails the job, and nothing is uploaded or published. Linux installers are not
 signed. Every installer check runs on the signed installers.
+
+**Temporary test-build exception (2026-12-02).** An installer dispatch on `dev` with both
+`prepare_preview_release` and `publish_components` uses the release Developer ID and Apple notary credentials.
+The macOS app itself uses the hardened runtime and gets a stapled ticket before packaging, with its audio entitlements
+kept on the bundle. This lets Gatekeeper assess the app delivered by a component update. The macOS installer job uses
+the existing `codesign` environment, whose branch policy must allow `dev` for this exception. Pull requests, pushes and
+diagnostic dispatches keep their ordinary signing rules.
+
+On hosted macOS, the pre-publication assessment installs the public 26.18 offline installer per user and
+updates it through its Maintenance Tool using the qualified local repository. Publication requires valid
+signatures and Gatekeeper's Notarized Developer ID acceptance. A recovered installer attempt needs its own
+successful assessment.
+
+After publication, a bounded poll waits for the public testing feed and macOS repository. A fresh hosted
+macOS runner installs 26.18, sets `update-channel.txt` as the app's Preferences switch does, and adds the
+public repository through 26.18's headless Maintenance Tool. It verifies the updated signature and
+Gatekeeper assessment, then opens the quarantined bundle with the app's own window capture and startup
+receipt enabled. Launch and capture have a 60-second limit. The hosted job uploads the app's window PNG,
+startup receipt and logs. A missing receipt or capture fails the round trip, while the published build
+remains available.
+
+Windows test builds can use the existing DigiCert KeyLocker signer when the maintainers confirm capacity and set the
+repository variable `CODESIGN_WIN_TEST_BUILDS` to `true`. DigiCert documents an allowance of 1,000 signatures per
+certificate or renewal, with additional units available. Azure Artifact Signing includes 5,000 signatures per month
+on Basic or 100,000 on Premium, with per-signature overage. This workflow uses KeyLocker for Windows. The maintainer
+checks its remaining allowance before opting in. See [DigiCert KeyLocker signatures](https://docs.digicert.com/en/digicert-keylocker/keylocker-signatures.html)
+and [Microsoft Artifact Signing tiers](https://learn.microsoft.com/azure/artifact-signing/how-to-change-sku).
 
 **SmartScreen reputation.** A new certificate has no reputation yet, so Windows SmartScreen can still warn on a
 signed installer; the install guide says what to do. The release run's last step (`tools/release/smartscreen.py`,

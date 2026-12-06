@@ -39,10 +39,18 @@ struct MagneticGroupView {
     Q_PROPERTY(QString setting MEMBER setting CONSTANT)
     // The transform to the OG standard, derived and read only (the transforms loop's OG row).
     Q_PROPERTY(QString og_setting MEMBER og_setting CONSTANT)
+    // What crysta's table gives for the symbols the file leaves out, shown greyed as derived and never written over
+    // what a file states (edi::table_magnetic_symbols; the owner, 2026-11-30).
+    Q_PROPERTY(QString table_name_uni MEMBER table_name_uni CONSTANT)
+    Q_PROPERTY(QString table_number_og MEMBER table_number_og CONSTANT)
+    Q_PROPERTY(QString table_name_og MEMBER table_name_og CONSTANT)
+    Q_PROPERTY(QString table_og_setting MEMBER table_og_setting CONSTANT)
+    Q_PROPERTY(QString table_point_group_name_uni MEMBER table_point_group_name_uni CONSTANT)
 
    public:
     QString number_bns, name_bns, name_uni, number_og, name_og, point_group_name_uni, point_group_number_litvin, setting,
         og_setting;
+    QString table_name_uni, table_number_og, table_name_og, table_og_setting, table_point_group_name_uni;
 };
 
 // The parent space group of a magnetic structure, and whether it differs from the structure's own group.
@@ -53,10 +61,14 @@ struct ParentGroupView {
     Q_PROPERTY(QString it_number MEMBER it_number CONSTANT)
     Q_PROPERTY(QString transform_pp_abc MEMBER transform_pp_abc CONSTANT)
     Q_PROPERTY(bool differs MEMBER differs CONSTANT)
+    // Whether the parent group (the file's, else the structure's own) is its number's standard setting: To standard,
+    // when the file does not give it, then shows the identity greyed, otherwise "not given".
+    Q_PROPERTY(bool standard MEMBER standard CONSTANT)
 
    public:
     QString name_h_m_alt, it_number, transform_pp_abc;
     bool differs = false;
+    bool standard = false;
 };
 
 class ParameterRegistry;
@@ -247,9 +259,9 @@ class AtomSiteMomentListModel : public RowTableModel {
     Q_INVOKABLE QStringList ions(int row, const QString& type = {}) const;
     // "none" removes the site's moment; an ion marks the site magnetic and sets its type's ion.
     Q_INVOKABLE void setIon(int row, const QString& ion);
-    // The row's moment in `form` ("crystal_axes", "cartesian" or "spherical"; edi ADR-0078): its three components,
-    // their s.u. (NaN where the components have none) and the modulus |M| with its s.u.; empty for a site without
-    // a moment.
+    // The moment in `form` (ADR-0078): three components, their s.u., the modulus and its s.u.,
+    // then the fitted-covariance flag, undetermined-component mask and uncertainty-input flag.
+    // An unavailable s.u. is NaN. A site without a moment returns an empty list.
     Q_INVOKABLE QList<double> components(int row, const QString& form) const;
     // Sets component `k` of the row's moment in `form`, the other two kept: the core converts it to crystal axes and
     // refuses a moment the site symmetry does not admit (edi::moment_edit); otherwise the free components are written
@@ -349,6 +361,38 @@ class PropagationVectorListModel : public RowTableModel {
 };
 
 // The structure's custom neutron scattering lengths.
+// The structure's magnetic symmetry modes (edi ADR-0078, 2026-11-30): one row per mode of its group, the amplitude
+// derived from the current moments by crysta on every publish. Read-only; crysta's reason when it computes none.
+// The symmetry modes grouped by irrep (the owner, 2026-11-30): an irrep row (kind "irrep") with the direction and
+// the total amplitude of its modes, then its modes (kind "mode") with the short name, type, site and amplitude. An
+// amplitude edit writes the moments the new amplitudes give through the basis; the moments own the value.
+class SymmetryModeListModel : public RowTableModel {
+    Q_OBJECT
+    QML_ELEMENT
+    QML_UNCREATABLE("Belongs to a structure")
+    Q_PROPERTY(QString refusal READ refusal NOTIFY refusalChanged)
+    Q_PROPERTY(int modeCount READ modeCount NOTIFY modeCountChanged)
+
+   public:
+    SymmetryModeListModel(edi::Structure& structure, ProjectEditor& editor, QObject* parent);
+    void sync();
+    QString refusal() const { return refusal_; }
+    int modeCount() const { return static_cast<int>(modes_.size()); }
+    // Set one mode's amplitude (a "mode" row): the moments of every site follow through the basis, in one edit.
+    // Returns why it was refused, or an empty text.
+    Q_INVOKABLE QString setAmplitude(int row, double value);
+
+   signals:
+    void refusalChanged();
+    void modeCountChanged();
+
+   private:
+    edi::Structure& structure_;
+    ProjectEditor& editor_;
+    std::vector<edi::SymmetryModeRow> modes_;
+    QString refusal_;
+};
+
 class ScatteringLengthListModel : public RowTableModel {
     Q_OBJECT
     QML_ELEMENT
@@ -388,6 +432,7 @@ class StructureViewModel : public QObject {
     Q_PROPERTY(edi_app::AtomSiteMomentListModel* atomSiteMoments READ atomSiteMoments CONSTANT)
     Q_PROPERTY(edi_app::MagneticFormFactorListModel* magneticFormFactors READ magneticFormFactors CONSTANT)
     Q_PROPERTY(edi_app::PropagationVectorListModel* propagationVectors READ propagationVectors CONSTANT)
+    Q_PROPERTY(edi_app::SymmetryModeListModel* symmetryModes READ symmetryModes CONSTANT)
     Q_PROPERTY(edi_app::ScatteringLengthListModel* scatteringLengths READ scatteringLengths CONSTANT)
     Q_PROPERTY(edi_app::CategoryListModel* categories READ categories CONSTANT)
     Q_PROPERTY(edi_app::BlockText* text READ text CONSTANT)
@@ -412,7 +457,7 @@ class StructureViewModel : public QObject {
     Q_PROPERTY(QString propagationNotDerived READ propagationNotDerived NOTIFY propagationNotDerivedChanged)
     Q_PROPERTY(QStringList magneticSettings READ magneticSettings NOTIFY magneticSettingsChanged)
     // Whether the structure's setting is one of the list; a file's other setting (another origin, type IV) is shown as
-    // written, marked operators only.
+    // written.
     Q_PROPERTY(bool magneticSettingTabulated READ magneticSettingTabulated NOTIFY magneticSettingTabulatedChanged)
     // The types a site may take for the probes of the experiments linking the structure (edi::atom_types).
     Q_PROPERTY(QStringList atomTypes READ atomTypes NOTIFY atomTypesChanged)
@@ -446,6 +491,7 @@ class StructureViewModel : public QObject {
     AtomSiteMomentListModel* atomSiteMoments() const { return atom_site_moments_; }
     MagneticFormFactorListModel* magneticFormFactors() const { return magnetic_form_factors_; }
     PropagationVectorListModel* propagationVectors() const { return propagation_vectors_; }
+    SymmetryModeListModel* symmetryModes() const { return symmetry_modes_; }
     ScatteringLengthListModel* scatteringLengths() const { return scattering_lengths_; }
     CategoryListModel* categories() const { return categories_; }
     BlockText* text() const { return text_; }
@@ -534,6 +580,7 @@ class StructureViewModel : public QObject {
     AtomSiteMomentListModel* atom_site_moments_;
     MagneticFormFactorListModel* magnetic_form_factors_;
     PropagationVectorListModel* propagation_vectors_;
+    SymmetryModeListModel* symmetry_modes_;
     ScatteringLengthListModel* scattering_lengths_;
     CategoryListModel* categories_;
     BlockText* text_;

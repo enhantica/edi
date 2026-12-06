@@ -48,6 +48,8 @@ class ParameterItem : public QObject {
     // True for an auto-mode background's point intensity or term coefficient (ADR-0040): the estimate owns the value,
     // so a page shows it locked and a value write refuses; it can still be freed or fixed.
     Q_PROPERTY(bool estimated READ isEstimated NOTIFY estimatedChanged)
+    // A start value nobody set yet (Parameter::placeholder, edi ADR-0126): the editor writes the shown spelling too.
+    Q_PROPERTY(bool placeholder READ isPlaceholder NOTIFY placeholderChanged)
     // Why the value is non-physical though in range (an anisotropic tensor with a negative eigenvalue); empty if not.
     Q_PROPERTY(QString domainWarning READ domainWarning NOTIFY domainWarningChanged)
     Q_PROPERTY(QString lastError READ lastError NOTIFY lastErrorChanged)
@@ -139,8 +141,10 @@ class ParameterItem : public QObject {
     bool isHidden() const { return hidden_; }
     void setHidden(bool hidden) { hidden_ = hidden; }
     bool isEstimated() const { return estimated_; }
+    bool isPlaceholder() const { return placeholder_; }
     // Set by the registry at each publish, as the mode changes while the parameter stays shown.
     void setEstimated(bool estimated);
+    void setPlaceholder(bool placeholder);
     QString domainWarning() const { return domain_warning_; }
     void setDomainWarning(const QString& warning);
     QString lastError() const { return last_error_; }
@@ -232,6 +236,7 @@ class ParameterItem : public QObject {
     void fitReasonChanged();
     void fitGroupChanged();
     void estimatedChanged();
+    void placeholderChanged();
     void domainWarningChanged();
     void lastErrorChanged();
     void blockIndexChanged();
@@ -272,6 +277,7 @@ class ParameterItem : public QObject {
     QString fit_reason_;
     int fit_group_ = NoGroup;
     bool estimated_ = false;
+    bool placeholder_ = false;
     QString domain_warning_;
     QString last_error_;
     QString path_, full_name_, uid_, block_kind_, block_name_, category_, row_label_, name_, display_name_, display_units_,

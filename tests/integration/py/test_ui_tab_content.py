@@ -5,7 +5,13 @@ import operator
 import pytest
 
 from tests.fixtures.ui_responsiveness.tab_inventory import declared_tabs
-from tests.integration.py.test_ui_all_tabs import INVENTORY, append_literal, qml_copy, tab_trace
+from tests.integration.py.test_ui_all_tabs import (
+    INVENTORY,
+    append_literal,
+    append_sidebar_tab,
+    qml_copy,
+    tab_trace,
+)
 from tests.integration.py.ui_tab_content_controls import with_content
 from tests.integration.py.ui_tab_witnesses import tab_actions
 
@@ -26,9 +32,14 @@ def test_distinct_mounted_types_cannot_share_a_canonical_page(tmp_path, alias):
 def test_tab_case_normalization_cannot_hide_a_second_button(tmp_path, area):
     root = qml_copy(tmp_path)
     qml = root / 'app/qml/Components'
-    path = qml / ('MainView.qml' if area == 'main' else 'WorkflowPage.qml')
-    name = 'mainArea.tab.Pattern' if area == 'main' else 'sideBar.tab.Basic'
-    append_literal(path, 'tabs', 'TabButton { objectName: "' + name + '" }')
+    if area == 'main':
+        append_literal(
+            qml / 'MainView.qml', 'tabs', 'TabButton { objectName: "mainArea.tab.Pattern" }'
+        )
+    else:
+        append_sidebar_tab(
+            qml / 'WorkflowPage.qml', 'TabButton { objectName: "sideBar.tab.Basic" }'
+        )
     with pytest.raises(ValueError, match='Duplicate native tab'):
         declared_tabs(root)
 
@@ -166,16 +177,26 @@ def test_declaration_defined_empty_sidebar_still_completes_with_its_rendered_not
 
 
 def test_a_data_bearing_view_cannot_claim_the_empty_sidebar_exception():
-    trace = content_trace()
-    for row in trace:
-        if row['event'] == 'content-publication' and row['kind'] == 'EvolutionChart':
-            row.update(mode='empty', count=0, reason='no-groups')
-        if row['event'] == 'render':
-            for item in row['contents']:
-                if item['kind'] == 'EvolutionChart':
-                    item.update(mode='empty', count=0, reason='no-groups')
-    with pytest.raises(AssertionError):
+    for root in ('analysis/main/evolution', 'structure/sidebar/info'):
+        trace = content_trace()
         tab_actions(trace, INVENTORY)
+        [published] = [
+            row for row in trace if row['event'] == 'content-publication' and row['root'] == root
+        ]
+        rendered = [
+            item
+            for frame in trace
+            if frame['event'] == 'render'
+            for item in frame['contents']
+            if item['root'] == root
+        ]
+        assert rendered and published['mode'] == 'data' and published['count'] > 0, (
+            'Each counterexample reaches a populated view and its consuming render'
+        )
+        for witness in [published, *rendered]:
+            witness.update(mode='empty', count=0, reason='no-groups')
+        with pytest.raises(AssertionError):
+            tab_actions(trace, INVENTORY)
 
 
 @pytest.mark.parametrize(

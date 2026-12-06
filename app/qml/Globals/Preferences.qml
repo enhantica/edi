@@ -20,6 +20,19 @@ QtObject {
     id: preferences
 
     property bool dialogShown: false
+    property string iconStyle: "ed-solid"
+
+    function setIconStyle(style) {
+        iconStyle = style;
+        appearanceSettings.sync();
+        ApplicationInfo.storeSettings();
+    }
+
+    property Binding sharedIconStyle: Binding {
+        target: EaStyle.Fonts
+        property: "iconStyle"
+        value: EaStyle.Fonts.iconStyles.includes(preferences.iconStyle) ? preferences.iconStyle : "ed-solid"
+    }
     // The tab the dialog shows when it next opens, by name ("performance"); empty keeps the last one.
     property string dialogTab: ""
     property bool assistantShown: false
@@ -66,6 +79,9 @@ QtObject {
         ApplicationInfo.storeSettings();
     }
     property bool autoCollapse: true
+    // Whether loading measured data shows the popup of its options when it asks no essential value (edi ADR-0126); off,
+    // the defaults apply silently. A missing wavelength or TOF conversion is asked either way.
+    property bool askDataLoadOptions: true
     // The folder every Save image starts in, the last one an image was saved to; empty until then, when the
     // project's reports folder is the start (the owner, 2026-11-10).
     property string imageFolder: ""
@@ -174,6 +190,7 @@ QtObject {
         category: "Edi.Preferences"
         property alias toolTips: preferences.toolTips
         property alias autoCollapse: preferences.autoCollapse
+        property alias askDataLoadOptions: preferences.askDataLoadOptions
         property alias sideBarSide: preferences.sideBarSide
         property alias imageFolder: preferences.imageFolder
         property alias imageBackground: preferences.imageBackground
@@ -209,6 +226,7 @@ QtObject {
         location: EaGlobals.Vars.settingsFile
         category: "Appearance"
         property alias colourScheme: preferences.colourScheme
+        property alias iconStyle: preferences.iconStyle
         // After colourScheme: the settings load in this order, so the earlier patterns' choice wins once.
         property alias patternColourScheme: preferences.patternColourScheme
         property alias momentColours: preferences.momentColours

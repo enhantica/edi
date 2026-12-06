@@ -1,0 +1,724 @@
+# Each removed case links to its covering lesson and, for split topics, to individual steps.
+# A split case lists its remaining section headings under overview, where the base lesson
+# serves as a starting point. The page-title headings always use the base lesson.
+# The example data and projects remain in the catalogue and as lesson inputs.
+successors:
+  pd-neut-cwl_lbco-hrpt:
+    lesson: '3.3'
+    covered: by 1.1, 2.1, 3.1, and 3.3 to 3.5
+    fragments:
+      create-a-project:
+        lesson: '2.1'
+        step: step-01
+        action: Create a new empty project.
+      define-the-project:
+        lesson: '2.1'
+        step: step-01
+        action: Create a new empty project.
+      build-the-structure:
+        lesson: '2.1'
+        step: step-02
+        action: Add a crystal structure named lbco.
+      define-the-structure:
+        lesson: '2.1'
+        step: step-02
+        action: Add a crystal structure named lbco.
+      create-the-experiment:
+        lesson: '3.1'
+        step: step-02
+        action: Create a separate powder experiment.
+      define-the-experiment:
+        lesson: '3.1'
+        step: step-02
+        action: Create a separate powder experiment.
+      perform-the-analysis:
+        lesson: '3.3'
+        step: step-01
+        action: Open the LBCO example and fix every parameter.
+      start-with-nothing-free:
+        lesson: '3.3'
+        step: step-01
+        action: Open the LBCO example and fix every parameter.
+      scale-2-zero-and-cell:
+        lesson: '3.3'
+        step: step-02
+        action: Free the scale.
+      background:
+        lesson: '3.3'
+        step: step-06
+        action: Free the background intensities.
+      peak-widths:
+        lesson: '3.3'
+        step: step-08
+        action: Free the peak widths U, V, W and Y.
+      displacements:
+        lesson: '3.3'
+        step: step-10
+        action: Free the isotropic displacements of La, Co and O.
+      correlations:
+        lesson: '3.5'
+        step: step-02
+        action: Find the La/Ba correlation.
+      constrain-la-and-ba:
+        lesson: '3.5'
+        step: step-05
+        action: Apply the biso_Ba = biso_La equation using 2.5.
+      report:
+        lesson: '3.4'
+        step: step-05
+        action: Open the Report page or look at the report settings.
+      save-the-project:
+        lesson: '3.3'
+        step: step-13
+        action: Save the fitted project as lbco_hrpt_fitted.
+    overview:
+      - import-the-library
+      - set-the-minimizer
+  pd-neut-cwl_lbco_simulation:
+    lesson: '1.2'
+    covered: by 1.2, 2.1, and 2.2, from a supplied project or from a hand-built structure
+    fragments:
+      define-the-project:
+        lesson: '2.1'
+        step: step-01
+        action: Create a new empty project.
+      open-the-example:
+        lesson: '1.2'
+        step: step-01
+        action: Open the LBCO calculation example.
+      define-the-structure:
+        lesson: '2.1'
+        step: step-02
+        action: Add a crystal structure named lbco.
+      define-the-experiment:
+        lesson: '2.2'
+        step: step-03
+        action: Load the HRPT experiment pd-neut-cwl_lbco_simulation-hrpt from the web.
+      calculate:
+        lesson: '1.2'
+        step: step-02
+        action: Calculate the pattern.
+      perform-the-calculation:
+        lesson: '1.2'
+        step: step-02
+        action: Calculate the pattern.
+      see-the-calculated-pattern:
+        lesson: '1.2'
+        step: step-03
+        action: Inspect the calculated curve.
+      report:
+        lesson: '1.2'
+        step: step-03
+        action: Inspect the calculated curve.
+      save-the-project:
+        lesson: '1.2'
+        step: step-05
+        action: Export the project as a ZIP.
+    overview:
+      - import-the-library
+  sc-neut-cwl_tb2ti2o7-heidi_simulation:
+    lesson: '4.1'
+    covered: by 4.1, on the same data
+  pd-neut-cwl_hs-hrpt:
+    lesson: '3.6'
+    covered: by 3.6 and 3.7, on the same data (asymmetry and background)
+    fragments:
+      perform-the-analysis:
+        lesson: '3.6'
+        step: step-01
+        action: Open the Herbertsmithite HRPT example, fix its asymmetry terms and fit the baseline.
+      peak-widths:
+        lesson: '3.6'
+        step: step-03
+        action: Inspect the peak widths and the peak shape.
+      asymmetry:
+        lesson: '3.6'
+        step: step-04
+        action: Inspect low-angle peak asymmetry.
+      report:
+        lesson: '3.6'
+        step: step-07
+        action: Inspect the affected peak flank.
+      background:
+        lesson: '3.7'
+        step: step-02
+        action: Set five anchor points for the estimate.
+    overview:
+      - atom-positions
+      - cell-scale-and-2-zero
+      - correlations
+      - create-a-project
+      - define-the-experiment
+      - define-the-project
+      - define-the-structure
+      - displacements
+      - import-the-library
+      - load-the-experiment
+      - load-the-structure
+      - save-the-project
+      - set-the-minimizer
+      - start-with-nothing-free
+  pd-neut-cwl_cosio-d20:
+    lesson: '2.3'
+    covered: by 2.3 and 2.4, on the same data (coordinates, displacements, oxygen occupancies), and 2.5 (ties)
+    fragments:
+      atom-positions:
+        lesson: '2.3'
+        step: step-02
+        action: Locate an independent oxygen coordinate.
+      oxygen-occupancies:
+        lesson: '2.3'
+        step: step-04
+        action: Inspect the oxygen occupancies.
+      displacements:
+        lesson: '2.4'
+        step: step-02
+        action: Identify a site's ADP type.
+      constrain-the-two-co-sites:
+        lesson: '2.5'
+        step: step-05
+        action: Enter the equation occ_Ni1 = 1 - occ_Li1.
+      perform-the-analysis:
+        lesson: '2.3'
+        step: step-07
+        action: Run the prepared fit.
+      report:
+        lesson: '2.3'
+        step: step-08
+        action: Compare the fitted oxygen occupancies.
+    overview:
+      - background
+      - correlations
+      - create-a-project
+      - define-the-experiment
+      - define-the-project
+      - define-the-structure
+      - import-the-library
+      - load-the-experiment
+      - load-the-structure
+      - peak-widths
+      - save-the-project
+      - scale-2-zero-and-cell
+      - set-the-minimizer
+      - start-with-nothing-free
+  pd-neut-cwl_cosio-d20_2k:
+    lesson: '5.1'
+    covered: by 5.1, on the same data
+  pd-neut-cwl_nio-d20_synthetic:
+    lesson: '5.5'
+    covered: by 5.5, on the same data
+  pd-neut-cwl_lmo-echidna:
+    lesson: '2.5'
+    covered: by 2.5 (Li/Ni mixing, occupancy constraints) and 3.6 (TCH × FCJ asymmetry), on the same data
+    fragments:
+      lini-mixing:
+        lesson: '2.5'
+        step: step-02
+        action: Find the sites that Li and Ni share.
+      add-the-relations:
+        lesson: '2.5'
+        step: step-05
+        action: Enter the equation occ_Ni1 = 1 - occ_Li1.
+      perform-the-analysis:
+        lesson: '2.5'
+        step: step-06
+        action: Run the prepared fit.
+      report:
+        lesson: '2.5'
+        step: step-07
+        action: Check the sum of the paired occupancies.
+      peak-widths:
+        lesson: '3.6'
+        step: step-03
+        action: Inspect the peak widths and the peak shape.
+    overview:
+      - background
+      - correlations
+      - create-a-project
+      - define-the-experiment
+      - define-the-project
+      - define-the-structure
+      - displacements
+      - import-the-library
+      - load-the-experiment
+      - load-the-structure
+      - oxygen-position
+      - sample-displacement-and-transparency
+      - save-the-project
+      - scale-2-zero-and-cell
+      - set-the-minimizer
+      - start-with-nothing-free
+  pd-neut-cwl_y2o3-spodi:
+    lesson: '2.4'
+    covered: by 2.4 (β tensors tied by site symmetry) and 3.7 (background estimate), on the same data
+    fragments:
+      anisotropic-displacements:
+        lesson: '2.4'
+        step: step-02
+        action: Identify a site's ADP type.
+      starting-and-fitted-patterns:
+        lesson: '2.4'
+        step: step-06
+        action: Run the prepared Y₂O₃ fit.
+      perform-the-analysis:
+        lesson: '2.4'
+        step: step-06
+        action: Run the prepared Y₂O₃ fit.
+      report:
+        lesson: '2.4'
+        step: step-07
+        action: Check a fitted tensor entry.
+      estimate-the-background:
+        lesson: '3.7'
+        step: step-02
+        action: Set five anchor points for the estimate.
+      background:
+        lesson: '3.7'
+        step: step-04
+        action: Run the first background estimate.
+    overview:
+      - atom-positions
+      - correlations
+      - create-a-project
+      - define-the-experiment
+      - define-the-project
+      - define-the-structure
+      - import-the-library
+      - load-the-experiment
+      - load-the-structure
+      - peak-widths
+      - save-the-project
+      - scale-2-zero-and-cell
+      - set-the-minimizer
+      - start-with-nothing-free
+  pd-neut-cwl_yalo3-al2o3-spodi:
+    lesson: '6.1'
+    covered: by 6.1 (two phases, shared profile and cylinder absorption), on the same data
+  pd-neut-tof_si-sepd:
+    lesson: '3.8'
+    covered: by 3.8, on the same data
+  pd-neut-tof_cecoal-polaris:
+    lesson: '3.7'
+    covered: by 3.7 (Chebyshev polynomial background), on the same data
+    fragments:
+      create-a-project:
+        lesson: '3.7'
+        step: step-10
+        action: Open the CeCoAl₃ example measured on POLARIS.
+      define-the-project:
+        lesson: '3.7'
+        step: step-10
+        action: Open the CeCoAl₃ example measured on POLARIS.
+      background:
+        lesson: '3.7'
+        step: step-11
+        action: Find the background type and its time-of-flight domain.
+      perform-the-analysis:
+        lesson: '3.7'
+        step: step-13
+        action: Fit the POLARIS pattern with the first 12 background coefficients free.
+      report:
+        lesson: '3.7'
+        step: step-14
+        action: Read the residual near a strong peak.
+      scale-time-of-flight-calibration-and-cell:
+        lesson: '3.8'
+        step: step-04
+        action: Identify the d-to-TOF coefficients.
+      peak-widths:
+        lesson: '3.8'
+        step: step-05
+        action: Identify the peak profile.
+    overview:
+      - absorption
+      - al3-occupancy
+      - atom-positions
+      - correlations
+      - define-the-experiment
+      - define-the-structure
+      - displacements
+      - import-the-library
+      - load-the-experiment
+      - load-the-structure
+      - save-the-project
+      - set-the-minimizer
+      - start-with-nothing-free
+  pd-neut-tof_ceo2-pearl:
+    lesson: '3.9'
+    covered: by 3.9, on the same data
+  pd-neut-tof_lbco-si-mcstas:
+    lesson: '6.1'
+    covered: by 6.1 (two phases) and 3.8 (time of flight)
+    fragments:
+      load-the-structures:
+        lesson: '6.1'
+        step: step-02
+        action: Identify the two structures.
+      define-the-structures:
+        lesson: '6.1'
+        step: step-02
+        action: Identify the two structures.
+      scales-and-cells:
+        lesson: '6.1'
+        step: step-04
+        action: Inspect the two linked scales.
+      perform-the-analysis:
+        lesson: '6.1'
+        step: step-07
+        action: Run the prepared fit.
+      report:
+        lesson: '6.1'
+        step: step-08
+        action: Inspect the phase fractions.
+      peak-widths:
+        lesson: '3.8'
+        step: step-05
+        action: Identify the peak profile.
+      rise-and-decay:
+        lesson: '3.8'
+        step: step-05
+        action: Identify the peak profile.
+    overview:
+      - background
+      - correlations
+      - create-a-project
+      - define-the-experiment
+      - define-the-project
+      - displacements
+      - import-the-library
+      - load-the-experiment
+      - save-the-project
+      - set-the-minimizer
+      - start-with-nothing-free
+  pd-neut-tof_ncaf-wish:
+    lesson: '6.3'
+    covered: by 6.3, on the same data
+    fragments:
+      load-the-experiments:
+        lesson: '6.3'
+        step: step-02
+        action: Select one pair of banks.
+      define-the-experiments:
+        lesson: '6.3'
+        step: step-02
+        action: Select one pair of banks.
+      scales-and-time-of-flight-calibration:
+        lesson: '6.3'
+        step: step-03
+        action: Inspect its calibration coefficients.
+      perform-the-analysis:
+        lesson: '6.3'
+        step: step-06
+        action: Run the prepared joint fit.
+      report:
+        lesson: '6.3'
+        step: step-07
+        action: Compare the two sets of saved coefficients.
+      gaussian-widths:
+        # Lesson 6.3 covers the data and the joint fit. Use the TOF reference for the individual profile terms.
+        reference: physics/parameters/#peak-broad-gauss-sigma-0
+      lorentzian-width:
+        reference: physics/parameters/#peak-broad-lorentz-gamma-0
+      peak-asymmetry:
+        reference: physics/parameters/#peak-rise-alpha-0
+    overview:
+      - absorption
+      - atom-positions
+      - background
+      - correlations
+      - create-a-project
+      - define-the-project
+      - define-the-structure
+      - displacements
+      - import-the-library
+      - load-the-structure
+      - save-the-project
+      - set-the-minimizer
+      - start-with-nothing-free
+  pd-neut-tof_ferrite-austenite-beer:
+    lesson: '6.3'
+    covered: by 6.3 (banks fitted jointly, per-bank calibration) and 6.1 (two phases)
+    fragments:
+      load-the-structures:
+        lesson: '6.1'
+        step: step-02
+        action: Identify the two structures.
+      define-the-structures:
+        lesson: '6.1'
+        step: step-02
+        action: Identify the two structures.
+      peak-widths:
+        lesson: '6.1'
+        step: step-05
+        action: Inspect the common peak profile.
+      load-the-experiments:
+        lesson: '6.3'
+        step: step-02
+        action: Select one pair of banks.
+      define-the-experiments:
+        lesson: '6.3'
+        step: step-02
+        action: Select one pair of banks.
+      scales-and-time-of-flight-calibration:
+        lesson: '6.3'
+        step: step-03
+        action: Inspect its calibration coefficients.
+      perform-the-analysis:
+        lesson: '6.3'
+        step: step-06
+        action: Run the prepared joint fit.
+      report:
+        lesson: '6.3'
+        step: step-07
+        action: Compare the two sets of saved coefficients.
+    overview:
+      - add-the-relations
+      - background
+      - correlations
+      - create-a-project
+      - define-the-project
+      - displacement
+      - import-the-library
+      - save-the-project
+      - set-the-minimizer
+      - start-with-nothing-free
+  pd-xray-cwl_pbso4-lab:
+    lesson: '3.10'
+    covered: by 3.10, on the same data
+  pd-xray-cwl_lam7o3-p021:
+    lesson: '2.5'
+    covered: by 2.5 (one crystal site shared by seven cations), on the same data
+  pd-neut-xray-cwl_pbso4-d1a-lab:
+    lesson: '6.2'
+    covered: by 6.2, on the same data
+  pd-neut-cwl_cosio-d20_scan-213f:
+    lesson: '6.7'
+    covered: by 6.7 (sequential fitting and magnetic moments against temperature), on the same data
+    fragments:
+      open-the-example:
+        lesson: '6.7'
+        step: step-01
+        action: Open the supplied Co₂SiO₄ scan.
+      define-the-project:
+        lesson: '6.7'
+        step: step-01
+        action: Open the supplied Co₂SiO₄ scan.
+      choose-a-dataset:
+        lesson: '6.7'
+        step: step-02
+        action: Inspect the scan and its direction.
+      choose-the-starting-point-rule:
+        lesson: '6.7'
+        step: step-02
+        action: Inspect the scan and its direction.
+      inspect-the-scan-declaration:
+        lesson: '6.7'
+        step: step-02
+        action: Inspect the scan and its direction.
+      define-the-experiment:
+        lesson: '6.7'
+        step: step-02
+        action: Inspect the scan and its direction.
+      fit-the-template-first:
+        lesson: '6.7'
+        step: step-03
+        action: Fit the template at 2.3 K.
+      stage-the-template-fit:
+        lesson: '6.7'
+        step: step-03
+        action: Fit the template at 2.3 K.
+      perform-the-analysis:
+        lesson: '6.7'
+        step: step-03
+        action: Fit the template at 2.3 K.
+      fit-the-scan:
+        lesson: '6.7'
+        step: step-04
+        action: Stop the sequential fit partway through.
+      run-stop-and-continue:
+        lesson: '6.7'
+        step: step-04
+        action: Stop the sequential fit partway through.
+      resume:
+        lesson: '6.7'
+        step: step-05
+        action: Resume the scan.
+      save-the-scan:
+        # Lesson 6.7 resumes the D20 scan. Lesson 6.5 teaches Save As with the LATP scan.
+        lesson: '6.5'
+        step: step-09
+        action: Save the project.
+      save-the-project:
+        lesson: '6.5'
+        step: step-09
+        action: Save the project.
+      magnetic-moments:
+        lesson: '6.7'
+        step: step-06
+        action: Select the Co1 moment in Evolution.
+      the-moments-against-temperature:
+        lesson: '6.7'
+        step: step-06
+        action: Select the Co1 moment in Evolution.
+      report:
+        # Lesson 3.4 teaches reporting with the LBCO fit.
+        lesson: '3.4'
+        step: step-05
+        action: Open the Report page or look at the report settings.
+      inspect-the-scan-views:
+        guide: application/analysis/#inspect-scan-views
+    overview:
+      - atom-positions
+      - background
+      - correlations
+      - define-the-structure
+      - displacements
+      - import-the-library
+      - peak-widths
+      - scale-2-zero-and-cell
+      - set-the-minimizer
+      - start-with-nothing-free
+      - the-examples-constraints
+  pd-xray-cwl_latp-bm01_scan:
+    lesson: '6.5'
+    covered: by 6.5, on the same data
+  sc-neut-cwl_tb2ti2o7-heidi:
+    lesson: '4.2'
+    covered: by 4.2, on the same data
+    fragments:
+      create-a-project:
+        lesson: '4.1'
+        step: step-01
+        action: Open the HEiDi structure and experiment start.
+      define-the-project:
+        lesson: '4.1'
+        step: step-01
+        action: Open the HEiDi structure and experiment start.
+      load-the-structure:
+        lesson: '4.1'
+        step: step-01
+        action: Open the HEiDi structure and experiment start.
+      define-the-structure:
+        lesson: '4.1'
+        step: step-01
+        action: Open the HEiDi structure and experiment start.
+      define-the-experiment:
+        lesson: '4.1'
+        step: step-02
+        action: Select the single-crystal experiment type.
+      load-the-experiment:
+        lesson: '4.1'
+        step: step-03
+        action: Load the HEiDi reflections.
+      perform-the-analysis:
+        lesson: '4.2'
+        step: step-01
+        action: Open the HEiDi fit start and fix every parameter.
+      start-with-nothing-free:
+        lesson: '4.2'
+        step: step-01
+        action: Open the HEiDi fit start and fix every parameter.
+      scale:
+        lesson: '4.2'
+        step: step-02
+        action: Free the scale.
+      o1s-position:
+        lesson: '4.2'
+        step: step-04
+        action: Free the x coordinate of O1.
+      anisotropic-displacements:
+        lesson: '4.2'
+        step: step-06
+        action: Free every displacement component the site symmetry allows.
+      extinction:
+        lesson: '4.2'
+        step: step-08
+        action: Free the extinction domain radius and mosaic spread.
+      report:
+        lesson: '4.2'
+        step: step-10
+        action: Inspect the misfit along Q and the agreement of measured and calculated F².
+    overview:
+      - correlations
+      - import-the-library
+      - save-the-project
+  sc-neut-cwl_pr2nio4-5c2:
+    lesson: '4.2'
+    covered: by 4.2 (anisotropic displacements and coordinates of a single crystal from a rough start)
+  sc-neut-tof_taurine-senju:
+    lesson: '4.3'
+    covered: by 4.3 and 6.4, on the same data
+    fragments:
+      create-a-project:
+        lesson: '4.3'
+        step: step-01
+        action: Open the supplied SENJU project.
+      define-the-project:
+        lesson: '4.3'
+        step: step-01
+        action: Open the supplied SENJU project.
+      load-the-structure:
+        lesson: '4.3'
+        step: step-01
+        action: Open the supplied SENJU project.
+      define-the-structure:
+        lesson: '4.3'
+        step: step-01
+        action: Open the supplied SENJU project.
+      load-the-experiments:
+        lesson: '4.3'
+        step: step-02
+        action: Select SENJU bank 1.
+      define-the-experiments:
+        lesson: '4.3'
+        step: step-02
+        action: Select SENJU bank 1.
+      save-the-project:
+        lesson: '4.3'
+        step: step-07
+        action: Save the project and inspect the bank 1 extinction result.
+      extinction:
+        lesson: '6.4'
+        step: step-02
+        action: Select a shared extinction coefficient.
+      perform-the-analysis:
+        lesson: '6.4'
+        step: step-06
+        action: Run the joint fit.
+      report:
+        lesson: '6.4'
+        step: step-07
+        action: Compare the three shared coefficients across all six banks.
+      add-the-relations:
+        lesson: '6.4'
+        step: step-08
+        action: Compare it with the earlier manual-tie fit.
+      scales-every-site-isotropic:
+        lesson: '6.4'
+        step: step-09
+        action: Check a Shared scale against a hand-written constraint.
+      isotropic-displacements:
+        # The isotropic comparison uses Y₂O₃ and LBCO rather than the former SENJU fit.
+        lesson: '2.4'
+        step: step-05
+        action: Compare with an isotropic site in LBCO.
+      positions:
+        # The former SENJU position and displacement fits have no equivalent exercise on the same banks.
+        lesson: '2.3'
+        step: step-02
+        action: Locate an independent oxygen coordinate.
+      anisotropic-displacements:
+        lesson: '2.4'
+        step: step-02
+        action: Identify a site's ADP type.
+      correlations:
+        # The LBCO fit teaches reading the correlation table with a different example.
+        lesson: '3.5'
+        step: step-02
+        action: Find the La/Ba correlation.
+    overview:
+      - import-the-library
+      - start-with-nothing-free
+  sc-neut-cwl_cosio-heidi:
+    lesson: '5.6'
+    covered: by 5.6 (independent fits at three temperatures and magnetic moments), on the same data

@@ -25,7 +25,7 @@ window.addEventListener('load', () => setTimeout(() => {
     modebar: plot && plot._context && plot._context.displayModeBar,
     buttons: figure ? [...figure.querySelectorAll('button')].map(button => ({
       title: button.title || button.getAttribute('aria-label'), html: button.innerHTML,
-      disabled: button.disabled,
+      disabled: button.disabled, pressed: button.getAttribute('aria-pressed'),
     })) : [],
   };
   const receipt = document.createElement('pre'); receipt.id = 'toolbar-witness';
@@ -40,14 +40,34 @@ def app_buttons():
     for match in re.finditer(r'ChartToolButton\s*\{(.*?)\n\s*\}', source, re.DOTALL):
         body = match[1]
         identity = re.search(r'objectName:\s*"([^"]+)"', body)
-        icon = re.search(r'fontIcon:\s*"([^"]+)"', body)
+        icons = control_icons(body)
         tips = re.findall(r'qsTr\("([^"]+)"\)', body)
-        assert identity and icon and tips, (
+        if not identity and 'toolbar.highlightName' in body:
+            continue
+        assert identity and icons and tips, (
             'Gate 9: every independent app toolbar button declares identity, icon and tooltips'
         )
-        buttons.append({'id': identity[1], 'icon': icon[1], 'tips': tips})
+        buttons.append({'id': identity[1], 'icons': icons, 'tips': tips})
     assert buttons, 'Gate 9: the app toolbar is a nonempty independent reference'
+    save = (ROOT / 'app/qml/Components/SaveImageButton.qml').read_text()
+    buttons.append({
+        'id': 'chart.toolbar.saveImage',
+        'icons': control_icons(save),
+        'tips': ['Save image'],
+    })
     return buttons
+
+
+def control_icons(body):
+    binding = re.search(r'fontIcon: ([^\n]+)', body)
+    return re.findall(r'"(ed:[a-z-]+)"', binding[1]) if binding else []
+
+
+def expected_control_icon(actual, expected):
+    if 'icons' not in expected:
+        return expected['icon']
+    icons = expected['icons']
+    return icons[1] if len(icons) == 2 and actual.get('pressed') == 'false' else icons[0]
 
 
 def chromium():
@@ -140,10 +160,11 @@ def assert_app_toolbar(actual, expected, *, legend, references=None):
     for button, reference in zip(actual, expected, strict=True):
         icons = svg_documents(BeautifulSoup(button['html'], 'html.parser'))
         assert len(icons) == 1, 'Gate 9: each custom chart button carries its one shared app icon'
-        assert reference['icon'] in references, (
+        expected_icon = expected_control_icon(button, reference)
+        assert expected_icon in references, (
             'Gate 9: each toolbar icon exists in the shared app font'
         )
-        assert svg_identity(icons[0]) == references[reference['icon']], (
+        assert svg_identity(icons[0]) == references[expected_icon], (
             'Gate 9: the report toolbar draws exactly the glyph named by the app toolbar'
         )
 

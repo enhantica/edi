@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 
+from tests.fixtures.assistant_sequence.instructions import check_canonical_text
 from tests.system.py import test_e11_t5_dev_native_integration as native
 
 ORIGINAL_TASK = 'Keep this ordinary saved project for the next startup.'
@@ -119,7 +120,11 @@ def startup_receipt(actor, thread):
         'browser': browser_report(actor),
         'stderr': (actor.folder / 'host.stderr').read_text(encoding='utf-8', errors='replace'),
         'association': project_association(Path(actor.last['test_settings']['path']), thread),
+        'startup_methods': [
+            row['method'] for row in native._session_wire(actor) if 'method' in row
+        ],
         'new_threads': native._session_wire(actor, 'thread/start'),
+        'resume_requests': native._session_wire(actor, 'thread/resume'),
     }
 
 
@@ -224,20 +229,35 @@ def connect_offer(actor, *, acknowledge_open_failure):
     def disclosure():
         return native.qml(
             actor,
-            '(function(){const dialog=testAppObjects.snapshot().find(x=>'
-            'x&&typeof x.beginOffer==="function"&&x.opened&&x.assistant===Session.assistant);'
-            'return dialog?{title:dialog.title,offer:!!dialog.approvalOwner,'
-            'identity:dialog.disclosedContextIdentity,current:Session.assistant.contextConsentIdentity'
-            '}:null;})()',
+            '(function(){const objects=testAppObjects.snapshot(),vm=Session.assistant;'
+            'const dialog=objects.find(x=>x&&x.objectName==="assistant.accountDialog"&&x.opened);'
+            'const destination=objects.find(x=>x&&x.objectName==="assistant.accountDestination"'
+            '&&x.visible);'
+            'const selected=dialog?.selectedAccount,current=vm.accounts.find(x=>x.active);'
+            'return selected&&destination?{title:dialog.title,recipient:destination.text,'
+            'provider:selected.provider,account:selected.id,current:current?.id}:null;})()',
         )
 
-    actor.until(
-        lambda row: (
+    def offer_ready(row):
+        return (
             row['ui']['state'] == 'connecting'
             or row['ui']['connected']
-            or (native._original_context_disclosure_present(row) and disclosure() is not None)
+            or (
+                native._unique_input_control(row, 'assistant.connectAccount', fully=True)
+                is not None
+                and disclosure() is not None
+            )
+        )
+
+    ready = actor.until(
+        lambda row: (
+            offer_ready(row)
+            or native._unique_input_control(row, 'assistant.switchAccount', fully=True) is not None
         )
     )
+    if not offer_ready(ready):
+        actor.command('click', name='assistant.switchAccount')
+        actor.until(offer_ready)
     return disclosure()
 
 
@@ -417,12 +437,20 @@ def legacy_startup_observation(startup_capture):
 
 
 @pytest.fixture(scope='module')
-def startup_observations(startup_capture, legacy_startup_observation):
-    # Before the failure scenarios move the original project away from its saved path.
-    folder, (project, _, _, sources) = startup_capture
-    thread, expected, _ = legacy_startup_observation
-    receipts = {'success': observe_reopen(folder, sources, thread)}
+def successful_startup_observation(startup_capture, legacy_startup_observation):
+    folder, (_, _, _, sources) = startup_capture
+    thread, _, _ = legacy_startup_observation
+    result = observe_reopen(folder, sources, thread)
     (folder / 'original-fixture-restart').rename(folder / 'successful-restart')
+    return thread, result
+
+
+@pytest.fixture(scope='module')
+def startup_observations(startup_capture, successful_startup_observation):
+    # Failure scenarios can replace the original directory and change its physical identity.
+    folder, (project, _, expected, sources) = startup_capture
+    thread, success = successful_startup_observation
+    receipts = {'success': success}
     project_file = project / 'project.edi'
     project_bytes = project_file.read_bytes()
     for scenario in (
@@ -506,14 +534,15 @@ def assert_connect_requires_new_consent(receipt, *, reads=1):
     ), 'Required: only the correlated reopen reads precede explicit new connection consent.'
     offer = receipt.get('offer') or {}
     assert (
-        offer.get('title') == 'Connect assistant'
-        and offer.get('offer')
-        and offer.get('identity')
-        and offer['identity'] == offer.get('current')
+        offer.get('title') == 'Account'
+        and offer.get('provider') == 'chatgpt'
+        and 'Messages and project data go to OpenAI' in offer.get('recipient', '')
+        and offer.get('account')
+        and offer['account'] == offer.get('current')
         and receipt['offer_reads'] == receipt['preconsent_reads']
         and not receipt['offer_threads']
         and not receipt['offer_turns']
-    ), 'Required: the genuine Connect assistant dialog offers exact scope before any new thread.'
+    ), 'Required: the Account table discloses the selected recipient before any new thread.'
 
 
 def test_unavailable_startup_project_reports_reopen_cause_and_connects_a_new_thread(
@@ -790,3 +819,25 @@ def test_fallback_refusal_settles_the_original_startup_selection(fallback_observ
         'Required: the startup terminal carries the original continuation refusal.'
     )
     assert_connect_requires_new_consent(result)
+
+
+def test_resumed_codex_session_refreshes_the_entire_base_instruction_text(
+    successful_startup_observation,
+):
+    thread, result = successful_startup_observation
+    assert result['connected'] and not result['new_threads'], (
+        'The test must keep the original conversation and take the actual resume path. '
+        f'Startup methods: {result["startup_methods"]!r}. '
+        f'Transition: {result["browser"].get("startup_transition")!r}. '
+        f'Errors: {result["sessions_error"]!r}, {result["last_error"]!r}.'
+    )
+    params = [row['params'] for row in result['resume_requests']]
+    assert params and all(request['threadId'] == thread for request in params), (
+        'Every actual resume request must carry the original recorded thread identity'
+    )
+    source = (native.ROOT / 'data/assistant/instructions.md').read_text(encoding='utf-8')
+    for request in params:
+        delivered = check_canonical_text(source, request.get('baseInstructions', ''))
+        assert delivered.strip() not in request.get('developerInstructions', ''), (
+            'The resumed thread must load the current complete base text only in its base channel'
+        )

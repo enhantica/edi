@@ -4,7 +4,6 @@ import QtQuick.Controls
 import QtTest
 import edi.app
 import EdiAcceptance 1.0
-import ChartBackendAcceptance 1.0
 import ReportAcceptance 1.0
 import "../../unit/app/RenderedTable.js" as Render
 import "../../unit/app/UiInteraction.js" as Ui
@@ -17,7 +16,6 @@ Item {
         when: windowShown
         property var app: null
         property int sidebarTabCount: 0
-        function initTestCase() { ChartBackendProof.useStore(); }
         function cleanup() {
             Session.closeProject();
             if (app) { app.close(); app.destroy(); }
@@ -41,10 +39,9 @@ Item {
             tryCompare(views[0], "currentIndex", index, 2000, "The first-group inventory reads the requested sidebar tab");
             tryVerify(() => Math.abs(views[0].currentItem.mapToItem(views[0], 0, 0).x) < 0.1, 2000, "The selected sidebar pane reaches its viewport before first-group observations");
         }
-        function firstGroup() {
+        function groups() {
             const groups = Render.descendants(Ui.page(app)).filter(item => typeof item.collapsed === "boolean" && item.titleArea && Ui.inPane(item.titleArea));
-            groups.sort((a, b) => a.titleArea.mapToItem(app.contentItem, 0, 0).y - b.titleArea.mapToItem(app.contentItem, 0, 0).y);
-            return groups.length > 0 ? groups[0] : null;
+            return groups.sort((a, b) => a.titleArea.mapToItem(app.contentItem, 0, 0).y - b.titleArea.mapToItem(app.contentItem, 0, 0).y);
         }
         function clickHeader(group) {
             Ui.scrollIntoView(group.titleArea);
@@ -72,34 +69,68 @@ Item {
                 return;
             }
             verify(tabs.length > 0, "Every workflow page exposes its actual enabled sidebar tabs");
-            const entries = [], errors = [];
-            for (const button of tabs) {
+            const order = ["basic", "extras", "info", "text", "tools", "settings"];
+            const shownTabs = tabs.sort((a, b) => a.TabBar.index - b.TabBar.index);
+            const keys = shownTabs.map(button => button.objectName.split(".").pop());
+            const failures = [];
+            if (JSON.stringify(keys) !== JSON.stringify(order.filter(key => keys.includes(key))))
+                failures.push("Sidebar tabs must follow Main, Extra, Info, Text, Tools, Settings");
+            const inventory = {
+                structure: ["space_group_symop", "expanded_atom_site", "space_group_symop_magn_operation",
+                            "space_group_symop_magn_centering", "expanded_atom_site_moment", "space_group_magn_symbols"],
+                experiment: ["data", "refln", "data_source", "data_calc", "pd_calc"],
+                analysis: ["fit_parameter", "fit_result", "experiment_fit_result", "structure_fit_result"],
+                report: ["report_file"]
+            };
+            const outputIds = inventory[data.page] ?? [];
+            const seen = {};
+            const remembered = [];
+            for (const button of shownTabs) {
                 tab(button.objectName);
-                const first = firstGroup();
-                entries.push({tab: button.objectName, name: first ? first.objectName : "", title: first ? first.title : "", foldable: first ? first.collapsible : false});
-                if (first && first.collapsible && first.collapsed)
-                    errors.push(data.page + "/" + button.objectName + "/" + first.title);
-            }
-            for (const entry of entries) {
-                if (!entry.foldable) continue;
-                tab(entry.tab);
-                let first = firstGroup();
-                verify(first !== null && first.objectName === entry.name && first.title === entry.title, "The remembered-state witness targets the same actual first group");
-                if (first.collapsed) {
-                    clickHeader(first);
-                    tryCompare(first, "collapsed", false, 1500, "An initially folded first group is opened before an explicit remembered user fold");
+                const paneGroups = groups();
+                const key = button.objectName.split(".").pop();
+                seen[key] = paneGroups.map(group => group.categoryId ?? group.objectName);
+                for (const [index, group] of paneGroups.entries()) {
+                    if (group.collapsible && group.collapsed !== (key !== "basic" || index !== 0))
+                        failures.push(key + "/" + group.title + " has the wrong fresh fold");
                 }
+                const first = paneGroups[0];
+                if (first?.collapsible)
+                    remembered.push({tab: button.objectName, name: first.objectName, title: first.title});
+            }
+            if (data.page === "experiment" && !(seen.info ?? []).includes("data"))
+                failures.push("The measured project's Measured data belongs in Info");
+            for (const key of ["basic", "extras"]) {
+                for (const id of seen[key] ?? []) {
+                    if (outputIds.includes(id))
+                        failures.push(key + " still contains output-only " + id);
+                }
+            }
+            for (const entry of remembered) {
+                tab(entry.tab);
+                let first = groups()[0];
+                verify(first && first.objectName === entry.name && first.title === entry.title, "The remembered-state witness targets the same actual first group");
+                const userFold = !first.collapsed;
                 clickHeader(first);
-                tryCompare(first, "collapsed", true, 1500, "Actual pointer input folds the first group and records the user's choice");
+                tryCompare(first, "collapsed", userFold, 1500, "Actual pointer input changes the first group's fold");
                 page("home");
                 page(data.page);
                 tab(entry.tab);
-                first = firstGroup();
-                verify(first !== null && first.objectName === entry.name && first.title === entry.title, "Returning to the tab restores the same first group");
-                compare(first.collapsed, true, "A remembered user fold wins over the unfolded first-group default");
+                first = groups()[0];
+                verify(first && first.objectName === entry.name && first.title === entry.title, "Returning to the tab restores the same first group");
+                compare(first.collapsed, userFold, "An explicit user fold or unfold wins over the fresh default");
             }
-            console.log("SIDEBAR_FIRST_GROUPS " + JSON.stringify({page: data.page, tabs: entries}));
-            compare(errors.join("\n"), "", "Every enabled sidebar tab's first foldable group starts unfolded when no user state exists");
+            Session.closeProject();
+            verify(Session.openProject(location), "Reopening the saved fixture starts a new project session");
+            page(data.page);
+            for (const entry of remembered) {
+                tab(entry.tab);
+                const first = groups()[0];
+                verify(first && first.objectName === entry.name && first.title === entry.title, "Reopening restores the same first group for the default check");
+                if (first.collapsed !== (entry.tab !== "sideBar.tab.basic"))
+                    failures.push(entry.tab + "/" + entry.title + " does not reset to the project default");
+            }
+            compare(failures.join("\n"), "", data.page + " follows the sidebar placement and folding rules");
         }
     }
 }

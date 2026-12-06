@@ -57,8 +57,9 @@ pdffit2, bumps, lmfit, cctbx, EasyScience, diffraction-lib, SasView and the othe
    writes, the way it reads them back and its undo stay in the code and in files written by hand. The parametric fit
    (a sequential series fitted as one joint fit) will offer it through the Free box, with three states: fixed, free in
    each experiment, free and the same in all.
-4. **Phase ratios shared across patterns.** A set's Linked structures group has "Phase ratios shared". On, with `a` the
-   leader, `r` its first enabled linked structure and every member linking the same structures: for each other member
+4. **Phase ratios shared across patterns.** A set's Linked structures category has an Extra part, Phase ratios, with
+   "Share phase ratios". On, with `a` the leader, `r` its first enabled linked structure and every
+   member linking the same structures: for each other member
    `e` and structure `p ≠ r`, the constraint `s(e,p) = s(e,r) * s(a,p) / s(a,r)` on the linked scales. Each pattern's
    `s(e,r)` stays free as its overall scale; the ratios come from the leader. The reference `r` is the leader's first
    enabled linked structure whose scale is not zero; when every leader scale is zero, or members link different

@@ -11,9 +11,11 @@ import yaml
 from tests.fixtures.e09_t75_workflow import CI_ROUTES, active, ci_jobs, ci_route
 from tests.integration.py.ci_runner_contract import self_hosted_runners
 from tests.integration.py.test_e09_t75_native_workflow import (
+    APP_JOBS,
     SDK_JOBS,
-    SUFFIX,
+    TEST_JOBS,
     public_build_boundary,
+    selects_sdk,
 )
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -25,17 +27,17 @@ PLATFORMS = {
 
 
 def boundary(jobs):
-    for name in ('native', 'core', 'cli-python'):
-        for platform, (runner, sdk) in PLATFORMS.items():
-            public_build_boundary(jobs, name, sdk)
-            job = jobs[name + SUFFIX[sdk]]
-            assert job['strategy']['matrix']['include'] == [
-                {'platform': platform, 'runner': runner, 'sdk': sdk}
-            ], 'Each desktop job binds the prescribed runner and SDK'
-            qualification_steps(job, name)
+    for platform, (runner, sdk) in PLATFORMS.items():
+        for area in ('native', 'core', 'cli-python'):
+            public_build_boundary(jobs, area, sdk)
+        job = jobs[APP_JOBS[sdk]]
+        assert job['runs-on'] == runner and job['name'] == f'build · {platform}', (
+            'Each desktop job binds the prescribed runner and SDK'
+        )
+        qualification_steps(job, jobs[TEST_JOBS[sdk]], sdk)
 
 
-def qualification_steps(job, name):
+def qualification_steps(job, shard, platform):
     assert job['defaults']['run']['shell'] == 'python3 tools/ci/public_log.py {0}', (
         'Windows core uses its own SDK, native shell and completed build.'
     )
@@ -51,36 +53,42 @@ def qualification_steps(job, name):
         if 'run' in step
     ), 'All native hosts use Bash before fetch and the checked Bash wrapper after fetch'
     sdk = [s for s in steps if s.get('uses') == './.github/actions/crysta-sdk']
-    assert len(sdk) == 1 and sdk[0]['with']['platform'] == '${{ matrix.sdk }}', (
-        'Windows core uses its own SDK, native shell and completed build.'
+    assert len(sdk) == 1 and selects_sdk(sdk[0], platform, env=job.get('env', {})), (
+        'Each platform selects its own SDK once'
     )
-    if name != 'native':
-        native = [s for s in steps if s.get('uses') == './.github/actions/edi-native']
-        assert len(native) == 1 and native[0]['with']['platform'] == '${{ matrix.sdk }}', (
-            'Windows core uses its own SDK, native shell and completed build.'
-        )
+    assert not any(step.get('uses') == './.github/actions/edi-native' for step in steps), (
+        'Core work uses the same-job native build without a download'
+    )
     assert any(s.get('uses') == 'ilammy/msvc-dev-cmd@v1' for s in steps), (
         'Windows core uses its own SDK, native shell and completed build.'
     )
     assert any(s.get('run') == 'pixi run core-build' for s in steps), (
         'Windows core uses its own SDK, native shell and completed build.'
     )
-    assert not any(s.get('continue-on-error') for s in steps), (
+    assert all(
+        step.get('id') in {'previous-app', 'previous-app-fetch', 'previous-app-verify'}
+        or (
+            platform != 'win-64'
+            and (
+                step.get('id') == 'app-lint'
+                or step.get('name') == 'Check assistant UI witnesses before app artifact transfer'
+            )
+        )
+        for step in steps
+        if step.get('continue-on-error')
+    ), 'Native SDK, compilation and artifact qualification remain mandatory'
+    assert any(s.get('run') == 'pixi run --skip-deps cpp-test' for s in shard['steps']), (
         'Windows core uses its own SDK, native shell and completed build.'
     )
-    if name != 'native':
-        return
-    producer = job
-    assert any(s.get('run') == 'pixi run --skip-deps cpp-test' for s in producer['steps']), (
+    assert any(s.get('run') == 'pixi run --skip-deps cli-stream-parity' for s in shard['steps']), (
         'Windows core uses its own SDK, native shell and completed build.'
     )
-    assert any(
-        s.get('run') == 'pixi run --skip-deps cli-stream-parity' for s in producer['steps']
-    ), 'Windows core uses its own SDK, native shell and completed build.'
     saves = [
         s
-        for s in producer['steps']
-        if s.get('uses') == './.github/actions/store' and s.get('with', {}).get('ccache')
+        for s in steps
+        if s.get('uses') == './.github/actions/store'
+        and s.get('with', {}).get('path') == '~/.cache/edi-ccache'
+        and s.get('with', {}).get('ccache')
     ]
     assert len(saves) == 1 and '!cancelled()' in saves[0]['if'], (
         'Windows core uses its own SDK, native shell and completed build.'
@@ -98,8 +106,9 @@ def test_all_three_hosts_share_the_native_qualification_path():
     raw = yaml.safe_load((ROOT / '.github/workflows/ci.yml').read_text())['jobs']
     boundary(ci_jobs(raw))
     for event, base in CI_ROUTES:
+        fast = base == 'dev' or event == 'schedule'
         selected = ci_jobs(raw, event, base)
-        expected = {'Linux': PLATFORMS['Linux']} if base == 'dev' else PLATFORMS
+        expected = {'Linux': PLATFORMS['Linux']} if fast else PLATFORMS
         app_boundary(selected)
         route = ci_route(raw, event, base)
         runners = self_hosted_runners(selected['crysta-sdk'])
@@ -107,82 +116,85 @@ def test_all_three_hosts_share_the_native_qualification_path():
             'The SDK producer follows the consumer platform set on each CI route'
         )
         for name in ('crysta-sdk', 'crysta'):
-            assert selected[name]['with']['linux-only'] is (base == 'dev'), (
+            assert selected[name]['with']['linux-only'] is fast, (
                 'Both reusable workflows receive the route scope selected at the caller'
             )
-        for name in ('static-macos', 'static-macos-join'):
-            assert active(selected[name], event, states={'changes': 'success'}, **route) is (
-                base != 'dev'
-            ), 'macOS static qualification follows the full platform routes'
+        for sdk in ('osx-arm64', 'win-64'):
+            os_key = 'macos' if sdk == 'osx-arm64' else 'windows'
+            states = {
+                'changes': 'success',
+                f'sdk-{os_key}': 'skipped' if fast else 'success',
+                f'build-{os_key}': 'skipped' if fast else 'success',
+                f'moc-{os_key}': 'skipped' if fast else 'success',
+            }
+            for key in (f'sdk-{os_key}', f'build-{os_key}', f'test-{os_key}', f'static-{os_key}'):
+                assert active(selected[key], event, states=states, **route) is (not fast), (
+                    f'{key} remains exclusive to the full platform routes'
+                )
+    for key in ('sdk-macos', 'sdk-windows'):
+        assert not active(
+            raw[key],
+            'push',
+            states={'changes': 'success'},
+            **ci_route(raw, 'push', ref='refs/heads/dev'),
+        ), 'Dev pushes cannot release macOS or Windows native prerequisites'
 
 
 def app_boundary(document):
-    names = {f'app · {platform}' for platform in PLATFORMS}
+    names = {f'build · {platform}' for platform in PLATFORMS}
     desktop = {
         key: job
         for key, job in document.items()
-        if key in {'app', 'app-linux', 'app-macos', 'app-windows'} or job.get('name') in names
+        if key in APP_JOBS.values() or job.get('name') in names
     }
     assert {job.get('name') for job in desktop.values()} == names, (
-        'Desktop app jobs declare each platform name before matrix expansion or runner allocation'
+        'Desktop jobs declare each platform name before runner allocation'
     )
-    assert len(desktop) == len(names), 'Each desktop app platform has one named job'
-    shared = {job.get('uses') for job in desktop.values()}
-    if shared != {None}:
-        assert len(shared) == 1 and None not in shared, (
-            'All desktop app platforms call the same reusable job design'
-        )
-    else:
-        steps = [job.get('steps', []) for job in desktop.values()]
-        assert steps[0] and all(row == steps[0] for row in steps), (
-            'All desktop app platforms execute the same shared steps'
-        )
-    for platform in PLATFORMS:
-        label = 'app · ' + platform
-        job = next(job for job in desktop.values() if job.get('name') == label)
-        assert 'matrix.' not in job['name'] and 'runner.' not in job['name'], (
-            'Skipped or cancelled desktop app jobs retain their literal platform name'
+    assert len(desktop) == len(names), 'Each desktop platform has one named job'
+    assert desktop['build-linux']['steps'] == desktop['build-macos']['steps'], (
+        'Linux and macOS share the same app build steps'
+    )
+    for platform, (runner, sdk) in PLATFORMS.items():
+        job = desktop[APP_JOBS[sdk]]
+        assert job['name'] == f'build · {platform}' and job['runs-on'] == runner, (
+            'Each platform job retains its literal platform name and runner'
         )
 
 
 @pytest.mark.parametrize('name', ['native', 'core', 'cli-python'])
 @pytest.mark.parametrize('damage', ['omitted', 'foreign-sdk', 'foreign-runner'])
 def test_native_platform_omission_or_sibling_sdk_cannot_pass(name, damage):
-    declared = {
-        'app-' + host.lower(): {
-            'name': 'app · ' + host,
-            'uses': './.github/workflows/app.yml',
-            'with': {'platform': host},
-        }
-        for host in PLATFORMS
-    }
-    app_boundary(declared)
-    broken = copy.deepcopy(declared)
+    data = jobs()
+    app_boundary(data)
+    broken = copy.deepcopy(data)
     if damage == 'omitted':
-        broken.pop('app-windows')
+        broken.pop('build-windows')
     elif damage == 'foreign-sdk':
-        broken['app-windows']['uses'] = './.github/workflows/another-app.yml'
+        broken['build-windows']['name'] = 'build · Linux'
     else:
-        broken['app-windows']['name'] = 'app · ${{ runner.os }}'
+        broken['build-windows']['name'] = '${{ runner.os }}'
     with pytest.raises(AssertionError):
         app_boundary(broken)
-    data = jobs()
     public_build_boundary(data, name, 'win-64')
     changed = copy.deepcopy(data)
-    key = name + '-windows'
-    win = changed[key]['strategy']['matrix']['include'][0]
+    key = 'build-windows'
+    win = changed[key]
     if damage == 'omitted':
         changed.pop(key)
     elif damage == 'foreign-sdk':
-        win['sdk'] = 'linux-64'
+        step = next(s for s in win['steps'] if s.get('uses') == './.github/actions/crysta-sdk')
+        step['with']['platform'] = 'linux-64'
     else:
-        win['runner'] = 'ubuntu-24.04'
+        win['runs-on'] = 'ubuntu-24.04'
     with pytest.raises(AssertionError):
         public_build_boundary(changed, name, 'win-64')
     if damage == 'foreign-sdk':
         changed = copy.deepcopy(data)
-        changed[key]['needs'] = ['changes', SDK_JOBS['linux-64'] if name == 'native' else 'native']
-        with pytest.raises(AssertionError, match='same-platform producer'):
+        changed[key]['needs'] = ['changes', SDK_JOBS['linux-64']]
+        with pytest.raises(
+            AssertionError,
+            match='Native jobs depend only on source and their own build or SDK prerequisites',
+        ):
             public_build_boundary(changed, name, 'win-64')
 
 
@@ -209,7 +221,7 @@ def test_windows_checkout_uses_the_existing_installer_reserved_path_policy():
 
     installer = yaml.safe_load((ROOT / '.github/workflows/installers.yml').read_text())['jobs']
     original = windows_checkout(installer['installers']['steps'])
-    for name in ('native', 'core', 'cli-python'):
+    for name in APP_JOBS.values():
         assert windows_checkout(jobs()[name]['steps']) == original, (
             'The native and installer jobs share checkout settings and protected long paths'
         )

@@ -1,0 +1,210 @@
+{
+  "pages": [
+    {
+      "page": "project",
+      "steps": [
+        {
+          "title": "Begin on the Project page",
+          "text": "This lesson follows lessons 2.2 and 3.1. Click **Start** to begin on the Project page.",
+          "page": "home",
+          "target": "home.start",
+          "check": "page:project"
+        },
+        {
+          "title": "Search the examples",
+          "text": "In **Examples** on the Project page, replace any text in the search with **sc-neut-cwl_tb2ti2o7-heidi_simulation**.",
+          "page": "project",
+          "target": "examples.search",
+          "check": "examples-search:sc-neut-cwl_tb2ti2o7-heidi_simulation"
+        },
+        {
+          "title": "Open the HEiDi simulation example",
+          "text": "Click the **Tb₂Ti₂O₇ [Fd-3m] · HEiDi @ MLZ (FRM II)** row tagged **Simulation** to open it: the structure and the HEiDi experiment settings, with no measured reflections yet.",
+          "page": "project",
+          "target": "examples.open.sc-neut-cwl_tb2ti2o7-heidi_simulation",
+          "check": "example:sc-neut-cwl_tb2ti2o7-heidi_simulation"
+        },
+        {
+          "title": "Open the Experiment page",
+          "text": "Open the **Experiment** page.",
+          "page": "project",
+          "target": "appBar.tab.experiment",
+          "check": "page:experiment"
+        },
+        {
+          "title": "Check the single-crystal type",
+          "text": "The experiment **heidi** is already set up for single-crystal data: **Sample form** reads **Single crystal**, with **Constant wavelength**, **Neutron** and **Bragg** in the boxes next to it.",
+          "page": "experiment",
+          "target": "experimentType.sampleForm",
+          "tab": "basic"
+        },
+        {
+          "title": "Open the Load data menu",
+          "text": "Click **Load data…** in the **Data file** cell of `heidi`: the button opens a menu.",
+          "page": "experiment",
+          "target": "experiments.loadData.0",
+          "check": "menu:experiments.load.dataWeb",
+          "tab": "basic"
+        },
+        {
+          "title": "Load from the web",
+          "text": "Choose **From the web…**.",
+          "page": "experiment",
+          "target": "experiments.load.dataWeb",
+          "check": "web-dialog:data"
+        },
+        {
+          "title": "Enter the data ID",
+          "text": "Enter `sc-neut-cwl_tb2ti2o7-heidi-heidi-data` in the **ID** field. The **Source** is already **EasyDiffraction Database**.",
+          "page": "experiment",
+          "target": "onlineLoad.field.id",
+          "check": "field:onlineLoad.field.id=sc-neut-cwl_tb2ti2o7-heidi-heidi-data"
+        },
+        {
+          "title": "Search the database",
+          "text": "Press **Search**.",
+          "page": "experiment",
+          "target": "onlineLoad.search",
+          "check": "web-search:data:sc-neut-cwl_tb2ti2o7-heidi-heidi-data"
+        },
+        {
+          "title": "Load the HEiDi reflections",
+          "text": "Click the row named **Tb₂Ti₂O₇ [Fd-3m]** with instrument **HEiDi** to load its reflections into `heidi`.",
+          "page": "experiment",
+          "target": "onlineLoad.row.0",
+          "check": "load-options:data:sc-neut-cwl_tb2ti2o7-heidi-heidi-data"
+        },
+        {
+          "title": "Load with the proposed options",
+          "text": "When **Load measured data** opens, keep the defaults and click **OK**.",
+          "page": "experiment",
+          "target": "dataLoad.options.ok",
+          "check": "web-row:data:sc-neut-cwl_tb2ti2o7-heidi-heidi-data=heidi"
+        },
+        {
+          "title": "Read the Reflections table",
+          "text": "Each row of **Reflections** gives Miller indices h, k and l, which identify a reflection. F² is the squared magnitude of the structure factor, the quantity obtained from its intensity. The s.u. is its standard uncertainty.",
+          "page": "experiment",
+          "target": "singleCrystal.reflections",
+          "tab": "extras"
+        },
+        {
+          "title": "Read h, k and l",
+          "text": "The **h**, **k** and **l** columns give each reflection's Miller indices, the three whole numbers that name the set of lattice planes it comes from. The first rows are 1 1 1, 2 2 0 and 3 1 1.",
+          "page": "experiment",
+          "target": "singleCrystal.reflections",
+          "tab": "extras"
+        },
+        {
+          "title": "Read the Pattern chart",
+          "text": "Read the axes in **Pattern**. The traces show measured and calculated F or F² as named by the y selector, with their difference below. The x selector shows Q, the magnitude of the scattering vector, or sin θ/λ. Both x quantities use Å⁻¹. Lesson 4.2 compares the values without this axis.",
+          "page": "experiment",
+          "target": "chart.view.main"
+        },
+        {
+          "title": "Read the Merge setting",
+          "text": "**Merge** says whether symmetry-equivalent reflections, which the crystal symmetry makes equal in intensity, are averaged into one; here they are not. Equivalents follow the structure's space group, Fd-3m.",
+          "page": "experiment",
+          "target": "reflns.merge",
+          "tab": "extras"
+        },
+        {
+          "title": "Read the Absences setting",
+          "text": "**Absences** says what happens to reflections the space group forbids; here they are included.",
+          "page": "experiment",
+          "target": "reflns.absences",
+          "tab": "extras"
+        },
+        {
+          "title": "Read the reflection counts",
+          "text": "Without merging, **unique** counts the rows kept after exclusions and absences. To count distinct reflections under crystal symmetry, merge the equivalent rows first.",
+          "page": "experiment",
+          "target": "reflns.admissionSummary",
+          "tab": "extras"
+        },
+        {
+          "title": "Leave 4 0 0 out of the fit",
+          "text": "In the **Reflections** table, click the icon in the **Fit** column of **4 0 0** to leave it out of the fit. Scroll the table down if the row is hidden.",
+          "page": "experiment",
+          "target": "singleCrystal.reflections.fitUse:4 0 0",
+          "check": "reflection-excluded:4 0 0",
+          "tab": "extras"
+        },
+        {
+          "title": "Check the counts",
+          "text": "The summary now reads used 219 and excluded 1: 4 0 0 is out of the fit.",
+          "page": "experiment",
+          "target": "reflns.admissionSummary",
+          "tab": "extras"
+        },
+        {
+          "title": "Leave 1 1 1 out too",
+          "text": "Now click the icon in the **Fit** column of **1 1 1** to leave it out too.",
+          "page": "experiment",
+          "target": "singleCrystal.reflections.fitUse:1 1 1",
+          "check": "reflection-excluded:1 1 1",
+          "tab": "extras"
+        },
+        {
+          "title": "Add an excluded region",
+          "text": "Under **Excluded regions**, click **Append new region**.",
+          "page": "experiment",
+          "target": "excludedRegions.append",
+          "check": "rows:excludedRegions.append=1",
+          "tab": "basic"
+        },
+        {
+          "title": "Read the region's axis",
+          "text": "The axis of region 1 is **d**, so the range you enter is a d-spacing, in Å.",
+          "page": "experiment",
+          "target": "excludedRegion.axis.0",
+          "tab": "basic"
+        },
+        {
+          "title": "Enter the start",
+          "text": "Enter `0.85` as the **Start** of region 1, in Å.",
+          "page": "experiment",
+          "target": "excludedRegion.start.0",
+          "check": "field:excludedRegion.start.0=0.85",
+          "tab": "basic"
+        },
+        {
+          "title": "Enter the end",
+          "text": "Enter `0.9` as the **End** of region 1, in Å.",
+          "page": "experiment",
+          "target": "excludedRegion.end.0",
+          "check": "field:excludedRegion.end.0=0.9",
+          "tab": "basic"
+        },
+        {
+          "title": "Check the excluded reflections",
+          "text": "**Excluded reflections** now lists the two reflections you left out by index: 4 0 0 and 1 1 1.",
+          "page": "experiment",
+          "target": "group.excluded_reflection",
+          "tab": "extras"
+        },
+        {
+          "title": "Check the counts",
+          "text": "The summary now reads used 210, excluded 10, out of 220 measured: 1 1 1, 4 0 0 and the 8 reflections with d from 0.85 to 0.90 Å.",
+          "page": "experiment",
+          "target": "reflns.admissionSummary",
+          "tab": "extras"
+        },
+        {
+          "title": "Check the eraser for 1 1 1",
+          "text": "In **Reflections**, check that **1 1 1** shows an eraser in the **Fit** column.",
+          "page": "experiment",
+          "target": "singleCrystal.reflections.fitUse:1 1 1",
+          "tab": "extras"
+        },
+        {
+          "title": "Check the eraser for 4 0 0",
+          "text": "In **Reflections**, scroll to **4 0 0** and check for the eraser in **Fit**. Lesson 4.2 opens a fresh copy and fits all 220 reflections.",
+          "page": "experiment",
+          "target": "singleCrystal.reflections.fitUse:4 0 0",
+          "tab": "extras"
+        }
+      ]
+    }
+  ]
+}

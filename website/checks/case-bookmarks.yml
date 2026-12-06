@@ -1,0 +1,393 @@
+# Case bookmarks that need a specific lesson step or guide.
+deep_links:
+  pd-neut-cwl_lbco-hrpt: [
+    create-a-project, define-the-project, build-the-structure, define-the-structure,
+    create-the-experiment, define-the-experiment, perform-the-analysis, start-with-nothing-free,
+    scale-2-zero-and-cell, background, peak-widths, displacements, correlations,
+    constrain-la-and-ba, report, save-the-project]
+  pd-neut-cwl_lbco_simulation: [
+    define-the-project, open-the-example, define-the-structure, define-the-experiment,
+    calculate, perform-the-calculation, see-the-calculated-pattern, report, save-the-project]
+  pd-neut-cwl_hs-hrpt: [
+    perform-the-analysis, peak-widths, asymmetry, report, background]
+  pd-neut-cwl_cosio-d20: [
+    atom-positions, oxygen-occupancies, displacements, constrain-the-two-co-sites,
+    perform-the-analysis, report]
+  pd-neut-cwl_lmo-echidna: [
+    lini-mixing, add-the-relations, perform-the-analysis, report, peak-widths]
+  pd-neut-cwl_y2o3-spodi: [
+    anisotropic-displacements, starting-and-fitted-patterns, perform-the-analysis, report,
+    estimate-the-background, background]
+  pd-neut-tof_cecoal-polaris: [
+    create-a-project, define-the-project, background, perform-the-analysis, report,
+    scale-time-of-flight-calibration-and-cell, peak-widths]
+  pd-neut-tof_lbco-si-mcstas: [
+    load-the-structures, define-the-structures, scales-and-cells, perform-the-analysis, report,
+    peak-widths, rise-and-decay]
+  pd-neut-tof_ncaf-wish: [
+    load-the-experiments, define-the-experiments, scales-and-time-of-flight-calibration,
+    perform-the-analysis, report, gaussian-widths, lorentzian-width, peak-asymmetry]
+  pd-neut-tof_ferrite-austenite-beer: [
+    load-the-structures, define-the-structures, peak-widths, load-the-experiments,
+    define-the-experiments, scales-and-time-of-flight-calibration, perform-the-analysis, report]
+  pd-neut-cwl_cosio-d20_scan-213f: [
+    open-the-example, define-the-project, choose-a-dataset, choose-the-starting-point-rule,
+    inspect-the-scan-declaration, define-the-experiment, fit-the-template-first,
+    stage-the-template-fit, perform-the-analysis, fit-the-scan, run-stop-and-continue, resume,
+    save-the-scan, save-the-project, magnetic-moments, the-moments-against-temperature, report,
+    inspect-the-scan-views]
+  sc-neut-cwl_tb2ti2o7-heidi: [
+    create-a-project, define-the-project, load-the-structure, define-the-structure,
+    define-the-experiment, load-the-experiment, perform-the-analysis, start-with-nothing-free,
+    scale, o1s-position, anisotropic-displacements, extinction, report]
+  sc-neut-tof_taurine-senju: [
+    create-a-project, define-the-project, load-the-structure, define-the-structure,
+    load-the-experiments, define-the-experiments, save-the-project, extinction,
+    perform-the-analysis, report, add-the-relations, scales-every-site-isotropic,
+    isotropic-displacements, positions, anisotropic-displacements, correlations]
+
+# Teaching destinations for split cases. The interface prefix follows the published step.
+teaching_targets:
+  pd-neut-cwl_lbco_simulation:
+    open-the-example: '1.2/#step-01'
+    define-the-project: '2.1/#step-01'
+    define-the-structure: '2.1/#step-02'
+    define-the-experiment: '2.2/#step-03'
+    report: '1.2/#step-03'
+  pd-neut-cwl_lbco-hrpt:
+    peak-widths: '3.3/#step-08'
+    displacements: '3.3/#step-10'
+    report: '3.4/#step-05'
+  pd-neut-tof_ncaf-wish:
+    gaussian-widths: 'physics/parameters/#peak-broad-gauss-sigma-0'
+    lorentzian-width: 'physics/parameters/#peak-broad-lorentz-gamma-0'
+    peak-asymmetry: 'physics/parameters/#peak-rise-alpha-0'
+  pd-neut-cwl_cosio-d20_scan-213f:
+    save-the-scan: '6.5/#step-09'
+    save-the-project: '6.5/#step-09'
+    resume: '6.7/#step-05'
+    report: '3.4/#step-05'
+  sc-neut-tof_taurine-senju:
+    add-the-relations: '6.4/#step-08'
+    extinction: '6.4/#step-02'
+    positions: '2.3/#step-02'
+    anisotropic-displacements: '2.4/#step-02'
+    isotropic-displacements: '2.4/#step-05'
+    scales-every-site-isotropic: '6.4/#step-09'
+    correlations: '3.5/#step-02'
+
+# Legacy public case-page headings. The first heading is the page title.
+pages:
+  application/tutorials/cases/pd-neut-cwl_cosio-d20/: [
+    co2sio4-on-d20, create-a-project, load-the-structure, load-the-experiment,
+    start-with-nothing-free, set-the-minimizer, scale-2-zero-and-cell, background, peak-widths,
+    atom-positions, displacements, constrain-the-two-co-sites, oxygen-occupancies, correlations,
+    report]
+  cli/tutorials/cases/pd-neut-cwl_cosio-d20/: [
+    co2sio4-on-d20, define-the-project, define-the-structure, define-the-experiment,
+    scale-2-zero-and-cell, background, peak-widths, atom-positions, displacements,
+    constrain-the-two-co-sites, oxygen-occupancies, report]
+  python/tutorials/cases/pd-neut-cwl_cosio-d20/: [
+    co2sio4-on-d20, import-the-library, define-the-project, define-the-structure,
+    define-the-experiment, perform-the-analysis, scale-2-zero-and-cell, background, peak-widths,
+    atom-positions, displacements, constrain-the-two-co-sites, oxygen-occupancies, report,
+    save-the-project]
+  application/tutorials/cases/pd-neut-cwl_cosio-d20_2k/: [
+    magnetic-structure-fit-co2sio4-at-23-k-d20, create-a-project, load-the-structure,
+    load-the-experiment, start-with-nothing-free, add-the-relations, set-the-minimizer,
+    scale-2-zero-cell-and-magnetic-moments, background, atomic-displacements-and-positions,
+    peak-widths, peak-asymmetry, correlations, report]
+  cli/tutorials/cases/pd-neut-cwl_cosio-d20_2k/: [
+    magnetic-structure-fit-co2sio4-at-23-k-d20, define-the-project, define-the-structure,
+    define-the-experiment, scale-2-zero-cell-and-magnetic-moments, background,
+    atomic-displacements-and-positions, peak-widths, peak-asymmetry, report]
+  python/tutorials/cases/pd-neut-cwl_cosio-d20_2k/: [
+    co2sio4-on-d20-at-23-k, import-the-library, define-the-project, define-the-structure,
+    define-the-experiment, perform-the-analysis, scale-2-zero-cell-and-magnetic-moments,
+    background, atomic-displacements-and-positions, peak-widths, peak-asymmetry, report,
+    save-the-project]
+  application/tutorials/cases/pd-neut-cwl_cosio-d20_scan-213f/: [
+    sequential-magnetic-fit-co2sio4-d20-scan-from-23-k, open-the-example,
+    the-examples-constraints, start-with-nothing-free, fit-the-template-first, set-the-minimizer,
+    scale-2-zero-and-cell, background, peak-widths, atom-positions, displacements,
+    magnetic-moments, fit-the-scan, choose-a-dataset, choose-the-starting-point-rule,
+    inspect-the-scan-declaration, run-stop-and-continue, inspect-the-scan-views, save-the-scan,
+    correlations, report]
+  cli/tutorials/cases/pd-neut-cwl_cosio-d20_scan-213f/: [
+    sequential-magnetic-fit-co2sio4-d20-scan-from-23-k, define-the-project, define-the-structure,
+    define-the-experiment, scale-2-zero-and-cell, background, peak-widths, atom-positions,
+    displacements, magnetic-moments, fit-the-scan, report]
+  python/tutorials/cases/pd-neut-cwl_cosio-d20_scan-213f/: [
+    co2sio4-on-d20-cooling-scan, import-the-library, define-the-project, define-the-structure,
+    define-the-experiment, stage-the-template-fit, perform-the-analysis, scale-2-zero-and-cell,
+    background, peak-widths, atom-positions, displacements, magnetic-moments, fit-the-scan,
+    resume, the-moments-against-temperature, report, save-the-project]
+  application/tutorials/cases/pd-neut-cwl_hs-hrpt/: [
+    rietveld-fit-herbertsmithite-hrpt, create-a-project, load-the-structure, load-the-experiment,
+    start-with-nothing-free, set-the-minimizer, cell-scale-and-2-zero, background, peak-widths,
+    atom-positions, displacements, asymmetry, correlations, report]
+  cli/tutorials/cases/pd-neut-cwl_hs-hrpt/: [
+    rietveld-fit-herbertsmithite-hrpt, define-the-project, define-the-structure,
+    define-the-experiment, cell-scale-and-2-zero, background, peak-widths, atom-positions,
+    displacements, asymmetry, report]
+  python/tutorials/cases/pd-neut-cwl_hs-hrpt/: [
+    zncu3od6cl2-on-hrpt, import-the-library, define-the-project, define-the-structure,
+    define-the-experiment, perform-the-analysis, cell-scale-and-2-zero, background, peak-widths,
+    atom-positions, displacements, asymmetry, report, save-the-project]
+  application/tutorials/cases/pd-neut-cwl_lbco-hrpt/: [
+    la05ba05coo3-on-hrpt, create-a-project, build-the-structure, create-the-experiment,
+    start-with-nothing-free, set-the-minimizer, scale-2-zero-and-cell, background, peak-widths,
+    displacements, constrain-la-and-ba, correlations, report]
+  cli/tutorials/cases/pd-neut-cwl_lbco-hrpt/: [
+    la05ba05coo3-on-hrpt, define-the-project, define-the-structure, define-the-experiment,
+    scale-2-zero-and-cell, background, peak-widths, displacements, constrain-la-and-ba, report]
+  python/tutorials/cases/pd-neut-cwl_lbco-hrpt/: [
+    la05ba05coo3-on-hrpt, import-the-library, define-the-project, define-the-structure,
+    define-the-experiment, perform-the-analysis, scale-2-zero-and-cell, background, peak-widths,
+    displacements, constrain-la-and-ba, save-the-project]
+  application/tutorials/cases/pd-neut-cwl_lbco_simulation/: [
+    calculation-without-data-la05ba05coo3-hrpt, open-the-example, see-the-calculated-pattern,
+    report]
+  cli/tutorials/cases/pd-neut-cwl_lbco_simulation/: [
+    calculation-without-data-la05ba05coo3-hrpt, define-the-project, define-the-structure,
+    define-the-experiment, calculate, report]
+  python/tutorials/cases/pd-neut-cwl_lbco_simulation/: [
+    la05ba05coo3-on-hrpt, import-the-library, define-the-project, define-the-structure,
+    define-the-experiment, perform-the-calculation, report, save-the-project]
+  application/tutorials/cases/pd-neut-cwl_lmo-echidna/: [
+    rietveld-fit-linio2-echidna, create-a-project, load-the-structure, load-the-experiment,
+    start-with-nothing-free, add-the-relations, set-the-minimizer, scale-2-zero-and-cell,
+    sample-displacement-and-transparency, background, peak-widths, oxygen-position, displacements,
+    lini-mixing, correlations, report]
+  cli/tutorials/cases/pd-neut-cwl_lmo-echidna/: [
+    rietveld-fit-linio2-echidna, define-the-project, define-the-structure, define-the-experiment,
+    scale-2-zero-and-cell, sample-displacement-and-transparency, background, peak-widths,
+    oxygen-position, displacements, lini-mixing, report]
+  python/tutorials/cases/pd-neut-cwl_lmo-echidna/: [
+    linio2-on-echidna, import-the-library, define-the-project, define-the-structure,
+    define-the-experiment, perform-the-analysis, scale-2-zero-and-cell,
+    sample-displacement-and-transparency, background, peak-widths, oxygen-position, displacements,
+    lini-mixing, report, save-the-project]
+  application/tutorials/cases/pd-neut-cwl_y2o3-spodi/: [
+    rietveld-fit-y2o3-spodi, create-a-project, load-the-structure, load-the-experiment,
+    start-with-nothing-free, estimate-the-background, set-the-minimizer, scale-2-zero-and-cell,
+    background, peak-widths, atom-positions, anisotropic-displacements,
+    starting-and-fitted-patterns, correlations, report]
+  cli/tutorials/cases/pd-neut-cwl_y2o3-spodi/: [
+    rietveld-fit-y2o3-spodi, define-the-project, define-the-structure, define-the-experiment,
+    scale-2-zero-and-cell, background, peak-widths, atom-positions, anisotropic-displacements,
+    report]
+  python/tutorials/cases/pd-neut-cwl_y2o3-spodi/: [
+    y2o3-on-spodi, import-the-library, define-the-project, define-the-structure,
+    define-the-experiment, estimate-the-background, perform-the-analysis, scale-2-zero-and-cell,
+    background, peak-widths, atom-positions, anisotropic-displacements, report, save-the-project]
+  application/tutorials/cases/pd-neut-cwl_yalo3-al2o3-spodi/: [
+    two-phase-fit-yalo3-and-al2o3-spodi, create-a-project, load-the-structures,
+    load-the-experiment, start-with-nothing-free, set-the-minimizer, cells-scales-and-2-zero,
+    background, peak-widths, asymmetry, atom-positions, displacements, correlations, report]
+  cli/tutorials/cases/pd-neut-cwl_yalo3-al2o3-spodi/: [
+    two-phase-fit-yalo3-and-al2o3-spodi, define-the-project, define-the-structures,
+    define-the-experiment, cells-scales-and-2-zero, background, peak-widths, asymmetry,
+    atom-positions, displacements, report]
+  python/tutorials/cases/pd-neut-cwl_yalo3-al2o3-spodi/: [
+    yalo3-and-al2o3-on-spodi, import-the-library, define-the-project, define-the-structures,
+    define-the-experiment, perform-the-analysis, cells-scales-and-2-zero, background, peak-widths,
+    asymmetry, atom-positions, displacements, report, save-the-project]
+  application/tutorials/cases/pd-neut-tof_cecoal-polaris/: [
+    rietveld-fit-cecoal3-polaris, create-a-project, load-the-structure, load-the-experiment,
+    start-with-nothing-free, set-the-minimizer, scale-time-of-flight-calibration-and-cell,
+    background, peak-widths, atom-positions, displacements, absorption, al3-occupancy,
+    correlations, report]
+  cli/tutorials/cases/pd-neut-tof_cecoal-polaris/: [
+    rietveld-fit-cecoal3-polaris, define-the-project, define-the-structure, define-the-experiment,
+    scale-time-of-flight-calibration-and-cell, background, peak-widths, atom-positions,
+    displacements, absorption, al3-occupancy, report]
+  python/tutorials/cases/pd-neut-tof_cecoal-polaris/: [
+    cecoal3-on-polaris, import-the-library, define-the-project, define-the-structure,
+    define-the-experiment, perform-the-analysis, scale-time-of-flight-calibration-and-cell,
+    background, peak-widths, atom-positions, displacements, absorption, al3-occupancy, report,
+    save-the-project]
+  application/tutorials/cases/pd-neut-tof_ceo2-pearl/: [
+    calibration-fit-ceo2-pearl, create-a-project, load-the-structure, load-the-experiment,
+    start-with-nothing-free, set-the-minimizer, scale-and-time-of-flight-calibration, background,
+    gaussian-widths, lorentzian-width, rise-and-decay, displacements, absorption, correlations,
+    report]
+  cli/tutorials/cases/pd-neut-tof_ceo2-pearl/: [
+    calibration-fit-ceo2-pearl, define-the-project, define-the-structure, define-the-experiment,
+    scale-and-time-of-flight-calibration, background, gaussian-widths, lorentzian-width,
+    rise-and-decay, displacements, absorption, report]
+  python/tutorials/cases/pd-neut-tof_ceo2-pearl/: [
+    ceo2-on-pearl, import-the-library, define-the-project, define-the-structure,
+    define-the-experiment, perform-the-analysis, scale-and-time-of-flight-calibration, background,
+    gaussian-widths, lorentzian-width, rise-and-decay, displacements, absorption, report,
+    save-the-project]
+  application/tutorials/cases/pd-neut-tof_ferrite-austenite-beer/: [
+    joint-fit-ferrite-and-austenite-beer, create-a-project, load-the-structures,
+    load-the-experiments, start-with-nothing-free, add-the-relations, set-the-minimizer,
+    scales-and-time-of-flight-calibration, background, peak-widths, displacement, correlations,
+    report]
+  cli/tutorials/cases/pd-neut-tof_ferrite-austenite-beer/: [
+    joint-fit-ferrite-and-austenite-beer, define-the-project, define-the-structures,
+    define-the-experiments, scales-and-time-of-flight-calibration, background, peak-widths,
+    displacement, report]
+  python/tutorials/cases/pd-neut-tof_ferrite-austenite-beer/: [
+    ferrite-and-austenite-on-beer, import-the-library, define-the-project, define-the-structures,
+    define-the-experiments, perform-the-analysis, scales-and-time-of-flight-calibration,
+    background, peak-widths, displacement, report, save-the-project]
+  application/tutorials/cases/pd-neut-tof_lbco-si-mcstas/: [
+    two-phase-fit-la05ba05coo3-and-si-mcstas, create-a-project, load-the-structures,
+    load-the-experiment, start-with-nothing-free, set-the-minimizer, scales-and-cells, background,
+    peak-widths, rise-and-decay, displacements, correlations, report]
+  cli/tutorials/cases/pd-neut-tof_lbco-si-mcstas/: [
+    two-phase-fit-la05ba05coo3-and-si-mcstas, define-the-project, define-the-structures,
+    define-the-experiment, scales-and-cells, background, peak-widths, rise-and-decay,
+    displacements, report]
+  python/tutorials/cases/pd-neut-tof_lbco-si-mcstas/: [
+    la05ba05coo3-and-si-on-a-mcstas-instrument, import-the-library, define-the-project,
+    define-the-structures, define-the-experiment, perform-the-analysis, scales-and-cells,
+    background, peak-widths, rise-and-decay, displacements, report, save-the-project]
+  application/tutorials/cases/pd-neut-tof_ncaf-wish/: [
+    joint-fit-na2ca3al2f14-wish, create-a-project, load-the-structure, load-the-experiments,
+    start-with-nothing-free, set-the-minimizer, scales-and-time-of-flight-calibration, background,
+    peak-asymmetry, gaussian-widths, lorentzian-width, absorption, atom-positions, displacements,
+    correlations, report]
+  cli/tutorials/cases/pd-neut-tof_ncaf-wish/: [
+    joint-fit-na2ca3al2f14-wish, define-the-project, define-the-structure, define-the-experiments,
+    scales-and-time-of-flight-calibration, background, peak-asymmetry, gaussian-widths,
+    lorentzian-width, absorption, atom-positions, displacements, report]
+  python/tutorials/cases/pd-neut-tof_ncaf-wish/: [
+    na2ca3al2f14-on-wish, import-the-library, define-the-project, define-the-structure,
+    define-the-experiments, perform-the-analysis, scales-and-time-of-flight-calibration,
+    background, peak-asymmetry, gaussian-widths, lorentzian-width, absorption, atom-positions,
+    displacements, report, save-the-project]
+  application/tutorials/cases/pd-neut-tof_si-sepd/: [
+    rietveld-fit-si-sepd, create-a-project, load-the-structure, load-the-experiment,
+    measured-data-from-your-own-disk, start-with-nothing-free, estimate-the-background,
+    set-the-minimizer, cell-scale-and-time-of-flight-calibration, background, gaussian-widths,
+    lorentzian-width, displacement, peak-decay, correlations, report]
+  cli/tutorials/cases/pd-neut-tof_si-sepd/: [
+    rietveld-fit-si-sepd, define-the-project, define-the-structure, define-the-experiment,
+    cell-scale-and-time-of-flight-calibration, background, gaussian-widths, lorentzian-width,
+    displacement, peak-decay, your-own-measured-data, report]
+  python/tutorials/cases/pd-neut-tof_si-sepd/: [
+    si-on-sepd, import-the-library, define-the-project, define-the-structure,
+    define-the-experiment, estimate-the-background, perform-the-analysis,
+    cell-scale-and-time-of-flight-calibration, background, gaussian-widths, lorentzian-width,
+    displacement, peak-decay, report, save-the-project]
+  application/tutorials/cases/pd-neut-xray-cwl_pbso4-d1a-lab/: [
+    joint-fit-pbso4-neutron-and-x-ray, create-a-project, load-the-structure, load-the-experiments,
+    start-with-nothing-free, set-the-minimizer, scales-2-zeros-and-cell, backgrounds, peak-widths,
+    peak-asymmetry-d1a, peak-asymmetry-laboratory, atom-positions, displacements, correlations,
+    report]
+  cli/tutorials/cases/pd-neut-xray-cwl_pbso4-d1a-lab/: [
+    joint-fit-pbso4-neutron-and-x-ray, define-the-project, define-the-structure,
+    define-the-experiments, scales-2-zeros-and-cell, backgrounds, peak-widths, peak-asymmetry-d1a,
+    peak-asymmetry-laboratory, atom-positions, displacements, report]
+  python/tutorials/cases/pd-neut-xray-cwl_pbso4-d1a-lab/: [
+    pbso4-on-d1a-and-a-laboratory-diffractometer, import-the-library, define-the-project,
+    define-the-structure, define-the-experiments, perform-the-analysis, scales-2-zeros-and-cell,
+    backgrounds, peak-widths, peak-asymmetry-d1a, peak-asymmetry-laboratory, atom-positions,
+    displacements, report, save-the-project]
+  application/tutorials/cases/pd-xray-cwl_lam7o3-p021/: [
+    rietveld-fit-high-entropy-perovskite-p021, create-a-project, load-the-structure,
+    load-the-experiment, start-with-nothing-free, add-the-relations, set-the-minimizer,
+    scale-2-zero-and-cell, background, peak-widths, background-from-the-fitted-model,
+    atom-positions, displacements, correlations, report]
+  cli/tutorials/cases/pd-xray-cwl_lam7o3-p021/: [
+    rietveld-fit-high-entropy-perovskite-p021, define-the-project, define-the-structure,
+    define-the-experiment, scale-2-zero-and-cell, background, peak-widths,
+    background-from-the-fitted-model, atom-positions, displacements, report]
+  python/tutorials/cases/pd-xray-cwl_lam7o3-p021/: [
+    laticrmnfeconicuo3-on-p021, import-the-library, define-the-project, define-the-structure,
+    define-the-experiment, perform-the-analysis, scale-2-zero-and-cell, background, peak-widths,
+    background-from-the-fitted-model, atom-positions, displacements, report, save-the-project]
+  application/tutorials/cases/pd-xray-cwl_latp-bm01_scan/: [
+    sequential-fit-latp-bm01, open-the-example, the-examples-constraints, start-with-nothing-free,
+    fit-the-template-first, scales-2-zero-and-cells, background, peak-widths, peak-asymmetry,
+    latp-positions, latp-displacements, fit-the-scan, correlations, report]
+  cli/tutorials/cases/pd-xray-cwl_latp-bm01_scan/: [
+    sequential-fit-latp-bm01, define-the-project, define-the-structures, define-the-experiment,
+    scales-2-zero-and-cells, background, peak-widths, peak-asymmetry, latp-positions,
+    latp-displacements, fit-the-scan, report]
+  python/tutorials/cases/pd-xray-cwl_latp-bm01_scan/: [
+    latp-and-alpo4-on-bm01, import-the-library, define-the-project, define-the-structures,
+    define-the-experiment, stage-the-template-fit, perform-the-analysis, scales-2-zero-and-cells,
+    background, peak-widths, peak-asymmetry, latp-positions, latp-displacements, fit-the-scan,
+    the-results, report, save-the-project]
+  application/tutorials/cases/pd-xray-cwl_pbso4-lab/: [
+    rietveld-fit-pbso4-laboratory-x-ray, create-a-project, load-the-structure,
+    load-the-experiment, start-with-nothing-free, set-the-minimizer, scale-and-2-zero, cell,
+    background, peak-widths, peak-asymmetry, lead-and-sulphur-positions, oxygen-positions,
+    displacements, correlations, report]
+  cli/tutorials/cases/pd-xray-cwl_pbso4-lab/: [
+    rietveld-fit-pbso4-laboratory-x-ray, define-the-project, define-the-structure,
+    define-the-experiment, scale-and-2-zero, cell, background, peak-widths, peak-asymmetry,
+    lead-and-sulphur-positions, oxygen-positions, displacements, report]
+  python/tutorials/cases/pd-xray-cwl_pbso4-lab/: [
+    pbso4-on-a-laboratory-diffractometer, import-the-library, define-the-project,
+    define-the-structure, define-the-experiment, perform-the-analysis, scale-and-2-zero, cell,
+    background, peak-widths, peak-asymmetry, lead-and-sulphur-positions, oxygen-positions,
+    displacements, report, save-the-project]
+  application/tutorials/cases/sc-neut-cwl_cosio-heidi/: [
+    single-crystal-fit-co2sio4-at-three-temperatures-heidi, create-a-project, load-the-structures,
+    load-the-experiments, start-with-nothing-free, fit-each-experiment-on-its-own, 300-k-scale,
+    300-k-coordinates, 300-k-displacements, 300-k-extinction, 55-k-scale, 55-k-coordinates,
+    55-k-extinction, 55-k-displacements, 25-k-scale, 25-k-coordinates, 25-k-extinction,
+    25-k-displacements, 25-k-the-magnetic-moments, correlations, report]
+  cli/tutorials/cases/sc-neut-cwl_cosio-heidi/: [
+    single-crystal-fit-co2sio4-at-three-temperatures-heidi, define-the-project,
+    define-the-structures, define-the-experiments, 300-k-scale, 300-k-coordinates,
+    300-k-displacements, 300-k-extinction, 55-k-scale, 55-k-coordinates, 55-k-extinction,
+    55-k-displacements, 25-k-scale, 25-k-coordinates, 25-k-extinction, 25-k-displacements,
+    25-k-the-magnetic-moments, report]
+  python/tutorials/cases/sc-neut-cwl_cosio-heidi/: [
+    co2sio4-on-heidi, import-the-library, define-the-project, define-the-structures,
+    define-the-experiments, perform-the-analysis, 300-k-scale, 300-k-coordinates,
+    300-k-displacements, 300-k-extinction, 55-k-scale, 55-k-coordinates, 55-k-extinction,
+    55-k-displacements, 25-k-scale, 25-k-coordinates, 25-k-extinction, 25-k-displacements,
+    25-k-the-magnetic-moments, report, save-the-project]
+  application/tutorials/cases/sc-neut-cwl_pr2nio4-5c2/: [
+    single-crystal-fit-pr2nio4-5c2, create-a-project, load-the-structure, load-the-experiment,
+    start-with-nothing-free, scale, positions, the-interstitial-displacement,
+    anisotropic-displacements, correlations, report]
+  cli/tutorials/cases/sc-neut-cwl_pr2nio4-5c2/: [
+    single-crystal-fit-pr2nio4-5c2, define-the-project, define-the-structure,
+    define-the-experiment, scale, positions, the-interstitial-displacement,
+    anisotropic-displacements, report]
+  python/tutorials/cases/sc-neut-cwl_pr2nio4-5c2/: [
+    pr2nio4-on-5c2, import-the-library, define-the-project, define-the-structure,
+    define-the-experiment, perform-the-analysis, scale, positions, the-interstitial-displacement,
+    anisotropic-displacements, report, save-the-project]
+  application/tutorials/cases/sc-neut-cwl_tb2ti2o7-heidi/: [
+    single-crystal-fit-tb2ti2o7-heidi, create-a-project, load-the-structure, load-the-experiment,
+    start-with-nothing-free, scale, o1s-position, anisotropic-displacements, extinction,
+    correlations, report]
+  cli/tutorials/cases/sc-neut-cwl_tb2ti2o7-heidi/: [
+    single-crystal-fit-tb2ti2o7-heidi, define-the-project, define-the-structure,
+    define-the-experiment, scale, o1s-position, anisotropic-displacements, extinction, report]
+  python/tutorials/cases/sc-neut-cwl_tb2ti2o7-heidi/: [
+    tb2ti2o7-on-heidi, import-the-library, define-the-project, define-the-structure,
+    define-the-experiment, perform-the-analysis, scale, o1s-position, anisotropic-displacements,
+    extinction, report, save-the-project]
+  application/tutorials/cases/sc-neut-cwl_tb2ti2o7-heidi_simulation/: [
+    calculation-without-data-tb2ti2o7-heidi, open-the-example, see-the-calculated-pattern, report]
+  cli/tutorials/cases/sc-neut-cwl_tb2ti2o7-heidi_simulation/: [
+    calculation-without-data-tb2ti2o7-heidi, define-the-project, define-the-structure,
+    define-the-experiment, calculate, report]
+  python/tutorials/cases/sc-neut-cwl_tb2ti2o7-heidi_simulation/: [
+    tb2ti2o7-on-heidi, import-the-library, define-the-project, define-the-structure,
+    define-the-experiment, perform-the-calculation, report, save-the-project]
+  application/tutorials/cases/sc-neut-tof_taurine-senju/: [
+    single-crystal-fit-taurine-senju, create-a-project, load-the-structure, load-the-experiments,
+    start-with-nothing-free, add-the-relations, scales-every-site-isotropic,
+    isotropic-displacements, extinction, positions, anisotropic-displacements, correlations,
+    report]
+  cli/tutorials/cases/sc-neut-tof_taurine-senju/: [
+    single-crystal-fit-taurine-senju, define-the-project, define-the-structure,
+    define-the-experiments, scales-every-site-isotropic, isotropic-displacements, extinction,
+    positions, anisotropic-displacements, report]
+  python/tutorials/cases/sc-neut-tof_taurine-senju/: [
+    taurine-on-senju, import-the-library, define-the-project, define-the-structure,
+    define-the-experiments, perform-the-analysis, scales-every-site-isotropic,
+    isotropic-displacements, extinction, positions, anisotropic-displacements, report,
+    save-the-project]

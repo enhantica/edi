@@ -888,6 +888,15 @@ def require_datablock_regression_pins(tmp_path: Path) -> None:
                 # the exact pre-computation file used by the generated transition.
                 historical = historical.replace(b'loop_\n', block + b'\nloop_\n', 1)
                 data = complete_carried_bytes
+                assert data.count(b'_cell.length_a 5.4310(10)\n') == 1, (
+                    'The independent silicon cell length carries four decimals and its s.u.'
+                )
+                for axis in (b'b', b'c'):
+                    follower = b'_cell.length_' + axis + b' 5.4310\n'
+                    assert data.count(follower) == 1, (
+                        'Each tied silicon axis writes the parent decimals, without its s.u.'
+                    )
+                    data = data.replace(follower, follower.replace(b'5.4310', b'5.431'), 1)
             expected_sha256 = carried_file_hash(
                 historical, relative_path, 'corpus:si-sepd-s2/project'
             )

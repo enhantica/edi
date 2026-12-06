@@ -31,12 +31,17 @@ from tests.fixtures.c34_t23_cli_projects.retaken_pins import retained_pin_bytes
 from tests.fixtures.constraint_expressions.cosio_seed_bytes import legacy_seed
 from tests.fixtures.constraint_expressions.ncaf_follower_bytes import historical_followers
 from tests.fixtures.cwl_family.historical import original_tokens
-from tests.fixtures.e09_t75_workflow import CI_ROUTES, active, ci_jobs, ci_route
+from tests.fixtures.e09_t75_workflow import active, ci_jobs, ci_route, expression_value
 from tests.fixtures.example_catalogue.retained_bytes import retained_bytes
 from tests.fixtures.excluded_display.historical_bytes import historical_excluded_bytes
 from tests.fixtures.metadata_transition import retired_source_fields
 from tests.fixtures.table_display.metadata_bytes import restore
 from tests.integration.py.ci_runner_contract import self_hosted_runners
+from tests.integration.py.test_e04_t1_app_contract import (
+    CADENCE_ROUTES,
+    cadence_route,
+    producer_runs,
+)
 
 ROOT = Path(__file__).resolve().parents[3]
 CLI = ROOT / 'docs/user/cli'
@@ -548,9 +553,57 @@ def test_pull_request_ci_and_verify_execute_the_complete_registry():
     )
 
 
-def assert_registry_wiring(manifest, workflow, *, routes=CI_ROUTES):
-    # : before, string-only dependencies and any one CI invocation sufficed.
-    # After, resolve environment-qualified edges and require every native OS runner.
+def cli_shard_count(job, step, event, platform, route, full):
+    from tools.ci import ci_shard  # noqa: PLC0415 - inspect the actual shard selector
+
+    cadence = expression_value(job['env']['CI_CADENCE'], event, **route)
+    assert cadence == ('night' if full else 'pr'), (
+        'The CLI shards use the actual full or fast matrix cadence'
+    )
+    route = {
+        **route,
+        'bindings': {**route['bindings'], 'runner.os': platform, 'env.APP_PLATFORM': platform},
+    }
+    return sum(
+        1
+        for row in ci_shard.plan(ci_shard.table(), platform, cadence)
+        if active(
+            step,
+            event,
+            outputs={
+                ('build', 'outcome'): 'success',
+                ('shard', 'cli_projects'): str('cli_projects' in row['units']).lower(),
+            },
+            **route,
+        )
+    )
+
+
+def cli_job_runs(job, runners, jobs, event, route):
+    if 'if' not in job:
+        return True
+    if job['if'] == '${{ !inputs.core_only }}' and all(row[0] == 'self-hosted' for row in runners):
+        return True
+    if job.get('environment') != 'crysta-sdk' or any(row[0] != 'github-hosted' for row in runners):
+        return False
+    states = {'changes': 'success', 'core': 'success', 'crysta-sdk': 'success'}
+    try:
+        return active(job, event, states=states, **route) and all(
+            not active(
+                job,
+                'pull_request',
+                states=states,
+                fork=True,
+                core_only=repair,
+                **ci_route(jobs, 'pull_request', 'main'),
+            )
+            for repair in (False, True)
+        )
+    except AssertionError:
+        return False
+
+
+def assert_registry_wiring(manifest, workflow, *, routes=None):
     runner = 'tools/checks/cli_projects.py'
     for name in ('verify', 'verify-quick', 'verify-full'):
         commands = task_commands(manifest, name)
@@ -560,51 +613,59 @@ def assert_registry_wiring(manifest, workflow, *, routes=CI_ROUTES):
     triggers = workflow.get('on', workflow.get(True, {}))
     assert 'pull_request' in triggers, ' CLI CI must run on pull requests'
     raw = workflow.get('jobs', {})
-    for event, base in routes:
-        route = ci_route(raw, event, base)
-        platforms = set()
-        for job in ci_jobs(raw, event, base).values():
-            if job.get('continue-on-error') or not job.get('steps'):
-                continue
-            runners = self_hosted_runners(job)
-            if 'if' in job:
-                states = {'changes': 'success', 'core': 'success', 'crysta-sdk': 'success'}
-                private = job['if'] == '${{ !inputs.core_only }}' and all(
-                    row[0] == 'self-hosted' for row in runners
-                )
-                trusted = job.get('environment') == 'crysta-sdk' and all(
-                    row[0] == 'github-hosted' for row in runners
-                )
-                if trusted:
-                    try:
-                        trusted = active(job, event, states=states, **route) and all(
-                            not active(
-                                job,
-                                'pull_request',
-                                states=states,
-                                fork=True,
-                                core_only=repair,
-                                **ci_route(raw, 'pull_request', 'main'),
-                            )
-                            for repair in (False, True)
-                        )
-                    except AssertionError:
-                        trusted = False
-                if not (private or trusted):
-                    continue
-            for step in job['steps']:
-                if step.get('continue-on-error') or 'if' in step:
-                    continue
-                invoked = re.fullmatch(r'\s*pixi run ([a-z][a-z0-9-]*)\s*', step.get('run', ''))
-                if invoked and invoked[1] in manifest['tasks']:
-                    commands = task_commands(manifest, invoked[1])
-                    if any(runner in item and '--project' not in item for item in commands):
-                        platforms.update(row[1] for row in runners)
-        expected = {'Linux'} if base == 'dev' else {'Linux', 'macOS', 'Windows'}
-        assert platforms == expected, (
-            'required private or trusted public CI executes the full CLI registry '
-            f'on every prescribed OS for {event} into {base or "its target"}'
+    if routes is None:
+        cli_only = {
+            'needs.changes.outputs.fast_cli': 'true',
+            'needs.changes.outputs.fast_core': 'false',
+        }
+        core_only = {
+            'needs.changes.outputs.fast_cli': 'false',
+            'needs.changes.outputs.fast_core': 'true',
+        }
+        scenarios = [(cadence_route(raw, name, groups=cli_only), True) for name in CADENCE_ROUTES]
+        scenarios.append((cadence_route(raw, 'task-pr', groups=core_only), False))
+    else:
+        scenarios = [((event, ci_route(raw, event, base), True), True) for event, base in routes]
+    for (event, route, full), cli_selected in scenarios:
+        platforms = registry_platforms(manifest, raw, event, route, full)
+        expected = ['Linux', 'Windows', 'macOS'] if full else ['Linux'] if cli_selected else []
+        assert sorted(platforms) == expected, (
+            'CI executes the full CLI registry exactly once per selected OS and skips '
+            f'unselected Linux CLI work on {event}: observed {platforms}'
         )
+
+
+def registry_platforms(manifest, raw, event, route, full):
+    runner = 'tools/checks/cli_projects.py'
+    platforms = []
+    for key, job in ci_jobs(raw, event, route['base_ref']).items():
+        if job.get('continue-on-error') or not job.get('steps'):
+            continue
+        runners = self_hosted_runners(job)
+        if not cli_job_runs(job, runners, raw, event, route):
+            continue
+        for step in job['steps']:
+            if step.get('continue-on-error'):
+                continue
+            invoked = re.fullmatch(
+                r'\s*pixi run (?:--skip-deps )?([a-z][a-z0-9-]*)\s*', step.get('run', '')
+            )
+            if invoked and invoked[1] in manifest['tasks']:
+                commands = task_commands(manifest, invoked[1])
+                if not any(runner in item and '--project' not in item for item in commands):
+                    continue
+                if 'if' not in step:
+                    platforms.extend(row[1] for row in runners)
+                    continue
+                if not key.startswith('test-'):
+                    continue
+                producer = key.replace('test-', 'build-', 1)
+                if producer not in raw or not producer_runs(raw, producer, event, route):
+                    continue
+                for _, platform, _ in runners:
+                    count = cli_shard_count(job, step, event, platform, route, full)
+                    platforms.extend([platform] * count)
+    return platforms
 
 
 @pytest.fixture

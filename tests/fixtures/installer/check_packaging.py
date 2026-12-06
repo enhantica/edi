@@ -194,6 +194,18 @@ def copy_bundles(command, **_):
         shutil.copy2(PACKAGE.ROOT / 'tools/installer/ifw_en.qm', command[command.index('-qm') + 1])
 
 
+def assert_initial_channel(output: Path, channel: str) -> None:
+    app = output / 'source/packages' / PACKAGE.APP_COMPONENT
+    assert not (app / 'data/update-channel.txt').exists()
+    assert not (app / 'data/update-channel.ini').exists()
+    controller = (output / 'source/config/Installer.qs').read_text(encoding='utf-8')
+    component = (app / 'meta/installscript.qs').read_text(encoding='utf-8')
+    assert f'var FRESH_CHANNEL = "{channel}";' in component
+    shared = (PACKAGE.ROOT / 'tools/installer/update_channel.qs').read_text(encoding='utf-8')
+    assert shared in controller and shared in component
+    assert f'var testingIsDefault = {str(channel == "testing").lower()};' in controller
+
+
 @pytest.mark.parametrize('channel', ['stable', 'testing'])
 @pytest.mark.parametrize('internal', [False, True], ids=['public', 'internal'])
 def test_offline_installer_retains_default_update_repositories(  # noqa: PLR0914 - one installer, checked whole
@@ -238,6 +250,7 @@ def test_offline_installer_retains_default_update_repositories(  # noqa: PLR0914
             maintenance_tool=signed_bundle(tmp_path),
             internal=internal,
         )
+    assert_initial_channel(output, channel)
     repositories = ElementTree.parse(output / 'source/config/config.xml').findall(
         'RemoteRepositories/Repository'
     )
@@ -959,6 +972,6 @@ def test_voice_row_sorts_after_the_assistant(tmp_path):
     assert int(voice.findtext('SortingPriority')) < 100, (
         'Voice input sorts below the AI assistant (100)'
     )
-    assert voice.findtext('DisplayName') == 'Voice input for AI assistant', (
+    assert voice.findtext('DisplayName') == 'Voice input for AI assistants', (
         'The row names voice input'
     )

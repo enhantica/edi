@@ -8,6 +8,7 @@ import shlex
 import zipfile
 from pathlib import Path
 
+from tests.fixtures.metadata_transition.generate_task_inputs import BEER_N2
 from tests.fixtures.path_keys import repository_key
 from tests.fixtures.project_categories.historical_bytes import native_edi_bytes
 from tests.fixtures.stop_defaults import example_inputs
@@ -17,11 +18,22 @@ HERE = Path(__file__).parent
 
 @functools.cache
 def rows():
-    return json.loads((HERE / 'task-inputs.json').read_text())['files']
+    original = json.loads((HERE / 'task-inputs.json').read_text())['files']
+    beer = json.loads((HERE / 'beer-inputs.json').read_text())['files']
+    assert set(beer) == {BEER_N2} and BEER_N2 not in original, (
+        'The BEER archive adds exactly one input alongside the frozen catalogue pairs'
+    )
+    return {**original, **beer}
 
 
 def archived(digest):
-    with zipfile.ZipFile(HERE / 'task-inputs.zip') as archive:
+    beer = rows()[BEER_N2]
+    archive_name = (
+        'beer-inputs.zip'
+        if digest in {beer['before_sha256'], beer['after_sha256']}
+        else 'task-inputs.zip'
+    )
+    with zipfile.ZipFile(HERE / archive_name) as archive:
         data = archive.read(digest)
     assert hashlib.sha256(data).hexdigest() == digest, (
         'A task input transition must retain its complete independently committed source'
@@ -97,14 +109,32 @@ def saved_analysis(data, source):
     return re.sub(pattern, b'', data)
 
 
+def saved_beer_exclusion(data, source):
+    """Verify the new persisted exclusion before comparing with the original saved bytes."""
+    current = source.read_bytes()
+    if previous_bytes(BEER_N2, current) == current:
+        return data
+    original = (
+        b'_excluded_region.id\n_excluded_region.start\n_excluded_region.end\n'
+        b'1 20000 40158.2305\n2 130000 180000\n'
+    )
+    new = original + b'3 40221.93896189016 40221.93896189016\n\n'
+    assert data.count(new) == 1, (
+        'The saved BEER experiment retains exactly the declared exclusion loop and point'
+    )
+    return data.replace(new, original + b'\n', 1)
+
+
 def saved_experiment(data, source):
+    """Retain complete historical save comparisons across declared input changes."""
     data = native_edi_bytes(data)
-    """Check the new fixed scan width before retaining its old complete byte witness."""
     root = HERE.resolve().parents[2]
     source = Path(source)
     if not source.is_relative_to(root):
         return data
     name = source.relative_to(root).as_posix()
+    if name == BEER_N2:
+        return saved_beer_exclusion(data, source)
     row = rows().get(name)
     if row is None or row['source_commit'] != 'b9bdbf9a2':
         return data

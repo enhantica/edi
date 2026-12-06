@@ -59,6 +59,7 @@ EaComponents.ListView {
     property real roomLeft: 0
     property double roomLeftAt: 0
     property int roomLeftCount: -1
+    property real roomLeftColumnHeight: -1
     readonly property int roomRows: Math.ceil(roomShown)
     // Rows of another height than the table's (tableRowHeight, a list's least row: an example's description takes as
     // many lines as it needs): what each has over it, by its row. A row says its height when it has it (noteRowHeight),
@@ -218,15 +219,13 @@ EaComponents.ListView {
         const placed = shown.has(table) ? shown.get(table) : Math.max(2.5, Math.min(count, Math.floor(rowsIn(roomColumn.height - headerOf(table)))));
         if (placed === roomShown)
             return;
-        // Never back up to what it left a moment ago with the same rows: a layout answering to the table's own height
-        // would go round for ever, and the smaller of the two always fits. New rows are a new placement: a table
-        // emptied and filled again at once (marks restored, a project loaded) otherwise stayed at one row (owner,
-        // 2026-11-27).
-        if (placed > roomShown && placed === roomLeft && count === roomLeftCount && Date.now() - roomLeftAt < 2000)
+        // Suppress layout oscillation while the sidebar height and row count stay the same.
+        if (placed > roomShown && placed === roomLeft && count === roomLeftCount && roomColumn.height === roomLeftColumnHeight && Date.now() - roomLeftAt < 2000)
             return;
         roomLeft = roomShown;
         roomLeftAt = Date.now();
         roomLeftCount = count;
+        roomLeftColumnHeight = roomColumn.height;
         roomShown = placed;
     }
     Connections {
@@ -249,7 +248,35 @@ EaComponents.ListView {
             if (item instanceof Row) {
                 item.anchors.horizontalCenter = undefined;
                 item.anchors.left = headerItem.left;
+                if (scrollsInSidebar)
+                    pinIndex(item.children[0] ?? null, () => headerItem.color);
             }
+    }
+    // A sidebar table that scrolls sideways rather than cut a title (Measured data, where every linked structure adds a
+    // column): its row numbers stay at the left edge, over their row's own background, while it scrolls (the owner,
+    // 2026-11-30, item (i)).
+    property bool scrollsInSidebar: false
+    function pinIndex(cell, colour): void {
+        if (cell === null)
+            return;
+        cell.z = 1;
+        const shift = pinShift.createObject(cell);
+        shift.x = Qt.binding(() => table.contentX - table.originX);
+        cell.transform = [shift];
+        pinBackground.createObject(cell, {
+            "color": Qt.binding(colour)
+        });
+    }
+    Component {
+        id: pinShift
+        Translate {}
+    }
+    Component {
+        id: pinBackground
+        Rectangle {
+            anchors.fill: parent
+            z: -1
+        }
     }
     // A dialog's room for the table, its header included (-1: none): the table shows its rows there by the sidebar's
     // rule, all of them or whole rows and half the next, the cue that it scrolls (owner, 2026-11-29: the app's tables
@@ -323,18 +350,86 @@ EaComponents.ListView {
     // A hidden (zero-width) column takes no spacing: the row's positioner skips it.
     readonly property real rowsWidth: columnWidths.reduce((sum, width) => sum + Math.max(0, width), 0) + EaStyle.Sizes.tableColumnSpacing * Math.max(0, columnWidths.filter(width => width > 0.5).length - 1) + rowPadding * 2
     // A sidebar table never scrolls sideways: its columns are sized to its width (ADR-0103 decision 4); only a table
-    // outside the sidebar (a dialog's) may, when its rows are wider.
-    readonly property bool scrollsSideways: !spansWidth && rowsWidth > width + 0.5
+    // outside the sidebar (a dialog's) may, when its rows are wider, and one that keeps its titles whole
+    // (scrollsInSidebar).
+    readonly property bool scrollsSideways: (!spansWidth || scrollsInSidebar) && rowsWidth > width + 0.5
     contentWidth: scrollsSideways ? rowsWidth : width
     flickableDirection: scrollsSideways ? Flickable.AutoFlickDirection : Flickable.VerticalFlick
-    // The same policy as the vertical bar, so it fades when idle as every other scroll bar does.
+    // Shown while the columns are wider than the table, whether or not the rows fit its height, fading when idle as
+    // every other scroll bar does.
     ScrollBar.horizontal: EaElements.ScrollBar {
-        policy: table.scrollsSideways ? table.scrollBarPolicy : ScrollBar.AlwaysOff
+        policy: table.scrollsSideways ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff
         interactive: table.scrollBarInteractive
     }
     // A table of values the user does not edit (calculated, or read from a file): its rows take no hover tint and its
     // value cells (CellLabel, NumberLabel) the grey of a cell shown, not edited, so editable tables stand out.
     property bool readOnly: false
+    // On the Info tab, which shows values at full contrast (ADR-0118 point 4): a read-only table there is not greyed.
+    property bool infoValues: false
+    function placeInfo() {
+        infoValues = ApplicationInfo.sidebarInInfoTab(table);
+    }
+    onParentChanged: Qt.callLater(placeInfo)
+    // Its values as text: a cell's whole value (a number shown shorter, in full), and a row's cells tab-separated, the
+    // row number left out.
+    // A cell that shows no text of its own (an icon, a parameter's name drawn with its icons) says what it copies in
+    // `copyText`.
+    function cellText(cell): string {
+        // A number cell showing nothing (no calculation yet, an excluded point) copies nothing, not its NaN.
+        if (cell.copyText === undefined && cell.number !== undefined && cell.number === "")
+            return "";
+        return String(cell.copyText ?? cell.full ?? cell.fullText ?? cell.text ?? "");
+    }
+    function rowCells(row): var {
+        const cells = [];
+        for (const scope of row.children)
+            for (const item of scope.children)
+                if (item instanceof Row)
+                    for (const cell of item.children)
+                        if (cell.visible && cell.width > 0 && !cell.marksCurrentRow)
+                            cells.push(cell);
+        return cells;
+    }
+    function rowText(row): string {
+        return rowCells(row).map(cell => cellText(cell)).join("\t");
+    }
+    function openCopyMenu(row, point): void {
+        const cell = rowCells(row).find(c => {
+            const at = c.mapFromItem(row, point.x, point.y);
+            return at.x >= 0 && at.x < c.width;
+        });
+        const menu = copyMenuComponent.createObject(row, {
+            value: cell ? cellText(cell) : "",
+            whole: rowText(row)
+        });
+        menu.popup();
+    }
+    Component {
+        id: copyMenuComponent
+        EaElements.Menu {
+            id: copyMenu
+            property string value: ""
+            property string whole: ""
+            onClosed: destroy()
+            EaElements.MenuItem {
+                objectName: "table.copyValue"
+                text: qsTr("Copy value")
+                enabled: copyMenu.value !== ""
+                onTriggered: ApplicationInfo.copyText(copyMenu.value)
+            }
+            EaElements.MenuItem {
+                objectName: "table.copyRow"
+                text: qsTr("Copy row")
+                onTriggered: ApplicationInfo.copyText(copyMenu.whole)
+            }
+        }
+    }
+    // Ctrl+C on an Info table copies its current row.
+    Shortcut {
+        sequences: [StandardKey.Copy]
+        enabled: table.infoValues && table.activeFocus && table.currentItem !== null
+        onActivated: ApplicationInfo.copyText(table.rowText(table.currentItem))
+    }
     property bool equalColumns: false
     property var spreadColumns: []
     // The column margin is separate from the cell's own measured insets (ADR-0029).
@@ -676,8 +771,12 @@ EaComponents.ListView {
     // A table with a current row (the base's `currentRow`, which its moving accent marker shows; edi ADR-0017 §11)
     // selects no row, since the base draws a bar on a selected (clicked) row, which would show at once beside the
     // marker (the owner, 2026-10-13).
-    property bool marksCurrentRow: false
+    property bool marksCurrentRow: clickMarksRow
     selectable: !marksCurrentRow
+    // A table whose current row is the one last clicked, on any of its cells (TableRow), as in the k-vector dialog: every
+    // table in a dialog marks its row as the sidebar's tables do (the owner, 2026-11-30).
+    property bool clickMarksRow: false
+    currentRow: clickMarksRow ? currentIndex : -1
 
     onModelChanged: forgetWidths()
     // While traced, each model reset and its row count: rows remade on a reset are a GUI-thread cost.

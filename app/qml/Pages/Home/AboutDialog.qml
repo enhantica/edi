@@ -88,7 +88,7 @@ AppDialog {
                         required property int index
 
                         objectName: "about.licence." + modelData
-                        fontIcon: "balance-scale"
+                        fontIcon: "ed:open-licence-information"
                         text: modelData
                         onClicked: ApplicationInfo.aboutOpenLicence()
                     }
@@ -97,7 +97,7 @@ AppDialog {
             IconLink {
                 objectName: "about.thirdParty"
                 anchors.horizontalCenter: parent.horizontalCenter
-                fontIcon: "balance-scale"
+                fontIcon: "ed:open-licence-information"
                 text: qsTr("Third-party licences")
                 onClicked: thirdPartyPopup.open()
             }
@@ -154,9 +154,11 @@ AppDialog {
             objectName: "about.components"
             // Measured from its rows, not sized by column types (ADR-0103 rule 4 is for tables in a panel): the popup takes
             // its width from these columns, so a type's width left a surplus or cut a licence name.
+            readonly property real cellInset: AppSizes.tableCellMargin + autoColumnPadding / 2
             property var naturalWidths: [1, 1, 1]
             function measure(): void {
-                naturalWidths = [naturalTextColumnWidth("component", qsTr("Component")), naturalTextColumnWidth("version", qsTr("Version")), naturalTextColumnWidth("licence", qsTr("Licence"))];
+                // Natural widths already include the cell's insets; the shared column margin is extra (ADR-0029).
+                naturalWidths = [naturalTextColumnWidth("component", qsTr("Component")), naturalTextColumnWidth("version", qsTr("Version")), naturalTextColumnWidth("licence", qsTr("Licence"))].map(width => width + autoColumnPadding);
             }
 
             width: ApplicationInfo.aboutComponentsWidth()
@@ -164,7 +166,8 @@ AppDialog {
             // the window and stays centred in it; the rest scroll.
             maxRowCountShow: Math.max(3, Math.floor(((thirdPartyPopup.parent ? thirdPartyPopup.parent.height : 0) - EaStyle.Sizes.fontPixelSize * 14) / tableRowHeight) - 1)
             defaultInfoText: ""
-            selectable: false
+            // Its rows are read, not chosen: a click marks the row, as every dialog table's (edi ADR-0017 §11).
+            clickMarksRow: true
             sourceModel: componentRows
 
             columns: naturalWidths
@@ -173,22 +176,22 @@ AppDialog {
                 EaComponents.ListViewLabel {
                     elide: Text.ElideRight
                     horizontalAlignment: Text.AlignLeft
-                    leftPadding: AppSizes.fieldSpacing
-                    rightPadding: AppSizes.fieldSpacing
+                    leftPadding: components.cellInset
+                    rightPadding: leftPadding
                     text: qsTr("Component")
                 }
                 EaComponents.ListViewLabel {
                     elide: Text.ElideRight
                     horizontalAlignment: Text.AlignLeft
-                    leftPadding: AppSizes.fieldSpacing
-                    rightPadding: AppSizes.fieldSpacing
+                    leftPadding: components.cellInset
+                    rightPadding: leftPadding
                     text: qsTr("Version")
                 }
                 EaComponents.ListViewLabel {
                     elide: Text.ElideRight
                     horizontalAlignment: Text.AlignLeft
-                    leftPadding: AppSizes.fieldSpacing
-                    rightPadding: AppSizes.fieldSpacing
+                    leftPadding: components.cellInset
+                    rightPadding: leftPadding
                     text: qsTr("Licence")
                 }
             }
@@ -205,23 +208,23 @@ AppDialog {
                 EaComponents.ListViewLabel {
                     elide: Text.ElideRight
                     horizontalAlignment: Text.AlignLeft
-                    leftPadding: AppSizes.fieldSpacing
-                    rightPadding: AppSizes.fieldSpacing
+                    leftPadding: components.cellInset
+                    rightPadding: leftPadding
                     text: row.component
                 }
                 EaComponents.ListViewLabel {
                     elide: Text.ElideRight
                     horizontalAlignment: Text.AlignLeft
-                    leftPadding: AppSizes.fieldSpacing
-                    rightPadding: AppSizes.fieldSpacing
+                    leftPadding: components.cellInset
+                    rightPadding: leftPadding
                     color: EaStyle.Colors.themeForegroundMinor
                     text: row.version
                 }
                 EaComponents.ListViewLabel {
                     elide: Text.ElideRight
                     horizontalAlignment: Text.AlignLeft
-                    leftPadding: AppSizes.fieldSpacing
-                    rightPadding: AppSizes.fieldSpacing
+                    leftPadding: components.cellInset
+                    rightPadding: leftPadding
                     text: row.licence
                 }
             }

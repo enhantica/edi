@@ -357,7 +357,7 @@
       <item>
        <widget class="QCheckBox" name="AssistantCheckBox">
         <property name="text">
-         <string>ChatGPT</string>
+         <string>AI assistant: ChatGPT</string>
         </property>
        </widget>
       </item>
@@ -411,7 +411,7 @@
       <item>
        <widget class="QCheckBox" name="ClaudeCheckBox">
         <property name="text">
-         <string>Claude</string>
+         <string>AI assistant: Claude</string>
         </property>
        </widget>
       </item>
@@ -465,7 +465,7 @@
       <item>
        <widget class="QCheckBox" name="CopilotCheckBox">
         <property name="text">
-         <string>GitHub Copilot</string>
+         <string>AI assistant: GitHub Copilot</string>
         </property>
        </widget>
       </item>
@@ -519,7 +519,7 @@
       <item>
        <widget class="QCheckBox" name="VoiceCheckBox">
         <property name="text">
-         <string>Voice input for AI assistant</string>
+         <string>Voice input for AI assistants</string>
         </property>
        </widget>
       </item>

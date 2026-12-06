@@ -13,6 +13,7 @@ from typing import Any
 import edi
 
 from conftest import project_record_datetime, tree_bytes_with_normalized_project_metadata
+from tests.fixtures.c09_t6_ncaf_5bank_absorption.tof_tied_decimals import tied_decimal_pin
 from tests.fixtures.fitting_modes.historical_bytes import historical_analysis
 from tests.fixtures.project_categories.historical_bytes import check_project_spacing, prior_bytes
 from tests.fixtures.weight_fractions.single_phase_bytes import historical_single_fraction
@@ -264,13 +265,15 @@ def require_existing_tof_writer_goldens(tmp_path: Path) -> None:
         from tests.fixtures.report_units.iucr_reference import saved_record  # noqa: PLC0415
 
         expected = {name: saved_record(data) for name, data in _tree_bytes(golden).items()}
+        expected['structures/ncaf.edi'] = tied_decimal_pin(expected['structures/ncaf.edi'])
         assert {
             name: prior_bytes(data, expected.get(name, b''), name=name)
             for name, data in actual.items()
         } == expected, (
             'adding project identity must leave every pre-existing canonical TOF golden path '
             'and byte unchanged apart from the checked calculator block '
-            'and independent saved tokens and the checked unity fraction column'
+            'and independent saved tokens, tied coordinate decimals and the checked unity '
+            'fraction column'
         )
         normalized = tree_bytes_with_normalized_project_metadata(
             destination, 'created', 'last_modified'

@@ -57,19 +57,15 @@ def test_input_matrix_is_generated_once_and_has_unambiguous_native_selections():
     observed = {
         path.name
         for path in (ROOT / 'tests/unit/app').glob('tst_*.qml')
-        if 'Turn.begin(test, Probe' in path.read_text()
+        if re.search(r'\bTurn\.begin\s*\(', path.read_text())
     }
     assert observed == set(ACTOR_STARTUP), (
         'ADR-0076 F2: every streamed actor, including feedback, keeps lifecycle integrity coverage'
     )
-    for name, (reporter, pin) in ACTOR_STARTUP.items():
-        source = (ROOT / 'tests/unit/app' / name).read_text()
-        assert not native_actor_integrity.problems(
-            source, reporter, pin, shared_startup=name in SHARED_STARTUP
-        ), (
-            'ADR-0076 F2: shared startup is fixture-only; every behavior row waits and completes '
-            'under its own request: ' + name
-        )
+    for name in ACTOR_STARTUP:
+        if name not in TOOLTIP_ACTORS:
+            for escape in ESCAPES:
+                assert_actor_escape_refused(name, escape)
 
 
 def test_native_result_controls_reject_foreign_failed_skipped_or_absent_rows(tmp_path):
@@ -99,6 +95,7 @@ def test_native_result_controls_reject_foreign_failed_skipped_or_absent_rows(tmp
 
 def test_native_lifecycle_controls_reject_wrong_ack_totals_and_crashes(tmp_path):
     actor = NativeActor.__new__(NativeActor)
+    actor.timeout = 20
     actor.reader = io.StringIO('QDEBUG : NATIVE_OWNER_READY foreign\n')
     actor.process = SimpleNamespace(poll=lambda: None)
     with pytest.raises(AssertionError, match='ADR-0076'):
@@ -137,71 +134,147 @@ def test_native_lifecycle_controls_reject_wrong_ack_totals_and_crashes(tmp_path)
 # Regression pins of reviewed fixture-only startup and eager declarations. These
 # admit factory/window/input preparation and fixture-readiness guards, never cases.
 # Any new startup statement or component initializer must be reviewed explicitly.
+TOOLTIP_ACTORS = (
+    'tst_rendered_captions.qml',
+    'tst_tooltip_contract.qml',
+    'tst_shared_tooltips.qml',
+    'tst_selector_callers.qml',
+    'tst_feedback_completion.qml',
+    'tst_tooltip_delay.qml',
+)
 SHARED_STARTUP = {
     'tst_rendered_captions.qml',
     'tst_selector_callers.qml',
     'tst_feedback_completion.qml',
     'tst_tooltip_delay.qml',
+    'tst_likes_feedback.qml',
+    'tst_magnetic_isotropy.qml',
+    'tst_magnetic_operator_workflow.qml',
+    'tst_magnetic_structure_type.qml',
+    'tst_post_release_stability.qml',
+    'tst_stability_feedback.qml',
+    'tst_tutorial_navigation.qml',
+    'tst_untitled_work.qml',
 }
 ACTOR_STARTUP = {
     'tst_rendered_captions.qml': (
         'default',
+        'gateTurnSelector',
         'f7fbfd2ec26dfe9316185387f0325213d231f87cc5ba9d89ae0836c98f610198',
     ),
     'tst_tooltip_contract.qml': (
         'default',
+        'gateTurnSelector',
         'cedea5e30f863a39407b23a392b18fa8f8124e7902476c2e3ca050e0034a012c',
     ),
     'tst_shared_tooltips.qml': (
         'default',
+        'gateTurnSelector',
         '8a8d9083d17e4abae82f34fd5c6feacad9341adb86383feee9e81d8fe86095aa',
     ),
     'tst_selector_callers.qml': (
         'default',
-        'fe896901bc8e825d47affbfe8205cc7d24221c0eaf0f05bc285e3b6b7647d7b7',
+        'gateTurnSelector',
+        '1ab15a33de597487e7d9a17de753066c470935795b884b3852b4f1a3c3a811e7',
     ),
     'tst_feedback_completion.qml': (
         'direct',
+        'gateTurnSelector',
         'd44a90f06df033e0c34b71aab0e9afe44a03e7cda847a027450e81eefad9bea6',
     ),
     'tst_tooltip_delay.qml': (
         'default',
+        'gateTurnSelector',
         'e02466cec71caa3864d6d15b5191d69eab5da6b0615c8c3ba4d670362e52449c',
     ),
+    'tst_likes_feedback.qml': (
+        'direct',
+        'gateTurnSelector',
+        'cdef5c6caf7474321d5a14887180e4d6dbb15b01e9265a4d9140dac4b5710e3e',
+    ),
+    'tst_magnetic_isotropy.qml': (
+        'direct',
+        'selector',
+        '9566623258498babfaba460edc1edb8ffca1df1b78cea6a6c52b0d431a9f24f4',
+    ),
+    'tst_magnetic_operator_workflow.qml': (
+        'direct',
+        'selector',
+        'e587e68e831ae976eab308a71b41392cfae553c4d50081661b45d730ac71ec2f',
+    ),
+    'tst_magnetic_structure_type.qml': (
+        'direct',
+        'selector',
+        '7c4d85a587e0bc757dad3b441f4bcc174b0eeedbcbb22c0414f5726ba767a3ae',
+    ),
+    'tst_parametric_sharing.qml': (
+        'default',
+        'gateTurnSelector',
+        '32c6383b7ab54b40ccf733314438c31578c577b36c613ed2689bb44cf9f0b2ee',
+    ),
+    'tst_post_release_stability.qml': (
+        'direct',
+        'gateTurnSelector',
+        '55a4772b8fc6c45245c609aeb64094e18a7a614d721deb41bedb68b686c039a3',
+    ),
+    'tst_shown_press_hits.qml': (
+        'default',
+        'permit',
+        '20237894960933ad05baea65384f6ede3aa7b5018b90e43c558b8f35f1676d4e',
+    ),
+    'tst_stability_feedback.qml': (
+        'direct',
+        'gateTurnSelector',
+        '9d1ae2840d2f5c429ffb7f2f41e2a41a74013a8afc2847bb02be462347bb8ca1',
+    ),
+    'tst_tutorial_navigation.qml': (
+        'default',
+        'gateTurnSelector',
+        'f485a2e5f7883bf0a0a07961a5d2ffd6e0bd6581809f0d5faa75b8c42da6aeb7',
+    ),
+    'tst_untitled_work.qml': (
+        'direct',
+        'selected',
+        '1a2db60dc4e3aa2083a27dc5d205809260c1b614c0f8e9d3c5ff291403e81a06',
+    ),
 }
-
-
-@pytest.mark.parametrize('name', list(ACTOR_STARTUP))
-@pytest.mark.parametrize(
-    'escape',
-    [
-        'late-begin',
-        'foreign-begin',
-        'early-end',
-        'startup-case',
-        'startup-assertion',
-        'eager-case',
-        'eager-assertion',
-        'indirect-startup',
-    ],
+ESCAPES = (
+    'late-begin',
+    'foreign-begin',
+    'early-end',
+    'startup-case',
+    'startup-assertion',
+    'eager-case',
+    'eager-assertion',
+    'indirect-startup',
 )
+
+
+@pytest.mark.parametrize('name', TOOLTIP_ACTORS)
+@pytest.mark.parametrize('escape', ESCAPES)
 def test_streamed_actor_integrity_rejects_startup_and_request_escapes(name, escape):
+    assert_actor_escape_refused(name, escape)
+
+
+def assert_actor_escape_refused(name, escape):
     source = (ROOT / 'tests/unit/app' / name).read_text()
-    reporter, pin = ACTOR_STARTUP[name]
+    reporter, permit, pin = ACTOR_STARTUP[name]
+    shared_startup = name in SHARED_STARTUP
     assert not native_actor_integrity.problems(
-        source, reporter, pin, shared_startup=name in SHARED_STARTUP
-    ), 'ADR-0076 F2: each escape starts from an admitted actual actor'
+        source, reporter, pin, shared_startup=shared_startup, permit=permit
+    ), f'ADR-0076 F2: each escape starts from an admitted actual actor: {name}'
+    baseline = source
     if escape == 'late-begin':
         source = source.replace(
-            'gateTurnSelector = Turn.begin',
-            'verify(true, "Behavior before permit"); gateTurnSelector = Turn.begin',
+            f'{permit} = Turn.begin',
+            f'verify(true, "Behavior before permit"); {permit} = Turn.begin',
             1,
         )
     elif escape == 'foreign-begin':
         source = source.replace('Turn.begin(test, Probe', 'Turn.begin(test, OtherProbe', 1)
     elif escape == 'early-end':
         source = source.replace(
-            'function cleanup() {', 'function cleanup() { Turn.end(gateTurnSelector);', 1
+            'function cleanup() {', f'function cleanup() {{ Turn.end({permit});', 1
         )
     elif escape in {'startup-case', 'startup-assertion', 'indirect-startup'}:
         body = {
@@ -218,7 +291,11 @@ def test_streamed_actor_integrity_rejects_startup_and_request_escapes(name, esca
                 'function init() {', 'function initTestCase() {' + body + '} function init() {', 1
             )
         if escape == 'indirect-startup':
-            source += '\nfunction runUnrequested() { test_unrequested(); }\n'
+            source = source.replace(
+                'function init() {',
+                'function runUnrequested() { test_unrequested(); } function init() {',
+                1,
+            )
     elif escape == 'eager-assertion':
         source = source.replace(
             'TestCase {',
@@ -229,24 +306,38 @@ def test_streamed_actor_integrity_rejects_startup_and_request_escapes(name, esca
         source = source.replace(
             'TestCase {', 'TestCase { Component.onCompleted: test_unrequested();', 1
         )
-    assert native_actor_integrity.problems(
-        source, reporter, pin, shared_startup=name in SHARED_STARTUP
-    ), (
-        'ADR-0076 F2: startup cannot pre-execute correctness, and no row bypasses its request: '
-        + name
-        + ' '
-        + escape
+    assert source != baseline, f'ADR-0076 F2: {escape} must alter {name}'
+    assert set(
+        native_actor_integrity.problems(
+            source, reporter, pin, shared_startup=shared_startup, permit=permit
+        )
+    ) == escape_diagnostics(escape, shared_startup), (
+        f'ADR-0076 F2: {name} refuses {escape} for its own admission violation'
     )
 
 
-# Regression pins of the reviewed request/result protocol. Runtime controls above
-# independently reject foreign acknowledgements, absent/skipped/failed rows and crashes.
+def escape_diagnostics(escape, shared_startup):
+    if escape in {'late-begin', 'foreign-begin'}:
+        expected = {'every behavior row must wait for its own request before setup'}
+    elif escape == 'early-end':
+        expected = {'every behavior row must finish its own work before completion'}
+    else:
+        expected = {'startup or eager declarations exceed reviewed fixture-only work'}
+        if escape == 'eager-case':
+            expected.add('eager declarations cannot invoke behavior methods')
+        if 'startup' in escape and not shared_startup:
+            expected.add('unapproved shared lifecycle startup')
+    return expected
+
+
+# Windows permit paths and the portable runner/log reader extend the same protocol.
+# The controls above still reject foreign acknowledgements, missing rows and crashes.
 NATIVE_PROTOCOL_REGRESSION = {
     'tests/unit/app/NativeTurn.js': (
-        '460292a88882d539759a26c1e1254dd3166247eb0ec0013879f9897e67eac248'
+        'd1a7e5e140d37710508e7efe86fd2a7d5afd820748ae51db56d2167383568b68'
     ),
     'tests/integration/app/native_actor.py': (
-        'a23f130e37f19925b7f9928c81dc6c9873063a5e6b1eb7e23cd67449f2311605'
+        '1e620078319eaa40da86905be9c08c2d423e025b3f75f0535c694eae9ef78645'
     ),
 }
 

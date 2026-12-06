@@ -52,6 +52,8 @@ class MeasuredLayer : public QQuickItem {
     const QList<QPointF>& points() const { return points_; }
     const QList<double>& lowEnds() const { return low_; }
     const QList<double>& highEnds() const { return high_; }
+    // Whether a point or its bar is drawn inside `rect` (this item's coordinates): a tutorial callout stays off them.
+    bool plottedIn(const QRectF& rect) const;
 
    signals:
     void colorChanged();

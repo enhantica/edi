@@ -63,6 +63,9 @@ Item {
             analysis = analysisComponent.createObject(surface, {project: Session.project});
             field = fieldComponent.createObject(surface);
             verify(adps !== null && analysis !== null && field !== null, "The real ADP, Analysis and parameter surfaces are created");
+            const table = findChild(analysis, "parameters.list");
+            verify(table !== null, "The real Analysis table exposes its filtered rows");
+            table.sourceModel.setShownGroup(2, false); // By symmetry
             const model = Session.project.currentStructure.atomSiteAdps;
             for (const expected of [data]) {
                 const count = Probe.rows(model).length;
@@ -78,7 +81,9 @@ Item {
                 tryVerify(() => plain(field.label) === plain(expected.iso), 2000, "The real parameter field refreshes its displayed label");
                 tryVerify(() => control("atomSiteAdp.iso.0") !== undefined, 2000, "The ADP table renders the isotropic cell");
                 const cell = control("atomSiteAdp.iso.0");
-                if (expected.tensor !== "") {
+                if (expected.type === "beta") {
+                    compare(String(cell.text), "", "A beta row leaves its equivalent value empty");
+                } else if (expected.tensor !== "") {
                     const before = row.adpIso.value;
                     const shown = String(cell.text);
                     const number = shown.trim().replace(/−/g, "-");
@@ -94,13 +99,15 @@ Item {
                     compare(row.adpIso.value, before, "Typing cannot change an anisotropic equivalent");
                     compare(String(cell.text), shown, "A refused edit retains the displayed equivalent value");
                 }
-                const tooltip = String(cell.ToolTip.text);
-                verify(plain(tooltip).includes(plain(expected.iso)), "The actual cell tooltip names the declared ADP quantity regardless of symbol spacing");
-                verify(tooltip.includes("Å²"), "Every isotropic or equivalent displacement tooltip gives square angstroms");
-                verify(tooltip.includes("_atom_site.adp_iso"), "The isotropic or equivalent tooltip names its exact saved item");
-                verify(tooltip.includes(expected.tensor === "" ? "Isotropic displacement" : "Equivalent isotropic displacement"), "The tooltip distinguishes an editable isotropic value from a tensor equivalent");
-                tryVerify(() => Render.texts(adps).some(item => item.text === "iso/eq"), 2000, "The rendered ADP heading retains the owner-approved iso/eq label");
-                const rows = Probe.rows(Session.project.parameters);
+                if (expected.type !== "beta") {
+                    const tooltip = String(cell.ToolTip.text);
+                    verify(plain(tooltip).includes(plain(expected.iso)), "The actual cell tooltip names the declared ADP quantity regardless of symbol spacing");
+                    verify(tooltip.includes("Å²"), "Every isotropic or equivalent displacement tooltip gives square angstroms");
+                    verify(tooltip.includes("_atom_site.adp_iso"), "The isotropic or equivalent tooltip names its exact saved item");
+                    verify(tooltip.includes(expected.tensor === "" ? "Isotropic displacement" : "Equivalent isotropic displacement"), "The tooltip distinguishes an editable isotropic value from a tensor equivalent");
+                }
+                tryVerify(() => Render.texts(adps).some(item => ["Iso", "Iso/eq"].includes(item.text)), 2000, "The rendered ADP heading uses its title-cased label");
+                const rows = Probe.rows(table.sourceModel);
                 const parameter = rows.find(item => item.parameter && item.parameter.path === row.adpIso.path);
                 // ADR-0019: a dependent has its field on Structure and no Analysis row.
                 if (expected.tensor === "") {

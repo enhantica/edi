@@ -8,7 +8,7 @@ import subprocess
 from pathlib import Path
 
 from plan import markdown_notes, release_body, release_date, release_title, validate_history
-from prepare import published_history
+from prepare import list_releases, published_history
 from versions import release_titles
 
 
@@ -33,17 +33,13 @@ def find_release(repo: str, tag: str, title: str | set[str] | None = None) -> di
     re-tagged instead of reserved again. `title` may be a set, to accept an older title too.
     """
     titles = {title} if isinstance(title, str) else set(title or ())
-    pages = subprocess.run(
-        ['gh', 'api', '--paginate', '--slurp', f'repos/{repo}/releases?per_page=100'],
-        capture_output=True,
-        check=False,
-    )
-    if pages.returncode:
-        raise RuntimeError('Release publication metadata could not be read')
+    try:
+        releases = list_releases(repo)
+    except subprocess.CalledProcessError as error:
+        raise RuntimeError('Release publication metadata could not be read') from error
     matches = [
         item
-        for page in json.loads(pages.stdout)
-        for item in page
+        for item in releases
         if item['tag_name'] == tag
         or (item['draft'] and item['name'] in titles and item['tag_name'].startswith('untagged-'))
     ]

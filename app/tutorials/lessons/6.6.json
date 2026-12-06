@@ -1,0 +1,132 @@
+{
+  "pages": [
+    {
+      "page": "project",
+      "steps": [
+        {
+          "title": "Begin on the Project page",
+          "text": "Click **Start** to begin on the Project page. This lesson builds on lessons 6.3, 6.4 and 6.5.",
+          "page": "home",
+          "target": "home.start",
+          "check": "page:project"
+        },
+        {
+          "title": "Search the examples",
+          "text": "In **Examples** on the Project page, replace any text in the search with **pd-neut-tof_ncaf-wish-5bank_synthetic-100p**.",
+          "page": "project",
+          "target": "examples.search",
+          "check": "examples-search:pd-neut-tof_ncaf-wish-5bank_synthetic-100p"
+        },
+        {
+          "title": "Open the WISH series example",
+          "text": "Click **Na₂Ca₃Al₂F₁₄ [I2₁3]** to open it: a synthetic series of 100 points, each measured on five WISH banks. The lesson fits only the first points of the series and then stops it.",
+          "page": "project",
+          "target": "examples.open.pd-neut-tof_ncaf-wish-5bank_synthetic-100p",
+          "check": "example:pd-neut-tof_ncaf-wish-5bank_synthetic-100p"
+        },
+        {
+          "title": "Open the Experiment page",
+          "text": "Open the **Experiment** page.",
+          "page": "project",
+          "target": "appBar.tab.experiment",
+          "check": "page:experiment"
+        },
+        {
+          "title": "Read the Experiments table",
+          "text": "The example comes with its data loaded: the **Experiments** table lists the points, five banks each. For your own files, open **Load** and choose **Folder as a series…** and choose **Series of joint fits**.",
+          "page": "experiment",
+          "target": "experiments.list",
+          "tab": "basic"
+        },
+        {
+          "title": "Read the Run selector",
+          "text": "The **Run** selector above the chart picks a point: **p000** is the first.",
+          "page": "experiment",
+          "target": "mainArea.series.point"
+        },
+        {
+          "title": "Read the Experiment selector",
+          "text": "The **Experiment** selector beside it picks one of that point's five banks, **wish_1_10** first. Choosing another bank there keeps **p000**: the cell length **a** stays the same for all five banks, while each bank has its own scale.",
+          "page": "experiment",
+          "target": "mainArea.series.bank"
+        },
+        {
+          "title": "Open the Analysis page",
+          "text": "Open the **Analysis** page.",
+          "page": "experiment",
+          "target": "appBar.tab.analysis",
+          "check": "page:analysis"
+        },
+        {
+          "title": "Read the shared structure",
+          "text": "The structure, with its cell length **a**, is one set for the five banks of a point. Each bank keeps its own scale, calibration and background.",
+          "page": "analysis",
+          "target": "parameters.name@structure.cell.length_a",
+          "tab": "basic"
+        },
+        {
+          "title": "Start the series",
+          "text": "Press **Fit** in the status bar: the series starts with the first point. One point takes about 4 to 5 s, so all 100 take several minutes, longer on a slower computer. This lesson stops the series after its first points.",
+          "page": "analysis",
+          "target": "statusBar.fit.button",
+          "check": "fit-running"
+        },
+        {
+          "title": "Open the Evolution view",
+          "text": "Open the **Evolution** view while the series runs.",
+          "page": "analysis",
+          "target": "mainArea.tab.evolution",
+          "check": "open:mainArea.tab.evolution"
+        },
+        {
+          "title": "Watch the series grow",
+          "text": "Each point fitted adds a point to the chart, and the status bar shows the progress.",
+          "page": "analysis",
+          "target": "evolution.view"
+        },
+        {
+          "title": "Stop the series",
+          "text": "Press **Stop** in the status bar to end the series here.",
+          "page": "analysis",
+          "target": "statusBar.fit.button",
+          "check": "fit-stopped"
+        },
+        {
+          "title": "Read the stopped results",
+          "text": "The results of the stopped series open. **Files fitted** counts the points done out of 100, for example 5/100, with **Converged** and **Failed** below it. The reduced χ² range is close to 1: these synthetic data fit well.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** at the bottom of the dialog.",
+          "page": "analysis",
+          "target": "fit.results.ok",
+          "check": "results-closed"
+        },
+        {
+          "title": "Check the coverage",
+          "text": "The chart shows one point for each point fitted before **Stop**, and the status bar counts them out of 100. A full run covers all 100 points.",
+          "page": "analysis",
+          "target": "evolution.view"
+        },
+        {
+          "title": "Read the parameter shown",
+          "text": "The selector above the chart names the parameter shown, here **ncaf.atom_site.Ca1.fract_x**, the x of Ca1. The chart follows it from point to point. The selector lists every parameter the series fits.",
+          "page": "analysis",
+          "target": "evolution.view",
+          "reads": [
+            "evolution.parameters"
+          ]
+        },
+        {
+          "title": "Read the fitting mode",
+          "text": "In this project **Mode** reads **Sequential: each from the previous**, so nothing is shared across points: each point is fitted on its own, starting from the one before. Within one point, the five banks share the structure through their joint fit. Sharing across points uses the **Shared** column of the **Parameters** table, shown only in the **Joint** mode. Next: lesson 6.7, Magnetic order over a temperature scan.",
+          "page": "analysis",
+          "target": "fittingMode.type",
+          "tab": "extras"
+        }
+      ]
+    }
+  ]
+}

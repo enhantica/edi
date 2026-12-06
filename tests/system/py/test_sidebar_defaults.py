@@ -35,22 +35,26 @@ def sidebar_captures(request, tmp_path_factory):
                 '-,txt',
                 'SidebarDefaults::test_every_tab:' + page,
             ],
-            env=dict(os.environ, EDI_RENDER_ACCEPTANCE_STORE=str(store)),
+            env=dict(os.environ, XDG_CONFIG_HOME=str(store.parent.parent)),
             timeout=90,
         )
-    if any(
-        item.name == 'test_existing_sidebar_border_gate_uses_the_new_default'
-        for item in request.session.items
-        if item.module is request.module
-    ):
-        result['legacy'] = capture(
+    border = 'folded_defaults_and_last_visible_border'
+    legacy_tests = {
+        'test_existing_sidebar_border_gate_uses_the_new_default': border,
+        'test_experiment_sidebar_columns': 'experiment_sidebar_columns',
+    }
+    for item in request.session.items:
+        if item.module is not request.module or item.name not in legacy_tests:
+            continue
+        case = legacy_tests[item.name]
+        result[case] = capture(
             [
                 binary,
                 '-input',
                 ROOT / 'tests/unit/app/tst_e04_t4.qml',
                 '-o',
                 '-,txt',
-                'E04T4FinalIdeas::test_folded_defaults_and_last_visible_border',
+                'E04T4FinalIdeas::test_' + case,
             ],
             timeout=90,
         )
@@ -70,7 +74,7 @@ def test_first_group_default_and_remembered_fold_on_every_page(sidebar_captures,
 
 
 def test_existing_sidebar_border_gate_uses_the_new_default(sidebar_captures):
-    status, output = sidebar_captures['legacy']
+    status, output = sidebar_captures['folded_defaults_and_last_visible_border']
     assert status == 0, (
         'The existing first-group and separator gate must follow the new default: ' + output
     )
@@ -78,3 +82,11 @@ def test_existing_sidebar_border_gate_uses_the_new_default(sidebar_captures):
         'PASS   : edi_app::E04T4FinalIdeas::test_folded_defaults_and_last_visible_border()'
         in output
     ), 'The adapted existing sidebar gate must execute without skipping'
+
+
+def test_experiment_sidebar_columns(sidebar_captures):
+    status, output = sidebar_captures['experiment_sidebar_columns']
+    assert status == 0, 'Experiment tables and controls must align in the real sidebar: ' + output
+    assert 'PASS   : edi_app::E04T4FinalIdeas::test_experiment_sidebar_columns()' in output, (
+        'The application must execute the rendered experiment sidebar checks'
+    )

@@ -26,6 +26,7 @@ WorkflowPage {
     }
     // Whether the shown experiment holds measured data: what only works on it is hidden or disabled without.
     readonly property bool measured: experiment !== null && !experiment.calculationOnly
+    readonly property bool singleCrystal: experiment !== null && experiment.sampleForm === ExperimentViewModel.SingleCrystal
 
     // Each category's content, by `.edi` category id.
     readonly property var contents: ({
@@ -47,8 +48,12 @@ WorkflowPage {
     // Extras shows the same categories, and the Extras part of those that have one.
     readonly property var extrasContents: Object.assign({}, contents, {
         "peak": peakExtrasContent,
-        "background_estimate": backgroundExtrasContent
+        "background_estimate": backgroundExtrasContent,
+        "linked_structure": phaseRatiosContent
     })
+    // Linked structures' Extra part, the shared phase ratios, applies to a set: several experiments and several linked
+    // structures.
+    readonly property bool phaseRatiosOffered: project !== null && project.experiments.count > 1 && experiment !== null && experiment.linkedStructures !== null && experiment.linkedStructures.count > 1
 
     pageName: "experiment"
     // Its own main view: Pattern, and Stacked and Map with several datasets (the owner, 2026-11-14 item 5).
@@ -108,7 +113,27 @@ WorkflowPage {
                     contents: page.extrasContents
                     measured: page.measured
                     // Background estimation is a tool, on Tools (owner, 2026-11-28, sidebar tabs by role).
-                    admitted: categoryId !== "background_estimate"
+                    admitted: categoryId !== "background_estimate" && (categoryId !== "linked_structure" || page.phaseRatiosOffered)
+                    // A single crystal's reflections stay here with their include and exclude control (edi ADR-0118).
+                    alsoShown: categoryId === "refln" && page.singleCrystal
+                }
+            }
+        }
+    }
+    // Info (edi ADR-0118): what the experiment's data and calculation give and the user only reads: the measured data
+    // and, for a powder, the reflections.
+    infoItem: Component {
+        EaComponents.SideBarColumn {
+            Repeater {
+                model: CategoryListMirror {
+                    source: page.experiment ? page.experiment.categories : null
+                }
+                delegate: CategoryGroup {
+                    textSource: page.experiment ? page.experiment.text : null
+                    shownTier: "Info"
+                    contents: page.contents
+                    measured: page.measured
+                    admitted: !(categoryId === "refln" && page.singleCrystal)
                 }
             }
         }
@@ -207,6 +232,13 @@ WorkflowPage {
         id: reflectionsContent
         ReflectionsGroup {
             experiment: page.experiment
+        }
+    }
+    Component {
+        id: phaseRatiosContent
+        PhaseRatiosGroup {
+            experiment: page.experiment
+            project: page.project
         }
     }
     Component {

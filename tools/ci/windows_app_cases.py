@@ -136,6 +136,11 @@ def call(
     hung = args.dumps.resolve() / f'call-{number:02}-hung.dmp'
     code, output = run(command, log, args.timeout, hung)
     seconds = time.monotonic() - start
+    expected = args.expected_commit
+    if expected and f'edi_app_tests: built at {expected}'.encode() not in output.splitlines():
+        print(f'windows_app_cases: the loaded test runner did not report {expected}', flush=True)
+        if code == '0':
+            code = 'wrong source commit'
     ran = sum(int(passed) + int(failed) for passed, failed in TOTALS.findall(output))
     if code.isdigit() and int(code) > 255:
         code = f'0x{int(code):08X}'  # an NTSTATUS, such as 0xC0000005 for an access violation
@@ -149,6 +154,7 @@ def main() -> int:
     parser.add_argument('--dumps', type=Path, required=True, help='where crash dumps go')
     parser.add_argument('--logs', type=Path, required=True, help="where each call's output goes")
     parser.add_argument('--timeout', type=float, default=900, help='seconds a call may take')
+    parser.add_argument('--expected-commit', default='', help='build commit in the runner output')
     args = parser.parse_args()
     if sys.platform != 'win32':
         print('windows_app_cases: runs the app on Windows only', file=sys.stderr)

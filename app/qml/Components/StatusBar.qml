@@ -10,14 +10,15 @@ import EasyApplication.Gui.Elements as EaElements
 
 import edi.app
 
-// The status bar of the workflow pages (easydiffractionbeta Components/StatusBar.qml); hidden on Home unless the
-// Analysis page is enabled, so its Fit button is there on every page (the owner, 2026-10-26). The first item, always
+// The status bar of the workflow pages (easydiffractionbeta Components/StatusBar.qml); on Home it shows only a running
+// tutorial's controls and the Update button, and is hidden when it has neither (the owner, 2026-12-02). The first item, always
 // present, counts the messages (warnings and errors) and opens them (edi ADR-0017 §14).
 // The fit area on the right, before the assistant's group, follows the running fit and then summarises the last one
 // (§17), as status items like the ones on the left: the live values with the progress bar at its right end, then the
 // outcome and the values.
 EaElements.StatusBar {
     id: bar
+    objectName: "statusBar"
 
     readonly property ProjectViewModel project: Session.project
     // The assistant, in a build that carries it (ADR-0023 §6); null on the web, where its group never shows.
@@ -41,8 +42,25 @@ EaElements.StatusBar {
     signal updateRequested
     readonly property real updateRoom: updateGroup.visible ? updateGroup.width + EaStyle.Sizes.fontPixelSize * 1.2 : 0
 
-    // Never on Home, in any case (owner, 2026-11-17): Home has its own Update available link.
-    visible: EaGlobals.Vars.appBarCurrentIndex !== 0
+    // On Home only when it has something to show (owner, 2026-12-02): the running tutorial's controls and the
+    // Update button, nothing else.
+    readonly property bool onHome: EaGlobals.Vars.appBarCurrentIndex === 0
+    readonly property bool homeContentsShown: tutorialShown || DesktopUpdates.available
+    visible: !onHome || homeContentsShown
+    // Appearing on Home, it comes in as the likes bar does (owner, 2026-12-02); moving to Home with it shown does not.
+    onVisibleChanged: {
+        if (visible && onHome)
+            homeEntrance.play();
+    }
+    transform: Translate {
+        id: homeLift
+    }
+
+    AttentionEntrance {
+        id: homeEntrance
+        target: bar
+        lift: homeLift
+    }
 
     // The items show their keys only when all of them fit with their keys in the bar's width; otherwise each
     // shows its icon and value (the owner, 2026-10-03). Measured from the items' own widths, so it holds for
@@ -75,8 +93,8 @@ EaElements.StatusBar {
         id: warningsItem
         objectName: "statusBar.warnings"
         showKey: bar.keysFit
-        room: bar.items.indexOf(warningsItem) < bar.roomFor
-        keyIcon: "exclamation-triangle"
+        room: !bar.onHome && bar.items.indexOf(warningsItem) < bar.roomFor
+        keyIcon: "ed:messages"
         keyText: qsTr("Messages")
         // Every message the dialog lists, so the two always agree (owner record 2026-11-29); the alert still marks
         // ones not yet viewed.
@@ -90,8 +108,8 @@ EaElements.StatusBar {
         id: projectItem
         objectName: "statusBar.project"
         showKey: bar.keysFit
-        room: bar.items.indexOf(projectItem) < bar.roomFor
-        keyIcon: "archive"
+        room: !bar.onHome && bar.items.indexOf(projectItem) < bar.roomFor
+        keyIcon: "ed:project"
         keyText: Session.categoryTitle("metadata")
         valueText: bar.project && !Session.untitled ? bar.project.name : qsTr("Undefined")
         ToolTip.text: qsTr("Current project")
@@ -100,9 +118,9 @@ EaElements.StatusBar {
         id: structuresItem
         objectName: "statusBar.structures"
         showKey: bar.keysFit
-        room: bar.items.indexOf(structuresItem) < bar.roomFor
+        room: !bar.onHome && bar.items.indexOf(structuresItem) < bar.roomFor
         shown: bar.project !== null && valueText !== ""
-        keyIcon: "layer-group"
+        keyIcon: "ed:structure"
         keyText: qsTr("Structures")
         valueText: bar.project ? bar.project.structures.count : ""
         ToolTip.text: qsTr("Number of structures")
@@ -111,9 +129,9 @@ EaElements.StatusBar {
         id: experimentsItem
         objectName: "statusBar.experiments"
         showKey: bar.keysFit
-        room: bar.items.indexOf(experimentsItem) < bar.roomFor
+        room: !bar.onHome && bar.items.indexOf(experimentsItem) < bar.roomFor
         shown: bar.project !== null && valueText !== ""
-        keyIcon: "microscope"
+        keyIcon: "ed:experiment"
         keyText: qsTr("Experiments")
         valueText: bar.project ? bar.project.experiments.count : ""
         ToolTip.text: bar.project && bar.project.scan ? qsTr("1 template experiment, %1 datasets").arg(bar.project.experiments.count) : qsTr("Number of experiments")
@@ -122,8 +140,8 @@ EaElements.StatusBar {
         id: calculatorItem
         objectName: "statusBar.calculator"
         showKey: bar.keysFit
-        room: bar.items.indexOf(calculatorItem) < bar.roomFor
-        keyIcon: "calculator"
+        room: !bar.onHome && bar.items.indexOf(calculatorItem) < bar.roomFor
+        keyIcon: "ed:calculate"
         keyText: Session.categoryTitle("calculator")
         valueText: Session.optionLabel("calculator.type", "crysta")
         ToolTip.text: qsTr("Calculation engine")
@@ -132,9 +150,9 @@ EaElements.StatusBar {
         id: minimizerItem
         objectName: "statusBar.minimizer"
         showKey: bar.keysFit
-        room: bar.items.indexOf(minimizerItem) < bar.roomFor
+        room: !bar.onHome && bar.items.indexOf(minimizerItem) < bar.roomFor
         shown: bar.project !== null && valueText !== ""
-        keyIcon: "level-down-alt"
+        keyIcon: "ed:minimizer"
         keyText: Session.categoryTitle("minimizer")
         valueText: bar.project ? Session.optionLabel("minimizer.type", bar.project.analysis.minimizerType) : ""
         ToolTip.text: qsTr("Minimization engine")
@@ -143,9 +161,9 @@ EaElements.StatusBar {
         id: parametersItem
         objectName: "statusBar.parameters"
         showKey: bar.keysFit
-        room: bar.items.indexOf(parametersItem) < bar.roomFor
+        room: !bar.onHome && bar.items.indexOf(parametersItem) < bar.roomFor
         shown: bar.project !== null && valueText !== ""
-        keyIcon: "th-list"
+        keyIcon: "ed:parameters-in-this-fit"
         keyText: qsTr("Parameters")
         // What a fit can vary: the free and the fixed; the rows no fit can vary are not counted (edi ADR-0053), so it says
         // "in this fit" beside the parameter table's own count of every row (the owner's sweep, 2026-11-22).
@@ -166,7 +184,7 @@ EaElements.StatusBar {
         readonly property real contentSpacing: Math.max(0, (assistantAreaLoader.visible ? 1 : 0) + (visibleMode.visible ? 1 : 0) + (visibleStop.visible ? 1 : 0) - 1) * gap
         // Keep the original Stop receiver and its text slot in place through
         // manual takeover and the native press/release which caused it.
-        visible: bar.assistantStatusNeeded
+        visible: bar.assistantStatusNeeded && !bar.onHome
         implicitWidth: (assistantRule.visible ? assistantRule.width + fitArea.spacing : 0) + (assistantAreaLoader.visible ? (assistantGroup.area ? assistantGroup.area.implicitWidth : 0) : 0) + (visibleMode.visible ? visibleMode.implicitWidth : 0) + (visibleStop.visible ? visibleStop.implicitWidth : 0) + contentSpacing
         width: Math.min(implicitWidth, Math.max(0, bar.width - 2 * EaStyle.Sizes.fontPixelSize))
         height: Math.max((assistantGroup.area ? assistantGroup.area.implicitHeight : 0), (assistantGroup.area ? assistantGroup.area.iconExtent : 0), visibleStop.implicitHeight)
@@ -220,7 +238,7 @@ EaElements.StatusBar {
             anchors.right: visibleStop.left
             anchors.rightMargin: assistantGroup.gap
             anchors.verticalCenter: parent.verticalCenter
-            fontIcon: "eye"
+            fontIcon: checked ? "ed:assistant-activity-shown" : "ed:assistant-activity-hidden"
             background: Rectangle {
                 implicitWidth: assistantGroup.buttonExtent
                 implicitHeight: implicitWidth
@@ -230,9 +248,11 @@ EaElements.StatusBar {
                 border.color: AppColors.statusButtonBorder
             }
             contentItem: EaElements.Label {
-                text: visibleMode.fontIcon
-                font.family: EaStyle.Fonts.iconsFamily
-                font.pixelSize: AppSizes.assistantControlIconSize
+                readonly property var resolvedIcon: EaStyle.Fonts.icon(visibleMode.fontIcon)
+                font.family: resolvedIcon.family
+                font.styleName: resolvedIcon.style
+                text: resolvedIcon.text
+                font.pixelSize: EaStyle.Sizes.smallIconPixelSize
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
                 color: visibleMode.checked ? EaStyle.Colors.themeAccent : visibleMode.foregroundColor()
@@ -253,7 +273,7 @@ EaElements.StatusBar {
             implicitHeight: implicitWidth
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
-            fontIcon: "stop"
+            fontIcon: "ed:stop-assistant-work"
             background: Rectangle {
                 implicitWidth: assistantGroup.buttonExtent
                 implicitHeight: implicitWidth
@@ -265,9 +285,11 @@ EaElements.StatusBar {
                 border.width: 0
             }
             contentItem: EaElements.Label {
-                text: visibleStop.fontIcon
-                font.family: EaStyle.Fonts.iconsFamily
-                font.pixelSize: AppSizes.assistantStopIconSize
+                readonly property var resolvedIcon: EaStyle.Fonts.icon(visibleStop.fontIcon)
+                font.family: resolvedIcon.family
+                font.styleName: resolvedIcon.style
+                text: resolvedIcon.text
+                font.pixelSize: EaStyle.Sizes.smallIconPixelSize
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
                 color: visibleStop.enabled ? (EaStyle.Colors.isDarkPalette ? "black" : "white") : visibleStop.foregroundColor()
@@ -294,7 +316,7 @@ EaElements.StatusBar {
         spacing: Math.round(EaStyle.Sizes.fontPixelSize * 1.2)
         // Shown whenever the Analysis page is, for its Fit button, and while a fit runs or after one; hidden while a
         // project opens.
-        visible: !bar.opening && bar.fit !== null && (AppState.analysisPageEnabled || running || bar.fit.outcome !== "")
+        visible: !bar.onHome && !bar.opening && bar.fit !== null && (AppState.analysisPageEnabled || running || bar.fit.outcome !== "")
 
         readonly property bool running: bar.fit !== null && bar.fit.running
         // A Joint fit of a scan runs as one fit of every pattern, so it shows iterations and χ² as a joint fit does.
@@ -335,7 +357,7 @@ EaElements.StatusBar {
             shown: fitArea.summary && outcome !== ""
             // The state alone with its icon, never a "Status" key (the owner, 2026-11-16).
             showKey: false
-            keyIcon: outdated ? "history" : FitOutcomes.icon(outcome)
+            keyIcon: outdated ? "ed:outdated-fit-result" : FitOutcomes.icon(outcome)
             keyText: ""
             valueText: outdated ? qsTr("Outdated") : FitOutcomes.word(outcome)
             iconColor: outdated ? EaStyle.Colors.orange : FitOutcomes.color(outcome, EaStyle.Colors.statusBarIconForeground)
@@ -359,7 +381,7 @@ EaElements.StatusBar {
                 id: filesItem
                 shown: fitArea.scanSummary
                 showKey: bar.keysFit
-                keyIcon: "copy"
+                keyIcon: "ed:files-fitted"
                 keyText: qsTr("Files")
                 valueText: bar.fit ? bar.fit.scanFiles : ""
                 ToolTip.text: qsTr("Files fitted out of the scan's files")
@@ -368,7 +390,7 @@ EaElements.StatusBar {
                 id: okItem
                 shown: fitArea.scanning || fitArea.scanSummary
                 showKey: bar.keysFit
-                keyIcon: "check"
+                keyIcon: "ed:files-whose-fit-converged"
                 keyText: qsTr("OK")
                 valueText: bar.fit ? String(bar.fit.scanOk) : ""
                 iconColor: bar.fit && bar.fit.scanOk > 0 ? EaStyle.Colors.green : EaStyle.Colors.statusBarIconForeground
@@ -379,7 +401,7 @@ EaElements.StatusBar {
                 id: failedItem
                 shown: fitArea.scanning || fitArea.scanSummary
                 showKey: bar.keysFit
-                keyIcon: "times"
+                keyIcon: "ed:close"
                 keyText: qsTr("Failed")
                 valueText: bar.fit ? String(bar.fit.scanFailed) : ""
                 iconColor: bar.fit && bar.fit.scanFailed > 0 ? EaStyle.Colors.red : EaStyle.Colors.statusBarIconForeground
@@ -390,7 +412,7 @@ EaElements.StatusBar {
                 id: iterationsItem
                 shown: fitArea.summary && !fitArea.scanSummary && valueText !== ""
                 showKey: bar.keysFit
-                keyIcon: "sync-alt"
+                keyIcon: "ed:fit-iterations"
                 keyText: qsTr("Iterations")
                 valueText: bar.fit ? bar.fit.iterations : ""
                 ToolTip.text: qsTr("Iterations of the last fit")
@@ -399,7 +421,7 @@ EaElements.StatusBar {
                 id: timeItem
                 shown: bar.fit !== null && valueText !== ""
                 showKey: bar.keysFit
-                keyIcon: "stopwatch"
+                keyIcon: "ed:fit-time"
                 keyText: qsTr("Time")
                 valueText: bar.fit ? bar.fit.elapsed : ""
                 ToolTip.text: fitArea.running ? qsTr("Time since the fit started") : qsTr("Time the fit took")
@@ -408,7 +430,7 @@ EaElements.StatusBar {
                 id: etaItem
                 shown: fitArea.scanning && valueText !== ""
                 showKey: bar.keysFit
-                keyIcon: "hourglass-half"
+                keyIcon: "ed:time-remaining"
                 keyText: qsTr("ETA")
                 valueText: bar.fit ? bar.fit.eta : ""
                 ToolTip.text: qsTr("Time the scan's remaining files will take")
@@ -417,7 +439,7 @@ EaElements.StatusBar {
                 id: chiItem
                 shown: bar.fit !== null && valueText !== ""
                 showKey: bar.keysFit
-                keyIcon: "thumbs-up"
+                keyIcon: "ed:fit-agreement-2"
                 keyText: qsTr("χ²")
                 // The values before and after the fit with no spaces round the arrow (the owner, 2026-10-13).
                 valueText: bar.fit ? bar.fit.goodnessOfFit.replace(/\s*→\s*/g, "→") : ""
@@ -487,7 +509,7 @@ EaElements.StatusBar {
                 dropsWord: true
                 showWord: bar.keysFit
                 clickable: bar.fit !== null && bar.fit.canReset
-                keyIcon: "eraser"
+                keyIcon: "ed:eraser"
                 valueText: qsTr("Reset")
                 ToolTip.text: qsTr("Clear every dataset's fit result")
                 onClicked: bar.fit.reset()
@@ -503,7 +525,7 @@ EaElements.StatusBar {
                 checked: bar.fit !== null && bar.fit.scanning && bar.fit.following
                 Accessible.checkable: true
                 Accessible.checked: checked
-                keyIcon: "crosshairs"
+                keyIcon: checked ? "ed:follow-active-dataset-on" : "ed:follow-active-dataset-off"
                 valueText: qsTr("Follow")
                 ToolTip.text: qsTr("Show the dataset being fitted")
                 onClicked: bar.fit.following = !bar.fit.following
@@ -526,7 +548,7 @@ EaElements.StatusBar {
         anchors.right: tutorialStrip.visible ? tutorialStrip.left : parent.right
         anchors.rightMargin: tutorialStrip.visible ? fitArea.spacing : EaStyle.Sizes.fontPixelSize
         anchors.verticalCenter: parent.verticalCenter
-        visible: bar.opening
+        visible: bar.opening && !bar.onHome
         width: Math.max(EaStyle.Sizes.fontPixelSize * 20, Math.ceil(openingProgress.textWidth + 2 * openingProgress.height))
         height: statusItem.frameHeight
         indeterminate: Session.openingExample && Session.exampleDownloadTotal <= 0

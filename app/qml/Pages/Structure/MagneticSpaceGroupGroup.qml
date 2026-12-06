@@ -71,9 +71,9 @@ Column {
                 currentIndex = Qt.binding(() => group.index);
             }
         }
-        // A searchable list, as the space group's Code (the owner, 2026-11-19): the tabulated settings of the group's
-        // own space group, each as its transform from the BNS standard. A file's other setting shows as written,
-        // marked operators only, with the tabulated ones still selectable.
+        // A searchable list, as the space group's Code (the owner, 2026-11-19): the tabulated, right-handed settings of
+        // the group's own space group, each as its transform from the BNS standard. A file's other setting shows as
+        // written, with the tabulated ones still selectable.
         SearchableComboBox {
             objectName: "magneticSpaceGroup.setting"
             property string uid: "space_group_magn_transforms.pp_abc"
@@ -83,7 +83,7 @@ Column {
             searchThreshold: 0
             model: group.structure ? group.structure.magneticSettings : []
             currentIndex: model.indexOf(current)
-            displayText: group.structure && !group.structure.magneticSettingTabulated && current !== "" ? qsTr("%1 (operators only)").arg(current) : current
+            displayText: current
             onActivated: index => {
                 if (group.structure && !group.structure.chooseMagneticSetting(index))
                     Session.reportRefusal(group.structure.magneticGroupRefusal);

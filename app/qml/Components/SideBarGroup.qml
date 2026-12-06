@@ -31,6 +31,23 @@ EaElements.GroupBox {
         }
     }
 
+    // No line under the last group shown in its column: the base counts a group last only when it is the column's last
+    // child, which a spacer, a loader or a hidden group after it is not (the owner, 2026-12-01).
+    last: {
+        const siblings = parent ? parent.children : [];
+        let after = false;
+        for (let i = 0; i < siblings.length; ++i) {
+            const sibling = siblings[i];
+            if (sibling === group) {
+                after = true;
+                continue;
+            }
+            if (after && sibling instanceof EaElements.GroupBox && sibling.visible)
+                return false;
+        }
+        return after;
+    }
+
     // The name a pin is remembered by, between sessions.
     property string pinKey: objectName
     readonly property bool pinned: pinKey !== "" && Preferences.pinnedGroups.split(",").includes(pinKey)
@@ -100,12 +117,12 @@ EaElements.GroupBox {
         height: group.titleArea.height
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
-        font.family: EaStyle.Fonts.iconsFamily
-        // In the text colour at a title icon's size: faded, it read as disabled (the owner, 2026-11-23).
-        font.pixelSize: EaStyle.Sizes.fontPixelSize
-        rotation: group.pinned ? 0 : 45
+        readonly property var resolvedIcon: EaStyle.Fonts.icon(group.pinned ? "ed:pin-pinned" : "ed:pin-unpinned")
+        font.family: resolvedIcon.family
+        font.styleName: resolvedIcon.style
+        font.pixelSize: EaStyle.Sizes.smallIconPixelSize
         color: group.pinned ? EaStyle.Colors.themeAccent : pinHover.hovered ? EaStyle.Colors.themeForegroundHovered : EaStyle.Colors.themeForeground
-        text: "thumbtack"
+        text: resolvedIcon.text
 
         HoverHandler {
             id: pinHover

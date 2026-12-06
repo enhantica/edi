@@ -13,20 +13,65 @@ assistant does differs from run to run, so `--result` says what this run gave.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
+import shutil
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 
+from checks.gui_capture import validate_bundle  # noqa: E402
 from import_gui_captures import DOCS, figure, page, viewer  # noqa: E402
-from render_app_tutorials import copy_bundle, scenes_of  # noqa: E402
 
 COLLECTION = 'https://raw.githubusercontent.com/enhantica/edi-data/main'
 FOLDER = 'assistant'
 MARKER = ('<!-- assistant-result -->', '<!-- /assistant-result -->')
+
+
+def copy_bundle(bundle: Path, dark: Path | None, folder: str) -> Path:
+    """The captured images and sidecars under assets/gui/<folder>/, dark images in dark/."""
+    target = DOCS / 'assets/gui' / folder
+    if target.exists():
+        shutil.rmtree(target)
+    target.mkdir(parents=True)
+    manifest = json.loads((bundle / 'manifest.json').read_text(encoding='utf-8'))
+    # The inputs stay out: a tutorial loads its blocks from the collection.
+    for name in ('manifest.json', 'walkthrough.js'):
+        (target / name).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(bundle / name, target / name)
+    for scene in manifest['scenes']:
+        if scene.get('status') == 'captured':
+            for name in (scene['image'], scene['metadata']):
+                shutil.copy2(bundle / name, target / name)
+    if dark:
+        hashes = {}
+        (target / 'dark').mkdir()
+        for scene in json.loads((dark / 'manifest.json').read_text())['scenes']:
+            if scene.get('status') == 'captured':
+                data = (dark / scene['image']).read_bytes()
+                (target / 'dark' / scene['image']).write_bytes(data)
+                hashes[scene['image']] = hashlib.sha256(data).hexdigest()
+        (target / 'dark/hashes.json').write_text(
+            json.dumps(hashes, indent=2, sort_keys=True) + '\n'
+        )
+    return target
+
+
+def scenes_of(folder: Path, relative: str) -> dict[str, dict]:
+    _, scenes = validate_bundle(folder, workflow='tutorial')
+    hashes = folder / 'dark/hashes.json'
+    dark = json.loads(hashes.read_text()) if hashes.is_file() else {}
+    return {
+        scene['id']: {
+            **scene,
+            'asset_folder': relative,
+            'dark_sha256': dark.get(scene['image'], ''),
+        }
+        for scene in scenes
+    }
 
 
 def shown(scene: dict, depth: int) -> str:
@@ -59,8 +104,8 @@ def main() -> None:
             'and ask it to fit the structure: it asks for what the files do not say, then sets '
             'up the project and fits it in stages, as the tutorials do by hand. This page '
             'follows one run on '
-            'La₀.₅Ba₀.₅CoO₃ measured on HRPT, the case of the '
-            '[La₀.₅Ba₀.₅CoO₃ on HRPT](cases/pd-neut-cwl_lbco-hrpt.md) tutorial.\n'
+            'La₀.₅Ba₀.₅CoO₃ measured on HRPT, the data of lesson '
+            '[3.3. Your first fit](lessons/3.3.md).\n'
         ),
         '## Get the two files\n',
         (
@@ -107,8 +152,8 @@ def main() -> None:
         '## What it did\n',
         (
             f'{args.result} Tried with {args.model} on {record["date"]}; another run can take '
-            'other steps, so check the result against the '
-            '[La₀.₅Ba₀.₅CoO₃ on HRPT](cases/pd-neut-cwl_lbco-hrpt.md) tutorial.\n'
+            'other steps, so check the result against lesson '
+            '[3.3. Your first fit](lessons/3.3.md).\n'
         ),
     ]
     out = DOCS / 'application/tutorials/assistant.md'

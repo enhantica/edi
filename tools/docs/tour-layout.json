@@ -1,0 +1,235 @@
+{
+  "layout": [
+    {
+      "page": "project",
+      "mainTabs": [
+        "mainArea.project.tab.description"
+      ],
+      "sideTabs": [
+        {
+          "tab": "sideBar.tab.basic",
+          "groups": [
+            "group.getStarted",
+            "group.examples",
+            "group.recentProjects"
+          ]
+        },
+        {
+          "tab": "sideBar.tab.extras",
+          "groups": [
+            "group.su_format"
+          ]
+        },
+        {
+          "tab": "sideBar.tab.info",
+          "groups": [
+            "group.metadata"
+          ]
+        },
+        {
+          "tab": "sideBar.tab.text",
+          "groups": []
+        },
+        {
+          "tab": "sideBar.tab.tools",
+          "groups": []
+        },
+        {
+          "tab": "sideBar.tab.settings",
+          "groups": [
+            "group.save_data"
+          ]
+        }
+      ]
+    },
+    {
+      "page": "structure",
+      "mainTabs": [
+        "mainArea.tab.structure",
+        "mainArea.tab.pattern"
+      ],
+      "sideTabs": [
+        {
+          "tab": "sideBar.tab.basic",
+          "groups": [
+            "group.structures",
+            "group.space_group",
+            "group.cell",
+            "group.atom_site",
+            "group.atom_site_aniso"
+          ]
+        },
+        {
+          "tab": "sideBar.tab.extras",
+          "groups": [
+            "group.scattering_length",
+            "group.geom"
+          ]
+        },
+        {
+          "tab": "sideBar.tab.info",
+          "groups": [
+            "group.space_group_symop",
+            "group.expanded_atom_site",
+            "group.geom_bond"
+          ]
+        },
+        {
+          "tab": "sideBar.tab.text",
+          "groups": []
+        },
+        {
+          "tab": "sideBar.tab.tools",
+          "groups": [
+            "group.magnetic_analysis"
+          ]
+        },
+        {
+          "tab": "sideBar.tab.settings",
+          "groups": [
+            "group.appearance",
+            "group.polyhedra"
+          ]
+        }
+      ]
+    },
+    {
+      "page": "experiment",
+      "mainTabs": [
+        "mainArea.tab.pattern",
+        "mainArea.tab.measCalc"
+      ],
+      "sideTabs": [
+        {
+          "tab": "sideBar.tab.basic",
+          "groups": [
+            "group.experiments",
+            "group.instrument",
+            "group.excluded_region",
+            "group.background",
+            "group.linked_structure",
+            "group.peak"
+          ]
+        },
+        {
+          "tab": "sideBar.tab.extras",
+          "groups": [
+            "group.peak",
+            "group.absorption",
+            "group.preferred_orientation",
+            "group.scattering_source"
+          ]
+        },
+        {
+          "tab": "sideBar.tab.info",
+          "groups": [
+            "group.data",
+            "group.refln"
+          ]
+        },
+        {
+          "tab": "sideBar.tab.text",
+          "groups": []
+        },
+        {
+          "tab": "sideBar.tab.tools",
+          "groups": [
+            "group.background_estimate",
+            "group.k_search"
+          ]
+        },
+        {
+          "tab": "sideBar.tab.settings",
+          "groups": [
+            "group.performance"
+          ]
+        }
+      ]
+    },
+    {
+      "page": "analysis",
+      "mainTabs": [
+        "mainArea.tab.structure",
+        "mainArea.tab.pattern",
+        "mainArea.tab.measCalc",
+        "mainArea.tab.correlations"
+      ],
+      "sideTabs": [
+        {
+          "tab": "sideBar.tab.basic",
+          "groups": [
+            "group.parameters"
+          ]
+        },
+        {
+          "tab": "sideBar.tab.extras",
+          "groups": [
+            "group.minimizer",
+            "group.fitting_mode",
+            "group.alias",
+            "group.constraint"
+          ]
+        },
+        {
+          "tab": "sideBar.tab.info",
+          "groups": [
+            "group.fit_parameter",
+            "group.fit_result",
+            "group.fit_result_bank",
+            "group.fit_result_phase"
+          ]
+        },
+        {
+          "tab": "sideBar.tab.text",
+          "groups": []
+        },
+        {
+          "tab": "sideBar.tab.tools",
+          "groups": []
+        },
+        {
+          "tab": "sideBar.tab.settings",
+          "groups": [
+            "group.shownParameters"
+          ]
+        }
+      ]
+    },
+    {
+      "page": "report",
+      "mainTabs": [
+        "mainArea.report.tab.report"
+      ],
+      "sideTabs": [
+        {
+          "tab": "sideBar.tab.basic",
+          "groups": [
+            "group.reportContents"
+          ]
+        },
+        {
+          "tab": "sideBar.tab.extras",
+          "groups": []
+        },
+        {
+          "tab": "sideBar.tab.info",
+          "groups": []
+        },
+        {
+          "tab": "sideBar.tab.text",
+          "groups": []
+        },
+        {
+          "tab": "sideBar.tab.tools",
+          "groups": [
+            "group.reportExport"
+          ]
+        },
+        {
+          "tab": "sideBar.tab.settings",
+          "groups": []
+        }
+      ]
+    }
+  ]
+}

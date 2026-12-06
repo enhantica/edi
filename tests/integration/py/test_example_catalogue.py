@@ -11,7 +11,11 @@ from pathlib import Path
 import pytest
 import yaml
 
-from tests.fixtures.example_catalogue.current_selection import current_cases
+from tests.fixtures.example_catalogue.current_selection import (
+    NIO_TYPE_IV,
+    current_cases,
+    public_case_ids,
+)
 from tests.fixtures.example_catalogue.retained_bytes import retained_bytes
 from tests.fixtures.example_catalogue.tutorial_identity import assert_case_downloads
 from tests.fixtures.excluded_display.historical_bytes import historical_excluded_bytes
@@ -42,7 +46,7 @@ def app_cases(root=ROOT):
         'Only the declared large-series GUI example may omit tutorial forms'
     )
     actual = selected(root)
-    assert actual == SELECTED, (
+    assert actual == public_case_ids(), (
         'The catalogue must retain the independently declared case identities and order'
     )
     return [
@@ -71,7 +75,7 @@ def test_selected_cases_and_order_match_the_independent_owner_selection(surface)
         actual = list(json.loads((ROOT / 'app/examples/metadata.json').read_text())['examples'])
     else:
         actual = page_cases((CLI if surface == 'cli-page' else TUTORIALS) / 'index.md')
-    expected = app_cases() if surface == 'metadata' else SELECTED
+    expected = app_cases() if surface == 'metadata' else public_case_ids()
     assert actual == expected, (
         'Every catalogue and the app retain the same owner-selected cases in order'
     )
@@ -107,7 +111,7 @@ def test_exclusions_name_every_selected_notebook_and_its_runner():
     rows = yaml.safe_load((TUTORIALS / 'execution-exclusions.yml').read_text())['excluded']
     expected = {
         f'{case}.ipynb': 'sequential-scan-tutorial' if '_scan' in case else 'tutorial-runner'
-        for case in SELECTED
+        for case in public_case_ids()
     }
     assert len(rows) == len(expected), 'Every selected tutorial must have exactly one exclusion'
     assert {row['notebook']: row['unblocked_by'] for row in rows} == expected, (
@@ -236,15 +240,16 @@ def test_magnetic_structure_tag_registry_defines_labels_icons_and_tones(value, l
     assert tag.get('meaning') and tag.get('icon') and tag.get('glyph'), (
         'Each structure chip has a meaning and a visible icon'
     )
-    assert tag['icon'] == {'crystal': 'layer-group', 'magnetic': 'magnet'}[value], (
-        'Structure chips use the same structure and magnet symbols as the Structure page'
-    )
+    assert (
+        tag['icon'] == {'crystal': 'ed:structure', 'magnetic': 'ed:magnetic-form-factors'}[value]
+    ), 'Structure chips use the same structure and magnet symbols as the Structure page'
     assert tag.get('tone') in registry['tones'], 'Structure chips use a registered colour tone'
 
 
 def test_magnetic_structure_membership_and_filter_counts_have_independent_expectations():
     examples = json.loads((ROOT / 'app/examples/metadata.json').read_text())['examples']
     known = {
+        NIO_TYPE_IV,
         'pd-neut-cwl_cosio-d20_2k',
         'pd-neut-cwl_cosio-d20_scan-213f',
         'sc-neut-cwl_cosio-heidi',

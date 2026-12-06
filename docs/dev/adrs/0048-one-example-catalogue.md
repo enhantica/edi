@@ -71,6 +71,13 @@ matched neither. A user could not tell which example showed a technique, and a f
     AlPO₄ cells and the P1 Biso that moves with them are the one such case. A unit may name the status its fit ends with (`"status": "max_iter"`) when
     crysta's limit on resumed descents stops a fit whose values have settled.
 
+### Lessons reuse cases (amendment, 2026-12-01)
+
+A lesson of the learning path ([ADR-0119](0119-lesson-records.md)) has its own id (`3.3`) and reuses a catalogue case
+for its start; it never becomes a case. One case may serve several lessons, and a lesson may start from an authored
+state (a case's inputs with stated edits) rather than a whole case. The catalogue's check accepts both: a case several
+lesson records name, and a lesson start that names a case and its edits.
+
 ## Consequences
 
 - A new example is one registry row, one project, one tutorial and one page, and the check refuses a partial one.

@@ -1,4 +1,4 @@
-"""Replay every case-owned tutorial and the auxiliary Interface tour on the real app."""
+"""Replay the ordinary learning path through the real app."""
 
 import json
 import os
@@ -8,14 +8,19 @@ from pathlib import Path
 
 import pytest
 
-from tests.fixtures.tutorial_cases.contract import ROOT, cases_for
+from tests.fixtures.tutorial_cases.contract import ROOT
 from tests.fixtures.tutorial_cases.manual_simulation import model_errors
 from tests.fixtures.tutorial_cases.notebook_fit import local_collection
-from tests.system.py.test_tutorial_case_ownership import simulation_construction_errors
+from tests.fixtures.tutorial_cases.update_builtin_inventory import TOURS, learning_path
+from tests.system.py.test_tutorial_case_ownership import (
+    MANUAL_LESSON,
+    SIMULATION,
+    simulation_construction_errors,
+)
 
-AUXILIARY = {'interface': 'Interface tour'}
-APP_CASES = cases_for('app')
-REQUIRED = [*AUXILIARY, *APP_CASES]
+AUXILIARY = TOURS
+APP_CASES = learning_path()
+REQUIRED = [*AUXILIARY, *(lesson for lesson in APP_CASES if not lesson.startswith('lesson-7.'))]
 INPUT = ROOT / 'tests/unit/app/tst_tutorial_navigation.qml'
 FAULTS = ['missing-step', 'renamed-element', 'late-missing-step']
 
@@ -103,11 +108,11 @@ def test_each_required_tutorial_replays_to_the_end_and_resolves_every_current_ta
 ):
     entries = replay_receipts['entries'][tutorial]
     assert len(entries) == 1, (
-        'Gate 4: every required case has one replayable built-in tutorial: ' + tutorial
+        'Gate 4: every required tour or lesson has one replayable built-in tutorial: ' + tutorial
     )
     if tutorial in AUXILIARY:
         assert entries[0]['title'] == AUXILIARY[tutorial], (
-            'Gate 4: the auxiliary Interface tour remains named explicitly'
+            'Gate 4: each of the three approved tours retains its exact title'
         )
     assert replay_receipts['runner'] is not None, (
         'Gate 4 prerequisite: build the current real Qt app test host'
@@ -169,11 +174,11 @@ def context_markers(run, label, context, identity=None):
 
 def test_dialog_inventory_reference_matches_the_declared_app_cases():
     reference = json.loads((ROOT / 'tests/fixtures/tutorial_cases/app-tutorials.json').read_text())
-    assert reference['required'] == ['interface', *APP_CASES], (
-        'Gate 4: live dialog expectations follow exactly the closed cases declaring app tutorials'
+    assert reference['required'] == [*AUXILIARY, *APP_CASES], (
+        'Gate 4: live dialog expectations follow the complete authored learning path'
     )
     assert reference['auxiliary'] == AUXILIARY, (
-        'Gate 4: Only the auxiliary tour is outside the case-owned replay inventory'
+        'Gate 4: the three approved tours supplement the authored lesson order'
     )
 
 
@@ -183,10 +188,7 @@ def test_live_dialog_lists_each_case_and_the_interface_tour(replay_receipts):
         'PASS' in line
         and '::test_required_dialog_lists_every_case_and_the_interface_tour()' in line
         for line in (run.stdout + run.stderr).splitlines()
-    ), (
-        'Gate 4: the current real Tutorials dialog lists one tutorial for every case '
-        'and the Interface tour'
-    )
+    ), 'Gate 4: the current real Tutorials dialog lists every available lesson and tour'
 
 
 def damaged_replay(source, fault):
@@ -199,7 +201,7 @@ def damaged_replay(source, fault):
     )
     injection = """
         finishPages();
-        const originalTarget = panel.steps[0].target;
+        const originalTarget = panel.steps[panel.firstStep].target;
         const originalItem = target(originalTarget);
 """
     if fault == 'renamed-element':
@@ -208,7 +210,8 @@ def damaged_replay(source, fault):
         index = 1 if fault == 'late-missing-step' else 0
         injection += (
             '        const malformed = JSON.parse(JSON.stringify(panel.tutorial));\n'
-            f'        malformed.steps[{index}].target = "missing.tutorial.element";\n'
+            f'        malformed.steps[panel.firstStep + {index}].target '
+            '= "missing.tutorial.element";\n'
             '        panel.tutorial = malformed;\n'
             '        panel.show();\n'
             '        settleTour();\n'
@@ -337,9 +340,9 @@ def test_next_waits_for_the_declared_async_state_without_an_external_action_hook
     wanted = (
         'example:'
         if operation == 'example'
-        else 'fitted'
+        else 'fit-done'
         if operation == 'fit'
-        else 'download:' + operation + ':'
+        else 'web-row:' + operation + ':'
     )
     marker = 'TUTORIAL_FIT_COMPLETE ' if operation == 'fit' else 'TUTORIAL_ASYNC_COMPLETE '
     records = [
@@ -492,11 +495,11 @@ def test_async_completion_cannot_borrow_a_full_replay_receipt(operation):
     identity = 'same-case'
     marker = 'TUTORIAL_FIT_COMPLETE ' if operation == 'fit' else 'TUTORIAL_ASYNC_COMPLETE '
     check = (
-        'fitted'
+        'fit-done'
         if operation == 'fit'
         else 'example:case'
         if operation == 'example'
-        else 'download:' + operation + ':entry=block'
+        else 'web-row:' + operation + ':block'
     )
     record = {'id': identity, 'check': check, 'from': 1, 'to': 2, 'state': True}
     prefix = 'test_required_async_next_waits_for_the_real_state'
@@ -522,7 +525,7 @@ def test_async_completion_cannot_borrow_a_full_replay_receipt(operation):
     )
 
 
-@pytest.mark.parametrize('tutorial', ['pd-neut-cwl_lbco_simulation'])
+@pytest.mark.parametrize('tutorial', [MANUAL_LESSON])
 def test_hand_built_simulation_has_its_independent_case_structure(tutorial, replay_receipts):
     run = replay_receipts['run']
     records = markers(run, 'TUTORIAL_SIMULATION_MODEL ', tutorial)
@@ -531,7 +534,7 @@ def test_hand_built_simulation_has_its_independent_case_structure(tutorial, repl
     assert not simulation_construction_errors(steps), (
         'The actual walk constructs the model through the required manual controls'
     )
-    reference = ROOT / 'docs/user/cli' / tutorial / 'project/structures/lbco.edi'
+    reference = ROOT / 'docs/user/cli' / SIMULATION / 'project/structures/lbco.edi'
     assert not model_errors(records[0], reference), (
         'The hand-built simulation keeps the saved case cell, group, sites, links and data-free '
         'calculated pattern: ' + repr(model_errors(records[0], reference))

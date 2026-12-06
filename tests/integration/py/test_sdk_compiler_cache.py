@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from tests.fixtures.e09_t75_workflow import active
+from tests.fixtures.e09_t75_workflow import SDK_ARCHIVE_CASES, active, sdk_archive_outputs
 from tests.fixtures.native_process import environment_bash
 from tests.fixtures.public_artifact_contract import CRYSTA_SDK_ARTIFACT
 
@@ -54,23 +54,26 @@ def object_cache_boundary(job):
         < steps.index(build)
         < steps.index(save)
     ), 'Cache restore precedes the sole bootstrap; save follows its build attempt'
-    for hit, inputs_outcome, restore_outcome, cancelled in [
-        ('false', 'success', 'success', False),
-        ('true', 'success', 'success', False),
-        ('false', 'failure', 'success', False),
-        ('false', 'success', 'failure', False),
-        ('false', 'skipped', 'skipped', False),
-        ('false', 'success', 'success', True),
+    for case, inputs_outcome, restore_outcome, cancelled in [
+        *((case, 'success', 'success', False) for case in SDK_ARCHIVE_CASES),
+        (SDK_ARCHIVE_CASES[-1], 'failure', 'success', False),
+        (SDK_ARCHIVE_CASES[-1], 'success', 'failure', False),
+        (SDK_ARCHIVE_CASES[-1], 'skipped', 'skipped', False),
+        (SDK_ARCHIVE_CASES[-1], 'success', 'success', True),
     ]:
+        _, cached, _, downloaded_valid = case
         expected = (
-            hit == 'false' and inputs_outcome == restore_outcome == 'success' and not cancelled
+            cached != 'success'
+            and not downloaded_valid
+            and inputs_outcome == restore_outcome == 'success'
+            and not cancelled
         )
         assert (
             active(
                 save,
                 'workflow_dispatch',
                 outputs={
-                    ('cache', 'cache-hit'): hit,
+                    **sdk_archive_outputs(steps, case),
                     ('compiler-inputs', 'outcome'): inputs_outcome,
                     ('compiler-cache', 'outcome'): restore_outcome,
                 },
@@ -111,7 +114,7 @@ def object_cache_boundary(job):
             save_step,
             'workflow_dispatch',
             outputs={
-                ('cache', 'cache-hit'): 'false',
+                **sdk_archive_outputs(steps, SDK_ARCHIVE_CASES[-1]),
                 ('compiler-inputs', 'outcome'): 'success',
                 ('compiler-cache', 'outcome'): 'success',
             },
@@ -277,12 +280,13 @@ def sdk_pixi_install_boundary(job):
         'The filtered install uses the pinned Pixi launcher and precedes SDK compilation'
     )
     assert not install.get('continue-on-error'), 'A failed frozen install prevents SDK compilation'
-    for hit in ('true', 'false'):
-        outputs = {('cache', 'cache-hit'): hit}
+    for case in SDK_ARCHIVE_CASES:
+        _, cached, _, downloaded_valid = case
+        outputs = sdk_archive_outputs(steps, case)
         assert (
             active(setup, 'workflow_dispatch', outputs=outputs)
             == active(install, 'workflow_dispatch', outputs=outputs)
-            == (hit == 'false')
+            == (cached != 'success' and not downloaded_valid)
         ), 'Only a cold SDK archive lookup sets up Pixi and installs cpp-ci'
 
 

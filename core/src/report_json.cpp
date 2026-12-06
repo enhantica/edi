@@ -306,6 +306,11 @@ std::string browser_rgba(const std::string& hex, double alpha) {
     out << "rgba(" << channel(1) << "," << channel(3) << "," << channel(5) << "," << alpha << ")";
     return out.str();
 }
+// A structure's Bragg row by name; its magnetic reflections' row "<name> (magnetic)", where the app shows the magnet
+// icon beside the name.
+std::string bragg_name(const std::string& name, bool magnetic) {
+    return magnetic ? name + " (magnetic)" : name;
+}
 Value browser_trace(const ReportPattern& report, const PatternSeries& series, std::size_t index, const std::vector<SeriesStyle>& styles) {
     const auto* style = browser_style(styles, series.style);
     const auto marked = [style](std::string_view part) {
@@ -357,7 +362,7 @@ Value browser_trace(const ReportPattern& report, const PatternSeries& series, st
         if (style) errors.emplace_back("color", style->light);
         trace.emplace_back("error_y", std::move(errors));
     }
-    if (series.kind == SeriesKind::BraggTicks) trace[1].second = browser_colour("Bragg peaks · " + series.label, style);
+    if (series.kind == SeriesKind::BraggTicks) trace[1].second = browser_colour("Bragg peaks · " + bragg_name(series.label, series.id.ends_with("/magnetic")), style);
     // The app's one read-out box (hover_readout): the page writes a measured point's or a tick's lines from the
     // model's `hover`, each piece in its colour (`readout_colours`). The other curves show none; the page gives the
     // residual its measured point's box.
@@ -397,7 +402,21 @@ Value browser_pattern(const ReportPattern& report, const std::vector<SeriesStyle
         Object shape{{"type", "rect"}, {"xref", "x"}, {"yref", "paper"}, {"x0", band.x_min}, {"x1", band.x_max}, {"y0", 0}, {"y1", 1}, {"line", Object{{"width", 0}}}, {"layer", "below"}};
         if (excluded) { shape.emplace_back("fillcolor", excluded->light); shape.emplace_back("opacity", excluded->opacity); } shapes.emplace_back(std::move(shape));
     }
-    if (bragg) for (const BraggRowLabel& label : report.presentation.bragg_labels) annotations.emplace_back(Object{{"text", browser_colour(label.text, browser_style(styles, label.style))}, {"xref", "paper"}, {"yref", "y2"}, {"x", 0}, {"y", label.centre}, {"xanchor", "right"}, {"xshift", -6}, {"showarrow", false}});
+    // Older saved rows can identify their magnetic series by its colour.
+    const auto magnetic_row = [&report](const BraggRowLabel& label) {
+        return label.magnetic || std::any_of(report.presentation.series.begin(), report.presentation.series.end(), [&label](const PatternSeries& series) {
+                   return series.kind == SeriesKind::BraggTicks && series.style == label.style && series.id.ends_with("/magnetic");
+               });
+    };
+    if (bragg) {
+        for (const BraggRowLabel& label : report.presentation.bragg_labels) {
+            const bool magnetic = magnetic_row(label);
+            annotations.emplace_back(Object{{"text", browser_colour(bragg_name(label.text, magnetic), browser_style(styles, label.style))},
+                                            {"magnetic", magnetic}, {"xref", "paper"}, {"yref", "y2"},
+                                            {"x", 0}, {"y", label.centre}, {"xanchor", "right"}, {"xshift", -6},
+                                            {"showarrow", false}});
+        }
+    }
     const auto rows = std::count_if(report.presentation.series.begin(), report.presentation.series.end(), [](const PatternSeries& series) { return series.kind == SeriesKind::BraggTicks; });
     // The colour of each style key a read-out line names.
     Object readout_colours;
