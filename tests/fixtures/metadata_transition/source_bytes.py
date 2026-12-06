@@ -10,6 +10,7 @@ from pathlib import Path
 from tests.fixtures.c06_t8 import seed_updates
 from tests.fixtures.metadata_transition import (
     d20_background,
+    microstructure_inputs,
     pin_sources,
     release_pin_bytes,
     retired_source_fields,
@@ -37,6 +38,7 @@ def historical_source_archive():
 
 
 def previous_bytes(name, data):
+    data = microstructure_inputs.previous_bytes(name, data)
     data = d20_background.previous_bytes(name, data)
     data = shared_taurine.previous_bytes(name, data)
     data = uncertainties(repository_key(name), data)
@@ -76,6 +78,7 @@ def archived_content_pairs():
 
 
 def previous_content(data):
+    data = microstructure_inputs.previous_content(data)
     data = d20_background.previous_content(data)
     data = source_uncertainties.previous_content(data)
     data = example_inputs.previous_content(data)

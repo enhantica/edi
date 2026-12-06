@@ -10,10 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-06T18:30:37Z
+# measured_utc = 2026-12-06T20:24:31Z
 #
-# Recorded from: carried bank plus stock TOF, size transitions and Uniaxial axes (E04-T76 drive 15)
-# Collected tests: 277827; with a reported duration: 95733
+# Recorded from: carried bank plus E04-T76 adaptation and forward-pattern runs
+# Collected tests: 277829; with a reported duration: 95734
 #
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
@@ -28,12 +28,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 277810
+# inventory_python = 277812
 # inventory_cpp = 17
-# inventory_measured = 198267
-# inventory_unmeasured = 79560
+# inventory_measured = 198289
+# inventory_unmeasured = 79540
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 95902
+# inventory_pr_python = 95904
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -2096,11 +2096,12 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_background_term_ids.py::
 0.020	tests/integration/py/test_c09_t16_verification_notebooks.py::test_pixi_notebook_tasks_form_the_local_execution_gate
 0.510	tests/integration/py/test_c09_t16_verification_notebooks.py::test_verification_sources_generate_stripped_notebooks_on_demand
 0.000	tests/integration/py/test_c11_t26_graded_start_corpus.py::test_c11_t26_hidden_consumer_contains_no_live_fit_or_calculation
-0.130	tests/integration/py/test_c11_t40_epoch_and_substrate_integration.py::test_c11_t40_loader_refuses_unsupported_schema_epoch[1]
-0.090	tests/integration/py/test_c11_t40_epoch_and_substrate_integration.py::test_c11_t40_loader_refuses_unsupported_schema_epoch[5]
-0.130	tests/integration/py/test_c11_t40_epoch_and_substrate_integration.py::test_c11_t40_schema_two_is_a_byte_fixed_point_except_last_modified
+0.020	tests/integration/py/test_c11_t40_epoch_and_substrate_integration.py::test_c11_t40_loader_refuses_unsupported_schema_epoch[1]
+0.010	tests/integration/py/test_c11_t40_epoch_and_substrate_integration.py::test_c11_t40_loader_refuses_unsupported_schema_epoch[6]
+0.630	tests/integration/py/test_c11_t40_epoch_and_substrate_integration.py::test_c11_t40_schema_two_is_a_byte_fixed_point_except_last_modified
 0.180	tests/integration/py/test_c11_t40_epoch_and_substrate_integration.py::test_c11_t40_schema_two_refuses_a_retired_peak_tag
-0.100	tests/integration/py/test_c11_t40_epoch_and_substrate_integration.py::test_c34_t26_loader_accepts_computed_column_schema_epoch
+0.020	tests/integration/py/test_c11_t40_epoch_and_substrate_integration.py::test_c34_t26_loader_accepts_computed_column_schema_epoch[4]
+0.020	tests/integration/py/test_c11_t40_epoch_and_substrate_integration.py::test_c34_t26_loader_accepts_computed_column_schema_epoch[5]
 0.000	tests/integration/py/test_c11_t40_paths_and_parity.py::test_c11_t40_factories_accept_only_the_categorised_vocabulary
 0.020	tests/integration/py/test_c11_t40_paths_and_parity.py::test_c11_t40_nested_categories_are_live_references
 0.000	tests/integration/py/test_c11_t40_paths_and_parity.py::test_c11_t40_parity_document_is_a_complete_machine_readable_diff
@@ -3419,26 +3420,26 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_c34_t27_structure_geomet
 0.030	tests/integration/py/test_catalogue_data_seams.py::test_report_omits_cif_null_authors_but_keeps_named_authors[A. Author; B. Author-A. Author; B. Author]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_catalogue_data_seams.py::test_scan_template_names_the_file_whose_observations_are_embedded[pd-neut-cwl_cosio-d20_scan-d20-01_001_497p3790.dat]
 0.070	tests/integration/py/test_catalogue_data_seams.py::test_scan_template_names_the_file_whose_observations_are_embedded[pd-xray-cwl_latp-bm01_scan-bm01-latp_312.dat]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_catalogue_fullprof.py::test_cli_fit_expectations_retain_independent_factors_and_reference_kinds[pd-neut-cwl_cosio-d20]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_catalogue_fullprof.py::test_cli_fit_expectations_retain_independent_factors_and_reference_kinds[pd-neut-cwl_cosio-d20_scan]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_catalogue_fullprof.py::test_cli_fit_expectations_retain_independent_factors_and_reference_kinds[pd-neut-cwl_hs-hrpt]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_catalogue_fullprof.py::test_cli_fit_expectations_retain_independent_factors_and_reference_kinds[pd-neut-cwl_lbco-hrpt]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_catalogue_fullprof.py::test_cli_fit_expectations_retain_independent_factors_and_reference_kinds[pd-neut-cwl_lmo-echidna]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_catalogue_fullprof.py::test_cli_fit_expectations_retain_independent_factors_and_reference_kinds[pd-neut-cwl_y2o3-spodi]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_catalogue_fullprof.py::test_cli_fit_expectations_retain_independent_factors_and_reference_kinds[pd-neut-cwl_yalo3-al2o3-spodi]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_catalogue_fullprof.py::test_cli_fit_expectations_retain_independent_factors_and_reference_kinds[pd-neut-tof_cecoal-polaris]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_catalogue_fullprof.py::test_cli_fit_expectations_retain_independent_factors_and_reference_kinds[pd-neut-tof_ceo2-pearl]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_catalogue_fullprof.py::test_cli_fit_expectations_retain_independent_factors_and_reference_kinds[pd-neut-tof_ferrite-austenite-beer]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_catalogue_fullprof.py::test_cli_fit_expectations_retain_independent_factors_and_reference_kinds[pd-neut-tof_lbco-si-mcstas]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_catalogue_fullprof.py::test_cli_fit_expectations_retain_independent_factors_and_reference_kinds[pd-neut-tof_ncaf-wish]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_catalogue_fullprof.py::test_cli_fit_expectations_retain_independent_factors_and_reference_kinds[pd-neut-tof_si-sepd]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_catalogue_fullprof.py::test_cli_fit_expectations_retain_independent_factors_and_reference_kinds[pd-neut-xray-cwl_pbso4-d1a-lab]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_catalogue_fullprof.py::test_cli_fit_expectations_retain_independent_factors_and_reference_kinds[pd-xray-cwl_lam7o3-p021]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_catalogue_fullprof.py::test_cli_fit_expectations_retain_independent_factors_and_reference_kinds[pd-xray-cwl_latp-bm01_scan]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_catalogue_fullprof.py::test_cli_fit_expectations_retain_independent_factors_and_reference_kinds[pd-xray-cwl_pbso4-lab]
-UNMEASURED:not-completed-in-this-run	tests/integration/py/test_catalogue_fullprof.py::test_cli_fit_expectations_retain_independent_factors_and_reference_kinds[sc-neut-cwl_pr2nio4-5c2]
-UNMEASURED:not-completed-in-this-run	tests/integration/py/test_catalogue_fullprof.py::test_cli_fit_expectations_retain_independent_factors_and_reference_kinds[sc-neut-cwl_tb2ti2o7-heidi]
-UNMEASURED:not-completed-in-this-run	tests/integration/py/test_catalogue_fullprof.py::test_cli_fit_expectations_retain_independent_factors_and_reference_kinds[sc-neut-tof_taurine-senju]
+0.000	tests/integration/py/test_catalogue_fullprof.py::test_cli_fit_expectations_retain_independent_factors_and_reference_kinds[pd-neut-cwl_cosio-d20]
+0.010	tests/integration/py/test_catalogue_fullprof.py::test_cli_fit_expectations_retain_independent_factors_and_reference_kinds[pd-neut-cwl_cosio-d20_scan]
+0.000	tests/integration/py/test_catalogue_fullprof.py::test_cli_fit_expectations_retain_independent_factors_and_reference_kinds[pd-neut-cwl_hs-hrpt]
+0.000	tests/integration/py/test_catalogue_fullprof.py::test_cli_fit_expectations_retain_independent_factors_and_reference_kinds[pd-neut-cwl_lbco-hrpt]
+0.000	tests/integration/py/test_catalogue_fullprof.py::test_cli_fit_expectations_retain_independent_factors_and_reference_kinds[pd-neut-cwl_lmo-echidna]
+0.000	tests/integration/py/test_catalogue_fullprof.py::test_cli_fit_expectations_retain_independent_factors_and_reference_kinds[pd-neut-cwl_y2o3-spodi]
+0.000	tests/integration/py/test_catalogue_fullprof.py::test_cli_fit_expectations_retain_independent_factors_and_reference_kinds[pd-neut-cwl_yalo3-al2o3-spodi]
+0.000	tests/integration/py/test_catalogue_fullprof.py::test_cli_fit_expectations_retain_independent_factors_and_reference_kinds[pd-neut-tof_cecoal-polaris]
+0.000	tests/integration/py/test_catalogue_fullprof.py::test_cli_fit_expectations_retain_independent_factors_and_reference_kinds[pd-neut-tof_ceo2-pearl]
+0.000	tests/integration/py/test_catalogue_fullprof.py::test_cli_fit_expectations_retain_independent_factors_and_reference_kinds[pd-neut-tof_ferrite-austenite-beer]
+0.000	tests/integration/py/test_catalogue_fullprof.py::test_cli_fit_expectations_retain_independent_factors_and_reference_kinds[pd-neut-tof_lbco-si-mcstas]
+0.000	tests/integration/py/test_catalogue_fullprof.py::test_cli_fit_expectations_retain_independent_factors_and_reference_kinds[pd-neut-tof_ncaf-wish]
+0.000	tests/integration/py/test_catalogue_fullprof.py::test_cli_fit_expectations_retain_independent_factors_and_reference_kinds[pd-neut-tof_si-sepd]
+0.000	tests/integration/py/test_catalogue_fullprof.py::test_cli_fit_expectations_retain_independent_factors_and_reference_kinds[pd-neut-xray-cwl_pbso4-d1a-lab]
+0.000	tests/integration/py/test_catalogue_fullprof.py::test_cli_fit_expectations_retain_independent_factors_and_reference_kinds[pd-xray-cwl_lam7o3-p021]
+0.000	tests/integration/py/test_catalogue_fullprof.py::test_cli_fit_expectations_retain_independent_factors_and_reference_kinds[pd-xray-cwl_latp-bm01_scan]
+0.000	tests/integration/py/test_catalogue_fullprof.py::test_cli_fit_expectations_retain_independent_factors_and_reference_kinds[pd-xray-cwl_pbso4-lab]
+0.000	tests/integration/py/test_catalogue_fullprof.py::test_cli_fit_expectations_retain_independent_factors_and_reference_kinds[sc-neut-cwl_pr2nio4-5c2]
+0.000	tests/integration/py/test_catalogue_fullprof.py::test_cli_fit_expectations_retain_independent_factors_and_reference_kinds[sc-neut-cwl_tb2ti2o7-heidi]
+0.000	tests/integration/py/test_catalogue_fullprof.py::test_cli_fit_expectations_retain_independent_factors_and_reference_kinds[sc-neut-tof_taurine-senju]
 0.000	tests/integration/py/test_catalogue_fullprof.py::test_comparison_contract_refuses_missing_or_relabelled_references[changed-full-rwp]
 0.000	tests/integration/py/test_catalogue_fullprof.py::test_comparison_contract_refuses_missing_or_relabelled_references[changed-shared-value]
 0.000	tests/integration/py/test_catalogue_fullprof.py::test_comparison_contract_refuses_missing_or_relabelled_references[empty-shared]
@@ -188099,6 +188100,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_e05_t1_physical_domain.p
 0.010	tests/integration/py/test_example_catalogue.py::test_each_case_has_one_project_and_matching_tutorial_sources[pd-neut-cwl_cosio-d20_2k]
 0.010	tests/integration/py/test_example_catalogue.py::test_each_case_has_one_project_and_matching_tutorial_sources[pd-neut-cwl_cosio-d20_scan-213f]
 0.010	tests/integration/py/test_example_catalogue.py::test_each_case_has_one_project_and_matching_tutorial_sources[pd-neut-cwl_hs-hrpt]
+0.000	tests/integration/py/test_example_catalogue.py::test_each_case_has_one_project_and_matching_tutorial_sources[pd-neut-cwl_lamn-3t2]
 0.010	tests/integration/py/test_example_catalogue.py::test_each_case_has_one_project_and_matching_tutorial_sources[pd-neut-cwl_lbco-hrpt]
 0.010	tests/integration/py/test_example_catalogue.py::test_each_case_has_one_project_and_matching_tutorial_sources[pd-neut-cwl_lbco_simulation]
 0.010	tests/integration/py/test_example_catalogue.py::test_each_case_has_one_project_and_matching_tutorial_sources[pd-neut-cwl_lmo-echidna]
@@ -188116,7 +188118,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_e05_t1_physical_domain.p
 0.010	tests/integration/py/test_example_catalogue.py::test_each_case_has_one_project_and_matching_tutorial_sources[pd-xray-cwl_pbso4-lab]
 0.010	tests/integration/py/test_example_catalogue.py::test_each_case_has_one_project_and_matching_tutorial_sources[sc-neut-cwl_cosio-heidi]
 0.000	tests/integration/py/test_example_catalogue.py::test_each_case_has_one_project_and_matching_tutorial_sources[sc-neut-cwl_pr2nio4-5c2]
-0.010	tests/integration/py/test_example_catalogue.py::test_each_case_has_one_project_and_matching_tutorial_sources[sc-neut-cwl_tb2ti2o7-heidi]
+0.000	tests/integration/py/test_example_catalogue.py::test_each_case_has_one_project_and_matching_tutorial_sources[sc-neut-cwl_tb2ti2o7-heidi]
 0.000	tests/integration/py/test_example_catalogue.py::test_each_case_has_one_project_and_matching_tutorial_sources[sc-neut-cwl_tb2ti2o7-heidi_simulation]
 0.010	tests/integration/py/test_example_catalogue.py::test_each_case_has_one_project_and_matching_tutorial_sources[sc-neut-tof_taurine-senju]
 0.000	tests/integration/py/test_example_catalogue.py::test_exclusions_name_every_selected_notebook_and_its_runner
@@ -188149,8 +188151,8 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_e05_t1_physical_domain.p
 0.070	tests/integration/py/test_example_catalogue.py::test_old_projects_keep_their_files_pins_and_execution[pd-xray-cwl_lif_single]
 0.030	tests/integration/py/test_example_catalogue.py::test_old_projects_keep_their_files_pins_and_execution[pd-xray-cwl_pbso4-lab_round-robin]
 0.000	tests/integration/py/test_example_catalogue.py::test_selected_cases_and_order_match_the_independent_owner_selection[cli-page]
-0.030	tests/integration/py/test_example_catalogue.py::test_selected_cases_and_order_match_the_independent_owner_selection[metadata]
-0.040	tests/integration/py/test_example_catalogue.py::test_selected_cases_and_order_match_the_independent_owner_selection[registry]
+0.050	tests/integration/py/test_example_catalogue.py::test_selected_cases_and_order_match_the_independent_owner_selection[metadata]
+0.020	tests/integration/py/test_example_catalogue.py::test_selected_cases_and_order_match_the_independent_owner_selection[registry]
 0.000	tests/integration/py/test_example_catalogue.py::test_selected_cases_and_order_match_the_independent_owner_selection[tutorial-page]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_excluded_serialization.py::test_excluded_writer_keeps_real_d_and_absent_derived_values[cw]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_excluded_serialization.py::test_excluded_writer_keeps_real_d_and_absent_derived_values[tof]

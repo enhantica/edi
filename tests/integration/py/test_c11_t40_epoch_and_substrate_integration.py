@@ -33,6 +33,18 @@ PEAK_PARAMETERS = (
 def test_c11_t40_schema_two_is_a_byte_fixed_point_except_last_modified(tmp_path: Path) -> None:
     """The two-load/two-save filesystem round trip belongs in the integration tier."""
     source = make_schema_2_project(tmp_path / 'source')
+    experiment = experiment_path(source)
+    raw = experiment.read_text(encoding='utf-8')
+    widths = {
+        'broad_gauss_size': '0.25',
+        'broad_gauss_strain': '0.35',
+        'broad_lorentz_size': '0.45',
+        'broad_lorentz_strain': '0.55',
+    }
+    for field, value in widths.items():
+        raw, count = re.subn(rf'(?m)^_peak\.{field} +\S+$', f'_peak.{field} {value}', raw)
+        assert count == 1, 'The legacy input declares each sample width exactly once'
+    experiment.write_text(raw, encoding='utf-8')
     first = tmp_path / 'first'
     second = tmp_path / 'second'
     edi.Project.load(source).save_as(first)
@@ -51,17 +63,21 @@ def test_c11_t40_schema_two_is_a_byte_fixed_point_except_last_modified(tmp_path:
     ), 'the fixed-point exception is specific: last_modified must advance strictly on re-save'
 
     all_text = '\n'.join(path.read_text(encoding='utf-8') for path in sorted(first.rglob('*.edi')))
-    assert '_edi.schema_version 3' in all_text, (
-        'the byte fixed point must preserve the current schema epoch declaration'
+    assert '_edi.schema_version 5' in all_text, (
+        'The byte fixed point must declare the schema containing canonical microstructure rows'
     )
-    for current in (
-        '_peak.broad_gauss_size ',
-        '_peak.broad_gauss_strain ',
-        '_peak.broad_lorentz_size ',
-        '_peak.broad_lorentz_strain ',
-    ):
-        assert current in all_text, (
-            f'the fixed-point output must retain the current schema-3 peak tag {current!r}'
+    reopened = edi.Project.load(first)
+    phase = reopened.experiment.linked_structures[0].structure_id
+    sample = reopened.experiment.microstructure[phase]
+    assert (sample.size_model, sample.strain_model) == ('isotropic', 'isotropic'), (
+        'The schema-2 size and strain migrate to the linked phase as isotropic models'
+    )
+    for field, value in widths.items():
+        assert f'_microstructure.{field}\n' in all_text and f'_peak.{field} ' not in all_text, (
+            'Each migrated width is written as a phase-loop column instead of a peak scalar'
+        )
+        assert getattr(sample, field).value == float(value), (
+            'Each migrated phase width retains its exact nonzero value'
         )
     assert not any(
         retired in all_text
@@ -160,7 +176,7 @@ def test_c11_t40_schema_two_refuses_a_retired_peak_tag(tmp_path: Path) -> None:
         edi.Project.load(source)
 
 
-@pytest.mark.parametrize('version', ['1', '5'])
+@pytest.mark.parametrize('version', ['1', '6'])
 def test_c11_t40_loader_refuses_unsupported_schema_epoch(tmp_path: Path, version: str) -> None:
     source = make_schema_2_project(tmp_path / version)
     path = experiment_path(source)
@@ -181,19 +197,20 @@ def test_c11_t40_loader_refuses_unsupported_schema_epoch(tmp_path: Path, version
         edi.Project.load(source)
 
 
-def test_c34_t26_loader_accepts_computed_column_schema_epoch(tmp_path: Path) -> None:
-    source = make_schema_2_project(tmp_path / 'schema-four')
+@pytest.mark.parametrize('version', ['4', '5'])
+def test_c34_t26_loader_accepts_computed_column_schema_epoch(tmp_path: Path, version: str) -> None:
+    source = make_schema_2_project(tmp_path / f'schema-{version}')
     path = experiment_path(source)
     original = path.read_text(encoding='utf-8')
     stamped, substitutions = re.subn(
         r'^_edi\.schema_version [23]$',
-        '_edi.schema_version 4',
+        f'_edi.schema_version {version}',
         original,
         count=1,
         flags=re.MULTILINE,
     )
-    assert substitutions == 1, ' schema-4 acceptance must exercise the experiment file'
+    assert substitutions == 1, 'Epoch acceptance must exercise the experiment file'
     path.write_text(stamped, encoding='utf-8')
     assert edi.Project.load(source) is not None, (
-        ' accepts schema 4 even when its optional computed categories are absent'
+        'The supported epoch loads when its optional computed categories are absent'
     )

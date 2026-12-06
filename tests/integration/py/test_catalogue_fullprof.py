@@ -14,7 +14,7 @@ import pytest
 from edi import verification
 
 from tests.fixtures.example_catalogue.fullprof_profile import read_profile
-from tests.fixtures.metadata_transition import task_inputs
+from tests.fixtures.metadata_transition import microstructure_inputs, task_inputs
 from tests.fixtures.metadata_transition.source_bytes import read_previous
 from tests.integration.py.test_example_catalogue import REFERENCE_SELECTED as SELECTED
 
@@ -347,6 +347,27 @@ def test_latp_disposition_provenance_names_the_resume_cap():
     assert_latp_provenance(reason)
 
 
+def _assert_cosio_hold_y(case):
+    name = 'docs/user/cli/' + case + '/project/experiments/d20.edi'
+    row = task_inputs.rows()[name]
+    before, after = (task_inputs.archived(row[key]) for key in ('before_sha256', 'after_sha256'))
+    assert row['source_commit'] == 'b9bdbf9a2', (
+        'The one-driver free-count change belongs only to the declared Hold-Y scan edit'
+    )
+    assert b'_peak.broad_lorentz_y 0.01()\n' in before and (
+        b'_peak.broad_lorentz_y 0.0114\n' in after
+    ), 'The independent source transition removes exactly the one free Y driver'
+    raw = (ROOT / name).read_bytes()
+    task_inputs.previous_bytes(name, microstructure_inputs.previous_bytes(name, raw))
+    project = edi.Project.load((ROOT / name).parent.parent)
+    experiment = project.experiment
+    phase = experiment.linked_structures[0].structure_id
+    width = experiment.microstructure[phase].broad_lorentz_size
+    assert width.value == 0.0114 and not width.free, (
+        'The declared fixed scan width stays fixed as the phase Lorentzian size'
+    )
+
+
 def assert_cli_expectations(case, expected):
     values = expected['quantities']
     source = reference(case)
@@ -362,18 +383,7 @@ def assert_cli_expectations(case, expected):
     )
     free_count = source['n_free']
     if case == 'pd-neut-cwl_cosio-d20_scan':
-        name = 'docs/user/cli/' + case + '/project/experiments/d20.edi'
-        row = task_inputs.rows()[name]
-        before, after = (
-            task_inputs.archived(row[key]) for key in ('before_sha256', 'after_sha256')
-        )
-        assert row['source_commit'] == 'b9bdbf9a2', (
-            'The one-driver free-count change belongs only to the declared Hold-Y scan edit'
-        )
-        assert b'_peak.broad_lorentz_y 0.01()\n' in before and (
-            b'_peak.broad_lorentz_y 0.0114\n' in after
-        ), 'The independent source transition removes exactly the one free Y driver'
-        task_inputs.previous_bytes(name, (ROOT / name).read_bytes())
+        _assert_cosio_hold_y(case)
         free_count -= 1
     assert values['n_free']['value'] == free_count, (
         'The free count retains the independent reference, minus only the declared fixed Y driver'

@@ -12,6 +12,7 @@ import pytest
 import yaml
 
 from tests.fixtures.example_catalogue.current_selection import (
+    LAMN_3T2,
     NIO_TYPE_IV,
     current_cases,
     public_case_ids,
@@ -81,7 +82,7 @@ def test_selected_cases_and_order_match_the_independent_owner_selection(surface)
     )
 
 
-@pytest.mark.parametrize('case', SELECTED)
+@pytest.mark.parametrize('case', [*SELECTED, LAMN_3T2])
 def test_each_case_has_one_project_and_matching_tutorial_sources(case):
     directory = CLI / case
     for name in ['project/project.edi', 'index.md', 'PROVENANCE.md']:
@@ -92,7 +93,12 @@ def test_each_case_has_one_project_and_matching_tutorial_sources(case):
         if line.startswith('_metadata.')
     )
     assert metadata['_metadata.name'] == case, 'The project and catalogue must use one case id'
-    assert metadata['_metadata.authors'] == '.', 'Example authors must retain the chosen CIF null'
+    author = (
+        metadata.get('_metadata.authors', '.')
+        if case == LAMN_3T2
+        else metadata['_metadata.authors']
+    )
+    assert author == '.', 'Example authors retain the chosen explicit or implicit CIF null'
     source = TUTORIALS / f'{case}.py'
     notebook = TUTORIALS / f'{case}.ipynb'
     assert source.is_file() and notebook.is_file(), (

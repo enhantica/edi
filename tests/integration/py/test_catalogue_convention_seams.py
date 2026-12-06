@@ -90,7 +90,8 @@ def test_signed_zero_displacement_and_transparency_survive_the_cw_boundary():
 
 def test_tch_widths_and_fcj_lengths_retain_the_independent_units():
     case = 'pd-neut-cwl_lab6-11b-echidna_tch-fcj'
-    peak = loaded(case).experiment.peak
+    experiment = loaded(case).experiment
+    peak = experiment.peak
     reference = record(pcr(case), r'^!\s+U\s+V')
     expected = [0.089876, -0.377516, 0.476188, 0, 0.052654]
     assert reference[:5] == pytest.approx(expected), 'FullProf supplies the TCH degree units'
@@ -99,10 +100,17 @@ def test_tch_widths_and_fcj_lengths_retain_the_independent_units():
         'broad_gauss_v',
         'broad_gauss_w',
         'broad_lorentz_x',
-        'broad_lorentz_y',
     ]
-    assert [getattr(peak, name).value for name in names] == pytest.approx(expected), (
-        'The TCH coefficients must cross the format boundary without conversion'
+    assert [getattr(peak, name).value for name in names] == pytest.approx(expected[:4]), (
+        'TCH instrument U, V, W and X retain the independent degree units'
+    )
+    phase = experiment.linked_structures[0].structure_id
+    sample = experiment.microstructure[phase]
+    assert sample.size_model == 'isotropic' and peak.broad_lorentz_y.value == 0, (
+        'FullProf TCH Y is a phase size and the instrument Y stays at zero'
+    )
+    assert sample.broad_lorentz_size.value == pytest.approx(expected[4]), (
+        'The phase size retains the independent nonzero FullProf Y in degrees'
     )
     assert [peak.asym_fcj_1.value, peak.asym_fcj_2.value] == [0.08, 0.08], (
         'The two FCJ length ratios must retain their separate nonzero meanings'
