@@ -93,14 +93,6 @@
           "tab": "basic"
         },
         {
-          "title": "Fix β₁",
-          "text": "Clear **Free** for **β₁**. Ikeda-Carpenter does not use it, so a free β₁ would stop the fit.",
-          "page": "analysis",
-          "target": "parameters.free@experiment.peak.decay_beta_1",
-          "check": "untick:experiment.peak.decay_beta_1",
-          "tab": "basic"
-        },
-        {
           "title": "Run the fit",
           "text": "Press **Fit** in the status bar.",
           "page": "analysis",

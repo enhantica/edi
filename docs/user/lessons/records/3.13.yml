@@ -191,7 +191,7 @@ steps:
     and κ 75.32. They stay fixed: freed together with the widths, they trade off against σ and γ and the fit does not
     settle.'
 - id: step-05
-  action: Fix the decay terms.
+  action: Fix the decay term.
   interfaces:
   - app
   - python
@@ -207,21 +207,12 @@ steps:
     target: parameters.free@experiment.peak.decay_beta_0
     check: untick:experiment.peak.decay_beta_0
     tab: basic
-  - title: Fix β₁
-    text: Clear **Free** for **β₁**. Ikeda-Carpenter does not use it, so a free β₁ would stop the fit.
-    page: analysis
-    target: parameters.free@experiment.peak.decay_beta_1
-    check: untick:experiment.peak.decay_beta_1
-    tab: basic
   python: |-
     peak.decay_beta_0.free = False
-    # beta_1 has no field in this profile; it is still free from the start.
-    for parameter in project.free_parameters:
-        if parameter.name == 'decay_beta_1':
-            parameter.free = False
     print(len(project.free_parameters))
-  explain: 21 parameters are free, the same set as the Jorgensen–Von Dreele fit without its two decay terms. On the command
-    line, step 4 already fixed β₀, and β₁ is gone from the file.
+  explain: 21 parameters are free, the same set as the Jorgensen–Von Dreele fit without its two decay terms. β₁ was
+    fixed by the switch, as Ikeda-Carpenter has no β₁. On the command line, step 4 already fixed β₀, and β₁ is gone
+    from the file.
 - id: step-06
   action: Run the fit and compare it with the Jorgensen-Von Dreele fit.
   interfaces:

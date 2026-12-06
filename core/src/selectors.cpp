@@ -140,6 +140,9 @@ void conform_peak_slots(PeakBase& peak, const std::string& token) {
     if (peak_type_beam_mode(token) != BeamModeEnum::CONSTANT_WAVELENGTH) {
         // Ikeda-Carpenter's kappa, engaged at 0 on a switch to it and dropped on a switch away.
         keep_if(peak.storage_kappa, token == "tof-ikeda-carpenter", spec::peak_storage_kappa);
+        // Ikeda-Carpenter has no beta_1: its file, fit and Python view carry kappa in its place, so a free flag left
+        // on beta_1 could neither be saved nor cleared and would only stop the fit.
+        if (token == "tof-ikeda-carpenter") peak.decay_beta_1.free = false;
         return;
     }
     // The slots the new CW profile carries, U, V, W on every one.
